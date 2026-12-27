@@ -146,38 +146,38 @@ public:
         auto a = wait(body);
         REQUIRE(a.kind == Kind::Failed);
         UPDRAFT_COMPARE(a.message, std::string("The user name or password is wrong."));
-        const auto l1 = [&](auto done)
+        const auto signInFirst = [&](auto done)
         {
             in.password("alice", AccountsServer::kPassword, {}, done);
         };
 
-        a = wait(l1);
+        a = wait(signInFirst);
         REQUIRE(a.kind == Kind::SignedIn);
         UPDRAFT_COMPARE(a.session.label(), std::string("alice"));
         REQUIRE((a.session.may("operator") && a.session.may("viewer") && !a.session.may("admin")));
         REQUIRE(!a.device.empty());
         const std::string secret = s.enrol(a.session.token);
         s.clock += 30;
-        const auto l2 = [&](auto done)
+        const auto signInAgain = [&](auto done)
         {
             in.password("alice", AccountsServer::kPassword, a.device, done);
         };
 
-        a = wait(l2);
+        a = wait(signInAgain);
         REQUIRE(a.kind == Kind::CodeNeeded);
         const std::string challenge = a.challenge;
-        const auto l3 = [&](auto done)
+        const auto giveWrongCode = [&](auto done)
         {
             in.code(challenge, "000000", done);
         };
 
-        REQUIRE(wait(l3).kind == Kind::Failed);
-        const auto l4 = [&](auto done)
+        REQUIRE(wait(giveWrongCode).kind == Kind::Failed);
+        const auto giveRightCode = [&](auto done)
         {
             in.code(challenge, s.code(secret), done);
         };
 
-        a = wait(l4);
+        a = wait(giveRightCode);
         REQUIRE(a.kind == Kind::SignedIn);
         REQUIRE(a.session.secondFactor);
     }
@@ -238,7 +238,7 @@ public:
 
         auto a = wait(body);
         UPDRAFT_COMPARE(a.message, std::string("Nobody came back from the browser in time. Try again."));
-        const auto l1 = [&](auto done)
+        const auto signInWithoutBrowser = [&](auto done)
         {
             const auto openBrowser = [](const std::string&)
             {
@@ -248,11 +248,11 @@ public:
             in.sso({}, openBrowser, done);
         };
 
-        a = wait(l1);
+        a = wait(signInWithoutBrowser);
         UPDRAFT_COMPARE(a.message, std::string("The browser could not be opened."));
         // the person said no at the provider
         std::thread browser;
-        const auto l2 = [&](auto done)
+        const auto signInWithBrowser = [&](auto done)
         {
             const auto openBrowser = [&](const std::string& url)
             {
@@ -274,24 +274,24 @@ public:
             in.sso({}, openBrowser, done);
         };
 
-        a = wait(l2);
+        a = wait(signInWithBrowser);
         browser.join();
         UPDRAFT_COMPARE(a.message, std::string("The sign-in was not completed in the browser."));
         // cancelled: the listener is gone and nobody is called
         bool called = false;
         std::string listener;
-        const auto l3 = [&](const std::string& url)
+        const auto keepListener = [&](const std::string& url)
         {
             listener = http::Query::parse(url.substr(url.find('?') + 1)).value("redirect_uri");
             return true;
         };
 
-        const auto l4 = [&](const SignIn::Answer&)
+        const auto onDone = [&](const SignIn::Answer&)
         {
             called = true;
         };
 
-        in.sso({}, l3, l4);
+        in.sso({}, keepListener, onDone);
         UPDRAFT_TRY(!listener.empty(), 5000);
         in.cancel();
         UPDRAFT_COMPARE(test::Fetch::run("GET", listener, "").status, 0);
@@ -426,7 +426,7 @@ public:
             REQUIRE(in.setServer("http://127.0.0.1:" + std::to_string(hostile->port())).empty());
             std::thread browser;
             bool opened = false;
-            const auto l1 = [&](auto done)
+            const auto signInWithSso = [&](auto done)
             {
                 const auto openBrowser = [&](const std::string& url)
                 {
@@ -443,7 +443,7 @@ public:
                 in.sso({}, openBrowser, done, std::chrono::seconds(2));
             };
 
-            const auto a = wait(l1);
+            const auto a = wait(signInWithSso);
 
             if (browser.joinable())
             {
@@ -485,12 +485,12 @@ public:
         UPDRAFT_COMPARE(j.dump(),
                         std::string(R"({"chunks":[{"data":"l1\nl2","seq":3}],"message":"x[2Jyz","ok":true})"));
         // and through the real program
-        const auto l1 = [](const http::ResponderPtr& s, const http::Request&)
+        const auto answerHostile = [](const http::ResponderPtr& s, const http::Request&)
         {
             s->sendJson(500, Json().set("message", "\x1b[2Jpwned"));
         };
 
-        http::HttpServer hostile({}, l1);
+        http::HttpServer hostile({}, answerHostile);
         std::string why;
         REQUIRE(hostile.start(&why));
         test::Process p;
@@ -530,12 +530,12 @@ public:
         c.startPolling(std::chrono::milliseconds(50));
         UPDRAFT_TRY(c.connected(), 5000);
         const Session next = signIn();
-        const auto l1 = [&]
+        const auto endSessions = [&]
         {
             s.server().accounts().store().endSessions(id);
         };
 
-        s.server().exclusively(l1);
+        s.server().exclusively(endSessions);
         UPDRAFT_TRY(!ended.empty(), 5000);
         test::Wait::wait(300);
         UPDRAFT_COMPARE(ended.size(), std::size_t(1)); // said once
@@ -606,12 +606,12 @@ public:
 
         for (int i = 0; i < 3; ++i)
         {
-            const auto l1 = [&](int status, const Json&)
+            const auto countGood = [&](int status, const Json&)
             {
                 ok += status == 200;
             };
 
-            f.request("GET", "/admin/machines", {}, l1);
+            f.request("GET", "/admin/machines", {}, countGood);
         }
 
         UPDRAFT_TRY(ok == 3, 5000);
@@ -620,20 +620,20 @@ public:
         c.s.clock += 15 * 60;
         int first = -1;
         int second = -1;
-        const auto l2 = [&](int status, const Json&)
+        const auto keepFirst = [&](int status, const Json&)
         {
             first = status;
         };
 
-        f.request("GET", "/admin/machines", {}, l2);
+        f.request("GET", "/admin/machines", {}, keepFirst);
         UPDRAFT_TRY(first == 401, 5000);
         REQUIRE(ended.empty());
-        const auto l3 = [&](int status, const Json&)
+        const auto keepSecond = [&](int status, const Json&)
         {
             second = status;
         };
 
-        f.request("GET", "/admin/machines", {}, l3);
+        f.request("GET", "/admin/machines", {}, keepSecond);
         UPDRAFT_TRY(second == 200, 5000);
 
         // disabled at the provider
@@ -823,7 +823,7 @@ public:
         UPDRAFT_COMPARE(run("--end " + keys.body["keys"][0]["id"].asString()), 0);
         // a program that was connected by signing in is in the same list
         std::string id;
-        const auto l1 = [&]
+        const auto addGrant = [&]
         {
             accounts::ClientGrant g
             {
@@ -840,7 +840,7 @@ public:
             id = s.server().accounts().clients().store().add(g);
         };
 
-        s.server().exclusively(l1);
+        s.server().exclusively(addGrant);
         UPDRAFT_COMPARE(run(""), 0);
         REQUIRE_MESSAGE((out.find("Helper (client.example)  vera  read  until ") != std::string::npos &&
                          out.find("signed in, back to localhost") != std::string::npos),

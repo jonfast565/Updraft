@@ -72,12 +72,12 @@ protected: // tests/gui/ipc adds the Qt client's case on the same fixture
         };
 
         std::thread worker(work);
-        const auto l1 = [&]
+        const auto isDone = [&]
         {
             return done.load();
         };
 
-        m_loop->runUntil(l1, 15000);
+        m_loop->runUntil(isDone, 15000);
         worker.join();
         return std::move(*out);
     }
@@ -124,12 +124,12 @@ public:
     {
         m_loop = makeLoop();
         m_name = "updraft-tst-ipcs-" + std::to_string(::updraft::test::Sys::pid());
-        const auto l1 = [this](const std::string& m, const Json& p)
+        const auto onCall = [this](const std::string& m, const Json& p)
         {
             return handle(m, p);
         };
 
-        m_server = std::make_unique<ipc::Server>(m_loop->reactor(), l1);
+        m_server = std::make_unique<ipc::Server>(m_loop->reactor(), onCall);
         std::string err;
         REQUIRE_MESSAGE(m_server->listen(m_name, false, &err), err.c_str());
     }
@@ -264,12 +264,12 @@ public:
         ipc::Server again(m_loop->reactor(), handler);
         std::string err;
         REQUIRE_MESSAGE(again.listen(m_name, false, &err), err.c_str());
-        const auto l1 = [](const std::string&, const Json&)
+        const auto answerOk = [](const std::string&, const Json&)
         {
             return ipc::Reply::ok();
         };
 
-        ipc::Server refused(m_loop->reactor(), l1);
+        ipc::Server refused(m_loop->reactor(), answerOk);
         REQUIRE(!refused.listen(m_name, false, &err));
         REQUIRE_MESSAGE(err.find("cannot create") != std::string::npos, err.c_str());
     }
@@ -330,12 +330,12 @@ public:
         ::updraft::test::File f(other);
         REQUIRE(f.open(::updraft::test::File::WriteOnly));
         f.close();
-        const auto l1 = [](const std::string&, const Json&)
+        const auto answerOk = [](const std::string&, const Json&)
         {
             return ipc::Reply::ok();
         };
 
-        ipc::Server refused(m_loop->reactor(), l1);
+        ipc::Server refused(m_loop->reactor(), answerOk);
         REQUIRE(!refused.listen(other, false, &err));
         REQUIRE_MESSAGE(err.find("not a socket") != std::string::npos, err.c_str());
         REQUIRE(f.exists());
@@ -357,24 +357,24 @@ public:
 
         m_loop->runUntil(done, 5000);
         UPDRAFT_COMPARE(got, std::string(R"({"error":"malformed request"})") + "\n");
-        const auto l1 = [&]
+        const auto hasOneClient = [&]
         {
             return m_server->clientCount() == 1;
         };
 
-        m_loop->runUntil(l1, 2000);
+        m_loop->runUntil(hasOneClient, 2000);
         const auto work = [&]
         {
             rude.write(std::string(ipc::kMaxLine + 2, 'x'));
         };
 
         std::thread writer(work);
-        const auto l2 = [&]
+        const auto hasNoClient = [&]
         {
             return m_server->clientCount() == 0;
         };
 
-        m_loop->runUntil(l2, 5000);
+        m_loop->runUntil(hasNoClient, 5000);
         writer.join();
         UPDRAFT_COMPARE(m_server->clientCount(), std::size_t(0));
     }
@@ -396,12 +396,12 @@ public:
         for (int i = 0; i < 64 && m_server->clientCount() == 1; ++i)
         {
             m_server->broadcast("noise", big);
-            const auto l1 = []
+            const auto never = []
             {
                 return false;
             };
 
-            m_loop->runUntil(l1, 5);
+            m_loop->runUntil(never, 5);
         }
 
         UPDRAFT_COMPARE(m_server->clientCount(), std::size_t(0));
@@ -457,14 +457,14 @@ public:
         };
 
         c.call("echo", Json::parse(R"({"x":"y"})").value(), body);
-        const auto l1 = [&](ipc::Reply r)
+        const auto keepUnknown = [&](ipc::Reply r)
         {
             unknown = std::move(r);
         };
 
-        c.call("nonsense", Json::Object(), l1);
-        const auto l2 = [](ipc::Reply) {};
-        c.call("notify", Json::Object(), l2);
+        c.call("nonsense", Json::Object(), keepUnknown);
+        const auto ignoreAnswer = [](ipc::Reply) {};
+        c.call("notify", Json::Object(), ignoreAnswer);
         const auto heard = [&](const char* n)
         {
             return std::ranges::find(seen, n) != seen.end();
@@ -481,20 +481,20 @@ public:
         UPDRAFT_COMPARE(unknown->error, std::string("unknown method"));
         REQUIRE(heard("ping"));
         bool finished = false; // an event that comes later, on its own
-        const auto l3 = [&](const std::string& name, const Json& p)
+        const auto onFinished = [&](const std::string& name, const Json& p)
         {
             finished |= name == "finished" && p["ok"].asBool();
         };
 
-        c.onEvent(l3);
-        const auto l4 = [](ipc::Reply) {};
-        c.call("later", Json::Object(), l4);
-        const auto l5 = [&]
+        c.onEvent(onFinished);
+        const auto ignoreLater = [](ipc::Reply) {};
+        c.call("later", Json::Object(), ignoreLater);
+        const auto isFinished = [&]
         {
             return finished;
         };
 
-        m_loop->runUntil(l5, 5000);
+        m_loop->runUntil(isFinished, 5000);
         REQUIRE(finished);
     }
 
@@ -526,18 +526,18 @@ public:
         REQUIRE(echo);
         std::optional<ipc::Reply> lost;
         m_server.reset();
-        const auto l1 = [&](ipc::Reply r)
+        const auto keepLost = [&](ipc::Reply r)
         {
             lost = std::move(r);
         };
 
-        c.call("echo", Json::Object(), l1);
-        const auto l2 = [&]
+        c.call("echo", Json::Object(), keepLost);
+        const auto isLostAndClosed = [&]
         {
             return lost && closed;
         };
 
-        m_loop->runUntil(l2, 5000);
+        m_loop->runUntil(isLostAndClosed, 5000);
         REQUIRE(lost);
         UPDRAFT_COMPARE(lost->error, std::string("connection closed"));
         UPDRAFT_COMPARE(closed, 1);
@@ -546,41 +546,41 @@ public:
         REQUIRE(!c.connect(m_name, &err)); // nothing listens now
         REQUIRE(!err.empty());
         std::optional<ipc::Reply> refused; // a call on a closed client fails later, not inside call()
-        const auto l3 = [&](ipc::Reply r)
+        const auto keepRefused = [&](ipc::Reply r)
         {
             refused = std::move(r);
         };
 
-        c.call("echo", Json::Object(), l3);
+        c.call("echo", Json::Object(), keepRefused);
         REQUIRE(!refused);
-        const auto l4 = [&]
+        const auto isRefused = [&]
         {
             return refused.has_value();
         };
 
-        m_loop->runUntil(l4, 5000);
+        m_loop->runUntil(isRefused, 5000);
         UPDRAFT_COMPARE(refused->error, std::string("connection closed"));
-        const auto l5 = [this](const std::string& m, const Json& p)
+        const auto onCall = [this](const std::string& m, const Json& p)
         {
             return handle(m, p);
         };
 
-        m_server = std::make_unique<ipc::Server>(m_loop->reactor(), l5);
+        m_server = std::make_unique<ipc::Server>(m_loop->reactor(), onCall);
         REQUIRE(m_server->listen(m_name, false, &err));
         REQUIRE(c.connect(m_name, &err));
         std::optional<ipc::Reply> again;
-        const auto l6 = [&](ipc::Reply r)
+        const auto keepAgain = [&](ipc::Reply r)
         {
             again = std::move(r);
         };
 
-        c.call("echo", Json::parse(R"({"n":2})").value(), l6);
-        const auto l7 = [&]
+        c.call("echo", Json::parse(R"({"n":2})").value(), keepAgain);
+        const auto hasAnswerAgain = [&]
         {
             return again.has_value();
         };
 
-        m_loop->runUntil(l7, 5000);
+        m_loop->runUntil(hasAnswerAgain, 5000);
         REQUIRE(again);
         UPDRAFT_COMPARE(again->result["n"].asInt(), 2);
     }
@@ -632,12 +632,12 @@ public:
         REQUIRE(!a.connect(m_name, &err));
         REQUIRE_MESSAGE(err.find("another user") != std::string::npos, err);
         ipc::Client c;
-        const auto l1 = [&](std::intptr_t)
+        const auto otherServer = [&](std::intptr_t)
         {
             return other;
         };
 
-        c.setServerLookup(l1);
+        c.setServerLookup(otherServer);
         REQUIRE(!c.connect(m_name, 1000, &err));
         REQUIRE(!c.connected());
         const auto done = []
@@ -690,12 +690,12 @@ public:
             connect(); // within the listen backlog
         }
 
-        const auto l1 = [&]
+        const auto areTwelveClosed = [&]
         {
             return closed == 12;
         };
 
-        m_loop->runUntil(l1, 5000);
+        m_loop->runUntil(areTwelveClosed, 5000);
         UPDRAFT_COMPARE(closed, 12);
         UPDRAFT_COMPARE(m_server->clientCount(), std::size_t(0));
         welcome = true;
@@ -706,22 +706,22 @@ public:
             connect();
         }
 
-        const auto l2 = [&]
+        const auto areAllClosed = [&]
         {
             return closed == 15;
         };
 
-        m_loop->runUntil(l2, 5000);
+        m_loop->runUntil(areAllClosed, 5000);
         UPDRAFT_COMPARE(m_server->clientCount(), std::size_t(3)); // each user has a share, no more
 
         // Strangers take every place there is; whoever owns the machine still gets in.
         clients.clear();
-        const auto l3 = [&]
+        const auto hasNoClient = [&]
         {
             return m_server->clientCount() == 0;
         };
 
-        m_loop->runUntil(l3, 5000);
+        m_loop->runUntil(hasNoClient, 5000);
         int who = 0;
         bool owner = false;
         const auto peerLookup = [&](std::intptr_t)
@@ -742,12 +742,12 @@ public:
             connect();
         }
 
-        const auto l4 = [&]
+        const auto areTwoClosed = [&]
         {
             return closed == 2;
         };
 
-        m_loop->runUntil(l4, 5000);
+        m_loop->runUntil(areTwoClosed, 5000);
         UPDRAFT_COMPARE(m_server->clientCount(), std::size_t(4));
         owner = true;
 
@@ -756,12 +756,12 @@ public:
             connect();
         }
 
-        const auto l5 = [&]
+        const auto hasNineClients = [&]
         {
             return m_server->clientCount() == 9;
         };
 
-        m_loop->runUntil(l5, 5000);
+        m_loop->runUntil(hasNineClients, 5000);
         UPDRAFT_COMPARE(m_server->clientCount(), std::size_t(9));
         m_server->setPeerLookup(&ipc::Peer::of);
         m_server->setAdmission({}, 0, 0);
@@ -960,12 +960,12 @@ public:
         Json big = Json::Object();
         big.set("pad", std::string(ipc::kMaxLine, 'x'));
         m_server->broadcast("huge", big);
-        const auto l1 = [&]
+        const auto isClosed = [&]
         {
             return closed;
         };
 
-        m_loop->runUntil(l1, 5000);
+        m_loop->runUntil(isClosed, 5000);
         REQUIRE(closed);
     }
 
@@ -984,8 +984,8 @@ public:
         REQUIRE(c->connect(m_name, nullptr));
         const auto body = [](ipc::Reply) {};
         c->call("notify", Json::Object(), body);
-        const auto l1 = [](ipc::Reply) {};
-        c->call("notify", Json::Object(), l1);
+        const auto ignoreAnswer = [](ipc::Reply) {};
+        c->call("notify", Json::Object(), ignoreAnswer);
         const auto done = [&]
         {
             return !c;
@@ -994,12 +994,12 @@ public:
         m_loop->runUntil(done, 5000);
         REQUIRE(!c);
         UPDRAFT_COMPARE(events, 1);
-        const auto l2 = []
+        const auto never = []
         {
             return false;
         };
 
-        m_loop->runUntil(l2,
+        m_loop->runUntil(never,
                          50); // the rest arrives at nobody
     }
 };

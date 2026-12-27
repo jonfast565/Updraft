@@ -312,7 +312,7 @@ void DeskController::hideShared()
 
 void DeskController::later(int turn, std::function<void()> f)
 {
-    auto l1 = [this, turn, f = std::move(f)]
+    auto runIfCurrent = [this, turn, f = std::move(f)]
     {
         if (turn == m_turn)
         {
@@ -320,7 +320,7 @@ void DeskController::later(int turn, std::function<void()> f)
         }
     };
 
-    QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, std::move(runIfCurrent), Qt::QueuedConnection);
 }
 
 QString DeskController::who() const
@@ -524,7 +524,7 @@ void DeskController::runSession()
 void DeskController::runMacro()
 {
     const int turn = m_turn;
-    auto l1 = [this, turn](const desk::MacroPlayer::Progress& p)
+    auto onMacroStep = [this, turn](const desk::MacroPlayer::Progress& p)
     {
         auto when = [this, p]
         {
@@ -534,7 +534,7 @@ void DeskController::runMacro()
         later(turn, std::move(when));
     };
 
-    auto l2 = [this, turn](const desk::MacroPlayer::Progress& p)
+    auto onMacroEnd = [this, turn](const desk::MacroPlayer::Progress& p)
     {
         auto when = [this, p]
         {
@@ -545,7 +545,7 @@ void DeskController::runMacro()
     };
 
     m_macro = std::make_unique<desk::MacroRun>(*m_desktop, m_offer->command.macro,
-                                               std::chrono::minutes(m_offer->minutes), std::move(l1), std::move(l2));
+                                               std::chrono::minutes(m_offer->minutes), std::move(onMacroStep), std::move(onMacroEnd));
     m_banners->setLive(true);
     m_from->started(id());
     m_macro->start();

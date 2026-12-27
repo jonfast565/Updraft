@@ -320,12 +320,12 @@ legacy::RunResult Mac9Host::run(const legacy::RunRequest& request)
 
     legacy::RunResult failed;
     const auto source = legacy::Files::read(*this, request.file, MacScript::kMaxBytes, &failed.error);
-    const auto l1 = [this]
+    const auto showWorking = [this]
     {
         working({});
     };
 
-    return source ? MacScript::run(*source, request.timeoutSeconds, l1) : failed;
+    return source ? MacScript::run(*source, request.timeoutSeconds, showWorking) : failed;
 }
 
 legacy::RunResult Mac9Host::runInstalled(const legacy::RunRequest& request)

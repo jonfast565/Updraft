@@ -117,7 +117,7 @@ void SsoSignIn::start(Attempt attempt, std::function<void(Started)> done, Way wa
     {
         std::string why;
         const auto url = m_provider.authorizeUrl({ state, p.nonce, p.challenge, p.redirect, way == Way::Page }, &why);
-        const auto l1 = [&]
+        const auto startSignIn = [&]
         {
             if (!url)
             {
@@ -129,7 +129,7 @@ void SsoSignIn::start(Attempt attempt, std::function<void(Started)> done, Way wa
             done({ Outcome::Ok, {}, *url, state });
         };
 
-        m_exclusive(l1);
+        m_exclusive(startSignIn);
     };
 
     const bool taken = m_queue.post({ attempt.network, site }, std::move(body));
@@ -177,14 +177,14 @@ void SsoSignIn::verify(Attempt attempt, Done done)
     {
         const auto tokens = m_provider.redeem(code, verifier, p.redirect, p.nonce);
         bool in = false;
-        const auto l1 = [&]
+        const auto admitPerson = [&]
         {
             const Result r = admit(tokens);
             in = r.outcome == Outcome::Ok;
             done(r);
         };
 
-        m_exclusive(l1);
+        m_exclusive(admitPerson);
 
         if (!in && !tokens.refresh.empty())
         {
@@ -327,7 +327,7 @@ void SsoSignIn::renew(const Session& s, const Account& a, std::string refreshTok
     {
         const auto t = m_provider.renew(refreshToken, a.subject);
         bool ended = false;
-        const auto l1 = [&]
+        const auto renewSession = [&]
         {
             if (t.kind == Kind::Unavailable)
             {
@@ -382,7 +382,7 @@ void SsoSignIn::renew(const Session& s, const Account& a, std::string refreshTok
             });
         };
 
-        m_exclusive(l1);
+        m_exclusive(renewSession);
 
         if (ended)
         {

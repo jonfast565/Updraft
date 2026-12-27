@@ -472,14 +472,14 @@ std::vector<MachineStore::Contact> MachineStore::contacts() const
     };
 
     each("SELECT machine, received, interval_min, label, hostname FROM machine_telemetry", from);
-    const auto l1 = [&](const updraft::db::Row& q)
+    const auto readContact = [&](const updraft::db::Row& q)
     {
         Contact& c = all[q.text(0)];
         c.lastSeen = std::max(c.lastSeen, q.text(1));
     };
 
-    each("SELECT machine, MAX(received) FROM machine_state GROUP BY machine", l1);
-    const auto l2 = [&](const updraft::db::Row& q)
+    each("SELECT machine, MAX(received) FROM machine_state GROUP BY machine", readContact);
+    const auto readName = [&](const updraft::db::Row& q)
     {
         if (const auto it = all.find(q.text(0)); it != all.end())
         {
@@ -487,7 +487,7 @@ std::vector<MachineStore::Contact> MachineStore::contacts() const
         }
     };
 
-    each("SELECT machine, label, hostname FROM machine_names", l2);
+    each("SELECT machine, label, hostname FROM machine_names", readName);
 
     for (const auto& [id, about] : MachineAbout(m_db).all({}))
     {

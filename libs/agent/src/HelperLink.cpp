@@ -53,12 +53,12 @@ void HelperLink::connect()
     };
 
     m_client->onClosed(onClosed);
-    const auto l1 = [this](const std::string& name, const base::Json& params)
+    const auto onHelperEvent = [this](const std::string& name, const base::Json& params)
     {
         onEvent(name, params);
     };
 
-    m_client->onEvent(l1);
+    m_client->onEvent(onHelperEvent);
 
     std::string why;
     if (!m_client->connect(m_socket, &why))

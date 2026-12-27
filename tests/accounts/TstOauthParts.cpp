@@ -437,13 +437,13 @@ public:
     void nothingIsFetchedFromThisComputer()
     {
         std::atomic<int> asked{ 0 };
-        const auto l1 = [&](const http::ResponderPtr& s, const http::Request&)
+        const auto answerSecret = [&](const http::ResponderPtr& s, const http::Request&)
         {
             ++asked;
             s->send(200, "secret");
         };
 
-        http::HttpServer inside({}, l1);
+        http::HttpServer inside({}, answerSecret);
         std::string why;
         REQUIRE_MESSAGE(inside.start(&why), why);
         const auto fetch = [&](const std::string& url, bool open)

@@ -67,23 +67,23 @@ public:
         REQUIRE(c.line->transport() == only());
         const auto began = std::chrono::steady_clock::now();
         s.set("b", "7");
-        const auto l1 = [&]
+        const auto hasNewestB = [&]
         {
             return c.got["b"] == "7";
         };
 
-        REQUIRE(c.until(l1));
+        REQUIRE(c.until(hasNewestB));
         REQUIRE(std::chrono::steady_clock::now() - began < 1s);
         s.set("nobody", "1");
         c.line->watch({ "b", "c" });
         s.set("a", "2"); // no longer watched
         s.set("c", "1");
-        const auto l2 = [&]
+        const auto hasFirstC = [&]
         {
             return c.got["c"] == "1";
         };
 
-        REQUIRE(c.until(l2));
+        REQUIRE(c.until(hasFirstC));
         c.run(200ms);
         UPDRAFT_COMPARE(c.got["a"], std::string("1"));
         UPDRAFT_COMPARE(c.heard, 3);
@@ -108,12 +108,12 @@ public:
         c.run(150ms);
         s.set("b", "2");
         s.start(port);
-        const auto l1 = [&]
+        const auto hasSecondB = [&]
         {
             return c.got["b"] == "2";
         };
 
-        REQUIRE(c.until(l1));
+        REQUIRE(c.until(hasSecondB));
         UPDRAFT_COMPARE(c.heard, 2);
         REQUIRE(c.line->up());
     }
@@ -135,12 +135,12 @@ public:
         c.run(300ms);
         UPDRAFT_COMPARE(c.heard, 1);
         s.allow(true);
-        const auto l1 = [&]
+        const auto hasSecondA = [&]
         {
             return c.got["a"] == "2";
         };
 
-        REQUIRE(c.until(l1));
+        REQUIRE(c.until(hasSecondA));
     }
 
     void isRefusedWithoutTheToken()
@@ -180,12 +180,12 @@ public:
         one.run(200ms);
         UPDRAFT_COMPARE(s.hub->count("test"), std::size_t(1));
         s.set("a", "1");
-        const auto l1 = [&]
+        const auto hasHeardOnce = [&]
         {
             return two.heard == 1;
         };
 
-        REQUIRE(two.until(l1));
+        REQUIRE(two.until(hasHeardOnce));
         one.run(200ms);
         UPDRAFT_COMPARE(one.heard, 0); // it waits long before it comes back
     }
@@ -229,12 +229,12 @@ public:
             s.set("a", std::to_string(i));
         }
 
-        const auto l1 = [&]
+        const auto hasNewestA = [&]
         {
             return c.got["a"] == "200";
         };
 
-        REQUIRE(c.until(l1));
+        REQUIRE(c.until(hasNewestA));
         REQUIRE_MESSAGE(c.heard <= 4, c.heard);
     }
 
@@ -257,28 +257,28 @@ public:
         s.mute = true; // and one that holds streams back
         LiveClient d(s.url());
         d.start();
-        const auto l1 = [&]
+        const auto hasHeardOnce = [&]
         {
             return d.heard == 1;
         };
 
-        REQUIRE(d.until(l1));
+        REQUIRE(d.until(hasHeardOnce));
         REQUIRE(d.line->transport() == Transport::Poll);
         s.refuseSockets = 0;
-        const auto l2 = [&]
+        const auto isWebSocket = [&]
         {
             return c.line->transport() == Transport::WebSocket;
         };
 
-        REQUIRE(c.until(l2));
+        REQUIRE(c.until(isWebSocket));
         UPDRAFT_COMPARE(c.heard, 1);
         s.set("a", "2");
-        const auto l3 = [&]
+        const auto hasHeardTwice = [&]
         {
             return c.heard == 2;
         };
 
-        REQUIRE(c.until(l3));
+        REQUIRE(c.until(hasHeardTwice));
     }
 
     void aServerMayOfferFewer()
@@ -320,12 +320,12 @@ public:
         s.offer({ Transport::Poll });
         s.set("a", "2");
         s.start(port);
-        const auto l1 = [&]
+        const auto hasSecondA = [&]
         {
             return c.got["a"] == "2";
         };
 
-        REQUIRE(c.until(l1));
+        REQUIRE(c.until(hasSecondA));
         REQUIRE(c.line->transport() == Transport::Poll);
     }
 
@@ -392,12 +392,12 @@ public:
         two.run(300ms);
         UPDRAFT_COMPARE(two.heard, 0);
         one.line.reset();
-        const auto l1 = [&]
+        const auto hasHeardOnce = [&]
         {
             return two.heard == 1;
         };
 
-        REQUIRE(two.until(l1));
+        REQUIRE(two.until(hasHeardOnce));
     }
 
     void linesToldTogetherAreSpreadOut()
@@ -417,12 +417,12 @@ public:
         };
 
         auto hub = std::make_unique<Hub>(Hub::Options{}, h);
-        const auto l1 = [&](const http::ResponderPtr& s, const http::Request& r)
+        const auto serveHub = [&](const http::ResponderPtr& s, const http::Request& r)
         {
             hub->serve(s, r, { "test", {}, {}, 0ms, 20ms });
         };
 
-        http::HttpServer server({}, l1);
+        http::HttpServer server({}, serveHub);
         std::string err;
         REQUIRE_MESSAGE(server.start(&err), err);
         std::vector<std::unique_ptr<LiveClient>> all;

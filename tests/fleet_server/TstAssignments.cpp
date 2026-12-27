@@ -758,12 +758,12 @@ public:
         }
 
         const std::string at = b.made(R"({"packages":["fix"],"target":{"all":true}})");
-        const auto l1 = [&]
+        const auto hasNoVersion = [&]
         {
             return b.get(at).body["rows"][0]["why"].asString() == "no-version";
         };
 
-        const bool said = until(l1);
+        const bool said = until(hasNoVersion);
         const std::string log = stop();
         REQUIRE_MESSAGE(said, (b.get(at).text + log));
     }

@@ -662,12 +662,12 @@ void IdeDesk::build(bool replace)
 
             if (now != percent)
             {
-                auto l1 = [this, now]
+                auto showProgress = [this, now]
                 {
                     setProgress(now / 100.0);
                 };
 
-                QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
+                QMetaObject::invokeMethod(this, std::move(showProgress), Qt::QueuedConnection);
             }
 
             percent = now;
@@ -675,12 +675,12 @@ void IdeDesk::build(bool replace)
         };
 
         const auto made = ScriptBuild::package(s, platform, file.toStdString(), host);
-        auto l2 = [this, made, file]
+        auto finishRun = [this, made, file]
         {
             finish(made, file);
         };
 
-        return std::function<void()>(std::move(l2));
+        return std::function<void()>(std::move(finishRun));
     };
 
     m_job.start(std::move(err));

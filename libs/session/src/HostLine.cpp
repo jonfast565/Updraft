@@ -129,12 +129,12 @@ bool HostLine::wait()
     std::unique_lock lock(m_lock);
     for (;;)
     {
-        const auto l1 = [this]
+        const auto hasWork = [this]
         {
             return !m_reason.empty() || m_begin;
         };
 
-        m_wake.wait_for(lock, std::chrono::milliseconds(200), l1);
+        m_wake.wait_for(lock, std::chrono::milliseconds(200), hasWork);
 
         if (!m_reason.empty())
         {

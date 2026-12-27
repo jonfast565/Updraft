@@ -383,7 +383,7 @@ std::string SystemdMachine::log(const LogFilter& filter, const Sink& sink)
         return sink.stopped() || sink.enough() || past.cut || std::chrono::steady_clock::now() > until;
     };
 
-    const auto l1 = [&](std::string_view line)
+    const auto passPastEntry = [&](std::string_view line)
     {
         const auto e = past.cut ? std::nullopt : entry(line);
 
@@ -414,10 +414,10 @@ std::string SystemdMachine::log(const LogFilter& filter, const Sink& sink)
         }
     };
 
-    const auto l2 = [] {};
+    const auto ignoreEnd = [] {};
     const auto o = m_tools.stream(kJournalctl,
                                   with({ "-r", "--since=@" + std::to_string(now - std::int64_t(filter.minutes) * 60) }),
-                                  l1, l2, enough);
+                                  passPastEntry, ignoreEnd, enough);
 
     if (!o.started)
     {
@@ -442,7 +442,7 @@ std::string SystemdMachine::log(const LogFilter& filter, const Sink& sink)
         return {};
     }
 
-    const auto l3 = [&](std::string_view line)
+    const auto passEntry = [&](std::string_view line)
     {
         if (auto e = entry(line); e && filter.matches(e->line, e->unit))
         {
@@ -453,7 +453,7 @@ std::string SystemdMachine::log(const LogFilter& filter, const Sink& sink)
     const auto live = m_tools.stream(
         kJournalctl,
         with({ "-f", "--no-tail", newest.empty() ? "--since=@" + std::to_string(now) : "--after-cursor=" + newest }),
-        l3, sink.flush, sink.stopped);
+        passEntry, sink.flush, sink.stopped);
     return sink.stopped() ? "" : live.ok() ? "log-ended" : reason(live);
 }
 

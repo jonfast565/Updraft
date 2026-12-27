@@ -360,12 +360,12 @@ bool PipeWireCapture::start(Fd remote, std::uint32_t node, std::string* err)
     }
 
     std::unique_lock l(d->lock);
-    const auto l1 = [this]
+    const auto isKnown = [this]
     {
         return d->width > 0 || d->failed;
     };
 
-    const bool known = d->changed.wait_for(l, std::chrono::seconds(10), l1);
+    const bool known = d->changed.wait_for(l, std::chrono::seconds(10), isKnown);
 
     if (known && !d->failed)
     {

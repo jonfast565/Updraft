@@ -305,18 +305,18 @@ public:
         int restarts = 0;
         const auto fake = [&](TestService& s)
         {
-            const auto l1 = [&]
+            const auto countRestart = [&]
             {
                 ++restarts;
                 return std::string();
             };
 
-            const auto l2 = []
+            const auto firstBoot = []
             {
                 return BootMark{ "boot-1", 1 };
             };
 
-            s.engine().setRestarter({ l1, l2, true });
+            s.engine().setRestarter({ countRestart, firstBoot, true });
         };
 
         {

@@ -34,20 +34,20 @@ public:
 
         REQUIRE(Wait::waitFor(done, 5000));
         a.server->setPlan("clear", base::Time::now() + std::chrono::hours(1), {});
-        const auto l1 = [&]
+        const auto hasNoHosts = [&]
         {
             return m.hosts().empty();
         };
 
-        REQUIRE(Wait::waitFor(l1, 5000));
+        REQUIRE(Wait::waitFor(hasNoHosts, 5000));
         const auto pid = m.pid();
         a.server.reset();
-        const auto l2 = [&]
+        const auto hasStopped = [&]
         {
             return !m.helper->serving();
         };
 
-        REQUIRE(Wait::waitFor(l2, 5000));
+        REQUIRE(Wait::waitFor(hasStopped, 5000));
         REQUIRE(!base::Process::isAlive(pid));
     }
 
@@ -69,12 +69,12 @@ public:
 
         REQUIRE(Wait::waitFor(done, 5000));
         test::write(m.dir.filePath("now"), "");
-        const auto l1 = [&]
+        const auto hasAddress = [&]
         {
             return base::Text::join(a.lines, "").find("got an address") != std::string::npos;
         };
 
-        REQUIRE(Wait::waitFor(l1, 5000));
+        REQUIRE(Wait::waitFor(hasAddress, 5000));
     }
 
     void aMissingHelperIsWaitedFor()

@@ -322,12 +322,12 @@ public:
         form.send();
         UPDRAFT_TRY(joined == 1, 5000);
         Bench b({}); // and its sheet
-        const auto l1 = [&]
+        const auto pickFile = [&]
         {
             return QString::fromStdString(file);
         };
 
-        b.desk()->join()->setPick(l1);
+        b.desk()->join()->setPick(pickFile);
         b.desk()->join()->about("/x/updraftd", "", true);
         b.desk()->join()->begin();
         UPDRAFT_TRY(QuickLook::item(b.w(), "joinRoot"), 5000);

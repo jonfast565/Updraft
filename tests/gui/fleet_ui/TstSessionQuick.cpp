@@ -75,12 +75,12 @@ public:
         std::unique_ptr<test::FakeProvider> idp;
         const auto setUp = [&](AccountsServer& s)
         {
-            const auto l1 = [&s]
+            const auto clockNow = [&s]
             {
                 return s.clock.load();
             };
 
-            idp = std::make_unique<test::FakeProvider>(l1);
+            idp = std::make_unique<test::FakeProvider>(clockNow);
             accounts::SsoConfig c;
             c.name = "Example Corp";
             c.issuer = idp->issuer();

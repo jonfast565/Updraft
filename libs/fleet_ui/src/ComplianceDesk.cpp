@@ -199,7 +199,7 @@ void ComplianceDesk::showMachines()
     };
 
     fill(&m_failing, r.value(u"failing").toArray(), &m_tickedFailing, all);
-    const auto l1 = [](const QJsonObject& o)
+    const auto showExcepted = [](const QJsonObject& o)
     {
         const QString by = o.value(u"by").toString();
         QStringList line
@@ -217,7 +217,7 @@ void ComplianceDesk::showMachines()
         };
     };
 
-    fill(&m_excepted, r.value(u"excepted_machines").toArray(), &m_tickedExcepted, l1);
+    fill(&m_excepted, r.value(u"excepted_machines").toArray(), &m_tickedExcepted, showExcepted);
     emit changed();
 }
 
@@ -405,12 +405,12 @@ QStringList ComplianceDesk::keys(const RowsModel& rows)
 QStringList ComplianceDesk::ticked(const QSet<QString>& set, const RowsModel& rows) const
 {
     QStringList out = keys(rows);
-    const auto l1 = [&](const QString& id)
+    const auto isGone = [&](const QString& id)
     {
         return !set.contains(id);
     };
 
-    out.removeIf(l1);
+    out.removeIf(isGone);
     return out;
 }
 
@@ -673,7 +673,7 @@ void ComplianceDesk::remove()
         return;
     }
 
-    auto l1 = [this, id = m_chosen]
+    auto removeRule = [this, id = m_chosen]
     {
         m_core->saveRules(RuleList::without(m_core->rules(), id));
     };
@@ -683,7 +683,7 @@ void ComplianceDesk::remove()
         tr("Delete the rule “%1”?").arg(name()),
         tr("Machines are no longer checked against it. Its exceptions and fix are deleted."), tr("Delete rule")
     },
-          std::move(l1));
+          std::move(removeRule));
 }
 
 std::optional<QJsonArray> ComplianceDesk::readRules(const QByteArray& file, QString* why)

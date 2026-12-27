@@ -359,7 +359,7 @@ bool AsyncClient::connect(const std::string& name, std::string* err)
     }
 
     m_lines = {};
-    const auto l1 = [this](int ready)
+    const auto onReady = [this](int ready)
     {
         const std::weak_ptr<bool> alive = m_alive;
 
@@ -374,7 +374,7 @@ bool AsyncClient::connect(const std::string& name, std::string* err)
         }
     };
 
-    m_channel->start(m_reactor, l1);
+    m_channel->start(m_reactor, onReady);
     return true;
 }
 

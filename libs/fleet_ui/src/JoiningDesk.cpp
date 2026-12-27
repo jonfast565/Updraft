@@ -184,13 +184,13 @@ void JoiningDesk::refresh()
 
     m_any = !rows.isEmpty();
     const QString wanted = m_search.trimmed();
-    const auto l1 = [&](const QVariantMap& r)
+    const auto isOtherText = [&](const QVariantMap& r)
     {
         return !(r["text"].toString() + u' ' + r["line"].toString() + u' ' + r["key"].toString())
                     .contains(wanted, Qt::CaseInsensitive);
     };
 
-    rows.removeIf(l1);
+    rows.removeIf(isOtherText);
     m_list.put(rows);
 
     if (m_list.rowOf(m_chosen) < 0)
@@ -633,7 +633,7 @@ void JoiningDesk::shut()
         return;
     }
 
-    auto l1 = [this, id = id()]
+    auto shutOutNow = [this, id = id()]
     {
         desk()->setAccess({ id }, QStringLiteral("shut"));
     };
@@ -644,7 +644,7 @@ void JoiningDesk::shut()
             tr("It can't report or get anything from the fleet server until you let it in. What is installed there stays."),
             tr("Shut out")
         },
-        std::move(l1));
+        std::move(shutOutNow));
 }
 
 void JoiningDesk::again()
@@ -654,7 +654,7 @@ void JoiningDesk::again()
         return;
     }
 
-    auto l1 = [this, id = id()]
+    auto letInAgain = [this, id = id()]
     {
         desk()->setAccess({ id }, QStringLiteral("again"));
     };
@@ -664,7 +664,7 @@ void JoiningDesk::again()
         tr("Let %1 join again?").arg(name()),
         tr("Its key stops working now. It needs a new code, and has to be vouched for again."), tr("Let join again")
     },
-          std::move(l1));
+          std::move(letInAgain));
 }
 
 void JoiningDesk::removeCode()
@@ -674,7 +674,7 @@ void JoiningDesk::removeCode()
         return;
     }
 
-    auto l1 = [this, hash = id()]
+    auto removeCode = [this, hash = id()]
     {
         desk()->removeCode(hash);
     };
@@ -684,7 +684,7 @@ void JoiningDesk::removeCode()
         tr("Remove the code “%1”?").arg(name()), tr("No more machines can join with it. Those that did stay."),
         tr("Remove")
     },
-          std::move(l1));
+          std::move(removeCode));
 }
 
 } // namespace updraft::fleet_ui

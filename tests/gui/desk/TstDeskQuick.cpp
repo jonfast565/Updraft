@@ -166,18 +166,18 @@ public:
         };
 
         UPDRAFT_TRY(has(list), 5000);
-        const auto l1 = [](const auto& e)
+        const auto isMoveToMiddle = [](const auto& e)
         {
             return e.kind == desk::InputEvent::Kind::Move && std::abs(e.x - 0.5) < 0.01 && std::abs(e.y - 0.5) < 0.01;
         };
 
-        REQUIRE(has(l1));
-        const auto l2 = [](const auto& e)
+        REQUIRE(has(isMoveToMiddle));
+        const auto isButtonDown = [](const auto& e)
         {
             return e.kind == desk::InputEvent::Kind::Button && e.down;
         };
 
-        REQUIRE(has(l2));
+        REQUIRE(has(isButtonDown));
         UPDRAFT_TRY(r.c->text("stats").contains("fps"), 5000);
         r.desk()->macro()->load(macro(R"({"name":"Save","steps":[{"key":"ctrl+s"},{"wait":300},{"text":"licence"}]})"));
         REQUIRE(r.c->click("macros"));

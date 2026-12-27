@@ -176,12 +176,12 @@ public:
         {
             out.str({});
             err.str({});
-            const auto l1 = [&](const std::string&, std::string*)
+            const auto typeKey = [&](const std::string&, std::string*)
             {
                 return std::optional<std::string>(typed);
             };
 
-            return KeyCommand::run(args, { *ring, out, err, l1 });
+            return KeyCommand::run(args, { *ring, out, err, typeKey });
         };
 
         const std::string file = t.put("a.key", Crypto::toBase64(t.a));

@@ -106,7 +106,7 @@ void PasswordSignIn::run(const SignInGuard::Ticket& ticket, const WorkQueue::Fro
         const std::string better =
             matches && PasswordHash::outdated(hash, m_cost) ? PasswordHash::make(password, m_cost) : std::string();
         base::Secret::wipe(password);
-        const auto l1 = [&]
+        const auto refuseOrSignIn = [&]
         {
             if (!matches)
             {
@@ -137,7 +137,7 @@ void PasswordSignIn::run(const SignInGuard::Ticket& ticket, const WorkQueue::Fro
             done(right);
         };
 
-        m_exclusive(l1);
+        m_exclusive(refuseOrSignIn);
     };
 
     if (m_queue.post(from, std::move(job)))
@@ -155,12 +155,12 @@ bool PasswordSignIn::hash(const std::string& by, std::string password, std::func
     {
         const std::string h = PasswordHash::make(password, m_cost);
         base::Secret::wipe(password);
-        const auto l1 = [&]
+        const auto finishRefused = [&]
         {
             done(h);
         };
 
-        m_exclusive(l1);
+        m_exclusive(finishRefused);
     };
 
     return m_queue.post({ by, {}, true }, std::move(body));

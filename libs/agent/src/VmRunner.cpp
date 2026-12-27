@@ -564,7 +564,7 @@ bool VmRunner::start(const std::string& id, const fleet::Vms& vms)
         }
 
         out.finish();
-        auto l1 = [this, alive, id, last]
+        auto reportResult = [this, alive, id, last]
         {
             if (!*alive)
             {
@@ -584,7 +584,7 @@ bool VmRunner::start(const std::string& id, const fleet::Vms& vms)
             }
         };
 
-        m_scheduler.post(std::move(l1));
+        m_scheduler.post(std::move(reportResult));
     };
 
     m_worker = std::thread(std::move(work));

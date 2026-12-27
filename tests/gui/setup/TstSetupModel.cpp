@@ -208,47 +208,47 @@ public:
             REQUIRE_MESSAGE(w->result().ok, qPrintable(w.error()));
         };
 
-        const auto l1 = [](SetupLook& w)
+        const auto answerYes = [](SetupLook& w)
         {
             UPDRAFT_COMPARE(w->question()->answers(), QStringList({ "Yes", "No" }));
             REQUIRE(w.click("answer0"));
         };
 
-        ask("q1", "MB_YESNO|MB_ICONQUESTION", "IDYES", l1);
+        ask("q1", "MB_YESNO|MB_ICONQUESTION", "IDYES", answerYes);
         REQUIRE(has("q1", "yes.txt"));
-        const auto l2 = [](SetupLook& w)
+        const auto answerNo = [](SetupLook& w)
         {
             REQUIRE(w.click("answer1"));
         };
 
-        ask("q2", "MB_YESNO", "IDYES", l2);
+        ask("q2", "MB_YESNO", "IDYES", answerNo);
         REQUIRE((!has("q2", "yes.txt") && has("q2", "last.txt")));
-        const auto l3 = [](SetupLook& w)
+        const auto answerWithSpace = [](SetupLook& w)
         {
             UPDRAFT_TRY(QuickLook::item(w.window(), "answer1")->hasActiveFocus(), 2000);
             w.key(Qt::Key_Space);
         };
 
         ask("q3", "MB_YESNO", "IDNO",
-            l3); // /SD has the keyboard
+            answerWithSpace); // /SD has the keyboard
         REQUIRE(!has("q3", "yes.txt"));
-        const auto l4 = [](SetupLook& w)
+        const auto answerWithEscape = [](SetupLook& w)
         {
             UPDRAFT_TRY(QuickLook::item(w.window(), "answer0")->hasActiveFocus(), 2000);
             w.key(Qt::Key_Escape);
         };
 
         ask("q4", "MB_YESNO", "IDYES",
-            l4); // Escape says no
+            answerWithEscape); // Escape says no
         REQUIRE(!has("q4", "yes.txt"));
-        const auto l5 = [](SetupLook& w)
+        const auto answerIgnore = [](SetupLook& w)
         {
             UPDRAFT_COMPARE(w->question()->answers(), QStringList({ "Abort", "Retry", "Ignore" }));
             UPDRAFT_COMPARE(w->question()->standard(), 2);
             w->question()->answer(2);
         };
 
-        ask("q5", "MB_ABORTRETRYIGNORE", "IDIGNORE", l5);
+        ask("q5", "MB_ABORTRETRYIGNORE", "IDIGNORE", answerIgnore);
 
         // the window goes while a question is open: the run gets the standard answer and ends
         const Made m = make("q6", waiting("MB_OKCANCEL", "IDOK"));

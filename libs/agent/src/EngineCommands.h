@@ -36,22 +36,22 @@ public:
 
     bool install(const std::string& product, const std::string& version) override
     {
-        const auto l1 = [&](std::string* e)
+        const auto installNow = [&](std::string* e)
         {
             return m_e.install(product, version, e);
         };
 
-        return asCommand(l1);
+        return asCommand(installNow);
     }
 
     bool rollback(const std::string& product, const std::string& version) override
     {
-        const auto l1 = [&](std::string* e)
+        const auto rollbackNow = [&](std::string* e)
         {
             return m_e.rollback(product, version, e);
         };
 
-        return asCommand(l1);
+        return asCommand(rollbackNow);
     }
 
     std::string offerRefusal(const std::string& product) const override { return m_e.offerRefusal(product); }

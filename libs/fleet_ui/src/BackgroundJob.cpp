@@ -23,7 +23,7 @@ void BackgroundJob::start(Job job)
     {
         Finish finish = job(m_cancelled);
         // cancel() joins this thread, so the object outlives this call; a cancelled answer is dropped by its generation
-        auto l1 = [this, generation, finish = std::move(finish)]
+        auto finishIfCurrent = [this, generation, finish = std::move(finish)]
         {
             if (generation == m_generation && finish)
             {
@@ -31,7 +31,7 @@ void BackgroundJob::start(Job job)
             }
         };
 
-        QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, std::move(finishIfCurrent), Qt::QueuedConnection);
     };
 
     m_thread = std::thread(std::move(work));

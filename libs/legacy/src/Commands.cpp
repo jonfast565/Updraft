@@ -235,14 +235,14 @@ Commands::Outcome Commands::obey(Waiting& w, const Updates& updates, Json* resul
 std::string Commands::open(fleet::Command* c) const
 {
     const State::Member& me = m_state.member;
-    const auto l1 = [this, &me](std::string_view about, std::string_view letter)
+    const auto openOwn = [this, &me](std::string_view about, std::string_view letter)
     {
         auto now = SealedLetter::open(me.key, about, letter);
         const bool older = !now.mine && !me.before.empty() && MachineKey::beforeOpens(me.made, m_host.now());
         return older ? SealedLetter::open(me.before, about, letter) : now;
     };
 
-    return fleet::SealedScript::openIn(c, l1, nullptr);
+    return fleet::SealedScript::openIn(c, openOwn, nullptr);
 }
 
 std::string Commands::scriptRefusal(const fleet::Script& s, std::string* file) const

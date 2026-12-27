@@ -117,7 +117,7 @@ void FleetSorting::ask(const char* path, std::function<void(const Json&)> take)
 
 void FleetSorting::load()
 {
-    const auto l1 = [this](const Json& body)
+    const auto onCategories = [this](const Json& body)
     {
         std::string why;
         auto list = MachineCategories::parse(body["categories"], &why);
@@ -146,8 +146,8 @@ void FleetSorting::load()
         m_gotCategories = true;
     };
 
-    ask(kCategories, l1);
-    const auto l2 = [this](const Json& body)
+    ask(kCategories, onCategories);
+    const auto onGroups = [this](const Json& body)
     {
         std::string why;
         auto list = SmartGroups::parse(body["groups"], &why);
@@ -163,7 +163,7 @@ void FleetSorting::load()
         m_gotGroups = true;
     };
 
-    ask(kGroups, l2);
+    ask(kGroups, onGroups);
 }
 
 QStringList FleetSorting::labels(const QStringList& tags) const
@@ -212,7 +212,7 @@ QString FleetSorting::whyNotApprove() const
 
 void FleetSorting::send(const QByteArray& method, const char* path, const Json& body, Done done)
 {
-    auto l1 = [self = QPointer(this), done = std::move(done)](int status, const QJsonObject& answer)
+    auto onAnswer = [self = QPointer(this), done = std::move(done)](int status, const QJsonObject& answer)
     {
         if (!self)
         {
@@ -224,7 +224,7 @@ void FleetSorting::send(const QByteArray& method, const char* path, const Json& 
         self->m_client->refresh();
     };
 
-    m_client->request(method, QString::fromLatin1(path), QByteArray::fromStdString(body.dump()), std::move(l1));
+    m_client->request(method, QString::fromLatin1(path), QByteArray::fromStdString(body.dump()), std::move(onAnswer));
 }
 
 void FleetSorting::saveCategories(const Json& list, Done done)

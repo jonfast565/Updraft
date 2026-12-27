@@ -136,7 +136,7 @@ public:
     // The same over HTTP, until this is gone.
     std::string serve()
     {
-        const auto l1 = [this](const std::shared_ptr<TestHttpServer::Connection>& c, const TestHttpServer::Request& r)
+        const auto answerRequest = [this](const std::shared_ptr<TestHttpServer::Connection>& c, const TestHttpServer::Request& r)
         {
             const Json a = answer(r.target);
             const std::string body = a.isNull() ? R"({"ok":false,"message":"no such thing"})" : a.dump();
@@ -146,7 +146,7 @@ public:
             c->close();
         };
 
-        m_http = std::make_unique<TestHttpServer>(l1);
+        m_http = std::make_unique<TestHttpServer>(answerRequest);
         REQUIRE(m_http->start());
         std::string base = m_http->baseUrl();
         base.pop_back();

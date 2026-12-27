@@ -713,12 +713,12 @@ QString MachineSettingsDesk::standNote(const std::string& path) const
         return std::ranges::all_of(s.states, matches);
     };
 
-    const auto l1 = [&](const Stand& s)
+    const auto hasProblem = [&](const Stand& s)
     {
         return !fine(s);
     };
 
-    const auto not_ = std::ranges::count_if(all, l1);
+    const auto not_ = std::ranges::count_if(all, hasProblem);
 
     if (not_ == 0)
     {

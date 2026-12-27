@@ -218,12 +218,12 @@ public:
         UPDRAFT_COMPARE(lab.viewer.word(), std::string("disconnected"));
         UPDRAFT_COMPARE(lab.viewer.count(), std::size_t(240));
         UPDRAFT_COMPARE(lab.viewer.got.back(), std::string("last 39"));
-        const auto l1 = [&]
+        const auto hasNoSession = [&]
         {
             return lab.relay->sessions() == 0;
         };
 
-        REQUIRE(test::Wait::until(l1, 3000));
+        REQUIRE(test::Wait::until(hasNoSession, 3000));
     }
 
     // As a program that prints line by line makes them: far more messages than one request may carry, and few bytes.
@@ -303,12 +303,12 @@ public:
         REQUIRE(lab.relay->allow(next, base::Time::now() + 1min));
         again.link = std::make_unique<RelayLink>(lab.options(true, {}, true));
         again.open();
-        const auto l1 = [&]
+        const auto hasOpened = [&]
         {
             return again.opens() == 1;
         };
 
-        REQUIRE(test::Wait::until(l1, 3000));
+        REQUIRE(test::Wait::until(hasOpened, 3000));
         UPDRAFT_COMPARE(int(lab.proxy->upgrades), before);
     }
 
@@ -425,13 +425,13 @@ public:
         ws::Client agent(old);
         std::mutex lock;
         std::vector<std::string> got;
-        const auto l1 = [&](std::string m)
+        const auto keepMessage = [&](std::string m)
         {
             const std::lock_guard l(lock);
             got.push_back(std::move(m));
         };
 
-        agent.open({ {}, l1, {} });
+        agent.open({ {}, keepMessage, {} });
         lab.start(lab.viewer, {}, false);
         lab.viewer.link->send("hello");
         const auto done = [&]
@@ -443,16 +443,16 @@ public:
         REQUIRE(test::Wait::until(done));
         UPDRAFT_COMPARE(got.at(0), std::string("hello")); // and no empty first word
         agent.send("hello yourself");
-        const auto l2 = [&]
+        const auto hasMessage = [&]
         {
             return lab.viewer.count() == 1;
         };
 
-        REQUIRE(test::Wait::until(l2));
+        REQUIRE(test::Wait::until(hasMessage));
         agent.close();
 
         std::mutex placing; // an event may come before upgrade() has returned: it waits for the socket
-        const auto l3 = [&placing](const http::ResponderPtr& s, const http::Request& r)
+        const auto answerAsBefore = [&placing](const http::ResponderPtr& s, const http::Request& r)
         {
             // a relay that knows nothing of it
             if (!http::Responder::isUpgrade(r))
@@ -478,7 +478,7 @@ public:
                                  });
         };
 
-        http::HttpServer before({}, l3);
+        http::HttpServer before({}, answerAsBefore);
         std::string why;
         REQUIRE_MESSAGE(before.start(&why), why);
         auto o = lab.options(false, {}, false);
@@ -487,12 +487,12 @@ public:
         e.link = std::make_unique<RelayLink>(o);
         e.open();
         e.link->send("echo");
-        const auto l4 = [&]
+        const auto hasEarlyMessage = [&]
         {
             return e.count() == 1;
         };
 
-        REQUIRE(test::Wait::until(l4));
+        REQUIRE(test::Wait::until(hasEarlyMessage));
         REQUIRE(e.link->transport() == Transport::WebSocket);
     }
 
@@ -506,12 +506,12 @@ public:
         o.binary = true;
         std::atomic<bool> open{ false };
         ws::Client gone(o);
-        const auto l1 = [&]
+        const auto onOpen = [&]
         {
             open = true;
         };
 
-        gone.open({ l1, {}, {} });
+        gone.open({ onOpen, {}, {} });
         const auto done = [&]
         {
             return open.load();
@@ -531,12 +531,12 @@ public:
             End e;
             e.link = std::make_unique<RelayLink>(lab.options(false, {}, false));
             e.open();
-            const auto l2 = [&]
+            const auto hasOpenedOrEnded = [&]
             {
                 return e.opens() || !e.word().empty();
             };
 
-            REQUIRE(test::Wait::until(l2, 8000));
+            REQUIRE(test::Wait::until(hasOpenedOrEnded, 8000));
             return e.opens() == 1;
         };
 

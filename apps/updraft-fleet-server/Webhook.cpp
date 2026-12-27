@@ -21,7 +21,7 @@ Webhook::Webhook(io::Scheduler& scheduler, io::HttpClient& http, Options o)
     };
 
     m_pause.setCallback(callback);
-    const auto l1 = [this]
+    const auto onTimeout = [this]
     {
         if (m_call)
         {
@@ -31,7 +31,7 @@ Webhook::Webhook(io::Scheduler& scheduler, io::HttpClient& http, Options o)
         ended(m_sending, 0, true);
     };
 
-    m_deadline.setCallback(l1);
+    m_deadline.setCallback(onTimeout);
 }
 
 Webhook::~Webhook()

@@ -100,12 +100,12 @@ void NearbyServer::listen()
     http::HttpServer::Options o;
     o.bindAddress = m_config.bind;
     o.port = m_config.port;
-    const auto l1 = [this](const ResponderPtr& r, const Request& q)
+    const auto onRequest = [this](const ResponderPtr& r, const Request& q)
     {
         handle(r, q);
     };
 
-    auto server = std::make_unique<http::HttpServer>(o, l1);
+    auto server = std::make_unique<http::HttpServer>(o, onRequest);
     const std::string where = m_config.bind + " port " + std::to_string(m_config.port);
 
     std::string why;

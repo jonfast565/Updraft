@@ -524,7 +524,7 @@ void NeedsForm::checkHere()
     auto err = [this, script = m_build()]
     {
         const auto found = ScriptBuild::checkHere(script);
-        auto l1 = [this, found, text = script.text]
+        auto showFound = [this, found, text = script.text]
         {
             if (text == m_script.toStdString())
             {
@@ -534,7 +534,7 @@ void NeedsForm::checkHere()
             emit checked();
         };
 
-        return std::function<void()>(std::move(l1));
+        return std::function<void()>(std::move(showFound));
     };
 
     m_job.start(std::move(err));

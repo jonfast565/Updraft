@@ -142,7 +142,7 @@ struct ApprovalBench
 
     void admit(int lasts = 90)
     {
-        const auto l1 = [&](const certs::RenewalRound& r, certs::TrustEditor& e)
+        const auto approveRequest = [&](const certs::RenewalRound& r, certs::TrustEditor& e)
         {
             REQUIRE(r.requests.size() == 1);
             UPDRAFT_COMPARE(e.add(r.requests[0].request(),
@@ -151,7 +151,7 @@ struct ApprovalBench
                             std::string());
         };
 
-        const auto a = atTheRoot(l1);
+        const auto a = atTheRoot(approveRequest);
         REQUIRE_MESSAGE(a.status == 200, a.text);
     }
 

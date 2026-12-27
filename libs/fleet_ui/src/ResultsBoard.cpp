@@ -194,7 +194,7 @@ void ResultsBoard::work()
             return BackgroundJob::Finish();
         }
 
-        auto l1 = [this, a, report]
+        auto showReport = [this, a, report]
         {
             m_report = report; // together with the rows and groups that point into it
             m_answer = std::move(*a);
@@ -203,7 +203,7 @@ void ResultsBoard::work()
             render();
         };
 
-        return BackgroundJob::Finish(std::move(l1));
+        return BackgroundJob::Finish(std::move(showReport));
     };
 
     m_job.start(std::move(err));

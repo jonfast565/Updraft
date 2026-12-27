@@ -67,30 +67,30 @@ public:
         const auto most = std::ranges::max_element(bySite, isBefore);
         if (network >= m_limits.perNetwork)
         {
-            const auto l1 = [&](const T& e)
+            const auto isSameNetwork = [&](const T& e)
             {
                 return e.network == one.network;
             };
 
-            dropOldest(l1, &gone);
+            dropOldest(isSameNetwork, &gone);
         }
         else if (bySite[one.site] >= m_limits.perSite)
         {
-            const auto l1 = [&](const T& e)
+            const auto isSameSite = [&](const T& e)
             {
                 return e.site == one.site;
             };
 
-            dropOldest(l1, &gone);
+            dropOldest(isSameSite, &gone);
         }
         else if (m_items.size() >= m_limits.most)
         {
-            auto l1 = [site = most->first](const T& e)
+            auto isOfSite = [site = most->first](const T& e)
             {
                 return e.site == site;
             };
 
-            dropOldest(std::move(l1), &gone);
+            dropOldest(std::move(isOfSite), &gone);
         }
 
         m_items.insert_or_assign(key, Item

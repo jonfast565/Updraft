@@ -47,12 +47,12 @@ bool OwnFile::validPattern(const std::string& p)
         return false;
     }
 
-    const auto l1 = [](const fs::path& part)
+    const auto isStep = [](const fs::path& part)
     {
         return part == ".." || part == ".";
     };
 
-    return std::none_of(path.begin(), path.end(), l1);
+    return std::none_of(path.begin(), path.end(), isStep);
 }
 
 bool OwnFile::under(const std::string& dir, const std::string& never)

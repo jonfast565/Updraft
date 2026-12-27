@@ -90,12 +90,12 @@ std::string Whole::start(const std::string& pass)
         return system;
     };
 
-    const auto l1 = [this]
+    const auto onLeft = [this]
     {
         ++left;
     };
 
-    helper = std::make_unique<desk_helper::DeskHelper>(test::TestLoop::loop(), std::move(o), l1);
+    helper = std::make_unique<desk_helper::DeskHelper>(test::TestLoop::loop(), std::move(o), onLeft);
     helper->start();
     return {};
 }

@@ -256,12 +256,12 @@ public:
         const std::string oscar = s.token("oscar");
         const auto look = [&](int minutes)
         {
-            const auto l1 = [&]
+            const auto tickAlerts = [&]
             {
                 s.server().alerts().tick(Time::now() + std::chrono::minutes(minutes));
             };
 
-            s.server().exclusively(l1);
+            s.server().exclusively(tickAlerts);
             test::Wait::wait(150);
         };
 

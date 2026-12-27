@@ -345,7 +345,7 @@ void FleetServerMain::notes(const FleetServer::Options& o, FleetServer& server)
 {
     bool admins = false;
     bool shared = false;
-    const auto l1 = [&]
+    const auto lookAtAccounts = [&]
     {
         for (const auto& a : server.accounts().store().all())
         {
@@ -355,7 +355,7 @@ void FleetServerMain::notes(const FleetServer::Options& o, FleetServer& server)
         shared = !o.adminToken.empty() && server.accounts().store().isOn("shared_token", true, false);
     };
 
-    server.exclusively(l1);
+    server.exclusively(lookAtAccounts);
 
     if (!admins && !shared)
     {

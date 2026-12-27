@@ -473,14 +473,14 @@ public:
         UPDRAFT_TRY_COMPARE(w.commands()->list()->count(), 1, 10000);
         REQUIRE((!w.commands()->automatic() && !QuickLook::item(w.w(), "stopAutomation")));
         const std::string id = w.commands()->chosen().toStdString();
-        const auto l1 = [&]
+        const auto addAutomaticCommand = [&]
         {
             REQUIRE(w.server.accounts().store().db().execute(
                 "INSERT INTO automatic_commands(command, made, who, reason) VALUES (?,?,?,?)",
                 { id, std::int64_t(1), "eve via key 'laptop'", "It crashes\xE2\x80\xAE" }));
         };
 
-        w.server.exclusively(l1);
+        w.server.exclusively(addAutomaticCommand);
         w.client.refresh();
         UPDRAFT_TRY(w.commands()->automatic(), 10000);
         REQUIRE(w.commands()->list()->rows()[0].value("line").toString().startsWith("Automatic"));

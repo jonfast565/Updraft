@@ -117,13 +117,13 @@ public:
     {
         std::string why;
         const Json own = json(R"({"scripts":{"enabled":false}})");
-        const auto l1 = [](const Json&, std::string*)
+        const auto isAccepted = [](const Json&, std::string*)
         {
             return true;
         };
 
         REQUIRE(
-            !OwnSettings::apply(own.dump(), kNoFleet, { "0", { { Do::Set, "scripts.enabled", true } } }, { l1 }, &why));
+            !OwnSettings::apply(own.dump(), kNoFleet, { "0", { { Do::Set, "scripts.enabled", true } } }, { isAccepted }, &why));
         REQUIRE(why.find("meanwhile") != std::string::npos);
         REQUIRE(OwnSettings::version(own) != OwnSettings::version(json(R"({"scripts":{"enabled":true}})")));
         // A password can't be tried out against the version.

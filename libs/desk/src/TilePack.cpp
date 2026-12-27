@@ -99,7 +99,7 @@ bool TilePack::pack(const Image& now, Picture* last, const std::vector<std::uint
 
     const std::size_t n = piecesFor(tiles.size());
     std::string packed[kMaxPieces];
-    const auto l1 = [&](std::size_t i)
+    const auto packPiece = [&](std::size_t i)
     {
         const std::size_t from = tiles.size() * i / n;
         const std::size_t to = tiles.size() * (i + 1) / n;
@@ -120,7 +120,7 @@ bool TilePack::pack(const Image& now, Picture* last, const std::vector<std::uint
         packed[i].resize(ZSTD_isError(size) ? 0 : size);
     };
 
-    each(n, l1);
+    each(n, packPiece);
     Bytes::put32(data, std::uint32_t(tiles.size()));
 
     for (const std::uint32_t t : tiles)
@@ -232,7 +232,7 @@ bool TilePack::open(std::string_view s, const TileGrid& g, bool all)
 
 void TilePack::put(const TileGrid& g, Picture* to)
 {
-    const auto l1 = [&](std::size_t i)
+    const auto unpackPiece = [&](std::size_t i)
     {
         const auto* from = reinterpret_cast<const std::uint8_t*>(m_pieces[i].raw.data());
         for (std::size_t t = m_tiles.size() * i / m_count; t < m_tiles.size() * (i + 1) / m_count; ++t)
@@ -243,7 +243,7 @@ void TilePack::put(const TileGrid& g, Picture* to)
         }
     };
 
-    each(m_count, l1);
+    each(m_count, unpackPiece);
 }
 
 } // namespace updraft::desk

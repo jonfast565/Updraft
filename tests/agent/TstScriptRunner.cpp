@@ -439,12 +439,12 @@ public:
         REQUIRE(InstallLogStream::newLogId().rfind("job-", 0) == 0);
         // paused and going again are records of their own, not the end
         sent.clear();
-        const auto l1 = [&](const base::Json& r)
+        const auto keepRecord = [&](const base::Json& r)
         {
             sent.push_back(r);
         };
 
-        InstallLogStream paused({ "abcdef0123456789", "cmd-43", "acme", "2.0.0", "update" }, 1024, l1);
+        InstallLogStream paused({ "abcdef0123456789", "cmd-43", "acme", "2.0.0", "update" }, 1024, keepRecord);
         paused.begin();
         paused.setPaused(true);
         paused.setPaused(false);

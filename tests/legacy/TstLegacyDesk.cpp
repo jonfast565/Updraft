@@ -64,12 +64,12 @@ class TstLegacyDesk
             auto b = Handshake::KeyPair::make();
             auto host = Handshake::host(a, b.publicKey, "t");
             viewer = std::move(Handshake::viewer(b, a.publicKey, "t")->channel);
-            const auto l1 = [this](std::string r)
+            const auto onRecord = [this](std::string r)
             {
                 heard(r);
             };
 
-            const auto l2 = [this]
+            const auto isWaiting = [this]
             {
                 return waiting;
             };
@@ -77,8 +77,8 @@ class TstLegacyDesk
             s = std::make_unique<DeskSession>(screen, options, std::move(host->channel), screen.time,
                                               DeskSession::Line
                                               {
-                                                  l1,
-                                                  l2
+                                                  onRecord,
+                                                  isWaiting
                                               });
         }
 
@@ -630,13 +630,13 @@ public:
 
         for (const int status : { 400, 401, 403, 404, 406, 409 })
         {
-            auto l1 = [status](const Json&, int* s, Json*)
+            auto answerStatus = [status](const Json&, int* s, Json*)
             {
                 *s = status;
                 return std::string();
             };
 
-            DeskLink no(std::move(l1), "l", "t");
+            DeskLink no(std::move(answerStatus), "l", "t");
             REQUIRE(no.turn(0, &got) == DeskLink::Turn::Over);
         }
     }

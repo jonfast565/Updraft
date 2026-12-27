@@ -214,12 +214,12 @@ public:
         m.cfg.report.identify = false;
         m.start();
         m.check();
-        const auto l1 = [&]
+        const auto hasNoName = [&]
         {
             return listed()["label"].isNull() && listed()["hostname"].isNull();
         };
 
-        REQUIRE(test::Wait::waitFor(l1, 15000));
+        REQUIRE(test::Wait::waitFor(hasNoName, 15000));
 
         m.cfg.source.url =
             "http://127.0.0.1:" + std::to_string(s.server->port()) + "0/updates/"; // elsewhere: it may be mistyped
@@ -261,12 +261,12 @@ public:
         ::updraft::test::TestMachines::letIn(*s.server, m.cfg.stateDir);
         m.check();
         const std::int64_t serial = m.f.fleet.file.serial;
-        const auto l1 = [&]
+        const auto hasNewTrust = [&]
         {
             return s.trustOf(id)["serial"].integer() == serial;
         };
 
-        REQUIRE_MESSAGE(test::Wait::waitFor(l1, 15000), m.engine->history(50).dump());
+        REQUIRE_MESSAGE(test::Wait::waitFor(hasNewTrust, 15000), m.engine->history(50).dump());
         Json progress;
         const auto done = [&]
         {

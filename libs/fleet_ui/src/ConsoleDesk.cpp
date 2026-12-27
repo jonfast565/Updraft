@@ -85,48 +85,48 @@ ConsoleDesk::ConsoleDesk(ConsoleCore* core, QObject* parent)
     };
 
     core->setOpenSession(open);
-    const auto l1 = [this](const SureQuestion& question, std::function<void()> yes)
+    const auto askCompliance = [this](const SureQuestion& question, std::function<void()> yes)
     {
         m_sure.ask(question, std::move(yes));
     };
 
-    m_compliance.setAsk(l1);
-    const auto l2 = [this](const SureQuestion& question, std::function<void()> yes)
+    m_compliance.setAsk(askCompliance);
+    const auto askSavedRoot = [this](const SureQuestion& question, std::function<void()> yes)
     {
         m_sure.ask(question, std::move(yes));
     };
 
-    m_savedRoot.setAsk(l2);
-    const auto l3 = [this](const SureQuestion& question, std::function<void()> yes)
+    m_savedRoot.setAsk(askSavedRoot);
+    const auto askSettings = [this](const SureQuestion& question, std::function<void()> yes)
     {
         m_sure.ask(question, std::move(yes));
     };
 
-    m_settings.setAsk(l3);
-    const auto l4 = [this](const SureQuestion& question, std::function<void()> yes)
+    m_settings.setAsk(askSettings);
+    const auto askSoftware = [this](const SureQuestion& question, std::function<void()> yes)
     {
         m_sure.ask(question, std::move(yes));
     };
 
-    m_software.setAsk(l4);
-    const auto l5 = [this](const SureQuestion& question, std::function<void()> yes)
+    m_software.setAsk(askSoftware);
+    const auto askAccounts = [this](const SureQuestion& question, std::function<void()> yes)
     {
         m_sure.ask(question, std::move(yes));
     };
 
-    m_accounts.setAsk(l5);
-    const auto l6 = [this](const SureQuestion& question, std::function<void()> yes)
+    m_accounts.setAsk(askAccounts);
+    const auto askCommands = [this](const SureQuestion& question, std::function<void()> yes)
     {
         m_sure.ask(question, std::move(yes));
     };
 
-    m_rollouts.commands()->setAsk(l6);
-    const auto l7 = [this](const SureQuestion& question, std::function<void()> yes)
+    m_rollouts.commands()->setAsk(askCommands);
+    const auto askAccessKeys = [this](const SureQuestion& question, std::function<void()> yes)
     {
         m_sure.ask(question, std::move(yes));
     };
 
-    m_accessKeys.setAsk(l7);
+    m_accessKeys.setAsk(askAccessKeys);
     const auto askUnsent = [this](const SureQuestion& question, std::function<void()> yes)
     {
         m_sure.ask(question, std::move(yes));
@@ -146,18 +146,18 @@ ConsoleDesk::ConsoleDesk(ConsoleCore* core, QObject* parent)
     };
 
     session()->setAskOwed(askOwed);
-    const auto l8 = [this](const SureQuestion& question, std::function<void()> yes)
+    const auto askJoining = [this](const SureQuestion& question, std::function<void()> yes)
     {
         m_sure.ask(question, std::move(yes));
     };
 
-    m_joining.setAsk(l8);
-    const auto l9 = [this](const SureQuestion& question, std::function<void()> yes)
+    m_joining.setAsk(askJoining);
+    const auto askMachineSettings = [this](const SureQuestion& question, std::function<void()> yes)
     {
         m_sure.ask(question, std::move(yes));
     };
 
-    m_machineSettings.setAsk(l9);
+    m_machineSettings.setAsk(askMachineSettings);
     connect(&m_help, &HelpBoard::machineWanted, this, &ConsoleDesk::openMachine);
     const auto onAnswerWanted = [this](const QString& machine, const QString& title)
     {
@@ -674,22 +674,22 @@ void ConsoleDesk::setPublishing(Publishing* publishing)
 
 void ConsoleDesk::setRolloutPlans(RolloutPlans* plans)
 {
-    const auto l1 = [this](const rollout::Inventory& inv, const rollout::Plan& draft, PlanForm::Save save)
+    const auto askPlan = [this](const rollout::Inventory& inv, const rollout::Plan& draft, PlanForm::Save save)
     {
         m_plan.ask(inv, draft, std::move(save));
     };
 
-    const auto l2 = [this](const ApprovalQuestion& question, ApprovalQuestion::Answer answer)
+    const auto askApproval = [this](const ApprovalQuestion& question, ApprovalQuestion::Answer answer)
     {
         m_approving.ask(question, std::move(answer));
     };
 
-    const auto l3 = [this](const SureQuestion& question, std::function<void()> yes)
+    const auto askSure = [this](const SureQuestion& question, std::function<void()> yes)
     {
         m_sure.ask(question, std::move(yes));
     };
 
-    plans->setAsk({ l1, l2, l3 });
+    plans->setAsk({ askPlan, askApproval, askSure });
     connect(plans, &RolloutPlans::notice, m_core, &ConsoleCore::showNotice);
     connect(plans, &RolloutPlans::notificationRaised, m_core, &ConsoleCore::notificationRaised);
     auto stage = [plans = QPointer(plans)](const rollout::Plan& plan, std::function<void()> saved)
@@ -701,13 +701,13 @@ void ConsoleDesk::setRolloutPlans(RolloutPlans* plans)
     };
 
     m_core->setStage(std::move(stage));
-    auto l4 = [plans = QPointer(plans)](const QString& id) -> std::optional<rollout::Plan>
+    auto planOf = [plans = QPointer(plans)](const QString& id) -> std::optional<rollout::Plan>
     {
         const RolloutView* v = plans ? plans->view(id) : nullptr;
         return v ? std::optional(v->plan) : std::nullopt;
     };
 
-    m_core->resultsDesk()->setPlans(std::move(l4));
+    m_core->resultsDesk()->setPlans(std::move(planOf));
     m_rollouts.staged()->setPlans(plans);
     m_packager.offerRollouts();
     auto onRolloutRequested = [this, plans](const QString& product, const QString& version)

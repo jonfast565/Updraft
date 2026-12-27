@@ -154,7 +154,7 @@ void AgentEngine::fetchCatalogue(std::function<void()> then)
             return then();
         }
 
-        auto l1 = [this, file = *f, then](base::Result<FetchedFile> sig)
+        auto onCatalogueSignature = [this, file = *f, then](base::Result<FetchedFile> sig)
         {
             const std::string why = sig ? m_catalogue->take(file.bytes, sig->bytes, file.etag, m_now())
                                         : "no signature of the catalogue: " + sig.error().message;
@@ -171,7 +171,7 @@ void AgentEngine::fetchCatalogue(std::function<void()> then)
             then();
         };
 
-        m_source->fetchPolicyFile(path + ".sig", {}, std::move(l1));
+        m_source->fetchPolicyFile(path + ".sig", {}, std::move(onCatalogueSignature));
     };
 
     m_source->fetchPolicyFile(path, m_catalogue->etag(), std::move(callback));
@@ -1271,31 +1271,31 @@ void AgentEngine::phaseRemove(Job& j)
         Removal::Host host;
         host.line = [this, id = w.job](const std::string& l)
         {
-            auto l1 = [this, l](Job& j)
+            auto showLine = [this, l](Job& j)
             {
                 jobLine(j, l);
             };
 
-            postToJob(id, std::move(l1));
+            postToJob(id, std::move(showLine));
         };
 
         host.progress = [this, id = w.job](int i, int n, const std::string& d)
         {
-            auto l1 = [this, i, n, d](Job& j)
+            auto showOperation = [this, i, n, d](Job& j)
             {
                 progress(j, "remove", n > 0 ? double(i) / n : 0, d, Json().set("opIndex", i).set("opCount", n));
             };
 
-            postToJob(id, std::move(l1));
+            postToJob(id, std::move(showOperation));
         };
 
         const Removal::Result r = Removal::run(w, host);
-        auto l2 = [this, r](Job&)
+        auto finishJobNow = [this, r](Job&)
         {
             finishRemoval(r);
         };
 
-        postToJob(w.job, std::move(l2));
+        postToJob(w.job, std::move(finishJobNow));
     };
 
     j.thread = std::thread(std::move(work));

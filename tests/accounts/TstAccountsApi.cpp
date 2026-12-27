@@ -87,12 +87,12 @@ public:
             REQUIRE(s.admin(method).empty());
         }
 
-        const auto l1 = [&](accounts::AccountAdmin& a)
+        const auto disableAccount = [&](accounts::AccountAdmin& a)
         {
             return a.setEnabled(s.server().accounts().store().byName("off")->id, false, {});
         };
 
-        REQUIRE(s.admin(l1).empty());
+        REQUIRE(s.admin(disableAccount).empty());
         std::map<std::string, double> took;
 
         std::string first;
@@ -320,12 +320,12 @@ public:
 
         REQUIRE(s.admin(method).empty());
         UPDRAFT_COMPARE(off(AccountsServer::kPassword, s.code(secret)).status, 409);
-        const auto l1 = [](accounts::AccountAdmin& a)
+        const auto relaxSettings = [](accounts::AccountAdmin& a)
         {
             return a.setSettings({ { "require_2fa_admin", false } }, {});
         };
 
-        REQUIRE(s.admin(l1).empty());
+        REQUIRE(s.admin(relaxSettings).empty());
         const auto done = off(AccountsServer::kPassword, s.code(secret));
         UPDRAFT_COMPARE(done.status, 200);
         UPDRAFT_COMPARE(s.call("GET", "/admin/session", token).status, 401);
@@ -762,12 +762,12 @@ public:
         };
 
         REQUIRE(s.admin(method).empty());
-        const auto l1 = [&]
+        const auto dropSettings = [&]
         {
             REQUIRE(s.server().accounts().store().db().execute("DROP TABLE auth_settings"));
         };
 
-        s.server().exclusively(l1);
+        s.server().exclusively(dropSettings);
         UPDRAFT_COMPARE(s.call("GET", "/admin/machines", "shared").status, 401);
         UPDRAFT_COMPARE(s.call("GET", "/admin/machines", token).body["owes"].asString(),
                         std::string("two-factor"));    // as if her role needed one
@@ -865,13 +865,13 @@ public:
 
         for (int i = 0; i < 8; ++i)
         {
-            const auto l1 = [&]
+            const auto signInWrongly = [&]
             {
                 const int status = s.signIn("nobody", "whatever it is").status;
                 (status == 503 ? busy : refused)++;
             };
 
-            crowd.emplace_back(l1);
+            crowd.emplace_back(signInWrongly);
         }
 
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -926,12 +926,12 @@ public:
             }
 
             bool through = false;
-            const auto l1 = [&]
+            const auto admitRequest = [&]
             {
                 through = s.server().accounts().admit(responder, r);
             };
 
-            s.server().exclusively(l1);
+            s.server().exclusively(admitRequest);
             return through ? std::string("through") : sink->out.substr(9, 3);
         };
 

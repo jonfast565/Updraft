@@ -147,65 +147,65 @@ public:
         ViewerSession::Events e;
         e.answered = [this](const std::string& key, const std::string&, bool)
         {
-            const auto l1 = [&]
+            const auto keepKey = [&]
             {
                 answered = true;
                 seenKey = key;
             };
 
-            set(l1);
+            set(keepKey);
         };
 
         e.welcome = [this](const Messages::Welcome& w)
         {
-            const auto l1 = [&]
+            const auto keepWelcome = [&]
             {
                 welcome = w;
             };
 
-            set(l1);
+            set(keepWelcome);
         };
 
         e.services = [this](std::vector<Service> s, const std::string&)
         {
-            const auto l1 = [&]
+            const auto keepServices = [&]
             {
                 services = std::move(s);
             };
 
-            set(l1);
+            set(keepServices);
         };
 
         e.processes = [this](ViewerSession::Processes p, const std::string&)
         {
-            const auto l1 = [&]
+            const auto keepProcesses = [&]
             {
                 processes = std::move(p);
             };
 
-            set(l1);
+            set(keepProcesses);
         };
 
         e.sources = [this](std::vector<std::string> s, const std::string& r)
         {
-            const auto l1 = [&]
+            const auto keepSources = [&]
             {
                 sources = std::move(s);
                 sourcesReason = r;
             };
 
-            set(l1);
+            set(keepSources);
         };
 
         e.lines = [this](Messages::Lines l, std::size_t bytes)
         {
-            const auto l1 = [&]
+            const auto keepLines = [&]
             {
                 left += l.left;
                 lines.insert(lines.end(), l.items.begin(), l.items.end());
             };
 
-            set(l1);
+            set(keepLines);
 
             if (consume)
             {
@@ -215,32 +215,32 @@ public:
 
         e.done = [this](std::uint32_t id, const std::string& code)
         {
-            const auto l1 = [&]
+            const auto keepCode = [&]
             {
                 done[id] = code;
             };
 
-            set(l1);
+            set(keepCode);
         };
 
         e.searched = [this](const Messages::Progress& p)
         {
-            const auto l1 = [&]
+            const auto keepSearched = [&]
             {
                 searched.push_back(p);
             };
 
-            set(l1);
+            set(keepSearched);
         };
 
         e.ended = [this](const std::string& r)
         {
-            const auto l1 = [&]
+            const auto keepEnd = [&]
             {
                 viewerEnded = r;
             };
 
-            set(l1);
+            set(keepEnd);
         };
 
         v = std::make_unique<ViewerSession>(link(false), viewer, std::move(e));
@@ -263,12 +263,12 @@ public:
     std::string answer(std::uint32_t id)
     {
         REQUIRE(id != 0);
-        const auto l1 = [&]
+        const auto isAnswered = [&]
         {
             return done.contains(id);
         };
 
-        REQUIRE_MESSAGE(waitFor(l1), said());
+        REQUIRE_MESSAGE(waitFor(isAnswered), said());
         return done[id];
     }
 

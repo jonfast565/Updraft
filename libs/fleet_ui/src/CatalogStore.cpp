@@ -465,7 +465,7 @@ void CatalogStore::askServer(const CatalogChanges& changes, Done done)
     const Json body = Json()
                           .set("base", m_file.json.empty() ? std::string() : base::Crypto::sha256Hex(m_file.json))
                           .set("changes", changes.toJson());
-    auto l1 = [self = QPointer(this), done = std::move(done)](int status, const QJsonObject& answer)
+    auto onAnswer = [self = QPointer(this), done = std::move(done)](int status, const QJsonObject& answer)
     {
         if (!self)
         {
@@ -481,7 +481,7 @@ void CatalogStore::askServer(const CatalogChanges& changes, Done done)
     };
 
     m_core->client()->request("POST", QStringLiteral("/admin/catalog"), QByteArray::fromStdString(body.dump()),
-                              std::move(l1));
+                              std::move(onAnswer));
 }
 
 void CatalogStore::publish(CatalogEditor editor, const std::string& key, Done done)

@@ -85,12 +85,12 @@ private:
         m_running = true;
         auto work = [this, alive = m_alive]
         {
-            const auto l1 = [this]
+            const auto isCancelled = [this]
             {
                 return m_cancel.load();
             };
 
-            T found = m_collect(l1);
+            T found = m_collect(isCancelled);
             auto path = [this, alive, found = std::move(found)]
             {
                 if (!*alive)

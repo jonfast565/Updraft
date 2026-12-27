@@ -78,18 +78,18 @@ public:
         const ReleaseAsset* mAsset = (*rel)->asset("manifest.json");
         const ReleaseAsset* sAsset = (*rel)->asset("manifest.json.sig");
         REQUIRE((mAsset && sAsset));
-        const auto l1 = [&](auto cb)
+        const auto fetchManifest = [&](auto cb)
         {
             client.fetchAsset(*mAsset, cb);
         };
 
-        auto mBytes = await<base::Result<std::string>>(l1);
-        const auto l2 = [&](auto cb)
+        auto mBytes = await<base::Result<std::string>>(fetchManifest);
+        const auto fetchSignature = [&](auto cb)
         {
             client.fetchAsset(*sAsset, cb);
         };
 
-        auto sBytes = await<base::Result<std::string>>(l2);
+        auto sBytes = await<base::Result<std::string>>(fetchSignature);
         REQUIRE((mBytes && mBytes->ok() && sBytes && sBytes->ok()));
 
         // Wrong key must be rejected before parsing.

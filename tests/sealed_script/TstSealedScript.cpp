@@ -513,18 +513,18 @@ public:
         PageReader reader(machineKeys);
         const auto collect = [&](bool expected = false)
         {
-            const auto l1 = [](const std::string&)
+            const auto noNames = [](const std::string&)
             {
                 return std::vector<std::string>();
             };
 
-            reader = PageReader(l1);
-            const auto l2 = [&trust]
+            reader = PageReader(noNames);
+            const auto trustNow = [&trust]
             {
                 return trust;
             };
 
-            reader.setTrust(l2);
+            reader.setTrust(trustNow);
 
             if (expected)
             {
@@ -532,24 +532,24 @@ public:
             }
 
             s.asked.clear();
-            const auto l3 = [&](const std::string& path, results::Collector::Reply done)
+            const auto answerFromServer = [&](const std::string& path, results::Collector::Reply done)
             {
                 const Json a = s.answer(path);
                 done(a.isNull() ? 404 : 200, reader.read(path, a));
             };
 
-            const auto l4 = [&](const std::string& c, const Json& e)
+            const auto readAutomatic = [&](const std::string& c, const Json& e)
             {
                 return reader.automatic(c, e);
             };
 
             return std::make_unique<results::Collector>(
-                l3, results::Collector::Request
+                answerFromServer, results::Collector::Request
                 {
                     { s.kId },
                     std::nullopt,
                     true
-                }, l4);
+                }, readAutomatic);
         };
 
         const auto after = [](results::Collector& c)

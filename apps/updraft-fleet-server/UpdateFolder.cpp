@@ -59,7 +59,7 @@ bool UpdateFolder::start(const Options& o, const HttpServer::Options& http, std:
         plain.bindAddress = m_bind;
         plain.port = std::uint16_t(o.httpPort);
         plain.maxRequest = 16 * 1024;
-        const auto l1 = [this](const auto& s, const auto& r)
+        const auto onRequest = [this](const auto& s, const auto& r)
         {
             if (!serve(s, r))
             {
@@ -67,7 +67,7 @@ bool UpdateFolder::start(const Options& o, const HttpServer::Options& http, std:
             }
         };
 
-        m_http = std::make_unique<HttpServer>(plain, l1);
+        m_http = std::make_unique<HttpServer>(plain, onRequest);
 
         if (!m_http->start(err))
         {
@@ -83,12 +83,12 @@ bool UpdateFolder::start(const Options& o, const HttpServer::Options& http, std:
     GopherServer::Options g;
     g.bindAddress = m_bind;
     g.port = std::uint16_t(o.gopherPort);
-    const auto l2 = [this](const std::string& selector)
+    const auto findFile = [this](const std::string& selector)
     {
         return find(selector);
     };
 
-    m_gopher = std::make_unique<GopherServer>(g, l2);
+    m_gopher = std::make_unique<GopherServer>(g, findFile);
     return m_gopher->start(err);
 }
 

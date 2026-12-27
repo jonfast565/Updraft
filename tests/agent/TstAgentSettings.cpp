@@ -222,13 +222,13 @@ public:
         };
 
         REQUIRE(a.answers(good));
-        const auto l1 = [](const Json& v)
+        const auto isInHistory = [](const Json& v)
         {
             return Text::contains(
                 v.dump(), "settings changed on this computer: Scripts: Allowed, Where updates come from: GitHub token");
         };
 
-        REQUIRE(a.answers(l1, "history", ""));
+        REQUIRE(a.answers(isInHistory, "history", ""));
         REQUIRE(!Text::contains(a.last.dump(), "very-secret"));
     }
 

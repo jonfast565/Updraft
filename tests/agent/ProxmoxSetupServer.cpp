@@ -142,11 +142,11 @@ std::optional<std::string> ProxmoxSetupServer::setUp(const std::string& config, 
         return run(p, a);
     };
 
-    const auto l1 = [this](const std::string& l)
+    const auto keepLine = [this](const std::string& l)
     {
         log.push_back(l);
     };
 
-    ProxmoxSetup s(o, exec, l1);
+    ProxmoxSetup s(o, exec, keepLine);
     return s.run(config, why);
 }

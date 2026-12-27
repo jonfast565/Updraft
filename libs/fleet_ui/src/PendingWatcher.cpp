@@ -98,7 +98,7 @@ void PendingWatcher::decide(const QString& id, const Outcome& o)
 
 void PendingWatcher::post(const QString& path, const QByteArray& body, const QString& done)
 {
-    auto l1 = [this, done](int status, const QJsonObject& answer)
+    auto onAnswer = [this, done](int status, const QJsonObject& answer)
     {
         m_client->refresh();
 
@@ -114,7 +114,7 @@ void PendingWatcher::post(const QString& path, const QByteArray& body, const QSt
                     Tone::Danger);
     };
 
-    m_client->request("POST", path, body, std::move(l1));
+    m_client->request("POST", path, body, std::move(onAnswer));
 }
 
 } // namespace updraft::fleet_ui

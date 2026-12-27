@@ -117,31 +117,31 @@ public:
             return !d.problem().empty() && !Destination::fromJson(d.toJson());
         };
 
-        const auto l1 = [](Destination& d)
+        const auto leaveFolder = [](Destination& d)
         {
             d.path = "../elsewhere.json";
         };
 
-        REQUIRE(bad(b.folder, l1));
-        const auto l2 = [](Destination& d)
+        REQUIRE(bad(b.folder, leaveFolder));
+        const auto dropFolder = [](Destination& d)
         {
             d.folder.clear();
         };
 
-        REQUIRE(bad(b.folder, l2));
-        const auto l3 = [](Destination& d)
+        REQUIRE(bad(b.folder, dropFolder));
+        const auto setShortRepo = [](Destination& d)
         {
             d.repo = "acme";
         };
 
-        REQUIRE(bad(b.github, l3));
-        const auto l4 = [](Destination& d)
+        REQUIRE(bad(b.github, setShortRepo));
+        const auto setPlainApi = [](Destination& d)
         {
             d.api = "http://ghe.example/api/v3";
         };
 
         REQUIRE(bad(b.github,
-                    l4)); // the token would go in clear
+                    setPlainApi)); // the token would go in clear
         REQUIRE(!Destination::fromJson(base::Json().set("kind", "ftp")));
     }
 

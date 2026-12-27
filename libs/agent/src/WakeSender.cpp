@@ -73,12 +73,12 @@ std::string WakeSender::send(const fleet::Wake& wake)
         m_recent.pop_front();
     }
 
-    const auto l1 = [](std::size_t n, const auto& e)
+    const auto addCount = [](std::size_t n, const auto& e)
     {
         return n + e.second;
     };
 
-    const std::size_t recent = std::accumulate(m_recent.begin(), m_recent.end(), std::size_t(0), l1);
+    const std::size_t recent = std::accumulate(m_recent.begin(), m_recent.end(), std::size_t(0), addCount);
     if (recent + wake.macs.size() > kMaxPerMinute)
     {
         return "busy";

@@ -353,12 +353,12 @@ void Hub::Impl::run()
 
         if (due.empty())
         {
-            const auto l1 = [this]
+            const auto mayGoOn = [this]
             {
                 return stopping || look;
             };
 
-            wake.wait_until(g, until, l1);
+            wake.wait_until(g, until, mayGoOn);
             look = false;
             continue;
         }

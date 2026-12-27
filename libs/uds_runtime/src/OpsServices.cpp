@@ -1034,12 +1034,12 @@ void registerServiceOps(OpRegistry& m)
     };
 
     m.add("servicestart", cap);
-    const auto l1 = [](OpEnv& e, const OpArgs& a)
+    const auto stopService = [](OpEnv& e, const OpArgs& a)
     {
         return serviceControl(e, a.a[0], a.flag("user"), false);
     };
 
-    m.add("servicestop", l1);
+    m.add("servicestop", stopService);
     m.add("firewallallow", opFirewallAllow);
     m.add("firewallremove", opFirewallRemove);
     m.add("scheduledtask", opScheduledTask);

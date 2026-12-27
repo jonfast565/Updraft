@@ -37,7 +37,7 @@ void AccountKeeper::abandon(const std::string& saved, const std::function<void(c
 
 std::string AccountKeeper::add(const std::string& id, const fleet::AccountChange& c)
 {
-    auto l1 = [c](AccountSystem& system)
+    auto carryOut = [c](AccountSystem& system)
     {
         return AccountSystem::carryOut(system, c);
     };
@@ -46,7 +46,7 @@ std::string AccountKeeper::add(const std::string& id, const fleet::AccountChange
     {
         id,
         {},
-        std::move(l1),
+        std::move(carryOut),
         {}
     });
 }
@@ -106,14 +106,14 @@ void AccountKeeper::next()
         return work();
     }
 
-    const auto l1 = [this]
+    const auto readAccounts = [this]
     {
-        const auto l2 = [this]
+        const auto isCancelled = [this]
         {
             return m_cancel.load();
         };
 
-        const AccountReport now = m_make(l2)->read();
+        const AccountReport now = m_make(isCancelled)->read();
         return [this, now]
         {
             if (const auto over = m_waiting.front().before(now))
@@ -127,7 +127,7 @@ void AccountKeeper::next()
         };
     };
 
-    run(l1);
+    run(readAccounts);
 }
 
 void AccountKeeper::work()
@@ -135,12 +135,12 @@ void AccountKeeper::work()
     const bool looks = bool(m_waiting.front().done);
     auto now = [this, looks, work = m_waiting.front().work]
     {
-        const auto l1 = [this]
+        const auto isCancelledNow = [this]
         {
             return m_cancel.load();
         };
 
-        const auto system = m_make(l1);
+        const auto system = m_make(isCancelledNow);
         const Outcome o = work(*system);
         const AccountReport after = looks ? system->read() : AccountReport();
         return [this, o, after]

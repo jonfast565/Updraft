@@ -160,14 +160,14 @@ void AssignDesk::load()
         m_requests = QJsonArray();
     }
 
-    const auto l1 = [this](const QJsonObject& body)
+    const auto onAssignments = [this](const QJsonObject& body)
     {
         m_assigned = body.value(u"assignments").toArray();
         m_got = true;
         loadOne();
     };
 
-    ask(kAssignments, l1);
+    ask(kAssignments, onAssignments);
 }
 
 void AssignDesk::loadOne()
@@ -695,13 +695,13 @@ void AssignDesk::end()
         return;
     }
 
-    auto l1 = [this, path = pathOfChosen()]
+    auto endAssignment = [this, path = pathOfChosen()]
     {
         send("DELETE", path, {}, tr("Ended."));
     };
 
     m_ask({ tr("End “%1”?").arg(name()), tr("Installed copies stay. No other machine gets it."), tr("End") },
-          std::move(l1));
+          std::move(endAssignment));
 }
 
 } // namespace updraft::fleet_ui

@@ -25,12 +25,12 @@ void ScriptNames::keepIn(const QString& file)
 QString ScriptNames::cleaned(const QString& name)
 {
     QString out = name.simplified();
-    const auto l1 = [](QChar c)
+    const auto isUnprintable = [](QChar c)
     {
         return !c.isPrint();
     };
 
-    out.removeIf(l1);
+    out.removeIf(isUnprintable);
     return out.left(kLongest);
 }
 
@@ -96,12 +96,12 @@ void ScriptNames::remember(const QString& command, const QString& name)
         return;
     }
 
-    const auto l1 = [&](const Entry& old)
+    const auto isSameCommand = [&](const Entry& old)
     {
         return old.command == command;
     };
 
-    m_entries.removeIf(l1);
+    m_entries.removeIf(isSameCommand);
     m_entries << e;
 
     if (m_entries.size() > kMost)

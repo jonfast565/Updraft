@@ -97,12 +97,12 @@ std::string WindowsFirewall::cutOff() const
     }
 
     const int profiles = m_api.current();
-    const auto l1 = [&](const Listener& l)
+    const auto letsIn = [&](const Listener& l)
     {
         return lets(*rules, l, profiles);
     };
 
-    return FirewallText::firstShutOut(*listening, m_ours, l1);
+    return FirewallText::firstShutOut(*listening, m_ours, letsIn);
 }
 
 SystemPart::Done WindowsFirewall::apply(const SystemItem&, const Json&)

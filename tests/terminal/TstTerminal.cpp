@@ -47,22 +47,22 @@ public:
 
         REQUIRE_MESSAGE(r.waitFor(done), r.said());
         REQUIRE((!r.known && r.seenKey == r.machine.publicKey && r.code.size() == 6));
-        const auto l1 = [&]
+        const auto isLiveOrEnded = [&]
         {
             return r.live || r.welcome;
         };
 
-        REQUIRE(!r.waitFor(l1, 1500));
+        REQUIRE(!r.waitFor(isLiveOrEnded, 1500));
         REQUIRE(!r.v->input("touch here\r"));
         r.v->resize(100, 30);
         r.v->confirm();
         r.v->confirm(); // twice is once
-        const auto l2 = [&]
+        const auto hasWelcome = [&]
         {
             return r.welcome.has_value();
         };
 
-        REQUIRE_MESSAGE(r.waitFor(l2), r.said());
+        REQUIRE_MESSAGE(r.waitFor(hasWelcome), r.said());
         REQUIRE_MESSAGE(r.answers("now"), r.said());
     }
 
@@ -82,19 +82,19 @@ public:
         Rig desk;
         desk.approvedFor = fleet::SessionProof::Use::Desktop;
         desk.startBoth();
-        const auto l1 = [&]
+        const auto hasViewerEnded = [&]
         {
             return !desk.viewerEnded.empty();
         };
 
-        REQUIRE(desk.waitFor(l1));
+        REQUIRE(desk.waitFor(hasViewerEnded));
         UPDRAFT_COMPARE(desk.viewerEnded, std::string("not-the-machine"));
-        const auto l2 = [&]
+        const auto hasSummary = [&]
         {
             return desk.summary.has_value();
         };
 
-        REQUIRE(desk.waitFor(l2));
+        REQUIRE(desk.waitFor(hasSummary));
         REQUIRE((!desk.summary->started && !changed.live && !desk.live));
     }
 
@@ -184,7 +184,7 @@ public:
 
         for (int t = 0; t < 4; ++t)
         {
-            const auto l1 = [&r]
+            const auto consumeOften = [&r]
             {
                 for (int i = 0; i < 100; ++i)
                 {
@@ -192,7 +192,7 @@ public:
                 }
             };
 
-            all.emplace_back(l1);
+            all.emplace_back(consumeOften);
         }
 
         for (std::thread& t : all)
@@ -272,20 +272,20 @@ public:
                 r.h->end("ended-here");
             }
 
-            const auto l1 = [&]
+            const auto hasSummaryAndEnded = [&]
             {
                 return r.summary && !r.viewerEnded.empty();
             };
 
-            REQUIRE_MESSAGE(r.waitFor(l1), r.said());
+            REQUIRE_MESSAGE(r.waitFor(hasSummaryAndEnded), r.said());
             UPDRAFT_COMPARE(r.summary->reason, std::string(viewer ? "ended-by-viewer" : "ended-here"));
             UPDRAFT_COMPARE(r.viewerEnded, r.summary->reason);
-            const auto l2 = [&]
+            const auto isProgramGone = [&]
             {
                 return !base::Process::isAlive(pid);
             };
 
-            REQUIRE(test::Wait::waitFor(l2, 3000));
+            REQUIRE(test::Wait::waitFor(isProgramGone, 3000));
         }
     }
 
@@ -334,47 +334,47 @@ public:
         Rig nobody;
         nobody.host.limits.joinWithin = std::chrono::milliseconds(500);
         nobody.startHost();
-        const auto l1 = [&]
+        const auto hasNobodySummary = [&]
         {
             return nobody.summary.has_value();
         };
 
-        REQUIRE(nobody.waitFor(l1));
+        REQUIRE(nobody.waitFor(hasNobodySummary));
         UPDRAFT_COMPARE(nobody.summary->reason, std::string("no-viewer"));
 
         Rig undecided;
         undecided.viewer.expectedKey.clear();
         undecided.host.limits.compareWithin = std::chrono::milliseconds(500);
         undecided.startBoth();
-        const auto l2 = [&]
+        const auto hasUndecidedSummary = [&]
         {
             return undecided.summary.has_value();
         };
 
-        REQUIRE(undecided.waitFor(l2));
+        REQUIRE(undecided.waitFor(hasUndecidedSummary));
         UPDRAFT_COMPARE(undecided.summary->reason, std::string("not-compared"));
 
         Rig broken;
         broken.host.shell.program = broken.home.filePath("no-such-shell");
         broken.startBoth();
-        const auto l3 = [&]
+        const auto hasBrokenEnded = [&]
         {
             return !broken.viewerEnded.empty() && broken.summary;
         };
 
-        REQUIRE(broken.waitFor(l3));
+        REQUIRE(broken.waitFor(hasBrokenEnded));
         UPDRAFT_COMPARE(broken.viewerEnded, std::string("start"));
         REQUIRE(!broken.summary->started);
 
         Rig cut;
         REQUIRE_MESSAGE(cut.open(), cut.said());
         cut.relay->end(cut.session);
-        const auto l4 = [&]
+        const auto hasCutEnded = [&]
         {
             return cut.summary && !cut.viewerEnded.empty();
         };
 
-        REQUIRE_MESSAGE(cut.waitFor(l4), cut.said());
+        REQUIRE_MESSAGE(cut.waitFor(hasCutEnded), cut.said());
         UPDRAFT_COMPARE(cut.summary->reason, std::string("disconnected"));
     }
 
@@ -401,12 +401,12 @@ private:
 
         REQUIRE_MESSAGE(r.waitFor(done), r.said());
         r.v->end();
-        const auto l1 = [&]
+        const auto hasSummary = [&]
         {
             return r.summary.has_value();
         };
 
-        REQUIRE_MESSAGE(r.waitFor(l1), r.said());
+        REQUIRE_MESSAGE(r.waitFor(hasSummary), r.said());
         UPDRAFT_COMPARE(r.summary->reason, std::string("ended-by-viewer"));
     }
 };

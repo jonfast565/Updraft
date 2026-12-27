@@ -147,7 +147,7 @@ void CommandOutput::poll()
 
     if (m_scheduled)
     {
-        auto l1 = [this, self = QPointer(this), generation = m_generation](int status, const QJsonObject& body)
+        auto onRuns = [this, self = QPointer(this), generation = m_generation](int status, const QJsonObject& body)
         {
             if (self && generation == m_generation)
             {
@@ -155,7 +155,7 @@ void CommandOutput::poll()
             }
         };
 
-        m_core->client()->poll(QStringLiteral("/admin/commands/%1/runs").arg(m_command), std::move(l1));
+        m_core->client()->poll(QStringLiteral("/admin/commands/%1/runs").arg(m_command), std::move(onRuns));
     }
 
     m_feed.poll();

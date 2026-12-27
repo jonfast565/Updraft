@@ -301,7 +301,7 @@ std::string LaunchdMachine::read(const LogFilter& filter, std::int64_t from, std
         args.insert(args.end(), { "--info", "--debug" });
     }
 
-    const auto l1 = [&](std::string_view line)
+    const auto collectEntry = [&](std::string_view line)
     {
         if (auto e = entry(line); e && filter.matches(e->line, e->subsystem))
         {
@@ -309,8 +309,8 @@ std::string LaunchdMachine::read(const LogFilter& filter, std::int64_t from, std
         }
     };
 
-    const auto l2 = [] {};
-    const auto o = m_tools.stream(kLog, only(std::move(args), filter.level), l1, l2, stop);
+    const auto neverStop = [] {};
+    const auto o = m_tools.stream(kLog, only(std::move(args), filter.level), collectEntry, neverStop, stop);
     return !o.started ? "unsupported" : o.cancelled ? std::string() : reason(o);
 }
 
@@ -385,7 +385,7 @@ std::string LaunchdMachine::log(const LogFilter& filter, const Sink& sink)
         return {};
     }
 
-    const auto l1 = [&](std::string_view line)
+    const auto passEntry = [&](std::string_view line)
     {
         if (auto e = entry(line); e && filter.matches(e->line, e->subsystem))
         {
@@ -394,7 +394,7 @@ std::string LaunchdMachine::log(const LogFilter& filter, const Sink& sink)
     };
 
     const auto live = m_tools.stream(
-        kLog, only({ "stream", "--level", filter.level == LogLevel::Debug ? "debug" : "default" }, filter.level), l1,
+        kLog, only({ "stream", "--level", filter.level == LogLevel::Debug ? "debug" : "default" }, filter.level), passEntry,
         sink.flush, sink.stopped);
     return sink.stopped() ? "" : live.ok() ? "log-ended" : reason(live);
 }

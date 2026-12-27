@@ -82,12 +82,12 @@ void SessionWindows::open(CommandAction kind, const QString& machine, const QStr
                 return;
             }
 
-            auto l1 = [this, which]
+            auto closeWindow = [this, which]
             {
                 m_open.erase(which);
             };
 
-            QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
+            QMetaObject::invokeMethod(this, std::move(closeWindow), Qt::QueuedConnection);
         };
 
         connect(it->second.window.get(), &QWindow::visibleChanged, this, std::move(onVisibleChanged));

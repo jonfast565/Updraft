@@ -144,17 +144,17 @@ void ConsoleCore::follow(Publishing* publishing)
 void ConsoleCore::follow(RolloutPlans* plans)
 {
     plans->setPrivate(m_private);
-    const auto l1 = [this](const std::string& id)
+    const auto nameOf = [this](const std::string& id)
     {
         return m_joinDesk->nameOf(QString::fromStdString(id));
     };
 
-    const auto l2 = [this](const std::vector<std::string>& ids)
+    const auto doubtsOf = [this](const std::vector<std::string>& ids)
     {
         return m_joinDesk->doubts(ids);
     };
 
-    plans->setNames({ l1, l2 });
+    plans->setNames({ nameOf, doubtsOf });
     const auto trust = [this, plans]
     {
         plans->setTrust(m_trust->trust());
@@ -343,7 +343,7 @@ void ConsoleCore::connectDesks()
 // An older server ignores the condition and answers with every machine: an answer that does not repeat it is not used.
 void ConsoleCore::findMachines(const QString& where, Found done)
 {
-    auto l1 = [where, done = std::move(done)](int status, const QJsonObject& body)
+    auto onAnswer = [where, done = std::move(done)](int status, const QJsonObject& body)
     {
         const QString said =
             body.value(u"message").toString(); // a proxy in between says nothing: that is still no answer
@@ -371,7 +371,7 @@ void ConsoleCore::findMachines(const QString& where, Found done)
     };
 
     m_client->poll(QStringLiteral("/admin/machines?where=") + QString::fromLatin1(QUrl::toPercentEncoding(where)),
-                   std::move(l1));
+                   std::move(onAnswer));
 }
 
 void ConsoleCore::loadMachine(const QString& id, std::function<void(const QJsonObject&)> detail,
@@ -387,7 +387,7 @@ void ConsoleCore::loadMachine(const QString& id, std::function<void(const QJsonO
 
     for (const QString& metric : MachineMetrics::all())
     {
-        auto l1 = [history, metric](int status, const QJsonObject& body)
+        auto onHistory = [history, metric](int status, const QJsonObject& body)
         {
             if (status == 200)
             {
@@ -395,13 +395,13 @@ void ConsoleCore::loadMachine(const QString& id, std::function<void(const QJsonO
             }
         };
 
-        m_client->poll(QStringLiteral("/admin/machines/%1?history=%2").arg(id, metric), std::move(l1));
+        m_client->poll(QStringLiteral("/admin/machines/%1?history=%2").arg(id, metric), std::move(onHistory));
     }
 }
 
 void ConsoleCore::loadFacts(std::function<void(const QJsonArray&)> done)
 {
-    auto l1 = [done = std::move(done)](int status, const QJsonObject& body)
+    auto onMachines = [done = std::move(done)](int status, const QJsonObject& body)
     {
         if (status == 200)
         {
@@ -409,7 +409,7 @@ void ConsoleCore::loadFacts(std::function<void(const QJsonArray&)> done)
         }
     };
 
-    m_client->poll(QStringLiteral("/admin/machines?facts=1"), std::move(l1));
+    m_client->poll(QStringLiteral("/admin/machines?facts=1"), std::move(onMachines));
 }
 
 // An older server has no such address: then there is no line, and nothing to say about it.
@@ -943,7 +943,7 @@ void ConsoleCore::sendInTurn(std::vector<fleet::Command> commands, const keys::K
     const fleet::Command first = commands.front();
     commands.erase(commands.begin());
     m_lastSent = std::max<qint64>(m_lastSent, commands.empty() ? 0 : commands.back().serial); // theirs are taken
-    auto l1 = [this, rest = std::move(commands), key, done = std::move(done)](bool ok, const QString& message)
+    auto sendNext = [this, rest = std::move(commands), key, done = std::move(done)](bool ok, const QString& message)
     {
         if (ok && rest.empty() && done)
         {
@@ -961,7 +961,7 @@ void ConsoleCore::sendInTurn(std::vector<fleet::Command> commands, const keys::K
         }
     };
 
-    sendCommand(first, key, std::move(l1));
+    sendCommand(first, key, std::move(sendNext));
 }
 
 void ConsoleCore::sendAtOnce(const fleet::Command& command, const QString& summary, PushController::Done done)
@@ -972,7 +972,7 @@ void ConsoleCore::sendAtOnce(const fleet::Command& command, const QString& summa
     }
 
     m_onTheWay.insert(summary);
-    auto l1 = [this, summary, done = std::move(done)](bool ok, const QString& message)
+    auto onSent = [this, summary, done = std::move(done)](bool ok, const QString& message)
     {
         m_onTheWay.remove(summary);
 
@@ -988,7 +988,7 @@ void ConsoleCore::sendAtOnce(const fleet::Command& command, const QString& summa
         }
     };
 
-    sendCommand(command, keys::KeyRef::saved(), std::move(l1));
+    sendCommand(command, keys::KeyRef::saved(), std::move(onSent));
 }
 
 void ConsoleCore::openSession(fleet::CommandAction kind, const QString& machine, const QString& name)
@@ -1077,7 +1077,7 @@ void ConsoleCore::sendCommand(const fleet::Command& given, const keys::KeyRef& k
         return;
     }
 
-    auto l1 = [this, script, id = QString::fromStdString(command.id), command, key, to,
+    auto onPushed = [this, script, id = QString::fromStdString(command.id), command, key, to,
                done = std::move(done)](bool ok, const QString& message)
     {
         if (!ok && m_session->ended())
@@ -1113,7 +1113,7 @@ void ConsoleCore::sendCommand(const fleet::Command& given, const keys::KeyRef& k
         }
     };
 
-    PushController::send(m_client, *out.command, key, std::move(l1));
+    PushController::send(m_client, *out.command, key, std::move(onPushed));
 }
 
 bool ConsoleCore::hasResults(const fleet::Command& c)
@@ -1134,7 +1134,7 @@ void ConsoleCore::saveCsv(const QString& path, const std::string& csv)
 
 void ConsoleCore::send(const QByteArray& method, const QString& path, const QJsonObject& body, const QString& done)
 {
-    auto l1 = [this, done](int status, const QJsonObject& answer)
+    auto onAnswerNow = [this, done](int status, const QJsonObject& answer)
     {
         if (status != 200)
         {
@@ -1147,7 +1147,7 @@ void ConsoleCore::send(const QByteArray& method, const QString& path, const QJso
     };
 
     m_client->request(method, path, body.isEmpty() ? QByteArray() : QJsonDocument(body).toJson(QJsonDocument::Compact),
-                      std::move(l1));
+                      std::move(onAnswerNow));
 }
 
 QString ConsoleCore::refusal(int status, const QJsonObject& answer)

@@ -40,12 +40,12 @@ void Server::start(std::uint16_t port)
     hub = std::make_unique<Hub>(m_options, std::move(h));
     http::HttpServer::Options o;
     o.port = port;
-    const auto l1 = [this](const http::ResponderPtr& s, const http::Request& r)
+    const auto onRequest = [this](const http::ResponderPtr& s, const http::Request& r)
     {
         handle(s, r);
     };
 
-    m_http = std::make_unique<http::HttpServer>(o, l1);
+    m_http = std::make_unique<http::HttpServer>(o, onRequest);
     std::string err;
     REQUIRE_MESSAGE(m_http->start(&err), err);
 }

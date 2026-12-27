@@ -153,7 +153,7 @@ QStringList SelectorModel::keysOf(const Part& part)
 void SelectorModel::offer(const QJsonArray& machines, const FleetSorting& sorting)
 {
     m_all = known(machines, sorting);
-    const auto l1 = [this](const QString& key)
+    const auto isGone = [this](const QString& key)
     {
         const auto hasKey = [&](const One& o)
         {
@@ -163,7 +163,7 @@ void SelectorModel::offer(const QJsonArray& machines, const FleetSorting& sortin
         return std::none_of(m_all.cbegin(), m_all.cend(), hasKey);
     };
 
-    m_on.removeIf(l1);
+    m_on.removeIf(isGone);
     put();
 }
 

@@ -31,12 +31,12 @@ struct MachineRegisterBench
     auto reg(F f)
     {
         decltype(f(std::declval<MachineRegister&>())) r{};
-        const auto l1 = [&]
+        const auto useRegister = [&]
         {
             r = f(test::TestMachines::registerOf(s.server()));
         };
 
-        s.server().exclusively(l1);
+        s.server().exclusively(useRegister);
         return r;
     }
 

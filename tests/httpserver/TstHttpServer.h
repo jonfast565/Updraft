@@ -156,7 +156,7 @@ public:
         o.maxRequest = 1024;
         std::mutex lock;
         Request seen;
-        const auto l1 = [&](const ResponderPtr& s, const Request& r)
+        const auto keepAndAnswer = [&](const ResponderPtr& s, const Request& r)
         {
             {
                 std::lock_guard g(lock);
@@ -167,7 +167,7 @@ public:
             s->sendJson(HttpServer::bearerMatches(r, "tok") ? 200 : 401, body.set("path", r.path));
         };
 
-        HttpServer server(o, l1);
+        HttpServer server(o, keepAndAnswer);
         std::string err;
         REQUIRE_MESSAGE(server.start(&err), err.c_str());
         const std::string ok = exchange(
@@ -219,13 +219,13 @@ public:
             return held;
         };
 
-        const auto l1 = [&](const ResponderPtr& s, const Request&)
+        const auto holdResponder = [&](const ResponderPtr& s, const Request&)
         {
             std::lock_guard g(lock);
             held = s;
         };
 
-        HttpServer server(options(), l1);
+        HttpServer server(options(), holdResponder);
         std::string err;
         REQUIRE(server.start(&err));
         ::updraft::test::TcpSocket c;
@@ -242,7 +242,7 @@ public:
     // The body arrives in pieces, and an answer from another thread still reaches the client.
     void answersFromAnotherThread()
     {
-        const auto l1 = [](const ResponderPtr& s, const Request& r)
+        const auto answerFromThread = [](const ResponderPtr& s, const Request& r)
         {
             auto work = [s, body = r.body]
             {
@@ -252,7 +252,7 @@ public:
             std::thread(std::move(work)).detach();
         };
 
-        HttpServer server(options(), l1);
+        HttpServer server(options(), answerFromThread);
         std::string err;
         REQUIRE(server.start(&err));
         ::updraft::test::TcpSocket c;
@@ -271,12 +271,12 @@ public:
     void sendsALargeAnswer()
     {
         const std::string big(4 * 1024 * 1024, 'x');
-        const auto l1 = [&](const ResponderPtr& s, const Request&)
+        const auto answerBig = [&](const ResponderPtr& s, const Request&)
         {
             s->send(200, big);
         };
 
-        HttpServer server(options(), l1);
+        HttpServer server(options(), answerBig);
         std::string err;
         REQUIRE(server.start(&err));
         const std::string answer = exchange(server.port(), "GET / HTTP/1.1\r\n\r\n");
@@ -405,12 +405,12 @@ public:
         HttpServer::Options o = options();
         o.tlsCert = cert;
         o.tlsKey = key;
-        const auto l1 = [](const ResponderPtr& s, const Request& r)
+        const auto answerSecure = [](const ResponderPtr& s, const Request& r)
         {
             s->send(200, "secure " + r.body);
         };
 
-        HttpServer server(o, l1);
+        HttpServer server(o, answerSecure);
         REQUIRE_MESSAGE(server.start(&err), err.c_str());
         UPDRAFT_COMPARE(server.scheme(), std::string("https"));
         std::string tlsError;
@@ -438,12 +438,12 @@ public:
         HttpServer::Options o = options();
         o.tlsCert = cert;
         o.tlsKey = key;
-        const auto l1 = [](const ResponderPtr& s, const Request&)
+        const auto answerLong = [](const ResponderPtr& s, const Request&)
         {
             s->send(200, std::string(64 * 1024, 'x'));
         };
 
-        HttpServer server(o, l1);
+        HttpServer server(o, answerLong);
         REQUIRE(server.start(&err));
 
         for (int i = 0; i < 30; ++i)
@@ -489,8 +489,8 @@ public:
             HttpServer::Options o = options();
             o.tlsCert = c;
             o.tlsKey = k;
-            const auto l1 = [](const ResponderPtr&, const Request&) {};
-            HttpServer server(o, l1);
+            const auto ignoreRequest = [](const ResponderPtr&, const Request&) {};
+            HttpServer server(o, ignoreRequest);
             std::string why;
             return !server.start(&why) && !why.empty();
         };
@@ -510,8 +510,8 @@ public:
     {
         HttpServer::Options o = options();
         o.bindAddress = "not an address";
-        const auto l1 = [](const ResponderPtr&, const Request&) {};
-        HttpServer server(o, l1);
+        const auto ignoreRequest = [](const ResponderPtr&, const Request&) {};
+        HttpServer server(o, ignoreRequest);
         std::string err;
         REQUIRE(!server.start(&err));
         REQUIRE(!err.empty());

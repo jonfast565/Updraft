@@ -575,7 +575,7 @@ void SettingsDesk::lookAround(Agent* a)
     auto err = [self = QPointer(this), look = m_look, program, name = a->name]
     {
         const Json known = look(program);
-        auto l1 = [self, known, name]
+        auto markKnown = [self, known, name]
         {
             if (!self)
             {
@@ -593,7 +593,7 @@ void SettingsDesk::lookAround(Agent* a)
             self->offer();
         };
 
-        QMetaObject::invokeMethod(qApp, std::move(l1), Qt::QueuedConnection);
+        QMetaObject::invokeMethod(qApp, std::move(markKnown), Qt::QueuedConnection);
     };
 
     QThreadPool::globalInstance()->start(std::move(err));

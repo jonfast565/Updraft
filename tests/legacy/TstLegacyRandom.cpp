@@ -45,18 +45,18 @@ public:
         };
 
         REQUIRE(!still.stir(clock));
-        const auto l1 = [&t]
+        const auto evenClock = [&t]
         {
             return t += 100;
         };
 
-        REQUIRE(!even.stir(l1)); // always the same step
-        const auto l2 = [&n]
+        REQUIRE(!even.stir(evenClock)); // always the same step
+        const auto coarseClock = [&n]
         {
             return ++n / 1000 * 55;
         };
 
-        REQUIRE(!coarse.stir(l2)); // now and then one tick
+        REQUIRE(!coarse.stir(coarseClock)); // now and then one tick
     }
 
     void aRealClockIsEnough()

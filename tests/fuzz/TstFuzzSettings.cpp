@@ -51,12 +51,12 @@ public:
             }
 
             REQUIRE(SettingsEdit::parse(e->dump(), &why)->dump() == e->dump());
-            const auto l1 = [](const Json&, std::string*)
+            const auto isAccepted = [](const Json&, std::string*)
             {
                 return true;
             };
 
-            const auto text = OwnSettings::apply(own.dump(), SettingsKeeper(), *e, { l1 }, &why);
+            const auto text = OwnSettings::apply(own.dump(), SettingsKeeper(), *e, { isAccepted }, &why);
 
             if (!text)
             {

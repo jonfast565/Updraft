@@ -369,12 +369,12 @@ public:
         REQUIRE_MESSAGE(c.run({ "check" }), c.why);
         REQUIRE_MESSAGE((known().starts_with(before + ". The newest was refused: ") && contains(known(), "50")),
                         known());
-        const auto l1 = [&](test::TestFleet& f)
+        const auto dropMachine = [&](test::TestFleet& f)
         {
             f.account("bot").machines.pop_back();
         };
 
-        c.u.trust(l1);
+        c.u.trust(dropMachine);
         REQUIRE_MESSAGE(c.run({ "check" }), c.why);
         REQUIRE_MESSAGE((!before.empty() && known() != before && !contains(known(), "refused")), known());
     }
@@ -395,12 +395,12 @@ public:
         REQUIRE(!c.run({ "rollback", "fix" }));
         REQUIRE(contains(c.why, "does not allow going back from 2.0.0"));
         UPDRAFT_COMPARE(c.m.installedRuns.size(), std::size_t(0));
-        const auto l1 = [](Json&, Json& m)
+        const auto allowDowngrade = [](Json&, Json& m)
         {
             m.set("downgrade_allowed", true);
         };
 
-        c.u.release("1.0.0", "FIX.BAT", l1);
+        c.u.release("1.0.0", "FIX.BAT", allowDowngrade);
         REQUIRE_MESSAGE(c.run({ "rollback", "fix" }), c.why);
     }
 

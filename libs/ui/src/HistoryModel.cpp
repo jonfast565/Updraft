@@ -151,22 +151,22 @@ QList<HistoryModel::Entry> HistoryModel::merged(const QJsonArray& jobs, const QJ
 
     if (show == Installs)
     {
-        const auto l1 = [](const Entry& e)
+        const auto isFetched = [](const Entry& e)
         {
             return e.fetched;
         };
 
-        all.removeIf(l1);
+        all.removeIf(isFetched);
     }
 
     if (show == Problems)
     {
-        const auto l1 = [](const Entry& e)
+        const auto isFine = [](const Entry& e)
         {
             return !e.problem;
         };
 
-        all.removeIf(l1);
+        all.removeIf(isFine);
     }
 
     const auto byAt = [](const Entry& a, const Entry& b)
@@ -227,12 +227,12 @@ QVariant HistoryModel::data(const QModelIndex& index, int role) const
 void HistoryModel::refresh()
 {
     QList<Entry> next = merged(m_agent->jobs(), m_agent->history(), m_agent->work(), m_show);
-    const auto l1 = [this](const Entry& e)
+    const auto isOtherText = [this](const Entry& e)
     {
         return !software_ui::SoftwareShelf::has({ e.title, e.result, e.text }, m_search);
     };
 
-    next.removeIf(l1);
+    next.removeIf(isOtherText);
 
     if (next != m_entries)
     {

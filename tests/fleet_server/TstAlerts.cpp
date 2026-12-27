@@ -104,30 +104,30 @@ public:
 
         const auto command = [](AlertSettings&) {};
         UPDRAFT_COMPARE(again(command).mail.password, std::string("PASSWORD-1"));
-        const auto l1 = [](AlertSettings&) {};
-        UPDRAFT_COMPARE(again(l1).webhook.secret, std::string("0123456789abcdef"));
+        const auto changeNothing = [](AlertSettings&) {};
+        UPDRAFT_COMPARE(again(changeNothing).webhook.secret, std::string("0123456789abcdef"));
 
-        const auto l2 = [](AlertSettings& n)
+        const auto changeServer = [](AlertSettings& n)
         {
             n.mail.server = "mail.elsewhere.example";
         };
 
-        const auto l3 = [](AlertSettings& n)
+        const auto changePort = [](AlertSettings& n)
         {
             n.mail.port = 25;
         };
 
-        const auto l4 = [](AlertSettings& n)
+        const auto changeUser = [](AlertSettings& n)
         {
             n.mail.user = "bo";
         };
 
-        const auto l5 = [](AlertSettings& n)
+        const auto changeSecurity = [](AlertSettings& n)
         {
             n.mail.security = "tls";
         };
 
-        for (const auto& change : std::vector<std::function<void(AlertSettings&)>>{ l2, l3, l4, l5 })
+        for (const auto& change : std::vector<std::function<void(AlertSettings&)>>{ changeServer, changePort, changeUser, changeSecurity })
         {
             const AlertSettings next = again(change);
             REQUIRE(next.mail.password.empty());
@@ -715,12 +715,12 @@ public:
                                }))
                             .status,
                         200);
-        const auto l1 = [&]
+        const auto tickAlerts = [&]
         {
             s.server().alerts().tick(base::Time::now());
         };
 
-        s.server().exclusively(l1);
+        s.server().exclusively(tickAlerts);
         const auto listed = ctl({});
         REQUIRE_MESSAGE((listed.first == 0 && Text::contains(listed.second, "Low: Room on the disk")),
                         listed.second.c_str());

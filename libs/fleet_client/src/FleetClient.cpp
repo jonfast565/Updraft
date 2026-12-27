@@ -63,12 +63,12 @@ FleetClient::FleetClient(io::Scheduler& scheduler, io::HttpClient& http)
     }
 
     m_timer.setRepeating(true);
-    const auto l1 = [this]
+    const auto onRefreshDue = [this]
     {
         refresh();
     };
 
-    m_timer.setCallback(l1);
+    m_timer.setCallback(onRefreshDue);
 }
 
 FleetClient::~FleetClient() = default;
@@ -364,12 +364,12 @@ void FleetClient::ask(const std::string& method, const std::string& path, const 
         return send(method, path, body, background, std::move(done));
     }
 
-    auto l1 = [=, this]
+    auto sendHeld = [=, this]
     {
         send(method, path, body, background, done);
     };
 
-    m_held.push_back(std::move(l1));
+    m_held.push_back(std::move(sendHeld));
 
     if (!m_renewing)
     {

@@ -163,7 +163,7 @@ std::shared_ptr<void> AsioServer::seatFor(const Peer& peer)
     }
 
     ++(*m_unasked)[who];
-    auto l1 = [counts = m_unasked, who](void*)
+    auto releaseCount = [counts = m_unasked, who](void*)
     {
         if (--(*counts)[who] == 0)
         {
@@ -171,12 +171,12 @@ std::shared_ptr<void> AsioServer::seatFor(const Peer& peer)
         }
     };
 
-    return std::shared_ptr<void>(nullptr, std::move(l1));
+    return std::shared_ptr<void>(nullptr, std::move(releaseCount));
 }
 
 void AsioServer::accept()
 {
-    const auto l1 = [this](boost::system::error_code e, tcp::socket s)
+    const auto onAccepted = [this](boost::system::error_code e, tcp::socket s)
     {
         if (e == asio::error::operation_aborted)
         {
@@ -195,13 +195,13 @@ void AsioServer::accept()
         accept();
     };
 
-    m_listener.async_accept(l1);
+    m_listener.async_accept(onAccepted);
 }
 
 void AsioServer::acceptLater()
 {
     m_pause.expires_after(100ms);
-    const auto l1 = [this](boost::system::error_code e)
+    const auto acceptAgain = [this](boost::system::error_code e)
     {
         if (!e)
         {
@@ -209,7 +209,7 @@ void AsioServer::acceptLater()
         }
     };
 
-    m_pause.async_wait(l1);
+    m_pause.async_wait(acceptAgain);
 }
 
 void AsioServer::begin(tcp::socket s)

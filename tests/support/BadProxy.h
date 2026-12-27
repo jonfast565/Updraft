@@ -102,13 +102,13 @@ private:
             }
 
             Net::nonBlocking(c);
-            auto l1 = [this, c]
+            auto serveClient = [this, c]
             {
                 serve(c);
                 Net::close(c);
             };
 
-            m_connections.emplace_back(std::move(l1));
+            m_connections.emplace_back(std::move(serveClient));
         }
     }
 

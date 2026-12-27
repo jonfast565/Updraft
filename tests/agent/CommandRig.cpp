@@ -88,7 +88,7 @@ std::string CommandRig::send(updraft::fleet::Command c)
 bool CommandRig::until(AgentEngine& e, const std::function<bool()>& done, int ms)
 {
     auto last = std::chrono::steady_clock::now() - std::chrono::seconds(1);
-    const auto l1 = [&]
+    const auto isDoneOrChecks = [&]
     {
         if (std::chrono::steady_clock::now() - last > std::chrono::milliseconds(200))
         {
@@ -99,5 +99,5 @@ bool CommandRig::until(AgentEngine& e, const std::function<bool()>& done, int ms
         return done();
     };
 
-    return ::updraft::test::Wait::waitFor(l1, ms);
+    return ::updraft::test::Wait::waitFor(isDoneOrChecks, ms);
 }

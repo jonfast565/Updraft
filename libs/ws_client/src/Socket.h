@@ -50,7 +50,7 @@ private:
 
     void connect() override
     {
-        const auto l1 = [this](boost::system::error_code e, const tcp::resolver::results_type& r)
+        const auto onResolved = [this](boost::system::error_code e, const tcp::resolver::results_type& r)
         {
             if (e)
             {
@@ -58,7 +58,7 @@ private:
             }
 
             beast::get_lowest_layer(m_ws).expires_after(std::chrono::seconds(20));
-            const auto l2 = [this](boost::system::error_code failed, const tcp::endpoint&)
+            const auto onConnected = [this](boost::system::error_code failed, const tcp::endpoint&)
             {
                 if (failed)
                 {
@@ -69,10 +69,10 @@ private:
                 secure();
             };
 
-            beast::get_lowest_layer(m_ws).async_connect(r, l2);
+            beast::get_lowest_layer(m_ws).async_connect(r, onConnected);
         };
 
-        m_resolver.async_resolve(m_target.host, m_target.port, l1);
+        m_resolver.async_resolve(m_target.host, m_target.port, onResolved);
     }
 
     void secure()
@@ -80,12 +80,12 @@ private:
         if constexpr (kTls)
         {
             SSL_set_tlsext_host_name(m_ws.next_layer().native_handle(), m_target.host.c_str());
-            const auto l1 = [this](boost::system::error_code e)
+            const auto onHandshake = [this](boost::system::error_code e)
             {
                 return e ? over("tls") : upgrade();
             };
 
-            m_ws.next_layer().async_handshake(asio::ssl::stream_base::client, l1);
+            m_ws.next_layer().async_handshake(asio::ssl::stream_base::client, onHandshake);
         }
         else
         {
@@ -97,7 +97,7 @@ private:
     {
         beast::get_lowest_layer(m_ws).expires_never(); // the WebSocket has its own timeouts
         m_ws.set_option(websocket::stream_base::timeout{ std::chrono::seconds(15), m_opt.idle, true });
-        const auto l1 = [this](websocket::request_type& r)
+        const auto addHeaders = [this](websocket::request_type& r)
         {
             if (!m_opt.bearer.empty())
             {
@@ -112,12 +112,12 @@ private:
             }
         };
 
-        m_ws.set_option(websocket::stream_base::decorator(l1));
+        m_ws.set_option(websocket::stream_base::decorator(addHeaders));
         m_ws.read_message_max(m_opt.maxMessage);
         m_ws.write_buffer_bytes(256 * 1024);
         m_ws.binary(m_opt.binary);
         m_ws.auto_fragment(false);
-        const auto l2 = [this](boost::system::error_code e)
+        const auto onUpgraded = [this](boost::system::error_code e)
         {
             m_status = int(m_answer.result_int());
 
@@ -132,12 +132,12 @@ private:
             read();
         };
 
-        m_ws.async_handshake(m_answer, m_target.hostHeader, m_target.path, l2);
+        m_ws.async_handshake(m_answer, m_target.hostHeader, m_target.path, onUpgraded);
     }
 
     void read()
     {
-        const auto l1 = [this](boost::system::error_code e, std::size_t)
+        const auto onRead = [this](boost::system::error_code e, std::size_t)
         {
             if (e)
             {
@@ -150,7 +150,7 @@ private:
             read();
         };
 
-        m_ws.async_read(m_buffer, l1);
+        m_ws.async_read(m_buffer, onRead);
     }
 
     void write() override
@@ -160,12 +160,12 @@ private:
             return;
         }
 
-        const auto l1 = [this](boost::system::error_code e, std::size_t)
+        const auto onWritten = [this](boost::system::error_code e, std::size_t)
         {
             return e ? over("disconnected") : wrote();
         };
 
-        m_ws.async_write(asio::buffer(m_out.front()), l1);
+        m_ws.async_write(asio::buffer(m_out.front()), onWritten);
     }
 
     void sayGoodbye() override
@@ -176,12 +176,12 @@ private:
         }
 
         m_open = false;
-        const auto l1 = [this](boost::system::error_code)
+        const auto stopLoop = [this](boost::system::error_code)
         {
             m_io.stop();
         };
 
-        m_ws.async_close(websocket::close_code::normal, l1);
+        m_ws.async_close(websocket::close_code::normal, stopLoop);
     }
 
     Client::Options m_opt;

@@ -239,12 +239,12 @@ void MachinesDesk::gather()
 {
     m_groups = PushPlanner::groups(m_core->client()->machines());
     m_tags = MachinesModel::tagsOf(m_core->client()->machines());
-    const auto l1 = [this](const QString& t)
+    const auto isCategoryValue = [this](const QString& t)
     {
         return m_core->sorting()->isValue(t);
     };
 
-    m_tags.removeIf(l1); // a category's values have a filter of their own
+    m_tags.removeIf(isCategoryValue); // a category's values have a filter of their own
 }
 
 QVariantList MachinesDesk::categories() const

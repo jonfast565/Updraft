@@ -227,24 +227,24 @@ void registerRegistryOps(OpRegistry& m)
     };
 
     m.add("writeregstr", cap);
-    const auto l1 = [](OpEnv& e, const OpArgs& a)
+    const auto writeExpanded = [](OpEnv& e, const OpArgs& a)
     {
         return writeReg(e, a, "expand");
     };
 
-    m.add("writeregexpandstr", l1);
-    const auto l2 = [](OpEnv& e, const OpArgs& a)
+    m.add("writeregexpandstr", writeExpanded);
+    const auto writeDword = [](OpEnv& e, const OpArgs& a)
     {
         return writeReg(e, a, "dword");
     };
 
-    m.add("writeregdword", l2);
-    const auto l3 = [](OpEnv& e, const OpArgs& a)
+    m.add("writeregdword", writeDword);
+    const auto writeQword = [](OpEnv& e, const OpArgs& a)
     {
         return writeReg(e, a, "qword");
     };
 
-    m.add("writeregqword", l3);
+    m.add("writeregqword", writeQword);
     m.add("readregstr", opReadRegStr);
     m.add("deleteregvalue", opDeleteRegValue);
     m.add("deleteregkey", opDeleteRegKey);

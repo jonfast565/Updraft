@@ -469,25 +469,25 @@ public:
         REQUIRE(!Packager().build(f, with(f, "1.0.0"), "out").ok());
 
         std::vector<double> parts;
-        const auto l1 = [&](double p)
+        const auto keepPart = [&](double p)
         {
             parts.push_back(p);
         };
 
-        REQUIRE(Packager({ {}, {}, l1 }).build(f, with(f, "1.0.0"), b.out).ok());
+        REQUIRE(Packager({ {}, {}, keepPart }).build(f, with(f, "1.0.0"), b.out).ok());
         REQUIRE((parts.size() > 2 && std::ranges::is_sorted(parts) && parts.back() == 1.0));
         parts.clear(); // stopped in the middle of compressing: nothing is left of it
-        const auto l2 = [&]
+        const auto isStarted = [&]
         {
             return !parts.empty();
         };
 
-        const auto l3 = [&](double p)
+        const auto keepPartNow = [&](double p)
         {
             parts.push_back(p);
         };
 
-        const auto stopped = Packager({ {}, l2, l3 }).build(f, with(f, "2.0.0"), b.out);
+        const auto stopped = Packager({ {}, isStarted, keepPartNow }).build(f, with(f, "2.0.0"), b.out);
         UPDRAFT_COMPARE(stopped.error, std::string("cancelled"));
         UPDRAFT_COMPARE(parts.size(), std::size_t(1));
 

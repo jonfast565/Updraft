@@ -31,35 +31,35 @@ public:
         };
 
         CHECK(w.cost("machines come, nothing else", what) <= 1);
-        const auto l1 = [&]
+        const auto commandsCome = [&]
         {
             emit w.client.commandsChanged();
         };
 
-        CHECK(w.cost("commands come, nothing else", l1) <= 1);
+        CHECK(w.cost("commands come, nothing else", commandsCome) <= 1);
         w.desk()->setPlace(ConsoleDesk::Machines);
         w.rest();
-        const auto l2 = [&]
+        const auto machinesCome = [&]
         {
             emit w.client.machinesChanged();
         };
 
-        CHECK(w.cost("machines come, on Machines", l2) <= 1);
+        CHECK(w.cost("machines come, on Machines", machinesCome) <= 1);
         w.desk()->setPlace(ConsoleDesk::Scripts);
         w.rest();
-        const auto l3 = [&]
+        const auto machinesComeOnScripts = [&]
         {
             emit w.client.machinesChanged();
         };
 
-        CHECK(w.cost("machines come, on Scripts", l3) <= 1);
-        const auto l4 = [&]
+        CHECK(w.cost("machines come, on Scripts", machinesComeOnScripts) <= 1);
+        const auto refreshAll = [&]
         {
             w.client.refresh();
             w.rest();
         };
 
-        CHECK(w.cost("all four lists, asked for", l4) <= 4);
+        CHECK(w.cost("all four lists, asked for", refreshAll) <= 4);
     }
 
     void whatAPersonDoesCosts()
@@ -74,45 +74,45 @@ public:
         };
 
         CHECK(w.cost("search: one letter", what) == 0);
-        const auto l1 = [&]
+        const auto searchBothWords = [&]
         {
             m->setSearch("99 Host");
         };
 
         CHECK(w.cost("search: a name",
-                     l1) == 0); // both words, in any order
+                     searchBothWords) == 0); // both words, in any order
         CHECK(m->list()->count() == 19);
-        const auto l2 = [&]
+        const auto clearSearch = [&]
         {
             m->setSearch({});
         };
 
-        CHECK(w.cost("search: cleared", l2) == 0);
-        const auto l3 = [&]
+        CHECK(w.cost("search: cleared", clearSearch) == 0);
+        const auto chooseAll = [&]
         {
             m->list()->chooseAll();
         };
 
-        CHECK(w.cost("select all", l3) == 0);
+        CHECK(w.cost("select all", chooseAll) == 0);
         CHECK(m->chosen() == LargeFleet::kMachines);
-        const auto l4 = [&]
+        const auto machinesComeSelected = [&]
         {
             emit w.client.machinesChanged();
         };
 
-        CHECK(w.cost("machines come, all selected", l4) <= 1);
-        const auto l5 = [&]
+        CHECK(w.cost("machines come, all selected", machinesComeSelected) <= 1);
+        const auto chooseNone = [&]
         {
             m->list()->clear();
         };
 
-        w.cost("select none", l5);
-        const auto l6 = [&]
+        w.cost("select none", chooseNone);
+        const auto sortByCompliance = [&]
         {
             m->sortBy(MachinesDesk::Compliance);
         };
 
-        CHECK(w.cost("sort", l6) == 0);
+        CHECK(w.cost("sort", sortByCompliance) == 0);
     }
 
     // The arrows go on from the selected row, also from one that is scrolled out of view and so has no item.
@@ -254,24 +254,24 @@ public:
 
         w.cost("send: tick all", what);
         CHECK(t.ticked() == LargeFleet::kMachines);
-        const auto l1 = [&]
+        const auto searchLetter = [&]
         {
             t.setSearch("h");
         };
 
-        w.cost("send: a letter", l1);
-        const auto l2 = [&]
+        w.cost("send: a letter", searchLetter);
+        const auto machinesCome = [&]
         {
             t.setMachines(w.client.machines());
         };
 
-        w.cost("send: machines come", l2);
-        const auto l3 = [&]
+        w.cost("send: machines come", machinesCome);
+        const auto untickAll = [&]
         {
             t.tickShown();
         };
 
-        w.cost("send: untick all", l3);
+        w.cost("send: untick all", untickAll);
         CHECK(t.ticked() == 0);
     }
 

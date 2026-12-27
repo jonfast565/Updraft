@@ -121,7 +121,7 @@ void ProgramsDesk::look()
     auto err = [self = QPointer(this), list = m_source.list]
     {
         auto all = list();
-        auto l1 = [self, all = std::move(all)]() mutable
+        auto takePrograms = [self, all = std::move(all)]() mutable
         {
             if (self)
             {
@@ -129,7 +129,7 @@ void ProgramsDesk::look()
             }
         };
 
-        QMetaObject::invokeMethod(qApp, std::move(l1), Qt::QueuedConnection);
+        QMetaObject::invokeMethod(qApp, std::move(takePrograms), Qt::QueuedConnection);
     };
 
     QThreadPool::globalInstance()->start(std::move(err));
@@ -396,7 +396,7 @@ void ProgramsDesk::end(const Process& p, bool force)
     auto err = [self = QPointer(this), name, end = m_source.end, pid = p.pid, started = p.started, force]
     {
         const QString code = QString::fromStdString(end(pid, started, force));
-        auto l1 = [self, name, code]
+        auto showEnded = [self, name, code]
         {
             if (!self)
             {
@@ -410,7 +410,7 @@ void ProgramsDesk::end(const Process& p, bool force)
             self->look();
         };
 
-        QMetaObject::invokeMethod(qApp, std::move(l1), Qt::QueuedConnection);
+        QMetaObject::invokeMethod(qApp, std::move(showEnded), Qt::QueuedConnection);
     };
 
     QThreadPool::globalInstance()->start(std::move(err));

@@ -32,12 +32,12 @@ bool BackgroundJob::start(std::function<std::function<void()>()> work)
     auto listener = [this, work = std::move(work)]
     {
         std::function<void()> then = work();
-        auto l1 = [this, then = std::move(then)]
+        auto runThen = [this, then = std::move(then)]
         {
             done(then);
         };
 
-        QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, std::move(runThen), Qt::QueuedConnection);
     };
 
     m_thread = std::thread(std::move(listener));
@@ -64,7 +64,7 @@ bool BackgroundJob::commit()
         return was == State::Committed;
     }
 
-    const auto l1 = [this]
+    const auto tellCommitted = [this]
     {
         if (m_running)
         {
@@ -72,13 +72,13 @@ bool BackgroundJob::commit()
         }
     };
 
-    QMetaObject::invokeMethod(this, l1, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, tellCommitted, Qt::QueuedConnection);
     return true;
 }
 
 void BackgroundJob::say(const QString& what)
 {
-    auto l1 = [this, what]
+    auto tellStep = [this, what]
     {
         if (m_running)
         {
@@ -86,7 +86,7 @@ void BackgroundJob::say(const QString& what)
         }
     };
 
-    QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, std::move(tellStep), Qt::QueuedConnection);
 }
 
 } // namespace updraft::ui_style

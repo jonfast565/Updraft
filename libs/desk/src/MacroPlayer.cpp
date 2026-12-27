@@ -178,12 +178,12 @@ bool MacroPlayer::waitUntil(Clock::time_point due)
             return true;
         }
 
-        const auto l1 = [this]
+        const auto hasEnded = [this]
         {
             return !m_reason.empty();
         };
 
-        m_wake.wait_until(lock, std::min(due, now + milliseconds(40)), l1);
+        m_wake.wait_until(lock, std::min(due, now + milliseconds(40)), hasEnded);
     }
 }
 
@@ -203,12 +203,12 @@ bool MacroPlayer::pause()
         m_resume = false;
 
         const auto limit = Clock::now() + m_pauseLimit;
-        const auto l1 = [this]
+        const auto mayGoOnNow = [this]
         {
             return m_resume || !m_reason.empty();
         };
 
-        const bool answered = m_wake.wait_until(lock, std::min(limit, m_until), l1);
+        const bool answered = m_wake.wait_until(lock, std::min(limit, m_until), mayGoOnNow);
         if (!answered)
         {
             m_reason = limit <= m_until ? "interrupted" : "expired";

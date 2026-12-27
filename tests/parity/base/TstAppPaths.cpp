@@ -151,12 +151,12 @@ private:
         const QTemporaryDir runtime; // private to this user, as Qt wants it
         const QByteArray saved = qgetenv("XDG_RUNTIME_DIR");
         qputenv("XDG_RUNTIME_DIR", runtime.path().toUtf8());
-        const auto l1 = [&]
+        const auto restoreFolder = [&]
         {
             saved.isNull() ? qunsetenv("XDG_RUNTIME_DIR") : qputenv("XDG_RUNTIME_DIR", saved);
         };
 
-        const auto back = qScopeGuard(l1);
+        const auto back = qScopeGuard(restoreFolder);
 #endif
 
         for (const auto s : { AppPaths::Scope::System, AppPaths::Scope::User })

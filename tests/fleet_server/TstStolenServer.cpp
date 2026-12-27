@@ -106,12 +106,12 @@ class TstStolenServer
         // How the output looks to Kim when the server answers with these pieces.
         std::string read(const std::vector<std::string>& pieces, std::string* text = nullptr)
         {
-            const auto l1 = [this](const std::string&)
+            const auto machineKeys = [this](const std::string&)
             {
                 return OldBench::machine().keys;
             };
 
-            Pages reader(l1);
+            Pages reader(machineKeys);
             reader.addKey(kim);
             Json chunks = Json::Array{};
             std::int64_t seq = 0;
@@ -240,13 +240,13 @@ public:
 
         // Files
         const std::string archive = "whatever";
-        const auto l1 = [&](std::string_view t)
+        const auto signOutput = [&](std::string_view t)
         {
             return b.signs(DocumentKind::Output, t);
         };
 
         const std::string made =
-            SealedFiles::seal(b.collectId, b.machine, archive, { kimKey }, l1, SealedLetter::random());
+            SealedFiles::seal(b.collectId, b.machine, archive, { kimKey }, signOutput, SealedLetter::random());
         REQUIRE(!made.empty());
         const auto opened = SealedFiles::open(b.collectId, b.machine, made, b.kim);
         REQUIRE(opened);
@@ -564,12 +564,12 @@ public:
         CHECK_MESSAGE(!(has("all is well") && !has("not encrypted") && !has("fleet server")), said);
         CHECK(server.asked(path) >= 2);
         // that nobody has to have written it, because automation ran the script: the approved bytes say who did
-        const auto l1 = [](Json& j)
+        const auto markAutomatic = [](Json& j)
         {
             j.set("automatic", true);
         };
 
-        server.about("/admin/commands/" + b.scriptId + "/machines", l1);
+        server.about("/admin/commands/" + b.scriptId + "/machines", markAutomatic);
         fleet({ "output", "--command", b.scriptId, "--machine", b.machine });
         CHECK_MESSAGE(server.asked("/admin/automation/runs/" + b.scriptId + "/output") == 0, said);
         server.honest();
@@ -613,7 +613,7 @@ public:
 
         REQUIRE_MESSAGE(fleet(push) == 0, said);
         before = b.s->call("GET", "/admin/commands", b.admin).body["commands"].size();
-        const auto l2 = [&](Json& j)
+        const auto changeMachines = [&](Json& j)
         {
             Json all = Json::Array{};
 
@@ -625,7 +625,7 @@ public:
             j.set("machines", std::move(all));
         };
 
-        server.about("/admin/enrolment", l2);
+        server.about("/admin/enrolment", changeMachines);
         CHECK_MESSAGE(fleet(push) != 0, said);
         CHECK(server.asked("/admin/enrolment") >= 2);
         UPDRAFT_COMPARE(int(b.s->call("GET", "/admin/commands", b.admin).body["commands"].size()), before);

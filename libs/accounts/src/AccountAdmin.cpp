@@ -97,7 +97,7 @@ std::string AccountAdmin::edit(const std::string& id, const By& by, const std::s
                                const std::function<std::string(Account&)>& change, bool endSessions)
 {
     std::string name;
-    const auto l1 = [&]() -> std::string
+    const auto changeAccount = [&]() -> std::string
     {
         auto a = m_store.byId(id);
 
@@ -126,7 +126,7 @@ std::string AccountAdmin::edit(const std::string& id, const By& by, const std::s
         return {};
     };
 
-    const std::string why = guarded(l1);
+    const std::string why = guarded(changeAccount);
 
     if (why.empty() && !detail.empty())
     {

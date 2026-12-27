@@ -1533,47 +1533,47 @@ public:
         UPDRAFT_TRY_COMPARE(r.result(script)["code"].asString(), std::string("started"), 10000);
 
         const std::string pause = r.job(Op::Pause, script);
-        const auto l1 = [&]
+        const auto isScriptPaused = [&]
         {
             return workFor(e, script)["state"].asString() == "paused";
         };
 
-        REQUIRE(r.until(e, l1));
+        REQUIRE(r.until(e, isScriptPaused));
         UPDRAFT_TRY_COMPARE(r.result(script)["code"].asString(), std::string("paused"), 10000);
         REQUIRE(!r.result(script)["final"].asBool());
         UPDRAFT_TRY_COMPARE(r.result(pause)["outcome"].asString(), std::string("applied"), 10000);
         const std::string again = r.job(Op::Pause, script); // already paused: the agent says so
-        const auto l2 = [&]
+        const auto isAgainRefused = [&]
         {
             return r.result(again)["outcome"].asString() == "refused";
         };
 
-        REQUIRE(r.until(e, l2));
+        REQUIRE(r.until(e, isAgainRefused));
         UPDRAFT_COMPARE(r.result(again)["code"].asString(), std::string("already-paused"));
 
         r.job(Op::Resume, script);
-        const auto l3 = [&]
+        const auto isScriptRunning = [&]
         {
             return workFor(e, script)["state"].asString() == "running";
         };
 
-        REQUIRE(r.until(e, l3));
+        REQUIRE(r.until(e, isScriptRunning));
         UPDRAFT_TRY_COMPARE(r.result(script)["code"].asString(), std::string("started"), 10000);
 
         // a pause lasts no longer than the command that asked for it (an hour here): then the script goes on by itself
         r.job(Op::Pause, script);
-        const auto l4 = [&]
+        const auto isPausedAgain = [&]
         {
             return workFor(e, script)["state"].asString() == "paused";
         };
 
-        REQUIRE(r.until(e, l4));
+        REQUIRE(r.until(e, isPausedAgain));
         ::updraft::test::Wait::wait(300);
         UPDRAFT_COMPARE(workFor(e, script)["state"].asString(), std::string("paused")); // the limit is not reached yet
         hoursAhead = 2;
         UPDRAFT_TRY_COMPARE(workFor(e, script)["state"].asString(), std::string("running"), 5000);
         UPDRAFT_TRY_COMPARE(r.result(script)["code"].asString(), std::string("started"), 10000);
-        const auto l5 = [&]
+        const auto isInHistory = [&]
         {
             for (const ::updraft::base::Json& h : e.history(50))
             {
@@ -1586,25 +1586,25 @@ public:
             return false;
         };
 
-        REQUIRE(r.until(e, l5));
+        REQUIRE(r.until(e, isInHistory));
 
         r.job(Op::Stop, script);
-        const auto l6 = [&]
+        const auto isScriptGone = [&]
         {
             return workFor(e, script).isNull();
         };
 
-        REQUIRE(r.until(e, l6));
+        REQUIRE(r.until(e, isScriptGone));
         UPDRAFT_TRY(r.result(script)["final"].asBool(), 10000);
         UPDRAFT_COMPARE(r.result(script)["outcome"].asString(), std::string("failed"));
         UPDRAFT_COMPARE(r.result(script)["code"].asString(), std::string("cancelled"));
         const std::string late = r.job(Op::Stop, script); // nothing of that id is running any more
-        const auto l7 = [&]
+        const auto isLateRefused = [&]
         {
             return r.result(late)["outcome"].asString() == "refused";
         };
 
-        REQUIRE(r.until(e, l7));
+        REQUIRE(r.until(e, isLateRefused));
         UPDRAFT_COMPARE(r.result(late)["code"].asString(), std::string("no-job"));
     }
 
@@ -1650,12 +1650,12 @@ public:
         REQUIRE(r.until(e, done));
         ::updraft::test::Wait::wait(500); // the first 128 KiB arrive, then the link goes quiet
         const std::string pauseId = r.job(Op::Pause, fetch);
-        const auto l1 = [&]
+        const auto isFetchPaused = [&]
         {
             return workFor(e, fetch)["state"].asString() == "paused";
         };
 
-        REQUIRE(r.until(e, l1));
+        REQUIRE(r.until(e, isFetchPaused));
         UPDRAFT_TRY_COMPARE(r.result(fetch)["code"].asString(), std::string("paused"), 10000);
         host.stallAfter = 0;
         ::updraft::test::Wait::wait(300);
@@ -1663,12 +1663,12 @@ public:
         const std::int64_t fetched = ::updraft::test::FileInfo(part).size();   // the part kept
         REQUIRE(fetched > 0);
         r.job(Op::Resume, fetch);
-        const auto l2 = [&]
+        const auto isFetchGone = [&]
         {
             return workFor(e, fetch).isNull();
         };
 
-        REQUIRE(r.until(e, l2));
+        REQUIRE(r.until(e, isFetchGone));
         UPDRAFT_TRY(r.result(fetch)["final"].asBool(), 10000);
         UPDRAFT_COMPARE(r.result(fetch)["outcome"].asString(), std::string("applied"));
         UPDRAFT_COMPARE(::updraft::base::Fs::readFile(downloads.filePath("os.iso"), 1 << 20).value_or(""), image);
@@ -1680,19 +1680,19 @@ public:
 
         host.stallAfter = 64 * 1024;
         const std::string second = r.send(fetchOf("again.iso"));
-        const auto l3 = [&]
+        const auto isSecondRunning = [&]
         {
             return workFor(e, second)["state"].asString() == "running";
         };
 
-        REQUIRE(r.until(e, l3));
+        REQUIRE(r.until(e, isSecondRunning));
         r.job(Op::Stop, second);
-        const auto l4 = [&]
+        const auto isSecondGone = [&]
         {
             return workFor(e, second).isNull();
         };
 
-        REQUIRE(r.until(e, l4));
+        REQUIRE(r.until(e, isSecondGone));
         host.stallAfter = 0;
         UPDRAFT_TRY(r.result(second)["final"].asBool(), 10000);
         UPDRAFT_COMPARE(r.result(second)["outcome"].asString(), std::string("failed"));
@@ -1727,29 +1727,29 @@ public:
 
         REQUIRE(r.until(e, done));
         r.job(Op::Pause, install);
-        const auto l1 = [&]
+        const auto isInstallPaused = [&]
         {
             return workFor(e, install)["state"].asString() == "paused";
         };
 
-        REQUIRE(r.until(e, l1));
+        REQUIRE(r.until(e, isInstallPaused));
         UPDRAFT_TRY_COMPARE(r.result(install)["code"].asString(), std::string("paused"), 10000);
         REQUIRE(!r.result(install)["final"].asBool());
         r.job(Op::Resume, install);
-        const auto l2 = [&]
+        const auto isInstallQueued = [&]
         {
             return workFor(e, install)["state"].asString() == "queued";
         };
 
-        REQUIRE(r.until(e, l2));
+        REQUIRE(r.until(e, isInstallQueued));
         UPDRAFT_TRY_COMPARE(r.result(install)["code"].asString(), std::string("queued"), 10000);
         r.job(Op::Stop, install);
-        const auto l3 = [&]
+        const auto isInstallGone = [&]
         {
             return workFor(e, install).isNull();
         };
 
-        REQUIRE(r.until(e, l3));
+        REQUIRE(r.until(e, isInstallGone));
         UPDRAFT_TRY(r.result(install)["final"].asBool(), 10000);
         UPDRAFT_COMPARE(r.result(install)["code"].asString(), std::string("cancelled"));
         UPDRAFT_TRY(!e.busy(), 30000);
@@ -1820,21 +1820,21 @@ public:
         REQUIRE(r.until(e, done));
         REQUIRE(e.chosen().find("acme-app"));
         CHECK(e.chosen().find("acme-app")->by == Chosen::By::Fleet);
-        const auto l1 = [&]
+        const auto isInstalled = [&]
         {
             return r.result(in)["outcome"].asString() == "applied";
         };
 
-        REQUIRE(r.until(e, l1));
+        REQUIRE(r.until(e, isInstalled));
 
         c.product = "never-heard";
         const std::string unknown = r.send(c);
-        const auto l2 = [&]
+        const auto isUnknownRefused = [&]
         {
             return r.result(unknown)["outcome"].asString() == "refused";
         };
 
-        REQUIRE(r.until(e, l2));
+        REQUIRE(r.until(e, isUnknownRefused));
         CHECK_EQ(r.result(unknown)["code"].asString(), "no-product");
 
         c.action = updraft::fleet::CommandAction::Uninstall;
@@ -1842,26 +1842,26 @@ public:
         c.version.clear();
         const std::string out = r.send(c);
         REQUIRE(!out.empty());
-        const auto l3 = [&]
+        const auto isRemoved = [&]
         {
             return !e.db().product("acme-app") && !e.busy();
         };
 
-        REQUIRE(r.until(e, l3));
+        REQUIRE(r.until(e, isRemoved));
         CHECK(!::updraft::test::FileInfo::exists(r.f.instDir()));
-        const auto l4 = [&]
+        const auto hasRemovalResult = [&]
         {
             return !r.result(out).isNull();
         };
 
-        REQUIRE(r.until(e, l4));
+        REQUIRE(r.until(e, hasRemovalResult));
         const std::string again = r.send(c);
-        const auto l5 = [&]
+        const auto isAgainRefused = [&]
         {
             return r.result(again)["outcome"].asString() == "refused";
         };
 
-        REQUIRE(r.until(e, l5));
+        REQUIRE(r.until(e, isAgainRefused));
         CHECK_EQ(r.result(again)["code"].asString(), "not-installed");
     }
 

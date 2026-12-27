@@ -49,7 +49,7 @@ ManageQuickRig::ManageQuickRig(bool allowed, bool control)
     a->allowForeignTarget = true;
     fill();
     net = std::make_unique<test::TestNetwork>(*a);
-    const auto l1 = [](const std::string& relay, const std::string& session, const std::string& ticket)
+    const auto makeLine = [](const std::string& relay, const std::string& session, const std::string& ticket)
     {
         using desk_net::RelayLink;
         return std::make_unique<RelayLink>(RelayLink::Options
@@ -62,7 +62,7 @@ ManageQuickRig::ManageQuickRig(bool allowed, bool control)
         });
     };
 
-    const auto l2 = [this](manage::Machine::Stopped s)
+    const auto makeMachine = [this](manage::Machine::Stopped s)
     {
         return std::make_unique<managetest::FakeMachine>(world, std::move(s));
     };
@@ -72,8 +72,8 @@ ManageQuickRig::ManageQuickRig(bool allowed, bool control)
         net->reactor(),
         net->http(),
         {},
-        l1,
-        l2
+        makeLine,
+        makeMachine
     });
     REQUIRE_MESSAGE(agent->start(&err), err);
     c = std::make_unique<test::SessionConsole>(

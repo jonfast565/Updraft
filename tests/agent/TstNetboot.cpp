@@ -536,12 +536,12 @@ public:
         REQUIRE(rig.verified());
         UPDRAFT_COMPARE(body(get(again.port(), "/boot/52-54-00-00-00-01.ipxe")), BootFiles::localBootScript());
         REQUIRE(body(get(again.port(), "/boot/52-54-00-00-00-02.ipxe")).find("kernel ") != std::string::npos);
-        const auto l1 = [&]
+        const auto hasNewSerial = [&]
         {
             return rig.lastSeq > seqBefore;
         };
 
-        REQUIRE(test::Wait::waitFor(l1, 5000));
+        REQUIRE(test::Wait::waitFor(hasNewSerial, 5000));
         REQUIRE(rig.output().find("resumed after a restart") != std::string::npos);
     }
 
@@ -878,12 +878,12 @@ public:
         REQUIRE(test::Wait::waitFor(done, 10000));
         UPDRAFT_COMPARE(server.port(), port);
         REQUIRE(base::Fs::writeFileAtomic(good, ""));
-        const auto l1 = [&]
+        const auto hasNoProblem = [&]
         {
             return server.problem().empty();
         };
 
-        REQUIRE(test::Wait::waitFor(l1, 10000));
+        REQUIRE(test::Wait::waitFor(hasNoProblem, 10000));
         UPDRAFT_COMPARE(server.port(), port);
 #endif
     }

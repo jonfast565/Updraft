@@ -57,12 +57,12 @@ bool ActivationServer::start(std::string* err)
     ho.port = m_opt.port;
     ho.tlsCert = m_opt.tlsCert;
     ho.tlsKey = m_opt.tlsKey;
-    const auto l1 = [this](const ResponderPtr& s, const Request& r)
+    const auto onRequest = [this](const ResponderPtr& s, const Request& r)
     {
         handle(s, r);
     };
 
-    m_server = std::make_unique<HttpServer>(ho, l1);
+    m_server = std::make_unique<HttpServer>(ho, onRequest);
 
     if (!m_server->start(err))
     {

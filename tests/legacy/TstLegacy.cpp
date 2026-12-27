@@ -106,12 +106,12 @@ public:
             REQUIRE((s.check() && !s.install() && contains(s.why, "does not trust")));
         } // the grant is from the old key
 
-        const auto l1 = [&](TestFleet& f)
+        const auto keepGrant = [&](TestFleet& f)
         {
             f.file.keptGrants.push_back(base::Crypto::sha256Hex(u.software.catalog.packages.at(0).grant));
         };
 
-        u.trust(l1);
+        u.trust(keepGrant);
 
         {
             Session s(m, u);
@@ -244,13 +244,13 @@ public:
         FakeMachine n;
         other.policy(1);
         REQUIRE(Session(n, other).check());
-        const auto l1 = [](test::TestFleet& f)
+        const auto changeRoot = [](test::TestFleet& f)
         {
             f.changeRoot();
             f.chain = {};
         };
 
-        other.trust(l1);
+        other.trust(changeRoot);
         other.policy(2);
         Session t(n, other);
         REQUIRE(t.check()); // the accounts have the keys they had, and the file it knows still lists them
@@ -277,25 +277,25 @@ public:
             return f.account(UpdateFolder::kPublisher);
         };
 
-        const auto l1 = [](TestFleet&) {};
-        UPDRAFT_COMPARE(refused(l1), std::string());
-        const auto l2 = [&](TestFleet& f)
+        const auto changeNothing = [](TestFleet&) {};
+        UPDRAFT_COMPARE(refused(changeNothing), std::string());
+        const auto allowReleaseOnly = [&](TestFleet& f)
         {
             pat(f).may = { Right::kRelease };
         };
 
-        REQUIRE(contains(refused(l2), "needs the right"));
-        const auto l3 = [&](TestFleet& f)
+        REQUIRE(contains(refused(allowReleaseOnly), "needs the right"));
+        const auto limitMachines = [&](TestFleet& f)
         {
             pat(f).allMachines = false;
             pat(f).machines = { std::string(32, 'a') };
         };
 
-        REQUIRE(contains(refused(l3), "for this machine"));
+        REQUIRE(contains(refused(limitMachines), "for this machine"));
         const auto archive = [](TestFleet&) {};
         REQUIRE(contains(refused(archive, *base::Time::parseIso("2027-03-05T00:00:00Z")), "certificate ended"));
-        const auto l4 = [](TestFleet&) {};
-        REQUIRE(contains(refused(l4, *base::Time::parseIso("1998-01-01T00:00:00Z")),
+        const auto changeNothingLate = [](TestFleet&) {};
+        REQUIRE(contains(refused(changeNothingLate, *base::Time::parseIso("1998-01-01T00:00:00Z")),
                          "clock is wrong")); // a dead battery
 
         // a release the root vouches for outlives its signer
@@ -312,12 +312,12 @@ public:
         REQUIRE(contains(refusedAs(m, u, u.settings()), "needs the right"));
         std::string why;
         const std::string manifest = *legacy::Files::read(m, u.releaseFolder("1.0.0") + "/manifest.json", 100000, &why);
-        const auto l5 = [&](TestFleet& f)
+        const auto keepRelease = [&](TestFleet& f)
         {
             f.file.keptReleases.push_back(base::Crypto::sha256Hex(manifest));
         };
 
-        u.trust(l5);
+        u.trust(keepRelease);
         REQUIRE(Session(m, u).install());
     }
 
@@ -717,45 +717,45 @@ public:
 
         u.release("1.0.0", "FIX.BAT", change);
         REQUIRE(contains(refusedAs(u), "signature cannot be checked"));
-        const auto l1 = [](Json& a, Json&)
+        const auto setForeignUrl = [](Json& a, Json&)
         {
             a.erase("asset");
             a.set("url", "https://acme.example/fix.bat");
         };
 
-        u.release("1.0.0", "FIX.BAT", l1);
+        u.release("1.0.0", "FIX.BAT", setForeignUrl);
         REQUIRE(contains(refusedAs(u), "web address"));
-        const auto l2 = [](Json& a, Json&)
+        const auto useMsi = [](Json& a, Json&)
         {
             a.set("installer", Json().set("type", "msi"));
         };
 
-        u.release("1.0.0", "FIX.MSI", l2);
+        u.release("1.0.0", "FIX.MSI", useMsi);
         REQUIRE(contains(refusedAs(u), "No msi here"));
         u.release("1.0.0", "FIX.COM", {});
         REQUIRE(contains(refusedAs(u), "Cannot run .com"));
         u.release("1.0.0", "CON.BAT", {});
         REQUIRE(contains(refusedAs(u), "name cannot be used"));
-        const auto l3 = [](Json& a, Json&)
+        const auto dropInstaller = [](Json& a, Json&)
         {
             a.erase("installer");
         };
 
-        u.release("1.0.0", "FIX.BAT", l3);
+        u.release("1.0.0", "FIX.BAT", dropInstaller);
         REQUIRE(contains(refusedAs(u), "Updraft packages cannot be installed"));
-        const auto l4 = [](Json& a, Json&)
+        const auto setOtherPlatform = [](Json& a, Json&)
         {
             a.set("platform", "windows-x64");
         };
 
-        u.release("1.0.0", "FIX.BAT", l4);
+        u.release("1.0.0", "FIX.BAT", setOtherPlatform);
         REQUIRE(contains(refusedAs(u), "Not made for this system"));
-        const auto l5 = [](Json&, Json& mf)
+        const auto needNewerAgent = [](Json&, Json& mf)
         {
             mf.set("min_agent", "9.0.0");
         };
 
-        u.release("1.0.0", "FIX.BAT", l5);
+        u.release("1.0.0", "FIX.BAT", needNewerAgent);
         REQUIRE(contains(refusedAs(u), "Needs Updraft 9.0.0"));
         u.policy(2, UpdateFolder::channel("1.0.0").set("recalled", Json(Json::Array{ "1.0.0" })));
         REQUIRE(contains(refusedAs(u), "recalled"));
@@ -820,12 +820,12 @@ public:
                         (std::vector<std::string>{ "/log=" + u.state() + "/work/package.exe.log", "/dir=C:\\ACME" }));
         UPDRAFT_COMPARE(m.runs[0].timeoutSeconds, 300);
         u.policy(2, UpdateFolder::channel("1.1.0"));
-        const auto l1 = [](Json& a, Json&)
+        const auto useNsis = [](Json& a, Json&)
         {
             a.set("installer", Json().set("type", "nsis"));
         };
 
-        u.release("1.1.0", "SETUP.EXE", l1);
+        u.release("1.1.0", "SETUP.EXE", useNsis);
         REQUIRE(Session(m, u).install());
         UPDRAFT_COMPARE(m.runs[1].args, std::vector<std::string>{ "/S" });
     }

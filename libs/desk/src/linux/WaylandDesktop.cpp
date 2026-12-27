@@ -191,12 +191,12 @@ bool WaylandDesktop::startCapture(int display, int, FrameSink sink, std::string*
         return false;
     }
 
-    const auto l1 = [this]
+    const auto onCaptureEnded = [this]
     {
         ended("portal-closed");
     };
 
-    auto capture = std::make_unique<PipeWireCapture>(std::move(sink), l1);
+    auto capture = std::make_unique<PipeWireCapture>(std::move(sink), onCaptureEnded);
 
     if (!capture->start(std::move(fd), node, err))
     {

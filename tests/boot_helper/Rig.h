@@ -98,12 +98,12 @@ struct Rig
     void start()
     {
         std::string why;
-        const auto l1 = [this](const std::string& l)
+        const auto keepLine = [this](const std::string& l)
         {
             log.push_back(l);
         };
 
-        helper = std::make_unique<BootHelper>(TestLoop::loop(), o, l1);
+        helper = std::make_unique<BootHelper>(TestLoop::loop(), o, keepLine);
         REQUIRE_MESSAGE(helper->start(&why), why);
     }
 

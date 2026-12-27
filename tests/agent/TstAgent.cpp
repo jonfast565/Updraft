@@ -1745,12 +1745,12 @@ public:
         TestEngine e2(c2);
         REQUIRE(e2.start(&err));
         ::updraft::test::DateTime now2(::updraft::test::Date(2026, 12, 16), ::updraft::test::Time(12, 0));
-        const auto l1 = [&]
+        const auto laterClock = [&]
         {
             return ::updraft::test::DateTime::toStd(now2);
         };
 
-        e2.setClock(l1);
+        e2.setClock(laterClock);
         REQUIRE(runUntilIdle(e2));
         REQUIRE(g.installed(e2.db()).empty());
         UPDRAFT_COMPARE(::updraft::test::DateTime::fromString(pendingOf(e2)["installAt"].asString(),

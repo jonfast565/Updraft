@@ -205,7 +205,7 @@ int main(int argc, char** argv)
     if (opt.silent)
     {
         base::ConsoleProgress bar;
-        const auto l1 = [&session](const std::string& l)
+        const auto redactLine = [&session](const std::string& l)
         {
             return session.redact(l);
         };
@@ -215,7 +215,7 @@ int main(int argc, char** argv)
                        : modify      ? "Changing"
                        : repair      ? "Repairing"
                                      : "Installing",
-                       opt.verbose, l1);
+                       opt.verbose, redactLine);
         const uds::RunResult r = opt.uninstall ? session.uninstall(&host) : session.install(&host);
 
         if (r.ok)

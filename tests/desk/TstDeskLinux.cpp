@@ -109,12 +109,12 @@ public:
         }
 
         std::atomic<int> out{ 0 };
-        const auto l1 = [&]
+        const auto onPressed = [&]
         {
             ++out;
         };
 
-        EvdevHold h(l1, dir.filePath(""));
+        EvdevHold h(onPressed, dir.filePath(""));
         const auto becomes = [&](LocalInput s)
         {
             const auto done = [&]
@@ -151,12 +151,12 @@ public:
             keys.press(KEY_ESC);
         }
 
-        const auto l2 = [&]
+        const auto isPressed = [&]
         {
             return out == 1;
         };
 
-        REQUIRE(test::Wait::until(l2));
+        REQUIRE(test::Wait::until(isPressed));
         typed.heard();
         keys.press(KEY_A);
         REQUIRE(typed.heard() > 0);

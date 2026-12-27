@@ -115,41 +115,41 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
       m_relay(std::move(io.relay)),
       m_machine(std::move(io.machine))
 {
-    const auto l1 = [this](const std::string& level, const std::string& m)
+    const auto recordTrust = [this](const std::string& level, const std::string& m)
     {
         record(level, {}, m);
     };
 
-    m_trust = std::make_unique<TrustKeeper>(m_db, m_config, l1);
-    const auto l2 = [this](const std::string& level, const std::string& m)
+    m_trust = std::make_unique<TrustKeeper>(m_db, m_config, recordTrust);
+    const auto logCatalogue = [this](const std::string& level, const std::string& m)
     {
         log(level, {}, m);
     };
 
-    m_catalogue = std::make_unique<Catalogue>(m_db, *m_trust, l2);
+    m_catalogue = std::make_unique<Catalogue>(m_db, *m_trust, logCatalogue);
     m_chosen = std::make_unique<Chosen>(m_db);
-    const auto l3 = [this](const std::string& path, ReleaseSource::Done<FetchedFile> done)
+    const auto fetchIcon = [this](const std::string& path, ReleaseSource::Done<FetchedFile> done)
     {
         m_source->fetchPolicyFile(path, {}, std::move(done));
     };
 
-    const auto l4 = [this](const std::string& icon, bool ok)
+    const auto announceIcon = [this](const std::string& icon, bool ok)
     {
         emitEvent("softwareIcon", base::Json().set("icon", icon).set("ok", ok));
     };
 
     m_icons =
-        std::make_unique<SoftwareIcons>(m_config.stateDir + "/icons", Catalog::beside(m_config.policyPath), l3, l4);
+        std::make_unique<SoftwareIcons>(m_config.stateDir + "/icons", Catalog::beside(m_config.policyPath), fetchIcon, announceIcon);
     m_intake = std::make_unique<CommandIntake>(m_db, m_config, *m_trust);
     m_identity = std::make_unique<MachineIdentity>(m_config.stateDir);
     m_joining = std::make_unique<Joining>(*m_identity, std::make_unique<io::ScopedHttpClient>(m_sharedHttp),
                                           m_config.report.url, m_config.github.userAgent);
-    const auto l5 = [this](const std::string& level, const std::string& m)
+    const auto recordSettings = [this](const std::string& level, const std::string& m)
     {
         record(level, {}, m);
     };
 
-    m_settings = std::make_unique<CentralSettings>(m_config, l5);
+    m_settings = std::make_unique<CentralSettings>(m_config, recordSettings);
     const auto callback = [this]
     {
         settingsRound();
@@ -174,7 +174,7 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
     };
 
     m_downloads.setRequestFactory(requestFactory);
-    const auto l6 = [this]
+    const auto onCheckDue = [this]
     {
         if (m_packages)
         {
@@ -189,22 +189,22 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
         scheduleNext();
     };
 
-    m_timer.setCallback(l6);
-    const auto l7 = [this]
+    m_timer.setCallback(onCheckDue);
+    const auto onWorkDue = [this]
     {
         reevaluate();
         armDueTimer();
     };
 
-    m_dueTimer.setCallback(l7);
-    const auto l8 = [this]
+    m_dueTimer.setCallback(onWorkDue);
+    const auto onOpenAppsDue = [this]
     {
         watchOpenApps();
     };
 
-    m_openTimer.setCallback(l8);
+    m_openTimer.setCallback(onOpenAppsDue);
     m_logTimer.setRepeating(true);
-    const auto l9 = [this]
+    const auto onLogDue = [this]
     {
         if (m_job && m_job->logStream)
         {
@@ -212,14 +212,14 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
         }
     };
 
-    m_logTimer.setCallback(l9);
+    m_logTimer.setCallback(onLogDue);
     m_pauseTimer.setRepeating(true);
-    const auto l10 = [this]
+    const auto onPauseDue = [this]
     {
         expirePauses();
     };
 
-    m_pauseTimer.setCallback(l10);
+    m_pauseTimer.setCallback(onPauseDue);
 
     DownloadManager::Events events;
     events.progress = [this](const DownloadProgress& p)
@@ -804,12 +804,12 @@ void AgentEngine::checkNow()
     emitEvent("checkStarted", base::Json::Object{});
     const auto then = [this]
     {
-        const auto l1 = [this]
+        const auto thenFetchPolicy = [this]
         {
             fetchPolicy();
         };
 
-        fetchCatalogue(l1);
+        fetchCatalogue(thenFetchPolicy);
     };
 
     fetchTrust(then);
@@ -832,7 +832,7 @@ void AgentEngine::fetchTrust(std::function<void()> then)
             return then();
         }
 
-        auto l1 = [this, file = *f, then](base::Result<FetchedFile> sig)
+        auto onTrustSignature = [this, file = *f, then](base::Result<FetchedFile> sig)
         {
             if (sig)
             {
@@ -843,7 +843,7 @@ void AgentEngine::fetchTrust(std::function<void()> then)
             then();
         };
 
-        m_source->fetchPolicyFile(path + ".sig", {}, std::move(l1));
+        m_source->fetchPolicyFile(path + ".sig", {}, std::move(onTrustSignature));
     };
 
     m_source->fetchPolicyFile(path, m_trust->etag(), std::move(callback));
@@ -1936,13 +1936,13 @@ void AgentEngine::beginInstallLog(Job& j)
         j.spec.kind
     };
 
-    const auto l1 = [this](const base::Json& r)
+    const auto sendRecord = [this](const base::Json& r)
     {
         queueRecord(r);
     };
 
     j.logStream =
-        std::make_unique<InstallLogStream>(std::move(info), std::size_t(m_config.scripts.maxOutputKib) * 1024, l1);
+        std::make_unique<InstallLogStream>(std::move(info), std::size_t(m_config.scripts.maxOutputKib) * 1024, sendRecord);
     j.logStream->begin();
     j.logStream->line(j.spec.kind + " " + (j.from.empty() ? std::string("(none)") : j.from) + " -> " + j.spec.version +
                       (j.spec.automatic ? " (policy)" : " (manual)"));
@@ -2088,7 +2088,7 @@ void AgentEngine::onRelease(Job& j, base::Result<Release> rel)
             return;
         }
 
-        auto l1 = [this, id, manifestBytes = *mb](base::Result<std::string> sb)
+        auto onManifestSignature = [this, id, manifestBytes = *mb](base::Result<std::string> sb)
         {
             if (!m_job || m_job->id != id)
             {
@@ -2104,7 +2104,7 @@ void AgentEngine::onRelease(Job& j, base::Result<Release> rel)
             acceptManifest(*m_job, manifestBytes, *sb);
         };
 
-        m_source->fetchAsset(*sa, std::move(l1));
+        m_source->fetchAsset(*sa, std::move(onManifestSignature));
     };
 
     m_source->fetchAsset(*ma, std::move(callback));
@@ -2408,7 +2408,7 @@ void AgentEngine::startNearby()
             downloadFromSource(*m_job);
         };
 
-        const auto l1 = [this](const std::string& path)
+        const auto authorize = [this](const std::string& path)
         {
             const auto resources = [this](std::string_view text)
             {
@@ -2418,7 +2418,7 @@ void AgentEngine::startNearby()
             return NearbyPass::header(m_identity->certificate(), path, base::Time::now(), resources);
         };
 
-        m_nearby = std::make_unique<NearbyFetch>(*m_http, *m_scheduler, m_config.nearby.from, l1, std::move(e));
+        m_nearby = std::make_unique<NearbyFetch>(*m_http, *m_scheduler, m_config.nearby.from, authorize, std::move(e));
     }
 
     if (!m_config.nearby.serve)
@@ -2426,12 +2426,12 @@ void AgentEngine::startNearby()
         return;
     }
 
-    const auto l2 = [this](const std::string& level, const std::string& line)
+    const auto logNearby = [this](const std::string& level, const std::string& line)
     {
         log(level, {}, line);
     };
 
-    m_nearbyServer = std::make_unique<NearbyServer>(*m_scheduler, m_config.nearby, l2);
+    m_nearbyServer = std::make_unique<NearbyServer>(*m_scheduler, m_config.nearby, logNearby);
     shareWithFleet();
     m_nearbyServer->start(packageCache().files());
 }
@@ -2615,12 +2615,12 @@ uds::RunResult AgentEngine::runInstall(const InstallWork& w)
     // preparing the package (copy, hash, unpack) is the first 30% of the install phase, the script the rest
     auto loadProgress = [this, id = w.id](double f, const std::string& stdStage)
     {
-        auto l1 = [this, f, stage = stdStage](Job& j)
+        auto showPreparing = [this, f, stage = stdStage](Job& j)
         {
             progress(j, "install", kPrepareShare * f, stage, base::Json().set("stage", stage));
         };
 
-        postToJob(id, std::move(l1));
+        postToJob(id, std::move(showPreparing));
     };
 
     session.setLoadProgress(std::move(loadProgress));
@@ -2637,29 +2637,29 @@ uds::RunResult AgentEngine::runInstall(const InstallWork& w)
     host.pauseFlag = w.pause;
     host.onHold = [this, id = w.id](bool holding)
     {
-        auto l1 = [this, holding](Job& j)
+        auto showHolding = [this, holding](Job& j)
         {
             onInstallHolding(j, holding);
         };
 
-        postToJob(id, std::move(l1));
+        postToJob(id, std::move(showHolding));
     };
 
     host.onProgress = [this, id = w.id](int i, int n, const std::string& d)
     {
-        auto l1 = [this, i, n, d](Job& j)
+        auto showOperation = [this, i, n, d](Job& j)
         {
             j.ops.op(i, n, d);
             progress(j, "install", kPrepareShare + (1 - kPrepareShare) * j.ops.fraction(), d,
                      base::Json().set("opIndex", i).set("opCount", n));
         };
 
-        postToJob(id, std::move(l1));
+        postToJob(id, std::move(showOperation));
     };
 
     host.onStep = [this, id = w.id](std::int64_t done, std::int64_t total, const std::string& item)
     {
-        auto l1 = [this, done, total, item](Job& j)
+        auto showStep = [this, done, total, item](Job& j)
         {
             j.ops.step(done, total, item);
             progress(j, "install", kPrepareShare + (1 - kPrepareShare) * j.ops.fraction(), j.ops.detail(),
@@ -2671,17 +2671,17 @@ uds::RunResult AgentEngine::runInstall(const InstallWork& w)
                          .set("total", double(total)));
         };
 
-        postToJob(id, std::move(l1));
+        postToJob(id, std::move(showStep));
     };
 
     host.onDetail = [this, id = w.id](const std::string& l)
     {
-        auto l1 = [this, l](Job& j)
+        auto showLine = [this, l](Job& j)
         {
             jobLine(j, l);
         };
 
-        postToJob(id, std::move(l1));
+        postToJob(id, std::move(showLine));
     };
 
     r = session.install(&host);
@@ -2689,13 +2689,13 @@ uds::RunResult AgentEngine::runInstall(const InstallWork& w)
     // for good only once the job says so: the result comes after this
     if (r.ok)
     {
-        auto l1 = [dir = session.installDir(), program = session.recordedProgram()](Job& j)
+        auto keepProgram = [dir = session.installDir(), program = session.recordedProgram()](Job& j)
         {
             j.installedIn = dir;
             j.program = program;
         };
 
-        postToJob(w.id, std::move(l1));
+        postToJob(w.id, std::move(keepProgram));
     }
 
     return r;
@@ -2864,7 +2864,7 @@ void AgentEngine::phaseExternal(Job& j)
                 base::Fs::remove(file);
             }
 
-            auto l1 = [this, id, r, er]
+            auto onHealthResult = [this, id, r, er]
             {
                 if (!er.inUse.empty())
                 {
@@ -2892,7 +2892,7 @@ void AgentEngine::phaseExternal(Job& j)
                 onInstallDone(id, r);
             };
 
-            m_scheduler->post(std::move(l1));
+            m_scheduler->post(std::move(onHealthResult));
         });
 }
 
@@ -3076,12 +3076,12 @@ void AgentEngine::phaseHealthCheck(Job& j)
                 const std::string why = staysUp(folder, *stop);
                 if (!*stop)
                 {
-                    auto l1 = [this, why](Job& jj)
+                    auto onProbeResult = [this, why](Job& jj)
                     {
                         onHealthDone(jj, why.empty(), why);
                     };
 
-                    postToJob(id, std::move(l1));
+                    postToJob(id, std::move(onProbeResult));
                 }
             });
         return;
@@ -3110,12 +3110,12 @@ void AgentEngine::phaseHealthCheck(Job& j)
                                     : r.crashed  ? std::string("crashed")
                                                  : "exit " + std::to_string(r.exitCode);
             const bool ok = r.ok();
-            auto l1 = [this, ok, why](Job& jj)
+            auto onScriptResult = [this, ok, why](Job& jj)
             {
                 onHealthDone(jj, ok, why);
             };
 
-            postToJob(id, std::move(l1));
+            postToJob(id, std::move(onScriptResult));
         });
 }
 
@@ -3317,12 +3317,12 @@ bool AgentEngine::postureReady(base::TimePoint now)
 
     if (!m_posture)
     {
-        const auto l1 = [this]
+        const auto onPostureRead = [this]
         {
             maybeQueueTelemetry();
         };
 
-        m_posture = std::make_unique<PostureRunner>(*m_scheduler, l1, m_postureCollect);
+        m_posture = std::make_unique<PostureRunner>(*m_scheduler, onPostureRead, m_postureCollect);
     }
 
     return m_posture->refresh(now);
@@ -3412,12 +3412,12 @@ void AgentEngine::maybeQueueDisks()
 
         if (!m_disks)
         {
-            const auto l1 = [this]
+            const auto onDisksRead = [this]
             {
                 maybeQueueDisks();
             };
 
-            m_disks = std::make_unique<BackgroundFact<DiskReport>>(*m_scheduler, kEvery, l1, m_diskCollect);
+            m_disks = std::make_unique<BackgroundFact<DiskReport>>(*m_scheduler, kEvery, onDisksRead, m_diskCollect);
         }
 
         if (!m_disks->refresh(now))
@@ -3503,17 +3503,17 @@ void AgentEngine::maybeQueueAccounts()
     {
         if (!m_accounts)
         {
-            const auto l1 = [this]
+            const auto onAccountsRead = [this]
             {
                 maybeQueueAccounts();
             };
 
-            const auto l2 = [this](const auto& cancelled)
+            const auto readAccounts = [this](const auto& cancelled)
             {
                 return m_accountSystem(cancelled)->read();
             };
 
-            m_accounts = std::make_unique<BackgroundFact<AccountReport>>(*m_scheduler, kEvery, l1, l2);
+            m_accounts = std::make_unique<BackgroundFact<AccountReport>>(*m_scheduler, kEvery, onAccountsRead, readAccounts);
         }
 
         if (!m_accounts->refresh(now))
@@ -5383,12 +5383,12 @@ void AgentEngine::handleCommands(const base::Json& envelopes)
                    " approved by " + v.approvedBy.describe() + ": " + result.outcome);
         setCommandApprovedBy({});
         queueCommandResult(v.command->id, result.outcome, result.code, v.approvedBy);
-        const auto l1 = [this]
+        const auto flushSoon = [this]
         {
             flushReports();
         };
 
-        m_scheduler->post(l1);
+        m_scheduler->post(flushSoon);
     }
 }
 
@@ -5588,17 +5588,17 @@ void AgentEngine::startSystemKeeper()
     };
 
     m_outbox->setNewConnections(wish.onTrial);
-    const auto l1 = [this](const auto& cancelled)
+    const auto makeKeeper = [this](const auto& cancelled)
     {
         return systemKeeper(cancelled);
     };
 
-    const auto l2 = [this]
+    const auto onSystemLooked = [this]
     {
         systemLooked();
     };
 
-    m_system = std::make_unique<SystemRunner>(*m_scheduler, std::move(wish), m_systemMake ? m_systemMake : l1, l2);
+    m_system = std::make_unique<SystemRunner>(*m_scheduler, std::move(wish), m_systemMake ? m_systemMake : makeKeeper, onSystemLooked);
     m_system->look();
 }
 
@@ -5908,7 +5908,7 @@ void AgentEngine::startWakeLine()
         hinted(check);
     };
 
-    const auto l1 = [this](const std::string& m, const std::string& u, const std::string& b)
+    const auto authorizeRequest = [this](const std::string& m, const std::string& u, const std::string& b)
     {
         return m_identity->authorization(m, u, b);
     };
@@ -5919,7 +5919,7 @@ void AgentEngine::startWakeLine()
                                    {
                                        WakeLine::urlFor(m_config.report.url),
                                        m_config.github.userAgent,
-                                       l1,
+                                       authorizeRequest,
                                        m_config.report.liveTransports
                                    },
                                    std::move(hooks));

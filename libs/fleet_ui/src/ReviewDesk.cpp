@@ -16,12 +16,12 @@ ReviewDesk::ReviewDesk(ConsoleCore* core, QObject* parent)
       m_core(core),
       m_facts({ "name", "value" })
 {
-    const auto l1 = [this](const CommandReview& review, const std::vector<std::string>& older)
+    const auto askReview = [this](const CommandReview& review, const std::vector<std::string>& older)
     {
         ask(review, older);
     };
 
-    core->pending()->setAsk(l1);
+    core->pending()->setAsk(askReview);
     const auto onChanged = [this]
     {
         m_problem.clear();

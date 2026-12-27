@@ -151,21 +151,21 @@ public:
         REQUIRE(r.fetcher->paused());
         REQUIRE(!r.fetcher->pause());
         r.host->hold = false;
-        const auto l1 = []
+        const auto never = []
         {
             return false;
         };
 
-        test::Wait::waitFor(l1, 300);
+        test::Wait::waitFor(never, 300);
         REQUIRE(!r.result); // a pause is not an end
         REQUIRE(base::Text::contains(r.output(), "paused at"));
         REQUIRE(r.fetcher->resume());
-        const auto l2 = [&]
+        const auto hasResult = [&]
         {
             return r.result.has_value();
         };
 
-        test::Wait::waitFor(l2, 15000);
+        test::Wait::waitFor(hasResult, 15000);
         REQUIRE(r.result);
         UPDRAFT_COMPARE(r.result->outcome, std::string("applied"));
         UPDRAFT_COMPARE(base::Fs::readFile(r.downloads.filePath("os.iso"), 1 << 20).value_or(""), r.image);
@@ -176,12 +176,12 @@ public:
         FileFetcherRig s;
         REQUIRE(s.start());
         s.host->hold = true;
-        const auto l3 = [&s](const ScriptChunk& c)
+        const auto keepChunk = [&s](const ScriptChunk& c)
         {
             s.chunks.push_back(c);
         };
 
-        const auto l4 = [&s](const FileFetcher::Result& res)
+        const auto keepResult = [&s](const FileFetcher::Result& res)
         {
             s.result = res;
         };
@@ -189,35 +189,35 @@ public:
         s.fetcher =
             std::make_unique<FileFetcher>(s.http, test::TestLoop::loop(), s.config(), o, FileFetcher::Host
             {
-                l3,
-                l4
+                keepChunk,
+                keepResult
             });
         s.fetcher->start(s.fetch());
-        const auto l5 = [&]
+        const auto hasAsked = [&]
         {
             return s.gets() == 1;
         };
 
-        test::Wait::waitFor(l5, 5000);
+        test::Wait::waitFor(hasAsked, 5000);
         REQUIRE(s.fetcher->pause());
         s.host->hold = false;
         s.fetcher->cancel();
-        const auto l6 = [&]
+        const auto hasSecondResult = [&]
         {
             return s.result.has_value();
         };
 
-        test::Wait::waitFor(l6, 5000);
+        test::Wait::waitFor(hasSecondResult, 5000);
         REQUIRE(s.result);
         UPDRAFT_COMPARE(s.result->outcome, std::string("failed"));
         UPDRAFT_COMPARE(s.result->code, std::string("cancelled"));
         REQUIRE(!test::File::exists(s.downloads.filePath("os.iso")));
-        const auto l7 = []
+        const auto neverAgain = []
         {
             return false;
         };
 
-        test::Wait::waitFor(l7,
+        test::Wait::waitFor(neverAgain,
                             300); // the host answers the request it held before it goes
     }
 

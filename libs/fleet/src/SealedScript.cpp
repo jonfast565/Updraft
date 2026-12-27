@@ -55,14 +55,14 @@ std::string SealedScript::openIn(Command* c, const Open& with, std::string* why)
     }
 
     bool opened = false;
-    const auto l1 = [&](std::string_view about, std::string_view letter)
+    const auto openLetter = [&](std::string_view about, std::string_view letter)
     {
         auto o = with(about, letter);
         opened = o.text.has_value();
         return o;
     };
 
-    auto script = open(*c, l1, why);
+    auto script = open(*c, openLetter, why);
 
     if (!script)
     {

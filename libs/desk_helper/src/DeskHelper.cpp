@@ -168,7 +168,7 @@ void DeskHelper::begin(const Json& offer)
     }
 
     m_offer = std::move(o);
-    const auto l1 = [this](const Json&, const std::string& error)
+    const auto onAnswered = [this](const Json&, const std::string& error)
     {
         if (error.empty())
         {
@@ -185,7 +185,7 @@ void DeskHelper::begin(const Json& offer)
         }
     };
 
-    m_client.answer(m_offer->command.id, true, {}, l1);
+    m_client.answer(m_offer->command.id, true, {}, onAnswered);
 }
 
 void DeskHelper::runSession()

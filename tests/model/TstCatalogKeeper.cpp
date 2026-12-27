@@ -27,12 +27,12 @@ class TstCatalogKeeper
 
         void restart()
         {
-            const auto l1 = []
+            const auto newNumber = []
             {
                 return std::string("aaaaaaaa");
             };
 
-            const auto l2 = [this](std::string* why)
+            const auto saveSerials = [this](std::string* why)
             {
                 if (full)
                 {
@@ -47,12 +47,12 @@ class TstCatalogKeeper
             };
 
             keeper = std::make_unique<CatalogKeeper>(
-                trust, l1, CatalogKeeper::Records
+                trust, newNumber, CatalogKeeper::Records
                 {
                     serials,
                     numbers,
                     remembers ? &checked : nullptr
-                }, l2);
+                }, saveSerials);
         }
 
         std::string take(const std::pair<std::string, std::string>& file)

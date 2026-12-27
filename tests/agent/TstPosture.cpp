@@ -547,43 +547,43 @@ public:
         };
 
         UPDRAFT_COMPARE(ending(known), std::string("?no-tool"));
-        const auto l1 = [](Outcome& o)
+        const auto timeOut = [](Outcome& o)
         {
             o.timedOut = true;
         };
 
-        UPDRAFT_COMPARE(ending(l1), std::string("?timeout"));
-        const auto l2 = [](Outcome& o)
+        UPDRAFT_COMPARE(ending(timeOut), std::string("?timeout"));
+        const auto cancelRun = [](Outcome& o)
         {
             o.cancelled = true;
         };
 
-        UPDRAFT_COMPARE(ending(l2), std::string("?stopped"));
-        const auto l3 = [](Outcome& o)
+        UPDRAFT_COMPARE(ending(cancelRun), std::string("?stopped"));
+        const auto overflowOutput = [](Outcome& o)
         {
             o.outputTooLarge = true;
         };
 
-        UPDRAFT_COMPARE(ending(l3), std::string("?output"));
-        const auto l4 = [](Outcome& o)
+        UPDRAFT_COMPARE(ending(overflowOutput), std::string("?output"));
+        const auto crashRun = [](Outcome& o)
         {
             o.crashed = true;
         };
 
-        UPDRAFT_COMPARE(ending(l4), std::string("?failed"));
-        const auto l5 = [](Outcome& o)
+        UPDRAFT_COMPARE(ending(crashRun), std::string("?failed"));
+        const auto failRun = [](Outcome& o)
         {
             o.exitCode = 3;
         };
 
-        UPDRAFT_COMPARE(ending(l5), std::string("?failed"));
-        const auto l6 = [](Outcome& o)
+        UPDRAFT_COMPARE(ending(failRun), std::string("?failed"));
+        const auto refuseRun = [](Outcome& o)
         {
             o.exitCode = 1;
             o.output = "fdesetup: Operation not permitted\n";
         };
 
-        UPDRAFT_COMPARE(ending(l6), std::string("?permission"));
+        UPDRAFT_COMPARE(ending(refuseRun), std::string("?permission"));
     }
 
     void linuxDiskEncryption()
@@ -822,7 +822,7 @@ public:
         int ready = 0;
         const std::thread::id here = std::this_thread::get_id();
         bool elsewhere = false;
-        const auto l1 = [&]
+        const auto onReady = [&]
         {
             ++ready;
             loop.stop();
@@ -837,7 +837,7 @@ public:
             return p;
         };
 
-        PostureRunner r(loop, l1, collect);
+        PostureRunner r(loop, onReady, collect);
         const base::TimePoint now = base::Time::now();
         UPDRAFT_COMPARE(r.facts(now).size(), 0);
         REQUIRE(!r.refresh(now));

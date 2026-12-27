@@ -322,48 +322,48 @@ public:
         };
 
         refused(archive, "needs no helper");
-        const auto l1 = [](Computer& c)
+        const auto setUnknownUser = [](Computer& c)
         {
             c.r.user = "nobody-here";
         };
 
-        refused(l1, "no account");
-        const auto l2 = [](Computer& c)
+        refused(setUnknownUser, "no account");
+        const auto setNoDhcp = [](Computer& c)
         {
             c.r.network.set("dhcp", "none");
         };
 
-        refused(l2, "nothing to do as root");
-        const auto l3 = [](Computer& c)
+        refused(setNoDhcp, "nothing to do as root");
+        const auto setForeignAddress = [](Computer& c)
         {
             c.r.network.set("address", "10.0.0.21");
         };
 
-        refused(l3, "does not carry");
-        const auto l4 = [](Computer& c)
+        refused(setForeignAddress, "does not carry");
+        const auto dropEfiPin = [](Computer& c)
         {
             c.r.iPxeEfi.clear();
         };
 
-        refused(l4, "ipxe must pin");
-        const auto l5 = [](Computer& c)
+        refused(dropEfiPin, "ipxe must pin");
+        const auto repeatPin = [](Computer& c)
         {
             c.r.iPxeArm64 = c.r.iPxeEfi;
         };
 
-        refused(l5, "rename one");
-        const auto l6 = [](Computer& c)
+        refused(repeatPin, "rename one");
+        const auto linkSelfToHomebrew = [](Computer& c)
         {
             write(c.s.self, MacProgram::program({ "/opt/homebrew/lib/libx.dylib" }));
         };
 
-        refused(l6, "must not run as root");
-        const auto l7 = [](Computer& c)
+        refused(linkSelfToHomebrew, "must not run as root");
+        const auto linkBrewToHomebrew = [](Computer& c)
         {
             write(c.dir.filePath("brew"), MacProgram::program({ "/opt/homebrew/lib/libx.dylib" }));
         };
 
-        refused(l7, "libx");
+        refused(linkBrewToHomebrew, "libx");
     }
 
     void statusNamesWhatIsOld()

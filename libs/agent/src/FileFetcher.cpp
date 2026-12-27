@@ -178,7 +178,7 @@ void FileFetcher::checkExisting()
     auto work = [this, alive, path = dest(), f = m_fetch]
     {
         const bool same = matches(path, f);
-        auto l1 = [this, alive, same]
+        auto reportExisting = [this, alive, same]
         {
             if (const auto a = alive.lock(); a && *a)
             {
@@ -186,7 +186,7 @@ void FileFetcher::checkExisting()
             }
         };
 
-        m_scheduler.post(std::move(l1));
+        m_scheduler.post(std::move(reportExisting));
     };
 
     m_hasher = std::thread(std::move(work));

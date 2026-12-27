@@ -85,13 +85,13 @@ std::shared_ptr<ResultsRead::Answer> ResultsRead::answer(const results::Report& 
         }
     }
 
-    const auto l1 = [&cancelled]
+    const auto isCancelled = [&cancelled]
     {
         return cancelled.load();
     };
 
     a->groups =
-        Groups::outputFirst(r) ? Groups::byOutput(r, a->which, texts, f.ignore, l1) : Groups::byOutcome(r, a->which);
+        Groups::outputFirst(r) ? Groups::byOutput(r, a->which, texts, f.ignore, isCancelled) : Groups::byOutcome(r, a->which);
     a->table = results::ValueTable::of(r, a->which, texts);
     return a;
 }

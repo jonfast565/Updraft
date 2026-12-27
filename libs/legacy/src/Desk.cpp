@@ -162,17 +162,17 @@ Desk::End Desk::run(const fleet::Command& c, const fleet::ApprovedBy& by, const 
     o.maxFps = m_config.maxFps;
     const int minutes = std::min(g.minutes, m_config.maxMinutes);
     o.longest = std::uint64_t(minutes) * 60 * 1000;
-    const auto l1 = [&line](std::string record)
+    const auto sendRecord = [&line](std::string record)
     {
         line.send(std::move(record));
     };
 
-    const auto l2 = [&line]
+    const auto isWaiting = [&line]
     {
         return line.waiting();
     };
 
-    DeskSession session(screen, o, std::move(secure->channel), screen.milliseconds(), { l1, l2 });
+    DeskSession session(screen, o, std::move(secure->channel), screen.milliseconds(), { sendRecord, isWaiting });
     line.send(Handshake::encode({ keys.publicKey, me.key.substr(32), proof->signature }));
     m_host.working("Showing this screen to " + by.describe());
     serve(session, line, { by.describe(), what(c), secure->code, minutes });

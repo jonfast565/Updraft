@@ -104,12 +104,12 @@ public:
         UPDRAFT_COMPARE(saved("/admin/alerts/settings", R"({"rules":[{"rule":"disk","minutes":0}]})"), 200);
         const auto look = [&]
         {
-            const auto l1 = [&]
+            const auto tickAlerts = [&]
             {
                 world.s.server().alerts().tick(base::Time::now());
             };
 
-            world.s.server().exclusively(l1);
+            world.s.server().exclusively(tickAlerts);
         };
 
         look();
@@ -1177,12 +1177,12 @@ public:
         REQUIRE(down(key));
         auto* form = send->formOf<VmListForm>();
         REQUIRE(tabTo("op"));
-        const auto l1 = [&]
+        const auto isStopChosen = [&]
         {
             return form->values().value("op") == "stop";
         };
 
-        REQUIRE(down(l1));
+        REQUIRE(down(isStopChosen));
         REQUIRE(tabTo("name"));
         write("lab01");
         UPDRAFT_COMPARE(form->values().value("name").toString(), QString("lab01"));
@@ -1204,12 +1204,12 @@ public:
         REQUIRE(tabTo("targetKind"));
         QTest::keyClick(w, Qt::Key_Space);
         REQUIRE(tabTo("machineTicks"));
-        const auto l2 = [&]
+        const auto isFirstChosen = [&]
         {
             return QuickLook::item(w, "machineTicks")->property("currentIndex").toInt() == 0;
         };
 
-        REQUIRE(down(l2));
+        REQUIRE(down(isFirstChosen));
         QTest::keyClick(w, Qt::Key_Space);
         UPDRAFT_COMPARE(send->target()->ticked(), 1);
         REQUIRE(tabTo("yes"));

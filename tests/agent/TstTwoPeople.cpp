@@ -167,12 +167,12 @@ public:
         m.poll(800);
         UPDRAFT_COMPARE(m.ran(), std::string("both\n"));
         m.send({ by(12, "new", { &next, &m.sam }) });
-        const auto l1 = [&]
+        const auto ranBoth = [&]
         {
             return m.ran() == "both\nnew\n";
         };
 
-        REQUIRE(m.until(l1));
+        REQUIRE(m.until(ranBoth));
     }
 
     // With report.live the second signature is what the machine hears of.
@@ -210,12 +210,12 @@ public:
 
         REQUIRE(m.until(done));
         REQUIRE(m.approve("cmd-10", m.sam).status == 200);
-        const auto l1 = [&]
+        const auto ranWaited = [&]
         {
             return m.ran() == "waited\n";
         };
 
-        REQUIRE(m.until(l1));
+        REQUIRE(m.until(ranWaited));
         // the other lane still only goes up
         Command resume = pause;
         resume.action = CommandAction::Resume;
@@ -424,12 +424,12 @@ public:
         m.tellServer();
         REQUIRE(m.pushFirst(m.script(9, "ok"), m.alex).status == 200);
         REQUIRE(m.approve("cmd-9", m.sam).status == 200);
-        const auto l1 = [&]
+        const auto ranOk = [&]
         {
             return m.ran() == "ok\n";
         };
 
-        REQUIRE(m.until(l1));
+        REQUIRE(m.until(ranOk));
     }
 
     // Every way a server can rearrange what it was given; none of it runs, and the genuine command then runs once.
@@ -470,12 +470,12 @@ public:
         REQUIRE(runUntilIdle(*m.engine)); // its first install
         const Json ran = push(11, "b");
         REQUIRE_MESSAGE(ran["outcome"].asString() == "applied", ran.dump());
-        const auto l1 = [&]
+        const auto ranSecond = [&]
         {
             return base::Text::trimmed(m.ran()) == "b";
         };
 
-        REQUIRE(m.until(l1)); // "applied" says it was started
+        REQUIRE(m.until(ranSecond)); // "applied" says it was started
     }
 
     void aLyingServerCannotMakeAnythingRun()
@@ -500,43 +500,43 @@ public:
             e.signatures.pop_back();
         };
 
-        const auto l1 = [](auto& e)
+        const auto dropFirstSignature = [](auto& e)
         {
             e.signatures.erase(e.signatures.begin());
         };
 
-        const auto l2 = [](auto& e)
+        const auto copyFirstSignature = [](auto& e)
         {
             e.signatures[1] = e.signatures[0];
         };
 
-        const auto l3 = [](auto& e)
+        const auto repeatFirstSignature = [](auto& e)
         {
             e.signatures.push_back(e.signatures[0]);
             e.signatures.erase(e.signatures.begin() + 1);
         };
 
-        const auto l4 = [](auto& e)
+        const auto copySignatureBytes = [](auto& e)
         {
             e.signatures[1].signature = e.signatures[0].signature;
         };
 
-        const auto l5 = [](auto& e)
+        const auto swapSignatureBytes = [](auto& e)
         {
             std::swap(e.signatures[0].signature, e.signatures[1].signature);
         };
 
-        const auto l6 = [](auto& e)
+        const auto changeId = [](auto& e)
         {
             e.payload.replace(e.payload.find("cmd-10"), 6, "cmd-11");
         };
 
-        const auto l7 = [](auto& e)
+        const auto changeFormat = [](auto& e)
         {
             e.payload.replace(e.payload.find("\"v\":2"), 5, "\"v\":1");
         };
 
-        const auto l8 = [&](auto& e)
+        const auto changeAccount = [&](auto& e)
         {
             e.payload.replace(e.payload.find(m.alex.id()), m.alex.id().size(), m.lee.id());
         };
@@ -544,20 +544,20 @@ public:
         const std::vector<std::string> attacks =
         {
             edit(field), // stripped
-            edit(l1),
+            edit(dropFirstSignature),
             Operators::stripped(good, 0), // stripped to the old form
             Operators::stripped(good, 1),
             Json(raw).set("signature", raw["signatures"][0]["signature"]).dump(), // both forms at once
-            edit(l2),                                                             // one key twice
-            edit(l3),
-            edit(l4), // under the other's name
-            edit(l5), // swapped
-            edit(l6), // changed payload
-            edit(l7),
+            edit(copyFirstSignature),                                                             // one key twice
+            edit(repeatFirstSignature),
+            edit(copySignatureBytes), // under the other's name
+            edit(swapSignatureBytes), // swapped
+            edit(changeId), // changed payload
+            edit(changeFormat),
             Operators::envelope(c, { &m.alex, &m.kim }), // a key not allowed this action
             Operators::envelope(c, { &m.alex, &m.stranger }),
             Operators::envelope(c, { &m.stranger }),
-            edit(l8), // in another's name
+            edit(changeAccount), // in another's name
             Operators::envelope(inTheNameOfLee, { &m.alex, &m.sam }),
             Operators::sign(c, m.alex), // made for one
             m.f.sign(c),                // the publisher
@@ -581,12 +581,12 @@ public:
         m.poll(500);
         REQUIRE(m.ran().empty());
         std::vector<std::string> mixed = attacks;
-        const auto l9 = [](auto& e)
+        const auto swapSignatures = [](auto& e)
         {
             std::swap(e.signatures[0], e.signatures[1]);
         };
 
-        mixed.push_back(edit(l9)); // reordered: the same command
+        mixed.push_back(edit(swapSignatures)); // reordered: the same command
         mixed.push_back(good);
         m.send(mixed);
         const auto done = [&]
@@ -630,12 +630,12 @@ public:
         m.poll(700);
         UPDRAFT_COMPARE(m.ran(), std::string("old\n"));
         m.send({ Operators::envelope(m.script(12, "two"), { &m.alex, &m.sam }) });
-        const auto l1 = [&]
+        const auto ranBoth = [&]
         {
             return m.ran() == "old\ntwo\n";
         };
 
-        REQUIRE(m.until(l1));
+        REQUIRE(m.until(ranBoth));
     }
 
     // The first person asked for a second one: that holds also where the fleet would be content with one.
@@ -711,23 +711,23 @@ public:
         UPDRAFT_COMPARE(coming[0]["next"].asString(), base::Time::toIso(c.issued + std::chrono::minutes(60)));
         now += std::chrono::minutes(60);
         m.engine->tasks()->look();
-        const auto l1 = [&]
+        const auto ranTick = [&]
         {
             return m.ran() == "tick\n";
         };
 
-        REQUIRE(m.until(l1));
+        REQUIRE(m.until(ranTick));
         const auto runs = [&]
         {
             return m.call("GET", "/admin/commands/cmd-10/runs").body;
         };
 
-        const auto l2 = [&]
+        const auto isRunFinal = [&]
         {
             return runs()["runs"][0]["final"].asBool();
         };
 
-        REQUIRE(m.until(l2));
+        REQUIRE(m.until(isRunFinal));
         const Json run = runs();
         UPDRAFT_COMPARE(run["name"].asString(), std::string("Clean up"));
         UPDRAFT_COMPARE(run["runs"].size(), std::size_t(1));
@@ -749,19 +749,19 @@ public:
         said.expires = said.issued + std::chrono::hours(4);
         const auto told = push(said);
         REQUIRE_MESSAGE(told.status == 200, told.body.dump());
-        const auto l3 = [&]
+        const auto isQueued = [&]
         {
             return m.result("cmd-11")["code"].asString() == "queued";
         };
 
-        REQUIRE(m.until(l3));
+        REQUIRE(m.until(isQueued));
         REQUIRE(m.engine->messages()->shown("cmd-11"));
-        const auto l4 = [&]
+        const auto isShown = [&]
         {
             return m.result("cmd-11")["code"].asString() == "shown";
         };
 
-        REQUIRE(m.until(l4));
+        REQUIRE(m.until(isShown));
     }
 
     // A server that answers every request with the same or ever new junk gets a bounded number of answers.
@@ -872,12 +872,12 @@ public:
         REQUIRE_MESSAGE((has(done.second, "  | " + Shell::append("cli", m.log).substr(0, 24)) &&
                          has(done.second, "<U+202E>") && has(done.second, "Targets: Machine " + m.me)),
                         done.second);
-        const auto l1 = [&]
+        const auto ranCli = [&]
         {
             return m.ran() == "cli\n";
         };
 
-        REQUIRE(m.until(l1));
+        REQUIRE(m.until(ranCli));
         const auto second = with({ "--key", sam, "--two-people" });
         const std::string other = second.second.substr(second.second.find("cmd-"), 20);
         REQUIRE(has(fleet({ "deny", other, "--yes" }).second, "denied"));
@@ -906,12 +906,12 @@ public:
         huge.serial = fleet::CommandVerifier::highestAllowedSerial(base::Time::now()) - 60;
         huge.id = "cmd-high";
         REQUIRE(m.call("POST", "/admin/commands", Operators::sign(huge, m.kim)).status == 200);
-        const auto l1 = [&]
+        const auto isHighApplied = [&]
         {
             return m.result("cmd-high")["outcome"].asString() == "applied";
         };
 
-        REQUIRE(m.until(l1));
+        REQUIRE(m.until(isHighApplied));
         const auto file = [&](const std::string& name, const std::string& text)
         {
             writeFile(m.f.root + "/" + name, text);
@@ -937,12 +937,12 @@ public:
 
         const auto one = fleet({ "push", "--action", "check-now", "--all", "--key", alex });
         REQUIRE_MESSAGE(one.first == 0, one.second);
-        const auto l2 = [&]
+        const auto isSecondApplied = [&]
         {
             return m.result(idIn(one.second))["outcome"].asString() == "applied";
         };
 
-        REQUIRE(m.until(l2));
+        REQUIRE(m.until(isSecondApplied));
         const auto two = fleet(
         {
             "push", "--action", "run-script", "--interpreter", Shell::kName, "--script", script, "--all", "--key", alex,
@@ -952,12 +952,12 @@ public:
         REQUIRE_MESSAGE(two.first == 0, two.second);
         const auto done = fleet({ "approve", idIn(two.second), "--key", sam, "--yes" });
         REQUIRE_MESSAGE(done.first == 0, done.second);
-        const auto l3 = [&]
+        const auto ranAfter = [&]
         {
             return m.ran() == "after\n";
         };
 
-        REQUIRE(m.until(l3));
+        REQUIRE(m.until(ranAfter));
     }
 
     // A message and a schedule from the command line: what is wrong with one is said before anything is signed.

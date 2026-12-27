@@ -30,12 +30,12 @@ void TargetModel::setMachines(const QJsonArray& machines)
         there << m[u"id"].toString();
     }
 
-    const auto l1 = [&](const QString& id)
+    const auto isGone = [&](const QString& id)
     {
         return !there.contains(id);
     };
 
-    m_on.removeIf(l1);
+    m_on.removeIf(isGone);
     m_groups.offer(PushPlanner::groups(machines));
     put();
 }
@@ -48,12 +48,12 @@ void TargetModel::choose(const PushTarget& t)
     m_onlyTicked = false;
     m_on.clear();
     QStringList groups = QtText::fromStd(t.groups);
-    auto l1 = [known = PushPlanner::groups(m_all)](const QString& g)
+    auto isUnknown = [known = PushPlanner::groups(m_all)](const QString& g)
     {
         return !known.contains(g);
     };
 
-    groups.removeIf(std::move(l1));
+    groups.removeIf(std::move(isUnknown));
     m_groups.choose(groups);
 
     for (const QJsonValue& m : m_all)

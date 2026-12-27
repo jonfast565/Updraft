@@ -466,12 +466,12 @@ public:
                 }
 
                 stopped = j->cancelled();
-                const auto l1 = [&]
+                const auto countDone = [&]
                 {
                     ++done;
                 };
 
-                return std::function<void()>(l1);
+                return std::function<void()>(countDone);
             };
         };
 
@@ -499,7 +499,7 @@ public:
         QSignalSpy committed(&upload, &BackgroundJob::committed);
         QSignalSpy finished(&upload, &BackgroundJob::finished);
         std::atomic<bool> go{ false };
-        const auto l2 = [&]
+        const auto waitForGo = [&]
         {
             REQUIRE(upload.commit());
 
@@ -508,15 +508,15 @@ public:
                 std::this_thread::sleep_for(std::chrono::milliseconds(2));
             }
 
-            const auto l1 = [&]
+            const auto countDoneNow = [&]
             {
                 ++done;
             };
 
-            return std::function<void()>(l1);
+            return std::function<void()>(countDoneNow);
         };
 
-        REQUIRE(upload.start(l2));
+        REQUIRE(upload.start(waitForGo));
         REQUIRE(committed.wait(20000));
         upload.cancel();
         go = true;

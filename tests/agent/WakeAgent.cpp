@@ -28,14 +28,14 @@ WakeAgent::WakeAgent()
 
     s.retry = std::chrono::milliseconds(40);
     s.longestRetry = std::chrono::milliseconds(400);
-    const auto l1 = [this]
+    const auto seenSerial = [this]
     {
         base::Json::Object o;
         o["after"] = std::int64_t(serial);
         return o;
     };
 
-    const auto l2 = [this](std::optional<WakeLine::Clock::time_point> check)
+    const auto onWake = [this](std::optional<WakeLine::Clock::time_point> check)
     {
         ++wakes;
         checks += check.has_value();
@@ -43,9 +43,9 @@ WakeAgent::WakeAgent()
 
     line = std::make_unique<WakeLine>(loop, std::unique_ptr<io::HttpClient>(http), s, WakeLine::Hooks
     {
-        l1,
+        seenSerial,
         {},
-        l2
+        onWake
     });
 }
 

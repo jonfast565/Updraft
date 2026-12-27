@@ -26,25 +26,25 @@ RequestLink::RequestLink(io::EventLoop& loop, io::HttpClient& http, Options o, E
     };
 
     m_silence.setCallback(callback);
-    const auto l1 = [this]
+    const auto onAskAgain = [this]
     {
         ask();
     };
 
-    m_again.setCallback(l1);
-    const auto l2 = [this]
+    m_again.setCallback(onAskAgain);
+    const auto onPumpAgain = [this]
     {
         pump();
     };
 
-    m_pumpAgain.setCallback(l2);
-    const auto l3 = [this]
+    m_pumpAgain.setCallback(onPumpAgain);
+    const auto onAckDue = [this]
     {
         m_ackDue = true;
         pump();
     };
 
-    m_ack.setCallback(l3);
+    m_ack.setCallback(onAckDue);
     m_ack.setRepeating(true);
 }
 

@@ -93,7 +93,7 @@ public:
         OpRegistry r = OpRegistry::builtin();
         REQUIRE(r.find("DetailPrint"));
         REQUIRE(!r.find("RegWriteFoo"));
-        const auto l1 = [](OpRegistry& reg)
+        const auto addOperation = [](OpRegistry& reg)
         {
             const auto cap = [](OpEnv&, const OpArgs&)
             {
@@ -103,7 +103,7 @@ public:
             reg.add("RegWriteFoo", cap);
         };
 
-        r.addModule(l1);
+        r.addModule(addOperation);
         REQUIRE(r.find("regwritefoo"));
         REQUIRE(!OpRegistry::shared().find("RegWriteFoo")); // extending a copy leaves the shared default untouched
 

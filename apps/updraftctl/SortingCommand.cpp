@@ -271,7 +271,7 @@ int SortingCommand::saveCategory(const std::string& id, const std::string& value
     }
 
     const Json name = m_p.value("name");
-    const auto l1 = [&](Json* list) -> std::string
+    const auto changeCategory = [&](Json* list) -> std::string
     {
         if (!value.empty() && !has(*list, id))
         {
@@ -286,12 +286,12 @@ int SortingCommand::saveCategory(const std::string& id, const std::string& value
             }
             else
             {
-                const auto l2 = [&](Json* v)
+                const auto setName = [&](Json* v)
                 {
                     v->set("name", name);
                 };
 
-                c->set("values", named((*c)["values"], value, l2));
+                c->set("values", named((*c)["values"], value, setName));
             }
         };
 
@@ -299,12 +299,12 @@ int SortingCommand::saveCategory(const std::string& id, const std::string& value
         return {};
     };
 
-    return edit(kCategories, "categories", l1);
+    return edit(kCategories, "categories", changeCategory);
 }
 
 int SortingCommand::removeCategory(const std::string& id, const std::string& value) const
 {
-    const auto l1 = [&](Json* list) -> std::string
+    const auto changeValue = [&](Json* list) -> std::string
     {
         bool found = has(*list, id);
 
@@ -326,7 +326,7 @@ int SortingCommand::removeCategory(const std::string& id, const std::string& val
         return found ? "" : "there is no \"" + m_args[1] + "\"";
     };
 
-    return edit(kCategories, "categories", l1);
+    return edit(kCategories, "categories", changeValue);
 }
 
 int SortingCommand::setValue(const std::string& id, const std::string& value) const
@@ -436,7 +436,7 @@ int SortingCommand::saveGroup(const std::string& id) const
         return bad(wrong);
     }
 
-    const auto l1 = [&](Json* list) -> std::string
+    const auto changeGroup = [&](Json* list) -> std::string
     {
         if (!has(*list, id) && !(m_p.isSet("name") && m_p.isSet("where")))
         {
@@ -458,12 +458,12 @@ int SortingCommand::saveGroup(const std::string& id) const
         return {};
     };
 
-    return edit(kGroups, "groups", l1);
+    return edit(kGroups, "groups", changeGroup);
 }
 
 int SortingCommand::removeGroup(const std::string& id) const
 {
-    const auto l1 = [&](Json* list) -> std::string
+    const auto removeGroup = [&](Json* list) -> std::string
     {
         if (!has(*list, id))
         {
@@ -474,5 +474,5 @@ int SortingCommand::removeGroup(const std::string& id) const
         return {};
     };
 
-    return edit(kGroups, "groups", l1);
+    return edit(kGroups, "groups", removeGroup);
 }

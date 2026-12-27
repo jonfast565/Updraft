@@ -220,13 +220,13 @@ void FakePortal::respond(const std::string& path, const std::string& method, std
         };
 
         entry(&dict, "devices", "u", fill);
-        const auto l1 = [&](DBusMessageIter* v)
+        const auto addToken = [&](DBusMessageIter* v)
         {
             text(v, "next-token");
         };
 
-        entry(&dict, "restore_token", "s", l1);
-        const auto l2 = [&](DBusMessageIter* v)
+        entry(&dict, "restore_token", "s", addToken);
+        const auto addStreams = [&](DBusMessageIter* v)
         {
             DBusMessageIter list;
             DBusMessageIter one;
@@ -236,30 +236,30 @@ void FakePortal::respond(const std::string& path, const std::string& method, std
             const std::uint32_t node = 42;
             dbus_message_iter_append_basic(&one, DBUS_TYPE_UINT32, &node);
             dbus_message_iter_open_container(&one, DBUS_TYPE_ARRAY, "{sv}", &props);
-            const auto l3 = [](DBusMessageIter* x)
+            const auto addPosition = [](DBusMessageIter* x)
             {
                 pair(x, 1920, 0);
             };
 
-            entry(&props, "position", "(ii)", l3);
-            const auto l4 = [](DBusMessageIter* x)
+            entry(&props, "position", "(ii)", addPosition);
+            const auto addSize = [](DBusMessageIter* x)
             {
                 pair(x, 1280, 800);
             };
 
-            entry(&props, "size", "(ii)", l4);
-            const auto l5 = [](DBusMessageIter* x)
+            entry(&props, "size", "(ii)", addSize);
+            const auto addMapping = [](DBusMessageIter* x)
             {
                 text(x, "screen-2");
             };
 
-            entry(&props, "mapping_id", "s", l5);
+            entry(&props, "mapping_id", "s", addMapping);
             dbus_message_iter_close_container(&one, &props);
             dbus_message_iter_close_container(&list, &one);
             dbus_message_iter_close_container(v, &list);
         };
 
-        entry(&dict, "streams", "a(ua{sv})", l2);
+        entry(&dict, "streams", "a(ua{sv})", addStreams);
     }
 
     dbus_message_iter_close_container(&it, &dict);

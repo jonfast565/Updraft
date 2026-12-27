@@ -33,38 +33,38 @@ public:
         };
 
         UPDRAFT_COMPARE(said(text), std::string("manage-off"));
-        const auto l1 = [](AgentRig& r)
+        const auto lockControl = [](AgentRig& r)
         {
             r.config.control = false;
         };
 
-        UPDRAFT_COMPARE(said(l1),
+        UPDRAFT_COMPARE(said(lockControl),
                         std::string("manage-control-off")); // never quietly less
-        const auto l2 = [](AgentRig& r)
+        const auto dropControl = [](AgentRig& r)
         {
             r.config.control = r.control = false;
         };
 
-        UPDRAFT_COMPARE(said(l2), std::string());
-        const auto l3 = [](AgentRig& r)
+        UPDRAFT_COMPARE(said(dropControl), std::string());
+        const auto needTwo = [](AgentRig& r)
         {
             r.twoPeople = true;
         };
 
-        UPDRAFT_COMPARE(said(l3), std::string("cosign"));
-        const auto l4 = [](AgentRig& r)
+        UPDRAFT_COMPARE(said(needTwo), std::string("cosign"));
+        const auto needTwoWithoutControl = [](AgentRig& r)
         {
             r.twoPeople = true;
             r.control = false;
         };
 
-        UPDRAFT_COMPARE(said(l4), std::string());
-        const auto l5 = [](AgentRig& r)
+        UPDRAFT_COMPARE(said(needTwoWithoutControl), std::string());
+        const auto setReportUrl = [](AgentRig& r)
         {
             r.reportUrl = "https://fleet.example.com/";
         };
 
-        UPDRAFT_COMPARE(said(l5), std::string("relay-host"));
+        UPDRAFT_COMPARE(said(setReportUrl), std::string("relay-host"));
     }
 
     void aSessionFromCommandToHistory()
@@ -95,12 +95,12 @@ public:
         UPDRAFT_COMPARE(r.answer(r.v->act(ServiceOp::Restart, "ssh.service")), std::string());
         UPDRAFT_COMPARE(r.answer(r.v->endProcess(42, 1000, false)), std::string());
         r.v->end();
-        const auto l1 = [&]
+        const auto hasEnded = [&]
         {
             return !r.broker->active();
         };
 
-        REQUIRE(test::Wait::waitFor(l1, 10000));
+        REQUIRE(test::Wait::waitFor(hasEnded, 10000));
         REQUIRE((r.results.size() == 1 && r.results.begin()->second == "applied/ended-by-viewer"));
 
         for (const char* line :
@@ -141,38 +141,38 @@ public:
         };
 
         refused(archive, "exactly one machine");
-        const auto l1 = [](Json& j)
+        const auto askForAll = [](Json& j)
         {
             j.set("all", true);
         };
 
-        refused(l1, "exactly one machine");
-        const auto l2 = [](Json& j)
+        refused(askForAll, "exactly one machine");
+        const auto setTerminalAction = [](Json& j)
         {
             j.set("action", "terminal");
         };
 
-        refused(l2, "terminal needs its grant");
-        const auto l3 = [](Json& j)
+        refused(setTerminalAction, "terminal needs its grant");
+        const auto setCheckAction = [](Json& j)
         {
             j.set("action", "check-now");
         };
 
-        refused(l3, "belongs to the manage action");
-        const auto l4 = [](Json& j)
+        refused(setCheckAction, "belongs to the manage action");
+        const auto setScopeAll = [](Json& j)
         {
             Json m = j["manage"];
             j.set("manage", m.set("scope", "all"));
         };
 
-        refused(l4, "manage.scope");
-        const auto l5 = [](Json& j)
+        refused(setScopeAll, "manage.scope");
+        const auto addShell = [](Json& j)
         {
             Json m = j["manage"];
             j.set("manage", m.set("shell", "sh"));
         };
 
-        refused(l5, "unknown field");
+        refused(addShell, "unknown field");
         REQUIRE(
             !fleet::CommandBuilder::build(CommandAction::Manage, {}, {}, { true, {}, {} }, false, base::Time::now(), 0)
                  .command);

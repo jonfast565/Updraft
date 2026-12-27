@@ -131,7 +131,7 @@ public:
 
         if (!o.headers.empty())
         {
-            auto l1 = [more = o.headers](websocket::response_type& a)
+            auto addHeaders = [more = o.headers](websocket::response_type& a)
             {
                 for (const auto& [k, v] : more)
                 {
@@ -139,7 +139,7 @@ public:
                 }
             };
 
-            m_ws->set_option(websocket::stream_base::decorator(std::move(l1)));
+            m_ws->set_option(websocket::stream_base::decorator(std::move(addHeaders)));
         }
 
         m_ws->read_message_max(o.maxMessage);
@@ -276,7 +276,7 @@ private:
     void limit(std::chrono::seconds time)
     {
         m_timer.expires_after(time);
-        auto l1 = [weak = this->weak_from_this()](boost::system::error_code e)
+        auto dropOnTimeout = [weak = this->weak_from_this()](boost::system::error_code e)
         {
             if (const auto self = weak.lock(); self && !e)
             {
@@ -284,7 +284,7 @@ private:
             }
         };
 
-        m_timer.async_wait(std::move(l1));
+        m_timer.async_wait(std::move(dropOnTimeout));
     }
 
     // The request; after it only whether the client is still there. Not once it asks for a WebSocket, which reads for

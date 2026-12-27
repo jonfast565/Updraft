@@ -785,12 +785,12 @@ public:
         REQUIRE(runner->holds().paused());
         say("updraft-holds held=0 waiting=0 failed=0 pause=cleared");
         runner->upkeep(base::Time::now());
-        const auto l1 = [&]
+        const auto isIdle = [&]
         {
             return runner->idle();
         };
 
-        REQUIRE(test::Wait::waitFor(l1));
+        REQUIRE(test::Wait::waitFor(isIdle));
         given = win.log();
         given = given.substr(given.rfind("hide="));
         REQUIRE_MESSAGE(base::Text::contains(given, "pause= ours=" + start), given);

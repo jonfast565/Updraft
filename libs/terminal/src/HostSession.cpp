@@ -317,12 +317,12 @@ void HostSession::received(const std::string& plain)
         return end("protocol");
     }
 
-    const auto l1 = [this](const auto& x)
+    const auto handleMessage = [this](const auto& x)
     {
         on(x);
     };
 
-    std::visit(l1, *m);
+    std::visit(handleMessage, *m);
 }
 
 void HostSession::on(const M::Ready& m)

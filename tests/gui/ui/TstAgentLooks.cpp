@@ -428,7 +428,7 @@ public:
         std::mutex lock;
         QStringList ended;
         std::string answer = "busy";
-        const auto l1 = [&]
+        const auto readPrograms = [&]
         {
             const std::lock_guard l(lock);
 
@@ -440,7 +440,7 @@ public:
             return all;
         };
 
-        const auto l2 = [&](std::uint64_t pid, std::uint64_t, bool force)
+        const auto endProgram = [&](std::uint64_t pid, std::uint64_t, bool force)
         {
             const std::lock_guard l(lock);
             ended << (force ? "kill " : "end ") + QString::number(pid);
@@ -458,7 +458,7 @@ public:
             return answer;
         };
 
-        desk->setSource({ l1, l2, true });
+        desk->setSource({ readPrograms, endProgram, true });
         win.show();
         QQuickWindow* w = win.window();
         agent.start();

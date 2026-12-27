@@ -343,12 +343,12 @@ public:
         REQUIRE(!b.now().approvalProblem(Right::kSettings, first->key(), Time::now()).empty());
 
         b.open(); // its own ends soon, so it asked for the next one
-        const auto l1 = [&](const RenewalRound& r, TrustEditor& e)
+        const auto renewKey = [&](const RenewalRound& r, TrustEditor& e)
         {
             UPDRAFT_COMPARE(r.renewAll(&e, Bench::days(90)).renewed.size(), std::size_t(1));
         };
 
-        const auto a = b.atTheRoot(l1);
+        const auto a = b.atTheRoot(renewKey);
         REQUIRE_MESSAGE(a.status == 200, a.text);
         REQUIRE(!report().empty());
         const auto second = certificate(entry());
@@ -392,13 +392,13 @@ public:
         REQUIRE(Renewal::states(b.round().requests, *now)[0] == Renewal::State::Rival);
         UPDRAFT_COMPARE(b.s->call("DELETE", "/admin/requests/" + rival, op).status, 403);
         UPDRAFT_COMPARE(b.s->call("DELETE", "/admin/requests/" + rival, b.admin).status, 200);
-        const auto l1 = [](const RenewalRound& r, TrustEditor& e)
+        const auto renewKeys = [](const RenewalRound& r, TrustEditor& e)
         {
             const auto d = r.renewAll(&e, Bench::days(90));
             REQUIRE((d.renewed == std::vector<std::string>{ "alex" } && d.kept == 1));
         };
 
-        const auto done = b.atTheRoot(l1);
+        const auto done = b.atTheRoot(renewKeys);
         REQUIRE_MESSAGE(done.status == 200, done.text);
         REQUIRE(b.round().requests.empty());
         REQUIRE(b.recorded("trust-published", "ada"));
@@ -440,13 +440,13 @@ public:
         const std::string said = OwnKey::toCompare(b.round().texts[0]);
         REQUIRE((Text::contains(said, "server-berlin-2") && Text::contains(said, b.round().requests[0].fingerprint())));
         REQUIRE(OwnKey::toCompare("").empty());
-        const auto l1 = [](const RenewalRound& r, TrustEditor& e)
+        const auto renewWithoutProof = [](const RenewalRound& r, TrustEditor& e)
         {
             REQUIRE(r.renewAll(&e, Bench::days(90)).renewed.empty()); // nobody proves it: one at a time
             UPDRAFT_COMPARE(e.replace("server-berlin", r.requests[0].request(), Bench::days(90)), std::string());
         };
 
-        const auto done = b.atTheRoot(l1);
+        const auto done = b.atTheRoot(renewWithoutProof);
         REQUIRE_MESSAGE(done.status == 200, done.text);
         UPDRAFT_COMPARE(b.approver()["account"].asString(), std::string("server-berlin-2"));
         // What the stolen key signed counts no longer, and is not signed again unasked: a thief may have written it.
@@ -461,12 +461,12 @@ public:
 
         // Revoked without a word: it asks for nothing, until it is given another name, and then with another key.
         const std::string gone = b.approver()["fingerprint"].asString();
-        const auto l2 = [](const RenewalRound&, TrustEditor& e)
+        const auto revokeKey = [](const RenewalRound&, TrustEditor& e)
         {
             REQUIRE(e.revoke("server-berlin-2").empty());
         };
 
-        REQUIRE(b.atTheRoot(l2).status == 200);
+        REQUIRE(b.atTheRoot(revokeKey).status == 200);
         REQUIRE(b.round().requests.empty());
         REQUIRE(Text::contains(b.approver()["problem"].asString(), "revoked"));
         b.approveAs = "server-berlin-3";
@@ -720,12 +720,12 @@ public:
 
         // Its key is renewed: the catalogue is signed again. The person's certificate is dropped: what they let in
         // stays.
-        const auto l1 = [](const RenewalRound& r, TrustEditor& e)
+        const auto renewOne = [](const RenewalRound& r, TrustEditor& e)
         {
             REQUIRE(r.renewAll(&e, Bench::days(90)).renewed.size() == 1);
         };
 
-        const auto done = b.atTheRoot(l1);
+        const auto done = b.atTheRoot(renewOne);
         REQUIRE_MESSAGE(done.status == 200, done.text);
         CHECK_EQ(counts(), std::string());
         CHECK(Crypto::sha256Hex(file()) != base);

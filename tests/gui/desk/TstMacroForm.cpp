@@ -229,12 +229,12 @@ public:
         f.save();
         UPDRAFT_COMPARE(offered, QString("Everything.json"));
         Form g;
-        const auto l1 = [&](bool, const QString&)
+        const auto pickNext = [&](bool, const QString&)
         {
             return next;
         };
 
-        g.setPick(l1);
+        g.setPick(pickNext);
         g.open();
         UPDRAFT_COMPARE(text(*g.macro()), text(parsed(kAll)));
         REQUIRE(base::Fs::writeFileAtomic(bad.toStdString(), R"({"name":"m","steps":[{"wait":-1}]})"));

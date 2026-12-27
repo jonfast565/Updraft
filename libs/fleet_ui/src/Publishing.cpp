@@ -106,12 +106,12 @@ std::string Publishing::token() const // on the window's thread: the system may 
 
 void Publishing::alone(std::function<std::function<void()>(const std::string&)> work)
 {
-    auto l1 = [work = std::move(work)](const PolicyPublisher&, const std::string& token)
+    auto runWithToken = [work = std::move(work)](const PolicyPublisher&, const std::string& token)
     {
         return work(token);
     };
 
-    run(std::move(l1));
+    run(std::move(runWithToken));
 }
 
 void Publishing::run(Work work)
@@ -122,17 +122,17 @@ void Publishing::run(Work work)
 
 void Publishing::run(std::function<std::string(const PolicyPublisher&)> work, Then then)
 {
-    auto l1 = [work = std::move(work), then = std::move(then)](const PolicyPublisher& p, const std::string&)
+    auto prepareAndWork = [work = std::move(work), then = std::move(then)](const PolicyPublisher& p, const std::string&)
     {
-        auto l2 = [then, why = QString::fromStdString(work(p))]
+        auto tellWhy = [then, why = QString::fromStdString(work(p))]
         {
             then(why);
         };
 
-        return std::function<void()>(std::move(l2));
+        return std::function<void()>(std::move(tellWhy));
     };
 
-    run(std::move(l1));
+    run(std::move(prepareAndWork));
 }
 
 void Publishing::next()
@@ -160,7 +160,7 @@ void Publishing::lookAtTrust()
         const bool newer =
             there && !there->json.empty() &&
             keys::KnownFleet::shared().take(there->json, there->signature, &why, there->roots) == Trust::Taken::Changed;
-        auto l1 = [this, newer]
+        auto tellTrust = [this, newer]
         {
             if (newer)
             {
@@ -168,7 +168,7 @@ void Publishing::lookAtTrust()
             }
         };
 
-        return std::function<void()>(std::move(l1));
+        return std::function<void()>(std::move(tellTrust));
     };
 
     run(work);
@@ -219,12 +219,12 @@ void Publishing::publish(const PolicyFile& policy, const Trust& trust, std::func
 {
     auto work = [policy, trust, then = std::move(then)](const PolicyPublisher& p, const std::string&)
     {
-        auto l1 = [then, out = p.publish(policy, trust)]
+        auto tellOutcome = [then, out = p.publish(policy, trust)]
         {
             then(out);
         };
 
-        return std::function<void()>(std::move(l1));
+        return std::function<void()>(std::move(tellOutcome));
     };
 
     run(std::move(work));

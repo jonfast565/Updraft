@@ -140,12 +140,12 @@ public:
             return false;
         }
 
-        const auto l1 = [this]
+        const auto hasLineOrEnded = [this]
         {
             return m_pid > 0 || m_outcome.has_value();
         };
 
-        m_done.wait_for(lock, std::chrono::milliseconds(ms), l1);
+        m_done.wait_for(lock, std::chrono::milliseconds(ms), hasLineOrEnded);
         return m_pid > 0;
     }
 
@@ -187,12 +187,12 @@ public:
     bool waitForReadyRead(int ms = 30000)
     {
         std::unique_lock lock(m_mutex);
-        const auto l1 = [this]
+        const auto hasOutputOrEnded = [this]
         {
             return !m_output.empty() || m_outcome.has_value();
         };
 
-        return m_done.wait_for(lock, std::chrono::milliseconds(ms), l1) && !m_output.empty();
+        return m_done.wait_for(lock, std::chrono::milliseconds(ms), hasOutputOrEnded) && !m_output.empty();
     }
 
     ProcessState state() const { return m_state; }

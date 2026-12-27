@@ -79,13 +79,13 @@ void SessionQuickWorld::again(const QString& user) const
 
 void SessionQuickWorld::end(const std::string& user)
 {
-    const auto l1 = [&]
+    const auto endSessions = [&]
     {
         auto& store = s.server().accounts().store();
         store.endSessions(store.byName(user)->id);
     };
 
-    s.server().exclusively(l1);
+    s.server().exclusively(endSessions);
 }
 
 QJsonArray SessionQuickWorld::rule()

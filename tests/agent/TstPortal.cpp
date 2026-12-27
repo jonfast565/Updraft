@@ -107,37 +107,37 @@ public:
         };
 
         CHECK_EQ(after(delay), "not-offered");
-        const auto l1 = [](auto& p)
+        const auto limitAudience = [](auto& p)
         {
             p.listed = true;
             p.audience = { "design" };
         };
 
-        CHECK_EQ(after(l1), "not-offered");
-        const auto l2 = [](auto& p)
+        CHECK_EQ(after(limitAudience), "not-offered");
+        const auto limitPlatforms = [](auto& p)
         {
             p.audience.clear();
             p.platforms = { "windows-x64" };
         };
 
-        CHECK_EQ(after(l2), "other-platform");
+        CHECK_EQ(after(limitPlatforms), "other-platform");
         CHECK(s.at().size() == 0); // and it is not shown where it can't run
-        const auto l3 = [](auto& p)
+        const auto needApproval = [](auto& p)
         {
             p.platforms.clear();
             p.approval = true;
         };
 
-        CHECK_EQ(after(l3), "approval");
+        CHECK_EQ(after(needApproval), "approval");
         CHECK_EQ(s.state(), "available");
-        const auto l4 = [](auto& p)
+        const auto breakGrant = [](auto& p)
         {
             p.approval = false;
             p.grantSignatures =
                 Signatures::file(DocumentKind::Grant, p.grant, base::Crypto::generateKeyPair().secretKey);
         };
 
-        CHECK_EQ(after(l4), "not-granted");
+        CHECK_EQ(after(breakGrant), "not-granted");
         CHECK_EQ(s.installed(), "");
 
         s.f.offer("other", Fixture::release("acme/other"));
@@ -210,12 +210,12 @@ public:
             s.e = std::make_unique<TestEngine>(s.cfg);
             std::string why;
             REQUIRE_MESSAGE(s.e->start(&why), why);
-            const auto l1 = [&]
+            const auto isSwapGone = [&]
             {
                 return !fs::exists(swap);
             };
 
-            REQUIRE(updraft::test::Wait::waitFor(l1, 30000));
+            REQUIRE(updraft::test::Wait::waitFor(isSwapGone, 30000));
             CHECK_EQ(s.f.installed(s.e->db(), OwnUpdate::kId), "9.0.0");
             s.check();
             s.start(); // this program still says another number: no second round
@@ -237,19 +237,19 @@ public:
             return fs::exists(updraft::selfswap::SwapDir::forStateDir(s.cfg.stateDir));
         };
 
-        const auto l1 = [](Shop& s)
+        const auto turnUpdatesOff = [](Shop& s)
         {
             s.cfg.ownUpdate.enabled = false;
         };
 
-        CHECK(!tried(l1)); // the machine's owner turned it off
-        const auto l2 = [](Shop& s)
+        CHECK(!tried(turnUpdatesOff)); // the machine's owner turned it off
+        const auto withdrawGrant = [](Shop& s)
         {
             s.f.withdraw(OwnUpdate::kId);
         };
 
-        CHECK(!tried(l2)); // nobody granted it
-        const auto l3 = [](Shop& s)
+        CHECK(!tried(withdrawGrant)); // nobody granted it
+        const auto addOwnProduct = [](Shop& s)
         {
             ProductConfig p;
             p.name = "own";
@@ -258,8 +258,8 @@ public:
             s.cfg.products = { p };
         };
 
-        CHECK(!tried(l3));
-        const auto l4 = [](Shop& s)
+        CHECK(!tried(addOwnProduct));
+        const auto markPackaged = [](Shop& s)
         {
             std::string err;
             const auto reg = updraft::uds::Registry::open(s.cfg.system.sysRoot, &err);
@@ -267,7 +267,7 @@ public:
             REQUIRE(reg->set("HKLM\\Software\\Updraft", "InstalledBy", { "sz", "msi" }, &err));
         };
 
-        CHECK(!tried(l4));
+        CHECK(!tried(markPackaged));
     }
 
     void agentJsonsProductsAreNotThePortals()
@@ -585,39 +585,39 @@ public:
         CHECK(!s.e->chosen().find("cow"));
         fs::remove(brew.path("broken"));
         REQUIRE_EQ(s.e->portalInstall("cow"), "");
-        const auto l1 = [&]
+        const auto isInstalled = [&]
         {
             return s.state("cow") == "installed";
         };
 
-        CHECK(updraft::test::Wait::waitFor(l1, 30000));
+        CHECK(updraft::test::Wait::waitFor(isInstalled, 30000));
         CHECK(brew.has("cowsay"));
         CHECK_MESSAGE(Text::contains(s.e->history(100).dump(), "chosen by somebody at this machine"),
                       s.e->history(100).dump()); // at whatever level
         CHECK_EQ(s.at("cow")["installed"].asString(), "1.0");
         open();
-        const auto l2 = [&]
+        const auto isInstalledAgain = [&]
         {
             return s.state("cow") == "installed";
         };
 
-        CHECK(updraft::test::Wait::waitFor(l2,
+        CHECK(updraft::test::Wait::waitFor(isInstalledAgain,
                                            30000)); // once brew was asked for something newer
         s.f.withdraw("cow");
         s.check();
-        const auto l3 = [&]
+        const auto isWithdrawn = [&]
         {
             return s.state("cow") == "withdrawn";
         };
 
-        CHECK(updraft::test::Wait::waitFor(l3, 30000));
+        CHECK(updraft::test::Wait::waitFor(isWithdrawn, 30000));
         REQUIRE_EQ(s.e->portalRemove("cow"), ""); // also without its grant
-        const auto l4 = [&]
+        const auto isRemoved = [&]
         {
             return !brew.has("cowsay") && !s.e->chosen().find("cow");
         };
 
-        CHECK(updraft::test::Wait::waitFor(l4, 30000));
+        CHECK(updraft::test::Wait::waitFor(isRemoved, 30000));
     }
 
     void asking()
@@ -651,12 +651,12 @@ public:
         now += std::chrono::hours(25);
         CHECK_EQ(s.e->portalRequest("acme-app", ""), "");
         CHECK_EQ(s.e->portalInstall("acme-app"), "approval");
-        const auto l1 = [](auto& p)
+        const auto allowAtOnce = [](auto& p)
         {
             p.approval = false;
         };
 
-        s.f.offer("acme-app", Fixture::release(), l1);
+        s.f.offer("acme-app", Fixture::release(), allowAtOnce);
         s.check();
         CHECK_EQ(s.e->portalRequest("acme-app", ""), "not-needed");
     }
@@ -822,12 +822,12 @@ public:
         CHECK(updraft::test::Wait::waitFor(done, 30000));
         CHECK((c.heard("portalChanged") && c.heard("portalProgress")));
         REQUIRE(!c.callSync("portalRemove", { { "id", "acme-app" } }).failed());
-        const auto l1 = [&]
+        const auto isRemoved = [&]
         {
             return !svc.engine().db().product("acme-app");
         };
 
-        CHECK(updraft::test::Wait::waitFor(l1, 30000));
+        CHECK(updraft::test::Wait::waitFor(isRemoved, 30000));
     }
 
     static std::string picture(int shade)
@@ -997,58 +997,58 @@ public:
             CHECK(waitFor(done));
             c.wantIcon(hash);
             c.wantIcon(hash);
-            const auto l1 = [&]
+            const auto hasIcon = [&]
             {
                 return icon == png;
             };
 
-            CHECK(waitFor(l1));
+            CHECK(waitFor(hasIcon));
             c.loadDetails("acme-app");
-            const auto l2 = [&]
+            const auto hasDetails = [&]
             {
                 return c.detailsOf("acme-app")["description"].asString() == "All about it";
             };
 
-            CHECK(waitFor(l2));
+            CHECK(waitFor(hasDetails));
             c.install("acme-app");
-            const auto l3 = [&]
+            const auto isInstalled = [&]
             {
                 return state() == "installed";
             };
 
-            CHECK(waitFor(l3));
+            CHECK(waitFor(isInstalled));
             c.install("acme-app");
-            const auto l4 = [&]
+            const auto hasBothAnswers = [&]
             {
                 return answers == "install acme-app ;install acme-app installed;";
             };
 
-            CHECK(waitFor(l4));
+            CHECK(waitFor(hasBothAnswers));
             CHECK_EQ(s.file(), "one");
         }
 
-        const auto l5 = [&]
+        const auto isDisconnected = [&]
         {
             return !c.connected() && !c.loaded();
         };
 
-        CHECK(waitFor(l5));
+        CHECK(waitFor(isDisconnected));
         c.remove("acme-app");
-        const auto l6 = [&]
+        const auto hasRefusal = [&]
         {
             return answers.ends_with("remove acme-app not connected to the update agent;");
         };
 
-        CHECK(waitFor(l6));
+        CHECK(waitFor(hasRefusal));
         TestService again(s.cfg);
         std::string why;
         REQUIRE_MESSAGE(again.start(&why), why);
-        const auto l7 = [&]
+        const auto isBack = [&]
         {
             return c.loaded() && state() == "installed";
         };
 
-        CHECK(waitFor(l7));
+        CHECK(waitFor(isBack));
     }
 
     // One line on the socket has a limit: a long catalogue comes in parts, each package once.

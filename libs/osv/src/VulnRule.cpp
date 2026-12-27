@@ -127,12 +127,12 @@ std::optional<Exposure::Order> VulnRule::orderFor(const Subject& s)
         return std::nullopt;
     }
 
-    auto l1 = [scheme = d->scheme](const std::string& a, const std::string& b)
+    auto compareVersions = [scheme = d->scheme](const std::string& a, const std::string& b)
     {
         return fleet::PackageVersion::compare(scheme, a, b);
     };
 
-    return Exposure::Order(std::move(l1));
+    return Exposure::Order(std::move(compareVersions));
 }
 
 // The same every time, so a newer rule replaces the older one.

@@ -338,19 +338,19 @@ public:
         REQUIRE_MESSAGE(!dl[0].headers.contains("authorization"), "token followed the redirect to another origin");
 
         req.url = (gh.baseUrl().toString() + "/loop");
-        const auto l1 = [&]
+        const auto followRedirects = [&]
         {
             return HttpSync::run(req, o);
         };
 
-        UPDRAFT_COMPARE(served(l1).error, std::string("too many redirects"));
+        UPDRAFT_COMPARE(served(followRedirects).error, std::string("too many redirects"));
         // without followRedirects the 302 itself is the answer
-        const auto l2 = [&]
+        const auto runWithoutOptions = [&]
         {
             return HttpSync::run(req);
         };
 
-        UPDRAFT_COMPARE(served(l2).status, 302);
+        UPDRAFT_COMPARE(served(runWithoutOptions).status, 302);
     }
 
     void promoteRolloutRecallSemantics()

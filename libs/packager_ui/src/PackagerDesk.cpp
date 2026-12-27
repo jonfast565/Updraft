@@ -158,12 +158,12 @@ void PackagerDesk::open(const QString& path)
         };
 
         const auto found = packager::Recognizer(cancelled).look(file, &why);
-        auto l1 = [this, found, why]
+        auto showScanned = [this, found, why]
         {
             took(found, qs(why));
         };
 
-        return std::function<void()>(std::move(l1));
+        return std::function<void()>(std::move(showScanned));
     };
 
     m_job.start(std::move(replace));
@@ -424,18 +424,18 @@ void PackagerDesk::start(bool replace)
     }
 
     begin(Making, tr("Starting"));
-    auto l1 = [this, order = *o]
+    auto makePackage = [this, order = *o]
     {
         const auto m = Maker(host()).run(order);
-        auto l2 = [this, order, m]
+        auto finishMaking = [this, order, m]
         {
             finish(order, m);
         };
 
-        return std::function<void()>(std::move(l2));
+        return std::function<void()>(std::move(finishMaking));
     };
 
-    m_job.start(std::move(l1));
+    m_job.start(std::move(makePackage));
 }
 
 // Called on the job's thread, and so is what it holds.
@@ -443,7 +443,7 @@ Maker::Host PackagerDesk::host()
 {
     const auto part = [this](double done)
     {
-        auto l1 = [this, done]
+        auto showProgress = [this, done]
         {
             if (m_stage == Making && m_stoppable)
             {
@@ -452,7 +452,7 @@ Maker::Host PackagerDesk::host()
             }
         };
 
-        QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, std::move(showProgress), Qt::QueuedConnection);
     };
 
     return

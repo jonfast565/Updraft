@@ -12,12 +12,12 @@ ResultsWindows::ResultsWindows(QtFleetClient* client, ResultsDesk* desk, QObject
       m_client(client),
       m_desk(desk)
 {
-    const auto l1 = [this](const ResultsDesk::Wanted& wanted)
+    const auto showWanted = [this](const ResultsDesk::Wanted& wanted)
     {
         show(wanted);
     };
 
-    m_desk->setShow(l1);
+    m_desk->setShow(showWanted);
 }
 
 ResultsWindows::~ResultsWindows()
@@ -50,12 +50,12 @@ void ResultsWindows::show(const ResultsDesk::Wanted& wanted)
             return;
         }
 
-        auto l1 = [this, one]
+        auto dropWindow = [this, one]
         {
             drop(one);
         };
 
-        QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, std::move(dropWindow), Qt::QueuedConnection);
     };
 
     connect(one->window.get(), &QWindow::visibleChanged, this, std::move(onVisibleChanged));

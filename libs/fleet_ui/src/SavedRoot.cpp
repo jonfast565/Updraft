@@ -70,7 +70,7 @@ void SavedRoot::saveCopy()
 
 void SavedRoot::forget()
 {
-    const auto l1 = [this]
+    const auto removeRoot = [this]
     {
         std::string why;
         KeyRing::shared().removeRootKey(&why);
@@ -82,7 +82,7 @@ void SavedRoot::forget()
         tr("Forget the root key?"),
         tr("After that, certificates are renewed only with its copy. Make sure that you can read it."), tr("Forget")
     },
-          l1);
+          removeRoot);
 }
 
 } // namespace updraft::fleet_ui

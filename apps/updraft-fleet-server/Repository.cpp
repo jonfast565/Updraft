@@ -199,12 +199,12 @@ bool Repository::names(const Json& policy, const std::string& product, const std
             return std::ranges::any_of(j.array(), matches);
         }
 
-        const auto l1 = [&](const auto& member)
+        const auto leadsTo = [&](const auto& member)
         {
             return member.first == version || self(self, member.second);
         };
 
-        return j.isObject() && std::ranges::any_of(j.object(), l1);
+        return j.isObject() && std::ranges::any_of(j.object(), leadsTo);
     };
 
     return in(in, policy["products"][product]);
@@ -534,13 +534,13 @@ Repository::Answer Repository::begin(const Json& body, TimePoint now)
                        .first->second; // the release may have got files since this was begun
     mine.touched = now;
 
-    const auto l1 = [this](const auto& f)
+    const auto isReady = [this](const auto& f)
     {
         const auto it = m_files.find(f.second);
         return it != m_files.end() && it->second.ready;
     };
 
-    if (std::ranges::all_of(mine.files, l1))
+    if (std::ranges::all_of(mine.files, isReady))
     {
         return place(id, now);
     }

@@ -11,22 +11,22 @@ void AdminTermsBench::start()
 {
     terms.reset();
     keeper.reset();
-    const auto l1 = [this](const std::string& id, const AccountSystem::Outcome& o)
+    const auto keepResult = [this](const std::string& id, const AccountSystem::Outcome& o)
     {
         results[id] = o.outcome + ' ' + o.code;
     };
 
-    const auto l2 = [](const std::string&) {};
-    const auto l3 = [this](const auto&)
+    const auto ignoreList = [](const std::string&) {};
+    const auto makeSystem = [this](const auto&)
     {
         return std::make_unique<Computer::System>(pc);
     };
 
     keeper = std::make_unique<AccountKeeper>(test::TestLoop::loop(), AccountKeeper::Host
     {
-        l1,
-        l2
-    }, l3);
+        keepResult,
+        ignoreList
+    }, makeSystem);
     AdminTerms::Host h;
     h.now = [this]
     {

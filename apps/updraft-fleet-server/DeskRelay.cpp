@@ -77,7 +77,7 @@ void DeskRelay::exchange(const std::string& session, const updraft::base::Json& 
         return done(m_relay ? 400 : 404, Json().set("ok", false));
     }
 
-    auto l1 = [done = std::move(done)](int status, const std::string& text)
+    auto onParcel = [done = std::move(done)](int status, const std::string& text)
     {
         done(status, status == 200 ? Json().set("parcel", text) : Json().set("ok", false));
     };
@@ -85,7 +85,7 @@ void DeskRelay::exchange(const std::string& session, const updraft::base::Json& 
     m_relay->exchange(
     {
         session, body["link"].asString(), body["ticket"].asString(), *parcel,
-        std::chrono::milliseconds(std::min<std::int64_t>(*hold, 20000)), std::move(l1)
+        std::chrono::milliseconds(std::min<std::int64_t>(*hold, 20000)), std::move(onParcel)
     });
 }
 

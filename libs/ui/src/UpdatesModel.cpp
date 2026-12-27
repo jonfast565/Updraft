@@ -222,12 +222,12 @@ QList<UpdatesModel::Row> UpdatesModel::rows() const
 // Rows that are still the same ones in the same order are changed in place, so the list keeps its place and its focus.
 void UpdatesModel::put(QList<Row> rows)
 {
-    const auto l1 = [](const Row& a, const Row& b)
+    const auto hasSameRow = [](const Row& a, const Row& b)
     {
         return a.key == b.key && a.group == b.group;
     };
 
-    const bool same = std::equal(rows.begin(), rows.end(), m_rows.begin(), m_rows.end(), l1);
+    const bool same = std::equal(rows.begin(), rows.end(), m_rows.begin(), m_rows.end(), hasSameRow);
     if (!same)
     {
         beginResetModel();

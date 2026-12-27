@@ -109,7 +109,7 @@ public:
             then(e);
         };
 
-        const auto l1 = [](AgentEngine& e)
+        const auto checkNothingCopied = [](AgentEngine& e)
         {
             REQUIRE(!e.status().contains("copiedVm"));
 
@@ -122,22 +122,22 @@ public:
             REQUIRE(e.db().queueReport("{}", 100));
         };
 
-        life(l1);
+        life(checkNothingCopied);
         const std::string seen = [&]
         {
             std::string v;
-            const auto l2 = [&](AgentEngine& e)
+            const auto keepAccepted = [&](AgentEngine& e)
             {
                 v = e.db().setting("policy.accepted");
             };
 
-            life(l2);
+            life(keepAccepted);
             return v;
         }();
         REQUIRE(
             Fs::writeFileAtomic(cfg.stateDir + MachineCopy::kFile,
                                 R"({"format":1,"hardware":"a","machine":"b","from":"c","copy":true,"old_work":true})"));
-        const auto l3 = [&](AgentEngine& e)
+        const auto checkNothingKept = [&](AgentEngine& e)
         {
             for (const char* key : { "restart.plan", "scripts.tasks", "fetch.queue" })
             {
@@ -153,7 +153,7 @@ public:
             REQUIRE(Text::contains(e.history(20).dump(), "is a copy of another"));
         };
 
-        life(l3);
+        life(checkNothingKept);
     }
 
     void theUnknownChangesNothing()

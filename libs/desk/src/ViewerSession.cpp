@@ -99,12 +99,12 @@ void ViewerSession::run()
     {
         {
             std::unique_lock lock(m_lock);
-            const auto l1 = [this]
+            const auto hasWork = [this]
             {
                 return !m_reason.empty() || !m_queue.empty();
             };
 
-            m_wake.wait_for(lock, milliseconds(8), l1);
+            m_wake.wait_for(lock, milliseconds(8), hasWork);
             reason = m_reason;
         }
 
@@ -235,12 +235,12 @@ void ViewerSession::received(const std::string& message)
         m_bytes += message.size();
     }
 
-    const auto l1 = [this](const auto& x)
+    const auto handleMessage = [this](const auto& x)
     {
         on(x);
     };
 
-    std::visit(l1, *m);
+    std::visit(handleMessage, *m);
 }
 
 // The machine must have signed this very handshake, with its own key, before anything is sent to it.

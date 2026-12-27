@@ -260,34 +260,34 @@ public:
         };
 
         UPDRAFT_COMPARE(offered({}), std::string());
-        const auto l1 = [](Catalog::Package& p)
+        const auto limitAudience = [](Catalog::Package& p)
         {
             p.audience = { "lab" };
         };
 
-        UPDRAFT_COMPARE(offered(l1), std::string(" hidden"));
-        const auto l2 = [](Catalog::Package& p)
+        UPDRAFT_COMPARE(offered(limitAudience), std::string(" hidden"));
+        const auto limitPlatforms = [](Catalog::Package& p)
         {
             p.platforms = { "macos-arm64" };
         };
 
-        UPDRAFT_COMPARE(offered(l2), std::string(" hidden"));
-        const auto l3 = [](Catalog::Package& p)
+        UPDRAFT_COMPARE(offered(limitPlatforms), std::string(" hidden"));
+        const auto unlist = [](Catalog::Package& p)
         {
             p.listed = false;
         };
 
-        UPDRAFT_COMPARE(offered(l3), std::string(" hidden"));
+        UPDRAFT_COMPARE(offered(unlist), std::string(" hidden"));
         UPDRAFT_COMPARE(offered({}, TestCatalogue::system({ { "apt", "fix" } })), std::string(" hidden"));
         REQUIRE((!c.engine->get("fix", &c.why) && !c.engine->get("other", &c.why)));
         UPDRAFT_COMPARE(c.why, std::string("It is not offered to this computer."));
         c.settings.set("host_groups", Json(Json::Array{ "lab" }));
-        const auto l4 = [](Catalog::Package& p)
+        const auto allowAudience = [](Catalog::Package& p)
         {
             p.audience = { "lab" };
         };
 
-        UPDRAFT_COMPARE(offered(l4), std::string());
+        UPDRAFT_COMPARE(offered(allowAudience), std::string());
         c.settings.set("external_installers", Json().set("enabled", false));
         UPDRAFT_COMPARE(c.installAnswer(), std::string("vendor-off"));
         c.settings.erase("external_installers");
@@ -466,7 +466,7 @@ public:
         const auto offer = [&](const char* id, const char* name, const char* category,
                                const std::function<void(Catalog::Package&)>& change = {})
         {
-            const auto l1 = [&](Catalog::Package& p)
+            const auto describe = [&](Catalog::Package& p)
             {
                 p.name = name;
                 p.category = category;
@@ -479,7 +479,7 @@ public:
                 }
             };
 
-            c.u.offer(id, TestCatalogue::vendor(), l1);
+            c.u.offer(id, TestCatalogue::vendor(), describe);
         };
 
         c.u.software.catalog.categories =
@@ -507,18 +507,18 @@ public:
         };
 
         offer("fix", "The fix", "databases", issued);
-        const auto l2 = [](Catalog::Package& p)
+        const auto needApproval = [](Catalog::Package& p)
         {
             p.approval = true;
         };
 
-        offer("vault", "Vault", "security", l2);
-        const auto l3 = [](Catalog::Package& p)
+        offer("vault", "Vault", "security", needApproval);
+        const auto setPublisher = [](Catalog::Package& p)
         {
             p.publisher = "Others";
         };
 
-        offer("none", "ant", "development", l3);
+        offer("none", "ant", "development", setPublisher);
         c.u.sign(
             DocumentKind::Policy, c.u.root() + "/channels.json",
             Json()
@@ -740,12 +740,12 @@ public:
         UPDRAFT_COMPARE(c.fix().remove, std::string("by-hand"));
         REQUIRE((!c.engine->remove("fix", &c.why) && contains(c.why, "by hand")));
         UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
-        const auto l1 = [](Catalog::Package& p)
+        const auto forbidRemoval = [](Catalog::Package& p)
         {
             p.removable = false;
         };
 
-        c.u.offer("fix", TestCatalogue::vendor(), l1);
+        c.u.offer("fix", TestCatalogue::vendor(), forbidRemoval);
         c.checked();
         UPDRAFT_COMPARE(c.fix().remove, std::string("not-removable"));
     }

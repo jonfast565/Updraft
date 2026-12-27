@@ -141,12 +141,12 @@ void AgentClient::tryConnect()
         return;
     }
 
-    const auto l1 = [this](const std::string& n, const Json& p)
+    const auto onAgentEvent = [this](const std::string& n, const Json& p)
     {
         onEvent(n, p);
     };
 
-    ipc->onEvent(l1);
+    ipc->onEvent(onAgentEvent);
     const auto onClosed = [this]
     {
         auto path = [this, alive = std::weak_ptr<bool>(m_alive)]
@@ -388,7 +388,7 @@ void AgentClient::onEvent(const std::string& name, const Json& p)
         };
 
         then(seen);
-        const auto l1 = [&]
+        const auto loadEverything = [&]
         {
             refresh();
             loadHistory();
@@ -396,7 +396,7 @@ void AgentClient::onEvent(const std::string& name, const Json& p)
             loadWork();
         };
 
-        then(l1);
+        then(loadEverything);
     }
     else if (name == "stateChanged")
     {

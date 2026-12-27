@@ -165,24 +165,24 @@ public:
         ViewerSession::Events e;
         e.answered = [this](const std::string& key, const std::string& c, bool k)
         {
-            const auto l1 = [&]
+            const auto keepKey = [&]
             {
                 seenKey = key;
                 code = c;
                 known = k;
             };
 
-            set(l1);
+            set(keepKey);
         };
 
         e.welcome = [this](const Messages::Welcome& w)
         {
-            const auto l1 = [&]
+            const auto keepWelcome = [&]
             {
                 welcome = w;
             };
 
-            set(l1);
+            set(keepWelcome);
         };
 
         e.picture = [this](const ViewerSession::Shown& s)
@@ -192,73 +192,73 @@ public:
                 onPicture(s);
             }
 
-            const auto l1 = [&]
+            const auto keepPicture = [&]
             {
                 shown = s;
                 ++pictures;
             };
 
-            set(l1);
+            set(keepPicture);
         };
 
         e.pointerLook = [this](const std::shared_ptr<const Pointer::Look>& l)
         {
-            const auto l1 = [&]
+            const auto keepLook = [&]
             {
                 look = l;
             };
 
-            set(l1);
+            set(keepLook);
         };
 
         e.pointerAt = [this](const Messages::PointerAt& at)
         {
-            const auto l1 = [&]
+            const auto keepPointer = [&]
             {
                 pointedAt.push_back(at);
             };
 
-            set(l1);
+            set(keepPointer);
         };
 
         e.notice = [this](const std::string& c)
         {
-            const auto l1 = [&]
+            const auto keepNotice = [&]
             {
                 notices.push_back(c);
             };
 
-            set(l1);
+            set(keepNotice);
         };
 
         e.held = [this](LocalInput s)
         {
-            const auto l1 = [&]
+            const auto keepHeld = [&]
             {
                 held.push_back(s);
             };
 
-            set(l1);
+            set(keepHeld);
         };
 
         e.macro = [this](const Messages::MacroState& m)
         {
-            const auto l1 = [&]
+            const auto keepMacro = [&]
             {
                 macros.push_back(m);
             };
 
-            set(l1);
+            set(keepMacro);
         };
 
         e.ended = [this](const std::string& r)
         {
-            const auto l1 = [&]
+            const auto keepEnd = [&]
             {
                 viewerEnded = r;
             };
 
-            set(l1);
+            set(keepEnd);
         };
 
         v = std::make_unique<ViewerSession>(l ? std::move(l) : std::make_unique<RelayLink>(link(false)), viewer,

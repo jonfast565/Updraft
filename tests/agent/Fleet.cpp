@@ -67,7 +67,7 @@ void Fleet::push(const std::string& id, std::int64_t serial) const
 bool Fleet::until(const std::function<bool()>& done)
 {
     auto last = std::chrono::steady_clock::now() - std::chrono::seconds(1);
-    const auto l1 = [&]
+    const auto isDoneOrChecks = [&]
     {
         if (std::chrono::steady_clock::now() - last > std::chrono::milliseconds(200))
         {
@@ -78,5 +78,5 @@ bool Fleet::until(const std::function<bool()>& done)
         return done();
     };
 
-    return test::Wait::waitFor(l1, 15000);
+    return test::Wait::waitFor(isDoneOrChecks, 15000);
 }

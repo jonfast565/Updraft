@@ -48,7 +48,7 @@ std::shared_ptr<Stream> Answering::stream(std::string head)
 std::shared_ptr<WebSocket> Answering::upgrade(const Request& r, WebSocket::Options o, WebSocket::Events e)
 {
     const auto closed = e.closed;
-    auto l1 = [r, o, e = std::move(e)](Peerless& c) mutable
+    auto beginSocket = [r, o, e = std::move(e)](Peerless& c) mutable
     {
         c.beginSocket(r, o, std::move(e));
     };
@@ -61,7 +61,7 @@ std::shared_ptr<WebSocket> Answering::upgrade(const Request& r, WebSocket::Optio
         }
     };
 
-    m_h.tellOr(std::move(l1), std::move(gone));
+    m_h.tellOr(std::move(beginSocket), std::move(gone));
     return std::make_shared<OpenSocket>(m_h);
 }
 

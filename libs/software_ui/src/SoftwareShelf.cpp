@@ -58,13 +58,13 @@ void SoftwareShelf::keepIn(QSettings* settings)
 
 void SoftwareShelf::put(QList<Item> items)
 {
-    const auto l1 = [](const Item& a, const Item& b)
+    const auto isSameItem = [](const Item& a, const Item& b)
     {
         return a.id == b.id && a.category == b.category && a.publisher == b.publisher && a.tags == b.tags;
     };
 
     const bool same =
-        !m_waiting && items.size() == m_items.size() && std::equal(items.begin(), items.end(), m_items.begin(), l1);
+        !m_waiting && items.size() == m_items.size() && std::equal(items.begin(), items.end(), m_items.begin(), isSameItem);
     m_waiting.reset();
 
     const QList<Item> was = std::exchange(m_items, std::move(items));

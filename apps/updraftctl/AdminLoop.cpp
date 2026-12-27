@@ -40,7 +40,7 @@ results::Collector::Get AdminLoop::get()
 
         h.onDone = [this, st, done = std::move(done)](const base::Error* e)
         {
-            auto l1 = [this, st, done, failed = e != nullptr]
+            auto finishCall = [this, st, done, failed = e != nullptr]
             {
                 if (const auto c = st->call.lock())
                 {
@@ -50,7 +50,7 @@ results::Collector::Get AdminLoop::get()
                 done(failed ? 0 : st->status, base::Json::parse(st->body).value_or(base::Json()));
             };
 
-            m_loop.post(std::move(l1));
+            m_loop.post(std::move(finishCall));
         };
 
         const auto call = m_client.send(r, std::move(h));

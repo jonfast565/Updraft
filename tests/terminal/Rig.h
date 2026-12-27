@@ -142,7 +142,7 @@ public:
         ViewerSession::Events e;
         e.answered = [this](const std::string& key, const std::string& c, bool k)
         {
-            const auto l1 = [&]
+            const auto keepAnswer = [&]
             {
                 answered = true;
                 seenKey = key;
@@ -150,22 +150,22 @@ public:
                 known = k;
             };
 
-            set(l1);
+            set(keepAnswer);
         };
 
         e.welcome = [this](const Messages::Welcome& w)
         {
-            const auto l1 = [&]
+            const auto keepWelcome = [&]
             {
                 welcome = w;
             };
 
-            set(l1);
+            set(keepWelcome);
         };
 
         e.output = [this](const std::string& d)
         {
-            const auto l1 = [&]
+            const auto keepOutput = [&]
             {
                 shown += d.size();
                 output += d;
@@ -176,7 +176,7 @@ public:
                 }
             };
 
-            set(l1);
+            set(keepOutput);
 
             if (consume)
             {
@@ -186,13 +186,13 @@ public:
 
         e.ended = [this](const std::string& r, std::optional<int> c)
         {
-            const auto l1 = [&]
+            const auto keepEnd = [&]
             {
                 viewerEnded = r;
                 exitCode = c;
             };
 
-            set(l1);
+            set(keepEnd);
         };
 
         v = std::make_unique<ViewerSession>(link(false), viewer, std::move(e));

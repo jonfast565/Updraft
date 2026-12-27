@@ -42,12 +42,12 @@ void DeskSession::received(const std::string& record, std::uint64_t now)
         m_joined = now;
     }
 
-    const auto l1 = [this](const auto& x)
+    const auto handleMessage = [this](const auto& x)
     {
         on(x);
     };
 
-    std::visit(l1, *m);
+    std::visit(handleMessage, *m);
 }
 
 void DeskSession::on(const M::Ready& m)

@@ -70,20 +70,20 @@ public:
         REQUIRE(r.waitFor(done));
         REQUIRE(r.seenKey == r.machine.publicKey); // the one it reports with: updraftd fingerprint
         r.v->confirm();
-        const auto l1 = [&]
+        const auto hasWelcome = [&]
         {
             return r.welcome.has_value();
         };
 
-        REQUIRE_MESSAGE(r.waitFor(l1), r.said());
+        REQUIRE_MESSAGE(r.waitFor(hasWelcome), r.said());
         REQUIRE_MESSAGE(r.answers("secretword"), r.said());
         REQUIRE(r.v->input("exit 0\r"));
-        const auto l2 = [&]
+        const auto hasEnded = [&]
         {
             return !r.broker->active();
         };
 
-        REQUIRE(test::Wait::waitFor(l2, 10000));
+        REQUIRE(test::Wait::waitFor(hasEnded, 10000));
         UPDRAFT_COMPARE(r.results.size(), std::size_t(1));
         UPDRAFT_COMPARE(r.results.begin()->second, std::string("applied/"));
         REQUIRE_MESSAGE(Text::contains(r.history, "opened one"), r.history);
@@ -113,45 +113,45 @@ public:
         };
 
         refused(archive, "exactly one machine");
-        const auto l1 = [](Json& j)
+        const auto askForAll = [](Json& j)
         {
             j.set("all", true);
         };
 
-        refused(l1, "exactly one machine");
-        const auto l2 = [](Json& j)
+        refused(askForAll, "exactly one machine");
+        const auto setDesktopAction = [](Json& j)
         {
             j.set("action", "desktop");
         };
 
-        refused(l2, "desktop needs its grant");
-        const auto l3 = [](Json& j)
+        refused(setDesktopAction, "desktop needs its grant");
+        const auto setCheckAction = [](Json& j)
         {
             j.set("action", "check-now");
         };
 
-        refused(l3, "belongs to the terminal action");
-        const auto l4 = [](Json& j)
+        refused(setCheckAction, "belongs to the terminal action");
+        const auto addScope = [](Json& j)
         {
             Json t = j["terminal"];
             j.set("terminal", t.set("scope", "control"));
         };
 
-        refused(l4, "unknown field");
-        const auto l5 = [](Json& j)
+        refused(addScope, "unknown field");
+        const auto setTooManyMinutes = [](Json& j)
         {
             Json t = j["terminal"];
             j.set("terminal", t.set("minutes", fleet::SessionGrant::kMaxMinutes + 1));
         };
 
-        refused(l5, "terminal.minutes");
-        const auto l6 = [](Json& j)
+        refused(setTooManyMinutes, "terminal.minutes");
+        const auto setPlainRelay = [](Json& j)
         {
             Json t = j["terminal"];
             j.set("terminal", t.set("relay", "ws://fleet.example.com"));
         };
 
-        refused(l6, "terminal.relay");
+        refused(setPlainRelay, "terminal.relay");
         REQUIRE(!fleet::CommandBuilder::build(CommandAction::Terminal, {}, {}, { true, {}, {} }, false,
                                               base::Time::now(), 0)
                      .command);

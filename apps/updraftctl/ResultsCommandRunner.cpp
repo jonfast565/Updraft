@@ -117,12 +117,12 @@ int ResultsCommandRunner::write(int ring) const
 
     if (!m_p.isSet("out"))
     {
-        const auto l1 = [](std::string_view s)
+        const auto printText = [](std::string_view s)
         {
             return std::fwrite(s.data(), 1, s.size(), stdout) == s.size();
         };
 
-        results::ResultFile::write(r, *m_collector.texts(), o, l1);
+        results::ResultFile::write(r, *m_collector.texts(), o, printText);
         std::fflush(stdout);
         return 0;
     }

@@ -269,25 +269,25 @@ public:
         UPDRAFT_COMPARE(p.code(Operators::stripped(good, 1)),
                         std::string("bad-signature")); // it is Alex's command, and Alex's signature is gone
         // one key twice: the same signature copied, under its own or the other's name
-        const auto l1 = [](CommandEnvelope& e)
+        const auto copyFirstSignature = [](CommandEnvelope& e)
         {
             e.signatures[1] = e.signatures[0];
         };
 
-        UPDRAFT_COMPARE(edit(l1), std::string("malformed command envelope"));
-        const auto l2 = [](CommandEnvelope& e)
+        UPDRAFT_COMPARE(edit(copyFirstSignature), std::string("malformed command envelope"));
+        const auto copySignatureBytes = [](CommandEnvelope& e)
         {
             e.signatures[1].signature = e.signatures[0].signature;
         };
 
-        UPDRAFT_COMPARE(edit(l2), std::string("cosign-missing"));
+        UPDRAFT_COMPARE(edit(copySignatureBytes), std::string("cosign-missing"));
         // swapped: each signature under the other's name
-        const auto l3 = [](CommandEnvelope& e)
+        const auto swapSignatureBytes = [](CommandEnvelope& e)
         {
             std::swap(e.signatures[0].signature, e.signatures[1].signature);
         };
 
-        UPDRAFT_COMPARE(edit(l3), std::string("bad-signature"));
+        UPDRAFT_COMPARE(edit(swapSignatureBytes), std::string("bad-signature"));
         // keys that are not in the list, or may not sign this
         UPDRAFT_COMPARE(p.code(Operators::envelope(c, { &p.alex, &p.stranger })), std::string("cosign-missing"));
         UPDRAFT_COMPARE(p.code(Operators::envelope(c, { &p.stranger })), std::string("unknown-key"));

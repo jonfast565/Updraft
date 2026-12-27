@@ -227,64 +227,64 @@ public:
     {
         const auto change = [](Catalog&) {};
         CHECK_EQ(problemAfter(change), "");
-        const auto l1 = [](Catalog& c)
+        const auto setUnknownCategory = [](Catalog& c)
         {
             c.packages[1].category = "games";
         };
 
-        CHECK_EQ(problemAfter(l1), "tool: there is no category games");
-        const auto l2 = [](Catalog& c)
+        CHECK_EQ(problemAfter(setUnknownCategory), "tool: there is no category games");
+        const auto setHiddenName = [](Catalog& c)
         {
             c.packages[1].name = "App\xE2\x80\xAEppa";
         };
 
-        CHECK_EQ(problemAfter(l2),
+        CHECK_EQ(problemAfter(setHiddenName),
                  "tool: name must be one line of 1 to 60 characters, with no control or invisible ones");
-        const auto l3 = [](Catalog& c)
+        const auto setTwoLineSummary = [](Catalog& c)
         {
             c.packages[1].summary = "a\nb";
         };
 
-        CHECK_EQ(problemAfter(l3),
+        CHECK_EQ(problemAfter(setTwoLineSummary),
                  "tool: summary must be one line of at most 200 characters, with no control or invisible ones");
-        const auto l4 = [](Catalog& c)
+        const auto setTwoLineDescription = [](Catalog& c)
         {
             c.packages[1].description = "a\nb";
         };
 
-        CHECK_EQ(problemAfter(l4), "");
-        const auto l5 = [](Catalog& c)
+        CHECK_EQ(problemAfter(setTwoLineDescription), "");
+        const auto setScriptHomepage = [](Catalog& c)
         {
             c.packages[1].homepage = "javascript:alert(1)";
         };
 
-        CHECK_EQ(problemAfter(l5), "tool: homepage must be a web address");
-        const auto l6 = [](Catalog& c)
+        CHECK_EQ(problemAfter(setScriptHomepage), "tool: homepage must be a web address");
+        const auto setPathAsIcon = [](Catalog& c)
         {
             c.packages[1].icon = "../../etc/passwd";
         };
 
-        CHECK_EQ(problemAfter(l6), "tool: icon must be a SHA-256");
-        const auto l7 = [](Catalog& c)
+        CHECK_EQ(problemAfter(setPathAsIcon), "tool: icon must be a SHA-256");
+        const auto repeatPackage = [](Catalog& c)
         {
             c.packages.push_back(c.packages[0]);
         };
 
-        CHECK_EQ(problemAfter(l7), "there are two packages app");
-        const auto l8 = [](Catalog& c)
+        CHECK_EQ(problemAfter(repeatPackage), "there are two packages app");
+        const auto nestTooDeep = [](Catalog& c)
         {
             c.categories.push_back({ "x", "X", "beta" });
         };
 
-        CHECK_EQ(problemAfter(l8),
+        CHECK_EQ(problemAfter(nestTooDeep),
                  "category x belongs under one that is at the top"); // two levels, so never a circle
-        const auto l9 = [](Catalog& c)
+        const auto nestInItself = [](Catalog& c)
         {
             c.categories.push_back({ "x", "X", "x" });
         };
 
-        CHECK_EQ(problemAfter(l9), "category x belongs under one that is at the top");
-        const auto l10 = [](Catalog& c)
+        CHECK_EQ(problemAfter(nestInItself), "category x belongs under one that is at the top");
+        const auto listMissingPackage = [](Catalog& c)
         {
             c.collections =
             {
@@ -297,28 +297,28 @@ public:
             };
         };
 
-        CHECK_EQ(problemAfter(l10), "collection new: there is no package gone");
-        const auto l11 = [](Catalog& c)
+        CHECK_EQ(problemAfter(listMissingPackage), "collection new: there is no package gone");
+        const auto breakGrant = [](Catalog& c)
         {
             c.packages[0].grantSignatures = "x";
         };
 
         CHECK_EQ(
-            problemAfter(l11), "app: its grant: " +
+            problemAfter(breakGrant), "app: its grant: " +
                                    []
                                    {
                                        std::string why;
                                        Signatures::read(Json(Json::Array{}), &why);
                                        return why;
                                    }());
-        const auto l12 = [](Catalog& c)
+        const auto setLongDescription = [](Catalog& c)
         {
             c.packages[0].description.assign(8001, 'x');
         };
 
-        CHECK_EQ(problemAfter(l12),
+        CHECK_EQ(problemAfter(setLongDescription),
                  "app: description must be text of at most 8000 characters, with no control or invisible ones");
-        const auto l13 = [](Catalog& c)
+        const auto addTooMany = [](Catalog& c)
         {
             for (int i = 0; i < 300; ++i)
             {
@@ -327,7 +327,7 @@ public:
             }
         };
 
-        CHECK_EQ(problemAfter(l13), "it is too large");
+        CHECK_EQ(problemAfter(addTooMany), "it is too large");
     }
 
     void whoItIsFor()
@@ -367,84 +367,84 @@ public:
 
         const auto product = [](auto&) {};
         CHECK_EQ(install(product), "");
-        const auto l1 = [](auto& f)
+        const auto turnPortalOff = [](auto& f)
         {
             f.portal = false;
             f.working = true;
         };
 
-        CHECK_EQ(install(l1), "off");
-        const auto l2 = [](auto& f)
+        CHECK_EQ(install(turnPortalOff), "off");
+        const auto setWorking = [](auto& f)
         {
             f.working = f.managed = true;
         };
 
-        CHECK_EQ(install(l2), "working");
-        const auto l3 = [](auto& f)
+        CHECK_EQ(install(setWorking), "working");
+        const auto setManaged = [](auto& f)
         {
             f.managed = true;
         };
 
-        CHECK_EQ(install(l3), "managed");
-        const auto l4 = [](auto& f)
+        CHECK_EQ(install(setManaged), "managed");
+        const auto dropPackage = [](auto& f)
         {
             f.package = nullptr;
         };
 
-        CHECK_EQ(install(l4), "not-offered");
-        const auto l5 = [](auto& f)
+        CHECK_EQ(install(dropPackage), "not-offered");
+        const auto dropGrant = [](auto& f)
         {
             f.grant.reset();
         };
 
-        CHECK_EQ(install(l5), "not-granted");
-        const auto l6 = [](auto& f)
+        CHECK_EQ(install(dropGrant), "not-granted");
+        const auto setInstalled = [](auto& f)
         {
             f.installed = "1.0";
         };
 
-        CHECK_EQ(install(l6), "installed");
-        const auto l7 = [](auto& f)
+        CHECK_EQ(install(setInstalled), "installed");
+        const auto setNewer = [](auto& f)
         {
             f.installed = "1.0";
             f.newer = true;
         };
 
-        CHECK_EQ(install(l7), "");
-        const auto l8 = [](auto& f)
+        CHECK_EQ(install(setNewer), "");
+        const auto setNotYet = [](auto& f)
         {
             f.target = "not-yet";
             f.paused = true;
         };
 
-        CHECK_EQ(install(l8), "not-yet");
-        const auto l9 = [](auto& f)
+        CHECK_EQ(install(setNotYet), "not-yet");
+        const auto setPaused = [](auto& f)
         {
             f.paused = true;
         };
 
-        CHECK_EQ(install(l9), "paused");
-        const auto l10 = [](auto& f)
+        CHECK_EQ(install(setPaused), "paused");
+        const auto turnVendorsOff = [](auto& f)
         {
             f.grant->vendor.emplace();
             f.vendors = false;
         };
 
-        CHECK_EQ(install(l10), "vendor-off");
+        CHECK_EQ(install(turnVendorsOff), "vendor-off");
         p.approval = true;
-        const auto l11 = [](auto&) {};
-        CHECK_EQ(install(l11), "approval");
-        const auto l12 = [](auto& f)
+        const auto changeNothing = [](auto&) {};
+        CHECK_EQ(install(changeNothing), "approval");
+        const auto setChosen = [](auto& f)
         {
             f.chosen = true;
         };
 
-        CHECK_EQ(install(l12), "");
+        CHECK_EQ(install(setChosen), "");
         CHECK_EQ(SoftwareOffer(facts()).request(), "");
         CHECK_EQ(SoftwareOffer(facts()).state(), "available");
         p.listed = p.removable = false;
-        const auto l13 = [](auto&) {};
-        CHECK_EQ(install(l13), "not-offered");
+        const auto changeNothingHere = [](auto&) {};
+        CHECK_EQ(install(changeNothingHere), "not-offered");
 
         auto f = facts();
         CHECK_EQ(SoftwareOffer(f).remove(true), "not-installed");

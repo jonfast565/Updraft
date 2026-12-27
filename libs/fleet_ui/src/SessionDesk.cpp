@@ -273,7 +273,7 @@ void SessionDesk::askFor(const std::string& relay, const std::string& knownKey)
         }
 
         const QByteArray body = QByteArray::fromStdString(base::Json().set("session", g.session).dump());
-        auto l1 = [this, self, g, keys, knownKey, turn](int status, const QJsonObject& o)
+        auto onTicket = [this, self, g, keys, knownKey, turn](int status, const QJsonObject& o)
         {
             if (!self || turn != m_turn)
             {
@@ -290,7 +290,7 @@ void SessionDesk::askFor(const std::string& relay, const std::string& knownKey)
             join(g, keys, knownKey, ticket.toStdString());
         };
 
-        m_core->client()->request("POST", QStringLiteral("/admin/desk/ticket"), body, std::move(l1));
+        m_core->client()->request("POST", QStringLiteral("/admin/desk/ticket"), body, std::move(onTicket));
     };
 
     m_core->sendCommand(*built.command, m_approver, std::move(done));
@@ -319,7 +319,7 @@ void SessionDesk::join(const fleet::SessionGrant& g, sealed::Handshake::KeyPair 
 
 void SessionDesk::later(int turn, std::function<void()> f)
 {
-    auto l1 = [this, turn, f = std::move(f)]
+    auto runIfCurrent = [this, turn, f = std::move(f)]
     {
         if (turn == m_turn)
         {
@@ -327,7 +327,7 @@ void SessionDesk::later(int turn, std::function<void()> f)
         }
     };
 
-    QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, std::move(runIfCurrent), Qt::QueuedConnection);
 }
 
 // Until the machine appears, its answer to the command may already say that it will not.

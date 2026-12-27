@@ -177,7 +177,7 @@ QStringList FleetSettings::groups() const
 void FleetSettings::send(const QByteArray& method, const QString& path, const Json& body, const QString& done,
                          Done heard)
 {
-    auto l1 =
+    auto onAnswer =
         [self = QPointer(this), done, heard = std::move(heard), turn = m_turn](int status, const QJsonObject& answer)
     {
         if (!self || turn != self->m_turn)
@@ -200,7 +200,7 @@ void FleetSettings::send(const QByteArray& method, const QString& path, const Js
         self->load();
     };
 
-    m_client->request(method, path, QByteArray::fromStdString(body.dump()), std::move(l1));
+    m_client->request(method, path, QByteArray::fromStdString(body.dump()), std::move(onAnswer));
 }
 
 void FleetSettings::set(const Place& p, const QString& path, const Json& value, Done heard)

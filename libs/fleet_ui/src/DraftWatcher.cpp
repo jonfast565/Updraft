@@ -161,7 +161,7 @@ void DraftWatcher::settle(const QString& id, const QString& verb, const QJsonObj
 {
     const QString path =
         QStringLiteral("/admin/drafts/%1/%2").arg(QString::fromLatin1(QUrl::toPercentEncoding(id)), verb);
-    auto l1 = [this, done](int status, const QJsonObject& answer)
+    auto onAnswer = [this, done](int status, const QJsonObject& answer)
     {
         refresh();
 
@@ -178,7 +178,7 @@ void DraftWatcher::settle(const QString& id, const QString& verb, const QJsonObj
         }
     };
 
-    m_client->request("POST", path, QJsonDocument(body).toJson(QJsonDocument::Compact), std::move(l1));
+    m_client->request("POST", path, QJsonDocument(body).toJson(QJsonDocument::Compact), std::move(onAnswer));
 }
 
 } // namespace updraft::fleet_ui

@@ -60,13 +60,13 @@ LocalCopy::Identity LocalCopy::hash(const QString& path)
 
         sum.add({ part.constData(), std::size_t(part.size()) });
         out.size += part.size();
-        auto l1 = [this, done = double(out.size) / total]
+        auto showProgress = [this, done = double(out.size) / total]
         {
             m_progress = done;
             emit progressed();
         };
 
-        QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, std::move(showProgress), Qt::QueuedConnection);
     }
 
     out.name = QFileInfo(path).fileName();

@@ -149,13 +149,13 @@ public:
             return d.c->callSync("services").result["services"][0];
         };
 
-        const auto l1 = [&]
+        const auto hasFinished = [&]
         {
             const Json one = result();
             return one.contains("result") && !one["doing"].asBool();
         };
 
-        CHECK(Wait::waitFor(l1, 10000));
+        CHECK(Wait::waitFor(hasFinished, 10000));
         CHECK_EQ(result()["result"].asString(), "");
         CHECK_EQ(d.c->callSync("restartService", { { "name", "cups" } }).error, "wait");
         CHECK(d.c->heard("servicesChanged"));
@@ -420,12 +420,12 @@ public:
         CHECK_EQ(d.c->callSync("askForRights", { { "minutes", 60 }, { "reason", "x" } }).error, "off");
         CHECK(pc.did.empty());
         CHECK_EQ(become(30, "a printer"), "");
-        const auto l1 = [&]
+        const auto isAdmin = [&]
         {
             return rights()["state"].asString() == "running" && rights()["admin"].asBool();
         };
 
-        CHECK(Wait::waitFor(l1, 10000));
+        CHECK(Wait::waitFor(isAdmin, 10000));
         CHECK((pc.admin(self) == FakeComputer::Is::Yes &&
                pc.admin("anna") == FakeComputer::Is::No)); // whom the window names doesn't matter
         CHECK((rights()["left_s"].asInt() > 1700 && rights()["left_s"].asInt() <= 1800 && d.c->heard("rightsChanged")));
@@ -447,18 +447,18 @@ public:
         CHECK((d.c->callSync("selfService").result["rights"].asBool() && rights()["state"].asString() == "running" &&
                rights()["may"].asInt() == 0));
         CHECK_EQ(d.c->callSync("endRights").error, "");
-        const auto l2 = [&]
+        const auto isNoAdmin = [&]
         {
             return pc.admin(self) == FakeComputer::Is::No;
         };
 
-        CHECK(Wait::waitFor(l2, 10000));
-        const auto l3 = [&]
+        CHECK(Wait::waitFor(isNoAdmin, 10000));
+        const auto hasNoRights = [&]
         {
             return !d.c->callSync("selfService").result["rights"].asBool();
         };
 
-        CHECK(Wait::waitFor(l3, 10000));
+        CHECK(Wait::waitFor(hasNoRights, 10000));
         CHECK_EQ(d.c->callSync("endRights").error, "off");
     }
 
@@ -496,12 +496,12 @@ public:
         CHECK(pc.did.empty());
         pc.put(self, FakeComputer::Is::Yes, FakeComputer::Is::Yes); // who has them needs none
         d.start();
-        const auto l1 = [&]
+        const auto isAdmin = [&]
         {
             return d.c->callSync("rights").result["admin"].asBool();
         };
 
-        CHECK(Wait::waitFor(l1, 10000));
+        CHECK(Wait::waitFor(isAdmin, 10000));
         CHECK_EQ(ask(60, "x"), "unchanged");
     }
 

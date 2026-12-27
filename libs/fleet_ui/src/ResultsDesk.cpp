@@ -33,12 +33,12 @@ void ResultsDesk::openRollout(const QString& id)
         return;
     }
 
-    auto l1 = [this, id]
+    auto planOf = [this, id]
     {
         return m_plans ? m_plans(id) : std::nullopt;
     };
 
-    m_show({ {}, {}, std::move(l1) });
+    m_show({ {}, {}, std::move(planOf) });
 }
 
 bool ResultsDesk::targets(const QJsonObject& command, const QJsonObject& machine)
@@ -224,12 +224,12 @@ void ResultsDesk::count(const QString& command)
             emit notificationRaised(notice(command, collector->report()));
         }
 
-        auto l1 = [this, command]
+        auto stopCounting = [this, command]
         {
             m_counting.remove(command);
         };
 
-        QMetaObject::invokeMethod(this, std::move(l1),
+        QMetaObject::invokeMethod(this, std::move(stopCounting),
                                   Qt::QueuedConnection); // not from its own call
     };
 

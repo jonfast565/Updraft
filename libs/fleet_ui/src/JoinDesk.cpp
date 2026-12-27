@@ -310,7 +310,7 @@ void JoinDesk::inTurn(std::vector<Work> work, const QString& done)
     auto problem = std::make_shared<QString>();
     for (const Work& w : work)
     {
-        auto l1 = [self = QPointer(this), left, problem, done, turn = m_turn](int status, const QJsonObject& body)
+        auto onList = [self = QPointer(this), left, problem, done, turn = m_turn](int status, const QJsonObject& body)
         {
             if (!self || turn != self->m_turn)
             {
@@ -331,7 +331,7 @@ void JoinDesk::inTurn(std::vector<Work> work, const QString& done)
             self->load();
         };
 
-        m_client->request(w.method, w.path, w.body, std::move(l1));
+        m_client->request(w.method, w.path, w.body, std::move(onList));
     }
 }
 

@@ -28,22 +28,22 @@ public:
     std::string run(Stream& in)
     {
         pkg::GzipDecompressor gz;
-        const auto l1 = [this](const pkg::TarEntry& e)
+        const auto onEntry = [this](const pkg::TarEntry& e)
         {
             return entry(e);
         };
 
-        const auto l2 = [this](const char* d, std::int64_t n)
+        const auto onData = [this](const char* d, std::int64_t n)
         {
             return data(d, n);
         };
 
-        const auto l3 = [this]
+        const auto onEntryEnd = [this]
         {
             return end();
         };
 
-        pkg::TarReader tar({ l1, l2, l3 });
+        pkg::TarReader tar({ onEntry, onData, onEntryEnd });
         std::vector<char> block(32 * 1024);
         std::ptrdiff_t n = 0;
 

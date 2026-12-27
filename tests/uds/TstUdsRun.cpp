@@ -553,22 +553,22 @@ SectionEnd
             return l;
         };
 
-        const auto l1 = [](RunOptions&) {};
-        UPDRAFT_COMPARE(dirs(root + "/sel1", l1), std::vector<std::string>({ "core", "default" }));
-        const auto l2 = [](RunOptions& o)
+        const auto changeNothing = [](RunOptions&) {};
+        UPDRAFT_COMPARE(dirs(root + "/sel1", changeNothing), std::vector<std::string>({ "core", "default" }));
+        const auto chooseExtra = [](RunOptions& o)
         {
             o.selectionGiven = true;
             o.selectedSections = { "extra" };
         };
 
-        UPDRAFT_COMPARE(dirs(root + "/sel2", l2), std::vector<std::string>({ "core", "extra" }));
-        const auto l3 = [](RunOptions& o)
+        UPDRAFT_COMPARE(dirs(root + "/sel2", chooseExtra), std::vector<std::string>({ "core", "extra" }));
+        const auto chooseBoth = [](RunOptions& o)
         {
             o.selectionGiven = true;
             o.selectedSections = { "Default", "EXTRA" };
         };
 
-        UPDRAFT_COMPARE(dirs(root + "/sel3", l3), std::vector<std::string>({ "core", "default", "extra" }));
+        UPDRAFT_COMPARE(dirs(root + "/sel3", chooseBoth), std::vector<std::string>({ "core", "default", "extra" }));
     }
 
     void messageBoxHeadlessUsesDefaultAndHostCanAnswer()

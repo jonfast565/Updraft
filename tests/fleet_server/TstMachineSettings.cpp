@@ -188,7 +188,7 @@ class TstMachineSettings
     static std::string onlyMachine(Bench& b)
     {
         std::string id;
-        const auto l1 = [&]
+        const auto hasMachines = [&]
         {
             const Json all = b.s->call("GET", "/admin/enrolment", b.admin).body["machines"];
             if (all.size() > 0)
@@ -199,7 +199,7 @@ class TstMachineSettings
             return !id.empty() && b.about(id)["seen"].isObject();
         };
 
-        until(l1);
+        until(hasMachines);
         return id;
     }
 
@@ -426,8 +426,8 @@ public:
 
         REQUIRE_MESSAGE(until(all), (a.p.readAll() + b.about(id).dump()));
         std::string why;
-        const auto l1 = [](const std::string&, const std::string&) {};
-        const auto runs = CentralSettings::load(a.config, &why, l1);
+        const auto ignoreLine = [](const std::string&, const std::string&) {};
+        const auto runs = CentralSettings::load(a.config, &why, ignoreLine);
         REQUIRE_MESSAGE(runs, why);
         UPDRAFT_COMPARE(runs->keepPackages, 7);
         REQUIRE(!runs->terminal.enabled); // locked on that machine
@@ -435,26 +435,26 @@ public:
         // settings that make no sense together are not taken, and it says which
         const std::int64_t good = b.about(id)["seen"]["everyday"].asInt();
         b.ok("machine", id, json(R"({"report.commands":false})")); // report.live needs them
-        const auto l2 = [&]
+        const auto isEverydayRefused = [&]
         {
             return b.about(id)["seen"]["refused"]["everyday"].isObject();
         };
 
-        REQUIRE_MESSAGE(until(l2), (a.p.readAll() + b.about(id).dump() + a.kept().dump()));
+        REQUIRE_MESSAGE(until(isEverydayRefused), (a.p.readAll() + b.about(id).dump() + a.kept().dump()));
         const Json seen = b.about(id)["seen"];
         REQUIRE(Text::contains(seen["refused"]["everyday"]["why"].asString(), "report.live"));
         UPDRAFT_COMPARE(seen["everyday"].asInt(), good);
         b.ok("machine", id, json(R"({"report.commands":false,"report.live":false})"));
-        const auto l3 = [&]
+        const auto isEverydayInForce = [&]
         {
             return inForce("everyday");
         };
 
-        REQUIRE(until(l3));
+        REQUIRE(until(isEverydayInForce));
         REQUIRE(!b.about(id)["seen"].contains("refused"));
         // without commands it still asks for settings, so this is no way out of the fleet
-        const auto l4 = [](const std::string&, const std::string&) {};
-        REQUIRE(!CentralSettings::load(a.config, &why, l4)->report.commands);
+        const auto ignoreProblem = [](const std::string&, const std::string&) {};
+        REQUIRE(!CentralSettings::load(a.config, &why, ignoreProblem)->report.commands);
     }
 
     // Hints that there are new settings, over each way the live channel has; the agent asks by itself only every ten
@@ -484,7 +484,7 @@ public:
         };
 
         std::string first;
-        const auto l1 = [&]
+        const auto haveAllSeen = [&]
         {
             const auto only = [](const Json& m)
             {
@@ -494,7 +494,7 @@ public:
             return all(only);
         };
 
-        const bool here = until(l1);
+        const bool here = until(haveAllSeen);
 
         if (!here)
         {
@@ -507,7 +507,7 @@ public:
         REQUIRE_MESSAGE(here, first);
         std::this_thread::sleep_for(std::chrono::seconds(2)); // their first reports are over
         b.ok("fleet", "", json(R"({"keep_packages":7})"));
-        const auto l2 = [&]
+        const auto haveAllTaken = [&]
         {
             const auto only = [](const Json& m)
             {
@@ -517,7 +517,7 @@ public:
             return all(only);
         };
 
-        const bool taken = until(l2);
+        const bool taken = until(haveAllTaken);
         std::string said;
 
         for (const auto& a : agents)
@@ -540,12 +540,12 @@ public:
         const auto start = [&]
         {
             std::string why;
-            const auto l1 = [&](const std::string&, const std::string& m)
+            const auto keepProblem = [&](const std::string&, const std::string& m)
             {
                 said.push_back(m);
             };
 
-            const auto c = CentralSettings::load(a.config, &why, l1);
+            const auto c = CentralSettings::load(a.config, &why, keepProblem);
             REQUIRE_MESSAGE(c, why);
             return c->keepPackages;
         };
@@ -564,13 +564,13 @@ public:
         REQUIRE(k.offer({ Part::Everyday, 6, std::string(32, 'a'), Time::now(), json(R"({"keep_packages":9})") }));
         REQUIRE(Fs::writeFileAtomic(a.dir + "/settings.json", k.dump(), Fs::Access::Private));
         std::string why;
-        const auto l2 = [](const std::string&, const std::string&) {};
+        const auto ignoreProblem = [](const std::string&, const std::string&) {};
         const auto log = [&](const std::string&, const std::string& m)
         {
             said.push_back(m);
         };
 
-        CentralSettings running(*CentralSettings::load(a.config, &why, l2), log);
+        CentralSettings running(*CentralSettings::load(a.config, &why, ignoreProblem), log);
         REQUIRE((running.onTrial() && running.giveUp() && !running.onTrial() && !running.giveUp()));
         UPDRAFT_COMPARE(start(), 4);
 
@@ -698,14 +698,14 @@ public:
         UPDRAFT_COMPARE(fleet({ "settings", "approve" }, "alex"), 1);
         REQUIRE_MESSAGE(fleet({ "settings", "approve" }) == 0, said);
         REQUIRE(Text::contains(said, "terminal.shell: \"/bin/sh\" (1 machine: Lobby (" + id.substr(0, 8) + "))"));
-        const auto l1 = [&]
+        const auto hasBothSettings = [&]
         {
             const Json m = b.about(id);
             return m["seen"]["protected"].asInt() > 0 && m["seen"]["everyday"].asInt() > 0 &&
                    !m["seen"]["trial"].asBool();
         };
 
-        const bool both = until(l1);
+        const bool both = until(hasBothSettings);
         REQUIRE_MESSAGE(both, (agent.readAll() + b.about(id).dump()));
         REQUIRE((fleet({ "settings" }) == 0 && Text::contains(said, "scripts.interpreters = [\"sh\",\"bash\"]")));
         REQUIRE_MESSAGE(fleet({ "shut-out", id.substr(0, 8) }) == 0, said);
@@ -719,8 +719,8 @@ public:
         Bench b(false);
         Agent a(b, "desk", json(R"({"locks":["script"]})"));
         std::string why;
-        const auto l1 = [](const std::string&, const std::string&) {};
-        REQUIRE(!CentralSettings::load(a.config, &why, l1));
+        const auto ignoreProblem = [](const std::string&, const std::string&) {};
+        REQUIRE(!CentralSettings::load(a.config, &why, ignoreProblem));
         REQUIRE(Text::contains(why, "script"));
     }
 };

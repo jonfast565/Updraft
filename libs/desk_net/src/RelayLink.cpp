@@ -72,12 +72,12 @@ public:
         };
 
         m_greeting.setCallback(callback);
-        const auto l1 = [this]
+        const auto stopLoop = [this]
         {
             m_loop.stop();
         };
 
-        m_limit.setCallback(l1);
+        m_limit.setCallback(stopLoop);
     }
 
     ~Impl()

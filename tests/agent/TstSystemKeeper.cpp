@@ -508,8 +508,8 @@ public:
             }));
         REQUIRE(Fs::writeFileAtomic(state + CentralSettings::kFile, k.dump(), Fs::Access::Private));
         std::string why;
-        const auto l1 = [](const std::string&, const std::string&) {};
-        const auto c = CentralSettings::load(config, &why, l1);
+        const auto ignoreLine = [](const std::string&, const std::string&) {};
+        const auto c = CentralSettings::load(config, &why, ignoreLine);
         REQUIRE_MESSAGE((c && c->systemItems.apply == SystemItems::Apply::Keep), why);
 
         io::EventLoop loop;
@@ -573,27 +573,27 @@ public:
         REQUIRE(run(args));
         REQUIRE(http.asked[0].newConnection);
         go = true;
-        const auto l2 = [&]
+        const auto isFileKept = [&]
         {
             return computer.has["/etc/motd"] == "new" &&
                    Text::contains(SlowServer::read(state + SystemRecordFile::kName), "in-place");
         };
 
-        REQUIRE(run(l2));
-        auto l3 = [n = 0]() mutable
+        REQUIRE(run(isFileKept));
+        auto isPassOver = [n = 0]() mutable
         {
             return ++n > 10;
         };
 
-        run(std::move(l3)); // the pass is over
+        run(std::move(isPassOver)); // the pass is over
         http.answer();      // to the one from before
         REQUIRE((onTrial() && toUndo()));
-        const auto l4 = [&]
+        const auto hasAskedAgain = [&]
         {
             return http.asked.size() == 2;
         };
 
-        REQUIRE(run(l4)); // asked at once
+        REQUIRE(run(hasAskedAgain)); // asked at once
         const Json sent =
             SystemKeeperBench::json(http.asked[1].body); // and told how it stands, without what is in the file
         const auto matches = [](const Json& r)

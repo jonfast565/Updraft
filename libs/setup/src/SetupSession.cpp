@@ -80,7 +80,7 @@ bool SetupSession::load(std::string* err)
     // stages: copy 0-20%, hash 20-35%, unpack 35-100%
     const auto report = [this](double from, double to, const std::string& stage)
     {
-        auto l1 = [this, from, to, stage](double f)
+        auto showLoading = [this, from, to, stage](double f)
         {
             if (m_loadProgress)
             {
@@ -88,7 +88,7 @@ bool SetupSession::load(std::string* err)
             }
         };
 
-        return std::function<void(double)>(std::move(l1));
+        return std::function<void(double)>(std::move(showLoading));
     };
 
     if (m_loadProgress)
@@ -923,12 +923,12 @@ RunResult SetupSession::install(Host* host)
 
     if (!m_options.logFile.empty())
     {
-        const auto l1 = [this](const std::string& l)
+        const auto redactLine = [this](const std::string& l)
         {
             return redact(l);
         };
 
-        logging = std::make_unique<LoggingHost>(host, m_options.logFile, l1);
+        logging = std::make_unique<LoggingHost>(host, m_options.logFile, redactLine);
         host = logging.get();
     }
 

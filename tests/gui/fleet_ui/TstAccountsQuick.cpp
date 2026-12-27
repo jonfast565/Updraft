@@ -657,12 +657,12 @@ public:
         outside.issuer = company->idp.issuer();
         outside.subject = "sub-1";
         bool added = false;
-        const auto l1 = [&]
+        const auto addOutsider = [&]
         {
             added = world.s.server().accounts().store().add(outside);
         };
 
-        world.s.server().exclusively(l1);
+        world.s.server().exclusively(addOutsider);
         REQUIRE(added);
         world.accounts()->load();
         UPDRAFT_TRY(world.accounts()->whyNotLink().isEmpty(), 5000);
@@ -1609,8 +1609,8 @@ public:
         REQUIRE(f.asksPrint());
         f.close();
         REQUIRE_MESSAGE(KeyRing::shared().add(mine.secretKey, &why), why);
-        const auto l1 = [](const std::string&) {};
-        f.ask(c, l1);
+        const auto ignoreAnswer = [](const std::string&) {};
+        f.ask(c, ignoreAnswer);
         REQUIRE(!f.asksPrint());
         KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
     }
@@ -1990,7 +1990,7 @@ public:
         };
 
         AccountsQuickWorld world(setUp);
-        const auto l1 = [&]
+        const auto addGrant = [&]
         {
             accounts::ClientGrant g;
             g.account = world.s.server().accounts().store().byName("vera")->id;
@@ -2004,7 +2004,7 @@ public:
             REQUIRE(world.s.server().accounts().clients().store().add(g) != "");
         };
 
-        world.s.server().exclusively(l1);
+        world.s.server().exclusively(addGrant);
         world.enter("vera");
         world.desk()->showAccount();
         world.click("accessKeys");
@@ -2031,12 +2031,12 @@ public:
         REQUIRE(world.sure().contains("signs in for it again"));
         world.say("yes");
         UPDRAFT_TRY_COMPARE(keys->state(), int(AccessKeysDesk::Empty), 5000);
-        const auto l2 = [&]
+        const auto checkNoClients = [&]
         {
             REQUIRE(world.s.server().accounts().clients().store().of("").empty());
         };
 
-        world.s.server().exclusively(l2);
+        world.s.server().exclusively(checkNoClients);
     }
 
     void anAdminSeesAllAccessKeysAndSwitchesThemOff()

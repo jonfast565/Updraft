@@ -695,13 +695,13 @@ void CommandsDesk::denyDraft()
         return;
     }
 
-    auto l1 = [this, id = m_chosenWaiting]
+    auto denyDraft = [this, id = m_chosenWaiting]
     {
         m_core->drafts()->deny(id);
     };
 
     m_ask({ tr("Deny this draft?"), tr("It is taken off the server and no machine runs it."), tr("Deny") },
-          std::move(l1));
+          std::move(denyDraft));
 }
 
 void CommandsDesk::review()

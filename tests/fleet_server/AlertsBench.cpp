@@ -50,20 +50,20 @@ void AlertsBench::start()
 {
     AlertSender::Options quick;
     quick.timeout = std::chrono::milliseconds(3000);
-    const auto l1 = [this](const std::string& m)
+    const auto isInLine = [this](const std::string& m)
     {
         return line.contains(m);
     };
 
-    const auto l2 = [this]
+    const auto countChange = [this]
     {
         ++changes;
     };
 
     desk = std::make_unique<AlertDesk>(*s.db, *s.machines, *s.audit, AlertDesk::Around
     {
-        l1,
-        l2,
+        isInLine,
+        countChange,
         quick
     });
     REQUIRE(desk->open(now));

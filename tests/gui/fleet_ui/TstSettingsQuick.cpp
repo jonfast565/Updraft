@@ -127,21 +127,21 @@ public:
         REQUIRE(QuickLook::click(w.w(), "chooseRoot"));
         REQUIRE((QuickLook::item(w.w(), "rootProblem") && !KnownFleet::shared().root()));
 
-        const auto l1 = []
+        const auto pickNothing = []
         {
             return QString();
         };
 
-        d->setPick(l1); // cancelled
+        d->setPick(pickNothing); // cancelled
         REQUIRE(QuickLook::click(w.w(), "chooseRoot"));
         REQUIRE(!KnownFleet::shared().root());
 
-        const auto l2 = [&]
+        const auto pickRoot = [&]
         {
             return w.root("root.pem", w.fleet);
         };
 
-        d->setPick(l2);
+        d->setPick(pickRoot);
         REQUIRE(QuickLook::click(w.w(), "chooseRoot")); // the first one is not asked about, only shown
         REQUIRE((!QuickLook::item(w.w(), "yes") && !QuickLook::item(w.w(), "rootProblem")));
         UPDRAFT_COMPARE(QuickLook::text(w.w(), "rootPrint").remove(u' ').remove(u'\n'),
@@ -168,12 +168,12 @@ public:
         REQUIRE(KnownFleet::shared().take(rival.json(), rival.sig(), &w.why) == Trust::Taken::Refused);
 
         // another fleet: only after a question that shows both fingerprints, with Cancel as the default
-        const auto l3 = [&]
+        const auto pickRival = [&]
         {
             return w.root("rival.pem", rival);
         };
 
-        d->setPick(l3);
+        d->setPick(pickRival);
         REQUIRE(QuickLook::click(w.w(), "chooseRoot"));
         UPDRAFT_TRY_COMPARE(w.focused(), QString("no"), 5000);
         SureDesk* sure = w.made->desk()->sure();
@@ -217,12 +217,12 @@ public:
         d.setPick(pick);
         d.choose();
         UPDRAFT_COMPARE(d.words(), QString("No trust file yet. It comes from the server once you are connected."));
-        const auto l1 = [&]
+        const auto pickThird = [&]
         {
             return c.root("three.pem", third);
         };
 
-        d.setPick(l1);
+        d.setPick(pickThird);
         d.choose();
         UPDRAFT_COMPARE(int(a.asked.size()), 1);
         REQUIRE(KnownFleet::shared().setRoot(second.root.front(), &c.why)); // while the question is open
@@ -232,12 +232,12 @@ public:
         UPDRAFT_COMPARE(KnownFleet::shared().root()->der(), second.root.front().der());
         a.yes();
         UPDRAFT_COMPARE(KnownFleet::shared().root()->der(), third.root.front().der());
-        const auto l2 = [&]
+        const auto pickThirdAgain = [&]
         {
             return c.root("three.pem", third);
         };
 
-        d.setPick(l2); // the same again changes nothing, and is not asked about
+        d.setPick(pickThirdAgain); // the same again changes nothing, and is not asked about
         d.choose();
         UPDRAFT_COMPARE(int(a.asked.size()), 2);
     }
@@ -282,12 +282,12 @@ public:
         UPDRAFT_COMPARE(d->rows()->rows()[0].value("whole").toString(), FleetDesk::printed(w.alex.pair.publicKey));
         REQUIRE(d->said().contains(brief(w.alex.pair.publicKey) + " approves from now on"));
 
-        const auto l1 = [&]
+        const auto pickOtherKey = [&]
         {
             return w.key("other.key", other.secretKey);
         };
 
-        d->setPick(l1);
+        d->setPick(pickOtherKey);
         REQUIRE(QuickLook::click(w.w(), "addKey"));
         UPDRAFT_TRY_COMPARE(w.focused(), QString("no"), 5000);
         SureDesk* sure = w.made->desk()->sure();
@@ -308,12 +308,12 @@ public:
         REQUIRE(d->said().contains("until it has a certificate"));
         w.look("settings-keys");
 
-        const auto l2 = [&]
+        const auto pickMissing = [&]
         {
             return w.dir.filePath("nothing");
         };
 
-        d->setPick(l2);
+        d->setPick(pickMissing);
         REQUIRE(QuickLook::click(w.w(), "addKey"));
         REQUIRE(QuickLook::text(w.w(), "keysSaid").contains("Can't read"));
 
@@ -360,12 +360,12 @@ public:
         REQUIRE(d.said().contains("another key in it now"));
         UPDRAFT_COMPARE(KeyRing::shared().approver()->publicKey, c.alex.pair.publicKey);
         UPDRAFT_COMPARE(d.rows()->count(), 1);
-        const auto l1 = [&]
+        const auto pickSameKey = [&]
         {
             return c.key("me.key", c.alex.pair.secretKey);
         };
 
-        d.setPick(l1); // the one in use, once more: nothing to ask
+        d.setPick(pickSameKey); // the one in use, once more: nothing to ask
         d.add();
         UPDRAFT_COMPARE(int(a.asked.size()), 1);
     }

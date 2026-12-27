@@ -529,8 +529,8 @@ void Relay::Impl::exchange(const Exchange& e, const http::ResponderPtr& s, const
     }
 
     const bool bye = !e.parcel.over.empty();
-    const auto l1 = [](int, const std::string&) {};
-    side->take(bye ? s : std::make_shared<http::Responder>(std::make_shared<AnswerTo>(l1)), e.parcel);
+    const auto ignoreAnswer = [](int, const std::string&) {};
+    side->take(bye ? s : std::make_shared<http::Responder>(std::make_shared<AnswerTo>(ignoreAnswer)), e.parcel);
 
     if (!bye)
     {
@@ -619,13 +619,13 @@ std::shared_ptr<HttpSide> Relay::Impl::httpSide(const RelayPath& p, const std::s
 
     const auto self = weak_from_this();
     const auto me = std::make_shared<Side*>(nullptr);
-    auto l1 = [self, p, me](const Message& m)
+    auto passMessage = [self, p, me](const Message& m)
     {
         const auto d = self.lock();
         return d && *me && d->pass(p, **me, m);
     };
 
-    auto side = std::make_shared<HttpSide>(link, opt.silence, std::move(l1));
+    auto side = std::make_shared<HttpSide>(link, opt.silence, std::move(passMessage));
     *me = side.get();
     seat(p, side);
     return side;

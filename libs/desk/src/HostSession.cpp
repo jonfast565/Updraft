@@ -183,12 +183,12 @@ void HostSession::loop()
             }
 
             until = std::min(until, pointerDue());
-            const auto l1 = [this]
+            const auto hasWork = [this]
             {
                 return !m_reason.empty() || m_select || pictureDue(Clock::now()) || pointerDue() <= Clock::now();
             };
 
-            m_wake.wait_until(lock, until, l1);
+            m_wake.wait_until(lock, until, hasWork);
 
             if (!m_reason.empty())
             {
@@ -459,12 +459,12 @@ void HostSession::received(const std::string& message)
         }
     }
 
-    const auto l1 = [this](const auto& x)
+    const auto handleMessage = [this](const auto& x)
     {
         on(x);
     };
 
-    std::visit(l1, *m);
+    std::visit(handleMessage, *m);
 }
 
 void HostSession::on(const M::Ready& m)
@@ -1038,12 +1038,12 @@ bool HostSession::capture(int display)
 
     const auto before = sizes();
     std::string why;
-    const auto l1 = [this](Frame f)
+    const auto offerFrame = [this](Frame f)
     {
         offer(std::move(f));
     };
 
-    if (m_encoder && m_desktop.startCapture(display, fps, l1, &why))
+    if (m_encoder && m_desktop.startCapture(display, fps, offerFrame, &why))
     {
         if (sizes() != before)
         {

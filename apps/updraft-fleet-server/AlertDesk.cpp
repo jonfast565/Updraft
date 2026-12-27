@@ -498,12 +498,12 @@ void AlertDesk::tell(int which, TimePoint now)
     }
 
     const auto open = m_store.open();
-    const auto l1 = [](const Alert& a)
+    const auto isRaised = [](const Alert& a)
     {
         return !a.raised.empty();
     };
 
-    const AlertMessage message(lines(news), std::size_t(std::ranges::count_if(open, l1)));
+    const AlertMessage message(lines(news), std::size_t(std::ranges::count_if(open, isRaised)));
     AlertSender::Job job;
     job.to = m_settings;
     job.webhook = which == 1;

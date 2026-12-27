@@ -265,18 +265,18 @@ bool CatalogReader::catalog(const base::Json& o, Catalog* c)
         return category(v, c);
     };
 
-    const auto l1 = [&](const base::Json& v)
+    const auto readPackage = [&](const base::Json& v)
     {
         return package(v, c);
     };
 
-    const auto l2 = [&](const base::Json& v)
+    const auto readCollection = [&](const base::Json& v)
     {
         return collection(v, c);
     };
 
-    return each(o, "categories", Catalog::kMaxCategories, read) && each(o, "packages", Catalog::kMaxPackages, l1) &&
-           each(o, "collections", Catalog::kMaxCollections, l2) && together(*c);
+    return each(o, "categories", Catalog::kMaxCategories, read) && each(o, "packages", Catalog::kMaxPackages, readPackage) &&
+           each(o, "collections", Catalog::kMaxCollections, readCollection) && together(*c);
 }
 
 bool CatalogReader::each(const base::Json& o, const char* key, std::size_t max,

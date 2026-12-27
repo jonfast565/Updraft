@@ -128,13 +128,13 @@ int main(int argc, char** argv)
     };
 
     QObject::connect(window.desk()->help(), &ui::HelpDesk::changed, &tray, goOn);
-    const auto l1 = [&tray, &window]
+    const auto showRights = [&tray, &window]
     {
         const ui::RightsDesk* r = window.desk()->rights();
         tray.setRights(r->running() ? r->line() : QString());
     };
 
-    QObject::connect(window.desk()->rights(), &ui::RightsDesk::changed, &tray, l1);
+    QObject::connect(window.desk()->rights(), &ui::RightsDesk::changed, &tray, showRights);
     const auto onHelpRequested = [&window]
     {
         window.showPlace(ui::AgentDesk::Computer);
@@ -175,17 +175,17 @@ int main(int argc, char** argv)
     QObject::connect(&tray, &ui::TrayController::notificationSettingsRequested, &window,
                      &ui::AgentWindow::showNotifications);
     QObject::connect(&window, &ui::AgentWindow::quitRequested, &app, &QApplication::quit);
-    const auto l2 = [&tray]
+    const auto isReachable = [&tray]
     {
         return tray.reachable();
     };
 
-    const auto l3 = [&desk, &embedded]
+    const auto isNeeded = [&desk, &embedded]
     {
         return desk.running() || (embedded && embedded->busy());
     };
 
-    ui::AppLife life({ l2, l3 });
+    ui::AppLife life({ isReachable, isNeeded });
     QObject::connect(&window, &ui::AgentWindow::closed, &life, &ui::AppLife::check);
     QObject::connect(&life, &ui::AppLife::quit, &app, &QApplication::quit);
 

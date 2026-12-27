@@ -103,7 +103,7 @@ bool SetupCommand::make(const std::string& config, const First& first, std::stri
         return false;
     }
 
-    const auto l1 = [&]
+    const auto addFirstAdmin = [&]
     {
         auto& store = server.accounts().store();
 
@@ -122,7 +122,7 @@ bool SetupCommand::make(const std::string& config, const First& first, std::stri
         }
     };
 
-    server.exclusively(l1);
+    server.exclusively(addFirstAdmin);
 
     if (why->empty() && request->empty())
     {

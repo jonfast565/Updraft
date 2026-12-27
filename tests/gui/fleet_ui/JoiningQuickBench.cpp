@@ -146,12 +146,12 @@ base::Json JoiningQuickBench::report(const std::string& id, const std::string& l
     p.run = "00000000000000aa";
     p.counter = ++counter;
     std::string realm;
-    const auto l1 = [&]
+    const auto readRealm = [&]
     {
         realm = test::TestMachines::registerOf(s->server()).realm();
     };
 
-    s->server().exclusively(l1);
+    s->server().exclusively(readRealm);
     io::HttpRequest r;
     r.method = "POST";
     r.url = s->base() + "/v1/report";

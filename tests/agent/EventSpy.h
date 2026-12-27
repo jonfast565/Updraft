@@ -25,12 +25,12 @@ public:
     explicit EventSpy(AgentEngine& e)
         : m_e(e)
     {
-        const auto l1 = [this](const std::string& name, const updraft::base::Json& p)
+        const auto keepEvent = [this](const std::string& name, const updraft::base::Json& p)
         {
             push_back({ name, p });
         };
 
-        m_id = e.addEventListener(l1);
+        m_id = e.addEventListener(keepEvent);
     }
 
     ~EventSpy() { m_e.removeListener(m_id); }

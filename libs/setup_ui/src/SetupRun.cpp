@@ -116,7 +116,7 @@ void SetupRun::work()
         host.detail(l);
     }
 
-    auto l1 = [this, r]
+    auto finishRun = [this, r]
     {
         m_result = r;
         m_finished = true;
@@ -124,7 +124,7 @@ void SetupRun::work()
         emit ended(r.ok);
     };
 
-    QMetaObject::invokeMethod(this, std::move(l1), Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, std::move(finishRun), Qt::QueuedConnection);
 }
 
 } // namespace updraft::setup_ui

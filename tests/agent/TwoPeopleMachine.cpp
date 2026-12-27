@@ -58,7 +58,7 @@ bool TwoPeopleMachine::prepare()
 bool TwoPeopleMachine::until(const std::function<bool()>& done, int ms)
 {
     auto last = std::chrono::steady_clock::now() - std::chrono::seconds(1);
-    const auto l1 = [&]
+    const auto isDoneOrChecks = [&]
     {
         if (std::chrono::steady_clock::now() - last > std::chrono::milliseconds(100))
         {
@@ -69,5 +69,5 @@ bool TwoPeopleMachine::until(const std::function<bool()>& done, int ms)
         return done();
     };
 
-    return test::Wait::waitFor(l1, ms);
+    return test::Wait::waitFor(isDoneOrChecks, ms);
 }

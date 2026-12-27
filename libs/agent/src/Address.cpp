@@ -39,13 +39,13 @@ bool Address::single(const std::string& s)
         return c == 0;
     };
 
-    const auto l1 = [](unsigned char c)
+    const auto isZero = [](unsigned char c)
     {
         return c == 0;
     };
 
     const bool mappedAny =
-        std::all_of(b, b + 10, cmp) && b[10] == 0xff && b[11] == 0xff && std::all_of(b + 12, b + 16, l1);
+        std::all_of(b, b + 10, cmp) && b[10] == 0xff && b[11] == 0xff && std::all_of(b + 12, b + 16, isZero);
     return !any && !mappedAny;
 }
 

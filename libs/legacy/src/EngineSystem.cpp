@@ -127,19 +127,19 @@ void Engine::noteSystem(const SystemKeeper::Outcome& out)
 void Engine::systemTold()
 {
     std::string why;
-    const auto l1 = [this]
+    const auto keptText = [this]
     {
         return m_state.kept;
     };
 
-    const auto l2 = [this, &why](const std::string& text)
+    const auto keepText = [this, &why](const std::string& text)
     {
         State next = m_state;
         next.kept = text;
         return save(std::move(next), &why);
     };
 
-    SystemKeeper::confirm({ l1, l2 });
+    SystemKeeper::confirm({ keptText, keepText });
     auto told = SystemReport::read(Json::parse(m_state.system).value_or(Json()));
 
     if (!told || told->events.empty())

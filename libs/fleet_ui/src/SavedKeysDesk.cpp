@@ -182,7 +182,7 @@ void SavedKeysDesk::add()
         return;
     }
 
-    auto l1 = [this, file, pub]
+    auto saveKey = [this, file, pub]
     {
         save(file, pub);
     };
@@ -195,7 +195,7 @@ void SavedKeysDesk::add()
             tr("The new one:\n%1").arg(FleetDesk::printed(pub)),
         tr("Replace")
     },
-          std::move(l1));
+          std::move(saveKey));
 }
 
 void SavedKeysDesk::save(const QString& file, const std::string& publicKey)
@@ -256,7 +256,7 @@ void SavedKeysDesk::remove(const QString& key)
 
     say({});
     const QString who = holderOf(pub);
-    auto l1 = [this, pub]
+    auto dropKey = [this, pub]
     {
         drop(pub);
     };
@@ -268,7 +268,7 @@ void SavedKeysDesk::remove(const QString& key)
             QStringLiteral("\n\n") + (who.isEmpty() ? tr("No account yet") : who) + u'\n' + FleetDesk::printed(pub),
         tr("Remove")
     },
-          std::move(l1));
+          std::move(dropKey));
 }
 
 void SavedKeysDesk::drop(const std::string& publicKey)

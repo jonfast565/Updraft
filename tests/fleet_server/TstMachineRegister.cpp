@@ -56,12 +56,12 @@ public:
             b.join(&m, *EnrolCode::from(Crypto::randomBytes(16), b.maker.secretKey)).body["code"].asString(),
             std::string("code")); // never made here
         UPDRAFT_COMPARE(b.join(&m, forTwo).status, 403);
-        const auto l1 = [&](MachineRegister& r)
+        const auto enrolLate = [&](MachineRegister& r)
         {
             return r.enrol(m.joining(ended), Time::now() + std::chrono::hours(2));
         };
 
-        const auto late = b.reg(l1);
+        const auto late = b.reg(enrolLate);
         UPDRAFT_COMPARE(late.body["code"].asString(), std::string("code"));
         REQUIRE(b.join(&m, one).status == 200);
         REQUIRE(!m.realm.empty());

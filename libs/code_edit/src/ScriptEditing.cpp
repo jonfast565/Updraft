@@ -117,7 +117,7 @@ void ScriptEditing::toggleComment(const QTextCursor& chosen, const CodeLanguage*
         return;
     }
 
-    const auto l1 = [&](QTextCursor& c)
+    const auto toggleComment = [&](QTextCursor& c)
     {
         const QString text = c.block().text();
 
@@ -146,7 +146,7 @@ void ScriptEditing::toggleComment(const QTextCursor& chosen, const CodeLanguage*
         c.removeSelectedText();
     };
 
-    forLines(chosen, l1);
+    forLines(chosen, toggleComment);
 }
 
 void ScriptEditing::newLine(QTextCursor& c)

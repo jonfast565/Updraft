@@ -141,12 +141,12 @@ public:
         m.set(json(
             R"j({"system.apply":"keep","system.files":{"motd":{"system":"linux","path":"/etc/realtrial.txt","text":"new\n"}}})j"));
         m.join();
-        const auto l1 = [&]
+        const auto isWaiting = [&]
         {
             return m.waits();
         };
 
-        REQUIRE_MESSAGE(m.comes(l1, 40),
+        REQUIRE_MESSAGE(m.comes(isWaiting, 40),
                         (m.sh("sudo touch /var/lib/realtrial/stop; sudo pkill -x updraftd") + m.agent.get().output));
         m.sign();
         m.machine = m.OldBench::machine().machine;
@@ -157,53 +157,53 @@ public:
 
         CHECK_MESSAGE(m.comes(inPlace, 60), m.how("file:motd"));
         UPDRAFT_COMPARE(m.sh(file), std::string("new"));
-        const auto l2 = [&]
+        const auto isTrialOver = [&]
         {
             return !m.settings(m.machine)["seen"]["trial"].asBool();
         };
 
-        CHECK(m.comes(l2, 30));
+        CHECK(m.comes(isTrialOver, 30));
 
         m.sh("echo by hand | sudo tee /etc/realtrial.txt");
         m.again();
-        const auto l3 = [&]
+        const auto isFileNew = [&]
         {
             return m.sh(file) == "new";
         };
 
-        CHECK(m.comes(l3, 30));
-        const auto l4 = [&]
+        CHECK(m.comes(isFileNew, 30));
+        const auto isPutBack = [&]
         {
             return Text::contains(m.changes(), "put-back");
         };
 
-        CHECK_MESSAGE(m.comes(l4, 30), m.changes());
+        CHECK_MESSAGE(m.comes(isPutBack, 30), m.changes());
 
         // Settings that take the way to the server away, and change the file, too: both come back without anybody's
         // help.
         m.set(json(
             R"j({"system.files":{"motd":{"system":"linux","path":"/etc/realtrial.txt","text":"cut off\n"}},"system.services":{"way":{"system":"linux","service":"trialway","state":"off"}}})j"));
-        const auto l5 = [&]
+        const auto isWaitingAgain = [&]
         {
             return m.waits();
         };
 
-        REQUIRE_MESSAGE(m.comes(l5, 20), (m.s->call("GET", "/admin/machine-settings/waiting", m.admin).text +
+        REQUIRE_MESSAGE(m.comes(isWaitingAgain, 20), (m.s->call("GET", "/admin/machine-settings/waiting", m.admin).text +
                                           m.settings(m.machine).dump()));
         m.sign();
         m.again();
-        const auto l6 = [&]
+        const auto isServiceStopped = [&]
         {
             return m.sh("systemctl is-active trialway") == "inactive";
         };
 
-        CHECK(m.comes(l6, 60));
-        const auto l7 = [&]
+        CHECK(m.comes(isServiceStopped, 60));
+        const auto isFileCutOff = [&]
         {
             return m.sh(file) == "cut off";
         };
 
-        CHECK(m.comes(l7, 20));
+        CHECK(m.comes(isFileCutOff, 20));
         // Three starts without the server end the trial. The same settings get a second one, and are then refused for
         // good.
         const auto refused = [&]
@@ -218,24 +218,24 @@ public:
         }
 
         CHECK(refused());
-        const auto l8 = [&]
+        const auto isServiceBack = [&]
         {
             return m.sh("systemctl is-active trialway") == "active";
         };
 
-        CHECK(m.comes(l8, 10));
-        const auto l9 = [&]
+        CHECK(m.comes(isServiceBack, 10));
+        const auto isFileNewAgain = [&]
         {
             return m.sh(file) == "new";
         };
 
-        CHECK(m.comes(l9, 30));
-        const auto l10 = [&]
+        CHECK(m.comes(isFileNewAgain, 30));
+        const auto isUndone = [&]
         {
             return Text::contains(m.changes(), "undone");
         };
 
-        CHECK_MESSAGE(m.comes(l10, 60), m.changes());
+        CHECK_MESSAGE(m.comes(isUndone, 60), m.changes());
         const auto told = [&]
         {
             return m.settings(m.machine)["seen"]["refused"]["protected"]["final"].asBool();

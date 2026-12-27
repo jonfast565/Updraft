@@ -58,7 +58,7 @@ TerminalQuickRig::TerminalQuickRig(bool allowed, bool vouched, bool savedKey)
     test::TestMachines::letIn(*server, a->stateDir);
     a->allowForeignTarget = true;
     net = std::make_unique<test::TestNetwork>(*a);
-    const auto l1 = [](const std::string& relay, const std::string& session, const std::string& ticket)
+    const auto makeLine = [](const std::string& relay, const std::string& session, const std::string& ticket)
     {
         using desk_net::RelayLink;
         return std::make_unique<RelayLink>(RelayLink::Options
@@ -76,7 +76,7 @@ TerminalQuickRig::TerminalQuickRig(bool allowed, bool vouched, bool savedKey)
         net->reactor(),
         net->http(),
         {},
-        l1
+        makeLine
     });
     REQUIRE_MESSAGE(agent->start(&err), err);
     c = std::make_unique<test::SessionConsole>(

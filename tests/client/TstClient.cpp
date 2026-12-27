@@ -119,7 +119,7 @@ public:
         std::int64_t asked = 0;
         const auto listen = [&]
         {
-            const auto l1 = [&](const std::string& m, const Json& p)
+            const auto answerCall = [&](const std::string& m, const Json& p)
             {
                 if (m == "status")
                 {
@@ -155,7 +155,7 @@ public:
                 return ipc::Reply::fail("unknown method");
             };
 
-            server = std::make_unique<ipc::Server>(test::TestLoop::loop(), l1);
+            server = std::make_unique<ipc::Server>(test::TestLoop::loop(), answerCall);
             std::string err;
             REQUIRE_MESSAGE(server->listen(name, false, &err), err.c_str());
         };

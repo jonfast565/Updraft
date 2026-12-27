@@ -50,7 +50,7 @@ AgentService::AgentService(AgentConfig config, ServiceIo io)
                    return handle(m, p);
                })
 {
-    const auto l1 = [this](const std::string& name, const Json& params)
+    const auto onEngineEvent = [this](const std::string& name, const Json& params)
     {
         if (m_portal)
         {
@@ -93,7 +93,7 @@ AgentService::AgentService(AgentConfig config, ServiceIo io)
         }
     };
 
-    m_engine.addEventListener(l1);
+    m_engine.addEventListener(onEngineEvent);
     m_server.setAuthorizer(&AgentService::authorize);
     m_server.setAdmission({}, kPerUser, kAllUsers, true);
 }
@@ -195,12 +195,12 @@ bool AgentService::start(std::string* err)
 // Without its socket nobody could put a restart off or see it coming: the history says so.
 void AgentService::openRestart()
 {
-    const auto l1 = [this]
+    const auto now = [this]
     {
         return m_engine.now();
     };
 
-    auto restart = std::make_unique<RestartEndpoint>(m_reactor, *m_engine.restarts(), l1, m_engine.config().scope);
+    auto restart = std::make_unique<RestartEndpoint>(m_reactor, *m_engine.restarts(), now, m_engine.config().scope);
     std::string why;
     if (restart->listen(m_engine.config().ipcName, &why))
     {
@@ -228,7 +228,7 @@ void AgentService::openMessages()
 
 void AgentService::openSettings()
 {
-    const auto l1 = [this]
+    const auto settingsNow = [this]
     {
         return SettingsEndpoint::Now
         {
@@ -237,7 +237,7 @@ void AgentService::openSettings()
         };
     };
 
-    auto settings = std::make_unique<SettingsEndpoint>(m_reactor, m_engine.config(), l1);
+    auto settings = std::make_unique<SettingsEndpoint>(m_reactor, m_engine.config(), settingsNow);
     std::string why;
     if (settings->listen(m_engine.config().ipcName, &why))
     {

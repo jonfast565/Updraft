@@ -27,12 +27,12 @@ SelfUpdate::SelfUpdate(const AgentConfig& config, StateDb& db, io::Scheduler& sc
     };
 
     m_confirm.setCallback(callback);
-    const auto l1 = [this]
+    const auto onPollDue = [this]
     {
         poll();
     };
 
-    m_poll.setCallback(l1);
+    m_poll.setCallback(onPollDue);
     m_poll.setRepeating(true);
 }
 

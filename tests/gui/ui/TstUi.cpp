@@ -1344,17 +1344,17 @@ public:
     {
         bool reachable = true;
         bool needed = true;
-        const auto l1 = [&]
+        const auto isReachable = [&]
         {
             return reachable;
         };
 
-        const auto l2 = [&]
+        const auto isNeeded = [&]
         {
             return needed;
         };
 
-        ui::AppLife life({ l1, l2 }, 20);
+        ui::AppLife life({ isReachable, isNeeded }, 20);
         QSignalSpy quit(&life, &ui::AppLife::quit);
         QQuickWindow window;
         window.show();

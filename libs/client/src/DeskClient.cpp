@@ -143,7 +143,7 @@ void DeskClient::call(const std::string& method, Json params, Done done)
         params.set("helper", m_pass);
     }
 
-    auto l1 = [done = std::move(done), alive = std::weak_ptr<bool>(m_alive)](const ipc::Reply& r)
+    auto onAnswer = [done = std::move(done), alive = std::weak_ptr<bool>(m_alive)](const ipc::Reply& r)
     {
         if (!alive.expired() && done)
         {
@@ -151,7 +151,7 @@ void DeskClient::call(const std::string& method, Json params, Done done)
         }
     };
 
-    m_ipc->call(method, params, std::move(l1));
+    m_ipc->call(method, params, std::move(onAnswer));
 }
 
 void DeskClient::answer(const std::string& id, bool allow, const std::string& why, Done done)

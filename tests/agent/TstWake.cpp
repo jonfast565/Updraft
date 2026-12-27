@@ -382,12 +382,12 @@ public:
         cfg.report.liveTransports = { live::Transport(transport) };
         TestEngine e(cfg);
         int checks = 0;
-        const auto l1 = [&](const std::string& name, const Json&)
+        const auto countChecks = [&](const std::string& name, const Json&)
         {
             checks += name == "checkStarted";
         };
 
-        e.addEventListener(l1);
+        e.addEventListener(countChecks);
         REQUIRE_MESSAGE(e.start(&why), why);
         REQUIRE(runUntilIdle(e));
         UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));

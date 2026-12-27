@@ -269,12 +269,12 @@ bool Engine::open(std::string* why)
         return false;
     }
 
-    const auto l1 = [this](std::string* w)
+    const auto saveState = [this](std::string* w)
     {
         return m_file.save(m_state, w);
     };
 
-    m_catalogue = std::make_unique<Catalogue>(m_host, m_config, m_state, m_trust, scopeId(), m_folder, l1);
+    m_catalogue = std::make_unique<Catalogue>(m_host, m_config, m_state, m_trust, scopeId(), m_folder, saveState);
     m_catalogue->load();
 
     for (const auto& [id, choice] : State::Chosen(m_state.chosen))
@@ -355,37 +355,37 @@ void Engine::obey()
     std::string why;
     if (hasOrders())
     {
-        const auto l1 = [this, &why]
+        const auto checkNow = [this, &why]
         {
             return check(&why);
         };
 
-        const auto l2 = [this, &why](bool paused)
+        const auto setPaused = [this, &why](bool paused)
         {
             return pause(paused, &why);
         };
 
-        const auto l3 = [this](const fleet::Command& c)
+        const auto installOrderedNow = [this](const fleet::Command& c)
         {
             return ordered(c);
         };
 
-        const auto l4 = [this](const fleet::Command& c)
+        const auto goBackOrdered = [this](const fleet::Command& c)
         {
             return orderedBack(c);
         };
 
-        const auto l5 = [this](const fleet::Command& c)
+        const auto removeOrdered = [this](const fleet::Command& c)
         {
             return orderedAway(c);
         };
 
-        const auto l6 = [this](const fleet::Command& c, const fleet::ApprovedBy& by, std::string* said)
+        const auto openDesk = [this](const fleet::Command& c, const fleet::ApprovedBy& by, std::string* said)
         {
             return orderedDesk(c, by, said);
         };
 
-        m_commands->run({ l1, l2, l3, l4, l5, l6 });
+        m_commands->run({ checkNow, setPaused, installOrderedNow, goBackOrdered, removeOrdered, openDesk });
     }
 
     m_commands->runTasks();
@@ -2504,12 +2504,12 @@ std::string Engine::headline(const std::vector<ProductStatus>& all)
     };
 
     const int ready = count(command);
-    const auto l1 = [](const ProductStatus& s)
+    const auto isInTrouble = [](const ProductStatus& s)
     {
         return s.kind == K::Failed || s.kind == K::Blocked;
     };
 
-    const int trouble = count(l1);
+    const int trouble = count(isInTrouble);
     std::string out;
 
     if (ready > 0)
@@ -2528,32 +2528,32 @@ std::string Engine::headline(const std::vector<ProductStatus>& all)
         return out;
     }
 
-    const auto l2 = [](const ProductStatus& s)
+    const auto needsRestart = [](const ProductStatus& s)
     {
         return s.kind == K::Restart;
     };
 
-    if (count(l2))
+    if (count(needsRestart))
     {
         return "Restart to finish";
     }
 
-    const auto l3 = [](const ProductStatus& s)
+    const auto isWaiting = [](const ProductStatus& s)
     {
         return s.kind == K::Waiting;
     };
 
-    if (count(l3))
+    if (count(isWaiting))
     {
         return "Waiting";
     }
 
-    const auto l4 = [](const ProductStatus& s)
+    const auto isUnchecked = [](const ProductStatus& s)
     {
         return s.state == "Not checked";
     };
 
-    return count(l4) ? "Not checked yet" : "Everything is up to date";
+    return count(isUnchecked) ? "Not checked yet" : "Everything is up to date";
 }
 
 } // namespace updraft::legacy

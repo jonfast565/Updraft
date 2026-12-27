@@ -281,12 +281,12 @@ void HostSession::answerAll()
         const Question q = std::move(m_questions.front());
         m_questions.pop_front();
         lock.unlock();
-        const auto l1 = [this](const auto& one)
+        const auto answerQuestion = [this](const auto& one)
         {
             answer(one);
         };
 
-        std::visit(l1, q);
+        std::visit(answerQuestion, q);
     }
 }
 
@@ -582,12 +582,12 @@ void HostSession::received(const std::string& plain)
         return end("protocol");
     }
 
-    const auto l1 = [this](const auto& x)
+    const auto handleMessage = [this](const auto& x)
     {
         on(x);
     };
 
-    std::visit(l1, *m);
+    std::visit(handleMessage, *m);
 }
 
 void HostSession::on(const M::Ready&)

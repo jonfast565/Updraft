@@ -577,13 +577,13 @@ public:
             };
 
             const bool ook = old::validateInterpolation(q, onVar, &ove);
-            const auto l1 = [&](const std::string& x)
+            const auto keepUnknownName = [&](const std::string& x)
             {
                 nv << QString::fromStdString(x);
                 return x != "UNKNOWN";
             };
 
-            const bool nok = Strings::validateInterpolation(t, l1, &nve);
+            const bool nok = Strings::validateInterpolation(t, keepUnknownName, &nve);
             UPDRAFT_COMPARE(nok, ook);
             UPDRAFT_COMPARE(nv, ov);
             UPDRAFT_COMPARE(QString::fromStdString(nve), ove);

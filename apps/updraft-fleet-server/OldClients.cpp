@@ -52,12 +52,12 @@ bool OldClients::start(const std::string& bind, int port, const updraft::http::T
     o.port = std::uint16_t(port);
     o.maxRequest = SealedPost::kMaxBytes;
     o.proxies = proxies;
-    const auto l1 = [this](const auto& s, const auto& r)
+    const auto onRequest = [this](const auto& s, const auto& r)
     {
         serve(s, r);
     };
 
-    m_http = std::make_unique<HttpServer>(o, l1);
+    m_http = std::make_unique<HttpServer>(o, onRequest);
     return m_http->start(err);
 }
 

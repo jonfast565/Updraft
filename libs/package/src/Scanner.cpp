@@ -274,12 +274,12 @@ bool Scanner::readPackageJson()
 
 std::optional<Error> Scanner::pump(std::ifstream& in, const std::string& path, const Package::ByteProgress& progress)
 {
-    const auto l1 = [this](const TarEntry& e)
+    const auto onEntryBegin = [this](const TarEntry& e)
     {
         return onEntry(e);
     };
 
-    const auto l2 = [this, &progress](const char* d, std::int64_t n)
+    const auto onEntryData = [this, &progress](const char* d, std::int64_t n)
     {
         if (progress && (m_lastReport < 0 || m_inPos - m_lastReport >= std::int64_t(Builder::kChunk)))
         {
@@ -289,12 +289,12 @@ std::optional<Error> Scanner::pump(std::ifstream& in, const std::string& path, c
         return onData(d, n);
     };
 
-    const auto l3 = [this]
+    const auto onEntryFinished = [this]
     {
         return onEntryEnd();
     };
 
-    TarReader tar({ l1, l2, l3 });
+    TarReader tar({ onEntryBegin, onEntryData, onEntryFinished });
     ZstdDecompressor z;
     GzipDecompressor gz;
     std::optional<bool> gzip; // told by the first bytes

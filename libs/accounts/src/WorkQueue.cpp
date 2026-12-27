@@ -10,12 +10,12 @@ WorkQueue::WorkQueue(Limits limits)
 {
     for (std::size_t i = 0; i < limits.threads; ++i)
     {
-        const auto l1 = [this]
+        const auto runJobs = [this]
         {
             run();
         };
 
-        m_threads.emplace_back(l1);
+        m_threads.emplace_back(runJobs);
     }
 }
 

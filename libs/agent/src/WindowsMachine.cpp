@@ -161,7 +161,7 @@ std::string WindowsMachine::log(const manage::LogFilter& filter, const Sink& sin
         }
 
         const auto before = newest;
-        const auto l1 = [&](EVT_HANDLE h)
+        const auto passEvent = [&](EVT_HANDLE h)
         {
             auto e = events.read(h);
 
@@ -185,7 +185,7 @@ std::string WindowsMachine::log(const manage::LogFilter& filter, const Sink& sin
             return !sink.stopped();
         };
 
-        each(fresh.get(), l1);
+        each(fresh.get(), passEvent);
         sink.flush();
     }
 

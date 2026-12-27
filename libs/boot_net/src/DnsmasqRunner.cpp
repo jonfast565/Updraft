@@ -67,12 +67,12 @@ public:
     std::string stoppedWithin(std::chrono::milliseconds time)
     {
         std::unique_lock lock(m_mutex);
-        const auto l1 = [this]
+        const auto hasStopped = [this]
         {
             return !m_firstStop.empty();
         };
 
-        m_stopped.wait_for(lock, time, l1);
+        m_stopped.wait_for(lock, time, hasStopped);
         return m_firstStop;
     }
 
@@ -289,7 +289,7 @@ Problem DnsmasqRunner::run()
         return { "dnsmasq", "dnsmasq refused its config: " + checked.output + checked.error };
     }
 
-    const auto l1 = [this](const std::string& line)
+    const auto onLogLine = [this](const std::string& line)
     {
         if (const auto lease = DnsmasqConfig::leaseFromLog(line); lease && m_events.lease)
         {
@@ -297,7 +297,7 @@ Problem DnsmasqRunner::run()
         }
     };
 
-    const auto l2 = [this](const std::string& why)
+    const auto onGaveUp = [this](const std::string& why)
     {
         if (m_events.gaveUp)
         {
@@ -305,7 +305,7 @@ Problem DnsmasqRunner::run()
         }
     };
 
-    m_supervisor = std::make_unique<Supervisor>(program, configPath(), m_o.pause, l1, l2);
+    m_supervisor = std::make_unique<Supervisor>(program, configPath(), m_o.pause, onLogLine, onGaveUp);
     m_supervisor->start();
 
     if (const std::string why = m_supervisor->stoppedWithin(m_o.settle); !why.empty())

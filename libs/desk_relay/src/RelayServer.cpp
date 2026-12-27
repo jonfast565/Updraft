@@ -27,12 +27,12 @@ bool RelayServer::start(std::string* err)
         return false;
     }
 
-    auto l1 = [&relay = m_relay](const http::ResponderPtr& s, const http::Request& r)
+    auto onRequest = [&relay = m_relay](const http::ResponderPtr& s, const http::Request& r)
     {
         relay.serve(s, r);
     };
 
-    m_http = std::make_unique<http::HttpServer>(o, std::move(l1));
+    m_http = std::make_unique<http::HttpServer>(o, std::move(onRequest));
 
     if (m_http->start(err))
     {

@@ -86,7 +86,7 @@ public:
         {
             m_closing = true;
             m_limit.expires_after(std::chrono::seconds(1)); // for what is queued and the goodbye
-            const auto l1 = [this](boost::system::error_code e)
+            const auto stopOnTimeout = [this](boost::system::error_code e)
             {
                 if (!e)
                 {
@@ -94,7 +94,7 @@ public:
                 }
             };
 
-            m_limit.async_wait(l1);
+            m_limit.async_wait(stopOnTimeout);
             takeNew();
 
             if (m_out.empty() || m_over)

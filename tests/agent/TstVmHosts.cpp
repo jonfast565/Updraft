@@ -1069,14 +1069,14 @@ public:
         VmRunner::Options o;
         o.config.enabled = true;
         o.config.hypervisors = { "libvirt" };
-        const auto l1 = [](VmHost*) {};
-        o.hosts["libvirt"] = std::shared_ptr<VmHost>(&v.host, l1);
-        const auto l2 = [](const std::string&, const std::vector<std::string>&)
+        const auto dropHost = [](VmHost*) {};
+        o.hosts["libvirt"] = std::shared_ptr<VmHost>(&v.host, dropHost);
+        const auto answerNothing = [](const std::string&, const std::vector<std::string>&)
         {
             return Libvirt::answer({});
         };
 
-        o.hosts["utm"] = std::make_shared<UtmHost>(l2);
+        o.hosts["utm"] = std::make_shared<UtmHost>(answerNothing);
         const std::string registry =
             R"([{"name":"lab01","hypervisor":"libvirt","id":"u-1"},{"name":"mac01","hypervisor":"utm","id":"u-2"}])";
         VmRunner::Picture job;

@@ -208,12 +208,12 @@ void ViewerSession::received(const std::string& plain)
         }
     }
 
-    const auto l1 = [this](const auto& x)
+    const auto handleMessage = [this](const auto& x)
     {
         on(x);
     };
 
-    std::visit(l1, *m);
+    std::visit(handleMessage, *m);
 }
 
 void ViewerSession::on(const M::Welcome& m)

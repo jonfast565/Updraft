@@ -219,12 +219,12 @@ void TerminalDesk::onOutput(const std::string& data)
         }
     }
 
-    const auto l1 = [this]
+    const auto showLater = [this]
     {
         showOutput();
     };
 
-    QMetaObject::invokeMethod(this, l1, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, showLater, Qt::QueuedConnection);
 }
 
 void TerminalDesk::showOutput()

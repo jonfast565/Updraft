@@ -111,12 +111,12 @@ PostureFact PostureCollector::macUpdates(const Exec& exec, TimePoint now)
         return count;
     }
 
-    const auto l1 = [&](const Outcome& o)
+    const auto readDate = [&](const Outcome& o)
     {
         return o.exitCode == 0 ? OsUpdates::macWaiting(found, o.output, now) : PostureFact::unknown("output");
     };
 
-    return read("LastSuccessfulDate", l1);
+    return read("LastSuccessfulDate", readDate);
 }
 
 // macOS has no way to read Secure Boot or a pending restart with a plain read-only command, so they are sent as

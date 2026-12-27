@@ -310,7 +310,7 @@ void RolloutPlans::lookAgain(const Plan& p, Seen then)
         }
 
         const auto inv = rollout::Inventory::fromJson(QtJson::fromQt(machines)["machines"]);
-        auto l1 = [self, p, inv, then, failed](int code, const QJsonObject& body)
+        auto onEvidence = [self, p, inv, then, failed](int code, const QJsonObject& body)
         {
             const auto seen =
                 self && code == 200 ? rollout::Evidence::read(p, QtJson::fromQt(body), inv) : std::nullopt;
@@ -323,7 +323,7 @@ void RolloutPlans::lookAgain(const Plan& p, Seen then)
             then(*seen, inv);
         };
 
-        self->m_client->request("GET", q(rollout::Evidence::path(p)), {}, std::move(l1));
+        self->m_client->request("GET", q(rollout::Evidence::path(p)), {}, std::move(onEvidence));
     };
 
     m_client->request("GET", QStringLiteral("/admin/machines"), {}, std::move(done));
@@ -439,7 +439,7 @@ void RolloutPlans::approveSeen(Plan plan, const Decision& d, const Observation& 
     const auto me = server ? std::nullopt : keys::KnownFleet::shared().holder(keys::ApprovalKey::publicKeyOf(key.key));
     const std::int64_t lastSerial = fleet::CommandBuilder::highestSerial(
         commands, me ? me->id : std::string(), fleet::CommandVerifier::highestAllowedSerial(base::Time::now()));
-    const auto l1 = [this, &d](fleet::Command c)
+    const auto seal = [this, &d](fleet::Command c)
     {
         return m_private ? m_private->seal(c, d.key, {})
                          : fleet::BuiltCommand{ std::nullopt, "This console can't encrypt scripts." };
@@ -447,7 +447,7 @@ void RolloutPlans::approveSeen(Plan plan, const Decision& d, const Observation& 
 
     publish::RingResult r = RingApproval::approve(
         plan, o, inv, policy,
-        { key.key, d.reason.toStdString(), lastSerial, base::Time::now(), m_trust, server, d.machines, l1 });
+        { key.key, d.reason.toStdString(), lastSerial, base::Time::now(), m_trust, server, d.machines, seal });
 
     if (!r.ok())
     {
@@ -1227,7 +1227,7 @@ void RolloutPlans::askRecall(const QString& id)
         return askRecallOf(*v);
     }
 
-    auto l1 = [this, id]
+    auto askRecall = [this, id]
     {
         if (const RolloutView* now = view(id))
         {
@@ -1235,7 +1235,7 @@ void RolloutPlans::askRecall(const QString& id)
         }
     };
 
-    withCurrentPolicy(std::move(l1));
+    withCurrentPolicy(std::move(askRecall));
 }
 
 void RolloutPlans::askRecallOf(const RolloutView& v)

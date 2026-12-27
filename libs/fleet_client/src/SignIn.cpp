@@ -93,12 +93,12 @@ SignIn::Answer SignIn::read(int status, const Json& b)
 
 void SignIn::post(const std::string& path, const Json& body, Done done)
 {
-    auto l1 = [done = std::move(done)](int status, const Json& b)
+    auto onAnswer = [done = std::move(done)](int status, const Json& b)
     {
         done(read(status, b));
     };
 
-    m_calls.send({ "POST", m_base, path, body.dump(), {} }, std::move(l1));
+    m_calls.send({ "POST", m_base, path, body.dump(), {} }, std::move(onAnswer));
 }
 
 void SignIn::password(const std::string& user, const std::string& password, const std::string& device, Done done)
@@ -193,7 +193,7 @@ void SignIn::sso(const Options& options, OpenBrowser openBrowser, Done done, std
     const int round = *m_round;
     const std::weak_ptr<int> alive = m_round;
     // the listener's thread only posts; everything else happens on the scheduler's
-    auto l1 = [this, &s = m_scheduler, alive, round](CallbackListener::Answer a)
+    auto onCallback = [this, &s = m_scheduler, alive, round](CallbackListener::Answer a)
     {
         auto path = [this, alive, round, a = std::move(a)]
         {
@@ -207,7 +207,7 @@ void SignIn::sso(const Options& options, OpenBrowser openBrowser, Done done, std
         s.post(std::move(path));
     };
 
-    m_listener = std::make_unique<CallbackListener>("/callback/" + base::Origin::tag(m_base), std::move(l1));
+    m_listener = std::make_unique<CallbackListener>("/callback/" + base::Origin::tag(m_base), std::move(onCallback));
 
     std::string why;
     if (!m_listener->start(options.ssoPorts, &why))
@@ -225,7 +225,7 @@ void SignIn::sso(const Options& options, OpenBrowser openBrowser, Done done, std
     const std::string challenge = base::Base64Url::encode(base::Crypto::sha256(m_verifier));
     const std::string redirect = m_listener->redirectUri();
     const Json body = Json().set("challenge", challenge).set("redirect_uri", redirect);
-    auto l2 = [this, alive, round, openBrowser, challenge, redirect](int status, const Json& b)
+    auto onStarted = [this, alive, round, openBrowser, challenge, redirect](int status, const Json& b)
     {
         const auto now = alive.lock();
         if (!now || *now != round)
@@ -259,7 +259,7 @@ void SignIn::sso(const Options& options, OpenBrowser openBrowser, Done done, std
         }
     };
 
-    m_calls.send({ "POST", m_base, "/admin/session/sso/start", body.dump(), {} }, std::move(l2));
+    m_calls.send({ "POST", m_base, "/admin/session/sso/start", body.dump(), {} }, std::move(onStarted));
 }
 
 void SignIn::returned(const std::string& code, bool refused)

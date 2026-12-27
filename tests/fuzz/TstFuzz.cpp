@@ -261,13 +261,13 @@ public:
         std::string err;
         REQUIRE_MESSAGE(tls::OpenSsl::writeSelfSigned(o.tlsCert, o.tlsKey, &err), err.c_str());
         std::atomic<int> asked{ 0 };
-        const auto l1 = [&](const http::ResponderPtr& r, const http::Request&)
+        const auto countRequest = [&](const http::ResponderPtr& r, const http::Request&)
         {
             ++asked;
             r->send(200, "ok");
         };
 
-        http::HttpServer server(o, l1);
+        http::HttpServer server(o, countRequest);
         REQUIRE_MESSAGE(server.start(&err), err.c_str());
 
         ::updraft::test::Random rng(0x7151);

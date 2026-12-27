@@ -121,14 +121,14 @@ std::unique_ptr<AccountSystem> AccountSystem::host(const Cancelled& cancelled)
 #if defined(__linux__)
     return std::make_unique<LinuxAccounts>("", PostureCollector::processExec(cancelled), unsigned(geteuid()));
 #elif defined(__APPLE__)
-    const auto l1 = [](const std::string& name)
+    const auto lastLogin = [](const std::string& name)
     {
         lastlogx found{};
         const bool any = getlastlogxbyname(name.c_str(), &found) && found.ll_tv.tv_sec > 0;
         return any ? base::Time::toIso(base::TimePoint(std::chrono::seconds(found.ll_tv.tv_sec))) : std::string();
     };
 
-    return std::make_unique<MacAccounts>(PostureCollector::processExec(cancelled), l1, unsigned(geteuid()));
+    return std::make_unique<MacAccounts>(PostureCollector::processExec(cancelled), lastLogin, unsigned(geteuid()));
 #else
     (void)cancelled;
     return std::make_unique<NoAccounts>();

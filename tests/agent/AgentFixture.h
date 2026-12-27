@@ -38,12 +38,12 @@ namespace agenttest
 inline bool runUntilIdle(AgentEngine& e, int timeoutMs = 30000)
 {
     bool idle = false;
-    const auto l1 = [&]
+    const auto onIdle = [&]
     {
         idle = true;
     };
 
-    const int id = e.addIdleListener(l1);
+    const int id = e.addIdleListener(onIdle);
     e.checkNow();
     const auto done = [&]
     {

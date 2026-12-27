@@ -172,7 +172,7 @@ void ScriptDesk::ask(const From& from, const ScriptRunRequest& r)
         canStage()
     };
 
-    auto l1 = [self = QPointer(this), from, r](const Confirmation& c)
+    auto onRunAnswered = [self = QPointer(this), from, r](const Confirmation& c)
     {
         if (self)
         {
@@ -180,7 +180,7 @@ void ScriptDesk::ask(const From& from, const ScriptRunRequest& r)
         }
     };
 
-    m_askRun(q, std::move(l1));
+    m_askRun(q, std::move(onRunAnswered));
 }
 
 void ScriptDesk::answered(const From& from, const ScriptRunRequest& r, const Confirmation& c)

@@ -43,12 +43,12 @@ void HelperMain::watchSignals()
 {
     for (const int s : { SIGINT, SIGTERM })
     {
-        const auto l1 = [](int)
+        const auto requestStop = [](int)
         {
             s_stop = 1;
         };
 
-        std::signal(s, l1);
+        std::signal(s, requestStop);
     }
 }
 

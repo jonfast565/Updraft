@@ -35,7 +35,7 @@ public:
             return;
         }
 
-        const auto l1 = [this]
+        const auto stopAll = [this]
         {
             const auto all = std::exchange(m_all, {});
             for (const auto& c : all)
@@ -46,7 +46,7 @@ public:
             m_io.stop();
         };
 
-        asio::post(m_io, l1);
+        asio::post(m_io, stopAll);
         m_thread.join();
     }
 
@@ -155,7 +155,7 @@ private:
         void limit()
         {
             m_timer.expires_after(m_all.m_opt.patience);
-            auto l1 = [self = shared_from_this()](error_code e)
+            auto endOnTimeout = [self = shared_from_this()](error_code e)
             {
                 if (!e)
                 {
@@ -163,7 +163,7 @@ private:
                 }
             };
 
-            m_timer.async_wait(std::move(l1));
+            m_timer.async_wait(std::move(endOnTimeout));
         }
 
         void answer()
@@ -258,7 +258,7 @@ private:
 
     void accept()
     {
-        const auto l1 = [this](error_code e, tcp::socket s)
+        const auto onAccepted = [this](error_code e, tcp::socket s)
         {
             if (e == asio::error::operation_aborted)
             {
@@ -269,7 +269,7 @@ private:
             {
                 // out of file handles, most likely: trying again at once would only spin
                 m_pause.expires_after(100ms);
-                const auto l2 = [this](error_code stopped)
+                const auto acceptAgain = [this](error_code stopped)
                 {
                     if (!stopped)
                     {
@@ -277,14 +277,14 @@ private:
                     }
                 };
 
-                return m_pause.async_wait(l2);
+                return m_pause.async_wait(acceptAgain);
             }
 
             begin(std::move(s));
             accept();
         };
 
-        m_listener.async_accept(l1);
+        m_listener.async_accept(onAccepted);
     }
 
     void begin(tcp::socket s)

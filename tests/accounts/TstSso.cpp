@@ -141,12 +141,12 @@ class TstSso
             REQUIRE_MESSAGE(a.text.find("token\"") == std::string::npos, a.text.c_str());
             REQUIRE_MESSAGE(s.happened("sign-in-failed", detail), (detail + ": " + s.events().back().detail).c_str());
             bool none = true;
-            const auto l1 = [&]
+            const auto lookForAccounts = [&]
             {
                 none = s.server().accounts().store().all().empty();
             };
 
-            s.server().exclusively(l1);
+            s.server().exclusively(lookForAccounts);
             REQUIRE(none);
         }
 
@@ -617,32 +617,32 @@ public:
             x.defaultRole = Role::Viewer;
         };
 
-        const auto l1 = [](Json& j)
+        const auto setUnverified = [](Json& j)
         {
             j.set("email_verified", false);
         };
 
-        const auto l2 = [](Json& j)
+        const auto dropVerified = [](Json& j)
         {
             j.erase("email_verified");
         };
 
-        const auto l3 = [](Json& j)
+        const auto setForeignMail = [](Json& j)
         {
             j.set("email", "pat@evil.example");
         };
 
-        const auto l4 = [](Json& j)
+        const auto setDoubleMail = [](Json& j)
         {
             j.set("email", "pat@example.com@evil.example");
         };
 
-        const auto l5 = [](Json& j)
+        const auto setSimilarMail = [](Json& j)
         {
             j.set("email", "pat@notexample.com");
         };
 
-        const auto l6 = [](Json& j)
+        const auto dropMail = [](Json& j)
         {
             j.erase("email");
         };
@@ -650,12 +650,12 @@ public:
         for (const auto& [detail, bend] :
              std::vector<std::pair<std::string, std::function<void(Json&)>>>
              {
-                 { "is not verified", l1 },
-                 { "is not verified", l2 },
-                 { "not in an allowed domain", l3 },
-                 { "not in an allowed domain", l4 },
-                 { "not in an allowed domain", l5 },
-                 { "not in an allowed domain", l6 }
+                 { "is not verified", setUnverified },
+                 { "is not verified", dropVerified },
+                 { "not in an allowed domain", setForeignMail },
+                 { "not in an allowed domain", setDoubleMail },
+                 { "not in an allowed domain", setSimilarMail },
+                 { "not in an allowed domain", dropMail }
              })
         {
             Company c(domains);
@@ -665,13 +665,13 @@ public:
 
         Company ok(domains);
         UPDRAFT_COMPARE(ok.signIn().body["role"].asString(), std::string("viewer"));
-        const auto l7 = [&](SsoConfig& x)
+        const auto setHostedDomain = [&](SsoConfig& x)
         {
             domains(x);
             x.hostedDomains = { "example.com" };
         };
 
-        Company hosted(l7);
+        Company hosted(setHostedDomain);
         hosted.refusedFor("not in an allowed organisation"); // a private Google account with such an address has no hd
         hosted.idp.bendClaims = [](Json& j)
         {
@@ -687,12 +687,12 @@ public:
 
         UPDRAFT_COMPARE(best.signIn().body["role"].asString(), std::string("admin"));
         // the provider's word on the second factor
-        const auto l8 = [](SsoConfig& x)
+        const auto needSecondFactor = [](SsoConfig& x)
         {
             x.requireSecondFactor = true;
         };
 
-        Company strict(l8);
+        Company strict(needSecondFactor);
         strict.idp.bendClaims = [](Json& j)
         {
             j.erase("amr");
@@ -844,49 +844,49 @@ public:
             REQUIRE_MESSAGE(a.status == 503, a.text.c_str());
         };
 
-        const auto l1 = [](Json& j)
+        const auto setForeignIssuer = [](Json& j)
         {
             j.set("issuer", "https://evil.example");
         };
 
-        const auto l2 = [](Json& j)
+        const auto setPlainEndpoint = [](Json& j)
         {
             j.set("token_endpoint", "http://192.0.2.1/token");
         };
 
-        const auto l3 = [](Json& j)
+        const auto setKeysWithPassword = [](Json& j)
         {
             j.set("jwks_uri", "https://u:p@127.0.0.1/keys");
         };
 
-        const auto l4 = [](Json& j)
+        const auto dropAuthorization = [](Json& j)
         {
             j.erase("authorization_endpoint");
         };
 
-        const auto l5 = [](Json& j)
+        const auto setPlainChallenge = [](Json& j)
         {
             j.set("code_challenge_methods_supported", *Json::parse(R"(["plain"])"));
         };
 
-        const auto l6 = [](Json& j)
+        const auto setTokenResponse = [](Json& j)
         {
             j.set("response_types_supported", *Json::parse(R"(["id_token"])"));
         };
 
-        for (const std::function<void(Json&)>& bend : std::vector<std::function<void(Json&)>>{ l1, l2, l3, l4, l5, l6 })
+        for (const std::function<void(Json&)>& bend : std::vector<std::function<void(Json&)>>{ setForeignIssuer, setPlainEndpoint, setKeysWithPassword, dropAuthorization, setPlainChallenge, setTokenResponse })
         {
             Company c;
             c.idp.bendDiscovery = bend;
             startFails(c);
         }
 
-        const auto l7 = [](SsoConfig& x)
+        const auto setClosedPort = [](SsoConfig& x)
         {
             x.issuer = "http://127.0.0.1:1";
         };
 
-        Company down(l7);
+        Company down(setClosedPort);
         startFails(down);
         // slow: the sign-in fails in time, and a password still works meanwhile
         AccountsServer s;
@@ -1136,12 +1136,12 @@ public:
         UPDRAFT_COMPARE(c.signIn().status, 200);
         UPDRAFT_COMPARE(c.s.signIn("root").status, 200); // the way in when the provider is down
         std::string id;
-        const auto l1 = [&]
+        const auto readRootId = [&]
         {
             id = c.s.server().accounts().store().byName("root")->id;
         };
 
-        c.s.server().exclusively(l1);
+        c.s.server().exclusively(readRootId);
         const auto method = [&](accounts::AccountAdmin& a)
         {
             return a.setEnabled(id, false, {});
@@ -1247,7 +1247,7 @@ public:
             const Json body = Json()
                                   .set("challenge", base::Base64Url::encode(base::Crypto::sha256("v")))
                                   .set("redirect_uri", c.s.redirect());
-            const auto l1 = [&]
+            const auto startSignIn = [&]
             {
                 const auto err = [&](const accounts::SsoSignIn::Started& x)
                 {
@@ -1262,7 +1262,7 @@ public:
                 sso.start({ body, network, network, site }, err);
             };
 
-            exclusive(l1);
+            exclusive(startSignIn);
 
             while (got < 0)
             {
@@ -1276,7 +1276,7 @@ public:
         const auto alive = [&](const std::string& state)
         {
             std::string detail;
-            const auto l1 = [&]
+            const auto finishSignIn = [&]
             {
                 const auto done = [&](const accounts::SignInMethod::Result& r)
                 {
@@ -1288,7 +1288,7 @@ public:
                     done);
             };
 
-            exclusive(l1);
+            exclusive(finishSignIn);
             return detail == "wrong PKCE verifier";
         };
 
@@ -1352,22 +1352,22 @@ public:
 
         UPDRAFT_COMPARE(renewed(says, renewBy), 401);
         REQUIRE(says.s.happened("session-ended", "no second factor"));
-        const auto l1 = [](Json& j)
+        const auto dropMethods = [](Json& j)
         {
             j.erase("amr");
         };
 
-        UPDRAFT_COMPARE(renewed(silent, l1),
+        UPDRAFT_COMPARE(renewed(silent, dropMethods),
                         200); // the first token said so
         // a session from before the owner asked for it, whose sign-in named none
         Company before(needs);
         const std::string token = before.signIn().body["token"].asString();
-        const auto l2 = [&]
+        const auto setPasswordSession = [&]
         {
             REQUIRE(before.s.server().accounts().store().db().execute("UPDATE auth_sessions SET amr = 'pwd'"));
         };
 
-        before.s.server().exclusively(l2);
+        before.s.server().exclusively(setPasswordSession);
         before.idp.bendClaims = [](Json& j)
         {
             j.erase("amr");

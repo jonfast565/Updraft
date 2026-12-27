@@ -76,8 +76,8 @@ public:
         if (auto& sso = m_options.accounts.sso; sso && sso->publicUrl.empty())
         {
             // a sign-in is tied to the address, so it is chosen first
-            const auto l1 = [](const http::ResponderPtr&, const http::Request&) {};
-            http::HttpServer probe({}, l1);
+            const auto ignoreRequest = [](const http::ResponderPtr&, const http::Request&) {};
+            http::HttpServer probe({}, ignoreRequest);
             std::string none;
             REQUIRE(probe.start(&none));
             m_options.http.port = probe.port();
@@ -141,7 +141,7 @@ public:
     {
         std::string secret;
         std::int64_t last = 0;
-        const auto l1 = [&]
+        const auto readSecret = [&]
         {
             const auto& store = m_server->accounts().store();
             const auto a = store.byName(user);
@@ -150,7 +150,7 @@ public:
             last = store.lastStep(a->id);
         };
 
-        m_server->exclusively(l1);
+        m_server->exclusively(readSecret);
         clock = std::max(clock.load(), (last + 1) * 30);
         return code(secret);
     }
@@ -165,7 +165,7 @@ public:
     {
         std::string id;
         std::string why;
-        const auto l1 = [&]
+        const auto addAccount = [&]
         {
             const auto now = [this]
             {
@@ -178,7 +178,7 @@ public:
                 { "test", "" }, &id);
         };
 
-        m_server->exclusively(l1);
+        m_server->exclusively(addAccount);
         REQUIRE_MESSAGE(why.empty(), why.c_str());
         return id;
     }
@@ -186,7 +186,7 @@ public:
     std::string admin(const std::function<std::string(accounts::AccountAdmin&)>& f)
     {
         std::string why;
-        const auto l1 = [&]
+        const auto changeAccounts = [&]
         {
             const auto now = [this]
             {
@@ -197,7 +197,7 @@ public:
             why = f(a);
         };
 
-        m_server->exclusively(l1);
+        m_server->exclusively(changeAccounts);
         return why;
     }
 

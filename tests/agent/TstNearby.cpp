@@ -414,12 +414,12 @@ public:
         // called off half way: no event, nothing left behind
         from.clear();
         base::Fs::remove(package.dest);
-        const auto l1 = [](const std::string&)
+        const auto wrongAuthorization = [](const std::string&)
         {
             return std::string("Updraft-Nearby x");
         };
 
-        NearbyFetch slow(http, ::updraft::test::TestLoop::loop(), { crawl.url() }, l1, ev);
+        NearbyFetch slow(http, ::updraft::test::TestLoop::loop(), { crawl.url() }, wrongAuthorization, ev);
         slow.start(package);
         UPDRAFT_TRY(crawl.asked().size() == 2, 5000);
         slow.cancel();
@@ -465,12 +465,12 @@ public:
             site.ask("GET", base, "/package/" + base::Crypto::sha256Hex("MZ a vendor's setup program")).status, 404);
         // an address this machine does not have is said once
         c.bind = "192.0.2.77";
-        const auto l1 = [&](const std::string&, const std::string& l)
+        const auto keepLine = [&](const std::string&, const std::string& l)
         {
             lines.push_back(l);
         };
 
-        NearbyServer off(::updraft::test::TestLoop::loop(), c, l1);
+        NearbyServer off(::updraft::test::TestLoop::loop(), c, keepLine);
         off.start({});
         UPDRAFT_COMPARE(off.port(), std::uint16_t(0));
         REQUIRE_MESSAGE(Text::contains(lines.back(), "cannot serve packages on 192.0.2.77"), lines.back().c_str());

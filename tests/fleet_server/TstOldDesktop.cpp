@@ -492,12 +492,12 @@ public:
         b.v->send(InputEvent::press(fleet::MouseButton::Left, false));
         b.v->send(InputEvent::type("the door code is 4711"));
         b.v->send(InputEvent::key(4, true));
-        const auto l1 = [&]
+        const auto hasInputs = [&]
         {
             return b.screen.inputs().size() == 5;
         };
 
-        REQUIRE(Bench::soon(l1));
+        REQUIRE(Bench::soon(hasInputs));
         const auto in = b.screen.inputs();
         REQUIRE((in[0].kind == InputEvent::Kind::Move && in[3].text == "the door code is 4711" && in[4].usage == 4));
 
@@ -546,12 +546,12 @@ public:
             b.screen.endUsed = true;
         }
 
-        const auto l2 = [&]
+        const auto hasEnded = [&]
         {
             return !b.ended.empty();
         };
 
-        REQUIRE(b.until(l2));
+        REQUIRE(b.until(hasEnded));
         UPDRAFT_COMPARE(b.ended, std::string("ended-here"));
         b.wait();
         UPDRAFT_COMPARE(b.result(next), std::string("applied ended-here"));
@@ -580,36 +580,36 @@ public:
         using Answer = legacy::Screen::Answer;
         UPDRAFT_COMPARE(asks(Json::Object{}, see), std::string("refused desktop-off"));
         UPDRAFT_COMPARE(asks(on(false), control), std::string("refused control-off"));
-        const auto l1 = [](Bench& b)
+        const auto denyAsking = [](Bench& b)
         {
             b.screen.answer = Answer::Denied;
         };
 
-        UPDRAFT_COMPARE(asks(on(true), see, l1), std::string("refused denied, asked"));
-        const auto l2 = [](Bench& b)
+        UPDRAFT_COMPARE(asks(on(true), see, denyAsking), std::string("refused denied, asked"));
+        const auto staySilent = [](Bench& b)
         {
             b.screen.answer = Answer::Silent;
         };
 
-        UPDRAFT_COMPARE(asks(on(true), control, l2), std::string("refused no-answer, asked"));
-        const auto l3 = [](Bench& b)
+        UPDRAFT_COMPARE(asks(on(true), control, staySilent), std::string("refused no-answer, asked"));
+        const auto lockScreen = [](Bench& b)
         {
             b.screen.trouble = "locked";
         };
 
-        UPDRAFT_COMPARE(asks(on(true), see, l3), std::string("refused locked"));
-        const auto l4 = [](Bench& b)
+        UPDRAFT_COMPARE(asks(on(true), see, lockScreen), std::string("refused locked"));
+        const auto refuseControl = [](Bench& b)
         {
             b.screen.noControl = "control-unsupported";
         };
 
-        UPDRAFT_COMPARE(asks(on(true), control, l4), std::string("refused control-unsupported"));
-        const auto l5 = [](Bench& b)
+        UPDRAFT_COMPARE(asks(on(true), control, refuseControl), std::string("refused control-unsupported"));
+        const auto hideScreen = [](Bench& b)
         {
             b.pc.m.shown = nullptr;
         };
 
-        UPDRAFT_COMPARE(asks(on(true), see, l5), std::string("refused view-unsupported"));
+        UPDRAFT_COMPARE(asks(on(true), see, hideScreen), std::string("refused view-unsupported"));
     }
 
     // The serial is written down before anything else happens, so a key that is worked out from it is used once.
@@ -643,7 +643,7 @@ public:
         int asked = 0;
         const auto run = [&]
         {
-            const auto l1 = [&](const Command&, const fleet::ApprovedBy&, std::string*)
+            const auto countAsked = [&](const Command&, const fleet::ApprovedBy&, std::string*)
             {
                 ++asked;
 
@@ -654,7 +654,7 @@ public:
                 };
             };
 
-            commands.run({ {}, {}, {}, {}, {}, l1 });
+            commands.run({ {}, {}, {}, {}, {}, countAsked });
         };
 
         run();
@@ -681,14 +681,14 @@ public:
         // And a computer whose signatures take so long that the viewer would give up says so before it asks anybody.
         state.commands.used[v.command->account] = v.command->serial;
         const std::size_t before = b.screen.asked.size();
-        const auto l2 = [](const std::string&, const Json&, int*, Json*) -> std::string
+        const auto neverAsked = [](const std::string&, const Json&, int*, Json*) -> std::string
         {
             REQUIRE(false);
             return {};
         };
 
         const auto slow =
-            legacy::Desk(b.pc.m, config->desktop, state, b.machine, 13).run(*v.command, v.approvedBy, "ticket", l2);
+            legacy::Desk(b.pc.m, config->desktop, state, b.machine, 13).run(*v.command, v.approvedBy, "ticket", neverAsked);
         REQUIRE((slow.outcome == "refused" && slow.code == "view-unsupported" &&
                  slow.detail.find("13 seconds") != std::string::npos));
         UPDRAFT_COMPARE(b.screen.asked.size(), before);
@@ -794,12 +794,12 @@ public:
         b.v->send(InputEvent::key(4, true));
         b.v->confirm();
         b.v->send(InputEvent::key(5, true));
-        const auto l1 = [&]
+        const auto hasInput = [&]
         {
             return !b.screen.inputs().empty();
         };
 
-        REQUIRE(Bench::soon(l1));
+        REQUIRE(Bench::soon(hasInput));
         UPDRAFT_COMPARE(int(b.screen.inputs().at(0).usage), 5);
         b.v->end();
         b.wait();

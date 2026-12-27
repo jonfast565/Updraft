@@ -140,17 +140,17 @@ McpTools::Outcome McpDoor::run(const Protocol::Call& call, const Request& outer,
     {
         Caller all = c; // of the person, not of the key; their role still decides
         all.key.scopes.insert({ KeyScope::Read, KeyScope::Private });
-        const auto l1 = [&](const Request& q)
+        const auto askFor = [&](const Request& q)
         {
             return ask(q, outer, c);
         };
 
-        auto l2 = [&, all](const Request& q)
+        auto askForAll = [&, all](const Request& q)
         {
             return ask(q, outer, all);
         };
 
-        o = e->run(call.arguments, { l1, std::move(l2), m_around.published });
+        o = e->run(call.arguments, { askFor, std::move(askForAll), m_around.published });
     }
     else
     {

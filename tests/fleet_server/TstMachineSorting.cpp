@@ -260,13 +260,13 @@ public:
     {
         Bench b;
         REQUIRE((b.categories(kRoles).status == 200 && b.values({ kKiosk }, R"({"role":"desk"})").status == 200));
-        const auto l1 = [&]
+        const auto ageTelemetry = [&]
         {
             REQUIRE(b.s->server().accounts().store().db().execute(
                 "UPDATE machine_telemetry SET received = ?", { Time::toIso(Time::now() - std::chrono::days(30)) }));
         };
 
-        b.s->server().exclusively(l1);
+        b.s->server().exclusively(ageTelemetry);
         b.s->add("adam", Role::Admin);
         const std::string adam = b.s->token("adam");
         const auto refused = b.s->call("DELETE", "/admin/machines/" + kKiosk, adam);

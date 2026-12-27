@@ -42,12 +42,12 @@ public:
         };
 
         s.after(20ms, callback);
-        const auto l1 = [&]
+        const auto addDropped = [&]
         {
             order += 'x';
         };
 
-        const auto dropped = s.after(10ms, l1);
+        const auto dropped = s.after(10ms, addDropped);
         const auto path = [&]
         {
             order += 'a';

@@ -142,12 +142,12 @@ void DeskPane::setPicture(const desk::ImagePtr& image)
     m_unanswered = false;
     const QSize before = m_image.size();
     auto* keep = new desk::ImagePtr(image); // the pixels live as long as the QImage that shows them
-    const auto l1 = [](void* p)
+    const auto dropImage = [](void* p)
     {
         delete static_cast<desk::ImagePtr*>(p);
     };
 
-    m_image = QImage(image->pixels(), image->width(), image->height(), image->stride(), QImage::Format_RGB32, l1, keep);
+    m_image = QImage(image->pixels(), image->width(), image->height(), image->stride(), QImage::Format_RGB32, dropImage, keep);
 
     if (before != m_image.size())
     {

@@ -339,13 +339,13 @@ void ScriptEditorDesk::checkSyntax()
     auto err = [this, id = m_source.interpreter().toStdString(),
                 text = m_source.body().toStdString()](const std::atomic<bool>& cancelled)
     {
-        const auto l1 = [&cancelled]
+        const auto isCancelled = [&cancelled]
         {
             return cancelled.load();
         };
 
-        const auto r = fleet::ScriptSyntax::check(id, text, l1);
-        auto l2 = [this, r]
+        const auto r = fleet::ScriptSyntax::check(id, text, isCancelled);
+        auto showResult = [this, r]
         {
             using S = fleet::ScriptSyntax::State;
 
@@ -364,7 +364,7 @@ void ScriptEditorDesk::checkSyntax()
             }
         };
 
-        return BackgroundJob::Finish(std::move(l2));
+        return BackgroundJob::Finish(std::move(showResult));
     };
 
     m_checking.start(std::move(err));

@@ -162,7 +162,7 @@ void Collector::poll()
     };
 
     ask("/admin/machines", done);
-    const auto l1 = [this](int status, const Json& b)
+    const auto onCommands = [this](int status, const Json& b)
     {
         if (status == 200)
         {
@@ -174,11 +174,11 @@ void Collector::poll()
         }
     };
 
-    ask("/admin/commands", l1);
+    ask("/admin/commands", onCommands);
 
     if (m_request.plan)
     {
-        const auto l2 = [this](int status, const Json& b)
+        const auto onRollout = [this](int status, const Json& b)
         {
             if (status == 200)
             {
@@ -186,13 +186,13 @@ void Collector::poll()
             }
         };
 
-        ask(rollout::Evidence::path(*m_request.plan), l2);
+        ask(rollout::Evidence::path(*m_request.plan), onRollout);
     }
 
     for (std::size_t i = 0; i < m_request.commands.size(); ++i)
     {
         m_sources.commands.emplace_back(m_request.commands[i], Json());
-        auto l2 = [this, i](int status, const Json& b)
+        auto onMachines = [this, i](int status, const Json& b)
         {
             if (status == 200)
             {
@@ -200,7 +200,7 @@ void Collector::poll()
             }
         };
 
-        ask("/admin/commands/" + escape(m_request.commands[i]) + "/machines", std::move(l2));
+        ask("/admin/commands/" + escape(m_request.commands[i]) + "/machines", std::move(onMachines));
     }
 
     m_then = [this]

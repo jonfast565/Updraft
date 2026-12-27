@@ -284,12 +284,12 @@ struct TstLocalAccounts
         test::TestLoop::install();
         std::vector<std::string> results;
         std::string saved;
-        const auto l1 = [&](const std::string& id, const AccountSystem::Outcome& o)
+        const auto keepResult = [&](const std::string& id, const AccountSystem::Outcome& o)
         {
             results.push_back(id + " " + o.outcome + " " + o.code);
         };
 
-        const auto l2 = [&](const std::string& ids)
+        const auto keepIds = [&](const std::string& ids)
         {
             saved = ids;
         };
@@ -299,7 +299,7 @@ struct TstLocalAccounts
             return std::make_unique<LinuxAccounts>(box.system());
         };
 
-        AccountKeeper keeper(test::TestLoop::loop(), { l1, l2 }, make);
+        AccountKeeper keeper(test::TestLoop::loop(), { keepResult, keepIds }, make);
         UPDRAFT_COMPARE(keeper.add("c1", { Op::NoAdmin, "anna" }), std::string());
         UPDRAFT_COMPARE(keeper.add("c2", { Op::NoAdmin, "bob" }), std::string());
         UPDRAFT_COMPARE(saved, std::string("c1,c2"));

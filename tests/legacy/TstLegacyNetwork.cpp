@@ -367,13 +367,13 @@ public:
             };
 
             none.policy(1);
-            const auto l1 = [](Json& a, Json&)
+            const auto setForeignUrl = [](Json& a, Json&)
             {
                 a.erase("asset");
                 a.set("url", "https://acme.example/dl/fix.bat");
             };
 
-            none.release("1.0.0", "FIX.BAT", l1);
+            none.release("1.0.0", "FIX.BAT", setForeignUrl);
             none.withdraw("fix");
             Json o = none.settings();
             o.set("source", Json().set("url", "https://server/updates"))

@@ -121,8 +121,8 @@ class TstMcpOauth
             : s(file)
         {
             document.body = description().dump();
-            const auto l1 = [](const http::ResponderPtr&, const http::Request&) {};
-            http::HttpServer probe({}, l1);
+            const auto ignoreRequest = [](const http::ResponderPtr&, const http::Request&) {};
+            http::HttpServer probe({}, ignoreRequest);
             std::string why;
             REQUIRE(probe.start(&why));
             issuer = "http://127.0.0.1:" + std::to_string(probe.port());
@@ -482,7 +482,7 @@ class TstMcpOauth
     static std::size_t sessions(Bench& b)
     {
         std::size_t n = 0;
-        const auto l1 = [&]
+        const auto countSessions = [&]
         {
             for (const auto& a : b.s.server().accounts().store().all())
             {
@@ -490,7 +490,7 @@ class TstMcpOauth
             }
         };
 
-        b.s.server().exclusively(l1);
+        b.s.server().exclusively(countSessions);
         return n;
     }
 
@@ -778,12 +778,12 @@ public:
         REQUIRE(has(w.signIn("ada").body, "may_change"));
         const Page p = w.post("/oauth/consent", { { "decision", "allow" }, { "may_run", "on" } });
         REQUIRE_MESSAGE(has(w.follow(p).body, "be allowed here"), p.to());
-        const auto l1 = [&]
+        const auto checkNoClients = [&]
         {
             REQUIRE(b.s.server().accounts().clients().store().of("").empty());
         };
 
-        b.s.server().exclusively(l1);
+        b.s.server().exclusively(checkNoClients);
         // nor more than the role can give, whatever the form says
         b.s.add("vera", Role::Viewer);
 
@@ -865,12 +865,12 @@ public:
         // the account changed between the page and the program
         const std::string stale = code();
         std::string id;
-        const auto l1 = [&]
+        const auto readId = [&]
         {
             id = b.s.server().accounts().store().byName("ada")->id;
         };
 
-        b.s.server().exclusively(l1);
+        b.s.server().exclusively(readId);
         b.s.add("root", Role::Admin);
         const auto method = [&](accounts::AccountAdmin& a)
         {
@@ -979,12 +979,12 @@ public:
 
         REQUIRE(b.s.admin(method).empty());
         REQUIRE(over(t));
-        const auto l1 = [&](Admin& a)
+        const auto enableAccount = [&](Admin& a)
         {
             return a.setEnabled(id, true, me);
         };
 
-        REQUIRE(b.s.admin(l1).empty());
+        REQUIRE(b.s.admin(enableAccount).empty());
         // the switch for programs stops them, and they go on after it
         const Tokens u = connect(b, "ada");
         UPDRAFT_COMPARE(b.s.call("PUT", "/admin/settings", root, Json().set("access_keys", false)).status, 200);
@@ -1534,7 +1534,7 @@ public:
         };
 
         c.follow(throughCompany(b, c));
-        const auto l1 = [&]
+        const auto changePassword = [&]
         {
             auto& store = b.s.server().accounts().store();
             auto a = store.all().front();
@@ -1542,7 +1542,7 @@ public:
             REQUIRE(store.save(a));
         };
 
-        b.s.server().exclusively(l1);
+        b.s.server().exclusively(changePassword);
 
         Browser p
         {
@@ -1581,13 +1581,13 @@ public:
             one = tokens(b.post("/oauth/token", refreshing(t.refresh)));
         };
 
-        const auto l1 = [&]
+        const auto refreshAgain = [&]
         {
             two = tokens(b.post("/oauth/token", refreshing(t.refresh)));
         };
 
         std::thread first(work);
-        std::thread second(l1);
+        std::thread second(refreshAgain);
         first.join();
         second.join();
         REQUIRE_MESSAGE(((one.status == 200) + (two.status == 200) == 1), (one.error + " " + two.error));
@@ -1602,7 +1602,7 @@ public:
 
         std::thread late(listener);
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
-        const auto l2 = [&]
+        const auto disableAccount = [&]
         {
             auto& store = b.s.server().accounts().store();
             auto a = store.all().front();
@@ -1610,7 +1610,7 @@ public:
             REQUIRE(store.save(a));
         };
 
-        b.s.server().exclusively(l2);
+        b.s.server().exclusively(disableAccount);
         late.join();
         REQUIRE((one.status == 400 && one.error == "invalid_grant" && one.access.empty() && one.refresh.empty()));
     }

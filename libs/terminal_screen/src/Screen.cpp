@@ -120,12 +120,12 @@ public:
         };
 
         vterm_set_utf8(vterm, 1);
-        const auto l1 = [](const char* s, std::size_t n, void* self)
+        const auto answerTerminal = [](const char* s, std::size_t n, void* self)
         {
             static_cast<Impl*>(self)->answer({ s, n });
         };
 
-        vterm_output_set_callback(vterm, l1, this);
+        vterm_output_set_callback(vterm, answerTerminal, this);
         vterm_screen_set_callbacks(screen, &callbacks, this);
         vterm_screen_enable_altscreen(screen, 1);
         setColours();

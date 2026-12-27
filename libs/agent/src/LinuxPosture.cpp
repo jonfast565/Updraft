@@ -135,12 +135,12 @@ PostureFact LinuxPosture::updatesPending() const
         return PostureFact::unknown("stale");
     }
 
-    const auto l1 = [](const Outcome& o)
+    const auto countUpdates = [](const Outcome& o)
     {
         return PostureParser::dnfCheckUpdate(o.exitCode, o.output);
     };
 
-    return tool({ "/usr/bin/dnf" }, { "-C", "check-update" }, l1);
+    return tool({ "/usr/bin/dnf" }, { "-C", "check-update" }, countUpdates);
 }
 
 PostureFact LinuxPosture::tool(const std::vector<std::string>& programs, const std::vector<std::string>& args,

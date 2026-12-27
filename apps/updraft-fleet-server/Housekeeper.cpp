@@ -32,12 +32,12 @@ Housekeeper::~Housekeeper()
 bool Housekeeper::sleep(std::chrono::milliseconds howLong)
 {
     std::unique_lock lock(m_lock);
-    const auto l1 = [this]
+    const auto mustStop = [this]
     {
         return m_stop;
     };
 
-    return !m_wake.wait_for(lock, howLong, l1);
+    return !m_wake.wait_for(lock, howLong, mustStop);
 }
 
 void Housekeeper::run()

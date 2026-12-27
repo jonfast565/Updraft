@@ -192,24 +192,24 @@ public:
         }
 
         status = -1; // a body that is not JSON reads as {}
-        const auto l1 = [&](int s, const Json& b)
+        const auto keepAnswer = [&](int s, const Json& b)
         {
             status = s;
             body = b;
         };
 
-        c.request("GET", "/other", {}, l1);
+        c.request("GET", "/other", {}, keepAnswer);
         UPDRAFT_TRY(status != -1, 5000);
         UPDRAFT_COMPARE(body, Json::Object());
 
         api.reset();
         status = -1;
-        const auto l2 = [&](int s, const Json&)
+        const auto keepStatus = [&](int s, const Json&)
         {
             status = s;
         };
 
-        c.request("GET", "/admin/machines", {}, l2);
+        c.request("GET", "/admin/machines", {}, keepStatus);
         UPDRAFT_TRY(status != -1, 10000);
         UPDRAFT_COMPARE(status, 0);
         REQUIRE(!c.connected());

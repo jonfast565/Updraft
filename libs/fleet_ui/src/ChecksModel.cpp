@@ -112,12 +112,12 @@ void ChecksModel::add()
 
 void ChecksModel::remove(const QString& row)
 {
-    const auto l1 = [&](const Row& r)
+    const auto isOfRow = [&](const Row& r)
     {
         return r.key == row;
     };
 
-    m_rows.removeIf(l1);
+    m_rows.removeIf(isOfRow);
     put();
 }
 

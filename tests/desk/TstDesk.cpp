@@ -948,12 +948,12 @@ public:
             };
 
             auto done = std::async(std::launch::async, work);
-            const auto l1 = [&]
+            const auto hasTyped = [&]
             {
                 return !d.injected().empty() || done.wait_for(milliseconds(0)) == std::future_status::ready;
             };
 
-            REQUIRE(test::Wait::until(l1));
+            REQUIRE(test::Wait::until(hasTyped));
             meanwhile(p);
             const auto r = done.get();
             REQUIRE(d.holdsNothing());
@@ -964,28 +964,28 @@ public:
         TestDesktop b;
         TestDesktop c;
         TestDesktop e;
-        const auto l2 = [](MacroPlayer& p)
+        const auto stopHere = [](MacroPlayer& p)
         {
             p.stop("ended-here");
         };
 
-        UPDRAFT_COMPARE(play(a, l2).reason, std::string("ended-here"));
-        const auto l3 = [&](MacroPlayer&)
+        UPDRAFT_COMPARE(play(a, stopHere).reason, std::string("ended-here"));
+        const auto lockSession = [&](MacroPlayer&)
         {
             b.setSession(SessionState::Locked);
         };
 
-        UPDRAFT_COMPARE(play(b, l3).reason, std::string("locked"));
-        const auto l4 = [&](MacroPlayer&)
+        UPDRAFT_COMPARE(play(b, lockSession).reason, std::string("locked"));
+        const auto useLocally = [&](MacroPlayer&)
         {
             std::this_thread::sleep_for(milliseconds(350));
             c.useLocally();
         };
 
-        UPDRAFT_COMPARE(play(c, l4).reason, std::string("interrupted"));
+        UPDRAFT_COMPARE(play(c, useLocally).reason, std::string("interrupted"));
         e.refuseInput(true);
-        const auto l5 = [](MacroPlayer&) {};
-        const auto r = play(e, l5);
+        const auto ignoreStart = [](MacroPlayer&) {};
+        const auto r = play(e, ignoreStart);
         UPDRAFT_COMPARE(r.reason, std::string("input"));
         UPDRAFT_COMPARE(r.steps, 0);
     }
@@ -1075,12 +1075,12 @@ public:
         };
 
         auto done = std::async(std::launch::async, work);
-        const auto l1 = [&]
+        const auto hasTypedMore = [&]
         {
             return d.injected().size() > 5;
         };
 
-        REQUIRE(test::Wait::until(l1));
+        REQUIRE(test::Wait::until(hasTypedMore));
         d.setSession(SessionState::Locked);
         const std::size_t then = d.injected().size();
         UPDRAFT_COMPARE(done.get().reason, std::string("locked"));

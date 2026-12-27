@@ -187,12 +187,12 @@ Bus::Reply Bus::call(const std::string& to, const std::string& path, const std::
     lock.unlock();
     dbus_connection_flush(m_c);
     lock.lock();
-    const auto l1 = [&]
+    const auto hasReply = [&]
     {
         return m_replies.contains(serial) || m_lost;
     };
 
-    const bool answered = m_arrived.wait_for(lock, std::chrono::milliseconds(timeoutMs), l1);
+    const bool answered = m_arrived.wait_for(lock, std::chrono::milliseconds(timeoutMs), hasReply);
     m_waiting.erase(serial);
 
     if (answered && m_replies.contains(serial))

@@ -77,14 +77,14 @@ struct LoginCommand::Client
     int call(const std::string& method, const std::string& path, const std::string& token, const Json& body, Json* out)
     {
         int status = 0;
-        const auto l1 = [&](int s, const Json& b)
+        const auto onAnswer = [&](int s, const Json& b)
         {
             status = s;
             *out = ServerText::clean(b);
             loop.stop();
         };
 
-        calls.send({ method, server, path, method == "GET" ? std::string() : body.dump(), token }, l1);
+        calls.send({ method, server, path, method == "GET" ? std::string() : body.dump(), token }, onAnswer);
         loop.run();
         return status;
     }
@@ -235,12 +235,12 @@ int LoginCommand::login(Client& c, const std::string& user, bool sso)
         return c.fail(why);
     }
 
-    const auto l1 = [&](SignIn::Done done)
+    const auto signInWithPassword = [&](SignIn::Done done)
     {
         c.signIn.password(user, *password, SavedSession::device(c.world.store, c.server, user), std::move(done));
     };
 
-    auto a = c.wait(l1);
+    auto a = c.wait(signInWithPassword);
 
     if (a.kind == Kind::CodeNeeded)
     {

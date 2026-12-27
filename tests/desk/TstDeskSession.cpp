@@ -59,12 +59,12 @@ std::string tryJoin(RelayLink::Options o)
 
     link.open(std::move(e));
     std::unique_lock l(lock);
-    const auto l1 = [&]
+    const auto hasEnded = [&]
     {
         return !result.empty();
     };
 
-    changed.wait_for(l, std::chrono::seconds(8), l1);
+    changed.wait_for(l, std::chrono::seconds(8), hasEnded);
     const std::string r = result;
     l.unlock();
     link.close();
@@ -110,12 +110,12 @@ public:
                 before = r.pictures;
             }
 
-            const auto l1 = [&]
+            const auto hasNewPicture = [&]
             {
                 return r.pictures > before + 1;
             };
 
-            REQUIRE_MESSAGE(r.waitFor(l1), r.said());
+            REQUIRE_MESSAGE(r.waitFor(hasNewPicture), r.said());
         }
 
         for (const std::uint16_t k : { 0xE0, 0xE2, 0x04, 0x4C })
@@ -123,12 +123,12 @@ public:
             r.v->send(InputEvent::key(k, true));
         }
 
-        const auto l2 = [&]
+        const auto hasAttention = [&]
         {
             return attention == 1;
         };
 
-        REQUIRE(test::Wait::until(l2));
+        REQUIRE(test::Wait::until(hasAttention));
         const auto typed = r.desktop.injected();
         const auto matches = [](const auto& i)
         {
@@ -136,20 +136,20 @@ public:
         };
 
         REQUIRE(std::ranges::any_of(typed, matches));
-        const auto l3 = [](const auto& i)
+        const auto isDeleteKey = [](const auto& i)
         {
             return i.event.usage == 0x4C;
         };
 
-        REQUIRE(std::ranges::none_of(typed, l3));
+        REQUIRE(std::ranges::none_of(typed, isDeleteKey));
         REQUIRE(r.desktop.holdsNothing());
         r.desktop.setSession(SessionState::Unknown); // another person's session came to the screen
-        const auto l4 = [&]
+        const auto hasMoved = [&]
         {
             return r.hostEnded == "session-moved";
         };
 
-        REQUIRE_MESSAGE(r.waitFor(l4), r.said());
+        REQUIRE_MESSAGE(r.waitFor(hasMoved), r.said());
     }
 
     // Asked for: the pointer comes by itself, movements come together, and nobody looking means few pictures.
@@ -177,12 +177,12 @@ public:
         }
 
         r.v->send(InputEvent::press(MouseButton::Left, true));
-        const auto l1 = [&]
+        const auto hasTyped = [&]
         {
             return !r.desktop.injected().empty() && r.desktop.injected().back().event.kind == InputEvent::Kind::Button;
         };
 
-        REQUIRE(test::Wait::until(l1));
+        REQUIRE(test::Wait::until(hasTyped));
         const auto in = r.desktop.injected();
         UPDRAFT_COMPARE(in.size(), std::size_t(101)); // the whole way, and then the press
         REQUIRE(std::abs((in.end() - 2)->event.x - 0.99) < 1e-4);
@@ -195,19 +195,19 @@ public:
         }
 
         r.desktop.movePointer(0.1, 0.2); // the person there
-        const auto l2 = [&]
+        const auto isPointerSeen = [&]
         {
             return r.pointedAt.size() > told && std::abs(r.pointedAt.back().x - 0.1) < 1e-4;
         };
 
-        REQUIRE_MESSAGE(r.waitFor(l2), r.said());
+        REQUIRE_MESSAGE(r.waitFor(isPointerSeen), r.said());
         r.desktop.movePointer(0.1, 0.2, false);
-        const auto l3 = [&]
+        const auto isPointerHidden = [&]
         {
             return !r.pointedAt.back().visible;
         };
 
-        REQUIRE_MESSAGE(r.waitFor(l3), r.said());
+        REQUIRE_MESSAGE(r.waitFor(isPointerHidden), r.said());
         r.desktop.setSession(SessionState::Secure); // nothing of it while the system asks something
         std::this_thread::sleep_for(milliseconds(700));
         const auto places = [&]
@@ -221,19 +221,19 @@ public:
         std::this_thread::sleep_for(milliseconds(500));
         UPDRAFT_COMPARE(places(), before);
         r.desktop.setSession(SessionState::Active);
-        const auto l4 = [&]
+        const auto isPointerBack = [&]
         {
             return r.pointedAt.size() > before && r.pointedAt.back().visible;
         };
 
-        REQUIRE_MESSAGE(r.waitFor(l4), r.said());
+        REQUIRE_MESSAGE(r.waitFor(isPointerBack), r.said());
         r.v->end();
-        const auto l5 = [&]
+        const auto hasEnded = [&]
         {
             return !r.hostEnded.empty();
         };
 
-        REQUIRE(r.waitFor(l5));
+        REQUIRE(r.waitFor(hasEnded));
         UPDRAFT_COMPARE(r.hostEnded, std::string("ended-by-viewer"));
     }
 
@@ -269,12 +269,12 @@ public:
         const int hidden = within(2000);
         REQUIRE_MESSAGE((hidden >= 1 && hidden <= 4), hidden);
         r.v->setWatched(true);
-        const auto l1 = [&]
+        const auto hasNewPictures = [&]
         {
             return r.pictures > 20 + hidden;
         };
 
-        REQUIRE_MESSAGE(r.waitFor(l1), r.said());
+        REQUIRE_MESSAGE(r.waitFor(hasNewPictures), r.said());
     }
 
     // The messages for it from somebody who did not ask are no mistake to live with.
@@ -295,12 +295,12 @@ public:
         const int pictures = r.pictures;
         r.v->setWatched(false); // says nothing to such a machine
         r.v->send(InputEvent::move(0, 0.9, 0.9));
-        const auto l1 = [&]
+        const auto hasNewPicture = [&]
         {
             return r.pictures > pictures;
         };
 
-        REQUIRE_MESSAGE(r.waitFor(l1),
+        REQUIRE_MESSAGE(r.waitFor(hasNewPicture),
                         r.said()); // the pointer is in the picture
         REQUIRE((r.hostEnded.empty() && r.pointedAt.empty()));
     }
@@ -333,12 +333,12 @@ public:
         r.v->send(InputEvent::press(MouseButton::Left, true));
         r.v->send(InputEvent::press(MouseButton::Left, false));
         r.v->send(InputEvent::key(0x04, true));
-        const auto l1 = [&]
+        const auto hasClicked = [&]
         {
             return !r.desktop.injected().empty() && r.desktop.injected().back().event.kind == InputEvent::Kind::Key;
         };
 
-        REQUIRE(test::Wait::until(l1));
+        REQUIRE(test::Wait::until(hasClicked));
         const auto in = r.desktop.injected();
         REQUIRE_MESSAGE(in.size() < 12, in.size()); // the moves were merged; the presses were not
         const auto matches = [](const auto& i)
@@ -350,32 +350,32 @@ public:
         REQUIRE(std::abs((press - 1)->event.y - 0.49) < 1e-6); // the press comes after the newest move
 
         r.v->select(1);
-        const auto l2 = [&]
+        const auto isOtherDisplay = [&]
         {
             return r.welcome->display == 1;
         };
 
-        REQUIRE(r.waitFor(l2));
+        REQUIRE(r.waitFor(isOtherDisplay));
         REQUIRE(!r.desktop.holdsNothing());
         r.v->end();
-        const auto l3 = [&]
+        const auto hasEnded = [&]
         {
             return !r.hostEnded.empty();
         };
 
-        REQUIRE(r.waitFor(l3));
+        REQUIRE(r.waitFor(hasEnded));
         UPDRAFT_COMPARE(r.hostEnded, std::string("ended-by-viewer"));
         REQUIRE(r.desktop.holdsNothing());
         REQUIRE(!r.desktop.capturing());
         REQUIRE(!r.desktop.isOpen());
         UPDRAFT_COMPARE(r.summary->keys, 1);
         UPDRAFT_COMPARE(r.summary->clicks, 1);
-        const auto l4 = [&]
+        const auto isUsedUp = [&]
         {
             return r.relay->sessions() == 0;
         };
 
-        REQUIRE(test::Wait::until(l4)); // used up
+        REQUIRE(test::Wait::until(isUsedUp)); // used up
     }
 
     void viewSessionRefusesInputWhateverIsSent()
@@ -395,12 +395,12 @@ public:
         r.v->send(InputEvent::key(0x04, true));
         r.v->send(InputEvent::type("x"));
         r.v->playMacro(R"({"name":"m","steps":[{"key":"a"}]})");
-        const auto l1 = [&]
+        const auto hasNotices = [&]
         {
             return r.notices.size() >= 2;
         };
 
-        REQUIRE_MESSAGE(r.waitFor(l1), r.said());
+        REQUIRE_MESSAGE(r.waitFor(hasNotices), r.said());
         UPDRAFT_COMPARE(r.notices[0], std::string("view-only"));
         UPDRAFT_COMPARE(r.notices[1], std::string("macros-off"));
         REQUIRE(r.desktop.injected().empty());
@@ -495,19 +495,19 @@ public:
             REQUIRE(r.waitFor(done));
             r.v->send(InputEvent::key(fleet::Keys::kShift, true));
             r.v->send(InputEvent::press(MouseButton::Right, true));
-            const auto l1 = [&]
+            const auto hasTyped = [&]
             {
                 return r.desktop.injected().size() >= 2;
             };
 
-            REQUIRE(test::Wait::until(l1));
+            REQUIRE(test::Wait::until(hasTyped));
             c.cause(r);
-            const auto l2 = [&]
+            const auto hasEnded = [&]
             {
                 return !r.hostEnded.empty();
             };
 
-            REQUIRE_MESSAGE(r.waitFor(l2), c.reason);
+            REQUIRE_MESSAGE(r.waitFor(hasEnded), c.reason);
             REQUIRE_MESSAGE((r.hostEnded == c.reason || (!r.v && r.hostEnded == "ended-by-viewer")),
                             c.reason << " but " << r.said());
             REQUIRE_MESSAGE(r.desktop.holdsNothing(), c.reason);
@@ -518,12 +518,12 @@ public:
                 continue;
             }
 
-            const auto l3 = [&]
+            const auto hasViewerEnded = [&]
             {
                 return !r.viewerEnded.empty();
             };
 
-            REQUIRE(r.waitFor(l3));
+            REQUIRE(r.waitFor(hasViewerEnded));
             UPDRAFT_COMPARE(r.viewerEnded, std::string(c.reason)); // the operator is told why
         }
     }
@@ -538,13 +538,13 @@ public:
         r.host.quietEnd = milliseconds(2500);
         REQUIRE(r.startRelay());
         r.startHost();
-        const auto l1 = [&](int, std::string m)
+        const auto dropWhenSilent = [&](int, std::string m)
         {
             const std::lock_guard l(lock);
             return silent ? std::vector<std::string>{} : std::vector<std::string>{ std::move(m) };
         };
 
-        r.startViewer(std::make_unique<Tamper>(std::make_unique<RelayLink>(r.link(false)), l1));
+        r.startViewer(std::make_unique<Tamper>(std::make_unique<RelayLink>(r.link(false)), dropWhenSilent));
         const auto done = [&]
         {
             return r.pictures > 0;
@@ -552,31 +552,31 @@ public:
 
         REQUIRE(r.waitFor(done));
         r.v->send(InputEvent::key(fleet::Keys::kShift, true));
-        const auto l2 = [&]
+        const auto hasTypedOnce = [&]
         {
             return r.desktop.injected().size() == 1;
         };
 
-        REQUIRE(test::Wait::until(l2));
+        REQUIRE(test::Wait::until(hasTypedOnce));
 
         {
             const std::lock_guard l(lock);
             silent = true;
         }
 
-        const auto l3 = [&]
+        const auto holdsNothing = [&]
         {
             return r.desktop.holdsNothing();
         };
 
-        REQUIRE(test::Wait::until(l3));
+        REQUIRE(test::Wait::until(holdsNothing));
         REQUIRE(r.hostEnded.empty());
-        const auto l4 = [&]
+        const auto hasHostEnded = [&]
         {
             return !r.hostEnded.empty();
         };
 
-        REQUIRE(r.waitFor(l4));
+        REQUIRE(r.waitFor(hasHostEnded));
         UPDRAFT_COMPARE(r.hostEnded, std::string("timeout"));
     }
 
@@ -771,12 +771,12 @@ public:
         REQUIRE(fake.injected().empty());
         r.v->confirm();
         r.v->send(InputEvent::key(0x04, true));
-        const auto l1 = [&]
+        const auto hasTypedOnce = [&]
         {
             return fake.injected().size() == 1;
         };
 
-        REQUIRE(test::Wait::until(l1)); // only what came after
+        REQUIRE(test::Wait::until(hasTypedOnce)); // only what came after
     }
 
     // A machine that sends pictures faster than they can be decoded, whatever the acknowledgements say.
@@ -868,13 +868,13 @@ public:
         }
 
         hold = false;
-        const auto l1 = [&]
+        const auto hasEnded = [&]
         {
             const std::lock_guard l(lock);
             return !ended.empty();
         };
 
-        REQUIRE(test::Wait::until(l1));
+        REQUIRE(test::Wait::until(hasEnded));
         UPDRAFT_COMPARE(ended, std::string("protocol"));
     }
 
@@ -980,12 +980,12 @@ public:
         lockedAt = std::uint64_t(
             std::chrono::duration_cast<std::chrono::microseconds>(Clock::now().time_since_epoch()).count());
         locked = true;
-        const auto l1 = [&]
+        const auto hasEnded = [&]
         {
             return !r.hostEnded.empty();
         };
 
-        REQUIRE(r.waitFor(l1));
+        REQUIRE(r.waitFor(hasEnded));
         std::this_thread::sleep_for(milliseconds(100));
         UPDRAFT_COMPARE(after.load(), 0); // nothing that was on the screen after it was locked
         UPDRAFT_COMPARE(r.hostEnded, std::string("locked"));
@@ -1005,24 +1005,24 @@ public:
 
         REQUIRE(r.waitFor(done));
         r.v->send(InputEvent::key(fleet::Keys::kShift, true));
-        const auto l1 = [&]
+        const auto holdsKey = [&]
         {
             return !r.desktop.holdsNothing();
         };
 
-        REQUIRE(test::Wait::until(l1));
+        REQUIRE(test::Wait::until(holdsKey));
         r.desktop.refuseReleases(true);
         r.desktop.setSession(SessionState::Secure);
         std::this_thread::sleep_for(milliseconds(900));
         REQUIRE(!r.desktop.holdsNothing()); // still pending, not forgotten
         r.desktop.refuseReleases(false);
         r.desktop.setSession(SessionState::Active);
-        const auto l2 = [&]
+        const auto holdsNothing = [&]
         {
             return r.desktop.holdsNothing();
         };
 
-        REQUIRE(test::Wait::until(l2));
+        REQUIRE(test::Wait::until(holdsNothing));
         REQUIRE(r.hostEnded.empty());
 
         Rig shorter;
@@ -1030,19 +1030,19 @@ public:
         REQUIRE(shorter.startRelay());
         shorter.startHost();
         shorter.startViewer();
-        const auto l3 = [&]
+        const auto hasPicture = [&]
         {
             return shorter.pictures > 0;
         };
 
-        REQUIRE_MESSAGE(shorter.waitFor(l3), shorter.said());
+        REQUIRE_MESSAGE(shorter.waitFor(hasPicture), shorter.said());
         shorter.desktop.setSession(SessionState::Secure);
-        const auto l4 = [&]
+        const auto hasShorterEnded = [&]
         {
             return !shorter.hostEnded.empty();
         };
 
-        REQUIRE(shorter.waitFor(l4, 5000));
+        REQUIRE(shorter.waitFor(hasShorterEnded, 5000));
         UPDRAFT_COMPARE(shorter.hostEnded, std::string("expired"));
     }
 
@@ -1059,20 +1059,20 @@ public:
 
         REQUIRE(r.waitFor(done));
         r.v->playMacro(R"({"name":"m","repeat":1000,"steps":[{"text":"aaaaaaaaaa"}]})");
-        const auto l1 = [&]
+        const auto hasTyped = [&]
         {
             return r.desktop.injected().size() > 5;
         };
 
-        REQUIRE(test::Wait::until(l1));
+        REQUIRE(test::Wait::until(hasTyped));
         r.h->end("ended-here");
         const std::size_t then = r.desktop.injected().size();
-        const auto l2 = [&]
+        const auto hasEnded = [&]
         {
             return !r.hostEnded.empty();
         };
 
-        REQUIRE(r.waitFor(l2));
+        REQUIRE(r.waitFor(hasEnded));
         REQUIRE_MESSAGE(r.desktop.injected().size() <= then + 1,
                         (r.desktop.injected().size() - then)); // one may have been on its way
     }
@@ -1108,19 +1108,19 @@ public:
         REQUIRE(!r.relay->allow(fleet::DesktopGrant::newSession(), later)); // the limit
         REQUIRE(!r.relay->allow("nonsense", later));
         r.v->end();
-        const auto l1 = [&]
+        const auto hasEnded = [&]
         {
             return !r.hostEnded.empty();
         };
 
-        REQUIRE(r.waitFor(l1));
+        REQUIRE(r.waitFor(hasEnded));
         auto again = r.link(false);
-        const auto l2 = [&]
+        const auto hasOneSession = [&]
         {
             return r.relay->sessions() == 1;
         };
 
-        REQUIRE(test::Wait::until(l2));
+        REQUIRE(test::Wait::until(hasOneSession));
         UPDRAFT_COMPARE(tryJoin(again), std::string("refused")); // a session is used once
     }
 
@@ -1176,12 +1176,12 @@ public:
 
         {
             std::unique_lock l(lock);
-            const auto l1 = [&]
+            const auto hasAll = [&]
             {
                 return got == kMessages || closed;
             };
 
-            changed.wait_for(l, std::chrono::seconds(20), l1);
+            changed.wait_for(l, std::chrono::seconds(20), hasAll);
             UPDRAFT_COMPARE(got, kMessages);
             REQUIRE(!wrong);
         }
@@ -1253,12 +1253,12 @@ public:
 
         {
             std::unique_lock l(lock);
-            const auto l1 = [&]
+            const auto hasAll = [&]
             {
                 return got == kMessages || closed;
             };
 
-            changed.wait_for(l, std::chrono::seconds(20), l1);
+            changed.wait_for(l, std::chrono::seconds(20), hasAll);
             UPDRAFT_COMPARE(got, kMessages);
             REQUIRE(!wrong);
         }
@@ -1281,12 +1281,12 @@ public:
         };
 
         REQUIRE(r.waitFor(done));
-        const auto l1 = [&]
+        const auto haveBothEnded = [&]
         {
             return !r.hostEnded.empty() && !r.viewerEnded.empty();
         };
 
-        REQUIRE(r.waitFor(l1));
+        REQUIRE(r.waitFor(haveBothEnded));
         UPDRAFT_COMPARE(r.hostEnded, std::string("disconnected"));
         UPDRAFT_COMPARE(r.relay->sessions(), std::size_t(1)); // the one startRelay() allowed, never joined
     }
@@ -1369,12 +1369,12 @@ public:
         REQUIRE(test::Wait::until(done));
         r.startHost();
         r.startViewer();
-        const auto l1 = [&]
+        const auto hasPictureOrEnded = [&]
         {
             return r.pictures > 0 || !r.viewerEnded.empty();
         };
 
-        REQUIRE(r.waitFor(l1));
+        REQUIRE(r.waitFor(hasPictureOrEnded));
         REQUIRE_MESSAGE(r.pictures > 0, r.viewerEnded);
     }
 
@@ -1392,36 +1392,36 @@ public:
         REQUIRE(r.waitFor(done));
         REQUIRE(r.welcome->macros);
         r.v->playMacro(R"({"name":"m","steps":[{"jump":1}]})");
-        const auto l1 = [&]
+        const auto hasNotice = [&]
         {
             return r.notices.size() == 1;
         };
 
-        REQUIRE(r.waitFor(l1));
+        REQUIRE(r.waitFor(hasNotice));
         UPDRAFT_COMPARE(r.notices[0], std::string("macro-invalid"));
         r.v->playMacro(R"({"name":"m","steps":[{"move":[0.5,0.5]},{"text":"hi"},{"key":"enter"}]})");
-        const auto l2 = [&]
+        const auto hasMacroEnded = [&]
         {
             return !r.macros.empty() && !r.macros.back().running;
         };
 
-        REQUIRE(r.waitFor(l2));
+        REQUIRE(r.waitFor(hasMacroEnded));
         UPDRAFT_COMPARE(r.macros.back().reason, std::string("done"));
         UPDRAFT_COMPARE(r.macros.back().steps, 3u);
         r.v->playMacro(R"({"name":"m","steps":[{"press":"shift"},{"wait":60000},{"release":"shift"}]})");
-        const auto l3 = [&]
+        const auto holdsKey = [&]
         {
             return !r.desktop.holdsNothing();
         };
 
-        REQUIRE(test::Wait::until(l3));
+        REQUIRE(test::Wait::until(holdsKey));
         r.v->stopMacro();
-        const auto l4 = [&]
+        const auto hasViewerStopped = [&]
         {
             return !r.macros.back().running && r.macros.back().reason == "ended-by-viewer";
         };
 
-        REQUIRE(r.waitFor(l4));
+        REQUIRE(r.waitFor(hasViewerStopped));
         REQUIRE(r.desktop.holdsNothing());
     }
 
@@ -1468,27 +1468,27 @@ public:
         };
 
         r.v->send(InputEvent::move(0, 0.5, 0.5));
-        const auto l1 = [&]
+        const auto isHeld = [&]
         {
             return last() == "held";
         };
 
-        REQUIRE(test::Wait::until(l1));
+        REQUIRE(test::Wait::until(isHeld));
         REQUIRE((!r.desktop.useLocally() && !r.desktop.pressLocally(4, true) && !r.desktop.pressLocally(4, false)));
         r.v->playMacro(R"({"name":"m","steps":[{"wait":900},{"key":"a"}]})"); // nothing of theirs pauses it
-        const auto l2 = [&]
+        const auto hasMacro = [&]
         {
             return !r.macros.empty();
         };
 
-        REQUIRE_MESSAGE(r.waitFor(l2), r.said());
+        REQUIRE_MESSAGE(r.waitFor(hasMacro), r.said());
         REQUIRE(!r.desktop.useLocally());
-        const auto l3 = [&]
+        const auto hasMacroEnded = [&]
         {
             return !r.macros.back().running;
         };
 
-        REQUIRE_MESSAGE(r.waitFor(l3), r.said());
+        REQUIRE_MESSAGE(r.waitFor(hasMacroEnded), r.said());
         const auto matches = [](const auto& m)
         {
             return m.paused;
@@ -1496,20 +1496,20 @@ public:
 
         REQUIRE(std::ranges::none_of(r.macros, matches));
         r.v->holdLocal(false); // for a password
-        const auto l4 = [&]
+        const auto isFree = [&]
         {
             return last() == "free";
         };
 
-        REQUIRE(test::Wait::until(l4));
+        REQUIRE(test::Wait::until(isFree));
         REQUIRE(r.desktop.useLocally());
         r.v->holdLocal(true);
-        const auto l5 = [&]
+        const auto isHeldAgain = [&]
         {
             return last() == "held";
         };
 
-        REQUIRE(test::Wait::until(l5));
+        REQUIRE(test::Wait::until(isHeldAgain));
 
         for (int i = 0; i < 3; ++i)
         {
@@ -1520,12 +1520,12 @@ public:
         }
 
         REQUIRE(r.desktop.useLocally());
-        const auto l6 = [&]
+        const auto haveBothEnded = [&]
         {
             return r.hostEnded == "ended-here" && r.viewerEnded == "ended-here";
         };
 
-        REQUIRE_MESSAGE(r.waitFor(l6), r.said());
+        REQUIRE_MESSAGE(r.waitFor(haveBothEnded), r.said());
         REQUIRE((r.heldThere.size() == 3 && r.heldThere[0] == LocalInput::Held && r.heldThere[1] == LocalInput::Free &&
                  r.heldThere[2] == LocalInput::Held));
     }
@@ -1542,12 +1542,12 @@ public:
             REQUIRE(r.startRelay());
             r.startHost();
             std::atomic<bool> gone{ false };
-            const auto l1 = [&gone](int, std::string m)
+            const auto dropWhenGone = [&gone](int, std::string m)
             {
                 return gone ? std::vector<std::string>{} : std::vector<std::string>{ std::move(m) };
             };
 
-            r.startViewer(std::make_unique<Tamper>(std::make_unique<RelayLink>(r.link(false)), l1));
+            r.startViewer(std::make_unique<Tamper>(std::make_unique<RelayLink>(r.link(false)), dropWhenGone));
             const auto done = [&]
             {
                 return r.welcome.has_value();
@@ -1555,19 +1555,19 @@ public:
 
             REQUIRE_MESSAGE(r.waitFor(done), r.said());
             r.v->send(InputEvent::press(MouseButton::Left, true));
-            const auto l2 = [&]
+            const auto isHeldThere = [&]
             {
                 return !r.heldThere.empty() && r.heldThere.back() == LocalInput::Held;
             };
 
-            REQUIRE(r.waitFor(l2));
+            REQUIRE(r.waitFor(isHeldThere));
             gone = true;
-            const auto l3 = [&]
+            const auto isFreeThere = [&]
             {
                 return r.heldThere.back() == LocalInput::Free;
             };
 
-            REQUIRE(r.waitFor(l3));
+            REQUIRE(r.waitFor(isFreeThere));
             REQUIRE((r.desktop.useLocally() && r.desktop.holdsNothing() && r.hostEnded.empty()));
             r.v.reset();
         }

@@ -310,7 +310,7 @@ void NewFleetDesk::waitForServer(int tries)
                             : tr("The server started, but does not answer."));
         }
 
-        auto l1 = [this, tries]
+        auto tryAgain = [this, tries]
         {
             if (m_step == Working)
             {
@@ -318,7 +318,7 @@ void NewFleetDesk::waitForServer(int tries)
             }
         };
 
-        QTimer::singleShot(kBetween, this, std::move(l1));
+        QTimer::singleShot(kBetween, this, std::move(tryAgain));
     };
 
     m_approving->options(std::move(m_offer));
@@ -391,7 +391,7 @@ void NewFleetDesk::backFromAccount()
 
     m_atFactor = false;
     emit changed(); // there may be a second factor now
-    const auto l1 = [this]
+    const auto askLater = [this]
     {
         if (m_step == Ready)
         {
@@ -399,7 +399,7 @@ void NewFleetDesk::backFromAccount()
         }
     };
 
-    QTimer::singleShot(0, this, l1);
+    QTimer::singleShot(0, this, askLater);
 }
 
 void NewFleetDesk::saveCopy()

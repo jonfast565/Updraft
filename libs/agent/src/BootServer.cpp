@@ -82,7 +82,7 @@ BootServer::BootServer(io::Scheduler& scheduler, NetbootConfig config, Options o
 
     m_retry.setCallback(callback);
     m_ticker.setRepeating(true);
-    const auto l1 = [this]
+    const auto onTick = [this]
     {
         if (m_chunks)
         {
@@ -90,13 +90,13 @@ BootServer::BootServer(io::Scheduler& scheduler, NetbootConfig config, Options o
         }
     };
 
-    m_ticker.setCallback(l1);
-    const auto l2 = [this]
+    m_ticker.setCallback(onTick);
+    const auto onLeaseExpired = [this]
     {
         onExpired();
     };
 
-    m_expiry.setCallback(l2);
+    m_expiry.setCallback(onLeaseExpired);
 }
 
 BootServer::~BootServer()
@@ -371,7 +371,7 @@ bool BootServer::startHttp()
     http::HttpServer::Options ho;
     ho.bindAddress = m_config.address;
     ho.port = std::uint16_t(m_config.httpPort);
-    auto l1 = [this, alive = m_alive](const ResponderPtr& r, const Request& q)
+    auto onRequest = [this, alive = m_alive](const ResponderPtr& r, const Request& q)
     {
         auto path = [this, alive, r, q]
         {
@@ -384,7 +384,7 @@ bool BootServer::startHttp()
         m_scheduler.post(std::move(path));
     };
 
-    m_http = std::make_unique<http::HttpServer>(ho, std::move(l1));
+    m_http = std::make_unique<http::HttpServer>(ho, std::move(onRequest));
     std::string err;
 
     if (m_http->start(&err))
@@ -730,12 +730,12 @@ bool BootServer::fileAllowed(const std::string& name) const
     const auto matches = [&](const fleet::BootProfile& p)
     {
         const auto files = profileFiles(m_config, p);
-        const auto l1 = [&](const fleet::FileRef* f)
+        const auto isTaken = [&](const fleet::FileRef* f)
         {
             return f->name == name && f != &p.agent;
         };
 
-        return std::ranges::any_of(files, l1);
+        return std::ranges::any_of(files, isTaken);
     };
 
     return std::ranges::any_of(m_plan->netboot.profiles, matches);

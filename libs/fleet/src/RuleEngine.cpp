@@ -300,12 +300,12 @@ Finding RuleEngine::combine(const std::vector<Finding>& parts, Verdict decisive)
     }
 
     f.verdict = decisive == Verdict::Fail ? Verdict::Pass : Verdict::Fail;
-    const auto l1 = [](const Finding&)
+    const auto isAny = [](const Finding&)
     {
         return true;
     };
 
-    f.evidence = evidenceOf(l1);
+    f.evidence = evidenceOf(isAny);
     return f;
 }
 

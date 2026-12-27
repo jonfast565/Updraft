@@ -86,12 +86,12 @@ public:
     static bool followAssignments(FleetServer& s, base::TimePoint now)
     {
         bool changed = false;
-        const auto l1 = [&]
+        const auto tickAssignments = [&]
         {
             changed = s.m_assignments->tick(now);
         };
 
-        s.exclusively(l1);
+        s.exclusively(tickAssignments);
         return changed;
     }
 
@@ -101,7 +101,7 @@ public:
     static std::string keyOf(FleetServer& s, const std::string& machine)
     {
         std::string key;
-        const auto l1 = [&]
+        const auto readKey = [&]
         {
             if (const auto r = s.m_db->queryRow("SELECT key FROM enrolled_machines WHERE machine = ?", { machine }))
             {
@@ -109,7 +109,7 @@ public:
             }
         };
 
-        s.exclusively(l1);
+        s.exclusively(readKey);
         return key;
     }
 
@@ -122,12 +122,12 @@ public:
 
     static void vouch(FleetServer& s, const std::string& machine, const std::string& text)
     {
-        const auto l1 = [&]
+        const auto vouchNow = [&]
         {
             REQUIRE(s.m_register->vouch(machine, base::Json().set("vouch", text), base::Time::now()).status == 200);
         };
 
-        s.exclusively(l1);
+        s.exclusively(vouchNow);
     }
 
     // The server names another key as this machine's, as one that somebody broke into could.
@@ -136,7 +136,7 @@ public:
     {
         const std::string sql = hidden ? "UPDATE commands SET sent_schedule = schedule, schedule = NULL WHERE id = ?"
                                        : "UPDATE commands SET schedule = sent_schedule WHERE id = ?";
-        const auto l1 = [&]
+        const auto addCommands = [&]
         {
             if (hidden)
             {
@@ -146,18 +146,18 @@ public:
             REQUIRE(s.m_db->execute(sql, { command }));
         };
 
-        s.exclusively(l1);
+        s.exclusively(addCommands);
     }
 
     static void swapKey(FleetServer& s, const std::string& machine, const std::string& key)
     {
-        const auto l1 = [&]
+        const auto replaceKey = [&]
         {
             REQUIRE(s.m_db->execute("UPDATE enrolled_machines SET key = ? WHERE machine = ?",
                                     { base::Crypto::toBase64(key), machine }));
         };
 
-        s.exclusively(l1);
+        s.exclusively(replaceKey);
     }
 
     // The machine joins at once, with this key; returns what its state folder has to say of the server (Joined::in).
@@ -182,12 +182,12 @@ public:
     static base::Json report(FleetServer& s, const std::string& machine, const base::Json& sent)
     {
         base::Json answer;
-        const auto l1 = [&]
+        const auto takeReport = [&]
         {
             answer = s.takeReports(machine, sent);
         };
 
-        s.exclusively(l1);
+        s.exclusively(takeReport);
         s.m_live->reported(machine, sent);
         return answer;
     }
@@ -240,7 +240,7 @@ private:
     {
         const EnrolCode c = newCode();
         const auto now = base::Time::now();
-        const auto l1 = [&]
+        const auto addCode = [&]
         {
             const auto a = s.m_register->addCode(base::Json()
                                                      .set("hash", c.hash())
@@ -250,19 +250,19 @@ private:
             REQUIRE_MESSAGE(a.status == 200, a.body.dump());
         };
 
-        s.exclusively(l1);
+        s.exclusively(addCode);
         return c;
     }
 
     static bool gone(FleetServer& s, const std::string& machine) // forgotten, so it has to join again
     {
         bool here = false;
-        const auto l1 = [&]
+        const auto lookForMachine = [&]
         {
             here = s.m_db->queryRow("SELECT machine FROM enrolled_machines WHERE machine = ?", { machine }).has_value();
         };
 
-        s.exclusively(l1);
+        s.exclusively(lookForMachine);
         return !here;
     }
 
@@ -270,7 +270,7 @@ private:
                             const base::Crypto::KeyPair& pair = base::Crypto::generateKeyPair())
     {
         const EnrolCode c = code(s);
-        const auto l1 = [&]
+        const auto enrol = [&]
         {
             const auto a = s.m_register->enrol(base::Json()
                                                    .set("code", base::Crypto::toBase64(c.open()))
@@ -280,7 +280,7 @@ private:
             REQUIRE_MESSAGE(a.status == 200, a.body.dump());
         };
 
-        s.exclusively(l1);
+        s.exclusively(enrol);
         return pair.secretKey;
     }
 };

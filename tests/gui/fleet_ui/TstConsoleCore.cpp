@@ -90,49 +90,49 @@ public:
             REQUIRE_MESSAGE(d.asked.isEmpty(), qPrintable(d.asked.join('|')));
         };
 
-        const auto l1 = [&]
+        const auto resumeVm = [&]
         {
             d.vm(VmOp::Resume, "lab01");
         };
 
-        goes(l1);
-        const auto l2 = [&]
+        goes(resumeVm);
+        const auto startVm = [&]
         {
             d.vm(VmOp::Start, "lab01");
         };
 
-        goes(l2);
-        const auto l3 = [&]
+        goes(startVm);
+        const auto suspendVm = [&]
         {
             d.vm(VmOp::Suspend, "lab02");
         };
 
-        goes(l3);
-        const auto l4 = [&]
+        goes(suspendVm);
+        const auto makeSnapshot = [&]
         {
             d.vm(VmOp::Snapshot, "lab02", "before-3");
         };
 
-        goes(l4);
+        goes(makeSnapshot);
 
         for (const auto op : { JobOp::Pause, JobOp::Resume })
         {
-            const auto l5 = [&]
+            const auto stopJob = [&]
             {
                 d.core.requestControl(
                     ConsoleCore::jobCommand(op, "cmd-1a2b3c4d5e6f7a8b", { ConsoleCoreWorld::kId }, d.next()),
                     "Pause it.");
             };
 
-            goes(l5);
+            goes(stopJob);
         }
 
-        const auto l6 = [&]
+        const auto askPicture = [&]
         {
             d.core.requestPicture(ConsoleCoreWorld::kId, "lab02");
         };
 
-        goes(l6);                              // last: it counts its own serial
+        goes(askPicture);                              // last: it counts its own serial
         UPDRAFT_COMPARE(ring.store->reads, 0); // held since it was saved
     }
 
@@ -689,12 +689,12 @@ public:
                                               QDateTime::currentDateTimeUtc(), d.next());
         REQUIRE_MESSAGE(other.command, other.error);
         const Json envelope = *Json::parse(test::Operators::sign(*other.command, ring.alex));
-        const auto l1 = [&](Json& j)
+        const auto swapEnvelope = [&](Json& j)
         {
             j.set("envelope", envelope);
         };
 
-        liar.about("/admin/commands/" + id + "/envelope", l1);
+        liar.about("/admin/commands/" + id + "/envelope", swapEnvelope);
         d.said.clear();
         d.asked.clear();
         d.core.pushAgain()->again(QString::fromStdString(id));
@@ -716,12 +716,12 @@ public:
         const QString draft = QString::fromStdString((*Json::parse(left.body))["id"].asString());
         d.core.drafts()->refresh();
         UPDRAFT_TRY(d.core.drafts()->find(draft) && d.core.drafts()->find(draft)->command, 10000);
-        const auto l2 = [](std::string& body)
+        const auto changeVersion = [](std::string& body)
         {
             body = base::Text::replaceAll(body, "2.1.0", "1.0.0");
         };
 
-        liar.rewrite("/admin/drafts", l2);
+        liar.rewrite("/admin/drafts", changeVersion);
         d.core.drafts()->refresh();
         UPDRAFT_TRY(!d.core.drafts()->find(draft)->command, 10000);
         REQUIRE(d.core.drafts()->find(draft)->problem.contains("changed"));

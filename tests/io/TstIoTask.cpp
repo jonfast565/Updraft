@@ -102,12 +102,12 @@ public:
         loop.run();
         UPDRAFT_COMPARE(t.result(), std::string("caught boom"));
         Task<void> bare = throwsAfter(loop);
-        const auto l1 = [&]
+        const auto stopLoop = [&]
         {
             loop.stop();
         };
 
-        bare.start(l1);
+        bare.start(stopLoop);
         loop.run();
         REQUIRE_THROWS_AS(bare.result(), std::runtime_error);
     }
@@ -128,28 +128,28 @@ public:
         once.start(50ms);
         once.start(5ms); // restarted: fires once, at the new time
         auto dropped = std::make_unique<Timer>(loop);
-        const auto l1 = [&]
+        const auto traceDropped = [&]
         {
             trace += "x";
         };
 
-        dropped->setCallback(l1);
+        dropped->setCallback(traceDropped);
         dropped->start(5ms);
         dropped.reset(); // destroyed while armed: never fires
         Timer stopped(loop);
-        const auto l2 = [&]
+        const auto traceStopped = [&]
         {
             trace += "s";
         };
 
-        stopped.setCallback(l2);
+        stopped.setCallback(traceStopped);
         stopped.start(5ms);
         stopped.stop();
         REQUIRE(!stopped.isActive());
         Timer repeat(loop);
         int n = 0;
         repeat.setRepeating(true);
-        const auto l3 = [&]
+        const auto traceRepeat = [&]
         {
             trace += "r";
 
@@ -159,14 +159,14 @@ public:
             }
         };
 
-        repeat.setCallback(l3);
+        repeat.setCallback(traceRepeat);
         repeat.start(2ms);
-        const auto l4 = [&]
+        const auto stopLoop = [&]
         {
             loop.stop();
         };
 
-        loop.after(200ms, l4);
+        loop.after(200ms, stopLoop);
         loop.run();
         std::ranges::sort(trace);
         UPDRAFT_COMPARE(trace, std::string("orrr"));
@@ -186,12 +186,12 @@ public:
         };
 
         loop.after(2ms, callback);
-        const auto l1 = [&]
+        const auto stopLoop = [&]
         {
             loop.stop();
         };
 
-        loop.after(60ms, l1);
+        loop.after(60ms, stopLoop);
         loop.run();
         UPDRAFT_COMPARE(trace, std::string());
     }

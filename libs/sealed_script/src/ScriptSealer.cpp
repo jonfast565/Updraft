@@ -96,12 +96,12 @@ fleet::BuiltCommand ScriptSealer::seal(fleet::Command c, const std::vector<Machi
 
 std::optional<Script> ScriptSealer::open(const fleet::Command& c, std::string_view mySecret, std::string* why)
 {
-    auto l1 = [mySecret](std::string_view about, std::string_view letter)
+    auto openLetter = [mySecret](std::string_view about, std::string_view letter)
     {
         return SealedLetter::open(mySecret, about, letter);
     };
 
-    return fleet::SealedScript::open(c, std::move(l1), why);
+    return fleet::SealedScript::open(c, std::move(openLetter), why);
 }
 
 std::vector<std::string> ScriptSealer::approvers(const Trust& trust, base::TimePoint now)

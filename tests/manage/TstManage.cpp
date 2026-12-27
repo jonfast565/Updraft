@@ -146,12 +146,12 @@ public:
         REQUIRE((r.lines[0].ms == 1 && r.lines[1].ms == 4));
         const auto second = r.v->readLog({ 60, LogLevel::Debug, {}, {}, 200, false }); // in place of the first
         UPDRAFT_COMPARE(r.answer(second), std::string());
-        const auto l1 = [&]
+        const auto hasFiveLines = [&]
         {
             return r.lines.size() == 5;
         };
 
-        REQUIRE(r.waitFor(l1));
+        REQUIRE(r.waitFor(hasFiveLines));
         REQUIRE(r.world.stopped);
     }
 
@@ -201,12 +201,12 @@ public:
 
         r.v->finishLog(id);
         UPDRAFT_COMPARE(r.answer(id), std::string(Machine::kEarly));
-        const auto l1 = [&]
+        const auto hasTwoLines = [&]
         {
             return r.lines.size() == 2;
         };
 
-        REQUIRE(r.waitFor(l1));
+        REQUIRE(r.waitFor(hasTwoLines));
         REQUIRE(!r.world.stopped);
         r.v->end();
     }
@@ -241,28 +241,28 @@ public:
 
         REQUIRE_MESSAGE(held * 1000 < Messages::kWindow + 2 * Messages::kPart, held);
         r.v->list(What::Services); // the rest still answers
-        const auto l1 = [&]
+        const auto hasServices = [&]
         {
             return r.services.has_value();
         };
 
-        REQUIRE_MESSAGE(r.waitFor(l1), r.said());
+        REQUIRE_MESSAGE(r.waitFor(hasServices), r.said());
         r.consume = true;
         r.v->consumed(Messages::kWindow * 2);
-        const auto l2 = [&]
+        const auto hasLeftOut = [&]
         {
             return r.left > 1000;
         };
 
-        REQUIRE_MESSAGE(r.waitFor(l2), r.said());
+        REQUIRE_MESSAGE(r.waitFor(hasLeftOut), r.said());
         r.v->stopLog();
         r.v->end();
-        const auto l3 = [&]
+        const auto hasSummary = [&]
         {
             return r.summary.has_value();
         };
 
-        REQUIRE(r.waitFor(l3));
+        REQUIRE(r.waitFor(hasSummary));
         UPDRAFT_COMPARE(r.summary->reason, std::string("ended-by-viewer"));
     }
 

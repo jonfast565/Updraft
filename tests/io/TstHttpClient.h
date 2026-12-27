@@ -102,7 +102,7 @@ public:
 
     void initTestCase()
     {
-        const auto l1 = [this](const http::ResponderPtr& s, const http::Request& r)
+        const auto answerRequest = [this](const http::ResponderPtr& s, const http::Request& r)
         {
             if (r.path == "/hello")
             {
@@ -145,7 +145,7 @@ public:
             s->send(404, "nope");
         };
 
-        m_server = std::make_unique<http::HttpServer>(http::HttpServer::Options{}, l1);
+        m_server = std::make_unique<http::HttpServer>(http::HttpServer::Options{}, answerRequest);
         std::string err;
         REQUIRE_MESSAGE(m_server->start(&err), err.c_str());
     }
@@ -267,8 +267,8 @@ public:
         std::uint16_t closed = 0;
 
         {
-            const auto l1 = [](const http::ResponderPtr&, const http::Request&) {};
-            http::HttpServer probe({}, l1);
+            const auto ignoreRequest = [](const http::ResponderPtr&, const http::Request&) {};
+            http::HttpServer probe({}, ignoreRequest);
             std::string err;
             REQUIRE(probe.start(&err));
             closed = probe.port();
@@ -342,12 +342,12 @@ public:
         };
 
         b->runUntil(done, 10000);
-        const auto l1 = []
+        const auto never = []
         {
             return false;
         };
 
-        b->runUntil(l1, 200);
+        b->runUntil(never, 200);
         UPDRAFT_COMPARE(chunks, 1);
         REQUIRE(!doneRan);
     }
@@ -410,12 +410,12 @@ public:
         };
 
         st->call = b->client().send(HttpRequest{ .url = url("/big"), .readBufferBytes = 16 * 1024 }, std::move(h));
-        const auto l1 = [&]
+        const auto isDrained = [&]
         {
             return st->done && !st->draining;
         };
 
-        b->runUntil(l1, 20000);
+        b->runUntil(isDrained, 20000);
         REQUIRE((st->done && !st->failed));
         UPDRAFT_COMPARE(st->got, std::size_t(1 << 20));
         st->call.reset();

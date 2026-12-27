@@ -221,14 +221,14 @@ int Daemon::enrol(const base::CommandLine& c, Scope scope)
     bool done = false;
     const auto path = [&]
     {
-        const auto l1 = [&](const std::string& w)
+        const auto onJoined = [&](const std::string& w)
         {
             why = w;
             done = true;
             loop.stop();
         };
 
-        Enrolment::join(*cfg, r.code, std::make_unique<io::ScopedHttpClient>(http), l1);
+        Enrolment::join(*cfg, r.code, std::make_unique<io::ScopedHttpClient>(http), onJoined);
     };
 
     loop.post(path);
@@ -438,7 +438,7 @@ bool Daemon::serve(io::EventLoop& loop, const std::string& configPath, Lives* li
     *code = 0;
     lives->first = lives->ownFile = false;
     lives->good = cfg->own;
-    auto l1 = [&loop, code, lives](const std::string& name, const base::Json& params)
+    auto onEngineEvent = [&loop, code, lives](const std::string& name, const base::Json& params)
     {
         const bool reload = name == "reloadPending";
 
@@ -465,7 +465,7 @@ bool Daemon::serve(io::EventLoop& loop, const std::string& configPath, Lives* li
         loop.after(std::chrono::seconds(1), std::move(callback));
     };
 
-    svc.engine().addEventListener(std::move(l1));
+    svc.engine().addEventListener(std::move(onEngineEvent));
     loop.run();
     return true;
 }

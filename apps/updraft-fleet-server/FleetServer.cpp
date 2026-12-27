@@ -167,17 +167,17 @@ bool FleetServer::start(std::string* err)
         return false;
     }
 
-    const auto l1 = [this](const std::string& machine)
+    const auto entryOf = [this](const std::string& machine)
     {
         return m_register->entry(machine);
     };
 
-    const auto l2 = [this](const std::string& machine)
+    const auto machineOf = [this](const std::string& machine)
     {
         return m_machines->machine(machine, Time::now());
     };
 
-    const auto l3 = [this](const std::string& envelope, updraft::base::TimePoint now)
+    const auto pushEnvelope = [this](const std::string& envelope, updraft::base::TimePoint now)
     {
         std::string id;
         return push(envelope, {}, now, &id);
@@ -186,9 +186,9 @@ bool FleetServer::start(std::string* err)
     m_automation = std::make_unique<AutomationApprover>(*m_db, m_trust, *m_audit, *m_commands,
                                                         AutomationApprover::Around
                                                         {
-                                                            l1,
-                                                            l2,
-                                                            l3
+                                                            entryOf,
+                                                            machineOf,
+                                                            pushEnvelope
                                                         });
 
     if (!m_automation->start(m_opt.automation, m_opt.approver, m_opt.updates.folder, Time::now(), err))
@@ -224,32 +224,32 @@ bool FleetServer::start(std::string* err)
 
     m_assignments = std::make_unique<Assignments>(*m_db, *m_machines, *m_audit, m_opt.updates.folder);
     m_news = std::make_unique<UpdateNews>(m_updates, *m_machines);
-    const auto l4 = [this](const std::string& account, const std::string& session)
+    const auto mayStillWatch = [this](const std::string& account, const std::string& session)
     {
         return m_accounts->stillAllowed(updraft::accounts::Role::Viewer, account, session);
     };
 
-    const auto l5 = [this](const std::string& machine)
+    const auto isOpen = [this](const std::string& machine)
     {
         return m_register->isOpen(machine);
     };
 
-    const auto l6 = [this](const std::string& machine, const std::vector<std::string>& groups, const Json& seen)
+    const auto waitsForSettings = [this](const std::string& machine, const std::vector<std::string>& groups, const Json& seen)
     {
         return m_settings->waitsFor(machine, groups, seen, Time::now());
     };
 
-    const auto l7 = [this](const std::string& machine)
+    const auto helpSeen = [this](const std::string& machine)
     {
         return updraft::HelpState::seen(HelpStore(*m_db).states(machine));
     };
 
-    const auto l8 = [this](const std::string& machine, const Json& seen)
+    const auto waitsForNews = [this](const std::string& machine, const Json& seen)
     {
         return m_news->waitsFor(machine, seen);
     };
 
-    const auto l9 = [this](const std::string& seen)
+    const auto trustSeen = [this](const std::string& seen)
     {
         return m_news->trustFor(seen);
     };
@@ -259,22 +259,22 @@ bool FleetServer::start(std::string* err)
         {
             m_lock,
             *m_commands,
-            l4,
-            l5,
-            l6,
-            l7,
-            l8,
-            l9
+            mayStillWatch,
+            isOpen,
+            waitsForSettings,
+            helpSeen,
+            waitsForNews,
+            trustSeen
         });
 
     if (!m_opt.metricsToken.empty())
     {
-        const auto l10 = [this]
+        const auto countAgents = [this]
         {
             return m_live->agents();
         };
 
-        m_metrics = std::make_unique<FleetMetrics>(m_opt.metricsToken, m_lock, *m_db, *m_machines, l10);
+        m_metrics = std::make_unique<FleetMetrics>(m_opt.metricsToken, m_lock, *m_db, *m_machines, countAgents);
     }
 
     if (!m_updates.start(m_opt.updates, m_opt.http, err))
@@ -283,12 +283,12 @@ bool FleetServer::start(std::string* err)
     }
 
     m_news->look();
-    const auto l11 = [this](const Request& r)
+    const auto onMachineAnswer = [this](const Request& r)
     {
         return answerMachine(r);
     };
 
-    m_old = std::make_unique<OldClients>(m_lock, *m_approver, *m_register, m_updates, m_desk, l11);
+    m_old = std::make_unique<OldClients>(m_lock, *m_approver, *m_register, m_updates, m_desk, onMachineAnswer);
 
     if (!m_old->start(m_opt.updates.bind.empty() ? m_opt.http.bindAddress : m_opt.updates.bind, m_opt.oldClientsPort,
                       m_opt.http.proxies, err))
@@ -296,19 +296,19 @@ bool FleetServer::start(std::string* err)
         return false;
     }
 
-    const auto l12 = [this](const ResponderPtr& s, const Request& r)
+    const auto onRequest = [this](const ResponderPtr& s, const Request& r)
     {
         handle(s, r);
     };
 
-    m_http = std::make_unique<HttpServer>(m_opt.http, l12);
+    m_http = std::make_unique<HttpServer>(m_opt.http, onRequest);
 
     if (!m_http->start(err))
     {
         return false;
     }
 
-    const auto l13 = [this]
+    const auto onHousekeeping = [this]
     {
         if (m_stopping)
         {
@@ -326,7 +326,7 @@ bool FleetServer::start(std::string* err)
         followAssignments();
     };
 
-    m_housekeeper = std::make_unique<Housekeeper>(m_lock, *m_retention, *m_audit, m_export.get(), l13);
+    m_housekeeper = std::make_unique<Housekeeper>(m_lock, *m_retention, *m_audit, m_export.get(), onHousekeeping);
     m_housekeeper->start();
     return sayReady(err);
 }
@@ -380,26 +380,26 @@ bool FleetServer::openStores(std::string* err)
     m_removed = std::make_unique<RemovedData>(*m_db, m_opt.retention);
     m_retention = std::make_unique<Retention>(*m_db, m_opt.retention);
     m_audit = std::make_unique<AuditLog>(*m_db, m_trust);
-    const auto l1 = [this](std::initializer_list<std::string> topics)
+    const auto onCareChanged = [this](std::initializer_list<std::string> topics)
     {
         m_live->changed(topics);
         m_alerts->lookAgain();
     };
 
-    m_care = std::make_unique<FleetCare>(*m_db, *m_machines, *m_audit, l1, m_opt.retention.changesDays);
-    const auto l2 = [this]
+    m_care = std::make_unique<FleetCare>(*m_db, *m_machines, *m_audit, onCareChanged, m_opt.retention.changesDays);
+    const auto onHelpChanged = [this]
     {
         m_live->helpChanged();
     };
 
-    m_help = std::make_unique<HelpDesk>(*m_db, *m_audit, l2, m_opt.retention.helpDays);
+    m_help = std::make_unique<HelpDesk>(*m_db, *m_audit, onHelpChanged, m_opt.retention.helpDays);
     m_trustWatch = std::make_unique<TrustWatch>(*m_db, m_updates);
-    const auto l3 = [this](const std::string& machine)
+    const auto isConnected = [this](const std::string& machine)
     {
         return m_live && !m_live->transportOf(machine).empty();
     };
 
-    const auto l4 = [this]
+    const auto onAlertsChanged = [this]
     {
         if (m_live)
         {
@@ -407,7 +407,7 @@ bool FleetServer::openStores(std::string* err)
         }
     };
 
-    const auto l5 = [this]
+    const auto collectEvents = [this]
     {
         auto all = m_help->events();
 
@@ -426,10 +426,10 @@ bool FleetServer::openStores(std::string* err)
 
     m_alerts = std::make_unique<AlertDesk>(*m_db, *m_machines, *m_audit, AlertDesk::Around
     {
-        l3,
-        l4,
+        isConnected,
+        onAlertsChanged,
         m_opt.alerts,
-        l5
+        collectEvents
     });
     m_opt.desk.offers = m_opt.live.offers; // one list for everything that stays connected
 
@@ -731,7 +731,7 @@ bool FleetServer::startAccounts(std::string* err)
 
     const auto exclusive = [this](const std::function<void()>& f)
     {
-        const auto l1 = [this, &f]
+        const auto changeAndRecheck = [this, &f]
         {
             f();
             recheckDesktops();
@@ -742,7 +742,7 @@ bool FleetServer::startAccounts(std::string* err)
             }
         };
 
-        exclusively(l1);
+        exclusively(changeAndRecheck);
     };
 
     const auto refused = [this](const Request& r, const std::string& why)
@@ -754,12 +754,12 @@ bool FleetServer::startAccounts(std::string* err)
 
     if (!m_opt.mcpSignIn.empty())
     {
-        const auto l1 = [this](const ResponderPtr& s, const Request& r)
+        const auto handleUnsigned = [this](const ResponderPtr& s, const Request& r)
         {
             handleCaller(s, r, Caller{});
         };
 
-        const auto l2 = []
+        const auto secondsNow = []
         {
             return Time::now().time_since_epoch() / std::chrono::seconds(1);
         };
@@ -767,10 +767,10 @@ bool FleetServer::startAccounts(std::string* err)
         m_oauth = std::make_unique<OAuthDoor>(*m_accounts, m_opt.mcpSignIn,
                                               OAuthDoor::Around
                                               {
-                                                  l1,
+                                                  handleUnsigned,
                                                   exclusive,
                                                   refused,
-                                                  m_opt.accounts.now ? m_opt.accounts.now : l2,
+                                                  m_opt.accounts.now ? m_opt.accounts.now : secondsNow,
                                                   m_opt.clientFetch
                                               },
                                               m_opt.accounts.clock);
@@ -778,18 +778,18 @@ bool FleetServer::startAccounts(std::string* err)
 
     if (m_opt.mcp)
     {
-        const auto l1 = [this](const ResponderPtr& s, const Request& r, const Caller& c)
+        const auto handleSigned = [this](const ResponderPtr& s, const Request& r, const Caller& c)
         {
             handleCaller(s, r, c);
         };
 
-        const auto l2 = [this](const std::string& name)
+        const auto updateFile = [this](const std::string& name)
         {
             const auto file = m_updates.find("/updates/" + name);
             return file ? updraft::base::Fs::readFile(*file, 16 << 20) : std::nullopt;
         };
 
-        const auto l3 = [this](bool badToken)
+        const auto oauthChallenge = [this](bool badToken)
         {
             return m_oauth->challenge(badToken);
         };
@@ -797,10 +797,10 @@ bool FleetServer::startAccounts(std::string* err)
         m_mcp = std::make_unique<McpDoor>(
             *m_accounts, McpDoor::Around
             {
-                l1,
-                l2,
+                handleSigned,
+                updateFile,
                 refused,
-                m_oauth ? l3 : std::function<std::string(bool)>()
+                m_oauth ? oauthChallenge : std::function<std::string(bool)>()
             },
             m_opt.accounts.clock);
     }

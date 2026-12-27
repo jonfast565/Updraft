@@ -124,7 +124,7 @@ public:
         {
             ++requests;
             mostOpen = std::max(mostOpen, ++open);
-            auto l1 = [this, path, done = std::move(done)]
+            auto answerLater = [this, path, done = std::move(done)]
             {
                 --open;
 
@@ -144,7 +144,7 @@ public:
                 }
             };
 
-            m_waiting.push_back(std::move(l1));
+            m_waiting.push_back(std::move(answerLater));
         };
     }
 

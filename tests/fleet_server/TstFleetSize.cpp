@@ -28,37 +28,37 @@ public:
 
             const Json all = *Json::parse(f.timed("machines", ask));
             CHECK(all["machines"].size() == std::size_t(Fleet::kMachines));
-            const auto l1 = [&]
+            const auto listCommands = [&]
             {
                 return f.queue->list(f.now);
             };
 
-            const Json commands = *Json::parse(f.timed("commands", l1));
-            const auto l2 = [&]
+            const Json commands = *Json::parse(f.timed("commands", listCommands));
+            const auto listCompliance = [&]
             {
                 return f.machines->compliance(f.now);
             };
 
-            f.timed("compliance", l2);
-            const auto l3 = [&]
+            f.timed("compliance", listCompliance);
+            const auto listJobs = [&]
             {
                 return f.queue->jobs({});
             };
 
-            f.timed("jobs", l3);
-            const auto l4 = [&]
+            f.timed("jobs", listJobs);
+            const auto listJobsOfOne = [&]
             {
                 return f.queue->jobs(Fleet::id(300));
             };
 
-            f.timed("jobs-of-one", l4);
-            const auto l5 = [&]
+            f.timed("jobs-of-one", listJobsOfOne);
+            const auto buildSummary = [&]
             {
                 return FleetSummary(*f.db).build({}, f.now);
             };
 
-            f.timed("fleet", l5);
-            const auto l6 = [&]
+            f.timed("fleet", buildSummary);
+            const auto listKnown = [&]
             {
                 Json o = Json::Array{};
 
@@ -70,17 +70,17 @@ public:
                 return o;
             };
 
-            f.timed("known", l6);
+            f.timed("known", listKnown);
             countsHold(f, commands);
 
             for (const int n : { 0, 11, 95, 300, 999 })
             {
-                const auto l7 = [&]
+                const auto readMachine = [&]
                 {
                     return f.machines->machine(Fleet::id(n), f.now);
                 };
 
-                const Json one = *Json::parse(f.timed(("machine-" + std::to_string(n)).c_str(), l7));
+                const Json one = *Json::parse(f.timed(("machine-" + std::to_string(n)).c_str(), readMachine));
                 CHECK(one["compliance"] == all["machines"].array()[std::size_t(n)]["compliance"]);
                 CHECK(one["products"] == all["machines"].array()[std::size_t(n)]["products"]);
             }
@@ -104,13 +104,13 @@ public:
         }
 
         REQUIRE(store.save(set, "alice", f.now));
-        const auto l1 = [](const std::string&)
+        const auto neverConnected = [](const std::string&)
         {
             return false;
         };
 
-        const auto l2 = [] {};
-        AlertDesk desk(*f.db, *f.machines, *f.audit, { l1, l2, {} });
+        const auto ignoreChange = [] {};
+        AlertDesk desk(*f.db, *f.machines, *f.audit, { neverConnected, ignoreChange, {} });
         REQUIRE(desk.open(f.now));
         const auto timed = [&](const char* name, base::TimePoint at)
         {

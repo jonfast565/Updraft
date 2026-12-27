@@ -105,7 +105,7 @@ void QtFleetClient::request(const QByteArray& method, const QString& path, const
 void QtFleetClient::send(const QByteArray& method, const QString& path, const QByteArray& body, Callback done,
                          bool again)
 {
-    auto l1 = [=, this, token = token()](int status, const base::Json& b)
+    auto onAnswer = [=, this, token = token()](int status, const base::Json& b)
     {
         const QJsonObject answer = QtJson::toQt(opened(path.toStdString(), status, b)).toObject();
 
@@ -119,7 +119,7 @@ void QtFleetClient::send(const QByteArray& method, const QString& path, const QB
             return;
         }
 
-        auto l2 = [=, self = QPointer(this)](bool confirmed)
+        auto onConfirmed = [=, self = QPointer(this)](bool confirmed)
         {
             if (self && confirmed && self->token() == token)
             {
@@ -132,10 +132,10 @@ void QtFleetClient::send(const QByteArray& method, const QString& path, const QB
             }
         };
 
-        m_confirm(std::move(l2));
+        m_confirm(std::move(onConfirmed));
     };
 
-    m_client.request(method.toStdString(), path.toStdString(), body.toStdString(), std::move(l1));
+    m_client.request(method.toStdString(), path.toStdString(), body.toStdString(), std::move(onAnswer));
 }
 
 void QtFleetClient::poll(const QString& path, Callback done)
@@ -152,7 +152,7 @@ void QtFleetClient::poll(const QString& path, Callback done)
 
 void QtFleetClient::get(const std::string& path, fleet_client::FleetClient::Callback done)
 {
-    auto l1 = [this, path, done = std::move(done)](int status, const base::Json& b)
+    auto onAnswerNow = [this, path, done = std::move(done)](int status, const base::Json& b)
     {
         if (done)
         {
@@ -160,7 +160,7 @@ void QtFleetClient::get(const std::string& path, fleet_client::FleetClient::Call
         }
     };
 
-    m_client.request("GET", path, {}, std::move(l1));
+    m_client.request("GET", path, {}, std::move(onAnswerNow));
 }
 
 quint64 QtFleetClient::watch(const QStringList& topics, std::function<void()> changed)

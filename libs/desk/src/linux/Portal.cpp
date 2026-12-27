@@ -85,12 +85,12 @@ Portal::Outcome Portal::request(const char* interface, const char* method, BusAr
     }
 
     std::unique_lock lock(m_lock);
-    const auto l1 = [&]
+    const auto hasResponse = [&]
     {
         return m_responses.contains(path) || m_interrupted || m_gone;
     };
 
-    const bool answered = m_wake.wait_for(lock, std::chrono::milliseconds(timeoutMs), l1);
+    const bool answered = m_wake.wait_for(lock, std::chrono::milliseconds(timeoutMs), hasResponse);
 
     if (m_gone && !m_interrupted)
     {
@@ -127,12 +127,12 @@ Portal::Outcome Portal::start(Scope scope, const PortalFacts& facts, const std::
 
     if (!std::exchange(m_listening, true))
     {
-        const auto l1 = [this](const std::string& path, const std::string& member, const Json& args)
+        const auto onPortalSignal = [this](const std::string& path, const std::string& member, const Json& args)
         {
             onSignal(path, member, args);
         };
 
-        m_bus->listen("type='signal',sender='org.freedesktop.portal.Desktop'", l1);
+        m_bus->listen("type='signal',sender='org.freedesktop.portal.Desktop'", onPortalSignal);
         // a portal that crashed closes no session
         m_bus->call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "AddMatch",
                     {

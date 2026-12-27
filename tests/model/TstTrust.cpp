@@ -138,67 +138,67 @@ public:
     {
         const auto change = [](TestFleet&) {};
         CHECK_EQ(problemAfter(change), "");
-        const auto l1 = [](TestFleet& f)
+        const auto allowScripts = [](TestFleet& f)
         {
             f.account("server").may.push_back("command:run-script");
         };
 
-        CHECK_EQ(problemAfter(l1), "server: a service can't hold command:run-script");
-        const auto l2 = [](TestFleet& f)
+        CHECK_EQ(problemAfter(allowScripts), "server: a service can't hold command:run-script");
+        const auto allowUnknownRight = [](TestFleet& f)
         {
             f.account("server").may.push_back("command:made-up-later");
         };
 
-        CHECK_EQ(problemAfter(l2), "server: a service can't hold command:made-up-later");
-        const auto l3 = [](TestFleet& f)
+        CHECK_EQ(problemAfter(allowUnknownRight), "server: a service can't hold command:made-up-later");
+        const auto allowGrant = [](TestFleet& f)
         {
             f.account("server").may.push_back("grant");
         };
 
-        CHECK_EQ(problemAfter(l3), "server: a service can't hold grant");
-        const auto l4 = [](TestFleet& f)
+        CHECK_EQ(problemAfter(allowGrant), "server: a service can't hold grant");
+        const auto allowRelease = [](TestFleet& f)
         {
             f.account("server").may.push_back("release");
         };
 
-        CHECK_EQ(problemAfter(l4), "server: one service can't hold release and policy");
-        const auto l5 = [](TestFleet& f)
+        CHECK_EQ(problemAfter(allowRelease), "server: one service can't hold release and policy");
+        const auto allowActivation = [](TestFleet& f)
         {
             f.account("alex").may.push_back("activation");
         };
 
-        CHECK_EQ(problemAfter(l5), "alex: a person can't hold activation");
-        const auto l6 = [](TestFleet& f)
+        CHECK_EQ(problemAfter(allowActivation), "alex: a person can't hold activation");
+        const auto repeatKey = [](TestFleet& f)
         {
             f.account("alex").certificates.push_back(f.account("server").certificates[0]);
         };
 
-        CHECK_EQ(problemAfter(l6), "server: a key is listed twice");
-        const auto l7 = [](TestFleet& f)
+        CHECK_EQ(problemAfter(repeatKey), "server: a key is listed twice");
+        const auto certifyTwice = [](TestFleet& f)
         {
             f.certify("alex");
             f.certify("alex");
         };
 
-        CHECK_EQ(problemAfter(l7), "alex must have one certificate, or two while it is renewed");
-        const auto l8 = [](TestFleet& f)
+        CHECK_EQ(problemAfter(certifyTwice), "alex must have one certificate, or two while it is renewed");
+        const auto setSimilarLabel = [](TestFleet& f)
         {
             f.account("server").label = "ALEX";
         };
 
-        CHECK_EQ(problemAfter(l8), "server: its name looks the same as another account's");
-        const auto l9 = [](TestFleet& f)
+        CHECK_EQ(problemAfter(setSimilarLabel), "server: its name looks the same as another account's");
+        const auto revokeListed = [](TestFleet& f)
         {
             f.file.revoked = { "alex" };
         };
 
-        CHECK_EQ(problemAfter(l9), "alex was revoked: its id can't be used again");
-        const auto l10 = [](TestFleet& f)
+        CHECK_EQ(problemAfter(revokeListed), "alex was revoked: its id can't be used again");
+        const auto repeatId = [](TestFleet& f)
         {
             f.account("alex").id = "server";
         };
 
-        CHECK_EQ(problemAfter(l10), "server is listed twice");
+        CHECK_EQ(problemAfter(repeatId), "server is listed twice");
         TestFleet f;
         f.person("alex", { "release" });
         f.account("alex").certificates[0].key = f.rootPair.publicKey;
@@ -230,26 +230,26 @@ public:
 
         const auto delay = [](TestFleet&, Account&) {};
         CHECK_EQ(after(delay), "");
-        const auto l1 = [](TestFleet&, Account& a)
+        const auto dropRights = [](TestFleet&, Account& a)
         {
             a.may.clear();
         };
 
-        CHECK_EQ(after(l1),
+        CHECK_EQ(after(dropRights),
                  ""); // one that is there and signs nothing
-        const auto l2 = [](TestFleet&, Account& a)
+        const auto allowAllMachines = [](TestFleet&, Account& a)
         {
             a.allMachines = true;
             a.machines.clear();
         };
 
-        CHECK(after(l2).find("never for all") != std::string::npos);
-        const auto l3 = [](TestFleet&, Account& a)
+        CHECK(after(allowAllMachines).find("never for all") != std::string::npos);
+        const auto dropMachines = [](TestFleet&, Account& a)
         {
             a.machines.clear();
         };
 
-        CHECK(!after(l3).empty());
+        CHECK(!after(dropMachines).empty());
 
         for (const char* more :
         {
@@ -259,21 +259,21 @@ public:
             "a-right-of-tomorrow"
         })
         {
-            const auto l4 = [&](TestFleet&, Account& a)
+            const auto addRight = [&](TestFleet&, Account& a)
             {
                 a.may.push_back(more);
             };
 
-            CHECK_EQ(after(l4), std::string("bot: automation can't hold ") + more);
+            CHECK_EQ(after(addRight), std::string("bot: automation can't hold ") + more);
         }
 
-        const auto l5 = [](TestFleet& f, Account& a)
+        const auto certifyTooLong = [](TestFleet& f, Account& a)
         {
             a.certificates.clear();
             f.certify("bot", 32 * TestFleet::kDay);
         };
 
-        CHECK_EQ(after(l5), "bot: a certificate of automation lasts at most 30 days");
+        CHECK_EQ(after(certifyTooLong), "bot: a certificate of automation lasts at most 30 days");
         // Fifty machines, however many accounts they are spread over
         const auto many = [](int from, int to)
         {
@@ -363,51 +363,51 @@ public:
             return why.substr(why.rfind(": ") + 2);
         };
 
-        const auto l1 = [](TestFleet& f)
+        const auto changeUntil = [](TestFleet& f)
         {
             f.account("alex").certificates[0].until += TestFleet::kDay;
         };
 
-        CHECK_EQ(refused(l1), "the trust file says something else about it");
-        const auto l2 = [](TestFleet& f)
+        CHECK_EQ(refused(changeUntil), "the trust file says something else about it");
+        const auto changeKey = [](TestFleet& f)
         {
             f.account("alex").certificates[0].key = Crypto::generateKeyPair().publicKey;
         };
 
-        CHECK_EQ(refused(l2), "the trust file says something else about it");
-        const auto l3 = [](TestFleet& f)
+        CHECK_EQ(refused(changeKey), "the trust file says something else about it");
+        const auto changeId = [](TestFleet& f)
         {
             f.account("alex").id = "alexa";
         };
 
-        CHECK_EQ(refused(l3), "it is for 'alex'");
-        const auto l4 = [](TestFleet& f)
+        CHECK_EQ(refused(changeId), "it is for 'alex'");
+        const auto changeKind = [](TestFleet& f)
         {
             f.account("alex").kind = Account::Kind::Service;
         };
 
-        CHECK_EQ(refused(l4), "it is of another kind");
-        const auto l5 = [](TestFleet& f)
+        CHECK_EQ(refused(changeKind), "it is of another kind");
+        const auto changeAutomationKind = [](TestFleet& f)
         {
             f.automation("bot", {}, { "0011223344556677" });
             f.account("bot").kind = Account::Kind::Person;
         };
 
-        CHECK_EQ(refused(l5), "it is of another kind");
-        const auto l6 = [](TestFleet& f)
+        CHECK_EQ(refused(changeAutomationKind), "it is of another kind");
+        const auto useForeignCertificates = [](TestFleet& f)
         {
             TestFleet g;
             g.person("alex", {});
             f.account("alex").certificates = g.account("alex").certificates;
         };
 
-        CHECK_EQ(refused(l6), "it was not issued by the root itself");
-        const auto l7 = [](TestFleet& f)
+        CHECK_EQ(refused(useForeignCertificates), "it was not issued by the root itself");
+        const auto breakCertificate = [](TestFleet& f)
         {
             f.account("alex").certificates[0].x509 = "nonsense";
         };
 
-        CHECK_EQ(refused(l7), "it is not a certificate");
+        CHECK_EQ(refused(breakCertificate), "it is not a certificate");
     }
 
     void twoCertificatesAreOneApprover()
@@ -476,28 +476,28 @@ public:
         };
 
         CHECK(taken(first, edited(edits)) == Trust::Taken::Refused);
-        const auto l1 = [](auto& s)
+        const auto dropFirstSignature = [](auto& s)
         {
             auto one = s[0]["signatures"].array();
             one.erase(one.begin());
             s[0].set("signatures", base::Json(one));
         };
 
-        CHECK(taken(first, edited(l1)) == Trust::Taken::Refused);
-        const auto l2 = [](auto& s)
+        CHECK(taken(first, edited(dropFirstSignature)) == Trust::Taken::Refused);
+        const auto dropLastSignature = [](auto& s)
         {
             auto one = s[0]["signatures"].array();
             one.pop_back();
             s[0].set("signatures", base::Json(one));
         };
 
-        CHECK(taken(first, edited(l2)) == Trust::Taken::Refused);
-        const auto l3 = [](auto& s)
+        CHECK(taken(first, edited(dropLastSignature)) == Trust::Taken::Refused);
+        const auto repeatStep = [](auto& s)
         {
             s.push_back(s[0]);
         };
 
-        CHECK(taken(first, edited(l3)) == Trust::Taken::Refused);
+        CHECK(taken(first, edited(repeatStep)) == Trust::Taken::Refused);
         // the chain alone moves nobody: a trust file of the root it knows is taken as ever
         TestFleet other;
         CHECK(taken(other.trust(), f.roots()) == Trust::Taken::Refused);

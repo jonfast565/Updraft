@@ -19,7 +19,7 @@ public:
     {
         std::shared_ptr<updraft::http::Stream> stream;
         std::promise<void> opened;
-        const auto l1 = [&](const ResponderPtr& s, const Request& r)
+        const auto answerSlowly = [&](const ResponderPtr& s, const Request& r)
         {
             if (r.path == "/slow")
             {
@@ -31,7 +31,7 @@ public:
             opened.set_value();
         };
 
-        HttpServer server({}, l1);
+        HttpServer server({}, answerSlowly);
         std::string err;
         REQUIRE_MESSAGE(server.start(&err), err);
         updraft::test::TcpSocket events;
@@ -84,13 +84,13 @@ public:
     {
         std::shared_ptr<updraft::http::Stream> stream;
         std::atomic<bool> opened{ false };
-        const auto l1 = [&](const ResponderPtr& s, const Request&)
+        const auto openStream = [&](const ResponderPtr& s, const Request&)
         {
             stream = s->stream(200, {});
             opened = true;
         };
 
-        auto server = std::make_unique<HttpServer>(HttpServer::Options{}, l1);
+        auto server = std::make_unique<HttpServer>(HttpServer::Options{}, openStream);
         std::string err;
         REQUIRE_MESSAGE(server->start(&err), err);
 
@@ -118,12 +118,12 @@ public:
                 client.reset();
             }
 
-            const auto l2 = [&]
+            const auto isStreamClosed = [&]
             {
                 return !stream->open();
             };
 
-            REQUIRE(updraft::test::Wait::until(l2));
+            REQUIRE(updraft::test::Wait::until(isStreamClosed));
             stream->send("x"); // after the server, too
         }
     }
@@ -131,19 +131,19 @@ public:
     // What was read just before a connection was dropped still arrives after it.
     void bytesThatArriveAsAConnectionIsDroppedAreIgnored()
     {
-        const auto l1 = [](const ResponderPtr& s, const Request&)
+        const auto abortRequest = [](const ResponderPtr& s, const Request&)
         {
             s->abort();
         };
 
-        HttpServer server({}, l1);
+        HttpServer server({}, abortRequest);
         std::string err;
         REQUIRE_MESSAGE(server.start(&err), err);
         std::vector<std::thread> clients;
 
         for (int i = 0; i < 8; ++i)
         {
-            auto l2 = [port = server.port()]
+            auto connectOften = [port = server.port()]
             {
                 for (int round = 0; round < 100; ++round)
                 {
@@ -170,7 +170,7 @@ public:
                 }
             };
 
-            clients.emplace_back(std::move(l2));
+            clients.emplace_back(std::move(connectOften));
         }
 
         for (std::thread& c : clients)
@@ -186,7 +186,7 @@ public:
     // Not a WebSocket request, or one without its key: refused, and the handler may still answer.
     void onlyAnUpgradeBecomesAWebSocket()
     {
-        const auto l1 = [&](const ResponderPtr& s, const Request& r)
+        const auto refuseUpgrade = [&](const ResponderPtr& s, const Request& r)
         {
             if (!s->upgrade(r, {}, {}))
             {
@@ -194,7 +194,7 @@ public:
             }
         };
 
-        HttpServer server({}, l1);
+        HttpServer server({}, refuseUpgrade);
         std::string err;
         REQUIRE_MESSAGE(server.start(&err), err);
         UPDRAFT_COMPARE(statusOf(exchange(server.port(), "GET / HTTP/1.1\r\nHost: h\r\n\r\n")), 426);
@@ -205,7 +205,7 @@ public:
     // One request that goes wrong ends itself, and not the server.
     void anErrorEndsOnlyItsRequest()
     {
-        const auto l1 = [&](const ResponderPtr& s, const Request& r)
+        const auto answerOrThrow = [&](const ResponderPtr& s, const Request& r)
         {
             if (r.path == "/bad")
             {
@@ -215,7 +215,7 @@ public:
             s->send(200, "fine");
         };
 
-        HttpServer server({}, l1);
+        HttpServer server({}, answerOrThrow);
         std::string err;
         REQUIRE_MESSAGE(server.start(&err), err);
         UPDRAFT_COMPARE(statusOf(exchange(server.port(), "GET /bad HTTP/1.1\r\nHost: h\r\n\r\n")), 500);
@@ -228,12 +228,12 @@ public:
     {
         HttpServer::Options o;
         o.maxUnasked = 5;
-        const auto l1 = [](const ResponderPtr& s, const Request&)
+        const auto answerFine = [](const ResponderPtr& s, const Request&)
         {
             s->send(200, "fine");
         };
 
-        HttpServer server(o, l1);
+        HttpServer server(o, answerFine);
         std::string err;
         REQUIRE_MESSAGE(server.start(&err), err);
         std::vector<std::unique_ptr<updraft::test::TcpSocket>> silent;
@@ -278,14 +278,14 @@ public:
         std::weak_ptr<int> held;
         updraft::test::TempDir dir;
         updraft::test::writeFile(dir.path() + "/big", std::string(64 * 1024 * 1024, 'x'));
-        const auto l1 = [&](const ResponderPtr& s, const Request& r)
+        const auto sendBigFile = [&](const ResponderPtr& s, const Request& r)
         {
             const auto h = std::make_shared<int>(1);
             held = h;
             s->sendFile(dir.path() + "/big", r, {}, h);
         };
 
-        HttpServer server(o, l1);
+        HttpServer server(o, sendBigFile);
         std::string err;
         REQUIRE_MESSAGE(server.start(&err), err);
         updraft::test::TcpSocket client;
@@ -370,13 +370,13 @@ public:
         HttpServer::Options o;
         o.proxies = *p;
         Request seen;
-        const auto l1 = [&](const ResponderPtr& s, const Request& r)
+        const auto keepRequest = [&](const ResponderPtr& s, const Request& r)
         {
             seen = r;
             s->send(200, "");
         };
 
-        HttpServer server(o, l1);
+        HttpServer server(o, keepRequest);
         REQUIRE_MESSAGE(server.start(&why), why);
         exchange(
             server.port(),

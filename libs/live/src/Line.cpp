@@ -34,27 +34,27 @@ Line::Line(io::Scheduler& scheduler, io::HttpClient& http, Options options, Hook
     };
 
     m_open.setCallback(callback);
-    const auto l1 = [this]
+    const auto onSilence = [this]
     {
         ended(0);
     };
 
-    m_silence.setCallback(l1);
-    const auto l2 = [this]
+    m_silence.setCallback(onSilence);
+    const auto tryBetter = [this]
     {
         m_step = 0;
         drop();
         open();
     };
 
-    m_better.setCallback(l2);
-    const auto l3 = [this]
+    m_better.setCallback(tryBetter);
+    const auto onRewatch = [this]
     {
         drop();
         open();
     };
 
-    m_rewatch.setCallback(l3);
+    m_rewatch.setCallback(onRewatch);
 }
 
 Line::~Line()
@@ -71,12 +71,12 @@ void Line::watch(const std::vector<std::string>& topics)
         now[t] = m_told.contains(t) ? m_told[t] : std::string();
     }
 
-    const auto l1 = [](const auto& a, const auto& b)
+    const auto hasSameTopic = [](const auto& a, const auto& b)
     {
         return a.first == b.first;
     };
 
-    const bool same = std::equal(now.begin(), now.end(), m_told.begin(), m_told.end(), l1);
+    const bool same = std::equal(now.begin(), now.end(), m_told.begin(), m_told.end(), hasSameTopic);
     if (same)
     {
         return;

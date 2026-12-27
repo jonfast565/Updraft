@@ -36,28 +36,28 @@ public:
             };
 
             scoped.after(5ms, callback);
-            const auto l1 = [&]
+            const auto addLate = [&]
             {
                 order += 'z';
             };
 
-            const auto kept = scoped.after(1ms, l1);
+            const auto kept = scoped.after(1ms, addLate);
             scoped.cancel(kept);
         }
 
-        const auto l2 = [&]
+        const auto addFirst = [&]
         {
             order += 'a';
         };
 
-        loop.post(l2);
-        const auto l3 = [&]
+        loop.post(addFirst);
+        const auto addLastAndStop = [&]
         {
             order += 'b';
             loop.stop();
         };
 
-        loop.after(20ms, l3);
+        loop.after(20ms, addLastAndStop);
         loop.run();
         UPDRAFT_COMPARE(order, std::string("ab"));
     }
@@ -140,24 +140,24 @@ public:
         };
 
         loop.after(30ms, callback);
-        const auto l1 = [&]
+        const auto addFirst = [&]
         {
             order += 'a';
         };
 
-        loop.after(10ms, l1);
-        const auto l2 = [&]
+        loop.after(10ms, addFirst);
+        const auto addDropped = [&]
         {
             order += 'x';
         };
 
-        const auto dropped = loop.after(15ms, l2);
-        const auto l3 = [&]
+        const auto dropped = loop.after(15ms, addDropped);
+        const auto addSecond = [&]
         {
             order += 'b';
         };
 
-        loop.after(20ms, l3);
+        loop.after(20ms, addSecond);
         loop.cancel(dropped);
         const auto start = std::chrono::steady_clock::now();
         loop.run();
@@ -182,13 +182,13 @@ public:
                 loop.post(std::move(path));
             }
 
-            const auto l1 = [&]
+            const auto keepThread = [&]
             {
                 ranOn = std::this_thread::get_id();
                 loop.stop();
             };
 
-            loop.post(l1);
+            loop.post(keepThread);
         };
 
         std::thread t(work);
@@ -270,24 +270,24 @@ public:
         };
 
         w = loop.watch(fds[0], EventLoop::Read, callback);
-        const auto l1 = [&]
+        const auto writePipe = [&]
         {
             [[maybe_unused]] auto n = ::write(fds[1], "hi", 2);
         };
 
-        loop.after(5ms, l1);
-        const auto l2 = [&]
+        loop.after(5ms, writePipe);
+        const auto closePipe = [&]
         {
             ::close(fds[1]);
         };
 
-        loop.after(15ms, l2);
-        const auto l3 = [&]
+        loop.after(15ms, closePipe);
+        const auto stopLoop = [&]
         {
             loop.stop();
         };
 
-        loop.after(10s, l3);
+        loop.after(10s, stopLoop);
         loop.run();
         ::close(fds[0]);
         UPDRAFT_COMPARE(got, std::string("hi"));
@@ -311,12 +311,12 @@ public:
         };
 
         w = loop.watch(fds[1], EventLoop::Write, callback);
-        const auto l1 = [&]
+        const auto stopLoop = [&]
         {
             loop.stop();
         };
 
-        loop.after(50ms, l1);
+        loop.after(50ms, stopLoop);
         loop.run();
         ::close(fds[0]);
         ::close(fds[1]);

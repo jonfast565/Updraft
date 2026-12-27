@@ -98,7 +98,7 @@ void AccountsDesk::load()
     };
 
     m_core->client()->request("GET", kAccounts, {}, std::move(done));
-    auto l1 = [this, self = QPointer(this), turn](int status, const QJsonObject& body)
+    auto onSettings = [this, self = QPointer(this), turn](int status, const QJsonObject& body)
     {
         if (!self || turn != m_turn)
         {
@@ -110,7 +110,7 @@ void AccountsDesk::load()
         show();
     };
 
-    m_core->client()->request("GET", kSettings, {}, std::move(l1));
+    m_core->client()->request("GET", kSettings, {}, std::move(onSettings));
     m_approvers.load();
 }
 
@@ -490,13 +490,13 @@ void AccountsDesk::askToApply(bool known)
         return;
     }
 
-    auto l1 = [this, to = path(), changes]
+    auto sendAll = [this, to = path(), changes]
     {
         putBack();
         sendChanges(to, changes);
     };
 
-    m_ask({ tr("Change %1").arg(user()), words.join(u' '), tr("Apply") }, std::move(l1));
+    m_ask({ tr("Change %1").arg(user()), words.join(u' '), tr("Apply") }, std::move(sendAll));
 }
 
 // The server takes one change at a time. The next is not sent when one is refused.
@@ -561,12 +561,12 @@ void AccountsDesk::resetFactor()
         const QString words =
             tr("Turn off the second factor of “%1”? Until they set up a new one, they need only a password. Check that they asked for this.")
                 .arg(user());
-        auto l1 = [this, to = path("/reset-two-factor")]
+        auto resetFactor = [this, to = path("/reset-two-factor")]
         {
             send("POST", to, {}, tr("The second factor is off."));
         };
 
-        m_ask({ tr("Reset second factor"), words + u' ' + ending(known), tr("Turn off") }, std::move(l1));
+        m_ask({ tr("Reset second factor"), words + u' ' + ending(known), tr("Turn off") }, std::move(resetFactor));
     };
 
     m_sessions.load(std::move(err));
@@ -593,7 +593,7 @@ void AccountsDesk::link(int company)
 void AccountsDesk::send(const QByteArray& method, const QString& path, const QJsonObject& body, const QString& done,
                         Done then)
 {
-    auto l1 = [this, self = QPointer(this), done, then = std::move(then)](int status, const QJsonObject& answer)
+    auto onAnswer = [this, self = QPointer(this), done, then = std::move(then)](int status, const QJsonObject& answer)
     {
         if (!self)
         {
@@ -611,7 +611,7 @@ void AccountsDesk::send(const QByteArray& method, const QString& path, const QJs
         load();
     };
 
-    m_core->client()->request(method, path, QJsonDocument(body).toJson(QJsonDocument::Compact), std::move(l1));
+    m_core->client()->request(method, path, QJsonDocument(body).toJson(QJsonDocument::Compact), std::move(onAnswer));
 }
 
 QString AccountsDesk::company() const
@@ -827,13 +827,13 @@ void AccountsDesk::applyPolicy()
         words << lost(key, m_marked.value(key));
     }
 
-    auto l1 = [this, body]
+    auto saveSettings = [this, body]
     {
         m_marked.clear();
         send("PUT", kSettings, body, tr("Saved."));
     };
 
-    m_ask({ tr("Change how people sign in"), words.join(u'\n'), tr("Apply") }, std::move(l1));
+    m_ask({ tr("Change how people sign in"), words.join(u'\n'), tr("Apply") }, std::move(saveSettings));
 }
 
 } // namespace updraft::fleet_ui

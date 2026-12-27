@@ -153,12 +153,12 @@ public:
         UPDRAFT_COMPARE(p.code, std::string("tool"));
         REQUIRE_MESSAGE((!Text::contains(p.detail, dir.path()) && !Text::contains(p.detail, "/i/")), p.detail);
         REQUIRE(!Fs::existsAny(target));
-        const auto l1 = [](const std::string&, const std::vector<std::string>&)
+        const auto runNothing = [](const std::string&, const std::vector<std::string>&)
         {
             return base::Process::Outcome{};
         };
 
-        const DiskImage none("/q/none", l1);
+        const DiskImage none("/q/none", runNothing);
         REQUIRE(Text::contains(none.write(file, "qcow2", target, "vmdk", 20).detail, "vms.qemu_img"));
     }
 
@@ -264,8 +264,8 @@ public:
             if (which == "virtualbox")
             {
                 REQUIRE(Fs::makeDirs(dir.path() + "/none"));
-                const auto l1 = [](int) {};
-                host = std::make_unique<VirtualBoxHost>("/v/VBoxManage", exec, exec, l1);
+                const auto runNothing = [](int) {};
+                host = std::make_unique<VirtualBoxHost>("/v/VBoxManage", exec, exec, runNothing);
             }
 
             (void)host->create(c);

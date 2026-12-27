@@ -126,30 +126,30 @@ void registerEnvOps(OpRegistry& m)
     };
 
     m.add("envset", cap);
-    const auto l1 = [](OpEnv& env, const OpArgs& a)
+    const auto deleteVariable = [](OpEnv& env, const OpArgs& a)
     {
         return varOp(env, a, false);
     };
 
-    m.add("envdelete", l1);
-    const auto l2 = [](OpEnv& env, const OpArgs& a)
+    m.add("envdelete", deleteVariable);
+    const auto appendPath = [](OpEnv& env, const OpArgs& a)
     {
         return pathOp(env, a, "append");
     };
 
-    m.add("envpathappend", l2);
-    const auto l3 = [](OpEnv& env, const OpArgs& a)
+    m.add("envpathappend", appendPath);
+    const auto prependPath = [](OpEnv& env, const OpArgs& a)
     {
         return pathOp(env, a, "prepend");
     };
 
-    m.add("envpathprepend", l3);
-    const auto l4 = [](OpEnv& env, const OpArgs& a)
+    m.add("envpathprepend", prependPath);
+    const auto removePath = [](OpEnv& env, const OpArgs& a)
     {
         return pathOp(env, a, "remove");
     };
 
-    m.add("envpathremove", l4);
+    m.add("envpathremove", removePath);
 }
 
 } // namespace updraft::uds

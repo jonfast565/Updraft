@@ -901,14 +901,14 @@ int Verbs::follow(const std::string& id, const std::string& log, const std::stri
 
 int Verbs::files() const
 {
-    const auto l1 = [this](const std::string& path, std::string* why)
+    const auto fetch = [this](const std::string& path, std::string* why)
     {
         return FleetCommand::call(m_p.value("server"),
                                   FleetCommand::tokenFor(m_p.value("server"), m_p.value("token-file")), "GET", path, {},
                                   why);
     };
 
-    return BundleCommand::save(m_p, l1);
+    return BundleCommand::save(m_p, fetch);
 }
 
 int Verbs::status() const

@@ -57,12 +57,12 @@ public:
         };
 
         REQUIRE(test::Wait::waitFor(done, 5000));
-        const auto l1 = []
+        const auto never = []
         {
             return false;
         };
 
-        (void)test::Wait::waitFor(l1, 700);
+        (void)test::Wait::waitFor(never, 700);
         UPDRAFT_COMPARE(wire.packets().size(), std::size_t(6)); // three rounds of two, and then quiet
         const std::string& p = wire.packets()[0];
         UPDRAFT_COMPARE(p.size(), std::size_t(102));
@@ -198,31 +198,31 @@ public:
         UPDRAFT_COMPARE(w.mine()["sender"]["id"].asString(), w.me);
 
         w.push("wake-1", 1);
-        const auto l1 = [&]
+        const auto hasResult = [&]
         {
             return !w.result("wake-1")["outcome"].asString().empty();
         };
 
-        REQUIRE(w.until(l1));
+        REQUIRE(w.until(hasResult));
         UPDRAFT_COMPARE(w.result("wake-1")["outcome"].asString(), std::string("applied"));
         UPDRAFT_COMPARE(w.result("wake-1")["code"].asString(), std::string("sent"));
-        const auto l2 = [&]
+        const auto hasSentAll = [&]
         {
             return wire.packets().size() >= 6;
         };
 
-        REQUIRE(test::Wait::waitFor(l2, 5000));
+        REQUIRE(test::Wait::waitFor(hasSentAll, 5000));
 
         // the owner changes their mind: the server forgets the addresses
         w.cfg.report.wakeNetwork.clear();
         w.cfg.wakeSend = false;
         w.start(wire.here());
-        const auto l3 = [&]
+        const auto hasNoNetwork = [&]
         {
             return !w.mine().contains("network");
         };
 
-        REQUIRE(w.until(l3));
+        REQUIRE(w.until(hasNoNetwork));
     }
 };
 

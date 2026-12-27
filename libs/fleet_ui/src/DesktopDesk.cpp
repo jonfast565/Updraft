@@ -346,12 +346,12 @@ void DesktopDesk::onPicture(const desk::ViewerSession::Shown& s)
         }
     }
 
-    const auto l1 = [this]
+    const auto showLatest = [this]
     {
         showPicture();
     };
 
-    QMetaObject::invokeMethod(this, l1, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, showLatest, Qt::QueuedConnection);
 }
 
 void DesktopDesk::showPicture()

@@ -46,7 +46,7 @@ void ApprovalsDesk::load(Then then)
     };
 
     m_client->request("GET", QStringLiteral("/admin/signer"), {}, std::move(done));
-    auto l1 = [self](int status, const QJsonObject& body)
+    auto onAutomation = [self](int status, const QJsonObject& body)
     {
         if (!self || status != 200)
         {
@@ -57,8 +57,8 @@ void ApprovalsDesk::load(Then then)
         emit self->changed();
     };
 
-    m_client->request("GET", QStringLiteral("/admin/automation"), {}, std::move(l1));
-    auto l2 = [self, then](int status, const QJsonObject& body)
+    m_client->request("GET", QStringLiteral("/admin/automation"), {}, std::move(onAutomation));
+    auto onRound = [self, then](int status, const QJsonObject& body)
     {
         if (!self)
         {
@@ -80,7 +80,7 @@ void ApprovalsDesk::load(Then then)
         }
     };
 
-    m_client->request("GET", QStringLiteral("/admin/requests"), {}, std::move(l2));
+    m_client->request("GET", QStringLiteral("/admin/requests"), {}, std::move(onRound));
 }
 
 void ApprovalsDesk::forget()
@@ -142,7 +142,7 @@ void ApprovalsDesk::fail(const QString& why, const Then& then)
 // What waits is read again first: the list on the screen may be old.
 void ApprovalsDesk::change(const std::string& rootSecret, Edit edit, const QString& done, Then then)
 {
-    auto l1 = [this, self = QPointer(this), rootSecret, edit = std::move(edit), done, then = std::move(then)](bool ok)
+    auto changeLoaded = [this, self = QPointer(this), rootSecret, edit = std::move(edit), done, then = std::move(then)](bool ok)
     {
         if (!self)
         {
@@ -157,7 +157,7 @@ void ApprovalsDesk::change(const std::string& rootSecret, Edit edit, const QStri
         make(rootSecret, edit, done, then);
     };
 
-    load(std::move(l1));
+    load(std::move(changeLoaded));
 }
 
 void ApprovalsDesk::make(const std::string& rootSecret, const Edit& edit, const QString& done, Then then)
@@ -234,7 +234,7 @@ void ApprovalsDesk::renewAll(const std::string& rootSecret, Then then)
         return said->refused.empty() ? "every request needs a review first" : base::Text::join(said->refused, "; ");
     };
 
-    auto l1 = [this, self = QPointer(this), said, then = std::move(then)](bool ok)
+    auto onChanged = [this, self = QPointer(this), said, then = std::move(then)](bool ok)
     {
         if (!self)
         {
@@ -267,13 +267,13 @@ void ApprovalsDesk::renewAll(const std::string& rootSecret, Then then)
         }
     };
 
-    change(rootSecret, std::move(edit), {}, std::move(l1));
+    change(rootSecret, std::move(edit), {}, std::move(onChanged));
 }
 
 void ApprovalsDesk::send(const QByteArray& method, const QString& path, const Json& body, const QString& done,
                          Then then)
 {
-    auto l1 = [this, self = QPointer(this), done, then = std::move(then)](int status, const QJsonObject& answer)
+    auto onAnswer = [this, self = QPointer(this), done, then = std::move(then)](int status, const QJsonObject& answer)
     {
         if (!self)
         {
@@ -299,7 +299,7 @@ void ApprovalsDesk::send(const QByteArray& method, const QString& path, const Js
         }
     };
 
-    m_client->request(method, path, QByteArray::fromStdString(body.dump()), std::move(l1));
+    m_client->request(method, path, QByteArray::fromStdString(body.dump()), std::move(onAnswer));
 }
 
 void ApprovalsDesk::withdraw(const std::string& fingerprint)

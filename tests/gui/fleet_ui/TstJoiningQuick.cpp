@@ -395,12 +395,12 @@ public:
         b.change("system.firewall", fill);
         UPDRAFT_COMPARE(b.setting("system.firewall", "value"), QString("On"));
         UPDRAFT_COMPARE(b.setting("system.firewall", "note"), QString("“These settings” is off"));
-        const auto l1 = [](SettingForm* f)
+        const auto chooseOption = [](SettingForm* f)
         {
             f->setOption(2);
         };
 
-        b.change("system.apply", l1);
+        b.change("system.apply", chooseOption);
         const auto system = [&](const std::string& id, const char* states)
         {
             b.report(

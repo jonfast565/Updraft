@@ -134,7 +134,7 @@ class TstAutomationApprover
         },
                    Account::Kind kind = Account::Kind::Automation)
         {
-            const auto l1 = [&](const certs::RenewalRound& r, certs::TrustEditor& e)
+            const auto approveRequest = [&](const certs::RenewalRound& r, certs::TrustEditor& e)
             {
                 REQUIRE(r.requests.size() == 1);
                 UPDRAFT_COMPARE(r.requests[0].account(), std::string("bot"));
@@ -142,7 +142,7 @@ class TstAutomationApprover
                                 std::string());
             };
 
-            const auto a = atTheRoot(l1);
+            const auto a = atTheRoot(approveRequest);
             REQUIRE_MESSAGE(a.status == 200, a.text);
         }
 
@@ -288,7 +288,7 @@ public:
         REQUIRE_MESSAGE(b.pc.run() == Cli::Ok, b.pc.error);
         const auto fill = [&](const std::string& name, int count, bool automatic)
         {
-            const auto l1 = [&]
+            const auto addCommands = [&]
             {
                 auto& db = b.s->server().accounts().store().db();
                 for (int i = 0; i < count; ++i)
@@ -308,7 +308,7 @@ public:
                 }
             };
 
-            b.s->server().exclusively(l1);
+            b.s->server().exclusively(addCommands);
         };
 
         fill("auto", CommandQueue::kMaxStored - 1, true);
@@ -331,12 +331,12 @@ public:
         refuses(b, "run_script", b.args(), "keeps as many commands of automation");
         REQUIRE(!b.send(b.script("ver\n")).empty());
 
-        const auto l2 = [&]
+        const auto dropCommands = [&]
         {
             REQUIRE(b.s->server().accounts().store().db().execute("DELETE FROM commands WHERE account = 'auto'"));
         };
 
-        b.s->server().exclusively(l2);
+        b.s->server().exclusively(dropCommands);
         fill("people", CommandQueue::kMaxStored - 1, false);
         b.runs(b.args());
     }
@@ -366,7 +366,7 @@ public:
             b.s->call("POST", "/admin/access-keys", b.s->token("oli"),
                       json(R"({"password":"made up for tests","name":"x","scopes":["read","run"],"days":3})"));
         UPDRAFT_COMPARE(a.status, 400);
-        const auto l1 = [&]
+        const auto lowerRole = [&]
         {
             auto& store = b.s->server().accounts().store();
             auto eve = *store.byName("eve");
@@ -374,7 +374,7 @@ public:
             REQUIRE(store.save(eve));
         };
 
-        b.s->server().exclusively(l1);
+        b.s->server().exclusively(lowerRole);
         REQUIRE(!b.tool("run_script", b.args()).failure.empty());
         UPDRAFT_COMPARE(b.queued(), std::size_t(0));
     }
@@ -435,13 +435,13 @@ public:
             return Json().set("what", what).set("reason", "why").set("machines", Json(Json::Array{ b.machine }));
         };
 
-        const auto l1 = [&]
+        const auto setHostname = [&]
         {
             REQUIRE(b.s->server().accounts().store().db().execute(
                 "UPDATE machine_names SET hostname = 'DC01' WHERE machine = ?", { b.machine }));
         };
 
-        b.s->server().exclusively(l1); // as if it had reported that
+        b.s->server().exclusively(setHostname); // as if it had reported that
         UPDRAFT_COMPARE(MachineName::reported(b.listed()), std::string("DC01"));
         refuses(b, "run_script", b.args(), "vouched for the name");
         refuses(b, "run_script", b.args(), "Draft it"); // the other way: a person signs it
@@ -549,12 +549,12 @@ public:
         b.automateAs = "bot";
         b.again();
         refuses(b, "run_script", b.args(), "stopped automation");
-        const auto l1 = [&]
+        const auto dropStopTable = [&]
         {
             REQUIRE(b.s->server().accounts().store().db().execute("DROP TABLE automation_stopped"));
         };
 
-        b.s->server().exclusively(l1);
+        b.s->server().exclusively(dropStopTable);
         refuses(b, "run_script", b.args(), "can't tell whether");
     }
 
@@ -641,13 +641,13 @@ public:
                         400);
         UPDRAFT_COMPARE(b.s->call("POST", "/admin/automation/replace", b.admin, Json().set("replace", "bot-2")).status,
                         200);
-        const auto l1 = [&](const certs::RenewalRound& r, certs::TrustEditor& e)
+        const auto replaceKey = [&](const certs::RenewalRound& r, certs::TrustEditor& e)
         {
             REQUIRE(r.requests.size() == 1);
             UPDRAFT_COMPARE(e.replace("bot", r.requests[0].request(), b.days(30)), std::string());
         };
 
-        const auto a = b.atTheRoot(l1);
+        const auto a = b.atTheRoot(replaceKey);
         REQUIRE_MESSAGE(a.status == 200, a.text);
         b.runs(b.args());
         UPDRAFT_COMPARE(b.automation()["account"].asString(), std::string("bot-2"));

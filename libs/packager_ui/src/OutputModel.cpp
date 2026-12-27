@@ -29,12 +29,12 @@ OutputModel::OutputModel(QObject* parent)
 void OutputModel::setPick(PathPicker::Ask pick)
 {
     m_pick = std::move(pick);
-    const auto l1 = [this]
+    const auto pickKeyFile = [this]
     {
         return m_pick(PathPicker::For::File, tr("Approval key file"), {});
     };
 
-    m_key.setPick(l1);
+    m_key.setPick(pickKeyFile);
 }
 
 void OutputModel::setGitHub(const std::string& api)

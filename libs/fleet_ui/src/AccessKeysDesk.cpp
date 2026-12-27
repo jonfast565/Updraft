@@ -256,7 +256,7 @@ void AccessKeysDesk::end(const QString& id)
             {
                 tr("End the access key “%1”?").arg(name), tr("Whatever uses it is refused from then on."), tr("End")
             };
-    auto l1 = [this, id, name]
+    auto endKey = [this, id, name]
     {
         auto done = [this, self = QPointer(this), name](int status, const QJsonObject& body)
         {
@@ -274,7 +274,7 @@ void AccessKeysDesk::end(const QString& id)
         m_core->client()->request("DELETE", kPath + u'/' + id, {}, std::move(done));
     };
 
-    m_ask(words, std::move(l1));
+    m_ask(words, std::move(endKey));
 }
 
 void AccessKeysDesk::start()

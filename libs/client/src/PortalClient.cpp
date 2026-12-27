@@ -123,7 +123,7 @@ void PortalClient::call(const std::string& method, const Json& params, std::func
         return then(ipc::Reply::fail("not connected to the update agent"));
     }
 
-    auto l1 = [alive = std::weak_ptr<bool>(m_alive), then = std::move(then)](const ipc::Reply& r)
+    auto onAnswer = [alive = std::weak_ptr<bool>(m_alive), then = std::move(then)](const ipc::Reply& r)
     {
         if (!alive.expired())
         {
@@ -131,7 +131,7 @@ void PortalClient::call(const std::string& method, const Json& params, std::func
         }
     };
 
-    m_ipc->call(method, params, std::move(l1));
+    m_ipc->call(method, params, std::move(onAnswer));
 }
 
 void PortalClient::event(const std::string& name, const Json& p)

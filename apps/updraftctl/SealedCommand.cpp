@@ -133,14 +133,14 @@ std::vector<std::string> SealedCommand::machineKeys(const base::CommandLine& p, 
 std::shared_ptr<PageReader> SealedCommand::reader(const base::CommandLine& p, const Server& server, std::string* why)
 {
     const auto known = std::make_shared<std::map<std::string, std::vector<std::string>>>();
-    auto l1 = [known, p, server](const std::string& machine)
+    auto readMachineKey = [known, p, server](const std::string& machine)
     {
         // asked for when the first piece is here
         const auto it = known->find(machine);
         return it != known->end() ? it->second : (*known)[machine] = machineKeys(p, server, machine);
     };
 
-    auto reader = std::make_shared<PageReader>(std::move(l1));
+    auto reader = std::make_shared<PageReader>(std::move(readMachineKey));
     auto trust = [p, server, found = std::make_shared<std::optional<Trust>>()]
     {
         // asked for when that decides how output is read

@@ -26,7 +26,7 @@ class TstSystemProxy : public QObject
 public:
     void initTestCase()
     {
-        const auto l1 = [this](const http::ResponderPtr& s, const http::Request& r)
+        const auto answerRequest = [this](const http::ResponderPtr& s, const http::Request& r)
         {
             if (r.path == "/proxy.pac")
             {
@@ -47,7 +47,7 @@ public:
             s->send(404, "nope");
         };
 
-        m_server = std::make_unique<http::HttpServer>(http::HttpServer::Options{}, l1);
+        m_server = std::make_unique<http::HttpServer>(http::HttpServer::Options{}, answerRequest);
         std::string err;
         REQUIRE_MESSAGE(m_server->start(&err), err.c_str());
     }
