@@ -1,7 +1,6 @@
 #include "Spacing.h"
 
 #include <algorithm>
-#include <cctype>
 
 namespace conventions {
 
@@ -46,7 +45,7 @@ void Spacing::findBlocks()
     std::set<std::size_t> found;
 
     for (std::size_t i = 0; i < m_tokens.size(); ++i) {
-        if (m_tokens[i].startsLine && !open.empty() && isBraced(i) && isCode(open.back())) {
+        if (m_tokens[i].startsLine && !open.empty() && isBraced(i) && m_statements.isCode(open.back())) {
             found.insert(open.back());
         }
 
@@ -62,21 +61,9 @@ void Spacing::findBlocks()
     }
 }
 
-// Not the body of a class or a namespace: A() {...} is a constructor there.
-bool Spacing::isCode(std::size_t open) const
-{
-    for (std::size_t i = open; i-- > 0 && !isAny(m_tokens[i], {";", "{", "}", ")"});) {
-        if (isAny(m_tokens[i], {"class", "struct", "union", "namespace"})) {
-            return false;
-        }
-    }
-
-    return true;
-}
-
 void Spacing::spaceBlock(std::size_t open)
 {
-    const std::vector<Statement> all = statementsIn(open);
+    const std::vector<Statement> all = m_statements.statementsIn(open);
     const std::size_t close = m_statements.closing(open);
 
     for (std::size_t i = 0; i < all.size(); ++i) {
@@ -100,62 +87,6 @@ void Spacing::spaceBlock(std::size_t open)
     }
 }
 
-std::vector<Spacing::Statement> Spacing::statementsIn(std::size_t open) const
-{
-    std::vector<Statement> all;
-    const std::size_t close = m_statements.closing(open);
-    bool isFirst = true;
-
-    for (std::size_t i = m_statements.next(open + 1); i < close;) {
-        const std::size_t label = endOfLabel(i);
-
-        if (label < close) {
-            i = m_statements.next(label + 1);
-            isFirst = true;
-            continue;
-        }
-
-        const std::size_t last = std::min(endOf(i), close - 1);
-        all.push_back({i, last, isFirst});
-        isFirst = false;
-        i = m_statements.next(last + 1);
-    }
-
-    return all;
-}
-
-std::size_t Spacing::endOf(std::size_t at) const
-{
-    if (m_tokens[at].is("{")) {
-        return m_statements.closing(at);
-    }
-
-    if (isMacroBlock(at)) {
-        return m_statements.closing(m_statements.next(m_statements.closing(m_statements.next(at + 1)) + 1));
-    }
-
-    return m_statements.endOfStatement(at);
-}
-
-// case Kind::Open: or done:
-std::size_t Spacing::endOfLabel(std::size_t at) const
-{
-    const std::size_t after = m_statements.next(at + 1);
-
-    if (!isAny(m_tokens[at], {"case"})) {
-        const bool isLabel = m_tokens[at].isWord() && after < m_tokens.size() && m_tokens[after].is(":");
-        return isLabel ? after : m_tokens.size();
-    }
-
-    for (std::size_t i = after; i < m_tokens.size(); ++i) {
-        if (m_tokens[i].is(":")) {
-            return i;
-        }
-    }
-
-    return m_tokens.size();
-}
-
 bool Spacing::isBraced(std::size_t at) const
 {
     if (isAny(m_tokens[at], {"if", "for", "while", "do"})) {
@@ -163,23 +94,7 @@ bool Spacing::isBraced(std::size_t at) const
         return body < m_tokens.size() && m_tokens[body].is("{");
     }
 
-    return isAny(m_tokens[at], {"switch", "try", "{"}) || isMacroBlock(at);
-}
-
-// SUBCASE("why") {...}
-bool Spacing::isMacroBlock(std::size_t at) const
-{
-    const std::size_t open = m_statements.next(at + 1);
-    const bool isCall = m_tokens[at].isWord() && open < m_tokens.size() && m_tokens[open].is("(");
-
-    const bool isMacro = std::none_of(m_tokens[at].text.begin(), m_tokens[at].text.end(),
-                                      [](unsigned char c) { return std::islower(c); });
-    if (!isCall || !isMacro) { // Agent() {...} in a class is its constructor
-        return false;
-    }
-
-    const std::size_t body = m_statements.next(m_statements.closing(open) + 1);
-    return body < m_tokens.size() && m_tokens[body].is("{");
+    return isAny(m_tokens[at], {"switch", "try", "{"}) || m_statements.isMacroBlock(at);
 }
 
 // The variables right above that nothing after the statement uses belong to it.
@@ -189,7 +104,7 @@ std::size_t Spacing::firstOfUnit(const std::vector<Statement> &all, std::size_t 
 
     while (first > 0 && !all[first].isFirst) {
         const Statement &above = all[first - 1];
-        const std::set<std::string_view> names = declared(above.begin);
+        const std::set<std::string_view> names = m_statements.declared(above.begin);
         const bool isForIt = !names.empty() && isUsed(names, all[first].begin, all[at].last + 1) &&
                              !isUsed(names, all[at].last + 1, close);
 
@@ -201,62 +116,6 @@ std::size_t Spacing::firstOfUnit(const std::vector<Statement> &all, std::size_t 
     }
 
     return first;
-}
-
-// The variables a statement declares: const std::map<int, T> *a = ..., b; or auto [a, b] = ...
-std::set<std::string_view> Spacing::declared(std::size_t at) const
-{
-    if (isAny(m_tokens[at], {"return", "throw", "delete", "goto", "else", "using", "typedef", "co_return", "co_await",
-                             "co_yield", "new", "emit", "namespace", "break", "continue"})) {
-        return {};
-    }
-
-    std::size_t i = at;
-    int depth = 0;
-
-    for (; i < m_tokens.size(); ++i) {
-        const Token &token = m_tokens[i];
-        depth += token.is("<") ? 1 : token.is(">") ? -1 : token.is(">>") ? -2 : 0;
-        const bool isType = token.isWord() || isAny(token, {"::", "<", ">", ">>", "*", "&", "&&"});
-
-        if (isAny(token, {";", "{", "}"}) || (depth <= 0 && !isType)) {
-            break;
-        }
-    }
-
-    if (i >= m_tokens.size() || i < at + 1) {
-        return {};
-    }
-
-    std::set<std::string_view> names;
-
-    if (m_tokens[i].is("[") && isAny(m_tokens[i - 1], {"auto", "&", "&&"})) {
-        for (++i; i < m_tokens.size() && !m_tokens[i].is("]"); ++i) {
-            names.insert(m_tokens[i].text);
-        }
-
-        names.erase(",");
-        return names;
-    }
-
-    const bool isNamed = i > at + 1 && m_tokens[i - 1].isWord() && !m_tokens[i - 2].is("::") &&
-                         isAny(m_tokens[i], {"=", ";", "{", "(", "[", ","});
-
-    if (!isNamed) {
-        return {};
-    }
-
-    names.insert(m_tokens[i - 1].text);
-
-    for (; i < m_tokens.size() && !m_tokens[i].is(";"); ++i) {
-        if (isAny(m_tokens[i], {"(", "{", "["})) {
-            i = m_statements.closing(i);
-        } else if (m_tokens[i].is(",") && i + 1 < m_tokens.size() && m_tokens[i + 1].isWord()) {
-            names.insert(m_tokens[i + 1].text);
-        }
-    }
-
-    return names;
 }
 
 bool Spacing::isUsed(const std::set<std::string_view> &names, std::size_t begin, std::size_t end) const

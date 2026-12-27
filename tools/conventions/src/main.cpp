@@ -1,5 +1,6 @@
 #include "Braces.h"
 #include "Formatter.h"
+#include "Guards.h"
 #include "IncludeFixer.h"
 #include "Settings.h"
 #include "SourceLists.h"
@@ -39,6 +40,13 @@ int main(int argc, char **argv)
                     std::cout << path << ":" << line << "\n";
                 }
             }
+        } else if (what == "guards") {
+            const conventions::Formatter formatter(root / ".clang-format");
+            conventions::Project::Texts after = before;
+            for (auto &[path, text] : after) {
+                text = conventions::Guards::first(text);
+            }
+            conventions::Project::save(root, before, formatter.format(after));
         } else if (what == "format") {
             const conventions::Formatter formatter(root / ".clang-format");
             conventions::Project::save(root, before, formatter.format(before));

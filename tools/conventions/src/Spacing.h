@@ -16,23 +16,11 @@ public:
     static std::string spaced(const std::string &text);
 
 private:
-    struct Statement {
-        std::size_t begin;
-        std::size_t last;
-        bool isFirst; // in its block or behind a label
-    };
-
     explicit Spacing(const std::string &text);
     void findBlocks();
-    bool isCode(std::size_t open) const;
     void spaceBlock(std::size_t open);
-    std::vector<Statement> statementsIn(std::size_t open) const;
-    std::size_t endOf(std::size_t at) const;
-    std::size_t endOfLabel(std::size_t at) const;
     bool isBraced(std::size_t at) const;
-    bool isMacroBlock(std::size_t at) const;
     std::size_t firstOfUnit(const std::vector<Statement> &all, std::size_t at, std::size_t close) const;
-    std::set<std::string_view> declared(std::size_t at) const;
     bool isUsed(const std::set<std::string_view> &names, std::size_t begin, std::size_t end) const;
     void separate(std::size_t at);
     void join(std::size_t at);
