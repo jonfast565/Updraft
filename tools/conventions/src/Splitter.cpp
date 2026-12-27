@@ -159,7 +159,8 @@ void Splitter::splitHeader(const SourceFile &file)
         }
         hasFunctions = hasFunctions || (isHelper(item) && item.isDeclaration);
     }
-    const bool fits = types.empty() || (types.size() == 1 && (types[0] == file.stem() || hasFunctions));
+    const bool stays = m_settings.keepApart.count(file.path()) > 0;
+    const bool fits = stays || types.empty() || (types.size() == 1 && (types[0] == file.stem() || hasFunctions));
     if (fits) {
         Draft &draft = m_drafts[file.path()];
         draft.text = file.text();

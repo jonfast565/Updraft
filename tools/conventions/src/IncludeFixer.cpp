@@ -668,10 +668,10 @@ std::string IncludeFixer::rebuilt(const std::string &path, const File &file) con
                                  return one.kind == ItemKind::Using && one.text == items[i].text &&
                                         one.namespaces == items[i].namespaces;
                              });
-        if (isTwice || isUnknown(path, items[i])) {
+        if (isTwice) {
             continue;
         }
-        if (!isIdle(items[i], file)) {
+        if (!isIdle(items[i], file) && !isUnknown(path, items[i])) {
             writer.add(items[i]);
             continue;
         }
@@ -680,7 +680,10 @@ std::string IncludeFixer::rebuilt(const std::string &path, const File &file) con
         for (Item inner : opens == m_opens.end() ? std::vector<Item>() : opens->second) {
             inner.namespaces = items[i].namespaces;
             const bool isShort = inner.text.find("using ") == std::string::npos; // namespace fs = std::filesystem;
-            if (isShort ? file.words.count(inner.name) > 0 : !isIdle(inner, file) && !isUnknown(path, inner)) {
+            const bool isThere = std::any_of(items.begin(), items.end(), [&](const Item &one) {
+                return one.kind == ItemKind::Using && one.text == inner.text && one.namespaces == inner.namespaces;
+            });
+            if (!isThere && (isShort ? file.words.count(inner.name) > 0 : !isIdle(inner, file) && !isUnknown(path, inner))) {
                 writer.add(inner);
             }
         }

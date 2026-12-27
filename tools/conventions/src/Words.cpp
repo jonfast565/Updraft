@@ -39,7 +39,12 @@ bool isDeclared(const std::vector<Token> &tokens, std::size_t at)
 
 bool isMember(const std::vector<Token> &tokens, std::size_t at)
 {
-    return at > 0 && (tokens[at - 1].is(".") || tokens[at - 1].is("->") || tokens[at - 1].is("::"));
+    if (at == 0) {
+        return false;
+    }
+    const bool isOfObject = tokens[at - 1].is(".") || tokens[at - 1].is("->");
+    const bool isClass = at + 1 < tokens.size() && tokens[at + 1].is("::"); // m.Machine::needsTwo
+    return tokens[at - 1].is("::") || (isOfObject && !isClass);
 }
 
 } // namespace

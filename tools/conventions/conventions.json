@@ -32,7 +32,8 @@
     "libs/uds_runtime/src/PlatformMac.mm": "built for this system only, in place of the other ones",
     "libs/uds_runtime/src/PlatformWin.cpp": "built for this system only, in place of the other ones",
     "libs/ui/src/StayOnTopHaiku.cpp": "built for this system only, in place of the other ones",
-    "libs/ui/src/StayOnTopMac.mm": "built for this system only, in place of the other ones"
+    "libs/ui/src/StayOnTopMac.mm": "built for this system only, in place of the other ones",
+    "tests/gui/support/GuiTestNetwork.h": "stands in for tests/support/TestNetwork.h, whose class has the same name; only one of the two is ever compiled"
   },
   "sharedHelpers": {
     "apps/updraft-fleet-server/ReportStore.cpp": "ReportFields",
