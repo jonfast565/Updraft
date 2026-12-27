@@ -43,6 +43,9 @@ struct World : FleetPeople {
         client.refresh();
         UPDRAFT_TRY(sorting()->categories().value("role.kiosk") && sorting()->groups().all().size() == 2 && machines()->total() == 3, 10000);
         UPDRAFT_TRY_COMPARE(sorting()->machines("role.kiosk"), 2, 10000);
+        machines()->setValue("role", "role.kiosk");                 // the list from before they had it may still be there
+        UPDRAFT_TRY_COMPARE(int(shown().size()), 2, 10000);
+        machines()->clearFilters();
     }
     QStringList shown() const
     {

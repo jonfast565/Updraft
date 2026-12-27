@@ -19,7 +19,7 @@ updraftctl catalog --server URL grant updraft-window --name "Updraft window" --v
 ```
 
 A `.dmg` is published as an installer: `updraftctl external add FILE.dmg --platform macos-arm64 -o window.json`, then `release create --product updraft-window --version 1.3.0 --external window.json`.
-On Windows, `updraft_windows_installers` makes the packages together with the installers.
+On Windows, `updraft_windows_installer`, `updraft_fleet_installer` and `updraft_fleet_server_installer` make the packages together with the installers (`installer/*/*.upkg` in the build folder).
 
 Then put the version in the policy, on the console's Software page or with `updraftctl policy promote`. Channels, staged rollouts, recalls and maintenance windows work as for other products.
 

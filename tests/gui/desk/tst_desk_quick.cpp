@@ -118,6 +118,7 @@ public:
         t.lookAgainMs = 100;
         t.serverLookup = [system](std::intptr_t h) {
             ipc::Peer p = ipc::Peer::server(h);
+            p.sameUser = p.sameUser || p.admin;   // what an administrator starts on Windows belongs to the group
             p.admin = system;
             return p;
         };
