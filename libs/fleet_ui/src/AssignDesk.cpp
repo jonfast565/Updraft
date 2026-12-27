@@ -305,15 +305,9 @@ void AssignDesk::show()
     for (const QJsonValue& v : m_assigned)
     {
         const qint64 asks = v[u"asks"].toInteger();
-        const qint64 missing = v[u"missing"].toInteger();
-        const QString state = asks > 0      ? (asks == 1 ? tr("1 more matches") : tr("%1 more match").arg(asks))
-                              : missing > 0 ? tr("%1 of %2 installed")
-                                                  .arg(v[u"has"].toInteger())
-                                                  .arg(v[u"has"].toInteger() + missing + v[u"unknown"].toInteger())
-                                            : machines(v[u"machines"].toInteger());
         row(QStringLiteral("assigned:%1").arg(v[u"id"].toInteger()),
             v[u"standing"].toBool() ? tr("Standing") : tr("Once"), nameOf(v.toObject()),
-            tr("%1: %2").arg(whoOf(v.toObject()), state), asks > 0 ? Tone::Warning : Tone::Neutral);
+            tr("%1: %2").arg(whoOf(v.toObject()), stateOf(v)), asks > 0 ? Tone::Warning : Tone::Neutral);
     }
 
     const auto isBefore = [](const QVariantMap& a, const QVariantMap& b)
@@ -337,6 +331,17 @@ void AssignDesk::show()
     }
 
     showRows();
+}
+
+QString AssignDesk::stateOf(const QJsonValue& v)
+{
+    const qint64 asks = v[u"asks"].toInteger();
+    const qint64 missing = v[u"missing"].toInteger();
+    return asks > 0      ? (asks == 1 ? tr("1 more matches") : tr("%1 more match").arg(asks))
+           : missing > 0 ? tr("%1 of %2 installed")
+                               .arg(v[u"has"].toInteger())
+                               .arg(v[u"has"].toInteger() + missing + v[u"unknown"].toInteger())
+                         : machines(v[u"machines"].toInteger());
 }
 
 void AssignDesk::setSearch(const QString& s)
@@ -581,34 +586,11 @@ void AssignDesk::showRows()
                              : unknown       ? tr("Unknown")
                              : why.isEmpty() ? tr("On its way")
                                              : q(SoftwareOffer::text(why.toStdString()));
-
-        const QVariantMap row
-        {
-            {
-                "key",
-                id + u'|' + package
-            },
-            {
-                "machine",
-                machineName(id)
-            },
-            {
-                "software",
-                packageName(package)
-            },
-            {
-                "said",
-                said
-            },
-            {
-                "tone",
-                int(has                          ? Tone::Success
-                    : bad                        ? Tone::Danger
-                    : !unknown && !why.isEmpty() ? Tone::Warning
-                                                 : Tone::Neutral)
-            }
-        };
-
+        const Tone tone = has                          ? Tone::Success
+                          : bad                        ? Tone::Danger
+                          : !unknown && !why.isEmpty() ? Tone::Warning
+                                                       : Tone::Neutral;
+        const QVariantMap row = machineRow(id, package, said, tone);
         if (matches(m_rowSearch,
                     row["machine"].toString() + u' ' + row["software"].toString() + u' ' + said + u' ' + id))
         {
@@ -633,22 +615,34 @@ void AssignDesk::showRows()
     emit changed();
 }
 
+QVariantMap AssignDesk::machineRow(const QString& id, const QString& package, const QString& said, Tone tone) const
+{
+    return
+    {
+        { "key", id + u'|' + package },
+        { "machine", machineName(id) },
+        { "software", packageName(package) },
+        { "said", said },
+        { "tone", int(tone) }
+    };
+}
+
 void AssignDesk::send(const QByteArray& method, const QString& path, const Json& body, const QString& done)
 {
-    m_core->client()->request(method, path, body.isNull() ? QByteArray() : QByteArray::fromStdString(body.dump()),
-                              [self = QPointer(this), done](int status, const QJsonObject& answer)
-                              {
-                                  if (!self)
-                                  {
-                                      return;
-                                  }
+    const auto tellAnswer = [self = QPointer(this), done](int status, const QJsonObject& answer)
+    {
+        if (!self)
+        {
+            return;
+        }
 
-                                  self->m_core->showNotice(
-                                      status == 200 ? done
-                                                    : ServerReason::text(status, answer.value(u"message").toString()),
-                                      status == 200 ? Tone::Success : Tone::Danger);
-                                  self->load();
-                              });
+        self->m_core->showNotice(status == 200 ? done : ServerReason::text(status, answer.value(u"message").toString()),
+                                 status == 200 ? Tone::Success : Tone::Danger);
+        self->load();
+    };
+
+    m_core->client()->request(method, path, body.isNull() ? QByteArray() : QByteArray::fromStdString(body.dump()),
+                              tellAnswer);
 }
 
 void AssignDesk::answer(bool approve)
@@ -671,15 +665,17 @@ void AssignDesk::confirm()
         return;
     }
 
+    const auto sendConfirmation = [this, n, path = pathOfChosen()]
+    {
+        send("POST", path + QStringLiteral("/confirm"), Json().set("reach", std::int64_t(n)), tr("Confirmed."));
+    };
+
     m_ask(
     {
         n == 1 ? tr("Also for 1 more machine?") : tr("Also for %1 more machines?").arg(n),
         tr("%1 will be installed there.").arg(name()), tr("Confirm")
     },
-          [this, n, path = pathOfChosen()]
-          {
-              send("POST", path + QStringLiteral("/confirm"), Json().set("reach", std::int64_t(n)), tr("Confirmed."));
-          });
+          sendConfirmation);
 }
 
 void AssignDesk::again()

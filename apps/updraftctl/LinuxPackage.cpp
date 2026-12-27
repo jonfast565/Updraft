@@ -287,9 +287,8 @@ bool LinuxPackage::tarOf(const std::vector<FileEntry>& files, const std::string&
     return true;
 }
 
-std::string LinuxPackage::buildDeb(const Spec& s, std::string* error)
+std::vector<FileEntry> LinuxPackage::controlFiles(const Spec& s, const std::vector<FileEntry>& files)
 {
-    const std::vector<FileEntry> files = payloadFiles(s);
     std::int64_t bytes = 0;
     std::string md5s;
 
@@ -311,34 +310,19 @@ std::string LinuxPackage::buildDeb(const Spec& s, std::string* error)
     // removes the product
     const std::string postinst = shebang + "case \"$1\" in\nconfigure)\n" + postInstallBody(s) + ";;\nesac\nexit 0\n";
     const std::string prerm = shebang + "case \"$1\" in\nremove)\n" + preRemoveBody(s) + ";;\nesac\nexit 0\n";
-    const std::vector<FileEntry> ctl
+    return
     {
-        {
-            "/control",
-            0644,
-            control,
-            false
-        },
-        {
-            "/md5sums",
-            0644,
-            md5s,
-            false
-        },
-        {
-            "/postinst",
-            0755,
-            postinst,
-            false
-        },
-        {
-            "/prerm",
-            0755,
-            prerm,
-            false
-        }
+        { "/control", 0644, control, false },
+        { "/md5sums", 0644, md5s, false },
+        { "/postinst", 0755, postinst, false },
+        { "/prerm", 0755, prerm, false }
     };
+}
 
+std::string LinuxPackage::buildDeb(const Spec& s, std::string* error)
+{
+    const std::vector<FileEntry> files = payloadFiles(s);
+    const std::vector<FileEntry> ctl = controlFiles(s, files);
     std::string controlTar;
     std::string dataTar;
 

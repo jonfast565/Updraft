@@ -130,6 +130,7 @@ private:
     void forget();
     void put(const QJsonArray& keys);
     void showScopes();
+    QVariantMap scopeRow(const QString& key, const QString& text, const QString& hint, bool may) const;
     QString role() const;
     ConsoleCore* m_core;
     SureQuestion::Ask m_ask;

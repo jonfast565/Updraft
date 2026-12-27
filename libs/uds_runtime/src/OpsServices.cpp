@@ -275,6 +275,29 @@ OpOutcome linuxServiceAdopt(OpEnv& env, const std::string& name, bool user, bool
     return Svc::runNative(env, "ServiceInstall", name, run, undo, true);
 }
 
+// The unit, job or plist that names the service to this system; "" and why not.
+std::string serviceFile(const OpEnv& env, const OpArgs& a, const std::vector<std::string>& command,
+                        const std::string& start, const std::string& desc, std::string* why)
+{
+    const std::string& name = a.a[0];
+
+    if (env.os == "linux")
+    {
+        const bool user = a.flag("user");
+        const bool least = !user && Text::lowerUnicode(a.flagValue("account")) == "localservice";
+        return systemdUnit(command, desc, user, least ? leastRights(name) : std::string());
+    }
+
+    if (env.os == "haiku")
+    {
+        return SystemRules::haikuJob(name, command, start == "manual", why);
+    }
+
+    return SystemRules::launchdPlist(
+        name, command,
+        { { "RunAtLoad", base::Plist::boolean(start == "auto") }, { "KeepAlive", base::Plist::boolean(true) } }, why);
+}
+
 OpOutcome opServiceInstall(OpEnv& env, const OpArgs& a)
 {
     const std::string& name = a.a[0];
@@ -328,25 +351,8 @@ OpOutcome opServiceInstall(OpEnv& env, const OpArgs& a)
 
     const Svc::Paths paths = Svc::paths(env, name, user);
     const bool first = !base::Fs::existsAny(paths.file);
-    std::string text;
     std::string why;
-
-    if (env.os == "linux")
-    {
-        const bool least = !user && Text::lowerUnicode(a.flagValue("account")) == "localservice";
-        text = systemdUnit(command, desc, user, least ? leastRights(name) : std::string());
-    }
-    else if (env.os == "haiku")
-    {
-        text = SystemRules::haikuJob(name, command, start == "manual", &why);
-    }
-    else
-    {
-        text = SystemRules::launchdPlist(
-            name, command,
-            { { "RunAtLoad", base::Plist::boolean(start == "auto") }, { "KeepAlive", base::Plist::boolean(true) } },
-            &why);
-    }
+    const std::string text = serviceFile(env, a, command, start, desc, &why);
 
     if (text.empty())
     {

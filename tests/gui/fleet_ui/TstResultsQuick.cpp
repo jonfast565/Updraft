@@ -245,22 +245,18 @@ public:
     void everyPageOpensTheSameWindow()
     {
         ScriptWorld world;
-        const std::string packages = world.quietly(
-            [&]
+        auto install = world.command(fleet::CommandAction::Packages, "");
+        install.packages.op = fleet::Packages::Op::Install;
+
+        install.packages.packages =
+        {
             {
-                auto command = world.command(fleet::CommandAction::Packages, "");
-                command.packages.op = fleet::Packages::Op::Install;
+                "htop",
+                ""
+            }
+        };
 
-                command.packages.packages =
-                {
-                    {
-                        "htop",
-                        ""
-                    }
-                };
-
-                return command;
-            }());
+        const std::string packages = world.quietly(install);
         world.output(packages, ScriptWorld::kMac, 1, "out", "htop 3.3.0-4\n");
         world.finish(packages, ScriptWorld::kMac, 0);
         world.finish(packages, ScriptWorld::kPc, 1);

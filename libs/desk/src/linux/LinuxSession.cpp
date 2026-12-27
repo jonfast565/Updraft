@@ -105,11 +105,12 @@ SessionState LinuxSession::state()
 void LinuxSession::watch()
 {
     std::unique_lock lock(m_lock);
-    while (!m_wake.wait_for(lock, std::chrono::milliseconds(250),
-                            [this]
-                            {
-                                return m_over;
-                            }))
+    const auto isOver = [this]
+    {
+        return m_over;
+    };
+
+    while (!m_wake.wait_for(lock, std::chrono::milliseconds(250), isOver))
     {
         if (Clock::now() - m_asked > std::chrono::seconds(2))
         {

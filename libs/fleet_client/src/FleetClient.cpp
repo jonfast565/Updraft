@@ -381,58 +381,64 @@ void FleetClient::send(const std::string& method, const std::string& path, const
                        Callback done)
 {
     const bool unattended = background && !(m_lastInput && Clock::now() - *m_lastInput < std::chrono::seconds(60));
-    m_calls.send({ method, m_base, path, body, m_token, unattended },
-                 [this, token = m_token, done = std::move(done)](int status, const Json& b)
-                 {
-                     if (token == m_token)
-                     {
-                         status == 401 && m_person
-                             ? refused(b)
-                             : noteStatus(status); // an answer to an older sign-in says nothing now
-                     }
+    auto onAnswer = [this, token = m_token, done = std::move(done)](int status, const Json& b)
+    {
+        if (token == m_token)
+        {
+            status == 401 && m_person ? refused(b)
+                                      : noteStatus(status); // an answer to an older sign-in says nothing now
+        }
 
-                     if (done)
-                     {
-                         done(status, b);
-                     }
-                 });
+        if (done)
+        {
+            done(status, b);
+        }
+    };
+
+    m_calls.send({ method, m_base, path, body, m_token, unattended }, std::move(onAnswer));
 }
 
 void FleetClient::renew()
 {
     m_renewing = true;
-    m_calls.send({ "POST", m_base, "/admin/session/renew", "{}", m_token },
-                 [this, token = m_token](int status, const Json& b)
-                 {
-                     if (token != m_token)
-                     {
-                         return;
-                     }
+    const auto onRenewed = [this, token = m_token](int status, const Json& b)
+    {
+        if (token != m_token)
+        {
+            return;
+        }
 
-                     m_renewing = false;
-                     const auto left = b["renew_in"].integer();
-                     // no answer from the provider: try again soon; the session may still have some time left
-                     m_renewAt = Clock::now() + (status == 200 && left ? std::chrono::seconds(*left * 8 / 10)
-                                                                       : std::chrono::seconds(20));
+        renewed(status, b);
+    };
 
-                     if (status == 200 && !left)
-                     {
-                         m_renewAt.reset();
-                     }
+    m_calls.send({ "POST", m_base, "/admin/session/renew", "{}", m_token }, onRenewed);
+}
 
-                     if (status == 401)
-                     {
-                         refused(b);
-                     }
+void FleetClient::renewed(int status, const Json& b)
+{
+    m_renewing = false;
+    const auto left = b["renew_in"].integer();
+    // no answer from the provider: try again soon; the session may still have some time left
+    m_renewAt =
+        Clock::now() + (status == 200 && left ? std::chrono::seconds(*left * 8 / 10) : std::chrono::seconds(20));
 
-                     const auto held = std::move(m_held);
-                     m_held.clear();
+    if (status == 200 && !left)
+    {
+        m_renewAt.reset();
+    }
 
-                     for (const auto& send : held)
-                     {
-                         send(); // after an ended session the server refuses them; the callers hear that
-                     }
-                 });
+    if (status == 401)
+    {
+        refused(b);
+    }
+
+    const auto held = std::move(m_held);
+    m_held.clear();
+
+    for (const auto& send : held)
+    {
+        send(); // after an ended session the server refuses them; the callers hear that
+    }
 }
 
 // A 401 for a person: due for renewal, or over.

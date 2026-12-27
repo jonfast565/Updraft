@@ -37,11 +37,12 @@ IdeDesk* IdeTabs::make()
 {
     auto* ideDesk = new IdeDesk(m_settings);
     ideDesk->setAsk(m_ask);
-    ideDesk->setTaken(
-        [this, ideDesk](const QString& path)
-        {
-            return isOpen(path, ideDesk);
-        });
+    const auto isTaken = [this, ideDesk](const QString& path)
+    {
+        return isOpen(path, ideDesk);
+    };
+
+    ideDesk->setTaken(isTaken);
     connect(ideDesk, &IdeDesk::fileChanged, this, &IdeTabs::renamed);
     auto onFreed = [this, ideDesk]
     {

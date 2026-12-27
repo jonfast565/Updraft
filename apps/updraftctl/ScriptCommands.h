@@ -51,6 +51,8 @@ private:
 
     static int inspectScript(const std::string& path);
 
+    static void addRunOptions(Cli* cli);
+
     static uds::RunOptions runOptions(const Cli& c);
 
     // package --uninstall: the compiled script, "" when there is none; nullopt after saying what is wrong with it.

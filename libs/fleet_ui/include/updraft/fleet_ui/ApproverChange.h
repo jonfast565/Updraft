@@ -73,6 +73,8 @@ struct UPDRAFT_FLEET_UI_EXPORT ApproverChange
     static std::vector<std::string> usual(Account::Kind kind);
 
     static QString q(const std::string& s);
+    static ApproverChange grantWords(const QString& id, const QString& old,
+                                     const certs::TrustEditor::Entry& who); // what grant() says
     static const certs::Renewal* find(const certs::RenewalRound& round, const std::string& fingerprint);
     static certs::Renewal::State standing(const certs::RenewalRound& round, const certs::Renewal& request,
                                           const TrustFile& file);

@@ -87,22 +87,18 @@ public:
         };
 
         const std::string quietly = world.quietly(other);
-        const std::string packages = world.quietly(
-            [&]
+        auto install = world.command(CommandAction::Packages, ScriptWorld::kMac);
+        install.packages.op = fleet::Packages::Op::Install;
+
+        install.packages.packages =
+        {
             {
-                auto command = world.command(CommandAction::Packages, ScriptWorld::kMac);
-                command.packages.op = fleet::Packages::Op::Install;
+                "htop",
+                ""
+            }
+        };
 
-                command.packages.packages =
-                {
-                    {
-                        "htop",
-                        ""
-                    }
-                };
-
-                return command;
-            }());
+        const std::string packages = world.quietly(install);
         world.output(here, ScriptWorld::kMac, 1, "out", "cleaning /Users/build/Library/Caches\n");
         world.finish(here, ScriptWorld::kMac, 0, *Json::parse(R"([{"name":"ok","pass":true}])"));
         QThread::msleep(1100); // later ones are listed first

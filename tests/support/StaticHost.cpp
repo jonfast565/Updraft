@@ -195,15 +195,16 @@ bool StaticHost::stall(const Conn& c, int status, std::string_view body, const s
 
     c->write(TestHttpServer::statusLine(status) + headers + "Content-Length: " + std::to_string(body.size()) +
              "\r\nConnection: close\r\n\r\n" + std::string(body.substr(0, n)));
-    c->after(std::chrono::seconds(30),
-             [weak = std::weak_ptr<TestHttpServer::Connection>(c), rest = std::string(body.substr(n))]
-             {
-                 if (const auto conn = weak.lock())
-                 {
-                     conn->write(rest);
-                     conn->close();
-                 }
-             });
+    auto sendRest = [weak = std::weak_ptr<TestHttpServer::Connection>(c), rest = std::string(body.substr(n))]
+    {
+        if (const auto conn = weak.lock())
+        {
+            conn->write(rest);
+            conn->close();
+        }
+    };
+
+    c->after(std::chrono::seconds(30), std::move(sendRest));
     return true;
 }
 

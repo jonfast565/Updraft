@@ -41,6 +41,9 @@ protected:
     QString chosenWhyNot() const override;
 
 private:
+    static Row rowOf(const manage::Service& s);
+    static QString startText(manage::AtStart start);
+
     std::vector<manage::Service> m_services;
     QStringList m_peoples;
     QString m_whyNotPeoples;

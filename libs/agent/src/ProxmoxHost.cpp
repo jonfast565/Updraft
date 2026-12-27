@@ -650,6 +650,24 @@ bool ProxmoxHost::goesOn(const std::string& why)
     return Text::contains(why, "Proxmox goes on with it") || Text::contains(why, "not known how it ended");
 }
 
+ProxmoxApi::Form ProxmoxHost::cloneForm(int vmid, const std::string& name) const
+{
+    ProxmoxApi::Form form
+    {
+        { "newid", std::to_string(vmid) },
+        { "name", name },
+        { "full", "1" },
+        { "storage", m_server.storage }
+    };
+
+    if (!m_server.pool.empty())
+    {
+        form.push_back({ "pool", m_server.pool });
+    }
+
+    return form;
+}
+
 // Proxmox gives a copy a UUID of its own, which is read once the copy was made (or half made).
 VmCreated ProxmoxHost::fromTemplate(const VmCreate& c)
 {
@@ -675,20 +693,7 @@ VmCreated ProxmoxHost::fromTemplate(const VmCreate& c)
         return { {}, {}, "tool", why };
     }
 
-    ProxmoxApi::Form form
-    {
-        { "newid", std::to_string(vmid) },
-        { "name", c.entry.name },
-        { "full", "1" },
-        { "storage", m_server.storage }
-    };
-
-    if (!m_server.pool.empty())
-    {
-        form.push_back({ "pool", m_server.pool });
-    }
-
-    const auto started = m_api.post(from + "/clone", form);
+    const auto started = m_api.post(from + "/clone", cloneForm(vmid, c.entry.name));
 
     if (!started.ok())
     {

@@ -67,14 +67,15 @@ void WindowPlace::keep(QSettings* settings, const QString& key, QWindow& window)
     }
 
     restore(*settings, key, window);
-    QObject::connect(&window, &QWindow::visibleChanged, &window,
-                     [settings, key, w = &window](bool shown)
-                     {
-                         if (!shown)
-                         {
-                             save(*settings, key, *w);
-                         }
-                     });
+    const auto saveWhenHidden = [settings, key, w = &window](bool shown)
+    {
+        if (!shown)
+        {
+            save(*settings, key, *w);
+        }
+    };
+
+    QObject::connect(&window, &QWindow::visibleChanged, &window, saveWhenHidden);
 }
 
 // Not show(): that makes a maximized window small again.

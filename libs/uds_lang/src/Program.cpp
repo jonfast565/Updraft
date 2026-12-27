@@ -351,6 +351,30 @@ std::optional<Program> Program::parse(std::string_view udsc, std::string* err)
     return fromJson(*doc, err);
 }
 
+bool Program::readSections(const Json& all, int functionCount, std::string* err)
+{
+    for (const Json& so : all.array())
+    {
+        SectionIR s
+        {
+            ProgramJson::str(so["name"]),
+            ProgramJson::str(so["id"]),
+            so["optional"].asBool(),
+            so["required"].asBool(),
+            {}
+        };
+
+        if (!readCode(so["code"], &s.code, functionCount, int(sources.size()), err))
+        {
+            return false;
+        }
+
+        sections.push_back(std::move(s));
+    }
+
+    return true;
+}
+
 std::optional<Program> Program::fromJson(const Json& o, std::string* err)
 {
     if (const int number = ProgramJson::num(o["format"]); number < 1 || number > kFormat)
@@ -413,23 +437,9 @@ std::optional<Program> Program::fromJson(const Json& o, std::string* err)
         }
     }
 
-    for (const Json& so : o["sections"].array())
+    if (!program.readSections(o["sections"], int(fns.size()), err))
     {
-        SectionIR s
-        {
-            ProgramJson::str(so["name"]),
-            ProgramJson::str(so["id"]),
-            so["optional"].asBool(),
-            so["required"].asBool(),
-            {}
-        };
-
-        if (!readCode(so["code"], &s.code, int(fns.size()), int(program.sources.size()), err))
-        {
-            return std::nullopt;
-        }
-
-        program.sections.push_back(std::move(s));
+        return std::nullopt;
     }
 
     return program;

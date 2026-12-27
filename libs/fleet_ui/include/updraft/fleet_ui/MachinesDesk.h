@@ -193,6 +193,7 @@ private:
     void backAgain();
     void gather();
     void judge();
+    void putFound(const QString& problem, const QStringList& ids, int undetermined); // the server's answer
     QString asked() const; // the smart group and what was typed, as one condition
     void sortingChanged();
     void applyValues();

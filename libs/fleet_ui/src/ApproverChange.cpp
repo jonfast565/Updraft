@@ -75,37 +75,7 @@ ApproverChange ApproverChange::renewAll(const ApprovalsDesk& desk)
 ApproverChange ApproverChange::grant(const Renewal& request, const std::string& instead, const TrustEditor::Entry& who,
                                      const Account* replaced)
 {
-    const QString id = q(request.account());
-    const QString old = q(instead);
-    ApproverChange change;
-
-    if (instead.empty())
-    {
-        change =
-        {
-            QStringLiteral("Grant %1").arg(id),
-            QStringLiteral("%1 may approve: %2.").arg(id, q(base::Text::join(who.may, ", "))),
-            {},
-            QStringLiteral("Grant"),
-            QStringLiteral("%1 may approve now.").arg(id),
-            {}
-        };
-    }
-    else
-    {
-        change =
-        {
-            QStringLiteral("Replace %1").arg(old),
-            QStringLiteral("%1 gets the rights of %2.").arg(id, old),
-            QStringLiteral(
-                "What %1 approved counts no longer: the policy and releases have to be approved again.")
-                .arg(old),
-            QStringLiteral("Replace"),
-            QStringLiteral("%1 is revoked, and %2 is in its place.").arg(old, id),
-            {},
-            true
-        };
-    }
+    ApproverChange change = grantWords(q(request.account()), q(instead), who);
 
     if (replaced)
     {
@@ -146,6 +116,41 @@ ApproverChange ApproverChange::grant(const Renewal& request, const std::string& 
     if (next.kind == Account::Kind::Person && next.runsCode())
     {
         change.lasting = edit;
+    }
+
+    return change;
+}
+
+ApproverChange ApproverChange::grantWords(const QString& id, const QString& old, const TrustEditor::Entry& who)
+{
+    ApproverChange change;
+
+    if (old.isEmpty())
+    {
+        change =
+        {
+            QStringLiteral("Grant %1").arg(id),
+            QStringLiteral("%1 may approve: %2.").arg(id, q(base::Text::join(who.may, ", "))),
+            {},
+            QStringLiteral("Grant"),
+            QStringLiteral("%1 may approve now.").arg(id),
+            {}
+        };
+    }
+    else
+    {
+        change =
+        {
+            QStringLiteral("Replace %1").arg(old),
+            QStringLiteral("%1 gets the rights of %2.").arg(id, old),
+            QStringLiteral(
+                "What %1 approved counts no longer: the policy and releases have to be approved again.")
+                .arg(old),
+            QStringLiteral("Replace"),
+            QStringLiteral("%1 is revoked, and %2 is in its place.").arg(old, id),
+            {},
+            true
+        };
     }
 
     return change;

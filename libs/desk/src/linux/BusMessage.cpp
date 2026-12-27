@@ -53,6 +53,20 @@ Json arrayAt(DBusMessageIter* it, std::vector<Fd>* fds)
     return out;
 }
 
+Json structAt(DBusMessageIter* it, std::vector<Fd>* fds)
+{
+    Json out = Json::Array{};
+
+    DBusMessageIter iter;
+    for (dbus_message_iter_recurse(it, &iter); dbus_message_iter_get_arg_type(&iter) != DBUS_TYPE_INVALID;
+         dbus_message_iter_next(&iter))
+    {
+        out.push(valueAt(&iter, fds));
+    }
+
+    return out;
+}
+
 Json valueAt(DBusMessageIter* it, std::vector<Fd>* fds)
 {
     switch (dbus_message_iter_get_arg_type(it))
@@ -91,18 +105,7 @@ Json valueAt(DBusMessageIter* it, std::vector<Fd>* fds)
         return valueAt(&inner, fds);
     }
     case DBUS_TYPE_STRUCT:
-    {
-        Json out = Json::Array{};
-
-        DBusMessageIter iter;
-        for (dbus_message_iter_recurse(it, &iter); dbus_message_iter_get_arg_type(&iter) != DBUS_TYPE_INVALID;
-             dbus_message_iter_next(&iter))
-        {
-            out.push(valueAt(&iter, fds));
-        }
-
-        return out;
-    }
+        return structAt(it, fds);
     default:
         return {};
     }

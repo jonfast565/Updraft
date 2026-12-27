@@ -65,6 +65,8 @@ private:
     static QString q(const std::string& s);
 
     void ask(const char* path, std::function<void(const base::Json&)> take);
+    void answered(const QString& key, int status, const QJsonObject& body,
+                  const std::function<void(const base::Json&)>& take);
     void send(const QByteArray& method, const char* path, const base::Json& body, Done done);
     void forget();
     QtFleetClient* m_client;

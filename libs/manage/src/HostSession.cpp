@@ -472,6 +472,70 @@ void HostSession::act(std::uint32_t id, const std::string& what, const std::stri
     });
 }
 
+void HostSession::readLog(const M::ReadLog& log, int turn)
+{
+    Reading reading{ *this, log.id, turn };
+    const auto now =
+        std::chrono::duration_cast<std::chrono::milliseconds>(base::Time::now().time_since_epoch()).count();
+    Searched searched{ *this, log.id, now, std::int64_t(log.filter.minutes) * 60 * 1000 };
+    Machine::Sink sink;
+    sink.line = [&reading](LogLine l)
+    {
+        reading.line(std::move(l));
+    };
+
+    sink.flush = [&reading]
+    {
+        reading.flush();
+    };
+
+    sink.past = [&](const std::string& code)
+    {
+        reading.flush();
+        reading.live = true;
+
+        if (stale(turn))
+        {
+            return;
+        }
+
+        searched.tell();
+        send(M::Done
+        {
+            log.id,
+            code
+        });
+    };
+
+    sink.stopped = [this, turn]
+    {
+        return stale(turn);
+    };
+
+    sink.enough = [this, turn]
+    {
+        const std::lock_guard guard(m_lock);
+        return m_finished == turn;
+    };
+
+    sink.reached = [&searched](std::int64_t ms)
+    {
+        searched.reached(ms);
+    };
+
+    const std::string why = m_machine->log(log.filter, sink);
+    reading.flush();
+
+    if ((!why.empty() || !reading.live) && !stale(turn))
+    {
+        send(M::Done
+        {
+            log.id,
+            why
+        });
+    }
+}
+
 void HostSession::readLogs()
 {
     int done = 0;
@@ -493,66 +557,7 @@ void HostSession::readLogs()
         const M::ReadLog log = *m_log;
         const int turn = done = m_logTurn;
         lock.unlock();
-        Reading reading{ *this, log.id, turn };
-        const auto now =
-            std::chrono::duration_cast<std::chrono::milliseconds>(base::Time::now().time_since_epoch()).count();
-        Searched searched{ *this, log.id, now, std::int64_t(log.filter.minutes) * 60 * 1000 };
-        Machine::Sink sink;
-        sink.line = [&reading](LogLine l)
-        {
-            reading.line(std::move(l));
-        };
-
-        sink.flush = [&reading]
-        {
-            reading.flush();
-        };
-
-        sink.past = [&](const std::string& code)
-        {
-            reading.flush();
-            reading.live = true;
-
-            if (stale(turn))
-            {
-                return;
-            }
-
-            searched.tell();
-            send(M::Done
-            {
-                log.id,
-                code
-            });
-        };
-
-        sink.stopped = [this, turn]
-        {
-            return stale(turn);
-        };
-
-        sink.enough = [this, turn]
-        {
-            const std::lock_guard guard(m_lock);
-            return m_finished == turn;
-        };
-
-        sink.reached = [&searched](std::int64_t ms)
-        {
-            searched.reached(ms);
-        };
-
-        const std::string why = m_machine->log(log.filter, sink);
-        reading.flush();
-
-        if ((!why.empty() || !reading.live) && !stale(turn))
-        {
-            send(M::Done
-            {
-                log.id,
-                why
-            });
-        }
+        readLog(log, turn);
     }
 }
 

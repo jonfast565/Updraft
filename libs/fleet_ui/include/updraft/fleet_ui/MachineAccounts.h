@@ -71,6 +71,8 @@ private:
     base::Json ahead() const;                                // self_service.admin there
     QVariantMap aheadAct() const;
     void setAhead(std::optional<int> minutes);
+    static base::Json withMinutes(const base::Json& now, const std::string& account,
+                                  std::optional<int> minutes); // `now` with those for this account; none = without it
     ConsoleCore* m_core;
     FleetSettings m_settings;
     HowLong m_most{ HowLong::Ends::Always };

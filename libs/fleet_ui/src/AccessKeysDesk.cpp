@@ -380,33 +380,23 @@ void AccessKeysDesk::showScopes()
     {
         const QString key = QString::fromLatin1(KeyScopes::name(scope));
         const bool may = mine && Roles::covers(*mine, KeyScopes::least(scope));
-        const QString why = may ? QString() : tr("Your role can't do this.");
-        rows << QVariantMap
-        {
-            {
-                "key",
-                key
-            },
-            {
-                "text",
-                text
-            },
-            {
-                "hint",
-                may ? hint : why
-            },
-            {
-                "ticked",
-                m_ticked.contains(key)
-            },
-            {
-                "whyNot",
-                why
-            }
-        };
+        rows << scopeRow(key, text, hint, may);
     }
 
     m_scopes.put(rows);
+}
+
+QVariantMap AccessKeysDesk::scopeRow(const QString& key, const QString& text, const QString& hint, bool may) const
+{
+    const QString why = may ? QString() : tr("Your role can't do this.");
+    return
+    {
+        { "key", key },
+        { "text", text },
+        { "hint", may ? hint : why },
+        { "ticked", m_ticked.contains(key) },
+        { "whyNot", why }
+    };
 }
 
 void AccessKeysDesk::toggle(const QString& scope)

@@ -946,15 +946,10 @@ public:
         waiting.join();
         slow.delayMs = 0;
         // a redirect is no answer
-        const auto result = accounts::BoundedFetch::run(
-            [&]
-            {
-                io::HttpRequest request;
-                request.url =
-                    slow.issuer() + "/authorize?client_id=updraft&response_type=code&redirect_uri=http://127.0.0.1:1/x";
-                return request;
-            }(),
-            {});
+        io::HttpRequest request;
+        request.url =
+            slow.issuer() + "/authorize?client_id=updraft&response_type=code&redirect_uri=http://127.0.0.1:1/x";
+        const auto result = accounts::BoundedFetch::run(std::move(request), {});
         UPDRAFT_COMPARE(result.status, 0);
         UPDRAFT_COMPARE(result.error, std::string("a redirect"));
     }

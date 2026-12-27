@@ -160,6 +160,8 @@ private:
     // The two kinds of subject(): one text (nullopt: this action has none), or a list of names.
     static std::optional<std::string> singleSubject(const updraft::fleet::Command& command);
     static std::vector<std::string> subjectNames(const updraft::fleet::Command& command);
+    // For list(): what the product column holds when it is no product, under its own name. `q`: a row of that query.
+    static void nameSubject(updraft::base::Json* entry, const updraft::db::Row& q);
 
     updraft::db::Database& m_db;
 };

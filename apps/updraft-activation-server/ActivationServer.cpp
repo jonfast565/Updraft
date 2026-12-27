@@ -137,26 +137,32 @@ bool ActivationServer::applyFault(Fault f, const ResponderPtr& s, const Request&
         replyRaw(s, 200, "{\"ok\": tru", { { "Content-Type", "application/json" } });
         return true;
     case Fault::Delay:
-        // answer normally, but late (after the client's timeout, in the tests); the client may have gone by then
-        m_timers.post(
-            [this, s, r, ms = m_faultMs]
-            {
-                auto callback = [this, s, r]
-                {
-                    std::lock_guard lock(m_lock);
-
-                    if (s->connected())
-                    {
-                        activate(s, r, false);
-                    }
-                };
-
-                m_timers.after(std::chrono::milliseconds(ms), std::move(callback));
-            });
+        activateLate(s, r);
         return true;
     default:
         return false;
     }
+}
+
+// Answers normally, but late (after the client's timeout, in the tests); the client may have gone by then.
+void ActivationServer::activateLate(const ResponderPtr& s, const Request& r)
+{
+    auto startTimer = [this, s, r, ms = m_faultMs]
+    {
+        auto callback = [this, s, r]
+        {
+            std::lock_guard lock(m_lock);
+
+            if (s->connected())
+            {
+                activate(s, r, false);
+            }
+        };
+
+        m_timers.after(std::chrono::milliseconds(ms), std::move(callback));
+    };
+
+    m_timers.post(std::move(startTimer));
 }
 
 void ActivationServer::activate(const ResponderPtr& s, const Request& r, bool withFault)

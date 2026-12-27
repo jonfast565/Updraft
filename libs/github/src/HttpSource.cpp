@@ -161,37 +161,37 @@ void HttpSource::fetchAsset(const ReleaseAsset& asset, Done<std::string> cb, std
         });
     }
 
-    HttpGet::run(m_http, downloadRequest(asset.apiUrl), maxBytes,
-                 [cb = std::move(cb), name = asset.name](base::Result<HttpResult> res)
-                 {
-                     if (!res)
-                     {
-                         return cb(res.error());
-                     }
+    auto takeAsset = [cb = std::move(cb), name = asset.name](base::Result<HttpResult> res)
+    {
+        if (!res)
+        {
+            return cb(res.error());
+        }
 
-                     if (res->status == 404)
-                     {
-                         return cb(base::Error
-                         {
-                             Kind::NotFound,
-                             name + " not found",
-                             404
-                         });
-                     }
+        if (res->status == 404)
+        {
+            return cb(base::Error
+            {
+                Kind::NotFound,
+                name + " not found",
+                404
+            });
+        }
 
-                     if (res->status != 200)
-                     {
-                         return cb(
-                             base::Error
-                             {
-                                 Kind::Http,
-                                 name + ": HTTP " + std::to_string(res->status),
-                                 res->status
-                             });
-                     }
+        if (res->status != 200)
+        {
+            return cb(base::Error
+            {
+                Kind::Http,
+                name + ": HTTP " + std::to_string(res->status),
+                res->status
+            });
+        }
 
-                     cb(std::move(res->body));
-                 });
+        cb(std::move(res->body));
+    };
+
+    HttpGet::run(m_http, downloadRequest(asset.apiUrl), maxBytes, std::move(takeAsset));
 }
 
 base::Result<Release> HttpSource::parseIndex(const std::string& body, const std::string& product,

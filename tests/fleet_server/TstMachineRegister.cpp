@@ -159,17 +159,11 @@ public:
 
         for (const char* path : { "/admin/machines", "/admin/enrolment", "/admin/commands" }) // is no person
         {
-            UPDRAFT_COMPARE(test::Fetch::run(
-                                [&]
-                                {
-                                    io::HttpRequest request;
-                                    request.method = "GET";
-                                    request.url = bench.s.base() + path;
-                                    request.setHeader("Authorization", stolen.header(path, {}, "GET"));
-                                    return request;
-                                }())
-                                .status,
-                            401);
+            io::HttpRequest request;
+            request.method = "GET";
+            request.url = bench.s.base() + path;
+            request.setHeader("Authorization", stolen.header(path, {}, "GET"));
+            UPDRAFT_COMPARE(test::Fetch::run(request).status, 401);
         }
     }
 

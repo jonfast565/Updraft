@@ -116,33 +116,38 @@ QVariantMap MachineInstalls::row(const QJsonObject& o)
 
 void MachineInstalls::fetchInstalls()
 {
-    m_client->poll(QStringLiteral("/admin/machines/%1/installs").arg(m_machine),
-                   [this, self = QPointer(this), machine = m_machine](int status, const QJsonObject& body)
-                   {
-                       if (!self || machine != m_machine || status != 200)
-                       {
-                           return;
-                       }
+    const auto onAnswer = [this, self = QPointer(this), machine = m_machine](int status, const QJsonObject& body)
+    {
+        if (!self || machine != m_machine || status != 200)
+        {
+            return;
+        }
 
-                       QList<QVariantMap> rows;
+        putInstalls(body);
+    };
 
-                       for (const QJsonValue& v : body.value(u"installs").toArray())
-                       {
-                           rows << row(v.toObject());
-                       }
+    m_client->poll(QStringLiteral("/admin/machines/%1/installs").arg(m_machine), onAnswer);
+}
 
-                       m_rows.put(rows);
-                       m_kept = RemovedText::kept(body, tr("Entries"));
-                       m_known = true;
-                       emit changed();
+void MachineInstalls::putInstalls(const QJsonObject& body)
+{
+    QList<QVariantMap> rows;
 
-                       if (m_rows.rowOf(m_log) < 0)
-                       {
-                           choose(rows.isEmpty()
-                                      ? QString()
-                                      : rows.first().value("key").toString()); // the newest, so its log shows at once
-                       }
-                   });
+    for (const QJsonValue& v : body.value(u"installs").toArray())
+    {
+        rows << row(v.toObject());
+    }
+
+    m_rows.put(rows);
+    m_kept = RemovedText::kept(body, tr("Entries"));
+    m_known = true;
+    emit changed();
+
+    if (m_rows.rowOf(m_log) < 0)
+    {
+        choose(rows.isEmpty() ? QString()
+                              : rows.first().value("key").toString()); // the newest, so its log shows at once
+    }
 }
 
 void MachineInstalls::fetchLog()

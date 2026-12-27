@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <map>
+#include <tuple>
 
 namespace updraft::ui
 {
@@ -28,6 +29,41 @@ HistoryModel::HistoryModel(QtAgentClient* agent, QObject* parent)
 }
 
 HistoryModel::Entry HistoryModel::install(const QJsonObject& j, const QJsonArray& work)
+{
+    Entry entry;
+    const QString state = j.value(u"state").toString();
+    const QString from = j.value(u"from").toString();
+    const QString product = j.value(u"product").toString();
+    const QString kind = j.value(u"kind").toString();
+    const QString version = j.value(u"version").toString();
+    entry.at = Moments::parse(j.value(u"started").toString());
+    std::tie(entry.result, entry.tone) = resultOf(j, work);
+
+    const QString way = from.isEmpty() ? version : tr("%1 to %2").arg(from, version);
+    entry.title = kind == u"update"      ? tr("Update %1 %2").arg(product, way)
+                  : kind == u"rollback"  ? tr("Roll back %1 %2").arg(product, way)
+                  : kind == u"uninstall" ? tr("Remove %1").arg(product)
+                                         : tr("Install %1 %2").arg(product, way);
+
+    if (const double s = j.value(u"seconds").toDouble(-1); s >= 0)
+    {
+        entry.took = QString::fromStdString(base::ProgressText::duration(s));
+    }
+
+    entry.install = true;
+    entry.fetched = state == u"awaiting-approval" || state == u"ready";
+    entry.problem = !WorkWords::stopped(j) && (state == u"failed" || state == u"rolledback");
+
+    if (entry.problem)
+    {
+        entry.text = j.value(u"error").toString();
+    }
+
+    entry.key = QStringLiteral("job:%1").arg(j.value(u"job").toInt());
+    return entry;
+}
+
+std::pair<QString, Tone> HistoryModel::resultOf(const QJsonObject& j, const QJsonArray& work)
 {
     static const std::map<QString, std::pair<const char*, Tone>> results
     {
@@ -61,51 +97,24 @@ HistoryModel::Entry HistoryModel::install(const QJsonObject& j, const QJsonArray
         }
     };
 
-    Entry entry;
     const QString state = j.value(u"state").toString();
-    const QString from = j.value(u"from").toString();
-    const QString product = j.value(u"product").toString();
-    const QString kind = j.value(u"kind").toString();
-    const QString version = j.value(u"version").toString();
     const auto found = results.find(state);
-    entry.at = Moments::parse(j.value(u"started").toString());
-    entry.result = found == results.end() ? state : tr(found->second.first);
-    entry.tone = found == results.end() ? Tone::Neutral : found->second.second;
+    QString result = found == results.end() ? state : tr(found->second.first);
+    Tone tone = found == results.end() ? Tone::Neutral : found->second.second;
 
     if (WorkWords::held(WorkWords::forJob(work, j.value(u"job").toInt(-1))))
     {
-        entry.result = tr("Paused");
-        entry.tone = Tone::Warning;
+        result = tr("Paused");
+        tone = Tone::Warning;
     }
 
     if (WorkWords::stopped(j))
     {
-        entry.result = tr("Stopped");
-        entry.tone = Tone::Neutral;
+        result = tr("Stopped");
+        tone = Tone::Neutral;
     }
 
-    const QString way = from.isEmpty() ? version : tr("%1 to %2").arg(from, version);
-    entry.title = kind == u"update"      ? tr("Update %1 %2").arg(product, way)
-                  : kind == u"rollback"  ? tr("Roll back %1 %2").arg(product, way)
-                  : kind == u"uninstall" ? tr("Remove %1").arg(product)
-                                         : tr("Install %1 %2").arg(product, way);
-
-    if (const double s = j.value(u"seconds").toDouble(-1); s >= 0)
-    {
-        entry.took = QString::fromStdString(base::ProgressText::duration(s));
-    }
-
-    entry.install = true;
-    entry.fetched = state == u"awaiting-approval" || state == u"ready";
-    entry.problem = !WorkWords::stopped(j) && (state == u"failed" || state == u"rolledback");
-
-    if (entry.problem)
-    {
-        entry.text = j.value(u"error").toString();
-    }
-
-    entry.key = QStringLiteral("job:%1").arg(j.value(u"job").toInt());
-    return entry;
+    return { result, tone };
 }
 
 HistoryModel::Entry HistoryModel::note(const QJsonObject& o)

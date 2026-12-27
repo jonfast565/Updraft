@@ -205,6 +205,9 @@ private:
     static Question packageQuestion(Action action, const View::Package& package); // Remove or Ask
     static std::optional<Question> productQuestion(Action action, const View::Software& software, base::TimePoint now);
     bool canWithPackage(Action action) const;
+    bool canWithProduct(Action action) const;
+    Task packageTask(Action action, const std::string& answer) const;
+    Task helpTask(const std::string& answer) const;
     const View::Event* event(int row) const;
     bool passes(const View::Event& e) const;
     static std::string words(const View::Software& s); // what a search looks in

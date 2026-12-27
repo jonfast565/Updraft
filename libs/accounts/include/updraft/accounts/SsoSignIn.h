@@ -88,6 +88,8 @@ private:
     static SignInMethod::Result refused(std::string message, std::string detail);
 
     std::string checkStart(const base::Json& body, Way way) const;
+    // Why a session ends after its renewal, "" when it goes on. An account takes the role that the provider gives now.
+    std::string whyEnded(const Session& s, const Account& a, const OidcProvider::Tokens& renewed);
     Result admit(const OidcProvider::Tokens& t);
     Result provision(const std::string& subject, const base::Json& claims, Role role);
     std::string freeName(const base::Json& claims) const;

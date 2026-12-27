@@ -81,6 +81,7 @@ private:
              const std::string& roots = {}) const; // roots: "" = as they were
     static void print(const updraft::TrustFile& f, std::ostream& out);
     void printReach(std::int64_t serial) const;
+    void printWaiting(const std::vector<updraft::certs::Renewal>& requests, const updraft::TrustFile& file) const;
 
     const updraft::base::CommandLine& m_p;
     const World& m_w;

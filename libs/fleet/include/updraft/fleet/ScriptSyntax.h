@@ -45,6 +45,9 @@ private:
     static bool hasWord(const std::string& lower, std::string_view word);
 
     static std::string whyNot(std::string_view interpreter, std::string_view body);
+    // The interpreter's program here, "" when there is none. *id becomes that of the one that stands in for it.
+    static std::string programFor(std::string* id, const std::string& os);
+    static void judge(int exitCode, const std::string& output, const std::string& file, Result* result);
 };
 
 } // namespace updraft::fleet

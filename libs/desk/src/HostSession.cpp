@@ -492,11 +492,12 @@ void HostSession::on(const M::Ready& m)
         m_state = State::Live;
         m_joined = Clock::now();
         const auto displays = m_desktop.displays();
-        const auto primary = std::find_if(displays.begin(), displays.end(),
-                                          [](const Display& d)
-                                          {
-                                              return d.primary;
-                                          });
+        const auto isPrimary = [](const Display& d)
+        {
+            return d.primary;
+        };
+
+        const auto primary = std::find_if(displays.begin(), displays.end(), isPrimary);
         m_select = primary == displays.end() ? 0 : int(primary - displays.begin());
     }
 

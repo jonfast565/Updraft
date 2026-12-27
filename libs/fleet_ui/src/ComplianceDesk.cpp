@@ -88,61 +88,16 @@ void ComplianceDesk::show()
     for (const QJsonValue& v : m_results)
     {
         const QJsonObject object = v.toObject();
+
         const QString id = object.value(u"id").toString();
         const QString title = object.value(u"title").toString();
-
         if (!trimmed.isEmpty() && !title.contains(trimmed, Qt::CaseInsensitive) &&
             !id.contains(trimmed, Qt::CaseInsensitive))
         {
             continue;
         }
 
-        const int fail = object.value(u"fail").toInt();
-        const int unknown = object.value(u"unknown").toInt();
-        const int excepted = object.value(u"excepted").toInt();
-        QStringList line;
-
-        if (fail > 0)
-        {
-            line << tr("%1 failing").arg(fail);
-        }
-
-        if (unknown > 0)
-        {
-            line << tr("%1 unknown").arg(unknown);
-        }
-
-        if (excepted > 0)
-        {
-            line << tr("%1 excepted").arg(excepted);
-        }
-
-        const bool any = ComplianceFigures::passRate(object) >= 0;
-        rows << QVariantMap
-        {
-            {
-                "key",
-                id
-            },
-            {
-                "text",
-                title
-            },
-            {
-                "line",
-                !line.isEmpty() ? line.join(QStringLiteral(", "))
-                : any           ? tr("All pass")
-                                : tr("No machines")
-            },
-            {
-                "tone",
-                int(fail > 0 ? Tone::Danger : Tone::Neutral)
-            },
-            {
-                "rate",
-                ComplianceFigures::rateText(object)
-            }
-        };
+        rows << resultRow(object);
     }
 
     m_list.put(rows);
@@ -153,6 +108,43 @@ void ComplianceDesk::show()
     }
 
     showMachines();
+}
+
+QVariantMap ComplianceDesk::resultRow(const QJsonObject& object)
+{
+    const int fail = object.value(u"fail").toInt();
+    const int unknown = object.value(u"unknown").toInt();
+    const int excepted = object.value(u"excepted").toInt();
+    QStringList line;
+
+    if (fail > 0)
+    {
+        line << tr("%1 failing").arg(fail);
+    }
+
+    if (unknown > 0)
+    {
+        line << tr("%1 unknown").arg(unknown);
+    }
+
+    if (excepted > 0)
+    {
+        line << tr("%1 excepted").arg(excepted);
+    }
+
+    const bool any = ComplianceFigures::passRate(object) >= 0;
+    return
+    {
+        { "key", object.value(u"id").toString() },
+        { "text", object.value(u"title").toString() },
+        {
+            "line", !line.isEmpty() ? line.join(QStringLiteral(", "))
+                    : any           ? tr("All pass")
+                                    : tr("No machines")
+        },
+        { "tone", int(fail > 0 ? Tone::Danger : Tone::Neutral) },
+        { "rate", ComplianceFigures::rateText(object) }
+    };
 }
 
 void ComplianceDesk::showMachines()
@@ -546,6 +538,12 @@ void ComplianceDesk::endException()
     }
 
     const QStringList machines = ticked(m_tickedExcepted, m_excepted);
+    const auto endExceptions = [this, rule = m_chosen, machines]
+    {
+        m_core->sendEach("DELETE", QStringLiteral("/admin/exceptions/%1/").arg(rule), machines, {},
+                         tr("Ended the exception of"));
+    };
+
     m_ask(
     {
         tr("End the exception of %1?").arg(names(machines)),
@@ -553,11 +551,7 @@ void ComplianceDesk::endException()
                              : tr("They count as failing “%1” again.").arg(name()),
         tr("End exception")
     },
-          [this, rule = m_chosen, machines]
-          {
-              m_core->sendEach("DELETE", QStringLiteral("/admin/exceptions/%1/").arg(rule), machines, {},
-                               tr("Ended the exception of"));
-          });
+          endExceptions);
 }
 
 void ComplianceDesk::loadHistory()
@@ -567,40 +561,46 @@ void ComplianceDesk::loadHistory()
         return;
     }
 
-    m_core->loadComplianceHistory(m_chosen,
-                                  [this, self = QPointer(this), rule = m_chosen](const QJsonArray& days)
-                                  {
-                                      if (!self || rule != m_chosen)
-                                      {
-                                          return;
-                                      }
+    const auto onDays = [this, self = QPointer(this), rule = m_chosen](const QJsonArray& days)
+    {
+        if (!self || rule != m_chosen)
+        {
+            return;
+        }
 
-                                      m_gotDays = true;
-                                      m_points = ChartItem::pointsOf(ComplianceFigures::samples(days));
-                                      QList<QVariantMap> rows;
+        putDays(days);
+    };
 
-                                      for (const QJsonValue& v : days)
-                                      {
-                                          const QJsonObject object = v.toObject();
-                                          const QString day = object.value(u"day").toString();
-                                          rows.prepend(
-                                          {
-                                              { "key", day },
-                                              { "name", day },
-                                              {
-                                                  "value", tr("%1: %2 pass, %3 fail, %4 unknown, %5 excepted")
-                                                               .arg(ComplianceFigures::rateText(object))
-                                                               .arg(object.value(u"pass").toInt())
-                                                               .arg(object.value(u"fail").toInt())
-                                                               .arg(object.value(u"unknown").toInt())
-                                                               .arg(object.value(u"excepted").toInt())
-                                              }
-                                          });
-                                      }
+    m_core->loadComplianceHistory(m_chosen, onDays);
+}
 
-                                      m_days.put(rows);
-                                      emit changed();
-                                  });
+void ComplianceDesk::putDays(const QJsonArray& days)
+{
+    m_gotDays = true;
+    m_points = ChartItem::pointsOf(ComplianceFigures::samples(days));
+    QList<QVariantMap> rows;
+
+    for (const QJsonValue& v : days)
+    {
+        const QJsonObject object = v.toObject();
+        const QString day = object.value(u"day").toString();
+        rows.prepend(
+        {
+            { "key", day },
+            { "name", day },
+            {
+                "value", tr("%1: %2 pass, %3 fail, %4 unknown, %5 excepted")
+                             .arg(ComplianceFigures::rateText(object))
+                             .arg(object.value(u"pass").toInt())
+                             .arg(object.value(u"fail").toInt())
+                             .arg(object.value(u"unknown").toInt())
+                             .arg(object.value(u"excepted").toInt())
+            }
+        });
+    }
+
+    m_days.put(rows);
+    emit changed();
 }
 
 QString ComplianceDesk::historyWords() const
@@ -848,16 +848,18 @@ void ComplianceDesk::importRules()
     int replaced = 0;
     merged(m_core->rules(), *rules, &replaced);
     const int added = int(rules->size()) - replaced;
+    const auto addRules = [this, mine = *rules]
+    {
+        int n = 0;
+        m_core->saveRules(merged(m_core->rules(), mine, &n)); // onto the rules as they are by now
+    };
+
     m_ask(
     {
         rules->size() == 1 ? tr("Import 1 rule?") : tr("Import %1 rules?").arg(rules->size()),
         tr("Adds %1 and replaces %2. The other rules stay.").arg(added).arg(replaced), tr("Import")
     },
-          [this, mine = *rules]
-          {
-              int n = 0;
-              m_core->saveRules(merged(m_core->rules(), mine, &n)); // onto the rules as they are by now
-          });
+          addRules);
 }
 
 void ComplianceDesk::exportRules()

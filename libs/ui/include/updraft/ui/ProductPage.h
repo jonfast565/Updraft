@@ -167,6 +167,8 @@ private:
     };
 
     using Send = void (ProductPage::*)(const Question&);
+    bool mayBegin(Matter matter) const;
+    Question questionFor(Matter matter) const;
     void refresh();
     void follow(); // the running install's log
     bool wait();   // a click went to the agent: nothing more until it answers

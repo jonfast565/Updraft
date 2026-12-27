@@ -21,11 +21,12 @@ RestartController::RestartController(const QStringList& agents, notify::Notifier
     {
         auto otherClient = std::make_unique<client::RestartClient>(m_reactor, name.toStdString());
         otherClient->setEvery(std::chrono::milliseconds(everyMs));
-        otherClient->onChanged(
-            [this, from = otherClient.get()](const std::optional<RestartPlan>& p)
-            {
-                onPlan(from, p);
-            });
+        const auto onPlanChanged = [this, from = otherClient.get()](const std::optional<RestartPlan>& p)
+        {
+            onPlan(from, p);
+        };
+
+        otherClient->onChanged(onPlanChanged);
         m_clients.push_back(std::move(otherClient));
     }
 }

@@ -185,7 +185,7 @@ Decode::M::MacroState Decode::macroState(Reader& r)
     return state;
 }
 
-std::optional<Wire::Any> Decode::any(int kind, Reader& r)
+std::optional<Wire::Any> Decode::fromViewer(int kind, Reader& r)
 {
     switch (kind)
     {
@@ -217,6 +217,24 @@ std::optional<Wire::Any> Decode::any(int kind, Reader& r)
         };
     case kStopMacro:
         return M::StopMacro{};
+    case kMoves:
+        return moves(r);
+    case kPace:
+        return pace(r);
+    case kHold:
+        return M::Hold
+        {
+            r.flag()
+        };
+    default:
+        return std::nullopt;
+    }
+}
+
+std::optional<Wire::Any> Decode::fromMachine(int kind, Reader& r)
+{
+    switch (kind)
+    {
     case kWelcome:
         return welcome(r);
     case kVideo:
@@ -238,19 +256,10 @@ std::optional<Wire::Any> Decode::any(int kind, Reader& r)
         {
             r.text(80)
         };
-    case kMoves:
-        return moves(r);
-    case kPace:
-        return pace(r);
     case kPointerLook:
         return pointerLook(r);
     case kPointerAt:
         return pointerAt(r);
-    case kHold:
-        return M::Hold
-        {
-            r.flag()
-        };
     case kHeld:
         return M::Held
         {
@@ -259,6 +268,12 @@ std::optional<Wire::Any> Decode::any(int kind, Reader& r)
     default:
         return std::nullopt;
     }
+}
+
+std::optional<Wire::Any> Decode::any(int kind, Reader& r)
+{
+    auto message = fromViewer(kind, r);
+    return message ? std::move(message) : fromMachine(kind, r);
 }
 
 } // namespace updraft::desk

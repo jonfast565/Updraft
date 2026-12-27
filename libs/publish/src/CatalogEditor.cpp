@@ -52,6 +52,21 @@ base::TimePoint seconds(base::TimePoint t)
 
 } // namespace
 
+std::vector<Catalog::Category> CatalogEditor::usualCategories()
+{
+    return
+    {
+        { "productivity", "Productivity", "" },
+        { "communication", "Communication", "" },
+        { "browsers", "Browsers", "" },
+        { "development", "Development", "" },
+        { "design", "Design & media", "" },
+        { "security", "Security", "" },
+        { "utilities", "Utilities", "" },
+        { "drivers", "Drivers & system", "" }
+    };
+}
+
 base::Result<CatalogEditor> CatalogEditor::parse(std::string_view json)
 {
     CatalogEditor editor;
@@ -59,50 +74,7 @@ base::Result<CatalogEditor> CatalogEditor::parse(std::string_view json)
     if (json.empty())
     {
         // a new one starts sorted; the names can be changed, and what nobody wants removed
-        editor.m_catalog.categories =
-        {
-            {
-                "productivity",
-                "Productivity",
-                ""
-            },
-            {
-                "communication",
-                "Communication",
-                ""
-            },
-            {
-                "browsers",
-                "Browsers",
-                ""
-            },
-            {
-                "development",
-                "Development",
-                ""
-            },
-            {
-                "design",
-                "Design & media",
-                ""
-            },
-            {
-                "security",
-                "Security",
-                ""
-            },
-            {
-                "utilities",
-                "Utilities",
-                ""
-            },
-            {
-                "drivers",
-                "Drivers & system",
-                ""
-            }
-        };
-
+        editor.m_catalog.categories = usualCategories();
         return editor;
     }
 

@@ -129,31 +129,32 @@ void CatalogStore::load()
     }
 
     m_loading = true;
-    m_publishing->alone(
-        [self = QPointer(this), to = m_publishing->destination(),
-         from = m_from](const std::string& token) -> std::function<void()>
+    const auto readFiles = [self = QPointer(this), to = m_publishing->destination(),
+                            from = m_from](const std::string& token) -> std::function<void()>
+    {
+        const PolicyPublisher there(to, token);
+        return [self, from, catalog = there.catalog(), policy = there.current()]
         {
-            const PolicyPublisher there(to, token);
-            return [self, from, catalog = there.catalog(), policy = there.current()]
+            if (!self)
             {
-                if (!self)
-                {
-                    return;
-                }
+                return;
+            }
 
-                self->m_loading = false;
+            self->m_loading = false;
 
-                if (from == self->m_from)
-                {
-                    self->took(catalog, policy);
-                }
+            if (from == self->m_from)
+            {
+                self->took(catalog, policy);
+            }
 
-                if (std::exchange(self->m_again, false) || from != self->m_from)
-                {
-                    self->load();
-                }
-            };
-        });
+            if (std::exchange(self->m_again, false) || from != self->m_from)
+            {
+                self->load();
+            }
+        };
+    };
+
+    m_publishing->alone(readFiles);
 }
 
 // What was read before stays on screen when a later look fails.
@@ -266,21 +267,22 @@ void CatalogStore::fetch(const QString& hash)
         return m_pictures->put(hash, {});
     }
 
-    m_publishing->alone(
-        [self = QPointer(this), hash,
-         to = m_publishing->destination()](const std::string& token) -> std::function<void()>
+    const auto fetchPicture = [self = QPointer(this), hash,
+                               to = m_publishing->destination()](const std::string& token) -> std::function<void()>
+    {
+        const auto png = PolicyPublisher(to, token).icon(hash.toStdString());
+        return [self, hash,
+                bytes = png && SoftwareIcon::is(*png, hash.toStdString(), false) ? QByteArray::fromStdString(*png)
+                                                                                 : QByteArray()]
         {
-            const auto png = PolicyPublisher(to, token).icon(hash.toStdString());
-            return [self, hash,
-                    bytes = png && SoftwareIcon::is(*png, hash.toStdString(), false) ? QByteArray::fromStdString(*png)
-                                                                                     : QByteArray()]
+            if (self)
             {
-                if (self)
-                {
-                    self->m_pictures->put(hash, bytes);
-                }
-            };
-        });
+                self->m_pictures->put(hash, bytes);
+            }
+        };
+    };
+
+    m_publishing->alone(fetchPicture);
 }
 
 void CatalogStore::submit(Edit edit, Done done)
@@ -415,30 +417,32 @@ void CatalogStore::begin(Edit edit, const keys::KeyRef& ref, Done done)
 
     // the picture first: a catalogue never names one that is not there
     const std::string mine = byServer() ? m_core->client()->token() : std::string();
-    m_publishing->alone(
-        [self = QPointer(this), to = m_publishing->destination(), mine, icon = *edit.icon, of = edit.pictured, changes,
-         key = key.key, done](const std::string& token) -> std::function<void()>
+    const auto publishPicture = [self = QPointer(this), to = m_publishing->destination(), mine, icon = *edit.icon,
+                                 of = edit.pictured, changes, key = key.key,
+                                 done](const std::string& token) -> std::function<void()>
+    {
+        const auto put = PolicyPublisher(to, mine.empty() ? token : mine).publishIcon(icon.png, icon.plain);
+        return [self, put, of, changes, key, done]() mutable
         {
-            const auto put = PolicyPublisher(to, mine.empty() ? token : mine).publishIcon(icon.png, icon.plain);
-            return [self, put, of, changes, key, done]() mutable
+            if (!self)
             {
-                if (!self)
-                {
-                    return;
-                }
+                return;
+            }
 
-                if (!put)
-                {
-                    return self->finish(q(put.error().message), done);
-                }
+            if (!put)
+            {
+                return self->finish(q(put.error().message), done);
+            }
 
-                changes.add(Json()
-                                .set("do", "describe")
-                                .set("package", of)
-                                .set("fields", Json().set("icon", put->png).set("icon_plain", put->plain)));
-                self->make(std::move(changes), key, done);
-            };
-        });
+            changes.add(Json()
+                            .set("do", "describe")
+                            .set("package", of)
+                            .set("fields", Json().set("icon", put->png).set("icon_plain", put->plain)));
+            self->make(std::move(changes), key, done);
+        };
+    };
+
+    m_publishing->alone(publishPicture);
 }
 
 // Tried here first, whoever approves it: the reason then comes at once.
@@ -501,24 +505,25 @@ void CatalogStore::publish(CatalogEditor editor, const std::string& key, Done do
         return finish(q(why), done);
     }
 
-    m_publishing->alone(
-        [self = QPointer(this), to = m_publishing->destination(), trust, before = m_file, made = *made,
-         done = std::move(done)](const std::string& token) -> std::function<void()>
+    auto publishMade = [self = QPointer(this), to = m_publishing->destination(), trust, before = m_file, made = *made,
+                        done = std::move(done)](const std::string& token) -> std::function<void()>
+    {
+        const PolicyPublisher there(to, token);
+        const auto now = there.catalog();
+        const std::string why = !now ? now.error().message
+                                : now->json != before.json
+                                    ? "Someone else changed the catalogue. Review it again."
+                                    : there.publishCatalog({ made.json, made.signature }, trust).why;
+        return [self, why, done]
         {
-            const PolicyPublisher there(to, token);
-            const auto now = there.catalog();
-            const std::string why = !now ? now.error().message
-                                    : now->json != before.json
-                                        ? "Someone else changed the catalogue. Review it again."
-                                        : there.publishCatalog({ made.json, made.signature }, trust).why;
-            return [self, why, done]
+            if (self)
             {
-                if (self)
-                {
-                    self->finish(q(why), done);
-                }
-            };
-        });
+                self->finish(q(why), done);
+            }
+        };
+    };
+
+    m_publishing->alone(std::move(publishMade));
 }
 
 } // namespace updraft::fleet_ui

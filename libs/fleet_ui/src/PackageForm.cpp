@@ -153,58 +153,7 @@ void PackageForm::offer()
 
 void PackageForm::fill(const Catalog::Package& p)
 {
-    m_values =
-    {
-        {
-            "id",
-            q(p.id)
-        },
-        {
-            "name",
-            q(p.name)
-        },
-        {
-            "summary",
-            q(p.summary)
-        },
-        {
-            "publisher",
-            q(p.publisher)
-        },
-        {
-            "homepage",
-            q(p.homepage)
-        },
-        {
-            "description",
-            q(p.description)
-        },
-        {
-            "category",
-            q(p.category)
-        },
-        {
-            "tags",
-            QtText::fromStd(p.tags).join(QStringLiteral(", "))
-        },
-        {
-            "listed",
-            p.listed
-        },
-        {
-            "approval",
-            p.approval
-        },
-        {
-            "removable",
-            p.removable
-        },
-        {
-            "vendor",
-            false
-        }
-    };
-
+    m_values = valuesOf(p);
     m_iconWas = q(p.icon);
     m_audience.choose(QtText::fromStd(p.audience));
     m_platforms.choose(QtText::fromStd(p.platforms));
@@ -214,6 +163,25 @@ void PackageForm::fill(const Catalog::Package& p)
     {
         fillGrant(*grant);
     }
+}
+
+QVariantMap PackageForm::valuesOf(const Catalog::Package& p)
+{
+    return
+    {
+        { "id", q(p.id) },
+        { "name", q(p.name) },
+        { "summary", q(p.summary) },
+        { "publisher", q(p.publisher) },
+        { "homepage", q(p.homepage) },
+        { "description", q(p.description) },
+        { "category", q(p.category) },
+        { "tags", QtText::fromStd(p.tags).join(QStringLiteral(", ")) },
+        { "listed", p.listed },
+        { "approval", p.approval },
+        { "removable", p.removable },
+        { "vendor", false }
+    };
 }
 
 void PackageForm::fillGrant(const Grant& g)

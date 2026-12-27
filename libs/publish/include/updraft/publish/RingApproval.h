@@ -6,6 +6,7 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/BuiltCommand.h"
+#include "updraft/fleet/CommandTarget.h"
 #include "updraft/publish/Export.h"
 #include "updraft/publish/PolicyChanges.h"
 #include "updraft/publish/PolicyFile.h"
@@ -88,6 +89,8 @@ private:
                                            std::vector<std::string>* warnings);
     static bool approvePolicy(int ring, const PolicyFile& policy, const rollout::Inventory& inv, const Request& r,
                               RingResult* out);
+    static fleet::BuiltCommand buildFor(const rollout::CommandChange& change, const fleet::CommandTarget& target,
+                                        std::int64_t lastSerial, const Request& r);
     static bool approveCommands(const std::vector<std::string>& machines, const Request& r, RingResult* out);
 };
 

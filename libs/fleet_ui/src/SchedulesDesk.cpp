@@ -116,14 +116,16 @@ void SchedulesDesk::empty()
 
 void SchedulesDesk::fetchList(bool ended)
 {
+    const auto onAnswer = [this, self = QPointer(this), round = m_round, ended](int status, const QJsonObject& body)
+    {
+        if (self && round == m_round)
+        {
+            takeList(ended, status, body);
+        }
+    };
+
     m_core->client()->poll(ended ? QStringLiteral("/admin/schedules?ended=1") : QStringLiteral("/admin/schedules"),
-                           [this, self = QPointer(this), round = m_round, ended](int status, const QJsonObject& body)
-                           {
-                               if (self && round == m_round)
-                               {
-                                   takeList(ended, status, body);
-                               }
-                           });
+                           onAnswer);
 }
 
 QString SchedulesDesk::problemOf(int status, const QJsonObject& body)

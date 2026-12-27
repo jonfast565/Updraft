@@ -50,6 +50,11 @@ public:
     static M::MacroState macroState(Reader& r);
 
     static std::optional<Wire::Any> any(int kind, Reader& r);
+
+private:
+    // What one side sends the other; nothing for a kind that the other side sends, or nobody.
+    static std::optional<Wire::Any> fromViewer(int kind, Reader& r);
+    static std::optional<Wire::Any> fromMachine(int kind, Reader& r);
 };
 
 } // namespace updraft::desk

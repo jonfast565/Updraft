@@ -150,6 +150,7 @@ private:
     void send(const std::string& method, const std::string& path, const std::string& body, bool background,
               Callback done);
     void renew();
+    void renewed(int status, const base::Json& b); // the answer to that
     void refused(const base::Json& body);
     void noteStatus(int status);
     void setConnected(bool ok, const std::string& problem);

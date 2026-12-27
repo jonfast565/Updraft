@@ -666,6 +666,37 @@ bool DayRuleParser::everyWeekday(std::vector<Days>* out)
     return true;
 }
 
+bool DayRuleParser::countedWeekdays(const std::vector<int>& numbers, std::uint16_t weekdays, std::vector<Days>* made)
+{
+    // The numbers at the end that can count a weekday do, and any before them are days of the month.
+    auto split = numbers.end();
+
+    while (split != numbers.begin() && std::abs(*(split - 1)) <= 5)
+    {
+        --split;
+    }
+
+    if (split == numbers.end())
+    {
+        return stop("A month has at most five of each weekday: the " + std::to_string(std::abs(numbers.back())) +
+                    (numbers.back() > 0 ? "th" : "th-to-last") + " one doesn't come round.");
+    }
+
+    made->front().nths.assign(numbers.begin(), split);
+
+    if (split == numbers.begin())
+    {
+        made->clear();
+    }
+
+    Days days;
+    days.kind = Kind::NthWeekday;
+    days.nths.assign(split, numbers.end());
+    days.weekdays = weekdays;
+    made->push_back(std::move(days));
+    return true;
+}
+
 // [ "the" ] , ordinals , [ day-kind ] , [ [ "of" ] , months ]
 bool DayRuleParser::numbered(std::vector<Days>* out)
 {
@@ -682,32 +713,10 @@ bool DayRuleParser::numbered(std::vector<Days>* out)
 
     if (weekdayList(&weekdays))
     {
-        // The numbers at the end that can count a weekday do, and any before them are days of the month.
-        auto split = list.end();
-
-        while (split != list.begin() && std::abs(*(split - 1)) <= 5)
+        if (!countedWeekdays(list, weekdays, &made))
         {
-            --split;
+            return false;
         }
-
-        if (split == list.end())
-        {
-            return stop("A month has at most five of each weekday: the " + std::to_string(std::abs(list.back())) +
-                        (list.back() > 0 ? "th" : "th-to-last") + " one doesn't come round.");
-        }
-
-        made[0].nths.assign(list.begin(), split);
-
-        if (split == list.begin())
-        {
-            made.clear();
-        }
-
-        Days days;
-        days.kind = Kind::NthWeekday;
-        days.nths.assign(split, list.end());
-        days.weekdays = weekdays;
-        made.push_back(std::move(days));
     }
     else if (weekdayWord())
     {

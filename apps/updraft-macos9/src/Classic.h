@@ -87,6 +87,7 @@ private:
     static void drawRing(const Part& part);
     static short height(const unsigned char* text, const Rect& at);
     static void fit(DialogPtr dialog, const unsigned char* title, const unsigned char* text);
+    static void drawWithRing(DialogPtr dialog, short button); // around the button that Return presses
     static void drawPopUp(const Rect& box, bool can);
     static short tabAt(const Part& part, Point at);
     static void leadToDefine();

@@ -360,7 +360,18 @@ void VmListForm::put(const QString& field, const QVariant& value)
     {
         draft.e.start = value.toBool();
     }
-    else if (field == u"spec.arch")
+    else
+    {
+        putSpec(draft, field, text);
+    }
+
+    settle(draft);
+}
+
+void VmListForm::putSpec(Draft& draft, const QString& field, const QString& text)
+{
+    const std::string otherText = text.toStdString();
+    if (field == u"spec.arch")
     {
         draft.arch = otherText;
     }
@@ -382,8 +393,6 @@ void VmListForm::put(const QString& field, const QVariant& value)
         raise(&draft.memory, Vms::memoryFor(otherText).least);
         raise(&draft.disk, Vms::diskFor(otherText).least);
     }
-
-    settle(draft);
 }
 
 // An image that is not named yet would read as an empty disk.
@@ -444,6 +453,34 @@ QVariantMap VmListForm::labels() const
 
 QVariantMap VmListForm::choices() const
 {
+    QVariantList ops;
+    QVariantList hosts;
+
+    for (const Op op : Vms::ops())
+    {
+        ops << choice(q(Vms::opName(op)), opName(op));
+    }
+
+    for (const std::string& h : Vms::hypervisors())
+    {
+        hosts << choice(q(h), hypervisorName(h));
+    }
+
+    const Draft* draft = m_all.current();
+    const std::string hv = draft ? draft->e.hypervisor : std::string();
+    return
+    {
+        { "op", ops },
+        { "hypervisor", hosts },
+        { "from", sources(hv) },
+        { "boot", listed(draft ? bootsOf(*draft) : Vms::bootsFor(hv, false)) },
+        { "spec.arch", listed(Vms::archs()) },
+        { "spec.guest", listed(Vms::guests()) }
+    };
+}
+
+QVariantList VmListForm::listed(const std::vector<std::string>& all)
+{
     static const QHash<QString, QString> words
     {
         {
@@ -476,34 +513,19 @@ QVariantMap VmListForm::choices() const
         }
     };
 
-    const auto listed = [](const std::vector<std::string>& all)
+    QVariantList out;
+
+    for (const std::string& v : all)
     {
-        QVariantList out;
+        out << choice(q(v), words.value(q(v), q(v)));
+    }
 
-        for (const std::string& v : all)
-        {
-            out << choice(q(v), words.value(q(v), q(v)));
-        }
+    return out;
+}
 
-        return out;
-    };
-
-    QVariantList ops;
-    QVariantList hosts;
+QVariantList VmListForm::sources(const std::string& hv)
+{
     QVariantList from;
-
-    for (const Op op : Vms::ops())
-    {
-        ops << choice(q(Vms::opName(op)), opName(op));
-    }
-
-    for (const std::string& h : Vms::hypervisors())
-    {
-        hosts << choice(q(h), hypervisorName(h));
-    }
-
-    const Draft* draft = m_all.current();
-    const std::string hv = draft ? draft->e.hypervisor : std::string();
 
     if (Vms::installsEmpty(hv))
     {
@@ -515,15 +537,7 @@ QVariantMap VmListForm::choices() const
          << choice(QStringLiteral("copy_of"), tr("A virtual machine the agent made"))
          << choice(QStringLiteral("from_vm"), tr("Any virtual machine there"));
 
-    return
-    {
-        { "op", ops },
-        { "hypervisor", hosts },
-        { "from", from },
-        { "boot", listed(draft ? bootsOf(*draft) : Vms::bootsFor(hv, false)) },
-        { "spec.arch", listed(Vms::archs()) },
-        { "spec.guest", listed(Vms::guests()) }
-    };
+    return from;
 }
 
 // Of hosts whose owner lets any VM be copied; for the chosen hypervisor, or for all while none is chosen.

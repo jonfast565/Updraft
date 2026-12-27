@@ -148,24 +148,35 @@ void SoftwareDesk::show()
     }
     else
     {
-        QList<CatalogDesk::Item> all;
-
-        for (const auto& p : m_products)
-        {
-            CatalogDesk::Item item = m_catalog.item(p.name, nullptr);
-            const bool behind = p.behind > 0;
-            item.installed = true;
-            item.version = p.newest;
-            item.line = CatalogDesk::machinesText(p);
-            item.standing = behind ? SoftwareOffer::Standing::UpdateReady : SoftwareOffer::Standing::Installed;
-            item.tone = behind ? ui_style::Tone::Warning : ui_style::Tone::Neutral;
-            item.rank = int(item.standing);
-            all << item;
-        }
-
-        m_shelf.put(all);
+        showProducts();
     }
 
+    showVersions();
+    emit changed();
+}
+
+void SoftwareDesk::showProducts()
+{
+    QList<CatalogDesk::Item> all;
+
+    for (const auto& p : m_products)
+    {
+        CatalogDesk::Item item = m_catalog.item(p.name, nullptr);
+        const bool behind = p.behind > 0;
+        item.installed = true;
+        item.version = p.newest;
+        item.line = CatalogDesk::machinesText(p);
+        item.standing = behind ? SoftwareOffer::Standing::UpdateReady : SoftwareOffer::Standing::Installed;
+        item.tone = behind ? ui_style::Tone::Warning : ui_style::Tone::Neutral;
+        item.rank = int(item.standing);
+        all << item;
+    }
+
+    m_shelf.put(all);
+}
+
+void SoftwareDesk::showVersions()
+{
     QList<QVariantMap> versions;
 
     const auto currentProduct = product();
@@ -200,7 +211,6 @@ void SoftwareDesk::show()
     }
 
     m_versions.put(versions);
-    emit changed();
 }
 
 QString SoftwareDesk::vendor() const

@@ -99,14 +99,27 @@ protected:
     QString liveHint(bool capturing) const override;
 
 private:
+    // What can be done to a service, with the words for it. A title: it is asked first.
+    struct ServiceAct
+    {
+        manage::ServiceOp op;
+        QString doing;
+        QString done;
+        QString title;
+        QString words;
+        QString verb;
+    };
+
     manage::ViewerSession::Events events();
     void addListEvents(manage::ViewerSession::Events* events, int turn); // services, processes and the log
     void onWelcome(const manage::Messages::Welcome& w);
     void onDone(std::uint32_t id, const std::string& reason);
     void actOnService(const QString& op);
+    static QHash<QString, ServiceAct> serviceActs();
     void actOnProcess(bool force);
     void showPeoples();
     void letPeople(bool on); // restart the chosen service from their own window
+    static base::Json withService(const base::Json& now, const std::string& id, bool on); // `now` with or without it
     void doIt(const QString& doing, const QString& done, const std::function<std::uint32_t()>& send);
     void say(const QString& text, int tone);
     void showDoing();

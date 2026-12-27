@@ -64,6 +64,19 @@ int MainConsole::main(QApplication& app)
     return run(app, settings, url, token, store.get());
 }
 
+// With the token, else with the sign-in from last time, else the console asks.
+void MainConsole::signIn(fleet_ui::ConsoleCore& core, const QUrl& url, const QString& token)
+{
+    if (!url.isEmpty() && !token.isEmpty())
+    {
+        core.connectWithToken(url, token.toUtf8());
+    }
+    else if (url.isEmpty() || !core.session()->resume(url))
+    {
+        core.session()->askToSignIn(url);
+    }
+}
+
 int MainConsole::run(QApplication& app, QSettings& settings, const QUrl& url, const QString& token,
                      secret_store::SecretStore* store)
 {
@@ -113,15 +126,6 @@ int MainConsole::run(QApplication& app, QSettings& settings, const QUrl& url, co
 
     QObject::connect(&app, &QApplication::aboutToQuit, &window, onAboutToQuit);
     window.show();
-
-    if (!url.isEmpty() && !token.isEmpty())
-    {
-        core.connectWithToken(url, token.toUtf8());
-    }
-    else if (url.isEmpty() || !core.session()->resume(url))
-    {
-        core.session()->askToSignIn(url);
-    }
-
+    signIn(core, url, token);
     return app.exec();
 }

@@ -132,14 +132,15 @@ void SignInModel::lookAt(const QString& server)
         return offer({});
     }
 
-    m_approving->options(
-        [this, asked = m_approving->server(), round = m_round](const SignIn::Options& o)
+    const auto onOptions = [this, asked = m_approving->server(), round = m_round](const SignIn::Options& o)
+    {
+        if (round == m_round && asked == m_approving->server())
         {
-            if (round == m_round && asked == m_approving->server())
-            {
-                offer(o);
-            }
-        });
+            offer(o);
+        }
+    };
+
+    m_approving->options(onOptions);
 }
 
 void SignInModel::offer(const SignIn::Options& o)

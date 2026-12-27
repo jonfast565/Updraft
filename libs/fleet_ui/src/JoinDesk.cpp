@@ -390,23 +390,25 @@ void JoinDesk::newCode(const MachineDesk::CodeFor& what, std::function<void(cons
         return done({}, ServerReason::text(1, q(why)));
     }
 
-    m_client->request(
-        "POST", kEnrolment + QStringLiteral("/codes"), QByteArray::fromStdString(code->body.dump()),
+    const auto giveCode =
         [self = QPointer(this), done, text = q(code->text), turn = m_turn](int status, const QJsonObject& body)
+    {
+        if (!self || turn != self->m_turn)
         {
-            if (!self || turn != self->m_turn)
-            {
-                return;
-            }
+            return;
+        }
 
-            const bool ok = status == 200;
-            done(ok ? text : QString(), ok ? QString() : ServerReason::text(status, body.value(u"message").toString()));
+        const bool ok = status == 200;
+        done(ok ? text : QString(), ok ? QString() : ServerReason::text(status, body.value(u"message").toString()));
 
-            if (ok)
-            {
-                self->load();
-            }
-        });
+        if (ok)
+        {
+            self->load();
+        }
+    };
+
+    m_client->request("POST", kEnrolment + QStringLiteral("/codes"), QByteArray::fromStdString(code->body.dump()),
+                      giveCode);
 }
 
 void JoinDesk::removeCode(const QString& hash)

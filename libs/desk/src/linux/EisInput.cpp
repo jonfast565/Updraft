@@ -213,11 +213,12 @@ std::unique_ptr<EisInput> EisInput::connect(Fd fd, std::string* err)
         return nullptr;
     }
 
-    impl->thread = std::thread(
-        [p = impl.get()]
-        {
-            p->run();
-        });
+    const auto readEvents = [p = impl.get()]
+    {
+        p->run();
+    };
+
+    impl->thread = std::thread(readEvents);
 
     for (int i = 0; i < 100 && !impl->lost; ++i)
     {

@@ -119,9 +119,7 @@ PostureFact PostureCollector::macUpdates(const Exec& exec, TimePoint now)
     return read("LastSuccessfulDate", readDate);
 }
 
-// macOS has no way to read Secure Boot or a pending restart with a plain read-only command, so they are sent as
-// unknown.
-Posture PostureCollector::mac(const Exec& exec, std::optional<TimePoint> bootedAt, TimePoint now)
+std::map<std::string, PostureFact> PostureCollector::macTools(const Exec& exec)
 {
     using Read = PostureFact (*)(std::string_view);
 
@@ -166,8 +164,7 @@ Posture PostureCollector::mac(const Exec& exec, std::optional<TimePoint> bootedA
         }, // some versions exit 1 for "disabled"
     };
 
-    Posture posture;
-    posture.bootedAt = bootedAt;
+    std::map<std::string, PostureFact> facts;
 
     for (const Tool& t : kTools)
     {
@@ -176,9 +173,19 @@ Posture PostureCollector::mac(const Exec& exec, std::optional<TimePoint> bootedA
             return o.exitCode == 0 || o.exitCode == t.otherExit ? t.read(o.output) : PostureFact::unknown("failed");
         };
 
-        posture.facts[t.fact] = run(exec, t.program, { t.arg }, parse);
+        facts[t.fact] = run(exec, t.program, { t.arg }, parse);
     }
 
+    return facts;
+}
+
+// macOS has no way to read Secure Boot or a pending restart with a plain read-only command, so they are sent as
+// unknown.
+Posture PostureCollector::mac(const Exec& exec, std::optional<TimePoint> bootedAt, TimePoint now)
+{
+    Posture posture;
+    posture.bootedAt = bootedAt;
+    posture.facts = macTools(exec);
     posture.facts["os.updates_pending"] = macUpdates(exec, now);
 
     for (const char* fact : { "security.secure_boot", "os.reboot_pending" })

@@ -978,6 +978,25 @@ std::map<std::string, Json> CommandQueue::countsOf(const updraft::db::Rows& comm
     return all;
 }
 
+void CommandQueue::nameSubject(Json* entry, const updraft::db::Row& q)
+{
+    if (q.text(4) == "fetch")
+    {
+        entry->set("file", q.text(5)).set("product", ""); // a fetch keeps its file name in the product column
+    }
+
+    if (q.text(4) == "netboot")
+    {
+        entry->set("hosts", q.text(5)).set("product", ""); // a netboot, the host names it installs
+    }
+
+    if (q.text(4) == "packages" || q.text(4) == "vm" || q.text(4) == "job" || q.text(4) == "collect" ||
+        q.text(4) == "wake" || q.text(4) == "message" || (q.text(4) == "run-script" && !q.isNull(10)))
+    {
+        entry->set("subject", q.text(5)).set("product", ""); // "install htop", "create lab01", "stop cmd-…"
+    }
+}
+
 Json CommandQueue::list(TimePoint now) const
 {
     Json out
@@ -1029,22 +1048,7 @@ Json CommandQueue::list(TimePoint now) const
                 .set("runs_until", q.text(11));
         }
 
-        if (q.text(4) == "fetch")
-        {
-            moved.set("file", q.text(5)).set("product", ""); // a fetch keeps its file name in the product column
-        }
-
-        if (q.text(4) == "netboot")
-        {
-            moved.set("hosts", q.text(5)).set("product", ""); // a netboot, the host names it installs
-        }
-
-        if (q.text(4) == "packages" || q.text(4) == "vm" || q.text(4) == "job" || q.text(4) == "collect" ||
-            q.text(4) == "wake" || q.text(4) == "message" || (q.text(4) == "run-script" && !q.isNull(10)))
-        {
-            moved.set("subject", q.text(5)).set("product", ""); // "install htop", "create lab01", "stop cmd-…"
-        }
-
+        nameSubject(&moved, q);
         out.push(std::move(moved));
     }
 

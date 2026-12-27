@@ -581,35 +581,40 @@ void MachinesDesk::judge()
         return; // a smart group from last time, which the server has not named yet
     }
 
-    m_core->findMachines(
-        m_where,
+    const auto onFound =
         [this, self = QPointer(this), where = m_where](const QString& problem, const QStringList& ids, int undetermined)
+    {
+        if (!self || where != m_where)
         {
-            if (!self || where != m_where)
-            {
-                return; // another one was typed meanwhile
-            }
+            return; // another one was typed meanwhile
+        }
 
-            m_searching = false;
+        putFound(problem, ids, undetermined);
+    };
 
-            if (!problem.isEmpty() && m_foundAt.isValid())
-            {
-                return setFound(AsOf::text(m_foundAt), true, true);
-            }
+    m_core->findMachines(m_where, onFound);
+}
 
-            m_list.setMatches(QSet<QString>(ids.begin(), ids.end()));
+void MachinesDesk::putFound(const QString& problem, const QStringList& ids, int undetermined)
+{
+    m_searching = false;
 
-            if (!problem.isEmpty())
-            {
-                return setFound(problem, true);
-            }
+    if (!problem.isEmpty() && m_foundAt.isValid())
+    {
+        return setFound(AsOf::text(m_foundAt), true, true);
+    }
 
-            m_foundAt = QDateTime::currentDateTimeUtc();
-            const QString unknown = undetermined > 0 ? tr(", unknown for %1").arg(undetermined) : QString();
-            setFound((ids.size() == 1 ? tr("Holds for 1 machine") : tr("Holds for %1 machines").arg(ids.size())) +
-                         unknown,
-                     false);
-        });
+    m_list.setMatches(QSet<QString>(ids.begin(), ids.end()));
+
+    if (!problem.isEmpty())
+    {
+        return setFound(problem, true);
+    }
+
+    m_foundAt = QDateTime::currentDateTimeUtc();
+    const QString unknown = undetermined > 0 ? tr(", unknown for %1").arg(undetermined) : QString();
+    setFound((ids.size() == 1 ? tr("Holds for 1 machine") : tr("Holds for %1 machines").arg(ids.size())) + unknown,
+             false);
 }
 
 QVariantMap MachinesDesk::completions(const QString& before) const

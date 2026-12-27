@@ -12,6 +12,7 @@
 #include "updraft/accounts/BoundedFetch.h"
 #include "updraft/accounts/ClientMetadata.h"
 #include "updraft/accounts/RateLimiter.h"
+#include "updraft/accounts/SsoSignIn.h"
 #include "updraft/accounts/Waiting.h"
 #include "updraft/accounts/WorkQueue.h"
 
@@ -115,6 +116,8 @@ private:
     void signIn(const ResponderPtr& s, const Request& r);
     void code(const ResponderPtr& s, const Request& r);
     void companyStart(const ResponderPtr& s, const Request& r);
+    void companyStarted(const std::string& flowId, const ResponderPtr& s,
+                        const updraft::accounts::SsoSignIn::Started& st);
     void company(const ResponderPtr& s, const Request& r);
     void consent(const ResponderPtr& s, const Request& r);
     void token(const ResponderPtr& s, const Request& r);

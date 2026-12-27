@@ -106,21 +106,7 @@ std::string BundleRunner::start(const std::string& id, const fleet::Collect& c, 
 
         auto otherMade = bundle::BundleMaker::make(wanted, options);
         otherMade.summary = missed + otherMade.summary;
-        auto path =
-            [this, alive, made = Made
-            {
-                otherMade.code,
-                std::move(otherMade.sealed),
-                std::move(otherMade.summary)
-            }]
-        {
-            if (*alive)
-            {
-                done(made);
-            }
-        };
-
-        m_scheduler.post(std::move(path));
+        deliver({ otherMade.code, std::move(otherMade.sealed), std::move(otherMade.summary) }, alive);
     };
 
     m_worker = std::thread(std::move(work));
@@ -153,6 +139,19 @@ std::string BundleRunner::take(const Pictures& pictures, const std::atomic<bool>
     }
 
     return missed;
+}
+
+void BundleRunner::deliver(Made made, const std::shared_ptr<bool>& alive)
+{
+    auto finish = [this, alive, made = std::move(made)]
+    {
+        if (*alive)
+        {
+            done(made);
+        }
+    };
+
+    m_scheduler.post(std::move(finish));
 }
 
 void BundleRunner::done(const Made& made)

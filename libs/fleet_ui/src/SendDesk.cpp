@@ -578,14 +578,15 @@ void SendDesk::send()
     m_open = false;
     emit finished();
     const QString id = QString::fromStdString(built.command->id);
-    m_core->sendCommand(*built.command, key,
-                        [core = QPointer(m_core), id, show = m_showResults && !second()](bool ok, const QString&)
-                        {
-                            if (core && ok && show)
-                            {
-                                core->resultsDesk()->open({ id });
-                            }
-                        });
+    const auto openResults = [core = QPointer(m_core), id, show = m_showResults && !second()](bool ok, const QString&)
+    {
+        if (core && ok && show)
+        {
+            core->resultsDesk()->open({ id });
+        }
+    };
+
+    m_core->sendCommand(*built.command, key, openResults);
 }
 
 } // namespace updraft::fleet_ui

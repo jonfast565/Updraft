@@ -142,6 +142,8 @@ private:
     void askServer(const QString& id, const std::string& file, const publish::PolicyFile& before,
                    const publish::PolicyChanges& changes, Changed then);
     void askRecallOf(const RolloutView& v);
+    QString recallSummary(const rollout::Plan& plan, const QString& older, bool done,
+                          bool goesBack) const; // `done`: recalled already; `goesBack`: machines may go to `older`
     void recallByServer(const QString& id, const keys::KeyRef& which, const std::vector<std::string>& back);
     static std::vector<std::string> wayBack(const publish::PolicyFile& policy, const rollout::Plan& p);
     // Puts the plan's approved policy where machines look; `signedText` is what was done before that.

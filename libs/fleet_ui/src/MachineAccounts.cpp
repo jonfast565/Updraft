@@ -359,26 +359,33 @@ QString MachineAccounts::letTitle() const
 
 void MachineAccounts::setAhead(std::optional<int> minutes)
 {
-    m_settings.freshOf(m_machine, kAhead,
-                       [this, minutes, account = m_chosen.toStdString(), machine = m_machine](const base::Json& now)
-                       {
-                           base::Json value = base::Json::Object{};
+    const auto askForSetting =
+        [this, minutes, account = m_chosen.toStdString(), machine = m_machine](const base::Json& now)
+    {
+        emit m_core->settingWanted(machine, kAhead, withMinutes(now, account, minutes));
+    };
 
-                           for (const auto& [name, most] : now.object())
-                           {
-                               if (name != account)
-                               {
-                                   value.set(name, most);
-                               }
-                           }
+    m_settings.freshOf(m_machine, kAhead, askForSetting);
+}
 
-                           if (minutes)
-                           {
-                               value.set(account, *minutes);
-                           }
+base::Json MachineAccounts::withMinutes(const base::Json& now, const std::string& account, std::optional<int> minutes)
+{
+    base::Json value = base::Json::Object{};
 
-                           emit m_core->settingWanted(machine, kAhead, value);
-                       });
+    for (const auto& [name, most] : now.object())
+    {
+        if (name != account)
+        {
+            value.set(name, most);
+        }
+    }
+
+    if (minutes)
+    {
+        value.set(account, *minutes);
+    }
+
+    return value;
 }
 
 void MachineAccounts::let()

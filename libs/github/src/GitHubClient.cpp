@@ -190,40 +190,41 @@ void GitHubClient::releaseByTag(const RepoRef& repo, const std::string& tag,
     const std::string url =
         GitHubApi::url(m_config, GitHubApi::repoPath(repo) + "/releases/tags/" + GitHubApi::encode(tag));
     const auto cached = m_etagCache.find(url);
+    auto takeRelease = [this, url, cb = std::move(cb)](base::Result<Answer> r)
+    {
+        if (!r)
+        {
+            return cb(r.error());
+        }
+
+        std::string body = std::move(r->body);
+
+        if (r->status == 304)
+        {
+            body = m_etagCache[url].body;
+        }
+        else if (!r->etag.empty())
+        {
+            m_etagCache[url] = { r->etag, body };
+        }
+
+        const auto doc = Json::parse(body);
+        auto rel = doc ? parseRelease(*doc) : std::nullopt;
+
+        if (!rel)
+        {
+            return cb(base::Error
+            {
+                Kind::Parse,
+                "release: malformed JSON"
+            });
+        }
+
+        cb(std::move(*rel));
+    };
+
     apiGet(url, "application/vnd.github+json", cached == m_etagCache.end() ? std::string() : cached->second.etag,
-           m_config.maxJsonBytes,
-           [this, url, cb = std::move(cb)](base::Result<Answer> r)
-           {
-               if (!r)
-               {
-                   return cb(r.error());
-               }
-
-               std::string body = std::move(r->body);
-
-               if (r->status == 304)
-               {
-                   body = m_etagCache[url].body;
-               }
-               else if (!r->etag.empty())
-               {
-                   m_etagCache[url] = { r->etag, body };
-               }
-
-               const auto doc = Json::parse(body);
-               auto rel = doc ? parseRelease(*doc) : std::nullopt;
-
-               if (!rel)
-               {
-                   return cb(base::Error
-                   {
-                       Kind::Parse,
-                       "release: malformed JSON"
-                   });
-               }
-
-               cb(std::move(*rel));
-           });
+           m_config.maxJsonBytes, std::move(takeRelease));
 }
 
 io::HttpRequest GitHubClient::assetDownloadRequest(const std::string& assetApiUrl) const

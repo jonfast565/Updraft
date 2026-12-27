@@ -410,7 +410,7 @@ int DraftsCommand::deny(const std::string& id) const
     return kOk;
 }
 
-int DraftsCommand::run(const std::vector<std::string>& args)
+CommandLine DraftsCommand::options()
 {
     CommandLine line("updraftctl fleet drafts",
                      "Commands that an AI client proposed and that wait for a person's approval");
@@ -432,6 +432,12 @@ int DraftsCommand::run(const std::vector<std::string>& args)
         .add({ "json", "", "list: print the server's answer", "" })
         .positionals(0, 2, "list|show|approve|deny");
     TrustOption::add(&line);
+    return line;
+}
+
+int DraftsCommand::run(const std::vector<std::string>& args)
+{
+    CommandLine line = options();
 
     std::string why;
     if (!line.parse(args, &why))

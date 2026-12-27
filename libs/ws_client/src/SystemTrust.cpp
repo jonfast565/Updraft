@@ -78,11 +78,12 @@ int judge(X509_STORE_CTX* ctx, void* hostName)
 #ifdef __APPLE__
 bool SystemTrust::apply(boost::asio::ssl::context& ctx, const std::string& host)
 {
-    static const int slot = SSL_CTX_get_ex_new_index(0, nullptr, nullptr, nullptr,
-                                                     [](void*, void* p, CRYPTO_EX_DATA*, int, long, void*)
-                                                     {
-                                                         delete static_cast<std::string*>(p);
-                                                     });
+    const auto freeName = [](void*, void* p, CRYPTO_EX_DATA*, int, long, void*)
+    {
+        delete static_cast<std::string*>(p);
+    };
+
+    static const int slot = SSL_CTX_get_ex_new_index(0, nullptr, nullptr, nullptr, freeName);
     auto* name = new std::string(host);
 
     if (SSL_CTX_set_ex_data(ctx.native_handle(), slot, name) != 1)

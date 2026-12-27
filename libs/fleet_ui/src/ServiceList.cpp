@@ -30,6 +30,19 @@ void ServiceList::clear()
 
 void ServiceList::put(std::vector<manage::Service> all, const std::string& reason)
 {
+    m_services = std::move(all);
+    QList<Row> rows;
+
+    for (const manage::Service& s : m_services)
+    {
+        rows << rowOf(s);
+    }
+
+    fill(std::move(rows), reason);
+}
+
+ServiceList::Row ServiceList::rowOf(const manage::Service& s)
+{
     struct Said
     {
         QString text;
@@ -64,6 +77,26 @@ void ServiceList::put(std::vector<manage::Service> all, const std::string& reaso
         }
     };
 
+    const Said& state = kStates.at(s.state);
+    Row row
+    {
+        QString::fromStdString(s.name),
+        { MachineText::clean(s.name), state.text, startText(s.atStart), MachineText::clean(s.title) },
+        {},
+        state.tone,
+        {}
+    };
+
+    for (const QString& c : std::as_const(row.cells))
+    {
+        row.sorted << c;
+    }
+
+    return row;
+}
+
+QString ServiceList::startText(AtStart start)
+{
     static const std::map<AtStart, QString> kStarts
     {
         {
@@ -84,30 +117,7 @@ void ServiceList::put(std::vector<manage::Service> all, const std::string& reaso
         }
     };
 
-    m_services = std::move(all);
-    QList<Row> rows;
-
-    for (const manage::Service& s : m_services)
-    {
-        const Said& state = kStates.at(s.state);
-        Row row
-        {
-            QString::fromStdString(s.name),
-            { MachineText::clean(s.name), state.text, kStarts.at(s.atStart), MachineText::clean(s.title) },
-            {},
-            state.tone,
-            {}
-        };
-
-        for (const QString& c : std::as_const(row.cells))
-        {
-            row.sorted << c;
-        }
-
-        rows << row;
-    }
-
-    fill(std::move(rows), reason);
+    return kStarts.at(start);
 }
 
 std::optional<manage::Service> ServiceList::one() const

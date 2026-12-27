@@ -30,6 +30,8 @@ public:
     int run(const std::vector<std::string>& args);
 
 private:
+    base::CommandLine options() const;
+
     static int fail(const std::string& why)
     {
         std::cerr << "error: " << why << "\n";

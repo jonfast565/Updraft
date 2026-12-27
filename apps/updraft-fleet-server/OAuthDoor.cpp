@@ -569,11 +569,13 @@ void OAuthDoor::code(const ResponderPtr& s, const Request& r)
     }
 
     flow->busy = true;
+    auto takeAnswer = [this, id = flow->id, s, r](int status, const Json& a)
+    {
+        answered(id, s, r, status, a);
+    };
+
     ask(r, "/admin/session/code", Json().set("challenge", flow->challenge).set("code", in->value("code")),
-        [this, id = flow->id, s, r](int status, const Json& a)
-        {
-            answered(id, s, r, status, a);
-        });
+        std::move(takeAnswer));
 }
 
 // What the console's own sign-in said.
@@ -807,32 +809,35 @@ void OAuthDoor::companyStart(const ResponderPtr& s, const Request& r)
     otherFlow->problem.clear();
     otherFlow->verifier =
         AccountStore::newToken() + "." + updraft::base::Origin::digest(m_accounts.company()->publicUrl);
+    auto sendOn = [this, id = otherFlow->id, s](const SsoSignIn::Started& st)
+    {
+        companyStarted(id, s, st);
+    };
+
     m_accounts.startCompany(r, updraft::base::Base64Url::encode(updraft::base::Crypto::sha256(otherFlow->verifier)),
-                            [this, id = otherFlow->id, s](const SsoSignIn::Started& st)
-                            {
-                                Flow* flow = m_flows.find(AccountStore::hashOf(id), m_around.now());
+                            std::move(sendOn));
+}
 
-                                if (!flow)
-                                {
-                                    return lost(s);
-                                }
+void OAuthDoor::companyStarted(const std::string& flowId, const ResponderPtr& s, const SsoSignIn::Started& st)
+{
+    Flow* flow = m_flows.find(AccountStore::hashOf(flowId), m_around.now());
 
-                                flow->busy = false;
-                                flow->companyState = st.state;
+    if (!flow)
+    {
+        return lost(s);
+    }
 
-                                if (st.outcome == SignInMethod::Outcome::Ok)
-                                {
-                                    return s->send(303, "",
-                                                   {
-                                                       { "Location", st.url },
-                                                       { "Referrer-Policy", "no-referrer" },
-                                                       { "Cache-Control", "no-store" }
-                                                   });
-                                }
+    flow->busy = false;
+    flow->companyState = st.state;
 
-                                flow->problem = st.message;
-                                onward(s, id);
-                            });
+    if (st.outcome == SignInMethod::Outcome::Ok)
+    {
+        return s->send(
+            303, "", { { "Location", st.url }, { "Referrer-Policy", "no-referrer" }, { "Cache-Control", "no-store" } });
+    }
+
+    flow->problem = st.message;
+    onward(s, flowId);
 }
 
 void OAuthDoor::company(const ResponderPtr& s, const Request& r)
@@ -866,16 +871,18 @@ void OAuthDoor::company(const ResponderPtr& s, const Request& r)
     }
 
     flow->busy = true;
+    auto takeAnswer = [this, id = flow->id, s, r](int status, const Json& a)
+    {
+        answered(id, s, r, status, a);
+    };
+
     ask(r, "/admin/session/sso/finish",
         Json()
             .set("state", state)
             .set("code", fields->value("code"))
             .set("verifier", std::exchange(flow->verifier, {}))
             .set("client", "Sign-in page"),
-        [this, id = flow->id, s, r](int status, const Json& a)
-        {
-            answered(id, s, r, status, a);
-        });
+        std::move(takeAnswer));
 }
 
 std::optional<OAuthDoor::Fields> OAuthDoor::form(const ResponderPtr& s, const Request& r)

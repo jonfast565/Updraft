@@ -93,6 +93,10 @@ private:
 
     std::optional<base::Json> valueFor(const FieldDef& f, const std::string& op);
 
+    std::optional<base::Json> textValue(const Token& token, const std::string& op);
+
+    std::optional<base::Json> packageValue(const Token& token, const std::string& op);
+
     std::optional<base::Json> quantity(const FieldDef& f, const Token& v);
 
     std::optional<base::Json> number(const Token& t);

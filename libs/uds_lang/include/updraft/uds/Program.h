@@ -93,6 +93,7 @@ private:
     static base::Json sectionJson(const SectionIR& section);
     base::Json wizardJson() const;
     base::Json langStringsJson() const;
+    bool readSections(const base::Json& all, int functionCount, std::string* err);
 };
 
 } // namespace updraft::uds

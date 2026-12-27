@@ -163,31 +163,36 @@ void SessionDesk::start()
     m_problem.clear();
     m_asking = true;
     emit changed();
-    QtFleetClient* client = m_core->client();
-    client->request("GET", QStringLiteral("/admin/desk"), {},
-                    [this, self = QPointer(this), client, turn = ++m_turn](int status, const QJsonObject& o)
-                    {
-                        if (!self || turn != m_turn)
-                        {
-                            return;
-                        }
+    const auto onAnswer = [this, self = QPointer(this), turn = ++m_turn](int status, const QJsonObject& o)
+    {
+        if (!self || turn != m_turn)
+        {
+            return;
+        }
 
-                        if (status != 200 && status != 404)
-                        {
-                            return fail(tr("The fleet server cannot be reached."));
-                        }
+        gotRelay(status, o);
+    };
 
-                        if (!o.value(u"enabled").toBool())
-                        {
-                            return fail(tr("The fleet server does not relay sessions. Start it with --desk."));
-                        }
+    m_core->client()->request("GET", QStringLiteral("/admin/desk"), {}, onAnswer);
+}
 
-                        const QString url = o.value(u"url").toString();
-                        const QString own = QStringLiteral("%1://%2:%3")
-                                                .arg(o.value(u"scheme").toString(), client->server().host())
-                                                .arg(o.value(u"port").toInt());
-                        recognise((url.isEmpty() ? own : url).toStdString());
-                    });
+void SessionDesk::gotRelay(int status, const QJsonObject& o)
+{
+    if (status != 200 && status != 404)
+    {
+        return fail(tr("The fleet server cannot be reached."));
+    }
+
+    if (!o.value(u"enabled").toBool())
+    {
+        return fail(tr("The fleet server does not relay sessions. Start it with --desk."));
+    }
+
+    const QString url = o.value(u"url").toString();
+    const QString own = QStringLiteral("%1://%2:%3")
+                            .arg(o.value(u"scheme").toString(), m_core->client()->server().host())
+                            .arg(o.value(u"port").toInt());
+    recognise((url.isEmpty() ? own : url).toStdString());
 }
 
 void SessionDesk::recognise(const std::string& relay)

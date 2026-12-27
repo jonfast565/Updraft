@@ -66,31 +66,24 @@ void OverviewModel::put(const QJsonArray& machines, const QJsonObject& fleet, in
 
     for (const QJsonValue& v : fleet.value(u"products").toArray())
     {
-        const QString name = v.toObject().value(u"product").toString();
-        versions << QVariantMap
-        {
-            {
-                "key",
-                name
-            },
-            {
-                "name",
-                name
-            },
-            {
-                "machines",
-                v.toObject().value(u"machines").toInt()
-            },
-            {
-                "parts",
-                parts(v.toObject().value(u"versions").toArray())
-            }
-        };
+        versions << productRow(v.toObject());
     }
 
     m_attention.put(attention);
     m_versions.put(versions);
     emit changed();
+}
+
+QVariantMap OverviewModel::productRow(const QJsonObject& product)
+{
+    const QString name = product.value(u"product").toString();
+    return
+    {
+        { "key", name },
+        { "name", name },
+        { "machines", product.value(u"machines").toInt() },
+        { "parts", parts(product.value(u"versions").toArray()) }
+    };
 }
 
 QVariantList OverviewModel::parts(const QJsonArray& versions)

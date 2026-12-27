@@ -230,14 +230,40 @@ std::optional<Finding> Recognizer::file(const std::string& path, int depth, std:
 
 std::optional<Finding> Recognizer::byEnding(const std::string& path, const std::string& ending)
 {
-    struct Known
-    {
-        Kind kind;
-        const char* what;
-        std::vector<std::string> systems;
-        std::vector<std::string> old;
-    };
+    const auto it = knownEndings().find(ending);
 
+    if (it == knownEndings().end())
+    {
+        return std::nullopt;
+    }
+
+    const Known& known = it->second;
+
+    if (known.kind == Kind::Script && Fs::readPrefix(path, 1 << 20).value_or("").find('\0') != std::string::npos)
+    {
+        return std::nullopt; // only called one
+    }
+
+    Finding finding = named(known.kind, known.what, path);
+    finding.platforms = Platforms::of(known.systems);
+    finding.platforms.insert(finding.platforms.end(), known.old.begin(), known.old.end());
+
+    if (known.kind == Kind::Script)
+    {
+        finding.type = Type::Custom;
+    }
+
+    const std::string arch = FileName::split(SetupMaker::nameOf(path)).arch;
+    if (known.kind == Kind::LinuxPackage && !arch.empty())
+    {
+        finding.platforms = { "linux-" + arch };
+    }
+
+    return finding;
+}
+
+const std::map<std::string, Recognizer::Known>& Recognizer::knownEndings()
+{
     static const std::map<std::string, Known> table =
     {
         {
@@ -274,36 +300,7 @@ std::optional<Finding> Recognizer::byEnding(const std::string& path, const std::
         },
     };
 
-    const auto it = table.find(ending);
-
-    if (it == table.end())
-    {
-        return std::nullopt;
-    }
-
-    const Known& known = it->second;
-
-    if (known.kind == Kind::Script && Fs::readPrefix(path, 1 << 20).value_or("").find('\0') != std::string::npos)
-    {
-        return std::nullopt; // only called one
-    }
-
-    Finding finding = named(known.kind, known.what, path);
-    finding.platforms = Platforms::of(known.systems);
-    finding.platforms.insert(finding.platforms.end(), known.old.begin(), known.old.end());
-
-    if (known.kind == Kind::Script)
-    {
-        finding.type = Type::Custom;
-    }
-
-    const std::string arch = FileName::split(SetupMaker::nameOf(path)).arch;
-    if (known.kind == Kind::LinuxPackage && !arch.empty())
-    {
-        finding.platforms = { "linux-" + arch };
-    }
-
-    return finding;
+    return table;
 }
 
 Finding Recognizer::installer(const std::string& path, Type type)
@@ -760,6 +757,13 @@ std::optional<Finding> Recognizer::diskImage(const std::string& path, int depth,
 
     disk.close();
 
+    return ofDiskImage(std::move(finding), path);
+#endif
+}
+
+#ifdef __APPLE__
+std::optional<Finding> Recognizer::ofDiskImage(std::optional<Finding> finding, const std::string& path)
+{
     if (!finding || !finding->in(Kind::MacApp))
     {
         return finding;
@@ -775,7 +779,7 @@ std::optional<Finding> Recognizer::diskImage(const std::string& path, int depth,
     finding->path = path;
     finding->type = Type::Dmg;
     return finding;
-#endif
 }
+#endif
 
 } // namespace updraft::packager

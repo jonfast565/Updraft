@@ -408,39 +408,9 @@ std::optional<base::Json> Parser::valueFor(const FieldDef& f, const std::string&
     switch (f.type)
     {
     case FieldType::Text:
-        if (token.kind != Token::String)
-        {
-            report(token, "text is written in quotes, found " + describe(token));
-            return std::nullopt;
-        }
-
-        if ((op == "contains" || op == "startswith") && token.text.empty())
-        {
-            report(token, "'" + op + "' needs some text to look for");
-            return std::nullopt;
-        }
-
-        return base::Json(token.text);
+        return textValue(token, op);
     case FieldType::Package:
-        if (token.kind != Token::String)
-        {
-            report(token, "a package version is written in quotes, found " + describe(token));
-            return std::nullopt;
-        }
-
-        if (op != "contains" && op != "startswith" && !PackageVersion::validAnywhere(token.text))
-        {
-            report(token, "\"" + token.text + "\" is not a package version");
-            return std::nullopt;
-        }
-
-        if (token.text.empty())
-        {
-            report(token, "'" + op + "' needs some text to look for");
-            return std::nullopt;
-        }
-
-        return base::Json(token.text);
+        return packageValue(token, op);
     case FieldType::Choice:
         if (token.kind == Token::String && std::find(f.choices.begin(), f.choices.end(), token.text) != f.choices.end())
         {
@@ -479,6 +449,46 @@ std::optional<base::Json> Parser::valueFor(const FieldDef& f, const std::string&
     }
 
     return std::nullopt;
+}
+
+std::optional<base::Json> Parser::textValue(const Token& token, const std::string& op)
+{
+    if (token.kind != Token::String)
+    {
+        report(token, "text is written in quotes, found " + describe(token));
+        return std::nullopt;
+    }
+
+    if ((op == "contains" || op == "startswith") && token.text.empty())
+    {
+        report(token, "'" + op + "' needs some text to look for");
+        return std::nullopt;
+    }
+
+    return base::Json(token.text);
+}
+
+std::optional<base::Json> Parser::packageValue(const Token& token, const std::string& op)
+{
+    if (token.kind != Token::String)
+    {
+        report(token, "a package version is written in quotes, found " + describe(token));
+        return std::nullopt;
+    }
+
+    if (op != "contains" && op != "startswith" && !PackageVersion::validAnywhere(token.text))
+    {
+        report(token, "\"" + token.text + "\" is not a package version");
+        return std::nullopt;
+    }
+
+    if (token.text.empty())
+    {
+        report(token, "'" + op + "' needs some text to look for");
+        return std::nullopt;
+    }
+
+    return base::Json(token.text);
 }
 
 std::optional<base::Json> Parser::quantity(const FieldDef& f, const Token& v)

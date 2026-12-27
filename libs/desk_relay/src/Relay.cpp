@@ -332,11 +332,12 @@ void Relay::Impl::sweepLoop()
 Relay::Relay(Options o)
     : d(std::make_shared<Impl>(std::move(o)))
 {
-    d->sweeper = std::thread(
-        [impl = d.get()]
-        {
-            impl->sweepLoop();
-        });
+    const auto runSweeper = [impl = d.get()]
+    {
+        impl->sweepLoop();
+    };
+
+    d->sweeper = std::thread(runSweeper);
 }
 
 Relay::~Relay()

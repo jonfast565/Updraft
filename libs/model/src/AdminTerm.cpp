@@ -94,29 +94,39 @@ Json AdminTerm::toJson() const
     return json.set("added", std::move(names));
 }
 
-std::optional<AdminTerm> AdminTerm::read(const Json& j)
+bool AdminTerm::hasKnownKeys(const Json& term)
 {
     static const std::set<std::string> kKeys
     {
         "id", "account", "since", "until", "minutes", "how", "state", "by", "why", "ended", "end", "trouble", "added"
     };
 
+    if (!term.isObject())
+    {
+        return false;
+    }
+
+    for (const auto& [key, value] : term.object())
+    {
+        if (!kKeys.contains(key) || (key != "minutes" && key != "added" && !value.isString()))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+std::optional<AdminTerm> AdminTerm::read(const Json& j)
+{
     static const std::set<std::string> kEnds
     {
         "", "time", "early", "command", "for-good", "account-gone", "interrupted"
     };
 
-    if (!j.isObject())
+    if (!hasKnownKeys(j))
     {
         return std::nullopt;
-    }
-
-    for (const auto& [key, value] : j.object())
-    {
-        if (!kKeys.contains(key) || (key != "minutes" && key != "added" && !value.isString()))
-        {
-            return std::nullopt;
-        }
     }
 
     AdminTerm term

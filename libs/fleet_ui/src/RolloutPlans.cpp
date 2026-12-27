@@ -160,14 +160,15 @@ void RolloutPlans::observe(const RolloutView& v)
 {
     const QString id = q(v.plan.id);
     const QPointer<RolloutPlans> self(this);
-    m_client->poll(q(rollout::Evidence::path(v.plan)),
-                   [self, id, revision = v.plan.revision](int status, const QJsonObject& body)
-                   {
-                       if (self)
-                       {
-                           self->judge(id, revision, status, body);
-                       }
-                   });
+    const auto onEvidence = [self, id, revision = v.plan.revision](int status, const QJsonObject& body)
+    {
+        if (self)
+        {
+            self->judge(id, revision, status, body);
+        }
+    };
+
+    m_client->poll(q(rollout::Evidence::path(v.plan)), onEvidence);
 }
 
 void RolloutPlans::judge(const QString& id, std::int64_t revision, int status, const QJsonObject& body)
@@ -358,22 +359,22 @@ void RolloutPlans::approveRing(const QString& id, const Decision& d)
         return look(*plan, d);
     }
 
-    m_publishing->prepare(q(plan->version->policyFile),
-                          [this, self = QPointer(this), plan = *plan, d](const QString& problem)
-                          {
-                              if (!self)
-                              {
-                                  return;
-                              }
+    const auto onPrepared = [this, self = QPointer(this), plan = *plan, d](const QString& problem)
+    {
+        if (!self)
+        {
+            return;
+        }
 
-                              if (!problem.isEmpty())
-                              {
-                                  return finish(q(plan.id), QStringLiteral("Nothing was approved. %1").arg(problem),
-                                                Tone::Danger);
-                              }
+        if (!problem.isEmpty())
+        {
+            return finish(q(plan.id), QStringLiteral("Nothing was approved. %1").arg(problem), Tone::Danger);
+        }
 
-                              look(plan, d);
-                          });
+        look(plan, d);
+    };
+
+    m_publishing->prepare(q(plan->version->policyFile), onPrepared);
 }
 
 void RolloutPlans::look(const Plan& plan, const Decision& d)
@@ -667,34 +668,34 @@ void RolloutPlans::finish(const QString& id, const QString& text, Tone tone)
 void RolloutPlans::publish(const QString& id, const PolicyFile& policy, const QString& signedText)
 {
     m_approving.insert(id);
-    m_publishing->publish(
-        policy, m_trust,
+    const auto onPublished =
         [this, self = QPointer(this), id, policy, signedText, to = m_publishing->name()](const Publishing::Outcome& out)
+    {
+        if (!self)
         {
-            if (!self)
-            {
-                return;
-            }
+            return;
+        }
 
-            const QString done = signedText.isEmpty() ? QStringLiteral("The policy is published")
-                                                      : signedText + QStringLiteral(" and published");
-            if (out.why.empty())
-            {
-                return finish(id, QStringLiteral("%1 to %2.").arg(done, to), Tone::Success);
-            }
+        const QString done = signedText.isEmpty() ? QStringLiteral("The policy is published")
+                                                  : signedText + QStringLiteral(" and published");
+        if (out.why.empty())
+        {
+            return finish(id, QStringLiteral("%1 to %2.").arg(done, to), Tone::Success);
+        }
 
-            if (out.taken)
-            {
-                return finish(id, overtaken(id, policy, out.there), Tone::Danger);
-            }
+        if (out.taken)
+        {
+            return finish(id, overtaken(id, policy, out.there), Tone::Danger);
+        }
 
-            finish(id,
-                   (signedText.isEmpty()
-                        ? QStringLiteral("Not published: %1")
-                        : signedText + QStringLiteral(", but not published: %1 Then use Publish again."))
-                       .arg(q(out.why)),
-                   Tone::Danger);
-        });
+        finish(id,
+               (signedText.isEmpty() ? QStringLiteral("Not published: %1")
+                                     : signedText + QStringLiteral(", but not published: %1 Then use Publish again."))
+                   .arg(q(out.why)),
+               Tone::Danger);
+    };
+
+    m_publishing->publish(policy, m_trust, onPublished);
 }
 
 // Somebody else published first, so this policy never will be. The file becomes theirs, and a ring that no machine will
@@ -872,23 +873,22 @@ void RolloutPlans::recallByServer(const QString& id, const keys::KeyRef& which, 
                       Tone::Warning);
     }
 
-    askServer(
-        id, plan->version->policyFile, *policy, changes,
-        [this, id, plan = *plan, what, leave, stay](const PolicyFile&, const QString& warnings) mutable
-        {
-            plan.note(base::Time::now(),
-                      "Recalled " + plan.version->product + " " + plan.version->version + " in the policy.");
-            m_store.save(&plan);
-            const QString text =
-                leave
-                    ? QStringLiteral("%1 is recalled and published. Machines on it go back at their next check.")
-                          .arg(what)
-                    : QStringLiteral(
-                          "%1 is recalled and published. Machines on it keep it until a person approves that they may go back.%2")
-                          .arg(what, stay.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(stay));
-            finish(id, text + (warnings.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(warnings)),
-                   leave ? Tone::Success : Tone::Warning);
-        });
+    auto onRecalled = [this, id, plan = *plan, what, leave, stay](const PolicyFile&, const QString& warnings) mutable
+    {
+        plan.note(base::Time::now(),
+                  "Recalled " + plan.version->product + " " + plan.version->version + " in the policy.");
+        m_store.save(&plan);
+        const QString text =
+            leave
+                ? QStringLiteral("%1 is recalled and published. Machines on it go back at their next check.").arg(what)
+                : QStringLiteral(
+                      "%1 is recalled and published. Machines on it keep it until a person approves that they may go back.%2")
+                      .arg(what, stay.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(stay));
+        finish(id, text + (warnings.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(warnings)),
+               leave ? Tone::Success : Tone::Warning);
+    };
+
+    askServer(id, plan->version->policyFile, *policy, changes, std::move(onRecalled));
 }
 
 void RolloutPlans::recallNow(const QString& id, const keys::KeyRef& which, const std::vector<std::string>& back)
@@ -1287,23 +1287,10 @@ void RolloutPlans::askRecallOf(const RolloutView& v)
         return;
     }
 
-    const QString summary =
-        done
-            ? QStringLiteral(
-                  "%1 %2 is recalled already. Machines on it or an older version may go back to %3, for %4 days.")
-                  .arg(q(change.product), q(change.version), older)
-                  .arg(StepBack::kMaxDays)
-            : QStringLiteral("Recalls %1 %2 in %3. %4 machines on it%6 go back to %5, and this rollout can't go on.")
-                  .arg(q(change.product), q(change.version), q(change.policyFile),
-                       publishes(v.plan) ? QStringLiteral("It is published at once:")
-                                         : QStringLiteral("Once you publish the file,"),
-                       back.empty() ? QStringLiteral("the version before") : older,
-                       back.empty() ? QString()
-                                    : QStringLiteral(" or an older version may, for %1 days,").arg(StepBack::kMaxDays));
     ApprovalQuestion ask
     {
         done ? QStringLiteral("Let machines go back") : QStringLiteral("Recall version"),
-        summary,
+        recallSummary(v.plan, older, done, !back.empty()),
         {},
         done ? QStringLiteral("Approve") : QStringLiteral("Approve the recall")
     };
@@ -1327,6 +1314,23 @@ void RolloutPlans::askRecallOf(const RolloutView& v)
     };
 
     m_ask.approve(ask, std::move(version));
+}
+
+QString RolloutPlans::recallSummary(const Plan& plan, const QString& older, bool done, bool goesBack) const
+{
+    const rollout::VersionChange& change = *plan.version;
+    return done
+               ? QStringLiteral(
+                     "%1 %2 is recalled already. Machines on it or an older version may go back to %3, for %4 days.")
+                     .arg(q(change.product), q(change.version), older)
+                     .arg(StepBack::kMaxDays)
+               : QStringLiteral("Recalls %1 %2 in %3. %4 machines on it%6 go back to %5, and this rollout can't go on.")
+                     .arg(q(change.product), q(change.version), q(change.policyFile),
+                          publishes(plan) ? QStringLiteral("It is published at once:")
+                                          : QStringLiteral("Once you publish the file,"),
+                          goesBack ? older : QStringLiteral("the version before"),
+                          goesBack ? QStringLiteral(" or an older version may, for %1 days,").arg(StepBack::kMaxDays)
+                                   : QString());
 }
 
 } // namespace updraft::fleet_ui

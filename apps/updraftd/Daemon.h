@@ -41,6 +41,7 @@ private:
     static int command(const base::CommandLine& c, const std::string& name);
     static int prepareState(const base::CommandLine& c);
     static std::string configFile(const base::CommandLine& c); // --config, else where the installers put it
+    static bool joinFleet(const updraft::agent::AgentConfig& cfg, const std::string& code, std::string* why);
     static int enrol(const base::CommandLine& c, Scope scope);
     static int fingerprint(const std::string& configPath);
     static updraft::agent::RelayConnector relayFor(const updraft::agent::AgentConfig& c);

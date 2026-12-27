@@ -39,11 +39,12 @@ FleetTray::FleetTray(QObject* parent)
 
     for (const auto& p : places)
     {
-        connect(m_menu.addAction(ui_style::icon(p.glyph), tr(p.text)), &QAction::triggered, this,
-                [this, page = QString::fromLatin1(p.page)]
-                {
-                    emit pageRequested(page);
-                });
+        const auto openPage = [this, page = QString::fromLatin1(p.page)]
+        {
+            emit pageRequested(page);
+        };
+
+        connect(m_menu.addAction(ui_style::icon(p.glyph), tr(p.text)), &QAction::triggered, this, openPage);
     }
 
     m_menu.addSeparator();

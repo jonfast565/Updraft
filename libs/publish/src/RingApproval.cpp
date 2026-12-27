@@ -344,9 +344,19 @@ void RingApproval::completed(RingResult* r, const PolicyFile& policy)
                               std::to_string(ring.policySerial) + ".");
 }
 
-bool RingApproval::approveCommands(const std::vector<std::string>& machines, const Request& r, RingResult* out)
+fleet::BuiltCommand RingApproval::buildFor(const rollout::CommandChange& change, const fleet::CommandTarget& target,
+                                           std::int64_t lastSerial, const Request& r)
 {
     using fleet::CommandBuilder;
+    return change.command.action == fleet::CommandAction::RunScript
+               ? CommandBuilder::buildScript(change.command.script, target, r.localNow, lastSerial,
+                                             change.validForMinutes)
+               : CommandBuilder::buildPackages(change.command.packages, target, r.localNow, lastSerial,
+                                               change.validForMinutes);
+}
+
+bool RingApproval::approveCommands(const std::vector<std::string>& machines, const Request& r, RingResult* out)
+{
     const rollout::CommandChange& change = *out->plan.command;
 
     if (std::set(machines.begin(), machines.end()) != std::set(r.seen.begin(), r.seen.end()))
@@ -379,11 +389,7 @@ bool RingApproval::approveCommands(const std::vector<std::string>& machines, con
         target.machines.assign(machines.begin() + std::ptrdiff_t(from),
                                machines.begin() +
                                    std::ptrdiff_t(std::min(machines.size(), from + kMachinesPerCommand)));
-        auto built =
-            change.command.action == fleet::CommandAction::RunScript
-                ? CommandBuilder::buildScript(change.command.script, target, r.localNow, serial, change.validForMinutes)
-                : CommandBuilder::buildPackages(change.command.packages, target, r.localNow, serial,
-                                                change.validForMinutes);
+        auto built = buildFor(change, target, serial, r);
 
         if (built.command)
         {

@@ -44,25 +44,37 @@ QIcon iconFor(TrayState s, bool monochrome, double progress)
 
     if (s == TrayState::Working && progress >= 0)
     {
-        // progress ring: a thin full track, and a thick arc clockwise from 12 o'clock for how far the job is
-        QColor track(Qt::white);
-        track.setAlpha(monochrome ? 255 : 90);
-        painter.setPen(QPen(track, 2));
-        painter.drawEllipse(17, 17, 30, 30);
-        painter.setPen(QPen(Qt::white, 7, Qt::SolidLine, Qt::FlatCap));
-
-        const int span = int(-360 * 16 * std::clamp(progress, 0.0, 1.0));
-        if (span != 0)
-        {
-            painter.drawArc(17, 17, 30, 30, 90 * 16, span);
-        }
-
-        painter.end();
-        QIcon icon(pm);
-        icon.setIsMask(monochrome);
-        return icon;
+        TrayController::drawProgress(painter, monochrome, progress);
+    }
+    else
+    {
+        TrayController::drawGlyph(painter, s);
     }
 
+    painter.end();
+    QIcon icon(pm);
+    icon.setIsMask(monochrome); // macOS template image: adapts to light/dark menu bars
+    return icon;
+}
+
+void TrayController::drawProgress(QPainter& painter, bool monochrome, double progress)
+{
+    // progress ring: a thin full track, and a thick arc clockwise from 12 o'clock for how far the job is
+    QColor track(Qt::white);
+    track.setAlpha(monochrome ? 255 : 90);
+    painter.setPen(QPen(track, 2));
+    painter.drawEllipse(17, 17, 30, 30);
+    painter.setPen(QPen(Qt::white, 7, Qt::SolidLine, Qt::FlatCap));
+
+    const int span = int(-360 * 16 * std::clamp(progress, 0.0, 1.0));
+    if (span != 0)
+    {
+        painter.drawArc(17, 17, 30, 30, 90 * 16, span);
+    }
+}
+
+void TrayController::drawGlyph(QPainter& painter, TrayState s)
+{
     switch (s)
     {
         // glyph in the disc: an up arrow (idle), arrows/dots/bang for other states
@@ -93,11 +105,6 @@ QIcon iconFor(TrayState s, bool monochrome, double progress)
         painter.drawLine(42, 22, 22, 42);
         break;
     }
-
-    painter.end();
-    QIcon icon(pm);
-    icon.setIsMask(monochrome); // macOS template image: adapts to light/dark menu bars
-    return icon;
 }
 
 TrayController::TrayController(QtAgentClient* agent, QSettings* settings, QObject* parent)

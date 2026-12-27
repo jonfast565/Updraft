@@ -350,28 +350,29 @@ void DeskController::ask()
     }
 
     m_consent = new DeskConsent(ask, m_opt.answerSeconds);
-    connect(m_consent, &DeskConsent::finished, this,
-            [this, turn = m_turn, dialog = m_consent.data()](bool allowed)
-            {
-                dialog->deleteLater();
+    const auto onFinished = [this, turn = m_turn, dialog = m_consent.data()](bool allowed)
+    {
+        dialog->deleteLater();
 
-                if (turn != m_turn)
-                {
-                    return;
-                }
+        if (turn != m_turn)
+        {
+            return;
+        }
 
-                const bool late = dialog->unanswered();
-                m_consent = nullptr;
+        const bool late = dialog->unanswered();
+        m_consent = nullptr;
 
-                if (allowed)
-                {
-                    allow();
-                }
-                else
-                {
-                    refuse(late ? "no-answer" : "denied");
-                }
-            });
+        if (allowed)
+        {
+            allow();
+        }
+        else
+        {
+            refuse(late ? "no-answer" : "denied");
+        }
+    };
+
+    connect(m_consent, &DeskConsent::finished, this, onFinished);
     m_consent->show();
     m_consent->window()->requestActivate();
 }

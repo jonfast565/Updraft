@@ -53,10 +53,15 @@ public:
              const std::string& file); // what --token-file names, else $UPDRAFT_FLEET_TOKEN, else the saved sign-in
 
 private:
+    using Command = int (*)(const std::vector<std::string>&);
+
+    static const std::map<std::string, Command>& commands(); // the verbs with a class of their own
     static int tartExample(updraft::base::Json vm, const std::string& dir);
     static std::string profilesFor(const std::string& profiles, const std::string& mac);
     static int vm(const std::vector<std::string>& args);
     static updraft::base::CommandLine vmOptions();
+    // The VM of the example, without its spec.
+    static updraft::base::Json labVm(const std::string& hypervisor, const std::string& mac, const std::string& boot);
     static updraft::base::Json vmSpec(const std::string& guest, const std::string& arch);
     static void sayNext(const std::string& dir, const std::string& guest, const std::string& arch);
     static bool isWholeId(const std::string& id);

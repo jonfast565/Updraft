@@ -998,13 +998,9 @@ public:
     void metricsHoldTotalsAndNothingAboutAMachine()
     {
         const std::string token = "0123456789abcdef-metrics";
-        const Api api(
-            [&]
-            {
-                FleetServer::Options options;
-                options.metricsToken = token;
-                return options;
-            }());
+        FleetServer::Options options;
+        options.metricsToken = token;
+        const Api api(std::move(options));
         const auto report = [&](const Json& e)
         {
             REQUIRE(api.call("POST", "/v1/report", Json().set("reports", Json::Array{ e }).dump(), {}).status == 200);

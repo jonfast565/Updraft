@@ -309,6 +309,8 @@ private:
 
     using HeaderHandler = void (Compiler::*)(const Line&, Words&, const std::string& lc, const std::string& suffixOs);
 
+    static const std::map<std::string, HeaderHandler>& headerHandlers();
+
     void header(const Line& l, Words t, const std::string& lc, const std::string& suffixOs);
 
     bool need(const Line& l, const Words& t, std::size_t n);

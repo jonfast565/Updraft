@@ -169,6 +169,7 @@ private:
     void refresh();
     void putFacts(const QJsonObject& command);
     void refreshWaiting();
+    static QVariantMap reviewRow(const fleet::CommandReview& r, base::TimePoint now);
     ConsoleCore* m_core;
     RowsModel m_list;
     RowsModel m_facts;

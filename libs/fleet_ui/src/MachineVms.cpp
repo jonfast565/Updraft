@@ -73,32 +73,8 @@ void MachineVms::rebuild()
     }
 
     m_ticked.intersect(there);
-    QList<QVariantMap> rows;
+    const QList<QVariantMap> rows = rowsOf(vms);
     QList<QVariantMap> snapshots;
-
-    for (const auto& vm : vms)
-    {
-        rows << QVariantMap
-        {
-            {
-                "key",
-                vm.name
-            },
-            {
-                "name",
-                vm.name
-            },
-            {
-                "line",
-                VmFacts::lastOpText(vm.lastOp)
-            },
-            {
-                "ticked",
-                m_ticked.contains(vm.name)
-            }
-        };
-    }
-
     const auto listed = VmFacts::snapshotsOf(m_facts, one());
 
     const auto hasName = [this](const auto& s)
@@ -137,6 +113,36 @@ void MachineVms::rebuild()
     m_rows.put(rows);
     m_snapshots.put(snapshots);
     emit changed();
+}
+
+QList<QVariantMap> MachineVms::rowsOf(const QList<VmFacts::Vm>& vms) const
+{
+    QList<QVariantMap> rows;
+
+    for (const auto& vm : vms)
+    {
+        rows << QVariantMap
+        {
+            {
+                "key",
+                vm.name
+            },
+            {
+                "name",
+                vm.name
+            },
+            {
+                "line",
+                VmFacts::lastOpText(vm.lastOp)
+            },
+            {
+                "ticked",
+                m_ticked.contains(vm.name)
+            }
+        };
+    }
+
+    return rows;
 }
 
 QStringList MachineVms::fit(bool VmFacts::Allowed::* can) const

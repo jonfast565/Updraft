@@ -789,16 +789,17 @@ std::string SettingsSchema::walk(const Json& settings, const std::string& before
         const std::string path = before.empty() ? key : before + "." + key;
         std::string why;
 
+        const auto isUnderPath = [&](const auto& one)
+        {
+            return under(one.path, path);
+        };
+
         if (const auto* found = SettingsSchema::find(path))
         {
             why = each(*found, value);
         }
         else if (value.isObject() && value.size() > 0 &&
-                 std::any_of(SettingsSchema::entries().begin(), SettingsSchema::entries().end(),
-                             [&](const auto& one)
-                             {
-                                 return under(one.path, path);
-                             }))
+                 std::any_of(SettingsSchema::entries().begin(), SettingsSchema::entries().end(), isUnderPath))
         {
             why = walk(value, path, each);
         }

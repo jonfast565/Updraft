@@ -52,6 +52,7 @@ private:
     }
 
     static CVPixelBufferRef wrap(const ImagePtr& image, CfRef<CVPixelBufferRef>& holder);
+    static CVPixelBufferRef sourceOf(const ImagePtr& image, CfRef<CVPixelBufferRef>& holder); // its own, else wrapped
 
     // VideoToolbox writes each unit behind its length; the wire format is Annex B, with the parameter sets before a key
     // frame.

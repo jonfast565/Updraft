@@ -132,6 +132,7 @@ private:
     QString text(const char* field) const { return m_values.value(QLatin1String(field)).toString().trimmed(); }
 
     void fill(const Catalog::Package& p);
+    static QVariantMap valuesOf(const Catalog::Package& p);
     void fillGrant(const Grant& g);
     void offer();
     void touched();

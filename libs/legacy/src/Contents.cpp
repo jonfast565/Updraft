@@ -437,6 +437,36 @@ bool Contents::canWithPackage(Action action) const
                : package->can && !package->first.empty() && (action == Action::Ask) == (package->first == "Ask...");
 }
 
+bool Contents::canWithProduct(Action action) const
+{
+    const View::Software* software = product();
+
+    if (!software)
+    {
+        return false;
+    }
+
+    switch (action)
+    {
+    case Action::NextWindow:
+        return software->canWindow;
+    case Action::AtTime:
+        return software->canLater;
+    case Action::Skip:
+        return !software->skipped && (software->canLater || software->canInstall);
+    case Action::OfferAgain:
+        return software->skipped;
+    case Action::Channel:
+        return !software->channel.empty();
+    case Action::Reinstall:
+        return software->canReinstall;
+    case Action::RollBack:
+        return !software->previous.empty();
+    default:
+        return software->canInstall;
+    }
+}
+
 bool Contents::can(Action action) const
 {
     if (action == Action::End)
@@ -469,40 +499,48 @@ bool Contents::can(Action action) const
         break;
     }
 
-    const View::Software* software = product();
+    return canWithProduct(action);
+}
 
-    if (!software)
+// Get, Remove or Ask, for the chosen package.
+Contents::Task Contents::packageTask(Action action, const std::string& answer) const
+{
+    const View::Package* package = m_shelf.chosen();
+    const std::string id = package ? package->id : std::string();
+    const std::string about = package ? package->name : std::string();
+
+    if (action == Action::Get)
     {
-        return false;
+        return { { "get", id }, "Installing " + about };
     }
 
-    switch (action)
+    if (action == Action::Remove)
     {
-    case Action::NextWindow:
-        return software->canWindow;
-    case Action::AtTime:
-        return software->canLater;
-    case Action::Skip:
-        return !software->skipped && (software->canLater || software->canInstall);
-    case Action::OfferAgain:
-        return software->skipped;
-    case Action::Channel:
-        return !software->channel.empty();
-    case Action::Reinstall:
-        return software->canReinstall;
-    case Action::RollBack:
-        return !software->previous.empty();
-    default:
-        return software->canInstall;
+        return { { "remove", id }, "Removing " + about };
     }
+
+    return
+    {
+        answer.empty() ? std::vector<std::string>{ "ask", id } : std::vector<std::string>{ "ask", id, answer },
+        "Asking for " + about
+    };
+}
+
+Contents::Task Contents::helpTask(const std::string& answer) const
+{
+    std::vector<std::string> words{ "ask-help", HelpRequest::subjects().at(std::size_t(m_subject)).code };
+
+    if (!answer.empty())
+    {
+        words.push_back(answer);
+    }
+
+    return { words, "Asking for help" };
 }
 
 Contents::Task Contents::task(Action action, const std::string& answer) const
 {
     const std::string name = selected();
-    const View::Package* package = m_shelf.chosen();
-    const std::string id = package ? package->id : std::string();
-    const std::string about = package ? package->name : std::string();
     std::string time = answer;
     std::replace(time.begin(), time.end(), ' ', 'T'); // one word on a command line
 
@@ -531,26 +569,11 @@ Contents::Task Contents::task(Action action, const std::string& answer) const
     case Action::RollBack:
         return { { "rollback", name }, "Rolling back " + name };
     case Action::Get:
-        return { { "get", id }, "Installing " + about };
     case Action::Remove:
-        return { { "remove", id }, "Removing " + about };
     case Action::Ask:
-        return
-        {
-            answer.empty() ? std::vector<std::string>{ "ask", id } : std::vector<std::string>{ "ask", id, answer },
-            "Asking for " + about
-        };
+        return packageTask(action, answer);
     case Action::Help:
-    {
-        std::vector<std::string> words{ "ask-help", HelpRequest::subjects().at(std::size_t(m_subject)).code };
-
-        if (!answer.empty())
-        {
-            words.push_back(answer);
-        }
-
-        return { words, "Asking for help" };
-    }
+        return helpTask(answer);
     case Action::End:
         return {};
     case Action::Install:

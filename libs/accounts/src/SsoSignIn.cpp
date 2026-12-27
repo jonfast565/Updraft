@@ -323,6 +323,36 @@ std::string SsoSignIn::freeName(const Json& claims) const
     }
 }
 
+std::string SsoSignIn::whyEnded(const Session& s, const Account& a, const OidcProvider::Tokens& renewed)
+{
+    const auto decision =
+        renewed.kind == Kind::Ok ? config().decide(renewed.claims) : SsoConfig::Decision{ std::nullopt, renewed.why };
+    const auto now = m_store.byId(a.id);
+    std::string why = decision.why;
+
+    if (decision.role && (!now || !now->enabled))
+    {
+        why = "account is disabled";
+    }
+
+    // a renewed token often does not say how the person signed in: then what the first one said still counts
+    const bool second =
+        decision.role && (SsoConfig::saysHow(renewed.claims) ? config().provesSecondFactor(renewed.claims)
+                                                             : config().provesSecondFactor(s.amr));
+    if (decision.role && why.empty() && config().requireSecondFactor && !second)
+    {
+        why = "no second factor from the provider";
+    }
+
+    if (decision.role && why.empty() && !now->rolePinned && now->role != *decision.role)
+    {
+        m_admin.setRoleFromProvider(a.id, *decision.role);
+        why = "the role changed";
+    }
+
+    return why;
+}
+
 void SsoSignIn::renew(const Session& s, const Account& a, std::string refreshToken, Done done)
 {
     auto body = [this, s, a, refreshToken = std::move(refreshToken), done]() mutable
@@ -341,31 +371,7 @@ void SsoSignIn::renew(const Session& s, const Account& a, std::string refreshTok
                 });
             }
 
-            const auto decision = renewed.kind == Kind::Ok ? config().decide(renewed.claims)
-                                                           : SsoConfig::Decision{ std::nullopt, renewed.why };
-            const auto now = m_store.byId(a.id);
-            std::string why = decision.why;
-
-            if (decision.role && (!now || !now->enabled))
-            {
-                why = "account is disabled";
-            }
-
-            // a renewed token often does not say how the person signed in: then what the first one said still counts
-            const bool second =
-                decision.role && (SsoConfig::saysHow(renewed.claims) ? config().provesSecondFactor(renewed.claims)
-                                                                     : config().provesSecondFactor(s.amr));
-            if (decision.role && why.empty() && config().requireSecondFactor && !second)
-            {
-                why = "no second factor from the provider";
-            }
-
-            if (decision.role && why.empty() && !now->rolePinned && now->role != *decision.role)
-            {
-                m_admin.setRoleFromProvider(a.id, *decision.role);
-                why = "the role changed";
-            }
-
+            const std::string why = whyEnded(s, a, renewed);
             ended = !why.empty();
 
             if (ended)

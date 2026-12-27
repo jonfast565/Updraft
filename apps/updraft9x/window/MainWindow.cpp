@@ -635,6 +635,17 @@ void MainWindow::openTab(int tab)
     setEnter();
 }
 
+void MainWindow::fitList()
+{
+    const LRESULT chosen = send(IDC_LIST, LVM_GETNEXTITEM, WPARAM(-1), LVNI_SELECTED);
+    if (chosen >= 0)
+    {
+        send(IDC_LIST, LVM_ENSUREVISIBLE, WPARAM(chosen), FALSE);
+    }
+
+    ListLook::stretch(item(IDC_LIST), int(Contents::columns(m_tab).size()));
+}
+
 // What is said has a box below the list, as high as it needs, with the notes of a product that has some and a picture
 // where that means something. With nothing to say there is no box, only the button if there is one. The rest is the
 // list's.
@@ -694,13 +705,7 @@ void MainWindow::arrange()
         return;
     }
 
-    const LRESULT chosen = send(IDC_LIST, LVM_GETNEXTITEM, WPARAM(-1), LVNI_SELECTED);
-    if (chosen >= 0)
-    {
-        send(IDC_LIST, LVM_ENSUREVISIBLE, WPARAM(chosen), FALSE);
-    }
-
-    ListLook::stretch(item(IDC_LIST), int(Contents::columns(m_tab).size()));
+    fitList();
 }
 
 // How high it is with lines of that width.

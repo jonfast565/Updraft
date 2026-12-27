@@ -449,28 +449,7 @@ void CommandsDesk::refreshWaiting()
 
     for (const fleet::CommandReview& r : m_core->pending()->waiting())
     {
-        const std::string why = r.problem(now);
-        rows << QVariantMap
-        {
-            {
-                "key",
-                QString::fromStdString(r.command().id)
-            },
-            {
-                "text",
-                ApproverText::describe(r.command())
-            },
-            {
-                "line",
-                why.empty()
-                    ? tr("Approved first by %1").arg(QString::fromStdString(r.firstText()))
-                    : QString::fromStdString(why)
-            },
-            {
-                "tone",
-                int(why.empty() ? Tone::Neutral : Tone::Danger)
-            }
-        };
+        rows << reviewRow(r, now);
     }
 
     for (const DraftWatcher::Draft& d : m_core->drafts()->waiting())
@@ -517,6 +496,21 @@ void CommandsDesk::refreshWaiting()
     }
 
     emit changed();
+}
+
+QVariantMap CommandsDesk::reviewRow(const fleet::CommandReview& r, base::TimePoint now)
+{
+    const std::string why = r.problem(now);
+    return
+    {
+        { "key", QString::fromStdString(r.command().id) },
+        { "text", ApproverText::describe(r.command()) },
+        {
+            "line", why.empty() ? tr("Approved first by %1").arg(QString::fromStdString(r.firstText()))
+                                : QString::fromStdString(why)
+        },
+        { "tone", int(why.empty() ? Tone::Neutral : Tone::Danger) }
+    };
 }
 
 void CommandsDesk::chooseWaiting(const QString& id)

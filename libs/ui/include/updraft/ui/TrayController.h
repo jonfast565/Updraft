@@ -18,6 +18,8 @@
 #include <QSystemTrayIcon>
 #include <QTimer>
 
+class QPainter;
+
 namespace updraft::ui
 {
 
@@ -93,6 +95,9 @@ signals:
     void quitRequested();
 
 private:
+    friend UPDRAFT_UI_EXPORT QIcon iconFor(client::TrayState s, bool monochrome, double progress);
+    static void drawProgress(QPainter& painter, bool monochrome, double progress);
+    static void drawGlyph(QPainter& painter, client::TrayState s);
     void update();
     void updateMaintenance();
     void updateReady();

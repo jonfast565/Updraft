@@ -81,21 +81,22 @@ void PushController::send(QtFleetClient* client, const fleet::Command& given, co
         return;
     }
 
-    client->request("POST", QStringLiteral("/admin/commands"), envelope,
-                    [done, client](int status, const QJsonObject& body)
-                    {
-                        if (status == 200)
-                        {
-                            client->refresh();
-                            done(true, QStringLiteral("Sent. Machines pick it up at their next report."));
-                            return;
-                        }
+    const auto tellAnswer = [done, client](int status, const QJsonObject& body)
+    {
+        if (status == 200)
+        {
+            client->refresh();
+            done(true, QStringLiteral("Sent. Machines pick it up at their next report."));
+            return;
+        }
 
-                        const QString why = body.value(u"message").toString();
-                        done(false, status == 0     ? QStringLiteral("Can't reach the fleet server.")
-                                    : why.isEmpty() ? QStringLiteral("The server refused it (%1).").arg(status)
-                                                    : QStringLiteral("The server refused it: %1").arg(why));
-                    });
+        const QString why = body.value(u"message").toString();
+        done(false, status == 0     ? QStringLiteral("Can't reach the fleet server.")
+                    : why.isEmpty() ? QStringLiteral("The server refused it (%1).").arg(status)
+                                    : QStringLiteral("The server refused it: %1").arg(why));
+    };
+
+    client->request("POST", QStringLiteral("/admin/commands"), envelope, tellAnswer);
 }
 
 void PushController::sendFirst(QtFleetClient* client, const fleet::Command& command, const std::string& secretKey,
@@ -110,23 +111,22 @@ void PushController::sendFirst(QtFleetClient* client, const fleet::Command& comm
     }
 
     const base::Json body = base::Json().set("envelope", base::Json::parse(envelope).value_or(base::Json()));
-    client->request(
-        "POST", QStringLiteral("/admin/pending"), QByteArray::fromStdString(body.dump()),
-        [done, client](int status, const QJsonObject& answer)
+    const auto tellAnswer = [done, client](int status, const QJsonObject& answer)
+    {
+        if (status == 200)
         {
-            if (status == 200)
-            {
-                client->refresh();
-                done(true,
-                     QStringLiteral(
-                         "Approved first. It waits for a second person's approval; no machine gets it before that."));
-                return;
-            }
+            client->refresh();
+            done(true, QStringLiteral(
+                           "Approved first. It waits for a second person's approval; no machine gets it before that."));
+            return;
+        }
 
-            const QString why = answer.value(u"message").toString();
-            done(false, status == 0 ? QStringLiteral("Can't reach the fleet server.")
-                                    : QStringLiteral("The server refused it: %1").arg(why));
-        });
+        const QString why = answer.value(u"message").toString();
+        done(false, status == 0 ? QStringLiteral("Can't reach the fleet server.")
+                                : QStringLiteral("The server refused it: %1").arg(why));
+    };
+
+    client->request("POST", QStringLiteral("/admin/pending"), QByteArray::fromStdString(body.dump()), tellAnswer);
 }
 
 } // namespace updraft::fleet_ui

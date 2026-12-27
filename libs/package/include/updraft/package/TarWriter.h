@@ -36,6 +36,9 @@ public:
 private:
     static void putDigits(char* to, int digits, std::uint64_t v);
     static void putOctal(char* field, int width, std::uint64_t v);
+    // A whole block at `h`.
+    static void fillHeader(char* h, const TarEntry& e, std::int64_t size, const std::string& name,
+                           const std::string& prefix);
 
     bool put(const char* d, std::int64_t n) { return m_sink(d, n); }
 

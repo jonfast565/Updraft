@@ -93,6 +93,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <utility>
 
 namespace updraft::agent
 {
@@ -672,12 +673,15 @@ private:
     std::map<std::string, std::set<std::string>> m_acceptedLicenses; // product -> licences signed commands accepted
     void phaseHealthCheck(Job& j);
     void onInstallDone(int jobId, const uds::RunResult& r);
+    void probeHealth(int id, const std::vector<std::string>& cmd, int timeoutMs,
+                     const std::atomic<bool>& stop); // on a worker thread
     void onHealthDone(Job& j, bool ok, const std::string& why);
     void finishJob(bool ok, const std::string& state, const std::string& error);
     void settleSucceeded(const Job& job);
     void settleFailed(const Job& job);
     void tellFinished(Job& job, bool ok, const std::string& state, const std::string& error);
     void failJob(const std::string& phase, const std::string& error);
+    static std::pair<double, double> shareOf(const std::string& phase);
     void progress(Job& j, const std::string& phase, double phaseFraction, const std::string& detail,
                   base::Json extra = {});
 
@@ -771,6 +775,7 @@ private:
     void queueFetch(const fleet::Command& command);
     void startNextFetch();
     void saveFetchQueue();
+    BootServer::Host bootServerHost();
     void startBootServer();
     void startNearby();
     void shareWithFleet(); // the machines nearby whose certificates count

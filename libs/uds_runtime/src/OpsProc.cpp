@@ -7,6 +7,7 @@
 #include "updraft/uds/Files.h"
 
 #include <climits>
+#include <span>
 
 namespace updraft::uds
 {
@@ -98,6 +99,59 @@ OpOutcome opExecCapture(OpEnv& env, const OpArgs& a)
     return {};
 }
 
+std::span<const SystemContext::Field> sandboxFolders()
+{
+    static constexpr SystemContext::Field all[] =
+    {
+        {
+            "programdata",
+            &SystemContext::programData
+        },
+        {
+            "allusersprofile",
+            &SystemContext::programData
+        },
+        {
+            "appdata",
+            &SystemContext::appData
+        },
+        {
+            "localappdata",
+            &SystemContext::localAppData
+        },
+        {
+            "programfiles",
+            &SystemContext::programFiles64
+        },
+        {
+            "programw6432",
+            &SystemContext::programFiles64
+        },
+        {
+            "programfiles(x86)",
+            &SystemContext::programFiles
+        },
+        {
+            "userprofile",
+            &SystemContext::home
+        },
+        {
+            "home",
+            &SystemContext::home
+        },
+        {
+            "temp",
+            &SystemContext::temp
+        },
+        {
+            "tmp",
+            &SystemContext::temp
+        }
+    };
+
+    return all;
+}
+
 // In a sandbox the folder variables name the sandbox's folders, so a script that builds paths from them (the agent's
 // %ProgramData%\Updraft) stays inside it on every host.
 bool sandboxFolder(const OpEnv& env, const std::string& name, std::string* value)
@@ -107,61 +161,12 @@ bool sandboxFolder(const OpEnv& env, const std::string& name, std::string* value
         return false;
     }
 
-    const SystemContext& context = env.sys;
-    const std::pair<const char*, const std::string*> folders[] =
-    {
-        {
-            "programdata",
-            &context.programData
-        },
-        {
-            "allusersprofile",
-            &context.programData
-        },
-        {
-            "appdata",
-            &context.appData
-        },
-        {
-            "localappdata",
-            &context.localAppData
-        },
-        {
-            "programfiles",
-            &context.programFiles64
-        },
-        {
-            "programw6432",
-            &context.programFiles64
-        },
-        {
-            "programfiles(x86)",
-            &context.programFiles
-        },
-        {
-            "userprofile",
-            &context.home
-        },
-        {
-            "home",
-            &context.home
-        },
-        {
-            "temp",
-            &context.temp
-        },
-        {
-            "tmp",
-            &context.temp
-        }
-    };
-
     const std::string key = Text::lower(name);
-    for (const auto& [n, v] : folders)
+    for (const auto& [n, folder] : sandboxFolders())
     {
         if (key == n)
         {
-            *value = *v;
+            *value = env.sys.*folder;
             return true;
         }
     }

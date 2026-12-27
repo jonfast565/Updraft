@@ -1010,22 +1010,23 @@ std::string AgentEngine::portalInstall(const std::string& id)
 
 std::string AgentEngine::installSystem(const Chosen::Entry& e, const PackageTarget& target)
 {
-    return m_packageProducts->installNow(e.product, target, m_now(),
-                                         [this, id = e.id](const PackageJob::Result& r)
-                                         {
-                                             if (r.outcome != "applied")
-                                             {
-                                                 forgetFailedChoice(id);
-                                                 softwareFailed(id, "install");
-                                             }
+    auto onInstalled = [this, id = e.id](const PackageJob::Result& r)
+    {
+        if (r.outcome != "applied")
+        {
+            forgetFailedChoice(id);
+            softwareFailed(id, "install");
+        }
 
-                                             softwareChanged();
+        softwareChanged();
 
-                                             if (!busy())
-                                             {
-                                                 notifyIdle();
-                                             }
-                                         });
+        if (!busy())
+        {
+            notifyIdle();
+        }
+    };
+
+    return m_packageProducts->installNow(e.product, target, m_now(), std::move(onInstalled));
 }
 
 std::string AgentEngine::portalRequest(const std::string& id, const std::string& note)

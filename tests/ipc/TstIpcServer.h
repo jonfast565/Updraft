@@ -143,28 +143,29 @@ public:
 
     void stdClientCalls()
     {
-        const auto [ok, failed, events] = served(
-            [this]
+        const auto callAll = [this]
+        {
+            ipc::Client client;
+
+            if (!client.connect(m_name, 2000, nullptr))
             {
-                ipc::Client client;
+                return std::tuple{ std::string("no connection"), std::string(), std::vector<std::string>{} };
+            }
 
-                if (!client.connect(m_name, 2000, nullptr))
-                {
-                    return std::tuple{ std::string("no connection"), std::string(), std::vector<std::string>{} };
-                }
+            std::vector<std::string> seen;
+            const auto onEvent = [&](const std::string& name, const Json&)
+            {
+                seen.push_back(name);
+            };
 
-                std::vector<std::string> seen;
-                const auto onEvent = [&](const std::string& name, const Json&)
-                {
-                    seen.push_back(name);
-                };
+            client.onEvent(onEvent);
+            const ipc::Reply echo = client.call("echo", Json::parse(R"({"x":"y"})").value());
+            const ipc::Reply bad = client.call("nope");
+            client.call("notify"); // the event comes before the reply on the same connection
+            return std::tuple{ echo.failed() ? echo.error : echo.result["x"].asString(), bad.error, seen };
+        };
 
-                client.onEvent(onEvent);
-                const ipc::Reply echo = client.call("echo", Json::parse(R"({"x":"y"})").value());
-                const ipc::Reply bad = client.call("nope");
-                client.call("notify"); // the event comes before the reply on the same connection
-                return std::tuple{ echo.failed() ? echo.error : echo.result["x"].asString(), bad.error, seen };
-            });
+        const auto [ok, failed, events] = served(callAll);
         UPDRAFT_COMPARE(ok, std::string("y"));
         UPDRAFT_COMPARE(failed, std::string("unknown method"));
         UPDRAFT_COMPARE(events, (std::vector<std::string>{ "ping" }));

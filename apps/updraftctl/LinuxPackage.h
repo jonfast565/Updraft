@@ -49,6 +49,7 @@ private:
     static std::string gzipStored(const std::string& data);
 
     static std::string scriptPreamble(const Spec& s);
+    static std::vector<FileEntry> controlFiles(const Spec& s, const std::vector<FileEntry>& files); // of a .deb
     static bool tarOf(const std::vector<FileEntry>& files, const std::string& prefix, std::string* tar,
                       std::string* error);
     static std::string arMember(const std::string& name, const std::string& data);

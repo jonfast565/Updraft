@@ -1009,6 +1009,13 @@ int CertCommand::status() const
         printReach(file->serial);
     }
 
+    printWaiting(content->requests, file.value_or(TrustFile()));
+    return kOk;
+}
+
+// The requests for certificates, and what each of them needs.
+void CertCommand::printWaiting(const std::vector<Renewal>& requests, const TrustFile& file) const
+{
     static const std::map<Renewal::State, std::string> kSay
     {
         {
@@ -1037,14 +1044,12 @@ int CertCommand::status() const
         }
     };
 
-    const auto states = Renewal::states(content->requests, file.value_or(TrustFile()));
+    const auto states = Renewal::states(requests, file);
     for (std::size_t i = 0; i < states.size(); ++i)
     {
-        m_w.out << "  waits: " << content->requests[i].account() << ", key ending in "
-                << ReadOut::tail(content->requests[i].fingerprint()) << "\n    " << kSay.at(states[i]) << "\n";
+        m_w.out << "  waits: " << requests[i].account() << ", key ending in "
+                << ReadOut::tail(requests[i].fingerprint()) << "\n    " << kSay.at(states[i]) << "\n";
     }
-
-    return kOk;
 }
 
 // Who still has an older one goes on trusting what was revoked since.

@@ -215,6 +215,7 @@ private:
     using JobMachines =
         std::map<QString, QStringList>; // one command controls one command's work, on any of its machines
 
+    void connectAnswers(); // to the lists that the client fetches
     void connectDesks();
     ScriptDesk::Console scriptConsole();
     PushAgain::Console pushConsole();

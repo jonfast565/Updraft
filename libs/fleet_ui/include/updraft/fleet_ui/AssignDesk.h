@@ -112,7 +112,9 @@ private:
     void ask(const QString& path, std::function<void(const QJsonObject&)> take);
     void send(const QByteArray& method, const QString& path, const base::Json& body, const QString& done);
     void show();
+    static QString stateOf(const QJsonValue& assignment); // how far it is, in words
     void showRows();
+    QVariantMap machineRow(const QString& id, const QString& package, const QString& said, ui_style::Tone tone) const;
     void loadOne();
     QString pathOfChosen() const;
     QJsonObject one() const; // the chosen one, as the list has it

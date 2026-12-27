@@ -55,14 +55,15 @@ SessionWindows::Open SessionWindows::make(CommandAction kind, const QString& mac
     open.window = quick_style::Engine::shared().window("Updraft.Fleet", file, { { QStringLiteral("desk"), desk } });
     open.window->setIcon(ui_style::fleetIcon());
     quick_style::WindowPlace::keep(m_places, place, *open.window);
-    connect(open.window.get(), &QWindow::activeChanged, open.desk.get(),
-            [w = open.window.get(), d = open.desk.get()]
-            {
-                if (w->isActive())
-                {
-                    d->lookedAt();
-                }
-            });
+    const auto onActiveChanged = [w = open.window.get(), d = open.desk.get()]
+    {
+        if (w->isActive())
+        {
+            d->lookedAt();
+        }
+    };
+
+    connect(open.window.get(), &QWindow::activeChanged, open.desk.get(), onActiveChanged);
     return open;
 }
 

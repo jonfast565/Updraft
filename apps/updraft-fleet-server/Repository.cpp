@@ -397,6 +397,11 @@ std::string Repository::prepare(const Json& body, TimePoint now, Upload* u,
             return;
         }
 
+        const auto isNamedSo = [&](const auto& f)
+        {
+            return f.first == name;
+        };
+
         if (!UpdateFolder::isAsset(name) || !StaticLayout::validSegment(name) || bytes <= 0)
         {
             why = "'" + name + "' can't be a file of a release";
@@ -405,11 +410,7 @@ std::string Repository::prepare(const Json& body, TimePoint now, Upload* u,
         {
             why = "'" + name + "' is there twice, under two names";
         }
-        else if (std::ranges::any_of(u->files,
-                                     [&](const auto& f)
-                                     {
-                                         return f.first == name;
-                                     }))
+        else if (std::ranges::any_of(u->files, isNamedSo))
         {
             why = "two files are called '" + name + "'";
         }

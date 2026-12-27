@@ -152,6 +152,30 @@ std::string ScriptSyntax::whyNot(std::string_view interpreter, std::string_view 
     return {};
 }
 
+std::string ScriptSyntax::programFor(std::string* id, const std::string& os)
+{
+    std::string program = ScriptLanguages::locate(*id, os);
+
+    if (program.empty() && *id == "powershell")
+    {
+        *id = "pwsh";
+        program = ScriptLanguages::locate(*id, os);
+    } // its parser knows 5.1's syntax too
+
+    return program;
+}
+
+void ScriptSyntax::judge(int exitCode, const std::string& output, const std::string& file, Result* result)
+{
+    result->state = exitCode == 0 ? State::Ok : State::Problems;
+    result->text = Text::trimmed(Text::replaceAll(Text::sanitizeUtf8(output), file, "script"));
+
+    if (result->state == State::Ok)
+    {
+        result->text.clear();
+    }
+}
+
 ScriptSyntax::Result ScriptSyntax::check(std::string_view interpreter, std::string_view body,
                                          const std::function<bool()>& cancelled)
 {
@@ -165,13 +189,7 @@ ScriptSyntax::Result ScriptSyntax::check(std::string_view interpreter, std::stri
 
     const std::string os = base::Platform::osName(base::Platform::currentOs());
     std::string id(interpreter);
-    std::string program = ScriptLanguages::locate(id, os);
-
-    if (program.empty() && id == "powershell")
-    {
-        id = "pwsh";
-        program = ScriptLanguages::locate(id, os);
-    } // its parser knows 5.1's syntax too
+    const std::string program = programFor(&id, os);
 
     if (program.empty())
     {
@@ -220,14 +238,7 @@ ScriptSyntax::Result ScriptSyntax::check(std::string_view interpreter, std::stri
         return result;
     }
 
-    result.state = otherResult.exitCode == 0 ? State::Ok : State::Problems;
-    result.text = Text::trimmed(Text::replaceAll(Text::sanitizeUtf8(otherResult.output), file, "script"));
-
-    if (result.state == State::Ok)
-    {
-        result.text.clear();
-    }
-
+    judge(otherResult.exitCode, otherResult.output, file, &result);
     return result;
 }
 

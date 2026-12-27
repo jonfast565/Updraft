@@ -198,6 +198,11 @@ void FleetDesk::take(const Certificate& root, const std::string& before)
         return;
     }
 
+    const auto changeRoot = [this, root, asked = now->der()]
+    {
+        take(root, asked);
+    };
+
     m_ask(
     {
         tr("Change the fleet?"),
@@ -206,10 +211,7 @@ void FleetDesk::take(const Certificate& root, const std::string& before)
             QStringLiteral("\n\n") + tr("The one you chose: %1\n%2").arg(q(root.name()), printed(root.key())),
         tr("Change")
     },
-          [this, root, asked = now->der()]
-          {
-              take(root, asked);
-          });
+          changeRoot);
 }
 
 void FleetDesk::use(const Certificate& root)

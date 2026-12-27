@@ -60,11 +60,12 @@ SettingsDesk::SettingsDesk(const QStringList& agents, QObject* parent)
         auto agent = std::make_unique<Agent>();
         agent->name = name.toStdString();
         agent->client = std::make_unique<client::SettingsClient>(m_reactor, agent->name);
-        agent->client->onChanged(
-            [this, one = agent.get()]
-            {
-                heard(one);
-            });
+        const auto onChanged = [this, one = agent.get()]
+        {
+            heard(one);
+        };
+
+        agent->client->onChanged(onChanged);
         m_agents.push_back(std::move(agent));
     }
 
@@ -566,12 +567,14 @@ void SettingsDesk::change()
         return put(currentRow->path, !currentNow.value.asBool());
     }
 
+    const auto putValue = [this, path = currentRow->path](const Json& value)
+    {
+        put(path, value);
+        m_form.answer({});
+    };
+
     m_form.begin(*any, currentNow.value, current()->everybody() ? tr("Everybody at this computer") : tr("Only me"), {},
-                 [this, path = currentRow->path](const Json& value)
-                 {
-                     put(path, value);
-                     m_form.answer({});
-                 });
+                 putValue);
     lookAround(current());
     offer();
 }
@@ -718,20 +721,21 @@ void SettingsDesk::save()
     m_busy = true;
     say({}, int(Tone::Neutral));
     refill();
-    current()->client->check(Json::parse(text).value_or(Json()),
-                             [this, name, text](const ipc::Reply& r)
-                             {
-                                 const std::string why = r.error.empty() ? r.result["problem"].asString() : r.error;
+    const auto onChecked = [this, name, text](const ipc::Reply& r)
+    {
+        const std::string why = r.error.empty() ? r.result["problem"].asString() : r.error;
 
-                                 if (why.empty())
-                                 {
-                                     return apply(name, text);
-                                 }
+        if (why.empty())
+        {
+            return apply(name, text);
+        }
 
-                                 m_busy = false;
-                                 say(tr("Not saved: %1").arg(q(why)), int(Tone::Danger));
-                                 refill();
-                             });
+        m_busy = false;
+        say(tr("Not saved: %1").arg(q(why)), int(Tone::Danger));
+        refill();
+    };
+
+    current()->client->check(Json::parse(text).value_or(Json()), onChecked);
 }
 
 void SettingsDesk::apply(const std::string& name, const std::string& text)

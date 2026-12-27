@@ -61,26 +61,9 @@ bool TarWriter::encodeName(const std::string& full, std::string* name, std::stri
     return false;
 }
 
-bool TarWriter::addEntry(const TarEntry& e, std::string* err)
+void TarWriter::fillHeader(char* h, const TarEntry& e, qint64 size, const std::string& name, const std::string& prefix)
 {
-    const bool streamed = e.size >= 0 && e.data.empty();
-    const qint64 size = e.type == '0' ? (streamed ? e.size : qint64(e.data.size())) : 0;
-    char h[TarFormat::kBlock];
-    memset(h, 0, sizeof h);
-    std::string name;
-    std::string prefix;
-    std::string path = e.path;
-
-    if (e.type == '5' && (path.empty() || path.back() != '/'))
-    {
-        path += '/';
-    }
-
-    if (!encodeName(path, &name, &prefix, err))
-    {
-        return false;
-    }
-
+    memset(h, 0, TarFormat::kBlock);
     memcpy(h, name.data(), name.size());
     putOctal(h + 100, 8, quint64(e.mode & 07777));
     putOctal(h + 108, 8, 0);
@@ -97,6 +80,28 @@ bool TarWriter::addEntry(const TarEntry& e, std::string* err)
     putDigits(h + 148, 6, TarFormat::sumHeader(h));
     h[154] = '\0';
     h[155] = ' ';
+}
+
+bool TarWriter::addEntry(const TarEntry& e, std::string* err)
+{
+    const bool streamed = e.size >= 0 && e.data.empty();
+    const qint64 size = e.type == '0' ? (streamed ? e.size : qint64(e.data.size())) : 0;
+    std::string name;
+    std::string prefix;
+    std::string path = e.path;
+
+    if (e.type == '5' && (path.empty() || path.back() != '/'))
+    {
+        path += '/';
+    }
+
+    if (!encodeName(path, &name, &prefix, err))
+    {
+        return false;
+    }
+
+    char h[TarFormat::kBlock];
+    fillHeader(h, e, size, name, prefix);
 
     const auto failed = [err]
     {

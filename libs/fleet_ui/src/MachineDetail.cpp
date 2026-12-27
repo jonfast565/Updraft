@@ -120,32 +120,34 @@ QString MachineDetail::titleOf(const QString& rule) const
 void MachineDetail::ask()
 {
     const QString id = machine();
-    m_core->loadMachine(
-        id,
-        [this, self = QPointer(this), id](const QJsonObject& d)
+    const auto onMachine = [this, self = QPointer(this), id](const QJsonObject& d)
+    {
+        if (self && id == machine())
         {
-            if (self && id == machine())
-            {
-                took(d);
-            }
-        },
-        [this, self = QPointer(this), id](const QString& metric, const QJsonArray& points)
-        {
-            if (!self || id != machine())
-            {
-                return;
-            }
+            took(d);
+        }
+    };
 
-            m_history[metric] = ChartItem::pointsOf(points);
-            emit changed();
-        },
-        [this, self = QPointer(this), id]
+    const auto onHistory = [this, self = QPointer(this), id](const QString& metric, const QJsonArray& points)
+    {
+        if (!self || id != machine())
         {
-            if (self && id == machine())
-            {
-                failed();
-            }
-        });
+            return;
+        }
+
+        m_history[metric] = ChartItem::pointsOf(points);
+        emit changed();
+    };
+
+    const auto onFailed = [this, self = QPointer(this), id]
+    {
+        if (self && id == machine())
+        {
+            failed();
+        }
+    };
+
+    m_core->loadMachine(id, onMachine, onHistory, onFailed);
 }
 
 void MachineDetail::took(const QJsonObject& detail)

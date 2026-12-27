@@ -404,6 +404,19 @@ void FleetCommand::sayNext(const std::string& dir, const std::string& guest, con
         << "      updraftctl fleet push ... --action vm --vms " << dir << "/vms.json --machine VM_HOST_ID\n";
 }
 
+Json FleetCommand::labVm(const std::string& hypervisor, const std::string& mac, const std::string& boot)
+{
+    Json vm;
+    vm.set("op", "create")
+        .set("name", "lab01")
+        .set("hypervisor", hypervisor)
+        .set("mac", mac)
+        .set("network", "lab")
+        .set("boot", boot)
+        .set("start", true);
+    return vm;
+}
+
 // updraftctl fleet vm example --dir DIR --hypervisor NAME: a VM list and the netboot profiles that install it (Debian
 // or Windows, the hypervisor's guest tools), with the same MAC in both.
 int FleetCommand::vm(const std::vector<std::string>& args)
@@ -434,14 +447,7 @@ int FleetCommand::vm(const std::vector<std::string>& args)
     }
 
     const ProfilesFile::Example example = ProfilesFile::example(guest, arch, found->guestTools);
-    Json vm;
-    vm.set("op", "create")
-        .set("name", "lab01")
-        .set("hypervisor", hypervisor)
-        .set("mac", found->mac)
-        .set("network", "lab")
-        .set("boot", found->boot)
-        .set("start", true);
+    Json vm = labVm(hypervisor, found->mac, found->boot);
 
     if (hypervisor == "tart")
     {
@@ -684,45 +690,8 @@ bool FleetCommand::completeIds(CommandLine* p, const std::vector<std::string>& o
     return true;
 }
 
-std::optional<int> FleetCommand::runOther(const std::vector<std::string>& args)
+const std::map<std::string, FleetCommand::Command>& FleetCommand::commands()
 {
-    if (args.empty())
-    {
-        return std::nullopt;
-    }
-
-    if (LoginCommand::owns(args[0]))
-    {
-        return LoginCommand::run(args);
-    }
-
-    if (CareCommand::owns(args[0]))
-    {
-        return CareCommand::run(args);
-    }
-
-    if (SortingCommand::owns(args[0]))
-    {
-        return SortingCommand::run(args);
-    }
-
-    if (AssignCommand::owns(args[0]))
-    {
-        return AssignCommand::run(args);
-    }
-
-    if (MachinesCommand::owns(args[0]))
-    {
-        return MachinesCommand::run(args);
-    }
-
-    if (args[0] == "trust")
-    {
-        return CertCommand::trust({ args.begin() + 1, args.end() }, { std::cout, std::cerr });
-    }
-
-    using Command = int (*)(const std::vector<std::string>&);
-
     static const std::map<std::string, Command> kCommands
     {
         {
@@ -791,9 +760,49 @@ std::optional<int> FleetCommand::runOther(const std::vector<std::string>& args)
         }
     };
 
-    const auto command = kCommands.find(args[0]);
+    return kCommands;
+}
 
-    if (command == kCommands.end())
+std::optional<int> FleetCommand::runOther(const std::vector<std::string>& args)
+{
+    if (args.empty())
+    {
+        return std::nullopt;
+    }
+
+    if (LoginCommand::owns(args[0]))
+    {
+        return LoginCommand::run(args);
+    }
+
+    if (CareCommand::owns(args[0]))
+    {
+        return CareCommand::run(args);
+    }
+
+    if (SortingCommand::owns(args[0]))
+    {
+        return SortingCommand::run(args);
+    }
+
+    if (AssignCommand::owns(args[0]))
+    {
+        return AssignCommand::run(args);
+    }
+
+    if (MachinesCommand::owns(args[0]))
+    {
+        return MachinesCommand::run(args);
+    }
+
+    if (args[0] == "trust")
+    {
+        return CertCommand::trust({ args.begin() + 1, args.end() }, { std::cout, std::cerr });
+    }
+
+    const auto command = commands().find(args[0]);
+
+    if (command == commands().end())
     {
         return std::nullopt;
     }

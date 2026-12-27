@@ -127,25 +127,7 @@ void SettingsDesk::look()
     QList<QVariantMap> rows;
     const auto row = [&](const char* key, const QString& text, const QString& line, Tone tone = Tone::Neutral)
     {
-        rows << QVariantMap
-        {
-            {
-                "key",
-                key
-            },
-            {
-                "text",
-                text
-            },
-            {
-                "line",
-                line
-            },
-            {
-                "tone",
-                int(tone)
-            }
-        };
+        rows << section(key, text, line, tone);
     };
 
     const auto* client = m_core->client();
@@ -184,6 +166,11 @@ void SettingsDesk::look()
     row("colors", tr("Colors"), own ? tr("Your own") : tr("Standard"));
     m_sections.put(rows);
     emit changed();
+}
+
+QVariantMap SettingsDesk::section(const char* key, const QString& text, const QString& line, Tone tone)
+{
+    return { { "key", key }, { "text", text }, { "line", line }, { "tone", int(tone) } };
 }
 
 QString SettingsDesk::title() const

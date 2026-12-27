@@ -1349,40 +1349,40 @@ void AccountsApi::renew(const ResponderPtr& s, const Request& r, const Caller& c
                       "This session is being renewed already."); // a provider may accept each refresh token once
     }
 
-    m_sso->renew(c.session, c.account, *refresh,
-                 [this, s, r, c, id, key, old = *refresh, span](const SignInMethod::Result& result)
-                 {
-                     m_renewing.erase(id);
+    auto finish = [this, s, r, c, id, key, old = *refresh, span](const SignInMethod::Result& result)
+    {
+        m_renewing.erase(id);
 
-                     if (result.outcome == Outcome::Refused)
-                     {
-                         m_store.endSession(c.account.id, id);
-                         m_admin.record("session-ended", { "company sign-in", r.client.address }, c.account.name,
-                                        result.detail);
-                     }
+        if (result.outcome == Outcome::Refused)
+        {
+            m_store.endSession(c.account.id, id);
+            m_admin.record("session-ended", { "company sign-in", r.client.address }, c.account.name, result.detail);
+        }
 
-                     const std::string keep = updraft::base::Crypto::toBase64(
-                         Secret::seal(result.refresh.empty() ? old : result.refresh, key, c.account.id));
+        const std::string keep = updraft::base::Crypto::toBase64(
+            Secret::seal(result.refresh.empty() ? old : result.refresh, key, c.account.id));
 
-                     // The provider may have replaced the token before something else failed: kept for the next try,
-                     // and the session's time stays as it was.
-                     if (result.outcome == Outcome::Unavailable && !result.refresh.empty())
-                     {
-                         m_store.renewed(id, c.session.renewBy, keep, c.session.amr);
-                     }
+        // The provider may have replaced the token before something else failed: kept for the next try,
+        // and the session's time stays as it was.
+        if (result.outcome == Outcome::Unavailable && !result.refresh.empty())
+        {
+            m_store.renewed(id, c.session.renewBy, keep, c.session.amr);
+        }
 
-                     if (result.outcome != Outcome::Ok)
-                     {
-                         return failed(s, result);
-                     }
+        if (result.outcome != Outcome::Ok)
+        {
+            return failed(s, result);
+        }
 
-                     if (!m_store.renewed(id, m_opt.now() + span, keep, result.amr))
-                     {
-                         return refuse(s, 401, "sign in first (or the session has ended)");
-                     }
+        if (!m_store.renewed(id, m_opt.now() + span, keep, result.amr))
+        {
+            return refuse(s, 401, "sign in first (or the session has ended)");
+        }
 
-                     done(s, describe(personFor(bearer(r))));
-                 });
+        done(s, describe(personFor(bearer(r))));
+    };
+
+    m_sso->renew(c.session, c.account, *refresh, std::move(finish));
 }
 
 void AccountsApi::withPassword(const ResponderPtr& s, const Request& r, const Caller& c, const char* field,
@@ -1395,31 +1395,31 @@ void AccountsApi::withPassword(const ResponderPtr& s, const Request& r, const Ca
         return refuse(s, 409, "This account signs in through the company and has no password here.");
     }
 
-    m_password->recheck(
-        c.account, body[field].asString(), r.client.network,
-        [this, s, r, body, session = c.session.id, then = std::move(then)](const SignInMethod::Result& result)
+    auto goOn = [this, s, r, body, session = c.session.id, then = std::move(then)](const SignInMethod::Result& result)
+    {
+        if (result.outcome == Outcome::Refused)
         {
-            if (result.outcome == Outcome::Refused)
-            {
-                refusedTry(result.subject, result.subject, "password asked again: " + result.detail, r);
-                return refuse(s, 403, "The current password is wrong."); // not 401: the session itself is fine
-            }
+            refusedTry(result.subject, result.subject, "password asked again: " + result.detail, r);
+            return refuse(s, 403, "The current password is wrong."); // not 401: the session itself is fine
+        }
 
-            const auto a = result.outcome == Outcome::Ok ? m_store.byId(result.account) : std::nullopt;
+        const auto a = result.outcome == Outcome::Ok ? m_store.byId(result.account) : std::nullopt;
 
-            if (!a)
-            {
-                return failed(s, result);
-            }
+        if (!a)
+        {
+            return failed(s, result);
+        }
 
-            const Caller now = whoIs(r);
-            if (now.kind != Caller::Kind::Person || now.session.id != session)
-            {
-                return refuse(s, 401, "sign in first (or the session has ended)");
-            }
+        const Caller now = whoIs(r);
+        if (now.kind != Caller::Kind::Person || now.session.id != session)
+        {
+            return refuse(s, 401, "sign in first (or the session has ended)");
+        }
 
-            then(body, *a);
-        });
+        then(body, *a);
+    };
+
+    m_password->recheck(c.account, body[field].asString(), r.client.network, std::move(goOn));
 }
 
 void AccountsApi::confirm(const ResponderPtr& s, const Request& r, const Caller& c)

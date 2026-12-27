@@ -36,6 +36,7 @@ private:
         std::string problem;
     };
 
+    static updraft::base::CommandLine options();
     static int bad(const std::string& why);
     static int fail(const std::string& why);
 

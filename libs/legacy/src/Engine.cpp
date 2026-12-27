@@ -2027,20 +2027,9 @@ std::string Engine::health(const Product& product) const
                                   : result.error;
 }
 
-bool Engine::execute(const Product& product, const Offer& offer, const std::string& file, std::string* why)
+RunResult Engine::runInstaller(const Product& product, const Offer& offer, const std::string& file)
 {
-    if (!offer.artifact.external())
-    {
-        return setUp(product, offer, file, why);
-    }
-
     const InstallerSpec& spec = *offer.artifact.installer;
-
-    if (!remember(product, Attempt::Result::Started, *offer.version, {}, why))
-    {
-        return false; // no record, no run
-    }
-
     say("Checking", product, offer);
     RunResult result;
 
@@ -2067,6 +2056,24 @@ bool Engine::execute(const Product& product, const Offer& offer, const std::stri
         });
     }
 
+    return result;
+}
+
+bool Engine::execute(const Product& product, const Offer& offer, const std::string& file, std::string* why)
+{
+    if (!offer.artifact.external())
+    {
+        return setUp(product, offer, file, why);
+    }
+
+    const InstallerSpec& spec = *offer.artifact.installer;
+
+    if (!remember(product, Attempt::Result::Started, *offer.version, {}, why))
+    {
+        return false; // no record, no run
+    }
+
+    const RunResult result = runInstaller(product, offer, file);
     bool restart = offer.artifact.requiresReboot;
     const Attempt end = judge(spec, result, &restart);
 
@@ -2233,6 +2240,32 @@ std::string Engine::proof(const std::string& program, const Version& version) co
                : "The new version does not run on this computer";
 }
 
+bool Engine::startNext(const Product& product, const Offer& offer, const std::string& next, std::string* why)
+{
+    RunRequest request;
+    request.file = own(next);
+    request.folder = next;
+    request.args = { "take-over", product.name };
+    request.attended = true; // it waits for this one's end, not the other way round
+
+    if (const RunResult started = m_host.runInstalled(request); started.end == RunResult::End::NotStarted)
+    {
+        return finished(product, offer, false, started.error, why);
+    }
+
+    m_handedOver = true;
+
+    m_offers[product.name] =
+    {
+        Offer::Kind::Current,
+        {},
+        {},
+        {}
+    };
+
+    return true;
+}
+
 // Windows 95 lets nobody replace a program that runs. So the new client is put beside this one, shows that it runs, and
 // does the rest once this one has ended: Cli's take-over.
 bool Engine::handOver(const Product& product, const Offer& offer, const std::string& file, std::string* why)
@@ -2290,28 +2323,7 @@ bool Engine::handOver(const Product& product, const Offer& offer, const std::str
         return finished(product, offer, false, failed, why);
     }
 
-    RunRequest request;
-    request.file = own(next);
-    request.folder = next;
-    request.args = { "take-over", product.name };
-    request.attended = true; // it waits for this one's end, not the other way round
-
-    if (const RunResult started = m_host.runInstalled(request); started.end == RunResult::End::NotStarted)
-    {
-        return finished(product, offer, false, started.error, why);
-    }
-
-    m_handedOver = true;
-
-    m_offers[product.name] =
-    {
-        Offer::Kind::Current,
-        {},
-        {},
-        {}
-    };
-
-    return true;
+    return startNext(product, offer, next, why);
 }
 
 bool Engine::takeOver(const std::string& name, std::string* why)

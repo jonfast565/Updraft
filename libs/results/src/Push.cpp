@@ -5,7 +5,7 @@
 namespace updraft::results
 {
 
-std::string Push::title() const
+std::string Push::wordFor(const std::string& action)
 {
     static const std::map<std::string, std::string> words =
     {
@@ -60,7 +60,12 @@ std::string Push::title() const
     };
 
     const auto it = words.find(action);
-    std::string out = it != words.end() ? it->second : action.empty() ? "Push" : action;
+    return it != words.end() ? it->second : action.empty() ? "Push" : action;
+}
+
+std::string Push::title() const
+{
+    std::string out = wordFor(action);
 
     for (const std::string& part : { subject, action == "install" ? version : std::string() })
     {

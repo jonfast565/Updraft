@@ -294,11 +294,12 @@ std::string PolicyChanges::problem(const Json& c)
 
     for (const auto& [name, value] : c.object())
     {
-        if (name != "do" && std::ranges::none_of(fields,
-                                                 [&, n = name](const PolicyChangesField& f)
-                                                 {
-                                                     return n == f.name;
-                                                 }))
+        const auto isNamedSo = [&, n = name](const PolicyChangesField& f)
+        {
+            return n == f.name;
+        };
+
+        if (name != "do" && std::ranges::none_of(fields, isNamedSo))
         {
             return kind->first + " has no \"" + name + "\"";
         }

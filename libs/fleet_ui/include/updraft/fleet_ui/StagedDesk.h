@@ -94,6 +94,10 @@ private:
     bool halted() const;
     void refresh();
     void putRings();
+    static QVariantMap ringRow(const rollout::Plan& plan, int i, const std::optional<rollout::Verdict>& now);
+    static QString waitingText(const rollout::RingState& state);
+    static QString soakText(const rollout::Ring& ring, const rollout::RingState& state);
+    static QString guardText(const rollout::Ring& ring);
     void withRole(void (RolloutPlans::*what)(const QString&));
     ConsoleCore* m_core;
     RolloutPlans* m_plans = nullptr;

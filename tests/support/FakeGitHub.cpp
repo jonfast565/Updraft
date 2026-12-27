@@ -688,24 +688,25 @@ void FakeGitHub::serveDl(const Conn& c, const Recorded& req, std::int64_t id)
 void FakeGitHub::paced(const Conn& c, std::shared_ptr<const std::string> body, std::size_t offset, std::size_t limit,
                        std::size_t slice)
 {
-    c->after(std::chrono::milliseconds(50),
-             [this, c, body, offset, limit, slice]
-             {
-                 const std::size_t n = std::min(slice, limit - offset);
+    auto sendSlice = [this, c, body, offset, limit, slice]
+    {
+        const std::size_t n = std::min(slice, limit - offset);
 
-                 if (n > 0)
-                 {
-                     c->write(std::string_view(*body).substr(offset, n));
-                 }
+        if (n > 0)
+        {
+            c->write(std::string_view(*body).substr(offset, n));
+        }
 
-                 if (offset + n >= limit)
-                 {
-                     c->close();
-                     return;
-                 }
+        if (offset + n >= limit)
+        {
+            c->close();
+            return;
+        }
 
-                 paced(c, body, offset + n, limit, slice);
-             });
+        paced(c, body, offset + n, limit, slice);
+    };
+
+    c->after(std::chrono::milliseconds(50), std::move(sendSlice));
 }
 
 } // namespace updraft::test

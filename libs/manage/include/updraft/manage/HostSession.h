@@ -84,6 +84,7 @@ private:
 
     session::HostLine::Events events();
     void begin();
+    void readLog(const Messages::ReadLog& log, int turn);
     void answerAll(); // threads of their own: a system may take its time
     void readLogs();
     std::string finish(const std::string& reason);

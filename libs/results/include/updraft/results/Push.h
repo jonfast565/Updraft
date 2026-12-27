@@ -25,6 +25,9 @@ struct UPDRAFT_RESULTS_EXPORT Push
     bool known = true;         // false: the server does not have it (any more)
     bool removed = false;      // it had it, and removed it with its results (retention)
     std::string title() const; // "Script", "Install acme 2.1.0"
+
+private:
+    static std::string wordFor(const std::string& action); // "Install"; the action itself when it has none here
 };
 
 } // namespace updraft::results

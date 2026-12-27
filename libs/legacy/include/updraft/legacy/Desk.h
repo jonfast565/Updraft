@@ -23,6 +23,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -85,6 +86,8 @@ private:
 
     std::string refusal(const fleet::Command& c) const;
     std::string asked(const fleet::Command& c, const fleet::ApprovedBy& by); // the person here: "" = they allowed it
+    // Why there is no session, before anything is made for one.
+    std::optional<End> turnedAway(const fleet::Command& c, const fleet::ApprovedBy& by, const std::string& ticket);
     static std::string what(const fleet::Command& c);
     void serve(DeskSession& session, DeskLink& link, const Screen::Banner& banner);
 

@@ -53,12 +53,13 @@ void Peer::drip(const Conn& c, std::size_t at)
     }
 
     c->write(std::string_view(m_bytes).substr(at, 1));
-    c->after(std::chrono::milliseconds(20),
-             [this, weak = std::weak_ptr(c), at]
-             {
-                 if (const auto conn = weak.lock())
-                 {
-                     drip(conn, at + 1);
-                 }
-             });
+    auto dripOn = [this, weak = std::weak_ptr(c), at]
+    {
+        if (const auto conn = weak.lock())
+        {
+            drip(conn, at + 1);
+        }
+    };
+
+    c->after(std::chrono::milliseconds(20), std::move(dripOn));
 }

@@ -65,14 +65,15 @@ void SoftwareIcons::pump()
         const std::string hash = m_waiting.front();
         m_waiting.pop_front();
         m_running.insert(hash);
-        m_fetch(m_beside + SoftwareIcon::place(hash, false),
-                [this, hash, alive = std::weak_ptr<bool>(m_alive)](base::Result<FetchedFile> f)
-                {
-                    if (!alive.expired())
-                    {
-                        fetched(hash, f);
-                    }
-                });
+        auto onFetched = [this, hash, alive = std::weak_ptr<bool>(m_alive)](base::Result<FetchedFile> f)
+        {
+            if (!alive.expired())
+            {
+                fetched(hash, f);
+            }
+        };
+
+        m_fetch(m_beside + SoftwareIcon::place(hash, false), std::move(onFetched));
     }
 }
 

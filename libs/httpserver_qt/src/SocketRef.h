@@ -31,14 +31,17 @@ struct SocketRef
     {
         std::lock_guard guard(lock);
 
-        if (socket)
+        if (!socket)
         {
-            QMetaObject::invokeMethod(socket,
-                                      [s = socket, f = std::move(f)]
-                                      {
-                                          f(s);
-                                      });
+            return;
         }
+
+        auto call = [s = socket, f = std::move(f)]
+        {
+            f(s);
+        };
+
+        QMetaObject::invokeMethod(socket, std::move(call));
     }
 };
 

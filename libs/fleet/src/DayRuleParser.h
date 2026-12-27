@@ -97,6 +97,8 @@ private:
     int span(); // in days, 0 = none
     bool later(int* days);
     bool everyWeekday(std::vector<Days>* out);
+    // The weekdays that the numbers count, and the days of the month before them; false: they make no sense.
+    bool countedWeekdays(const std::vector<int>& numbers, std::uint16_t weekdays, std::vector<Days>* made);
     bool numbered(std::vector<Days>* out);
     bool dayGroup(std::vector<Days>* out);
     static void addLater(std::vector<Days>* all, std::size_t from, int offset); // to each from `from` on

@@ -318,23 +318,24 @@ Json PortalClient::detailsOf(const std::string& id) const
 
 void PortalClient::loadDetails(const std::string& id)
 {
-    call("portalPackage", Json().set("id", id),
-         [this, id](const ipc::Reply& r)
-         {
-             if (!r.error.empty())
-             {
-                 m_details.erase(id);
-             }
-             else
-             {
-                 m_details[id] = r.result;
-             }
+    const auto keepDetails = [this, id](const ipc::Reply& r)
+    {
+        if (!r.error.empty())
+        {
+            m_details.erase(id);
+        }
+        else
+        {
+            m_details[id] = r.result;
+        }
 
-             if (m_listener.details)
-             {
-                 m_listener.details(id);
-             }
-         });
+        if (m_listener.details)
+        {
+            m_listener.details(id);
+        }
+    };
+
+    call("portalPackage", Json().set("id", id), keepDetails);
 }
 
 void PortalClient::checkNow()
@@ -385,11 +386,12 @@ void PortalClient::nextIcon()
 
     m_asking = true;
     const std::string icon = m_icons.front();
-    call("portalIcon", Json().set("icon", icon),
-         [this, icon](const ipc::Reply& r)
-         {
-             gotIcon(icon, r);
-         });
+    const auto takeIcon = [this, icon](const ipc::Reply& r)
+    {
+        gotIcon(icon, r);
+    };
+
+    call("portalIcon", Json().set("icon", icon), takeIcon);
 }
 
 void PortalClient::gotIcon(const std::string& icon, const ipc::Reply& r)

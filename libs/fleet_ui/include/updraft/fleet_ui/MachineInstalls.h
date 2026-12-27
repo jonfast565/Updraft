@@ -56,6 +56,7 @@ private:
     void forgetLog();
     void poll();
     void fetchInstalls();
+    void putInstalls(const QJsonObject& body);
     void fetchLog();
     void took(const QJsonObject& page);
 

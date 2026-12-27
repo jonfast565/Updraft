@@ -336,28 +336,26 @@ VmCreated VirtualBoxHost::create(const VmCreate& c)
     return { uuid, macFrom(value(*made, "macaddress1")), {}, {} };
 }
 
-// VirtualBox before 7.1 knows no --platform-architecture and runs amd64 only.
-std::string VirtualBoxHost::fromSpec(const VmCreate& c, const std::string& uuid, const std::string& folder)
+std::vector<std::string> VirtualBoxHost::cardArgs(const VmCreate& c)
+{
+    const bool arm = c.entry.spec->arch == "arm64";
+    const bool windows = c.entry.spec->guest == "windows";
+    std::vector<std::string> card = networkArgs(c.network.virtualbox, c.entry.mac);
+    card.insert(card.end(),
+    {
+        "--nic-type1", arm && windows              ? "usbnet"
+                       : c.disk.empty() || windows ? "82540EM"
+                                                   : "virtio"
+    });
+
+    return card;
+}
+
+std::vector<std::string> VirtualBoxHost::hardwareArgs(const VmCreate& c, const std::string& uuid)
 {
     const fleet::VmSpec& spec = *c.entry.spec;
     const bool arm = spec.arch == "arm64";
     const bool windows = spec.guest == "windows";
-
-    std::vector<std::string> make
-    {
-        "createvm", "--name", c.entry.name, "--basefolder", c.dir, "--uuid", uuid, "--ostype", osType(spec),
-        "--register"
-    };
-
-    if (arm)
-    {
-        make.insert(make.end(), { "--platform-architecture", "arm" });
-    }
-
-    if (const std::string why = call(m_exec, make, folder); !why.empty())
-    {
-        return why;
-    }
 
     std::vector<std::string> set
     {
@@ -401,16 +399,33 @@ std::string VirtualBoxHost::fromSpec(const VmCreate& c, const std::string& uuid,
         set.insert(set.end(), { "--rtc-use-utc", "on" });
     }
 
-    const std::vector<std::string> net = networkArgs(c.network.virtualbox, c.entry.mac);
-    set.insert(set.end(), net.begin(), net.end());
-    set.insert(set.end(),
-    {
-        "--nic-type1", arm && windows              ? "usbnet"
-                       : c.disk.empty() || windows ? "82540EM"
-                                                   : "virtio"
-    });
+    const std::vector<std::string> card = cardArgs(c);
+    set.insert(set.end(), card.begin(), card.end());
+    return set;
+}
 
-    if (const std::string why = call(m_exec, set, folder); !why.empty())
+// VirtualBox before 7.1 knows no --platform-architecture and runs amd64 only.
+std::string VirtualBoxHost::fromSpec(const VmCreate& c, const std::string& uuid, const std::string& folder)
+{
+    const fleet::VmSpec& spec = *c.entry.spec;
+
+    std::vector<std::string> make
+    {
+        "createvm", "--name", c.entry.name, "--basefolder", c.dir, "--uuid", uuid, "--ostype", osType(spec),
+        "--register"
+    };
+
+    if (spec.arch == "arm64")
+    {
+        make.insert(make.end(), { "--platform-architecture", "arm" });
+    }
+
+    if (const std::string why = call(m_exec, make, folder); !why.empty())
+    {
+        return why;
+    }
+
+    if (const std::string why = call(m_exec, hardwareArgs(c, uuid), folder); !why.empty())
     {
         return why;
     }

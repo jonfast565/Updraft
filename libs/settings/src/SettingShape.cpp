@@ -638,13 +638,12 @@ SettingShape SettingShape::proxy(bool old)
         return o["kind"].asString() != "none";
     };
 
-    Part host = Make::text(
-        "host", "Host",
-        [](const std::string& t)
-        {
-            return Rules::word(t, ".-:", 253, ".-:") ? std::string() : Rules::host(t);
-        },
-        "", true);
+    const auto hostProblem = [](const std::string& t)
+    {
+        return Rules::word(t, ".-:", 253, ".-:") ? std::string() : Rules::host(t);
+    };
+
+    Part host = Make::text("host", "Host", hostProblem, "", true);
     Part port = Make::number("port", "Port", 1, 65535);
     Part user = Make::text("user", "User name");
     Part password = Make::secret("password", "Password", {});

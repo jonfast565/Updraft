@@ -22,7 +22,7 @@ using namespace updraft;
 
 }
 
-int LinuxPackageCommand::run(const std::vector<std::string>& args)
+base::CommandLine LinuxPackageCommand::options() const
 {
     base::CommandLine line("updraftctl " + m_kind, m_rpm ? "An RPM package around the setup program"
                                                          : "A Debian package around the setup program");
@@ -45,6 +45,12 @@ int LinuxPackageCommand::run(const std::vector<std::string>& args)
         .add({ "maintainer", "text", "Maintainer line (deb) ", "" })
         .add({ "signature", "file", "Detached package signature (default: PKG.sig when present)", "" })
         .positionals(0, 64, "FILE.upkg");
+    return line;
+}
+
+int LinuxPackageCommand::run(const std::vector<std::string>& args)
+{
+    base::CommandLine line = options();
     std::string why;
 
     if (!line.parse(args, &why))

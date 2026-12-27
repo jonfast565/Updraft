@@ -82,6 +82,7 @@ private:
 
     void handle(const ResponderPtr& s, const Request& r);
     void activate(const ResponderPtr& s, const Request& r, bool applyFault = true);
+    void activateLate(const ResponderPtr& s, const Request& r); // after m_faultMs
     bool applyFault(Fault f, const ResponderPtr& s, const Request& r);
     void grant(const ResponderPtr& s, const Json& req, Fault fault);
     void deactivate(const ResponderPtr& s, const Request& r);

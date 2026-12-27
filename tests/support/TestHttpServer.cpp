@@ -368,18 +368,19 @@ void TestHttpServer::Connection::shut()
 void TestHttpServer::Connection::after(std::chrono::milliseconds delay, std::function<void()> fn)
 {
     std::weak_ptr<Connection> self = m_server.m_connections.count(m_fd) ? m_server.m_connections.at(m_fd) : nullptr;
-    m_server.m_loop.after(delay,
-                          [self, fn = std::move(fn), &mutex = m_server.m_mutex]
-                          {
-                              const auto held = self.lock();
-                              if (!held || !held->isOpen())
-                              {
-                                  return;
-                              }
+    auto callWhileOpen = [self, fn = std::move(fn), &mutex = m_server.m_mutex]
+    {
+        const auto held = self.lock();
+        if (!held || !held->isOpen())
+        {
+            return;
+        }
 
-                              std::lock_guard lock(mutex);
-                              fn();
-                          });
+        std::lock_guard lock(mutex);
+        fn();
+    };
+
+    m_server.m_loop.after(delay, std::move(callWhileOpen));
 }
 
 } // namespace updraft::test

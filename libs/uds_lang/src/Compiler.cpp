@@ -1208,7 +1208,7 @@ void Compiler::validateOnly(const Line& l, const Words& toks, const std::string&
     compileOp(l, toks, lc, false);
 }
 
-void Compiler::header(const Line& l, Words t, const std::string& lc, const std::string& suffixOs)
+const std::map<std::string, Compiler::HeaderHandler>& Compiler::headerHandlers()
 {
     static const std::map<std::string, HeaderHandler> handlers =
     {
@@ -1278,7 +1278,12 @@ void Compiler::header(const Line& l, Words t, const std::string& lc, const std::
         }
     };
 
-    if (const auto found = handlers.find(lc); found != handlers.end())
+    return handlers;
+}
+
+void Compiler::header(const Line& l, Words t, const std::string& lc, const std::string& suffixOs)
+{
+    if (const auto found = headerHandlers().find(lc); found != headerHandlers().end())
     {
         (this->*found->second)(l, t, lc, suffixOs);
         return;

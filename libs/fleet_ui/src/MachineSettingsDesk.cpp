@@ -1099,6 +1099,11 @@ void MachineSettingsDesk::clear()
     }
 
     const auto words = SettingName::of(entry()->path);
+    const auto clearSetting = [this, place = m_place, path = m_chosen]
+    {
+        m_source.set(place, path, Json());
+    };
+
     m_ask(
     {
         tr("Clear “%1: %2”?").arg(words.section, words.name),
@@ -1106,10 +1111,7 @@ void MachineSettingsDesk::clear()
             .arg(reach().isEmpty() ? name() : tr("%1 (%2)").arg(name(), reach())),
         tr("Clear")
     },
-          [this, place = m_place, path = m_chosen]
-          {
-              m_source.set(place, path, Json());
-          });
+          clearSetting);
 }
 
 QList<QVariantMap> MachineSettingsDesk::describe(const FleetSettings::Waiting& all,

@@ -63,6 +63,8 @@ private:
         return m_pointerShown ? Rect{ m_pointerX, m_pointerY, m_pointer.width, m_pointer.height } : Rect{};
     }
 
+    std::shared_ptr<Picture> composed(bool withPointer) const; // a copy of the desktop
+
     // What changed since the last picture; empty when it is not known (then everything may have).
     std::vector<Rect> changes(const DXGI_OUTDUPL_FRAME_INFO& info) const;
 

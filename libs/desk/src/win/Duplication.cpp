@@ -36,6 +36,18 @@ bool Duplication::begin(const Output& o)
     return true;
 }
 
+std::shared_ptr<Picture> Duplication::composed(bool withPointer) const
+{
+    auto picture = std::make_shared<Picture>(*m_base);
+
+    if (withPointer)
+    {
+        Pixels::drawPointer(picture.get(), m_pointer, m_pointerX, m_pointerY);
+    }
+
+    return picture;
+}
+
 Duplication::Got Duplication::next(Frame* out, UINT waitMs, PointerTeller& apart)
 {
     DXGI_OUTDUPL_FRAME_INFO info{};
@@ -92,14 +104,7 @@ Duplication::Got Duplication::next(Frame* out, UINT waitMs, PointerTeller& apart
 
     const bool all = m_first || (screen && dirty.empty());
     m_first = false;
-    auto picture = std::make_shared<Picture>(*m_base);
-
-    if (m_pointerShown && !apart)
-    {
-        Pixels::drawPointer(picture.get(), m_pointer, m_pointerX, m_pointerY);
-    }
-
-    out->image = std::move(picture);
+    out->image = composed(m_pointerShown && !apart);
     out->captured = captured;
     out->dirty.clear();
 

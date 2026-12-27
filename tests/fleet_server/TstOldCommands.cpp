@@ -327,13 +327,9 @@ public:
         Command tool = bench.about(CommandAction::Install, "1.0.0");
         tool.product = "tool";
         UPDRAFT_COMPARE(bench.after(tool), std::string("refused system-package"));
-        bench.offer("app",
-                    []
-                    {
-                        Grant grant;
-                        grant.kind = Grant::Kind::Withdrawn;
-                        return grant;
-                    }());
+        Grant withdrawn;
+        withdrawn.kind = Grant::Kind::Withdrawn;
+        bench.offer("app", withdrawn);
         UPDRAFT_COMPARE(bench.after(bench.about(CommandAction::Install, "1.0.0")), std::string("refused not-granted"));
     }
 

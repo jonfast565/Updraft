@@ -170,8 +170,10 @@ private:
     static void keepActions(const QJsonObject& old, QJsonObject* mine);                 // that `mine` doesn't have
     void refresh();
     void show();
+    static QVariantMap resultRow(const QJsonObject& object); // of a rule, as the server judged it
     void showMachines();
     void loadHistory();
+    void putDays(const QJsonArray& days);
     void openForm(const QJsonObject& rule);
     QJsonObject result() const;  // of the chosen rule, as the server judged it
     QJsonObject rule() const;    // itself

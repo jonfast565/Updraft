@@ -388,26 +388,12 @@ void ManageDesk::letPeople(bool on)
     const QString name = QString::fromStdString(fleet::ApproverLabel::revealed(one->name));
     const auto go = [this, on, id = QString::fromStdString(one->name)]
     {
-        m_settings.freshOf(m_machine, QStringLiteral("self_service.services"),
-                           [this, on, id = id.toStdString(), machine = m_machine](const base::Json& now)
-                           {
-                               base::Json value = base::Json::Array{};
+        const auto askForSetting = [this, on, id = id.toStdString(), machine = m_machine](const base::Json& now)
+        {
+            emit m_core->settingWanted(machine, QStringLiteral("self_service.services"), withService(now, id, on));
+        };
 
-                               for (const base::Json& n : now.array())
-                               {
-                                   if (n.asString() != id)
-                                   {
-                                       value.push(n);
-                                   }
-                               }
-
-                               if (on)
-                               {
-                                   value.push(id);
-                               }
-
-                               emit m_core->settingWanted(machine, QStringLiteral("self_service.services"), value);
-                           });
+        m_settings.freshOf(m_machine, QStringLiteral("self_service.services"), askForSetting);
     };
 
     sure()->ask(
@@ -418,6 +404,26 @@ void ManageDesk::letPeople(bool on)
             on ? tr("Let them") : tr("Don't let them")
         },
         go);
+}
+
+base::Json ManageDesk::withService(const base::Json& now, const std::string& id, bool on)
+{
+    base::Json value = base::Json::Array{};
+
+    for (const base::Json& n : now.array())
+    {
+        if (n.asString() != id)
+        {
+            value.push(n);
+        }
+    }
+
+    if (on)
+    {
+        value.push(id);
+    }
+
+    return value;
 }
 
 void ManageDesk::act(const QString& op)
@@ -454,50 +460,7 @@ void ManageDesk::actOnService(const QString& op)
 
     const QString name = QString::fromStdString(fleet::ApproverLabel::revealed(one->name));
 
-    struct Kind
-    {
-        ServiceOp op;
-        QString doing;
-        QString done;
-        QString title;
-        QString words;
-        QString verb;
-    };
-
-    const QHash<QString, Kind> kinds
-    {
-        {
-            "start",
-            { ServiceOp::Start, tr("Starting %1…"), tr("%1 runs."), {}, {}, {} }
-        },
-        {
-            "stop",
-            {
-                ServiceOp::Stop, tr("Stopping %1…"), tr("%1 has stopped."), tr("Stop %1 on %2?"),
-                tr("Whatever uses it stops working until it is started again."), tr("Stop")
-            }
-        },
-        {
-            "restart",
-            {
-                ServiceOp::Restart, tr("Restarting %1…"), tr("%1 runs again."), tr("Restart %1 on %2?"),
-                tr("Whatever uses it is interrupted."), tr("Restart")
-            }
-        },
-        {
-            "enable",
-            { ServiceOp::Enable, tr("Changing %1…"), tr("%1 starts with the system."), {}, {}, {} }
-        },
-        {
-            "disable",
-            {
-                ServiceOp::Disable, tr("Changing %1…"), tr("%1 no longer starts with the system."),
-                tr("Don't start %1 with %2?"), tr("It goes on running now, and is missing after the next restart."),
-                tr("Don't start")
-            }
-        }
-    };
-
+    const QHash<QString, ServiceAct> kinds = serviceActs();
     const auto it = kinds.find(op);
 
     if (it == kinds.end())
@@ -505,7 +468,7 @@ void ManageDesk::actOnService(const QString& op)
         return;
     }
 
-    const Kind kind = *it;
+    const ServiceAct kind = *it;
     const auto go = [this, kind, name, id = one->name]
     {
         const auto send = [&]
@@ -524,6 +487,37 @@ void ManageDesk::actOnService(const QString& op)
     sure()->ask({ kind.title.arg(name, m_name), kind.words, kind.verb }, go);
 }
 
+QHash<QString, ManageDesk::ServiceAct> ManageDesk::serviceActs()
+{
+    return
+    {
+        { "start", { ServiceOp::Start, tr("Starting %1…"), tr("%1 runs."), {}, {}, {} } },
+        {
+            "stop",
+            {
+                ServiceOp::Stop, tr("Stopping %1…"), tr("%1 has stopped."), tr("Stop %1 on %2?"),
+                tr("Whatever uses it stops working until it is started again."), tr("Stop")
+            }
+        },
+        {
+            "restart",
+            {
+                ServiceOp::Restart, tr("Restarting %1…"), tr("%1 runs again."), tr("Restart %1 on %2?"),
+                tr("Whatever uses it is interrupted."), tr("Restart")
+            }
+        },
+        { "enable", { ServiceOp::Enable, tr("Changing %1…"), tr("%1 starts with the system."), {}, {}, {} } },
+        {
+            "disable",
+            {
+                ServiceOp::Disable, tr("Changing %1…"), tr("%1 no longer starts with the system."),
+                tr("Don't start %1 with %2?"), tr("It goes on running now, and is missing after the next restart."),
+                tr("Don't start")
+            }
+        }
+    };
+}
+
 void ManageDesk::actOnProcess(bool force)
 {
     const auto one = m_processes.one();
@@ -535,21 +529,23 @@ void ManageDesk::actOnProcess(bool force)
 
     const QString name =
         tr("%1 (%2)").arg(QString::fromStdString(fleet::ApproverLabel::revealed(one->name))).arg(one->pid);
+    const auto endProcess = [this, force, name, pid = one->pid, started = one->started]
+    {
+        const auto send = [&]
+        {
+            return m_session->endProcess(pid, started, force);
+        };
+
+        doIt(tr("Ending %1…").arg(name), tr("%1 has ended.").arg(name), send);
+    };
+
     sure()->ask(
         {
             (force ? tr("Kill %1 on %2?") : tr("End %1 on %2?")).arg(name, m_name),
             force ? tr("It can't save anything first.") : tr("It is asked to end. On Windows it is ended at once."),
             force ? tr("Kill") : tr("End")
         },
-        [this, force, name, pid = one->pid, started = one->started]
-        {
-            const auto send = [&]
-            {
-                return m_session->endProcess(pid, started, force);
-            };
-
-            doIt(tr("Ending %1…").arg(name), tr("%1 has ended.").arg(name), send);
-        });
+        endProcess);
 }
 
 void ManageDesk::showLogOf()

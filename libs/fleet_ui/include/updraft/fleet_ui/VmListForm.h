@@ -101,8 +101,12 @@ private:
     QStringList othersOn(const std::string& hypervisor) const;
     static QStringList othersIn(const QJsonObject& facts, const std::string& hypervisor); // on one host
 
+    static QVariantList listed(const std::vector<std::string>& all); // as choices
+    static QVariantList sources(const std::string& hypervisor);      // what a new one can be made from
+
     static bool hasSpec(const Draft& d) { return d.from == "spec" || d.from == "image"; }
 
+    static void putSpec(Draft& draft, const QString& field, const QString& text);
     static void settle(Draft& d); // after a choice, what else can no longer be
     static void raise(QString* number, int least);
     static QString lossOf(const fleet::VmEntry& e);

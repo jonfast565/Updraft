@@ -54,6 +54,7 @@ public:
 
 private:
     std::string take(Catalog next);
+    static std::vector<Catalog::Category> usualCategories();
 
     Catalog m_catalog;
 };

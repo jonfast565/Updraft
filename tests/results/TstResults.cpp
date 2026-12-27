@@ -164,14 +164,15 @@ public:
             fleet.done("cmd-1", 0, 0, "all is well\n");
             const auto get = [inner = fleet.get(), &note](const std::string& path, Collector::Reply done)
             {
-                inner(path,
-                      [done, output = Text::contains(path, "/output?"), &note](int status, const Json& b)
-                      {
-                          done(status, output ? Json(b)
-                                                    .set("sealed", note)
-                                                    .set("removed", Json().set("days", 30).set("unfinished", 0))
-                                              : b);
-                      });
+                auto mark = [done, output = Text::contains(path, "/output?"), &note](int status, const Json& b)
+                {
+                    done(status,
+                         output
+                             ? Json(b).set("sealed", note).set("removed", Json().set("days", 30).set("unfinished", 0))
+                             : b);
+                };
+
+                inner(path, std::move(mark));
             };
 
             Collector collector(get, { { "cmd-1" }, std::nullopt, true });
@@ -226,11 +227,12 @@ public:
         {
             const auto get = [inner = fleet.get(), &how](const std::string& path, Collector::Reply done)
             {
-                inner(path,
-                      [done, output = Text::contains(path, "/output?"), &how](int status, const Json& b)
-                      {
-                          done(status, output ? Json(b).set("sealed", how.note) : b);
-                      });
+                auto mark = [done, output = Text::contains(path, "/output?"), &how](int status, const Json& b)
+                {
+                    done(status, output ? Json(b).set("sealed", how.note) : b);
+                };
+
+                inner(path, std::move(mark));
             };
 
             Collector collector(get, { { "cmd-1" }, std::nullopt, true });

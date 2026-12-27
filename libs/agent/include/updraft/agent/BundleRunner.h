@@ -81,6 +81,8 @@ private:
         std::string summary;
     };
 
+    // From the worker's thread to the scheduler's, where done() is only for a runner that still lives.
+    void deliver(Made made, const std::shared_ptr<bool>& alive);
     void done(const Made& made);
     std::string send(const std::string& sealed);
 

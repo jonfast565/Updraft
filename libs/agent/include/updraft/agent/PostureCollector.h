@@ -13,6 +13,7 @@
 #include "updraft/base/Time.h"
 
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -48,6 +49,7 @@ public:
 private:
     static bool refused(const base::Process::Outcome& o);
 
+    static std::map<std::string, PostureFact> macTools(const Exec& exec);
     static PostureFact macUpdates(const Exec& exec, base::TimePoint now);
     static std::optional<base::TimePoint> macBootTime();
 };

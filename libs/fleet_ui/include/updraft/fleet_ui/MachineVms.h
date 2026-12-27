@@ -89,6 +89,7 @@ private:
     static const QList<Act>& all();
     QStringList fit(bool VmFacts::Allowed::* can) const;
     void rebuild();
+    QList<QVariantMap> rowsOf(const QList<VmFacts::Vm>& vms) const;
     ConsoleCore* m_core;
     QString m_machine;
     QString m_snapshot;

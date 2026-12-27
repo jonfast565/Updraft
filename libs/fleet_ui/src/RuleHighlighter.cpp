@@ -193,15 +193,28 @@ QTextCharFormat RuleHighlighter::formatFor(RuleToken kind) const
 {
     const bool dark = ui_style::isDark(palette());
 
-    struct C
-    {
-        const char* light;
-        const char* dark;
-        bool bold;
-        bool italic;
-    };
+    QTextCharFormat format;
+    const auto it = looks().constFind(kind);
 
-    static const QMap<RuleToken, C> table =
+    if (it == looks().constEnd())
+    {
+        return format;
+    }
+
+    format.setForeground(QColor(QLatin1String(dark ? it->dark : it->light)));
+
+    if (it->bold)
+    {
+        format.setFontWeight(QFont::DemiBold);
+    }
+
+    format.setFontItalic(it->italic);
+    return format;
+}
+
+const QMap<RuleToken, RuleHighlighter::TokenLook>& RuleHighlighter::looks()
+{
+    static const QMap<RuleToken, TokenLook> table =
     {
         {
             RuleToken::Keyword,
@@ -249,23 +262,7 @@ QTextCharFormat RuleHighlighter::formatFor(RuleToken kind) const
         },
     };
 
-    QTextCharFormat format;
-    const auto it = table.constFind(kind);
-
-    if (it == table.constEnd())
-    {
-        return format;
-    }
-
-    format.setForeground(QColor(QLatin1String(dark ? it->dark : it->light)));
-
-    if (it->bold)
-    {
-        format.setFontWeight(QFont::DemiBold);
-    }
-
-    format.setFontItalic(it->italic);
-    return format;
+    return table;
 }
 
 void RuleHighlighter::analyze()

@@ -55,28 +55,7 @@ ConsoleCore::ConsoleCore(QtFleetClient* client, QObject* parent)
     connect(m_session, &SessionController::changed, this, &ConsoleCore::tellStatus); // ended, or signed in again
     connect(m_client, &C::keyWanted, this, &ConsoleCore::askForKey);
     connect(m_client, &C::connectionChanged, this, &ConsoleCore::onConnection);
-    const auto onMachinesChanged = [this]
-    {
-        m_gotMachines = true;
-        checkEvents();
-    };
-
-    connect(m_client, &C::machinesChanged, this, onMachinesChanged);
-    const auto onCommandsChanged = [this]
-    {
-        m_gotCommands = true;
-        checkEvents();
-    };
-
-    connect(m_client, &C::commandsChanged, this, onCommandsChanged);
-    const auto onComplianceChanged = [this]
-    {
-        m_gotCompliance = true;
-        loadRules();
-        checkEvents();
-    };
-
-    connect(m_client, &C::complianceChanged, this, onComplianceChanged);
+    connectAnswers();
     connect(m_pending, &PendingWatcher::notice, this, &ConsoleCore::notice);
     connect(m_drafts, &DraftWatcher::notice, this, &ConsoleCore::notice);
     const auto onChanged = [this]
@@ -228,6 +207,33 @@ void ConsoleCore::onConnection(bool ok, const QString& problem)
     }
 
     emit opened(ok, problem);
+}
+
+void ConsoleCore::connectAnswers()
+{
+    using C = QtFleetClient;
+    const auto onMachinesChanged = [this]
+    {
+        m_gotMachines = true;
+        checkEvents();
+    };
+
+    connect(m_client, &C::machinesChanged, this, onMachinesChanged);
+    const auto onCommandsChanged = [this]
+    {
+        m_gotCommands = true;
+        checkEvents();
+    };
+
+    connect(m_client, &C::commandsChanged, this, onCommandsChanged);
+    const auto onComplianceChanged = [this]
+    {
+        m_gotCompliance = true;
+        loadRules();
+        checkEvents();
+    };
+
+    connect(m_client, &C::complianceChanged, this, onComplianceChanged);
 }
 
 // The script editor, the results views and sending again.
@@ -425,15 +431,17 @@ void ConsoleCore::loadFacts(std::function<void(const QJsonArray&)> done)
 // An older server has no such address: then there is no line, and nothing to say about it.
 void ConsoleCore::loadComplianceHistory(const QString& rule, std::function<void(const QJsonArray&)> done)
 {
+    auto giveDays = [done = std::move(done)](int status, const QJsonObject& body)
+    {
+        if (status == 200)
+        {
+            done(body.value(u"days").toArray());
+        }
+    };
+
     m_client->poll(QStringLiteral("/admin/compliance/history") +
                        (rule.isEmpty() ? QString() : QStringLiteral("?rule=") + rule),
-                   [done = std::move(done)](int status, const QJsonObject& body)
-                   {
-                       if (status == 200)
-                       {
-                           done(body.value(u"days").toArray());
-                       }
-                   });
+                   std::move(giveDays));
 }
 
 // Like accounts, for a person who is an admin: the server refuses the shared token.
@@ -1235,24 +1243,27 @@ void ConsoleCore::sendEach(const QByteArray& method, const QString& path, const 
 
     for (const QString& id : machines)
     {
-        m_client->request(
-            method, path + id, body.isEmpty() ? QByteArray() : QJsonDocument(body).toJson(QJsonDocument::Compact),
+        const auto countAnswer =
             [tally, finish, name = MachinesModel::displayName(machineById(id))](int status, const QJsonObject& answer)
+        {
+            if (status == 200)
             {
-                if (status == 200)
-                {
-                    tally->done << name;
-                }
-                else
-                {
-                    tally->refused << name + QStringLiteral(": ") + refusal(status, answer);
-                }
+                tally->done << name;
+            }
+            else
+            {
+                tally->refused << name + QStringLiteral(": ") + refusal(status, answer);
+            }
 
-                if (--tally->waiting == 0)
-                {
-                    finish();
-                }
-            });
+            if (--tally->waiting == 0)
+            {
+                finish();
+            }
+        };
+
+        m_client->request(method, path + id,
+                          body.isEmpty() ? QByteArray() : QJsonDocument(body).toJson(QJsonDocument::Compact),
+                          countAnswer);
     }
 }
 

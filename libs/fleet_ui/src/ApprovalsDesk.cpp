@@ -197,27 +197,36 @@ void ApprovalsDesk::make(const std::string& rootSecret, const Edit& edit, const 
         return because(why);
     }
 
-    send("POST", QStringLiteral("/admin/trust"), m_round->answer(*next, m_round->roots), done,
-         [this, self = QPointer(this), next = *next, roots = m_round->roots, then](bool ok)
-         {
-             if (!self)
-             {
-                 return;
-             }
+    const auto onPublished = [this, self = QPointer(this), next = *next, roots = m_round->roots, then](bool ok)
+    {
+        if (!self)
+        {
+            return;
+        }
 
-             std::string refused;
-             if (ok && KnownFleet::shared().take(next.json, next.signature, &refused, roots) == Trust::Taken::Changed)
-             {
-                 emit trustTaken();
-             }
+        if (ok)
+        {
+            takeHere(next.json, next.signature, roots);
+        }
 
-             load(ok ? then : Then());
+        load(ok ? then : Then());
 
-             if (!ok && then)
-             {
-                 then(false);
-             }
-         });
+        if (!ok && then)
+        {
+            then(false);
+        }
+    };
+
+    send("POST", QStringLiteral("/admin/trust"), m_round->answer(*next, m_round->roots), done, onPublished);
+}
+
+void ApprovalsDesk::takeHere(const std::string& json, const std::string& signature, const std::string& roots)
+{
+    std::string refused;
+    if (KnownFleet::shared().take(json, signature, &refused, roots) == Trust::Taken::Changed)
+    {
+        emit trustTaken();
+    }
 }
 
 void ApprovalsDesk::renewAll(const std::string& rootSecret, Then then)
@@ -344,23 +353,22 @@ void ApprovalsDesk::publishAnswer(const QByteArray& answer)
         return fail(QStringLiteral("That is not the answer from the computer with the root."), {});
     }
 
-    send("POST", QStringLiteral("/admin/trust"), *parsed, QStringLiteral("Published."),
-         [this, self = QPointer(this), parsed = *parsed](bool ok)
-         {
-             if (!self)
-             {
-                 return;
-             }
+    const auto onPublished = [this, self = QPointer(this), parsed = *parsed](bool ok)
+    {
+        if (!self)
+        {
+            return;
+        }
 
-             std::string why;
-             if (ok && KnownFleet::shared().take(parsed["file"].asString(), parsed["signature"].asString(), &why,
-                                                 parsed["roots"].asString()) == Trust::Taken::Changed)
-             {
-                 emit trustTaken();
-             }
+        if (ok)
+        {
+            takeHere(parsed["file"].asString(), parsed["signature"].asString(), parsed["roots"].asString());
+        }
 
-             load();
-         });
+        load();
+    };
+
+    send("POST", QStringLiteral("/admin/trust"), *parsed, QStringLiteral("Published."), onPublished);
 }
 
 } // namespace updraft::fleet_ui

@@ -103,37 +103,60 @@ std::string Desk::asked(const fleet::Command& c, const fleet::ApprovedBy& by)
     return m_host.screen()->problem(controls(c)); // it may have been locked meanwhile
 }
 
-Desk::End Desk::run(const fleet::Command& c, const fleet::ApprovedBy& by, const std::string& ticket, const Relay& relay)
+std::optional<Desk::End> Desk::turnedAway(const fleet::Command& c, const fleet::ApprovedBy& by,
+                                          const std::string& ticket)
 {
     if (const std::string why = refusal(c); !why.empty())
     {
-        return { "refused", why, why };
+        return End
+        {
+            "refused",
+            why,
+            why
+        };
     }
 
     if (m_signing >= kTooSlow)
     {
-        return
+        return End
         {
-            "refused", "view-unsupported",
+            "refused",
+            "view-unsupported",
             "this computer is too slow: it needs " + std::to_string(m_signing) + " seconds for a signature"
         };
     }
 
     if (ticket.empty())
     {
-        return { "failed", "no-viewer", "the session is over already" };
+        return End
+        {
+            "failed",
+            "no-viewer",
+            "the session is over already"
+        };
     }
 
     if (const std::string why = asked(c, by); !why.empty())
     {
-        return
+        return End
         {
-            "refused", why,
+            "refused",
+            why,
             why == "denied"      ? "it was refused at this machine"
             : why == "no-answer" ? "nobody answered"
             : why == "expired"   ? "the request had expired"
                                  : why
         };
+    }
+
+    return std::nullopt;
+}
+
+Desk::End Desk::run(const fleet::Command& c, const fleet::ApprovedBy& by, const std::string& ticket, const Relay& relay)
+{
+    if (const std::optional<End> ending = turnedAway(c, by, ticket))
+    {
+        return *ending;
     }
 
     const DesktopGrant& grant = c.desktop;

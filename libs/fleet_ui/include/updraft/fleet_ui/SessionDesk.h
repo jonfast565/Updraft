@@ -196,7 +196,8 @@ protected:
 
 private:
     static constexpr int kMaxWait = 24 * 60;
-    QString whyNotApprove() const; // why the machines would refuse it from this key
+    QString whyNotApprove() const;                   // why the machines would refuse it from this key
+    void gotRelay(int status, const QJsonObject& o); // where the fleet server relays sessions
     void recognise(const std::string& relay);
     void askFor(const std::string& relay, const std::string& knownKey);
     void join(const fleet::SessionGrant& g, sealed::Handshake::KeyPair keys, const std::string& knownKey,

@@ -426,12 +426,7 @@ SectionEnd
         const std::string target = sb + "/app/README.txt";
         REQUIRE(updraft::test::writeFile(target, "old running binary"));
         const auto before = snapshot(sb);
-        const RunResult dry = Interpreter::run(program,
-                                               [&]
-                                               {
-                                                   auto currentOptions = options(root + "/locked2-dry");
-                                                   return currentOptions;
-                                               }());
+        const RunResult dry = Interpreter::run(program, options(root + "/locked2-dry"));
         REQUIRE(dry.ok);
 
         for (int k = 0; k < dry.opsExecuted; ++k)

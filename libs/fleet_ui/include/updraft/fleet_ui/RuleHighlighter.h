@@ -13,6 +13,7 @@
 #include "updraft/fleet_ui/RuleToken.h"
 
 #include <QList>
+#include <QMap>
 #include <QPalette>
 #include <QString>
 #include <QSyntaxHighlighter>
@@ -41,6 +42,15 @@ protected:
     void highlightBlock(const QString& line) override;
 
 private:
+    struct TokenLook
+    {
+        const char* light;
+        const char* dark;
+        bool bold;
+        bool italic;
+    };
+
+    static const QMap<RuleToken, TokenLook>& looks();
     static bool isUnitWord(const std::string& w);
     static void pathSpans(const fleet::Token& t, QList<RuleSpan>* out);
     static void wordSpans(const fleet::Token& word, const fleet::Token* before,

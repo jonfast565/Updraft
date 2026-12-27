@@ -122,6 +122,8 @@ signals:
 private:
     void refresh();
     void show();
+    void showProducts();
+    void showVersions(); // of the chosen product
     ProductList::Product product() const;
     CatalogDesk::Item one() const;
     ConsoleCore* m_core;

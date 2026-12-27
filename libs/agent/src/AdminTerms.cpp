@@ -485,18 +485,14 @@ void AdminTerms::close(Term& t, const std::string& end)
                                                       ? t.shown.account + " is an administrator for good now"
                                                       : t.shown.account + " is no administrator any more" + more);
 
-    while (std::ranges::count_if(m_terms,
-                                 [](const Term& o)
-                                 {
-                                     return o.phase == Phase::Over;
-                                 }) > std::ptrdiff_t(kRemembered))
+    const auto isOver = [](const Term& o)
     {
-        const auto hasPhase = [](const Term& o)
-        {
-            return o.phase == Phase::Over;
-        };
+        return o.phase == Phase::Over;
+    };
 
-        m_terms.erase(std::ranges::find_if(m_terms, hasPhase));
+    while (std::ranges::count_if(m_terms, isOver) > std::ptrdiff_t(kRemembered))
+    {
+        m_terms.erase(std::ranges::find_if(m_terms, isOver));
     }
 
     keep();

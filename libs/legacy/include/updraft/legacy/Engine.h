@@ -263,6 +263,7 @@ private:
     void installThese(const std::vector<const Product*>& all);
     void say(const std::string& what, const Product& product, const Offer& offer) const; // to the window
     bool run(const Product& product, const Offer& offer, std::string* why);
+    RunResult runInstaller(const Product& product, const Offer& offer, const std::string& file); // the vendor's
     bool execute(const Product& product, const Offer& offer, const std::string& file, std::string* why);
     std::string health(const Product& product) const; // "" = healthy, or not asked for
     bool unhealthy(const Product& product, const Offer& offer, const std::string& ill, std::string* why);
@@ -272,6 +273,8 @@ private:
     std::string own(const std::string& folder) const; // this client's program there
     std::string proof(const std::string& program,
                       const base::Version& version) const; // "" when it runs and is that version
+    bool startNext(const Product& product, const Offer& offer, const std::string& next,
+                   std::string* why); // the new client in the folder `next`
     bool handOver(const Product& product, const Offer& offer, const std::string& file,
                   std::string* why); // the new client replaces this one, once this one has ended
     bool finished(const Product& product, const Offer& offer, bool restart, const std::string& failed,

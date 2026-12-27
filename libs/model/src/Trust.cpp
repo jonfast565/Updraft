@@ -572,11 +572,12 @@ std::string Trust::serverProblem(std::string_view publicKey, std::string_view ma
         return account->name() + " is not for this machine";
     }
 
-    const bool valid = std::any_of(account->certificates.begin(), account->certificates.end(),
-                                   [&](const AccountCertificate& c)
-                                   {
-                                       return c.fingerprint() == key && c.valid(now);
-                                   });
+    const auto isKeyInForce = [&](const AccountCertificate& c)
+    {
+        return c.fingerprint() == key && c.valid(now);
+    };
+
+    const bool valid = std::any_of(account->certificates.begin(), account->certificates.end(), isKeyInForce);
     return valid ? std::string() : account->name() + "'s certificate has ended or is not valid yet";
 }
 
@@ -600,11 +601,12 @@ std::string Trust::approvalProblem(std::string_view right, std::string_view publ
         return account->name() + " may not approve this: it needs the right '" + std::string(right) + "'";
     }
 
-    const bool valid = std::any_of(account->certificates.begin(), account->certificates.end(),
-                                   [&](const AccountCertificate& c)
-                                   {
-                                       return c.fingerprint() == key && c.valid(now);
-                                   });
+    const auto isKeyInForce = [&](const AccountCertificate& c)
+    {
+        return c.fingerprint() == key && c.valid(now);
+    };
+
+    const bool valid = std::any_of(account->certificates.begin(), account->certificates.end(), isKeyInForce);
     return valid ? std::string() : account->name() + "'s certificate has ended or is not valid yet";
 }
 

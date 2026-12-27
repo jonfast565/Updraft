@@ -234,11 +234,12 @@ bool TaskSchedule::read(const Json& o, TimePoint issued, TaskSchedule* out, std:
 
 Json TaskSchedule::toJson(const TaskSchedule& s)
 {
-    const auto kind = std::find_if(std::begin(kKinds), std::end(kKinds),
-                                   [&](const auto& k)
-                                   {
-                                       return s.kind == k.first;
-                                   });
+    const auto isKindOf = [&](const auto& k)
+    {
+        return s.kind == k.first;
+    };
+
+    const auto kind = std::find_if(std::begin(kKinds), std::end(kKinds), isKindOf);
     Json json = Json().set("name", s.name).set("kind", kind->second);
 
     if (s.kind != Kind::Once)

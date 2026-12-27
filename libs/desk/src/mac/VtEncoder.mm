@@ -26,6 +26,12 @@ void VtEncoder::configure(const EncodeSettings& s)
     }
 }
 
+CVPixelBufferRef VtEncoder::sourceOf(const ImagePtr& image, CfRef<CVPixelBufferRef>& holder)
+{
+    const auto native = static_cast<CVPixelBufferRef>(image->native());
+    return native ? native : wrap(image, holder);
+}
+
 std::optional<Packet> VtEncoder::encode(const Frame& f, bool key, std::string* err)
 {
     // 4:2:0 needs even sides
@@ -49,12 +55,7 @@ std::optional<Packet> VtEncoder::encode(const Frame& f, bool key, std::string* e
     }
 
     CfRef<CVPixelBufferRef> wrapped;
-    auto source = static_cast<CVPixelBufferRef>(f.image->native());
-
-    if (!source)
-    {
-        source = wrap(f.image, wrapped);
-    }
+    CVPixelBufferRef source = sourceOf(f.image, wrapped);
 
     if (!source)
     {

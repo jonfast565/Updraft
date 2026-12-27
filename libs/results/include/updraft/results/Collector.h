@@ -94,6 +94,7 @@ private:
     void outputs();
     void over();
     void findLog(std::size_t row);
+    void takeInstalls(std::size_t row, const std::string& machine, int status, const base::Json& b);
     void page(const std::shared_ptr<Fetch>& f);
     void look(const std::shared_ptr<Fetch>& f);
     static std::string outputPath(const Row& r, bool automatic);

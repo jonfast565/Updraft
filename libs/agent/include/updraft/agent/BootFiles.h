@@ -64,6 +64,8 @@ private:
     static std::string xmlEscape(const std::string& text);
     static std::string crlf(const std::string& text);
     static std::string shareHost(const std::string& unc);
+    // The profile's own text with its placeholders replaced.
+    static std::string filledIn(const NetbootConfig& c, const fleet::BootProfile& p, const std::string& token);
 };
 
 } // namespace updraft::agent

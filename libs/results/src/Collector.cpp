@@ -82,34 +82,35 @@ void Collector::next()
         Task task = std::move(m_tasks.front());
         m_tasks.pop_front();
         ++m_inFlight;
-        m_get(task.path,
-              [this, alive, done = std::move(task.done)](int status, const Json& body)
-              {
-                  if (alive.expired())
-                  {
-                      return;
-                  }
+        auto takeAnswer = [this, alive, done = std::move(task.done)](int status, const Json& body)
+        {
+            if (alive.expired())
+            {
+                return;
+            }
 
-                  --m_inFlight;
+            --m_inFlight;
 
-                  if (status == 401 || status == 403)
-                  {
-                      m_refused = true;
-                      m_problem = "the fleet server refused the token";
-                      m_tasks.clear();
-                  }
-                  else if (status != 200 && status != 404)
-                  {
-                      failed(status);
-                  }
+            if (status == 401 || status == 403)
+            {
+                m_refused = true;
+                m_problem = "the fleet server refused the token";
+                m_tasks.clear();
+            }
+            else if (status != 200 && status != 404)
+            {
+                failed(status);
+            }
 
-                  done(status, body);
+            done(status, body);
 
-                  if (!alive.expired())
-                  {
-                      next();
-                  }
-              });
+            if (!alive.expired())
+            {
+                next();
+            }
+        };
+
+        m_get(task.path, std::move(takeAnswer));
 
         if (alive.expired())
         {
@@ -370,14 +371,15 @@ void Collector::askWhoApproved()
 // The server's mark is only the reason to look. Without an answer nothing is decided, and the next round asks again.
 void Collector::askWhoApproved(const std::string& command)
 {
-    ask("/admin/commands/" + escape(command) + "/envelope",
-        [this, command](int status, const Json& b)
+    auto takeEnvelope = [this, command](int status, const Json& b)
+    {
+        if (status == 200 || status == 404)
         {
-            if (status == 200 || status == 404)
-            {
-                m_automatic[command] = status == 200 && m_isAutomatic(command, b);
-            }
-        });
+            m_automatic[command] = status == 200 && m_isAutomatic(command, b);
+        }
+    };
+
+    ask("/admin/commands/" + escape(command) + "/envelope", std::move(takeEnvelope));
 }
 
 void Collector::over()
@@ -439,34 +441,39 @@ void Collector::outputs()
 void Collector::findLog(std::size_t row)
 {
     const std::string machine = m_report.rows[row].machine;
-    ask("/admin/machines/" + escape(machine) + "/installs",
-        [this, row, machine](int status, const Json& b)
+    auto takeAnswer = [this, row, machine](int status, const Json& b)
+    {
+        takeInstalls(row, machine, status, b);
+    };
+
+    ask("/admin/machines/" + escape(machine) + "/installs", std::move(takeAnswer));
+}
+
+void Collector::takeInstalls(std::size_t row, const std::string& machine, int status, const Json& b)
+{
+    if (status != 200 || !m_request.plan->version)
+    {
+        return;
+    }
+
+    for (const Json& l : b["installs"].array())
+    {
+        if (l["product"].asString() != m_request.plan->version->product ||
+            l["version"].asString() != m_request.plan->version->version)
         {
-            if (status != 200 || !m_request.plan->version)
-            {
-                return;
-            }
+            continue;
+        }
 
-            for (const Json& l : b["installs"].array())
-            {
-                if (l["product"].asString() != m_request.plan->version->product ||
-                    l["version"].asString() != m_request.plan->version->version)
-                {
-                    continue;
-                }
-
-                Row& one = m_report.rows[row];
-                one.log = l["log"].asString();
-                one.stored = l["output_bytes"].asInt(0);
-                one.text = Row::Text::Fetching;
-                m_wanted[row] = l["truncated"].asBool(false) ? Row::Text::Truncated : Row::Text::Complete;
-                page(std::make_shared<Fetch>(row, keyOf(one),
-                                             "/admin/machines/" + escape(machine) + "/installs/" + escape(one.log) +
-                                                 "/output?after=",
-                                             *m_texts));
-                return;
-            }
-        });
+        Row& one = m_report.rows[row];
+        one.log = l["log"].asString();
+        one.stored = l["output_bytes"].asInt(0);
+        one.text = Row::Text::Fetching;
+        m_wanted[row] = l["truncated"].asBool(false) ? Row::Text::Truncated : Row::Text::Complete;
+        page(std::make_shared<Fetch>(
+            row, keyOf(one),
+            "/admin/machines/" + escape(machine) + "/installs/" + escape(one.log) + "/output?after=", *m_texts));
+        return;
+    }
 }
 
 void Collector::page(const std::shared_ptr<Fetch>& f)

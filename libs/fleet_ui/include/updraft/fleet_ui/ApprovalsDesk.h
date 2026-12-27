@@ -83,6 +83,8 @@ private:
 
     void send(const QByteArray& method, const QString& path, const base::Json& body, const QString& done, Then then);
     void make(const std::string& rootSecret, const Edit& edit, const QString& done, Then then);
+    void takeHere(const std::string& json, const std::string& signature,
+                  const std::string& roots); // the trust file that was just published
     void fail(const QString& why, const Then& then);
 
     QtFleetClient* m_client;

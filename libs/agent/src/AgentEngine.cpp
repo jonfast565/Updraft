@@ -2005,13 +2005,9 @@ void AgentEngine::jobLine(Job& j, const std::string& line, bool error)
     }
 }
 
-void AgentEngine::progress(Job& j, const std::string& phase, double f, const std::string& detail, base::Json extra)
+// Where a phase begins and ends on the bar of the whole job.
+std::pair<double, double> AgentEngine::shareOf(const std::string& phase)
 {
-    if (phase == "download" || phase == "install" || phase == "resolve")
-    {
-        j.phase = phase;
-    }
-
     static const std::map<std::string, std::pair<double, double>, std::less<>> range =
     {
         {
@@ -2037,7 +2033,17 @@ void AgentEngine::progress(Job& j, const std::string& phase, double f, const std
     };
 
     const auto it = range.find(phase);
-    const auto r = it == range.end() ? std::pair{ 0.0, 1.0 } : it->second;
+    return it == range.end() ? std::pair{ 0.0, 1.0 } : it->second;
+}
+
+void AgentEngine::progress(Job& j, const std::string& phase, double f, const std::string& detail, base::Json extra)
+{
+    if (phase == "download" || phase == "install" || phase == "resolve")
+    {
+        j.phase = phase;
+    }
+
+    const auto r = shareOf(phase);
     const double shown = j.clock.update(r.first + (r.second - r.first) * std::clamp(f, 0.0, 1.0));
     // always passed on: a new phase, a new preparation stage (copying / checking / unpacking), the end of a phase
     const std::string stage = extra["stage"].asString();
@@ -2080,14 +2086,15 @@ void AgentEngine::phaseResolve(Job& j)
 {
     const ProductConfig* pc = productConfig(j.spec.product);
     progress(j, "resolve", 0, "Looking up release " + j.spec.version);
-    m_source->releaseByTag(pc->name, pc->repo, pc->tagPrefix + j.spec.version,
-                           [this, id = j.id](base::Result<Release> rel)
-                           {
-                               if (m_job && m_job->id == id)
-                               {
-                                   onRelease(*m_job, std::move(rel));
-                               }
-                           });
+    const auto onFound = [this, id = j.id](base::Result<Release> rel)
+    {
+        if (m_job && m_job->id == id)
+        {
+            onRelease(*m_job, std::move(rel));
+        }
+    };
+
+    m_source->releaseByTag(pc->name, pc->repo, pc->tagPrefix + j.spec.version, onFound);
 }
 
 // The release is found: fetch its manifest and the manifest's signature.
@@ -3148,54 +3155,60 @@ void AgentEngine::phaseHealthCheck(Job& j)
 
     if (j.serviceRan)
     {
-        j.thread = std::thread(
-            [this, id, folder = pc->installDir, stop = &j.stopHealth]
+        auto watchService = [this, id, folder = pc->installDir, stop = &j.stopHealth]
+        {
+            const std::string why = staysUp(folder, *stop);
+            if (!*stop)
             {
-                const std::string why = staysUp(folder, *stop);
-                if (!*stop)
+                auto onProbeResult = [this, why](Job& jj)
                 {
-                    auto onProbeResult = [this, why](Job& jj)
-                    {
-                        onHealthDone(jj, why.empty(), why);
-                    };
+                    onHealthDone(jj, why.empty(), why);
+                };
 
-                    postToJob(id, std::move(onProbeResult));
-                }
-            });
+                postToJob(id, std::move(onProbeResult));
+            }
+        };
+
+        j.thread = std::thread(std::move(watchService));
         return;
     }
 
-    j.thread = std::thread(
-        [this, id, cmd, timeoutMs, stop = &j.stopHealth]
-        {
-            base::Process::Options options;
-            options.timeoutMs = timeoutMs;
-            options.discardOutput = true;
-            options.cancelled = [stop]
-            {
-                return stop->load();
-            };
+    auto runCheck = [this, id, cmd, timeoutMs, stop = &j.stopHealth]
+    {
+        probeHealth(id, cmd, timeoutMs, *stop);
+    };
 
-            const auto result =
-                base::Process::run(cmd.front(), std::vector<std::string>(cmd.begin() + 1, cmd.end()), options);
+    j.thread = std::thread(std::move(runCheck));
+}
 
-            if (result.cancelled)
-            {
-                return; // the engine is going away
-            }
+void AgentEngine::probeHealth(int id, const std::vector<std::string>& cmd, int timeoutMs, const std::atomic<bool>& stop)
+{
+    base::Process::Options options;
+    options.timeoutMs = timeoutMs;
+    options.discardOutput = true;
+    options.cancelled = [&stop]
+    {
+        return stop.load();
+    };
 
-            const std::string why = !result.started   ? std::string("could not start")
-                                    : result.timedOut ? "did not finish in " + std::to_string(timeoutMs / 1000) + " s"
-                                    : result.crashed  ? std::string("crashed")
-                                                      : "exit " + std::to_string(result.exitCode);
-            const bool ok = result.ok();
-            auto onScriptResult = [this, ok, why](Job& jj)
-            {
-                onHealthDone(jj, ok, why);
-            };
+    const auto result = base::Process::run(cmd.front(), std::vector<std::string>(cmd.begin() + 1, cmd.end()), options);
 
-            postToJob(id, std::move(onScriptResult));
-        });
+    if (result.cancelled)
+    {
+        return; // the engine is going away
+    }
+
+    const std::string why = !result.started   ? std::string("could not start")
+                            : result.timedOut ? "did not finish in " + std::to_string(timeoutMs / 1000) + " s"
+                            : result.crashed  ? std::string("crashed")
+                                              : "exit " + std::to_string(result.exitCode);
+    const bool ok = result.ok();
+    auto onScriptResult = [this, ok, why](Job& jj)
+    {
+        onHealthDone(jj, ok, why);
+    };
+
+    postToJob(id, std::move(onScriptResult));
 }
 
 void AgentEngine::onHealthDone(Job& j, bool ok, const std::string& why)
@@ -5217,28 +5230,8 @@ bool AgentEngine::startNetboot(const fleet::Command& command)
     return true;
 }
 
-// The boot server runs while the owner has it on, with or without a command; a plan it was serving when the agent
-// stopped is picked up again (its files are checked again first).
-void AgentEngine::startBootServer()
+BootServer::Host AgentEngine::bootServerHost()
 {
-    const auto saved = base::Json::parse(m_db.setting("netboot.plan"));
-    const bool hasPlan = saved && saved->isObject();
-
-    if (!m_config.netboot.enabled)
-    {
-        // the owner has since turned it off: the command it was serving ends here
-        if (hasPlan)
-        {
-            finishSavedNetboot(*saved, "refused", "netboot-off");
-        }
-
-        return;
-    }
-
-    BootServer::Options options;
-    options.scope = m_config.scope;
-    options.downloadsDir = m_config.downloads.dir;
-    options.maxOutput = std::size_t(m_config.scripts.maxOutputKib) * 1024;
     BootServer::Host host;
     host.chunk = [this](const std::string& id, const ScriptChunk& c)
     {
@@ -5281,8 +5274,33 @@ void AgentEngine::startBootServer()
         }
     };
 
+    return host;
+}
+
+// The boot server runs while the owner has it on, with or without a command; a plan it was serving when the agent
+// stopped is picked up again (its files are checked again first).
+void AgentEngine::startBootServer()
+{
+    const auto saved = base::Json::parse(m_db.setting("netboot.plan"));
+    const bool hasPlan = saved && saved->isObject();
+
+    if (!m_config.netboot.enabled)
+    {
+        // the owner has since turned it off: the command it was serving ends here
+        if (hasPlan)
+        {
+            finishSavedNetboot(*saved, "refused", "netboot-off");
+        }
+
+        return;
+    }
+
+    BootServer::Options options;
+    options.scope = m_config.scope;
+    options.downloadsDir = m_config.downloads.dir;
+    options.maxOutput = std::size_t(m_config.scripts.maxOutputKib) * 1024;
     options.reactor = m_reactor;
-    m_bootServer = std::make_unique<BootServer>(*m_scheduler, m_config.netboot, options, std::move(host));
+    m_bootServer = std::make_unique<BootServer>(*m_scheduler, m_config.netboot, options, bootServerHost());
     m_bootServer->start(); // a problem is logged; most are tried again every minute, and a saved plan waits for that
 
     if (!hasPlan)

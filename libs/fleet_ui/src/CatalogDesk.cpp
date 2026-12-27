@@ -183,38 +183,18 @@ QVariantList CatalogDesk::facts() const
     QVariantList out;
     const auto fact = [&](const QString& label, const QString& value)
     {
-        if (value.isEmpty())
-        {
-            return;
-        }
-
-        out << QVariantMap
-        {
-            {
-                "label",
-                label
-            },
-            {
-                "value",
-                value
-            }
-        };
-    };
-
-    const auto words = [](const std::vector<std::string>& all)
-    {
-        return QtText::fromStd(all).join(QStringLiteral(", "));
+        addFact(&out, label, value);
     };
 
     fact(tr("Product"), q(currentPackage->id));
     fact(tr("Version"), m_store->versionOf(currentPackage->id));
     fact(tr("Category"), m_shelf.categoryName(q(currentPackage->category)));
-    fact(tr("Tags"), words(currentPackage->tags));
+    fact(tr("Tags"), joined(currentPackage->tags));
     fact(tr("For"),
          currentPackage->audience.empty()
              ? tr("Everyone")
              : m_core->sorting()->labels(QtText::fromStd(currentPackage->audience)).join(QStringLiteral(", ")));
-    fact(tr("Platforms"), words(currentPackage->platforms));
+    fact(tr("Platforms"), joined(currentPackage->platforms));
     fact(tr("People"), !currentPackage->listed    ? tr("Don't see it")
                        : currentPackage->approval ? tr("Have to ask for it")
                                                   : tr("May install it"));
@@ -223,36 +203,74 @@ QVariantList CatalogDesk::facts() const
 
     if (const auto grant = Grant::parse(currentPackage->grant, nullptr); grant && grant->kind != Grant::Kind::Withdrawn)
     {
-        fact(tr("May run"), grant->kind == Grant::Kind::System ? tr("The system's package manager")
-                            : grant->vendor                    ? tr("The vendor's installer")
-                                                               : tr("Updraft packages"));
-
-        for (const auto& [manager, name] : grant->names)
-        {
-            fact(q(manager), q(name));
-        }
-
-        fact(tr("Releases"), q(grant->repo));
-
-        if (grant->vendor)
-        {
-            fact(tr("Downloads from"), words(grant->vendor->hosts));
-        }
-
-        if (grant->vendor)
-        {
-            fact(tr("Licences accepted"), words(grant->vendor->licenses));
-        }
-
-        fact(tr("Allowed since"),
-             QLocale().toString(
-                 QDateTime::fromSecsSinceEpoch(
-                     std::chrono::duration_cast<std::chrono::seconds>(grant->issued.time_since_epoch()).count())
-                     .date(),
-                 QLocale::ShortFormat));
+        out += grantFacts(*grant);
     }
 
     return out;
+}
+
+void CatalogDesk::addFact(QVariantList* out, const QString& label, const QString& value)
+{
+    if (value.isEmpty())
+    {
+        return;
+    }
+
+    *out << QVariantMap
+    {
+        {
+            "label",
+            label
+        },
+        {
+            "value",
+            value
+        }
+    };
+}
+
+QVariantList CatalogDesk::grantFacts(const Grant& grant)
+{
+    QVariantList out;
+    const auto fact = [&](const QString& label, const QString& value)
+    {
+        addFact(&out, label, value);
+    };
+
+    fact(tr("May run"), grant.kind == Grant::Kind::System ? tr("The system's package manager")
+                        : grant.vendor                    ? tr("The vendor's installer")
+                                                          : tr("Updraft packages"));
+
+    for (const auto& [manager, name] : grant.names)
+    {
+        fact(q(manager), q(name));
+    }
+
+    fact(tr("Releases"), q(grant.repo));
+
+    if (grant.vendor)
+    {
+        fact(tr("Downloads from"), joined(grant.vendor->hosts));
+    }
+
+    if (grant.vendor)
+    {
+        fact(tr("Licences accepted"), joined(grant.vendor->licenses));
+    }
+
+    fact(tr("Allowed since"),
+         QLocale().toString(
+             QDateTime::fromSecsSinceEpoch(
+                 std::chrono::duration_cast<std::chrono::seconds>(grant.issued.time_since_epoch()).count())
+                 .date(),
+             QLocale::ShortFormat));
+
+    return out;
+}
+
+QString CatalogDesk::joined(const std::vector<std::string>& all)
+{
+    return QtText::fromStd(all).join(QStringLiteral(", "));
 }
 
 QString CatalogDesk::whyNotSend() const
@@ -368,26 +386,28 @@ void CatalogDesk::remove()
         return;
     }
 
+    const auto removePackage = [this, id = package()->id, name = name()]
+    {
+        CatalogStore::Edit edit;
+        edit.changes.add(Json().set("do", "remove").set("package", id));
+
+        edit.question =
+        {
+            tr("Remove %1").arg(name),
+            tr("The catalogue without it."),
+            {},
+            tr("Approve")
+        };
+
+        m_store->submit(std::move(edit), said(tr("%1 is no longer in the catalogue.").arg(name)));
+    };
+
     m_ask(
     {
         tr("Remove %1 from the catalogue?").arg(name()),
         tr("Its description and grant are gone. Machines that have it keep it."), tr("Remove")
     },
-          [this, id = package()->id, name = name()]
-          {
-              CatalogStore::Edit edit;
-              edit.changes.add(Json().set("do", "remove").set("package", id));
-
-              edit.question =
-              {
-                  tr("Remove %1").arg(name),
-                  tr("The catalogue without it."),
-                  {},
-                  tr("Approve")
-              };
-
-              m_store->submit(std::move(edit), said(tr("%1 is no longer in the catalogue.").arg(name)));
-          });
+          removePackage);
 }
 
 // A package of the operating system goes by the name that each package manager has for it, so that one is not sent as a

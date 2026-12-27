@@ -434,6 +434,38 @@ void ProductPage::control(const QString& op, const QJsonObject& work)
 
 void ProductPage::begin(Matter matter)
 {
+    if (!mayBegin(matter))
+    {
+        return;
+    }
+
+    m_question = questionFor(matter);
+    emit asked();
+}
+
+bool ProductPage::mayBegin(Matter matter) const
+{
+    switch (matter)
+    {
+    case RollBack:
+        return rollBackHeld().isEmpty();
+    case Skip:
+        return asks() && open();
+    case Stop:
+        return canStop();
+    case Later:
+        return canWait() && open();
+    case Channel:
+        return isProduct() && !working();
+    case Nothing:
+        break;
+    }
+
+    return false;
+}
+
+ProductPage::Question ProductPage::questionFor(Matter matter) const
+{
     const ProductView view = m_product;
     const QString next = view.pending().value(u"version").toString();
 
@@ -450,60 +482,34 @@ void ProductPage::begin(Matter matter)
     switch (matter)
     {
     case RollBack:
-        if (!rollBackHeld().isEmpty())
-        {
-            return;
-        }
-
         question.title = tr("Roll %1 back to %2?").arg(view.name(), view.previous());
         question.words = tr("%1 is installed now and is replaced.").arg(view.installed());
         question.verb = tr("Roll back");
         break;
     case Skip:
-        if (!asks() || !open())
-        {
-            return;
-        }
-
         question.title = tr("Skip %1 %2?").arg(view.name(), next);
         question.words = tr("This version isn't offered again; later ones are.");
         question.verb = tr("Skip");
         break;
     case Stop:
-        if (!canStop())
-        {
-            return;
-        }
-
         question.title = tr("Stop \"%1\"?").arg(WorkWords::describe(m_work));
         question.words = WorkWords::stopConsequence(m_work);
         question.verb = tr("Stop");
         break;
     case Later:
-        if (!canWait() || !open())
-        {
-            return;
-        }
-
         question.title = tr("Install %1 %2 later").arg(view.name(), next);
         question.verb = tr("Set time");
         break;
     case Channel:
-        if (!isProduct() || working())
-        {
-            return;
-        }
-
         question.title = tr("Channel of %1").arg(view.name());
         question.words = tr("A channel decides which versions %1 is offered.").arg(view.name());
         question.verb = tr("Change channel");
         break;
     case Nothing:
-        return;
+        break;
     }
 
-    m_question = question;
-    emit asked();
+    return question;
 }
 
 void ProductPage::forget()

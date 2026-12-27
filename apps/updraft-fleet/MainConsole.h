@@ -16,6 +16,13 @@
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
+namespace updraft::fleet_ui
+{
+
+class ConsoleCore;
+
+}
+
 using namespace updraft;
 
 // The window on the console's core.
@@ -27,4 +34,5 @@ public:
 private:
     static int run(QApplication& app, QSettings& settings, const QUrl& url, const QString& token,
                    secret_store::SecretStore* store);
+    static void signIn(fleet_ui::ConsoleCore& core, const QUrl& url, const QString& token);
 };

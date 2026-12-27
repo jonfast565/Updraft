@@ -120,6 +120,9 @@ private:
     const Catalog::Package* package() const { return m_store->catalog().find(chosen().toStdString()); }
 
     CatalogStore::Done said(const QString& done);
+    static void addFact(QVariantList* out, const QString& label, const QString& value); // unless it is empty
+    static QVariantList grantFacts(const Grant& grant);
+    static QString joined(const std::vector<std::string>& all);
     ConsoleCore* m_core;
     CatalogStore* m_store;
     software_ui::SoftwareShelf m_shelf;

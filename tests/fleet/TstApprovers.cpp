@@ -348,15 +348,9 @@ public:
         UPDRAFT_COMPARE(code({ &people.alex, &second }), std::string("cosign-missing"));
         UPDRAFT_COMPARE(code({ &second, &people.sam }), std::string("accepted"));
         UPDRAFT_COMPARE(code({ &people.alex, &people.sam }), std::string("accepted"));
-        REQUIRE(CommandSigner::sign(
-                    [&]
-                    {
-                        Command two = command;
-                        two.needsTwo = true;
-                        return two;
-                    }(),
-                    people.alex.pair.secretKey)
-                    .empty());
+        Command two = command;
+        two.needsTwo = true;
+        REQUIRE(CommandSigner::sign(two, people.alex.pair.secretKey).empty());
         REQUIRE(
             !CommandVerifier::verify(Operators::envelope(command, { &people.alex, &people.sam }), Trust(), people.ctx)
                  .command); // without a trust file: nobody
@@ -627,14 +621,9 @@ public:
         const std::string hidden = Json::parse(CommandCodec::encode(two))->set("note", "x").dump();
         REQUIRE(has(problem(Operators::envelopeOf(hidden, { &people.alex })), "cannot show"));
         UPDRAFT_COMPARE(problem(Operators::sign(command, people.alex)), std::string("unreadable"));
-        UPDRAFT_COMPARE(problem(Operators::envelopeOf(CommandCodec::encode(
-                                                          [&]
-                                                          {
-                                                              Command one = command;
-                                                              one.account = people.alex.id();
-                                                              return one;
-                                                          }()),
-                                                      { &people.alex })),
+        Command one = command;
+        one.account = people.alex.id();
+        UPDRAFT_COMPARE(problem(Operators::envelopeOf(CommandCodec::encode(one), { &people.alex })),
                         std::string("unreadable"));
     }
 

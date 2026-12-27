@@ -259,10 +259,9 @@ int ScriptCommands::inspect(const std::vector<std::string>& args)
     return cli.arg(0).ends_with(".upkg") ? inspectPackage(cli.arg(0)) : inspectScript(cli.arg(0));
 }
 
-int ScriptCommands::run(const std::vector<std::string>& args)
+void ScriptCommands::addRunOptions(Cli* cli)
 {
-    Cli cli("run");
-    Common::script(cli)
+    Common::script(*cli)
         .add({ "instdir", "dir", "Install directory (overrides InstallDir)", "" })
         .add({ "sandbox", "dir", "Redirect $HOME, $TEMP, env snippets... below this directory", "" })
         .add({ "mode", "mode", "install | upgrade | downgrade | repair", "install" })
@@ -282,6 +281,12 @@ int ScriptCommands::run(const std::vector<std::string>& args)
         .add({ "trace", "", "Print every instruction, its result and the variables it changed", "" })
         .add({ "trace-json", "file", "Write the same trace as JSON lines to FILE", "" })
         .add({ "break-on-fail", "", "At a failing instruction, print all variables before the rollback", "" });
+}
+
+int ScriptCommands::run(const std::vector<std::string>& args)
+{
+    Cli cli("run");
+    addRunOptions(&cli);
 
     if (const int rc = cli.parse(args, 1, 1); rc != Cli::kContinue)
     {

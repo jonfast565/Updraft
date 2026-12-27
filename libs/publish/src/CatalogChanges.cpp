@@ -163,6 +163,11 @@ const std::map<std::string, CatalogChangesKind>& kinds()
 
 bool fits(const Json& v, CatalogChangesType type)
 {
+    const auto isText = [](const Json& one)
+    {
+        return one.isString();
+    };
+
     switch (type)
     {
     case CatalogChangesType::Text:
@@ -172,11 +177,7 @@ bool fits(const Json& v, CatalogChangesType type)
     case CatalogChangesType::Object:
         return v.isObject();
     case CatalogChangesType::List:
-        return v.isArray() && std::all_of(v.array().begin(), v.array().end(),
-                                          [](const Json& one)
-                                          {
-                                              return one.isString();
-                                          });
+        return v.isArray() && std::all_of(v.array().begin(), v.array().end(), isText);
     }
 
     return false;
@@ -212,11 +213,12 @@ std::string CatalogChanges::problem(const Json& c)
 
     for (const auto& [name, value] : c.object())
     {
-        if (name != "do" && std::ranges::none_of(fields,
-                                                 [&, n = name](const CatalogChangesField& f)
-                                                 {
-                                                     return n == f.name;
-                                                 }))
+        const auto isNamedSo = [&, n = name](const CatalogChangesField& f)
+        {
+            return n == f.name;
+        };
+
+        if (name != "do" && std::ranges::none_of(fields, isNamedSo))
         {
             return kind->first + " has no \"" + name + "\"";
         }

@@ -42,6 +42,7 @@ private:
     // One step from the recorded phase; false when the run ends (terminal, a fault hook, or no record could be
     // written).
     bool step(SwapState& s, const SwapPlan& plan);
+    bool waitForAgent(SwapState& s, const SwapPlan& plan); // to end
     bool waitAndInstall(SwapState& s, const SwapPlan& plan);
     bool startAndConfirm(SwapState& s, const SwapPlan& plan);
     SwapDir m_dir;

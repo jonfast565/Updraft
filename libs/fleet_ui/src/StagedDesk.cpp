@@ -124,72 +124,63 @@ void StagedDesk::putRings()
 
     for (int i = 0; rolloutView && i < int(rolloutView->plan.rings.size()); ++i)
     {
-        const rollout::Ring& ring = rolloutView->plan.rings[std::size_t(i)];
-        const RingState state = now ? now->rings[std::size_t(i)] : RingState{};
-        const bool open = now && i <= now->current, wasSigned = i < int(rolloutView->plan.approvedRings.size());
-        const QString none = QStringLiteral("–");
-        const auto count = [&](int n)
-        {
-            return open ? QString::number(n) : none;
-        };
-
-        const QString waiting = !state.waitingKnown
-                                    ? (state.waiting ? tr("%1 or more").arg(state.waiting) : tr("Not known"))
-                                : state.waitingEstimate ? tr("About %1").arg(state.waiting)
-                                                        : QString::number(state.waiting);
-        rows << QVariantMap
-        {
-            {
-                "key",
-                QString::number(i)
-            },
-            {
-                "name",
-                q(rolloutView->plan.ringName(i))
-            },
-            {
-                "stands",
-                now         ? q(state.stateText())
-                : wasSigned ? tr("Approved")
-                            : tr("Not approved")
-            },
-            {
-                "tone",
-                int(toneOf(state.state))
-            },
-            {
-                "healthy",
-                count(state.healthy)
-            },
-            {
-                "failed",
-                count(state.failed)
-            },
-            {
-                "refused",
-                count(state.refused)
-            },
-            {
-                "waiting",
-                open ? waiting : none
-            },
-            {
-                "soak",
-                state.state == RingState::State::Soaking ? tr("%1 left").arg(q(rollout::Judge::duration(state.left)))
-                : ring.soakMinutes == 0
-                    ? tr("Not watched")
-                    : tr("Watched for %1").arg(q(rollout::Judge::duration(std::chrono::minutes(ring.soakMinutes))))
-            },
-            {
-                "guard",
-                tr("Stops above %1% failed, after %2 or more results")
-                    .arg(ring.guard.maxFailurePercent)
-                    .arg(ring.guard.minResults)
-            }
-        };
+        rows << ringRow(rolloutView->plan, i, now);
     }
 
     m_rings.put(rows);
+}
+
+QVariantMap StagedDesk::ringRow(const rollout::Plan& plan, int i, const std::optional<Verdict>& now)
+{
+    const rollout::Ring& ring = plan.rings[std::size_t(i)];
+    const RingState state = now ? now->rings[std::size_t(i)] : RingState{};
+    const bool open = now && i <= now->current;
+    const bool wasSigned = i < int(plan.approvedRings.size());
+    const QString none = QStringLiteral("–");
+    const auto count = [&](int n)
+    {
+        return open ? QString::number(n) : none;
+    };
+
+    return
+    {
+        { "key", QString::number(i) },
+        { "name", q(plan.ringName(i)) },
+        {
+            "stands", now         ? q(state.stateText())
+                      : wasSigned ? tr("Approved")
+                                  : tr("Not approved")
+        },
+        { "tone", int(toneOf(state.state)) },
+        { "healthy", count(state.healthy) },
+        { "failed", count(state.failed) },
+        { "refused", count(state.refused) },
+        { "waiting", open ? waitingText(state) : none },
+        { "soak", soakText(ring, state) },
+        { "guard", guardText(ring) }
+    };
+}
+
+QString StagedDesk::waitingText(const RingState& state)
+{
+    return !state.waitingKnown     ? (state.waiting ? tr("%1 or more").arg(state.waiting) : tr("Not known"))
+           : state.waitingEstimate ? tr("About %1").arg(state.waiting)
+                                   : QString::number(state.waiting);
+}
+
+QString StagedDesk::soakText(const rollout::Ring& ring, const RingState& state)
+{
+    return state.state == RingState::State::Soaking ? tr("%1 left").arg(q(rollout::Judge::duration(state.left)))
+           : ring.soakMinutes == 0
+               ? tr("Not watched")
+               : tr("Watched for %1").arg(q(rollout::Judge::duration(std::chrono::minutes(ring.soakMinutes))));
+}
+
+QString StagedDesk::guardText(const rollout::Ring& ring)
+{
+    return tr("Stops above %1% failed, after %2 or more results")
+        .arg(ring.guard.maxFailurePercent)
+        .arg(ring.guard.minResults);
 }
 
 QString StagedDesk::name() const

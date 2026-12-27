@@ -1202,11 +1202,12 @@ VmRunner::Step VmRunner::simpleOp(const fleet::VmEntry& e, OutputChunker& out)
         return { "failed", "hypervisor-off", it->hypervisor + " is not available here" };
     }
 
-    const auto op = std::find_if(std::begin(kSimpleOps), std::end(kSimpleOps),
-                                 [&](const SimpleOp& s)
-                                 {
-                                     return s.op == e.op;
-                                 });
+    const auto isAsked = [&](const SimpleOp& s)
+    {
+        return s.op == e.op;
+    };
+
+    const auto op = std::find_if(std::begin(kSimpleOps), std::end(kSimpleOps), isAsked);
 
     if (op == std::end(kSimpleOps))
     {

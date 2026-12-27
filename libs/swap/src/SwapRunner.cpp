@@ -105,7 +105,7 @@ bool SwapRunner::trusted(SwapState* refused) const
     return false;
 }
 
-bool SwapRunner::waitAndInstall(SwapState& s, const SwapPlan& plan)
+bool SwapRunner::waitForAgent(SwapState& s, const SwapPlan& plan)
 {
     const auto start = std::chrono::steady_clock::now();
     const auto waited = [&]
@@ -122,6 +122,16 @@ bool SwapRunner::waitAndInstall(SwapState& s, const SwapPlan& plan)
     {
         s.error = "the agent (pid " + std::to_string(plan.agentPid) + ") did not exit; nothing was changed";
         record(s, Phase::Failed);
+        return false;
+    }
+
+    return true;
+}
+
+bool SwapRunner::waitAndInstall(SwapState& s, const SwapPlan& plan)
+{
+    if (!waitForAgent(s, plan))
+    {
         return false;
     }
 

@@ -82,6 +82,8 @@ private:
     std::string attachBootDisk(const std::string& image, const std::string& uuid, const std::string& folder);
     std::string dropSharedFolders(const std::string& uuid, const std::string& folder);
     std::string fromTemplate(const VmCreate& c, const std::string& uuid, const std::string& folder);
+    static std::vector<std::string> cardArgs(const VmCreate& c);
+    static std::vector<std::string> hardwareArgs(const VmCreate& c, const std::string& uuid);
     std::string fromSpec(const VmCreate& c, const std::string& uuid, const std::string& folder);
     std::string detachBootDisk(const std::string& uuid, const std::string& folder);
     std::string addDisks(const VmCreate& c, const std::string& uuid, const std::string& folder);

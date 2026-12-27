@@ -71,11 +71,8 @@ std::span<const SystemContext::Field> SystemContext::fields()
     return all;
 }
 
-SystemContext SystemContext::host()
+void SystemContext::placeFolders(SystemContext& context)
 {
-    SystemContext context;
-    context.home = base::Platform::homeDir();
-    context.temp = base::Platform::tempDir();
 #if defined(_WIN32)
     auto env = [](const char* n, const std::string& d)
     {
@@ -117,6 +114,14 @@ SystemContext SystemContext::host()
     context.commonStartMenuPrograms = std::string("/usr/local/share/applications");
     context.programData = std::string("/var/lib");
 #endif
+}
+
+SystemContext SystemContext::host()
+{
+    SystemContext context;
+    context.home = base::Platform::homeDir();
+    context.temp = base::Platform::tempDir();
+    placeFolders(context);
     context.desktop = context.home + std::string("/Desktop");
     return context;
 }

@@ -128,23 +128,24 @@ void SessionsList::end(const QString& id)
 {
     m_problem.clear();
     emit changed();
-    m_client->request("DELETE", m_path + u'/' + id, {},
-                      [this, self = QPointer(this), path = m_path](int status, const QJsonObject& body)
-                      {
-                          if (!self || path != m_path)
-                          {
-                              return;
-                          }
+    const auto onEnded = [this, self = QPointer(this), path = m_path](int status, const QJsonObject& body)
+    {
+        if (!self || path != m_path)
+        {
+            return;
+        }
 
-                          if (status != 200)
-                          {
-                              m_problem = tr("The session was not ended. %1")
-                                              .arg(ServerReason::text(status, body.value(u"message").toString()));
-                          }
+        if (status != 200)
+        {
+            m_problem =
+                tr("The session was not ended. %1").arg(ServerReason::text(status, body.value(u"message").toString()));
+        }
 
-                          emit changed();
-                          load();
-                      });
+        emit changed();
+        load();
+    };
+
+    m_client->request("DELETE", m_path + u'/' + id, {}, onEnded);
 }
 
 } // namespace updraft::fleet_ui

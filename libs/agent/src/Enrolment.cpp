@@ -231,22 +231,23 @@ void Enrolment::join(const AgentConfig& config, const std::string& code, std::un
     run->identity.load(&why); // a damaged one is replaced: the machine is joining anyway
     run->joining =
         std::make_unique<Joining>(run->identity, std::move(http), config.report.url, config.github.userAgent);
-    run->joining->join(code, machineOf(config),
-                       [run, dir = config.stateDir, file = config.enrolCode.empty() ? std::string() : config.file,
-                        done = std::move(done)](const Joining::Result& r)
-                       {
-                           if (r.ok)
-                           {
-                               Fs::remove(dir + MachineIdentity::kCodeFile);
-                           }
+    auto onJoined = [run, dir = config.stateDir, file = config.enrolCode.empty() ? std::string() : config.file,
+                     done = std::move(done)](const Joining::Result& r)
+    {
+        if (r.ok)
+        {
+            Fs::remove(dir + MachineIdentity::kCodeFile);
+        }
 
-                           if (r.ok && !file.empty())
-                           {
-                               dropCode(file);
-                           }
+        if (r.ok && !file.empty())
+        {
+            dropCode(file);
+        }
 
-                           done(r.ok ? std::string() : r.message);
-                       });
+        done(r.ok ? std::string() : r.message);
+    };
+
+    run->joining->join(code, machineOf(config), std::move(onJoined));
 }
 
 std::string Enrolment::dropCode(const std::string& file)

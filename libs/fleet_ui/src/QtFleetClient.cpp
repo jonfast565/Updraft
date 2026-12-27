@@ -142,14 +142,15 @@ void QtFleetClient::send(const QByteArray& method, const QString& path, const QB
 
 void QtFleetClient::poll(const QString& path, Callback done)
 {
-    m_client.poll(path.toStdString(),
-                  [this, path = path.toStdString(), done = std::move(done)](int status, const base::Json& b)
-                  {
-                      if (done)
-                      {
-                          done(status, QtJson::toQt(opened(path, status, b)).toObject());
-                      }
-                  });
+    auto giveAnswer = [this, path = path.toStdString(), done = std::move(done)](int status, const base::Json& b)
+    {
+        if (done)
+        {
+            done(status, QtJson::toQt(opened(path, status, b)).toObject());
+        }
+    };
+
+    m_client.poll(path.toStdString(), std::move(giveAnswer));
 }
 
 void QtFleetClient::get(const std::string& path, fleet_client::FleetClient::Callback done)

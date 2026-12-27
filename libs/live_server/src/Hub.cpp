@@ -79,11 +79,12 @@ std::size_t Hub::room()
 Hub::Hub(Options options, Hooks hooks)
     : d(std::make_shared<Impl>(std::move(options), std::move(hooks)))
 {
-    d->thread = std::thread(
-        [impl = d.get()]
-        {
-            impl->run();
-        });
+    const auto serve = [impl = d.get()]
+    {
+        impl->run();
+    };
+
+    d->thread = std::thread(serve);
 }
 
 Hub::~Hub()

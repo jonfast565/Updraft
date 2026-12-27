@@ -66,6 +66,21 @@ static HWND asked(HWND main)
     return search.found;
 }
 
+/* With 256 colours, the numbers mean what the screen shows now. */
+static void takeColours(HDC screen, HDC dc)
+{
+    struct
+    {
+        WORD version;
+        WORD count;
+        PALETTEENTRY entries[256];
+    } p = { 0x300, 256, { { 0, 0, 0, 0 } } };
+
+    GetSystemPaletteEntries(screen, 0, 256, p.entries);
+    SelectPalette(dc, CreatePalette((LOGPALETTE*)&p), FALSE);
+    RealizePalette(dc);
+}
+
 static int shot(const char* file)
 {
     HDC screen = GetDC(NULL);
@@ -97,18 +112,7 @@ static int shot(const char* file)
 
     if (GetDeviceCaps(screen, RASTERCAPS) & RC_PALETTE)
     {
-        // with 256 colours, the numbers mean what the screen shows now
-
-        struct
-        {
-            WORD version;
-            WORD count;
-            PALETTEENTRY entries[256];
-        } p = { 0x300, 256, { { 0, 0, 0, 0 } } };
-
-        GetSystemPaletteEntries(screen, 0, 256, p.entries);
-        SelectPalette(dc, CreatePalette((LOGPALETTE*)&p), FALSE);
-        RealizePalette(dc);
+        takeColours(screen, dc);
     }
 
     GetDIBits(dc, picture, 0, h, bytes, (BITMAPINFO*)&info, DIB_RGB_COLORS);

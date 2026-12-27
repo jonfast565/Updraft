@@ -85,34 +85,39 @@ void FleetSorting::forget()
 // A timer asks, so it does not keep the session alive.
 void FleetSorting::ask(const char* path, std::function<void(const Json&)> take)
 {
-    m_client->poll(QString::fromLatin1(path),
-                   [self = QPointer(this), take = std::move(take),
-                    key = QString::fromLatin1(path)](int status, const QJsonObject& body)
-                   {
-                       if (!self || !self->m_live.isActive())
-                       {
-                           return;
-                       }
+    auto onAnswer = [self = QPointer(this), take = std::move(take),
+                     key = QString::fromLatin1(path)](int status, const QJsonObject& body)
+    {
+        if (!self || !self->m_live.isActive())
+        {
+            return;
+        }
 
-                       const QByteArray text =
-                           QByteArray::number(status) + QJsonDocument(body).toJson(QJsonDocument::Compact);
+        self->answered(key, status, body, take);
+    };
 
-                       if (self->m_last.value(key) == text)
-                       {
-                           return;
-                       }
+    m_client->poll(QString::fromLatin1(path), std::move(onAnswer));
+}
 
-                       self->m_last.insert(key, text);
-                       self->m_problem =
-                           status == 200 ? QString() : ServerReason::text(status, body.value(u"message").toString());
+void FleetSorting::answered(const QString& key, int status, const QJsonObject& body,
+                            const std::function<void(const Json&)>& take)
+{
+    const QByteArray text = QByteArray::number(status) + QJsonDocument(body).toJson(QJsonDocument::Compact);
 
-                       if (status == 200)
-                       {
-                           take(*Json::parse(text.mid(3).toStdString()));
-                       }
+    if (m_last.value(key) == text)
+    {
+        return;
+    }
 
-                       emit self->changed();
-                   });
+    m_last.insert(key, text);
+    m_problem = status == 200 ? QString() : ServerReason::text(status, body.value(u"message").toString());
+
+    if (status == 200)
+    {
+        take(*Json::parse(text.mid(3).toStdString()));
+    }
+
+    emit changed();
 }
 
 void FleetSorting::load()

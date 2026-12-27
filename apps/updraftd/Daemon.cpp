@@ -170,6 +170,38 @@ int Daemon::command(const base::CommandLine& c, const std::string& name)
     return 3;
 }
 
+bool Daemon::joinFleet(const AgentConfig& cfg, const std::string& code, std::string* why)
+{
+    io::EventLoop loop;
+    io::CurlHttpClient http(loop);
+
+    if (const auto px = AgentService::proxyFor(cfg))
+    {
+        http.setProxy(*px);
+    }
+    else
+    {
+        http.setProxyResolver(&io::SystemProxy::forUrl);
+    }
+
+    bool done = false;
+    const auto path = [&]
+    {
+        const auto onJoined = [&](const std::string& w)
+        {
+            *why = w;
+            done = true;
+            loop.stop();
+        };
+
+        Enrolment::join(cfg, code, std::make_unique<io::ScopedHttpClient>(http), onJoined);
+    };
+
+    loop.post(path);
+    loop.run();
+    return done && why->empty();
+}
+
 int Daemon::enrol(const base::CommandLine& c, Scope scope)
 {
     const bool asked = c.isSet("request");
@@ -206,35 +238,7 @@ int Daemon::enrol(const base::CommandLine& c, Scope scope)
         return 1;
     }
 
-    io::EventLoop loop;
-    io::CurlHttpClient http(loop);
-
-    if (const auto px = AgentService::proxyFor(*cfg))
-    {
-        http.setProxy(*px);
-    }
-    else
-    {
-        http.setProxyResolver(&io::SystemProxy::forUrl);
-    }
-
-    bool done = false;
-    const auto path = [&]
-    {
-        const auto onJoined = [&](const std::string& w)
-        {
-            why = w;
-            done = true;
-            loop.stop();
-        };
-
-        Enrolment::join(*cfg, request.code, std::make_unique<io::ScopedHttpClient>(http), onJoined);
-    };
-
-    loop.post(path);
-    loop.run();
-
-    if (!done || !why.empty())
+    if (!joinFleet(*cfg, request.code, &why))
     {
         std::cerr << "error: " << why << "\n";
         return 1;

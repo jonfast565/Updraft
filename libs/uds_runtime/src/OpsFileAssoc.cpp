@@ -205,6 +205,25 @@ OpOutcome writePolicy(OpEnv& env, const std::string& ext, const std::string& pro
     return {};
 }
 
+// Makes the program the default for the extension where the script asks for it, as far as Windows allows.
+OpOutcome windowsDefault(OpEnv& env, const OpArgs& a, const std::string& ext, const std::string& progId,
+                         const std::string& app)
+{
+    if (a.flag("policy"))
+    {
+        return writePolicy(env, ext, progId);
+    }
+
+    if (a.flag("default"))
+    {
+        // Windows 10/11 only let the user choose the default app: hand them the Settings page for this program
+        const std::string param = a.flag("machine") ? "registeredAppMachine" : "registeredAppUser";
+        env.followUps.push_back("default-apps ms-settings:defaultapps?" + param + "=" + base::Url::percentEncode(app));
+    }
+
+    return {};
+}
+
 OpOutcome windowsFileAssoc(OpEnv& env, const OpArgs& a, const std::string& ext, const std::string& command,
                            const std::string& desc, const std::string& progId)
 {
@@ -267,18 +286,9 @@ OpOutcome windowsFileAssoc(OpEnv& env, const OpArgs& a, const std::string& ext, 
         return out;
     }
 
-    if (policy)
+    if (OpOutcome outcome = windowsDefault(env, a, ext, progId, app); !outcome.ok || outcome.crash)
     {
-        if (OpOutcome outcome = writePolicy(env, ext, progId); !outcome.ok || outcome.crash)
-        {
-            return outcome;
-        }
-    }
-    else if (a.flag("default"))
-    {
-        // Windows 10/11 only let the user choose the default app: hand them the Settings page for this program
-        const std::string param = machine ? "registeredAppMachine" : "registeredAppUser";
-        env.followUps.push_back("default-apps ms-settings:defaultapps?" + param + "=" + base::Url::percentEncode(app));
+        return outcome;
     }
 
     if (!Reg::sandboxed(env))
@@ -310,6 +320,24 @@ std::string desktopEntry(const OpEnv& env, const OpArgs& a, const std::string& c
     return text;
 }
 
+std::string mimePackage(const std::string& ext, const std::string& mime, const std::string& desc, std::string* why)
+{
+    base::XmlElement info
+    {
+        "mime-info",
+        {
+            { "xmlns", "http://www.freedesktop.org/standards/shared-mime-info" }
+        },
+        {},
+        {}
+    };
+
+    base::XmlElement& type = info.add("mime-type").set("type", mime);
+    type.add("comment", desc);
+    type.add("glob").set("pattern", "*" + ext);
+    return base::Xml::write(info, why);
+}
+
 OpOutcome linuxFileAssoc(OpEnv& env, const OpArgs& a, const std::string& ext, const std::string& command,
                          const std::string& desc, const std::string& progId)
 {
@@ -324,21 +352,8 @@ OpOutcome linuxFileAssoc(OpEnv& env, const OpArgs& a, const std::string& ext, co
         return OpOutcome::fail("invalid MIME type '" + mime + "'");
     }
 
-    base::XmlElement info
-    {
-        "mime-info",
-        {
-            { "xmlns", "http://www.freedesktop.org/standards/shared-mime-info" }
-        },
-        {},
-        {}
-    };
-
-    base::XmlElement& type = info.add("mime-type").set("type", mime);
-    type.add("comment", desc);
-    type.add("glob").set("pattern", "*" + ext);
     std::string why;
-    const std::string xml = base::Xml::write(info, &why);
+    const std::string xml = mimePackage(ext, mime, desc, &why);
 
     if (xml.empty())
     {

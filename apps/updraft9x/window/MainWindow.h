@@ -75,6 +75,7 @@ private:
     void changeRow(std::size_t number, const legacy::Contents::Row& row);
     bool put(int id, const RECT& at) const;
     int needed(const std::string& text, long width) const;
+    void fitList(); // to its new size, with the chosen row in view
     void arrange(); // the list, and below it what is said
     void look();    // at the programs that run now
     void endProgram();

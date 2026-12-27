@@ -99,6 +99,7 @@ private:
     std::string wrongArch(const std::string& arch) const;
     ProxmoxApi::Form specForm(const VmCreate& c, const std::string& uuid) const;
     VmCreated fromSpec(const VmCreate& c);
+    ProxmoxApi::Form cloneForm(int vmid, const std::string& name) const;
     VmCreated fromTemplate(const VmCreate& c);
     // Where the original is: its path, or why it cannot be copied. A copy is made on the node its original is on.
     std::string original(const VmCreate& c, std::string* path) const;

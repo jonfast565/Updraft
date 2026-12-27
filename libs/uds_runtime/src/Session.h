@@ -108,6 +108,19 @@ inline void dedupe(InstallLog* log)
     *log = std::move(out);
 }
 
+inline void warnOfFilesInUse(const std::vector<std::string>& used, std::vector<std::string>& warnings)
+{
+    if (used.size() == 1)
+    {
+        warnings.push_back(used.front() + " is in use; the old copy will be removed after a restart");
+    }
+    else if (!used.empty())
+    {
+        warnings.push_back(std::to_string(used.size()) +
+                           " files are in use; their old copies will be removed after a restart");
+    }
+}
+
 // Common wrap-up for both run kinds: maps the flow to a RunResult, rolls back, commits.
 inline RunResult finish(Machine& m, Journal& journal, Flow flow, const RunOptions& opt, const std::string& failCallback)
 {
@@ -118,17 +131,7 @@ inline RunResult finish(Machine& m, Journal& journal, Flow flow, const RunOption
     result.errorFile = m.errorFile;
     result.errorLine = m.errorLine;
     std::vector<std::string> warnings = m.warnings;
-
-    if (const auto& used = m.env.inUse; used.size() == 1)
-    {
-        warnings.push_back(used.front() + " is in use; the old copy will be removed after a restart");
-    }
-    else if (!used.empty())
-    {
-        warnings.push_back(std::to_string(used.size()) +
-                           " files are in use; their old copies will be removed after a restart");
-    }
-
+    warnOfFilesInUse(m.env.inUse, warnings);
     std::string error = m.error;
 
     if (flow == Flow::Crash)

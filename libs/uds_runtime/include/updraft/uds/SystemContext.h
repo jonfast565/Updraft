@@ -46,6 +46,9 @@ struct UPDRAFT_UDS_RUNTIME_EXPORT SystemContext
     static std::span<const Field> fields();
 
     bool operator==(const SystemContext&) const = default;
+
+private:
+    static void placeFolders(SystemContext& context); // this system's, below its home
 };
 
 } // namespace updraft::uds

@@ -220,6 +220,30 @@ struct PipeWireCapture::Impl
         sink(std::move(frame));
     }
 
+    bool offerFormats()
+    {
+        std::uint8_t space[1024];
+        spa_pod_builder b;
+        spa_pod_builder_init(&b, space, sizeof space);
+        const spa_rectangle size{ 1920, 1080 };
+        const spa_rectangle smallest{ 1, 1 };
+        const spa_rectangle largest{ 16384, 16384 };
+        const spa_fraction rate{ 60, 1 };
+        const spa_fraction slowest{ 0, 1 };
+        const spa_fraction fastest{ 60, 1 };
+        const auto* format = static_cast<const spa_pod*>(spa_pod_builder_add_object(
+            &b, SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat, SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video),
+            SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw), SPA_FORMAT_VIDEO_format,
+            SPA_POD_CHOICE_ENUM_Id(5, SPA_VIDEO_FORMAT_BGRx, SPA_VIDEO_FORMAT_BGRx, SPA_VIDEO_FORMAT_BGRA,
+                                   SPA_VIDEO_FORMAT_RGBx, SPA_VIDEO_FORMAT_RGBA),
+            SPA_FORMAT_VIDEO_size, SPA_POD_CHOICE_RANGE_Rectangle(&size, &smallest, &largest),
+            SPA_FORMAT_VIDEO_framerate, SPA_POD_CHOICE_RANGE_Fraction(&rate, &slowest, &fastest)));
+        return pw_stream_connect(stream, PW_DIRECTION_INPUT, node,
+                                 pw_stream_flags(PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS |
+                                                 PW_STREAM_FLAG_DONT_RECONNECT),
+                                 &format, 1) >= 0;
+    }
+
     bool connect(int fd, std::uint32_t screen)
     {
         node = screen;
@@ -264,26 +288,7 @@ struct PipeWireCapture::Impl
         }
 
         pw_stream_add_listener(stream, &hook, &events, this);
-        std::uint8_t space[1024];
-        spa_pod_builder b;
-        spa_pod_builder_init(&b, space, sizeof space);
-        const spa_rectangle size{ 1920, 1080 };
-        const spa_rectangle smallest{ 1, 1 };
-        const spa_rectangle largest{ 16384, 16384 };
-        const spa_fraction rate{ 60, 1 };
-        const spa_fraction slowest{ 0, 1 };
-        const spa_fraction fastest{ 60, 1 };
-        const auto* format = static_cast<const spa_pod*>(spa_pod_builder_add_object(
-            &b, SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat, SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video),
-            SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw), SPA_FORMAT_VIDEO_format,
-            SPA_POD_CHOICE_ENUM_Id(5, SPA_VIDEO_FORMAT_BGRx, SPA_VIDEO_FORMAT_BGRx, SPA_VIDEO_FORMAT_BGRA,
-                                   SPA_VIDEO_FORMAT_RGBx, SPA_VIDEO_FORMAT_RGBA),
-            SPA_FORMAT_VIDEO_size, SPA_POD_CHOICE_RANGE_Rectangle(&size, &smallest, &largest),
-            SPA_FORMAT_VIDEO_framerate, SPA_POD_CHOICE_RANGE_Fraction(&rate, &slowest, &fastest)));
-        return pw_stream_connect(stream, PW_DIRECTION_INPUT, node,
-                                 pw_stream_flags(PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS |
-                                                 PW_STREAM_FLAG_DONT_RECONNECT),
-                                 &format, 1) >= 0;
+        return offerFormats();
     }
 };
 

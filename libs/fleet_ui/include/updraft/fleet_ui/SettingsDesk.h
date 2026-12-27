@@ -78,6 +78,7 @@ signals:
 
 private:
     void look();
+    static QVariantMap section(const char* key, const QString& text, const QString& line, ui_style::Tone tone);
     ConsoleCore* m_core;
     FleetDesk m_trust;
     SavedKeysDesk m_keys;

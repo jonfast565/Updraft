@@ -280,36 +280,8 @@ std::string BootFiles::windowsGuestTools(const NetbootConfig& c, const BootProfi
     return out + "pnputil /add-driver \"" + dir + "\\*.inf\" /subdirs /install";
 }
 
-std::optional<std::string> BootFiles::answerFile(const NetbootConfig& c, const BootProfile& p, const std::string& token,
-                                                 std::string_view name)
+std::string BootFiles::filledIn(const NetbootConfig& c, const BootProfile& p, const std::string& token)
 {
-    if (p.windows() && name == "updraft.cmd")
-    {
-        return winpeScript(c, p);
-    }
-
-    if (p.windows() && name == "winpeshl.ini")
-    {
-        return winpeShell();
-    }
-
-    const KindFiles& files = filesOf(p.kind);
-
-    if (p.proxmox() && name == "first-boot")
-    {
-        return proxmoxFirstBoot(c, p, token);
-    }
-
-    if (files.extra && name == files.extra)
-    {
-        return "instance-id: updraft-" + token.substr(0, 8) + "\nlocal-hostname: " + p.hostname + '\n';
-    }
-
-    if (name != files.config)
-    {
-        return std::nullopt;
-    }
-
     std::string out = p.config;
 
     // by fleet::BootPlaceholders' names; WinPE fills in {{disk}} itself (winpeScript)
@@ -357,6 +329,39 @@ std::optional<std::string> BootFiles::answerFile(const NetbootConfig& c, const B
     }
 
     return out;
+}
+
+std::optional<std::string> BootFiles::answerFile(const NetbootConfig& c, const BootProfile& p, const std::string& token,
+                                                 std::string_view name)
+{
+    if (p.windows() && name == "updraft.cmd")
+    {
+        return winpeScript(c, p);
+    }
+
+    if (p.windows() && name == "winpeshl.ini")
+    {
+        return winpeShell();
+    }
+
+    const KindFiles& files = filesOf(p.kind);
+
+    if (p.proxmox() && name == "first-boot")
+    {
+        return proxmoxFirstBoot(c, p, token);
+    }
+
+    if (files.extra && name == files.extra)
+    {
+        return "instance-id: updraft-" + token.substr(0, 8) + "\nlocal-hostname: " + p.hostname + '\n';
+    }
+
+    if (name != files.config)
+    {
+        return std::nullopt;
+    }
+
+    return filledIn(c, p, token);
 }
 
 // What a new Proxmox VE server runs at its first start. It says it is done only when every step worked. apt-get update

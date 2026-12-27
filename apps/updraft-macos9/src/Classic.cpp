@@ -696,6 +696,19 @@ void Classic::fit(DialogPtr dialog, const unsigned char* title, const unsigned c
     SizeWindow(dialog, dialog->portRect.right, short(dialog->portRect.bottom - up), true);
 }
 
+void Classic::drawWithRing(DialogPtr dialog, short button)
+{
+    const Port port(dialog);
+    DrawDialog(dialog);
+    short what = 0;
+    Handle none = nullptr;
+    Rect ring;
+    GetDialogItem(dialog, button, &what, &none, &ring);
+    InsetRect(&ring, -4, -4);
+    PenSize(3, 3);
+    FrameRoundRect(&ring, 16, 16);
+}
+
 OSErr Classic::StandardAlert(short kind, const unsigned char* error, const unsigned char* explanation,
                              const void* options, short* hit)
 {
@@ -756,16 +769,7 @@ OSErr Classic::StandardAlert(short kind, const unsigned char* error, const unsig
     s_onEscape = buttons && buttons->no ? short(kNo) : short(kYes);
     static const ModalFilterUPP keys = NewModalFilterUPP(&alertKeys);
     ShowWindow(dialog);
-
-    {
-        const Port port(dialog);
-        DrawDialog(dialog);
-        Rect ring;
-        GetDialogItem(dialog, s_onReturn, &what, &none, &ring);
-        InsetRect(&ring, -4, -4);
-        PenSize(3, 3);
-        FrameRoundRect(&ring, 16, 16);
-    }
+    drawWithRing(dialog, s_onReturn);
 
     do
     {

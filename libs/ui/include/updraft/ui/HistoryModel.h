@@ -14,6 +14,8 @@
 #include <QDateTime>
 #include <QtQml/qqmlregistration.h>
 
+#include <utility>
+
 namespace updraft::ui
 {
 
@@ -116,6 +118,8 @@ signals:
     void refreshed();
 
 private:
+    static std::pair<QString, ui_style::Tone> resultOf(const QJsonObject& job,
+                                                       const QJsonArray& work); // what became of it
     void refresh();
     Entry selected() const;
     static constexpr int kMost = 1000; // the agent sends no more

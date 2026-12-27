@@ -75,6 +75,7 @@ signals:
     void changed();
 
 private:
+    static QVariantMap productRow(const QJsonObject& product);
     static QVariantList parts(const QJsonArray& versions); // newest first
     int m_total = 0;
     int m_online = 0;

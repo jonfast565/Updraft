@@ -58,6 +58,9 @@ struct UPDRAFT_MODEL_EXPORT AdminTerm
     static std::optional<AdminTerm> read(const base::Json& j); // null when any of it is not as it should be
     static std::optional<std::vector<AdminTerm>> readAll(const base::Json& list);
     bool operator==(const AdminTerm&) const = default;
+
+private:
+    static bool hasKnownKeys(const base::Json& term); // an object with no other keys, each of the right kind
 };
 
 } // namespace updraft
