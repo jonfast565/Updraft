@@ -1,7 +1,6 @@
 #include "updraft/ui/AgentWindow.h"
 
 #include "updraft/quick_style/Engine.h"
-#include "updraft/ui/DockPolicy.h"
 #include "updraft/ui_style/Icons.h"
 
 namespace updraft::ui
@@ -18,8 +17,6 @@ AgentWindow::AgentWindow(QtAgentClient* agent, notify::Notifier* notifier, QObje
     connect(m_window.get(), SIGNAL(quitAsked()), this, SIGNAL(quitRequested())); // declared in the QML
     const auto onVisibleChanged = [this](bool on)
     {
-        DockPolicy::windowVisible(on); // a Dock icon while the window is open (macOS)
-
         if (!on)
         {
             emit closed();

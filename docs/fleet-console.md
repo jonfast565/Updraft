@@ -697,7 +697,7 @@ the same notifier for update ready / scheduled / complete / failed / rolled back
 notification daemon and a tray that supports `StatusNotifierItem`.
 
 The apps have different icons: the agent is the blue arrow over air currents, the console is a teal arrow over three linked
-machines. On macOS the agent is a menu-bar app and shows a Dock icon only while its window is open.
+machines. On macOS the agent is a menu-bar app: it never has a Dock icon, not even while its window is open.
 
 ## Accessibility and look
 

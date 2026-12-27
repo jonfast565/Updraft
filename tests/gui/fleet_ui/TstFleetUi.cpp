@@ -33,7 +33,6 @@
 #include "updraft/qt_convert/QtTime.h"
 #include "updraft/quick_style/Palette.h"
 #include "updraft/quick_style/Theme.h"
-#include "updraft/ui/DockPolicy.h"
 #include "updraft/ui/TrayController.h"
 #include "updraft/ui_style/Icons.h"
 #include "updraft/ui_style/TrayMenu.h"
@@ -782,8 +781,6 @@ public:
         }
 
         REQUIRE(!ui_style::fleetIcon().availableSizes().isEmpty());
-        ui::DockPolicy::windowVisible(true); // must not touch the Dock under the offscreen platform
-        ui::DockPolicy::windowVisible(false);
     }
 
     void eventsComeOnlyFromChangesBetweenPolls()
