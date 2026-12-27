@@ -15,6 +15,7 @@
 #include <QVersionNumber>
 #include <QString>
 #include <QStringList>
+#include <cstdlib>
 
 using updraft::uds::SystemProbe;
 

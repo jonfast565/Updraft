@@ -18,7 +18,7 @@ namespace updraft::desk
 {
 
 // A desktop that cannot be used here, and why.
-class UPDRAFT_DESK_EXPORT UnsupportedDesktop final : public Desktop
+class UnsupportedDesktop final : public Desktop
 {
 public:
     explicit UnsupportedDesktop(std::string why)

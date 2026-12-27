@@ -17,6 +17,7 @@
 #include <map>
 #include <regex>
 #include <thread>
+#include <tuple>
 
 using namespace updraft;
 using accounts::Access;

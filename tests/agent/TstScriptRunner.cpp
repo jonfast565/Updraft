@@ -15,6 +15,7 @@
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <string>

@@ -1,7 +1,9 @@
 #include "FakePortal.h"
 
-#include "../../libs/desk/src/linux/BusMessage.h"
 #include "support/Wait.h"
+#ifdef UPDRAFT_TEST_DBUS
+#include "../../libs/desk/src/linux/BusMessage.h"
+#endif
 
 #ifdef UPDRAFT_TEST_DBUS
 #include <algorithm>
@@ -14,8 +16,9 @@
 #include <thread>
 
 using namespace updraft;
-using namespace updraft::desk;
 #ifdef UPDRAFT_TEST_DBUS
+using namespace updraft::desk;
+
 bool FakePortal::start(const std::string& address)
 {
     dbus_threads_init_default();

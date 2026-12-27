@@ -13,6 +13,8 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 
+#include <algorithm>
+
 using namespace updraft;
 using namespace updraft::agent;
 using base::Fs;

@@ -20,6 +20,7 @@
 #endif
 
 #include <atomic>
+#include <cstdio>
 #include <cstdlib>
 
 using namespace updraft;

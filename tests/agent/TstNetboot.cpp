@@ -28,6 +28,7 @@
 #include "updraft/boot_net/Ipv4.h"
 #include "updraft/fleet/BootPlaceholders.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <map>
 #include <optional>

@@ -5,7 +5,6 @@
 // | Modified:    2026-12-27                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include <dbus/dbus.h>
 #include <utility>
 
 namespace updraft::desk

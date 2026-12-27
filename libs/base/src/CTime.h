@@ -13,9 +13,6 @@
 #include <ctime>
 #include <optional>
 
-#if defined(_WIN32) && !defined(UPDRAFT_WIN9X)
-#define UPDRAFT_ZONE_DATABASE
-#endif
 namespace updraft::base
 {
 

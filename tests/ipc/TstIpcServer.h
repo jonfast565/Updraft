@@ -37,6 +37,7 @@
 #include <unistd.h>
 #endif
 #include <string>
+#include <tuple>
 
 // ipc::Server cases, on each reactor a suite names (io::EventLoop in updraftd here, io::QtReactor in the tray app in
 // tests/gui/ipc/tst_qt_ipc), against the std blocking client (updraftctl) and raw sockets that misbehave.

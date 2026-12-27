@@ -34,7 +34,7 @@ namespace updraft::agent
 {
 
 #ifdef _WIN32
-Found<WindowsMachine::Service> WindowsMachine::services()
+WindowsMachine::Found<WindowsMachine::Service> WindowsMachine::services()
 {
     const ServiceHandle all(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_ENUMERATE_SERVICE | SC_MANAGER_CONNECT));
 
@@ -71,7 +71,7 @@ Found<WindowsMachine::Service> WindowsMachine::services()
     return out;
 }
 
-Found<std::string> WindowsMachine::sources()
+WindowsMachine::Found<std::string> WindowsMachine::sources()
 {
     const EventHandle all(EvtOpenPublisherEnum(nullptr, 0));
 

@@ -21,6 +21,7 @@
 #include "updraft/swap/SwapDir.h"
 #include "updraft/uds/Registry.h"
 
+#include <ctime>
 #include <filesystem>
 #include <set>
 #ifndef _WIN32

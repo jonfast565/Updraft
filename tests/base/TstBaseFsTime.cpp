@@ -15,6 +15,7 @@
 #endif
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 
 using namespace updraft::base;
 

@@ -9,6 +9,7 @@
 #include "Path.h"
 #include "updraft/base/Fs.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>

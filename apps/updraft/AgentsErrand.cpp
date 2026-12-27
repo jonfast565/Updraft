@@ -6,12 +6,12 @@
 
 #include <string_view>
 #ifdef __APPLE__
-#include <QtQml/qqmlregistration.h>
 #include <dlfcn.h>
 #endif
 
-using namespace updraft;
 #ifdef __APPLE__
+using namespace updraft;
+
 int AgentsErrand::run(int argc, char** argv)
 {
     if (std::string_view(argv[1]) == "--unattended")

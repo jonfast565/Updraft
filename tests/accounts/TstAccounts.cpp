@@ -20,6 +20,7 @@
 #include "updraft/db_postgres/PostgresDriver.h"
 #endif
 
+#include <algorithm>
 #include <cstdlib>
 #include <set>
 

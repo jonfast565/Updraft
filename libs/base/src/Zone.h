@@ -15,6 +15,11 @@
 #include <ctime>
 #include <string>
 
+#if defined(_WIN32) && !defined(UPDRAFT_WIN9X)
+// UPDRAFT_WIN9X: Windows 95 and 98 (apps/updraft9x) have no zone database, so they stay with the C library alone.
+#define UPDRAFT_ZONE_DATABASE
+#endif
+
 namespace updraft::base
 {
 
