@@ -12,8 +12,25 @@
 
 ## Statements
 7. Always braces, one statement per line, 120 columns, comments included (*tool*). No banners such as `// -----`.
-8. Empty lines are used sparingly: one separates the steps of a function, like a paragraph, where that helps the reader. None at the
-   start or end of a block, never two in a row (*tool*). Where a step begins is for the author to say: the tool adds none.
+8. Empty lines separate steps, like paragraphs (*tool*): one before and one after every statement with braces, none at the start or
+   end of a block, never two in a row. Variables that only this statement uses stand right above it, without an empty line between.
+   Elsewhere the author decides, and uses them sparingly.
+
+   ```cpp
+   const auto all = read();
+   auto count = 0;
+
+   for (const auto &one : all) {
+       count += one.size();
+   }
+
+   const auto limit = settings.limit();
+   if (count > limit) {
+       return refuse();
+   }
+
+   return accept(count);
+   ```
 9. Guard clauses first, at most two levels of nesting, functions of at most 40 lines.
 10. No `else` after `return`, `break` or `continue` (*tool*).
 11. No `?:` inside another `?:`: use guard clauses or a table.

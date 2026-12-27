@@ -269,8 +269,24 @@ void Splitter::splitSource(const SourceFile &file)
     placeHelpers(plan);
     shareHelpers(plan);
     spellOut(plan);
+    reportUnused(plan);
     placeRest(plan);
     emit(plan);
+}
+
+// With no user there is no place for it either.
+void Splitter::reportUnused(const Plan &plan)
+{
+    for (std::size_t i = 0; i < plan.items.size(); ++i) {
+        const Item &item = plan.items[i];
+        const bool isPlain = item.kind == ItemKind::Function && item.owner.empty() && item.isLocal() && !item.isDeclaration;
+        const bool isNamed = std::any_of(plan.items.begin(), plan.items.end(), [&](const Item &user) {
+            return &user != &item && user.words.count(item.name);
+        });
+        if (isPlain && !isNamed && plan.places[i].empty() && !item.words.empty() && !item.name.starts_with("operator")) {
+            fail(*plan.file, item, "is used by nothing: take it out");
+        }
+    }
 }
 
 void Splitter::renameLocals(Plan &plan)
@@ -291,6 +307,13 @@ void Splitter::renameLocals(Plan &plan)
         return found == plan.names.end() ? std::string(word) : found->second;
     };
     for (Item &item : plan.items) {
+        // In a method the class's own type of that name is meant.
+        const bool isMeant = std::any_of(plan.names.begin(), plan.names.end(), [&](const auto &name) {
+            return !isOwnType(item) && item.words.count(name.first) && hasMember(item, name.first);
+        });
+        if (isMeant) {
+            continue;
+        }
         item.text = Words::replaced(item.text, change);
         item.name = change(item.name, "");
         for (std::string &owner : item.owner) {
@@ -590,6 +613,10 @@ void Splitter::shareHelper(Plan &plan, std::size_t at)
                                        [&](const Item &item) { return isOwnType(item) && item.name == owner; });
         home = std::size_t(made - plan.items.begin());
         if (made == plan.items.end()) {
+            if (m_files.count(lower(inFolder(*plan.file, owner))) || m_shared.count(owner)) {
+                fail(*plan.file, helper, "is to go into " + owner + ", but there is a class of that name");
+            }
+            m_shared.insert(owner);
             Item type;
             type.kind = ItemKind::Type;
             type.name = owner;
@@ -636,12 +663,18 @@ void Splitter::shareHelper(Plan &plan, std::size_t at)
         const bool inside = i == home || plan.places[i] == plan.places[home];
         const bool isSame = plan.items[i].name == helper.name && plan.items[i].owner.empty();
         if (i != at && !inside && !isSame && uses(plan.items[i], helper) && !isInclude(plan.items[i])) {
-            plan.items[i].text = Words::requalified(plan.items[i].text, helper.namespaces, helper.name, owner);
+            Item &user = plan.items[i];
+            for (std::string *text : {&user.text, &user.aliases, &user.shared, &user.helpers}) {
+                *text = Words::requalified(*text, helper.namespaces, helper.name, owner);
+            }
             if (hasMember(plan.items[i], helper.name)) { // without its namespace the member is meant
                 plan.items[i].words.insert(owner);
                 continue;
             }
-            plan.items[i].text = Words::replacedUnlessLocal(plan.items[i].text, plan.items[i].kind == ItemKind::Type, change);
+            for (std::string *text : {&user.text, &user.aliases, &user.shared, &user.helpers}) {
+                const bool isBody = text != &user.text || user.kind == ItemKind::Type;
+                *text = Words::replacedUnlessLocal(*text, isBody, change);
+            }
             plan.items[i].words.insert(owner);
         }
     }
@@ -694,6 +727,15 @@ void Splitter::placeRest(Plan &plan) const
         const bool loose = item.kind == ItemKind::Comment || (item.kind == ItemKind::Directive && !isInclude(item));
         if (item.kind == ItemKind::Using && item.words.count("namespace")) {
             plan.places[i] = all;
+            // namespace fs = std::filesystem;
+            const bool isShort = item.text.find("using ") == std::string::npos;
+            std::erase_if(plan.places[i], [&](const std::string &place) {
+                bool used = !isShort;
+                for (std::size_t j = 0; j < plan.items.size(); ++j) {
+                    used = used || (i != j && plan.places[j].count(place) && plan.items[j].words.count(item.name));
+                }
+                return !used;
+            });
         } else if (loose && isTop && item.kind == ItemKind::Comment && !own.empty()) {
             plan.places[i] = {own};
         } else if (loose) {

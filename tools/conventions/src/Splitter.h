@@ -31,6 +31,7 @@ private:
     void splitHeader(const SourceFile &file);
     void splitSource(const SourceFile &file);
     void renameLocals(Plan &plan);
+    void reportUnused(const Plan &plan);
     void placeTypes(Plan &plan) const;
     void placeMethods(Plan &plan) const;
     static bool isMacroOver(const Plan &plan, std::size_t at, const std::vector<std::string> &types);
@@ -64,6 +65,7 @@ private:
     std::map<std::string, std::set<std::string>> m_members; // of each type
     std::map<std::string, std::set<std::string>> m_files;     // "folder/name" in lower case -> the files a type of that name is in
     std::map<std::string, std::set<std::string>> m_qualified; // "ns::name" -> the same
+    std::set<std::string> m_shared; // classes made for helpers
     Drafts m_drafts;
     std::vector<std::string> m_problems;
 };

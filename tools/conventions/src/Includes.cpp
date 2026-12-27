@@ -82,7 +82,8 @@ std::string Includes::resolve(const SourceFile &from, const std::string &name) c
         const auto end = std::mismatch(path.begin(), path.end(), from.path().begin(), from.path().end()).first;
         std::size_t shared = 1 + std::size_t(end - path.begin());
         shared += path.find("/support/") != std::string::npos ? 1 : 0;
-        if (shared > bestShared) {
+        const bool isNearer = shared == bestShared && path.size() < best.size(); // tests/support before tests/gui/support
+        if (shared > bestShared || isNearer) {
             best = path;
             bestShared = shared;
         }

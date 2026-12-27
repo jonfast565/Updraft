@@ -36,6 +36,7 @@ private:
     struct File {
         const Draft *draft = nullptr;
         std::set<std::string> words;
+        std::set<std::string> always; // the words outside of any #if
         std::set<std::string> standard;
         std::set<std::string> spaces; // all the namespaces it is in or names
         std::vector<Wanted> wanted;
@@ -48,6 +49,8 @@ private:
 
     void readDrafts();
     void readHomes();
+    void readSpaces();
+    bool isUnknown(const std::string &path, const Item &item) const;
     void startWith(const std::string &path, File &file);
     void keepSystem(const std::string &path, File &file, const std::string &origin);
     void keepProject(const std::string &path, File &file, const std::string &origin);
@@ -79,6 +82,8 @@ private:
     std::map<std::string, File> m_files;
     std::map<std::string, std::set<std::string>> m_opened;       // the namespaces a header opens for who includes it
     std::map<std::string, std::vector<Item>> m_opens;            // a namespace -> the "using namespace" lines in it
+    std::map<std::string, std::set<std::string>> m_spaces;       // the namespaces a file has: "updraft::agent"
+    std::set<std::string> m_qt;                                  // the headers of Qt that the project uses
     std::map<std::string, std::vector<Home>> m_homes;            // by name
     std::map<std::string, std::set<std::string>> m_names;        // what a header has, by its new path
     std::map<std::string, std::vector<std::string>> m_pieces;    // what a header became

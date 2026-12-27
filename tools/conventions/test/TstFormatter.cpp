@@ -24,10 +24,9 @@ TEST_CASE("never two empty lines in a row")
     becomes("void f()\n{\n    g();\n\n\n\n    h();\n}\n", "void f()\n{\n    g();\n\n    h();\n}\n");
 }
 
-TEST_CASE("the author's empty lines stay, and none are added")
+TEST_CASE("the author's empty lines stay, and none are added between plain statements")
 {
-    for (const std::string code : {"void f()\n{\n    const int a = g();\n    if (a) {\n        h();\n    }\n    i();\n}\n",
-                                   "void f()\n{\n    const int a = g();\n\n    if (a) {\n        h();\n    }\n\n    i();\n}\n",
+    for (const std::string code : {"void f()\n{\n    g();\n    h();\n\n    i();\n}\n",
                                    "namespace n {\n\nclass A;\n\n} // namespace n\n"}) {
         becomes(code, code);
     }

@@ -43,7 +43,7 @@
     "libs/accounts/src/IdToken.cpp": "JwtJson",
     "libs/accounts/src/OidcProvider.cpp": "OidcJson",
     "libs/agent/src/HostFirewall.cpp": "FirewallText",
-    "libs/agent/src/SystemHost.cpp": "SystemTools",
+    "libs/agent/src/SystemHost.cpp": "HostTools",
     "libs/agent/src/SystemWindows.cpp": "RegistryNumbers",
     "libs/base/src/Crypto.cpp": "SodiumBytes",
     "libs/base/src/TextCodec.cpp": "BitDigits",
@@ -82,7 +82,8 @@
     "tests/support/Runner.cpp": "RunnerState"
   },
   "newNames": {
-    "tests/boot_helper/tst_boot_helper.cpp:Agent": "StandInAgent"
+    "tests/boot_helper/tst_boot_helper.cpp:Agent": "StandInAgent",
+    "tests/agent/tst_task_runner.cpp:Runner": "TaskRunnerTrial"
   },
   "stayFree": {}
 }

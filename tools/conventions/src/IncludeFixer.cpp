@@ -37,6 +37,14 @@ IncludeFixer::IncludeFixer(const Project &before, const Drafts &drafts)
 {
     readDrafts();
     readHomes();
+    readSpaces();
+    for (const SourceFile &file : before.files()) {
+        for (const Includes::Line &line : m_includes.of(file.path())) {
+            if (line.name.starts_with("<Q") && line.name.find('/') == std::string::npos) {
+                m_qt.insert(line.name);
+            }
+        }
+    }
     for (auto &[path, file] : m_files) {
         startWith(path, file);
     }
@@ -64,15 +72,18 @@ void IncludeFixer::readDrafts()
             m_parts[origin].push_back(path);
         }
         std::string code;
+        std::string always;
         for (const Item &item : draft.items) {
             if (isInclude(item) || item.kind == ItemKind::Comment) {
                 continue;
             }
             code += item.text + "\n";
+            always += item.conditions.empty() && item.text.find("#if") == std::string::npos ? item.text + "\n" : "";
             file.spaces.insert(item.namespaces.begin(), item.namespaces.end());
             file.hasPlatformCode = file.hasPlatformCode || !item.conditions.empty();
         }
         file.words = Words::used(code);
+        file.always = Words::used(always);
         file.standard = Words::standard(code);
         file.callsSystem = Words::callsSystem(code);
         file.hasLiterals = Words::hasLiterals(code);
@@ -123,6 +134,41 @@ void IncludeFixer::readHomes()
             m_pieces[from].push_back(path);
         }
     }
+}
+
+void IncludeFixer::readSpaces()
+{
+    for (const auto &[path, draft] : m_drafts) {
+        for (const Item &item : draft.items) {
+            std::string name;
+            for (const std::string &space : item.namespaces) {
+                name += (name.empty() || space.empty() ? "" : "::") + space;
+                m_spaces[path].insert(name);
+            }
+        }
+    }
+}
+
+// "using namespace updraft::agent;" in a file that sees nothing of it, and so doesn't know the name
+bool IncludeFixer::isUnknown(const std::string &path, const Item &item) const
+{
+    const std::size_t begin = item.text.rfind("using namespace ");
+    if (item.kind != ItemKind::Using || begin == std::string::npos) {
+        return false;
+    }
+    const std::string name = item.text.substr(begin + 16, item.text.rfind(';') - begin - 16);
+    const auto has = [&](const std::set<std::string> &spaces) {
+        return std::any_of(spaces.begin(), spaces.end(), [&](const std::string &space) {
+            return space == name || space.ends_with("::" + name);
+        });
+    };
+    const bool isOurs = std::any_of(m_spaces.begin(), m_spaces.end(), [&](const auto &one) { return has(one.second); });
+    std::set<std::string> seen = reachedNow(path);
+    seen.insert(path);
+    return isOurs && std::none_of(seen.begin(), seen.end(), [&](const std::string &file) {
+        const auto spaces = m_spaces.find(file);
+        return spaces != m_spaces.end() && has(spaces->second);
+    });
 }
 
 void IncludeFixer::startWith(const std::string &path, File &file)
@@ -226,7 +272,10 @@ void IncludeFixer::keepSystem(const std::string &path, File &file, const std::st
         // "#define X_IMPLEMENTATION" asks for the header behind it to be read again.
         const bool isAsked = i > 0 && i < end && items[i - 1].name == "define" && !path.ends_with(".h");
         // A Qt class that none of the files names came by way of another one's answer: b.textList()->format()
-        const bool isHidden = name[1] == 'Q' && (!isNamed(origin, name) || lacksQt(file, origin));
+        const bool isJson = name.starts_with("<QJson") && std::any_of(file.words.begin(), file.words.end(), [](const auto &word) {
+            return word.starts_with("QJson");
+        });
+        const bool isHidden = isJson || (name[1] == 'Q' && (!isNamed(origin, name) || lacksQt(file, origin)));
         if (isAsked || isHidden || !item.conditions.empty() || !isDroppable(name) || usesHeader(file, name)) {
             want(file, {name, "", item.conditions});
         }
@@ -320,6 +369,19 @@ bool IncludeFixer::addMissing(const std::string &path, File &file)
     });
     if (hasNone && (file.standard.count("size_t") || file.standard.count("ptrdiff_t"))) {
         want(file, {"<cstddef>", "", {}});
+    }
+    // result.value("signers").toArray() never says the name of what it gives.
+    static const std::map<std::string, std::string> answers = {{"toArray", "<QJsonArray>"}, {"toObject", "<QJsonObject>"}};
+    for (const auto &[call, header] : answers) {
+        if (file.draft->isRebuilt && file.words.count(call) && before.count(header) && !now.count(header)) {
+            want(file, {header, "", {}});
+        }
+    }
+    for (const std::string &word : file.always) { // <QString> came by way of others
+        const std::string header = "<" + word + ">";
+        if (file.draft->isRebuilt && m_qt.count(header) && !m_homes.count(word) && !now.count(header)) {
+            want(file, {header, "", {}});
+        }
     }
     const std::string qml = "<QtQml/qqmlregistration.h>";
     if (file.words.count("QML_ELEMENT") && file.draft->isRebuilt) {
@@ -599,6 +661,14 @@ std::string IncludeFixer::rebuilt(const std::string &path, const File &file) con
         writer.add(item);
     }
     for (std::size_t i = first; i < items.size(); ++i) {
+        const bool isTwice = items[i].kind == ItemKind::Using &&
+                             std::any_of(items.begin(), items.begin() + std::ptrdiff_t(i), [&](const Item &one) {
+                                 return one.kind == ItemKind::Using && one.text == items[i].text &&
+                                        one.namespaces == items[i].namespaces;
+                             });
+        if (isTwice || isUnknown(path, items[i])) {
+            continue;
+        }
         if (!isIdle(items[i], file)) {
             writer.add(items[i]);
             continue;
@@ -607,7 +677,8 @@ std::string IncludeFixer::rebuilt(const std::string &path, const File &file) con
         const auto opens = m_opens.find(spaceOf(items[i]));
         for (Item inner : opens == m_opens.end() ? std::vector<Item>() : opens->second) {
             inner.namespaces = items[i].namespaces;
-            if (!isIdle(inner, file)) {
+            const bool isShort = inner.text.find("using ") == std::string::npos; // namespace fs = std::filesystem;
+            if (isShort ? file.words.count(inner.name) > 0 : !isIdle(inner, file) && !isUnknown(path, inner)) {
                 writer.add(inner);
             }
         }
