@@ -14,7 +14,8 @@
 7. Always braces, one statement per line, 120 columns, comments included (*tool*). No banners such as `// -----`.
 8. Empty lines separate steps, like paragraphs (*tool*): one before and one after every statement with braces, none at the start or
    end of a block, never two in a row. Variables that only this statement uses stand right above it, without an empty line between.
-   Elsewhere the author decides, and uses them sparingly.
+   Elsewhere the author decides, and uses them sparingly. So a comment can go right above a statement or its variable at any time,
+   without another empty line, and still begins a paragraph.
 
    ```cpp
    const auto all = read();
@@ -24,6 +25,7 @@
        count += one.size();
    }
 
+   // A comment fits in without another empty line.
    const auto limit = settings.limit();
    if (count > limit) {
        return refuse();

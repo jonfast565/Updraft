@@ -37,3 +37,9 @@ TEST_CASE("always braces")
     becomes("void f()\n{\n    if (a) g(); else h();\n}\n",
             "void f()\n{\n    if (a) {\n        g();\n    } else {\n        h();\n    }\n}\n");
 }
+
+TEST_CASE("comments beside code line up again after an empty line has come between")
+{
+    becomes("void f()\n{\n    if (a) { // b\n        g();\n    }\n    looong(1, 2, 3, 4); // c\n}\n",
+            "void f()\n{\n    if (a) { // b\n        g();\n    }\n\n    looong(1, 2, 3, 4); // c\n}\n");
+}

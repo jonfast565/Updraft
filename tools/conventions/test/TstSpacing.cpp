@@ -100,3 +100,10 @@ TEST_CASE("the other variables are a paragraph of their own, whatever the block 
                 "{\n    int a = 0;\n    int b = 0;\n\n    auto &mine = f();\n    " + block + "\n\n    g(a, b);\n}\n");
     }
 }
+
+TEST_CASE("a comment put right above a statement or its variable begins the paragraph")
+{
+    stays("{\n    int a = 0;\n\n    // why\n    if (b) {\n    }\n\n    // so\n    const int c = f();\n    if (c) {\n    }\n\n    g(a);\n}\n");
+    becomes("{\n    int a = 0;\n    // why\n    const int c = f();\n    if (c) {\n    }\n    g(a);\n}\n",
+            "{\n    int a = 0;\n\n    // why\n    const int c = f();\n    if (c) {\n    }\n\n    g(a);\n}\n");
+}

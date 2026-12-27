@@ -94,12 +94,12 @@ std::string Formatter::format(const std::string &path, const std::string &text) 
             llvm::consumeError(after.takeError());
             throw std::runtime_error(path + ": the edits don't fit");
         }
-        if (*after == now) {
+        const std::string spaced = Spacing::spaced(*after); // the comments beside code line up by paragraph
+        if (spaced == now) {
             break;
         }
-        now = *after;
+        now = spaced;
     }
-    now = Spacing::spaced(now);
     compare(path, text, now);
     return now;
 }

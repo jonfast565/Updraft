@@ -46,7 +46,7 @@ void Spacing::findBlocks()
     std::set<std::size_t> found;
 
     for (std::size_t i = 0; i < m_tokens.size(); ++i) {
-        if (m_tokens[i].startsLine && !open.empty() && isBraced(i)) {
+        if (m_tokens[i].startsLine && !open.empty() && isBraced(i) && isCode(open.back())) {
             found.insert(open.back());
         }
 
@@ -60,6 +60,18 @@ void Spacing::findBlocks()
     for (const std::size_t block : found) {
         spaceBlock(block);
     }
+}
+
+// Not the body of a class or a namespace: A() {...} is a constructor there.
+bool Spacing::isCode(std::size_t open) const
+{
+    for (std::size_t i = open; i-- > 0 && !isAny(m_tokens[i], {";", "{", "}", ")"});) {
+        if (isAny(m_tokens[i], {"class", "struct", "union", "namespace"})) {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 void Spacing::spaceBlock(std::size_t open)

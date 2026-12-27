@@ -24,6 +24,7 @@ private:
 
     explicit Spacing(const std::string &text);
     void findBlocks();
+    bool isCode(std::size_t open) const;
     void spaceBlock(std::size_t open);
     std::vector<Statement> statementsIn(std::size_t open) const;
     std::size_t endOf(std::size_t at) const;
