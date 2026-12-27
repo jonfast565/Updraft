@@ -1,4 +1,4 @@
-# How the C++ code is laid out. Applied by build/conventions/conventions fix (docs/conventions.md), with LLVM 23.
+# How the C++ code is laid out, applied by cppherd (docs/conventions.md) with LLVM 23.
 BasedOnStyle: LLVM
 IndentWidth: 4
 AccessModifierOffset: -4

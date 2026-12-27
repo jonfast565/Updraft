@@ -1,10 +1,10 @@
 # How the C++ code is written
 
-`tools/conventions` applies the rules marked *tool* to the whole repository; the others are for whoever writes or reviews code.
+`cppherd` (https://github.com/jonfast565/cppherd, `cppherd check`, `cppherd fix`) applies the rules marked *tool* to the whole repository; the others are for whoever writes or reviews code.
 
 ## Files and classes
 1. One class, struct or enum per file, and the file has its name (*tool*). A nested type stays in its class.
-2. `Foo.cpp` has all methods of `Foo` (*tool*). Exceptions are in `tools/conventions/conventions.json`, each with its reason.
+2. `Foo.cpp` has all methods of `Foo` (*tool*). Exceptions are in `.cppherd.json`, each with its reason.
 3. A helper is a static member of the class that uses it, not a free function (*tool*).
 4. `main.cpp` only starts a class that has the logic.
 5. A file has at most 500 lines. A class that needs more does several jobs: give each its own class.

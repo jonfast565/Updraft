@@ -1,4 +1,30 @@
 {
+  "folders": [
+    "libs",
+    "apps",
+    "tests"
+  ],
+  "skip": [
+    "libs/legacy/cross/zlib/",
+    "libs/legacy/cross/m68k/",
+    "tests/parity/uds/reference/"
+  ],
+  "lists": [
+    "cmake"
+  ],
+  "tests": [
+    "tests"
+  ],
+  "caseMacros": [
+    "UPDRAFT_CASE",
+    "UPDRAFT_DATA_CASE"
+  ],
+  "openNamespaces": [
+    "updraft"
+  ],
+  "includedFrom": {
+    "tests/support": "tests"
+  },
   "keepApart": {
     "libs/agent/src/AccountsWindows.cpp": "built for this system only, in place of the other ones",
     "libs/agent/src/DiskWindows.cpp": "built for this system only, in place of the other ones",
