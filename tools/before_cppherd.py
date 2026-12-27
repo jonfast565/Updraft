@@ -1,5 +1,5 @@
 # Runs once, before the first `cppherd fix` of this repository, and goes with the commit of the rewrite:
-#   cppherd format . && python3 tools/before_cppherd.py . && cppherd fix . && cppherd check .
+#   cppherd format . && python3 tools/before_cppherd.py . && cppherd fix . && python3 tools/after_cppherd.py . && cppherd check .
 # CMake lists that build file names from a variable: written out, so that the tool (and a reader) finds each file.
 import re,sys
 root=sys.argv[1]
@@ -77,7 +77,7 @@ once('tests/base/tst_base_xml.cpp','bool same(',xml)
 rig=[f for f in os.listdir(f'{root}/tests/desk') if f.endswith('.h') and ' = Scope::Control' in open(f'{root}/tests/desk/{f}').read()]
 for f in rig: edit(f'tests/desk/{f}',lambda s:s.replace(' = Scope::Control',' = desk::Scope::Control'))
 def trusted(s):
-    b=s.index('namespace {\nbool systemSid('); e=s.index('} // namespace\n',b)+len('} // namespace\n'); return s[:b]+s[e:].lstrip('\n')
+    b=s.index('namespace {\n\nbool systemSid('); e=s.index('} // namespace\n',b)+len('} // namespace\n'); return s[:b]+s[e:].lstrip('\n')
 once('libs/base/src/TrustedPath.cpp','bool othersMay(',trusted)
 
 # Which test network a suite gets is said by the build, not by the order of its includes.

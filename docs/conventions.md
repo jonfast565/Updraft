@@ -5,7 +5,8 @@
 ## Files and classes
 1. One class, struct or enum per file, and the file has its name (*tool*). A nested type stays in its class.
 2. `Foo.cpp` has all methods of `Foo` (*tool*). Exceptions are in `.cppherd.json`, each with its reason.
-3. A helper is a static member of the class that uses it, not a free function (*tool*).
+3. A helper is a static member of the class that uses it, not a free function (*tool*). One stays free when it stands under an `#if`,
+   a constant table uses it, or the class's header can't name its types.
 4. `main.cpp` only starts a class that has the logic.
 5. A file has at most 500 lines. A class that needs more does several jobs: give each its own class.
 6. Every class has the same order: public, protected, private, and in each of them types, constants, constructors, destructor,
@@ -15,8 +16,13 @@
 8. A member has its default value where it is declared: `int m_count = 0;`.
 9. As few `#if` as possible: what one system needs is inside one function, not around everybody who calls it.
 
+## Top of a header
+Every header begins with a box (*tool*): file, description, author, day of the last change. `cppherd fix` writes it. The description is
+the first sentence of the comment above the class; where there is none, write one there, or into the box.
+
 ## Statements
-10. Always braces, one statement per line, 120 columns, comments included (*tool*). No banners such as `// -----`.
+10. Always braces, one statement per line, 120 columns, comments included (*tool*). No banners such as `// -----`;
+   the box on top of a header is the one exception.
 11. Empty lines separate steps, like paragraphs (*tool*): one before and one after every statement with braces, none at the start or
    end of a block, never two in a row. Variables that only this statement uses stand right above it, without an empty line between.
    Elsewhere the author decides, and uses them sparingly. So a comment can go right above a statement or its variable at any time,

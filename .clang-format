@@ -28,3 +28,5 @@ FixNamespaceComments: false
 PackConstructorInitializers: NextLine
 SpaceAfterTemplateKeyword: true
 BreakTemplateDeclarations: Yes
+SeparateDefinitionBlocks: Always
+WrapNamespaceBodyWithEmptyLines: Always
