@@ -325,6 +325,10 @@ endif()
 if(NOT WIN32)   # plays an old computer on this one's Unix file system
   updraft_add_test(tst_legacy_packages SOURCES legacy/FakeComputer.cpp legacy/FakeRegistry.cpp legacy/TstLegacyPackages.cpp legacy/FakeMachine.h legacy/UpdateFolder.h LIBS Updraft::legacy Updraft::model Updraft::certs Updraft::package Updraft::uds_lang)
 endif()
+if(NOT WIN32)   # plays an old computer on this one's Unix file system
+  updraft_add_test(tst_legacy_installer SOURCES legacy/FakeComputer.cpp legacy/FakeRegistry.cpp legacy/TstLegacyInstaller.cpp legacy/FakeInstallerSystem.h legacy/FakeMachine.h legacy/UpdateFolder.h LIBS Updraft::legacy Updraft::model Updraft::certs Updraft::package Updraft::uds_lang)
+  target_compile_definitions(tst_legacy_installer PRIVATE UPDRAFT_SETUP_UDS="${CMAKE_SOURCE_DIR}/tools/oldsystems/setup.uds" UPDRAFT_SELF_UDS="${CMAKE_SOURCE_DIR}/tools/oldsystems/self.uds")
+endif()
 updraft_add_test(tst_legacy_settings SOURCES legacy/TstLegacySettings.cpp legacy/FakeMachine.h legacy/UpdateFolder.h LIBS Updraft::legacy Updraft::settings Updraft::model Updraft::certs)
 updraft_add_test(tst_legacy_system SOURCES legacy/TstLegacySystem.cpp legacy/FakeMachine.h legacy/UpdateFolder.h legacy/FakeAccess.h legacy/FakeValues.h legacy/Ground.h LIBS Updraft::legacy Updraft::settings Updraft::model Updraft::certs)
 updraft_add_test(tst_legacy_random SOURCES legacy/TstLegacyRandom.cpp legacy/FakeMachine.h legacy/UpdateFolder.h LIBS Updraft::legacy Updraft::model Updraft::certs)

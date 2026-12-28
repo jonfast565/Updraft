@@ -5,6 +5,9 @@
 #include "Leftovers.h"
 #include "Script.h"
 
+#include <algorithm>
+#include <iterator>
+
 namespace updraft::legacy
 {
 
@@ -102,9 +105,11 @@ std::string Setup::carryOut(const std::string& file, const Order& order, bool* r
     }
 
     const std::string work = d->folder + "/work";
-    Script script(
-        d->ground, d->journal, package,
-        { order.mode, order.previous, d->ground.native(work), order.seconds, order.into, order.applications });
+    Script script(d->ground, d->journal, package,
+                  {
+                      order.mode, order.previous, d->ground.native(work), order.seconds, order.into, order.applications,
+                      order.sections
+                  });
 
     if (const std::string why = script.refusal(); !why.empty())
     {
@@ -148,7 +153,17 @@ bool Setup::has(const std::string& product) const
            d->ground.there(InstallLog::script(d->folder, product));
 }
 
+std::vector<std::string> Setup::sections(const std::string& product) const
+{
+    return d ? InstallLog::sections(d->ground, InstallLog::path(d->folder, product)) : std::vector<std::string>();
+}
+
 std::string Setup::remove(const Order& order, bool* restart)
+{
+    return removeAll({ order }, restart);
+}
+
+std::string Setup::removeAll(const std::vector<Order>& orders, bool* restart)
 {
     if (!d)
     {
@@ -162,7 +177,15 @@ std::string Setup::remove(const Order& order, bool* restart)
         return why;
     }
 
-    if (!has(order.product))
+    std::vector<Order> known;
+    const auto isKnown = [this](const Order& order)
+    {
+        return has(order.product);
+    };
+
+    std::copy_if(orders.begin(), orders.end(), std::back_inserter(known), isKnown);
+
+    if (known.empty())
     {
         return "There is no record of what it left here";
     }
@@ -172,7 +195,13 @@ std::string Setup::remove(const Order& order, bool* restart)
         return why;
     }
 
-    why = takeAway(order, restart);
+    for (const Order& order : known)
+    {
+        if (why = takeAway(order, restart); !why.empty())
+        {
+            break;
+        }
+    }
 
     if (why.empty())
     {
@@ -208,9 +237,16 @@ std::string Setup::takeAway(const Order& order, bool* restart)
         return "Its record cannot be read";
     }
 
-    Script script(
-        d->ground, d->journal, package,
-        { "uninstall", order.version, d->ground.native(d->folder + "/work"), order.seconds, {}, order.applications });
+    Script script(d->ground, d->journal, package,
+                  {
+                      "uninstall",
+                      order.version,
+                      d->ground.native(d->folder + "/work"),
+                      order.seconds,
+                      {},
+                      order.applications,
+                      {}
+                  });
 
     if (!script.takeAway(into, items, &why) || !script.remove({ log, text }, &why))
     {

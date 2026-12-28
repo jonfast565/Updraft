@@ -4,6 +4,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/legacy/Address.h"
 #include "updraft/legacy/Cli.h"
+#include "updraft/legacy/JoinFile.h"
 #include "updraft/legacy/OwnFile.h"
 #include "updraft/model/SystemWords.h"
 #include "updraft/settings/LocalSettings.h"
@@ -1076,28 +1077,8 @@ void SettingsBook::failed(const std::string& why)
 
 SettingsBook::Joining SettingsBook::joining(std::string_view file) const
 {
-    const auto o = file.size() > settings::SettingsEdit::kMaxBytes ? std::nullopt : Json::parse(file);
-
-    if (const std::string why = OwnFile::joinProblem(o.value_or(Json())); !why.empty())
-    {
-        return { out(why), {} };
-    }
-
-    const auto root = base::Crypto::fromBase64Up((*o)["root_certificate"].asString(), 8192);
-
-    if (!root)
-    {
-        return { "There is no fleet in that file.", {} };
-    }
-
-    std::string print;
-
-    for (const char c : base::Crypto::sha256Hex(*root))
-    {
-        print += (print.size() % 5 == 4 ? " " : "") + std::string(1, c);
-    }
-
-    return { {}, "Is this the fingerprint they gave you? " + print };
+    const JoinFile chosen = JoinFile::read(file);
+    return chosen.problem.empty() ? Joining{ {}, chosen.question() } : Joining{ out(chosen.problem), {} };
 }
 
 } // namespace updraft::legacy

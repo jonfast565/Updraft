@@ -31,6 +31,8 @@ public:
 
     static std::set<Installed> read(const Ground& ground, const std::string& path, std::string* into = nullptr);
 
+    static std::vector<std::string> sections(const Ground& ground, const std::string& path);
+
     static std::string text(const Setup::Order& order, const std::string& into, const std::set<Installed>& items);
 };
 

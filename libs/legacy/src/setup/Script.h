@@ -28,12 +28,13 @@ class Script
 public:
     struct Run
     {
-        std::string mode;              // install | upgrade | downgrade | repair
-        std::string previous;          // the version before
-        std::string work;              // a private folder, as the system writes it
-        int seconds = 3600;            // the most a program it starts may take
-        std::string into = {};         // goes before the script's own InstallDir
-        std::string applications = {}; // the owner's folder for applications, "" = the system's
+        std::string mode;                       // install | upgrade | downgrade | repair
+        std::string previous;                   // the version before
+        std::string work;                       // a private folder, as the system writes it
+        int seconds = 3600;                     // the most a program it starts may take
+        std::string into = {};                  // goes before the script's own InstallDir
+        std::string applications = {};          // the owner's folder for applications, "" = the system's
+        std::vector<std::string> sections = {}; // the optional ones that were chosen
     };
 
     Script(Ground& ground, Journal& journal, const PackageFile& package, Run run);
@@ -87,6 +88,7 @@ private:
     static const std::map<std::string, Spec>& commands();
 
     std::string codeRefusal(const std::vector<uds::Instr>& code) const;
+    bool isLeftOut(const uds::SectionIR& section) const;
     bool isOfLeftOutPart(const uds::RequirementIR& r) const;
     std::string requirementRefusal(const uds::RequirementIR& r) const;
     static std::string pageRefusal(const uds::PageIR& page);
@@ -198,6 +200,7 @@ private:
     const PackageFile& m_package;
     const uds::Program& m_program;
     std::string m_into;
+    std::vector<std::string> m_sections;
     std::string m_work;
     int m_seconds;
     std::map<std::string, std::string> m_vars;

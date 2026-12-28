@@ -32,6 +32,26 @@ std::set<Installed> InstallLog::read(const Ground& ground, const std::string& pa
     return out;
 }
 
+std::vector<std::string> InstallLog::sections(const Ground& ground, const std::string& path)
+{
+    std::vector<std::string> out;
+    std::string why;
+    const auto text = ground.there(path) ? ground.read(path, &why) : std::nullopt;
+    const auto doc = text ? base::Json::parse(*text) : std::nullopt;
+
+    if (!doc)
+    {
+        return out;
+    }
+
+    for (const base::Json& s : (*doc)["sections"].array())
+    {
+        out.push_back(s.asString());
+    }
+
+    return out;
+}
+
 std::string InstallLog::text(const Setup::Order& order, const std::string& into, const std::set<Installed>& items)
 {
     base::Json::Array all;
@@ -41,13 +61,26 @@ std::string InstallLog::text(const Setup::Order& order, const std::string& into,
         all.push_back(base::Json(base::Json::Array{ i.kind, i.target, i.meta }));
     }
 
-    return base::Json()
-        .set("format", 1)
-        .set("product", order.product)
-        .set("version", order.version)
-        .set("folder", into)
-        .set("items", base::Json(std::move(all)))
-        .dump();
+    base::Json::Array sections;
+
+    for (const std::string& s : order.sections)
+    {
+        sections.emplace_back(s);
+    }
+
+    base::Json log = base::Json()
+                         .set("format", 1)
+                         .set("product", order.product)
+                         .set("version", order.version)
+                         .set("folder", into)
+                         .set("items", base::Json(std::move(all)));
+
+    if (!sections.empty())
+    {
+        log.set("sections", base::Json(std::move(sections)));
+    }
+
+    return log.dump();
 }
 
 } // namespace updraft::legacy

@@ -1,6 +1,7 @@
 #include "updraft/legacy/Contents.h"
 
 #include "updraft/base/Text.h"
+#include "updraft/legacy/CentralSettings.h"
 #include "updraft/legacy/Charset.h"
 #include "updraft/model/HelpRequest.h"
 
@@ -292,6 +293,11 @@ Contents::Detail Contents::detail(Tab tab) const
     }
 
     const bool shelf = tab == Tab::Software;
+
+    if (m_view.error == CentralSettings::kNoneYet)
+    {
+        return { View::Tone::Neutral, "Not set up yet", m_view.error, {} };
+    }
 
     if (!m_view.error.empty() && !(shelf && m_told))
     {
