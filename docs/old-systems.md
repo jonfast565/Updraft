@@ -45,9 +45,11 @@ One file for each kind of system. Only Updraft itself is in it; Updraft Fleet ne
 | System 6 to Mac OS 9 | `Updraft-Installer-<version>-….bin`, one for PowerPC and one for 68K | the folder Updraft in a disk's Applications folder, or on the disk itself | at every start, with an alias in Startup Items |
 | Mac OS X 10.9 and later, Intel | `Updraft-<version>-macosx-intel.pkg` | `/Library/Application Support/Updraft`, the window in Applications | every hour |
 
+Old disks take short names only: call the files `SETUP.EXE` and, on a Mac, anything up to 31 characters.
+
 **`SETUP.EXE` and Updraft Installer** have the same pages (`legacy::Installation`): Welcome, Folder, Options, Ready, Installing, Finished.
 
-- They first check what is in them against its SHA-256: a damaged copy says so and installs nothing. That finds damage, not a forgery.
+- They first check what is in them against its SHA-256: a damaged package says so and installs nothing. That finds damage, not a forgery. On a 68K Mac the installer's own program isn't covered: it is in the resource fork.
 - An Updraft that is there is updated where it is. Settings, history and the place in the fleet stay. An older version over a newer one is refused.
 - **Join a fleet** takes the fleet's `config.jsn`. One beside the installer is offered, and its fingerprint is shown before anything happens. On a computer that has settings it isn't chosen by itself.
 - A folder with other files in it is refused.
@@ -87,7 +89,7 @@ One file for each kind of system. Only Updraft itself is in it; Updraft Fleet ne
 **Tried:** `SETUP.EXE` on Windows 95 in an emulator: every page, installing, updating over it, uninstalling, a damaged copy. With a client built to act as on Windows 3.1, too, with the group in Windows 95's Program Manager.
 Updraft Installer for PowerPC on Mac OS 9.2 in an emulator: every page, installing, updating, uninstalling. The one for 68K there, too, built to act as on System 6: installing and uninstalling.
 
-**Not tried:** `SETUP.EXE` on real Windows 3.1, 98, Me and any NT, so also not the service and the folder's permissions. The `.msi`: not on any Windows. Updraft Installer on System 6, System 7, a real 68K Mac, and joining a fleet with it. The `.pkg`:
+**Not tried:** `SETUP.EXE` on real Windows 3.1, 98, Me and any NT, so also not the service and the folder's permissions. The `.msi`: not on any Windows. Updraft Installer on System 6, System 7, and a real 68K Mac. Joining a fleet on the page Options of either one, which only the tests do. The `.pkg`:
 its contents are checked and its scripts ran on a made-up folder, but it was never installed.
 
 ## What they do

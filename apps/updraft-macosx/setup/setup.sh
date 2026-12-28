@@ -27,6 +27,7 @@ mkdir -p "$TO"
 chown root:wheel "$TO"; chmod 755 "$TO"
 [ ! -f "$1" ] || install -o root -g wheel -m 600 "$1" "$TO/config.jsn"   # it may hold an enrolment code
 install -o root -g wheel -m 755 "$FROM/updraft-client" "$TO/updraft-client"
+install -o root -g wheel -m 644 "$FROM/roots.pem" "$TO/roots.pem"   # the authorities of today: the system's are old
 install -o root -g wheel -m 644 "$HERE/com.updraft.client.plist" "$JOB"
 rm -rf /Applications/Updraft.app
 cp -R "$FROM/Updraft.app" /Applications/

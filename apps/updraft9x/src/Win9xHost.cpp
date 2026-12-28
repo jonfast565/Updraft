@@ -309,9 +309,12 @@ std::string Win9xHost::refusal(const InstallerSpec& spec, const std::string& ext
 
 std::string Win9xHost::distrust(const std::string& folder)
 {
-    for (const char* file : { "", "\\config.jsn", "\\" UPDRAFT_CLIENT })
+    const std::string settings = folder + "\\config.jsn";
+    const bool none = GetFileAttributesA(settings.c_str()) == INVALID_FILE_ATTRIBUTES &&
+                      GetLastError() == ERROR_FILE_NOT_FOUND; // not set up yet, and nobody else can put one there
+    for (const std::string& path : { folder, none ? folder : settings, folder + "\\" UPDRAFT_CLIENT })
     {
-        if (const std::string why = NtSystem::distrust(folder + file); !why.empty())
+        if (const std::string why = NtSystem::distrust(path); !why.empty())
         {
             return why;
         }

@@ -16,6 +16,7 @@ WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 NEW="$WORK/root/new"   # postinstall puts what is in it into its places
 mkdir -p "$NEW" "$WORK/scripts"
 install -m 755 "$FROM_FOLDER/updraft-client" "$NEW/"
+install -m 644 "$FROM_FOLDER/roots.pem" "$WORK/root/roots.pem"
 install -m 644 "$HERE/com.updraft.client.plist" "$NEW/"
 install -m 644 "$HERE/../../../installer/licences/THIRD-PARTY.txt" "$WORK/root/licences.txt"
 cp -R "$FROM_FOLDER/Updraft.app" "$NEW/"

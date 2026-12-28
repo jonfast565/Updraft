@@ -190,12 +190,12 @@ expect shell.txt 'quick/client/work'
 expect shell.txt 'HOME=/var/root'
 expect apple.txt "it's \"one\" argument"
 for line in 'shell  1.0.0' 'code3  1.0.0' 'code5  - -> 1.0.0  Failed: Ended with code 5' 'killed  - -> 1.0.0  Failed: Stopped by signal 9' 'apple  1.0.0' \
-            'appleerror  - -> 1.0.0  Failed: Ended with code 1' 'nonsense  - -> 1.0.0  Failed: Ended with code 1' 'is not the file the publisher signed' \
+            'appleerror  - -> 1.0.0  Failed: Ended with code 1' 'nonsense  - -> 1.0.0  Failed: Ended with code 1' 'is not the file the publisher approved' \
             'program  - -> 1.0.0  Only packages' 'notallowed  - -> 1.0.0  Not allowed for this computer'; do expect quick.txt "$line"; done
 expect slow.txt 'endless  - -> 1.0.0  Failed: Not finished after 1 min'
 expect busy.txt 'already running'
 expect busy.code 3
-for kind in http gopher https; do expect $kind.txt 'code3  1.0.0'; expect $kind.txt 'is not the file the publisher signed'; done
+for kind in http gopher https; do expect $kind.txt 'code3  1.0.0'; expect $kind.txt 'is not the file the publisher approved'; done
 if grep -q 'code3  1.0.0' "$OUT/stranger.txt" || ! grep -qi 'certificate' "$OUT/stranger.txt"; then echo "FAIL  https to a stranger"; cat "$OUT/stranger.txt"; failed=1; else echo "ok    a stranger's certificate is refused"; fi
 expect package1.txt 'package  1.0.0'; expect packaged1.txt 'from=install'; expect packaged1.txt './only in one.txt'; expect packaged1.txt '755'; expect packaged1.txt 'proof.sh'
 expect package2.txt 'package  2.0.0'; expect packaged2.txt 'from=upgrade 1.0.0'; expect packaged2.txt 'version 2'

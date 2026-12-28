@@ -285,7 +285,7 @@ expect quick REMOVED.TXT 'installed by testsetup, 1 arguments'
 expect quick PAUSED.INI 'Paused=1'
 expect quick SKIP.TXT 'Skipped'
 expect quick LATER.TXT 'That time has passed'
-expect quick I_tamper.TXT 'is not the file the publisher signed'
+expect quick I_tamper.TXT 'is not the file the publisher approved'
 for n in 1 2 3 4; do expect shelf DRIVE$n.TXT 'driven'; done
 expect shelf REMOVED.TXT 'installed by testsetup'
 expect shelf ASKED.INI 'Asked for'
@@ -326,7 +326,7 @@ if [ -n "$SERVER" ]; then
     expect network G_$at.TXT 'installed by testsetup'
     expect network S_$at.TXT 'good  1.0.0'
     expect network S_$at.TXT 'script  1.0.0'
-    expect network T_$at.TXT 'is not the file the publisher signed'
+    expect network T_$at.TXT 'is not the file the publisher approved'
   done
   expect network C_NOBODY.TXT 'Cannot reach 10.0.2.100: nobody answers on port 81'
   expect network V_signed.TXT 'signed  1.0.0  Up to date'; expect network SIGNED.TXT 'installed by testsetup'

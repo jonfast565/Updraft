@@ -10,10 +10,11 @@ pkgutil --expand "$WORK/one.pkg" "$WORK/one"
 lsbom -pfMUG "$WORK/one/Bom" | grep -vE '/\._[^/]*	' > "$WORK/list"   # ._ is what this Mac notes at a file
 has() { grep -qF "$1" "$WORK/list" || { cat "$WORK/list" >&2; fail "not in the package: $1"; }; }
 has "./licences.txt	-rw-r--r-- 	root	wheel"
+has "./roots.pem	-rw-r--r-- 	root	wheel"
 has "./new/updraft-client	-rwxr-xr-x 	root	wheel"
 has "./new/com.updraft.client.plist	-rw-r--r-- 	root	wheel"
 has "./new/Updraft.app/Contents/MacOS/Updraft	-rwxr-xr-x 	root	wheel"
-! grep -vE '^\.(/licences.txt|/new(/.*)?)?	' "$WORK/list" || fail "it names a folder that isn't Updraft's"
+! grep -vE '^\.(/licences.txt|/roots.pem|/new(/.*)?)?	' "$WORK/list" || fail "it names a folder that isn't Updraft's"
 ! grep -E '	[-d]...(...)?.w' "$WORK/list" || fail "somebody other than root may change it"
 grep -q 'install-location="/Library/Application Support/Updraft"' "$WORK/one/PackageInfo" || fail "it goes somewhere else"
 ! grep -q '<bundle ' "$WORK/one/PackageInfo" || fail "the window may land somewhere else"

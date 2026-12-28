@@ -1,5 +1,6 @@
 #include "SettingsDialog.h"
 
+#include "SettingsPlaces.h"
 #include "AskDialog.h"
 #include "ListLook.h"
 #include "Look.h"
@@ -28,17 +29,6 @@ namespace
 constexpr UINT kTimer = 1;
 constexpr UINT kTimerStep = 150;
 constexpr int kMostTyped = 1000;
-// as in window.rc
-constexpr long kEdge = 8;
-constexpr long kFieldTop = 136;
-constexpr long kSaidTop = 153;
-constexpr long kSaidHigh = 17;
-constexpr long kListTop = 24;
-constexpr long kListHigh = 106;
-constexpr long kWhole = 364;
-constexpr long kActLeft = 290;
-constexpr long kActWide = 82;
-constexpr long kActHigh = 14;
 const std::vector<int> kWidths[2] =
 {
     {
@@ -610,27 +600,31 @@ bool SettingsDialog::put(int id, RECT at) const
 
 void SettingsDialog::showButtons()
 {
+    const SettingsPlaces& at = SettingsPlaces::ofLook();
     const auto all = m_book.buttons();
     const auto foot = m_book.foot();
     // beside the field and below that; without a field in a row in its place
     const bool field = m_book.field().control != Control::Nothing;
     const long more = !m_book.first() && int(all.size()) == Book::kMostButtons && m_book.about().empty()
-                          ? kSaidHigh
+                          ? at.saidHigh
                           : 0; // a list of entries: nothing is said below it
 
-    if (put(IDC_SETTINGS, { kEdge, kListTop, kWhole, kListHigh + more }))
+    if (put(IDC_SETTINGS, { at.edge, at.listTop, at.whole, at.listHigh + more }))
     {
         ListLook::stretch(item(IDC_SETTINGS), m_columns); // a scroll bar may have come
     }
 
     for (int i = 0; i < int(all.size()); ++i)
     {
-        put(IDC_DO + i, field ? RECT{ kActLeft, i == 0 ? kFieldTop : kSaidTop, kActWide, kActHigh }
-                              : RECT{ kEdge + i * (kActWide + 4), kFieldTop + more, kActWide, kActHigh });
+        put(IDC_DO + i, field ? RECT{ at.actLeft, i == 0 ? at.fieldTop : at.saidTop, at.actWide, at.actHigh }
+                              : RECT{ at.edge + i * (at.actWide + 4), at.fieldTop + more, at.actWide, at.actHigh });
     }
 
     put(IDC_SAID,
-        { kEdge, field || !all.empty() ? kSaidTop + 1 : kFieldTop, field ? kActLeft - 2 * kEdge : kWhole, kSaidHigh });
+    {
+        at.edge, field || !all.empty() ? at.saidTop + 1 : at.fieldTop, field ? at.actLeft - 2 * at.edge : at.whole,
+        at.saidHigh
+    });
 
     for (int i = 0; i < Book::kMostButtons; ++i)
     {
