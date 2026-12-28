@@ -137,7 +137,7 @@ void InstallerWindow::show()
     const Look now = look();
     const bool options = !m_removal && m_installation.page() == Page::Options;
     const bool asks = m_removal && m_removal->page() == legacy::Removal::Page::Ask;
-    const bool opens = !m_removal && now.worked && !m_installation.restart();
+    const bool opens = mayOpen();
     Controls::text(m_title, now.title);
     Controls::text(m_text, base::Text::replaceAll(now.text, "\n", "\r"));
     see(m_text, !options);
@@ -359,10 +359,14 @@ void InstallerWindow::leave()
     }
 }
 
+bool InstallerWindow::mayOpen() const
+{
+    return !m_removal && m_installation.worked() && !m_installation.restart() && !MacSystem::before7();
+}
+
 std::string InstallerWindow::opens() const
 {
-    const bool there = !m_removal && m_installation.worked() && !m_installation.restart();
-    return there && m_opens ? m_installation.folder() : std::string();
+    return mayOpen() && m_opens ? m_installation.folder() : std::string();
 }
 
 void InstallerWindow::goOn()

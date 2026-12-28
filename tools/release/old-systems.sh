@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The clients for old systems (docs/old-systems.md): for each a folder to put on such a computer, as .zip, and the package by which it updates itself.
+# The clients for old systems (docs/old-systems.md): for each an installer, its files in a .zip, and the package by which it updates itself.
 # Their compilers have to be there; nothing is left out quietly. release.sh runs it, after the Mac's build, whose updraftctl makes the packages.
 #   WIN9X_TOOLCHAIN_DIR   tools/win9x/build-toolchain.sh made it; build/windows-toolchain
 #   RETRO68               Retro68's toolchain for PowerPC and 68K, with our patch; build/macos9-toolchain/toolchain
@@ -20,6 +20,7 @@ make_client() {   # name, source, CMake options...
   cmake -S "$SRC/apps/$from" -B "$at" "$@" && cmake --build "$at" -j "$JOBS"
 }
 package() { "$SRC/tools/oldsystems/make-self-package.sh" "$1" "$2" "$VERSION" "$GOT/updraft-$VERSION-$1.upkg"; }
+installer() { "$SRC/tools/oldsystems/make-installer.sh" "$1" "$2" "$VERSION" "$GOT/$3"; }
 folder() {   # name of the .zip, then what goes into it
   local name="Updraft-$VERSION-$1" at="$W/folders/Updraft-$VERSION-$1"; shift
   mkdir -p "$at"; cp -Rp "$@" "$at/"; cp "$SRC/installer/licences/THIRD-PARTY.txt" "$at/licences.txt"
@@ -31,15 +32,19 @@ B="$W/windows"
 folder windows-3.1-to-me "$B/updraft9x.exe" "$B/updraft3.exe" "$B/updinput.exe" "$B/Updraft.exe" "$B/roots.pem"
 folder windows-nt-3.1-to-8.1 "$B/nt/updraftnt.exe" "$B/nt/Updraft.exe" "$B/nt/roots.pem"
 package windows9x-x86 "$B"; package windowsnt-x86 "$B/nt"
+installer windows "$B" "Updraft-Setup-$VERSION-windows-3.1-to-nt4.exe"
 
 make_client macos9 updraft-macos9 "-DCMAKE_TOOLCHAIN_FILE=$RETRO68/powerpc-apple-macos/cmake/retroppc.toolchain.cmake"
 make_client macos68k updraft-macos9 "-DCMAKE_TOOLCHAIN_FILE=$RETRO68/m68k-apple-macos/cmake/retro68.toolchain.cmake"
 folder macos-7-to-9-powerpc "$W/macos9/Updraft.bin" "$W/macos9/Updraft.dsk" "$W/macos9/roots.pem"
 folder macos-6-to-8-68k "$W/macos68k/Updraft.bin" "$W/macos68k/Updraft.dsk" "$W/macos68k/roots.pem"
 package macos9-ppc "$W/macos9"; package macos9-m68k "$W/macos68k"
+installer macos9 "$W/macos9" "Updraft-Installer-$VERSION-macos-7-to-9-powerpc.bin"
+installer macos9 "$W/macos68k" "Updraft-Installer-$VERSION-macos-6-to-8-68k.bin"
 
 "$SRC/apps/updraft-macosx/build.sh"
 M="$SRC/build/macosx"
 (cd "$M/Updraft for Mac OS X" && folder macosx-intel ./*)
 package macosx-x86 "$M/x86_64"
+"$SRC/apps/updraft-macosx/setup/make-package.sh" "$M/Updraft for Mac OS X" x86_64 "$VERSION" "$GOT/Updraft-$VERSION-macosx-intel.pkg"
 deliver old-systems "$GOT"/*

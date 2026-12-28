@@ -3,7 +3,7 @@
 // | Description: The installer's one window: the pages of legacy::Installation, or of                |
 // |              legacy::Removal, in the look of the system.                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "SetupHost.h"
@@ -61,6 +61,7 @@ private:
 
     Look look() const;
     ControlHandle add(short kind, const Rect& at, const char* title = "", bool small = false) const;
+    bool mayOpen() const;                        // the client, at the end: System 6 can't
     static std::string plain(std::string label); // without Windows' marks for keys
     void show();
     void showOptions(bool there);

@@ -1,0 +1,20 @@
+#!/bin/sh
+# Before the files of the .pkg go in: is this the right Mac, and is what is there not newer? What it says is in the system's install log.
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+VERSION="@VERSION@"; FROM="@FROM@"; BEFORE="@BEFORE@"   # Mac OS X from FROM on and older than BEFORE; no BEFORE: any later one
+APP=/Applications/Updraft.app
+
+no() { echo "Updraft: $1" >&2; exit 1; }
+
+older() {   # A.B.C is an older version than A.B.C
+  awk -v a="$1" -v b="$2" 'BEGIN { split(a, x, "."); split(b, y, "."); for (i = 1; i <= 3; ++i) if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 < y[i] + 0); exit 1 }'
+}
+
+[ "$3" = / ] || no "it goes onto the disk that this Mac started from."
+[ "$(sysctl -n hw.optional.arm64 2>/dev/null)" != 1 ] || no "this Mac has Apple silicon: it runs the Updraft agent, not this client."
+SYSTEM=$(sw_vers -productVersion)
+! older "$SYSTEM" "$FROM" || no "Mac OS X $SYSTEM is too old for this package."
+[ -z "$BEFORE" ] || older "$SYSTEM" "$BEFORE" || no "there is another package for Mac OS X $SYSTEM."
+THERE=$(defaults read "$APP/Contents/Info" CFBundleShortVersionString 2>/dev/null)
+[ -z "$THERE" ] || ! older "$VERSION" "$THERE" || no "version $THERE is on this Mac, and it is newer."
+exit 0

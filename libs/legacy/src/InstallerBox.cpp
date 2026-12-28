@@ -89,9 +89,9 @@ bool InstallerBox::readList(const std::string& tail)
         m_parts.push_back({ p["platform"].asString(), p["size"].integer().value_or(0), p["sha256"].asString() });
     }
 
-    const auto usable = [](const Part& p)
+    const auto usable = [](const Part& p) // a 68K Mac has the program in the resource fork: then it is empty here
     {
-        return p.size > 0 && p.sha256.size() == 64;
+        return (p.size > 0 || (p.size == 0 && p.platform.empty())) && p.sha256.size() == 64;
     };
 
     return m_parts.size() > 1 && m_parts.front().platform.empty() &&

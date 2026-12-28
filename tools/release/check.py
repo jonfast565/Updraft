@@ -3,6 +3,7 @@
   check.py FOLDER VERSION COMMIT PLATFORM...      (release.sh check)"""
 import hashlib
 import io
+import json
 import pathlib
 import re
 import struct
@@ -16,6 +17,7 @@ ALL = {   # platform: (what the notes call it, {file: what it is})
     "windows-x64": ("Windows 10 and later, x64", {
         "Updraft-{v}-windows-x64.msi": "Updraft, and Updraft Fleet if ticked", "UpdraftFleetServer-{v}-windows-x64.msi": "Fleet server",
         "updraft-agent-{v}-windows-x64.zip": "Agent, the files alone",
+        "Updraft-{v}-windows-2000-to-8.1.msi": "Updraft for Windows 2000 to 8.1",
         "updraft-{v}-windows-x64.upkg": "", "updraft-fleet-{v}-windows-x64.upkg": "", "updraft-fleet-server-{v}-windows-x64.upkg": ""}),
     "windows-arm64": ("Windows 11, Arm", {
         "Updraft-{v}-windows-arm64.msi": "Updraft, and Updraft Fleet if ticked", "UpdraftFleetServer-{v}-windows-arm64.msi": "Fleet server",
@@ -32,9 +34,12 @@ ALL = {   # platform: (what the notes call it, {file: what it is})
         "Updraft-Setup-{v}-linux-arm64": "Updraft, and Updraft Fleet if ticked", "updraft-agent_{v}_arm64.deb": "Agent alone",
         "updraft-{v}-linux-arm64.upkg": "", "updraft-window-{v}-linux-arm64.upkg": "", "updraft-fleet-{v}-linux-arm64.upkg": "", "updraft-fleet-server-{v}-linux-arm64.upkg": "Fleet server"}),
     "old-systems": ("Old systems", {
-        "Updraft-{v}-windows-3.1-to-me.zip": "Windows 3.1, 95, 98, Me", "Updraft-{v}-windows-nt-3.1-to-8.1.zip": "Windows NT 3.1 to 8.1",
-        "Updraft-{v}-macos-6-to-8-68k.zip": "System 6 to Mac OS 8.1, 68K", "Updraft-{v}-macos-7-to-9-powerpc.zip": "Mac OS 7.1.2 to 9, PowerPC",
-        "Updraft-{v}-macosx-intel.zip": "Mac OS X 10.9 and later, Intel",
+        "Updraft-Setup-{v}-windows-3.1-to-nt4.exe": "Windows 3.1, 95, 98, Me, NT 3.1 to 4",
+        "Updraft-Installer-{v}-macos-6-to-8-68k.bin": "System 6 to Mac OS 8.1, 68K", "Updraft-Installer-{v}-macos-7-to-9-powerpc.bin": "Mac OS 7.1.2 to 9, PowerPC",
+        "Updraft-{v}-macosx-intel.pkg": "Mac OS X 10.9 and later, Intel",
+        "Updraft-{v}-windows-3.1-to-me.zip": "Windows 3.1, 95, 98, Me, the files alone", "Updraft-{v}-windows-nt-3.1-to-8.1.zip": "Windows NT 3.1 to 8.1, the files alone",
+        "Updraft-{v}-macos-6-to-8-68k.zip": "System 6 to Mac OS 8.1, 68K, the files alone", "Updraft-{v}-macos-7-to-9-powerpc.zip": "Mac OS 7.1.2 to 9, PowerPC, the files alone",
+        "Updraft-{v}-macosx-intel.zip": "Mac OS X 10.9 and later, Intel, the files alone",
         "updraft-{v}-windows9x-x86.upkg": "", "updraft-{v}-windowsnt-x86.upkg": "", "updraft-{v}-macos9-ppc.upkg": "",
         "updraft-{v}-macos9-m68k.upkg": "", "updraft-{v}-macosx-x86.upkg": ""}),
 }
@@ -44,7 +49,9 @@ QT_MAY = set("""Core Gui Network OpenGL OpenGLWidgets Widgets Svg SvgWidgets DBu
     Quick QuickTemplates2 QuickLayouts QuickShapes WaylandClient WaylandEglClientHwIntegration WlShellIntegration XcbQpa EglFSDeviceIntegration""".split())
 QT_LIBRARY = re.compile(r"(?:^|/)(?:lib)?Qt6?([A-Z][A-Za-z0-9]*)(?:\.framework/|\.dll$|\.so(?:\.|$)|\.dylib$)")
 QT_NEVER = re.compile(r"virtualkeyboard|qtquick3d|qtcharts|qtlottie|qtgraphs", re.I)
-MACHINE = {"x64": 0x8664, "arm64": 0xAA64}
+MACHINE = {"x64": 0x8664, "arm64": 0xAA64, "x86": 0x14C}
+BOXES = {"exe": {"windows9x-x86", "windowsnt-x86"}, "powerpc.bin": {"macos9-ppc"}, "68k.bin": {"macos9-m68k"}}   # the clients in each installer for old systems
+BOX = b"UPDRAFT-BOX-1\n"   # tools/oldsystems/box.py
 
 
 class Check:
@@ -82,8 +89,61 @@ class Check:
                 self.contents(platform, path.name, {n: (lambda n=n: z.read(n)) for n in z.namelist()})
         elif path.suffix == ".dmg":
             self.image(platform, path)
+        elif path.suffix == ".msi":
+            self.installer(platform, path)
+        elif path.suffix == ".pkg":
+            self.mac_package(path)
+        elif path.suffix == ".bin":   # MacBinary: a header of 128 bytes, then the data fork, whose length is in it
+            data = path.read_bytes()
+            self.box(platform, path.name, data[128:128 + struct.unpack_from(">I", data, 83)[0]])
         elif path.suffix == ".exe":
-            self.windows(platform, path.name, path.open("rb").read(4096))
+            data = path.read_bytes()
+            self.windows("windows-x86" if platform == "old-systems" else platform, path.name, data)
+            if platform == "old-systems":
+                self.box(platform, path.name, data)
+
+    def installer(self, platform, path):   # a database of Windows Installer, whose summary names the processor
+        data, arch = path.read_bytes(), "x86" if "-2000-to-" in path.name else platform.split("-")[1]
+        named = {"x86": b"Intel;", "x64": b"x64;", "arm64": b"Arm64;"}[arch]
+        if data[:8] != bytes.fromhex("d0cf11e0a1b11ae1") or named not in data:
+            self.fault(f"{path.name}: is no .msi for {arch}")
+
+    def box(self, platform, name, data):   # an installer for old systems: the packages follow the program, then their list
+        try:
+            if not data.endswith(BOX):
+                raise ValueError
+            end = len(data) - len(BOX) - 8
+            start = end - int(data[end:end + 8])
+            listed, at = json.loads(data[start:end]), 0
+            packages = {}
+            for part in listed["parts"]:
+                if hashlib.sha256(data[at:at + part["size"]]).hexdigest() != part["sha256"]:
+                    raise ValueError
+                packages[part["platform"]] = data[at:at + part["size"]]
+                at += part["size"]
+        except (ValueError, KeyError):
+            return self.fault(f"{name}: what is in it is damaged")
+        wanted = next(systems for ending, systems in BOXES.items() if name.endswith(ending))
+        if at != start or packages.keys() - {""} != wanted or listed["version"] != self.version:
+            self.fault(f"{name}: has other clients in it, or another version")
+        for system in sorted(packages.keys() & wanted):
+            with tempfile.NamedTemporaryFile(suffix=".upkg") as file:
+                file.write(packages[system])
+                file.flush()
+                self.contents(platform, f"{name}: {system}", self.package(file.name))
+
+    def mac_package(self, path):   # opened, not installed
+        with tempfile.TemporaryDirectory() as at:
+            root = pathlib.Path(at) / "all"
+            if subprocess.run(["pkgutil", "--expand-full", path, root], capture_output=True).returncode != 0:
+                return self.fault(f"{path.name}: is no package of Mac OS X")
+            if f' version="{self.version}"' not in (root / "PackageInfo").read_text():
+                self.fault(f"{path.name}: is another version")
+            files = {str(f.relative_to(root)): f.read_bytes for f in root.rglob("*") if f.is_file()}
+            self.contents("old-systems", path.name, files)
+            for program in ("Payload/new/updraft-client", "Payload/new/Updraft.app/Contents/MacOS/Updraft"):
+                if program not in files or subprocess.run(["lipo", "-archs", root / program], capture_output=True, text=True).stdout.strip() != "x86_64":
+                    self.fault(f"{path.name}: has no {program.rsplit('/', 1)[-1]} for Intel")
 
     @staticmethod
     def package(path):   # a .upkg is a tar, compressed with zstd

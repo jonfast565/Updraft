@@ -34,6 +34,62 @@ Nothing older works: Windows 1 and 2 and System 1 to 5 have neither the memory n
 
 These numbers come from how the programs are built, not from such computers.
 
+## Installing
+
+One file for each kind of system. Only Updraft itself is in it; Updraft Fleet needs a newer computer. The `.zip` files with the programs alone are still there, for putting them in place by hand ([Using them](#using-them)).
+
+| System | Installer | Puts Updraft into | Checks |
+|---|---|---|---|
+| Windows 3.1, 95, 98, Me, NT 3.1 to 4 | `Updraft-Setup-<version>-windows-3.1-to-nt4.exe` (`SETUP.EXE` below) | `C:\Program Files\Updraft`, before Windows 95 `C:\UPDRAFT` | at every start; on NT with its service, every hour |
+| Windows 2000 to 8.1 | `Updraft-<version>-windows-2000-to-8.1.msi` | `%ProgramFiles%\Updraft` | with its service, every hour |
+| System 6 to Mac OS 9 | `Updraft-Installer-<version>-….bin`, one for PowerPC and one for 68K | the folder Updraft in a disk's Applications folder, or on the disk itself | at every start, with an alias in Startup Items |
+| Mac OS X 10.9 and later, Intel | `Updraft-<version>-macosx-intel.pkg` | `/Library/Application Support/Updraft`, the window in Applications | every hour |
+
+**`SETUP.EXE` and Updraft Installer** have the same pages (`legacy::Installation`): Welcome, Folder, Options, Ready, Installing, Finished.
+
+- They first check what is in them against its SHA-256: a damaged copy says so and installs nothing. That finds damage, not a forgery.
+- An Updraft that is there is updated where it is. Settings, history and the place in the fleet stay. An older version over a newer one is refused.
+- **Join a fleet** takes the fleet's `config.jsn`. One beside the installer is offered, and its fingerprint is shown before anything happens. On a computer that has settings it isn't chosen by itself.
+- A folder with other files in it is refused.
+- All or nothing: when a step fails, everything is as before.
+- Uninstalling leaves the settings and the history, unless you tick that they go, too. What Updraft installed stays.
+
+**Windows, `SETUP.EXE`:**
+
+- One program with both clients in it. On Windows 2000 and later it names the `.msi`.
+- Behind the pages is the blue background of its time. It leaves the task bar free, blocks no other program, and goes with the pages.
+- There is an entry in the Start menu. Windows 3.1 and NT 3.x get a group in the Program Manager instead, told over DDE. If the Program Manager doesn't answer, Updraft is installed without icons, and the last page says which file to open.
+- On NT the folder can only be changed by administrators afterwards.
+- Uninstall with *Add/Remove Programs*, or before Windows 95 with the icon *Uninstall Updraft*. There a copy of the uninstaller stays in the folder for temporary files.
+- Win32s for Windows 3.1 isn't in it: it is Microsoft's, and has to be there first.
+
+**Windows, the `.msi`:**
+
+- It asks for nothing newer than Windows Installer 1.1, which came with Windows 2000 (`installer/check-old-msi.ps1` checks each build).
+- `msiexec /i Updraft-….msi /qn CONFIG=C:\path\config.jsn` joins a fleet, if the computer has no settings yet. There is a page for it, too.
+- It refuses Windows 10 and later, and a computer with an Updraft from `SETUP.EXE`: uninstall that first.
+
+**Classic Mac OS:**
+
+- You choose a disk, not a folder. Mac OS 7 and later also get an alias in the Apple menu.
+- System 6 has no Startup Items; the installer says so.
+- To uninstall, open the installer again: *File, Uninstall Updraft…*
+- The one for 68K refuses a PowerPC Mac and names the other.
+- The `.bin` is MacBinary: StuffIt Expander or the browser of that time unpacks it.
+
+**Mac OS X:**
+
+- The package does what `setup.sh` does. It refuses Macs with Apple silicon, systems before 10.9 and an older version; the reason is in the system's install log.
+- It takes no `config.jsn` from beside it, because anything can put one into a downloads folder and nobody would see it. Join in the window: *Preferences…*, *Join a Fleet…*
+- It isn't signed: open it with Control-click.
+- To uninstall: `sudo launchctl unload -w /Library/LaunchDaemons/com.updraft.client.plist`, then remove that file, `/Library/Application Support/Updraft` and `Updraft.app`.
+
+**Tried:** `SETUP.EXE` on Windows 95 in an emulator: every page, installing, updating over it, uninstalling, a damaged copy. With a client built to act as on Windows 3.1, too, with the group in Windows 95's Program Manager.
+Updraft Installer for PowerPC on Mac OS 9.2 in an emulator: every page, installing, updating, uninstalling. The one for 68K: see below.
+
+**Not tried:** `SETUP.EXE` on real Windows 3.1, 98, Me and any NT, so also not the service and the folder's permissions. The `.msi`: not on any Windows. Updraft Installer on System 6, System 7, a real 68K Mac, and joining a fleet with it. The `.pkg`:
+its contents are checked and its scripts ran on a made-up folder, but it was never installed.
+
 ## What they do
 
 | | |
@@ -71,7 +127,7 @@ The client does all of an install or none of it. What it changed is put back whe
 
 An install is refused before anything changes when its script needs what the client does not have:
 
-- everywhere: `ExecCapture`, `EnvSet`, `EnvDelete`, `EnvPath…`, `RegisterFileAssoc`, `Service…`, `Firewall…`, `ScheduledTask…`, activation, a requirement for another package, and a page field that must be answered. Optional sections are left out. A command marked `/nofail` is skipped.
+- everywhere: `ExecCapture`, `EnvSet`, `EnvDelete`, `EnvPath…`, `RegisterFileAssoc`, `Service…`, `Firewall…`, `ScheduledTask…`, activation, a requirement for another package, and a page field that must be answered. Optional sections are left out, except in the installers above, which choose them. A command marked `/nofail` is skipped.
 - the rule about answers in paths, because nobody is asked anything there. Whole values in commands, the system's own folders and (Mac OS X, as root)
   other people's links are treated as in the newer agents. On Mac OS X the client looks at a path and then uses it, so somebody who swaps a folder at
   just that moment is not noticed; the newer agents hold the folder open instead.
@@ -94,6 +150,15 @@ tools/oldsystems/make-self-package.sh windows9x-x86 build/win9x-next 99.0.0 updr
 The new program first has to answer with its version from its own folder; then it takes the place of the old one, with the window. An open window closes and comes back. The old
 program stays until the new one ran. On NT the service starts again. On Mac OS 9 the new program cannot be tried first, and the person is asked to quit Updraft and open it again.
 Two files are renamed one after the other: if the power goes just between them, the program has to be copied back by hand.
+
+**Where the client came by the `.msi`**, it updates itself with the newer `.msi` and never with a `.upkg`, which Windows Installer would undo. Put it into the same release, for the platform `windowsnt-x86-msi`:
+
+```
+updraftctl release create updraft-99.0.0-windowsnt-x86.upkg --windows-installer windowsnt-x86=Updraft-99.0.0-windows-2000-to-8.1.msi --product updraft --version 99.0.0 ...
+```
+
+A copy of the running client installs it and waits for the new one to answer. If that doesn't start, it installs the `.msi` from before again (`GOBACK=1`). Both are kept in the client's folder `msi`: before Windows 7, Windows Installer keeps a copy without the files.
+**Tested with a made-up computer, not on Windows.**
 
 ### Over HTTP and gopher
 
@@ -368,6 +433,8 @@ Few authorities for programs are in `roots.pem`, which is made for servers. Put 
 
 ## Using them
 
+An [installer](#installing) does what is said here for each system.
+
 The window has the agent's pages Updates, History, This Computer and Programs as tabs. "Update Now" installs everything that asks no questions, "Install Now" the selected
 product. The Product menu has the rest: in the next window, later, skip, channel, install again, roll back. Each looks and works like other programs of its time:
 
@@ -411,7 +478,7 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 - Download now and install later (`download-only`), delta updates, updates from machines nearby.
 - Use a proxy's script (PAC) on Windows 95 to Me and Mac OS 9, SOCKS, or gopher through a proxy. NT reads PAC through WinHTTP.
 - Check who signed a `.msi` on Windows 95 to Me and NT 4: it is refused.
-- Put an installed program into a group of the Program Manager, on Windows 3.1 and NT 3.x.
+- Put a program they install into a group of the Program Manager, on Windows 3.1 and NT 3.x. Updraft's own installer makes one for Updraft.
 - Use the proxy of Internet Config on a 68K Mac: name it in `proxy`.
 - Write to the event log on NT, or sit in the menu bar on Mac OS X.
 - TLS 1.3.
@@ -468,8 +535,14 @@ cmake -S apps/updraft-macos9 -B build/macos68k -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake
 Neither is on the build Mac. The SDK is in `xcode_3.2.6_and_ios_sdk_4.3.dmg`, for which Apple wants a developer's sign-in. The compiler has to be built: GCC 14 with the assembler and linker of `iains/darwin-xtools`. Its authors
 speak of 10.5 and later only, so 10.4 may need patches.
 
+**The installers:** `tools/oldsystems/make-installer.sh` for `SETUP.EXE` and Updraft Installer, `apps/updraft-macosx/setup/make-package.sh` for the `.pkg`. The client's package (`setup.uds`) follows the program in the same file, with a list of check sums at the end (`box.py`; on a Mac `mac_box.py`, in the data fork).
+The `.msi` is built in the Windows VM, from the client that the Mac built before: target `updraft_old_msi` with `-DUPDRAFT_OLD_WINDOWS_CLIENT=FOLDER`, or all of it with `tools/release/windows.sh`.
+
 ## Tests
 
+- `tst_legacy_installer`: every page of the installers, failures and what is put back, updating, damaged contents, uninstalling. `tst_legacy_msi`: the client that came by `.msi`, and whether `installer/updraft-old.wxs` fits it.
+- `apps/updraft9x/test/setup.sh IMAGE`: `SETUP.EXE` on a copy of a Windows 95 disk image, with a picture of each page. `BUILD=win31-test NEXT=win31-next RUN=setup31` as on Windows 3.1.
+- `apps/updraft-macosx/test/package.sh FOLDER`: what is in the `.pkg`, which Macs it refuses, and its scripts on a made-up folder.
 - `tst_stuffit`: the unpacker, with an archive DropStuff made. `tools/oldsystems/mksit.py` packs archives for the other tests.
 - `tst_legacy`, `tst_legacy_choices`, `tst_legacy_packages`, `tst_fuzz_legacy`: the engine with a made-up computer, and damaged settings, records and archives. `tst_legacy` also has what the windows show and when their buttons rest.
 - `tst_legacy_random`: the pool of random numbers.

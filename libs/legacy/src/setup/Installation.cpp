@@ -67,6 +67,11 @@ std::string Installation::text() const
     switch (m_page)
     {
     case Page::Welcome:
+        if (version().empty()) // a damaged installer
+        {
+            return "Updraft keeps the software on this computer up to date.";
+        }
+
         return updates() ? "Updraft " + m_before + " is on this computer. This makes it " + version() +
                                ". Settings and history stay."
                          : "Updraft keeps the software on this computer up to date.\n\nVersion " + version();

@@ -79,10 +79,12 @@ class TstLegacyInstaller
                 .set("sha256", base::Crypto::sha256Hex(bytes));
         }
 
+        static constexpr const char* kProgram = "the installer's own code";
+
         // As tools/oldsystems/box.py makes it.
-        static std::string box(const std::string& version, const std::string& package)
+        static std::string box(const std::string& version, const std::string& package,
+                               const std::string& program = kProgram)
         {
-            const std::string program = "the installer's own code";
             Json parts = Json::Array{};
             parts.push(part("", program));
             parts.push(part("windowsnt-x86", "another package"));
@@ -93,14 +95,15 @@ class TstLegacyInstaller
             return program + "another package" + package + list + length + "UPDRAFT-BOX-1\n";
         }
 
-        void disk(const std::string& version) const
+        void disk(const std::string& version, const std::string& program = kProgram) const
         {
             const std::string script = *Fs::readFile(UPDRAFT_SETUP_UDS, 1 << 16);
             UpdateFolder::put(
                 file(),
                 box(version,
                     package("updraft-setup", version, script,
-                            { { "client.exe", version }, { "UNINST.EXE", "remover" }, { "only-" + version, "x" } })));
+                            { { "client.exe", version }, { "UNINST.EXE", "remover" }, { "only-" + version, "x" } }),
+                    program));
         }
 
         std::string file() const { return u.root() + "/disk/SETUP.EXE"; }
@@ -239,6 +242,15 @@ public:
         REQUIRE(d.system.done == std::vector<std::string>{ "stop", "resume" });
     }
 
+    // The installer for a 68K Mac: its program is in the resource fork, and in the data fork there are only packages.
+    void aProgramThatIsNotInTheFile()
+    {
+        Desk d;
+        d.disk("1.0.0", "");
+        UPDRAFT_COMPARE(d.install(), std::string());
+        UPDRAFT_COMPARE(d.text("client.exe"), std::string("1.0.0"));
+    }
+
     void leavesOutWhatTheSystemHasNot()
     {
         Desk d;
@@ -334,6 +346,7 @@ public:
         const std::string good = *Fs::readFile(d.file(), 1 << 24);
         UpdateFolder::put(d.file(), good.substr(0, good.size() / 2));
         UPDRAFT_COMPARE(d.installer().whyNot(), std::string(legacy::InstallerBox::kDamaged));
+        REQUIRE(!contains(d.installer().text(), "Version"));
 
         for (const std::size_t at : { std::size_t(3), good.size() / 2 })
         {
@@ -552,6 +565,7 @@ public:
 
 UPDRAFT_CASE(TstLegacyInstaller, goesThroughItsPages)
 UPDRAFT_CASE(TstLegacyInstaller, putsInWhatWasChosen)
+UPDRAFT_CASE(TstLegacyInstaller, aProgramThatIsNotInTheFile)
 UPDRAFT_CASE(TstLegacyInstaller, leavesOutWhatTheSystemHasNot)
 UPDRAFT_CASE(TstLegacyInstaller, saysWhatItCouldNotDo)
 UPDRAFT_CASE(TstLegacyInstaller, updatesWhatIsThere)

@@ -284,6 +284,12 @@ std::string SetupSystem::settle(const std::string& folder, bool starts)
     return Mac9Computer().makeShortcut(alias);
 }
 
+// One program can't open another there.
+std::string SetupSystem::advice() const
+{
+    return MacSystem::before7() ? "Open it from its folder." : std::string();
+}
+
 void SetupSystem::unsettle(const std::string&)
 {
     removeAlias();

@@ -3,7 +3,7 @@
 // | Description: Where the client goes on System 6 to Mac OS 9, and what goes with it: an alias in   |
 // |              the Startup Items folder.                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/InstallerSystem.h"
@@ -34,6 +34,7 @@ public:
     std::string prepare(const std::string& folder) override;
     std::string proof(const std::string& folder, const std::string& version) override;
     std::string settle(const std::string& folder, bool starts) override;
+    std::string advice() const override;
     void unsettle(const std::string& folder) override;
 
     static std::vector<std::string> disks(); // those the client can go on, the System's first
