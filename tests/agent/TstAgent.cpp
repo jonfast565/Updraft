@@ -914,7 +914,20 @@ public:
         TestEngine engine(world.cfg);
         EventSpy confirmed(engine);
         REQUIRE(engine.start(&err));
+        engine.checkNow(); // not while it holds, but as soon as the update is settled
+        const auto sawCheck = [&confirmed]
+        {
+            const auto hasName = [](const auto& e)
+            {
+                return e.name == "checkStarted";
+            };
+
+            return std::ranges::any_of(confirmed, hasName);
+        };
+
+        REQUIRE(!sawCheck());
         UPDRAFT_TRY(!::updraft::test::FileInfo::exists(world.swapDir), 30000);
+        UPDRAFT_TRY(sawCheck(), 10000);
         UPDRAFT_COMPARE(world.f.installed(engine.db()), std::string("2.0.0"));
         UPDRAFT_COMPARE(readAll(world.f.instDir() + "/bin/app.txt"), std::string("two"));
         bool sawConfirm = false;

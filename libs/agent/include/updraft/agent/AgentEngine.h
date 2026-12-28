@@ -959,6 +959,7 @@ private:
     // m_checkAgain: something was published while one was under way
     bool m_checking = false;
     bool m_checkAgain = false;
+    bool m_checkWhenSettled = false; // a check was due while the agent was still confirming its own update
     std::chrono::steady_clock::time_point m_checkBegan{};
     bool m_started = false;
     std::optional<base::TimePoint> m_lastCheck;

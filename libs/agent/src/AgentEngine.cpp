@@ -777,6 +777,11 @@ void AgentEngine::selfUpdateSettled()
     {
         pump();
     }
+
+    if (std::exchange(m_checkWhenSettled, false))
+    {
+        checkNow();
+    }
 }
 
 selfswap::SwapPlan AgentEngine::swapPlan(const Job& j, const std::string& mode) const
@@ -870,7 +875,13 @@ void AgentEngine::setPaused(bool p)
 
 void AgentEngine::checkNow()
 {
-    if (m_checking || !m_started || m_selfUpdate->holding())
+    if (m_selfUpdate->holding())
+    {
+        m_checkWhenSettled = true; // the other parts of Updraft would otherwise wait a whole interval for their update
+        return;
+    }
+
+    if (m_checking || !m_started)
     {
         return;
     }
