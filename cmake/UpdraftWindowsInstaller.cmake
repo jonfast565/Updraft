@@ -4,6 +4,8 @@
 #   target                       files
 #   updraft_msi                  Updraft-*.msi: the agent with its window, and Updraft Fleet as a feature to tick (installer/updraft.wxs)
 #   updraft_fleet_server_msi     UpdraftFleetServer-*.msi (installer/updraft-fleet-server.wxs)
+#   updraft_old_msi              Updraft-*-windows-2000-to-8.1.msi: the client for old Windows (installer/updraft-old.wxs). Its programs come from a
+#                                compiler of their own: -DUPDRAFT_OLD_WINDOWS_CLIENT=<nt folder of a build of apps/updraft9x>
 #   updraft_windows_packages     installer/<program>/<program>.upkg, for programs that did not come by an .msi (installer/<product>.uds.in)
 #
 # The .msi files are built by WiX 5 with its UI extension (`wix`, found on PATH or in %USERPROFILE%\.dotnet\tools; set
@@ -124,4 +126,16 @@ updraft_windows_payload(fleet_server SCRIPT updraft-fleet-server.uds.in COMPONEN
 add_custom_target(updraft_windows_packages DEPENDS agent_package fleet_package fleet_server_package)
 updraft_windows_msi(updraft_msi updraft.wxs Updraft agent fleet)
 updraft_windows_msi(updraft_fleet_server_msi updraft-fleet-server.wxs UpdraftFleetServer fleet_server)
+set(UPDRAFT_OLD_WINDOWS_CLIENT "" CACHE PATH "Folder with updraftnt.exe, Updraft.exe and roots.pem, for updraft_old_msi")
+if(UPDRAFT_WIX AND UPDRAFT_OLD_WINDOWS_CLIENT)
+  set(_old "${CMAKE_BINARY_DIR}/Updraft-${PROJECT_VERSION}-windows-2000-to-8.1.msi")
+  add_custom_target(updraft_old_msi
+    COMMAND "${UPDRAFT_WIX}" build "${PROJECT_SOURCE_DIR}/installer/updraft-old.wxs" -ext WixToolset.UI.wixext -arch x86
+            -d "Version=${PROJECT_VERSION}" -d "Client=${UPDRAFT_OLD_WINDOWS_CLIENT}"
+            -d "Licences=${PROJECT_SOURCE_DIR}/installer/licences/THIRD-PARTY.txt" -o "${_old}"
+    COMMAND powershell -NoProfile -ExecutionPolicy Bypass -File "${PROJECT_SOURCE_DIR}/installer/check-old-msi.ps1" "${_old}"
+    DEPENDS "${PROJECT_SOURCE_DIR}/installer/updraft-old.wxs" "${PROJECT_SOURCE_DIR}/installer/check-old-msi.ps1"
+    COMMENT "Building ${_old}"
+    VERBATIM)
+endif()
 message(STATUS "Windows installer targets enabled (${UPDRAFT_WINDOWS_PLATFORM})")

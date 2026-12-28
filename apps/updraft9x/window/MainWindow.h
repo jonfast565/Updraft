@@ -46,6 +46,7 @@ private:
     bool create(HINSTANCE program);
     static INT_PTR CALLBACK received(HWND window, UINT message, WPARAM w, LPARAM l);
     bool handle(UINT message, WPARAM w, LPARAM l);
+    bool paint(const DRAWITEMSTRUCT& item) const;
     void setUp();
     void command(int id, int what);
     // true: it was one of these

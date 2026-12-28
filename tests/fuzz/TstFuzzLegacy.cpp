@@ -1,6 +1,7 @@
 // Deterministic mutation fuzzing of what the small client reads: the owner's settings and its own record, which nobody
 // signed, and StuffIt archives. A damaged one is refused or read as a valid one; it never crashes and never comes back
 // half read.
+#include "../legacy/BoxMachine.h"
 #include "../legacy/MemorySink.h"
 #include "../legacy/MemoryStream.h"
 #include "../legacy/SitBuilder.h"
@@ -10,6 +11,7 @@
 #include "support/Test.h"
 #include "updraft/legacy/Config.h"
 #include "updraft/legacy/Download.h"
+#include "updraft/legacy/InstallerBox.h"
 #include "updraft/legacy/OwnFile.h"
 #include "updraft/legacy/Product.h"
 #include "updraft/legacy/SettingsBook.h"
@@ -212,6 +214,40 @@ public:
         REQUIRE(refused > kTextIters / 4);
     }
 
+    // The list at the end of an installer. A damaged one is refused, or what comes out is the package all the same.
+    void installers()
+    {
+        const std::string program = "the program";
+        const std::string package(3000, 'p');
+        const auto part = [](const std::string& platform, const std::string& bytes)
+        {
+            return "{\"platform\":\"" + platform + "\",\"size\":" + std::to_string(bytes.size()) + ",\"sha256\":\"" +
+                   base::Crypto::sha256Hex(bytes) + "\"}";
+        };
+
+        const std::string list =
+            "{\"version\":\"1.0.0\",\"parts\":[" + part("", program) + "," + part("windows9x-x86", package) + "]}";
+        const std::string length = std::to_string(list.size());
+        const std::string end = list + std::string(8 - length.size(), '0') + length + "UPDRAFT-BOX-1\n";
+        test::Random rng(0xB0);
+        int refused = 0;
+
+        for (int i = 0; i < kTextIters; ++i)
+        {
+            test::BoxMachine m(i == 0  ? program + package + end
+                               : i % 2 ? program + package + mutate(rng, end)
+                                       : mutate(rng, program + package + end));
+            legacy::InstallerBox box(m, "SETUP.EXE");
+            std::string why = box.open();
+            why = why.empty() ? box.take("windows9x-x86", "UPDRAFT.UPK") : why;
+            refused += !why.empty();
+            REQUIRE((i > 0 || why.empty()));
+            REQUIRE(m.copied == (why.empty() ? package : std::string()));
+        }
+
+        REQUIRE(refused > kTextIters / 2);
+    }
+
     // The packed bytes on their own, with a checksum that fits what comes out or not: each method sees every kind of
     // nonsense.
     void packedBytes()
@@ -312,5 +348,6 @@ UPDRAFT_CASE(TstFuzzLegacy, settings)
 UPDRAFT_CASE(TstFuzzLegacy, settingsWindow)
 UPDRAFT_CASE(TstFuzzLegacy, answers)
 UPDRAFT_CASE(TstFuzzLegacy, record)
+UPDRAFT_CASE(TstFuzzLegacy, installers)
 UPDRAFT_CASE(TstFuzzLegacy, packedBytes)
 UPDRAFT_CASE(TstFuzzLegacy, archives)

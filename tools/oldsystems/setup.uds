@@ -1,0 +1,34 @@
+; What the installers for old systems put on a computer (docs/old-systems.md). SETUP.EXE and Updraft Installer have it packed
+; inside them (make-installer.sh) and choose the optional sections: legacy::InstallerSystem::sections.
+; It has a record of its own, apart from the client's, which replaces that one when it updates itself (self.uds).
+Product "updraft-setup"
+Name "Updraft"
+Version "${VERSION}"
+InstallDir "$APPDIR/Updraft"
+RequestExecutionLevel admin
+
+Section "Updraft" SEC_CLIENT /required
+  SetOutPath "$INSTDIR"
+  File "client/*"
+SectionEnd
+
+!ifdef MACOS9
+; System 7 on
+Section /o "Apple menu" SEC_APPLE_MENU
+  CreateShortcut "$SMPROGRAMS/Updraft" "$INSTDIR/Updraft"
+SectionEnd
+!else
+; Windows 95 and NT 4 on: before that there is neither a Start menu nor a place for programs that can be removed
+Section /o "Start menu" SEC_MENU
+  CreateShortcut "$SMPROGRAMS/Updraft" "$INSTDIR/Updraft.exe"
+  AddUninstallEntry "Updraft" "$NAME" "$VERSION" "Updraft" '"$INSTDIR\UNINST.EXE"' /machine
+SectionEnd
+
+Section /o "Check at every start" SEC_START
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "Updraft" '"$INSTDIR\Updraft.exe" /tray'
+SectionEnd
+
+Section /o "Don't check at every start" SEC_NO_START
+  DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "Updraft"
+SectionEnd
+!endif

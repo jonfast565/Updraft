@@ -324,12 +324,18 @@ std::string MacOSXHost::distrust(const std::string& folder)
         return {};
     }
 
-    for (const std::string& path : { folder, folder + "/config.jsn", folder + "/updraft-client" })
+    const std::string settings = folder + "/config.jsn";
+    for (const std::string& path : { folder, settings, folder + "/updraft-client" })
     {
         struct stat info;
 
         if (lstat(path.c_str(), &info) != 0)
         {
+            if (path == settings && errno == ENOENT) // not set up yet, and nobody else can put one into this folder
+            {
+                continue;
+            }
+
             return "Cannot look at " + path;
         }
 

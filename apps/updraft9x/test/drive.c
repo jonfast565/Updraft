@@ -1,17 +1,20 @@
-/* DRIVE.EXE step...: a person at Windows 95, for the tests of the window. ID is a control's number in window/resource.h.
+/* DRIVE.EXE shell FILE.EXE: that is the shell from now on.
+   DRIVE.EXE [class:NAME] step...: a person at Windows 95, for the tests of the window, or of the one of that class. ID is a control's number in window/resource.h.
    wait:MS   press:ID (a button, with the mouse)   key:CODE,ID (a virtual key, as in 40 for down)   shot:FILE.BMP (the whole
-   screen)   close   menu:ID (a menu command)   text:ID,TEXT (typed into a field)   pick:ID,N (in a list that opens)   yes (to the open question)   ask:TEXT (into the open question)   no (cancels it)   write:CLASS,TEXT (into another program's editor, not saved)   there:CLASS (whether that program runs)   dialog (from here on in the one that is open)   window (in the main one again)   tray:N (a left or right click on the icon: 0x202, 0x205 as 514, 517) */
+   screen)   says:ID (prints its text)   close   menu:ID (a menu command)   text:ID,TEXT (typed into a field)   pick:ID,N (in a list that opens)   yes (to the open question)   ask:TEXT (into the open question)   no (cancels it)   write:CLASS,TEXT (into another program's editor, not saved)   there:CLASS (whether that program runs)   dialog (from here on in the one that is open)   window (in the main one again)   tray:N (a left or right click on the icon: 0x202, 0x205 as 514, 517) */
+#include "../window/resource.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <windows.h>
 
-static HWND updraft(void)
+static HWND updraft(const char* kind)
 {
     int i;
     for (i = 0; i < 300; ++i)
     {
-        HWND window = FindWindowA("UpdraftWindow", NULL);
+        HWND window = FindWindowA(kind, NULL);
         if (window)
         {
             return window;
@@ -172,6 +175,14 @@ static BOOL doKey(struct Drive* drive, const char* with)
     }
 
     to = GetDlgItem(drive->window, id);
+
+    if (!to && id == IDC_TABS && code == VK_RIGHT) /* before Windows 95 they are buttons */
+    {
+        PostMessageA(drive->window, WM_COMMAND, IDM_NEXT_TAB, 0);
+        Sleep(500);
+        return TRUE;
+    }
+
     PostMessageA(to, WM_KEYDOWN, code, 0);
     PostMessageA(to, WM_KEYUP, code, 0);
     Sleep(500);
@@ -309,6 +320,15 @@ static BOOL doClose(struct Drive* drive, const char* with)
     return TRUE;
 }
 
+static BOOL doSays(struct Drive* drive, const char* with)
+{
+    char text[1024] = "";
+    const HWND field = GetDlgItem(drive->window, atoi(with));
+    SendMessageA(field, WM_GETTEXT, sizeof text, (LPARAM)text);
+    printf("%s%s: %s\n", with, IsWindowEnabled(field) ? "" : " (rests)", text);
+    return TRUE;
+}
+
 /* With a colon, more follows the name; without one it is the whole step. FALSE: not understood. */
 static const struct
 {
@@ -324,6 +344,7 @@ static const struct
     { "shot:", doShot },
     { "menu:", doMenu },
     { "ask:", doAsk },
+    { "says:", doSays },
     { "tray:", doTray },
     { "write:", doWrite },
     { "there:", doWrite },
@@ -354,8 +375,17 @@ static BOOL step(struct Drive* drive, const char* all)
 int main(int argc, char** argv)
 {
     struct Drive drive;
+    const BOOL named = argc > 1 && !strncmp(argv[1], "class:", 6);
     int i;
-    drive.main = updraft();
+
+    if (argc == 3 &&
+        !strcmp(argv[1],
+                "shell")) /* what Windows starts for a person: the Program Manager only listens to others as that */
+    {
+        return WritePrivateProfileStringA("boot", "shell", argv[2], "system.ini") ? 0 : 1;
+    }
+
+    drive.main = updraft(named ? argv[1] + 6 : "UpdraftWindow");
     drive.window = drive.main;
 
     if (!drive.window)
@@ -364,7 +394,7 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    for (i = 1; i < argc; ++i)
+    for (i = named ? 2 : 1; i < argc; ++i)
     {
         if (!step(&drive, argv[i]))
         {

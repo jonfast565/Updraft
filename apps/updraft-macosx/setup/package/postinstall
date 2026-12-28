@@ -1,0 +1,18 @@
+#!/bin/sh
+# After the files of the .pkg are there. No config.jsn is taken from beside the package: anything can put one into a downloads folder,
+# and it decides what root installs. A person joins a fleet in Updraft's window, which shows whose it is.
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+TO="/Library/Application Support/Updraft"
+JOB=/Library/LaunchDaemons/com.updraft.client.plist
+APPS=/Applications
+set -e
+[ ! -f "$JOB" ] || launchctl unload "$JOB" 2>/dev/null || true
+# Everything here decides what root runs, so only root may change it, even if somebody made the folder before.
+chown root:wheel "$TO"; chmod 755 "$TO"
+install -o root -g wheel -m 755 "$TO/new/updraft-client" "$TO/updraft-client"
+install -o root -g wheel -m 644 "$TO/new/com.updraft.client.plist" "$JOB"
+rm -rf "$APPS/Updraft.app"
+cp -R "$TO/new/Updraft.app" "$APPS/"
+rm -rf "$TO/new"
+launchctl load -w "$JOB"
+exit 0

@@ -81,6 +81,8 @@ GDI32.DLL BitBlt
 GDI32.DLL CreateCompatibleBitmap
 GDI32.DLL CreateCompatibleDC
 GDI32.DLL CreateDIBitmap
+GDI32.DLL CreateFontIndirectA
+GDI32.DLL CreatePalette
 GDI32.DLL CreateSolidBrush
 GDI32.DLL DeleteDC
 GDI32.DLL DeleteObject
@@ -88,14 +90,20 @@ GDI32.DLL ExtTextOutA
 GDI32.DLL GetBitmapBits
 GDI32.DLL GetDIBits
 GDI32.DLL GetDeviceCaps
+GDI32.DLL GetObjectA
 GDI32.DLL GetPixel
+GDI32.DLL GetStockObject
 GDI32.DLL GetSystemPaletteEntries
 GDI32.DLL GetTextExtentPointA
 GDI32.DLL GetTextMetricsA
 GDI32.DLL PatBlt
+GDI32.DLL RealizePalette
 GDI32.DLL SelectObject
+GDI32.DLL SelectPalette
 GDI32.DLL SetBkColor
+GDI32.DLL SetBkMode
 GDI32.DLL SetTextColor
+GDI32.DLL TextOutA
 KERNEL32.DLL CloseHandle
 KERNEL32.DLL CompareFileTime
 KERNEL32.DLL CreateDirectoryA
@@ -129,6 +137,7 @@ KERNEL32.DLL GetModuleHandleA
 KERNEL32.DLL GetPrivateProfileStringA
 KERNEL32.DLL GetProcAddress
 KERNEL32.DLL GetProcessTimes
+KERNEL32.DLL GetProfileStringA
 KERNEL32.DLL GetStartupInfoA
 KERNEL32.DLL GetSystemDirectoryA
 KERNEL32.DLL GetSystemInfo
@@ -173,8 +182,13 @@ KERNEL32.DLL WaitForSingleObject
 KERNEL32.DLL WideCharToMultiByte
 KERNEL32.DLL WinExec
 KERNEL32.DLL WritePrivateProfileStringA
+KERNEL32.DLL WriteProfileStringA
 KERNEL32.DLL lstrcmpiA
+KERNEL32.DLL lstrcpynA
+KERNEL32.DLL lstrlenA
 USER32.DLL AppendMenuA
+USER32.DLL BeginPaint
+USER32.DLL CallWindowProcA
 USER32.DLL CheckMenuItem
 USER32.DLL CheckRadioButton
 USER32.DLL ClientToScreen
@@ -182,6 +196,7 @@ USER32.DLL CloseClipboard
 USER32.DLL CreateDialogParamA
 USER32.DLL CreateWindowExA
 USER32.DLL DefDlgProcA
+USER32.DLL DefWindowProcA
 USER32.DLL DeleteMenu
 USER32.DLL DestroyWindow
 USER32.DLL DialogBoxParamA
@@ -193,8 +208,10 @@ USER32.DLL EmptyClipboard
 USER32.DLL EnableMenuItem
 USER32.DLL EnableWindow
 USER32.DLL EndDialog
+USER32.DLL EndPaint
 USER32.DLL EnumWindows
 USER32.DLL EqualRect
+USER32.DLL FillRect
 USER32.DLL FindWindowA
 USER32.DLL GetCapture
 USER32.DLL GetClassNameA
@@ -206,6 +223,7 @@ USER32.DLL GetDlgItemTextA
 USER32.DLL GetFocus
 USER32.DLL GetForegroundWindow
 USER32.DLL GetKeyState
+USER32.DLL GetLastActivePopup
 USER32.DLL GetMenu
 USER32.DLL GetMenuItemCount
 USER32.DLL GetMessageA
@@ -219,6 +237,7 @@ USER32.DLL GetWindowLongA
 USER32.DLL GetWindowRect
 USER32.DLL GetWindowTextA
 USER32.DLL GetWindowThreadProcessId
+USER32.DLL InflateRect
 USER32.DLL InvalidateRect
 USER32.DLL IsCharAlphaA
 USER32.DLL IsDialogMessageA

@@ -3,6 +3,7 @@
 #include "Ini.h"
 #include "IniReader.h"
 #include "updraft/base/Text.h"
+#include "updraft/legacy/CentralSettings.h"
 
 #include <algorithm>
 #include <map>
@@ -326,7 +327,9 @@ View View::of(const Engine* engine, const std::string& error, const std::string&
 
     if (checked.empty())
     {
-        view.status = error.empty() ? Badge{ Tone::Neutral, "Not checked yet" } : Badge{ Tone::Danger, "Check failed" };
+        view.status = error.empty()                        ? Badge{ Tone::Neutral, "Not checked yet" }
+                      : error == CentralSettings::kNoneYet ? Badge{ Tone::Neutral, "Not set up yet" }
+                                                           : Badge{ Tone::Danger, "Check failed" };
     }
 
     if (engine && engine->nothingYet() && !view.paused)

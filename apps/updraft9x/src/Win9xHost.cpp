@@ -139,6 +139,14 @@ bool Win9xHost::replacesRunning() const
     return NtSystem::version() > 0;
 }
 
+// installer/updraft-old.wxs writes this, where only administrators can.
+bool Win9xHost::cameByMsi() const
+{
+    const auto by =
+        NtSystem::version() >= 5 ? WinRegistry().read("HKLM\\Software\\Updraft", "InstalledBy") : std::nullopt;
+    return by && by->shown() == "msi";
+}
+
 std::int64_t Win9xHost::uptimeSeconds() const
 {
     return GetTickCount() / 1000;
@@ -151,19 +159,7 @@ bool Win9xHost::commit(std::FILE* file)
 
 bool Win9xHost::makeFolder(const std::string& path)
 {
-    const DWORD found = GetFileAttributesA(path.c_str());
-    if (found != INVALID_FILE_ATTRIBUTES)
-    {
-        return found & FILE_ATTRIBUTE_DIRECTORY;
-    }
-
-    const std::size_t cut = path.rfind('\\');
-    if (cut != std::string::npos && cut > 2 && !makeFolder(path.substr(0, cut)))
-    {
-        return false;
-    }
-
-    return CreateDirectoryA(path.c_str(), nullptr) != 0;
+    return Win::makeFolder(path);
 }
 
 std::unique_ptr<legacy::Stream> Win9xHost::openPrivate(const std::string& path)
@@ -313,9 +309,12 @@ std::string Win9xHost::refusal(const InstallerSpec& spec, const std::string& ext
 
 std::string Win9xHost::distrust(const std::string& folder)
 {
-    for (const char* file : { "", "\\config.jsn", "\\" UPDRAFT_CLIENT })
+    const std::string settings = folder + "\\config.jsn";
+    const bool none = GetFileAttributesA(settings.c_str()) == INVALID_FILE_ATTRIBUTES &&
+                      GetLastError() == ERROR_FILE_NOT_FOUND; // not set up yet, and nobody else can put one there
+    for (const std::string& path : { folder, none ? folder : settings, folder + "\\" UPDRAFT_CLIENT })
     {
-        if (const std::string why = NtSystem::distrust(folder + file); !why.empty())
+        if (const std::string why = NtSystem::distrust(path); !why.empty())
         {
             return why;
         }
@@ -477,9 +476,14 @@ RunResult Win9xHost::runProgram(const RunRequest& request)
 {
     if (request.type == InstallerSpec::Type::Msi)
     {
-        return judge(start("\"" + NtSystem::systemFile("msiexec.exe") + "\" /i \"" + request.file + "\" /qn /norestart",
-                           request, false),
-                     request, true);
+        std::string line = "\"" + NtSystem::systemFile("msiexec.exe") + "\" /i \"" + request.file + "\" /qn /norestart";
+
+        for (const std::string& a : request.args) // the client's own .msi only: refusal()
+        {
+            line += " " + a;
+        }
+
+        return judge(start(line, request, false), request, true);
     }
 
     const bool trusted = Win::is32Bit(request.file);

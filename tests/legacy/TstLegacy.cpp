@@ -6,6 +6,8 @@
 #include "updraft/legacy/Files.h"
 #include "updraft/legacy/MacBinary.h"
 
+#include <filesystem>
+
 using namespace updraft;
 using base::Json;
 using legacy::Config;
@@ -991,6 +993,9 @@ public:
         UPDRAFT_COMPARE(run({ "status" }).first, int(legacy::Cli::Failed));
         REQUIRE(!contains(run({ "status" }).second, "[Software1]"));
         REQUIRE(contains(run({ "check" }).second, "Status=4Check failed\r\n"));
+        std::filesystem::remove(folder.state() + "/config.jsn"); // one that is new here
+        REQUIRE(contains(run({ "check" }).second, "Not set up yet\r\n"));
+        REQUIRE(contains(run({ "check" }).second, "Open Settings, then join a fleet."));
     }
 
     // What a window shows: a word, an icon and advice for every state, and one sentence for all of them.

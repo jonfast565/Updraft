@@ -210,6 +210,7 @@ void Script::setUp(Run run)
         set(n, {});
     }
 
+    m_sections = std::move(run.sections);
     m_into = run.into.empty() ? std::string() : m_ground.script(run.into);
     auto places = m_ground.computer.places(m_program.execLevel == "admin");
 
@@ -335,14 +336,21 @@ std::string Script::codeRefusal(const std::vector<Instr>& code) const
     return {};
 }
 
-// These clients install no optional part, so what only such a part needs doesn't matter.
+// Only an installer has somebody to choose optional parts; an update by the client has none.
+bool Script::isLeftOut(const uds::SectionIR& section) const
+{
+    return section.optional && !section.required &&
+           std::find(m_sections.begin(), m_sections.end(), section.id) == m_sections.end();
+}
+
+// What only a part needs that isn't installed doesn't matter.
 bool Script::isOfLeftOutPart(const uds::RequirementIR& r) const
 {
     for (const auto& section : m_program.sections)
     {
         if (!r.section.empty() && base::Text::equalsIgnoreCase(section.id, r.section))
         {
-            return section.optional && !section.required;
+            return isLeftOut(section);
         }
     }
 
@@ -410,8 +418,7 @@ std::string Script::refusal() const
 
     for (const auto& section : m_program.sections)
     {
-        if (const std::string why = section.optional && !section.required ? "" : codeRefusal(section.code);
-            !why.empty())
+        if (const std::string why = isLeftOut(section) ? "" : codeRefusal(section.code); !why.empty())
         {
             return why;
         }
@@ -570,7 +577,7 @@ bool Script::run(std::string* why)
             break;
         }
 
-        if (s.optional && !s.required)
+        if (isLeftOut(s))
         {
             continue;
         }

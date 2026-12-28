@@ -160,6 +160,12 @@ std::optional<Config> CentralSettings::load(Host& host, const std::string& folde
         host.rename(next, file); // it stopped while the code was taken out
     }
 
+    if (!Files::exists(host, file))
+    {
+        *why = kNoneYet;
+        return std::nullopt;
+    }
+
     const auto text = Files::read(host, file, Config::kMaxBytes, why);
     auto own = text ? Config::fromJson(*text, host.paths(), why, host.speaksHttps()) : std::nullopt;
 

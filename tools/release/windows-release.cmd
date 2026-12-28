@@ -19,13 +19,18 @@ if %ARCH%==x64 set WINDEPLOYQT=%QT_HOST_PATH%\bin\windeployqt.exe
 set DOTNET_ROOT=C:\updraft-build\dotnet
 if not exist C:\updraft-build\wix\wix.exe (echo WiX is missing: vm.sh tools gets it & exit /b 1)
 cd /d C:\src
+rem the one for old Windows: windows.sh sends its programs with the release for x64
+set OLD=
+if %ARCH%==x64 set OLD=C:/updraft-build/old-client
 set TESTS=OFF
 if "%3"=="tests" set TESTS=ON
-cmake --preset ci -B %B% -DUPDRAFT_WINDOWS_SUPPORT=ON -DUPDRAFT_WINDOWS_INSTALLER=ON -DUPDRAFT_WIX=C:/updraft-build/wix/wix.exe -DUPDRAFT_BUILD_TESTS=%TESTS% "-DUPDRAFT_WINDEPLOYQT=%WINDEPLOYQT%" || exit /b 2
+cmake --preset ci -B %B% -DUPDRAFT_WINDOWS_SUPPORT=ON -DUPDRAFT_WINDOWS_INSTALLER=ON -DUPDRAFT_WIX=C:/updraft-build/wix/wix.exe -DUPDRAFT_BUILD_TESTS=%TESTS% "-DUPDRAFT_WINDEPLOYQT=%WINDEPLOYQT%" "-DUPDRAFT_OLD_WINDOWS_CLIENT=%OLD%" || exit /b 2
 del /q %B%\Updraft*.msi 2>nul
 rem everything first: the installers take all of our libraries, also those that no program asked for
 cmake --build %B% || exit /b 3
 cmake --build %B% --target updraft_windows_packages updraft_msi updraft_fleet_server_msi || exit /b 3
+if defined OLD cmake --build %B% --target updraft_old_msi || exit /b 3
+if defined OLD copy /y %B%\Updraft-%VERSION%-windows-2000-to-8.1.msi %OUT%\ || exit /b 4
 for %%n in (Updraft UpdraftFleetServer) do copy /y %B%\%%n-%VERSION%-windows-%ARCH%.msi %OUT%\ || exit /b 4
 copy /y %B%\installer\agent\agent.upkg %OUT%\updraft-%VERSION%-windows-%ARCH%.upkg || exit /b 4
 copy /y %B%\installer\fleet\fleet.upkg %OUT%\updraft-fleet-%VERSION%-windows-%ARCH%.upkg || exit /b 4

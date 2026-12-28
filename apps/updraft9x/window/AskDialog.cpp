@@ -13,7 +13,7 @@ bool AskDialog::ask(HWND owner, HINSTANCE program, Action action, const legacy::
 {
     AskDialog dialog(action, question);
 
-    if (DialogBoxParamA(program, MAKEINTRESOURCEA(IDD_ASK), owner, &AskDialog::received,
+    if (DialogBoxParamA(program, Look::dialog(IDD_ASK), owner, &AskDialog::received,
                         reinterpret_cast<LPARAM>(&dialog)) != IDOK)
     {
         return false;

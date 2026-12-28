@@ -156,6 +156,7 @@ tools/windows-build/vm.sh build                                    # build and t
 - **`tools`** installs Visual Studio Build Tools 2022, Git, vcpkg and Qt with `bootstrap.cmd`. Setup and these installers run without questions: whoever starts them accepts their licences.
 - **`build`** copies what git knows and what is new to `C:\src`, then runs `build.cmd`: the `ci` preset, the agent's zip (with the MSVC runtime, which a fresh Windows doesn't have), the installers and the tests.
 - `start`, `stop`, `screen FILE.png` and `ssh COMMAND` do what they say. The VM is in `~/VMs/updraft-build-win`; `UPDRAFT_BUILD_VM` names another folder. It takes up to 60 GB.
+- **The `.msi` for Windows 2000 to 8.1** (`installer/updraft-old.wxs`, target `updraft_old_msi`) takes the programs that the Mac built ([old-systems.md](old-systems.md#building)) and is checked by `installer/check-old-msi.ps1`.
 - **The `.msi` files are built with WiX 5** in `C:\updraft-build\wix`, which `tools` gets from nuget.org with Microsoft's .NET 8. Later versions of WiX have a licence to accept or to pay for.
 - Qt for Windows arm64 is cross-compiled, so it needs the x64 Qt too: `windeployqt` comes from there and asks the target's `qtpaths`.
 

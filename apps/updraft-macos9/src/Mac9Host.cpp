@@ -1,30 +1,21 @@
 #include "Mac9Host.h"
 
-#include "Hfs.h"
 #include "MacApplication.h"
 #include "MacArchive.h"
 #include "MacFile.h"
-#include "MacFolder.h"
 #include "MacScript.h"
 #include "MacSystem.h"
 #include "MacTcp.h"
-#include "MapLocation.h"
 #include "UnsignedWide.h"
 #include "updraft/legacy/Files.h"
 
-#include <chrono>
-#include <cstdio>
-#include <cstdlib>
-#include <ctime>
 #include <Events.h>
 #include <Processes.h>
 #include <TextUtils.h>
 
 #ifdef __m68k__
-extern "C" pascal void ReadLocation(MapLocation* where) M68K_INLINE(0x205F, 0x203C, 0x000C, 0x00E4, 0xA051);
 extern "C" pascal void Microseconds(UnsignedWide* sinceStart) M68K_INLINE(0xA193, 0x225F, 0x22C8, 0x2280);
 #else
-extern "C" pascal void ReadLocation(MapLocation* where);
 extern "C" pascal void Microseconds(UnsignedWide* sinceStart);
 #endif
 namespace updraft::macos9
@@ -115,81 +106,6 @@ std::string Mac9Host::systemName() const // it is called Mac OS since 7.6
     return text.empty() ? text : (text < "7.6" && text[1] == '.' ? "System " : "Mac OS ") + text;
 }
 
-long Mac9Host::secondsFromGmt()
-{
-    MapLocation where = {};
-    ReadLocation(&where);
-    const long low = where.gmtDelta & 0xffffff; // the top byte is the summer time flag
-    return low & 0x800000 ? low - 0x1000000 : low;
-}
-
-void Mac9Host::useLocalTime()
-{
-    const long east = secondsFromGmt();
-    const long size = std::labs(east);
-    char zone[24];
-    std::snprintf(zone, sizeof zone, "MAC%c%ld:%02ld", east > 0 ? '-' : '+', size / 3600,
-                  size / 60 % 60); // POSIX counts westwards
-    setenv("TZ", zone, 1);
-    tzset();
-}
-
-// The Mac's clock shows local time.
-base::TimePoint Mac9Host::now() const
-{
-    return base::Time::now() - std::chrono::seconds(secondsFromGmt());
-}
-
-std::int64_t Mac9Host::uptimeSeconds() const
-{
-    return TickCount() / 60;
-}
-
-bool Mac9Host::makeFolder(const std::string& path)
-{
-    return MacFile::makeFolder(path);
-}
-
-bool Mac9Host::remove(const std::string& path)
-{
-    return MacFile::remove(path);
-}
-
-// Another folder is left to the caller, who copies; but nobody can delete the application that runs, only move it.
-bool Mac9Host::rename(const std::string& from, const std::string& to)
-{
-    return from == s_program ? MacFile::carry(from, to) : MacFile::rename(from, to);
-}
-
-std::vector<legacy::Host::Listed> Mac9Host::list(const std::string& folder)
-{
-    return MacFile::list(folder);
-}
-
-std::string Mac9Host::realPath(const std::string& folder) const
-{
-    FSSpec spec;
-    return MacFile::spec(folder, &spec) == noErr ? MacFile::pathOf(spec) : folder;
-}
-
-std::unique_ptr<legacy::Stream> Mac9Host::open(const std::string& path, bool write)
-{
-    FSSpec spec;
-    const OSErr error = MacFile::spec(path, &spec);
-
-    if (error == fnfErr && write && Hfs::create(spec, MacFile::kCreator, 'TEXT') != noErr)
-    {
-        return nullptr;
-    }
-
-    if (error != noErr && !(error == fnfErr && write))
-    {
-        return nullptr;
-    }
-
-    return MacFile::open(spec, MacFile::Fork::Data, write);
-}
-
 std::unique_ptr<legacy::Stream> Mac9Host::connect(const std::string& server, int port, std::string* why)
 {
     const auto goOn = [this]
@@ -247,26 +163,6 @@ std::unique_ptr<legacy::Stream> Mac9Host::secured(std::unique_ptr<legacy::Stream
     m_tls.gather = &Mac9Host::gather;
     m_tls.clock = &Mac9Host::microseconds;
     return m_tls.over(std::move(plain), server, why);
-}
-
-std::string Mac9Host::programFolder()
-{
-    return s_program.substr(0, s_program.rfind(':'));
-}
-
-std::string Mac9Host::programPath()
-{
-    Str255 name = {}; // the file the program's own resources are in
-    FCBPBRec pb = {};
-    pb.ioNamePtr = name;
-    pb.ioRefNum = CurResFile();
-
-    if (PBGetFCBInfoSync(&pb) != noErr)
-    {
-        return {};
-    }
-
-    return MacFolder{ pb.ioFCBVRefNum, pb.ioFCBParID }.path() + ":" + MacFile::text(name);
 }
 
 std::string Mac9Host::refusal(const InstallerSpec& spec, const std::string& extension) const

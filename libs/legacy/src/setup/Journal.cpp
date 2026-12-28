@@ -225,7 +225,7 @@ void Journal::undoAll(const Json& items, std::vector<std::string>* failed)
 
 void Journal::clear()
 {
-    const auto names = m_ground.list(m_folder);
+    const auto names = m_ground.kind(m_folder) == Ground::Kind::Folder ? m_ground.list(m_folder) : std::nullopt;
 
     if (!names)
     {

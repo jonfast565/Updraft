@@ -59,19 +59,16 @@ private:
     void leave();
     void openOrTick();
     void choose(int row);
-    int popUp(const Rect& at, const std::vector<std::string>& names, int chosen) const; // -1: none
     void typed();
     void folderOfProgram();
     void join();
     void save(const char* verb, const std::string& text);
-    static bool pickFile(OSType type, std::string* path); // "" type: any
     bool confirm(const std::string& title, const std::string& text, const std::string& button) const;
 
     void show(); // everything that the book says
     void showButtons();
     void redraw(const Rect& part);
     void draw();
-    void drawPopUp(const Rect& at, const std::string& text, bool can) const;
 
     legacy::Cli& m_cli;
     legacy::Host& m_host;

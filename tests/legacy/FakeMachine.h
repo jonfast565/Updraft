@@ -115,6 +115,9 @@ public:
 
     bool replacesRunning() const override { return replacesOpen; }
 
+    bool cameByMsi() const override { return byMsi; }
+
+    bool byMsi = false;
     std::string client = "/opt/updraft/client";
     bool replacesOpen = true;
 
@@ -192,8 +195,10 @@ public:
     legacy::RunResult runInstalled(const legacy::RunRequest& r) override
     {
         installedRuns.push_back(r);
-        return installedResult;
+        return onInstalled ? onInstalled(r) : installedResult;
     }
+
+    std::function<legacy::RunResult(const legacy::RunRequest&)> onInstalled;
 
     std::unique_ptr<legacy::Stream> fetch(const legacy::Address& file, const std::optional<legacy::Proxy>& proxy,
                                           Answer* answer, std::string* why) override

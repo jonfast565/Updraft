@@ -23,6 +23,7 @@ class ListLook
 {
 public:
     static bool paint(const DRAWITEMSTRUCT& row); // for WM_DRAWITEM
+    static void flatten(HWND list);               // before Windows 95: headings without edges
     static void notified(const NMHDR& what);      // the whole row answers a click, and is drawn again when it is chosen
     static void columns(HWND list,
                         const std::vector<int>& percents); // before rows come or go: with room for a scroll bar
@@ -43,6 +44,10 @@ private:
     }
 
     static void clicked(HWND list);
+    static LRESULT CALLBACK heard(HWND list, UINT message, WPARAM w, LPARAM l);
+    static void heading(const DRAWITEMSTRUCT& item);
+    static void drawHeadings(HWND list);    // by heading(), whichever there are now
+    static inline WNDPROC s_list = nullptr; // the list's own
 };
 
 } // namespace updraft::win9x

@@ -1,5 +1,6 @@
 #include "ListLook.h"
 
+#include "Look.h"
 #include "SystemDll.h"
 #include "updraft/base/Text.h"
 
@@ -96,6 +97,72 @@ int ListLook::cell(const DRAWITEMSTRUCT& row, int column, RECT where)
     }
 
     return where.right;
+}
+
+void ListLook::flatten(HWND list)
+{
+    if (!Look::old())
+    {
+        return;
+    }
+
+    s_list = reinterpret_cast<WNDPROC>(GetWindowLongA(list, GWL_WNDPROC));
+    SetWindowLongA(list, GWL_WNDPROC, reinterpret_cast<LONG>(&ListLook::heard));
+}
+
+// The headings ask the list, their parent, to draw them.
+LRESULT CALLBACK ListLook::heard(HWND list, UINT message, WPARAM w, LPARAM l)
+{
+    if (message == WM_DRAWITEM && reinterpret_cast<const DRAWITEMSTRUCT*>(l)->CtlType == ODT_HEADER)
+    {
+        heading(*reinterpret_cast<const DRAWITEMSTRUCT*>(l));
+        return TRUE;
+    }
+
+    const LRESULT answer = CallWindowProcA(s_list, list, message, w, l);
+
+    if (message == LVM_INSERTCOLUMNA)
+    {
+        drawHeadings(list);
+    }
+
+    return answer;
+}
+
+void ListLook::drawHeadings(HWND list)
+{
+    const HWND headings = GetWindow(list, GW_CHILD);
+    HDITEMA item = {};
+    item.mask = HDI_FORMAT;
+
+    for (int i = 0; headings && ask(headings, HDM_GETITEMA, WPARAM(i), reinterpret_cast<LPARAM>(&item)); ++i)
+    {
+        item.fmt |= HDF_OWNERDRAW;
+        ask(headings, HDM_SETITEMA, WPARAM(i), reinterpret_cast<LPARAM>(&item));
+    }
+}
+
+void ListLook::heading(const DRAWITEMSTRUCT& item)
+{
+    char text[80] = "";
+    HDITEMA it = {};
+    it.mask = HDI_TEXT;
+    it.pszText = text;
+    it.cchTextMax = sizeof text;
+    ask(item.hwndItem, HDM_GETITEMA, item.itemID, reinterpret_cast<LPARAM>(&it));
+    RECT all = item.rcItem;
+    InflateRect(&all, 2, 2); // over the edges that were drawn already
+    RECT line = all;
+    line.top = item.rcItem.bottom;
+    TEXTMETRICA font = {};
+    GetTextMetricsA(item.hDC, &font);
+    SetBkColor(item.hDC, GetSysColor(COLOR_WINDOW));
+    SetTextColor(item.hDC, GetSysColor(COLOR_WINDOWTEXT));
+    ExtTextOutA(item.hDC, item.rcItem.left + kInset, (item.rcItem.top + item.rcItem.bottom - int(font.tmHeight)) / 2,
+                ETO_OPAQUE | ETO_CLIPPED, &all, text, UINT(lstrlenA(text)), nullptr);
+    const HBRUSH ink = CreateSolidBrush(GetSysColor(COLOR_WINDOWFRAME));
+    FillRect(item.hDC, &line, ink);
+    DeleteObject(ink);
 }
 
 void ListLook::notified(const NMHDR& what)

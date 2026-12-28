@@ -40,7 +40,7 @@ All of it is in `build/release/` of the main checkout:
 | `linux-arm64` | Docker, Debian 13 | Docker | run |
 | `linux-x64` | the same, emulated | Docker | run, but for seven cases that can't work emulated (`linux-build.sh`) |
 | `windows-arm64` | the Windows VM ([windows.md](windows.md)) | the VM; it is started and stopped by itself | run |
-| `windows-x64` | the same VM, with its compiler for x64 | the VM | not run |
+| `windows-x64` | the same VM, with its compiler for x64. Also the `.msi` for Windows 2000 to 8.1, whose programs are built here first | the VM, `build/windows-toolchain` | not run |
 | `old-systems` | here ([old-systems.md](old-systems.md)) | `build/windows-toolchain`, Retro68 in `build/macos9-toolchain/toolchain` (`RETRO68`); `mac-arm64` first | not run |
 
 GitHub's own machines are not used.
@@ -49,6 +49,7 @@ GitHub's own machines are not used.
 
 - Every file is there, from one commit, with the right name, and nothing else.
 - Windows programs are for the processor their name says; the Mac's need nothing of Homebrew.
+- The installers for old systems hold the right clients, whole, in this version.
 - **Qt:** only parts under the LGPL. Virtual Keyboard, HTTP Server, Quick 3D, Charts and others are GPL or commercial, and Qt's own tools can put them into a package unasked. The list is `QT_MAY` in `check.py`.
 - The licences of others are in it: `installer/licences`, which `tools/release/licences.py` writes. Run that again when a library is added.
 
@@ -89,3 +90,4 @@ A GitHub release is for people. Agents install only what a person approved: take
   They need the macOS version that this Mac's Homebrew builds for. The table of downloads says which.
 - **Windows:** the installers have no code signature, so SmartScreen warns.
 - Mac OS X 10.4 to 10.8 isn't built: it needs Apple's old SDK.
+- `release.sh approve` leaves the old systems out: without a fleet, their clients update from an approved folder of yours, or with a newer installer.

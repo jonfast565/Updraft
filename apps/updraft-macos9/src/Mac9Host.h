@@ -8,6 +8,7 @@
 #pragma once
 #include "InternetSettings.h"
 #include "Mac9Computer.h"
+#include "Mac9Files.h"
 #include "Mac9Screen.h"
 #include "MacSystem.h"
 #include "Tls.h"
@@ -26,18 +27,16 @@ namespace updraft::macos9
 
 // Mac OS 9 on PowerPC: applications in StuffIt archives, installers published as MacBinary, and AppleScripts published
 // as text.
-class Mac9Host : public legacy::Host
+class Mac9Host : public Mac9Files
 {
 public:
-    legacy::Paths paths() const override { return legacy::Paths(legacy::Paths::Style::Classic); }
-
     std::string platform() const override { return UPDRAFT_PLATFORM; }
 
     legacy::Computer* computer() override { return &m_computer; }
 
     Mac9Screen* screen() override { return &m_screen; }
 
-    std::string program() const override { return s_program; }
+    std::string program() const override { return programPath(); }
 
     std::string machineName() const override;
     ComputerDetails details() const override;
@@ -51,16 +50,8 @@ public:
 
     bool tell(const Notice& notice) override { return m_screen.tell(notice); }
 
-    base::TimePoint now() const override;
-    std::int64_t uptimeSeconds() const override;
     std::string systemVersion() const override;
     std::string systemName() const override;
-    bool makeFolder(const std::string& path) override;
-    std::unique_ptr<legacy::Stream> open(const std::string& path, bool write) override;
-    std::vector<Listed> list(const std::string& folder) override;
-    std::string realPath(const std::string& folder) const override;
-    bool remove(const std::string& path) override;
-    bool rename(const std::string& from, const std::string& to) override;
     std::unique_ptr<legacy::Stream> connect(const std::string& server, int port, std::string* why) override;
     std::string refusal(const InstallerSpec& spec, const std::string& extension) const override;
     legacy::RunResult run(const legacy::RunRequest& request) override;
@@ -84,8 +75,6 @@ public:
 
     // An archive's application takes the place of the one before. MacBinary installers never say how they ended.
     bool replaces(const std::string& extension) const override { return extension == ".sit"; }
-
-    legacy::Charset::Name charset() const override { return legacy::Charset::Name::MacRoman; }
 
     void step(const legacy::Step& step) override
     {
@@ -115,16 +104,10 @@ public:
     std::function<void(int)> onProgress;
     std::function<void(const legacy::Step&)> onStep;
 
-    static std::string programPath();   // where the application was when it opened
-    static std::string programFolder(); // where the application is
-    static void useLocalTime();         // makes localtime() this Mac's; call it once, first
-
 private:
-    static long secondsFromGmt(); // this Mac's clock minus GMT
     static std::uint64_t microseconds();
     static void gather(legacy::RandomPool& random);
 
-    static inline std::string s_program = programPath();
     legacy::Tls m_tls{ *this, programFolder() };
     Mac9Computer m_computer;
     Mac9Screen m_screen;

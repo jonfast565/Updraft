@@ -811,6 +811,9 @@ How it works: [central-control.md](central-control.md#at-the-computer).
   file's hash right before it runs are the agent's own code. The systems below are not supported by their makers: an attacker who is already on one needs no help from Updraft.
 - **Who may change the settings.** On Mac OS X root refuses to work unless only root can change the folder, the settings and the client. On Windows 2000 to 7 an administrator refuses
   in the same way. Windows 3.1 to Me and System 6 to Mac OS 9 have no permissions, and on Windows NT 3.x and 4 nothing is checked: anyone at the computer decides what runs.
+- **Their installers.** The check sums in `SETUP.EXE` and Updraft Installer find damage, not a forgery: whoever can change the file can change them. Get it over HTTPS and compare it with `SHA256SUMS`. A `config.jsn` beside them is offered with the fleet's fingerprint, never taken unseen; the `.pkg` for Mac OS X takes none.
+  On NT, `SETUP.EXE` and the `.msi` leave the client's folder to administrators and the system only, because its service runs what is in it. Not tried on NT.
+  The `.msi` that updates a client is checked like every release and run from a copy in that folder. No installer makes a key.
 - **HTTP and gopher.** These systems cannot do today's TLS, so what arrives is treated as if anyone had written it: nothing is parsed before its signature is right, nothing runs before size and SHA-256 are.
   An attacker on the way sees what is fetched and can hold updates back until the policy expires, or answer a **new** installation with an older policy that was once valid: set `min_policy_serial` there. The answer's
   head is limited to 16 KB, the documents and files as ever, and the time by an average speed (`tst_legacy_network`, `tst_fuzz_legacy`). The agent has no gopher and does not need it.

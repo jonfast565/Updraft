@@ -1,10 +1,10 @@
 #include "SettingsWindow.h"
 
 #include "Controls.h"
-#include "Ink.h"
+#include "FileDialog.h"
 #include "MacFile.h"
-#include "Hfs.h"
 #include "MacSystem.h"
+#include "PopUp.h"
 #include "Question.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
@@ -14,7 +14,6 @@
 #include <AppleEvents.h>
 #include <LowMem.h>
 #include <Menus.h>
-#include <StandardFile.h>
 #include <algorithm>
 
 namespace updraft::macos9
@@ -240,7 +239,7 @@ void SettingsWindow::click(Point at, short modifiers)
 
     if (m_book.first() && PtInRect(at, &kViewsAt))
     {
-        const int view = popUp(kViewsAt, m_book.views(), m_book.view());
+        const int view = PopUp::choose(kChoices, kViewsAt, m_book.views(), m_book.view());
         if (view >= 0)
         {
             m_book.setView(view);
@@ -251,7 +250,7 @@ void SettingsWindow::click(Point at, short modifiers)
 
     if (m_field.control == Control::Choice && m_field.can && PtInRect(at, &kFieldAt))
     {
-        const int choice = popUp(kFieldAt, m_field.choices, m_field.choice);
+        const int choice = PopUp::choose(kChoices, kFieldAt, m_field.choices, m_field.choice);
         if (choice >= 0)
         {
             m_book.pick(choice);
@@ -465,22 +464,6 @@ void SettingsWindow::press(Do what)
     show();
 }
 
-int SettingsWindow::popUp(const Rect& at, const std::vector<std::string>& names, int chosen) const
-{
-    const MenuHandle menu = GetMenuHandle(kChoices);
-    Controls::list(menu, names, chosen);
-
-    Point corner =
-    {
-        at.top,
-        at.left
-    };
-
-    LocalToGlobal(&corner);
-    const long choice = PopUpMenuSelect(menu, corner.v, corner.h, short(std::max(0, chosen) + 1));
-    return (choice >> 16) == kChoices ? int(choice & 0xffff) - 1 : -1;
-}
-
 bool SettingsWindow::confirm(const std::string& title, const std::string& text, const std::string& button) const
 {
     std::string none;
@@ -492,34 +475,10 @@ bool SettingsWindow::confirm(const std::string& title, const std::string& text, 
     return Question::ask(Contents::Action::Check, { title, text, button, {} }, body, &none);
 }
 
-// The older dialog, which every system here has.
-bool SettingsWindow::pickFile(OSType type, std::string* path)
-{
-    SFReply reply = {};
-    SFTypeList types = { type, 0, 0, 0 };
-
-    const Point at =
-    {
-        80,
-        90
-    };
-
-    SFGetFile(at, "\p", nullptr, type ? 1 : -1, types, nullptr, &reply);
-    FSSpec file;
-
-    if (!reply.good || Hfs::spec(reply.vRefNum, 0, reply.fName, &file) != noErr)
-    {
-        return false;
-    }
-
-    *path = MacFile::pathOf(file);
-    return !path->empty();
-}
-
 void SettingsWindow::folderOfProgram()
 {
     std::string program;
-    if (pickFile('APPL', &program))
+    if (FileDialog::pick('APPL', &program))
     {
         m_book.type(program.substr(0, program.rfind(':')));
     }
@@ -532,7 +491,7 @@ void SettingsWindow::join()
     std::string path;
     std::string why;
 
-    if (!pickFile(0, &path))
+    if (!FileDialog::pick(0, &path))
     {
         return redraw(kWindowAt);
     }
@@ -737,34 +696,19 @@ void SettingsWindow::draw()
     if (m_book.first())
     {
         const auto views = m_book.views();
-        drawPopUp(kViewsAt, views[std::size_t(m_book.view())], true);
+        PopUp::draw(kViewsAt, views[std::size_t(m_book.view())], m_active);
     }
 
     m_list.draw(m_active);
 
     if (m_field.control == Control::Choice)
     {
-        drawPopUp(kFieldAt, m_field.choice < 0 ? std::string() : m_field.choices[std::size_t(m_field.choice)],
-                  m_field.can);
+        PopUp::draw(kFieldAt, m_field.choice < 0 ? std::string() : m_field.choices[std::size_t(m_field.choice)],
+                    m_active && m_field.can);
     }
 
     m_line.draw(m_active);
     EndUpdate(m_window);
-}
-
-void SettingsWindow::drawPopUp(const Rect& at, const std::string& text, bool can) const
-{
-    constexpr int kArrow = 24;
-
-    const ButtonLook look =
-    {
-        m_active && can ? kActive : kInactive,
-        0,
-        0
-    };
-
-    DrawThemeButton(&at, kPopUpButton, &look, nullptr, nullptr, nullptr, 0);
-    Ink::text(text, at.left + 8, at.bottom - 6, at.right - at.left - 8 - kArrow);
 }
 
 } // namespace updraft::macos9

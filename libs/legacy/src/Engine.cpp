@@ -1,5 +1,7 @@
 #include "updraft/legacy/Engine.h"
 
+#include "OwnInstaller.h"
+
 #include "Arguments.h"
 #include "updraft/base/BuildVersion.h"
 #include "updraft/base/Crypto.h"
@@ -1129,7 +1131,7 @@ Engine::Offer Engine::offerOf(const Policy& policy, const Product& product, cons
         return { Offer::Kind::Refused, resolution.target, "Cannot be installed over " + ctx.installed->toString(), {} };
     }
 
-    const Artifact& artifact = *manifest->artifactFor(m_host.platform());
+    const Artifact& artifact = *manifest->artifactFor(platformOf(product));
     Offer offer
     {
         Offer::Kind::Ready,
@@ -1224,13 +1226,43 @@ Engine::Offer Engine::exactly(const Product& product, const Version& version, Fo
         Offer::Kind::Ready,
         version,
         {},
-        *manifest->artifactFor(m_host.platform()),
+        *manifest->artifactFor(platformOf(product)),
         manifest->notesMarkdown
     };
 
     offer.undoable = manifest->undoAllowed;
     offer.olderToo = manifest->downgradeAllowed;
     return offer;
+}
+
+std::string Engine::platformOf(const Product& product) const
+{
+    return product.self ? OwnInstaller::platform(m_host) : m_host.platform();
+}
+
+// Windows Installer would undo what an Updraft package changed in its files.
+std::string Engine::selfRefusal(const Artifact& artifact) const
+{
+    if (artifact.external())
+    {
+        return "Updraft itself must come as an Updraft package";
+    }
+
+    if (m_host.program().empty())
+    {
+        return "This client cannot replace itself";
+    }
+
+    const bool msi = Paths::extension(artifact.asset) == ".msi";
+
+    if (msi != m_host.cameByMsi())
+    {
+        return msi ? "This client did not come by an .msi" : "Updraft came by an .msi here: a newer .msi updates it";
+    }
+
+    return msi && !Files::exists(m_host, OwnInstaller(m_host, m_folder).file(kVersion))
+               ? "The .msi of this version is not here to go back to. Install a newer .msi by hand"
+               : std::string();
 }
 
 std::string Engine::refusal(const Manifest& m, const Product& product, bool* settings, For what) const
@@ -1240,17 +1272,16 @@ std::string Engine::refusal(const Manifest& m, const Product& product, bool* set
         return "Needs Updraft " + m.minAgent->toString();
     }
 
-    const Artifact* artifact = m.artifactFor(m_host.platform());
+    const Artifact* artifact = m.artifactFor(platformOf(product));
 
     if (!artifact)
     {
-        return "Not made for this system (" + m_host.platform() + ")";
+        return "Not made for this system (" + platformOf(product) + ")";
     }
 
-    if (product.self && (artifact->external() || m_host.program().empty()))
+    if (const std::string why = product.self ? selfRefusal(*artifact) : std::string(); !why.empty())
     {
-        return artifact->external() ? "Updraft itself must come as an Updraft package"
-                                    : "This client cannot replace itself";
+        return why;
     }
 
     if (!product.healthCheck.empty() && !m_host.tellsHowItEnded(product.healthCheck[0]))
@@ -2120,6 +2151,11 @@ bool Engine::execute(const Product& product, const Offer& offer, const std::stri
 
 bool Engine::setUp(const Product& product, const Offer& offer, const std::string& file, std::string* why)
 {
+    if (product.self && !m_takesOver && m_host.cameByMsi())
+    {
+        return handToCopy(product, offer, file, why);
+    }
+
     if (product.self && !m_takesOver && !m_host.replacesRunning())
     {
         return handOver(product, offer, file, why);
@@ -2240,12 +2276,14 @@ std::string Engine::proof(const std::string& program, const Version& version) co
                : "The new version does not run on this computer";
 }
 
-bool Engine::startNext(const Product& product, const Offer& offer, const std::string& next, std::string* why)
+bool Engine::startNext(const Product& product, const Offer& offer, const std::vector<std::string>& args,
+                       std::string* why)
 {
+    const std::string next = m_host.paths().join(m_folder, "next");
     RunRequest request;
     request.file = own(next);
     request.folder = next;
-    request.args = { "take-over", product.name };
+    request.args = args;
     request.attended = true; // it waits for this one's end, not the other way round
 
     if (const RunResult started = m_host.runInstalled(request); started.end == RunResult::End::NotStarted)
@@ -2323,7 +2361,111 @@ bool Engine::handOver(const Product& product, const Offer& offer, const std::str
         return finished(product, offer, false, failed, why);
     }
 
-    return startNext(product, offer, next, why);
+    return startNext(product, offer, { "take-over", product.name }, why);
+}
+
+bool Engine::handToCopy(const Product& product, const Offer& offer, const std::string& file, std::string* why)
+{
+    if (!remember(product, Attempt::Result::Started, *offer.version, {}, why))
+    {
+        return false;
+    }
+
+    say("Checking", product, offer);
+    const OwnInstaller installer(m_host, m_folder);
+    std::string failed;
+
+    if (!Files::matches(m_host, file, offer.artifact.size, offer.artifact.sha256))
+    {
+        failed = "The file changed on this computer before it could be opened";
+    }
+
+    if (failed.empty())
+    {
+        failed = installer.copyClient(m_host.paths().join(m_folder, "next"));
+    }
+
+    if (!failed.empty())
+    {
+        m_host.remove(file);
+        return finished(product, offer, false, failed, why);
+    }
+
+    return startNext(product, offer, { "replace", product.name, offer.version->toString() }, why);
+}
+
+bool Engine::replaceBy(const std::string& name, const std::string& version, std::string* why)
+{
+    if (!known(name, why))
+    {
+        return false;
+    }
+
+    const Product& product = *m_config.product(name);
+    const auto wanted = Version::parse(version);
+
+    if (!m_takesOver || !product.self || !wanted || !m_host.cameByMsi())
+    {
+        *why = "Updraft does this by itself";
+        return false;
+    }
+
+    const Offer offer = exactly(product, *wanted, *wanted < kVersion ? For::Back : For::Install);
+    std::string file;
+    std::string failed = offer.kind == Offer::Kind::Ready ? fetch(product, offer, &file) : offer.reason;
+    const OwnInstaller installer(m_host, m_folder);
+
+    if (failed.empty())
+    {
+        failed = installer.keep(file, *wanted);
+    }
+
+    if (failed.empty() && !Files::matches(m_host, installer.file(*wanted), offer.artifact.size, offer.artifact.sha256))
+    {
+        failed = "The file changed on this computer before it could be opened";
+    }
+
+    m_host.remove(file);
+    bool restart = false;
+
+    if (failed.empty())
+    {
+        say("Installing", product, offer);
+        failed = setUpMsi(*wanted, &restart);
+    }
+
+    if (*wanted != kVersion)
+    {
+        installer.drop(failed.empty() ? kVersion : *wanted);
+    }
+
+    return finished(product, { offer.kind, *wanted, {}, {} }, restart, failed, why);
+}
+
+std::string Engine::setUpMsi(const Version& version, bool* restart)
+{
+    using Way = OwnInstaller::Way;
+    const OwnInstaller installer(m_host, m_folder);
+    std::string failed = installer.run(version, version < kVersion ? Way::Back : Way::Forward, restart);
+
+    if (failed.empty() && *restart)
+    {
+        return {}; // the files that were in use change then
+    }
+
+    if (failed.empty())
+    {
+        failed = proof(own(m_folder), version);
+    }
+
+    if (failed.empty() || proof(own(m_folder), kVersion).empty())
+    {
+        return failed; // it works, or Windows Installer put everything back itself
+    }
+
+    bool later = false;
+    const std::string left = installer.run(kVersion, Way::Back, &later);
+    return failed + (left.empty() ? ", back to " + kVersion.toString() : ". " + left);
 }
 
 bool Engine::takeOver(const std::string& name, std::string* why)
