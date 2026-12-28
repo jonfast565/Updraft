@@ -234,6 +234,8 @@ public:
         {
             Shop shop;
             shop.ownPackage();
+            shop.desktop();
+            shop.cfg.scope = Scope::System; // as the .msi installs it: only such an agent looks after Updraft Fleet
             shop.cfg.ownUpdate.enabled = false;
             shop.f.offer(OwnParts::kConsole, Fixture::release());
             shop.f.product = OwnParts::kConsole;

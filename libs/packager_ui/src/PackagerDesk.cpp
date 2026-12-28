@@ -532,6 +532,7 @@ void PackagerDesk::settle()
     }
 
     m_stoppable = false;
+    m_progress = -1; // of the step that is over
     m_step.clear();
 
     if (m_job.cancelled())

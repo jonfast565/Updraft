@@ -72,6 +72,17 @@ void Shop::ownPackage()
 }
 #endif
 
+void Shop::desktop() const
+{
+    const std::string windows = "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
+    fs::create_directories(cfg.system.sysRoot + "/usr/share/xsessions");
+    std::string why;
+    const auto registry = updraft::uds::Registry::open(cfg.system.sysRoot, &why);
+    REQUIRE_MESSAGE(registry, why);
+    REQUIRE(registry->set(windows, "CurrentBuildNumber", { "sz", "26100" }, &why));
+    REQUIRE(registry->set(windows, "InstallationType", { "sz", "Client" }, &why));
+}
+
 void Shop::assign(const std::string& assigned, const std::string& denied)
 {
     cfg.stateDir = f.state;

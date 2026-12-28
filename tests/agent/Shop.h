@@ -2,7 +2,7 @@
 // | File:        Shop.h                                                                              |
 // | Description: A machine whose agent.json names no product at all.                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AgentFixture.h"
@@ -48,6 +48,10 @@ struct Shop
 
     // The same agent, but Windows Installer brought it: it is to take the release's .msi (tests/swap/msi_stand_in.cpp).
     void ownPackage();
+
+    // A system and a desktop that Updraft Fleet's window runs on (ConsoleNeeds), in the terms of whatever plays the
+    // machine.
+    void desktop() const;
 
     // What the fleet puts on this machine from its next start on, as a report's answer would have brought it.
     void assign(const std::string& assigned, const std::string& denied = "[]");

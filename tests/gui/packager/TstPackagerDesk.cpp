@@ -442,13 +442,26 @@ public:
         bench.put("Kit 1.0/noise.bin", noise);
         bench.open(bench.dir.filePath("Kit 1.0"));
         QSignalSpy finished(&bench.desk, &PackagerDesk::finished);
+        QString during; // the step that first said how far it is
+        // Stopped from the signal: on a busy computer all of the work can be over before a test that polls looks again
+        const auto stopOnce = [&]
+        {
+            if (!during.isEmpty() || bench.desk.progress() <= 0)
+            {
+                return;
+            }
+
+            during = bench.desk.step();
+            bench.desk.stop();
+            CHECK((bench.desk.step() == "Stopping" && !bench.desk.stoppable()));
+        };
+
+        QObject::connect(&bench.desk, &PackagerDesk::progressChanged, &bench.desk, stopOnce);
         bench.desk.make();
         REQUIRE((bench.desk.stage() == PackagerDesk::Making && bench.desk.progress() < 0 && bench.desk.stoppable()));
-        UPDRAFT_TRY(bench.desk.progress() > 0, 20000);
-        UPDRAFT_COMPARE(bench.desk.step(), QString("Compressing"));
-        bench.desk.stop();
-        REQUIRE((bench.desk.step() == "Stopping" && !bench.desk.stoppable()));
-        REQUIRE(finished.wait(20000));
+        REQUIRE((!finished.isEmpty() || finished.wait(20000)));
+        UPDRAFT_COMPARE(during, QString("Compressing"));
+        REQUIRE((bench.desk.progress() < 0 && bench.desk.step().isEmpty()));
         REQUIRE(bench.desk.stage() == PackagerDesk::Filling);
         // stopped, or it was too late for that and what is there is said
         const bool nothing = QDir(bench.dir.filePath("out")).isEmpty(QDir::Files);
