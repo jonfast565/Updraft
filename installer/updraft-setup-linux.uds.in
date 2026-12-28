@@ -8,6 +8,8 @@ InstallDir "/opt/updraft"
 RequestExecutionLevel admin
 
 Requires command "ldd>=@UPDRAFT_NEEDS_GLIBC@"
+; Connections go through the system's own libcurl, which it keeps safe and which knows its certificates. Its package curl always brings it.
+Requires command "curl"
 Requires desktop /section SEC_FLEET
 
 Page welcome

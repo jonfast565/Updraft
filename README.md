@@ -23,7 +23,7 @@ One installer for each system, on the [releases page](https://github.com/jonfast
 |---|---|
 | Windows 10 and 11 | `Updraft-<version>-windows-<x64 or arm64>.msi` |
 | Mac | `Updraft-Setup-<version>-macos-arm64.dmg` |
-| Linux | `Updraft-Setup-<version>-linux-<x64 or arm64>`: make it executable and start it; `/S` installs without a window |
+| Linux | `Updraft-Setup-<version>-linux-<x64 or arm64>`: make it executable and start it; `/S` installs without a window. Needs the package `curl` |
 | Old systems | [docs/old-systems.md](docs/old-systems.md) |
 
 Updraft then asks once whether to keep itself up to date ([docs/self-update.md](docs/self-update.md)).
@@ -979,7 +979,7 @@ Two flags, both off by default:
   Linux was not tried.
 - **Freeing the seat on uninstall** was tested against `updraft-activation-server` on 127.0.0.1.
 - The self-update helper was tested with fake restart/stop commands (`cmake -E true`) and a fake "new agent" in the test process; the default `launchctl`/`systemctl`/`sc` commands and the `KillMode`/`AbandonProcessGroup` behaviour have not been run against a real service manager. On Haiku they have: a good version was confirmed, one that didn't start was undone. If the helper dies **and** the new agent cannot start at all, nothing resumes the swap until `updraft-swap --dir <state_dir>/swap` is run by hand.
-- `updraft-setup-static` links the Updraft libraries statically and no Qt, but still loads libzstd, libsodium, utf8proc, pcre2 and libcurl dynamically (Homebrew or vcpkg), so it is not yet a lone-file installer. The GUI wizard stub is not static at all. There is no install RPATH yet.
+- `updraft-setup-static` links the Updraft libraries statically and no Qt. On Linux it needs nothing but the C library (libcurl is loaded only for an activation); on a Mac it still loads libzstd, libsodium, utf8proc and pcre2 from Homebrew, so it is not a lone-file installer there. The GUI wizard stub is not static at all. There is no install RPATH yet.
 - Delta packages are limited to 1 GiB.
 - Backups are fsync'd, but directory durability on Windows is best-effort and untested.
 - The GUI was exercised by tests and photographed in real macOS windows ([docs/screenshots](docs/screenshots)). The tray icon's

@@ -408,7 +408,9 @@ public:
         const auto computer = [&](const std::string& name, bool desktop)
         {
             const std::string sb = root + "/setup-" + name;
-            REQUIRE(writeFile(sb + "/sys/prereqs.json", R"({"commands":{"ldd --version":"ldd (GNU libc) 2.41"}})"));
+            REQUIRE(
+                writeFile(sb + "/sys/prereqs.json",
+                          R"({"commands":{"ldd --version":"ldd (GNU libc) 2.41","curl --version":"curl 8.14.1"}})"));
             REQUIRE((!desktop || ::updraft::base::Fs::makeDirs(sb + "/sys/usr/share/wayland-sessions")));
             return sb;
         };
@@ -435,6 +437,12 @@ public:
                  !exists(server + fleetOf)));
         result = Interpreter::run(program, with(computer("refused", false), true));
         REQUIRE_MESSAGE((!result.ok && ::updraft::base::Text::contains(result.error, "desktop")), result.error);
+
+        const std::string bare = computer("bare", false);
+        REQUIRE(writeFile(bare + "/sys/prereqs.json", R"({"commands":{"ldd --version":"ldd (GNU libc) 2.41"}})"));
+        result = Interpreter::run(program, with(bare, false));
+        REQUIRE_MESSAGE((!result.ok && ::updraft::base::Text::contains(result.error, "curl")), result.error);
+        REQUIRE(!exists(bare + "/Updraft"));
 
         const std::string desk = computer("desk", true);
         result = Interpreter::run(program, with(desk, true));
