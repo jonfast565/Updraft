@@ -10,6 +10,8 @@ room 15
 emulated=""; [ "$docker" = "$(docker version --format '{{.Server.Arch}}')" ] || emulated=yes
 image="updraft-release-linux:$docker"
 docker build -q --platform "linux/$docker" -t "$image" -f "$HERE/linux.Dockerfile" "$HERE"
+# Docker's VM can lose its emulation while it runs: a privileged container with systemd in it takes it away for all of them.
+docker run --rm --platform "linux/$docker" "$image" true || die "Docker can't run programs for $docker. Restarting Docker Desktop brings its emulation back; every container stops for that"
 got="$WORK/$P"; rm -rf "$got"; mkdir -p "$got"
 docker run --rm --init --platform "linux/$docker" -e VERSION="$VERSION" -e TESTS="${TESTS:-}" -e EMULATED="$emulated" -e MAINTAINER="${UPDRAFT_MAINTAINER:-}" \
   -v "$SRC:/src:ro" -v "$HERE/linux-build.sh:/linux-build.sh:ro" -v "updraft-release-$P:/build" -v "$got:/out" "$image" bash /linux-build.sh
