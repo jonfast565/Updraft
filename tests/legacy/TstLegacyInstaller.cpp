@@ -312,6 +312,84 @@ public:
         REQUIRE(!d.installer().starts());
     }
 
+    // Both bars move, and the log says each step.
+    void saysWhatItDoes()
+    {
+        Desk d;
+        d.disk("1.0.0");
+        legacy::SetupWork work;
+        d.m.work = &work;
+        std::vector<std::string> files;
+        int most = -1;
+
+        work.changed = [&]
+        {
+            most = std::max(most, work.percent());
+
+            if (!work.fileLine().empty() && work.filePercent() == 100 &&
+                (files.empty() || files.back() != work.fileLine()))
+            {
+                files.push_back(work.fileLine());
+            }
+        };
+
+        Installation i = d.installer();
+        Desk::through(i);
+        REQUIRE_MESSAGE(i.worked(), i.trouble());
+        UPDRAFT_COMPARE(most, 100);
+        REQUIRE(std::ranges::find(files, "File: client.exe") != files.end());
+        UPDRAFT_COMPARE(work.allLine(), std::string("Finishing"));
+        UPDRAFT_COMPARE(i.logFile(), d.system.suggested + "/install.log");
+
+        const std::string log = d.text("install.log");
+        for (const char* part :
+        {
+            "Updraft 1.0.0", "Started 2", "Checking", "Copying", "client.exe", "Shortcut ", "CurrentVersion\\Run",
+            "Installed", "Ended 2"
+        })
+        {
+            REQUIRE_MESSAGE(contains(log, part), log);
+        }
+
+        legacy::SetupWork removal;
+        d.m.work = &removal;
+        UPDRAFT_COMPARE(d.remove(true), std::string());
+        REQUIRE(!Fs::existsAny(d.system.suggested));
+        const std::string gone = Fs::readFile(d.c.root + "/temp/install.log", 1 << 20).value_or("-");
+        REQUIRE_MESSAGE((contains(gone, "Removed ") && contains(gone, "Uninstalled")), gone);
+        UPDRAFT_COMPARE(removal.percent(), 100);
+    }
+
+    // It says why, too. The folder is gone again, so the log is where files for a while are.
+    void leavesALogWhenItFails()
+    {
+        Desk d;
+        d.disk("1.0.0");
+        d.system.broken = true;
+        legacy::SetupWork work;
+        d.m.work = &work;
+        Installation i = d.installer();
+        Desk::through(i);
+        REQUIRE(!i.worked());
+        UPDRAFT_COMPARE(i.logFile(), d.c.root + "/temp/install.log");
+        REQUIRE(contains(Fs::readFile(i.logFile(), 1 << 20).value_or("-"), "Not installed: The new program"));
+    }
+
+    // A Mac's folder for temporary files can't be seen.
+    void theSystemMayNameThePlaceOfTheLog()
+    {
+        Desk d;
+        d.disk("1.0.0");
+        d.system.broken = true;
+        d.system.logs = d.c.root;
+        legacy::SetupWork work;
+        d.m.work = &work;
+        Installation i = d.installer();
+        Desk::through(i);
+        UPDRAFT_COMPARE(i.logFile(), d.c.root + "/install.log");
+        REQUIRE(contains(work.text("|"), "|Ended "));
+    }
+
     void anOlderOneIsRefused()
     {
         Desk d;
@@ -570,6 +648,9 @@ UPDRAFT_CASE(TstLegacyInstaller, leavesOutWhatTheSystemHasNot)
 UPDRAFT_CASE(TstLegacyInstaller, saysWhatItCouldNotDo)
 UPDRAFT_CASE(TstLegacyInstaller, updatesWhatIsThere)
 UPDRAFT_CASE(TstLegacyInstaller, remembersTheChoiceOnAnUpdate)
+UPDRAFT_CASE(TstLegacyInstaller, saysWhatItDoes)
+UPDRAFT_CASE(TstLegacyInstaller, leavesALogWhenItFails)
+UPDRAFT_CASE(TstLegacyInstaller, theSystemMayNameThePlaceOfTheLog)
 UPDRAFT_CASE(TstLegacyInstaller, anOlderOneIsRefused)
 UPDRAFT_CASE(TstLegacyInstaller, anotherProgramsFolder)
 UPDRAFT_CASE(TstLegacyInstaller, damagedContents)

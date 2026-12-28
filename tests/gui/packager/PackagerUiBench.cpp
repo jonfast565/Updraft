@@ -30,8 +30,13 @@ void PackagerUiBench::tabTo(const QString& name) const
 
     UPDRAFT_COMPARE(focused(), name);
     const QQuickItem* at = w->activeFocusItem(); // and it is in sight
-    const QRectF where = at->mapRectToScene(QRectF(0, 0, at->width(), at->height()));
-    REQUIRE_MESSAGE((where.top() >= 0 && where.bottom() <= w->height()), qPrintable(name));
+    const auto inSight = [this, at]
+    {
+        const QRectF where = at->mapRectToScene(QRectF(0, 0, at->width(), at->height()));
+        return where.top() >= 0 && where.bottom() <= w->height();
+    };
+
+    REQUIRE_MESSAGE(test::Wait::waitFor(inSight, 5000), qPrintable(name)); // the form may still be scrolling
 }
 
 void PackagerUiBench::look(const QString& name) const

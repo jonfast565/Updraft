@@ -1,7 +1,6 @@
 #include "MainWindow.h"
 
 #include "AskDialog.h"
-#include "Bar.h"
 #include "ListLook.h"
 #include "Look.h"
 #include "NtSystem.h"
@@ -176,11 +175,6 @@ INT_PTR CALLBACK MainWindow::received(HWND window, UINT message, WPARAM w, LPARA
 
     auto* self = reinterpret_cast<MainWindow*>(GetWindowLongA(window, DWL_USER));
 
-    if (Look::colors(message))
-    {
-        return INT_PTR(Look::paper(HDC(w)));
-    }
-
     return self && self->handle(message, w, l);
 }
 
@@ -199,8 +193,6 @@ bool MainWindow::handle(UINT message, WPARAM w, LPARAM l)
     case WM_COMMAND:
         command(LOWORD(w), HIWORD(w));
         return true;
-    case WM_DRAWITEM:
-        return paint(*reinterpret_cast<const DRAWITEMSTRUCT*>(l));
     case WM_NOTIFY:
         return notified(*reinterpret_cast<const NMHDR*>(l));
     case WM_TIMER:
@@ -246,19 +238,6 @@ bool MainWindow::handle(UINT message, WPARAM w, LPARAM l)
     }
 }
 
-// The bars are the program's before Windows 95 only.
-bool MainWindow::paint(const DRAWITEMSTRUCT& item) const
-{
-    if (item.CtlType != ODT_STATIC)
-    {
-        return ListLook::paint(item);
-    }
-
-    const legacy::Bars& bars = m_contents.bars();
-    Bar::paint(item, item.CtlID == IDC_PROGRESS_ALL ? bars.all() : bars.percent());
-    return true;
-}
-
 RECT MainWindow::place(int id) const
 {
     RECT rect;
@@ -274,7 +253,7 @@ void MainWindow::setUp()
     Look::sink(item(IDC_SEEK));
     send(IDC_SEEK, EM_LIMITTEXT, 60);
 
-    ListLook::flatten(item(IDC_LIST));
+    ListLook::wholeRows(item(IDC_LIST));
     PageRow::setUp(m_window);
     m_trayMenu = GetSubMenu(LoadMenuA(m_program, MAKEINTRESOURCEA(IDR_TRAY)), 0);
 
@@ -1071,12 +1050,7 @@ void MainWindow::showProgress()
 
     const legacy::Bars& bars = m_contents.bars();
 
-    if (Look::old())
-    {
-        InvalidateRect(item(IDC_PROGRESS), nullptr, FALSE);
-        InvalidateRect(item(IDC_PROGRESS_ALL), nullptr, FALSE);
-    }
-    else if (bars.percent() >= 0)
+    if (bars.percent() >= 0)
     {
         send(IDC_PROGRESS, PBM_SETPOS, WPARAM(bars.percent()));
     }

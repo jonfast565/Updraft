@@ -172,9 +172,32 @@ std::string SetupSystem::fleetFile() const
     return {};
 }
 
+// As a CD is: then its Apple menu and its Startup Items stay as they are.
+bool SetupSystem::systemLocked()
+{
+    MacFolder at;
+    HParamBlockRec pb = {};
+
+    if (MacSystem::before7() || !MacSystem::folder('macs', &at.volume, &at.id))
+    {
+        return false;
+    }
+
+    pb.volumeParam.ioVRefNum = at.volume;
+    return PBHGetVInfoSync(&pb) == noErr && !usable(pb);
+}
+
 std::string SetupSystem::noStart() const
 {
-    return MacSystem::before7() ? "System 6 has no Startup Items folder." : "";
+    return MacSystem::before7() ? "System 6 has no Startup Items folder."
+           : systemLocked()     ? "This Mac started from a locked disk."
+                                : "";
+}
+
+// The folder for temporary files can't be seen there, and a restart empties it.
+std::string SetupSystem::logFolder() const
+{
+    return Mac9Files::programFolder();
 }
 
 // A package has no place for an alias in Startup Items: those sections are only remembered.
@@ -182,7 +205,7 @@ std::vector<std::string> SetupSystem::sections(bool starts) const
 {
     std::vector<std::string> out{ starts ? "SEC_START_ELSEWHERE" : "SEC_NO_START_ELSEWHERE" };
 
-    if (!MacSystem::before7())
+    if (!MacSystem::before7() && !systemLocked())
     {
         out.emplace_back("SEC_APPLE_MENU");
     }

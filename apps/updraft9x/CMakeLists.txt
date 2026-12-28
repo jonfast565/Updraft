@@ -52,7 +52,7 @@ function(updraft_old_windows client window nt)
   target_include_directories(${client} PRIVATE window)
   target_link_libraries(${client} PRIVATE updraft_legacy_core gdi32)
   target_compile_options(${client} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wno-cast-function-type>)
-  add_executable(${window} WIN32 window/main.cpp window/MainWindow.cpp window/MainWindow.h window/ShelfView.cpp window/ShelfView.h window/AskDialog.cpp window/AskDialog.h window/Bar.cpp window/Bar.h window/ListLook.cpp window/ListLook.h window/PageRow.cpp window/PageRow.h window/SettingsDialog.cpp window/SettingsDialog.h window/SettingsPlaces.h window/Tray.cpp window/Tray.h
+  add_executable(${window} WIN32 window/main.cpp window/MainWindow.cpp window/MainWindow.h window/ShelfView.cpp window/ShelfView.h window/AskDialog.cpp window/AskDialog.h window/ListLook.cpp window/ListLook.h window/PageRow.cpp window/PageRow.h window/SettingsDialog.cpp window/SettingsDialog.h window/SettingsPlaces.h window/Tray.cpp window/Tray.h
     window/ClientProcess.cpp window/ClientProcess.h window/Process.cpp window/WinPrograms.cpp window/WinPrograms.h window/Service.cpp window/WinServices.cpp window/WinServicesCalls.cpp window/WinServices.h window/resource.h window/Look.h window/window.rc src/NtJob.cpp src/NtSystem.cpp src/SystemDll.cpp src/NtJob.h src/NtSystem.h src/Older.cpp)
   set_target_properties(${window} PROPERTIES OUTPUT_NAME Updraft)
   target_compile_definitions(${window} PRIVATE UPDRAFT_VERSION="${PROJECT_VERSION}")
@@ -89,7 +89,7 @@ updraft_old_windows(updraftnt updraft-window-nt 1)
 # Not the vendors' kind: this one installs the client. One program for all of them, so what it does on NT is always in it.
 add_executable(setup WIN32 setup/main.cpp src/AdminFolder.cpp src/Permissions.cpp src/AdminFolder.h setup/Backdrop.cpp setup/Backdrop.h setup/FileVersion.cpp setup/FileVersion.h setup/InstallWizard.cpp setup/InstallWizard.h setup/ProgramGroup.cpp setup/ProgramGroup.h
   setup/RemoveWizard.cpp setup/RemoveWizard.h setup/SetupHost.cpp setup/SetupHost.h setup/SetupSystem.cpp setup/SetupSystem.h setup/Uninstaller.cpp setup/Uninstaller.h setup/WizardWindow.cpp setup/WizardWindow.h setup/resource.h setup/setup.rc
-  window/Bar.cpp window/Bar.h window/Look.h src/ClientLock.h src/OpenWindow.cpp src/OpenWindow.h src/NtService.cpp src/Services.cpp src/NtSystem.cpp src/SystemDll.cpp src/Win.cpp src/WinComputer.cpp src/WinRegistry.cpp src/Api.cpp src/Key.cpp src/Older.cpp)
+  window/Look.h src/ClientLock.h src/OpenWindow.cpp src/OpenWindow.h src/NtService.cpp src/Services.cpp src/NtSystem.cpp src/SystemDll.cpp src/Win.cpp src/WinComputer.cpp src/WinRegistry.cpp src/Api.cpp src/Key.cpp src/Older.cpp)
 target_include_directories(setup PRIVATE setup window src)
 target_link_libraries(setup PRIVATE updraft_legacy_core gdi32)
 target_compile_options(setup PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wno-cast-function-type>)

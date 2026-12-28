@@ -3,6 +3,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Sha256.h"
+#include "updraft/legacy/Progress.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -132,7 +133,19 @@ bool InstallerBox::readPart(Stream& in, const Part& part, Stream* out) const
 // Everything before the package is checked with it, the program first.
 std::string InstallerBox::take(const std::string& platform, const std::string& to) const
 {
-    const auto in = m_host.open(m_file, false);
+    std::int64_t size = 0;
+
+    for (const Part& p : m_parts)
+    {
+        size += p.size;
+
+        if (p.platform == platform)
+        {
+            break;
+        }
+    }
+
+    const auto in = Progress::counted(m_host, m_host.open(m_file, false), size);
     for (const Part& p : m_parts)
     {
         const bool wanted = p.platform == platform;

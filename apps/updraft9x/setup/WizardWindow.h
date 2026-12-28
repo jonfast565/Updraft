@@ -2,11 +2,13 @@
 // | File:        WizardWindow.h                                                                      |
 // | Description: The one window of the installer and the uninstaller.                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <string>
 #include <windows.h>
+
+#include "updraft/legacy/SetupWork.h"
 
 namespace updraft::win9x
 {
@@ -48,7 +50,8 @@ protected:
     bool ticked(int id) const { return SendMessageA(control(id), BM_GETCHECK, 0, 0) == BST_CHECKED; }
 
     void hidePage() const; // all but the title, the text and the buttons
-    void progress(int percent);
+    void showBars(bool is) const;
+    void showWork(const legacy::SetupWork& work) const;
 
     void close() const { DestroyWindow(m_window); }
 
@@ -57,14 +60,14 @@ protected:
 
 private:
     static LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM w, LPARAM l);
-    bool handle(UINT message, WPARAM w, LPARAM l, LRESULT* answer);
+    bool handle(UINT message, WPARAM w);
     void command(int id, int what);
     void opened(HWND window);
+    void paintSide() const;
 
     HINSTANCE m_program;
     HWND m_window = nullptr;
     HFONT m_bold = nullptr;
-    int m_percent = -1;
     bool m_filling = false;
     static inline WizardWindow* s_open = nullptr;
 };

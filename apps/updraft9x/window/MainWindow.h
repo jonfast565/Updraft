@@ -3,7 +3,7 @@
 // | Description: The one window: a dialog of Windows' own controls (window.rc), filled from          |
 // |              legacy::Contents, and the client doing the work.                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ClientProcess.h"
@@ -46,7 +46,6 @@ private:
     bool create(HINSTANCE program);
     static INT_PTR CALLBACK received(HWND window, UINT message, WPARAM w, LPARAM l);
     bool handle(UINT message, WPARAM w, LPARAM l);
-    bool paint(const DRAWITEMSTRUCT& item) const;
     void setUp();
     void command(int id, int what);
     // true: it was one of these

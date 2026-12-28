@@ -137,7 +137,8 @@ class Check:
             root = pathlib.Path(at) / "all"
             if subprocess.run(["pkgutil", "--expand-full", path, root], capture_output=True).returncode != 0:
                 return self.fault(f"{path.name}: is no package of Mac OS X")
-            if f' version="{self.version}"' not in (root / "PackageInfo").read_text():
+            root = root / "updraft.pkg"   # beside it are the pages that the Installer shows
+            if not root.is_dir() or f' version="{self.version}"' not in (root / "PackageInfo").read_text():
                 self.fault(f"{path.name}: is another version")
             files = {str(f.relative_to(root)): f.read_bytes for f in root.rglob("*") if f.is_file()}
             self.contents("old-systems", path.name, files)

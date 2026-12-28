@@ -39,7 +39,7 @@ void ShelfView::setUp(HWND window)
 {
     m_window = window;
     Look::sink(item(IDC_SHELF));
-    ListLook::flatten(item(IDC_SHELF));
+    ListLook::wholeRows(item(IDC_SHELF));
 
     for (int i = 0; i < Shelf::kFilters; ++i)
     {

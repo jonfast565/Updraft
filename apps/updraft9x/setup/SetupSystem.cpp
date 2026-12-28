@@ -277,8 +277,19 @@ void SetupSystem::unsettle(const std::string&)
 
 bool SetupSystem::open(const std::string& folder)
 {
-    const std::string program = folder + "\\Updraft.exe";
-    std::string line = "\"" + program + "\"";
+    return start("\"" + folder + "\\Updraft.exe\"", folder);
+}
+
+bool SetupSystem::read(const std::string& file)
+{
+    char windows[MAX_PATH] = "";
+    GetWindowsDirectoryA(windows, sizeof windows);
+    return start("\"" + std::string(windows) + "\\NOTEPAD.EXE\" " + file, windows);
+}
+
+bool SetupSystem::start(std::string line, const std::string& folder)
+{
+    const std::string program = line.substr(1, line.find('"', 1) - 1);
     STARTUPINFOA how = {};
     how.cb = sizeof how;
     PROCESS_INFORMATION made = {};

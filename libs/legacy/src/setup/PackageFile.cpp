@@ -2,6 +2,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/legacy/Progress.h"
+#include "updraft/legacy/SetupWork.h"
 #include "updraft/package/GzipDecompressor.h"
 #include "updraft/package/Package.h"
 #include "updraft/package/TarEntry.h"
@@ -162,13 +163,32 @@ private:
             {
                 return fail("Cannot write " + item.file);
             }
+
+            m_name = path;
+            m_size = e.size;
+            m_got = 0;
         }
 
         return m_out.items.emplace(path, item).second || fail("Twice in the package: " + path);
     }
 
+    // Which file it is at, for the window of an installer.
+    void tell() const
+    {
+        if (SetupWork* work = m_ground.host.setupWork(); work && m_size > 0)
+        {
+            work->file(m_name, int(100 * m_got / m_size));
+        }
+    }
+
     bool data(const char* d, std::int64_t n)
     {
+        if (m_file)
+        {
+            m_got += n;
+            tell();
+        }
+
         if (m_text)
         {
             m_text->append(d, std::size_t(n));
@@ -217,6 +237,9 @@ private:
     std::string m_script;
     std::string* m_text = nullptr;
     std::unique_ptr<Stream> m_file;
+    std::string m_name; // of the file that is being written, its size and how much of it is there
+    std::int64_t m_size = 0;
+    std::int64_t m_got = 0;
     int m_count = 0;
 };
 

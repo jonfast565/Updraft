@@ -3,7 +3,7 @@
 // | Description: The host of a pretend old computer: clock, network, character set and programs run  |
 // |              are what the test says.                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Fs.h"
@@ -11,6 +11,7 @@
 #include "updraft/legacy/Charset.h"
 #include "updraft/legacy/Host.h"
 #include "updraft/legacy/Screen.h"
+#include "updraft/legacy/SetupWork.h"
 #include "updraft/model/ComputerDetails.h"
 
 #include <cerrno>
@@ -31,6 +32,10 @@ namespace updraft::test
 class FakeMachine : public legacy::Host
 {
 public:
+    legacy::SetupWork* setupWork() override { return work; }
+
+    legacy::SetupWork* work = nullptr; // as an installer has it
+
     legacy::Paths paths() const override { return legacy::Paths(legacy::Paths::Style::Posix); }
 
     std::string platform() const override { return "windows9x-x86"; }
@@ -177,11 +182,24 @@ public:
         {
             bar.push_back({ what, -1 });
         }
+
+        if (work)
+        {
+            work->working(what);
+        }
     }
 
     void step(const legacy::Step& step) override { steps.push_back(step); }
 
-    void progress(int percent) override { bar.push_back({ bar.empty() ? "" : bar.back().first, percent }); }
+    void progress(int percent) override
+    {
+        bar.push_back({ bar.empty() ? "" : bar.back().first, percent });
+
+        if (work)
+        {
+            work->progress(percent);
+        }
+    }
 
     bool checksSigner(const InstallerSpec::Signer&, const std::string&) const override { return approvers; }
 

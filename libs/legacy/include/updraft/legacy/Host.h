@@ -2,7 +2,7 @@
 // | File:        Host.h                                                                              |
 // | Description: What the engine needs from the system it runs on.                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
@@ -32,6 +32,7 @@ namespace updraft::legacy
 
 class Computer;
 class Screen;
+class SetupWork;
 class SystemAccess;
 
 // What the engine needs from the system it runs on.
@@ -233,6 +234,9 @@ public:
 
     virtual void working(const std::string&) {
     } // "Installing Fonts 2.0": for a window that can say so; "" = still at it
+
+    // Only an installer has one: what it does, file by file.
+    virtual SetupWork* setupWork() { return nullptr; }
 
     virtual void step(const Step&) {} // of the work named next
 

@@ -26,6 +26,7 @@ public:
     std::string fleetFile() const override;
 
     std::string noStart() const override;
+    std::string logFolder() const override;
     std::vector<std::string> sections(bool starts) const override;
     std::string stop(const std::string& folder) override;
 
@@ -44,6 +45,7 @@ public:
 private:
     static constexpr const char* kClient = "Updraft";
     static bool usable(const HParamBlockRec& about);
+    static bool systemLocked();                        // the disk this Mac started from
     static std::string known(const std::string& disk); // where the Finder last saw the client there
     static std::string startAlias();                   // "" = this system starts nothing by itself
     static std::string removeAlias();

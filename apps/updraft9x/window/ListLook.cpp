@@ -1,7 +1,5 @@
 #include "ListLook.h"
 
-#include "Look.h"
-#include "SystemDll.h"
 #include "updraft/base/Text.h"
 
 #include <algorithm>
@@ -31,166 +29,18 @@ std::string ListLook::fitted(const std::string& text, const std::function<bool(c
     return out;
 }
 
-bool ListLook::paint(const DRAWITEMSTRUCT& row)
+// The whole chosen row is marked where the list control can (from its version 4.70 on), else only its first cell.
+void ListLook::wholeRows(HWND list)
 {
-    if (row.CtlType != ODT_LISTVIEW)
-    {
-        return false;
-    }
-
-    const LRESULT state = ask(row.hwndItem, LVM_GETITEMSTATE, row.itemID, LVIS_SELECTED | LVIS_FOCUSED);
-    const bool chosen = state & LVIS_SELECTED;
-    const bool active = GetFocus() == row.hwndItem;
-    SetBkColor(row.hDC, GetSysColor(!chosen ? COLOR_WINDOW : active ? COLOR_HIGHLIGHT : COLOR_BTNFACE));
-    SetTextColor(row.hDC, GetSysColor(!chosen ? COLOR_WINDOWTEXT : active ? COLOR_HIGHLIGHTTEXT : COLOR_BTNTEXT));
-
-    RECT where = row.rcItem;
-    for (int column = 0; const int width = int(ask(row.hwndItem, LVM_GETCOLUMNWIDTH, WPARAM(column))); ++column)
-    {
-        where.right = where.left + width;
-        where.left = cell(row, column, where);
-    }
-
-    SetBkColor(row.hDC, GetSysColor(COLOR_WINDOW));
-    SetTextColor(row.hDC, GetSysColor(COLOR_WINDOWTEXT));
-
-    if (active && (state & LVIS_FOCUSED))
-    {
-        DrawFocusRect(row.hDC, &row.rcItem);
-    }
-
-    return true;
-}
-
-// One cell with its background; where the next one begins.
-int ListLook::cell(const DRAWITEMSTRUCT& row, int column, RECT where)
-{
-    char buffer[512] = "";
-    LVITEMA item = {};
-    item.mask = LVIF_IMAGE;
-    item.iItem = int(row.itemID);
-    const auto pictures = reinterpret_cast<HIMAGELIST>(ask(row.hwndItem, LVM_GETIMAGELIST, LVSIL_SMALL));
-    const bool pictured =
-        column == 0 && pictures && ask(row.hwndItem, LVM_GETITEMA, 0, reinterpret_cast<LPARAM>(&item));
-    item.iSubItem = column;
-    item.pszText = buffer;
-    item.cchTextMax = sizeof buffer;
-    ask(row.hwndItem, LVM_GETITEMTEXTA, row.itemID, reinterpret_cast<LPARAM>(&item));
-    const int left = where.left + (pictured ? 4 + kPicture + 4 : kInset);
-    const auto fits = [&](const std::string& s)
-    {
-        SIZE size = {};
-        GetTextExtentPointA(row.hDC, s.data(), int(s.size()), &size);
-        return size.cx <= where.right - left - 4;
-    };
-
-    const std::string text = fitted(buffer, fits);
-    TEXTMETRICA font = {};
-    GetTextMetricsA(row.hDC, &font);
-    ExtTextOutA(row.hDC, left, (where.top + where.bottom - int(font.tmHeight)) / 2, ETO_OPAQUE | ETO_CLIPPED, &where,
-                text.data(), UINT(text.size()), nullptr);
-
-    const auto draw = SystemDll::find<decltype(::ImageList_Draw)>("comctl32.dll", "ImageList_Draw");
-    if (pictured && draw)
-    {
-        draw(pictures, item.iImage, row.hDC, where.left + 4, (where.top + where.bottom - kPicture) / 2, ILD_NORMAL);
-    }
-
-    return where.right;
-}
-
-void ListLook::flatten(HWND list)
-{
-    if (!Look::old())
-    {
-        return;
-    }
-
-    s_list = reinterpret_cast<WNDPROC>(GetWindowLongA(list, GWL_WNDPROC));
-    SetWindowLongA(list, GWL_WNDPROC, reinterpret_cast<LONG>(&ListLook::heard));
-}
-
-// The headings ask the list, their parent, to draw them.
-LRESULT CALLBACK ListLook::heard(HWND list, UINT message, WPARAM w, LPARAM l)
-{
-    if (message == WM_DRAWITEM && reinterpret_cast<const DRAWITEMSTRUCT*>(l)->CtlType == ODT_HEADER)
-    {
-        heading(*reinterpret_cast<const DRAWITEMSTRUCT*>(l));
-        return TRUE;
-    }
-
-    const LRESULT answer = CallWindowProcA(s_list, list, message, w, l);
-
-    if (message == LVM_INSERTCOLUMNA)
-    {
-        drawHeadings(list);
-    }
-
-    return answer;
-}
-
-void ListLook::drawHeadings(HWND list)
-{
-    const HWND headings = GetWindow(list, GW_CHILD);
-    HDITEMA item = {};
-    item.mask = HDI_FORMAT;
-
-    for (int i = 0; headings && ask(headings, HDM_GETITEMA, WPARAM(i), reinterpret_cast<LPARAM>(&item)); ++i)
-    {
-        item.fmt |= HDF_OWNERDRAW;
-        ask(headings, HDM_SETITEMA, WPARAM(i), reinterpret_cast<LPARAM>(&item));
-    }
-}
-
-void ListLook::heading(const DRAWITEMSTRUCT& item)
-{
-    char text[80] = "";
-    HDITEMA it = {};
-    it.mask = HDI_TEXT;
-    it.pszText = text;
-    it.cchTextMax = sizeof text;
-    ask(item.hwndItem, HDM_GETITEMA, item.itemID, reinterpret_cast<LPARAM>(&it));
-    RECT all = item.rcItem;
-    InflateRect(&all, 2, 2); // over the edges that were drawn already
-    RECT line = all;
-    line.top = item.rcItem.bottom;
-    TEXTMETRICA font = {};
-    GetTextMetricsA(item.hDC, &font);
-    SetBkColor(item.hDC, GetSysColor(COLOR_WINDOW));
-    SetTextColor(item.hDC, GetSysColor(COLOR_WINDOWTEXT));
-    ExtTextOutA(item.hDC, item.rcItem.left + kInset, (item.rcItem.top + item.rcItem.bottom - int(font.tmHeight)) / 2,
-                ETO_OPAQUE | ETO_CLIPPED, &all, text, UINT(lstrlenA(text)), nullptr);
-    const HBRUSH ink = CreateSolidBrush(GetSysColor(COLOR_WINDOWFRAME));
-    FillRect(item.hDC, &line, ink);
-    DeleteObject(ink);
+    ask(list, LVM_SETEXTENDEDLISTVIEWSTYLE, LVS_EX_FULLROWSELECT, LVS_EX_FULLROWSELECT);
 }
 
 void ListLook::notified(const NMHDR& what)
 {
-    if (what.code != UINT(LVN_ITEMCHANGED) && what.code != UINT(NM_SETFOCUS) && what.code != UINT(NM_KILLFOCUS) &&
-        what.code != UINT(NM_CLICK))
+    if (what.code == UINT(NM_CLICK) && report(what.hwndFrom))
     {
-        return;
+        clicked(what.hwndFrom);
     }
-
-    if (!report(what.hwndFrom))
-    {
-        return;
-    }
-
-    if (what.code == UINT(NM_CLICK))
-    {
-        return clicked(what.hwndFrom);
-    }
-
-    if (what.code != UINT(LVN_ITEMCHANGED))
-    {
-        InvalidateRect(what.hwndFrom, nullptr, FALSE);
-        return;
-    }
-
-    const int row = reinterpret_cast<const NMLISTVIEW&>(what).iItem;
-    ask(what.hwndFrom, LVM_REDRAWITEMS, WPARAM(row), row);
 }
 
 void ListLook::clicked(HWND list)

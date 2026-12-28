@@ -3,7 +3,7 @@
 // | Description: Where the client goes on Windows 3.1 to NT 4, and what goes with it: the service on |
 // |              NT, a group in the Program Manager before Windows 95.                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ClientLock.h"
@@ -41,8 +41,10 @@ public:
 
     static std::string programFolder();          // where this program is
     static bool open(const std::string& folder); // the client's window
+    static bool read(const std::string& file);   // in Notepad
 
 private:
+    static bool start(std::string line, const std::string& folder); // its first word is the program, in quotes
     std::string m_advice;
     static const char* client();
     static bool run(const std::string& program, const std::string& arguments, unsigned long* code);

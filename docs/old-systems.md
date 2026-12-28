@@ -45,6 +45,8 @@ One file for each kind of system. Only Updraft itself is in it; Updraft Fleet ne
 | System 6 to Mac OS 9 | `Updraft-Installer-<version>-….bin`, one for PowerPC and one for 68K | the folder Updraft in a disk's Applications folder, or on the disk itself | at every start, with an alias in Startup Items |
 | Mac OS X 10.9 and later, Intel | `Updraft-<version>-macosx-intel.pkg` | `/Library/Application Support/Updraft`, the window in Applications | every hour |
 
+[Windows 95](screenshots/setup-windows95.png), [Windows 3.1](screenshots/setup-windows31.png) (shown on Windows 95), [Mac OS 9](screenshots/setup-macos9.png), [Mac OS X](screenshots/setup-macosx.png).
+
 Old disks take short names only: call the files `SETUP.EXE` and, on a Mac, anything up to 31 characters.
 
 **`SETUP.EXE` and Updraft Installer** have the same pages (`legacy::Installation`): Welcome, Folder, Options, Ready, Installing, Finished.
@@ -55,10 +57,13 @@ Old disks take short names only: call the files `SETUP.EXE` and, on a Mac, anyth
 - A folder with other files in it is refused.
 - All or nothing: when a step fails, everything is as before.
 - Uninstalling leaves the settings and the history, unless you tick that they go, too. What Updraft installed stays.
+- While it works there is a bar for the file and one for everything. NT 3.1 and 3.5 have no progress bar: there only the words change.
+- **`install.log`**, in Updraft's folder, says what was done: folders, files, shortcuts, registry values, and how it ended. When it fails, or after uninstalling, it is in the folder for temporary files, on a classic Mac beside the installer. *Show Log* on the last page shows it.
 
 **Windows, `SETUP.EXE`:**
 
 - One program with both clients in it. On Windows 2000 and later it names the `.msi`.
+- Windows draws all controls, so it looks as its system does. The picture beside the pages is ours: `side.py` draws it, `side31.bmp` with height 256 for Windows 3.1 and NT 3.x.
 - Behind the pages is the blue background of its time. It leaves the task bar free, blocks no other program, and goes with the pages.
 - There is an entry in the Start menu. Windows 3.1 and NT 3.x get a group in the Program Manager instead, told over DDE. If the Program Manager doesn't answer, Updraft is installed without icons, and the last page says which file to open.
 - On NT the folder can only be changed by administrators afterwards.
@@ -74,6 +79,7 @@ Old disks take short names only: call the files `SETUP.EXE` and, on a Mac, anyth
 **Classic Mac OS:**
 
 - You choose a disk, not a folder. Mac OS 7 and later also get an alias in the Apple menu.
+- On a Mac that started from a locked disk, such as a CD, the Apple menu and Startup Items are left out.
 - System 6 has no Startup Items and can't open Updraft at the end; the installer says so.
 - To uninstall, open the installer again: *File, Uninstall Updraft…*
 - The one for 68K refuses a PowerPC Mac and names the other.
@@ -81,15 +87,17 @@ Old disks take short names only: call the files `SETUP.EXE` and, on a Mac, anyth
 
 **Mac OS X:**
 
-- The package does what `setup.sh` does. It refuses Macs with Apple silicon, systems before 10.9 and an older version; the reason is in the system's install log.
+- The package does what `setup.sh` does. It refuses Macs with Apple silicon, systems before 10.9 and an older version; the first page says why. What it did is in Apple's own log: *Window, Installer Log*.
 - It takes no `config.jsn` from beside it, because anything can put one into a downloads folder and nobody would see it. Join in the window: *Preferences…*, *Join a Fleet…*
 - It isn't signed: open it with Control-click.
 - To uninstall: `sudo launchctl unload -w /Library/LaunchDaemons/com.updraft.client.plist`, then remove that file, `/Library/Application Support/Updraft` and `Updraft.app`.
 
-**Tried:** `SETUP.EXE` on Windows 95 in an emulator: every page, installing, updating over it, uninstalling, a damaged copy. With a client built to act as on Windows 3.1, too, with the group in Windows 95's Program Manager.
-Updraft Installer for PowerPC on Mac OS 9.2 in an emulator: every page, installing, updating, uninstalling. The one for 68K there, too, built to act as on System 6: installing and uninstalling.
+**Tried:** `SETUP.EXE` on Windows 95 in an emulator: every page, both bars, the log, installing, updating over it, uninstalling, a damaged copy. With a client built to act as on Windows 3.1, too, with the group in Windows 95's Program Manager.
+Updraft Installer for PowerPC on Mac OS 9.2 in emulators, on a full system and started from the CD: every page, the log, installing, uninstalling. The one for 68K there, too, built to act as on System 6: installing.
 
-**Not tried:** `SETUP.EXE` on real Windows 3.1, 98, Me and any NT, so also not the service and the folder's permissions. The `.msi`: not on any Windows. Updraft Installer on System 6, System 7, and a real 68K Mac. Joining a fleet on the page Options of either one, which only the tests do. The `.pkg`:
+The `.msi` on Windows 11: it refuses there. A build without that condition was installed, updated, taken back, refused an older version, was undone with a damaged `config.jsn`, and uninstalled.
+
+**Not tried:** `SETUP.EXE` on real Windows 3.1, 98, Me and any NT, so also not the service and the folder's permissions. The `.msi` on Windows 2000 to 8.1. Updraft Installer on System 6, System 7, and a real 68K Mac. Joining a fleet on the page Options of either one, which only the tests do. The `.pkg`:
 its contents are checked and its scripts ran on a made-up folder, but it was never installed.
 
 ## What they do

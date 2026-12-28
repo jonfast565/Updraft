@@ -1,6 +1,7 @@
 #include "InstallerWindow.h"
 
 #include "Controls.h"
+#include "Ink.h"
 #include "MacFile.h"
 #include "MacSystem.h"
 #include "Platinum.h"
@@ -9,6 +10,7 @@
 #include "updraft/base/Text.h"
 
 #include <algorithm>
+#include <Icons.h>
 #include <Quickdraw.h>
 
 namespace updraft::macos9
@@ -19,22 +21,28 @@ using namespace platinum;
 namespace
 {
 
-constexpr Rect kWindowAt = { 0, 0, 270, 440 };
-constexpr Rect kTitleAt = { 16, 20, 34, 420 };
-constexpr Rect kTextAt = { 46, 20, 118, 420 };
-constexpr Rect kDiskAt = { 122, 20, 142, 240 };
-constexpr Rect kStartsAt = { 46, 20, 64, 420 };
-constexpr Rect kNoStartAt = { 64, 38, 78, 420 };
-constexpr Rect kJoinsAt = { 88, 20, 106, 420 };
-constexpr Rect kChooseAt = { 112, 38, 132, 128 };
-constexpr Rect kFleetAt = { 140, 38, 198, 420 };
-constexpr Rect kTickAt = { 150, 20, 168, 420 };
-constexpr Rect kBarAt = { 150, 20, 162, 420 };
-constexpr Rect kProblemAt = { 200, 20, 224, 420 };
-constexpr Rect kUninstallAt = { 234, 20, 254, 120 };
-constexpr Rect kCancelAt = { 234, 176, 254, 246 };
-constexpr Rect kBackAt = { 234, 260, 254, 330 };
-constexpr Rect kNextAt = { 234, 346, 254, 420 };
+constexpr Rect kWindowAt = { 0, 0, 284, 440 };
+constexpr Rect kHeaderAt = { 0, 0, 44, 440 }; // as Apple's own installers have it
+constexpr Rect kIconAt = { 6, 14, 38, 46 };
+constexpr Rect kTextAt = { 60, 20, 132, 420 };
+constexpr Rect kDiskAt = { 136, 20, 156, 240 };
+constexpr Rect kLogAt = { 56, 20, 236, 420 };
+constexpr Rect kStartsAt = { 60, 20, 78, 420 };
+constexpr Rect kNoStartAt = { 78, 38, 92, 420 };
+constexpr Rect kJoinsAt = { 102, 20, 120, 420 };
+constexpr Rect kChooseAt = { 126, 38, 146, 128 };
+constexpr Rect kFleetAt = { 154, 38, 212, 420 };
+constexpr Rect kTickAt = { 164, 20, 182, 420 };
+constexpr Rect kFileAt = { 86, 20, 102, 420 };
+constexpr Rect kFileBarAt = { 106, 20, 118, 420 };
+constexpr Rect kAllAt = { 136, 20, 152, 420 };
+constexpr Rect kBarAt = { 156, 20, 168, 420 };
+constexpr Rect kProblemAt = { 214, 20, 238, 420 };
+constexpr Rect kUninstallAt = { 248, 20, 268, 120 };
+constexpr Rect kShowLogAt = { 248, 20, 268, 110 };
+constexpr Rect kCancelAt = { 248, 176, 268, 246 };
+constexpr Rect kBackAt = { 248, 260, 268, 330 };
+constexpr Rect kNextAt = { 248, 346, 268, 420 };
 
 WindowPtr newWindow(ControlHandle* root)
 {
@@ -57,7 +65,6 @@ InstallerWindow::InstallerWindow(const std::string& file)
     : m_installation(m_host, m_system, file),
       m_disks(SetupSystem::disks()),
       m_window(newWindow(&m_root)),
-      m_title(add(kStaticText, kTitleAt)),
       m_text(add(kStaticText, kTextAt)),
       m_starts(add(kCheckBox, kStartsAt)),
       m_noStart(add(kStaticText, kNoStartAt, "", true)),
@@ -65,18 +72,25 @@ InstallerWindow::InstallerWindow(const std::string& file)
       m_choose(add(kPushButton, kChooseAt, "Choose\xC9")),
       m_fleet(add(kStaticText, kFleetAt, "", true)),
       m_tick(add(kCheckBox, kTickAt)),
+      m_file(add(kStaticText, kFileAt)),
+      m_fileBar(add(kProgressBar, kFileBarAt)),
+      m_all(add(kStaticText, kAllAt)),
       m_bar(add(kProgressBar, kBarAt)),
       m_problem(add(kStaticText, kProblemAt, "", true)),
       m_uninstall(add(kPushButton, kUninstallAt, "Uninstall\xC9")),
+      m_showLog(add(kPushButton, kShowLogAt, "Show Log")),
       m_cancel(add(kPushButton, kCancelAt, "Cancel")),
-      m_back(add(kPushButton, kBackAt, "Back")),
-      m_next(add(kPushButton, kNextAt))
+      m_back(add(kPushButton, kBackAt, "Go Back")),
+      m_next(add(kPushButton, kNextAt)),
+      m_log(m_window, m_root, kLogAt)
 {
+    m_log.show("");
     SetControlMaximum(m_bar, 100);
+    SetControlMaximum(m_fileBar, 100);
     Controls::ring(m_next, true);
-    m_host.shows = [this](const std::string& what, int percent)
+    m_host.setupWork()->changed = [this]
     {
-        progress(what, percent);
+        progress(*m_host.setupWork());
     };
 
     show();
@@ -91,7 +105,7 @@ ControlHandle InstallerWindow::add(short kind, const Rect& at, const char* title
 std::string InstallerWindow::plain(std::string label)
 {
     std::erase(label, '&');
-    return label.ends_with(" >") ? label.substr(0, label.size() - 2) : label;
+    return label == "Next >" ? "Continue" : label == "Finish" ? "Quit" : label;
 }
 
 InstallerWindow::Look InstallerWindow::look() const
@@ -105,7 +119,7 @@ InstallerWindow::Look InstallerWindow::look() const
         const std::string why = m_removal->whyNot();
         return
         {
-            m_removal->title(), m_removal->text(), finished ? "Finish" : "Uninstall", why,
+            m_removal->title(), m_removal->text(), finished ? "Quit" : "Uninstall", why,
             page != Step::Removing && why.empty(), page == Step::Ask, finished, m_removal->worked()
         };
     }
@@ -138,14 +152,19 @@ void InstallerWindow::show()
     const bool options = !m_removal && m_installation.page() == Page::Options;
     const bool asks = m_removal && m_removal->page() == legacy::Removal::Page::Ask;
     const bool opens = mayOpen();
-    Controls::text(m_title, now.title);
+    m_header = now.title;
     Controls::text(m_text, base::Text::replaceAll(now.text, "\n", "\r"));
-    see(m_text, !options);
+    see(m_text, !options && !m_reads);
     showOptions(options);
     Controls::title(m_tick, asks ? plain(legacy::Removal::allLabel()) : "Open Updraft");
     SetControlValue(m_tick, asks ? m_removal->all() : m_opens);
-    see(m_tick, asks || opens);
-    see(m_bar, m_working);
+    see(m_tick, (asks || opens) && !m_reads);
+
+    for (const ControlHandle c : { m_file, m_fileBar, m_all, m_bar })
+    {
+        see(c, m_working);
+    }
+
     showButtons(now);
     redraw();
 }
@@ -179,18 +198,27 @@ void InstallerWindow::showButtons(const Look& look)
     see(m_back, !look.finished);
     see(m_cancel, !look.finished);
     see(m_uninstall, canUninstall());
+    see(m_showLog, look.finished);
+    see(m_problem, !m_reads); // it would paint over the end of the log
+    Controls::title(m_showLog, m_reads ? "Hide Log" : "Show Log");
 }
 
 // Other programs go on meanwhile, and this window is drawn when it comes out from under theirs.
-void InstallerWindow::progress(const std::string& what, int percent)
+void InstallerWindow::progress(const legacy::SetupWork& work)
 {
-    const Boolean unknown = percent < 0;
+    const Boolean unknown = work.percent() < 0;
     SetControlData(m_bar, kWholeControl, kIndeterminateTag, sizeof unknown, &unknown);
-    SetControlValue(m_bar, short(std::max(0, percent)));
-    Controls::text(m_problem, what);
+    SetControlValue(m_bar, short(std::max(0, work.percent())));
+    SetControlValue(m_fileBar, short(std::max(0, work.filePercent())));
+    Controls::text(m_file, work.fileLine());
+    Controls::text(m_all, work.allLine());
     SetPort(m_window);
-    InvalRect(&kProblemAt);
-    InvalRect(&kBarAt);
+
+    for (const Rect* at : { &kFileAt, &kFileBarAt, &kAllAt, &kBarAt })
+    {
+        InvalRect(at);
+    }
+
     draw();
     IdleControls(m_window);
 
@@ -274,6 +302,12 @@ void InstallerWindow::click(Point at, short modifiers)
 
     short part = 0;
     const ControlHandle control = FindControlUnderMouse(at, m_window, &part);
+
+    if (control && m_log.owns(control))
+    {
+        return m_log.click(at, modifiers);
+    }
+
     if (control && HandleControlClick(control, at, modifiers, nullptr))
     {
         pressed(control);
@@ -300,6 +334,11 @@ void InstallerWindow::pressed(ControlHandle control)
     if (control == m_uninstall)
     {
         return uninstall();
+    }
+
+    if (control == m_showLog)
+    {
+        return showLog();
     }
 
     if (control == m_choose)
@@ -335,6 +374,11 @@ void InstallerWindow::key(const EventRecord& e)
     if (c == 0x1b || (c == '.' && e.modifiers & cmdKey))
     {
         return leave();
+    }
+
+    if ((c == 'l' || c == 'L') && e.modifiers & cmdKey && look().finished)
+    {
+        return showLog(); // as in the Installer of Mac OS X
     }
 
     if (c == 0x1c && look().back)
@@ -406,6 +450,14 @@ void InstallerWindow::goBack()
     show();
 }
 
+// In this window: not every Mac has a program that opens the file.
+void InstallerWindow::showLog()
+{
+    m_reads = !m_reads;
+    m_log.show(m_reads ? m_host.setupWork()->text("\r") : std::string());
+    show();
+}
+
 void InstallerWindow::uninstall()
 {
     m_removal = std::make_unique<legacy::Removal>(m_host, m_system, m_installation.folder());
@@ -448,14 +500,45 @@ void InstallerWindow::redraw()
     draw();
 }
 
+void InstallerWindow::drawHeader() const
+{
+    constexpr RGBColor kLavender = { 0xcccc, 0xcccc, 0xffff };
+    Ink::use(MacSystem::color() ? kLavender : Ink::kWhite);
+    PaintRect(&kHeaderAt);
+    Ink::use(Ink::kBlack);
+    MoveTo(kHeaderAt.left, kHeaderAt.bottom);
+    LineTo(kHeaderAt.right, kHeaderAt.bottom);
+
+    constexpr short kIcon = 128; // drawn as it is, without an alignment or a change
+    if (!MacSystem::before7())
+    {
+        PlotIconID(&kIconAt, 0, 0, kIcon);
+    }
+    else if (const Handle plain = GetResource('ICN#', kIcon))
+    {
+        PlotIcon(&kIconAt, plain);
+    }
+
+    constexpr short kBaseline = 27;
+    Str255 title;
+    MacFile::pstring(m_header, title);
+    TextFont(systemFont);
+    TextSize(0);
+    TextMode(srcOr);
+    MoveTo(short(kIconAt.right + 14), kBaseline);
+    DrawString(title);
+}
+
 void InstallerWindow::draw()
 {
     SetPort(m_window);
     BeginUpdate(m_window);
     EraseRect(&m_window->portRect);
+    drawHeader();
     UpdateControls(m_window, m_window->visRgn);
     drawOver();
     SetPort(m_window);
+    m_log.draw(m_active);
 
     if (!m_removal && m_installation.page() == Page::Folder && disk() >= 0)
     {

@@ -29,11 +29,6 @@ INT_PTR CALLBACK ShareQuestion::received(HWND window, UINT message, WPARAM w, LP
 
     auto* self = reinterpret_cast<ShareQuestion*>(GetWindowLongA(window, DWL_USER));
 
-    if (Look::colors(message))
-    {
-        return INT_PTR(Look::paper(HDC(w)));
-    }
-
     if (self && message == WM_TIMER)
     {
         return self->count(), TRUE;

@@ -3,7 +3,7 @@
 // | Description: An installer of the client for old systems, page by page: what each says, what may  |
 // |              be done there and why not.                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Export.h"
@@ -87,6 +87,8 @@ public:
 
     const std::string& trouble() const { return m_trouble; }
 
+    const std::string& logFile() const { return m_logFile; } // "" = there is none
+
     bool worked() const { return m_page == Page::Finished && m_trouble.empty(); }
 
     bool restart() const { return m_restart; }
@@ -102,6 +104,8 @@ private:
     std::string arrange();
     void putBack(bool fresh);
     std::string packageFile() const;
+    void beginLog();
+    void endLog();
 
     Host& m_host;
     InstallerSystem& m_system;
@@ -113,6 +117,7 @@ private:
     JoinFile m_fleet;
     std::string m_fleetSha;
     std::string m_trouble;
+    std::string m_logFile;
     Page m_page = Page::Welcome;
     bool m_starts = true;
     bool m_joins = false;

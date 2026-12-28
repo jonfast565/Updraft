@@ -3,12 +3,14 @@
 #include "ClientFolder.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
+#include "updraft/base/Time.h"
 #include "updraft/base/Version.h"
 #include "updraft/legacy/CentralSettings.h"
 #include "updraft/legacy/Computer.h"
 #include "updraft/legacy/Config.h"
 #include "updraft/legacy/Files.h"
 #include "updraft/legacy/OwnFile.h"
+#include "updraft/legacy/SetupWork.h"
 
 namespace updraft::legacy
 {
@@ -279,6 +281,7 @@ void Installation::install()
         return;
     }
 
+    beginLog();
     const bool fresh = m_host.computer()->kind(m_folder) == Computer::Kind::None;
     m_trouble = m_system.stop(m_folder);
 
@@ -293,6 +296,33 @@ void Installation::install()
     }
 
     m_page = Page::Finished;
+    endLog();
+}
+
+void Installation::beginLog()
+{
+    if (SetupWork* work = m_host.setupWork())
+    {
+        work->note("Updraft " + version() + (updates() ? " over " + m_before : std::string()));
+        work->note("Started " + base::Time::toIso(m_host.now()));
+        work->note("Folder " + m_folder);
+    }
+}
+
+// Beside Updraft, or where files for a while are when Updraft isn't there.
+void Installation::endLog()
+{
+    SetupWork* work = m_host.setupWork();
+
+    if (!work)
+    {
+        return;
+    }
+
+    work->note(m_trouble.empty() ? std::string("Installed") : "Not installed: " + m_trouble);
+    work->note("Ended " + base::Time::toIso(m_host.now()));
+    const bool there = m_host.computer()->kind(m_folder) == Computer::Kind::Folder;
+    m_logFile = work->write(m_host, there ? m_folder : SetupWork::folder(m_host, m_system));
 }
 
 std::string Installation::work(bool fresh)

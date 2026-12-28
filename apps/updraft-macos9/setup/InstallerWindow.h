@@ -6,10 +6,12 @@
 // | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "NotesPane.h"
 #include "SetupHost.h"
 #include "SetupSystem.h"
 #include "updraft/legacy/Installation.h"
 #include "updraft/legacy/Removal.h"
+#include "updraft/legacy/SetupWork.h"
 
 #include <Controls.h>
 #include <Events.h>
@@ -67,19 +69,21 @@ private:
     void showOptions(bool there);
     void showButtons(const Look& look);
     void see(ControlHandle control, bool there) const;
-    void progress(const std::string& what, int percent);
+    void progress(const legacy::SetupWork& work);
     void mouse(EventRecord& event);
     void click(Point at, short modifiers);
     void pressed(ControlHandle control);
     void key(const EventRecord& event);
     void goOn();
     void goBack();
+    void showLog();
     void chooseDisk();
     void chooseFleet();
     int disk() const; // of m_disks, that the folder is on
     void activate(bool active);
     void redraw();
     void draw();
+    void drawHeader() const;
 
     SetupHost m_host;
     SetupSystem m_system;
@@ -88,7 +92,6 @@ private:
     std::vector<std::string> m_disks;
     WindowPtr m_window;
     ControlHandle m_root = nullptr;
-    ControlHandle m_title;
     ControlHandle m_text;
     ControlHandle m_starts;
     ControlHandle m_noStart;
@@ -96,12 +99,19 @@ private:
     ControlHandle m_choose;
     ControlHandle m_fleet;
     ControlHandle m_tick; // Open Updraft, or remove the settings too
+    ControlHandle m_file; // its name and its bar, then those of all of it
+    ControlHandle m_fileBar;
+    ControlHandle m_all;
     ControlHandle m_bar;
     ControlHandle m_problem;
     ControlHandle m_uninstall;
+    ControlHandle m_showLog;
     ControlHandle m_cancel;
     ControlHandle m_back;
     ControlHandle m_next;
+    NotesPane m_log;
+    std::string m_header; // the page's title
+    bool m_reads = false; // the log is there instead of the page
     bool m_active = true;
     bool m_opens = true;
     bool m_working = false;

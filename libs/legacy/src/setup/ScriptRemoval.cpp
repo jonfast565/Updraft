@@ -10,6 +10,7 @@ namespace updraft::legacy
 // A script that stops, or anything that can't be taken away, ends it, and the journal puts all of it back.
 bool Script::takeAway(const std::string& dir, const std::set<Installed>& items, std::string* why)
 {
+    m_goes = true;
     set("INSTDIR", dir);
     set("OUTDIR", dir);
     m_folderVars.push_back("INSTDIR");
@@ -80,6 +81,8 @@ bool Script::removeValue(const std::string& key, const std::string& name, std::s
         *why = "cannot change " + key;
         return false;
     }
+
+    log("Removed", "value", key, name);
 
     if (registry->names(key).empty() && registry->keys(key).empty())
     {

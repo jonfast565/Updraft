@@ -6,7 +6,10 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 fail() { echo "FAILED: $1" >&2; exit 1; }
 "$HERE/../setup/make-package.sh" "$1" x86_64 2.10.0 "$WORK/one.pkg"
-pkgutil --expand "$WORK/one.pkg" "$WORK/one"
+pkgutil --expand "$WORK/one.pkg" "$WORK/all"
+mv "$WORK/all/updraft.pkg" "$WORK/one"
+for page in welcome.html conclusion.html; do grep -q '2\.10\.0' "$WORK/all/Resources/$page" || fail "$page names no version"; done
+! grep -rq '@[A-Z]*@' "$WORK/all/Distribution" "$WORK/all/Resources" || fail "something is not filled in"
 lsbom -pfMUG "$WORK/one/Bom" | grep -vE '/\._[^/]*	' > "$WORK/list"   # ._ is what this Mac notes at a file
 has() { grep -qF "$1" "$WORK/list" || { cat "$WORK/list" >&2; fail "not in the package: $1"; }; }
 has "./licences.txt	-rw-r--r-- 	root	wheel"
@@ -36,6 +39,21 @@ asks no 0 10.8.5 "" /
 asks no 1 14.0 "" /
 asks no 0 10.12 2.11 /
 asks no 0 10.12 "" /Volumes/Other
+
+# The page that says so before anything starts has to give the same answers.
+osascript -l JavaScript - "$WORK/all/Distribution" <<'JS' || fail "the check on the first page"
+ObjC.import("Foundation");
+function run(args) {
+    const all = $.NSString.stringWithContentsOfFileEncodingError(args[0], $.NSUTF8StringEncoding, null).js;
+    const script = all.split("<![CDATA[")[1].split("]]>")[0];
+    const older = (a, b) => { const [x, y] = [a, b].map(v => v.split(".").map(Number)); for (let i = 0; i < 3; ++i) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
+    const ask = (arm, version) => new Function("system", "my", script + "; return fits() ? '' : my.result.message;")(
+        { version: { ProductVersion: version }, sysctl: () => arm, compareVersions: older }, { result: {} });
+    const wrong = [[null, "10.9", ""], [0, "10.15.7", ""], [0, "13.1", ""], [0, "10.8.5", "too old"], [1, "14.0", "Apple silicon"]]
+        .filter(([arm, version, says]) => says ? !ask(arm, version).includes(says) : ask(arm, version) !== "");
+    if (wrong.length) throw new Error(JSON.stringify(wrong));
+}
+JS
 
 # The second script, with its folders below WORK and without changing owners: once onto nothing, once over an older one.
 printf '#!/bin/sh\necho "$@" >> "%s"\n' "$WORK/jobs" > "$WORK/bin/launchctl"; printf '#!/bin/sh\n' > "$WORK/bin/chown"

@@ -102,8 +102,9 @@ class TstOauthParts
         {
             for (std::size_t i = 0; i < row.size(); ++i)
             {
-                REQUIRE((row.text(i).find(access.substr(15)) == std::string::npos &&
-                         refresh.find(row.text(i).empty() ? "-" : row.text(i)) == std::string::npos));
+                const std::string text = row.text(i);
+                REQUIRE(text.find(access.substr(15)) == std::string::npos);
+                REQUIRE((text.size() < 8 || refresh.find(text) == std::string::npos)); // a few letters fit by chance
             }
         }
     }

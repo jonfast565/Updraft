@@ -3,6 +3,7 @@
 #include "Script.h"
 
 #include "updraft/base/Text.h"
+#include "updraft/legacy/SetupWork.h"
 #include "updraft/uds/IniText.h"
 #include "updraft/uds/JsonPath.h"
 #include "updraft/uds/SystemFolders.h"
@@ -116,6 +117,29 @@ std::string Script::plan(const std::vector<Place>& files, Json::Array* undo,
     return {};
 }
 
+void Script::tell(const Place& place, std::int64_t bytes) const
+{
+    SetupWork* work = m_ground.host.setupWork();
+    if (work)
+    {
+        const double part = place.size > 0 ? double(std::min(bytes, place.size)) / double(place.size) : 1;
+        work->file(m_ground.native(place.to), int(100 * part));
+    }
+}
+
+void Script::log(const char* what, const std::string& kind, const std::string& target, const std::string& meta) const
+{
+    SetupWork* work = m_ground.host.setupWork();
+
+    if (!work)
+    {
+        return;
+    }
+
+    const bool path = kind == "file" || kind == "dir" || kind == "link";
+    work->note(std::string(what) + " " + (path ? m_ground.native(target) : target + (meta.empty() ? "" : "\\" + meta)));
+}
+
 // `own`: this client's program.
 std::string Script::putOne(const Place& place, const std::string& own, std::map<std::string, std::string>* backups)
 {
@@ -125,9 +149,10 @@ std::string Script::putOne(const Place& place, const std::string& own, std::map<
 
     if (place.payload)
     {
-        m_ground.copied = [this](std::int64_t bytes)
+        m_ground.copied = [this, &place, before](std::int64_t bytes)
         {
             m_progress.add(bytes);
+            tell(place, m_progress.done() - before);
         };
     }
 
@@ -173,6 +198,7 @@ std::string Script::putOne(const Place& place, const std::string& own, std::map<
     if (place.payload)
     {
         m_progress.reach(before + place.size); // the system may have copied it by itself
+        tell(place, place.size);
     }
 
     note("file", place.to, place.payload ? (sha.empty() ? m_ground.sha256(place.to) : sha) : std::string());
@@ -273,6 +299,7 @@ bool Script::remove(const std::vector<std::string>& paths, std::string* why)
         return false;
     }
 
+    int done = 0;
     for (const auto& [path, backup] : backups)
     {
         if (!m_ground.move(path, backup))
@@ -280,9 +307,24 @@ bool Script::remove(const std::vector<std::string>& paths, std::string* why)
             *why = path + " is in use: close it and try again";
             return false;
         }
+
+        removed(path, ++done, int(backups.size()));
     }
 
     return true;
+}
+
+// The bars and the log of an uninstaller. An update takes files away, too: there the bars are the new ones'.
+void Script::removed(const std::string& path, int done, int all) const
+{
+    log("Removed", "file", path, {});
+
+    SetupWork* work = m_ground.host.setupWork();
+    if (work && m_goes)
+    {
+        work->file(m_ground.native(path), 100);
+        work->progress(100 * done / all);
+    }
 }
 
 bool Script::removeFolders(const std::vector<std::string>& paths, std::string* why)
@@ -309,6 +351,7 @@ bool Script::removeFolders(const std::vector<std::string>& paths, std::string* w
         }
 
         m_ground.removeFolder(p);
+        log("Removed", "dir", p, {});
     }
 
     return true;

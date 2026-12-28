@@ -15,10 +15,9 @@ InstallWizard::InstallWizard(HINSTANCE program, const std::string& file)
     : WizardWindow(program),
       m_installation(m_host, m_system, file)
 {
-    m_host.shows = [this](const std::string& what, int percent)
+    m_host.setupWork()->changed = [this]
     {
-        say(IDC_TEXT, m_installation.text() + "\n" + what);
-        progress(percent);
+        showWork(*m_host.setupWork());
     };
 }
 
@@ -42,7 +41,8 @@ void InstallWizard::show()
         showOptions();
     }
 
-    visible(IDC_BAR, page == Page::Installing);
+    showBars(page == Page::Installing);
+    visible(IDC_LOG, page == Page::Finished && !m_installation.logFile().empty());
 
     if (page == Page::Finished && m_installation.worked() && !m_installation.restart())
     {
@@ -158,6 +158,10 @@ void InstallWizard::changed(int id, int what)
     {
         m_installation.setJoins(ticked(IDC_JOINS));
         show();
+    }
+    else if (id == IDC_LOG)
+    {
+        SetupSystem::read(m_installation.logFile());
     }
     else if (id == IDC_BROWSE)
     {

@@ -1,8 +1,8 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        Look.h                                                                              |
-// | Description: Dialogs are gray with sunken fields by themselves from Windows 95 on.               |
+// | Description: Windows draws the dialogs and all controls itself, as each version does.            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <windows.h>
@@ -10,8 +10,8 @@
 namespace updraft::win9x
 {
 
-// Dialogs are gray with sunken fields by themselves from Windows 95 on. Before it they are white with thin black frames
-// and the system's own bold font: the program colors them, and has a template of its own for each (window.rc).
+// Windows draws the dialogs and all controls itself, as each version does. Before Windows 95 it has a larger font and
+// no tabs, so the program has templates of its own for it (window.rc).
 class Look
 {
 public:
@@ -40,24 +40,6 @@ public:
         SetWindowLongA(field, GWL_EXSTYLE, GetWindowLongA(field, GWL_EXSTYLE) | WS_EX_CLIENTEDGE);
         SetWindowPos(field, nullptr, 0, 0, 0, 0,
                      SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-    }
-
-    static bool colors(UINT message)
-    {
-        return message == WM_CTLCOLORDLG || message == WM_CTLCOLORSTATIC || message == WM_CTLCOLORBTN;
-    }
-
-    static HBRUSH paper(HDC on) // null: as Windows does it
-    {
-        static const HBRUSH white = old() ? CreateSolidBrush(GetSysColor(COLOR_WINDOW)) : nullptr;
-
-        if (white)
-        {
-            SetBkColor(on, GetSysColor(COLOR_WINDOW));
-            SetTextColor(on, GetSysColor(COLOR_WINDOWTEXT));
-        }
-
-        return white;
     }
 };
 

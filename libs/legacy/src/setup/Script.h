@@ -3,7 +3,7 @@
 // | Description: Runs a package's compiled script, silently, with everything it changes in the       |
 // |              journal first.                                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Installed.h"
@@ -49,6 +49,7 @@ public:
 
     const std::set<Installed>& installed() const { return m_installed; }
 
+    void removed(const std::string& path, int done, int all) const;
     bool remove(const std::vector<std::string>& paths, std::string* why);        // files and links, into the journal
     bool removeFolders(const std::vector<std::string>& paths, std::string* why); // those that are empty
     std::string store(const std::string& path, const std::string& bytes);        // a whole file; "" or why not
@@ -118,7 +119,15 @@ private:
     void note(const std::string& kind, const std::string& target, const std::string& meta = {})
     {
         m_installed.insert({ kind, target, meta });
+        log(kind == "file"   ? "Copied"
+            : kind == "dir"  ? "Folder"
+            : kind == "link" ? "Shortcut"
+                             : "Registry",
+            kind, target, meta);
     }
+
+    // For the log of an installer: "Copied C:\Updraft\Updraft.exe".
+    void log(const char* what, const std::string& kind, const std::string& target, const std::string& meta) const;
 
     // Changing files. Each is one record in the journal, then the change.
     struct Place
@@ -130,6 +139,8 @@ private:
         std::string sha256;
         std::int64_t size = 0;
     };
+
+    void tell(const Place& place, std::int64_t bytes) const; // how much of this file is written
 
     std::vector<std::string> newFolders(const std::string& folder) const;
     void takesAway(const std::string& path, base::Json::Array* undo, std::map<std::string, std::string>* backups);
@@ -210,6 +221,7 @@ private:
     int m_jump = -1;
     std::int64_t m_steps = 0;
     Progress m_progress;
+    bool m_goes = false; // the package is taken away
 };
 
 } // namespace updraft::legacy

@@ -11,10 +11,9 @@ RemoveWizard::RemoveWizard(HINSTANCE program, const std::string& folder)
     : WizardWindow(program),
       m_removal(m_host, m_system, folder)
 {
-    m_host.shows = [this](const std::string& what, int percent)
+    m_host.setupWork()->changed = [this]
     {
-        say(IDC_TEXT, what);
-        progress(percent);
+        showWork(*m_host.setupWork());
     };
 }
 
@@ -28,7 +27,7 @@ void RemoveWizard::show()
     say(IDC_PROBLEM, why);
     say(IDC_TICK, legacy::Removal::allLabel());
     visible(IDC_TICK, page == Page::Ask && why.empty());
-    visible(IDC_BAR, page == Page::Removing);
+    showBars(page == Page::Removing);
     visible(IDC_BACK, false);
     visible(IDCANCEL, page == Page::Ask);
     visible(IDOK, page != Page::Removing);

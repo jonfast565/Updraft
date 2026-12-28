@@ -34,11 +34,6 @@ INT_PTR CALLBACK AskDialog::received(HWND window, UINT message, WPARAM w, LPARAM
 
     auto* self = reinterpret_cast<AskDialog*>(GetWindowLongA(window, DWL_USER));
 
-    if (Look::colors(message))
-    {
-        return INT_PTR(Look::paper(HDC(w)));
-    }
-
     if (!self || message != WM_COMMAND)
     {
         return FALSE;

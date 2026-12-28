@@ -74,19 +74,9 @@ INT_PTR CALLBACK SettingsDialog::received(HWND window, UINT message, WPARAM w, L
 
     auto* self = reinterpret_cast<SettingsDialog*>(GetWindowLongA(window, DWL_USER));
 
-    if (Look::colors(message))
-    {
-        return INT_PTR(Look::paper(HDC(w)));
-    }
-
     if (!self)
     {
         return FALSE;
-    }
-
-    if (message == WM_DRAWITEM)
-    {
-        return ListLook::paint(*reinterpret_cast<const DRAWITEMSTRUCT*>(l));
     }
 
     if (message == WM_NOTIFY)
@@ -124,7 +114,7 @@ void SettingsDialog::setUp()
         send(id, EM_LIMITTEXT, kMostTyped);
     }
 
-    ListLook::flatten(item(IDC_SETTINGS));
+    ListLook::wholeRows(item(IDC_SETTINGS));
 
     int n = 0;
     for (const char* title : { "Setting", "Value", "From" })

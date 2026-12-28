@@ -6,13 +6,15 @@ TO="/Library/Application Support/Updraft"
 JOB=/Library/LaunchDaemons/com.updraft.client.plist
 APPS=/Applications
 set -e
+say() { echo "Updraft: $1"; }   # into the log that the Installer shows
 [ ! -f "$JOB" ] || launchctl unload "$JOB" 2>/dev/null || true
 # Everything here decides what root runs, so only root may change it, even if somebody made the folder before.
 chown root:wheel "$TO"; chmod 755 "$TO"
-install -o root -g wheel -m 755 "$TO/new/updraft-client" "$TO/updraft-client"
-install -o root -g wheel -m 644 "$TO/new/com.updraft.client.plist" "$JOB"
+install -o root -g wheel -m 755 "$TO/new/updraft-client" "$TO/updraft-client"; say "Copied $TO/updraft-client"
+install -o root -g wheel -m 644 "$TO/new/com.updraft.client.plist" "$JOB"; say "Copied $JOB"
 rm -rf "$APPS/Updraft.app"
-cp -R "$TO/new/Updraft.app" "$APPS/"
+cp -R "$TO/new/Updraft.app" "$APPS/"; say "Copied $APPS/Updraft.app"
 rm -rf "$TO/new"
-launchctl load -w "$JOB"
+launchctl load -w "$JOB"; say "Checks every hour"
+say "Installed"
 exit 0

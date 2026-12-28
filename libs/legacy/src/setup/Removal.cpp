@@ -1,9 +1,11 @@
 #include "updraft/legacy/Removal.h"
 
 #include "ClientFolder.h"
+#include "updraft/base/Time.h"
 #include "updraft/legacy/CentralSettings.h"
 #include "updraft/legacy/Computer.h"
 #include "updraft/legacy/Installation.h"
+#include "updraft/legacy/SetupWork.h"
 
 #include <algorithm>
 
@@ -81,6 +83,14 @@ void Removal::remove()
         return;
     }
 
+    SetupWork* log = m_host.setupWork();
+
+    if (log)
+    {
+        log->note("Uninstalling Updraft from " + m_folder);
+        log->note("Started " + base::Time::toIso(m_host.now()));
+    }
+
     m_trouble = m_system.stop(m_folder);
 
     if (m_trouble.empty())
@@ -94,6 +104,12 @@ void Removal::remove()
     }
 
     m_page = Page::Finished;
+
+    if (log)
+    {
+        log->note(m_trouble.empty() ? std::string("Uninstalled") : "Not uninstalled: " + m_trouble);
+        log->write(m_host, SetupWork::folder(m_host, m_system));
+    }
 }
 
 // The client's own record comes first: its files are the newer ones.

@@ -3,7 +3,7 @@
 // | Description: A system for an installer: a client is a file whose text is its version, and a      |
 // |              service is only remembered.                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Fs.h"
@@ -74,6 +74,8 @@ public:
 
     std::string advice() const override { return advises; }
 
+    std::string logFolder() const override { return logs; }
+
     void unsettle(const std::string&) override { service.clear(); }
 
     std::string suggested;
@@ -83,6 +85,7 @@ public:
     std::string unsettled; // why there is no service
     std::string service;
     std::string advises; // what a person has to do without
+    std::string logs;
     bool broken = false;
     bool menu = true;
     std::vector<std::string> done;

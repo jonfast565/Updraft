@@ -1,16 +1,23 @@
 #include "WizardWindow.h"
 
-#include "Bar.h"
 #include "Look.h"
+#include "SystemDll.h"
 #include "resource.h"
 
 #include <algorithm>
+
+#include <commctrl.h>
 
 namespace updraft::win9x
 {
 
 bool WizardWindow::run(HWND behind)
 {
+    if (const auto controls = SystemDll::find<decltype(::InitCommonControls)>("comctl32.dll", "InitCommonControls"))
+    {
+        controls(); // for the bar
+    }
+
     WNDCLASSA kind = {};
     kind.lpfnWndProc = &WizardWindow::procedure;
     kind.cbWndExtra = DLGWINDOWEXTRA;
@@ -74,41 +81,31 @@ void WizardWindow::opened(HWND window)
 
 LRESULT CALLBACK WizardWindow::procedure(HWND window, UINT message, WPARAM w, LPARAM l)
 {
-    LRESULT answer = 0;
-    if (s_open && s_open->m_window == window && s_open->handle(message, w, l, &answer))
+    if (s_open && s_open->m_window == window && s_open->handle(message, w))
     {
-        return answer;
+        return 0;
     }
 
-    // while the dialog is made, too
-    const HBRUSH paper = Look::colors(message) ? Look::paper(reinterpret_cast<HDC>(w)) : nullptr;
-    return paper ? reinterpret_cast<LRESULT>(paper) : DefDlgProcA(window, message, w, l);
+    return DefDlgProcA(window, message, w, l);
 }
 
-bool WizardWindow::handle(UINT message, WPARAM w, LPARAM l, LRESULT* answer)
+bool WizardWindow::handle(UINT message, WPARAM w)
 {
     switch (message)
     {
-    case WM_ERASEBKGND:
-        if (!Look::old())
-        {
-            return false;
-        }
-
-        RECT all;
-        GetClientRect(m_window, &all);
-        FillRect(reinterpret_cast<HDC>(w), &all, Look::paper(reinterpret_cast<HDC>(w)));
-        *answer = 1;
-        return true;
-    case WM_DRAWITEM:
-        Bar::paint(*reinterpret_cast<const DRAWITEMSTRUCT*>(l), m_percent);
-        *answer = TRUE;
-        return true;
     case WM_COMMAND:
         command(LOWORD(w), HIWORD(w));
         return true;
     case WM_CLOSE:
         command(IDCANCEL, 0);
+        return true;
+    case WM_PAINT:
+        if (!control(IDC_SIDE))
+        {
+            return false;
+        }
+
+        paintSide();
         return true;
     case WM_DESTROY:
         m_window = nullptr;
@@ -117,6 +114,27 @@ bool WizardWindow::handle(UINT message, WPARAM w, LPARAM l, LRESULT* answer)
     default:
         return false;
     }
+}
+
+// Before Windows 95 no control can show a picture.
+void WizardWindow::paintSide() const
+{
+    RECT frame;
+    GetWindowRect(control(IDC_SIDE), &frame);
+    POINT at{ frame.left + 1, frame.top + 1 };
+    ScreenToClient(m_window, &at);
+
+    PAINTSTRUCT paint;
+    const HDC to = BeginPaint(m_window, &paint);
+    const HDC from = CreateCompatibleDC(to);
+    const HBITMAP picture = LoadBitmapA(m_program, MAKEINTRESOURCEA(IDB_SIDE31));
+    const HGDIOBJ before = SelectObject(from, picture);
+    BitBlt(to, int(at.x), int(at.y), int(frame.right - frame.left) - 2, int(frame.bottom - frame.top) - 2, from, 0, 0,
+           SRCCOPY);
+    SelectObject(from, before);
+    DeleteObject(picture);
+    DeleteDC(from);
+    EndPaint(m_window, &paint);
 }
 
 void WizardWindow::command(int id, int what)
@@ -182,22 +200,41 @@ void WizardWindow::hidePage() const
     for (const int id :
     {
         IDC_PLACE, IDC_BROWSE, IDC_STARTS, IDC_NO_START, IDC_JOINS, IDC_FLEET, IDC_FLEET_BROWSE, IDC_FLEET_TEXT,
-        IDC_BAR, IDC_TICK
+        IDC_TICK, IDC_LOG
     })
     {
         visible(id, false);
     }
+
+    showBars(false);
 }
 
-void WizardWindow::progress(int percent)
+void WizardWindow::showWork(const legacy::SetupWork& work) const
 {
-    if (percent != m_percent)
+    say(IDC_FILE_NAME, work.fileLine());
+    say(IDC_ALL_NAME, work.allLine());
+    SendMessageA(control(IDC_FILE_BAR), PBM_SETPOS, WPARAM(std::max(work.filePercent(), 0)), 0);
+    SendMessageA(control(IDC_BAR), PBM_SETPOS, WPARAM(std::max(work.percent(), 0)), 0);
+    pump();
+}
+
+// Labels paint over whatever lies on them, so the text ends above the bars.
+void WizardWindow::showBars(bool is) const
+{
+    for (const int id : { IDC_FILE_NAME, IDC_FILE_BAR, IDC_ALL_NAME, IDC_BAR })
     {
-        m_percent = percent;
-        InvalidateRect(control(IDC_BAR), nullptr, FALSE);
+        visible(id, is);
     }
 
-    pump();
+    constexpr int kShort = 18;
+    constexpr int kLong = 58;
+
+    RECT at;
+    GetWindowRect(control(IDC_TEXT), &at);
+    RECT size{ 0, 0, 0, is ? kShort : kLong };
+    MapDialogRect(m_window, &size);
+    SetWindowPos(control(IDC_TEXT), nullptr, 0, 0, int(at.right - at.left), int(size.bottom),
+                 SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 void WizardWindow::pump() const

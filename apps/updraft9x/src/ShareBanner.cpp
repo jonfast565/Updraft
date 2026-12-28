@@ -80,11 +80,6 @@ INT_PTR CALLBACK ShareBanner::received(HWND window, UINT message, WPARAM w, LPAR
         return SetWindowLongA(window, DWL_USER, l), FALSE;
     }
 
-    if (Look::colors(message))
-    {
-        return INT_PTR(Look::paper(HDC(w)));
-    }
-
     auto* self = reinterpret_cast<ShareBanner*>(GetWindowLongA(window, DWL_USER));
     return self && self->m_window == window && self->handle(message, w);
 }

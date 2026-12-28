@@ -1,4 +1,5 @@
 #include <windows.h>
+#include <commctrl.h>
 #include "updraft_version.h"
 #include "resource.h"
 
@@ -6,42 +7,56 @@ IDI_UPDRAFT ICON "../window/updraft.ico"
 
 1 24 "setup.manifest"
 
-// The same places in both: for Windows 95 on with its small font, before it with the system's own, in which 290 units are 580 pixels.
-#define CONTROLS \
-    ICON IDI_UPDRAFT, -1, 10, 10, 21, 20 \
-    LTEXT "", IDC_TITLE, 42, 12, 238, 10, SS_NOPREFIX \
-    LTEXT "", IDC_TEXT, 42, 30, 238, 58, SS_NOPREFIX \
-    EDITTEXT IDC_PLACE, 42, 44, 178, 13, ES_AUTOHSCROLL | NOT WS_VISIBLE \
-    PUSHBUTTON "B&rowse...", IDC_BROWSE, 226, 43, 54, 14, NOT WS_VISIBLE \
-    CONTROL "", IDC_STARTS, "Button", BS_AUTOCHECKBOX | WS_TABSTOP | NOT WS_VISIBLE, 42, 30, 238, 11 \
-    LTEXT "", IDC_NO_START, 54, 42, 226, 9, SS_NOPREFIX | NOT WS_VISIBLE \
-    CONTROL "&Join a fleet with its settings file", IDC_JOINS, "Button", BS_AUTOCHECKBOX | WS_TABSTOP | NOT WS_VISIBLE, 42, 58, 238, 11 \
-    EDITTEXT IDC_FLEET, 54, 72, 166, 13, ES_AUTOHSCROLL | NOT WS_VISIBLE \
-    PUSHBUTTON "B&rowse...", IDC_FLEET_BROWSE, 226, 71, 54, 14, NOT WS_VISIBLE \
-    LTEXT "", IDC_FLEET_TEXT, 54, 90, 226, 36, SS_NOPREFIX | NOT WS_VISIBLE \
-    CONTROL "", IDC_BAR, "Static", SS_OWNERDRAW | NOT WS_VISIBLE, 42, 44, 238, 11 \
-    CONTROL "", IDC_TICK, "Button", BS_AUTOCHECKBOX | WS_TABSTOP | NOT WS_VISIBLE, 42, 92, 238, 11 \
-    LTEXT "", IDC_PROBLEM, 42, 108, 238, 26, SS_NOPREFIX \
-    CONTROL "", IDC_LINE, "Static", SS_BLACKFRAME, 0, 140, 290, 1 \
-    PUSHBUTTON "< &Back", IDC_BACK, 112, 148, 54, 14 \
-    DEFPUSHBUTTON "", IDOK, 166, 148, 54, 14 \
-    PUSHBUTTON "Cancel", IDCANCEL, 226, 148, 54, 14
+IDB_SIDE BITMAP "side.bmp"
+IDB_SIDE31 BITMAP "side31.bmp"
 
-IDD_WIZARD DIALOG 0, 0, 290, 170
+// The column of the page: where it begins, how wide it is, and where its fields with a button beside them end.
+#define PAGE(X, INDENT, WIDTH, FIELD, BUTTON) \
+    LTEXT "", IDC_TITLE, X, 12, WIDTH, 10, SS_NOPREFIX \
+    LTEXT "", IDC_TEXT, X, 30, WIDTH, 58, SS_NOPREFIX \
+    EDITTEXT IDC_PLACE, X, 44, FIELD, 13, ES_AUTOHSCROLL | NOT WS_VISIBLE \
+    PUSHBUTTON "B&rowse...", IDC_BROWSE, BUTTON, 43, 54, 14, NOT WS_VISIBLE \
+    CONTROL "", IDC_STARTS, "Button", BS_AUTOCHECKBOX | WS_TABSTOP | NOT WS_VISIBLE, X, 30, WIDTH, 11 \
+    LTEXT "", IDC_NO_START, INDENT, 42, WIDTH - 12, 9, SS_NOPREFIX | NOT WS_VISIBLE \
+    CONTROL "&Join a fleet with its settings file", IDC_JOINS, "Button", BS_AUTOCHECKBOX | WS_TABSTOP | NOT WS_VISIBLE, X, 58, WIDTH, 11 \
+    EDITTEXT IDC_FLEET, INDENT, 72, FIELD - 12, 13, ES_AUTOHSCROLL | NOT WS_VISIBLE \
+    PUSHBUTTON "B&rowse...", IDC_FLEET_BROWSE, BUTTON, 71, 54, 14, NOT WS_VISIBLE \
+    LTEXT "", IDC_FLEET_TEXT, INDENT, 90, WIDTH - 12, 36, SS_NOPREFIX | NOT WS_VISIBLE \
+    LTEXT "", IDC_FILE_NAME, X, 52, WIDTH, 9, SS_NOPREFIX | NOT WS_VISIBLE \
+    CONTROL "", IDC_FILE_BAR, PROGRESS_CLASS, NOT WS_VISIBLE, X, 63, WIDTH, 10 \
+    LTEXT "", IDC_ALL_NAME, X, 82, WIDTH, 9, SS_NOPREFIX | NOT WS_VISIBLE \
+    CONTROL "", IDC_BAR, PROGRESS_CLASS, NOT WS_VISIBLE, X, 93, WIDTH, 10 \
+    CONTROL "", IDC_TICK, "Button", BS_AUTOCHECKBOX | WS_TABSTOP | NOT WS_VISIBLE, X, 92, WIDTH, 11 \
+    LTEXT "", IDC_PROBLEM, X, 108, WIDTH, 26, SS_NOPREFIX
+
+// The picture and the engraved line are of Windows 95's time.
+IDD_WIZARD DIALOG 0, 0, 320, 170
 STYLE DS_SETFONT | DS_3DLOOK | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Updraft Setup"
 CLASS "UpdraftSetup"
 FONT 8, "MS Sans Serif"
 BEGIN
-    CONTROLS
+    CONTROL IDB_SIDE, -1, "Static", SS_BITMAP | SS_SUNKEN, 10, 10, 52, 122
+    PAGE(76, 88, 234, 174, 256)
+    CONTROL "", IDC_LINE, "Static", SS_ETCHEDHORZ, 10, 140, 300, 1
+    PUSHBUTTON "Show &Log", IDC_LOG, 10, 148, 54, 14, NOT WS_VISIBLE
+    PUSHBUTTON "< &Back", IDC_BACK, 142, 148, 54, 14
+    DEFPUSHBUTTON "", IDOK, 196, 148, 54, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 256, 148, 54, 14
 END
 
-IDD_WIZARD31 DIALOG 0, 0, 290, 170
-STYLE WS_POPUP | WS_CAPTION | WS_SYSMENU
+// Before Windows 95, in the system's own font, in which 304 units are 608 pixels. No control shows a picture there: the window paints it into the frame. NT 3.1 and 3.5 have no progress bar: the page then goes without.
+IDD_WIZARD31 DIALOG 0, 0, 304, 170
+STYLE DS_NOFAILCREATE | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Updraft Setup"
 CLASS "UpdraftSetup"
 BEGIN
-    CONTROLS
+    CONTROL "", IDC_SIDE, "Static", SS_BLACKFRAME, 10, 10, 40, 129
+    PAGE(60, 72, 234, 174, 240)
+    PUSHBUTTON "Show &Log", IDC_LOG, 10, 148, 54, 14, NOT WS_VISIBLE
+    PUSHBUTTON "< &Back", IDC_BACK, 122, 148, 54, 14
+    DEFPUSHBUTTON "", IDOK, 180, 148, 54, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 240, 148, 54, 14
 END
 
 1 VERSIONINFO

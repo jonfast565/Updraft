@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="1">
+    <title>Updraft</title>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <conclusion file="conclusion.html" mime-type="text/html"/>
+    <background file="background.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
+    <background-darkAqua file="background.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <!-- Both processors are named so that a Mac with Apple silicon asks fits() instead of offering Rosetta. -->
+    <options customize="never" require-scripts="false" hostArchitectures="x86_64,i386,ppc,arm64"/>
+    <installation-check script="fits()"/>
+    <script><![CDATA[
+    // The same as preinstall, which decides: here a person reads why before anything starts.
+    function no(why) {
+        my.result.title = "Updraft can't be installed on this Mac.";
+        my.result.message = why;
+        my.result.type = "Fatal";
+        return false;
+    }
+
+    function fits() {
+        var from = "@FROM@", before = "@BEFORE@";
+        var now = system.version.ProductVersion;
+
+        if (system.sysctl("hw.optional.arm64") == 1) {
+            return no("It has Apple silicon. Use Updraft Setup for new Macs.");
+        }
+
+        if (system.compareVersions(now, from) < 0) {
+            return no("Mac OS X " + now + " is too old for this package.");
+        }
+
+        if (before != "" && system.compareVersions(now, before) >= 0) {
+            return no("There is another package for Mac OS X " + now + ".");
+        }
+
+        return true;
+    }
+    ]]></script>
+    <choices-outline>
+        <line choice="updraft"/>
+    </choices-outline>
+    <choice id="updraft" title="Updraft">
+        <pkg-ref id="com.updraft.legacy.installer"/>
+    </choice>
+    <pkg-ref id="com.updraft.legacy.installer" version="@VERSION@" auth="Root">updraft.pkg</pkg-ref>
+</installer-gui-script>

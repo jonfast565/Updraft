@@ -27,4 +27,9 @@ cp "$HERE/package/postinstall" "$WORK/scripts/"; chmod 755 "$WORK/scripts/"*
 # The window is plain files to it (no bundles listed), or it would look for another copy on the disk and replace that.
 echo '<?xml version="1.0"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><array/></plist>' > "$WORK/parts.plist"
 pkgbuild --quiet --root "$WORK/root" --component-plist "$WORK/parts.plist" --scripts "$WORK/scripts" --identifier com.updraft.legacy.installer \
-  --version "$VERSION" --install-location "/Library/Application Support/Updraft" --ownership recommended --compression legacy "$OUT"
+  --version "$VERSION" --install-location "/Library/Application Support/Updraft" --ownership recommended --compression legacy "$WORK/updraft.pkg"
+# Apple's Installer shows the pages: what it says first and last, the picture behind them, and why this Mac can't have it.
+cp -R "$HERE/package/pages" "$WORK/pages"
+sed -e "s/@VERSION@/$VERSION/" -e "s/@FROM@/$SINCE/" -e "s/@BEFORE@/$BEFORE/" "$HERE/package/distribution.xml" > "$WORK/distribution.xml"
+sed -i '' "s/@VERSION@/$VERSION/" "$WORK/pages/"*.html
+productbuild --quiet --distribution "$WORK/distribution.xml" --resources "$WORK/pages" --package-path "$WORK" "$OUT"

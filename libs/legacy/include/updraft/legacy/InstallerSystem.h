@@ -3,7 +3,7 @@
 // | Description: What an installer needs of its system beyond legacy::Host: where the client goes,   |
 // |              whether it runs, and what no package can do (a service, a group of icons).          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Export.h"
@@ -49,6 +49,9 @@ public:
 
     // What settle() could not do and a person can do without: said at the end.
     virtual std::string advice() const { return {}; }
+
+    // Where the log goes when there is no Updraft to keep it: "" = where files for a while are.
+    virtual std::string logFolder() const { return {}; }
 
     // Takes both away again.
     virtual void unsettle(const std::string& folder) = 0;

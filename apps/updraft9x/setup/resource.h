@@ -2,10 +2,12 @@
 // | File:        resource.h                                                                          |
 // | Description: What belongs to resource                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #define IDI_UPDRAFT 1
+#define IDB_SIDE 2
+#define IDB_SIDE31 3
 #define IDD_WIZARD 10
 #define IDD_WIZARD31 30        // Look::kOldDialog higher
 
@@ -24,3 +26,8 @@
 #define IDC_TICK 313           // the last page's, and the only one of an uninstaller
 #define IDC_LINE 314
 #define IDC_BACK 315
+#define IDC_FILE_NAME 316
+#define IDC_FILE_BAR 317
+#define IDC_ALL_NAME 318       // IDC_BAR's
+#define IDC_LOG 319
+#define IDC_SIDE 320           // before Windows 95: the frame of the picture

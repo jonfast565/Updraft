@@ -46,6 +46,11 @@ On a computer that belongs to a fleet it doesn't ask.
 - Updraft Fleet can be added later in **Get software**, where the system is new enough for it.
 - Approvals run out. Without a new one, computers stay on the version they have.
 
+The installer with [Updraft Fleet as a tick box](screenshots/setup-parts-light.png).
+
+**Tried** with throwaway keys and a stand-in for GitHub: Debian 13 and Windows 11, both on Arm. Installing, a wrong token, updating every part, adding Updraft Fleet later, uninstalling; on Debian also the repository becoming public.
+**Not tried:** the whole way on a Mac, Intel and AMD processors, other Linux distributions, and GitHub itself.
+
 ## On a machine
 
 - A part that is there already is adopted, also when somebody put it there by hand. One that isn't there is installed only when it is chosen or assigned.

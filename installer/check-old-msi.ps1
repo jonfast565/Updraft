@@ -11,7 +11,7 @@ $faults = @()
 function Rows($query, $columns) {
   $view = Call $database 'OpenView' @($query)
   Call $view 'Execute' $null | Out-Null
-  while ($row = Call $view 'Fetch' $null) { , @(1..$columns | ForEach-Object { Get-Of $row 'StringData' @($_) }) }
+  while ($row = Call $view 'Fetch' $null) { , @(1..$columns | ForEach-Object { Get-Of $row 'StringData' ([object[]]@([int]$_)) }) }
   Call $view 'Close' $null | Out-Null
 }
 

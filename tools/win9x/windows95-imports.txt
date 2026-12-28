@@ -247,6 +247,7 @@ USER32.DLL IsWindowEnabled
 USER32.DLL IsWindowVisible
 USER32.DLL KillTimer
 USER32.DLL LoadAcceleratorsA
+USER32.DLL LoadBitmapA
 USER32.DLL LoadCursorA
 USER32.DLL LoadIconA
 USER32.DLL LoadMenuA

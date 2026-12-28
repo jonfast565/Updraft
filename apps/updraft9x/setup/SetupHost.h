@@ -2,17 +2,17 @@
 // | File:        SetupHost.h                                                                         |
 // | Description: The installer's side of Windows.                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "NtSystem.h"
 #include "updraft/legacy/Host.h"
 #include "updraft/legacy/RunRequest.h"
 #include "updraft/legacy/RunResult.h"
+#include "updraft/legacy/SetupWork.h"
 #include "Win.h"
 #include "WinComputer.h"
 
-#include <functional>
 #include <string>
 
 namespace updraft::win9x
@@ -23,7 +23,7 @@ namespace updraft::win9x
 class SetupHost : public legacy::Host
 {
 public:
-    std::function<void(const std::string&, int)> shows; // what goes on, and how much of 100 is done, -1 = not known
+    legacy::SetupWork* setupWork() override { return &m_work; }
 
     legacy::Paths paths() const override { return legacy::Paths(legacy::Paths::Style::Windows); }
 
@@ -46,28 +46,16 @@ public:
         return { legacy::RunResult::End::NotStarted, -1, "An installer runs none" };
     }
 
-    void working(const std::string& what) override
-    {
-        m_what = what.empty() ? m_what : what;
-        show(-1);
-    }
+    void working(const std::string& what) override { m_work.working(what); }
 
-    void progress(int percent) override { show(percent); }
+    void progress(int percent) override { m_work.progress(percent); }
 
 protected:
     bool commit(std::FILE* file) override;
 
 private:
-    void show(int percent) const
-    {
-        if (shows)
-        {
-            shows(m_what, percent);
-        }
-    }
-
     WinComputer m_computer;
-    std::string m_what;
+    legacy::SetupWork m_work;
 };
 
 } // namespace updraft::win9x
