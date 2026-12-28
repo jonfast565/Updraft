@@ -50,6 +50,7 @@ SectionEnd
 Function un.onUninstall
   ExecWait '"$INSTDIR/bin/updraftd" uninstall-service --config "/etc/updraft/agent.json"' $0
   RMDir /r "$INSTDIR/window"
+  RMDir /r "$INSTDIR/bin"
   RMDir /r "$INSTDIR/lib"
   RMDir /r "$APPDIR/updraft-fleet"
 FunctionEnd

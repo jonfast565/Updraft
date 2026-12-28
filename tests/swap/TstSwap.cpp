@@ -157,7 +157,7 @@ SectionEnd
     };
 
     // A machine with v1 installed (committed), and a swap directory planned for `pkg`.
-    World world(const std::string& name, const std::string& pkg, bool healthy)
+    World world(const std::string& name, const std::string& pkg, bool healthy, const std::string& first = {})
     {
         World currentWorld;
         currentWorld.sys = root + "/" + name + "/sys";
@@ -165,7 +165,7 @@ SectionEnd
         currentWorld.inst = currentWorld.ctx.home + "/agent";
         currentWorld.swap = root + "/" + name + "/state/swap";
         setup::SetupOptions so;
-        so.package = v1;
+        so.package = first.empty() ? v1 : first;
         so.instDir = currentWorld.inst;
         so.silent = true;
         so.systemOverride = currentWorld.ctx;
@@ -270,6 +270,22 @@ public:
         REQUIRE(!state.installLog.empty());
         UPDRAFT_COMPARE(SwapDir(currentWorld.swap).readState()->phase, Phase::Committed);
         checkClean(currentWorld);
+    }
+
+    // Updraft Setup installs the agent and more in one folder; after an update of the agent alone, uninstalling still
+    // takes all of it.
+    void recordOfALargerSetupStays()
+    {
+        const std::string setup =
+            build("1.0.0", { { "app.txt", "one" } },
+                  "SectionEnd\nSection \"Window\" WINDOW\n  FileWrite \"$INSTDIR/window.txt\" \"w\"", "-setup");
+        REQUIRE(!setup.empty());
+        const World currentWorld = world("larger", v2, true, setup);
+        const std::string record = currentWorld.inst + "/.updraft/program.udsc";
+        const std::string before = readAll(record);
+        UPDRAFT_COMPARE(Phases::name(SwapRunner(currentWorld.swap).run().phase), std::string("committed"));
+        UPDRAFT_COMPARE(readAll(currentWorld.inst + "/bin/app.txt"), std::string("two"));
+        REQUIRE((!before.empty() && readAll(record) == before));
     }
 
     void unconfirmedUpdateIsRolledBack()
@@ -571,6 +587,7 @@ public:
 
 UPDRAFT_CASE(TstSwap, systemContextRoundTripsEveryField)
 UPDRAFT_CASE(TstSwap, healthyUpdateIsCommitted)
+UPDRAFT_CASE(TstSwap, recordOfALargerSetupStays)
 UPDRAFT_CASE(TstSwap, unconfirmedUpdateIsRolledBack)
 UPDRAFT_CASE(TstSwap, failingInstallIsRolledBack)
 UPDRAFT_CASE(TstSwap, packageReplacedAfterPlanningIsRefused)

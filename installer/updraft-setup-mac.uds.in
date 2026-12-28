@@ -43,5 +43,6 @@ SectionEnd
 ; By then the agent may have brought newer files than this script put there. What it knows stays.
 Function un.onUninstall
   ExecWait '"$INSTDIR/bin/updraftd" uninstall-service --user' $0
+  RMDir /r "$INSTDIR/bin"
   RMDir /r "$INSTDIR/lib"
 FunctionEnd

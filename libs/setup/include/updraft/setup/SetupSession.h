@@ -159,6 +159,10 @@ public:
         m_commitOnSuccess = c;
     } // false: keep the journal for a later rollback (updraft-swap)
 
+    // An update of one part of what a setup installed (updraft-swap): the record of a setup that installed more stays,
+    // because only that one can uninstall all of it.
+    void setPartOfInstallation(bool part) { m_partOfInstallation = part; }
+
     void setFaults(const uds::FaultInjection& f) { m_faults = f; }
 
     bool needsElevation() const;         // script asks for admin and this process is not elevated
@@ -206,6 +210,7 @@ private:
     void keepEarlierEntries(InstallLog* log) const;
 
     void writeRecord(const uds::RunOptions& options, uds::RunResult& result);
+    bool recordHasMore(const std::string& dir) const; // the record there names a section that this package lacks
     static uds::Undo::List undoOfRecord(const std::string& rec, uds::Journal* journal, uds::RunResult* result);
     base::Json recordedState(const std::string& dir, const std::string& program, const std::string& log) const;
     void keepPackage(const std::string& rec, uds::RunResult* result) const;
@@ -236,6 +241,7 @@ private:
     bool m_requirementsFailed = false;
     bool m_pageAnswersApplied = false;
     bool m_commitOnSuccess = true;
+    bool m_partOfInstallation = false;
     uds::FaultInjection m_faults;
 };
 

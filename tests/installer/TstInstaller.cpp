@@ -449,7 +449,10 @@ public:
         REQUIRE_MESSAGE(result.ok, result.error);
         REQUIRE((exists(desk + fleetOf + "/bin/updraft-fleet") && exists(desk + fleetOf + "/version")));
 
-        for (const std::string& newer : { std::string("/Updraft/window/lib/new.so"), fleetOf + "/lib/new.so" })
+        for (const std::string& newer :
+        {
+            std::string("/Updraft/window/lib/new.so"), std::string("/Updraft/bin/updraftctl"), fleetOf + "/lib/new.so"
+        })
         {
             REQUIRE(writeFile(desk + newer, "from an update"));
         }

@@ -1096,6 +1096,12 @@ void SetupSession::writeRecord(const RunOptions& options, RunResult& result)
 {
     std::string err;
     const std::string dir = Interpreter::defaultInstallDir(m_program, options, &err);
+
+    if (m_partOfInstallation && recordHasMore(dir))
+    {
+        return;
+    }
+
     const std::string rec = RecordFile::join(dir, kRecordDir);
     // With a journal the record is part of the run: an uncommitted install (updraft-swap) that is rolled back later
     // must get the previous record back too.
@@ -1143,6 +1149,32 @@ void SetupSession::writeRecord(const RunOptions& options, RunResult& result)
     {
         journal->commit();
     }
+}
+
+bool SetupSession::recordHasMore(const std::string& dir) const
+{
+    std::string programText;
+    std::string logText;
+    std::string why;
+
+    if (!readRecord(dir, &programText, &logText, &why))
+    {
+        return false;
+    }
+
+    const auto recorded = Program::parse(programText, &why);
+
+    const auto isMissing = [this](const uds::SectionIR& theirs)
+    {
+        const auto isSame = [&theirs](const uds::SectionIR& ours)
+        {
+            return ours.id == theirs.id;
+        };
+
+        return std::ranges::none_of(m_program.sections, isSame);
+    };
+
+    return recorded && std::ranges::any_of(recorded->sections, isMissing);
 }
 
 // What puts the record back that is there now, with a backup of each of its files.

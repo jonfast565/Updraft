@@ -175,6 +175,7 @@ bool SwapRunner::waitAndInstall(SwapState& s, const SwapPlan& plan)
     session.setJournal(&sink, m_dir.backup());
     session.setMode(plan.mode, plan.from);
     session.setCommitOnSuccess(false);
+    session.setPartOfInstallation(true);
     uds::FaultInjection injection;
     injection.crashAtOp = m_faults.installCrashAtOp;
     injection.failAtOp = m_faults.installFailAtOp;
