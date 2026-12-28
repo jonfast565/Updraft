@@ -88,6 +88,8 @@ public:
 
     std::string installDir() const; // explicit choice, else the script's default
 
+    std::string packageCopy() const { return workFile("package.upkg"); } // while this object lives
+
     const std::string& packageSha256() const { return m_packageSha256; } // of the private copy that was loaded
 
     // How the package was authenticated: "signature", "manifest" (an embedder's trusted hash) or "" (not at all).
@@ -116,6 +118,11 @@ public:
     // `Requires` against this computer (nothing is installed). install() stops before any op when one is unmet and
     // the package has no installer for it; requirementsFailed() then says so (exit code 6).
     std::vector<uds::RequirementStatus> requirements() const;
+
+    // Whether this run installs what the requirement is for
+    bool concerns(const uds::RequirementStatus& status) const;
+    // Why this computer can't have that part (`Requires ... /section`); empty: it can
+    std::string whyNotSection(const std::string& id) const;
 
     bool requirementsFailed() const { return m_requirementsFailed; }
 

@@ -109,6 +109,24 @@ std::string ServiceUnit::serviceFilePath(Scope scope, const std::string& home)
 #endif
 }
 
+std::vector<std::string> ServiceUnit::stopCommand(Scope scope)
+{
+#if defined(__APPLE__)
+    const std::string domain = scope == Scope::System ? std::string("system") : "gui/" + std::to_string(::getuid());
+    return { "/bin/launchctl", "bootout", domain + '/' + launchdLabel(scope) };
+#elif defined(__linux__)
+    if (scope == Scope::System)
+    {
+        return { "systemctl", "disable", "--now", "updraftd.service" };
+    }
+
+    return { "systemctl", "--user", "disable", "--now", "updraftd.service" };
+#else
+    (void)scope;
+    return {};
+#endif
+}
+
 std::vector<std::string> ServiceUnit::defaultRestartCommand(Scope scope)
 {
 #if defined(_WIN32)
@@ -134,7 +152,7 @@ std::vector<std::string> ServiceUnit::defaultStopCommand(Scope scope)
 {
     (void)scope;
 #if defined(_WIN32)
-    return { "sc.exe", "stop", "UpdraftAgent" };
+    return { "net.exe", "stop", "UpdraftAgent" }; // waits until it has stopped
 #else
     return {};
 #endif

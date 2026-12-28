@@ -20,7 +20,7 @@ void registerRegistryOps(OpRegistry&);  // WriteReg*, ReadRegStr, DeleteRegValue
 void registerSystemOps(OpRegistry&);    // RebootRequired, CheckDiskSpace, OSVersion, IsUserAdmin
 void registerServiceOps(OpRegistry&);   // Service*, FirewallAllow/Remove, ScheduledTask/Remove
 void registerFileAssocOps(OpRegistry&); // RegisterFileAssoc
-void registerPlatformOps(OpRegistry&);  // CreateShortcut, AddUninstallEntry
+void registerPlatformOps(OpRegistry&);  // CreateShortcut, AddUninstallEntry, MacApplication
 void registerEnvOps(OpRegistry&);       // EnvSet, EnvDelete, EnvPath*
 
 }

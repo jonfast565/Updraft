@@ -90,7 +90,7 @@ only. Last, `updraftd install-service` registers the `UpdraftAgent` service: it 
 LocalSystem, is restarted when it fails, and is started at once. The owner's `state_dir` is left out of a Windows
 machine's config, so the agent keeps its state in `%ProgramData%\Updraft`.
 
-A profile's `agent` may instead name the agent's `.msi` (`UpdraftAgent-<version>-<platform>.msi`). `{{agent_install}}`
+A profile's `agent` may instead name the agent's `.msi` (`Updraft-<version>-<platform>.msi`). `{{agent_install}}`
 then downloads it and runs `msiexec /i … /qn CONFIG=<the downloaded agent.json> ADDLOCAL=ALL`, logging to
 `%WINDIR%\Temp\updraft-agent-msi.log`. The package's own steps do the rest, as above, and Windows Installer owns the
 files from then on.
@@ -156,8 +156,7 @@ tools/windows-build/vm.sh build                                    # build and t
 - **`tools`** installs Visual Studio Build Tools 2022, Git, vcpkg and Qt with `bootstrap.cmd`. Setup and these installers run without questions: whoever starts them accepts their licences.
 - **`build`** copies what git knows and what is new to `C:\src`, then runs `build.cmd`: the `ci` preset, the agent's zip (with the MSVC runtime, which a fresh Windows doesn't have), the installers and the tests.
 - `start`, `stop`, `screen FILE.png` and `ssh COMMAND` do what they say. The VM is in `~/VMs/updraft-build-win`; `UPDRAFT_BUILD_VM` names another folder. It takes up to 60 GB.
-- **The `.msi` files need WiX 7** in `C:\updraft-build\wix`: the .NET 8 SDK from Microsoft's `dotnet-install.ps1` into `C:\updraft-build\dotnet`, `dotnet tool install wix --tool-path
-  C:\updraft-build\wix --version 7.*`, and `wix eula accept wix7`. Accepting that licence is the owner's call: no script here does it.
+- **The `.msi` files are built with WiX 5** in `C:\updraft-build\wix`, which `tools` gets from nuget.org with Microsoft's .NET 8. Later versions of WiX have a licence to accept or to pay for.
 - Qt for Windows arm64 is cross-compiled, so it needs the x64 Qt too: `windeployqt` comes from there and asks the target's `qtpaths`.
 
 ## How Updraft behaves on Windows

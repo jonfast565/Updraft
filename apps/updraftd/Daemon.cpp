@@ -1,5 +1,6 @@
 #include "Daemon.h"
 
+#include "KeepUpdatedCommand.h"
 #include "ProtectDnsmasqCommand.h"
 #include "ProxmoxSetupCommand.h"
 #include "updraft/agent/AgentService.h"
@@ -49,7 +50,7 @@ base::CommandLine Daemon::commandLine()
     line.sayVersion();
     line.positionals(
         0, 1,
-        "[install-service | uninstall-service | enrol | fingerprint | prepare-state | settings-apply | setting-choices | proxmox-setup | protect-dnsmasq]");
+        "[install-service | uninstall-service | restart-service | keep-updated | enrol | fingerprint | prepare-state | settings-apply | setting-choices | proxmox-setup | protect-dnsmasq]");
     line.add({ "config", "file", "Agent configuration (JSON); default: " + base::AppPaths::configFile(Scope::System) })
         .add({ "foreground", "", "Run in the foreground (default; for launchd/systemd/dev)" })
         .add({ "daemonize", "", "Detach from the terminal (POSIX; for systems without a service manager)" })
@@ -63,7 +64,8 @@ base::CommandLine Daemon::commandLine()
         .add({ "root", "file", "enrol: the fleet's root certificate (PEM), when the config has none yet" })
         .add({ "request", "file", "enrol: what the window asks for, instead of the three above; starts the agent too" })
         .add({ "changes", "file", "settings-apply: the changes, as the window wrote them" })
-        .add({ "sha256", "hash", "settings-apply, enrol --request: of that file" })
+        .add({ "sha256", "hash", "settings-apply, enrol --request, keep-updated: of that file" })
+        .add({ "look", "", "keep-updated: only say whether it can be turned on, and whether that needs a token" })
         .add({ "sample", "file", "prepare-state: config to start from when there is none" });
     return line;
 }
@@ -138,6 +140,16 @@ int Daemon::command(const base::CommandLine& c, const std::string& name)
     if (name == "uninstall-service")
     {
         return installService(configFile(c), scope, true);
+    }
+
+    if (name == "keep-updated")
+    {
+        return KeepUpdatedCommand::run(c, scope);
+    }
+
+    if (name == "restart-service")
+    {
+        return restartService(scope);
     }
 
     if (name == "prepare-state")
@@ -640,9 +652,21 @@ int Daemon::startService(const std::string& configPath, Scope scope)
         return 0;
     }
 
-    std::cerr << "The computer has joined, but its agent did not start.\n";
+    std::cerr << "The settings are in place, but the agent did not start.\n";
     return 1;
 #endif
+}
+
+// For an installer that put a newer agent in place. One that isn't running yet has nothing to start again.
+int Daemon::restartService(Scope scope)
+{
+    const auto command = ServiceUnit::defaultRestartCommand(scope);
+    if (base::Fs::existsAny(ServiceUnit::serviceFilePath(scope, base::Platform::homeDir())))
+    {
+        base::Process::run(command.front(), { command.begin() + 1, command.end() });
+    }
+
+    return 0;
 }
 
 #ifndef UPDRAFTD_SCM
@@ -699,6 +723,12 @@ int Daemon::installService(const std::string& configPath, Scope scope, bool remo
 
     if (remove)
     {
+        const auto stop = ServiceUnit::stopCommand(scope);
+        if (base::Fs::existsAny(path) && !stop.empty())
+        {
+            base::Process::run(stop.front(), { stop.begin() + 1, stop.end() }); // it may not run
+        }
+
         if (!base::Fs::remove(path))
         {
             std::cerr << "error: cannot remove " << path << "\n";

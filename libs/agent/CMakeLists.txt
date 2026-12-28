@@ -20,7 +20,7 @@ updraft_add_library(agent
           src/SoftwareIcons.cpp include/updraft/agent/SoftwareIcons.h src/Software.cpp src/PortalEndpoint.cpp include/updraft/agent/PortalEndpoint.h src/SelfService.cpp src/HelpKeeper.cpp include/updraft/agent/HelpKeeper.h include/updraft/agent/SelfService.h
           src/TaskRunner.cpp include/updraft/agent/TaskRunner.h src/MessageKeeper.cpp include/updraft/agent/MessageKeeper.h src/MessageEndpoint.cpp include/updraft/agent/MessageEndpoint.h
           src/ComputerProbe.cpp include/updraft/agent/ComputerProbe.h
-          src/OwnUpdate.cpp include/updraft/agent/OwnUpdate.h src/OwnParts.cpp include/updraft/agent/OwnParts.h
+          src/ConsoleNeeds.cpp include/updraft/agent/ConsoleNeeds.h src/HomeUpdates.cpp include/updraft/agent/HomeUpdates.h src/OwnSetup.cpp include/updraft/agent/OwnSetup.h src/OwnPackage.cpp include/updraft/agent/OwnPackage.h src/OwnUpdate.cpp include/updraft/agent/OwnUpdate.h src/OwnParts.cpp include/updraft/agent/OwnParts.h
           src/WakeLine.cpp include/updraft/agent/WakeLine.h
           src/TrustKeeper.cpp include/updraft/agent/TrustKeeper.h src/CommandIntake.cpp include/updraft/agent/CommandIntake.h
           src/DeskBroker.cpp include/updraft/agent/DeskBroker.h src/ConsoleUser.cpp src/DeskEndpoint.cpp include/updraft/agent/ConsoleUser.h include/updraft/agent/DeskEndpoint.h src/SessionApp.cpp include/updraft/agent/SessionApp.h src/SessionHelper.cpp include/updraft/agent/SessionHelper.h
@@ -32,8 +32,9 @@ updraft_add_library(agent
   PUBLIC_LIBS Updraft::fleet Updraft::sealed Updraft::model Updraft::state Updraft::github Updraft::transfer Updraft::uds_runtime
               Updraft::uds_persist Updraft::setup Updraft::swap Updraft::ipc Updraft::boot_net Updraft::io Updraft::httpserver Updraft::live Updraft::terminal Updraft::manage Updraft::mac_apps Updraft::settings
   PRIVATE_LIBS Updraft::certs Updraft::io_curl Updraft::pugixml Updraft::bundle Updraft::sealed_script)
+set_source_files_properties(src/ConsoleNeeds.cpp PROPERTIES COMPILE_DEFINITIONS "UPDRAFT_NEEDS_MACOS=\"${UPDRAFT_NEEDS_MACOS}\";UPDRAFT_NEEDS_GLIBC=\"${UPDRAFT_NEEDS_GLIBC}\"")
 if(WIN32)
-  target_link_libraries(updraft_agent PRIVATE ole32 oleaut32 wbemuuid advapi32 wintrust crypt32 iphlpapi ws2_32 wtsapi32 userenv netapi32 wevtapi psapi)   # PostureWindows.cpp: COM, WMI, the registry; Authenticode.cpp
+  target_link_libraries(updraft_agent PRIVATE ole32 oleaut32 wbemuuid advapi32 wintrust crypt32 iphlpapi ws2_32 wtsapi32 userenv netapi32 wevtapi psapi msi)   # PostureWindows.cpp: COM, WMI, the registry; Authenticode.cpp
 elseif(APPLE)
   target_link_libraries(updraft_agent PRIVATE "-framework IOKit" "-framework CoreFoundation" "-framework SystemConfiguration")   # NetworkCards.cpp, ComputerProbe.cpp
 endif()

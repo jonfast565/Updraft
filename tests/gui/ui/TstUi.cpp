@@ -1408,6 +1408,8 @@ public:
         };
 
         REQUIRE(ui::MakesRoom::waitsFor(waiting("updraft-window", "in-use", folder), program));
+        REQUIRE(ui::MakesRoom::waitsFor(waiting("updraft", "in-use", program), program)); // an .msi names the program
+        REQUIRE(!ui::MakesRoom::waitsFor(waiting("updraft", "in-use", folder + "/updraft-fleet.exe"), program));
         REQUIRE(!ui::MakesRoom::waitsFor(waiting("updraft-window", "window", folder), program));
         REQUIRE(!ui::MakesRoom::waitsFor(waiting("updraft-fleet", "in-use", folder), program));
         REQUIRE(!ui::MakesRoom::waitsFor(waiting("updraft-window", "in-use", folder + "/bi"), program));

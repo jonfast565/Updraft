@@ -6,6 +6,10 @@ Version "@UPDRAFT_VERSION@"
 InstallDir "$APPDIR/updraft-fleet"
 RequestExecutionLevel admin
 
+; What the console asks of a computer; the agent says the same before anybody chooses it (agent::ConsoleNeeds).
+Requires command "ldd>=@UPDRAFT_NEEDS_GLIBC@"
+Requires desktop
+
 Section "Updraft Fleet console" SEC_CORE /required
   SetOutPath "$INSTDIR"
   File /r "bin"

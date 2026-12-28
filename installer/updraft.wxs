@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Updraft for Windows 10 and 11 as one Windows Installer package: the agent with its window, and Updraft Fleet as a feature
+  that is off unless somebody ticks it. Built by the updraft_msi target (cmake/UpdraftWindowsInstaller.cmake) with WiX 5:
+    wix build installer\updraft.wxs -ext WixToolset.UI.wixext -arch arm64 -d Version=0.1.0 -d Payload=... -d Fleet=... -o x.msi
+
+  Public properties:
+    CONFIG       an agent.json to start from when the machine has none (an existing, trusted one is kept)
+    ADDLOCAL=ALL, or Main with Fleet and Autostart as wanted. Without a window only Main is installed
+  A newer one replaces an older one and keeps the features. The agent runs it by itself when it is approved (agent::OwnPackage).
+  Uninstalling keeps %ProgramData%\Updraft, the agent's config and state, and the console's settings in each profile.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="Updraft" Manufacturer="Updraft" Version="$(Version)" Scope="perMachine" InstallerVersion="500"
+           UpgradeCode="{6F1C7C0E-3B5A-4D8E-9C2F-6A0B7E15D4A3}" Compressed="yes">
+    <!-- Older over newer only for GOBACK=1, which the agent's helper passes when a new agent doesn't start (selfswap::PackageRun). -->
+    <MajorUpgrade AllowDowngrades="yes" MigrateFeatures="yes" />
+    <Upgrade Id="{6F1C7C0E-3B5A-4D8E-9C2F-6A0B7E15D4A3}">
+      <UpgradeVersion Minimum="$(Version)" IncludeMinimum="no" OnlyDetect="yes" Property="NEWERFOUND" />
+    </Upgrade>
+    <Property Id="GOBACK" Secure="yes" />
+    <Launch Condition="Installed OR NOT NEWERFOUND OR GOBACK" Message="A newer version of Updraft is already installed." />
+
+    <!-- The .exe installers keep their own record of their files: the two must not install over each other. -->
+    <Property Id="EXEINSTALL">
+      <RegistrySearch Id="ExeInstall" Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\updraft" Name="UninstallString" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="FLEETEXE">
+      <RegistrySearch Id="FleetExe" Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\updraft-fleet" Name="UninstallString" Type="raw" Bitness="always64" />
+    </Property>
+    <!-- What Updraft Fleet's window needs: Windows 10 version 1809 (Qt), and a desktop, which Server Core has not (agent::ConsoleNeeds). -->
+    <Property Id="WINBUILD">
+      <RegistrySearch Id="WinBuild" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="WINKIND">
+      <RegistrySearch Id="WinKind" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="InstallationType" Type="raw" Bitness="always64" />
+    </Property>
+    <SetProperty Id="FLEETOLD" Value="1" After="AppSearch" Sequence="both" Condition="NOT (WINBUILD &gt;= 17763)" />
+    <SetProperty Id="FLEETBARE" Value="1" After="AppSearch" Sequence="both" Condition="WINKIND ~= &quot;Server Core&quot; OR WINKIND ~= &quot;Nano Server&quot;" />
+    <Launch Condition="Installed OR NOT EXEINSTALL" Message="Updraft was installed with its .exe installer. Uninstall that first (Settings, Apps), then install this package." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Property Id="CONFIG" Secure="yes" />
+    <Icon Id="Updraft.ico" SourceFile="$(Payload)\bin\updraft.exe" />
+    <Property Id="ARPPRODUCTICON" Value="Updraft.ico" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Updraft">
+        <Directory Id="BinFolder" Name="bin" />
+        <Directory Id="EtcFolder" Name="etc" />
+      </Directory>
+      <Directory Id="FLEETFOLDER" Name="Updraft Fleet">
+        <Directory Id="FleetBin" Name="bin" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="Main" Title="Updraft" Description="Keeps this computer's software up to date" AllowAbsent="no" AllowAdvertise="no">
+      <Files Directory="BinFolder" Include="$(Payload)\bin\**">
+        <Exclude Files="$(Payload)\bin\updraftd.exe" />
+        <Exclude Files="$(Payload)\bin\updraft.exe" />
+      </Files>
+      <Files Directory="EtcFolder" Include="$(Payload)\etc\**" />
+      <ComponentRef Id="Agent" />
+      <ComponentRef Id="TrayApp" />
+      <ComponentRef Id="Registration" />
+    </Feature>
+    <Feature Id="Fleet" Title="Updraft Fleet" Description="The console for people who look after many computers" Level="1000" AllowAdvertise="no">
+      <Files Directory="FleetBin" Include="$(Fleet)\bin\**">
+        <Exclude Files="$(Fleet)\bin\updraft-fleet.exe" />
+      </Files>
+      <ComponentRef Id="Console" />
+      <ComponentRef Id="FleetRegistration" />
+    </Feature>
+    <Feature Id="Autostart" Title="Start Updraft at login" Level="1000" AllowAdvertise="no">
+      <ComponentRef Id="TrayAutostart" />
+    </Feature>
+
+    <!-- The service: LocalSystem, automatic, restarted when it fails, as `updraftd install-service` registers it. -->
+    <Component Id="Agent" Directory="BinFolder">
+      <File Id="updraftd.exe" Source="$(Payload)\bin\updraftd.exe" KeyPath="yes" />
+      <ServiceInstall Name="UpdraftAgent" DisplayName="Updraft agent" Description="Keeps this machine's software up to date and reports to its fleet"
+                      Type="ownProcess" Start="auto" ErrorControl="normal" Vital="yes"
+                      Arguments="--service --config &quot;[CommonAppDataFolder]Updraft\agent.json&quot;" />
+      <!-- stopped and waited for before its files change; started without waiting, as UpdraftSetup.exe does -->
+      <ServiceControl Id="AgentStop" Name="UpdraftAgent" Stop="both" Remove="uninstall" Wait="yes" />
+      <ServiceControl Id="AgentStart" Name="UpdraftAgent" Start="install" Wait="no" />
+    </Component>
+
+    <Component Id="TrayApp" Directory="BinFolder">
+      <File Id="updraft.exe" Source="$(Payload)\bin\updraft.exe" KeyPath="yes">
+        <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Updraft" Description="Updraft software updates"
+                  WorkingDirectory="BinFolder" Arguments="--show" Advertise="no" />
+      </File>
+    </Component>
+
+    <Component Id="TrayAutostart" Directory="BinFolder">
+      <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="Updraft" Type="string"
+                     Value="&quot;[#updraft.exe]&quot;" KeyPath="yes" />
+    </Component>
+
+    <Component Id="Registration" Directory="INSTALLFOLDER">
+      <RegistryValue Root="HKLM" Key="Software\Updraft" Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+      <RegistryValue Root="HKLM" Key="Software\Updraft" Name="Version" Type="string" Value="$(Version)" />
+      <RegistryValue Root="HKLM" Key="Software\Updraft" Name="InstalledBy" Type="string" Value="msi" />
+      <RegistryValue Root="HKLM" Key="Software\Updraft" Name="ProductCode" Type="string" Value="[ProductCode]" />
+      <Environment Id="Path" Name="PATH" Value="[BinFolder]" Part="last" Action="set" System="yes" Permanent="no" />
+    </Component>
+
+    <Component Id="Console" Directory="FleetBin">
+      <File Id="updraft_fleet.exe" Source="$(Fleet)\bin\updraft-fleet.exe" KeyPath="yes">
+        <Shortcut Id="FleetStartMenu" Directory="ProgramMenuFolder" Name="Updraft Fleet" Description="Updraft fleet console"
+                  WorkingDirectory="FleetBin" Advertise="no" />
+      </File>
+    </Component>
+
+    <Component Id="FleetRegistration" Directory="FLEETFOLDER">
+      <RegistryValue Root="HKLM" Key="Software\Updraft Fleet" Name="InstallDir" Type="string" Value="[FLEETFOLDER]" KeyPath="yes" />
+      <RegistryValue Root="HKLM" Key="Software\Updraft Fleet" Name="Version" Type="string" Value="$(Version)" />
+      <RegistryValue Root="HKLM" Key="Software\Updraft Fleet" Name="InstalledBy" Type="string" Value="msi" />
+    </Component>
+
+    <!-- Before the service first starts: lock %ProgramData%\Updraft down (a folder or config another user made there is
+         moved aside) and write agent.json from CONFIG or the sample when there is none. A failure rolls the install back. -->
+    <CustomAction Id="PrepareStateFromSample" FileRef="updraftd.exe" Execute="deferred" Impersonate="no" Return="check"
+                  ExeCommand="prepare-state --state-dir &quot;[CommonAppDataFolder]Updraft&quot; --config &quot;[CommonAppDataFolder]Updraft\agent.json&quot; --sample &quot;[EtcFolder]agent.json.sample&quot;" />
+    <CustomAction Id="PrepareStateFromConfig" FileRef="updraftd.exe" Execute="deferred" Impersonate="no" Return="check"
+                  ExeCommand="prepare-state --state-dir &quot;[CommonAppDataFolder]Updraft&quot; --config &quot;[CommonAppDataFolder]Updraft\agent.json&quot; --sample &quot;[CONFIG]&quot;" />
+    <!-- Restarted when it fails: after 5 s, 30 s, then every minute. Windows Installer's own table for this
+         (MsiServiceConfigFailureActions) stops the install with error 1939 even for valid settings. -->
+    <CustomAction Id="RestartOnFailure" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="ignore"
+                  ExeCommand="&quot;[System64Folder]sc.exe&quot; failure UpdraftAgent reset= 86400 actions= restart/5000/restart/30000/restart/60000" />
+    <CustomAction Id="FleetIsThere" Error="Updraft Fleet was installed with its .exe installer. Uninstall that first (Settings, Apps), or leave Updraft Fleet out here." />
+    <CustomAction Id="FleetNeedsNewer" Error="Updraft Fleet needs Windows 10, version 1809, or later. Leave it out here." />
+    <CustomAction Id="FleetNeedsDesktop" Error="Updraft Fleet needs a Windows with a desktop. Leave it out here." />
+    <InstallExecuteSequence>
+      <Custom Action="FleetNeedsNewer" After="CostFinalize" Condition="FLEETOLD AND (&amp;Fleet=3)" />
+      <Custom Action="FleetNeedsDesktop" After="CostFinalize" Condition="FLEETBARE AND (&amp;Fleet=3)" />
+      <Custom Action="FleetIsThere" After="CostFinalize" Condition="FLEETEXE AND (&amp;Fleet=3)" />
+      <Custom Action="RestartOnFailure" After="InstallServices" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <Custom Action="PrepareStateFromSample" Before="StartServices" Condition="NOT CONFIG AND NOT (REMOVE~=&quot;ALL&quot;)" />
+      <Custom Action="PrepareStateFromConfig" Before="StartServices" Condition="CONFIG AND NOT (REMOVE~=&quot;ALL&quot;)" />
+    </InstallExecuteSequence>
+
+    <!-- The windows: Welcome, what to install, Ready. FLEET and AUTOSTART are the boxes; a repair or a change goes the usual way. -->
+    <Property Id="AUTOSTART" Value="1" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <UI Id="UpdraftUI">
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Segoe UI" Size="9" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Segoe UI" Size="13" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Segoe UI" Size="10" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+
+      <Dialog Id="PartsDlg" Width="370" Height="270" Title="[ProductName] Setup">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="250" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}What to install" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Main" Type="Text" X="20" Y="60" Width="320" Height="12" Text="Updraft, which keeps this computer's software up to date, and:" />
+        <Control Id="FleetBox" Type="CheckBox" X="20" Y="82" Width="320" Height="14" Property="FLEET" CheckBoxValue="1" Text="Updraft &amp;Fleet, to look after many computers" DisableCondition="FLEETEXE OR FLEETOLD OR FLEETBARE" />
+        <Control Id="FleetWhy" Type="Text" X="33" Y="97" Width="310" Height="24" Text="It is installed already, with its own installer." HideCondition="NOT FLEETEXE OR FLEETOLD OR FLEETBARE" />
+        <Control Id="FleetOld" Type="Text" X="33" Y="97" Width="310" Height="24" Text="Needs Windows 10, version 1809, or later." HideCondition="NOT FLEETOLD" />
+        <Control Id="FleetBare" Type="Text" X="33" Y="97" Width="310" Height="24" Text="Needs a Windows with a desktop." HideCondition="FLEETOLD OR NOT FLEETBARE" />
+        <Control Id="AutostartBox" Type="CheckBox" X="20" Y="122" Width="320" Height="14" Property="AUTOSTART" CheckBoxValue="1" Text="&amp;Start Updraft at login" />
+        <Control Id="Where" Type="Text" X="20" Y="160" Width="320" Height="12" Text="Folder:" />
+        <Control Id="Folder" Type="PathEdit" X="20" Y="173" Width="256" Height="18" Property="INSTALLFOLDER" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="&amp;Back">
+          <Publish Event="NewDialog" Value="WelcomeDlg" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="&amp;Next">
+          <Publish Event="SetTargetPath" Value="INSTALLFOLDER" Order="1" />
+          <Publish Event="AddLocal" Value="Fleet" Order="2" Condition="FLEET AND NOT (FLEETEXE OR FLEETOLD OR FLEETBARE)" />
+          <Publish Event="Remove" Value="Fleet" Order="3" Condition="NOT FLEET" />
+          <Publish Event="AddLocal" Value="Autostart" Order="4" Condition="AUTOSTART" />
+          <Publish Event="Remove" Value="Autostart" Order="5" Condition="NOT AUTOSTART" />
+          <Publish Event="NewDialog" Value="VerifyReadyDlg" Order="6" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="Cancel">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="PartsDlg" Condition="NOT Installed" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="PartsDlg" Order="1" Condition="NOT Installed" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="2" Condition="Installed" />
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="ChangeButton" Event="NewDialog" Value="CustomizeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+      <Publish Dialog="CustomizeDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="CustomizeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+    </UI>
+    <UIRef Id="WixUI_Common" />
+  </Package>
+</Wix>

@@ -128,8 +128,22 @@ CommandLine PublishCommands::releaseOptions()
             {},
             true
         })
+        .add(
+        {
+            "windows-installer",
+            "spec",
+            "PLATFORM=FILE.msi: the same product for agents that Windows Installer installed (repeatable)",
+            "",
+            {},
+            true
+        })
         .add({ "delta-last", "n", "The same for the last N releases in the --to folder", "" })
         .add({ "out-dir", "dir", "Instead of uploading, write manifest.json(+.sig) here", "" })
+        .add(
+        {
+            "shared", "",
+            "The release holds other products, too: call the manifest PRODUCT.manifest.json (GitHub and --out-dir)", ""
+        })
         .add(
             {
                 "to", "target",
@@ -352,6 +366,18 @@ int PublishCommands::readInput(const CommandLine& line, const std::vector<std::s
     in->requiresReboot = line.isSet("requires-reboot");
     in->released = line.value("released");
 
+    for (const std::string& spec : line.values("windows-installer"))
+    {
+        const std::size_t eq = spec.find('=');
+
+        if (eq == 0 || eq == std::string::npos)
+        {
+            return ReleaseUpload::usage("--windows-installer expects PLATFORM=FILE.msi");
+        }
+
+        in->windowsInstallers.push_back({ spec.substr(0, eq), spec.substr(eq + 1) });
+    }
+
     for (const std::string& spec : line.values("delta"))
     {
         const std::size_t eq = spec.find('=');
@@ -377,6 +403,11 @@ std::vector<std::string> PublishCommands::filesOf(const publish::ManifestInput& 
         {
             files.push_back(external.file);
         }
+    }
+
+    for (const auto& installer : in.windowsInstallers)
+    {
+        files.push_back(installer.second);
     }
 
     for (const auto& delta : in.deltas)
@@ -434,6 +465,11 @@ int PublishCommands::release(const std::vector<std::string>& args)
     {
         return ReleaseUpload::usage(
             "--out-dir writes only the manifest: make the deltas with `updraftctl delta` and attach them with --delta");
+    }
+
+    if (line.isSet("shared") && line.isSet("to"))
+    {
+        return ReleaseUpload::usage("--shared is for GitHub: folders and fleet servers keep products apart already");
     }
 
     const base::ScratchDir scratch; // holds built deltas until they are uploaded

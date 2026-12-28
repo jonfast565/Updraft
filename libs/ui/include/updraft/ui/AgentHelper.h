@@ -45,6 +45,7 @@ public:
     static Result run(const Job& job);
     // The updraftd that came with this window, "" when there is none.
     static std::string installed();
+    static bool isOwn(const std::string& program); // this person's only: no administrator is needed
     // `run` on a thread of its own; `then` is called on the window's.
     static void start(const Run& run, Job job, std::function<void(const Result&)> then);
 };

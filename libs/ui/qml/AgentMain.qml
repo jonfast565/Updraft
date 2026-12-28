@@ -59,13 +59,14 @@ T.ApplicationWindow {
                 ProductDetail { anchors.fill: parent; visible: win.desk.place === AgentDesk.Updates; desk: win.desk }
                 SoftwareView { id: software; anchors.fill: parent; visible: win.desk.place === AgentDesk.Software; desk: win.desk }
                 ProgramsPage { id: programs; anchors.fill: parent; visible: win.desk.place === AgentDesk.Programs; desk: win.desk.programs; off: win.desk.programsOff }
-                SettingsPage { id: settings; anchors.fill: parent; visible: win.desk.place === AgentDesk.Settings; desk: win.desk.settings }
+                SettingsPage { id: settings; anchors.fill: parent; visible: win.desk.place === AgentDesk.Settings; desk: win.desk.settings; keep: win.desk.keepUpdated }
                 HistoryDetail { anchors.fill: parent; visible: win.desk.place === AgentDesk.History; history: win.desk.history }
                 ComputerPage { anchors.fill: parent; visible: win.desk.place === AgentDesk.Computer; desk: win.desk; onColorsAsked: colors.open() }
             }
         ]
     }
     UColors { id: colors }
+    KeepUpdated { desk: win.desk.keepUpdated }
     HelpSheet { help: win.desk.help }
     RightsSheet { rights: win.desk.rights }
     Questions { page: win.desk.page }

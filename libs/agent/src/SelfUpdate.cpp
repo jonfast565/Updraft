@@ -57,6 +57,12 @@ bool SelfUpdate::handOff(const SwapPlan& plan, int jobId, std::string* err)
         return false;
     }
 
+    if (!plan.previous.empty() && !keepPrevious(plan, swapDir, err))
+    {
+        remove(swapDir);
+        return false;
+    }
+
     if (!swapDir.writePlan(plan, err) || !swapDir.writeState(SwapState{}, err))
     {
         remove(swapDir);
@@ -121,6 +127,20 @@ bool SelfUpdate::prepareDir(const SwapDir& d, std::string* err) const
     }
 
     return true;
+}
+
+// Windows Installer forgets its copy of the old package as soon as the new one is installed.
+bool SelfUpdate::keepPrevious(const SwapPlan& plan, const SwapDir& d, std::string* err)
+{
+    std::error_code ec;
+    std::filesystem::copy_file(base::Fs::path(plan.previous), base::Fs::path(d.previousPackage()), ec);
+
+    if (ec)
+    {
+        *err = "cannot keep the installed version's package (" + plan.previous + "): " + ec.message();
+    }
+
+    return !ec;
 }
 
 // What the helper needs and a fresh system may lack goes with its copy, and it looks for that beside itself. Windows:

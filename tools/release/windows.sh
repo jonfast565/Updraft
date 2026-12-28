@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The installers and packages for Windows, in the build VM (tools/windows-build): windows.sh windows-arm64 | windows-x64. The VM is stopped
 # afterwards if it wasn't running before. The one for x64 is made by the VM's compiler for x64; its tests stay out, as Windows on Arm would emulate them.
-# No .msi files: whether WiX 7's licence suits is the owner's to say (docs/windows.md). release.sh runs it.
+# release.sh runs it.
 source "$(dirname "$0")/common.sh"
 : "${VERSION:?run release.sh}" "${COMMIT:?run release.sh}"
 P=$1 ARCH=${1#windows-}
@@ -23,6 +23,6 @@ tests=-; [ -z "${TESTS:-}" ] || [ "$ARCH" != arm64 ] || tests=tests
 "$VM" ssh "C:\\updraft-build\\windows-release.cmd $ARCH $VERSION $tests" </dev/null
 got="$WORK/$P"; rm -rf "$got"; mkdir -p "$got"
 "$VM" ssh "tar -cf - -C C:\\out\\release-$ARCH ." </dev/null | tar -xf - -C "$got"
-names=(); for n in UpdraftSetup UpdraftFleetSetup UpdraftFleetServerSetup; do names+=("$got/$n-$VERSION-$P.exe"); done
+names=(); for n in Updraft UpdraftFleetServer; do names+=("$got/$n-$VERSION-$P.msi"); done
 for n in updraft updraft-fleet updraft-fleet-server; do names+=("$got/$n-$VERSION-$P.upkg"); done
 deliver "$P" "${names[@]}" "$got/updraft-agent-$VERSION-$P.zip"

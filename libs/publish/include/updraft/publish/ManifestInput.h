@@ -23,6 +23,8 @@ struct UPDRAFT_PUBLISH_EXPORT ManifestInput
     std::string version;
     std::vector<ExternalInput> externals;
     std::vector<std::string> packages; // .upkg files, one per platform; product+version must agree
+    // {platform, .msi file}: the package as Windows Installer has it, for agents that came that way (OwnPackage)
+    std::vector<std::pair<std::string, std::string>> windowsInstallers;
     std::string notesMarkdown;
     std::string minAgent;    // optional semver
     std::string upgradeFrom; // optional version range, e.g. ">=1.0.0"

@@ -19,6 +19,7 @@
 #include "updraft/agent/CentralSettings.h"
 #include "updraft/agent/Chosen.h"
 #include "updraft/agent/CommandIntake.h"
+#include "updraft/agent/ConsoleNeeds.h"
 #include "updraft/agent/DeskBroker.h"
 #include "updraft/agent/DiskCollector.h"
 #include "updraft/agent/ExternalInstaller.h"
@@ -26,6 +27,7 @@
 #include "updraft/agent/FetchQueue.h"
 #include "updraft/agent/FileFetcher.h"
 #include "updraft/agent/HoldRule.h"
+#include "updraft/agent/HomeUpdates.h"
 #include "updraft/agent/InstallLogStream.h"
 #include "updraft/agent/Joining.h"
 #include "updraft/agent/ManageBroker.h"
@@ -58,6 +60,7 @@
 #include "updraft/base/SystemStats.h"
 #include "updraft/base/Version.h"
 #include "updraft/github/GitHubClient.h"
+#include "updraft/github/ReleaseDocuments.h"
 #include "updraft/github/ReleaseSource.h"
 #include "updraft/io/HttpClient.h"
 #include "updraft/io/ScopedHttpClient.h"
@@ -466,7 +469,11 @@ private:
     std::string staysUp(const std::string& folder,
                         const std::atomic<bool>& stop) const; // "" or why not; on a worker thread
     std::chrono::milliseconds openAppInterval() const;
-    void bringWindowBack(); // after it closed itself for its own update
+    std::string platformFor(const std::string& product) const; // which of a release's artifacts is this machine's
+    std::optional<ExternalResult> openOwnProgram() const;
+    std::string windowProgram() const;
+    bool windowWaits() const; // it has to close for its update
+    void bringWindowBack();   // after it closed itself for its own update
     void noteOwnVersion();
 
     // looked up once for all packages
@@ -487,6 +494,9 @@ private:
     }
 
     std::string systemRefusal(const Grant& g) const;
+    bool isInOwnPackage(const std::string& product) const; // Updraft Fleet, before it is there
+    void phaseFeature(Job& j);
+    const std::string& consoleLacks() const; // why Updraft Fleet can't be on this computer
     bool askedLately(const std::string& id) const;
     std::vector<std::string> shownPackages(const Here& machine) const;
     void addShown(const Catalog& catalog, const Here& machine, std::vector<std::string>* ids) const;
@@ -744,6 +754,8 @@ private:
     bool postureReady(base::TimePoint now); // false while it is being collected; the report waits for it
     // Looks for a newer trust file at the update source, then goes on, whatever came of it.
     void fetchTrust(std::function<void()> then);
+    // Asks for the files without the token, and goes on without it when everybody may have them.
+    void lookWithoutToken(std::function<void(bool open)> then);
     void takeTrust(const FetchedFile& file, const std::string& sig, std::function<void()> then);
     std::optional<Policy> storedPolicy() const;
     void fetchPolicy();
@@ -894,6 +906,8 @@ private:
     std::optional<bool> m_mayChangeAccounts;
     std::unique_ptr<BackgroundFact<DiskReport>> m_disks; // while report.disks is on
     DiskReport m_disksBefore;                            // the last that was sent
+    mutable std::optional<std::string> m_consoleLacks;   // consoleLacks(), as last found out
+    std::unique_ptr<HomeUpdates> m_home;                 // of a machine without a fleet
     std::unique_ptr<TrustKeeper> m_trust;                // whose signatures count
     std::unique_ptr<Catalogue> m_catalogue;              // what the fleet offers, and which of it is let in
     std::unique_ptr<Chosen> m_chosen;                    // what of it was chosen for this machine

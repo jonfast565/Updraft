@@ -61,6 +61,7 @@ public:
     bool storePolicy(std::int64_t serial, const std::string& json, const std::string& etag = {});
     std::optional<std::int64_t> currentPolicySerial() const;
     std::string currentPolicyJson() const;
+    bool forgetPolicy(); // as if there had never been one
 
     // products
     bool upsertProduct(const ProductRecord& p);

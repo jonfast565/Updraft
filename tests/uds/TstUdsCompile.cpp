@@ -331,6 +331,8 @@ Var /GLOBAL B
                                                          << static_cast<std::string>("Requires memory takes one size");
         ::updraft::test::Rows::newRow("requires os")
             << static_cast<std::string>("Requires os \"amiga\"\n") << static_cast<std::string>("Requires os takes");
+        ::updraft::test::Rows::newRow("requires desktop")
+            << static_cast<std::string>("Requires desktop now\n") << static_cast<std::string>("takes nothing else");
         ::updraft::test::Rows::newRow("requires size") << static_cast<std::string>("Requires diskspace lots\n")
                                                        << static_cast<std::string>("one size such as 500MB");
         ::updraft::test::Rows::newRow("requires runtime unknown")
@@ -916,6 +918,22 @@ FunctionEnd
         REQUIRE_MESSAGE(memory.ok(), (messages(memory)).c_str());
         UPDRAFT_COMPARE(memory.program->toJson()["format"].asInt(),
                         std::int64_t(4)); // an older setup would not know what to check
+        const auto desktop = compile(
+            "Product \"p\"\nVersion \"1.0.0\"\nRequires desktop\nSection \"s\"\nDetailPrint \"x\"\nSectionEnd\n");
+        REQUIRE_MESSAGE(desktop.ok(), messages(desktop));
+        UPDRAFT_COMPARE(desktop.program->toJson()["format"].asInt(), std::int64_t(5));
+        const auto part = [&](const std::string& id)
+        {
+            return compile("Product \"p\"\nVersion \"1.0.0\"\nRequires desktop /section " + id +
+                           "\nSection \"a\" MAIN /required\nDetailPrint \"x\"\nSectionEnd\n"
+                           "Section /o \"b\" EXTRA\nDetailPrint \"x\"\nSectionEnd\n");
+        };
+
+        REQUIRE_MESSAGE(part("extra").ok(), messages(part("extra")));
+        const auto again = Program::fromJson(part("EXTRA").program->toJson(), &err);
+        REQUIRE_MESSAGE(again, err);
+        UPDRAFT_COMPARE(again->requirements.front().section, std::string("EXTRA"));
+        REQUIRE((!part("MAIN").ok() && !part("NONE").ok())); // required anyway, and none of that name
         future.set("format", Program::kFormat + 1);
         REQUIRE(!Program::fromJson(future, &err));
         REQUIRE(err.find("unsupported script format") != std::string::npos);

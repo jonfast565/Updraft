@@ -5,7 +5,8 @@
 // |              /repos/{o}/{r}/releases/latest | /tags/{tag} GET                                    |
 // |              /repos/{o}/{r}/releases/assets/{id} (Accept: octet-stream -> 302 to /dl/{id} on     |
 // |              altBaseUrl()) GET /repos/{o}/{r}/contents/{path} (Accept:                           |
-// |              application/vnd.github.raw) GET /dl/{id} (Range support) POST                       |
+// |              application/vnd.github.raw) GET /raw/{o}/{r}/{ref}/{path} (as                       |
+// |              raw.githubusercontent.com: no limit) GET /dl/{id} (Range support) POST              |
 // |              /repos/{o}/{r}/releases (create; 422 if the tag exists) POST                        |
 // |              /uploads/repos/{o}/{r}/releases/{id}/assets?name= (upload) PUT                      |
 // |              /repos/{o}/{r}/contents/{path} (create/update with blob-sha guard; 409 on a stale   |
@@ -23,6 +24,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -37,6 +39,7 @@ namespace updraft::test
 //   GET /repos/{o}/{r}/releases/latest | /tags/{tag}
 //   GET /repos/{o}/{r}/releases/assets/{id}       (Accept: octet-stream -> 302 to /dl/{id} on altBaseUrl())
 //   GET /repos/{o}/{r}/contents/{path}            (Accept: application/vnd.github.raw)
+//   GET /raw/{o}/{r}/{ref}/{path}                 (as raw.githubusercontent.com: no limit)
 //   GET /dl/{id}                                  (Range support)
 //   POST /repos/{o}/{r}/releases                  (create; 422 if the tag exists)
 //   POST /uploads/repos/{o}/{r}/releases/{id}/assets?name=   (upload)
@@ -82,6 +85,8 @@ public:
     std::unordered_map<std::string, std::string> rawResponses;
     std::atomic<int> rateLimitRemaining{ 5000 };
     std::string requiredToken; // non-empty: write endpoints demand "Authorization: Bearer <token>" (else 401)
+    // Reads of it need requiredToken, as long as it is in here: 404 without one, 401 with a wrong one.
+    void setPrivate(const std::string& ownerAndRepo, bool on);
     std::string fileData(const std::string& owner, const std::string& repo, const std::string& path) const;
     std::vector<std::string> assetNames(const std::string& owner, const std::string& repo,
                                         const std::string& tag) const;
@@ -146,6 +151,8 @@ private:
     std::vector<Rel> m_releases; // newest first
     std::map<std::int64_t, Asset> m_assets;
     std::unordered_map<std::string, std::string> m_files;
+    std::set<std::string> m_private;
+    bool mayRead(const Conn& c, const Recorded& req, const std::string& ownerAndRepo) const; // else it answered
     std::int64_t m_nextId = 1000;
 };
 

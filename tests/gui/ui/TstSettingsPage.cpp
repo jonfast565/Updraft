@@ -7,6 +7,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Result.h"
+#include "updraft/base/Text.h"
 #include "updraft/model/EnrolCode.h"
 #include "updraft/settings/LocalSettings.h"
 #include "updraft/settings_ui/SettingName.h"
@@ -254,6 +255,83 @@ public:
         UPDRAFT_COMPARE(bench.desk()->waiting(), 1); // each has its own
     }
 
+    // Asked once by itself, and later in the settings
+    void updraftKeepsItselfUpToDate()
+    {
+        Bench bench({});
+        ui::KeepUpdatedDesk* keep = bench.win.desk()->keepUpdated();
+        const std::string token = "github_pat_secret";
+        std::vector<AgentHelper::Job> jobs;
+
+        AgentHelper::Result result
+        {
+            false,
+            false,
+            1,
+            "error: GitHub does not accept this token"
+        };
+
+        bool open = false;
+        const auto run = [&](const AgentHelper::Job& job)
+        {
+            jobs.push_back(job);
+            return result;
+        };
+
+        const auto look = [&](const std::string&, bool)
+        {
+            return Json().set("why", "").set("open", open);
+        };
+
+        const auto settings = [&]
+        {
+            return std::make_unique<QSettings>(bench.dir.filePath("keep.ini"), QSettings::IniFormat);
+        };
+
+        int byItself = 0;
+        const auto onAsksNow = [&]
+        {
+            ++byItself;
+        };
+
+        QObject::connect(keep, &ui::KeepUpdatedDesk::asksNow, keep, onAsksNow);
+        keep->setProgram("/x/updraftd");
+        keep->setRun(run);
+        keep->setLook(look);
+        keep->start(settings(), 0);
+        UPDRAFT_TRY(byItself == 1, 5000);
+        UPDRAFT_TRY(QuickLook::item(bench.w(), "keepToken"), 5000);
+        REQUIRE(!QuickLook::enabled(bench.w(), "yes"));
+        bench.look("36-keep-updated");
+        keep->setToken(QString::fromStdString(token));
+        bench.click("yes");
+        UPDRAFT_TRY(keep->refused() == "GitHub does not accept this token", 5000);
+        bench.look("36-keep-updated-refused");
+        REQUIRE((jobs.size() == 1 && jobs[0].verb == "keep-updated" && jobs[0].everybody &&
+                 Json::parse(jobs[0].text).value_or(Json())["token"].asString() == token));
+
+        for (const std::string& arg : jobs[0].args)
+        {
+            REQUIRE(!base::Text::contains(arg, token));
+        }
+
+        bench.click("no");
+        REQUIRE(keep->token().isEmpty());
+
+        open = true; // the repository is public by now
+        keep->start(settings(), 0);
+        UPDRAFT_TRY(!keep->needsToken(), 5000);
+        UPDRAFT_COMPARE(byItself, 1);
+        bench.look("36-settings-keep-updated");
+        keep->begin();
+        QuickLook::settle();
+        bench.look("36-keep-updated-public");
+        result = { true, false, 0, "" };
+        bench.click("yes");
+        UPDRAFT_TRY(!keep->offered(), 5000);
+        UPDRAFT_COMPARE(jobs.back().text, std::string(R"({"token":""})"));
+    }
+
     void aComputerJoinsAFleet()
     {
         ui::JoinForm form;
@@ -345,5 +423,6 @@ UPDRAFT_CASE(TstSettingsPage, changesAreCollectedAndSaved)
 UPDRAFT_CASE(TstSettingsPage, theFleetsValueIsKeptAndGivenBack)
 UPDRAFT_CASE(TstSettingsPage, aBadChangeAsksNobody)
 UPDRAFT_CASE(TstSettingsPage, twoAgentsAreTwoSetsOfSettings)
+UPDRAFT_CASE(TstSettingsPage, updraftKeepsItselfUpToDate)
 UPDRAFT_CASE(TstSettingsPage, aComputerJoinsAFleet)
 UPDRAFT_CASE(TstSettingsPage, howTheSystemsSettingsStand)

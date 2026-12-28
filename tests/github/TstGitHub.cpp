@@ -6,8 +6,10 @@
 #include "updraft/base/Redirect.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
+#include "updraft/github/GitHubApi.h"
 #include "updraft/github/GitHubClient.h"
 #include "updraft/github/GitHubConfig.h"
+#include "updraft/github/ReleaseDocuments.h"
 #include "updraft/io_curl/CurlHttpClient.h"
 
 #include <string>
@@ -254,6 +256,76 @@ public:
         UPDRAFT_COMPARE(found->error().httpStatus, 500);
     }
 
+    // One of its own that isn't approved yet doesn't make another product's manifest count.
+    void aReleaseWithSeveralProducts()
+    {
+        const auto release = [](const std::vector<std::string>& names)
+        {
+            Release made;
+
+            for (const std::string& name : names)
+            {
+                made.assets.emplace_back().name = name;
+            }
+
+            return made;
+        };
+
+        const Release both = release(
+        {
+            "a.manifest.json", "a.manifest.json.sig", "b.manifest.json", "manifest.json", "manifest.json.sig", "a.upkg"
+        });
+
+        UPDRAFT_COMPARE(ReleaseDocuments::of(both, "a").manifest->name, std::string("a.manifest.json"));
+        UPDRAFT_COMPARE(ReleaseDocuments::of(both, "a").signature->name, std::string("a.manifest.json.sig"));
+        REQUIRE(!ReleaseDocuments::of(both, "b").there());
+        UPDRAFT_COMPARE(ReleaseDocuments::of(both, "c").manifest->name, std::string("manifest.json"));
+        UPDRAFT_COMPARE(ReleaseDocuments::all(both).size(), std::size_t(2));
+        REQUIRE(!ReleaseDocuments::of(release({ "a.upkg" }), "a").there());
+    }
+
+    // Without a token files come from their public addresses, also when the API answers nothing more for now.
+    void publicFilesDoNotCount()
+    {
+        gh->addAsset("acme", "app", "v1.0.0", "a.txt", "hello");
+        gh->setFile("acme", "app", "dir/x.json", "{}");
+
+        GitHubConfig config = cfg({});
+        config.filesBase = gh->altBaseUrl().toString() + "/raw";
+
+        client = std::make_unique<GitHubClient>(config, http);
+
+        const ReleaseAsset found = (*byTag("v1.0.0"))->assets[0];
+
+        gh->rateLimitRemaining = 0;
+        REQUIRE(byTag("v1.0.1")->error().kind == Kind::RateLimited);
+        UPDRAFT_COMPARE(**asset(found), std::string("hello"));
+
+        const auto start = [&](auto cb)
+        {
+            client->fetchFile(repo, "dir/x.json", "updates", {}, cb);
+        };
+
+        const auto file = await<base::Result<FetchedFile>>(start);
+
+        REQUIRE((file && file->ok()));
+        UPDRAFT_COMPARE((*file)->bytes, std::string("{}"));
+        UPDRAFT_COMPARE(gh->requests().back().target, std::string("/raw/acme/app/updates/dir/x.json"));
+    }
+
+    void whereFilesArePublic()
+    {
+        GitHubConfig config;
+
+        UPDRAFT_COMPARE(GitHubApi::publicFile(config, repo, "updates", "trust.json"),
+                        std::string("https://raw.githubusercontent.com/acme/app/updates/trust.json"));
+        config.token = "secret-token";
+        REQUIRE(GitHubApi::publicFile(config, repo, "updates", "trust.json").empty());
+        config.token.clear();
+        config.apiBase = "https://ghe.example/api/v3"; // nobody knows where that one keeps them
+        REQUIRE(GitHubApi::publicFile(config, repo, "updates", "trust.json").empty());
+    }
+
     void unreachable()
     {
         GitHubConfig config = cfg();
@@ -276,4 +348,7 @@ UPDRAFT_CASE(TstGitHub, assetRequestNeverCarriesTokenToForeignHost)
 UPDRAFT_CASE(TstGitHub, fetchFileWithEtag)
 UPDRAFT_CASE(TstGitHub, rateLimited)
 UPDRAFT_CASE(TstGitHub, serverError)
+UPDRAFT_CASE(TstGitHub, aReleaseWithSeveralProducts)
+UPDRAFT_CASE(TstGitHub, publicFilesDoNotCount)
+UPDRAFT_CASE(TstGitHub, whereFilesArePublic)
 UPDRAFT_CASE(TstGitHub, unreachable)

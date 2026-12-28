@@ -16,7 +16,7 @@ updraft_add_library(ui
           include/updraft/ui/UpdatesModel.h src/UpdatesModel.cpp include/updraft/ui/ProductPage.h src/ProductPage.cpp
           include/updraft/ui/HistoryModel.h src/HistoryModel.cpp include/updraft/ui/AgentDesk.h src/AgentDesk.cpp
           include/updraft/ui/PortalLink.h src/PortalLink.cpp include/updraft/ui/SoftwareDesk.h src/SoftwareDesk.cpp include/updraft/ui/HealthDesk.h src/HealthDesk.cpp include/updraft/ui/HelpDesk.h src/HelpDesk.cpp include/updraft/ui/RightsDesk.h src/RightsDesk.cpp include/updraft/ui/ProgramsDesk.h src/ProgramsDesk.cpp
-          include/updraft/ui/SettingsDesk.h src/SettingsDesk.cpp include/updraft/ui/JoinForm.h src/JoinForm.cpp include/updraft/ui/AgentHelper.h src/AgentHelper.cpp
+          include/updraft/ui/SettingsDesk.h src/SettingsDesk.cpp include/updraft/ui/JoinForm.h src/JoinForm.cpp include/updraft/ui/AgentHelper.h src/AgentHelper.cpp include/updraft/ui/KeepUpdatedDesk.h src/KeepUpdatedDesk.cpp
           include/updraft/ui/ScriptsAhead.h src/ScriptsAhead.cpp
           include/updraft/ui/AgentWindow.h src/AgentWindow.cpp include/updraft/ui/AppLife.h src/AppLife.cpp src/MakesRoom.cpp include/updraft/ui/MakesRoom.h
           include/updraft/ui/RestartNotice.h src/RestartNotice.cpp include/updraft/ui/RestartController.h src/RestartController.cpp

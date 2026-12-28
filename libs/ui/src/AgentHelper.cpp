@@ -3,6 +3,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Elevated.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/Platform.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/TrustedPath.h"
@@ -81,8 +82,14 @@ std::string AgentHelper::installed()
 #else
     const std::vector<std::string> places
     {
-        beside + "/updraftd", "/usr/local/bin/updraftd", "/usr/sbin/updraftd", "/usr/bin/updraftd",
-        "/opt/updraft/bin/updraftd"
+#ifdef __APPLE__
+                base::Platform::homeDir() + "/Library/Application Support/Updraft/agent/bin/updraftd", // Updraft Setup
+#endif
+                beside + "/updraftd",
+                "/usr/local/bin/updraftd",
+                "/usr/sbin/updraftd",
+                "/usr/bin/updraftd",
+                "/opt/updraft/bin/updraftd"
     };
 #endif
 
@@ -95,6 +102,15 @@ std::string AgentHelper::installed()
     }
 
     return {};
+}
+
+bool AgentHelper::isOwn(const std::string& program)
+{
+#ifdef _WIN32
+    return false; // the service is the whole computer's
+#else
+    return program.starts_with(base::Platform::homeDir() + "/");
+#endif
 }
 
 void AgentHelper::start(const Run& run, Job job, std::function<void(const Result&)> then)

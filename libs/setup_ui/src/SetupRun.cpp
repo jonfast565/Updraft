@@ -1,5 +1,6 @@
 #include "updraft/setup_ui/SetupRun.h"
 
+#include "updraft/setup/ElevatedInstall.h"
 #include "updraft/setup_ui/SetupWords.h"
 
 #include <QThread>
@@ -100,16 +101,19 @@ void SetupRun::work()
     if (m_mode != Mode::Uninstall && !m_session.program().requirements.empty())
     {
         const auto needs = m_session.requirements();
-        const auto matches = [](const uds::RequirementStatus& r)
+        const auto matches = [this](const uds::RequirementStatus& r)
         {
-            return r.willInstall;
+            return r.willInstall && m_session.concerns(r);
         };
 
         emit packages(1 + int(std::ranges::count_if(needs, matches)));
     }
 
     RunHost host(*this);
-    const uds::RunResult result = m_mode == Mode::Uninstall ? m_session.uninstall(&host) : m_session.install(&host);
+    const uds::RunResult result = setup::ElevatedInstall::isNeeded(m_session)
+                                      ? setup::ElevatedInstall::run(m_session, &host)
+                                  : m_mode == Mode::Uninstall ? m_session.uninstall(&host)
+                                                              : m_session.install(&host);
 
     for (const std::string& l : setup::LoggingHost::resultLines(result, m_mode == Mode::Uninstall))
     {

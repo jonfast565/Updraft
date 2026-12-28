@@ -1,0 +1,47 @@
+; Updraft Setup for a Mac, an app in a disk image: the agent, Updraft and, if ticked, Updraft Fleet. Made by the CMake target `updraft_setup_package`.
+; Everything belongs to this person, and nobody is asked for a password. The agent finds the apps in either Applications folder.
+; Payload: agent/ as its own package has it, and the two apps as disk images, because a package can't hold the links in them.
+Product "updraft"
+Name "Updraft"
+Version "@UPDRAFT_VERSION@"
+MacBundleId "com.updraft.setup"
+InstallDir "$LOCALAPPDATA/Updraft/agent"
+RequestExecutionLevel user
+
+Requires os "macos>=@UPDRAFT_NEEDS_MACOS@"
+
+Page welcome
+Page components
+Page instfiles
+Page finish
+
+Var APPS
+
+; Where people look for apps, if this person may write there
+Function FindApps
+  StrCpy $APPS "$PROGRAMFILES"
+  ExecWait '/bin/test -w "$PROGRAMFILES"' $0
+  ${If} $0 != 0
+    StrCpy $APPS "$APPDIR"
+  ${EndIf}
+FunctionEnd
+
+Section "Updraft" SEC_CORE /required
+  Call FindApps
+  SetOutPath "$INSTDIR"
+  File /r "agent/bin"
+  File /r "agent/lib"
+  MacApplication "updraft.dmg" "$APPS"
+  ExecWait '"$INSTDIR/bin/updraftd" restart-service --user'
+SectionEnd
+
+Section /o "Updraft Fleet" SEC_FLEET
+  Call FindApps
+  MacApplication "updraft-fleet.dmg" "$APPS"
+SectionEnd
+
+; By then the agent may have brought newer files than this script put there. What it knows stays.
+Function un.onUninstall
+  ExecWait '"$INSTDIR/bin/updraftd" uninstall-service --user' $0
+  RMDir /r "$INSTDIR/lib"
+FunctionEnd

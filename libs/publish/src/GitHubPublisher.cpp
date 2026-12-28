@@ -149,30 +149,42 @@ std::optional<base::Error> GitHubPublisher::addManifests(const Json& page, std::
     for (const Json& entry : page.array())
     {
         const auto release = GitHubClient::parseRelease(entry);
-        const ReleaseAsset* manifestAsset = release && !release->draft ? release->asset("manifest.json") : nullptr;
-        const ReleaseAsset* signatureAsset = manifestAsset ? release->asset("manifest.json.sig") : nullptr;
 
-        if (!signatureAsset)
+        if (!release || release->draft)
         {
             continue;
         }
 
-        const auto manifest = asset(*manifestAsset);
-        const auto signature = asset(*signatureAsset);
-
-        if (!manifest)
+        for (const ReleaseDocuments& found : ReleaseDocuments::all(*release))
         {
-            return manifest.error();
+            if (const auto error = addManifest(release->tag, found, out))
+            {
+                return error;
+            }
         }
-
-        if (!signature)
-        {
-            return signature.error();
-        }
-
-        out->push_back({ release->tag, *manifest, *signature });
     }
 
+    return std::nullopt;
+}
+
+std::optional<base::Error> GitHubPublisher::addManifest(const std::string& tag, const ReleaseDocuments& found,
+                                                        std::vector<Manifest>* out) const
+{
+    const auto manifest = asset(*found.manifest);
+
+    if (!manifest)
+    {
+        return manifest.error();
+    }
+
+    const auto signature = asset(*found.signature);
+
+    if (!signature)
+    {
+        return signature.error();
+    }
+
+    out->push_back({ tag, *manifest, *signature });
     return std::nullopt;
 }
 
@@ -369,7 +381,10 @@ GitHubPublisher::publishRelease(const Repo& repo, const Upload& u, const std::fu
     }
 
     for (const auto& [name, bytes] :
-         { std::pair{ "manifest.json", &u.manifest }, std::pair{ "manifest.json.sig", &u.signature } })
+    {
+        std::pair{ u.manifestName, &u.manifest },
+        std::pair{ u.manifestName + ReleaseDocuments::kSignature, &u.signature }
+    })
     {
         if (const auto up = uploadAsset(*rel, name, *bytes); !up)
         {

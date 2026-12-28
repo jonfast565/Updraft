@@ -49,6 +49,11 @@ Json SwapPlan::toJson() const
         .set("allowForeignTarget", allowForeignTarget)
         .set("sha256", sha256);
 
+    if (!installer.empty())
+    {
+        json.set("installer", installer).set("previous", previous).set("busyMs", busyMs);
+    }
+
     if (system)
     {
         json.set("system", systemToJson(*system));
@@ -73,6 +78,10 @@ std::optional<SwapPlan> SwapPlan::fromJson(const Json& o, std::string* err)
     plan.confirmTimeoutMs = Read::toInt(o["confirmTimeoutMs"], plan.confirmTimeoutMs);
     plan.allowForeignTarget = o["allowForeignTarget"].asBool();
     plan.sha256 = Read::str(o["sha256"]);
+
+    plan.installer = Read::str(o["installer"]);
+    plan.previous = Read::str(o["previous"]);
+    plan.busyMs = Read::toInt(o["busyMs"], plan.busyMs);
 
     if (o.contains("system"))
     {

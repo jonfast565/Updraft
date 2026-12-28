@@ -38,6 +38,8 @@ public:
 
     io::HttpRequest downloadRequest(const std::string& url) const override { return m_c.assetDownloadRequest(url); }
 
+    io::HttpRequest downloadRequest(const ReleaseAsset& a) const override { return m_c.assetDownloadRequest(a); }
+
 private:
     GitHubClient& m_c;
     RepoRef m_repo;

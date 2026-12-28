@@ -54,6 +54,18 @@ AgentDesk::AgentDesk(QtAgentClient* agent, notify::Notifier* notifier, QObject* 
 
     connect(&m_page, &ProductPage::setupFailed, this, onSetupFailed);
     connect(notifier, &notify::Notifier::changed, this, &AgentDesk::notificationsChanged);
+    const auto isManagedOrOn = [this]
+    {
+        return online() || m_software.online();
+    };
+
+    m_keepUpdated.setAnswers(isManagedOrOn);
+    const auto onTurnedOn = [this]
+    {
+        say({ QStringLiteral("keepUpdated"), tr("Updraft keeps itself up to date."), Tone::Success });
+    };
+
+    connect(&m_keepUpdated, &KeepUpdatedDesk::turnedOn, this, onTurnedOn);
     refresh();
 }
 

@@ -20,7 +20,7 @@ void WelcomePage::checkRequirements()
 {
     for (const uds::RequirementStatus& requirement : m_session.requirements())
     {
-        if (requirement.met)
+        if (requirement.met || !requirement.section.empty()) // a part's own: SectionsPage says it
         {
             continue;
         }

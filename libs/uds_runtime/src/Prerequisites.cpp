@@ -1,6 +1,7 @@
 #include "Prerequisites.h"
 
 #include "Req.h"
+#include "Session.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Process.h"
@@ -192,6 +193,18 @@ void evaluateOs(Machine& m, const Req& r, Status& st)
     }
 }
 
+void evaluateDesktop(Machine& m, const Req&, Status& st)
+{
+    st.what = "A desktop";
+    st.met = P::hasDesktop(m.env.os, m.env.sys.sysRoot);
+    st.found = st.met ? "found" : "not found";
+
+    if (!st.met)
+    {
+        st.message = "This program needs a computer with a desktop.";
+    }
+}
+
 void evaluateDiskSpace(Machine& m, const Req& r, Status& st)
 {
     std::int64_t need = 0;
@@ -316,6 +329,10 @@ Status evaluate(Machine& m, const RequirementIR& ir)
             evaluateOs
         },
         {
+            "desktop",
+            evaluateDesktop
+        },
+        {
             "diskspace",
             evaluateDiskSpace
         },
@@ -344,6 +361,7 @@ Status evaluate(Machine& m, const RequirementIR& ir)
 
     Status st;
     st.kind = ir.kind;
+    st.section = ir.section;
 
     if (const auto it = checks.find(ir.kind); it != checks.end())
     {
@@ -489,6 +507,17 @@ std::vector<RequirementStatus> evaluateRequirements(Machine& m)
     return out;
 }
 
+// A requirement of one part (/section) counts only where that part is installed.
+bool isWanted(const Machine& m, const RequirementIR& r)
+{
+    const auto matches = [&](const SectionIR& s)
+    {
+        return Text::equalsIgnoreCase(s.id, r.section) && sectionSelected(s, m.opt);
+    };
+
+    return r.section.empty() || std::any_of(m.prog.sections.begin(), m.prog.sections.end(), matches);
+}
+
 Flow ensureRequirements(Machine& m)
 {
     if (m.prog.requirements.empty())
@@ -501,6 +530,11 @@ Flow ensureRequirements(Machine& m)
 
     for (const RequirementIR& requirement : m.prog.requirements)
     {
+        if (!isWanted(m, requirement))
+        {
+            continue;
+        }
+
         Status status = evaluate(m, requirement);
         at.file = requirement.file;
         at.line = requirement.line;

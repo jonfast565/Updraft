@@ -11,6 +11,8 @@
 #include "updraft/ui_style/TrayMenu.h"
 
 #include <QAction>
+#include <QCoreApplication>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QPainter>
 #include <QPixmap>
@@ -422,7 +424,10 @@ void TrayController::onUpdateReady(const QJsonObject& release)
 {
     if (release.value("reason").toString() == u"in-use")
     {
-        if (release.value("product").toString() == QLatin1String(MakesRoom::kProduct))
+        const QString open = release.value("app").toString();
+        const bool mine = QFileInfo(open).canonicalFilePath() ==
+                          QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath();
+        if (release.value("product").toString() == QLatin1String(MakesRoom::kProduct) || mine)
         {
             return; // this app: it closes itself
         }

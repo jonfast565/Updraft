@@ -28,6 +28,22 @@ std::string GitHubApi::repoPath(const RepoRef& repo)
     return "/repos/" + encode(repo.owner) + "/" + encode(repo.repo);
 }
 
+std::string GitHubApi::publicFile(const GitHubConfig& config, const RepoRef& repo, const std::string& ref,
+                                  const std::string& path)
+{
+    const bool official = url(config, {}) == "https://api.github.com";
+    const std::string base =
+        config.filesBase.empty() && official ? "https://raw.githubusercontent.com" : config.filesBase;
+
+    if (base.empty() || !config.token.empty())
+    {
+        return {};
+    }
+
+    return base + "/" + encode(repo.owner) + "/" + encode(repo.repo) + "/" +
+           (ref.empty() ? "HEAD" : encode(ref, true)) + "/" + encode(path, true);
+}
+
 bool GitHubApi::onApiOrigin(const GitHubConfig& config, const std::string& url)
 {
     const auto parsedUrl = base::Url::parse(url);

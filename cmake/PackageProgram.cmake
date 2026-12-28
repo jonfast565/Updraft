@@ -127,4 +127,7 @@ if(CARRY)
   file(COPY "${CARRY}/" DESTINATION "${OUT}/${name}")
 endif()
 file(COPY "${CMAKE_CURRENT_LIST_DIR}/../installer/licences" DESTINATION "${OUT}/bin")   # of what is in lib/; the package takes all of bin/
+if(ICON)
+  file(COPY_FILE "${ICON}" "${OUT}/bin/${ICONNAME}.png")   # for the menu entry
+endif()
 file(WRITE "${OUT}/version" "${VERSION}\n")

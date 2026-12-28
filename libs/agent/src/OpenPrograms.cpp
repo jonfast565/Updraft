@@ -122,10 +122,24 @@ std::string OpenPrograms::comparable(std::string path)
 #endif
 }
 
+std::string OpenPrograms::first(const std::string& folder, std::int64_t but)
+{
+    const std::vector<std::int64_t> open = in(folder);
+    for (const auto& [pid, path] : programs())
+    {
+        if (pid != but && std::ranges::find(open, pid) != open.end())
+        {
+            return path;
+        }
+    }
+
+    return {};
+}
+
 std::vector<std::int64_t> OpenPrograms::in(const std::string& folder)
 {
     std::error_code ec;
-    const std::string real = comparable(base::Fs::utf8(std::filesystem::canonical(base::Fs::path(folder), ec))) + "/";
+    const std::string real = comparable(base::Fs::utf8(std::filesystem::canonical(base::Fs::path(folder), ec)));
     std::vector<std::int64_t> out;
 
     if (folder.empty() || ec)
@@ -135,7 +149,7 @@ std::vector<std::int64_t> OpenPrograms::in(const std::string& folder)
 
     for (const auto& [pid, path] : programs())
     {
-        if (comparable(path).starts_with(real))
+        if (const std::string here = comparable(path); here == real || here.starts_with(real + "/"))
         {
             out.push_back(pid);
         }

@@ -33,6 +33,7 @@ std::vector<OpSpec> OpTable::build()
     add({ "CreateDirectory", 1, 1, {}, {}, {}, {}, true });
     add({ "Chmod", 2, 2, {}, {}, {}, posix, true });
     add({ "Symlink", 2, 2, {}, {}, {}, posix, true });
+    add({ "MacApplication", 2, 2, {}, {}, {}, { "macos" }, true });
     add({ "IfFileExists", 1, 3, {}, {}, { 1, 2 }, {}, false });
 
     add({ "FileWrite", 2, 2, { { "append", 0 } }, {}, {}, {}, true });

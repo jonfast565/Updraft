@@ -112,7 +112,16 @@ struct QtRequirement {
     }
     RequirementIR toStd() const
     {
-        return {kind.toStdString(), u8(args), dir.toStdString(), installer.toStdString(), installerArgs.toStdString(), detect.toStdString(), file, line};
+        RequirementIR r;
+        r.kind = kind.toStdString();
+        r.args = u8(args);
+        r.dir = dir.toStdString();
+        r.installer = installer.toStdString();
+        r.installerArgs = installerArgs.toStdString();
+        r.detect = detect.toStdString();
+        r.file = file;
+        r.line = line;
+        return r;
     }
 };
 
@@ -430,7 +439,7 @@ private:
     void requiresDirective(const Line &l, const QList<Word> &t)
     {
         static const QStringList knownRuntimes = {"vcredist-x64", "vcredist-x86", "vcredist-arm64", "dotnet", "dotnet-desktop", "aspnetcore"};
-        if (t.size() < 3) { err(l, QStringLiteral("expected: Requires os|diskspace|memory|runtime|command|check ...")); return; }
+        if (t.size() < 3) { err(l, QStringLiteral("expected: Requires os|desktop|diskspace|memory|runtime|command|check ...")); return; }
         QtRequirement r;
         r.kind = t[1].text.toLower();
         r.file = l.file;

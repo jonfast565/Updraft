@@ -15,6 +15,19 @@ is the control plane for pushing, staging and recalling versions.
 | `updraftfleetd` | collects agent reports, relays commands that people approve (it cannot forge one) and, with an account of its own, approves versions and rollouts for signed-in admins |
 | `updraftctl` | the publisher's CLI: build packages, approve and edit policy, `fleet machines|compliance|push` |
 
+## Install
+
+One installer for each system, on the [releases page](https://github.com/jonfast565/Updraft/releases). **Updraft Fleet is a tick box in it**, where the system is new enough.
+
+| System | File |
+|---|---|
+| Windows 10 and 11 | `Updraft-<version>-windows-<x64 or arm64>.msi` |
+| Mac | `Updraft-Setup-<version>-macos-arm64.dmg` |
+| Linux | `Updraft-Setup-<version>-linux-<x64 or arm64>`: make it executable and start it; `/S` installs without a window |
+| Old systems | [docs/old-systems.md](docs/old-systems.md) |
+
+Updraft then asks once whether to keep itself up to date ([docs/self-update.md](docs/self-update.md)).
+
 ## Build and test
 
 Qt 6.8+ and CMake with Ninja; presets live in `CMakePresets.json` (`mac-debug` expects Qt under `~/Qt/6.11.0/macos`).
@@ -47,7 +60,7 @@ still untested (see "Not verified" below).
 | M5 GUI | `updraft` tray/menu-bar app (`QSystemTrayIcon`, window fallback when there is no tray), products / live progress / history, embedded-agent mode |
 | M6 publisher | `updraftctl cert`, `release create`, `policy promote/rollout/recall/pin/override`, `verify` (policy edits are approved and can be pushed through the contents API) |
 | M7 hardening | maintenance windows, metered-network deferral, bandwidth cap, proxy, durable (fsync) journal backups, mutation-fuzz tests for every parser |
-| Windows installers | `.exe` and `.msi` for the agent, the fleet console and the fleet server, behind `-DUPDRAFT_WINDOWS_INSTALLER=ON` (see below) |
+| Windows installers | one `.msi` for the agent with its window and, if ticked, the fleet console, one for the fleet server, behind `-DUPDRAFT_WINDOWS_INSTALLER=ON` (see below) |
 
 ## Layout
 | Path | What |
@@ -115,7 +128,7 @@ still untested (see "Not verified" below).
 | `libs/fleet_ui` | the fleet console's Qt Quick windows (QML module `Updraft.Fleet`): what they show and allow are C++ models; `QtFleetClient` gives them the client's signals and QJson |
 | `apps/updraft-fleet` | the fleet console (`--server URL`, then sign in): machines, software, rollouts, scripts, compliance; commands are approved locally with that person's key |
 | `tools/vscode-uds` | VS Code extension for `.uds`: generated highlighting, `lint --json` diagnostics |
-| `installer/` | the Windows installers: `<product>.uds.in` scripts for the `.exe` files and `<product>.wxs` WiX sources for the `.msi` files |
+| `installer/` | the installers: `<product>.uds.in` scripts for the packages (`.upkg`) and `<product>.wxs` WiX sources for the `.msi` files |
 | `docs/uds-grammar.md` | language reference and runtime semantics |
 | `examples/hello-app` | sample app + `hello.uds`; exercised end to end by the `smoke_updraftctl` test |
 | `examples/integrated-app` | a "Desktop integration" page (menu entry, desktop shortcut, default app, settings) whose answers drive the install on all three OSes |
@@ -859,20 +872,20 @@ recommended fix. Rules that affect operators:
 ## Windows installers (behind a flag)
 Two flags, both off by default:
 - `-DUPDRAFT_WINDOWS_SUPPORT=ON` compiles the native Windows backends (real registry, `.lnk` shortcuts, SCM via `sc.exe`, UAC `runas`, `WM_SETTINGCHANGE`). Without it Windows-targeted scripts still run against the sandbox's file-backed registry, and on a real Windows system they fail with a clear message instead of pretending.
-- `-DUPDRAFT_WINDOWS_INSTALLER=ON` (requires the first, Windows only; configure fails fast otherwise) adds, for each of the agent, the fleet console and the fleet server, a single-file `.exe` and an `.msi` built from the same staged payload (`cmake/UpdraftWindowsInstaller.cmake`):
+- `-DUPDRAFT_WINDOWS_INSTALLER=ON` (requires the first, Windows only; configure fails fast otherwise) adds two `.msi` files, and the packages (`.upkg`, target `updraft_windows_packages`) that Updraft updates itself with where it didn't come by an `.msi`. Both are built from the same staged files (`cmake/UpdraftWindowsInstaller.cmake`):
 
-| Product | `.exe` (target) | `.msi` (target) | Installs |
-|---|---|---|---|
-| Agent | `UpdraftSetup-<ver>-<platform>.exe` (`updraft_windows_installer`) | `UpdraftAgent-<ver>-<platform>.msi` (`updraft_agent_msi`) | `%ProgramFiles%\Updraft`: the `UpdraftAgent` service (LocalSystem, restarted on failure; config `%ProgramData%\Updraft\agent.json`, never overwritten), the tray app with a Start menu entry, PATH |
-| Fleet console | `UpdraftFleetSetup-…exe` (`updraft_fleet_installer`) | `UpdraftFleet-…msi` (`updraft_fleet_msi`) | `%ProgramFiles%\Updraft Fleet`: `updraft-fleet.exe` with a Start menu entry, and `updraftctl.exe` |
-| Fleet server | `UpdraftFleetServerSetup-…exe` (`updraft_fleet_server_installer`) | `UpdraftFleetServer-…msi` (`updraft_fleet_server_msi`) | `%ProgramFiles%\Updraft Fleet Server`: the `UpdraftFleetServer` service as LocalService, its settings in `%ProgramData%\Updraft Fleet Server\server.json` |
+| `.msi` (target) | Installs |
+|---|---|
+| `Updraft-<ver>-<platform>.msi` (`updraft_msi`) | `%ProgramFiles%\Updraft`: the `UpdraftAgent` service (LocalSystem, restarted on failure; config `%ProgramData%\Updraft\agent.json`, never overwritten), the tray app with a Start menu entry, PATH |
+| the same, with **Updraft Fleet** ticked | `%ProgramFiles%\Updraft Fleet`, too: `updraft-fleet.exe` with a Start menu entry, and `updraftctl.exe`. It needs Windows 10 version 1809 or later with a desktop: elsewhere the box is grey and `ADDLOCAL=Fleet` is refused |
+| `UpdraftFleetServer-<ver>-<platform>.msi` (`updraft_fleet_server_msi`) | `%ProgramFiles%\Updraft Fleet Server`: the `UpdraftFleetServer` service as LocalService, its settings in `%ProgramData%\Updraft Fleet Server\server.json` |
 
-- **The `.exe`** is `installer/<product>.uds.in`, packaged and wrapped around `updraft-setup-static`, which needs no Qt. It has no wizard: run it as Administrator with `/S` (`/D=path` to choose the folder). Double-clicked, it says so in a message box. Its Add/Remove Programs entry runs the same stub with `--uninstall … /S`, which removes what the install log recorded.
-- **The `.msi`** is `installer/<product>.wxs`, built with WiX 7 (`dotnet tool install --global wix --version 7.*`, then `wix eula accept wix7` once; WiX 7's licence asks for a maintenance fee from projects earning US$10,000 a year or more). It suits Group Policy and Intune: `msiexec /i UpdraftAgent-….msi /qn CONFIG=C:\path\agent.json` starts the agent from that config when the machine has none; `ADDLOCAL=ALL` also starts the tray app at logon. A newer `.msi` replaces an older one; uninstall with `msiexec /x` or Add/Remove Programs.
-- **Uninstalling** either kind keeps `%ProgramData%\Updraft` (the agent's config and state) and `%ProgramData%\Updraft Fleet Server` (the fleet's data); the console's settings live in each user's profile.
+- **They are built with WiX 5** (`dotnet tool install --global wix --version 5.0.2`, `wix extension add --global WixToolset.UI.wixext/5.0.2`): later versions have a licence to accept or to pay for.
+- **Group Policy and Intune:** `msiexec /i Updraft-….msi /qn CONFIG=C:\path\agent.json` starts the agent from that config when the machine has none. `ADDLOCAL=Main,Fleet,Autostart` chooses the parts; without it only the agent and its window are installed. A newer `.msi` replaces an older one and keeps the parts; uninstall with `msiexec /x` or Add/Remove Programs.
+- **Uninstalling** keeps `%ProgramData%\Updraft` (the agent's config and state) and `%ProgramData%\Updraft Fleet Server` (the fleet's data); the console's settings live in each user's profile.
 - **The fleet server's service** writes `server.json` on its first start (`--config FILE` makes one when missing): `bind` 127.0.0.1, port 8444, `fleet.sqlite` beside it, and a fresh `admin_token`, readable only by Administrators and the service. To serve agents on other machines, set `bind`, `tls` and `tls_key` there and open the port in the firewall. Keys: `bind`, `port`, `data`, `db_url`, `admin_token`, `tls`, `tls_key`, `updates`, `updates_upload`, `updates_limit` (GiB), `updates_port`, `gopher_port`, `updates_bind`, `old_clients_port`, `root`, `signer`, `sso` ([company sign-in](docs/accounts.md#company-sign-in-single-sign-on)); options on the command line win over the file. Make the first account as Administrator: `updraftfleetd user add NAME --role admin --config "%ProgramData%\Updraft Fleet Server\server.json"`.
 - Network-booted Windows machines can take the agent as the `.msi` too: name it as the profile's `agent` ([docs/windows.md](docs/windows.md)).
-- Signing: `-DUPDRAFT_SIGN_COMMAND=...` signs the `.exe` files and the `.msi` files.
+- Signing: `-DUPDRAFT_SIGN_COMMAND=...` signs the `.msi` files.
 
 ## Not verified / not done (be skeptical of these)
 - **Second approvals** are tested end to end on macOS with throwaway keys (`tst_approvers`, `tst_two_people`,

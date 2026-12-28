@@ -32,7 +32,7 @@ struct UPDRAFT_UDS_LANG_EXPORT Program
     //   2: Requires (prerequisites) and Activation (licensing)
     //   3: $APPDIR
     //   4: Requires memory
-    static constexpr int kFormat = 4;
+    static constexpr int kFormat = 5;
     int requiredFormat() const;
     int minFormat = 1; // raised by the compiler for features the runtime must know; kept when a program is read back
 

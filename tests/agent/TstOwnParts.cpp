@@ -4,6 +4,7 @@
 #include "Fixture.h"
 #include "OwnPartsMachine.h"
 #include "OwnPartsRunning.h"
+#include "updraft/agent/ConsoleNeeds.h"
 #include "updraft/agent/OpenPrograms.h"
 #include "updraft/agent/OwnParts.h"
 #include "updraft/agent/SessionApp.h"
@@ -102,6 +103,73 @@ public:
 
         REQUIRE(updraft::test::Wait::waitFor(done, 30000));
         CHECK_EQ(machine.at("version"), "2.0.0"); // where it is looked for from then on
+    }
+
+    // A computer that can't show the console doesn't get it, whoever asks; one with a desktop later may.
+    void notWithoutADesktop()
+    {
+        OwnPartsMachine machine(OwnParts::kConsole);
+        const std::string desktop = machine.cfg.system.sysRoot + "/usr/share/xsessions";
+        updraft::base::Fs::removeTree(desktop);
+        machine.release("2.0.0");
+        machine.f.setPolicy(1, "2.0.0");
+        machine.f.offer(machine.id(), Fixture::release());
+        machine.start();
+        std::string why;
+        CHECK(!machine.e->install(machine.id(), "2.0.0", &why));
+        CHECK_MESSAGE(updraft::base::Text::contains(why, "no-desktop"), why);
+        REQUIRE(runUntilIdle(*machine.e));
+        CHECK(!fs::exists(machine.dir()));
+
+        updraft::base::Fs::makeDirs(desktop);
+        REQUIRE(runUntilIdle(*machine.e));
+        REQUIRE_MESSAGE(machine.e->install(machine.id(), "2.0.0", &why), why);
+    }
+
+    void whatTheConsoleNeeds()
+    {
+        const auto lacks = [](const char* platform, const char* version, const char* library, bool desktop)
+        {
+            return ConsoleNeeds::lacks({ platform, version, library, desktop });
+        };
+
+        CHECK_EQ(lacks("windows-x64", "10.0.17763", "", true), "");
+        CHECK_EQ(lacks("windows-x64", "10.0.17134", "", true), "old-system");
+        CHECK_EQ(lacks("windows-x64", "", "", true), "old-system"); // nobody knows
+        CHECK_EQ(lacks("windows-arm64", "10.0.26100", "", false), "no-desktop");
+        CHECK_EQ(lacks("linux-x64", "", "99.1", true), "");
+        CHECK_EQ(lacks("linux-x64", "", "99.1", false), "no-desktop");
+        CHECK_EQ(lacks("macos-arm64", "99.0", "", true), "");
+
+        // the installers go by the same version
+        {
+            const std::string source = UPDRAFT_SOURCE_DIR;
+            const std::string need = ConsoleNeeds::kWindows;
+            CHECK(
+                updraft::base::Text::contains(readAll(source + "/installer/updraft-fleet.uds.in"), "windows>=" + need));
+            CHECK(updraft::base::Text::contains(readAll(source + "/installer/updraft.wxs"),
+                                                "WINBUILD &gt;= " + need.substr(need.rfind('.') + 1) + ")"));
+        }
+    }
+
+    void serverCoreHasNoDesktop()
+    {
+        OwnPartsMachine machine(OwnParts::kConsole);
+        std::string why;
+        const auto registry = updraft::uds::Registry::open(machine.cfg.system.sysRoot, &why);
+        REQUIRE_MESSAGE(registry, why);
+        const auto say = [&](const char* name, const char* value)
+        {
+            REQUIRE(
+                registry->set("HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", name, { "sz", value }, &why));
+            return ConsoleNeeds::lacks(ConsoleNeeds::look("windows-x64", machine.cfg.system));
+        };
+
+        CHECK_EQ(say("CurrentBuildNumber", "26100"), "no-desktop"); // nobody knows its kind
+        CHECK_EQ(say("InstallationType", "Server Core"), "no-desktop");
+        CHECK_EQ(say("InstallationType", "Server"), "");
+        CHECK_EQ(say("InstallationType", "Client"), "");
+        CHECK_EQ(say("CurrentBuildNumber", "17134"), "old-system");
     }
 
     void theOwnersNo()
@@ -214,6 +282,9 @@ UPDRAFT_CASE(TstOwnParts, whereTheyAre)
 UPDRAFT_CASE(TstOwnParts, onWindowsTheRegistrySays)
 UPDRAFT_CASE(TstOwnParts, oneThatIsHereIsKeptUpToDate)
 UPDRAFT_CASE(TstOwnParts, oneThatIsNotHereStaysAway)
+UPDRAFT_CASE(TstOwnParts, notWithoutADesktop)
+UPDRAFT_CASE(TstOwnParts, whatTheConsoleNeeds)
+UPDRAFT_CASE(TstOwnParts, serverCoreHasNoDesktop)
 UPDRAFT_CASE(TstOwnParts, theOwnersNo)
 UPDRAFT_CASE(TstOwnParts, anOpenOneWaits)
 UPDRAFT_CASE(TstOwnParts, theWindowComesBack)

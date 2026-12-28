@@ -8,6 +8,8 @@ import Updraft.Style
 FocusScope {
     id: page
     required property SettingsDesk desk
+    required property KeepUpdatedDesk keep
+    readonly property bool offers: desk.state === SettingsDesk.Off && keep.offered
     readonly property bool there: desk.state === SettingsDesk.Filled || desk.state === SettingsDesk.Empty || desk.state === SettingsDesk.NoMatch
     function find(): void { seek.forceActiveFocus(Qt.ShortcutFocusReason); seek.selectAll(); }
     Column {
@@ -50,8 +52,8 @@ FocusScope {
         glyph: page.desk.state === SettingsDesk.Failed || page.desk.state === SettingsDesk.Off ? UIcon.Alert : page.desk.state === SettingsDesk.NoMatch ? UIcon.Search : UIcon.Settings
         title: ({ [SettingsDesk.Off]: qsTr("The updater is not running"), [SettingsDesk.Loading]: qsTr("Loading"), [SettingsDesk.Failed]: qsTr("The settings can’t be read"), [SettingsDesk.NoMatch]: qsTr("Nothing found"), [SettingsDesk.Empty]: qsTr("No setting is like that") })[page.desk.state] ?? ""
         text: page.desk.state === SettingsDesk.Failed ? page.desk.problem : page.desk.state === SettingsDesk.Off ? qsTr("Its settings show here once it does.") : ""
-        action: page.desk.state === SettingsDesk.NoMatch ? qsTr("Clear the search") : page.desk.state === SettingsDesk.Failed ? qsTr("Try again") : ""
-        onTriggered: if (page.desk.state === SettingsDesk.NoMatch) page.desk.search = ""; else page.desk.again()
+        action: page.desk.state === SettingsDesk.NoMatch ? qsTr("Clear the search") : page.desk.state === SettingsDesk.Failed ? qsTr("Try again") : page.offers ? qsTr("Keep Updraft up to date…") : ""
+        onTriggered: if (page.offers) page.keep.begin(); else if (page.desk.state === SettingsDesk.NoMatch) page.desk.search = ""; else page.desk.again()
     }
     Column {
         id: foot

@@ -259,6 +259,10 @@ NeedRow::Kind NeedsForm::kindOf(const Requirement& r)
         const auto known = std::find_if(std::begin(kRuntimes), std::end(kRuntimes), matches);
         kind.title = known == std::end(kRuntimes) ? q(r.values.front()) : QLatin1String(known->text);
     }
+    else if (r.kind == "desktop")
+    {
+        kind.title = tr("Desktop");
+    }
     else
     {
         QStringList values;

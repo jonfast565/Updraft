@@ -47,6 +47,23 @@ std::string OwnFile::write(const std::string& file, std::string_view text)
     return {};
 }
 
+std::string OwnFile::without(const std::string& file, const std::string& key)
+{
+    std::string why;
+    const auto text = Fs::readFile(file, CentralSettings::kMaxOwn, &why);
+    const auto parsed = text ? Json::parse(*text, &why) : std::nullopt;
+
+    if (!parsed || !parsed->contains(key))
+    {
+        return why;
+    }
+
+    Json::Object rest = parsed->object();
+
+    rest.erase(key);
+    return write(file, Json(std::move(rest)).dump(2) + "\n");
+}
+
 std::string OwnFile::change(const std::string& file, const Edit& edit, bool writes)
 {
     std::string why;

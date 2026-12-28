@@ -26,6 +26,7 @@ public:
                    : m_base;
     }
 
+    using ReleaseSource::downloadRequest;
     io::HttpRequest downloadRequest(const std::string& url) const override;
 
     void fetchPolicyFile(const std::string& path, const std::string& etag, Done<FetchedFile> cb) override;

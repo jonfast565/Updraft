@@ -283,6 +283,14 @@ std::string SoftwareOffer::text(std::string_view why)
             "It is not made for this system."
         },
         {
+            "old-system",
+            "It needs a newer version of this system."
+        },
+        {
+            "no-desktop",
+            "It needs a computer with a desktop."
+        },
+        {
             "policy",
             "The list of versions could not be read."
         },

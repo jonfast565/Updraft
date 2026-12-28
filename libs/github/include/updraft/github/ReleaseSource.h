@@ -48,7 +48,7 @@ public:
     // Credentials are only attached when the URL is the source's own origin.
     virtual io::HttpRequest downloadRequest(const std::string& url) const = 0;
 
-    io::HttpRequest downloadRequest(const ReleaseAsset& asset) const { return downloadRequest(asset.apiUrl); }
+    virtual io::HttpRequest downloadRequest(const ReleaseAsset& asset) const { return downloadRequest(asset.apiUrl); }
 
     // GitHub: the policy is a file in `policyRepo` at `policyRef`, releases are GitHub releases of each product's repo.
     static std::unique_ptr<ReleaseSource> gitHub(GitHubClient& client, const RepoRef& policyRepo,

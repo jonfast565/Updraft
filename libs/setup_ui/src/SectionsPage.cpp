@@ -16,11 +16,16 @@ SectionsPage::SectionsPage(setup::SetupSession& session, const SetupWords& says,
     for (const uds::SectionIR& s : session.program().sections)
     {
         const QString key = SetupWords::q(s.id.empty() ? s.name : s.id);
-        const bool on = s.required || (modify ? installed.contains(key, Qt::CaseInsensitive) : !s.optional);
-        const QString note = s.required     ? QObject::tr("Always installed")
+        const QString why = SetupWords::q(session.whyNotSection(s.id));
+        const bool on = s.required || !why.isEmpty()
+                            ? s.required
+                            : (modify ? installed.contains(key, Qt::CaseInsensitive) : !s.optional);
+        const QString note = !why.isEmpty() ? why
+                             : s.required   ? QObject::tr("Always installed")
                              : modify && on ? QObject::tr("Installed")
                                             : QString();
-        m_choices << new SectionChoice(key, SetupWords::script(session, s.name), note, s.required, on, this);
+        m_choices << new SectionChoice(key, SetupWords::script(session, s.name), note, s.required || !why.isEmpty(), on,
+                                       this);
     }
 }
 

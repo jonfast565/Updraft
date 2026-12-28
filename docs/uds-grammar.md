@@ -63,12 +63,14 @@ payload is at hand (`updraftctl compile/package`) a missing file is a compile er
 ## Prerequisites
 ```
 Requires os "windows>=10.0.19041" "macos>=12" "linux"       ; any one of them
+Requires desktop                                              ; not Server Core, Nano Server or a Linux without one
 Requires diskspace 500MB [/dir "$INSTDIR"]                    ; B, KB, MB, GB, TB
 Requires memory 4GB                                           ; 1 GB is 1,000,000,000 bytes, so a computer sold with 4 GB passes
 Requires runtime vcredist-x64 "14.38" /installer "prereq/vc_redist.x64.exe" /args "/install /quiet /norestart"
 Requires runtime dotnet "8.0"                                 ; also dotnet-desktop, aspnetcore, vcredist-x86/-arm64
 Requires runtime "acme-engine" "2.1" /detect "acme-engine --version" [/installer ... /args ...]
 Requires command "python3>=3.10" [/detect "python3 --version"]
+Requires os "windows>=10.0.17763" /section SEC_FLEET           ; only for that part: elsewhere it can't be ticked, the rest installs
 Requires check CheckGpu                                       ; a Function, read-only like a page's /validate
 ```
 **When.** Setup checks them before the first op of a silent run and on the wizard's Welcome page, which lists every
@@ -110,7 +112,7 @@ Conditions that are constant at compile time are folded and dead branches are no
 | Group | Commands |
 |---|---|
 | Vars/strings | `StrCpy $v str`, `StrCmp a b [eqLabel [neLabel]]`, `IntOp $v a + - * / % b`, `Sleep ms` |
-| Files | `SetOutPath d`, `File [/r] [/x pat] [/oname=n] src...`, `Delete p`, `RMDir [/r] p`, `Rename a b`, `CopyFiles [/r] src dst`, `CreateDirectory p`, `Chmod p octal`, `Symlink target link`, `IfFileExists p [yes [no]]` |
+| Files | `SetOutPath d`, `File [/r] [/x pat] [/oname=n] src...`, `Delete p`, `RMDir [/r] p`, `Rename a b`, `CopyFiles [/r] src dst`, `CreateDirectory p`, `Chmod p octal`, `Symlink target link`, `MacApplication image folder`, `IfFileExists p [yes [no]]` |
 | Text | `FileWrite p text [/append]`, `FileReplace p from to`, `WriteINIStr f sec key val`, `ReadINIStr $v f sec key`, `DeleteINIStr f sec key`, `JsonSet f path val`, `JsonGet $v f path` |
 | Process/env | `Exec cmd [/words]`, `ExecWait cmd [$code] [/words]`, `ExecCapture cmd $out [$code] [/words]`, `ReadEnvStr $v NAME`, `EnvSet scope NAME val`, `EnvDelete scope NAME`, `EnvPathAppend|EnvPathPrepend|EnvPathRemove scope dir` (scope `user|system`) |
 | UI | `DetailPrint msg`, `MessageBox type "text" /SD IDxxx [IDxxx label ...]` (**`/SD` is mandatory**: headless mode cannot answer) |
@@ -162,6 +164,11 @@ or the system locale. Texts are literal (no variables; `$$` is a dollar sign). T
 ## Shortcuts and file associations
 `CreateShortcut link target [args] [/icon path] [/desc text]`: a `.lnk` on Windows (its folder is created and removed again when
 empty), a `.desktop` entry on Linux, and on macOS a symlink when the target is a `.app` bundle (a `.command` script otherwise).
+
+`MacApplication image.dmg folder` (macOS) copies the one application on a disk image of the package into a folder, because a
+package can't hold the links inside an application. One with the same identifier that is there is replaced, unless it is open;
+anything else of that name stops the install. Its own signature has to fit what it holds. Uninstall removes whatever version is
+there by then, if it is still that application.
 
 `RegisterFileAssoc .ext "command" [/desc text] [/icon path] [/progid Name] [/machine] [/mime type] [/bundleid id] [/default] [/policy]`
 
@@ -310,7 +317,7 @@ All locations are rooted at the sandbox context so tests never touch the real sy
 - **Format versions.** Scripts that use `Requires` or `Activation` compile to format 2. A setup or agent that only reads
   format 1 refuses such a package ("unsupported script format 2") instead of installing it without its prerequisites or
   its license check. Scripts that use `$APPDIR` are format 3: an older runtime would otherwise fail with "undefined variable"
-  half way through a run instead of saying up front that it is too old. `Requires memory` is format 4. Everything else stays format 1.
+  half way through a run instead of saying up front that it is too old. `Requires memory` is format 4, `Requires desktop`, `/section` and `MacApplication` format 5. Everything else stays format 1.
 - **Sections.** `/o` sections are off unless selected; `/required` sections are always on. `Quit` stops the script and keeps what
   was installed; `.onInstSuccess` is skipped.
 - **Dry run** (`--dry-run`) prints mutating ops instead of running them; reads and variable ops still run.

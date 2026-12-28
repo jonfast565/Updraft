@@ -1,10 +1,14 @@
 #include "SetupMain.h"
 
 #include "Exit.h"
+#ifdef UPDRAFT_SETUP_CLI_ONLY
+#include "CarriedWizard.h"
+#endif
 #include "NoWizardNotice.h"
 #include "PrintHost.h"
 #include "updraft/base/BuildVersion.h"
 #include "updraft/base/Process.h"
+#include "updraft/setup/ElevatedInstall.h"
 #include "updraft/setup/Elevation.h"
 #include "updraft/setup/LoggingHost.h"
 #ifndef UPDRAFT_SETUP_CLI_ONLY
@@ -91,7 +95,9 @@ std::optional<int> SetupMain::answered() const
 #ifdef UPDRAFT_SETUP_CLI_ONLY
     if (!m_options.silent)
     {
-        return refuseWizard();
+        std::string why;
+        const auto code = CarriedWizard(m_options).run(m_args, &why);
+        return code ? code : why.empty() ? refuseWizard() : fail(why, Failed);
     }
 #endif
 
@@ -102,7 +108,7 @@ std::optional<int> SetupMain::answered() const
 int SetupMain::refuseWizard()
 {
     const std::string why = "This installer has no wizard. Run it from a command prompt as Administrator with /S, for "
-                            "example: UpdraftSetup.exe /S. To deploy with Group Policy or Intune, use the .msi.";
+                            "example: setup.exe /S. To deploy with Group Policy or Intune, use the .msi.";
 #ifdef _WIN32
     NoWizardNotice::show(why);
 #endif
@@ -249,6 +255,11 @@ std::optional<int> SetupMain::elevated()
     if (!m_session->needsElevation() || m_options.dryRun || !m_options.sandbox.empty() || m_options.elevated)
     {
         return std::nullopt;
+    }
+
+    if (!m_options.silent && ElevatedInstall::isNeeded(*m_session))
+    {
+        return std::nullopt; // the wizard asks when it comes to that
     }
 
     int code = 0;

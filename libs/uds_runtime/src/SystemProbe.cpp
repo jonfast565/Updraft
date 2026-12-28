@@ -1,5 +1,9 @@
 #include "updraft/uds/SystemProbe.h"
 
+#include "updraft/uds/Files.h"
+#include "updraft/uds/Registry.h"
+#include "updraft/uds/RegValue.h"
+
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
@@ -296,6 +300,26 @@ std::string SystemProbe::productVersion()
 #endif
 
     return v.empty() ? "unknown" : v;
+}
+
+bool SystemProbe::hasDesktop(std::string_view os, const std::string& sysRoot)
+{
+    if (os == "windows")
+    {
+        const auto registry = Registry::open(sysRoot, nullptr);
+        RegValue kind;
+        const bool known = registry && registry->get("HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion",
+                                                     "InstallationType", &kind);
+        return known && kind.data != "Server Core" && kind.data != "Nano Server";
+    }
+
+    if (os == "linux")
+    {
+        // a desktop brings the list of its sessions, for the screen where people sign in
+        return Files::isDir(sysRoot + "/usr/share/xsessions") || Files::isDir(sysRoot + "/usr/share/wayland-sessions");
+    }
+
+    return true;
 }
 
 std::string SystemProbe::commandOutput(const std::string& command)

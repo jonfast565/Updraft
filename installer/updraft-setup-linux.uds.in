@@ -1,0 +1,53 @@
+; Updraft Setup for Linux: one file with the agent, its window and, where it can run, Updraft Fleet to tick. Made by the CMake target
+; `updraft_setup_package`. The folders are the ones where the agent looks for its own parts (agent::OwnParts), so it keeps all of them up to date.
+; Payload: agent/ window/ fleet/, each as its own package has it. The wizard is window/bin/updraft-setup, with Qt beside it.
+Product "updraft"
+Name "Updraft"
+Version "@UPDRAFT_VERSION@"
+InstallDir "/opt/updraft"
+RequestExecutionLevel admin
+
+Requires command "ldd>=@UPDRAFT_NEEDS_GLIBC@"
+Requires desktop /section SEC_FLEET
+
+Page welcome
+Page components
+Page instfiles
+Page finish
+
+Section "Updraft" SEC_CORE /required
+  ${If} ${FileExists} "/usr/lib/updraft/agent/bin/updraftd"
+    Abort "Updraft was installed from its .deb package. Update it with a newer one, or remove it first."
+  ${EndIf}
+  SetOutPath "$INSTDIR"
+  File /r "agent/bin"
+  File /r "agent/lib"
+  SetOutPath "$INSTDIR/window"
+  File /r "window/bin"
+  File /r "window/lib"
+  File /r "window/plugins"
+  File "window/version"
+  CreateShortcut "$SMPROGRAMS/Updraft" "$INSTDIR/window/bin/updraft" /icon "$INSTDIR/window/bin/updraft.png" /desc "Updraft software updates"
+  ; The folder for the agent's settings and state, which only root can change. Without agent.json there is nothing for a service to do yet.
+  ExecWait '"$INSTDIR/bin/updraftd" prepare-state --state-dir "$PROGRAMDATA/updraft" --config "/etc/updraft/agent.json"'
+  ExecWait '"$INSTDIR/bin/updraftd" restart-service'
+  AddUninstallEntry "updraft" "$NAME" "$VERSION" "Updraft" '"$INSTDIR/window/bin/updraft-setup" --uninstall "$INSTDIR"' /machine
+SectionEnd
+
+Section /o "Updraft Fleet" SEC_FLEET
+  SetOutPath "$APPDIR/updraft-fleet"
+  File /r "fleet/bin"
+  File /r "fleet/lib"
+  File /r "fleet/plugins"
+  File /r "fleet/fleet-server"
+  File "fleet/version"
+  CreateShortcut "$SMPROGRAMS/Updraft Fleet" "$APPDIR/updraft-fleet/bin/updraft-fleet" /icon "$APPDIR/updraft-fleet/bin/updraft-fleet.png" /desc "Updraft Fleet"
+SectionEnd
+
+; By then the agent may have brought newer files than this script put there. What it knows (/etc/updraft, /var/lib/updraft) stays.
+Function un.onUninstall
+  ExecWait '"$INSTDIR/bin/updraftd" uninstall-service --config "/etc/updraft/agent.json"' $0
+  RMDir /r "$INSTDIR/window"
+  RMDir /r "$INSTDIR/lib"
+  RMDir /r "$APPDIR/updraft-fleet"
+FunctionEnd

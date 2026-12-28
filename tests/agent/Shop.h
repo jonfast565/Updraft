@@ -46,6 +46,9 @@ struct Shop
     // This agent, installed where the fixture's product goes, with 9.0.0 of itself published and granted.
     void ownAgent();
 
+    // The same agent, but Windows Installer brought it: it is to take the release's .msi (tests/swap/msi_stand_in.cpp).
+    void ownPackage();
+
     // What the fleet puts on this machine from its next start on, as a report's answer would have brought it.
     void assign(const std::string& assigned, const std::string& denied = "[]");
 

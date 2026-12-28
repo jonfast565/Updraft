@@ -4,6 +4,7 @@
 #include "GitHub.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/github/ReleaseDocuments.h"
 #include "updraft/github/StaticLayout.h"
 #include "updraft/publish/GitHubPublisher.h"
 #include "updraft/publish/ReleaseFolder.h"
@@ -14,13 +15,18 @@
 
 using namespace updraft;
 
+std::string ReleaseUpload::manifestName() const
+{
+    return m_p.isSet("shared") ? ReleaseDocuments::manifestOf(m_built.product) : ReleaseDocuments::kManifest;
+}
+
 int ReleaseUpload::toFolder() const
 {
     const std::string dir = m_p.value("out-dir");
 
     std::string why;
-    if (!base::Fs::makeDirs(dir, &why) || !write(dir + "/manifest.json", m_built.json, &why) ||
-        !write(dir + "/manifest.json.sig", m_built.signature, &why))
+    if (!base::Fs::makeDirs(dir, &why) || !write(dir + "/" + manifestName(), m_built.json, &why) ||
+        !write(dir + "/" + manifestName() + ReleaseDocuments::kSignature, m_built.signature, &why))
     {
         return fail(why);
     }
@@ -117,9 +123,12 @@ int ReleaseUpload::toGitHub(const std::string& notes) const
         std::cout << what << "…\n" << std::flush;
     };
 
-    const auto rel = pub.publishRelease(
-        gh.target(),
-        { m_tag, m_p.value("title"), notes, m_p.isSet("prerelease"), m_files, m_built.json, m_built.signature }, step);
+    const auto rel = pub.publishRelease(gh.target(),
+                                        {
+                                            m_tag, m_p.value("title"), notes, m_p.isSet("prerelease"), m_files,
+                                            m_built.json, m_built.signature, manifestName()
+                                        },
+                                        step);
     if (!rel)
     {
         return fail(rel.error().message);

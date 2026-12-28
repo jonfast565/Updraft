@@ -36,6 +36,12 @@ AgentScreens::AgentScreens(QApplication& app, ui::SingleInstance& instance, cons
     m_window.desk()->software()->keepIn(quick_style::Theme::sharedSettings());
     m_tray.insertUnderStatus(m_restarts.menuAction());
     m_tray.insertUnderStatus(m_messages.menuAction());
+    const auto showWindow = [this]
+    {
+        m_window.show();
+    };
+
+    QObject::connect(m_window.desk()->keepUpdated(), &ui::KeepUpdatedDesk::asksNow, &m_window, showWindow);
     showInTray();
     openFromTray();
     quitWithApp();
@@ -46,6 +52,7 @@ void AgentScreens::start(bool showWindow)
     m_client.start();
     m_window.desk()->software()->start();
     m_window.desk()->settings()->start();
+    m_window.desk()->keepUpdated()->start(quick_style::Theme::sharedSettings());
     m_desk.start();
     m_restarts.start();
     m_messages.start();

@@ -18,6 +18,11 @@ MakesRoom::MakesRoom(QtAgentClient* agent, Facts facts, int everyMs, QObject* pa
     m_every.start(everyMs);
 }
 
+bool MakesRoom::isMine(const QString& product)
+{
+    return product == QLatin1String(kProduct) || product == QLatin1String(kAll);
+}
+
 bool MakesRoom::waitsFor(const QJsonArray& products, const QString& program)
 {
     const QString mine = QFileInfo(program).canonicalFilePath();
@@ -26,8 +31,8 @@ bool MakesRoom::waitsFor(const QJsonArray& products, const QString& program)
         const QJsonObject object = v.toObject();
         const QJsonObject waiting = object.value(u"pending").toObject();
         const QString folder = QFileInfo(waiting.value(u"app").toString()).canonicalFilePath();
-        return object.value(u"name").toString() == QLatin1String(kProduct) &&
-               waiting.value(u"reason").toString() == u"in-use" && !folder.isEmpty() && mine.startsWith(folder + u'/');
+        return isMine(object.value(u"name").toString()) && waiting.value(u"reason").toString() == u"in-use" &&
+               !folder.isEmpty() && (mine == folder || mine.startsWith(folder + u'/'));
     };
 
     return !mine.isEmpty() && std::ranges::any_of(products, matches);

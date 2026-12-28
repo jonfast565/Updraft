@@ -3,6 +3,7 @@
 #include "updraft/agent/CentralSettings.h"
 #include "updraft/agent/Joining.h"
 #include "updraft/agent/MachineIdentity.h"
+#include "updraft/agent/OwnFile.h"
 #include "updraft/base/Arch.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
@@ -124,6 +125,12 @@ bool Enrolment::setRoot(const Request& request, Json* object, std::string* why)
     {
         *why = (request.root.empty() ? request.rootFile : "the root certificate") + ": " + *why;
         return false;
+    }
+
+    // Updraft's own fleet only looks after Updraft: one that looks after the machine takes its place.
+    if (request.home.isIn(*object) && request.home.place().root != root->text())
+    {
+        *object = HomeFleet::without(*object);
     }
 
     const std::string& has = (*object)["root_certificate"].asString();
@@ -252,19 +259,7 @@ void Enrolment::join(const AgentConfig& config, const std::string& code, std::un
 
 std::string Enrolment::dropCode(const std::string& file)
 {
-    std::string why;
-    const auto text = Fs::readFile(file, CentralSettings::kMaxOwn, &why);
-    const auto parsed = text ? Json::parse(*text, &why) : std::nullopt;
-
-    if (!parsed || !parsed->contains("enrol_code"))
-    {
-        return why;
-    }
-
-    Json::Object rest = parsed->object();
-    rest.erase("enrol_code");
-    return Fs::writeFileAtomic(file, Json(std::move(rest)).dump(2) + "\n", Fs::Access::Private, &why) ? std::string()
-                                                                                                      : why;
+    return OwnFile::without(file, "enrol_code");
 }
 
 std::string Enrolment::fingerprint(const AgentConfig& config, std::string* why)

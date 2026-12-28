@@ -55,6 +55,13 @@ struct UPDRAFT_SWAP_EXPORT SwapDir
 
     std::string confirmed() const { return path + "/confirmed"; } // written by the new agent
 
+    std::string newPackage() const { return path + "/new.msi"; } // updates by Windows Installer only
+
+    std::string previousPackage() const { return path + "/previous.msi"; }
+
+    // Beside this directory, so that it stays for whoever looks into a failure.
+    std::string packageLog(bool goingBack) const;
+
     std::string helperCopy() const; // where the agent copies updraft-swap
 
     bool writePlan(const SwapPlan& p, std::string* err) const;

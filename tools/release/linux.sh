@@ -13,5 +13,5 @@ docker build -q --platform "linux/$docker" -t "$image" -f "$HERE/linux.Dockerfil
 got="$WORK/$P"; rm -rf "$got"; mkdir -p "$got"
 docker run --rm --init --platform "linux/$docker" -e VERSION="$VERSION" -e TESTS="${TESTS:-}" -e EMULATED="$emulated" -e MAINTAINER="${UPDRAFT_MAINTAINER:-}" \
   -v "$SRC:/src:ro" -v "$HERE/linux-build.sh:/linux-build.sh:ro" -v "updraft-release-$P:/build" -v "$got:/out" "$image" bash /linux-build.sh
-deliver "$P" "$got/updraft-$VERSION-$P.upkg" "$got/updraft-window-$VERSION-$P.upkg" "$got/updraft-fleet-$VERSION-$P.upkg" \
+deliver "$P" "$got/Updraft-Setup-$VERSION-$P" "$got/updraft-$VERSION-$P.upkg" "$got/updraft-window-$VERSION-$P.upkg" "$got/updraft-fleet-$VERSION-$P.upkg" \
   "$got/updraft-fleet-server-$VERSION-$P.upkg" "$got/updraft-agent_${VERSION}_$deb.deb"

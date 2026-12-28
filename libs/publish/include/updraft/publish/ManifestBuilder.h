@@ -34,6 +34,8 @@ private:
     {}
 
     std::string addPackage(const std::string& path); // "" or why it was refused
+    std::string addWindowsInstaller(const std::string& platform, const std::string& path);
+    std::string addFile(const std::string& platform, const std::string& path);
     std::string addExternal(const ExternalInput& e);
     std::string addDelta(const std::string& fromVersion, const std::string& path);
     std::string claimName(const std::string& path, std::string* name); // the file name, unless already used

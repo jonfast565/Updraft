@@ -4,10 +4,13 @@
 
 #ifdef __APPLE__
 #include <CoreFoundation/CoreFoundation.h>
+#include <libproc.h>
 #include <sys/xattr.h>
 #endif
 
+#include <algorithm>
 #include <filesystem>
+#include <vector>
 
 namespace updraft::mac_apps
 {
@@ -20,6 +23,11 @@ std::optional<AppBundle> AppBundle::read(const std::string&)
 }
 
 bool AppBundle::dropFinderNotes(const std::string&)
+{
+    return false;
+}
+
+bool AppBundle::isOpen(const std::string&)
 {
     return false;
 }
@@ -39,6 +47,23 @@ std::string textOf(CFDictionaryRef info, CFStringRef key)
 }
 
 } // namespace
+
+bool AppBundle::isOpen(const std::string& app)
+{
+    std::error_code ec;
+    const std::string inside = std::filesystem::canonical(base::Fs::path(app), ec).string() + "/";
+    std::vector<pid_t> pids(std::size_t(proc_listpids(PROC_ALL_PIDS, 0, nullptr, 0)) / sizeof(pid_t) + 64);
+    pids.resize(std::size_t(proc_listpids(PROC_ALL_PIDS, 0, pids.data(), int(pids.size() * sizeof(pid_t)))) /
+                sizeof(pid_t));
+    const auto runsInside = [&](pid_t pid)
+    {
+        char path[PROC_PIDPATHINFO_MAXSIZE];
+        const int length = proc_pidpath(pid, path, sizeof path);
+        return length > 0 && std::string_view(path, std::size_t(length)).starts_with(inside);
+    };
+
+    return !ec && std::ranges::any_of(pids, runsInside);
+}
 
 std::optional<AppBundle> AppBundle::read(const std::string& app)
 {

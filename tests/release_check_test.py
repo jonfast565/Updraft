@@ -31,8 +31,8 @@ def run(change=None, arch="x64", machine=0x8664):   # makes the files of Windows
         at = pathlib.Path(folder) / f"windows-{arch}"
         at.mkdir()
         (at / "commit").write_text(COMMIT)
-        for n in ("UpdraftSetup", "UpdraftFleetSetup", "UpdraftFleetServerSetup"):
-            (at / f"{n}-1.2.3-windows-{arch}.exe").write_bytes(program(machine))
+        for n in ("Updraft", "UpdraftFleetServer"):
+            (at / f"{n}-1.2.3-windows-{arch}.msi").write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"x" * 4096)
         files = {"updraftd.exe": program(machine), "Qt6Core.dll": program(machine), "licences/THIRD-PARTY.txt": b"text"}
         if change:
             change(at, files)
@@ -56,7 +56,7 @@ expect(run(lambda at, f: f.update({"platforminputcontexts/qtvirtualkeyboardplugi
 expect(run(lambda at, f: f.pop("licences/THIRD-PARTY.txt")), "has no licences of others")
 expect(run(lambda at, f: f.update({"updraftd.exe": program(0xAA64)})), "updraftd.exe: is no program for windows-x64")
 expect(run(lambda at, f: (at / "commit").write_text("1" * 40)), "built from another commit")
-expect(run(lambda at, f: (at / "UpdraftSetup-1.2.2-windows-x64.exe").write_bytes(b"x")), "UpdraftSetup-1.2.2-windows-x64.exe is no part of a release")
+expect(run(lambda at, f: (at / "Updraft-1.2.2-windows-x64.msi").write_bytes(b"x")), "Updraft-1.2.2-windows-x64.msi is no part of a release")
 expect(run(lambda at, f: f.update({"vcruntime140_1.dll": arm64ec(True)}), "arm64", 0xAA64), "is missing", never=("is no program",))
 expect(run(lambda at, f: f.update({"vcruntime140_1.dll": arm64ec(False)}), "arm64", 0xAA64), "vcruntime140_1.dll: is no program for windows-arm64")
 print("check.py stops what it should")

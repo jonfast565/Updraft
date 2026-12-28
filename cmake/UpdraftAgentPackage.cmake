@@ -1,6 +1,6 @@
 # The agent as a package of its own, by which agents update themselves (docs/self-update.md):
 #   cmake --build BUILD --target updraft_agent_package   -> BUILD/updraft-<version>-<platform>.upkg
-# On Windows it holds the same as UpdraftSetup, so that an uninstall still finds everything (UpdraftWindowsInstaller.cmake).
+# On Windows it holds the same as `agent_package`, so that an uninstall still finds everything (UpdraftWindowsInstaller.cmake).
 # The project's own shared libraries behind a target, through all of its links.
 function(updraft_own_libraries target out)
   set(found ${${out}})
@@ -67,8 +67,8 @@ install(TARGETS ${UPDRAFT_AGENT_LIBRARIES} LIBRARY DESTINATION lib COMPONENT age
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/installer/licences" DESTINATION bin COMPONENT agent-package EXCLUDE_FROM_ALL)
 set(UPDRAFT_VERSION "${PROJECT_VERSION}")
 configure_file("${PROJECT_SOURCE_DIR}/installer/updraft-agent.uds.in" "${_dir}/updraft.uds" @ONLY)
-# A Mac has no libraries of others that an agent could count on, so they come along. On Linux the distribution has them: the .deb asks for them.
-if(APPLE)
+# The libraries of others come along, too: a Mac has none that an agent could count on, and on Linux Updraft Setup is for every distribution.
+if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
   updraft_library_folders(_folders ${UPDRAFT_AGENT_PROGRAMS})
   set(_programs "")
   foreach(program IN LISTS UPDRAFT_AGENT_PROGRAMS)

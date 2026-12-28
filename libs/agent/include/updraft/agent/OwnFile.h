@@ -45,6 +45,8 @@ public:
     static bool tell(const std::string& configFile);
     // The file with `text` in it, its group and rights as before. "" or why not.
     static std::string write(const std::string& configFile, std::string_view text);
+    // Takes one key out, if it is there. "" or why not.
+    static std::string without(const std::string& configFile, const std::string& key);
 
 private:
     static std::string change(const std::string& configFile, const Edit& edit, bool writes);

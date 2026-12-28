@@ -16,7 +16,8 @@ Raise the version first ([versions.md](versions.md)). Each step also runs alone:
 | `notes` | writes `notes.md` anew; the one before becomes `notes.before.md`. `--since v0.27.0` says since when |
 | `draft` | makes or replaces the draft. Only who may write to the repository sees it, and there is no tag yet |
 | `publish` | compares GitHub's files with the checked ones, then makes the draft and its tag `v<version>` public |
-| `status` | what there is |
+| `approve` | approves it for the computers that keep Updraft up to date by themselves. It shows the files and asks first |
+| `status` | what there is, and what is approved until when |
 
 `--without windows-x64,linux-x64` releases without them, and the notes say so. `--no-tests` leaves the tests out. `--commit REF` tries a commit that isn't on `main`; it can't be released.
 
@@ -59,6 +60,25 @@ Windows programs have their libraries linked in, so they do without libidn2: Win
 Claude Code writes them (`claude`, signed in: `claude auth login`). It gets the commit messages since the last release, **which go to Anthropic**, no code, and has no tools. What it is told is in `tools/release/notes-prompt.md`; `UPDRAFT_NOTES_MODEL` names another model.
 It can be wrong: read them.
 
+## Approving it for computers without a fleet
+
+`release.sh approve`, after `publish`, approves the agent, Updraft, Updraft Fleet and the server with the approval key saved on this Mac. It adds a manifest for each to the release and pushes the branch `updates`. **They install by themselves from then on.**
+
+**Once**, before the first time:
+
+```
+updraftctl cert root "Updraft" --out root.pem --key-out root.key       # keep root.key offline, with a copy; never in a repository
+updraftctl cert request owner --out owner.csr                          # your approval key: it stays in this Mac's keychain. It says its fingerprint
+updraftctl cert issue owner.csr --may policy,release,software,grant --fingerprint FINGERPRINT --root root.pem --root-key root.key --trust trust.json
+```
+
+Then put the text of `root.pem` between BEGIN and END, on one line, into `UPDRAFT_HOME_ROOT` (`cmake/UpdraftHome.cmake`), and `trust.json` with `trust.json.sig` alone on a new branch `updates`.
+Only versions built after that offer to keep themselves up to date.
+
+**Before it runs out:** the certificate after 90 days (`updraftctl cert renew`, then push the new trust file), the policy as `updraftctl policy expire` says.
+
+**Making the repository public** shows its whole history. Search that for keys, tokens and personal data first. Computers with a token change over by themselves.
+
 ## Approving it for a fleet
 
 A GitHub release is for people. Agents install only what a person approved: take the `.upkg` files from `build/release/<version>` and go on with [self-update.md](self-update.md).
@@ -67,5 +87,5 @@ A GitHub release is for people. Agents install only what a person approved: take
 
 - **Macs:** the apps have no Developer ID, so macOS warns the first time. `UPDRAFT_CODESIGN_IDENTITY` names a certificate; notarizing isn't built.
   They need the macOS version that this Mac's Homebrew builds for. The table of downloads says which.
-- **Windows:** the installers have no code signature, so SmartScreen warns. There are no `.msi` files: WiX's licence is the owner's to accept.
+- **Windows:** the installers have no code signature, so SmartScreen warns.
 - Mac OS X 10.4 to 10.8 isn't built: it needs Apple's old SDK.

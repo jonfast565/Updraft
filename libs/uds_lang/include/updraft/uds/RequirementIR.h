@@ -18,7 +18,7 @@ namespace updraft::uds
 // runs that installer first).
 struct UPDRAFT_UDS_LANG_EXPORT RequirementIR
 {
-    std::string kind; // os | diskspace | memory | runtime | command | check
+    std::string kind; // os | desktop | diskspace | memory | runtime | command | check
     std::vector<std::string>
         args;              // os: "windows>=10.0.19041"... (any of); diskspace, memory: bytes; runtime: name [version];
                            // command: name [version]; check: function name
@@ -26,6 +26,7 @@ struct UPDRAFT_UDS_LANG_EXPORT RequirementIR
     std::string installer; // runtime /installer: payload-relative path
     std::string installerArgs; // runtime /args
     std::string detect;        // runtime/command /detect: command whose output holds the version
+    std::string section;       // /section: only for this part; without it the rest still installs
     int file = -1;
     int line = 0;
 };

@@ -10,6 +10,7 @@
 #include "updraft/base/Result.h"
 #include "updraft/github/GitHubConfig.h"
 #include "updraft/github/ReleaseAsset.h"
+#include "updraft/github/ReleaseDocuments.h"
 #include "updraft/publish/Export.h"
 
 #include <cstdint>
@@ -83,6 +84,7 @@ public:
         std::vector<std::string> files;
         std::string manifest;
         std::string signature;
+        std::string manifestName = ReleaseDocuments::kManifest; // its product's own in a release with several
     };
 
     // A whole release: the files, then the manifest and its signature last, so that no machine sees a release before
@@ -103,6 +105,8 @@ private:
     base::Result<std::string> asset(const ReleaseAsset& a) const;
     // Adds the signed manifests of one page of releases; the error that stopped it, if any.
     std::optional<base::Error> addManifests(const base::Json& page, std::vector<Manifest>* out) const;
+    std::optional<base::Error> addManifest(const std::string& tag, const ReleaseDocuments& found,
+                                           std::vector<Manifest>* out) const;
     std::string api(const std::string& path) const;
     static std::string repoPath(const Repo& repo);
     GitHubConfig apiConfig() const;

@@ -12,6 +12,7 @@ OwnPartsMachine::OwnPartsMachine(const std::string& part)
     cfg.scope = Scope::System;
     cfg.platform = kPlatform;
     cfg.allowForeignTarget = true;
+    base::Fs::makeDirs(cfg.system.sysRoot + "/usr/share/xsessions"); // it has a desktop
     cfg.ownUpdate.dir = f.root + "/opt/updraft";
     cfg.ownUpdate.confirmMs = 1500;
     cfg.ownUpdate.timeoutMs = 6000;

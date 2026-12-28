@@ -206,7 +206,7 @@ Words ScriptWords::flags(std::string_view command)
         { "page", { "/validate" } },
         { "var", { "/GLOBAL" } },
         { "field", { "/required", "/pattern", "/options", "/if" } },
-        { "requires", { "/dir", "/installer", "/args", "/detect" } },
+        { "requires", { "/dir", "/installer", "/args", "/detect", "/section" } },
         { "activation", { "/page", "/key", "/out", "/timeout", "/offline", "/deactivate" } }
     };
 
@@ -255,7 +255,10 @@ const Words& ScriptWords::firstArgument(std::string_view command)
         { "field", fieldKinds() },
         { "function", callbacks() },
         { "requestexecutionlevel", { "admin", "user" } },
-        { "requires", { "os", "diskspace", "memory", "runtime", "command", "check" } },
+        {
+            "requires",
+            { "os", "desktop", "diskspace", "memory", "runtime", "command", "check" }
+        },
         { "writeregstr", hives },
         { "writeregexpandstr", hives },
         { "writeregdword", hives },

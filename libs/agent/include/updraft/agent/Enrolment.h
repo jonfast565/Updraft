@@ -8,6 +8,7 @@
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
 #include "updraft/io/HttpClient.h"
+#include "updraft/model/HomeFleet.h"
 
 #include <functional>
 #include <memory>
@@ -31,6 +32,7 @@ public:
         std::string code;
         Scope scope = Scope::System;
         std::string root; // the certificate itself, instead of rootFile
+        HomeFleet home = HomeFleet::builtIn();
     };
 
     // What the window asks for: {"server", "root", "code"} in a file only its user can read, and the file's hash.
@@ -47,9 +49,9 @@ public:
     // The code goes out of agent.json once it was used: others could join with one for several machines. "" or why not.
     static std::string dropCode(const std::string& configFile);
 
-private:
     static std::string machineOf(const AgentConfig& c);
 
+private:
     static std::string reportUrl(std::string server);
 
     static std::optional<base::Json> ownFile(const Request& request, std::string* why); // or what a new one begins with

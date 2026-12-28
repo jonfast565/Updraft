@@ -16,6 +16,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/package/PackageSignature.h"
 #include "updraft/package/Sfx.h"
+#include "updraft/setup/ElevatedInstall.h"
 #include "updraft/setup/Elevation.h"
 #include "updraft/setup/SetupOptions.h"
 #include "updraft/setup/SetupSession.h"
@@ -197,6 +198,37 @@ public:
         REQUIRE_MESSAGE(session.load(&err), err.c_str());
         REQUIRE(session.install(nullptr).ok);
         REQUIRE(!::updraft::test::FileInfo::exists(options.instDir));
+    }
+
+    // What the wizard hands to the setup that runs with an administrator's rights, and what it makes of its answer.
+    void aSecondSetupInstallsWhatWasChosen()
+    {
+        SetupOptions options;
+        options.package = upkg;
+        options.sandbox = root + "/elevated";
+        options.instDir = root + "/elevated/inst";
+        SetupSession session(options);
+        std::string err;
+        REQUIRE_MESSAGE(session.load(&err), err.c_str());
+        REQUIRE(!ElevatedInstall::isNeeded(session)); // a sandbox needs nobody's rights
+        const auto args = ElevatedInstall::arguments(session);
+        const auto after = [&args](const std::string& flag)
+        {
+            const auto it = std::ranges::find(args, flag);
+            return it == args.end() || it + 1 == args.end() ? std::string() : *(it + 1);
+        };
+
+        REQUIRE((args.size() > 2 && args[0] == "/S" && args[1] == "--elevated"));
+        UPDRAFT_COMPARE(after("--sha256"), session.packageSha256()); // the file the wizard saw, and no other
+        UPDRAFT_COMPARE(after("--dir"), session.installDir());
+        UPDRAFT_COMPARE(after("--sections"), ::updraft::base::Text::join(session.selectedSections(), ","));
+
+        REQUIRE(ElevatedInstall::resultOf(0, "warning: a font is missing\n").ok);
+        UPDRAFT_COMPARE(ElevatedInstall::resultOf(0, "warning: a font is missing\n").warnings.size(), std::size_t(1));
+        REQUIRE(ElevatedInstall::resultOf(2, "").cancelled);
+        UPDRAFT_COMPARE(ElevatedInstall::resultOf(1, "updraft-setup: the disk is full\n").error,
+                        std::string("the disk is full"));
+        UPDRAFT_COMPARE(ElevatedInstall::resultOf(7, "").error, std::string("setup ended with 7"));
     }
 
     void packageHashIsCheckedOnAPrivateCopy()
@@ -502,6 +534,7 @@ UPDRAFT_CASE(TstSetup, parsesNsisAndGnuArguments)
 UPDRAFT_CASE(TstSetup, sfxRoundTripAndTamper)
 UPDRAFT_CASE(TstSetup, sessionInstallsRecordsAndUninstalls)
 UPDRAFT_CASE(TstSetup, dryRunChangesNothing)
+UPDRAFT_CASE(TstSetup, aSecondSetupInstallsWhatWasChosen)
 UPDRAFT_CASE(TstSetup, packageHashIsCheckedOnAPrivateCopy)
 UPDRAFT_CASE(TstSetup, elevatedRelaunchKeepsArgumentsIntact)
 UPDRAFT_CASE(TstSetup, installerTrailerWithAHugeSizeIsRefused)

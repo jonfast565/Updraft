@@ -13,6 +13,7 @@
 #include "updraft/ui/RightsDesk.h"
 #include "updraft/ui/HistoryModel.h"
 #include "updraft/ui/ProgramsDesk.h"
+#include "updraft/ui/KeepUpdatedDesk.h"
 #include "updraft/ui/ProductPage.h"
 #include "updraft/ui/ScriptsAhead.h"
 #include "updraft/ui/SettingsDesk.h"
@@ -44,6 +45,7 @@ class UPDRAFT_UI_EXPORT AgentDesk : public QObject
     Q_PROPERTY(updraft::ui::HelpDesk* help READ help CONSTANT FINAL)
     Q_PROPERTY(updraft::ui::RightsDesk* rights READ rights CONSTANT FINAL)
     Q_PROPERTY(updraft::ui::SettingsDesk* settings READ settings CONSTANT FINAL)
+    Q_PROPERTY(updraft::ui::KeepUpdatedDesk* keepUpdated READ keepUpdated CONSTANT FINAL)
     Q_PROPERTY(updraft::ui::ScriptsAhead* scripts READ scripts CONSTANT FINAL)
     Q_PROPERTY(int place READ place WRITE setPlace NOTIFY placeChanged FINAL)
     Q_PROPERTY(bool online READ online NOTIFY changed FINAL)
@@ -98,6 +100,8 @@ public:
     ProgramsDesk* programs() { return &m_programs; }
 
     SettingsDesk* settings() { return &m_settings; }
+
+    KeepUpdatedDesk* keepUpdated() { return &m_keepUpdated; }
 
     ScriptsAhead* scripts() { return &m_scripts; }
 
@@ -189,6 +193,7 @@ private:
     RightsDesk m_rights;
     ScriptsAhead m_scripts;
     SettingsDesk m_settings;
+    KeepUpdatedDesk m_keepUpdated;
     int m_place = Updates;
     Message m_message;
     QHash<QString, QString> m_told; // by key: a dismissed message stays dismissed

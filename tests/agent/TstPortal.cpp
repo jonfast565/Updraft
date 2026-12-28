@@ -10,6 +10,7 @@
 #include "TestService.h"
 #include "updraft/agent/Catalogue.h"
 #include "updraft/agent/Chosen.h"
+#include "updraft/agent/OwnParts.h"
 #include "updraft/agent/OwnUpdate.h"
 #include "updraft/agent/PortalEndpoint.h"
 #include "updraft/agent/Removal.h"
@@ -222,6 +223,65 @@ public:
             shop.start(); // this program still says another number: no second round
             CHECK_EQ(shop.f.installed(shop.e->db(), OwnUpdate::kId), "9.0.0");
             CHECK(!fs::exists(swap));
+        }
+    }
+
+    // From its .msi: the newer .msi, and the one before when the new agent doesn't start.
+    // On Windows it is in the package that is installed already
+    void theConsoleFromTheAgentsPackage()
+    {
+        for (const std::string code : { "0", "1603" })
+        {
+            Shop shop;
+            shop.ownPackage();
+            shop.cfg.ownUpdate.enabled = false;
+            shop.f.offer(OwnParts::kConsole, Fixture::release());
+            shop.f.product = OwnParts::kConsole;
+            shop.f.setPolicy(1, "9.0.0");
+
+            const std::string version = shop.f.instDir() + "/version";
+            REQUIRE(writeFile(shop.f.root + "/cached.msi", version + "\n1\n" + code + "\n"));
+            shop.start();
+            CHECK_EQ(shop.state(OwnParts::kConsole), "available");
+            REQUIRE_EQ(shop.e->portalInstall(OwnParts::kConsole), "");
+            shop.settle();
+            CHECK_EQ(readAll(version + ".calls"),
+                     "/i updraft-1.msi /qn /norestart ADDLOCAL=Fleet MSIRESTARTMANAGERCONTROL=Disable\n");
+            CHECK_EQ(shop.f.installed(shop.e->db(), OwnParts::kConsole).empty(), code != "0");
+        }
+    }
+
+    void theAgentFromItsPackage()
+    {
+        for (const bool works : { true, false })
+        {
+            Shop shop;
+            shop.ownPackage();
+            shop.f.setPolicy(1, "9.0.0");
+            shop.cfg.ownUpdate.timeoutMs = works ? 30000 : 1500;
+            shop.start();
+            shop.e.reset();
+            const updraft::selfswap::SwapDir swap(updraft::selfswap::SwapDir::forStateDir(shop.cfg.stateDir));
+            const std::string wanted = works ? "starting" : "rolledBack";
+            const auto done = [&]
+            {
+                const auto st = swap.readState();
+                return st && updraft::selfswap::Phases::name(st->phase) == wanted;
+            };
+
+            REQUIRE(updraft::test::Wait::waitFor(done, 30000));
+            CHECK_EQ(readAll(shop.f.instDir() + "/version"), works ? "2" : "1");
+            CHECK_EQ(shop.file(), "old"); // nothing touched the files that Windows Installer keeps
+            shop.e = std::make_unique<TestEngine>(shop.cfg);
+            std::string why;
+            REQUIRE_MESSAGE(shop.e->start(&why), why);
+            const auto isSwapGone = [&]
+            {
+                return !fs::exists(swap.path);
+            };
+
+            REQUIRE(updraft::test::Wait::waitFor(isSwapGone, 30000));
+            CHECK_EQ(shop.f.installed(shop.e->db(), OwnUpdate::kId), works ? "9.0.0" : OwnUpdate::running().toString());
         }
     }
 
@@ -1110,6 +1170,8 @@ public:
 UPDRAFT_CASE(TstPortal, aPackageFromEndToEnd)
 UPDRAFT_CASE(TstPortal, whyNot)
 UPDRAFT_CASE(TstPortal, theAgentItself)
+UPDRAFT_CASE(TstPortal, theConsoleFromTheAgentsPackage)
+UPDRAFT_CASE(TstPortal, theAgentFromItsPackage)
 UPDRAFT_CASE(TstPortal, whenTheAgentStaysAsItIs)
 UPDRAFT_CASE(TstPortal, agentJsonsProductsAreNotThePortals)
 UPDRAFT_CASE(TstPortal, withdrawn)

@@ -61,9 +61,24 @@ std::string ManifestBuilder::addPackage(const std::string& path)
                m_out.version + ": one release must hold one product version";
     }
 
-    if (!m_platforms.insert(info.platform).second)
+    return addFile(info.platform, path);
+}
+
+std::string ManifestBuilder::addWindowsInstaller(const std::string& platform, const std::string& path)
+{
+    if (!platform.starts_with("windows-") || !path.ends_with(".msi"))
     {
-        return "two packages target " + info.platform;
+        return path + ": an .msi for a Windows platform is expected";
+    }
+
+    return addFile(platform + "-msi", path);
+}
+
+std::string ManifestBuilder::addFile(const std::string& platform, const std::string& path)
+{
+    if (!m_platforms.insert(platform).second)
+    {
+        return "two packages target " + platform;
     }
 
     const auto measured = Measured::of(path);
@@ -81,7 +96,7 @@ std::string ManifestBuilder::addPackage(const std::string& path)
     }
 
     Json json;
-    json.set("platform", info.platform).set("asset", name).set("size", measured->size).set("sha256", measured->sha256);
+    json.set("platform", platform).set("asset", name).set("size", measured->size).set("sha256", measured->sha256);
 
     if (m_in.requiresReboot)
     {
@@ -244,6 +259,14 @@ base::Result<BuiltManifest> ManifestBuilder::build(const ManifestInput& in, std:
     for (const std::string& path : in.packages)
     {
         if (std::string why = builder.addPackage(path); !why.empty())
+        {
+            return refuse(why);
+        }
+    }
+
+    for (const auto& [platform, path] : in.windowsInstallers)
+    {
+        if (std::string why = builder.addWindowsInstaller(platform, path); !why.empty())
         {
             return refuse(why);
         }

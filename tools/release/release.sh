@@ -6,6 +6,7 @@
 #   release.sh notes                 have Claude write the notes, to read and edit
 #   release.sh draft                 a draft of the release on GitHub, which only you see
 #   release.sh publish               make that draft public
+#   release.sh approve               approve it for the computers that keep Updraft up to date by themselves; asks first
 #   release.sh status                what there is
 # Options, before or after:
 #   --commit REF      not origin/main. A commit that isn't on main can be built and checked, not released
@@ -14,7 +15,7 @@
 #   --no-tests        build without running the tests
 source "$(dirname "$0")/common.sh"
 
-usage() { sed -n '2,14p' "$0"; exit "${1:-2}"; }
+usage() { sed -n '2,15p' "$0"; exit "${1:-2}"; }
 
 COMMAND="" REF=origin/main WITHOUT="${WITHOUT:-}" SINCE="${SINCE:-}" TESTS=1 ONLY=()
 while [ $# -gt 0 ]; do
@@ -85,6 +86,7 @@ status() {
   done
   if [ -f "$OUT/notes.md" ]; then echo "  notes: $OUT/notes.md"; else echo "  notes: none"; fi
   the_repo; if released; then echo "  GitHub: released"; elif gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then echo "  GitHub: a draft"; else echo "  GitHub: nothing"; fi
+  if [ -n "$(git -C "$MAIN" ls-remote --heads origin updates)" ]; then "$HERE/approve.sh" show || true; else echo "  approved: nothing yet"; fi
 }
 
 may_release() {
@@ -100,6 +102,7 @@ case "${COMMAND:-all}" in
   notes) "$HERE/notes.sh" ;;
   draft) may_release; check; "$HERE/github.sh" draft ;;
   publish) may_release; "$HERE/github.sh" publish ;;
+  approve) the_repo; released || die "$VERSION isn't released yet: release.sh publish"; check; "$HERE/approve.sh" ;;
   status) status ;;
   all)
     the_repo

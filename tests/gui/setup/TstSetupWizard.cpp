@@ -1024,6 +1024,48 @@ FunctionEnd
                         err.c_str()); // an administrator trusts less
     }
 
+    // `Requires ... /section`: only that part can't be ticked, and says why; the rest installs.
+    void aPartThatCannotRunHere()
+    {
+        const QByteArray script = R"(Product "acme"
+Name "Acme Studio"
+Version 1.0.0
+InstallDir "$TEMP\Acme"
+Requires diskspace 20GB /section CONSOLE
+Page welcome
+Page components
+Page instfiles
+Section "Main" MAIN /required
+  CreateDirectory "$INSTDIR\data"
+SectionEnd
+Section /o "Console" CONSOLE
+  CreateDirectory "$INSTDIR\console"
+SectionEnd
+)";
+        const QString pkg = root + "/part.upkg";
+        std::string err;
+        REQUIRE_MESSAGE(buildScriptPackage(script, pkg, &err), err.c_str());
+        REQUIRE(updraft::test::writeFile(root + "/part/sys/prereqs.json", R"({"free_bytes": 4200000000})"));
+        SetupOptions options;
+        options.package = updraft::test::u8(pkg);
+        options.sandbox = updraft::test::u8(root + "/part");
+        options.instDir = updraft::test::u8(root + "/part/inst");
+        options.silent = true;
+        SetupSession session(options);
+        REQUIRE_MESSAGE(session.load(&err), err.c_str());
+        SetupLook look(session);
+        REQUIRE(!look.shows("requirements"));
+        look.next();
+        REQUIRE((look.shows("section-CONSOLE") && !look.ticked("section-CONSOLE") && !look.enabled("section-CONSOLE")));
+        const QString why = look->current<SectionsPage>()->choice("CONSOLE")->note;
+        REQUIRE_MESSAGE(why.contains("Not enough disk space"), qPrintable(why));
+        look.snap("12-part-refused");
+        look.next();
+        look.finish();
+        REQUIRE_MESSAGE(look->result().ok, qPrintable(look.error()));
+        REQUIRE((QFileInfo(root + "/part/inst/data").isDir() && !QFileInfo::exists(root + "/part/inst/console")));
+    }
+
     // `Requires`: the Welcome page lists what this computer lacks and will not go on; a silent run exits with 6.
     void welcomePageShowsUnmetRequirements()
     {
@@ -1252,6 +1294,7 @@ UPDRAFT_CASE(TstSetupWizard, activityLogShowsStepsAndOutcome)
 UPDRAFT_CASE(TstSetupWizard, integrationPageDrivesTheInstall)
 UPDRAFT_CASE(TstSetupWizard, modifyAddsAndRemovesSections)
 UPDRAFT_CASE(TstSetupWizard, modifyAndRepairWizards)
+UPDRAFT_CASE(TstSetupWizard, aPartThatCannotRunHere)
 UPDRAFT_CASE(TstSetupWizard, welcomePageShowsUnmetRequirements)
 UPDRAFT_CASE(TstSetupWizard, defaultAppFollowUpOnFinishPage)
 UPDRAFT_CASE(TstSetupWizard, publisherBranding)

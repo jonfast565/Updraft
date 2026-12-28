@@ -15,6 +15,7 @@
 #include "updraft/github/RepoRef.h"
 #include "updraft/live/Transport.h"
 #include "updraft/live/Transports.h"
+#include "updraft/model/HomeFleet.h"
 #include "updraft/model/SystemItems.h"
 #include "updraft/model/UndoRule.h"
 #include "updraft/uds/SystemContext.h"
@@ -44,8 +45,9 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig
     std::string policyPath = "channels.json";
     std::int64_t minPolicySerial = 0; // older policies are refused, also on a machine that never had one
     std::string policyRef = "main";
-    std::string rootCertificate; // DER; the one thing a machine is set up to trust. Only this file sets it.
-    std::string machineId;       // default: core machineId()
+    HomeFleet home = HomeFleet::builtIn(); // Updraft's own, which serves a machine without a fleet
+    std::string rootCertificate;           // DER; the one thing a machine is set up to trust. Only this file sets it.
+    std::string machineId;                 // default: core machineId()
     std::vector<std::string> hostGroups;
     std::vector<std::string> categories;        // "role.kiosk": what the fleet sorts this machine by
     std::vector<std::string> audiences() const; // both: a package may be for either
@@ -342,6 +344,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig
     {
         bool enabled = true;
         std::string dir;        // tests: where it is installed; "" = where the running program is
+        std::string installer;  // tests: stands in for Windows Installer
         int confirmMs = 30000;  // how long a new version stays up before it counts as working
         int timeoutMs = 180000; // how long the helper waits for that before it puts the old version back
     } ownUpdate;

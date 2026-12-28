@@ -39,6 +39,8 @@ public:
     // Linux the os-release VERSION_ID, Windows "10" / "11" for desktop releases (unverified); "unknown" when
     // unreadable.
     static std::string productVersion();
+    // Whether windows can be shown here. `sysRoot`: the sandbox's root, "" = this computer.
+    static bool hasDesktop(std::string_view os, const std::string& sysRoot);
     // What a detection command prints (stdout and stderr, at most 64 KiB), "" if it cannot run or takes over 15 s.
     static std::string commandOutput(const std::string& command);
     // `path` with the platform's separators, for messages.

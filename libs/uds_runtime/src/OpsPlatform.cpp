@@ -3,11 +3,13 @@
 // sandboxes and against the real system only in UPDRAFT_WINDOWS_SUPPORT builds.
 #include "BuiltinOps.h"
 #include "JournaledFile.h"
+#include "MacApplication.h"
 #include "Reg.h"
 #include "Shortcut.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/uds/Files.h"
+#include "updraft/uds/OpApi.h"
 #include "updraft/uds/Strings.h"
 #include "updraft/uds/SystemProbe.h"
 #include "updraft/uds/SystemRules.h"
@@ -351,6 +353,8 @@ void registerPlatformOps(OpRegistry& m)
 {
     m.add("createshortcut", opCreateShortcut);
     m.add("adduninstallentry", opAddUninstallEntry);
+    m.add("macapplication", MacApplication::install);
+    registerLogReplayer("application", MacApplication::takeBack);
 }
 
 } // namespace updraft::uds

@@ -52,15 +52,20 @@ public:
                    std::function<void(base::Result<FetchedFile>)> cb, std::int64_t maxBytes = 4 * 1024 * 1024);
     // For streaming a large asset with DownloadManager; no token unless `assetApiUrl` is on the API's origin.
     io::HttpRequest assetDownloadRequest(const std::string& assetApiUrl) const;
+    // Without a token by the public address, if there is one.
+    io::HttpRequest assetDownloadRequest(const ReleaseAsset& asset) const;
 
     static std::optional<Release> parseRelease(const base::Json& o);
+
+    // Goes on as for a public repository: files and downloads by their public addresses, which GitHub doesn't count.
+    void dropToken() { m_config.token.clear(); }
 
 private:
     struct Answer;
     void apiGet(const std::string& url, const std::string& accept, const std::string& etag, std::int64_t maxBytes,
                 std::function<void(base::Result<Answer>)> cb);
     std::optional<base::Error> rateLimited() const;
-    void noteRateLimit(const Answer& a);
+    bool isPublic(const std::string& url) const; // an address that may be used without a token
     static std::optional<base::Error> failure(const Answer& a, const RateLimit& limit);
 
     GitHubConfig m_config;

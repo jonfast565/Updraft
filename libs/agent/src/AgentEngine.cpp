@@ -21,6 +21,7 @@
 #include "updraft/agent/NearbyPass.h"
 #include "updraft/agent/NetworkCard.h"
 #include "updraft/agent/OpenPrograms.h"
+#include "updraft/agent/OwnPackage.h"
 #include "updraft/agent/OwnParts.h"
 #include "updraft/agent/OwnUpdate.h"
 #include "updraft/agent/PackageCache.h"
@@ -174,6 +175,8 @@ void AgentEngine::makeMembership()
 
 void AgentEngine::makeSource()
 {
+    m_home = std::make_unique<HomeUpdates>(m_config, m_db, *m_http);
+
     auto options = m_downloads.options();
     options.maxBytesPerSec = m_config.maxBytesPerSec;
     m_downloads.setOptions(options);
@@ -448,6 +451,11 @@ bool AgentEngine::start(std::string* err)
     if (!openState(err))
     {
         return false;
+    }
+
+    if (!m_home->settle())
+    {
+        return refused(err, m_db.lastError());
     }
 
     addProductRecords();
@@ -760,6 +768,11 @@ void AgentEngine::selfUpdateSettled()
 {
     emitEvent("stateChanged", status());
 
+    if (!m_db.setting("window.back").empty())
+    {
+        m_openTimer.start(openAppInterval()); // it closed for the version that runs now
+    }
+
     if (m_started)
     {
         pump();
@@ -784,6 +797,13 @@ selfswap::SwapPlan AgentEngine::swapPlan(const Job& j, const std::string& mode) 
     plan.stopCommand =
         m_config.selfStopCommand.empty() ? ServiceUnit::defaultStopCommand(m_config.scope) : m_config.selfStopCommand;
     plan.confirmTimeoutMs = pc->selfSwapTimeoutMs;
+
+    if (platformFor(j.spec.product) != m_config.platform)
+    {
+        plan.installer = OwnPackage::installer(m_config);
+        plan.previous = OwnPackage::installed(m_config);
+    }
+
     plan.system = m_config.system;
     plan.allowForeignTarget = m_config.allowForeignTarget;
     return plan;
@@ -856,6 +876,7 @@ void AgentEngine::checkNow()
     }
 
     m_checking = true;
+    m_consoleLacks.reset();
     m_checkAgain = false;
     m_checkBegan = std::chrono::steady_clock::now();
     m_nothingYet = false;
@@ -871,7 +892,39 @@ void AgentEngine::checkNow()
         fetchCatalogue(thenFetchPolicy);
     };
 
-    fetchTrust(then);
+    if (!m_home->wantsLook(m_now(), false))
+    {
+        return fetchTrust(then);
+    }
+
+    const auto looked = [this, then](bool)
+    {
+        fetchTrust(then);
+    };
+
+    lookWithoutToken(looked);
+}
+
+void AgentEngine::lookWithoutToken(std::function<void(bool open)> then)
+{
+    const auto looked = [this, then = std::move(then)](bool open)
+    {
+        if (open)
+        {
+            m_config.github.token.clear();
+            m_client.dropToken();
+
+            const std::string why = m_home->dropToken();
+
+            record(why.empty() ? "info" : "warn", {},
+                   why.empty() ? "Updraft's repository is public: the token for it is gone from the settings"
+                               : "Updraft's repository is public, but its token is still in the settings: " + why);
+        }
+
+        then(open);
+    };
+
+    m_home->look(m_now(), looked);
 }
 
 // Before the policy, and on its own: a policy that did not change says nothing about who may sign the next one. Goes on
@@ -881,9 +934,19 @@ void AgentEngine::fetchTrust(std::function<void()> then)
     const std::string path = TrustFile::beside(m_config.policyPath);
     auto callback = [this, path, then = std::move(then)](base::Result<FetchedFile> f)
     {
+        if (!f && HomeUpdates::refusedToken(f.error()) && m_home->wantsLook(m_now(), true))
+        {
+            const auto looked = [this, then](bool open)
+            {
+                open ? fetchTrust(then) : then();
+            };
+
+            return lookWithoutToken(looked);
+        }
+
         if (!f)
         {
-            log("warn", {}, "no trust file from the update source: " + f.error().message);
+            log("warn", {}, "no trust file from the update source: " + m_home->said(f.error()));
         }
 
         if (!f || f->notModified)
@@ -1033,7 +1096,7 @@ void AgentEngine::onPolicyFetched(base::Result<FetchedFile> doc)
 
     if (!doc.ok())
     {
-        m_lastCheckError = doc.error().message;
+        m_lastCheckError = m_home->said(doc.error());
         log("warn", {}, "policy check failed: " + m_lastCheckError);
         finishCheck();
         return;
@@ -2084,6 +2147,12 @@ void AgentEngine::progress(Job& j, const std::string& phase, double f, const std
 
 void AgentEngine::phaseResolve(Job& j)
 {
+    if (isInOwnPackage(j.spec.product))
+    {
+        phaseFeature(j);
+        return;
+    }
+
     const ProductConfig* pc = productConfig(j.spec.product);
     progress(j, "resolve", 0, "Looking up release " + j.spec.version);
     const auto onFound = [this, id = j.id](base::Result<Release> rel)
@@ -2107,8 +2176,8 @@ void AgentEngine::onRelease(Job& j, base::Result<Release> rel)
     }
 
     j.release = *rel;
-    const ReleaseAsset* ma = j.release.asset("manifest.json");
-    const ReleaseAsset* sa = j.release.asset("manifest.json.sig");
+
+    const auto [ma, sa] = ReleaseDocuments::of(j.release, j.spec.product);
 
     if (!ma || !sa)
     {
@@ -2116,7 +2185,7 @@ void AgentEngine::onRelease(Job& j, base::Result<Release> rel)
         return;
     }
 
-    auto callback = [this, id = j.id, sa](base::Result<std::string> mb)
+    auto callback = [this, id = j.id, sa = sa](base::Result<std::string> mb)
     {
         if (!m_job || m_job->id != id)
         {
@@ -2194,7 +2263,7 @@ void AgentEngine::acceptManifest(Job& job, const std::string& bytes, const std::
         return;
     }
 
-    const Artifact& artifact = *manifest->artifactFor(m_config.platform); // there is one, or it was refused
+    const Artifact& artifact = *manifest->artifactFor(platformFor(job.spec.product)); // there is one, or it was refused
 
     if (artifact.external())
     {
@@ -2227,11 +2296,17 @@ std::string AgentEngine::manifestRefusal(const Job& job, const Manifest& manifes
         return "requires agent " + manifest.minAgent->toString() + " or newer";
     }
 
-    const Artifact* artifact = manifest.artifactFor(m_config.platform);
+    if (job.spec.product == OwnParts::kConsole && !consoleLacks().empty())
+    {
+        return SoftwareOffer::text(consoleLacks());
+    }
+
+    const std::string platform = platformFor(job.spec.product);
+    const Artifact* artifact = manifest.artifactFor(platform);
 
     if (!artifact)
     {
-        return "no artifact for " + m_config.platform;
+        return "no artifact for " + platform;
     }
 
     if (std::string why = versionRefusal(job, manifest); !why.empty())

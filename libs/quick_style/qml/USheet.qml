@@ -10,6 +10,7 @@ T.Dialog {
     property bool ready: true
     property bool stays: false       // the button only says `submitted`: an answer has to come first
     property bool backs: false       // instead of Cancel: one step back
+    property string leave: qsTr("Cancel")
     property bool bare: false        // its answers are among the fields
     property string link             // another way, at the left
     property string why              // why the button is off, beside it
@@ -70,7 +71,7 @@ T.Dialog {
                 id: answers
                 anchors.right: parent.right
                 spacing: 8
-                UButton { id: no; objectName: "no"; text: sheet.backs ? qsTr("Back") : qsTr("Cancel"); onClicked: sheet.backs ? sheet.back() : sheet.reject() }
+                UButton { id: no; objectName: "no"; text: sheet.backs ? qsTr("Back") : sheet.leave; onClicked: sheet.backs ? sheet.back() : sheet.reject() }
                 UButton { id: yes; objectName: "yes"; visible: text !== ""; kind: sheet.danger ? "danger" : "main"; text: sheet.verb; enabled: sheet.ready; onClicked: sheet.stays ? sheet.submitted() : sheet.accept() }
             }
         }

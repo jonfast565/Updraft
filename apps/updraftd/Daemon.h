@@ -31,6 +31,9 @@ class Daemon
 {
 public:
     static int main(int argc, char** argv);
+    // Installs the service, too.
+    static int startService(const std::string& configPath, Scope scope);
+    static int restartService(Scope scope);
 
 private:
     static constexpr int kRestartCode = 75; // self-update: the service manager starts the new binary
@@ -62,7 +65,6 @@ private:
     static int runLoop(io::EventLoop& loop, const std::function<int()>& serve, bool underScm);
     static int installService(const std::string& configPath, Scope scope, bool remove);
     static int writeService(Scope scope, const std::string& path, const std::string& text); // and says how to enable it
-    static int startService(const std::string& configPath, Scope scope);
     static std::string serviceText(const ServiceSpec& s);
     static void watchSignals(io::EventLoop& loop);
     static void keepLogSmall(io::EventLoop& loop);

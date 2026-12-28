@@ -203,6 +203,11 @@ std::string StateDb::currentPolicyJson() const
     return std::string(reinterpret_cast<const char*>(blob.data()), blob.size());
 }
 
+bool StateDb::forgetPolicy()
+{
+    return run("DELETE FROM policy");
+}
+
 bool StateDb::storePolicy(std::int64_t serial, const std::string& json, const std::string& etag)
 {
     const db::Blob body(json.begin(), json.end());

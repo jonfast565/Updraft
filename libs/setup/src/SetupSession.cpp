@@ -288,6 +288,7 @@ bool SetupSession::authenticate(const std::string& pkgPath, std::string* err)
         }
 
         sig = *signature;
+        Fs::writeFileAtomic(pkgPath + ".sig", sig, Fs::Access::Private); // for a wizard that is given the copy
     }
 
     std::error_code ec;
@@ -879,6 +880,25 @@ RunOptions SetupSession::runOptions(Host* host) const
     return options;
 }
 
+// A requirement of one part counts only where that part is installed.
+bool SetupSession::concerns(const RequirementStatus& status) const
+{
+    return status.section.empty() || containsNoCase(selectedSections(), status.section);
+}
+
+std::string SetupSession::whyNotSection(const std::string& id) const
+{
+    for (const RequirementStatus& status : requirements())
+    {
+        if (!id.empty() && !status.met && !status.willInstall && Text::equalsIgnoreCase(status.section, id))
+        {
+            return status.message;
+        }
+    }
+
+    return {};
+}
+
 std::vector<std::string> SetupSession::missingRequirements() const
 {
     std::vector<std::string> missing;
@@ -890,7 +910,7 @@ std::vector<std::string> SetupSession::missingRequirements() const
 
     for (const RequirementStatus& status : requirements())
     {
-        if (!status.met && !status.willInstall)
+        if (!status.met && !status.willInstall && concerns(status))
         {
             missing.push_back(status.message);
         }

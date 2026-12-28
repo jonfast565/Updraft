@@ -279,6 +279,18 @@ public:
             ::updraft::test::SignedWith::key(kp.publicKey, DocumentKind::Release, json, std::string(sig.readAll())),
             "the manifest must be signed");
 
+        // in a release with several products it is called after its own
+        ctl = runCtl(
+        {
+            "release", "create", "--key", dir.filePath("k.key"), "--product", "vendor-tool", "--version", "2.0.0",
+            "--external", dir.filePath("a.json"), "--shared", "--out-dir", dir.filePath("shared")
+        },
+                     env);
+        REQUIRE_MESSAGE(ctl.code == 0, ctl.err);
+        REQUIRE(::updraft::test::FileInfo::exists(dir.filePath("shared/vendor-tool.manifest.json")));
+        REQUIRE(::updraft::test::FileInfo::exists(dir.filePath("shared/vendor-tool.manifest.json.sig")));
+        REQUIRE(!::updraft::test::FileInfo::exists(dir.filePath("shared/manifest.json")));
+
         // a plain-http address is refused where the manifest is built, so it can never be published
         ctl = runCtl(
         {

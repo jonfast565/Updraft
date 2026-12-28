@@ -55,6 +55,8 @@ public:
           m_tag(p.isSet("tag") ? p.value("tag") : "v" + m_built.version)
     {}
 
+    std::string manifestName() const;
+
     int toFolder() const;
 
     // A version that is there for other systems gets these too, so the key signs once more.

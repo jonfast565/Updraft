@@ -79,7 +79,8 @@ std::optional<base::Error> GitHubClient::failure(const Answer& a, const RateLimi
     return base::Error
     {
         Kind::Http,
-        base::Text::trimmed("HTTP " + std::to_string(a.status) + " " + msg),
+        base::Text::trimmed("HTTP " + std::to_string(a.status) + " " + msg +
+                            (a.status == 401 ? " (bad or missing token)" : "")),
         a.status
     };
 }
@@ -87,7 +88,8 @@ std::optional<base::Error> GitHubClient::failure(const Answer& a, const RateLimi
 void GitHubClient::apiGet(const std::string& url, const std::string& accept, const std::string& etag,
                           std::int64_t maxBytes, std::function<void(base::Result<Answer>)> cb)
 {
-    if (const auto limited = rateLimited())
+    // the public addresses of files have no part in that limit
+    if (const auto limited = GitHubApi::onApiOrigin(m_config, url) ? rateLimited() : std::nullopt)
     {
         return cb(*limited);
     }
@@ -232,6 +234,18 @@ io::HttpRequest GitHubClient::assetDownloadRequest(const std::string& assetApiUr
     return GitHubApi::request(m_config, assetApiUrl, "application/octet-stream"); // the token only on the API's origin
 }
 
+bool GitHubClient::isPublic(const std::string& url) const
+{
+    const auto parsed = base::Url::parse(url);
+
+    return m_config.token.empty() && parsed && (parsed->scheme() == "https" || !m_config.apiBase.starts_with("https:"));
+}
+
+io::HttpRequest GitHubClient::assetDownloadRequest(const ReleaseAsset& asset) const
+{
+    return assetDownloadRequest(isPublic(asset.browserDownloadUrl) ? asset.browserDownloadUrl : asset.apiUrl);
+}
+
 void GitHubClient::fetchAsset(const ReleaseAsset& asset, std::function<void(base::Result<std::string>)> cb,
                               std::int64_t maxBytes)
 {
@@ -274,13 +288,14 @@ void GitHubClient::fetchAsset(const ReleaseAsset& asset, std::function<void(base
         cb(std::move(r->body));
     };
 
-    HttpGet::run(m_http, assetDownloadRequest(asset.apiUrl), maxBytes, std::move(prompt));
+    HttpGet::run(m_http, assetDownloadRequest(asset), maxBytes, std::move(prompt));
 }
 
 void GitHubClient::fetchFile(const RepoRef& repo, const std::string& path, const std::string& ref,
                              const std::string& knownEtag, std::function<void(base::Result<FetchedFile>)> cb,
                              std::int64_t maxBytes)
 {
+    std::string url = GitHubApi::publicFile(m_config, repo, ref, path);
     std::string encodedPath;
 
     for (const std::string& seg : base::Text::split(path, '/'))
@@ -291,11 +306,10 @@ void GitHubClient::fetchFile(const RepoRef& repo, const std::string& path, const
         }
     }
 
-    std::string url = GitHubApi::url(m_config, GitHubApi::repoPath(repo) + "/contents" + encodedPath);
-
-    if (!ref.empty())
+    if (url.empty())
     {
-        url += "?ref=" + GitHubApi::encode(ref);
+        url = GitHubApi::url(m_config, GitHubApi::repoPath(repo) + "/contents" + encodedPath) +
+              (ref.empty() ? std::string() : "?ref=" + GitHubApi::encode(ref));
     }
 
     auto callback = [cb = std::move(cb)](base::Result<Answer> r)

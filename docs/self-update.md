@@ -1,6 +1,7 @@
 # Updating Updraft itself
 
 Every part of Updraft is kept up to date like any other software, once a person has granted its package. There is no updater of its own.
+A computer of a fleet gets what its fleet approved. **One without a fleet can get it from Updraft's own project** (next section).
 
 | Part | Package | Updated by | When |
 |---|---|---|---|
@@ -19,11 +20,31 @@ updraftctl catalog --server URL grant updraft-window --name "Updraft window" --v
 ```
 
 A `.dmg` is published as an installer: `updraftctl external add FILE.dmg --platform macos-arm64 -o window.json`, then `release create --product updraft-window --version 1.3.0 --external window.json`.
-On Windows, `updraft_windows_installer`, `updraft_fleet_installer` and `updraft_fleet_server_installer` make the packages together with the installers (`installer/*/*.upkg` in the build folder).
+On Windows, `updraft_windows_packages` makes the packages (`installer/*/*.upkg` in the build folder).
 
 Then put the version in the policy, on the console's Software page or with `updraftctl policy promote`. Channels, staged rollouts, recalls and maintenance windows work as for other products.
 
 **Order:** server, agents, window, console. A newer server understands older agents and consoles.
+
+## A computer without a fleet
+
+Updraft asks once: **Keep Updraft up to date?** Later it is in **Settings**. From then on new versions of Updraft, and of Updraft Fleet where it is installed, install by themselves.
+On a computer that belongs to a fleet it doesn't ask.
+
+| | |
+|---|---|
+| Whom it believes | the root certificate that this version has built in (`cmake/UpdraftHome.cmake`). A build without one offers nothing |
+| Where the versions are | GitHub: the releases, and the branch `updates` with who may approve, what is approved and which packages may be installed |
+| Token | only while the repository is private: one with "Contents: read" on it. **It can read the source code, too**, because GitHub has no narrower right |
+| Where the token is | in `agent.json`, which only its owner can read. Another one goes into **Settings** |
+| What it sends | nothing about the computer. GitHub sees its address |
+
+- All of it is checked before anything is written. When the updater doesn't start, it is as before.
+- `updraftd keep-updated --look` says what is there. The window hands the token over in a private file that is removed as it is read: an administrator's prompt has no other way that others can't see.
+- **When the repository becomes public,** the agent notices within a day, and at once when GitHub refuses the token. It then takes the token out of its settings. If it becomes private again, a new one is needed; what is installed stays.
+- **Joining a fleet later** replaces all of this: from then on the fleet decides.
+- Updraft Fleet can be added later in **Get software**, where the system is new enough for it.
+- Approvals run out. Without a new one, computers stay on the version they have.
 
 ## On a machine
 

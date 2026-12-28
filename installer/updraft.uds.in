@@ -1,12 +1,11 @@
 ; Installer for Updraft itself (built with Updraft's own tooling).
 ;
-; Payload layout (assembled by the `updraft_windows_installer` CMake target):
+; Payload layout (assembled by the `agent_package` CMake target):
 ;   bin/   updraft.exe updraftd.exe updraftctl.exe updraft-setup.exe updraft-setup-static.exe, the MSVC runtime, Qt's DLLs and plugins
 ;   etc/   agent.json.sample           <- operators replace the sample's root_certificate/policy_repo before first start
 ;
-; Build:  cmake -DUPDRAFT_WINDOWS_SUPPORT=ON -DUPDRAFT_WINDOWS_INSTALLER=ON ... && cmake --build . --target updraft_windows_installer
-; Run:    UpdraftSetup.exe /S [/D=C:\Tools\Updraft]   (the self-contained stub has no wizard, so installs are silent)
-; The .msi (target updraft_agent_msi) installs the same files.
+; Build:  cmake -DUPDRAFT_WINDOWS_SUPPORT=ON -DUPDRAFT_WINDOWS_INSTALLER=ON ... && cmake --build . --target updraft_windows_packages
+; The .msi (target updraft_msi) installs the same files.
 ; The same script also installs on Linux/macOS (to /opt/updraft, /Applications/Updraft) which is how it is tested in CI.
 
 Product "updraft"

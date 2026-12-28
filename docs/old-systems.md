@@ -75,7 +75,7 @@ An install is refused before anything changes when its script needs what the cli
 - the rule about answers in paths, because nobody is asked anything there. Whole values in commands, the system's own folders and (Mac OS X, as root)
   other people's links are treated as in the newer agents. On Mac OS X the client looks at a path and then uses it, so somebody who swaps a folder at
   just that moment is not noticed; the newer agents hold the folder open instead.
-- on Windows: `Symlink`. On old Macs: `Symlink`, `Chmod`, the registry, environment variables, and arguments for scripts and programs.
+- on Windows: `Symlink`. On old Macs: `MacApplication`, `Symlink`, `Chmod`, the registry, environment variables, and arguments for scripts and programs.
 - a file name the system cannot have (31 characters on Mac OS 9).
 
 `CreateShortcut` does nothing on Windows 3.1, NT 3.x and System 6, which have no shortcuts: the program is installed without one.

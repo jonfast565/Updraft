@@ -14,22 +14,23 @@ import zipfile
 
 ALL = {   # platform: (what the notes call it, {file: what it is})
     "windows-x64": ("Windows 10 and later, x64", {
-        "UpdraftSetup-{v}-windows-x64.exe": "Agent and its window", "UpdraftFleetSetup-{v}-windows-x64.exe": "Fleet console",
-        "UpdraftFleetServerSetup-{v}-windows-x64.exe": "Fleet server", "updraft-agent-{v}-windows-x64.zip": "Agent, the files alone",
+        "Updraft-{v}-windows-x64.msi": "Updraft, and Updraft Fleet if ticked", "UpdraftFleetServer-{v}-windows-x64.msi": "Fleet server",
+        "updraft-agent-{v}-windows-x64.zip": "Agent, the files alone",
         "updraft-{v}-windows-x64.upkg": "", "updraft-fleet-{v}-windows-x64.upkg": "", "updraft-fleet-server-{v}-windows-x64.upkg": ""}),
     "windows-arm64": ("Windows 11, Arm", {
-        "UpdraftSetup-{v}-windows-arm64.exe": "Agent and its window", "UpdraftFleetSetup-{v}-windows-arm64.exe": "Fleet console",
-        "UpdraftFleetServerSetup-{v}-windows-arm64.exe": "Fleet server", "updraft-agent-{v}-windows-arm64.zip": "Agent, the files alone",
+        "Updraft-{v}-windows-arm64.msi": "Updraft, and Updraft Fleet if ticked", "UpdraftFleetServer-{v}-windows-arm64.msi": "Fleet server",
+        "updraft-agent-{v}-windows-arm64.zip": "Agent, the files alone",
         "updraft-{v}-windows-arm64.upkg": "", "updraft-fleet-{v}-windows-arm64.upkg": "", "updraft-fleet-server-{v}-windows-arm64.upkg": ""}),
     "mac-arm64": ("macOS {macos} and later, Apple silicon", {
-        "updraft-window-{v}-macos-arm64.dmg": "Agent's window", "updraft-fleet-{v}-macos-arm64.dmg": "Fleet console, with the server",
-        "updraft-{v}-macos-arm64.upkg": "Agent"}),
+        "Updraft-Setup-{v}-macos-arm64.dmg": "Updraft, and Updraft Fleet if ticked",
+        "updraft-window-{v}-macos-arm64.dmg": "", "updraft-fleet-{v}-macos-arm64.dmg": "Fleet console alone, with the server",
+        "updraft-{v}-macos-arm64.upkg": ""}),
     "linux-x64": ("Debian 13 and later, x64", {
-        "updraft-agent_{v}_amd64.deb": "Agent", "updraft-{v}-linux-x64.upkg": "", "updraft-window-{v}-linux-x64.upkg": "Agent's window",
-        "updraft-fleet-{v}-linux-x64.upkg": "Fleet console, with the server", "updraft-fleet-server-{v}-linux-x64.upkg": "Fleet server"}),
+        "Updraft-Setup-{v}-linux-x64": "Updraft, and Updraft Fleet if ticked", "updraft-agent_{v}_amd64.deb": "Agent alone",
+        "updraft-{v}-linux-x64.upkg": "", "updraft-window-{v}-linux-x64.upkg": "", "updraft-fleet-{v}-linux-x64.upkg": "", "updraft-fleet-server-{v}-linux-x64.upkg": "Fleet server"}),
     "linux-arm64": ("Debian 13 and later, Arm", {
-        "updraft-agent_{v}_arm64.deb": "Agent", "updraft-{v}-linux-arm64.upkg": "", "updraft-window-{v}-linux-arm64.upkg": "Agent's window",
-        "updraft-fleet-{v}-linux-arm64.upkg": "Fleet console, with the server", "updraft-fleet-server-{v}-linux-arm64.upkg": "Fleet server"}),
+        "Updraft-Setup-{v}-linux-arm64": "Updraft, and Updraft Fleet if ticked", "updraft-agent_{v}_arm64.deb": "Agent alone",
+        "updraft-{v}-linux-arm64.upkg": "", "updraft-window-{v}-linux-arm64.upkg": "", "updraft-fleet-{v}-linux-arm64.upkg": "", "updraft-fleet-server-{v}-linux-arm64.upkg": "Fleet server"}),
     "old-systems": ("Old systems", {
         "Updraft-{v}-windows-3.1-to-me.zip": "Windows 3.1, 95, 98, Me", "Updraft-{v}-windows-nt-3.1-to-8.1.zip": "Windows NT 3.1 to 8.1",
         "Updraft-{v}-macos-6-to-8-68k.zip": "System 6 to Mac OS 8.1, 68K", "Updraft-{v}-macos-7-to-9-powerpc.zip": "Mac OS 7.1.2 to 9, PowerPC",

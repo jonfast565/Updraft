@@ -246,10 +246,11 @@ SectionEnd
     std::string product = "acme-app"; // what makePackage, publish and setPolicy are about
     std::string
         sectionExtra; // makePackage: UDS lines after the payload, e.g. "  Sleep 300\n" to make an install take a while
-    bool allowDowngrade = false; // publish with "downgrade_allowed": true
-    bool noUndo = false;         // publish with "undo_allowed": false
-    std::string notes;           // publish with "notes_md"
-    std::string staticRoot;      // non-empty: everything published is also written there in the static-host layout
+    bool allowDowngrade = false;                // publish with "downgrade_allowed": true
+    bool noUndo = false;                        // publish with "undo_allowed": false
+    std::string manifestName = "manifest.json"; // publish calls it so on GitHub
+    std::string notes;                          // publish with "notes_md"
+    std::string staticRoot; // non-empty: everything published is also written there in the static-host layout
 
     // Writes one asset into the static layout (through the same writer `release create --to dir:` uses).
     void mirror(const std::string& tag, const std::string& name, const std::string& bytes)
@@ -312,9 +313,9 @@ SectionEnd
         const std::string tag = "v" + version;
         manifests[version] = manifest;
         pkgAssetId[version] = gh.addAsset("acme", "app", tag, p.asset, p.pkg);
-        gh.addAsset("acme", "app", tag, "manifest.json", manifest);
+        gh.addAsset("acme", "app", tag, manifestName, manifest);
         gh.addAsset(
-            "acme", "app", tag, "manifest.json.sig",
+            "acme", "app", tag, manifestName + ".sig",
             std::string(Signatures::file(DocumentKind::Release, std::string_view(manifest),
                                          std::string_view(approveWith.empty() ? keys.secretKey : approveWith))));
         mirror(tag, p.asset, p.pkg);

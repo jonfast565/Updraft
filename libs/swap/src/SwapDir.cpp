@@ -12,6 +12,11 @@ namespace updraft::selfswap
 using base::Fs;
 using base::Json;
 
+std::string SwapDir::packageLog(bool goingBack) const
+{
+    return Fs::cleanPath(path + (goingBack ? "/../update-back-msi.log" : "/../update-msi.log"));
+}
+
 std::string SwapDir::helperCopy() const
 {
 #ifdef _WIN32

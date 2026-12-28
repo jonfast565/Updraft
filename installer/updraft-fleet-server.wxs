@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The Updraft fleet server as a Windows Installer package. It installs the same payload as UpdraftFleetServerSetup.exe
-  (bin\ under the install folder) and registers the UpdraftFleetServer service. Built by the updraft_fleet_server_msi
-  target (cmake/UpdraftWindowsInstaller.cmake) with WiX 7. Updates come as a newer .msi.
+  The Updraft fleet server as a Windows Installer package. It installs
+  bin\ under the install folder and registers the UpdraftFleetServer service. Built by the updraft_fleet_server_msi
+  target (cmake/UpdraftWindowsInstaller.cmake) with WiX 5. Updates come as a newer .msi.
 
   The service runs as LocalService. On its first start it makes %ProgramData%\Updraft Fleet Server private to itself,
   SYSTEM and Administrators, and writes server.json there: localhost only, a SQLite file beside it, fresh report and

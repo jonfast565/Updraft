@@ -30,9 +30,6 @@ public:
     static std::string refusal(const AgentConfig& c);
     static std::string refusalText(const std::string& refusal);
     static std::optional<ProductConfig> product(const AgentConfig& c, const std::optional<Grant>& grant);
-
-private:
-    static bool fromMsi(const AgentConfig& c);
 };
 
 } // namespace updraft::agent

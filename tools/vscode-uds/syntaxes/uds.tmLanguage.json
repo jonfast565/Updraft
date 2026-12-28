@@ -66,7 +66,7 @@
             "name": "keyword.other.directive.uds"
         },
         {
-            "match": "(?i)^\\s*(?:AddUninstallEntry|CheckDiskSpace|Chmod|CopyFiles|CreateDirectory|CreateShortcut|Delete|DeleteINIStr|DeleteRegKey|DeleteRegValue|DetailPrint|EnvDelete|EnvPathAppend|EnvPathPrepend|EnvPathRemove|EnvSet|Exec|ExecCapture|ExecWait|File|FileReplace|FileWrite|FirewallAllow|FirewallRemove|IfFileExists|IntOp|IsUserAdmin|JsonGet|JsonSet|MessageBox|OSVersion|RMDir|ReadEnvStr|ReadINIStr|ReadRegStr|RebootRequired|RegisterFileAssoc|Rename|ScheduledTask|ScheduledTaskRemove|ServiceInstall|ServiceRemove|ServiceStart|ServiceStop|SetOutPath|Sleep|StrCmp|StrCpy|Symlink|WriteINIStr|WriteRegDWORD|WriteRegExpandStr|WriteRegQWORD|WriteRegStr)\\b",
+            "match": "(?i)^\\s*(?:AddUninstallEntry|CheckDiskSpace|Chmod|CopyFiles|CreateDirectory|CreateShortcut|Delete|DeleteINIStr|DeleteRegKey|DeleteRegValue|DetailPrint|EnvDelete|EnvPathAppend|EnvPathPrepend|EnvPathRemove|EnvSet|Exec|ExecCapture|ExecWait|File|FileReplace|FileWrite|FirewallAllow|FirewallRemove|IfFileExists|IntOp|IsUserAdmin|JsonGet|JsonSet|MacApplication|MessageBox|OSVersion|RMDir|ReadEnvStr|ReadINIStr|ReadRegStr|RebootRequired|RegisterFileAssoc|Rename|ScheduledTask|ScheduledTaskRemove|ServiceInstall|ServiceRemove|ServiceStart|ServiceStop|SetOutPath|Sleep|StrCmp|StrCpy|Symlink|WriteINIStr|WriteRegDWORD|WriteRegExpandStr|WriteRegQWORD|WriteRegStr)\\b",
             "name": "support.function.op.uds"
         },
         {

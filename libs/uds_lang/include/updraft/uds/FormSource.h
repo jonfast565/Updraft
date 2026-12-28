@@ -45,8 +45,8 @@ public:
     struct Requirement
     {
         int line = 0;
-        std::string kind;                                       // os, diskspace, memory, runtime, command or check
-        std::vector<std::string> values;                        // as written: "macos>=12", "500MB"
+        std::string kind;                // os, desktop, diskspace, memory, runtime, command or check
+        std::vector<std::string> values; // as written: "macos>=12", "500MB"
         std::vector<std::pair<std::string, std::string>> flags; // "/dir", "$INSTDIR"
         bool always = true;                                     // false: inside an !if
         bool editable = true;

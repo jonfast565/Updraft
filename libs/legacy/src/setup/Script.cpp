@@ -335,12 +335,26 @@ std::string Script::codeRefusal(const std::vector<Instr>& code) const
     return {};
 }
 
+// These clients install no optional part, so what only such a part needs doesn't matter.
+bool Script::isOfLeftOutPart(const uds::RequirementIR& r) const
+{
+    for (const auto& section : m_program.sections)
+    {
+        if (!r.section.empty() && base::Text::equalsIgnoreCase(section.id, r.section))
+        {
+            return section.optional && !section.required;
+        }
+    }
+
+    return false;
+}
+
 std::string Script::requirementRefusal(const uds::RequirementIR& r) const
 {
     static const std::set<std::string> known = { "os", "diskspace", "check" };
     return known.count(r.kind) ? std::string()
-                               : "It asks for a " + r.kind + " (" + (r.args.empty() ? "" : r.args[0]) +
-                                     "), which this client cannot look for";
+                               : "It asks for a " + r.kind + (r.args.empty() ? "" : " (" + r.args[0] + ")") +
+                                     ", which this client cannot look for";
 }
 
 std::string Script::pageRefusal(const uds::PageIR& page)
@@ -383,6 +397,11 @@ std::string Script::refusal() const
 
     for (const auto& requirement : m_program.requirements)
     {
+        if (isOfLeftOutPart(requirement))
+        {
+            continue;
+        }
+
         if (const std::string why = requirementRefusal(requirement); !why.empty())
         {
             return why;
@@ -521,6 +540,11 @@ bool Script::run(std::string* why)
 
     for (const auto& r : m_program.requirements)
     {
+        if (isOfLeftOutPart(r))
+        {
+            continue;
+        }
+
         if (m_why = requirement(r); !m_why.empty())
         {
             return fail();

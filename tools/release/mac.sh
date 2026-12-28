@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The packages for Macs with Apple silicon: agent (.upkg), window and console (.dmg). release.sh runs it.
+# The packages for Macs with Apple silicon: agent (.upkg), window and console (.dmg), and Updraft Setup for people. release.sh runs it.
 source "$(dirname "$0")/common.sh"
 : "${VERSION:?run release.sh}" "${COMMIT:?run release.sh}"
 B="$WORK/mac-arm64"
@@ -13,6 +13,6 @@ if [ -n "${TESTS:-}" ]; then
   cmake --build "$B"
   QT_QPA_PLATFORM=offscreen ctest --test-dir "$B" -E native -j"$(( $(sysctl -n hw.ncpu) / 2 ))" --output-on-failure
 fi
-rm -f "$B"/updraft-*.upkg "$B"/updraft-*.dmg
+rm -f "$B"/updraft-*.upkg "$B"/updraft-*.dmg "$B"/Updraft-Setup-*
 cmake --build "$B" --target updraft_release_packages
-deliver mac-arm64 "$B/updraft-$VERSION-macos-arm64.upkg" "$B/updraft-window-$VERSION-macos-arm64.dmg" "$B/updraft-fleet-$VERSION-macos-arm64.dmg"
+deliver mac-arm64 "$B/Updraft-Setup-$VERSION-macos-arm64.dmg" "$B/updraft-$VERSION-macos-arm64.upkg" "$B/updraft-window-$VERSION-macos-arm64.dmg" "$B/updraft-fleet-$VERSION-macos-arm64.dmg"

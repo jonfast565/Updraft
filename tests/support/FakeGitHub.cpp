@@ -120,6 +120,33 @@ void FakeGitHub::setFile(const std::string& owner, const std::string& repo, cons
     m_files[owner + '/' + repo + '/' + path] = data;
 }
 
+void FakeGitHub::setPrivate(const std::string& ownerAndRepo, bool on)
+{
+    std::lock_guard lock(m_server->mutex());
+
+    on ? void(m_private.insert(ownerAndRepo)) : void(m_private.erase(ownerAndRepo));
+}
+
+bool FakeGitHub::mayRead(const Conn& c, const Recorded& req, const std::string& ownerAndRepo) const
+{
+    const auto auth = req.headers.find("authorization");
+    const bool named = auth != req.headers.end();
+
+    if (named && !requiredToken.empty() && auth->second != "Bearer " + requiredToken)
+    {
+        reply(c, 401, R"({"message":"Bad credentials"})");
+        return false;
+    }
+
+    if (named || !m_private.contains(ownerAndRepo))
+    {
+        return true;
+    }
+
+    reply(c, 404, kNotFound);
+    return false;
+}
+
 std::string FakeGitHub::assetData(std::int64_t id) const
 {
     std::lock_guard lock(m_server->mutex());
@@ -350,6 +377,20 @@ bool FakeGitHub::route(const Conn& c, const Recorded& req, const std::string& pa
         return true;
     }
 
+    static const std::regex rawRe(R"(^/raw/([^/]+)/([^/]+)/([^/]+)/(.*)$)");
+    if (std::regex_match(path, match, rawRe))
+    {
+        const std::string repo = match[1].str() + '/' + match[2].str();
+        if (mayRead(c, req, repo))
+        {
+            const auto file = m_files.find(repo + '/' + Url::fromPercentEncoding(match[4].str()));
+
+            file == m_files.end() ? reply(c, 404, kNotFound) : reply(c, 200, file->second);
+        }
+
+        return true;
+    }
+
     if (!std::regex_match(path, match, repoRe))
     {
         return false;
@@ -358,6 +399,11 @@ bool FakeGitHub::route(const Conn& c, const Recorded& req, const std::string& pa
     if (rateLimitRemaining <= 0)
     {
         reply(c, 403, R"({"message":"API rate limit exceeded"})", rateHeaders());
+        return true;
+    }
+
+    if (!mayRead(c, req, match[1].str() + '/' + match[2].str()))
+    {
         return true;
     }
 

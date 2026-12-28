@@ -34,16 +34,15 @@ tar -a -c -f C:\out\updraft-agent-windows-arm64.zip -C %Z% *
 echo %date% %time% packaged
 cmake --build --preset ci -- -k 0
 echo build: %errorlevel%
-rem the installers for the agent, the console and the server, when Qt is there: the .exe files always, the .msi files when
-rem C:\updraft-build\wix\wix.exe is (see bootstrap.cmd); both copied to C:\out\
+rem the installers for the agent, the console and the server, when Qt is there: the packages always, the .msi files when
+rem C:\updraft-build\wix\wix.exe is (see bootstrap.cmd); those are copied to C:\out\
 if defined QT_ROOT_DIR (
   set "DOTNET_ROOT=C:\updraft-build\dotnet"
   cmake --preset ci -DUPDRAFT_WINDOWS_SUPPORT=ON -DUPDRAFT_WINDOWS_INSTALLER=ON -DUPDRAFT_WIX=C:/updraft-build/wix/wix.exe "-DUPDRAFT_WINDEPLOYQT=%WINDEPLOYQT%" >nul
-  cmake --build --preset ci --target updraft_windows_installer updraft_fleet_installer updraft_fleet_server_installer
-  echo installers: !errorlevel!
-  if exist C:\updraft-build\wix\wix.exe cmake --build --preset ci --target updraft_agent_msi updraft_fleet_msi updraft_fleet_server_msi
+  cmake --build --preset ci --target updraft_windows_packages
+  echo packages: !errorlevel!
+  if exist C:\updraft-build\wix\wix.exe cmake --build --preset ci --target updraft_msi updraft_fleet_server_msi
   if exist C:\updraft-build\wix\wix.exe echo msi: !errorlevel!
-  copy /y build\ci\Updraft*Setup-*.exe C:\out\ >nul 2>&1
   copy /y build\ci\Updraft*.msi C:\out\ >nul 2>&1
 )
 rem the Qt suites and the programs they start find Qt's DLLs and plugins (build\ci\bin has a copy of Qt's DLLs

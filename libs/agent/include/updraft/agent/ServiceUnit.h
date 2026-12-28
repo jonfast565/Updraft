@@ -34,6 +34,7 @@ public:
     // service manager). POSIX needs no stop: files can be replaced under a running process, and the restart replaces
     // it.
     static std::vector<std::string> defaultRestartCommand(Scope scope);
+    static std::vector<std::string> stopCommand(Scope scope); // stopped, and not started again; {} = the file is all
     static std::vector<std::string> defaultStopCommand(Scope scope);
 
 private:

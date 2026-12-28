@@ -330,6 +330,88 @@ public:
     }
 #endif
 
+    // An update by Windows Installer: 1 is installed, the package of 2 ends with `code`.
+    std::string packages(const std::string& name, int code, bool healthy, SwapState* state)
+    {
+        const std::string folder = root + "/msi-" + name;
+        const std::string target = folder + "/version";
+        const SwapDir dir(folder + "/state/swap");
+        REQUIRE(::updraft::test::Dir().mkpath(dir.path));
+        REQUIRE(writeFile(target, "1"));
+        REQUIRE(writeFile(dir.previousPackage(), target + "\n1\n0\n"));
+        const std::string text = target + "\n2\n" + std::to_string(code) + "\n";
+        REQUIRE(writeFile(folder + "/package.upkg", text));
+        SwapPlan plan;
+        plan.product = "updraft";
+        plan.package = folder + "/package.upkg";
+        plan.to = "2.0.0";
+        plan.installer = MSI_STAND_IN;
+        plan.busyMs = 300;
+        plan.sha256 = name == "changed" ? std::string(64, 'a') : ::updraft::base::Crypto::sha256Hex(text);
+        plan.confirmTimeoutMs = 500;
+        plan.stopCommand = { CMAKE_COMMAND_PATH, "-E", "true" };
+        plan.restartCommand = { CMAKE_COMMAND_PATH, "-E", healthy ? "touch" : "true", dir.confirmed() };
+        std::string why;
+        REQUIRE_MESSAGE(dir.writePlan(plan, &why), why);
+        *state = SwapRunner(dir.path).run();
+        calls = readAll(target + ".calls");
+        return readAll(target);
+    }
+
+    std::string calls;
+
+    void windowsInstallerUpdates()
+    {
+        SwapState state;
+        UPDRAFT_COMPARE(packages("good", 0, true, &state), std::string("2"));
+        UPDRAFT_COMPARE(Phases::name(state.phase), std::string("committed"));
+        UPDRAFT_COMPARE(
+            calls, std::string("/i new.msi /qn /norestart /l*v update-msi.log MSIRESTARTMANAGERCONTROL=Disable\n"));
+#ifdef _WIN32 // an exit code elsewhere ends at 255
+        UPDRAFT_COMPARE(packages("restart", 3010, true, &state), std::string("2"));
+        UPDRAFT_COMPARE(Phases::name(state.phase), std::string("committed"));
+        UPDRAFT_COMPARE(state.warnings.size(), std::size_t(1));
+#endif
+    }
+
+    void windowsInstallerGoesBack()
+    {
+        SwapState state;
+        UPDRAFT_COMPARE(packages("unhealthy", 0, false, &state), std::string("1"));
+        UPDRAFT_COMPARE(Phases::name(state.phase), std::string("rolledBack"));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(calls, "/i previous.msi"), calls);
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(calls, "GOBACK=1 REINSTALLMODE=amus"), calls);
+        REQUIRE_MESSAGE(!::updraft::base::Text::contains(state.error, "incomplete"), state.error);
+
+        const std::pair<const char*, const char*> bad[] =
+        {
+            {
+                "failed",
+                "ended with 9"
+            },
+#ifdef _WIN32
+                                                                        {
+                                                                            "busy",
+                                                                            "another installation"
+                                                                        },
+#endif
+                                                                        {
+                                                                            "changed",
+                                                                            "not the approved one"
+                                                                        }
+        };
+
+        for (const auto& [name, says] : bad)
+        {
+            const int code = std::string(name) == "busy" ? 1618 : 9;
+            UPDRAFT_COMPARE(packages(name, code, true, &state), std::string("1"));
+            UPDRAFT_COMPARE(Phases::name(state.phase), std::string("rolledBack"));
+            REQUIRE_MESSAGE(::updraft::base::Text::contains(state.error, says), state.error);
+        }
+
+        REQUIRE_MESSAGE(!::updraft::base::Text::contains(calls, "new.msi"), calls); // the changed one never ran
+    }
+
     void agentThatDoesNotExitChangesNothing()
     {
         const World currentWorld = world("stuck", v2, true);
@@ -495,6 +577,8 @@ UPDRAFT_CASE(TstSwap, packageReplacedAfterPlanningIsRefused)
 #ifndef _WIN32
 UPDRAFT_CASE(TstSwap, untrustedSwapDirectoryIsNotFollowed)
 #endif
+UPDRAFT_CASE(TstSwap, windowsInstallerUpdates)
+UPDRAFT_CASE(TstSwap, windowsInstallerGoesBack)
 UPDRAFT_CASE(TstSwap, agentThatDoesNotExitChangesNothing)
 UPDRAFT_CASE(TstSwap, crashAtEveryPhaseResumesToOldOrNew)
 UPDRAFT_CASE(TstSwap, helperBinaryResumesFromTheDirectory)

@@ -1,10 +1,9 @@
 ; Installer for the Updraft fleet console (updraft-fleet), built with Updraft's own tooling.
 ;
-; Payload layout (assembled by the `updraft_fleet_installer` CMake target):
+; Payload layout (assembled by the `fleet_package` CMake target):
 ;   bin/   updraft-fleet.exe updraftctl.exe updraft-setup-static.exe, the Updraft libraries, the MSVC runtime, Qt's DLLs
 ;
-; Run:    UpdraftFleetSetup.exe /S [/D=C:\Tools\Updraft Fleet]   (the self-contained stub has no wizard)
-; The .msi (target updraft_fleet_msi) installs the same files. The console keeps its settings and signing keys in the
+; The .msi (target updraft_msi) installs the same files. The console keeps its settings and signing keys in the
 ; user's profile, never in the install folder, so uninstalling leaves them.
 
 Product "updraft-fleet"
@@ -12,6 +11,10 @@ Name "Updraft Fleet"
 Version "@UPDRAFT_VERSION@"
 InstallDir "$APPDIR\Updraft Fleet"
 RequestExecutionLevel admin
+
+; What the console asks of a computer; the agent says the same before anybody chooses it (agent::ConsoleNeeds).
+Requires os "windows>=10.0.17763"
+Requires desktop
 
 Page instfiles
 

@@ -10,6 +10,7 @@
 #include "support/FileInfo.h"
 #include "support/ListOps.h"
 #include "support/Log.h"
+#include "support/MacAppImage.h"
 #include "support/Process.h"
 #include "support/Random.h"
 #include "support/Regex.h"
@@ -32,6 +33,8 @@
 #include "updraft/uds/RunResult.h"
 #include "updraft/uds/Target.h"
 
+#include <algorithm>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -76,6 +79,8 @@ class TstInstaller
     {
         std::string src = readAll(script);
         src = ::updraft::base::Text::replaceAll(src, "@UPDRAFT_VERSION@", "9.8.7");
+        src = ::updraft::base::Text::replaceAll(src, "@UPDRAFT_NEEDS_GLIBC@", "2.41");
+        src = ::updraft::base::Text::replaceAll(src, "@UPDRAFT_NEEDS_MACOS@", "11.0");
         CompileOptions options;
         options.target = *Target::parse(platform);
         options.payloadDir = payload;
@@ -110,6 +115,17 @@ class TstInstaller
         runOptions.payloadDir = payload;
         runOptions.allowForeignTarget = true;
         return runOptions;
+    }
+
+    // What a script finds out about the Windows of a sandbox.
+    static void describe(const std::string& sb, const std::string& version, const std::string& kind)
+    {
+        REQUIRE(writeFile(sb + "/sys/prereqs.json", R"({"os":{"version":")" + version + R"("}})"));
+        std::string why;
+        const auto registry = openRegistry(sb + "/sys", &why);
+        REQUIRE_MESSAGE(registry, why);
+        REQUIRE(registry->set("HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "InstallationType",
+                              { "sz", kind }, &why));
     }
 
 public:
@@ -184,6 +200,7 @@ public:
         std::string why;
         const Program program = compileFor("windows-x64", &why, INSTALLER_DIR "/updraft-fleet.uds.in");
         REQUIRE_MESSAGE(!program.sections.empty(), why.c_str());
+        describe(sb, "10.0.26100", "Client");
         const RunResult result = Interpreter::run(program, options(sb));
         REQUIRE_MESSAGE(result.ok, (result.error).c_str());
         std::string err;
@@ -198,6 +215,50 @@ public:
         reg = openRegistry(sb + "/sys", &err);
         REQUIRE(!reg->keyExists("HKLM\\Software\\Updraft Fleet"));
         REQUIRE(!reg->keyExists("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\updraft-fleet"));
+    }
+
+    // Not on a computer that can't show it: not chosen, not silently, and nothing is touched.
+    void fleetConsoleNeedsADesktop()
+    {
+        struct Computer
+        {
+            const char* build;
+            const char* kind;
+            const char* why;
+        };
+
+        int number = 0;
+        for (const Computer& computer :
+             {
+                 Computer
+                 {
+                     "10.0.17134",
+                     "Client",
+                     "10.0.17763"
+                 },
+                 Computer
+                 {
+                     "10.0.20348",
+                     "Server Core",
+                     "desktop"
+                 },
+                 Computer
+                 {
+                     "10.0.20348",
+                     "Nano Server",
+                     "desktop"
+                 }
+             })
+        {
+            const std::string sb = root + "/needs" + std::to_string(number++);
+            describe(sb, computer.build, computer.kind);
+            std::string why;
+            const Program program = compileFor("windows-x64", &why, INSTALLER_DIR "/updraft-fleet.uds.in");
+            const RunResult result = Interpreter::run(program, options(sb));
+            REQUIRE(!result.ok);
+            REQUIRE_MESSAGE(::updraft::base::Text::contains(result.error, computer.why), result.error);
+            REQUIRE(!::updraft::test::FileInfo::exists(sb + "/Updraft/bin"));
+        }
     }
 
     // Windows Installer keeps its own record of its files, so the .exe does not install over an .msi of the same
@@ -224,6 +285,7 @@ public:
         for (const auto& [script, key] : products)
         {
             const std::string sb = root + "/msi" + std::to_string(n++);
+            describe(sb, "10.0.26100", "Client");
             std::string err;
             auto reg = openRegistry(sb + "/sys", &err);
             REQUIRE_MESSAGE(reg, err.c_str());
@@ -289,6 +351,8 @@ public:
         for (const char* name : { "updraft-window", "updraft-fleet", "updraft-fleet-server" })
         {
             const std::string sb = root + "/" + name;
+            REQUIRE(writeFile(sb + "/sys/prereqs.json", R"({"commands":{"ldd --version":"ldd (GNU libc) 2.41"}})"));
+            REQUIRE(::updraft::base::Fs::makeDirs(sb + "/sys/usr/share/wayland-sessions"));
             std::string why;
             const Program program =
                 compileFor("linux-x64", &why, std::string(INSTALLER_DIR "/") + name + "-linux.uds.in");
@@ -312,6 +376,183 @@ public:
 
         payload = all;
     }
+
+    // One file for Linux: what an installed agent expects, Updraft Fleet only where it is chosen, and nothing left
+    // later.
+    void updraftSetupForLinux()
+    {
+        const std::string all = payload;
+        payload = root + "/setup-payload";
+
+        for (const char* f :
+        {
+            "agent/bin/updraftd", "agent/lib/a.so", "window/bin/updraft", "window/bin/updraft-setup",
+            "window/bin/updraft.png", "window/lib/w.so", "window/plugins/p.so", "window/version",
+            "fleet/bin/updraft-fleet", "fleet/bin/updraft-fleet.png", "fleet/lib/f.so", "fleet/plugins/p.so",
+            "fleet/fleet-server/version", "fleet/version"
+        })
+        {
+            REQUIRE(writeFile(payload + "/" + f, "#!/bin/sh\nexit 0\n"));
+        }
+
+        std::filesystem::permissions(payload + "/agent/bin/updraftd", std::filesystem::perms::owner_all);
+        std::string why;
+        const Program program = compileFor("linux-x64", &why, INSTALLER_DIR "/updraft-setup-linux.uds.in");
+        REQUIRE_MESSAGE(!program.sections.empty(), why);
+
+        const auto exists = [](const std::string& path)
+        {
+            return ::updraft::test::FileInfo::exists(path);
+        };
+
+        const auto computer = [&](const std::string& name, bool desktop)
+        {
+            const std::string sb = root + "/setup-" + name;
+            REQUIRE(writeFile(sb + "/sys/prereqs.json", R"({"commands":{"ldd --version":"ldd (GNU libc) 2.41"}})"));
+            REQUIRE((!desktop || ::updraft::base::Fs::makeDirs(sb + "/sys/usr/share/wayland-sessions")));
+            return sb;
+        };
+
+        const auto with = [&](const std::string& sb, bool fleet)
+        {
+            RunOptions chosen = options(sb);
+            chosen.selectionGiven = true;
+            chosen.selectedSections = { "SEC_CORE" };
+
+            if (fleet)
+            {
+                chosen.selectedSections.push_back("SEC_FLEET");
+            }
+
+            return chosen;
+        };
+
+        const std::string server = computer("server", false); // no desktop: the agent alone
+        const std::string fleetOf = options(server).system.appDirAdmin.substr(server.size()) + "/updraft-fleet";
+        RunResult result = Interpreter::run(program, with(server, false));
+        REQUIRE_MESSAGE(result.ok, result.error);
+        REQUIRE((exists(server + "/Updraft/bin/updraftd") && exists(server + "/Updraft/window/bin/updraft-setup") &&
+                 !exists(server + fleetOf)));
+        result = Interpreter::run(program, with(computer("refused", false), true));
+        REQUIRE_MESSAGE((!result.ok && ::updraft::base::Text::contains(result.error, "desktop")), result.error);
+
+        const std::string desk = computer("desk", true);
+        result = Interpreter::run(program, with(desk, true));
+        REQUIRE_MESSAGE(result.ok, result.error);
+        REQUIRE((exists(desk + fleetOf + "/bin/updraft-fleet") && exists(desk + fleetOf + "/version")));
+
+        for (const std::string& newer : { std::string("/Updraft/window/lib/new.so"), fleetOf + "/lib/new.so" })
+        {
+            REQUIRE(writeFile(desk + newer, "from an update"));
+        }
+
+        const RunResult gone = Interpreter::uninstall(program, result.installLog, options(desk));
+        REQUIRE_MESSAGE(gone.ok, gone.error);
+        REQUIRE((!exists(desk + "/Updraft") && !exists(desk + fleetOf)));
+
+        for (int fail = 0; fail < 40; ++fail)
+        {
+            const std::string sb = computer("fault" + std::to_string(fail), true);
+            RunOptions runOptions = with(sb, true);
+            runOptions.fault.failAtOp = fail;
+            result = Interpreter::run(program, runOptions);
+
+            if (result.ok)
+            {
+                REQUIRE(fail >= 12);
+                break;
+            }
+
+            REQUIRE_MESSAGE(result.rolledBack, result.error);
+            REQUIRE_MESSAGE((!exists(sb + "/Updraft/bin") && !exists(sb + fleetOf)), fail);
+        }
+
+        payload = all;
+    }
+
+#ifdef __APPLE__
+    // The same for a Mac: the apps come out of their disk images into the Applications folder, and go again.
+    void updraftSetupForAMac()
+    {
+        const std::string all = payload;
+        payload = root + "/mac-payload";
+        REQUIRE(writeFile(payload + "/agent/bin/updraftd", "#!/bin/sh\nexit 0\n"));
+        REQUIRE(writeFile(payload + "/agent/lib/a.dylib", "a"));
+        std::filesystem::permissions(payload + "/agent/bin/updraftd", std::filesystem::perms::owner_all);
+        std::string why = ::updraft::test::MacAppImage::make("Updraft.app", "com.updraft.agent-ui", "9.8.7",
+                                                             payload + "/updraft.dmg");
+        REQUIRE_MESSAGE(why.empty(), why);
+        why = ::updraft::test::MacAppImage::make("Updraft Fleet.app", "com.updraft.fleet", "9.8.7",
+                                                 payload + "/updraft-fleet.dmg");
+        REQUIRE_MESSAGE(why.empty(), why);
+        const Program program = compileFor("macos-arm64", &why, INSTALLER_DIR "/updraft-setup-mac.uds.in");
+        REQUIRE_MESSAGE(!program.sections.empty(), why);
+
+        const auto with = [&](const std::string& sb, bool fleet)
+        {
+            RunOptions chosen = options(sb);
+            chosen.selectionGiven = true;
+            chosen.selectedSections = { "SEC_CORE" };
+
+            if (fleet)
+            {
+                chosen.selectedSections.push_back("SEC_FLEET");
+            }
+
+            return chosen;
+        };
+
+        const auto apps = [](const std::string& sb)
+        {
+            std::vector<std::string> found;
+
+            for (const auto& entry : std::filesystem::recursive_directory_iterator(sb))
+            {
+                if (entry.path().extension() == ".app")
+                {
+                    found.push_back(entry.path().filename().string());
+                }
+            }
+
+            std::ranges::sort(found);
+            return ::updraft::base::Text::join(found, ",");
+        };
+
+        RunResult result = Interpreter::run(program, with(root + "/mac-one", false));
+        REQUIRE_MESSAGE(result.ok, result.error);
+        UPDRAFT_COMPARE(apps(root + "/mac-one"), std::string("Updraft.app"));
+
+        const std::string both = root + "/mac-both";
+        result = Interpreter::run(program, with(both, true));
+        REQUIRE_MESSAGE(result.ok, result.error);
+        UPDRAFT_COMPARE(apps(both), std::string("Updraft Fleet.app,Updraft.app"));
+        REQUIRE(::updraft::test::FileInfo::exists(both + "/Updraft/bin/updraftd"));
+        REQUIRE(writeFile(both + "/Updraft/lib/new.dylib", "from an update"));
+        const RunResult gone = Interpreter::uninstall(program, result.installLog, options(both));
+        REQUIRE_MESSAGE(gone.ok, gone.error);
+        UPDRAFT_COMPARE(apps(both), std::string());
+        REQUIRE(!::updraft::test::FileInfo::exists(both + "/Updraft"));
+
+        for (int fail = 0; fail < 40; ++fail)
+        {
+            const std::string sb = root + "/mac-fault" + std::to_string(fail);
+            RunOptions runOptions = with(sb, true);
+            runOptions.fault.failAtOp = fail;
+            result = Interpreter::run(program, runOptions);
+
+            if (result.ok)
+            {
+                REQUIRE(fail >= 5);
+                break;
+            }
+
+            REQUIRE_MESSAGE(result.rolledBack, result.error);
+            REQUIRE_MESSAGE((!std::filesystem::exists(sb) || apps(sb).empty()), fail);
+        }
+
+        payload = all;
+    }
+#endif
 
     // While the agent updates itself, updraft-swap starts the service: once everything is in place, and only then.
     void anUpdateByTheAgentLeavesTheServiceStopped()
@@ -502,7 +743,12 @@ UPDRAFT_CASE(TstInstaller, theOtherProgramsForLinux)
 UPDRAFT_CASE(TstInstaller, anUpdateByTheAgentLeavesTheServiceStopped)
 UPDRAFT_CASE(TstInstaller, fleetServerInstallsAsLocalService)
 UPDRAFT_CASE(TstInstaller, fleetConsoleInstallsAndUninstalls)
+UPDRAFT_CASE(TstInstaller, fleetConsoleNeedsADesktop)
 UPDRAFT_CASE(TstInstaller, windowsInstallRegistersEverythingAndUninstallsCleanly)
+UPDRAFT_CASE(TstInstaller, updraftSetupForLinux)
+#ifdef __APPLE__
+UPDRAFT_CASE(TstInstaller, updraftSetupForAMac)
+#endif
 UPDRAFT_CASE(TstInstaller, failureAnywhereRollsTheWholeInstallBack)
 UPDRAFT_CASE(TstInstaller, existingAgentConfigIsKept)
 UPDRAFT_CASE(TstInstaller, foreignStateDirectoryAndConfigAreNotTrusted)

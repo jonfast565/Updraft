@@ -44,6 +44,8 @@ private:
     bool step(SwapState& s, const SwapPlan& plan);
     bool waitForAgent(SwapState& s, const SwapPlan& plan); // to end
     bool waitAndInstall(SwapState& s, const SwapPlan& plan);
+    bool installPackage(SwapState& s, const SwapPlan& plan); // by Windows Installer
+    void putPackageBack(SwapState& s, const SwapPlan& plan);
     bool startAndConfirm(SwapState& s, const SwapPlan& plan);
     SwapDir m_dir;
     SwapFaults m_faults;

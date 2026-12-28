@@ -283,6 +283,12 @@ void Compiler::finish()
         {
             prog.minFormat = std::max(prog.minFormat, 4);
         }
+        else if (r.kind == "desktop")
+        {
+            prog.minFormat = std::max(prog.minFormat, 5);
+        }
+
+        checkRequiredSection(r);
     }
 
     if (inCustomPage)
@@ -315,6 +321,29 @@ void Compiler::finish()
     checkActivation();
 }
 
+// An older setup would take the requirement of one part for one of the whole package: format 5.
+void Compiler::checkRequiredSection(const RequirementIR& r)
+{
+    if (r.section.empty())
+    {
+        return;
+    }
+
+    prog.minFormat = std::max(prog.minFormat, 5);
+    const auto matches = [&](const SectionIR& s)
+    {
+        return T::ieq(s.id, r.section);
+    };
+
+    const auto found = std::find_if(prog.sections.begin(), prog.sections.end(), matches);
+    if (found == prog.sections.end() || found->required)
+    {
+        diags.push_back(
+            make(r.file, r.line, 1, Diagnostic::Severity::Error,
+                 T::fmt("Requires /section needs the id of a section that is not /required: '%1'", { r.section })));
+    }
+}
+
 void Compiler::checkSectionUndo(const SectionUndoUse& u)
 {
     const std::string id = u.name.substr(3);
@@ -334,9 +363,9 @@ void Compiler::checkSectionUndo(const SectionUndoUse& u)
 
 void Compiler::requiresDirective(const Line& l, const Words& t)
 {
-    if (t.size() < 3)
+    if (t.size() < 2 || (t.size() < 3 && T::lower(t[1].text) != "desktop"))
     {
-        err(l, "expected: Requires os|diskspace|memory|runtime|command|check ...");
+        err(l, "expected: Requires os|desktop|diskspace|memory|runtime|command|check ...");
         return;
     }
 
@@ -369,6 +398,10 @@ void Compiler::requiresDirective(const Line& l, const Words& t)
             &Compiler::requiresOs
         },
         {
+            "desktop",
+            &Compiler::requiresDesktop
+        },
+        {
             "diskspace",
             &Compiler::requiresDiskSpace
         },
@@ -395,7 +428,8 @@ void Compiler::requiresDirective(const Line& l, const Words& t)
     if (found == kinds.end())
     {
         err(l, t[1],
-            T::fmt("Requires: unknown kind '%1' (os, diskspace, memory, runtime, command, check)", { t[1].text }));
+            T::fmt("Requires: unknown kind '%1' (os, desktop, diskspace, memory, runtime, command, check)",
+                   { t[1].text }));
         return;
     }
 
@@ -437,6 +471,10 @@ bool Compiler::requiresFlags(const Line& l, const Words& t, RequirementIR* r, st
         {
             r->installerArgs = word.text;
         }
+        else if (fl == "/section")
+        {
+            r->section = word.text;
+        }
         else if (fl == "/detect" && (r->kind == "runtime" || r->kind == "command"))
         {
             r->detect = word.text;
@@ -470,6 +508,17 @@ bool Compiler::requiresOs(const Line& l, const Words&, const std::vector<std::st
     }
 
     r->args = pos;
+    return true;
+}
+
+bool Compiler::requiresDesktop(const Line& l, const Words&, const std::vector<std::string>& pos, RequirementIR*)
+{
+    if (!pos.empty())
+    {
+        err(l, "Requires desktop takes nothing else");
+        return false;
+    }
+
     return true;
 }
 
@@ -2102,6 +2151,11 @@ void Compiler::compileOp(const Line& l, const Words& toks, const std::string& lc
     if (!parsed.ok || !argumentsFit(l, toks[0], *spec, parsed))
     {
         return;
+    }
+
+    if (lc == "macapplication")
+    {
+        prog.minFormat = std::max(prog.minFormat, 5); // unknown to an older setup
     }
 
     Instr in;

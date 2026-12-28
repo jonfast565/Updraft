@@ -48,7 +48,7 @@ else()
   execute_process(COMMAND "${_qtpaths}" --query QT_INSTALL_PLUGINS OUTPUT_VARIABLE _plugins OUTPUT_STRIP_TRAILING_WHITESPACE)
   # <name>: installer/<name>.uds.in; the programs with what they need, as the server above.
   function(updraft_linux_package target name)
-    cmake_parse_arguments(A "QT" "CARRY" "PROGRAMS;BEFORE" ${ARGN})
+    cmake_parse_arguments(A "QT" "CARRY;ICON" "PROGRAMS;BEFORE" ${ARGN})
     set(dir "${_out}/${name}")
     set(programs "")
     foreach(program IN LISTS A_PROGRAMS)
@@ -59,18 +59,59 @@ else()
     if(A_QT)
       set(qt "-DQT=${_qt}" "-DPLUGINS=${_plugins}")
     endif()
+    set(icon "")
+    if(A_ICON)   # made by updraft_app_icon
+      get_target_property(at ${A_ICON} BINARY_DIR)
+      get_target_property(app ${A_ICON} UPDRAFT_ICON_FOLDER)
+      set(icon "-DICON=${at}/${app}/256x256.png" "-DICONNAME=${A_ICON}")
+    endif()
     configure_file("${PROJECT_SOURCE_DIR}/installer/${name}-linux.uds.in" "${dir}.uds" @ONLY)
     add_custom_target(${target} ${A_BEFORE}
-      COMMAND ${CMAKE_COMMAND} "-DPROGRAMS=${programs}" "-DOUT=${dir}" "-DVERSION=${PROJECT_VERSION}" "-DLIBRARIES=${folders}" ${qt} "-DCARRY=${A_CARRY}" -P "${PROJECT_SOURCE_DIR}/cmake/PackageProgram.cmake"
+      COMMAND ${CMAKE_COMMAND} "-DPROGRAMS=${programs}" "-DOUT=${dir}" "-DVERSION=${PROJECT_VERSION}" "-DLIBRARIES=${folders}" ${qt} ${icon} "-DCARRY=${A_CARRY}" -P "${PROJECT_SOURCE_DIR}/cmake/PackageProgram.cmake"
       COMMAND updraftctl package "${dir}.uds" --payload "${dir}" --platform ${_platform} -o "${CMAKE_BINARY_DIR}/${name}-${PROJECT_VERSION}-${_platform}.upkg"
       DEPENDS updraftctl ${A_PROGRAMS}
       COMMENT "Building ${name} as a package"
       VERBATIM)
   endfunction()
-  updraft_linux_package(updraft_window_package updraft-window PROGRAMS updraft QT)
-  updraft_linux_package(updraft_fleet_package updraft-fleet PROGRAMS updraft-fleet updraftctl QT CARRY "${_carried}" BEFORE ${_carry})
+  updraft_linux_package(updraft_window_package updraft-window PROGRAMS updraft updraft-setup QT ICON updraft)
+  updraft_linux_package(updraft_fleet_package updraft-fleet PROGRAMS updraft-fleet updraftctl QT ICON updraft-fleet CARRY "${_carried}" BEFORE ${_carry})
   add_dependencies(updraft_fleet_package updraft-fleet-server)
   updraft_linux_package(updraft_fleet_server_package updraft-fleet-server PROGRAMS updraft-fleet-server)
   list(APPEND _packages updraft_window_package updraft_fleet_package updraft_fleet_server_package)
 endif()
-add_custom_target(updraft_release_packages DEPENDS ${_packages})
+
+# Updraft Setup: one file for people, with the agent, the window and Updraft Fleet to tick (installer/updraft-setup-*.uds.in).
+#   on a Mac   Updraft-Setup-<version>-<platform>.dmg    on Linux   Updraft-Setup-<version>-<platform>, a program
+if(APPLE)
+  set(_system_name mac)
+else()
+  set(_system_name linux)
+endif()
+set(_setup "${_out}/setup")
+set(_setup_file "${CMAKE_BINARY_DIR}/Updraft-Setup-${PROJECT_VERSION}-${_platform}")
+configure_file("${PROJECT_SOURCE_DIR}/installer/updraft-setup-${_system_name}.uds.in" "${_setup}.uds" @ONLY)
+set(_fill COMMAND ${CMAKE_COMMAND} -E rm -rf "${_setup}" COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_BINARY_DIR}/agent-package/payload" "${_setup}/agent")
+set(_pack COMMAND updraftctl package "${_setup}.uds" --payload "${_setup}" --platform ${_platform} -o "${_setup}.upkg")
+if(APPLE)
+  updraft_library_folders(_folders updraft-setup)
+  set(_made ${_fill}
+    COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_BINARY_DIR}/updraft-window-${PROJECT_VERSION}-${_platform}.dmg" "${_setup}/updraft.dmg"
+    COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_BINARY_DIR}/updraft-fleet-${PROJECT_VERSION}-${_platform}.dmg" "${_setup}/updraft-fleet.dmg"
+    ${_pack}
+    COMMAND ${CMAKE_COMMAND} -E rm -rf "${_out}/Updraft Setup.app"
+    COMMAND updraftctl macapp "${_setup}.upkg" -o "${_out}/Updraft Setup.app" --stub "$<TARGET_FILE:updraft-setup>" --no-deploy
+    COMMAND ${CMAKE_COMMAND} "-DAPP=${_out}/Updraft Setup.app" "-DNAME=Updraft Setup.app" "-DWORK=${_out}/setup-image" "-DIMAGE=${_setup_file}.dmg"
+            "-DDEPLOY=${UPDRAFT_MACDEPLOYQT}" "-DIDENTITY=${UPDRAFT_CODESIGN_IDENTITY}" "-DLIBRARIES=${_folders}" -P "${PROJECT_SOURCE_DIR}/cmake/PackageMacApp.cmake")
+else()
+  set(_made ${_fill}
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${_out}/updraft-window" "${_setup}/window"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${_out}/updraft-fleet" "${_setup}/fleet"
+    ${_pack}
+    COMMAND updraftctl sfx "${_setup}.upkg" -o "${_setup_file}" --stub "$<TARGET_FILE:updraft-setup-static>")
+endif()
+add_custom_target(updraft_setup_package ${_made}
+  DEPENDS updraftctl updraft-setup updraft-setup-static
+  COMMENT "Building Updraft Setup"
+  VERBATIM)
+add_dependencies(updraft_setup_package updraft_agent_package updraft_window_package updraft_fleet_package)
+add_custom_target(updraft_release_packages DEPENDS ${_packages} updraft_setup_package)

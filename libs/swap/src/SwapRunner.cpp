@@ -1,5 +1,6 @@
 #include "updraft/swap/SwapRunner.h"
 
+#include "PackageRun.h"
 #include "SwapFiles.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
@@ -71,6 +72,12 @@ void SwapRunner::runCommand(const std::vector<std::string>& cmd, SwapState& s, c
 
 void SwapRunner::rollBack(SwapState& s, const SwapPlan& plan)
 {
+    if (!plan.installer.empty())
+    {
+        putPackageBack(s, plan);
+        return;
+    }
+
     runCommand(plan.stopCommand, s, "stop");
     FileJournalSink sink(m_dir.journal());
     uds::Journal journal(sink, m_dir.backup());
@@ -140,6 +147,11 @@ bool SwapRunner::waitAndInstall(SwapState& s, const SwapPlan& plan)
         return false;
     }
 
+    if (!plan.installer.empty())
+    {
+        return installPackage(s, plan);
+    }
+
     FileJournalSink(m_dir.journal()).clear(); // a fresh journal for this attempt
     setup::SetupOptions so;
     so.package = plan.package;
@@ -189,8 +201,40 @@ bool SwapRunner::waitAndInstall(SwapState& s, const SwapPlan& plan)
     return record(s, Phase::Starting);
 }
 
+bool SwapRunner::installPackage(SwapState& s, const SwapPlan& plan)
+{
+    s.error = PackageRun(m_dir, plan).install(&s.warnings);
+
+    if (!s.error.empty())
+    {
+        return record(s, Phase::RollingBack);
+    }
+
+    std::error_code ec;
+    fs::remove(Fs::path(m_dir.confirmed()), ec);
+    return record(s, Phase::Starting);
+}
+
+void SwapRunner::putPackageBack(SwapState& s, const SwapPlan& plan)
+{
+    if (const std::string why = PackageRun(m_dir, plan).putBack(&s.warnings); !why.empty())
+    {
+        s.error += "; rollback incomplete: " + why;
+    }
+
+    // It runs already if the package started it: the restart that follows would complain about that.
+    SwapState ignored;
+    runCommand(plan.stopCommand, ignored, "stop");
+}
+
 bool SwapRunner::startAndConfirm(SwapState& s, const SwapPlan& plan)
 {
+    if (!plan.installer.empty())
+    {
+        // the package started the new agent before this phase was recorded, and only one that starts in it may confirm
+        runCommand(plan.stopCommand, s, "stop");
+    }
+
     runCommand(plan.restartCommand, s, "restart");
 
     const auto start = std::chrono::steady_clock::now();

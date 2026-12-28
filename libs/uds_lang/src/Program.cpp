@@ -146,6 +146,11 @@ Json Program::requirementJson(const RequirementIR& r)
         object.set("detect", r.detect);
     }
 
+    if (!r.section.empty())
+    {
+        object.set("section", r.section);
+    }
+
     return object;
 }
 
@@ -208,7 +213,7 @@ RequirementIR Program::requirementFrom(const Json& r)
     {
         ProgramJson::str(r["kind"]), ProgramJson::strs(r["args"]), ProgramJson::str(r["dir"]),
         ProgramJson::str(r["installer"]), ProgramJson::str(r["installer_args"]), ProgramJson::str(r["detect"]),
-        ProgramJson::num(r["file"], -1), ProgramJson::num(r["line"])
+        ProgramJson::str(r["section"]), ProgramJson::num(r["file"], -1), ProgramJson::num(r["line"])
     };
 }
 

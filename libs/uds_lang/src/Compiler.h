@@ -222,9 +222,11 @@ private:
 
     void finish();
 
+    void checkRequiredSection(const RequirementIR& r);
     void checkSectionUndo(const SectionUndoUse& u);
 
     // Requires os "windows>=10.0.19041" ["macos>=12"]...       any of them
+    // Requires desktop
     // Requires diskspace 500MB [/dir "$INSTDIR"]
     // Requires memory 4GB
     // Requires runtime NAME ["version"] [/installer "payload/path"] [/args "..."] [/detect "cmd"]
@@ -236,6 +238,8 @@ private:
     bool requiresFlags(const Line& l, const Words& t, RequirementIR* r, std::vector<std::string>* pos);
 
     bool requiresOs(const Line& l, const Words&, const std::vector<std::string>& pos, RequirementIR* r);
+
+    bool requiresDesktop(const Line& l, const Words&, const std::vector<std::string>& pos, RequirementIR* r);
 
     bool requiresDiskSpace(const Line& l, const Words&, const std::vector<std::string>& pos, RequirementIR* r);
 

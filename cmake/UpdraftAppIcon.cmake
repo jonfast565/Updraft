@@ -49,6 +49,8 @@ ${_words}")
       COMMENT "Rendering ${A_NAME} icon sizes"
       VERBATIM)
     add_custom_target(${target}-icons ALL DEPENDS "${_png}/256x256.png")
+    add_dependencies(${target} ${target}-icons)
+    set_target_properties(${target} PROPERTIES UPDRAFT_ICON_FOLDER "${A_NAME}-icons")   # for UpdraftAppPackages.cmake
     string(TOLOWER "${A_NAME}" _lower)
     foreach(s 16 24 32 48 64 128 256 512)
       install(FILES "${_png}/${s}x${s}.png" DESTINATION "share/icons/hicolor/${s}x${s}/apps" RENAME "${_lower}.png")

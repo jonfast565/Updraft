@@ -25,6 +25,7 @@ class UPDRAFT_UI_EXPORT MakesRoom : public QObject
     Q_OBJECT
 public:
     static constexpr const char* kProduct = "updraft-window"; // agent::OwnParts::kWindow
+    static constexpr const char* kAll = "updraft"; // agent::OwnUpdate::kId, which on Windows brings the window, too
 
     struct Facts
     {
@@ -35,6 +36,8 @@ public:
     };
 
     MakesRoom(QtAgentClient* agent, Facts facts, int everyMs = 5000, QObject* parent = nullptr);
+    // One of those two.
+    static bool isMine(const QString& product);
     // Whether it is its own update that waits for it: another copy of the app has nothing to do with it.
     static bool waitsFor(const QJsonArray& products, const QString& program);
 

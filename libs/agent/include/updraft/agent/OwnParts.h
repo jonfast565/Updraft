@@ -14,6 +14,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace updraft::agent
 {
@@ -57,6 +58,8 @@ private:
     static std::optional<Place> window(const AgentConfig& c);
     static std::optional<Place> console(const AgentConfig& c);
     static std::optional<Place> server(const AgentConfig& c);
+    static std::optional<Place> onMac(const std::vector<std::string>& folders, const std::string& name,
+                                      const std::string& identifier);
     static std::optional<Place> application(const std::string& folder, const std::string& name,
                                             const std::string& identifier);
     static std::optional<Place> folder(const std::string& dir);

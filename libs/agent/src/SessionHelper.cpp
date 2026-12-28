@@ -31,7 +31,7 @@ std::string SessionHelper::program(const std::string& agentDir)
     const std::vector<std::string> ways
     {
         "/../Updraft.app/Contents/MacOS/Updraft", "/../updraft/Updraft.app/Contents/MacOS/Updraft"
-    }; // it has the system's permission
+    }; // it has the system's permission; never one in /Applications, which others can change: this runs as root
 #else
     const std::vector<std::string> ways{ "/updraft-desk", "/../updraft-desk/updraft-desk" };
 #endif

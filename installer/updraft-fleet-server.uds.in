@@ -1,9 +1,8 @@
 ; Installer for the Updraft fleet server (updraftfleetd), built with Updraft's own tooling.
 ;
-; Payload layout (assembled by the `updraft_fleet_server_installer` CMake target):
+; Payload layout (assembled by the `fleet_server_package` CMake target):
 ;   bin/   updraftfleetd.exe updraft-setup-static.exe, the Updraft libraries, the MSVC runtime
 ;
-; Run:    UpdraftFleetServerSetup.exe /S [/D=C:\Tools\Updraft Fleet Server]   (the self-contained stub has no wizard)
 ; The .msi (target updraft_fleet_server_msi) installs the same files.
 ;
 ; The service runs as LocalService, the least privileged built-in account. On its first start it makes

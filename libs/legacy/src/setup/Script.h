@@ -87,6 +87,7 @@ private:
     static const std::map<std::string, Spec>& commands();
 
     std::string codeRefusal(const std::vector<uds::Instr>& code) const;
+    bool isOfLeftOutPart(const uds::RequirementIR& r) const;
     std::string requirementRefusal(const uds::RequirementIR& r) const;
     static std::string pageRefusal(const uds::PageIR& page);
     std::string pathRefusal(const std::string& path) const;

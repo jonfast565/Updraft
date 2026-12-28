@@ -7,7 +7,7 @@ need=$([ -n "${TESTS:-}" ] && echo 6 || echo 3)
 [ "$free" -ge "$need" ] || { echo "error: Docker's disk has $free GB free, $need are needed. 'docker system df' shows what takes the space" >&2; exit 1; }
 cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DUPDRAFT_BUILD_TESTS=$([ -n "${TESTS:-}" ] && echo ON || echo OFF)" \
   ${MAINTAINER:+"-DUPDRAFT_PACKAGE_MAINTAINER=$MAINTAINER"}
-rm -f /build/*.upkg /build/*.deb
+rm -f /build/*.upkg /build/*.deb /build/Updraft-Setup-*
 if [ -n "${TESTS:-}" ]; then
   cmake --build /build
   useradd -m tester 2>/dev/null || true   # some tests want somebody who is not root, whose files nobody else may change: Debian's mask lets the group
@@ -27,4 +27,4 @@ if [ -n "${TESTS:-}" ]; then
   chown -R root /build
 fi
 cmake --build /build --target updraft_release_packages updraft_agent_deb
-cp /build/*-"$VERSION"-*.upkg /build/updraft-agent_"$VERSION"_*.deb /out/
+cp /build/Updraft-Setup-"$VERSION"-* /build/*-"$VERSION"-*.upkg /build/updraft-agent_"$VERSION"_*.deb /out/

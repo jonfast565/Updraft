@@ -25,6 +25,9 @@ struct UPDRAFT_MAC_APPS_EXPORT AppBundle
     // Read afresh each time. Nothing when it has no Info.plist or no identifier, and on any other system than macOS.
     static std::optional<AppBundle> read(const std::string& app);
 
+    // Whether a program in it is running. Always false on any other system.
+    static bool isOpen(const std::string& app);
+
     // Removes what the Finder noted on the files of a copy: no signature covers it, and the strict check refuses an
     // application that has it. False when `path` or something in it is neither a file, a folder nor a link.
     static bool dropFinderNotes(const std::string& path);

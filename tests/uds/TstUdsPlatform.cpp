@@ -3,12 +3,17 @@
 #include "support/FileInfo.h"
 #include "support/ListOps.h"
 #include "support/Log.h"
+#include "support/MacAppImage.h"
 #include "support/TempDir.h"
 #include "support/Test.h"
 #include "support/TestUtil.h"
+#include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/mac_apps/CodeSign.h"
+#include "updraft/mac_apps/DiskImage.h"
 #include "updraft/uds/CompileOptions.h"
 #include "updraft/uds/Compiler.h"
+#include "updraft/uds/Files.h"
 #include "updraft/uds/FirewallRule.h"
 #include "updraft/uds/Interpreter.h"
 #include "updraft/uds/Journal.h"
@@ -799,6 +804,62 @@ public:
         }
     }
 
+#ifdef __APPLE__
+    // An application with a link in it, signed by nobody in particular, on a disk image
+    std::string imageOf(const std::string& name, const std::string& id, const std::string& version)
+    {
+        std::string image = "image-" + id + version + ".dmg";
+        const std::string why = updraft::test::MacAppImage::make(name, id, version, root + "/images/" + image);
+        REQUIRE_MESSAGE(why.empty(), why);
+        return image;
+    }
+
+    void macApplicationFromAnImage()
+    {
+        const std::string sb = root + "/mac-app";
+        const std::string app = sb + "/apps/Acme.app";
+        const auto run = [&](const std::string& image, const std::string& after)
+        {
+            const std::string text = header() + "Section \"s\" S /required\n  MacApplication \"" + image + "\" \"" +
+                                     sb + "/apps\"\n" + after + "SectionEnd\n";
+            RunOptions runOptions = options(sb);
+            runOptions.payloadDir = root + "/images";
+            return Interpreter::run(compileText(text, "macos-arm64"), runOptions);
+        };
+
+        const auto text = [&]
+        {
+            return std::string(updraft::test::readAll(app + "/Contents/Resources/link.txt"));
+        };
+
+        const std::string one = imageOf("Acme.app", "com.acme.studio", "1.0.0");
+        const std::string two = imageOf("Acme.app", "com.acme.studio", "2.0.0");
+        const std::string other = imageOf("Acme.app", "com.other.thing", "1.0.0");
+        const std::string fail = "  Abort \"stop here\"\n";
+        REQUIRE(!run(one, fail).ok);
+        REQUIRE(!updraft::uds::Files::existsAny(sb + "/apps")); // the folder went, too
+        RunResult result = run(one, "");
+        REQUIRE_MESSAGE(result.ok, result.error);
+        UPDRAFT_COMPARE(text(), std::string("1.0.0"));
+        REQUIRE(updraft::uds::Files::isLink(app + "/Contents/Resources/link.txt"));
+        REQUIRE(!run(two, fail).ok);
+        UPDRAFT_COMPARE(text(), std::string("1.0.0")); // back as it was
+        const RunResult foreign = run(other, "");
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(foreign.error, "something else called Acme.app"),
+                        foreign.error);
+        REQUIRE(::updraft::base::Text::contains(run("../" + one, "").error, "is not in the package"));
+        result = run(two, "");
+        REQUIRE_MESSAGE(result.ok, result.error);
+        UPDRAFT_COMPARE(text(), std::string("2.0.0"));
+        UPDRAFT_COMPARE(::updraft::mac_apps::CodeSign::unchanged(app), std::string());
+
+        const RunResult gone =
+            Interpreter::uninstall(compileText(header(), "macos-arm64"), result.installLog, options(sb));
+        REQUIRE_MESSAGE(gone.ok, gone.error);
+        REQUIRE(!updraft::uds::Files::existsAny(app));
+    }
+#endif
+
     void macAssociationNeedsBundleAndSetsAndRestoresTheDefault()
     {
         const std::string noId =
@@ -1230,6 +1291,9 @@ UPDRAFT_CASE(TstUdsPlatform, windowsLeavesAnotherProgramsDefaultAlone)
 UPDRAFT_CASE(TstUdsPlatform, windowsPolicyModeWritesAndRemovesTheAssociationsFile)
 UPDRAFT_CASE(TstUdsPlatform, oldProgIdsAreStillRemovedOnUninstall)
 UPDRAFT_CASE(TstUdsPlatform, linuxDefaultGoesInMimeappsAndIsRestored)
+#ifdef __APPLE__
+UPDRAFT_CASE(TstUdsPlatform, macApplicationFromAnImage)
+#endif
 UPDRAFT_CASE(TstUdsPlatform, macAssociationNeedsBundleAndSetsAndRestoresTheDefault)
 UPDRAFT_CASE(TstUdsPlatform, rulesAndTasksOnLinuxAreRecordedAndUnitsWritten)
 UPDRAFT_CASE(TstUdsPlatform, rulesAndTasksRollBackAtEveryOp)

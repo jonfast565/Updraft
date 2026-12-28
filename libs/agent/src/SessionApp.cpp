@@ -2,8 +2,10 @@
 
 #include "updraft/base/AppPaths.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/Platform.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
+#include "updraft/mac_apps/AppBundle.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -36,11 +38,28 @@ std::string SessionApp::program(const std::string& agentDir)
     }; // from the package updraft-window (OwnParts)
 #endif
 
+#ifdef __APPLE__
+    // Where Updraft Setup puts it, or whoever copied it
+    const std::string home = base::Platform::homeDir();
+    const std::vector<std::string> folders{ "/Applications", home + "/Applications" };
+#else
+    const std::vector<std::string> folders;
+#endif
+
     for (const std::string& way : ways)
     {
         if (const std::string clean = Fs::cleanPath(agentDir + way); !agentDir.empty() && Fs::existsAny(clean))
         {
             return clean;
+        }
+    }
+
+    for (const std::string& folder : folders)
+    {
+        const auto about = mac_apps::AppBundle::read(folder + "/Updraft.app");
+        if (about && about->identifier == "com.updraft.app")
+        {
+            return folder + "/Updraft.app";
         }
     }
 

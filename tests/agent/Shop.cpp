@@ -8,6 +8,8 @@
 #include "updraft/agent/Chosen.h"
 #include "updraft/agent/OwnUpdate.h"
 #include "updraft/agent/PortalEndpoint.h"
+#include "updraft/uds/Registry.h"
+#include "updraft/uds/RegValue.h"
 
 #include <filesystem>
 
@@ -25,6 +27,50 @@ void Shop::ownAgent()
     cfg.selfAgentPid = -1; // this test never exits: the helper does not wait for it
     cfg.selfRestartCommand = cfg.selfStopCommand = { CMAKE_COMMAND_PATH, "-E", "true" };
 }
+
+#ifdef MSI_STAND_IN
+void Shop::ownPackage()
+{
+    ownAgent();
+    cfg.ownUpdate.installer = MSI_STAND_IN;
+    const std::string target = f.instDir() + "/version";
+    const std::string kept = f.root + "/cached.msi";
+    REQUIRE((writeFile(target, "1") && writeFile(kept, target + "\n1\n0\n")));
+    std::string why;
+    const auto registry = updraft::uds::Registry::open(cfg.system.sysRoot, &why);
+    REQUIRE_MESSAGE(registry, why);
+    REQUIRE(registry->set("HKLM\\Software\\Updraft", "InstalledBy", { "sz", "msi" }, &why));
+    REQUIRE(registry->set("HKLM\\Software\\Updraft", "LocalPackage", { "sz", kept }, &why));
+    REQUIRE(registry->set("HKLM\\Software\\Updraft", "PackageName", { "sz", "updraft-1.msi" }, &why));
+
+    const std::string package = target + "\n2\n0\n";
+    const auto artifact = [](const std::string& platform, const std::string& asset, const std::string& bytes)
+    {
+        return updraft::base::Json()
+            .set("platform", platform)
+            .set("asset", asset)
+            .set("size", double(bytes.size()))
+            .set("sha256", updraft::base::Crypto::sha256Hex(bytes));
+    };
+
+    const std::string manifest = updraft::base::Json()
+                                     .set("product", OwnUpdate::kId)
+                                     .set("version", "9.0.0")
+                                     .set("released", "2026-12-01T10:00:00Z")
+                                     .set("artifacts", updraft::base::Json(updraft::base::Json::Array
+                                     {
+                                         artifact(cfg.platform, "Updraft.upkg", "for the others"),
+                                         artifact(cfg.platform + "-msi", "Updraft.msi", package)
+                                     }))
+                                     .dump();
+    f.gh.addAsset("acme", "app", "v9.0.0", "Updraft.msi", package);
+    f.gh.addAsset("acme", "app", "v9.0.0", "Updraft.upkg", "for the others");
+    f.gh.addAsset("acme", "app", "v9.0.0", "updraft.manifest.json", manifest);
+    f.gh.addAsset("acme", "app", "v9.0.0", "updraft.manifest.json.sig",
+                  std::string(Signatures::file(DocumentKind::Release, std::string_view(manifest),
+                                               std::string_view(f.keys.secretKey))));
+}
+#endif
 
 void Shop::assign(const std::string& assigned, const std::string& denied)
 {

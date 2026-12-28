@@ -1,12 +1,11 @@
 #include "updraft/agent/OwnUpdate.h"
 
+#include "updraft/agent/OwnPackage.h"
 #include "updraft/base/BuildVersion.h"
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/github/Release.h"
-#include "updraft/uds/Registry.h"
-#include "updraft/uds/RegValue.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -53,7 +52,7 @@ std::string OwnUpdate::refusal(const AgentConfig& c)
         return "place";
     }
 
-    return fromMsi(c) ? "msi" : "";
+    return OwnPackage::isIt(c) && OwnPackage::installed(c).empty() ? "msi" : "";
 }
 
 std::string OwnUpdate::refusalText(const std::string& refusal)
@@ -65,19 +64,10 @@ std::string OwnUpdate::refusalText(const std::string& refusal)
 
     if (refusal == "msi")
     {
-        return "this agent can't update itself: it was installed from its .msi, and a newer .msi updates it";
+        return "this agent can't update itself: Windows Installer has no copy of the installed .msi to go back to. Install a newer .msi by hand";
     }
 
     return {};
-}
-
-// Windows Installer keeps its own account of its files.
-bool OwnUpdate::fromMsi(const AgentConfig& c)
-{
-    std::string err;
-    const auto registry = uds::Registry::open(c.system.sysRoot, &err);
-    uds::RegValue by;
-    return registry && registry->get("HKLM\\Software\\Updraft", "InstalledBy", &by) && by.data == "msi";
 }
 
 std::optional<ProductConfig> OwnUpdate::product(const AgentConfig& c, const std::optional<Grant>& grant)

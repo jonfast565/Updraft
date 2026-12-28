@@ -5,6 +5,7 @@
 #include "updraft/agent/AgentEngine.h"
 #include "updraft/agent/AppImage.h"
 #include "updraft/agent/OpenPrograms.h"
+#include "updraft/agent/OwnPackage.h"
 #include "updraft/agent/OwnParts.h"
 #include "updraft/agent/OwnUpdate.h"
 #include "updraft/agent/SessionApp.h"
@@ -323,8 +324,19 @@ void AgentEngine::notePart(const std::string& id, const std::string& dir, const 
     m_db.upsertProduct(rec);
 }
 
+std::string AgentEngine::platformFor(const std::string& product) const
+{
+    return product == OwnUpdate::kId && m_own && OwnPackage::isIt(m_config) ? OwnPackage::platform(m_config)
+                                                                            : m_config.platform;
+}
+
 std::optional<ExternalResult> AgentEngine::openPart(const std::string& product) const
 {
+    if (platformFor(product) != m_config.platform)
+    {
+        return openOwnProgram();
+    }
+
     const OwnParts::Part* part = OwnParts::find(product);
     const auto place = part && part->closedFirst ? OwnParts::place(*part, m_config) : std::nullopt;
 
@@ -339,10 +351,50 @@ std::optional<ExternalResult> AgentEngine::openPart(const std::string& product) 
     return result;
 }
 
+// Windows Installer replaces an open program at the next restart only, so everything but this agent is closed first.
+std::optional<ExternalResult> AgentEngine::openOwnProgram() const
+{
+    for (const std::string& folder : OwnPackage::folders(m_config))
+    {
+        const std::string open = OpenPrograms::first(folder, base::Process::currentPid());
+        if (!open.empty())
+        {
+            ExternalResult result;
+            result.inUse = open;
+            result.error = base::Fs::utf8(base::Fs::path(open).filename()) + " is open";
+            return result;
+        }
+    }
+
+    return std::nullopt;
+}
+
+std::string AgentEngine::windowProgram() const
+{
+    if (OwnPackage::isIt(m_config))
+    {
+        return OwnPackage::window(m_config);
+    }
+
+    const auto place = OwnParts::place(*OwnParts::find(OwnParts::kWindow), m_config);
+    return place ? place->program : std::string();
+}
+
+bool AgentEngine::windowWaits() const
+{
+    if (pending(OwnParts::kWindow).reason() == "in-use")
+    {
+        return true;
+    }
+
+    return OwnPackage::isIt(m_config) && pending(OwnUpdate::kId).reason() == "in-use" &&
+           OpenPrograms::under(windowProgram());
+}
+
 // The window closes itself for its update as soon as nobody needs it, so it isn't kept waiting for long.
 std::chrono::milliseconds AgentEngine::openAppInterval() const
 {
-    const bool window = pending(OwnParts::kWindow).reason() == "in-use" || !m_db.setting("window.back").empty();
+    const bool window = windowWaits() || !m_db.setting("window.back").empty();
     return window ? std::min(m_openAppInterval, std::chrono::milliseconds(10000)) : m_openAppInterval;
 }
 
@@ -350,22 +402,23 @@ void AgentEngine::bringWindowBack()
 {
     constexpr const char* kBack = "window.back";
 
-    const bool waits = pending(OwnParts::kWindow).reason() == "in-use";
-    if (waits)
+    if (windowWaits())
     {
         m_db.setSetting(kBack, "1");
         return;
     } // it was open when its update came
 
-    if (m_db.setting(kBack).empty() || hasJobFor(OwnParts::kWindow))
+    const bool updating = hasJobFor(OwnParts::kWindow) || hasJobFor(OwnUpdate::kId) || m_selfUpdate->holding() ||
+                          pending(OwnUpdate::kId).reason() == "in-use";
+    if (m_db.setting(kBack).empty() || updating)
     {
         return;
     }
 
     m_db.setSetting(kBack, {});
 
-    const auto place = OwnParts::place(*OwnParts::find(OwnParts::kWindow), m_config);
-    if (!place || OpenPrograms::under(place->program))
+    const std::string program = windowProgram();
+    if (program.empty() || OpenPrograms::under(program))
     {
         return;
     }
@@ -439,6 +492,11 @@ std::string AgentEngine::offerRefusal(const std::string& product) const
     if (!grant)
     {
         return "not-granted";
+    }
+
+    if (product == OwnParts::kConsole && !consoleLacks().empty())
+    {
+        return consoleLacks();
     }
 
     return grant->kind == Grant::Kind::System ? "system-package" : "";
@@ -717,6 +775,10 @@ AgentEngine::Offer AgentEngine::offerOf(const std::string& id, const Here& h) co
     {
         facts.system = systemRefusal(*facts.grant);
     }
+    else if (id == OwnParts::kConsole)
+    {
+        facts.system = consoleLacks();
+    }
 
     facts.asked = askedLately(id);
     facts.denied = m_settings->denied(id);
@@ -769,6 +831,56 @@ SoftwareOffer::Facts AgentEngine::removalFacts(const std::string& id) const
     }
 
     return facts;
+}
+
+// The package that brought this agent on Windows holds Updraft Fleet, too.
+bool AgentEngine::isInOwnPackage(const std::string& product) const
+{
+    if (product != OwnParts::kConsole || !OwnPackage::isIt(m_config))
+    {
+        return false;
+    }
+
+    const auto place = OwnParts::place(*OwnParts::find(product), m_config);
+    return place && !place->here();
+}
+
+// Nothing is fetched: it gets the version of this agent, and both are updated together from then on.
+void AgentEngine::phaseFeature(Job& j)
+{
+    if (!consoleLacks().empty())
+    {
+        failJob("verify", SoftwareOffer::text(consoleLacks()));
+        return;
+    }
+
+    j.phase = "install";
+    progress(j, "install", 0, "Windows Installer adds it");
+    auto install = [this, id = j.id, config = m_config]
+    {
+        uds::RunResult result;
+        result.error = OwnPackage::addFleet(config);
+        result.ok = result.error.empty();
+        auto report = [this, id, result]
+        {
+            onInstallDone(id, result);
+        };
+
+        m_scheduler->post(std::move(report));
+    };
+
+    j.thread = std::thread(std::move(install));
+}
+
+// Asked again with each check: somebody may have installed a desktop or updated the system.
+const std::string& AgentEngine::consoleLacks() const
+{
+    if (!m_consoleLacks)
+    {
+        m_consoleLacks = ConsoleNeeds::lacks(ConsoleNeeds::look(m_config.platform, m_config.system));
+    }
+
+    return *m_consoleLacks;
 }
 
 std::string AgentEngine::systemRefusal(const Grant& g) const

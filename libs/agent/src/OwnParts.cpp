@@ -72,7 +72,7 @@ std::optional<OwnParts::Place> OwnParts::window(const AgentConfig& c)
 
     if (on(c, "macos"))
     {
-        return application(agent, "Updraft.app", "com.updraft.app");
+        return onMac({ agent, c.system.appDirAdmin, c.system.appDirUser }, "Updraft.app", "com.updraft.app");
     }
 
     return on(c, "linux") ? folder(agent + "/window") : std::nullopt;
@@ -84,8 +84,9 @@ std::optional<OwnParts::Place> OwnParts::console(const AgentConfig& c)
 
     if (on(c, "macos"))
     {
-        return application(system ? c.system.appDirAdmin : c.system.appDirUser, "Updraft Fleet.app",
-                           "com.updraft.fleet");
+        const std::string own = system ? c.system.appDirAdmin : c.system.appDirUser;
+        return onMac({ own, system ? c.system.appDirUser : c.system.appDirAdmin }, "Updraft Fleet.app",
+                     "com.updraft.fleet");
     }
 
     if (!system)
@@ -109,6 +110,22 @@ std::optional<OwnParts::Place> OwnParts::server(const AgentConfig& c)
     return on(c, "windows") ? registered(c, "Updraft Fleet Server")
            : on(c, "linux") ? folder(c.system.appDirAdmin + "/updraft-fleet-server")
                             : std::nullopt;
+}
+
+// Where it is: whoever put it into the other Applications folder finds it there after an update, too. Else where it
+// would go.
+std::optional<OwnParts::Place> OwnParts::onMac(const std::vector<std::string>& folders, const std::string& name,
+                                               const std::string& identifier)
+{
+    for (const std::string& folder : folders)
+    {
+        if (const auto place = application(folder, name, identifier); place && place->here())
+        {
+            return place;
+        }
+    }
+
+    return application(folders.front(), name, identifier);
 }
 
 std::optional<OwnParts::Place> OwnParts::application(const std::string& folder, const std::string& name,

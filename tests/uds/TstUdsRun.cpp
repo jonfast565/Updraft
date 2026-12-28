@@ -268,6 +268,39 @@ public:
         REQUIRE(!::updraft::test::FileInfo::exists(root + "/req-unmet/app/d"));
         UPDRAFT_COMPARE(result.journalRows, 0);
 
+        // a desktop: a Mac has one, elsewhere the system says so
+        result = run("bare", "Requires desktop", {});
+        UPDRAFT_COMPARE(result.ok, os == "macos");
+        REQUIRE((result.ok || ::updraft::base::Text::contains(result.error, "needs a computer with a desktop")));
+        REQUIRE(updraft::test::writeFile(
+            root + "/req-shown/sys/registry.json",
+            R"({"hklm\\software\\microsoft\\windows nt\\currentversion":{"installationtype":{"t":"sz","v":"Client"}}})"));
+        REQUIRE(::updraft::base::Fs::makeDirs(root + "/req-shown/sys/usr/share/xsessions"));
+        result = run("shown", "Requires desktop", {});
+        REQUIRE_MESSAGE(result.ok, result.error);
+
+        // one part's own: it matters only where that part is chosen
+        const std::string parts = "Name \"R\"\nVersion 1.0.0\nInstallDir \"$TEMP/r\"\nRequires os \"" + os +
+                                  ">=99\" /section EXTRA\nSection \"s\"\n  CreateDirectory \"$INSTDIR/d\"\nSectionEnd\n"
+                                  "Section /o \"e\" EXTRA\n  CreateDirectory \"$INSTDIR/e\"\nSectionEnd\n";
+        for (const bool chosen : { false, true })
+        {
+            const std::string sb = root + (chosen ? "/req-with" : "/req-without");
+            updraft::test::writeFile(sb + "/sys/prereqs.json", R"({"os":{"version":"14.2"}})");
+            RunOptions partly = options(sb);
+            partly.selectionGiven = true;
+            partly.selectedSections = { "s" };
+
+            if (chosen)
+            {
+                partly.selectedSections.push_back("EXTRA");
+            }
+
+            result = Interpreter::run(compile(parts), partly);
+            UPDRAFT_COMPARE(result.ok, !chosen);
+            UPDRAFT_COMPARE(::updraft::test::FileInfo(sb + "/app/d").isDir(), !chosen);
+        }
+
         // a bundled installer runs only when needed; it is journaled as irreversible
         const std::string vc =
             "Requires runtime vcredist-x64 \"14.38\" /installer \"prereq/vc_redist.exe\" /args \"/install /quiet /norestart\"";

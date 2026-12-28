@@ -33,7 +33,10 @@ struct UPDRAFT_SWAP_EXPORT SwapPlan
     int confirmTimeoutMs = 180000;
     std::optional<uds::SystemContext> system;
     bool allowForeignTarget = false;
-    std::string sha256; // of the package, from the signed manifest; the install refuses any other file
+    std::string installer; // msiexec.exe: the package is an .msi, and this installs it; "" = it is one of ours
+    std::string previous;  // the .msi of the version that is installed, to put back
+    int busyMs = 900000;   // how long to wait for another program's installation
+    std::string sha256;    // of the package, from the signed manifest; the install refuses any other file
 
     base::Json toJson() const;
     static std::optional<SwapPlan> fromJson(const base::Json& o, std::string* err);

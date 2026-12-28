@@ -794,6 +794,18 @@ How it works: [central-control.md](central-control.md#at-the-computer).
 - **Open points.** Rollback of a vendor install exists only if its manifest gives an uninstall command (a `.dmg` needs none), which runs with the same gates as an install. A vendor installer is still the vendor's code: the hash proves it is
   the file the publisher meant, not that it is safe.
 
+## Updraft's own updates without a fleet (design review, not an audit of the code)
+- **What is trusted.** One root certificate, built in (`HomeFleet`). GitHub is a relay as before: whoever takes over the repository can hold versions back, not make one. **Whoever has the approval key
+  can run code on every computer that said yes**, as root or SYSTEM where the agent runs so. It is one person's key, on their Mac; the root key is offline and can end it (`updraftctl cert revoke`).
+- **Asked once, off until then.** `OwnSetup` checks trust file, policy and catalogue against the root before it writes anything, takes it back when the agent doesn't start, and never touches an `agent.json` that says something. No reports, commands or scripts are switched on.
+- **The token** (while the repository is private) can read the source code. It is in `agent.json`, for its owner only. The window passes it in a file only this person can read, with its SHA-256, which `updraftd` removes as it reads it; it is never an argument, in a log or in the history.
+  Programs of the same person could read that file while an administrator's prompt is open, as they could read the keyboard.
+- **A public repository.** The agent tries without the token only when GitHub refuses it, or once a day, and drops it only when the signed files can be read so. What it fetches is checked the same way.
+- **Joining a fleet** replaces the built-in root, its source, the token and the kept serials together. No other root can be replaced like that.
+- **Windows Installer.** An approved `.msi` is checked like every release and run by `updraft-swap` as SYSTEM. An older one is refused by the package, too; the previous one is put back only when the new agent doesn't start.
+- **The Mac's apps** belong to the person who installed them, so that person's programs can change them, as any app they install. An agent that runs as root starts none of them from `/Applications` as root.
+- **The one-file setup for Linux** unpacks its wizard into a new folder only this person can read. The part that runs with an administrator's rights checks the package against the SHA-256 the wizard saw.
+
 ## The clients for old systems (design review, not an audit of the code)
 - **Same rules, less protection.** Signatures over the raw bytes, a serial that never goes back, the grants and a second look at the
   file's hash right before it runs are the agent's own code. The systems below are not supported by their makers: an attacker who is already on one needs no help from Updraft.
