@@ -676,7 +676,7 @@ Compliance rules can be written in a small typed language with highlighting, com
 ## Tray and notifications
 
 The console lives in the system tray, on a Mac in the menu bar: closing the window keeps it running (Quit is in the tray
-menu). On a Mac it never has a Dock icon, nor a place in ⌘Tab: its window comes back from the menu bar or by opening the app again. Its icon is a tile over three machines, the agent's a single square, so that both can run side by side on one computer. It says healthy, needs attention (with the count in the tooltip and menu), can't reach the server, or not set up.
+menu). On a Mac it has a Dock icon, and a place in ⌘Tab, only while one of its windows is open; its window comes back from the menu bar or by opening the app again. Its icon is a tile over three machines, the agent's a single square, so that both can run side by side on one computer. It says healthy, needs attention (with the count in the tooltip and menu), can't reach the server, or not set up.
 The console tells you while it runs; for [alerts](alerts.md) without it, ask the server.
 Notifications go through the tray and are announced only for changes **between polls**, never for how the fleet already was
 when you connected:
@@ -697,7 +697,7 @@ the same notifier for update ready / scheduled / complete / failed / rolled back
 notification daemon and a tray that supports `StatusNotifierItem`.
 
 The apps have different icons: the agent is the blue arrow over air currents, the console is a teal arrow over three linked
-machines. On macOS both are menu-bar apps: they never have a Dock icon, not even while a window is open.
+machines. On macOS both are menu-bar apps, with a Dock icon only while a window is open.
 
 ## Accessibility and look
 

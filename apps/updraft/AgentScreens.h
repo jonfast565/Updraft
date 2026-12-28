@@ -16,6 +16,7 @@
 #include "updraft/ui/RestartController.h"
 #include "updraft/ui/SingleInstance.h"
 #include "updraft/ui/TrayController.h"
+#include "updraft/ui_style/DockIcon.h"
 
 #include <QApplication>
 #include <QStringList>
@@ -42,6 +43,7 @@ private:
     QApplication& m_app;
     updraft::ui::SingleInstance& m_instance;
     EmbeddedAgent* m_embedded;
+    updraft::ui_style::DockIcon m_dockIcon;
     updraft::ui::QtAgentClient m_client;
     updraft::ui::TrayController m_tray;
     updraft::ui::AgentWindow m_window;

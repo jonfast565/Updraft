@@ -7,7 +7,7 @@ if(APPLE)
   set(_tray_clicks src/TrayClicksMac.h src/TrayClicksMac.mm)
   set(_opened_again src/OpenedAgainMac.mm)
   set_source_files_properties(src/TrayClicksMac.mm src/OpenedAgainMac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-  set(_ui_style_private "-framework AppKit")
+  set(_ui_style_private "-framework AppKit" "-framework ApplicationServices")
 endif()
 updraft_add_library(ui_style
   SOURCES include/updraft/ui_style/Icons.h include/updraft/ui_style/Theme.h
@@ -15,6 +15,6 @@ updraft_add_library(ui_style
           include/updraft/ui_style/BackgroundJob.h src/BackgroundJob.cpp
           src/GlyphEngine.cpp src/Icons.cpp src/Shape.cpp src/Theme.cpp src/TraySink.cpp include/updraft/ui_style/TrayMenu.h src/TrayMenu.cpp src/Notifier.cpp
           include/updraft/ui_style/ComputerWords.h src/ComputerWords.cpp ${_tray_clicks}
-          include/updraft/ui_style/OpenedAgain.h ${_opened_again}
+          include/updraft/ui_style/DockIcon.h src/DockIcon.cpp include/updraft/ui_style/OpenedAgain.h ${_opened_again}
   PRIVATE_LIBS ${_ui_style_private}
   PUBLIC_LIBS Updraft::notify Qt6::Widgets)

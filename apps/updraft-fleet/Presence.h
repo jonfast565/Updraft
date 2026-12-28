@@ -7,6 +7,7 @@
 #pragma once
 #include "updraft/fleet_ui/FleetTray.h"
 #include "updraft/fleet_ui/FleetWindow.h"
+#include "updraft/ui_style/DockIcon.h"
 #include "updraft/ui_style/Notifier.h"
 #include "updraft/ui_style/TraySink.h"
 
@@ -26,6 +27,7 @@ public:
     void serve(fleet_ui::ConsoleCore* core, fleet_ui::FleetWindow* window);
 
 private:
+    ui_style::DockIcon m_dockIcon;
     fleet_ui::FleetTray m_tray;
     ui_style::TraySink m_sink;
     notify::Notifier m_notifier;
