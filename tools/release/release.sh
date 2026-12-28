@@ -8,14 +8,16 @@
 #   release.sh publish               make that draft public
 #   release.sh approve               approve it for the computers that keep Updraft up to date by themselves; asks first
 #   release.sh status                what there is
+#   release.sh keys [renew|publish]  the keys behind `approve`, made in windows, once; renewed every 90 days
 # Options, before or after:
 #   --commit REF      not origin/main. A commit that isn't on main can be built and checked, not released
 #   --without LIST    platforms to release without, with commas; the notes say so
 #   --since REF       the notes tell what is new since then, not since the last release
 #   --no-tests        build without running the tests
 source "$(dirname "$0")/common.sh"
+if [ "${1:-}" = keys ]; then shift; exec "$HERE/keys.sh" "$@"; fi
 
-usage() { sed -n '2,15p' "$0"; exit "${1:-2}"; }
+usage() { sed -n '2,16p' "$0"; exit "${1:-2}"; }
 
 COMMAND="" REF=origin/main WITHOUT="${WITHOUT:-}" SINCE="${SINCE:-}" TESTS=1 ONLY=()
 while [ $# -gt 0 ]; do

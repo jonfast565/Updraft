@@ -243,6 +243,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME release_check COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/release_check_test.py)
   if(NOT WIN32 AND TARGET updraftctl)   # the scripts of tools/release run on a Mac
     add_test(NAME release_approve COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/release_approve_test.py $<TARGET_FILE:updraftctl>)
+    add_test(NAME release_keys COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/release_keys_test.py $<TARGET_FILE:updraftctl>)
   endif()
   add_test(NAME words_lint COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/words_lint.py ${PROJECT_SOURCE_DIR})
   add_test(NAME make_ne COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/legacy/make_ne_test.py)

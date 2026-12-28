@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Approves a released version for the computers that keep Updraft up to date by themselves (docs/self-update.md): approve.sh [show]
 #   show      only what is approved now, and until when
-# It works in a copy of the branch `updates` and pushes that. The approval key is the one saved on this Mac (updraftctl key). release.sh runs it.
+# It works in a copy of the branch `updates` and pushes that. The approval key is the one of `release.sh keys`, else the one saved on this Mac (updraftctl key). release.sh runs it.
 source "$(dirname "$0")/common.sh"
 : "${VERSION:?run release.sh}" "${COMMIT:?run release.sh}" "${OUT:?run release.sh}" "${REPO:?run release.sh}" "${TAG:?run release.sh}"
 BRANCH=updates
@@ -78,5 +78,10 @@ approve() {
   say "Approved: Updraft $VERSION"
 }
 
+# The key that release.sh keys made, where there is one: this Mac's saved key may be that of another fleet.
+if [ -z "${UPDRAFT_APPROVAL_KEY:-}" ] && command -v security >/dev/null; then
+  UPDRAFT_APPROVAL_KEY="$(security find-generic-password -a owner -s "Updraft releases: approval key" -w 2>/dev/null || true)"
+  if [ -n "$UPDRAFT_APPROVAL_KEY" ]; then export UPDRAFT_APPROVAL_KEY; else unset UPDRAFT_APPROVAL_KEY; fi
+fi
 root; copy
 case "${1:-}" in show) show ;; "") approve; show ;; *) sed -n 2,4p "$0"; exit 2 ;; esac

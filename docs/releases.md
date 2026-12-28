@@ -17,6 +17,7 @@ Raise the version first ([versions.md](versions.md)). Each step also runs alone:
 | `draft` | makes or replaces the draft. Only who may write to the repository sees it, and there is no tag yet |
 | `publish` | compares GitHub's files with the checked ones, then makes the draft and its tag `v<version>` public |
 | `approve` | approves it for the computers that keep Updraft up to date by themselves. It shows the files and asks first |
+| `keys` | the keys behind `approve`, made in windows, once. `keys renew` every 90 days, `keys publish` after either |
 | `status` | what there is, and what is approved until when |
 
 `--without windows-x64,linux-x64` releases without them, and the notes say so. `--no-tests` leaves the tests out. `--commit REF` tries a commit that isn't on `main`; it can't be released.
@@ -63,20 +64,23 @@ It can be wrong: read them.
 
 ## Approving it for computers without a fleet
 
-`release.sh approve`, after `publish`, approves the agent, Updraft, Updraft Fleet and the server with the approval key saved on this Mac. It adds a manifest for each to the release and pushes the branch `updates`. **They install by themselves from then on.**
+`release.sh approve`, after `publish`, approves the agent, Updraft, Updraft Fleet and the server with the approval key of `release.sh keys`. It adds a manifest for each to the release and pushes the branch `updates`. **They install by themselves from then on.**
 
-**Once**, before the first time:
+**Once**, before the first time, on the Mac that releases are made on:
 
 ```
-updraftctl cert root "Updraft" --out root.pem --key-out root.key       # keep root.key offline, with a copy; never in a repository
-updraftctl cert request owner --out owner.csr                          # your approval key: it stays in this Mac's keychain. It says its fingerprint
-updraftctl cert issue owner.csr --may policy,release,software,grant --fingerprint FINGERPRINT --root root.pem --root-key root.key --trust trust.json
+tools/release/release.sh keys
 ```
 
-Then put the text of `root.pem` between BEGIN and END, on one line, into `UPDRAFT_HOME_ROOT` (`cmake/UpdraftHome.cmake`), and `trust.json` with `trust.json.sig` alone on a new branch `updates`.
+Windows lead through it. It makes two keys:
+
+- **The main key** goes into a file where you say, best on a USB stick, with a second copy elsewhere. It doesn't stay on the Mac. Whoever has it decides what Updraft installs.
+- **The approval key** stays in the Mac's keychain, apart from those of your fleets.
+
+Then put the text of `build/release/keys/root.pem` between BEGIN and END, on one line, into `UPDRAFT_HOME_ROOT` (`cmake/UpdraftHome.cmake`), and run `release.sh keys publish`: it puts who may approve on the branch `updates`.
 Only versions built after that offer to keep themselves up to date.
 
-**Before it runs out:** the certificate after 90 days (`updraftctl cert renew`, then push the new trust file), the policy as `updraftctl policy expire` says.
+**Every 90 days:** `release.sh keys renew`, which asks for the main key, then `release.sh keys publish`. The policy runs out as `updraftctl policy expire` says.
 
 **Making the repository public** shows its whole history. Search that for keys, tokens and personal data first. Computers with a token change over by themselves.
 
