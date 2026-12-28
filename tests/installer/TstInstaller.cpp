@@ -70,6 +70,25 @@ using updraft::test::writeFile;
 
 class TstInstaller
 {
+    // Another folder of files for one test: the next one has the usual one back, also when this one failed.
+    class OtherPayload
+    {
+    public:
+        explicit OtherPayload(std::string& payload)
+            : m_payload(payload),
+              m_usual(payload)
+        {}
+
+        ~OtherPayload() { m_payload = m_usual; }
+
+        OtherPayload(const OtherPayload&) = delete;
+        OtherPayload& operator=(const OtherPayload&) = delete;
+
+    private:
+        std::string& m_payload;
+        std::string m_usual;
+    };
+
     ::updraft::test::TempDir m_dir;
     std::string root;
     std::string payload;
@@ -315,7 +334,7 @@ public:
     void theAgentsOwnPackageHoldsProgramsOnly()
     {
         const std::string sb = root + "/own";
-        const std::string all = payload;
+        const OtherPayload other(payload);
         payload = root + "/own-payload";
         REQUIRE(
             (writeFile(payload + "/bin/updraftd", "new") && writeFile(payload + "/lib/libupdraft_agent.so", "new")));
@@ -331,15 +350,13 @@ public:
             UPDRAFT_COMPARE(readAll(sb + "/Updraft/bin/updraftd"), std::string("new"));
             UPDRAFT_COMPARE(readAll(sb + "/Updraft/lib/libupdraft_agent.so"), std::string("new"));
         }
-
-        payload = all;
     }
 
     // Updraft's other programs for Linux: files where the agent looks for them, and for the server a unit that is no
     // root's.
     void theOtherProgramsForLinux()
     {
-        const std::string all = payload;
+        const OtherPayload other(payload);
         payload = root + "/parts-payload";
 
         for (const char* f :
@@ -373,15 +390,14 @@ public:
         {
             REQUIRE_MESSAGE(unit.find(line) != std::string::npos, unit);
         }
-
-        payload = all;
     }
 
+#ifndef _WIN32 // its programs are shell scripts here, which Windows can't start
     // One file for Linux: what an installed agent expects, Updraft Fleet only where it is chosen, and nothing left
     // later.
     void updraftSetupForLinux()
     {
-        const std::string all = payload;
+        const OtherPayload other(payload);
         payload = root + "/setup-payload";
 
         for (const char* f :
@@ -477,15 +493,14 @@ public:
             REQUIRE_MESSAGE(result.rolledBack, result.error);
             REQUIRE_MESSAGE((!exists(sb + "/Updraft/bin") && !exists(sb + fleetOf)), fail);
         }
-
-        payload = all;
     }
+#endif
 
 #ifdef __APPLE__
     // The same for a Mac: the apps come out of their disk images into the Applications folder, and go again.
     void updraftSetupForAMac()
     {
-        const std::string all = payload;
+        const OtherPayload other(payload);
         payload = root + "/mac-payload";
         REQUIRE(writeFile(payload + "/agent/bin/updraftd", "#!/bin/sh\nexit 0\n"));
         REQUIRE(writeFile(payload + "/agent/lib/a.dylib", "a"));
@@ -560,8 +575,6 @@ public:
             REQUIRE_MESSAGE(result.rolledBack, result.error);
             REQUIRE_MESSAGE((!std::filesystem::exists(sb) || apps(sb).empty()), fail);
         }
-
-        payload = all;
     }
 #endif
 
@@ -645,6 +658,7 @@ public:
     void failureAnywhereRollsTheWholeInstallBack()
     {
         const Program program = compileFor("windows-x64");
+        REQUIRE(!program.sections.empty());
         int failures = 0;
 
         for (int fail = 0; fail < 40; ++fail)
@@ -756,7 +770,9 @@ UPDRAFT_CASE(TstInstaller, fleetServerInstallsAsLocalService)
 UPDRAFT_CASE(TstInstaller, fleetConsoleInstallsAndUninstalls)
 UPDRAFT_CASE(TstInstaller, fleetConsoleNeedsADesktop)
 UPDRAFT_CASE(TstInstaller, windowsInstallRegistersEverythingAndUninstallsCleanly)
+#ifndef _WIN32
 UPDRAFT_CASE(TstInstaller, updraftSetupForLinux)
+#endif
 #ifdef __APPLE__
 UPDRAFT_CASE(TstInstaller, updraftSetupForAMac)
 #endif

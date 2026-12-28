@@ -504,7 +504,7 @@ private:
             r.args = pos;
             validators << ValidatorUse{pos[0], QStringLiteral("@requires"), l.file, l.line, t[2].col + l.colOffset};
         } else {
-            err(l, t[1], QStringLiteral("Requires: unknown kind '%1' (os, diskspace, memory, runtime, command, check)").arg(t[1].text));
+            err(l, t[1], QStringLiteral("Requires: unknown kind '%1' (os, desktop, diskspace, memory, runtime, command, check)").arg(t[1].text));
             return;
         }
         prog.requirements.push_back(r.toStd());

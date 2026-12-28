@@ -26,7 +26,7 @@ int main(int argc, char** argv)
     std::getline(in, target);
     std::getline(in, text);
     std::getline(in, code);
-    std::ofstream(target + ".calls", std::ios::app) << call << '\n';
+    std::ofstream(target + ".calls", std::ios::app | std::ios::binary) << call << '\n';
     std::string there;
     std::ifstream(target) >> there;
 
