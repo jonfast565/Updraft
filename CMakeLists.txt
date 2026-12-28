@@ -28,8 +28,8 @@ if(VCPKG_TARGET_TRIPLET MATCHES "static")
 endif()
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/UpdraftVersion.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/UpdraftHome.cmake")
-include("${CMAKE_CURRENT_LIST_DIR}/cmake/UpdraftNeeds.cmake")
 project(Updraft VERSION ${UPDRAFT_RELEASE} LANGUAGES CXX)
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/UpdraftNeeds.cmake")
 set(MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")   # in every app's Info.plist
 # vcpkg's own pkg-config (a host tool from vcpkg.json, under the host triplet's tools), for the libraries found
 # through .pc files
