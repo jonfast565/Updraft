@@ -1,0 +1,39 @@
+{
+    "expires": "2027-03-28T09:53:36Z",
+    "products": {
+        "updraft": {
+            "channels": {
+                "stable": {
+                    "rollout_pct": 100,
+                    "version": "0.28.0"
+                }
+            }
+        },
+        "updraft-fleet": {
+            "channels": {
+                "stable": {
+                    "rollout_pct": 100,
+                    "version": "0.28.0"
+                }
+            }
+        },
+        "updraft-fleet-server": {
+            "channels": {
+                "stable": {
+                    "rollout_pct": 100,
+                    "version": "0.28.0"
+                }
+            }
+        },
+        "updraft-window": {
+            "channels": {
+                "stable": {
+                    "rollout_pct": 100,
+                    "version": "0.28.0"
+                }
+            }
+        }
+    },
+    "serial": 4,
+    "valid_days": 90
+}

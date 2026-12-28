@@ -1,0 +1,96 @@
+{
+ "categories": [
+  {
+   "id": "productivity",
+   "name": "Productivity"
+  },
+  {
+   "id": "communication",
+   "name": "Communication"
+  },
+  {
+   "id": "browsers",
+   "name": "Browsers"
+  },
+  {
+   "id": "development",
+   "name": "Development"
+  },
+  {
+   "id": "design",
+   "name": "Design & media"
+  },
+  {
+   "id": "security",
+   "name": "Security"
+  },
+  {
+   "id": "utilities",
+   "name": "Utilities"
+  },
+  {
+   "id": "drivers",
+   "name": "Drivers & system"
+  }
+ ],
+ "format": 1,
+ "issued": "2026-12-28T09:53:36Z",
+ "packages": [
+  {
+   "grant": {
+    "signatures": [
+     {
+      "key": "1e63a745aa343e8545b873f700b670e7cad1a111854ad9523ae3f87cd94c8d3f",
+      "signature": "Yh/7/x4UhE1D548yEVeo4o7ZbXxMn08GWiz+ZU0BCw7UH2ETeN27ppCBusllUgSjTP8H+nFd179r7lf+WVg9Dg=="
+     }
+    ],
+    "text": "{\"format\":1,\"issued\":\"2026-12-28T09:53:36Z\",\"number\":1798451616,\"package\":\"updraft\",\"release\":{\"repo\":\"jonfast565/Updraft\"}}"
+   },
+   "id": "updraft",
+   "name": "Updraft"
+  },
+  {
+   "grant": {
+    "signatures": [
+     {
+      "key": "1e63a745aa343e8545b873f700b670e7cad1a111854ad9523ae3f87cd94c8d3f",
+      "signature": "qzYN1AxcliZWxOwLl3UdZwNuXrBP/xd1AWDQ0iu+U8bjpjw8QTPtP4FTIlcHJvkulwcvW6apnS0+yKv7WxIQBQ=="
+     }
+    ],
+    "text": "{\"format\":1,\"issued\":\"2026-12-28T09:53:36Z\",\"number\":1798451616,\"package\":\"updraft-window\",\"release\":{\"repo\":\"jonfast565/Updraft\",\"vendor\":{}}}"
+   },
+   "id": "updraft-window",
+   "listed": false,
+   "name": "Updraft window"
+  },
+  {
+   "grant": {
+    "signatures": [
+     {
+      "key": "1e63a745aa343e8545b873f700b670e7cad1a111854ad9523ae3f87cd94c8d3f",
+      "signature": "auNVcW+O5ohvoTJAGhPr1FCI8xHCDSw4h2/a0YoeDh93JP5eyzYh12CRKR10xRmnvQOP2tll0OCeDw2DJsJjAg=="
+     }
+    ],
+    "text": "{\"format\":1,\"issued\":\"2026-12-28T09:53:36Z\",\"number\":1798451616,\"package\":\"updraft-fleet\",\"release\":{\"repo\":\"jonfast565/Updraft\",\"vendor\":{}}}"
+   },
+   "id": "updraft-fleet",
+   "name": "Updraft Fleet",
+   "summary": "Looks after many computers"
+  },
+  {
+   "grant": {
+    "signatures": [
+     {
+      "key": "1e63a745aa343e8545b873f700b670e7cad1a111854ad9523ae3f87cd94c8d3f",
+      "signature": "yr+oLnzxTDuT/tRAkHwbTms3xUmjXY3iMef31PCwzd9quPe06dRF5O0RFe8RH7lc8dlycK8RKfBbrEqcNCCbBA=="
+     }
+    ],
+    "text": "{\"format\":1,\"issued\":\"2026-12-28T09:53:36Z\",\"number\":1798451616,\"package\":\"updraft-fleet-server\",\"release\":{\"repo\":\"jonfast565/Updraft\"}}"
+   },
+   "id": "updraft-fleet-server",
+   "listed": false,
+   "name": "Updraft Fleet server"
+  }
+ ],
+ "serial": 4
+}
