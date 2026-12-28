@@ -2,7 +2,7 @@
 // | File:        FleetClient.h                                                                       |
 // | Description: A client of updraftfleetd's admin API.                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -137,6 +137,15 @@ private:
         std::function<void()> changed;
     };
 
+    // Requests in flight that end this session and give another one. Until they are answered, a 401 to anything else
+    // says nothing yet: the server may have ended the old session already, and the new one is still on its way.
+    struct Replacing
+    {
+        int open = 0;
+        std::optional<base::Json> doubt; // what such a 401 said
+    };
+
+    static bool replacesSession(const std::string& path);
     static const std::vector<List>& lists();
     void fetch(std::size_t list);
     void fetchSoon(std::size_t list);
@@ -150,7 +159,8 @@ private:
     void send(const std::string& method, const std::string& path, const std::string& body, bool background,
               Callback done);
     void renew();
-    void renewed(int status, const base::Json& b); // the answer to that
+    void renewed(int status, const base::Json& b);                    // the answer to that
+    void answered(int status, const base::Json& body, bool replaces); // by the server, to who is signed in now
     void refused(const base::Json& body);
     void noteStatus(int status);
     void setConnected(bool ok, const std::string& problem);
@@ -169,6 +179,7 @@ private:
     bool m_person = false;                      // m_token is a session, not the shared token
     std::optional<Clock::time_point> m_renewAt; // ask the server to renew before the next request from then on
     bool m_renewing = false;
+    std::shared_ptr<Replacing> m_replacing = std::make_shared<Replacing>(); // of this sign-in
     std::optional<Clock::time_point> m_lastInput;
     std::vector<std::function<void()>> m_held; // requests waiting for that
     base::Json m_machines = base::Json::Array();

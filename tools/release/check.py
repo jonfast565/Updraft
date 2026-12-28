@@ -85,7 +85,8 @@ class Check:
             self.fault(f"{path.name}: only {path.stat().st_size} bytes")
         elif path.suffix == ".upkg":
             self.contents(platform, path.name, self.package(path))
-            self.home(path.name, self.package(path))
+            if platform != "old-systems":   # their clients don't update from GitHub
+                self.home(path.name, self.package(path))
         elif path.suffix == ".zip":
             with zipfile.ZipFile(path) as z:
                 self.contents(platform, path.name, {n: (lambda n=n: z.read(n)) for n in z.namelist()})

@@ -90,6 +90,7 @@ std::string FleetClient::setServer(const std::string& base, const std::string& a
     m_person = false;
     m_renewAt.reset();
     m_renewing = false;
+    m_replacing = std::make_shared<Replacing>();
     m_held.clear(); // meant for whoever was here before
 
     if (m_line)
@@ -381,21 +382,52 @@ void FleetClient::send(const std::string& method, const std::string& path, const
                        Callback done)
 {
     const bool unattended = background && !(m_lastInput && Clock::now() - *m_lastInput < std::chrono::seconds(60));
-    auto onAnswer = [this, token = m_token, done = std::move(done)](int status, const Json& b)
+    const bool replaces = replacesSession(path);
+    m_replacing->open += replaces ? 1 : 0;
+    auto onAnswer =
+        [this, token = m_token, replaces, replacing = m_replacing, done = std::move(done)](int status, const Json& b)
     {
-        if (token == m_token)
+        if (token == m_token) // an answer to an older sign-in says nothing now
         {
-            status == 401 && m_person ? refused(b)
-                                      : noteStatus(status); // an answer to an older sign-in says nothing now
+            answered(status, b, replaces);
         }
 
         if (done)
         {
-            done(status, b);
+            done(status, b); // takes the new session over
         }
+
+        replacing->open -= replaces ? 1 : 0;
     };
 
     m_calls.send({ method, m_base, path, body, m_token, unattended }, std::move(onAnswer));
+}
+
+bool FleetClient::replacesSession(const std::string& path)
+{
+    return path == "/admin/session/password" || path == "/admin/session/two-factor/remove";
+}
+
+void FleetClient::answered(int status, const Json& body, bool replaces)
+{
+    if (status == 401 && m_person)
+    {
+        if (!replaces && m_replacing->open > 0)
+        {
+            m_replacing->doubt = body;
+            return;
+        }
+
+        return refused(body);
+    }
+
+    noteStatus(status);
+
+    const auto doubt = replaces ? std::exchange(m_replacing->doubt, std::nullopt) : std::nullopt;
+    if (doubt && status != 200) // there is no new session, so it was meant
+    {
+        refused(*doubt);
+    }
 }
 
 void FleetClient::renew()

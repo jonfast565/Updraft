@@ -217,6 +217,80 @@ public:
         UPDRAFT_COMPARE(client.problem(), std::string("Can't reach the fleet server."));
     }
 
+    // Who changes the password: the server has ended the old session before the new one is here, and a list that was
+    // asked for meanwhile hears 401 first. That is no end, unless the password wasn't changed.
+    void aSessionThatIsBeingReplacedHasNotEnded()
+    {
+        for (const bool changed : { true, false })
+        {
+            std::shared_ptr<test::TestHttpServer::Connection> waiting;
+            const auto answer = [](const std::shared_ptr<test::TestHttpServer::Connection>& c, int status)
+            {
+                const std::string body = R"({"token":"new"})";
+                c->write(test::TestHttpServer::statusLine(status) +
+                         "Content-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) +
+                         "\r\nConnection: close\r\n\r\n" + body);
+                c->close();
+            };
+
+            const auto serve =
+                [&](const std::shared_ptr<test::TestHttpServer::Connection>& c, const test::TestHttpServer::Request& r)
+            {
+                r.target == "/admin/session/password" ? void(waiting = c) : answer(c, 401);
+            };
+
+            test::TestHttpServer server{ serve };
+            REQUIRE(server.start());
+            io::CurlHttpClient http(test::TestLoop::loop());
+            FleetClient client(test::TestLoop::loop(), http);
+            int ended = 0;
+            FleetClient::Listener listener;
+            listener.sessionEnded = [&](const std::string&)
+            {
+                ++ended;
+            };
+
+            client.setListener(listener);
+            const std::string base = "http://127.0.0.1:" + std::to_string(server.port());
+            fleet_client::Session session;
+            session.token = "old";
+            UPDRAFT_COMPARE(client.setSession(base, session), std::string());
+            bool done = false;
+            const auto onPassword = [&](int status, const Json& body)
+            {
+                if (status == 200)
+                {
+                    session.token = body["token"].asString();
+                    UPDRAFT_COMPARE(client.setSession(base, session), std::string());
+                }
+
+                done = true;
+            };
+
+            client.request("POST", "/admin/session/password", "{}", onPassword);
+            UPDRAFT_TRY(waiting, 20000);
+            int list = 0;
+            const auto onList = [&](int status, const Json&)
+            {
+                list = status;
+            };
+
+            client.request("GET", "/admin/machines", {}, onList);
+            UPDRAFT_TRY(list == 401, 20000);
+            UPDRAFT_COMPARE(ended, 0);
+            answer(waiting, changed ? 200 : 503);
+            UPDRAFT_TRY(done, 20000);
+            UPDRAFT_COMPARE(ended, changed ? 0 : 1);
+            UPDRAFT_COMPARE(client.token(), std::string(changed ? "new" : "old"));
+
+            // Afterwards a 401 counts again.
+            list = 0;
+            client.request("GET", "/admin/machines", {}, onList);
+            UPDRAFT_TRY(list == 401, 20000);
+            UPDRAFT_COMPARE(ended, 1);
+        }
+    }
+
     // Destroying the client with requests in flight aborts them: their callbacks never run.
     void destroyedWithCallsInFlight()
     {
@@ -245,4 +319,5 @@ UPDRAFT_CASE(TstFleetClient, addressRules)
 UPDRAFT_CASE(TstFleetClient, anAnswerHasALimit)
 UPDRAFT_CASE(TstFleetClient, pollsTheListsAndSaysWhyItCannot)
 UPDRAFT_CASE(TstFleetClient, serverGoneAndRequest)
+UPDRAFT_CASE(TstFleetClient, aSessionThatIsBeingReplacedHasNotEnded)
 UPDRAFT_CASE(TstFleetClient, destroyedWithCallsInFlight)
