@@ -28,7 +28,7 @@ endif()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 list(APPEND REZ_INCLUDE_PATH "${CMAKE_CURRENT_BINARY_DIR}/version")   # for updraft.r
 add_application(Updraft CREATOR "UpDr" FILES
-  src/Application.cpp src/main.cpp src/MainWindow.cpp src/MainWindow.h src/Mac9Host.cpp src/Mac9Host.h src/Mac9Computer.cpp src/Mac9Computer.h src/MacFile.cpp src/MacFile.h
+  src/Application.cpp src/main.cpp src/MainWindow.cpp src/MainWindow.h src/Mac9Files.cpp src/Mac9Files.h src/Mac9Host.cpp src/Mac9Host.h src/FileDialog.cpp src/FileDialog.h src/PopUp.cpp src/PopUp.h src/Mac9Computer.cpp src/Mac9Computer.h src/MacFile.cpp src/MacFile.h
   src/ShelfPane.cpp src/ShelfPane.h src/IconPane.cpp src/IconPane.h src/IconPainter.cpp src/IconPainter.h src/Ink.cpp src/Ink.h src/Controls.cpp src/Controls.h
   src/ListPane.cpp src/ListPane.h src/NotesPane.cpp src/WhitePaper.cpp src/NotesPane.h src/ScrollBar.cpp src/ScrollBar.h src/Appearance.cpp src/Platinum.cpp src/AlertButtons.h src/ButtonLook.h src/FontStyle.h src/Platinum.h src/TabInfo.h src/Classic.cpp src/Port.cpp src/Classic.h src/Hfs.cpp src/MacSystem.cpp src/Hfs.h src/MacSystem.h src/Mixed.h src/Forward.cpp src/MacApplication.cpp src/MacApplication.h src/MacArchive.cpp src/MacFolder.cpp src/Writer.cpp src/MacArchive.h src/MacFolder.h src/AppleScript.cpp src/MacScript.cpp src/ScriptError.cpp src/MacScript.h
   src/MacPrograms.cpp src/MacPrograms.h src/InFront.cpp src/InFront.h src/Mac9Screen.cpp src/Mac9Screen.h src/MacInput.cpp src/Queue.cpp src/MacInput.h src/ShareBanner.cpp src/ShareBanner.h src/MacTcp.cpp src/Resolver.cpp src/Socket.cpp src/MacTcp.h src/InternetConfig.cpp src/InternetSettings.cpp src/InternetSettings.h src/SharedLibrary.h src/LineDialog.cpp src/Question.cpp src/Question.h src/LinePane.cpp src/LinePane.h src/SettingsWindow.cpp src/SettingsWindow.h ${_resources} src/icons.r)
@@ -52,5 +52,32 @@ updraft_old_roots(Updraft "${CMAKE_CURRENT_BINARY_DIR}")
 # The Finder only looks for an application's icon when its file says it has one.
 add_custom_command(TARGET Updraft_APPL POST_BUILD VERBATIM
   COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/set_bundle_flag.py" "${CMAKE_CURRENT_BINARY_DIR}/Updraft.bin")
+
+# Updraft Installer without its package: tools/oldsystems/make-installer.sh adds that. It shares the client's controls and files.
+set(_installer setup/installer.r)
+set(_installer_symbols "$<TARGET_FILE:UpdraftInstaller>")
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "RetroPPC")
+  set(_installer setup/installer68k.r)
+  set(_installer_symbols "$<TARGET_FILE:UpdraftInstaller>.gdb")
+endif()
+add_application(UpdraftInstaller CREATOR "UpIn" FILES
+  setup/main.cpp setup/InstallerProgram.cpp setup/InstallerProgram.h setup/InstallerWindow.cpp setup/InstallerWindow.h setup/SetupHost.h
+  setup/SetupSystem.cpp setup/SetupSystem.h setup/FileVersion.cpp setup/FileVersion.h
+  src/Mac9Files.cpp src/Mac9Computer.cpp src/MacFile.cpp src/MacFolder.cpp src/MacSystem.cpp src/MacApplication.cpp src/MacPrograms.cpp src/Writer.cpp src/Hfs.cpp
+  src/Forward.cpp src/FileDialog.cpp src/PopUp.cpp src/Ink.cpp src/Controls.cpp src/Appearance.cpp src/Platinum.cpp src/Classic.cpp src/Port.cpp
+  ${_installer} src/icons.r)
+if(_installer MATCHES "68k")
+  add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/installer68k.r.rsrc.bin" APPEND DEPENDS "${CMAKE_CURRENT_LIST_DIR}/setup/installer.r")
+endif()
+target_include_directories(UpdraftInstaller PRIVATE src)
+target_link_libraries(UpdraftInstaller PRIVATE updraft_legacy_core)
+target_compile_definitions(UpdraftInstaller PRIVATE UPDRAFT_VERSION="${PROJECT_VERSION}" UPDRAFT_PLATFORM="${_platform}"
+  UPDRAFT_APPEARANCE=$<BOOL:${UPDRAFT_APPEARANCE}> $<$<BOOL:${UPDRAFT_TEST_SYSTEM6}>:UPDRAFT_TEST_SYSTEM6>)
+target_compile_options(UpdraftInstaller PRIVATE -Wall -Wno-multichar -ffunction-sections -fdata-sections)
+add_custom_command(TARGET UpdraftInstaller POST_BUILD VERBATIM
+  COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_no_keys.py" ${CMAKE_NM} "${_installer_symbols}"
+  COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_storage.py" ${CMAKE_NM} "${_installer_symbols}")
+add_custom_command(TARGET UpdraftInstaller_APPL POST_BUILD VERBATIM
+  COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/set_bundle_flag.py" "${CMAKE_CURRENT_BINARY_DIR}/UpdraftInstaller.bin")
 
 add_application(TestSetup CREATOR "UpTs" test/testsetup.c)   # opened by the tests on Mac OS 9 in place of a vendor's installer
