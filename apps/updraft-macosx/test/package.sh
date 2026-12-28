@@ -7,7 +7,7 @@ WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 fail() { echo "FAILED: $1" >&2; exit 1; }
 "$HERE/../setup/make-package.sh" "$1" x86_64 2.10.0 "$WORK/one.pkg"
 pkgutil --expand "$WORK/one.pkg" "$WORK/one"
-lsbom -pfMUG "$WORK/one/Bom" > "$WORK/list"
+lsbom -pfMUG "$WORK/one/Bom" | grep -vE '/\._[^/]*	' > "$WORK/list"   # ._ is what this Mac notes at a file
 has() { grep -qF "$1" "$WORK/list" || { cat "$WORK/list" >&2; fail "not in the package: $1"; }; }
 has "./licences.txt	-rw-r--r-- 	root	wheel"
 has "./new/updraft-client	-rwxr-xr-x 	root	wheel"

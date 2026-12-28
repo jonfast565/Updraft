@@ -72,7 +72,7 @@ One file for each kind of system. Only Updraft itself is in it; Updraft Fleet ne
 **Classic Mac OS:**
 
 - You choose a disk, not a folder. Mac OS 7 and later also get an alias in the Apple menu.
-- System 6 has no Startup Items; the installer says so.
+- System 6 has no Startup Items and can't open Updraft at the end; the installer says so.
 - To uninstall, open the installer again: *File, Uninstall Updraft…*
 - The one for 68K refuses a PowerPC Mac and names the other.
 - The `.bin` is MacBinary: StuffIt Expander or the browser of that time unpacks it.
@@ -85,7 +85,7 @@ One file for each kind of system. Only Updraft itself is in it; Updraft Fleet ne
 - To uninstall: `sudo launchctl unload -w /Library/LaunchDaemons/com.updraft.client.plist`, then remove that file, `/Library/Application Support/Updraft` and `Updraft.app`.
 
 **Tried:** `SETUP.EXE` on Windows 95 in an emulator: every page, installing, updating over it, uninstalling, a damaged copy. With a client built to act as on Windows 3.1, too, with the group in Windows 95's Program Manager.
-Updraft Installer for PowerPC on Mac OS 9.2 in an emulator: every page, installing, updating, uninstalling. The one for 68K: see below.
+Updraft Installer for PowerPC on Mac OS 9.2 in an emulator: every page, installing, updating, uninstalling. The one for 68K there, too, built to act as on System 6: installing and uninstalling.
 
 **Not tried:** `SETUP.EXE` on real Windows 3.1, 98, Me and any NT, so also not the service and the folder's permissions. The `.msi`: not on any Windows. Updraft Installer on System 6, System 7, a real 68K Mac, and joining a fleet with it. The `.pkg`:
 its contents are checked and its scripts ran on a made-up folder, but it was never installed.
