@@ -1,0 +1,26 @@
+{
+ "accounts": [
+  {
+   "certificates": [
+    {
+     "from": "2026-12-27T08:20:04Z",
+     "key": "sqsw/cfFJvxq5CbrvQztiEBTT+NKzrBszRePkBeT6Ao=",
+     "until": "2027-03-28T08:20:04Z",
+     "x509": "MIIBZDCCARagAwIBAgIQGeoHMBLH8WDbzYWzy60imjAFBgMrZXAwEjEQMA4GA1UEAwwHVXBkcmFmdDAeFw0yNjEyMjcwODIwMDRaFw0yNzAzMjgwODIwMDRaMBAxDjAMBgNVBAMMBW93bmVyMCowBQYDK2VwAyEAsqsw/cfFJvxq5CbrvQztiEBTT+NKzrBszRePkBeT6AqjgYMwgYAwDAYDVR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCB4AwHQYDVR0OBBYEFMYJhJCFbvUrPRToNfN3ILan3QPIMB8GA1UdIwQYMBaAFAR0oZtTTRUXydBYHFiRPn/m4/2cMCAGA1UdJQQZMBcGFWmB95Tuio688o6tp+ezmevkuIpYAjAFBgMrZXADQQCps4x4BaI1k1R5wbpbz8/xmBGIfRagMFIs+rhcyirxqVCPOsrr+JRCllKPsEIt68FUF5NhwSK02h9p5+unHgYB"
+    }
+   ],
+   "id": "owner",
+   "kind": "person",
+   "machines": "all",
+   "may": [
+    "grant",
+    "policy",
+    "release",
+    "software"
+   ]
+  }
+ ],
+ "format": 1,
+ "issued": "2026-12-28T08:15:04Z",
+ "serial": 1
+}
