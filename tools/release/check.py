@@ -4,6 +4,7 @@
 import hashlib
 import io
 import json
+import os
 import pathlib
 import re
 import struct
@@ -84,9 +85,11 @@ class Check:
             self.fault(f"{path.name}: only {path.stat().st_size} bytes")
         elif path.suffix == ".upkg":
             self.contents(platform, path.name, self.package(path))
+            self.home(path.name, self.package(path))
         elif path.suffix == ".zip":
             with zipfile.ZipFile(path) as z:
                 self.contents(platform, path.name, {n: (lambda n=n: z.read(n)) for n in z.namelist()})
+                self.home(path.name, {n: (lambda n=n: z.read(n)) for n in z.namelist()})
         elif path.suffix == ".dmg":
             self.image(platform, path)
         elif path.suffix == ".msi":
@@ -101,6 +104,12 @@ class Check:
             self.windows("windows-x86" if platform == "old-systems" else platform, path.name, data)
             if platform == "old-systems":
                 self.box(platform, path.name, data)
+
+    # Without the root the agent never offers to keep Updraft up to date, and nothing else would show that.
+    def home(self, name, files):
+        root = os.environ.get("UPDRAFT_HOME_ROOT", "").encode()
+        if root and name.startswith((f"updraft-{self.version}-", "updraft-agent-")) and not any(root in read() for read in files.values()):
+            self.fault(f"{name}: doesn't have the root certificate of cmake/UpdraftHome.cmake")
 
     def installer(self, platform, path):   # a database of Windows Installer, whose summary names the processor
         data, arch = path.read_bytes(), "x86" if "-2000-to-" in path.name else platform.split("-")[1]

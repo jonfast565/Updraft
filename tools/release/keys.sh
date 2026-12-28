@@ -16,6 +16,7 @@ window() { osascript - "$@" 2>/dev/null; }
 tell() {   # text, the button that goes on, the other one or nothing: fails for the other one
   window "$@" <<'S'
 on run {what, goes, other}
+  tell me to activate
   if other is "" then
     display dialog what with title "Updraft" buttons {goes} default button goes
   else
@@ -27,6 +28,7 @@ S
 folder() {
   window "$1" <<'S'
 on run {what}
+  tell me to activate
   POSIX path of (choose folder with prompt what)
 end run
 S
@@ -34,6 +36,7 @@ S
 key_file() {
   window "$1" <<'S'
 on run {what}
+  tell me to activate
   POSIX path of (choose file with prompt what)
 end run
 S

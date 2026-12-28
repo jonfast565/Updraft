@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """tools/release/check.py stops a release that isn't complete, holds a part of Qt that may not be passed on, or has a program for another processor."""
+import os
 import pathlib
 import subprocess
 import sys
@@ -26,7 +27,7 @@ def arm64ec(marked):   # a program whose header says x64; marked: its load confi
     return bytes(data)
 
 
-def run(change=None, arch="x64", machine=0x8664):   # makes the files of Windows without the packages, for which zstd would be needed
+def run(change=None, arch="x64", machine=0x8664, root=""):   # makes the files of Windows without the packages, for which zstd would be needed
     with tempfile.TemporaryDirectory() as folder:
         at = pathlib.Path(folder) / f"windows-{arch}"
         at.mkdir()
@@ -39,7 +40,8 @@ def run(change=None, arch="x64", machine=0x8664):   # makes the files of Windows
         with zipfile.ZipFile(at / f"updraft-agent-1.2.3-windows-{arch}.zip", "w") as z:
             for name, data in files.items():
                 z.writestr(name, data)
-        done = subprocess.run([sys.executable, str(CHECK), folder, "1.2.3", COMMIT, f"windows-{arch}"], capture_output=True, text=True)
+        done = subprocess.run([sys.executable, str(CHECK), folder, "1.2.3", COMMIT, f"windows-{arch}"], capture_output=True, text=True,
+                              env=os.environ | {"UPDRAFT_HOME_ROOT": root})
         return done.stdout + done.stderr
 
 
@@ -59,4 +61,6 @@ expect(run(lambda at, f: (at / "commit").write_text("1" * 40)), "built from anot
 expect(run(lambda at, f: (at / "Updraft-1.2.2-windows-x64.msi").write_bytes(b"x")), "Updraft-1.2.2-windows-x64.msi is no part of a release")
 expect(run(lambda at, f: f.update({"vcruntime140_1.dll": arm64ec(True)}), "arm64", 0xAA64), "is missing", never=("is no program",))
 expect(run(lambda at, f: f.update({"vcruntime140_1.dll": arm64ec(False)}), "arm64", 0xAA64), "vcruntime140_1.dll: is no program for windows-arm64")
+expect(run(root="MIIB"), "updraft-agent-1.2.3-windows-x64.zip: doesn't have the root certificate")
+expect(run(lambda at, f: f.update({"model.dll": program(0x8664) + b"MIIB"}), root="MIIB"), "is missing", never=("root certificate",))
 print("check.py stops what it should")

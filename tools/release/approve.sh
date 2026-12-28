@@ -11,7 +11,7 @@ MANIFESTS="$OUT/manifests"
 
 # The root that the programs of this version have built in: nothing else would be believed by them.
 root() {
-  local text; text="${UPDRAFT_HOME_ROOT:-$(git -C "$MAIN" show "$COMMIT:cmake/UpdraftHome.cmake" | sed -nE 's/^set\(UPDRAFT_HOME_ROOT "([^"]*)".*/\1/p')}"
+  local text; text="${UPDRAFT_HOME_ROOT:-$(git -C "$MAIN" show "$COMMIT:cmake/UpdraftHome.cmake" | sed -nE 's/^ *set\(UPDRAFT_HOME_ROOT "([^"]*)".*/\1/p')}"
   [ -n "$text" ] || die "this version has no root certificate built in (cmake/UpdraftHome.cmake): docs/releases.md, 'Once'"
   printf -- '-----BEGIN CERTIFICATE-----\n%s\n-----END CERTIFICATE-----\n' "$(fold -w 64 <<<"$text")" > "$RELEASE/root.pem"
 }

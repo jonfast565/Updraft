@@ -74,7 +74,10 @@ build() {
   [ -z "$failed" ] || die "not built:$failed. Run it again: what is built stays"
 }
 
-check() { python3 "$HERE/check.py" "$OUT" "$VERSION" "$COMMIT" $(wanted); }
+check() {   # the root goes along, so that no build without it gets out
+  UPDRAFT_HOME_ROOT="$(git -C "$MAIN" show "$COMMIT:cmake/UpdraftHome.cmake" | sed -nE 's/^ *set\(UPDRAFT_HOME_ROOT "([^"]*)".*/\1/p')" \
+    python3 "$HERE/check.py" "$OUT" "$VERSION" "$COMMIT" $(wanted)
+}
 
 status() {
   local p
