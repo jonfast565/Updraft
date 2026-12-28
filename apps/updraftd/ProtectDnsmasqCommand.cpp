@@ -32,11 +32,14 @@ int ProtectDnsmasqCommand::run(const std::vector<std::string>& args)
     (void)args;
     return fail("only a Mac needs this: elsewhere the system's own dnsmasq belongs to root already");
 #endif
+
     base::CommandLine c(
         "updraftd protect-dnsmasq",
         "Copies Homebrew's dnsmasq where only administrators can change it, for a boot server that runs as root.");
+
     c.positionals(0, 0, "");
     c.add({ "from", "file", "the dnsmasq to copy; default: Homebrew's", "" }).add({ "yes", "", "don't ask" });
+
     std::string why;
 
     if (!c.parse(args, &why))

@@ -25,6 +25,7 @@ Child::Child(const Pty::Options& o)
       dir(o.workingDir)
 {
     const std::size_t slash = program.rfind('/');
+
     words.insert(words.begin(),
                  "-" +
                      program.substr(slash == std::string::npos ? 0 : slash + 1)); // a login shell: it reads the profile
@@ -41,7 +42,9 @@ Child::Child(const Pty::Options& o)
 
     argv.push_back(nullptr);
     envp.push_back(nullptr);
+
     const long open = ::sysconf(_SC_OPEN_MAX);
+
     maxFd = int(std::clamp(open, 256L, 65536L));
 }
 
@@ -49,6 +52,7 @@ void Child::run(int tty, int report) const
 {
     ::setsid();
     ::ioctl(tty, TIOCSCTTY, 0);
+
     const int kept = ::fcntl(report, F_DUPFD_CLOEXEC, 10); // out of the way of 0 to 3
 
     for (int fd = 0; fd < 3; ++fd)
@@ -65,6 +69,7 @@ void Child::run(int tty, int report) const
     }
 
     sigset_t none;
+
     sigemptyset(&none);
     ::sigprocmask(SIG_SETMASK, &none, nullptr);
 
@@ -82,7 +87,9 @@ void Child::run(int tty, int report) const
     }
 
     ::execve(program.c_str(), argv.data(), envp.data());
+
     const int otherErrno = errno;
+
     (void)!::write(kept, &otherErrno, sizeof otherErrno);
     ::_exit(127);
 }

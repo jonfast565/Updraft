@@ -10,6 +10,7 @@ Appearance::Appearance()
 {
 #if UPDRAFT_APPEARANCE
     const SharedLibrary library("AppearanceLib");
+
     there = library.find("RegisterAppearanceClient", RegisterAppearanceClient) &&
             library.find("GetDialogItemAsControl", GetDialogItemAsControl) &&
             library.find("SetThemeWindowBackground", SetThemeWindowBackground) &&

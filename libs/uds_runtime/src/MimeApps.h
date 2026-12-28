@@ -3,7 +3,7 @@
 // | Description: [Default Applications] in a mimeapps.list: sets `mime` to `value` ("" removes the   |
 // |              line).                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Text.h"
@@ -35,6 +35,7 @@ private:
     static std::string valueOf(const std::string& line)
     {
         const std::size_t eq = line.find('=');
+
         return eq == std::string::npos ? std::string() : base::Text::trimmedUnicode(line.substr(eq + 1));
     }
 

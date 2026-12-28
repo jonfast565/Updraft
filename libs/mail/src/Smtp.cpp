@@ -59,6 +59,7 @@ std::string inWords(CURLcode code, const char* detail, long answer)
     }
 
     const std::string said = detail[0] ? detail : curl_easy_strerror(code);
+
     return "The mail server did not take it" + (answer > 0 ? " (" + std::to_string(answer) + ")" : std::string()) +
            ": " + said;
 }
@@ -111,6 +112,7 @@ void Smtp::setServer(void* curl, const Server& s)
     const bool six = s.host.find(':') != std::string::npos;
     const std::string url = std::string(s.security == Security::Tls ? "smtps://" : "smtp://") +
                             (six ? "[" + s.host + "]" : s.host) + ":" + std::to_string(s.port);
+
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
 #if LIBCURL_VERSION_NUM >= 0x075500
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "smtp,smtps");
@@ -161,6 +163,7 @@ std::string Smtp::send(const Server& s, const Message& m, const std::function<bo
     }
 
     char detail[CURL_ERROR_SIZE] = {};
+
     setServer(curl, s);
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, detail);
@@ -175,15 +178,19 @@ std::string Smtp::send(const Server& s, const Message& m, const std::function<bo
 
     const List to = listOf(m.to);
     const List headers = listOf(m.headers());
+
     curl_easy_setopt(curl, CURLOPT_MAIL_FROM, m.from.c_str());
     curl_easy_setopt(curl, CURLOPT_MAIL_RCPT, to.get());
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers.get());
+
     const std::unique_ptr<curl_mime, EndMime> mime(curl_mime_init(curl));
     curl_mimepart* part = curl_mime_addpart(mime.get());
+
     curl_mime_data(part, m.text.data(), m.text.size());
     curl_mime_type(part, "text/plain; charset=utf-8");
     curl_mime_encoder(part, "base64"); // no line is too long or starts with a dot
     curl_easy_setopt(curl, CURLOPT_MIMEPOST, mime.get());
+
     const CURLcode code = curl_easy_perform(curl);
 
     if (code == CURLE_OK)
@@ -192,6 +199,7 @@ std::string Smtp::send(const Server& s, const Message& m, const std::function<bo
     }
 
     long answer = 0;
+
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &answer);
     return inWords(code, detail, answer);
 }

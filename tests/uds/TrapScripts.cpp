@@ -80,6 +80,7 @@ std::vector<std::string> TrapScripts::bodies()
                       std::string("StrCmp %1 %2 eq ne\neq:\nDetailPrint \"eq\"\nGoto end\nne:\nDetailPrint \"ne\"\nend:"),
                       { quoted(x), quoted(y) })
                 });
+
             std::string ifs;
 
             for (const char* op : { "==", "!=", "<", "<=", ">", ">=", "V==", "V<", "V>=" })

@@ -23,6 +23,7 @@ constexpr std::size_t kMaxFile = 2 * TrustFile::kMaxBytes;
 std::unique_ptr<KnownFleet>& KnownFleet::current()
 {
     static std::unique_ptr<KnownFleet> fleet = std::make_unique<KnownFleet>(std::string());
+
     return fleet;
 }
 
@@ -128,12 +129,14 @@ bool KnownFleet::save(const Certificate& root, const std::vector<Certificate>& l
 std::string KnownFleet::problem() const
 {
     const std::lock_guard lock(m_mutex);
+
     return m_problem;
 }
 
 std::optional<Certificate> KnownFleet::root() const
 {
     const std::lock_guard lock(m_mutex);
+
     return m_root && !m_trust.movedTo().empty() ? Certificate::parse(m_trust.movedTo(), nullptr) : m_root;
 }
 
@@ -176,6 +179,7 @@ bool KnownFleet::setRoot(const Certificate& root, std::string* why)
 Trust KnownFleet::trust() const
 {
     const std::lock_guard lock(m_mutex);
+
     return m_trust;
 }
 
@@ -248,13 +252,16 @@ std::optional<Account> KnownFleet::holder(std::string_view publicKey) const
 {
     const std::lock_guard lock(m_mutex);
     const Account* account = m_trust.file() ? m_trust.file()->holder(KeyFingerprint::of(publicKey)) : nullptr;
+
     return account ? std::optional(*account) : std::nullopt;
 }
 
 bool KnownFleet::switchToNewKey(KeyRing& ring, std::string* why) const
 {
     why->clear();
+
     const auto next = ring.next();
+
     return next && holder(next->publicKey) && ring.activateNext(why);
 }
 

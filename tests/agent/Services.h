@@ -2,7 +2,7 @@
 // | File:        Services.h                                                                          |
 // | Description: A machine with three services that writes down what it was told.                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/manage/LogFilter.h"
@@ -47,6 +47,7 @@ struct Services
         std::string act(updraft::manage::ServiceOp op, const std::string& name) override
         {
             const std::lock_guard guard(m_s.lock);
+
             m_s.told.push_back(std::string(updraft::manage::Words::of(op)) + ' ' + name);
             return m_s.answer;
         }

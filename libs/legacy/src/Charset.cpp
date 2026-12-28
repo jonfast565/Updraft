@@ -39,6 +39,7 @@ template <std::size_t N>
 char find(const std::uint16_t (&table)[N], char32_t c)
 {
     const auto it = std::find(std::begin(table), std::end(table), c);
+
     return it == std::end(table) ? '?' : char(0x80 + (it - std::begin(table)));
 }
 
@@ -184,6 +185,7 @@ std::string Charset::plainSigns(std::string text)
 std::string Charset::display(std::string_view text, Name on)
 {
     const std::string all = toUtf8(text, on);
+
     return fromUtf8(on == Name::MacRoman ? all : plainSigns(all), on);
 }
 

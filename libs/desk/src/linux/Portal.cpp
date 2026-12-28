@@ -26,6 +26,7 @@ std::uint32_t Portal::property(const char* interface, const char* name)
 {
     const auto answer = m_bus->call(kBus, kPath, "org.freedesktop.DBus.Properties", "Get",
                                     { std::string(interface), std::string(name) }, 5000);
+
     return answer.ok
                ? std::uint32_t(std::clamp<std::int64_t>(answer.message.args[std::size_t(0)].asInt(0), 0, 0xFFFFFFFFLL))
                : 0;
@@ -61,23 +62,28 @@ Portal::Outcome Portal::request(const char* interface, const char* method, BusAr
 {
     // The request's path is known beforehand, so its answer cannot come before anyone listens.
     std::string sender = m_bus->name().substr(1);
+
     std::replace(sender.begin(), sender.end(), '.', '_');
+
     std::string token;
     std::string path;
 
     {
         const std::lock_guard lock(m_lock);
+
         token = "updraft" + std::to_string(++m_next) + base::Crypto::toHex(base::Crypto::randomBytes(4));
         path = std::string(kPath) + "/request/" + sender + "/" + token;
     }
 
     options.push_back({ "handle_token", token });
     args.push_back(options);
+
     const auto answer = m_bus->call(kBus, kPath, interface, method, args);
 
     if (!answer.ok)
     {
         *err = answer.error;
+
         return Outcome::Failed;
     }
 
@@ -87,6 +93,7 @@ Portal::Outcome Portal::request(const char* interface, const char* method, BusAr
     }
 
     std::unique_lock lock(m_lock);
+
     const auto hasResponse = [&]
     {
         return m_responses.contains(path) || m_interrupted || m_gone;
@@ -97,6 +104,7 @@ Portal::Outcome Portal::request(const char* interface, const char* method, BusAr
     if (m_gone && !m_interrupted)
     {
         *err = "the desktop portal stopped";
+
         return Outcome::Failed;
     }
 
@@ -104,13 +112,17 @@ Portal::Outcome Portal::request(const char* interface, const char* method, BusAr
     {
         lock.unlock();
         m_bus->send(kBus, path, "org.freedesktop.portal.Request", "Close", {}); // takes the dialog away
+
         *err = answered ? "stopped"
                         : "the desktop did not answer: nobody answered its question, or it cannot share its screen";
+
         return Outcome::Failed;
     }
 
     const Response got = std::move(m_responses[path]);
+
     m_responses.erase(path);
+
     *results = got.results;
 
     if (got.code == 0)
@@ -119,6 +131,7 @@ Portal::Outcome Portal::request(const char* interface, const char* method, BusAr
     }
 
     *err = got.code == 1 ? "refused in the desktop's own dialog" : "the desktop portal could not do it";
+
     return got.code == 1 ? Outcome::Refused : Outcome::Failed;
 }
 
@@ -126,10 +139,12 @@ Portal::Outcome Portal::start(Scope scope, const PortalFacts& facts, const std::
                               std::string* err, int timeoutMs)
 {
     const bool control = scope == Scope::Control;
+
     listen();
 
     {
         const std::lock_guard lock(m_lock);
+
         m_interrupted = m_gone = false;
     }
 
@@ -183,11 +198,14 @@ Portal::Outcome Portal::start(Scope scope, const PortalFacts& facts, const std::
     if (control && (readGrant->devices & kBoth) != kBoth)
     {
         close();
+
         *err = "control was not allowed in the desktop's own dialog";
+
         return Outcome::NoControl;
     }
 
     *grant = *readGrant;
+
     return Outcome::Ok;
 }
 
@@ -204,6 +222,7 @@ void Portal::listen()
     };
 
     m_bus->listen("type='signal',sender='org.freedesktop.portal.Desktop'", onPortalSignal);
+
     // a portal that crashed closes no session
     m_bus->call(
         "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "AddMatch",
@@ -228,10 +247,12 @@ Portal::Outcome Portal::createSession(const char* owner, std::string* handle, st
     if (handle->empty() || handle->front() != '/')
     {
         *err = "the portal's answer is not understood";
+
         return Outcome::Failed;
     }
 
     const std::lock_guard lock(m_lock);
+
     m_session = *handle;
     return Outcome::Ok;
 }
@@ -239,6 +260,7 @@ Portal::Outcome Portal::createSession(const char* owner, std::string* handle, st
 Portal::Choices Portal::choicesFor(bool control, const PortalFacts& facts, const std::string& token)
 {
     Choices choices;
+
     choices.sources.push_back({ "types", std::uint32_t(PortalFacts::Monitor) });
     choices.sources.push_back({ "multiple", true });
 
@@ -273,6 +295,7 @@ void Portal::interrupt()
 {
     {
         const std::lock_guard lock(m_lock);
+
         m_interrupted = true;
     }
 
@@ -351,6 +374,7 @@ Fd Portal::openPipeWire(std::string* err)
     }
 
     *err = answer.ok ? "the portal gave no video connection" : answer.error;
+
     return {};
 }
 
@@ -371,12 +395,14 @@ Fd Portal::connectToEis(std::string* err)
     }
 
     *err = answer.ok ? "the portal gave no input connection" : answer.error;
+
     return {};
 }
 
 std::string Portal::session()
 {
     const std::lock_guard lock(m_lock);
+
     return m_session.empty() ? std::string("/") : m_session;
 }
 
@@ -386,6 +412,7 @@ void Portal::close()
 
     {
         const std::lock_guard lock(m_lock);
+
         handle = std::exchange(m_session, {});
     }
 
@@ -398,6 +425,7 @@ void Portal::close()
 void Portal::onClosed(std::function<void()> f)
 {
     const std::lock_guard lock(m_lock);
+
     m_closed = std::move(f);
 }
 

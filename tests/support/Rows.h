@@ -3,7 +3,7 @@
 // | Description: Rows of a data-driven case: `_data()` declares columns and adds rows, the case      |
 // |              reads its row's values by name.                                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <doctest/doctest.h>
@@ -62,8 +62,11 @@ public:
     static T fetch(std::string_view column)
     {
         const std::any* found = find(column);
+
         REQUIRE_MESSAGE(found, "no data column '" << std::string(column) << "'");
+
         const T* result = std::any_cast<T>(found);
+
         REQUIRE_MESSAGE(result, "data column '" << std::string(column) << "' does not hold this type");
         return *result;
     }

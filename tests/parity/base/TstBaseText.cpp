@@ -38,6 +38,7 @@ public:
             bool ok = false;
             const qint64 qt = QString::fromStdString(text).toLongLong(&ok);
             std::int64_t mine = 0;
+
             REQUIRE_MESSAGE(updraft::base::Text::toInt64(text, &mine) == ok, text.c_str());
 
             if (ok)
@@ -59,6 +60,7 @@ public:
             {
                 qint64 q = 0;
                 std::int64_t m = 0;
+
                 UPDRAFT_COMPARE(updraft::base::Checked::add(a, b, &m), !qAddOverflow(a, b, &q));
 
                 if (!qAddOverflow(a, b, &q))
@@ -224,6 +226,7 @@ public:
             const qlonglong longLong = QString::fromStdString(text).toLongLong(&ok, 8);
             std::int64_t mine = 0;
             const bool myOk = updraft::base::Text::toInt64(text, &mine, 8);
+
             UPDRAFT_COMPARE(myOk, ok);
 
             if (ok)
@@ -258,6 +261,7 @@ public:
             const uint uInt = QString::fromStdString(text).toUInt(&okU);
             std::uint64_t mine = 0;
             const bool myOk = updraft::base::Text::toUInt64(text, &mine);
+
             UPDRAFT_COMPARE(myOk, ok);
 
             if (ok)
@@ -380,6 +384,7 @@ public:
             }
 
             const std::string otherText = text.toStdString();
+
             UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Text::nfc(otherText)),
                             text.normalized(QString::NormalizationForm_C));
             UPDRAFT_COMPARE(QString::fromStdString(updraft::base::Text::nfd(otherText)),
@@ -390,6 +395,7 @@ public:
     void equalsIgnoreCaseMatchesQt()
     {
         using updraft::base::Text;
+
         auto qt = [](const std::string& a, const std::string& b)
         {
             return QString::fromStdString(a).compare(QString::fromStdString(b), Qt::CaseInsensitive) == 0;
@@ -477,6 +483,7 @@ public:
         {
             const std::u16string u16 = updraft::base::Text::toUtf16(u8);
             const QString viaQt = QString::fromUtf8(u8.data(), qsizetype(u8.size()));
+
             UPDRAFT_COMPARE(QString::fromStdU16String(u16), viaQt);
             UPDRAFT_COMPARE(updraft::base::Text::fromUtf16(u16), viaQt.toStdString());
 

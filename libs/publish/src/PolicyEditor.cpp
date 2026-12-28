@@ -20,6 +20,7 @@ using Obj = Json::Object;
 PolicyEditor PolicyEditor::empty()
 {
     PolicyEditor editor;
+
     editor.m_root.set("serial", 0);
     editor.m_root.set("products", Obj());
     editor.m_root.set("valid_days", kDefaultValidDays);
@@ -69,6 +70,7 @@ void PolicyEditor::setProduct(const std::string& name, Obj p)
 {
     Obj all = m_root["products"].object();
     all[name] = Json(std::move(p));
+
     m_root.set("products", std::move(all));
 }
 
@@ -201,6 +203,7 @@ std::string PolicyEditor::setChannelOptions(const std::string& prod, const std::
                                             const ChannelOptions& options)
 {
     m_warnings.clear();
+
     Obj object = product(prod);
 
     if (!Doc::hasChannel(object, channel))
@@ -274,6 +277,7 @@ std::string PolicyEditor::setSchedule(const std::string& prod, const std::string
 
     Obj all = Json(object)["schedules"].object();
     all["host-group:" + group] = schedule;
+
     object["schedules"] = Json(std::move(all));
     setProduct(prod, std::move(object));
     return {};
@@ -282,6 +286,7 @@ std::string PolicyEditor::setSchedule(const std::string& prod, const std::string
 std::string PolicyEditor::clearSchedule(const std::string& prod, const std::string& group)
 {
     m_warnings.clear();
+
     Obj object = product(prod);
     Obj all = Json(object)["schedules"].object();
 
@@ -313,6 +318,7 @@ std::string PolicyEditor::setRollout(const std::string& prod, const std::string&
 
     Obj otherObject = Doc::channel(object, channel);
     otherObject["rollout_pct"] = pct;
+
     Doc::setChannel(object, channel, std::move(otherObject));
     setProduct(prod, std::move(object));
     return {};
@@ -351,6 +357,7 @@ std::string PolicyEditor::recall(const std::string& prod, const std::string& ver
     }
 
     recalled.push(canon);
+
     Obj channels = Json(otherObject)["channels"].object();
 
     const Json before(channels); // a local: iterating a temporary's members would dangle
@@ -466,6 +473,7 @@ std::string PolicyEditor::pin(const std::string& prod, const std::string& key, c
 
     Obj pins = Json(object)["pins"].object();
     pins[key] = Doc::canon(version);
+
     object["pins"] = Json(std::move(pins));
     setProduct(prod, std::move(object));
     return {};
@@ -474,6 +482,7 @@ std::string PolicyEditor::pin(const std::string& prod, const std::string& key, c
 std::string PolicyEditor::unpin(const std::string& prod, const std::string& key)
 {
     m_warnings.clear();
+
     Obj object = product(prod);
     Obj pins = Json(object)["pins"].object();
 
@@ -508,6 +517,7 @@ std::string PolicyEditor::setPlatformOverride(const std::string& prod, const std
     Obj per = Json(all)[platform].object();
     per[channel] = Doc::canon(version);
     all[platform] = Json(std::move(per));
+
     object["platform_overrides"] = Json(std::move(all));
     setProduct(prod, std::move(object));
     return {};
@@ -517,6 +527,7 @@ std::string PolicyEditor::clearPlatformOverride(const std::string& prod, const s
                                                 const std::string& channel)
 {
     m_warnings.clear();
+
     Obj object = product(prod);
     Obj all = Json(object)["platform_overrides"].object();
     Obj per = Json(all)[platform].object();
@@ -535,6 +546,7 @@ std::string PolicyEditor::clearPlatformOverride(const std::string& prod, const s
 std::string PolicyEditor::addStepBack(const std::string& document, const std::string& signatures)
 {
     m_warnings.clear();
+
     std::string why;
     const auto made = StepBack::parse(document, &why);
 
@@ -604,6 +616,7 @@ std::string PolicyEditor::setValidity(int days)
     }
 
     Obj top = m_root.object();
+
     top.erase("expires");
     top.erase("valid_days");
 
@@ -667,6 +680,7 @@ std::optional<PolicyEditor::Signed> PolicyEditor::finish(std::string_view secret
                                                          base::TimePoint now)
 {
     dropEnded(now);
+
     Json root = m_root;
     const std::int64_t next = serial() + 1;
     Obj top = root.object();
@@ -687,6 +701,7 @@ std::optional<PolicyEditor::Signed> PolicyEditor::finish(std::string_view secret
     }
 
     root = Json(std::move(top));
+
     Signed s;
     s.serial = next;
     s.expires = root["expires"].asString();

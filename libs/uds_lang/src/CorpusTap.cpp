@@ -21,9 +21,11 @@ CorpusTap::CorpusTap(const CompileOptions& o)
 
     auto reads = m_reads;
     auto inner = o.readFile;
+
     m_options.readFile = [reads, inner](const std::string& path)
     {
         const auto currentInner = inner(path);
+
         (*reads)[path] = currentInner;
         return currentInner;
     };

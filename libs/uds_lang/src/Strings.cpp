@@ -68,6 +68,7 @@ std::optional<char> escapeChar(char c)
     };
 
     const auto it = table.find(c);
+
     return it == table.end() ? std::nullopt : std::optional<char>(it->second);
 }
 
@@ -118,6 +119,7 @@ bool parenthesized(std::string_view s, size_t i, size_t* end, const OnVar& var, 
     }
 
     *end = close;
+
     return var(name, error);
 }
 
@@ -283,6 +285,7 @@ bool Strings::byOp(std::string_view op, int cmp, std::string_view prefix, bool* 
     }
 
     *known = true;
+
     return it->second(cmp);
 }
 
@@ -290,6 +293,7 @@ bool Strings::validateInterpolation(std::string_view s, const std::function<bool
                                     std::string* error)
 {
     const auto onText = [](std::string_view) {};
+
     const auto var = [&](const std::string& name, std::string* err)
     {
         return onVar(name) || fail(err, "undefined variable $" + name);
@@ -301,7 +305,9 @@ bool Strings::validateInterpolation(std::string_view s, const std::function<bool
 std::optional<std::string> Strings::interpolate(std::string_view s, const Lookup& lookup, std::string* error)
 {
     std::string out;
+
     out.reserve(s.size());
+
     const auto onText = [&](std::string_view t)
     {
         out += t;
@@ -321,12 +327,14 @@ std::optional<std::string> Strings::interpolate(std::string_view s, const Lookup
     };
 
     const bool ok = walk(s, onText, var, error);
+
     return ok ? std::optional<std::string>(std::move(out)) : std::nullopt;
 }
 
 std::optional<std::string> Strings::interpolateCommand(std::string_view s, const Lookup& lookup, std::string* error)
 {
     CommandLine line;
+
     const auto onText = [&](std::string_view t)
     {
         line.text(t);
@@ -346,6 +354,7 @@ std::optional<std::string> Strings::interpolateCommand(std::string_view s, const
     };
 
     const bool ok = walk(s, onText, var, error);
+
     return ok ? std::optional<std::string>(line.take()) : std::nullopt;
 }
 
@@ -353,7 +362,9 @@ std::string Strings::batchProblem(std::string_view raw, std::string_view line, c
 {
     const auto words = base::Text::splitCommand(line);
     std::string program = words.empty() ? std::string() : base::Text::lower(normalizePath(words[0]));
+
     program.erase(0, program.rfind('/') + 1);
+
     const auto ends = [&](std::string_view with)
     {
         return program.size() >= with.size() && program.compare(program.size() - with.size(), with.size(), with) == 0;
@@ -365,6 +376,7 @@ std::string Strings::batchProblem(std::string_view raw, std::string_view line, c
     }
 
     std::string why;
+
     const auto onVar = [&](const std::string& n)
     {
         if (lookup(n).value_or(std::string()).find_first_of("\"%!^&|<>\r\n") != std::string::npos)
@@ -452,6 +464,7 @@ bool Strings::hasVariables(std::string_view s)
 {
     bool found = false;
     const auto onText = [](std::string_view) {};
+
     const auto var = [&](const std::string&, std::string*)
     {
         found = true;
@@ -483,6 +496,7 @@ bool Strings::compareValues(std::string_view op, std::string_view a, std::string
     const auto ib = integer(b);
     const int c = ia && ib ? (*ia < *ib ? -1 : (*ia > *ib ? 1 : 0)) : a.compare(b);
     bool known = false;
+
     return byOp(op, c < 0 ? -1 : (c > 0 ? 1 : 0), "", &known);
 }
 
@@ -498,6 +512,7 @@ std::optional<bool> Strings::compareVersions(std::string_view op, std::string_vi
 
     bool known = false;
     const bool found = byOp(op, base::Version::compare(*va, *vb), "V", &known);
+
     return known ? std::optional<bool>(found) : std::nullopt;
 }
 

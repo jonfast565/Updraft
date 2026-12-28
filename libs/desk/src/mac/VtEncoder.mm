@@ -18,6 +18,7 @@ namespace updraft::desk
 void VtEncoder::configure(const EncodeSettings& s)
 {
     const bool same = s.bitrate == m_settings.bitrate && s.fps == m_settings.fps;
+
     m_settings = s;
 
     if (m_session.get() && !same)
@@ -29,6 +30,7 @@ void VtEncoder::configure(const EncodeSettings& s)
 CVPixelBufferRef VtEncoder::sourceOf(const ImagePtr& image, CfRef<CVPixelBufferRef>& holder)
 {
     const auto native = static_cast<CVPixelBufferRef>(image->native());
+
     return native ? native : wrap(image, holder);
 }
 
@@ -41,6 +43,7 @@ std::optional<Packet> VtEncoder::encode(const Frame& f, bool key, std::string* e
     if (!Codecs::validSize(w, h))
     {
         *err = "the picture cannot be encoded";
+
         return std::nullopt;
     }
 
@@ -60,6 +63,7 @@ std::optional<Packet> VtEncoder::encode(const Frame& f, bool key, std::string* e
     if (!source)
     {
         *err = "the picture cannot be read";
+
         return std::nullopt;
     }
 
@@ -96,6 +100,7 @@ std::optional<Packet> VtEncoder::encode(const Frame& f, bool key, std::string* e
     {
         *err =
             "VideoToolbox could not encode (" + std::to_string(outputHandler != noErr ? outputHandler : result) + ")";
+
         stop();
         return std::nullopt;
     }
@@ -106,6 +111,7 @@ std::optional<Packet> VtEncoder::encode(const Frame& f, bool key, std::string* e
 bool VtEncoder::begin(int w, int h, std::string* err)
 {
     stop();
+
     NSMutableDictionary* spec = [NSMutableDictionary dictionary];
 
     if (@available(macOS 11.3, *))
@@ -125,6 +131,7 @@ bool VtEncoder::begin(int w, int h, std::string* err)
     if (status != noErr)
     {
         *err = "VideoToolbox has no H.264 encoder (" + std::to_string(status) + ")";
+
         return false;
     }
 
@@ -152,6 +159,7 @@ CVPixelBufferRef VtEncoder::wrap(const ImagePtr& image, CfRef<CVPixelBufferRef>&
     }
 
     auto* keep = new ImagePtr(image);
+
     const auto release = [](void* k, const void*)
     {
         delete static_cast<ImagePtr*>(k);
@@ -173,6 +181,7 @@ void VtEncoder::take(CMSampleBufferRef sample, Packet* p)
     CFArrayRef list = CMSampleBufferGetSampleAttachmentsArray(sample, false);
     const auto info =
         list && CFArrayGetCount(list) > 0 ? static_cast<CFDictionaryRef>(CFArrayGetValueAtIndex(list, 0)) : nullptr;
+
     p->key = !info || CFDictionaryGetValue(info, kCMSampleAttachmentKey_NotSync) != kCFBooleanTrue;
 
     if (p->key)

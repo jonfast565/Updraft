@@ -2,7 +2,7 @@
 // | File:        Trees.h                                                                             |
 // | Description: Folder trees written once per distinct content.                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Corpus.h"
@@ -45,6 +45,7 @@ public:
         }
 
         const QString dir = m_tmp.filePath(QString::number(m_made.size()));
+
         QDir().mkpath(dir);
 
         for (const Json& e : tree.array())
@@ -104,6 +105,7 @@ private:
         else
         {
             QFile file(standIn);
+
             (void)file.open(QIODevice::WriteOnly);
         } // a missing stand-in shows up as a mismatch
 

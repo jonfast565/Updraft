@@ -27,6 +27,7 @@ ImagePtr MfDecoder::decode(const Packet& p, std::string* err)
     const auto refuse = [&](const char* why)
     {
         *err = why;
+
         return nullptr;
     };
 
@@ -55,9 +56,13 @@ ImagePtr MfDecoder::decode(const Packet& p, std::string* err)
     if (FAILED(status))
     {
         m_transform.Reset();
+
         char code[16];
+
         std::snprintf(code, sizeof code, "0x%08lX", static_cast<unsigned long>(status));
+
         *err = "a picture that cannot be decoded (Media Foundation error " + std::string(code) + ")";
+
         return nullptr;
     }
 
@@ -137,6 +142,7 @@ bool MfDecoder::begin(int w, int h)
     }
 
     const auto in = Mf::type(MFVideoFormat_H264, w, h, 60);
+
     return in && SUCCEEDED(m_transform->SetInputType(0, in.Get(), 0)) && chooseOutput() &&
            SUCCEEDED(m_transform->ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0)) &&
            SUCCEEDED(m_transform->ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0));

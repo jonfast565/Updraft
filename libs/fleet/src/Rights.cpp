@@ -174,6 +174,7 @@ const Rights::Entry* Rights::find(CommandAction a)
     };
 
     const auto it = std::find_if(table().begin(), table().end(), std::move(hasAction));
+
     return it == table().end() ? nullptr : &*it;
 }
 
@@ -233,6 +234,7 @@ std::vector<std::string> Rights::possible(Account::Kind kind)
 bool Rights::may(const Account& account, CommandAction a)
 {
     const Entry* entry = find(a);
+
     return entry && entry->holds(account.kind) && account.allows(of(a));
 }
 
@@ -311,6 +313,7 @@ std::string Rights::approvalProblem(const Trust& trust, CommandAction action, st
     }
 
     const auto& all = trust.file()->accounts;
+
     const auto matches = [&](const Account& a)
     {
         return a.id != mine->id && a.kind != Account::Kind::Automation && may(a, action) &&
@@ -318,6 +321,7 @@ std::string Rights::approvalProblem(const Trust& trust, CommandAction action, st
     };
 
     const bool another = std::any_of(all.begin(), all.end(), matches);
+
     return another ? std::string() : "Nobody else in the trust file may approve " + name + '.';
 }
 

@@ -59,6 +59,7 @@ public:
 
         // one program for several processors that says it is itself inside
         std::string loop = std::string("\xca\xfe\xba\xbe\0\0\0\1", 8) + std::string(20, '\0');
+
         REQUIRE(!packager::Program::parse(loop));
     }
 
@@ -69,6 +70,7 @@ public:
             "<pkg-ref id=\"org.example\" version=\"2.1.0\">#acme.pkg</pkg-ref></installer-gui-script>";
         const auto facts =
             packager::PackageFacts::parse(distribution, "<pkg-info identifier=\"org.example\" version=\"2.1.5\"/>");
+
         UPDRAFT_COMPARE(facts.name, std::string("Acme Notes"));
         UPDRAFT_COMPARE(facts.version, std::string("2.1.5"));
         UPDRAFT_COMPARE(packager::PackageFacts::parse(distribution, "").version, std::string("2.1"));
@@ -94,9 +96,12 @@ public:
                 const std::string name = mutate(rng, good);
                 const auto parts = packager::FileName::split(name);
                 const auto version = packager::FileName::version(parts.version);
+
                 REQUIRE((version.text.empty() || base::Version::parse(version.text)));
+
                 const std::string id = packager::FileName::productId(name);
                 const std::string plain = packager::FileName::plain(name);
+
                 REQUIRE((id.empty() || packager::FileName::isProductId(id)));
                 UPDRAFT_COMPARE(packager::FileName::plain(plain), plain);
                 REQUIRE(plain.find_first_of("\"$/\\") == std::string::npos);

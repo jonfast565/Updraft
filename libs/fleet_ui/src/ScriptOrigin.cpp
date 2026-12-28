@@ -43,6 +43,7 @@ ScriptOrigin::Source ScriptOrigin::of(const QJsonObject& answer,
         fleet::Command command;
         command.action = fleet::CommandAction::RunScript;
         command.script = s;
+
         return fleet::CommandCodec::encode(command);
     };
 

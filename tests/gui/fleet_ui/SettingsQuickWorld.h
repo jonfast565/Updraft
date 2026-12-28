@@ -3,7 +3,7 @@
 // | Description: The console's settings page on a computer of its own, walked through by clicks and  |
 // |              keys.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../../apps/updraft-fleet-server/FleetServer.h"
@@ -64,6 +64,7 @@ struct SettingsQuickWorld : Computer
     QString focused() const
     {
         const QQuickItem* item = w()->activeFocusItem();
+
         return item ? item->objectName() : QString();
     }
 

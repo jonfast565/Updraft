@@ -23,6 +23,7 @@ std::int64_t FakeGitHub::number(const std::string& s)
 {
     bool ok = false;
     const auto textOps = TextOps::toInt(s, &ok);
+
     return ok ? textOps : 0;
 }
 
@@ -54,6 +55,7 @@ Url FakeGitHub::altBaseUrl() const
 void FakeGitHub::addRelease(const std::string& owner, const std::string& repo, const std::string& tag, bool prerelease)
 {
     std::lock_guard lock(m_server->mutex());
+
     addReleaseLocked(owner, repo, tag, prerelease);
 }
 
@@ -83,6 +85,7 @@ std::int64_t FakeGitHub::addAsset(const std::string& owner, const std::string& r
                                   const std::string& name, const std::string& data)
 {
     std::lock_guard lock(m_server->mutex());
+
     return addAssetLocked(owner, repo, tag, name, data);
 }
 
@@ -90,6 +93,7 @@ std::int64_t FakeGitHub::addAssetLocked(const std::string& owner, const std::str
                                         const std::string& name, const std::string& data)
 {
     addReleaseLocked(owner, repo, tag, false);
+
     const std::int64_t id = m_nextId++;
 
     m_assets[id] = Asset
@@ -117,6 +121,7 @@ void FakeGitHub::setFile(const std::string& owner, const std::string& repo, cons
                          const std::string& data)
 {
     std::lock_guard lock(m_server->mutex());
+
     m_files[owner + '/' + repo + '/' + path] = data;
 }
 
@@ -151,6 +156,7 @@ std::string FakeGitHub::assetData(std::int64_t id) const
 {
     std::lock_guard lock(m_server->mutex());
     const auto it = m_assets.find(id);
+
     return it == m_assets.end() ? std::string() : it->second.data;
 }
 
@@ -158,6 +164,7 @@ std::string FakeGitHub::fileData(const std::string& owner, const std::string& re
 {
     std::lock_guard lock(m_server->mutex());
     const auto it = m_files.find(owner + '/' + repo + '/' + path);
+
     return it == m_files.end() ? std::string() : it->second;
 }
 
@@ -181,6 +188,7 @@ std::vector<std::string> FakeGitHub::assetNames(const std::string& owner, const 
 std::vector<FakeGitHub::Recorded> FakeGitHub::requests() const
 {
     std::lock_guard lock(m_requestsMutex);
+
     return m_requests;
 }
 
@@ -214,6 +222,7 @@ FakeGitHub::Headers FakeGitHub::rateHeaders() const
 void FakeGitHub::reply(const Conn& c, int status, std::string_view body, Headers headers)
 {
     std::string out = TestHttpServer::statusLine(status);
+
     headers.emplace_back("Content-Length", std::to_string(body.size()));
     headers.emplace_back("Connection", "close");
 
@@ -265,6 +274,7 @@ std::string FakeGitHub::releaseJson(const Rel& r) const
     for (const std::int64_t id : r.assets)
     {
         const Asset& asset = m_assets.at(id);
+
         assets.push(JsonOps::object(
         {
             { "id", asset.id },
@@ -323,6 +333,7 @@ void FakeGitHub::handle(const Conn& c, const TestHttpServer::Request& r)
 
     {
         std::lock_guard lock(m_requestsMutex);
+
         m_requests.push_back(req);
     }
 
@@ -505,6 +516,7 @@ void FakeGitHub::upload(const Conn& c, const Recorded& req, const std::string& o
     }
 
     const std::int64_t asset = addAssetLocked(owner, repo, tag, name, req.body);
+
     reply(c, 201, JsonOps::object({ { "id", asset }, { "name", name } }).dump(),
           { { "Content-Type", "application/json" } });
 }
@@ -530,8 +542,10 @@ void FakeGitHub::createRelease(const Conn& c, const Recorded& req, const std::st
     }
 
     addReleaseLocked(owner, repo, tag, ops["prerelease"].asBool());
+
     const Rel& made = m_releases.front();
     base::Json json = JsonOps::parse(releaseJson(made));
+
     json.set("upload_url", baseUrl().toString() + "/uploads/repos/" + owner + '/' + repo + "/releases/" +
                                std::to_string(made.id) + "/assets{?name,label}");
     reply(c, 201, json.dump(), { { "Content-Type", "application/json" } });
@@ -591,12 +605,14 @@ void FakeGitHub::listReleases(const Conn& c, const Recorded& req, const std::str
     }
 
     arr += ']';
+
     Headers extra;
 
     if (page * per < int(rels.size()))
     {
         const std::string next =
             baseUrl().toString() + path + "?per_page=" + std::to_string(per) + "&page=" + std::to_string(page + 1);
+
         extra.emplace_back("Link", "<" + next + ">; rel=\"next\"");
     }
 
@@ -699,6 +715,7 @@ void FakeGitHub::serveDl(const Conn& c, const Recorded& req, std::int64_t id)
     }
 
     std::string head = TestHttpServer::statusLine(status);
+
     headers.emplace_back("Content-Length", std::to_string(body->size()));
     headers.emplace_back("Connection", "close");
 

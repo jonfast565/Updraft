@@ -10,6 +10,7 @@ void OwnPartsRunning::run(const std::string& program, bool service)
     {
         const std::string before = readAll(told);
         updraft::base::Process::Options options;
+
         options.cancelled = [&]
         {
             return m_stop.load() || (service && readAll(told) != before);

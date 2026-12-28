@@ -34,12 +34,14 @@ Line::Line(io::Scheduler& scheduler, io::HttpClient& http, Options options, Hook
     };
 
     m_open.setCallback(callback);
+
     const auto onSilence = [this]
     {
         ended(0);
     };
 
     m_silence.setCallback(onSilence);
+
     const auto tryBetter = [this]
     {
         m_step = 0;
@@ -48,6 +50,7 @@ Line::Line(io::Scheduler& scheduler, io::HttpClient& http, Options options, Hook
     };
 
     m_better.setCallback(tryBetter);
+
     const auto onRewatch = [this]
     {
         drop();
@@ -131,7 +134,9 @@ void Line::drop()
     if (const auto call = std::exchange(m_call, nullptr))
     {
         call->abort();
+
         auto path = [call] {};
+
         m_scheduler.post(std::move(path)); // this may run inside one of its handlers: it goes afterwards
     }
 
@@ -187,6 +192,7 @@ std::string Line::hello() const
 void Line::openSocket()
 {
     m_silence.start(m_opt.greeting);
+
     ws::Client::Options options;
     options.url = m_opt.url;
     options.bearer = m_opt.token;
@@ -203,6 +209,7 @@ void Line::openSocket()
     options.idle = std::chrono::duration_cast<std::chrono::seconds>(std::max<Ms>(m_opt.quiet, std::chrono::seconds(2)));
     m_socket = std::make_unique<ws::Client>(std::move(options));
     m_socket->send(hello()); // goes out once it is open
+
     const auto here = [attempt = std::weak_ptr<Attempt>(m_attempt), &scheduler = m_scheduler](auto f)
     {
         auto path = [attempt, f = std::move(f)]
@@ -217,6 +224,7 @@ void Line::openSocket()
     };
 
     ws::Client::Events events;
+
     events.received = [this, here](std::string m)
     {
         auto ours = [this, m = std::move(m)]
@@ -251,6 +259,7 @@ void Line::openRequest()
 
     io::HttpClient::Handlers handlers;
     const std::weak_ptr<Attempt> attempt = m_attempt;
+
     handlers.onResponse = [this, attempt](const io::HttpResponse& answer)
     {
         if (const auto held = current(attempt))
@@ -308,6 +317,7 @@ io::HttpRequest Line::request(bool stream) const
 std::shared_ptr<Line::Attempt> Line::current(const std::weak_ptr<Attempt>& attempt) const
 {
     const auto held = attempt.lock();
+
     return held && held == m_attempt ? held : nullptr;
 }
 
@@ -370,6 +380,7 @@ void Line::heard(const std::string& text)
     }
 
     const auto attempt = m_attempt;
+
     m_greeted = true;
     m_unknown = 0;
     m_replaced = !news->over.empty();
@@ -395,6 +406,7 @@ void Line::heard(const std::string& text)
     }
 
     setUp(true);
+
     Topics changed;
 
     for (const auto& [topic, version] : news->topics)
@@ -425,6 +437,7 @@ void Line::ended(int status)
 
     const auto lasted = Clock::now() - m_since;
     const bool answered = m_transport == Transport::Poll && status == 200 && m_greeted && !m_replaced;
+
     drop();
 
     if (answered)
@@ -495,6 +508,7 @@ bool Line::stepDown()
 Line::Ms Line::backoff()
 {
     const double wait = double(m_opt.retry.count()) * double(1 << std::min(m_failures++, 12));
+
     return milliseconds(std::int64_t(std::min(wait, double(m_opt.longestRetry.count())) * random(0.5, 1.5)));
 }
 

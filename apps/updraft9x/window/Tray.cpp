@@ -19,6 +19,7 @@ template <std::size_t N>
 void put(char (&to)[N], const std::string& text, std::size_t most = N)
 {
     const std::size_t n = text.copy(to, most - 1);
+
     to[n] = 0;
 }
 
@@ -27,8 +28,10 @@ void put(char (&to)[N], const std::string& text, std::size_t most = N)
 BOOL Tray::tell(DWORD what)
 {
     m_icon.cbSize = UPDRAFT_NT_BALLOONS && NtSystem::version() >= 5 ? kBalloonSize : kOldSize;
+
     const auto notify =
         SystemDll::find<decltype(::Shell_NotifyIconA)>("shell32.dll", "Shell_NotifyIconA"); // from 95 and NT 4 on
+
     return notify && notify(what, &m_icon);
 }
 

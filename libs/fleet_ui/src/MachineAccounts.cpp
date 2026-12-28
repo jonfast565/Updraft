@@ -57,6 +57,7 @@ std::optional<AccountReport> MachineAccounts::read(const QJsonObject& report)
     const auto nullopt = report.isEmpty()
                              ? std::nullopt
                              : base::Json::parse(QJsonDocument(report).toJson(QJsonDocument::Compact).toStdString());
+
     return nullopt ? AccountReport::read(*nullopt) : std::nullopt;
 }
 
@@ -69,6 +70,7 @@ QString MachineAccounts::said(const std::string& refusal)
 
     QString words = QString::fromStdString(results::RefusalWords::of(refusal));
     words[0] = words[0].toUpper();
+
     return words + QLatin1Char('.');
 }
 
@@ -80,6 +82,7 @@ const AdminTerm* MachineAccounts::term(const std::string& account) const
     };
 
     const auto found = std::ranges::find_if(m_terms, hasAccount);
+
     return found == m_terms.end() ? nullptr : &*found;
 }
 
@@ -99,6 +102,7 @@ QString MachineAccounts::termLine(const AdminTerm& t)
     const QString line = until < QDateTime::currentDateTimeUtc()
                              ? tr("Administrator, was to end %1; the machine has not said so yet").arg(when)
                              : tr("Administrator until %1, %2").arg(when, who);
+
     return t.why.empty() ? line
                          : QStringLiteral("%1: %2").arg(line, QString::fromStdString(ApproverLabel::revealed(t.why)));
 }
@@ -267,6 +271,7 @@ QString MachineAccounts::refusal(const fleet::AccountChange& c) const
 QVariantList MachineAccounts::acts() const
 {
     const AccountReport::Account* account = m_report ? m_report->find(m_chosen.toStdString()) : nullptr;
+
     const auto act = [&](Op op, const QString& text)
     {
         const QString why = refusal({ op, m_chosen.toStdString() });
@@ -300,6 +305,7 @@ base::Json MachineAccounts::ahead() const
     const base::Json& all = m_settings.machineId() == m_machine
                                 ? m_settings.machine()["settings"][kAhead.toStdString()]["value"]
                                 : base::Json();
+
     return all.isObject() ? all : base::Json(base::Json::Object{});
 }
 

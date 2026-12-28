@@ -51,6 +51,7 @@ std::optional<Address> Address::parse(std::string_view text, const Paths& paths,
     const auto fail = [why](const char* problem)
     {
         *why = problem;
+
         return std::nullopt;
     };
 
@@ -112,6 +113,7 @@ std::optional<std::string> Address::folderOn(Kind kind, std::string path, std::s
     const auto fail = [why](const char* problem)
     {
         *why = problem;
+
         return std::nullopt;
     };
 
@@ -157,9 +159,11 @@ std::optional<std::string> Address::folderOn(Kind kind, std::string path, std::s
 std::optional<Address> Address::redirected(std::string_view location, std::string* why) const
 {
     constexpr std::size_t kLongest = 4096; // some servers put a signature into it
+
     const auto fail = [why](std::string m)
     {
         *why = std::move(m);
+
         return std::nullopt;
     };
 
@@ -223,6 +227,7 @@ Address Address::beside(std::string_view ending) const
 {
     Address address = *this;
     address.m_path += ending;
+
     return address;
 }
 

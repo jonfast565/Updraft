@@ -21,6 +21,7 @@ bool ClientProcess::start(const std::string& arguments, std::string* error)
                         m_folder.c_str(), &how, &made))
     {
         *error = std::string("Cannot start ") + NtSystem::client() + " (error " + std::to_string(GetLastError()) + ")";
+
         return false;
     }
 

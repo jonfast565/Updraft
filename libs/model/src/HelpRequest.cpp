@@ -92,6 +92,7 @@ bool HelpRequest::validId(std::string_view id)
 HelpRequest::Problem HelpRequest::problemLine(const std::string& at, const std::string& text)
 {
     std::string clean = Text::sanitizeUtf8(text);
+
     const auto matches = [](char c)
     {
         return control(c, false);
@@ -140,6 +141,7 @@ std::string HelpRequest::problem() const
     };
 
     const bool lines = std::all_of(problems.begin(), problems.end(), matches);
+
     return lines && problems.size() <= kProblems ? std::string() : "problems";
 }
 

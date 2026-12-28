@@ -25,6 +25,7 @@ std::optional<Packet> CardEncoder::encode(const Frame& f, bool key, std::string*
     if (!Codecs::validSize(w, h) || !f.image->pixels())
     {
         *err = "the picture cannot be encoded";
+
         return std::nullopt;
     }
 
@@ -35,7 +36,9 @@ std::optional<Packet> CardEncoder::encode(const Frame& f, bool key, std::string*
         if (!m_stream->begin())
         {
             m_stream.reset();
+
             *err = "the graphics card has no H.264 encoder for this size";
+
             return std::nullopt;
         }
 
@@ -54,11 +57,14 @@ std::optional<Packet> CardEncoder::encode(const Frame& f, bool key, std::string*
     if (!m_stream->encode(*f.image, key, m_settings, &packet.data))
     {
         m_stream.reset();
+
         *err = "the graphics card could not encode";
+
         return std::nullopt;
     }
 
     const auto units = AnnexB::units(packet.data);
+
     const auto matches = [](std::string_view u)
     {
         return AnnexB::type(u) == 7;

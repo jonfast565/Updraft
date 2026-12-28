@@ -50,6 +50,7 @@ bool Win::is32Bit(const std::string& file)
     const bool read = std::fread(head, 1, sizeof head, otherFile) == sizeof head && std::memcmp(head, "MZ", 2) == 0 &&
                       (std::memcpy(&at, head + 60, 4), at > 0) && std::fseek(otherFile, at, SEEK_SET) == 0 &&
                       std::fread(mark, 1, 4, otherFile) == 4;
+
     std::fclose(otherFile);
     return read && std::memcmp(mark, "PE\0\0", 4) == 0;
 }

@@ -28,6 +28,7 @@ std::int64_t memoryOf(HANDLE process)
         NtSystem::version() > 0 ? SystemDll::find<decltype(::GetProcessMemoryInfo)>("psapi.dll", "GetProcessMemoryInfo")
                                 : nullptr;
     PROCESS_MEMORY_COUNTERS m = {};
+
     return process && read && read(process, &m, sizeof m) ? std::int64_t(m.WorkingSetSize) : -1;
 }
 
@@ -74,12 +75,14 @@ Program WinPrograms::made(std::string id, std::string name, std::string window)
     program.id = std::move(id);
     program.name = std::move(name);
     program.window = std::move(window);
+
     return program;
 }
 
 std::vector<WinPrograms::Window> WinPrograms::windows()
 {
     std::vector<Window> all;
+
     const auto each = [](HWND w, LPARAM to) -> BOOL CALLBACK
     {
         char title[120] = "";
@@ -109,6 +112,7 @@ bool WinPrograms::mine(HANDLE process)
     }
 
     static const std::string self = NtSystem::userOf(GetCurrentProcess());
+
     return process && !self.empty() && NtSystem::userOf(process) == self;
 }
 
@@ -125,9 +129,12 @@ bool WinPrograms::sixteenBit(const std::string& file)
     char kind[2] = "";
     std::uint32_t at = 0;
     const bool read = std::fread(dos, 1, sizeof dos, otherFile) == sizeof dos;
+
     std::memcpy(&at, dos + 60, sizeof at);
+
     const bool pe = read && std::fseek(otherFile, long(at), SEEK_SET) == 0 && std::fread(kind, 1, 2, otherFile) == 2 &&
                     kind[0] == 'P' && kind[1] == 'E';
+
     std::fclose(otherFile);
     return !pe;
 }
@@ -147,6 +154,7 @@ std::string WinPrograms::id(DWORD process, const std::string& name, HANDLE handl
     }
 
     char number[40];
+
     std::snprintf(number, sizeof number, "%lx:%lx%08lx:", static_cast<unsigned long>(process),
                   static_cast<unsigned long>(began.dwHighDateTime), static_cast<unsigned long>(began.dwLowDateTime));
     return number + name;
@@ -218,6 +226,7 @@ bool WinPrograms::fromProcesses(std::vector<Program>* out)
 std::vector<Program> WinPrograms::fromWindows()
 {
     const auto all = windows();
+
     const auto theirs = [](const Window& w)
     {
         return w.kind == "Progman" || w.kind == "Shell_TrayWnd" || w.kind == "#32771" || w.kind == UPDRAFT_WINDOW_CLASS;
@@ -242,7 +251,9 @@ std::vector<Program> WinPrograms::fromWindows()
         }
 
         seen.push_back(w.process);
+
         char number[24];
+
         std::snprintf(number, sizeof number, "%lx:", static_cast<unsigned long>(reinterpret_cast<ULONG_PTR>(w.handle)));
 
         if (alone)
@@ -261,6 +272,7 @@ std::vector<Program> WinPrograms::fromWindows()
         Program program = made(id(w.process, "", process), w.title);
         program.bytes = memoryOf(process);
         program.force = true;
+
         out.push_back(std::move(program));
     }
 
@@ -292,6 +304,7 @@ std::string WinPrograms::end(const Program& program, bool force)
     }
 
     const auto now = list({});
+
     const auto hasId = [&](const Program& p)
     {
         return p.id == program.id;

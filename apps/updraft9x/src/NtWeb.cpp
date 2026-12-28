@@ -25,6 +25,7 @@ std::unique_ptr<legacy::Stream> NtWeb::fetch(const legacy::Address& file, const 
     if (!http)
     {
         *why = "this Windows cannot fetch that";
+
         return nullptr;
     }
 

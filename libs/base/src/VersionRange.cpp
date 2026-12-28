@@ -19,6 +19,7 @@ std::optional<VersionRange> VersionRange::parse(std::string_view text)
     {
         const auto sep = rest.find_first_of(" \t\r\n,");
         std::string_view part = rest.substr(0, sep);
+
         rest = sep == std::string_view::npos ? std::string_view() : rest.substr(sep + 1);
 
         if (part.empty() || part == "*")

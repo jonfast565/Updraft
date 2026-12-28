@@ -22,6 +22,7 @@ class TstAcceptedDocument
         std::string admit(std::int64_t serial, const std::string& hash, const std::string& by = "ann")
         {
             const Trust trust = f.trust();
+
             const auto save = [this](std::string* why)
             {
                 if (full)
@@ -51,6 +52,7 @@ public:
     void onlyNewerOnes()
     {
         World world;
+
         CHECK_EQ(world.admit(5, "a"), "");
         CHECK_EQ(world.admit(5, "a"), "");
         CHECK_EQ(world.saves, 1); // nothing new to keep
@@ -65,6 +67,7 @@ public:
     void whatIsNotKeptIsNotUsed()
     {
         World world;
+
         CHECK_EQ(world.admit(5, "a"), "");
         world.full = true;
         CHECK(contains(world.admit(6, "b"), "the disk is full"));
@@ -79,9 +82,11 @@ public:
     void theNewApproverOfTheSameOneCounts()
     {
         World world;
+
         CHECK_EQ(world.admit(5, "a"), "");
         CHECK_EQ(world.admit(5, "a", "ben"), "");
         CHECK_EQ(world.saves, 2);
+
         const auto hasId = [](const Account& a)
         {
             return a.id == "ann";
@@ -98,6 +103,7 @@ public:
         Policy policy;
         policy.serial = 7;
         const auto now = *base::Time::parseIso("2026-12-24T12:00:00Z");
+
         CHECK_EQ(policy.refusal(7, now), "");
         CHECK(contains(policy.refusal(8, now), "Policy 7 is older than the 8"));
         policy.expires = now;

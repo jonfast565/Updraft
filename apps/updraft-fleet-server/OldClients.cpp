@@ -44,6 +44,7 @@ bool OldClients::start(const std::string& bind, int port, const updraft::http::T
     if (!m_approver.on())
     {
         *err = kNeedsApprover;
+
         return false;
     }
 
@@ -52,6 +53,7 @@ bool OldClients::start(const std::string& bind, int port, const updraft::http::T
     options.port = std::uint16_t(port);
     options.maxRequest = SealedPost::kMaxBytes;
     options.proxies = proxies;
+
     const auto onRequest = [this](const auto& s, const auto& r)
     {
         serve(s, r);
@@ -87,6 +89,7 @@ void OldClients::serve(const updraft::http::ResponderPtr& s, const Request& r)
 
     {
         const std::lock_guard lock(m_lock);
+
         key = m_approver.presentKey(Time::now());
     }
 
@@ -132,11 +135,13 @@ void OldClients::post(const updraft::http::ResponderPtr& s, const Request& r)
     {
         const auto key =
             MachineKey::parse(HttpServer::parseObject(in->body).value_or(Json())["statement"].asString(), &why);
+
         own = key && key->key() == post->from;
     }
     else if (in->path == "/v1/report" || in->path == "/v1/renew" || updraft::desk_relay::RelayPath::parse(in->path))
     {
         const auto proof = MachineProof::parse(in->authorization);
+
         own = proof && proof->by(post->from, { inner.method, inner.path, inner.body }, m_machines.realm());
 
         if (own)
@@ -153,8 +158,10 @@ void OldClients::post(const updraft::http::ResponderPtr& s, const Request& r)
     const Answer answer =
         own ? m_handle(inner)
             : Answer{ 401, note("wrong-key", "the request is not signed with the key it was sealed with") };
+
     // Not for joining, which may be sent again by anybody who recorded it.
     const std::string run = answer.status == 200 && !machine.empty() ? m_machines.offerRun(machine) : std::string();
+
     seal(s, answer.status, answer.body, run, answerKey);
 }
 

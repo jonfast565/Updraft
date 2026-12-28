@@ -51,6 +51,7 @@ bool Snippets::backendFor(const OpEnv& env, const std::string& scope, bool forPa
         if (!forPath)
         {
             *err = "system-wide environment variables are not supported on macOS (only PATH entries)";
+
             return false;
         }
 
@@ -62,6 +63,7 @@ bool Snippets::backendFor(const OpEnv& env, const std::string& scope, bool forPa
     *err = scope == "user" || scope == "system"
                ? "environment changes are not available for target '" + env.prog.target + "'"
                : "scope must be 'user' or 'system', not '" + scope + "'";
+
     return false;
 }
 
@@ -74,6 +76,7 @@ bool Snippets::commit(OpEnv& env, const std::string& op, const std::vector<std::
     if (!env.beginWrite(op, args, b.file, &existed, &out))
     {
         *err = out.error; // an injected crash is signalled through env.crashed, checked by the op
+
         return false;
     }
 

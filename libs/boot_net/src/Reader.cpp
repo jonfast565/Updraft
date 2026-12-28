@@ -15,6 +15,7 @@ bool Reader::read()
 {
     using Step = bool (Reader::*)();
     static const Step steps[] = { &Reader::place, &Reader::range, &Reader::services, &Reader::ipxe };
+
     const auto matches = [this](auto step)
     {
         return (this->*step)();
@@ -26,6 +27,7 @@ bool Reader::read()
 bool Reader::place()
 {
     m_n->interfaceName = str(m_o["interface"]);
+
     const auto ok = [](char ch)
     {
         return std::isalnum(static_cast<unsigned char>(ch)) || ch == '.' || ch == '_' || ch == '-';
@@ -59,6 +61,7 @@ bool Reader::place()
     }
 
     const std::string name = str(m_o["dhcp"], "dnsmasq");
+
     const auto matches = [&](const DhcpName& d)
     {
         return name == d.name;
@@ -113,6 +116,7 @@ bool Reader::subnet()
     const auto first = Ipv4::parse(m_n->rangeFirst);
     const auto last = Ipv4::parse(m_n->rangeLast);
     const auto router = Ipv4::parse(m_n->router);
+
     const auto inside = [&](std::optional<std::uint32_t> a)
     {
         return a && (*a & mask) == (self & mask);

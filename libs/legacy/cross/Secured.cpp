@@ -29,17 +29,20 @@ bool Secured::open(const std::string& roots, const std::string& server, std::str
     constexpr std::size_t kMaxRoots = 2 << 20;
     std::string unread;
     const auto pem = Files::read(m_host, roots, kMaxRoots, &unread);
+
     // Certificates it does not know are left out; it is an error only when none is left.
     if (!pem ||
         (mbedtls_x509_crt_parse(&m_roots, reinterpret_cast<const unsigned char*>(pem->c_str()), pem->size() + 1),
          m_roots.version == 0))
     {
         *why = "https needs the list of authorities, " + roots;
+
         return false;
     }
 
     const bool set = mbedtls_ssl_config_defaults(&m_config, MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM,
                                                  MBEDTLS_SSL_PRESET_DEFAULT) == 0;
+
     mbedtls_ssl_conf_authmode(&m_config, MBEDTLS_SSL_VERIFY_REQUIRED);
     mbedtls_ssl_conf_ca_chain(&m_config, &m_roots, nullptr);
     mbedtls_ssl_conf_rng(&m_config, &Secured::random, this);
@@ -47,11 +50,14 @@ bool Secured::open(const std::string& roots, const std::string& server, std::str
     if (!set || mbedtls_ssl_setup(&m_ssl, &m_config) != 0 || mbedtls_ssl_set_hostname(&m_ssl, server.c_str()) != 0)
     {
         *why = "there is not enough memory for https";
+
         return false;
     }
 
     mbedtls_ssl_set_bio(&m_ssl, this, &Secured::send, &Secured::receive, nullptr);
+
     const int result = mbedtls_ssl_handshake(&m_ssl);
+
     m_open = result == 0;
 
     if (result != 0)
@@ -121,6 +127,7 @@ std::string Secured::reason(int e) const
     }
 
     char code[16];
+
     std::snprintf(code, sizeof code, "-0x%04X", unsigned(-e));
     return std::string("it speaks no https this client knows (") + code + ")";
 }

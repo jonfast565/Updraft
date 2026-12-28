@@ -3,7 +3,7 @@
 // | Description: The console's page of schedules, with scheduled scripts and the results machines    |
 // |              report for them.                                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ScriptWorld.h"
@@ -44,6 +44,7 @@ struct SchedulesQuickBench : test::ScriptWorld
     QString fact(const char* key) const
     {
         const int row = d->facts()->rowOf(QLatin1String(key));
+
         return row < 0 ? QString() : d->facts()->rows()[row].value("value").toString();
     }
 

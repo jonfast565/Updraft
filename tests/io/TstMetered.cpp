@@ -39,8 +39,11 @@ public:
     void thisMachineAnswers()
     {
         ::updraft::test::ElapsedTimer t;
+
         t.start();
+
         const State first = Metered::state();
+
 #ifdef __APPLE__
         REQUIRE(first != State::Unknown); // the path monitor always reports a path, satisfied or not
 #endif

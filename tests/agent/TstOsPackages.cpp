@@ -53,6 +53,7 @@ JobRun runJob(const FakeApt& apt, const Packages& p, int timeoutMs = 20000)
     options.dirs = apt.dirs();
     options.timeoutMs = timeoutMs;
     options.output.maxOutput = 1 << 20;
+
     options.output.onChunk = [&](ScriptChunk c)
     {
         (c.stream == "err" ? run.err : run.out) += c.data;
@@ -69,6 +70,7 @@ Gate gate(std::vector<std::string> granted, bool remove = false)
     currentGate.manager = "apt";
     currentGate.granted = std::move(granted);
     currentGate.remove = remove;
+
     return currentGate;
 }
 
@@ -93,6 +95,7 @@ public:
         };
 
         using V = std::vector<std::string>;
+
         UPDRAFT_COMPARE(PackageManager::install(Kind::Apt, refs),
                         (V
                         {
@@ -206,11 +209,13 @@ public:
                         std::optional<std::string>("3.04_1"));
         UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Brew, "", 1), std::optional<std::string>(""));
         UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Winget, "", 0), std::optional<std::string>());
+
         // pkgman lists every package whose name has the word in it, and may list one that is only in a user's own
         // folder
         const std::string listed =
             "Repository  Name           Version    Arch  \n------------------\n<system>    bash           5.3.015-1  x86_64\n"
             "<system>    bash_devel     5.3.016-1  x86_64\n<home>      bash_old       4.0-1      x86_64\n";
+
         UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Pkgman, listed, 0, "bash"),
                         std::optional<std::string>("5.3.015-1"));
         UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Pkgman, listed, 0, "bash_devel"),
@@ -258,6 +263,7 @@ public:
         }
 
         const auto brew = PackageManager::toolDirs(Kind::Brew);
+
         REQUIRE(std::ranges::find(brew, "/opt/homebrew/bin") != brew.end());
         UPDRAFT_COMPARE(PackageManager::toolDirs(Kind::Apt, { "/x" }), std::vector<std::string>{ "/x" });
     }
@@ -268,13 +274,17 @@ public:
         UPDRAFT_SKIP(
             "the fake apt-get and dpkg are shell scripts, and apt, dnf, zypper and brew do not run on Windows");
 #endif
+
         FakeApt apt;
+
         UPDRAFT_COMPARE(PackageManager::detect("auto", apt.dirs()), std::optional<Kind>(Kind::Apt));
         UPDRAFT_COMPARE(PackageManager::detect("dnf", apt.dirs()), std::optional<Kind>()); // named, but not installed
         apt.tool("dnf", "exit 0\n");
         UPDRAFT_COMPARE(PackageManager::detect("dnf", apt.dirs()), std::optional<Kind>(Kind::Dnf));
         UPDRAFT_COMPARE(PackageManager::detect("auto", apt.dirs()), std::optional<Kind>(Kind::Apt)); // apt comes first
+
         const test::TempDir empty;
+
         UPDRAFT_COMPARE(PackageManager::detect("auto", { empty.path() }), std::optional<Kind>());
     }
 
@@ -285,8 +295,10 @@ public:
         UPDRAFT_SKIP(
             "the fake apt-get and dpkg are shell scripts, and apt, dnf, zypper and brew do not run on Windows");
 #endif
+
         FakeApt apt;
         auto result = runJob(apt, install({ { "htop", "" } }));
+
         UPDRAFT_COMPARE(result.result.outcome, std::string("applied"));
         UPDRAFT_COMPARE(result.result.versions["htop"], std::string("9.9-1"));
         REQUIRE(base::Text::contains(result.out, "$ apt-get -y -q -o DPkg::Lock::Timeout=300 install htop\n"));
@@ -319,6 +331,7 @@ public:
         UPDRAFT_SKIP(
             "the fake apt-get and dpkg are shell scripts, and apt, dnf, zypper and brew do not run on Windows");
 #endif
+
         FakeApt apt;
 
         const Packages all
@@ -328,9 +341,12 @@ public:
         };
 
         auto result = runJob(apt, all);
+
         UPDRAFT_COMPARE(result.result.outcome, std::string("applied"));
         UPDRAFT_COMPARE(result.result.detail, std::string("updates still waiting: 0"));
+
         const std::string log = apt.log();
+
         REQUIRE(log.find(" update\n") < log.find("--with-new-pkgs upgrade\n"));
         REQUIRE(log.find("--with-new-pkgs upgrade\n") < log.find("dist-upgrade\n"));
         apt.set("waiting", "3");
@@ -352,16 +368,22 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("the fake tools are shell scripts");
 #endif
+
         FakeApt apt;
+
         apt.set("state.htop", "3.0-1\n");
+
         auto result = runJob(apt, { Packages::Op::Upgrade, { { "htop", "" }, { "curl", "" } } });
+
         UPDRAFT_COMPARE(result.result.outcome, std::string("applied"));
         UPDRAFT_COMPARE(result.result.versions["htop"], std::string("9.9-1"));
         UPDRAFT_COMPARE(result.result.versions["curl"], std::string());
         REQUIRE(base::Text::contains(result.out, "curl: not installed, so there is nothing to update\n"));
         REQUIRE(base::Text::contains(apt.log(), "--only-upgrade install htop\n"));
         REQUIRE(!base::Text::contains(apt.log(), "curl"));
+
         const std::string log = apt.log();
+
         result = runJob(apt, { Packages::Op::Upgrade, { { "curl", "" } } }); // nothing of it is here: no tool runs
         UPDRAFT_COMPARE(result.result.outcome, std::string("applied"));
         UPDRAFT_COMPARE(apt.log(), log);
@@ -373,20 +395,26 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("the fake tools are shell scripts");
 #endif
+
         FakeApt apt;
+
         apt.tool("winget", "echo \"$@\" >> " + apt.path("log") + "\ncase \"$*\" in *Bad.One*) exit 5;; esac\n");
+
         PackageJob::Options options;
         options.kind = Kind::Winget;
         options.dirs = apt.dirs();
         options.timeoutMs = 20000;
+
         UPDRAFT_COMPARE(
             PackageJob::run({ Packages::Op::Upgrade, { { "Git.Git", "" }, { "Python.Launcher", "" } } }, options)
                 .outcome,
             std::string("applied"));
         REQUIRE(base::Text::contains(apt.log(), "--exact --id Git.Git\n"));
         REQUIRE(base::Text::contains(apt.log(), "--exact --id Python.Launcher\n"));
+
         const auto result =
             PackageJob::run({ Packages::Op::Upgrade, { { "Bad.One", "" }, { "Never.Reached", "" } } }, options);
+
         UPDRAFT_COMPARE(result.code, std::string("exit"));
         REQUIRE(!base::Text::contains(apt.log(), "Never.Reached"));
         REQUIRE(PackageJob::run({ Packages::Op::Upgrade, {} }, options).outcome == "applied");
@@ -400,6 +428,7 @@ public:
             "* Label: Command Line Tools for Xcode-27.3\n\tTitle: Command Line Tools for Xcode, Version: 27.3, Size: 886083KiB, Recommended: YES, \n"
             "* Label: macOS Golden Gate 27.3.1-26D55\n\tTitle: macOS Golden Gate 27.3.1, Version: 27.3.1, Size: 3211908KiB, Recommended: YES, Action: restart, \n";
         const auto items = OsUpdates::macList(two);
+
         REQUIRE(items);
         REQUIRE(items->size() == 2);
         UPDRAFT_COMPARE((*items)[0].label, std::string("Command Line Tools for Xcode-27.3"));
@@ -425,20 +454,24 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("the fake tools are shell scripts");
 #endif
+
         FakeApt mac;
         const std::string safari =
             "* Label: Safari27.3-27.3\n\tTitle: Safari, Version: 27.3, Size: 1KiB, Recommended: YES, \n";
         const std::string system =
             "* Label: macOS 27.3.1-26D55\n\tTitle: macOS 27.3.1, Version: 27.3.1, Size: 1KiB, Recommended: YES, Action: restart, \n";
+
         mac.tool("softwareupdate",
                  "echo \"$@\" >> " + mac.path("log") + "\n[ \"$1\" = --list ] && { cat " + mac.path("list") +
                      "; exit 0; }\n"
                      "[ -f " +
                      mac.path("after") + " ] && cp " + mac.path("after") + " " + mac.path("list") + "\nexit 0\n");
+
         PackageJob::Options options;
         options.os = OsUpdates::Os::Mac;
         options.dirs = mac.dirs();
         options.timeoutMs = 20000;
+
         const auto run = [&](const std::string& list, const std::string& after)
         {
             mac.set("list", list);
@@ -448,6 +481,7 @@ public:
 
         const std::string none = "No new software available.\n";
         auto result = run(safari, none);
+
         UPDRAFT_COMPARE(result.outcome, std::string("applied"));
         UPDRAFT_COMPARE(result.detail, std::string("installed 1 update(s)"));
         REQUIRE(base::Text::contains(mac.log(), "--install Safari27.3-27.3\n"));
@@ -471,6 +505,7 @@ public:
     {
         const auto windowsResult = OsUpdates::windowsResult(
             "downloading: KB1\r\ninstalled: KB1\r\nupdraft-updates installed=1 failed=0 left=2 missing=0 restart=1\r\n");
+
         REQUIRE(windowsResult);
         REQUIRE((windowsResult->installed == 1 && windowsResult->failed == 0 && windowsResult->left == 2 &&
                  windowsResult->restart));
@@ -502,11 +537,13 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("the fake tools are shell scripts");
 #endif
+
         FakeApt win;
         PackageJob::Options options;
         options.os = OsUpdates::Os::Windows;
         options.dirs = win.dirs();
         options.timeoutMs = 20000;
+
         const auto run = [&](const std::string& said, int code = 0)
         {
             win.tool("powershell", "echo '" + said + "'\nexit " + std::to_string(code) + "\n");
@@ -514,6 +551,7 @@ public:
         };
 
         auto result = run("updraft-updates installed=2 failed=0 left=1 missing=0 restart=1");
+
         UPDRAFT_COMPARE(result.outcome, std::string("applied"));
         UPDRAFT_COMPARE(result.detail,
                         std::string("installed 2, failed 0, left 1; Windows finishes at its next restart"));
@@ -534,13 +572,16 @@ public:
         {
             base::Process::Options options;
             base::Environment env = base::Environment::system();
+
             env.insert("UPDRAFT_TEST_SCRIPT", script);
             options.environment = env;
+
             const auto result = base::Process::run(
                 HyperVHost::defaultPowerShell(),
                 OsUpdates::powerShellArgs(
                     "$e = $null; [void][System.Management.Automation.PSParser]::Tokenize($env:UPDRAFT_TEST_SCRIPT, [ref]$e); if ($e.Count) { $e[0].Message; exit 1 }"),
                 options);
+
             REQUIRE_MESSAGE(result.ok(), result.output);
         }
     }
@@ -553,6 +594,7 @@ public:
         const auto result = base::Process::run(HyperVHost::defaultPowerShell(),
                                                OsUpdates::powerShellArgs(OsUpdates::kWindowsWaiting), options);
         const PostureFact fact = OsUpdates::windowsWaiting(result.exitCode, result.output);
+
         REQUIRE_MESSAGE((fact.known() || fact.reason == "stale"), result.output);
     }
 #endif
@@ -561,6 +603,7 @@ public:
     {
         const auto windowsHolds =
             OsUpdates::windowsHolds("held back: X\r\nupdraft-holds held=1 waiting=2 failed=0 pause=set\r\n");
+
         REQUIRE(windowsHolds);
         REQUIRE((windowsHolds->held == 1 && windowsHolds->waiting == 2 && windowsHolds->failed == 0 &&
                  windowsHolds->pause == "set"));
@@ -581,7 +624,9 @@ public:
             std::string("KB5127648, KB5127690"));
         UPDRAFT_COMPARE(OsUpdates::windowsWaitingKbs(0, "updraft-waiting 0").value.asString(), std::string("none"));
         UPDRAFT_COMPARE(OsUpdates::windowsWaitingKbs(0, "updraft-stale").reason, std::string("stale"));
+
         const auto now = *base::Time::parseIso("2027-01-20T12:00:00Z");
+
         const auto paused = [&](std::optional<std::int64_t> status, const char* start, const char* end)
         {
             return OsUpdates::windowsPaused(status, start, end, now).value.asString();
@@ -599,6 +644,7 @@ public:
     void holdsAreKeptAndEnd()
     {
         const auto now = *base::Time::parseIso("2027-01-20T12:00:00Z");
+
         const auto holding = [](std::vector<fleet::PackageRef> kbs, const std::string& until)
         {
             return Packages
@@ -616,7 +662,9 @@ public:
         UPDRAFT_COMPARE(UpdateHolds::refusal(holding({ { "KB5127648", "" } }, "2027-02-25"), 90, now), std::string());
         UPDRAFT_COMPARE(UpdateHolds::refusal(holding({ { "KB5127648", "" } }, "2027-02-25"), 35, now),
                         std::string("hold-too-long"));
+
         UpdateHolds holds;
+
         REQUIRE(holds.empty());
         UPDRAFT_COMPARE(holds.dump(), std::string());
         holds.hold(holding({ { "KB5127648", "" }, { "KB5127690", "" } }, "2027-01-25"));
@@ -628,11 +676,15 @@ public:
         UPDRAFT_COMPARE(holds.values().at("SHOW"), std::string("KB5127690"));
         holds.settled();
         UPDRAFT_COMPARE(holds.values().at("SHOW"), std::string());
+
         const UpdateHolds before = holds;
+
         holds.hold(holding({}, "2027-02-01"));
         UPDRAFT_COMPARE(holds.values().at("PAUSE"), std::string("2026-12-28")); // 35 days before
         UPDRAFT_COMPARE(holds.values().at("OURS"), std::string("2026-12-28"));
+
         UpdateHolds failed = holds;
+
         failed.undo(before);
         UPDRAFT_COMPARE(failed.values().at("PAUSE"), std::string());
         UPDRAFT_COMPARE(failed.values().at("OURS"),
@@ -662,7 +714,9 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("the fake tools are shell scripts");
 #endif
+
         FakeApt win;
+
         const auto say = [&](const std::string& line)
         {
             win.tool(
@@ -674,6 +728,7 @@ public:
         std::string saved;
         std::map<std::string, PackageJob::Result> results;
         PackageRunner::Host host;
+
         host.saveHolds = [&](const std::string& s)
         {
             saved = s;
@@ -731,9 +786,11 @@ public:
 
         auto off = options;
         off.updates.hold = false;
+
         UPDRAFT_COMPARE(refusal(off, one), std::string("hold-off"));
         UPDRAFT_COMPARE(refusal(off, letGo), std::string("hold-off"));
         UPDRAFT_COMPARE(refusal(off, force), std::string());
+
         auto mac = options;
         mac.os = OsUpdates::Os::Mac;
 
@@ -745,21 +802,27 @@ public:
         UPDRAFT_COMPARE(refusal(options, { Packages::Op::HoldUpdates, {}, "2020-01-01" }), std::string("hold-ended"));
 
         auto runner = std::make_unique<PackageRunner>(test::TestLoop::loop(), options, host);
+
         const auto run = [&](const std::string& id, const Packages& p)
         {
             REQUIRE(runner->start(id, p));
+
             const auto done = [&]
             {
                 return results.count(id) && runner->idle();
             };
 
             REQUIRE(test::Wait::waitFor(done));
+
             const std::string log = win.log();
+
             return log.substr(log.rfind("hide="));
         };
 
         say("updraft-holds held=0 waiting=1 failed=0 pause=none");
+
         std::string given = run("c1", one);
+
         UPDRAFT_COMPARE(results["c1"].outcome, std::string("applied"));
         REQUIRE_MESSAGE(base::Text::contains(given, "hide=KB5127648 show= pause= ours= "), given);
         REQUIRE_MESSAGE(base::Text::contains(given, "online=1 key=HKLM:"), given);
@@ -771,10 +834,13 @@ public:
         given = run("c3", all);
         REQUIRE_MESSAGE(base::Text::contains(given, "pause=" + start + " ours=" + start), given);
         UPDRAFT_COMPARE(runner->refusal(everything), std::string("updates-held"));
+
         base::Json facts = base::Json::Object{};
+
         facts.set("os.updates_on_hold", "unknown").set("os.updates_on_hold.reason", "x");
         runner->holds().addFacts(&facts);
         UPDRAFT_COMPARE(facts.dump(), std::string(R"({"os.updates_held":"all","os.updates_on_hold":"yes"})"));
+
         // forced: named, so the hold does not count, and it is over once it is in
         say("updraft-updates installed=1 failed=0 left=0 missing=0 restart=0");
         given = run("c4", force);
@@ -791,6 +857,7 @@ public:
         REQUIRE(runner->holds().paused());
         say("updraft-holds held=0 waiting=0 failed=0 pause=cleared");
         runner->upkeep(base::Time::now());
+
         const auto isIdle = [&]
         {
             return runner->idle();
@@ -810,6 +877,7 @@ public:
     void thePauseLeavesOtherPeoplesSettingsAlone()
     {
         const std::string key = "HKCU:\\Software\\UpdraftTest" + std::to_string(_getpid());
+
         const auto powerShell = [&](const std::string& script, const std::string& pause, const std::string& ours)
         {
             base::Process::Options options;
@@ -837,12 +905,14 @@ public:
         {
             const std::string said = powerShell(OsUpdates::kWindowsHolds, pause, ours);
             const auto windowsHolds = OsUpdates::windowsHolds(said);
+
             REQUIRE_MESSAGE(windowsHolds, said);
             return windowsHolds->pause;
         };
 
         const std::string show =
             "$k = Get-Item -LiteralPath $env:UPDRAFT_WU_POLICY; foreach ($n in $k.GetValueNames() | Sort-Object) { $n + '=' + $k.GetValue($n) + ' ' + $k.GetValueKind($n) }";
+
         UPDRAFT_COMPARE(pauseSays("", ""), std::string("none"));
         UPDRAFT_COMPARE(pauseSays("2026-12-28", "2026-12-28"), std::string("set"));
         UPDRAFT_COMPARE(
@@ -868,6 +938,7 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("the fake tools are shell scripts");
 #endif
+
         FakeApt apt;
 
         const Packages all
@@ -885,6 +956,7 @@ public:
             options.os = os;
             options.root = root;
             options.dirs = apt.dirs();
+
             return PackageRunner(test::TestLoop::loop(), options, {}).refusal(all);
         };
 
@@ -896,6 +968,7 @@ public:
         }
 
         Gate named = gate({ "htop" }); // a name with a grant needs no yes to updating everything
+
         UPDRAFT_COMPARE(OsPackagesRig(named).runner->refusal({ Packages::Op::Upgrade, { { "htop", "" } } }),
                         std::string());
         UPDRAFT_COMPARE(OsPackagesRig(named).runner->refusal({ Packages::Op::Upgrade, { { "curl", "" } } }),
@@ -913,16 +986,20 @@ public:
 
         PackageJob::Options options;
         const auto kind = PackageManager::detect("auto");
+
         REQUIRE(kind);
         options.kind = *kind;
         options.output.maxOutput = 1 << 22;
+
         std::string out;
+
         options.output.onChunk = [&](ScriptChunk c)
         {
             out += c.data;
         };
 
         const auto result = PackageJob::run({ Packages::Op::Upgrade, {} }, options);
+
         MESSAGE(out);
         REQUIRE_MESSAGE(result.outcome == "applied", result.code, " ", result.detail);
         UPDRAFT_COMPARE(result.detail, std::string("updates still waiting: 0"));
@@ -934,9 +1011,13 @@ public:
         UPDRAFT_SKIP(
             "the fake apt-get and dpkg are shell scripts, and apt, dnf, zypper and brew do not run on Windows");
 #endif
+
         FakeApt apt;
+
         apt.set("mode", "lock");
+
         auto result = runJob(apt, install({ { "htop", "" } }));
+
         UPDRAFT_COMPARE(result.result.code, std::string("locked"));
         REQUIRE(base::Text::contains(result.err, "Could not get lock"));
         REQUIRE(base::Text::contains(result.err, "-- locked: exit 100\n"));
@@ -947,9 +1028,11 @@ public:
         apt.set("mode", "sleep");
         result = runJob(apt, install({ { "htop", "" } }), 500);
         UPDRAFT_COMPARE(result.result.code, std::string("timeout"));
+
         PackageJob::Options options;
         options.kind = Kind::Dnf; // not in the folder
         options.dirs = apt.dirs();
+
         UPDRAFT_COMPARE(PackageJob::run(install({ { "htop", "" } }), options).code, std::string("start"));
         UPDRAFT_COMPARE(PackageJob::older(Kind::Apt, "1.0", "1.1", apt.dirs()), std::optional<bool>(true));
         UPDRAFT_COMPARE(PackageJob::older(Kind::Apt, "1.1", "1.0", apt.dirs()), std::optional<bool>(false));
@@ -966,10 +1049,14 @@ public:
         UPDRAFT_SKIP(
             "the fake apt-get and dpkg are shell scripts, and apt, dnf, zypper and brew do not run on Windows");
 #endif
+
         Gate off = gate({ "*" });
         off.enabled = false;
+
         UPDRAFT_COMPARE(OsPackagesRig(off).runner->refusal(install({ { "htop", "" } })), std::string("packages-off"));
+
         OsPackagesRig rig(gate({ "htop", "open-vm-tools" }));
+
         UPDRAFT_COMPARE(rig.runner->refusal(install({ { "htop", "" } })), std::string());
         UPDRAFT_COMPARE(rig.runner->refusal(install({ { "htop", "" }, { "curl", "" } })), std::string("not-granted"));
         UPDRAFT_COMPARE(rig.runner->refusal({ Packages::Op::Remove, { { "htop", "" } } }), std::string("remove-off"));
@@ -979,21 +1066,29 @@ public:
         UPDRAFT_COMPARE(OsPackagesRig(gate({ "*" })).runner->refusal(install({ { "curl", "" } })), std::string());
         UPDRAFT_COMPARE(OsPackagesRig(gate({ "*" }, true)).runner->refusal({ Packages::Op::Upgrade, {} }),
                         std::string("upgrade-off"));
+
         Gate up = gate({});
         up.upgrade = true;
+
         UPDRAFT_COMPARE(OsPackagesRig(up).runner->refusal({ Packages::Op::Upgrade, {} }), std::string());
         UPDRAFT_COMPARE(OsPackagesRig(up).runner->refusal(install({ { "curl", "" } })), std::string("not-granted"));
         UPDRAFT_COMPARE(OsPackagesRig(gate({ "htop" }), false).runner->refusal(install({ { "htop", "" } })),
                         std::string("needs-system"));
+
         Gate dnf = gate({ "htop" });
         dnf.manager = "dnf";
+
         UPDRAFT_COMPARE(OsPackagesRig(dnf).runner->refusal(install({ { "htop", "" } })), std::string("no-manager"));
+
         OsPackagesRig brew(gate({ "cowsay" }), true);
+
         brew.apt.tool("brew", "exit 0\n");
+
         Gate currentGate = gate({ "cowsay" });
         currentGate.manager = "brew";
         PackageRunner::Options options;
         options.config = currentGate;
+
         options.granted = [](const std::string& name)
         {
             return name == "cowsay";
@@ -1017,6 +1112,7 @@ public:
         UPDRAFT_SKIP(
             "the fake apt-get and dpkg are shell scripts, and apt, dnf, zypper and brew do not run on Windows");
 #endif
+
         OsPackagesRig rig(gate({ "htop", "tmux" }));
         Target target(*rig.runner);
         CommandExecutor ex(target);
@@ -1032,10 +1128,13 @@ public:
         nextCommand.id = "cmd-c";
         nextCommand.action = fleet::CommandAction::Packages;
         nextCommand.packages = install({ { "curl", "" } });
+
         UPDRAFT_COMPARE(ex.run(command).code, std::string("started"));
         UPDRAFT_COMPARE(ex.run(otherCommand).code, std::string("queued"));
         REQUIRE(base::Text::contains(rig.saved, "cmd-b"));
+
         const auto refused = ex.run(nextCommand);
+
         UPDRAFT_COMPARE(refused.outcome, std::string("refused"));
         UPDRAFT_COMPARE(refused.code, std::string("not-granted"));
         UPDRAFT_TRY(rig.results.size() == 2, 20000);
@@ -1045,7 +1144,9 @@ public:
         UPDRAFT_TRY(base::Text::contains(rig.output["cmd-b"], "Setting up tmux (3.4-1)"), 5000);
         REQUIRE(rig.runner->idle());
         UPDRAFT_COMPARE(rig.saved, std::string());
+
         const std::string log = rig.apt.log();
+
         REQUIRE(log.find("install htop") < log.find("install tmux=3.4-1"));
     }
 
@@ -1072,10 +1173,12 @@ public:
         UPDRAFT_SKIP(
             "the fake apt-get and dpkg are shell scripts, and apt, dnf, zypper and brew do not run on Windows");
 #endif
+
         OsPackagesRig rig(gate({ "open-vm-tools" }));
         std::vector<std::string> logs;
         std::map<std::string, std::string> settings;
         PackageProducts::Host host;
+
         host.log = [&](const std::string& level, const std::string&, const std::string& m)
         {
             logs.push_back(level + ": " + m);
@@ -1092,6 +1195,7 @@ public:
         };
 
         bool may = false;
+
         host.mayGoBack = [&](const ProductConfig& asked, const std::string& had, const std::string& to,
                              const GoingBack::Older& older)
         {
@@ -1103,6 +1207,7 @@ public:
         pc.name = "vm-tools";
         pc.package = "open-vm-tools";
         PackageProducts products(*rig.runner, { pc }, rig.apt.dirs(), host);
+
         const auto policy = [](const std::string& stable)
         {
             return *Policy::fromJson(R"({"serial":1,"packages":{"vm-tools":{"channels":{"stable":")" + stable +
@@ -1115,10 +1220,12 @@ public:
             context.product = p.name;
             context.channel = p.channel;
             context.platform = "linux-arm64";
+
             return context;
         };
 
         base::TimePoint now = base::Time::now();
+
         const auto settle = [&]
         {
             UPDRAFT_TRY(!rig.runner->holdsLabel("vm-tools"), 20000);
@@ -1128,7 +1235,9 @@ public:
         REQUIRE(rig.apt.log().empty());
         products.apply(policy("latest"), ctx, { "", now, 240 });
         settle();
+
         std::string log = rig.apt.log();
+
         REQUIRE(log.find(" update\n") < log.find("install open-vm-tools\n"));
         UPDRAFT_COMPARE(PackageJob::installed(Kind::Apt, "open-vm-tools", rig.apt.dirs()),
                         std::optional<std::string>("9.9-1"));
@@ -1144,6 +1253,7 @@ public:
 
         REQUIRE(!rig.runner->holdsLabel("vm-tools"));
         UPDRAFT_COMPARE(rig.apt.log().find("--allow-downgrades"), std::string::npos);
+
         const auto matches = [](const std::string& l)
         {
             return base::Text::contains(l, "needs a person");
@@ -1162,7 +1272,9 @@ public:
         UPDRAFT_COMPARE(rig.apt.log(), log);
         REQUIRE(base::Text::contains(base::Text::join(logs, "\n"), "info: open-vm-tools is at 9.0-1 (was 9.9-1)"));
         pc.installSchedule.notBefore = now + std::chrono::hours(1);
+
         PackageProducts later(*rig.runner, { pc }, rig.apt.dirs(), host);
+
         later.apply(policy("9.1-1"), ctx, { "", now, 240 });
         REQUIRE(!rig.runner->holdsLabel("vm-tools"));
     }
@@ -1175,11 +1287,15 @@ public:
         UPDRAFT_SKIP(
             "the fake apt-get and dpkg are shell scripts, and apt, dnf, zypper and brew do not run on Windows");
 #endif
+
         OsPackagesRig rig(gate({ "open-vm-tools" }));
+
         rig.apt.set("state.open-vm-tools", "1.0-1\n");
+
         std::map<std::string, std::string> settings;
         std::vector<std::string> logs;
         PackageProducts::Host host;
+
         host.log = [&](const std::string&, const std::string&, const std::string& m)
         {
             logs.push_back(m);
@@ -1199,11 +1315,13 @@ public:
         pc.name = "vm-tools";
         pc.package = "open-vm-tools";
         PackageProducts products(*rig.runner, { pc }, rig.apt.dirs(), host);
+
         const auto ctx = [](const ProductConfig& p)
         {
             ResolveContext context;
             context.product = p.name;
             context.channel = p.channel;
+
             return context;
         };
 
@@ -1259,13 +1377,17 @@ public:
         UPDRAFT_SKIP(
             "the fake apt-get and dpkg are shell scripts, and apt, dnf, zypper and brew do not run on Windows");
 #endif
+
         OsPackagesRig rig(gate({ "open-vm-tools" }));
+
         rig.apt.set("state.open-vm-tools", "1.0-1\n");
         rig.apt.tool("health", "exit $(cat " + rig.apt.path("healthrc") + " 2>/dev/null || echo 0)\n");
         rig.apt.set("healthrc", "3");
+
         std::vector<std::string> logs;
         std::map<std::string, std::string> settings;
         PackageProducts::Host host;
+
         host.log = [&](const std::string& level, const std::string&, const std::string& m)
         {
             logs.push_back(level + ": " + m);
@@ -1288,28 +1410,35 @@ public:
         PackageProducts products(*rig.runner, { pc }, rig.apt.dirs(), host);
         const Policy policy =
             *Policy::fromJson(R"({"serial":1,"packages":{"vm-tools":{"channels":{"stable":"2.0-1"}}}})");
+
         const auto ctx = [](const ProductConfig& p)
         {
             ResolveContext context;
             context.product = p.name;
             context.channel = p.channel;
+
             return context;
         };
 
         const base::TimePoint now = base::Time::now();
+
         products.apply(policy, ctx, { "", now, 240 });
         UPDRAFT_TRY(base::Text::contains(base::Text::join(logs, "\n"), "rolled back open-vm-tools to 1.0-1"), 20000);
         REQUIRE(base::Text::contains(rig.apt.log(), "--allow-downgrades install open-vm-tools=1.0-1\n"));
         UPDRAFT_COMPARE(PackageJob::installed(Kind::Apt, "open-vm-tools", rig.apt.dirs()),
                         std::optional<std::string>("1.0-1"));
         UPDRAFT_COMPARE(settings[PackageProducts::badKey("vm-tools")], std::string("2.0-1"));
+
         const std::string log = rig.apt.log();
+
         products.apply(policy, ctx, { "", now + std::chrono::hours(48), 240 }); // the bad target is not tried again
         REQUIRE(!rig.runner->holdsLabel("vm-tools"));
         UPDRAFT_COMPARE(rig.apt.log(), log);
+
         // the same with the old version gone from the repositories
         const Policy next =
             *Policy::fromJson(R"({"serial":2,"packages":{"vm-tools":{"channels":{"stable":"3.0-1"}}}})");
+
         rig.apt.set("gone.1.0-1", "");
         logs.clear();
         products.apply(next, ctx, { "", now, 240 });
@@ -1327,7 +1456,9 @@ public:
         UPDRAFT_SKIP(
             "the fake apt-get and dpkg are shell scripts, and apt, dnf, zypper and brew do not run on Windows");
 #endif
+
         OsPackagesRig rig(gate({ "htop" }));
+
         rig.runner->resume(
             R"({"running":"cmd-1","waiting":[{"id":"cmd-2","packages":{"op":"install","packages":[{"name":"htop"}]}},)"
             R"({"id":"cmd-3","packages":{"op":"install","packages":[{"name":"-rf"}]}},)"
@@ -1337,7 +1468,9 @@ public:
         UPDRAFT_COMPARE(rig.results["cmd-4"].code, std::string("not-granted"));
         UPDRAFT_TRY(rig.results.count("cmd-2") == 1, 20000);
         UPDRAFT_COMPARE(rig.results["cmd-2"].outcome, std::string("applied"));
+
         std::vector<std::string> ids;
+
         const auto each = [&](const std::string& id)
         {
             ids.push_back(id);
@@ -1358,8 +1491,10 @@ public:
         REQUIRE(PackageManager::appInstallerVersion("Contoso.DesktopAppInstaller_1.2.0_arm64__8wekyb3d8bbwe").empty());
         REQUIRE(
             PackageManager::appInstallerVersion("Microsoft.DesktopAppInstaller_1.2.0_arm64__otherpublisher").empty());
+
         const base::ScratchDir dir;
         const std::string apps = dir.path();
+
         REQUIRE(::updraft::test::writeFile(
             apps + "/Microsoft.DesktopAppInstaller_1.9.0.0_arm64__8wekyb3d8bbwe/winget.exe", "old"));
         REQUIRE(::updraft::test::writeFile(

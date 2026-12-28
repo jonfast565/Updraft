@@ -2,7 +2,7 @@
 // | File:        Registry.h                                                                          |
 // | Description: The database kinds that can be opened, each found by the scheme of its address.     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/db/Database.h"
@@ -19,12 +19,14 @@ public:
     static Registry& instance()
     {
         static Registry registry;
+
         return registry;
     }
 
     void add(const std::string& scheme, Database::Factory f)
     {
         std::lock_guard guard(m_lock);
+
         m_factories[scheme] = std::move(f);
     }
 
@@ -32,6 +34,7 @@ public:
     {
         std::lock_guard guard(m_lock);
         const auto it = m_factories.find(scheme);
+
         return it == m_factories.end() ? nullptr : it->second;
     }
 

@@ -87,6 +87,7 @@ void CurlCall::setConnection(CURL* curl)
     curl_easy_setopt(curl, CURLOPT_TCP_KEEPIDLE, 30L);
     curl_easy_setopt(curl, CURLOPT_TCP_KEEPINTVL, 30L);
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L); // redirect policy belongs to the caller
+
 #ifdef _WIN32
     // The Windows trust store (OpenSSL builds have no CA bundle there). Schannel's revocation check fails hard when a
     // CA publishes no CRL (lab and private CAs): best effort still refuses a certificate that is revoked.
@@ -131,6 +132,7 @@ void CurlCall::setTrust(CURL* curl)
     else if (std::string roots = base::Platform::rootCertificates(); !roots.empty())
     {
         curl_blob blob{ roots.data(), roots.size(), CURL_BLOB_COPY };
+
         curl_easy_setopt(curl, CURLOPT_CAINFO_BLOB, &blob);
     }
 #endif
@@ -213,11 +215,13 @@ size_t CurlCall::onHeader(char* data, size_t size, size_t n, void* self)
 {
     auto* call = static_cast<CurlCall*>(self);
     const std::string_view line(data, size * n);
+
     call->touch();
 
     if (line.rfind("HTTP/", 0) == 0)
     {
         const std::size_t sp = line.find(' ');
+
         call->m_head.status = sp == std::string_view::npos ? 0 : std::atoi(std::string(line.substr(sp + 1, 3)).c_str());
         call->m_head.headers.clear();
         return size * n;
@@ -259,7 +263,9 @@ bool CurlCall::head()
     }
 
     m_headSent = true;
+
     char* url = nullptr;
+
     curl_easy_getinfo(easy(), CURLINFO_EFFECTIVE_URL, &url);
     m_head.url = url ? url : m_req.url;
 
@@ -274,6 +280,7 @@ bool CurlCall::head()
 size_t CurlCall::onWrite(char* data, size_t size, size_t n, void* self)
 {
     auto* call = static_cast<CurlCall*>(self);
+
     call->touch();
 
     if (!call->head() || call->m_done)
@@ -319,12 +326,14 @@ size_t CurlCall::take(std::string_view chunk)
 std::string CurlCall::read(std::size_t maxBytes)
 {
     std::string out = m_buf.substr(0, maxBytes);
+
     m_buf.erase(0, out.size());
 
     const std::size_t cap = m_req.readBufferBytes;
     if (m_paused && !m_done && m_engine && (cap == 0 || m_buf.size() < cap))
     {
         m_paused = false;
+
         auto path = [self = std::weak_ptr<CurlCall>(shared_from_this())]
         {
             if (auto held = self.lock(); held && !held->m_done && held->m_engine)
@@ -385,7 +394,9 @@ void CurlCall::onIdle()
     }
 
     m_timedOut = true;
+
     const auto keep = shared_from_this();
+
     m_engine->drop(easy()); // off the multi handle (we are on a timer, not inside curl), then report it
     finish(CURLE_OPERATION_TIMEDOUT);
 }
@@ -434,6 +445,7 @@ void CurlCall::finish(CURLcode code)
     if (m_cancelled)
     {
         const base::Error error(base::Error::Kind::Cancelled, "cancelled");
+
         return m_h.onDone(&error);
     }
 
@@ -444,8 +456,10 @@ void CurlCall::finish(CURLcode code)
 
     m_insecure =
         code == CURLE_SSL_CONNECT_ERROR || code == CURLE_PEER_FAILED_VERIFICATION || code == CURLE_SSL_CACERT_BADFILE;
+
     const std::string text = m_timedOut ? "timed out" : (m_error[0] ? m_error : curl_easy_strerror(code));
     const base::Error error(base::Error::Kind::Network, text, m_head.status);
+
     m_h.onDone(&error);
 }
 

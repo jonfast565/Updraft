@@ -77,6 +77,7 @@ base::Result<Release::Signed> Release::trust(Host& host, const Config& config)
 std::string Release::roots(Host& host, const Config& config)
 {
     std::string why;
+
     return Files::read(host, inUpdates(config, RootChain::beside(config.policyPath)), RootChain::kMaxBytes, &why)
         .value_or(std::string());
 }
@@ -128,6 +129,7 @@ std::string Release::icon(Host& host, const Config& config, const std::string& h
 {
     const std::string beside = Catalog::beside(config.policyPath);
     std::string why;
+
     return Files::read(host,
                        inUpdates(config, beside.substr(0, beside.rfind('/') + 1) + SoftwareIcon::place(hash, true)),
                        SoftwareIcon::kPlainBytes, &why)

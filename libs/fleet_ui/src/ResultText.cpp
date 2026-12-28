@@ -107,6 +107,7 @@ QString ResultText::checks(const QJsonObject& m)
     }
 
     const QString count = QStringLiteral("%1 of %2 passed").arg(checks.size() - failed.size()).arg(checks.size());
+
     return failed.isEmpty() ? count : QStringLiteral("%1: %2 failed").arg(count, failed.join(QStringLiteral(", ")));
 }
 

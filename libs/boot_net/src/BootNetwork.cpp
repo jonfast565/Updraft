@@ -29,6 +29,7 @@ bool BootNetwork::read(const Json& o, const std::string& prefix, BootNetwork* ou
     }
 
     *out = std::move(network);
+
     return true;
 }
 
@@ -45,12 +46,14 @@ Json BootNetwork::toJson() const
 {
     Json object = Json::Object();
     Json pins = Json::Object();
+
     const auto hasDhcp = [this](const DhcpName& d)
     {
         return d.dhcp == dhcp;
     };
 
     const auto mode = std::find_if(std::begin(Reader::kDhcp), std::end(Reader::kDhcp), hasDhcp);
+
     object.set("dhcp", mode->name)
         .set("interface", interfaceName)
         .set("address", address)
@@ -82,6 +85,7 @@ Json BootNetwork::toJson() const
         }
 
         Json pin = Json::Object();
+
         pins.set(key, pin.set("name", file->name).set("sha256", file->sha256));
     }
 

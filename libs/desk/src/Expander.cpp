@@ -51,6 +51,7 @@ void Expander::glide(std::optional<MacroTimeline::Point> from, MacroTimeline::Po
     for (int t = MacroTimeline::kMoveEveryMs; from && t < ms; t += MacroTimeline::kMoveEveryMs)
     {
         const double part = double(t) / ms;
+
         add(start + t, InputEvent::move(m_display, from->first + (to.first - from->first) * part,
                                         from->second + (to.second - from->second) * part));
     }
@@ -64,6 +65,7 @@ void Expander::click(const fleet::MacroStep& s)
     for (int i = 0; i < s.count; ++i)
     {
         const int at = i * (fleet::Macro::kHoldMs + fleet::Macro::kGapMs);
+
         add(at, InputEvent::press(s.button, true));
         add(at + fleet::Macro::kHoldMs, InputEvent::press(s.button, false));
     }
@@ -72,6 +74,7 @@ void Expander::click(const fleet::MacroStep& s)
 void Expander::drag(const fleet::MacroStep& s)
 {
     const int hold = fleet::Macro::kDragHoldMs;
+
     add(0, InputEvent::move(m_display, s.x, s.y));
     add(hold / 2, InputEvent::press(MouseButton::Left, true));
     glide(MacroTimeline::Point
@@ -121,6 +124,7 @@ void Expander::type(const std::string& text)
         }
 
         const std::string one = text.substr(i, n);
+
         i += n;
 
         if (one != "\n" && one != "\t")
@@ -130,6 +134,7 @@ void Expander::type(const std::string& text)
         }
 
         const std::uint16_t key = *fleet::Keys::usage(one == "\n" ? "enter" : "tab");
+
         add(at, InputEvent::key(key, true));
         add(at + fleet::Macro::kCharMs / 2, InputEvent::key(key, false));
     }

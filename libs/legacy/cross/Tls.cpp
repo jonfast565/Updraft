@@ -22,6 +22,7 @@ void Tls::prepare()
     }
 
     m_prepared = true;
+
     const std::string seed = m_host.paths().join(m_folder, "seed.bin");
     std::string ignored;
 
@@ -54,11 +55,14 @@ std::unique_ptr<Stream> Tls::over(std::unique_ptr<Stream> plain, const std::stri
     if (!m_random.ready())
     {
         *why = "this computer has no random numbers for https";
+
         return nullptr;
     }
 
     Clock::use(m_host);
+
     auto secured = std::make_unique<Secured>(std::move(plain), m_host, m_random);
+
     return secured->open(m_host.paths().join(m_folder, "roots.pem"), server, why) ? std::move(secured) : nullptr;
 }
 
@@ -83,5 +87,6 @@ extern "C" struct tm* mbedtls_platform_gmtime_r(const mbedtls_time_t* at, struct
     out->tm_hour = int(clock.hours().count());
     out->tm_min = int(clock.minutes().count());
     out->tm_sec = int(clock.seconds().count());
+
     return out;
 }

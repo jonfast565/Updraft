@@ -46,6 +46,7 @@ Script script(const std::string& interpreter, const std::string& body, std::vect
     script.body = body;
     script.timeoutSec = timeoutSec;
     script.checks = std::move(checks);
+
     return script;
 }
 
@@ -87,6 +88,7 @@ ScriptRunnerRun run(const Script& s, std::size_t maxOutput = 1024 * 1024, std::s
     options.maxOutput = maxOutput;
     options.chunkBytes = chunkBytes;
     options.flushMs = flushMs;
+
     options.onChunk = [&scriptRunnerRun](ScriptChunk c)
     {
         scriptRunnerRun.chunks.push_back(std::move(c));
@@ -111,11 +113,14 @@ public:
                            { "ok", ScriptCheck::Kind::ExitCode, "0", {} },
                            { "said", ScriptCheck::Kind::OutputContains, "three", {} }
                        }));
+
         REQUIRE(result.result.started);
         UPDRAFT_COMPARE(result.result.exitCode, 0);
         UPDRAFT_COMPARE(result.result.outcome(), std::string("applied"));
         UPDRAFT_COMPARE(result.all("err"), std::string("two\n"));
+
         const std::string out = result.all("out");
+
         REQUIRE(out.rfind("one\n", 0) == 0);
         REQUIRE(out.size() == 4 + 40000 + 1 + 6); // the whole output, not its tail
         REQUIRE(base::Text::contains(out, "three\n"));
@@ -139,6 +144,7 @@ public:
         ScriptRunner::Options options;
         options.os = kOs;
         options.flushMs = 200;
+
         options.onChunk = [&when](ScriptChunk)
         {
             when.push_back(std::chrono::steady_clock::now());
@@ -149,8 +155,10 @@ public:
             ScriptRunner::run(nativeCmd("echo first\nsleep 2\necho second\n",
                                         "@echo off\r\necho first\r\nping -n 3 127.0.0.1 >nul\r\necho second\r\n"),
                               options);
+
         UPDRAFT_COMPARE(result.exitCode, 0);
         REQUIRE(when.size() == 2);
+
         // the first line went out long before the script ended
         REQUIRE(when[0] - start < std::chrono::milliseconds(1500));
         REQUIRE(when[1] - when[0] > std::chrono::milliseconds(1500));
@@ -160,6 +168,7 @@ public:
     {
         const ScriptRunnerRun result =
             run(native("printf 'y%.0s' $(seq 1 5000)\n", "[Console]::Out.Write('y' * 5000)\n"), 1000, 256);
+
         UPDRAFT_COMPARE(result.all("out").size(), std::size_t(1000));
         UPDRAFT_COMPARE(result.result.bytes, std::int64_t(5000));
         REQUIRE(result.result.truncated);
@@ -189,10 +198,12 @@ public:
         const std::string sleep10 = "sleep 10\n";
         const std::string exit3Cmd = "exit /b 3\r\n";
         const std::string sleep10Cmd = "ping -n 11 127.0.0.1 >nul\r\n";
+
         UPDRAFT_COMPARE(run(nativeCmd(exit3, exit3Cmd)).result.code(), std::string("exit"));
         UPDRAFT_COMPARE(
             run(nativeCmd(exit3, exit3Cmd, { { "three", ScriptCheck::Kind::ExitCode, "3", {} } })).result.exitCode, 3);
         UPDRAFT_COMPARE(run(nativeCmd(sleep10, sleep10Cmd, {}, 1)).result.code(), std::string("timeout"));
+
 #ifdef _WIN32
         const std::string here = base::Environment::system().value("SystemRoot") + "/System32/cmd.exe";
         const std::vector<std::string> yes = { "/d", "/c", "exit 0" };
@@ -210,14 +221,17 @@ public:
                               { "probe", ScriptCheck::Kind::Program, here, yes },
                               { "nope", ScriptCheck::Kind::Program, here, no }
                           }));
+
         UPDRAFT_COMPARE(c.result.code(), std::string("check"));
         UPDRAFT_COMPARE(c.result.checks[0].pass, false);
         UPDRAFT_COMPARE(c.result.checks[1].pass, true);
         UPDRAFT_COMPARE(c.result.checks[2].pass, true);
         UPDRAFT_COMPARE(c.result.checks[3].pass, false);
+
         // a script that never finished does not meet an exit-code check
         const ScriptRunnerRun result =
             run(nativeCmd(sleep10, sleep10Cmd, { { "ok", ScriptCheck::Kind::ExitCode, "-1", {} } }, 1));
+
         UPDRAFT_COMPARE(result.result.checks[0].pass, false);
     }
 
@@ -225,17 +239,22 @@ public:
     {
         ::updraft::test::Env::set("UPDRAFT_SECRET_FOR_TEST", "leak");
         ::updraft::test::Env::set("DYLD_INSERT_LIBRARIES", "/tmp/evil.dylib");
+
 #ifdef _WIN32
         // cd prints the folder; its privacy is ScratchDir's, checked in tst_base_fstime
         const ScriptRunnerRun r = run(script("cmd", "@echo off\r\nset\r\ncd\r\ndir /b\r\n"));
+
         ::updraft::test::Env::unset("UPDRAFT_SECRET_FOR_TEST");
         ::updraft::test::Env::unset("DYLD_INSERT_LIBRARIES");
+
         const std::string out = r.all("out");
+
         REQUIRE(!base::Text::contains(out, "UPDRAFT_SECRET_FOR_TEST"));
         REQUIRE(!base::Text::contains(out, "DYLD_"));
         REQUIRE_MESSAGE(
             base::Text::contains(out, "PATH=" + base::Environment::system().value("SystemRoot") + "\\System32;"), out);
         REQUIRE(base::Text::contains(out, "script.cmd"));
+
         std::string dir;
 
         for (const std::string& l : base::Text::split(out, '\n'))
@@ -250,16 +269,21 @@ public:
         REQUIRE(!base::Fs::existsAny(dir));
 #else
         const ScriptRunnerRun r = run(sh("env\npwd\nls -ld .\nls\n"));
+
         ::updraft::test::Env::unset("UPDRAFT_SECRET_FOR_TEST");
         ::updraft::test::Env::unset("DYLD_INSERT_LIBRARIES");
+
         const std::string out = r.all("out");
+
         REQUIRE(!base::Text::contains(out, "UPDRAFT_SECRET_FOR_TEST"));
         REQUIRE(!base::Text::contains(out, "DYLD_"));
         REQUIRE(base::Text::contains(out, "PATH=/usr/bin:/bin:/usr/sbin:/sbin"));
         REQUIRE(base::Text::contains(out, "drwx------"));
         REQUIRE(base::Text::contains(out, "script.sh"));
+
         // the folder is gone afterwards
         const std::string dir = base::Text::split(out.substr(out.find("\n/") + 1), '\n')[0];
+
         REQUIRE(!dir.empty());
         REQUIRE(!base::Fs::existsAny(dir));
 #endif
@@ -271,6 +295,7 @@ public:
                                "foreach ($a in $args) { [Console]::Out.Write(\"[$a]`n\") }\n");
         script.args = { "two words", "$(touch /tmp/updraft-pwned)", ";rm -rf /" };
         const ScriptRunnerRun result = run(script);
+
         UPDRAFT_COMPARE(result.all("out"), std::string("[two words]\n[$(touch /tmp/updraft-pwned)]\n[;rm -rf /]\n"));
         REQUIRE(!base::Fs::existsAny("/tmp/updraft-pwned"));
     }
@@ -282,6 +307,7 @@ public:
         script.interpreter = "powershell"; // Windows: sh is the one not installed
 #endif
         const ScriptRunnerRun r = run(script);
+
         REQUIRE(!r.result.started);
         UPDRAFT_COMPARE(r.result.code(), std::string("start"));
         UPDRAFT_COMPARE(r.result.outcome(), std::string("failed"));
@@ -295,6 +321,7 @@ public:
         options.cancel = &cancel;
         const auto start = std::chrono::steady_clock::now();
         const ScriptResult result = ScriptRunner::run(native("sleep 30\n", "Start-Sleep 30\n"), options);
+
         REQUIRE(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
         UPDRAFT_COMPARE(result.code(), std::string("cancelled"));
     }
@@ -314,6 +341,7 @@ public:
         options.os = kOs;
         options.flushMs = 50;
         options.pause = &pause;
+
         options.onPaused = [&](bool p)
         {
             changes.push_back(p);
@@ -343,10 +371,12 @@ public:
             nativeCmd("i=0; while [ $i -lt 4 ]; do echo tick; sleep 0.5; i=$((i+1)); done\n",
                       "@echo off\r\nfor /L %%i in (1,1,2) do (echo tick & ping -n 2 127.0.0.1 >nul)\r\n", {}, 3),
             options);
+
         pauser.join();
         UPDRAFT_COMPARE(r.code(), std::string());
         UPDRAFT_COMPARE(r.outcome(), std::string("applied"));
         UPDRAFT_COMPARE(changes, (std::vector<bool>{ true, false }));
+
         std::string out;
 
         for (const ScriptChunk& c : chunks)
@@ -366,6 +396,7 @@ public:
         ScriptRunnerFakeTarget target;
         target.job = { "not-pausable", false };
         auto result = CommandExecutor(target).run(command);
+
         UPDRAFT_COMPARE(result.outcome, std::string("refused"));
         UPDRAFT_COMPARE(result.code, std::string("not-pausable"));
         UPDRAFT_COMPARE(target.asked.command, std::string("cmd-1"));
@@ -387,14 +418,18 @@ public:
         for (const char* why : { "scripts-off", "interpreter", "busy" })
         {
             target.refusal = why;
+
             const auto result = CommandExecutor(target).run(command);
+
             UPDRAFT_COMPARE(result.outcome, std::string("refused"));
             UPDRAFT_COMPARE(result.code, std::string(why));
             REQUIRE(!target.started);
         }
 
         target.refusal.clear();
+
         const auto result = CommandExecutor(target).run(command);
+
         UPDRAFT_COMPARE(result.outcome, std::string("applied"));
         UPDRAFT_COMPARE(result.code, std::string("started"));
         REQUIRE(target.started);
@@ -403,12 +438,14 @@ public:
     void anInstallLogStreamsBetweenItsStartAndEndRecords()
     {
         std::vector<base::Json> sent;
+
         const auto sink = [&](const base::Json& r)
         {
             sent.push_back(r);
         };
 
         InstallLogStream log({ "abcdef0123456789", "cmd-42", "acme", "2.0.0", "update" }, 1024 * 1024, sink);
+
         log.begin();
         UPDRAFT_COMPARE(sent.size(), std::size_t(1));
         UPDRAFT_COMPARE(sent[0]["type"].asString(), std::string("install_log"));
@@ -419,6 +456,7 @@ public:
         log.end("rolledback");
         log.line("after the end is ignored");
         log.end("succeeded"); // only once
+
         // the lines (stream changes split chunks), all before the end record
         std::string out;
         std::string err;
@@ -433,19 +471,24 @@ public:
 
         UPDRAFT_COMPARE(out, std::string("Extracting files\nrolled back\n"));
         UPDRAFT_COMPARE(err, std::string("[error] could not write /opt/acme/x\n"));
+
         const base::Json& last = sent.back();
+
         UPDRAFT_COMPARE(last["type"].asString(), std::string("install_log"));
         UPDRAFT_COMPARE(last["state"].asString(), std::string("rolledback"));
         UPDRAFT_COMPARE(last["bytes"].asInt(), std::int64_t(17 + 36 + 12));
         REQUIRE(InstallLogStream::newLogId().rfind("job-", 0) == 0);
+
         // paused and going again are records of their own, not the end
         sent.clear();
+
         const auto keepRecord = [&](const base::Json& r)
         {
             sent.push_back(r);
         };
 
         InstallLogStream paused({ "abcdef0123456789", "cmd-43", "acme", "2.0.0", "update" }, 1024, keepRecord);
+
         paused.begin();
         paused.setPaused(true);
         paused.setPaused(false);

@@ -74,6 +74,7 @@ bool MacroReader::read(const base::Json& o, Macro* out)
     }
 
     *out = std::move(macro);
+
     return true;
 }
 
@@ -194,6 +195,7 @@ bool MacroReader::whole(const base::Json& o, const char* key, Number which, int 
     }
 
     *out = int(*one);
+
     return true;
 }
 
@@ -207,6 +209,7 @@ bool MacroReader::point(const base::Json& v, double* x, double* y)
     *x = v[0].asNumber();
     *y = v[1].asNumber();
     const Macro::Range range = Macro::range(Number::Position);
+
     return range.holds(*x) && range.holds(*y);
 }
 
@@ -264,6 +267,7 @@ bool MacroReader::hold(const base::Json& o, MacroStep* s)
 bool MacroReader::text(const base::Json& o, MacroStep* s)
 {
     const base::Json& text = o["text"];
+
     s->text = text.asString();
 
     if (!text.isString() || !Macro::goodText(s->text))

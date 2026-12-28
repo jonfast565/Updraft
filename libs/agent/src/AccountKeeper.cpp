@@ -16,6 +16,7 @@ AccountKeeper::AccountKeeper(io::Scheduler& scheduler, Host host, Make make)
 AccountKeeper::~AccountKeeper()
 {
     *m_alive = false;
+
     m_cancel = true;
 
     if (m_worker.joinable())
@@ -114,6 +115,7 @@ void AccountKeeper::next()
         };
 
         const AccountReport now = m_make(isCancelled)->read();
+
         return [this, now]
         {
             if (const auto over = m_waiting.front().before(now))
@@ -133,6 +135,7 @@ void AccountKeeper::next()
 void AccountKeeper::work()
 {
     const bool looks = bool(m_waiting.front().done);
+
     auto now = [this, looks, work = m_waiting.front().work]
     {
         const auto isCancelledNow = [this]
@@ -143,6 +146,7 @@ void AccountKeeper::work()
         const auto system = m_make(isCancelledNow);
         const Outcome outcome = work(*system);
         const AccountReport after = looks ? system->read() : AccountReport();
+
         return [this, outcome, after]
         {
             finish(outcome, after);
@@ -155,6 +159,7 @@ void AccountKeeper::work()
 void AccountKeeper::finish(const Outcome& o, const AccountReport& after)
 {
     const Job job = std::move(m_waiting.front());
+
     m_waiting.pop_front();
     m_running = false;
     remember();

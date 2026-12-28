@@ -30,6 +30,7 @@ constexpr const char* kProgram = "/bin/updraftfleetd";
 std::string OwnServer::line(const std::string& file)
 {
     const auto text = Fs::readFile(file, 256, nullptr);
+
     return text ? Text::trimmed(*text) : std::string();
 }
 
@@ -53,6 +54,7 @@ std::optional<OwnServer::Carried> OwnServer::Carried::usual()
 #else
     const char* way = "/../fleet-server";
 #endif
+
     return here.empty() ? std::nullopt : at(Fs::cleanPath(here + way));
 }
 
@@ -69,12 +71,14 @@ std::string OwnServer::programOf(const std::string& version) const
 std::string OwnServer::used() const
 {
     const std::string version = line(at(kUsed));
+
     return Version::parse(version) ? version : std::string();
 }
 
 std::string OwnServer::note(const std::string& version) const
 {
     std::string why;
+
     return Fs::writeFileAtomic(at(kUsed), version + "\n", Fs::Access::Private, &why) ? std::string() : why;
 }
 
@@ -82,6 +86,7 @@ bool OwnServer::due(const Carried& c) const
 {
     const auto now = Version::parse(used());
     const auto next = Version::parse(c.version);
+
     return now && next && *now < *next && line(at(kFailed)) != c.version && Fs::existsAny(at("server.json"));
 }
 
@@ -98,7 +103,9 @@ std::string OwnServer::bring(const Carried& c, std::string* program) const
     }
 
     Fs::removeTree(part);
+
     std::error_code ec;
+
     fs::copy(Fs::path(c.dir), Fs::path(part), fs::copy_options::recursive, ec);
 
     if (!ec)
@@ -127,6 +134,7 @@ std::string OwnServer::run(const std::string& version, const std::atomic<bool>& 
 {
     using Clock = std::chrono::steady_clock;
     const std::string ready = at(kReady);
+
     Fs::remove(ready);
 
     if (const std::string why = m_service->replace({ programOf(version), at("server.json"), at("server.log") });
@@ -208,6 +216,7 @@ OwnServer::Outcome OwnServer::update(const Carried& c, const std::atomic<bool>& 
     }
 
     const std::string back = m_service->replace({ programOf(before), at("server.json"), at("server.log") });
+
     return { before, back.empty() ? why : why + " And the one before could not be started: " + back };
 }
 

@@ -28,6 +28,7 @@ bool matches(const std::string& path, const fleet::Fetch& f)
     }
 
     const auto digest = base::Sha256::file(path);
+
     return digest && base::Crypto::toHex(*digest) == f.sha256;
 }
 
@@ -45,6 +46,7 @@ ScriptRunner::Options FileFetcher::chunkOptions(const Options& options, std::fun
     otherOptions.maxOutput = options.maxOutput;
     otherOptions.lastSeq = options.lastSeq;
     otherOptions.onChunk = std::move(onChunk);
+
     return otherOptions;
 }
 
@@ -71,8 +73,11 @@ FileFetcher::FileFetcher(io::HttpClient& http, io::Scheduler& scheduler, AgentCo
     otherOptions.retryMismatch =
         false; // the signed hash is wrong or the host serves another file: fetching it again will not help
     otherOptions.progressIntervalMs = 1000;
+
     m_downloads.setOptions(otherOptions);
+
     DownloadManager::Events ev;
+
     ev.progress = [this](const DownloadProgress& p)
     {
         onProgress(p);
@@ -91,6 +96,7 @@ FileFetcher::FileFetcher(io::HttpClient& http, io::Scheduler& scheduler, AgentCo
 
     m_downloads.setEvents(std::move(ev));
     m_ticker.setRepeating(true);
+
     const auto callback = [this]
     {
         m_chunks.tick();
@@ -118,6 +124,7 @@ std::string FileFetcher::refusal(const AgentConfig::Downloads& config, const fle
 
     const auto url = base::Url::parse(fetch.url);
     const std::string host = url ? url->host() : std::string();
+
     // an empty list allows nothing (DownloadManager would read it as "any host")
     if (host.empty() || std::ranges::find(config.hosts, host) == config.hosts.end())
     {
@@ -145,6 +152,7 @@ std::string FileFetcher::sizeText(std::int64_t bytes)
     }
 
     char buf[32];
+
     std::snprintf(buf, sizeof buf, u == 0 ? "%.0f %s" : "%.1f %s", v, units[u]);
     return buf;
 }
@@ -174,10 +182,13 @@ void FileFetcher::start(const fleet::Fetch& fetch)
 void FileFetcher::checkExisting()
 {
     line(m_fetch.name + ": already in the downloads folder; checking it");
+
     std::weak_ptr<bool> alive = m_alive;
+
     auto work = [this, alive, path = dest(), f = m_fetch]
     {
         const bool same = matches(path, f);
+
         auto reportExisting = [this, alive, same]
         {
             if (const auto held = alive.lock(); held && *held)
@@ -227,13 +238,16 @@ void FileFetcher::download()
 
     DownloadRequest dr;
     dr.request.url = m_fetch.url;
+
     dr.request.setHeader("User-Agent", "updraft-agent");
     dr.request.timeoutMs = 30000;
     dr.destPath = dest();
     dr.expectedSize = m_fetch.size;
     dr.expectedSha256 = m_fetch.sha256;
     dr.allowedHosts = m_config.hosts; // never empty here: refusal() turned an empty list away
+
     const auto url = base::Url::parse(m_fetch.url);
+
     line("Downloading " + m_fetch.name + " (" + sizeText(m_fetch.size) + ") from " +
          (url ? url->host() : std::string()) + (have > 0 ? ", resuming at " + sizeText(have) : std::string()));
     m_id = m_downloads.enqueue(dr);
@@ -255,6 +269,7 @@ void FileFetcher::onProgress(const DownloadProgress& p)
 
     m_lastLineAt = now;
     m_lastReceived = p.received;
+
     const int pct = m_fetch.size > 0 ? int(std::floor(100.0 * double(p.received) / double(m_fetch.size))) : 0;
     std::string text = m_fetch.name + ": " + sizeText(p.received) + " of " + sizeText(m_fetch.size) + " (" +
                        std::to_string(pct) + "%), " + sizeText(std::int64_t(p.bytesPerSec)) + "/s";
@@ -336,8 +351,10 @@ bool FileFetcher::pause()
 
     m_paused = true;
     m_downloads.cancel(m_id);
+
     std::error_code ec;
     const auto part = fs::file_size(Fs::path(dest() + ".part"), ec);
+
     line(m_fetch.name + ": paused at " + sizeText(ec ? 0 : std::int64_t(part)) + " of " + sizeText(m_fetch.size) +
          "; the part already fetched is kept");
     m_chunks.finish(); // the console shows why it went quiet at once

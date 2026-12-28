@@ -96,6 +96,7 @@ LiveChannel::LiveChannel(Hub::Options options, Access access)
           [this](const Hub::Who& who, const Hello& h)
           {
               const std::lock_guard guard(m_access.lock);
+
               return who.kind == "agent" ? agentNow(who, h) : consoleNow(who, h);
           }
       })
@@ -189,6 +190,7 @@ std::optional<Hub::Now> LiveChannel::consoleNow(const Hub::Who& who, const Hello
 std::string LiveChannel::version(const std::string& topic) const
 {
     const auto it = m_versions.find(topic);
+
     return m_run + '.' + std::to_string(it == m_versions.end() ? 0 : it->second);
 }
 
@@ -233,6 +235,7 @@ void LiveChannel::queued(const updraft::fleet::Command& c)
     const auto change = [&c](const Hello& h)
     {
         const LiveChannelAgent agent = LiveChannelAgent::of(h.fields);
+
         return c.targets(agent.machine, agent.groups);
     };
 
@@ -300,5 +303,6 @@ void LiveChannel::reported(const std::string& machine, const Json& report)
 std::string LiveChannel::transportOf(const std::string& machine) const
 {
     const auto transport = m_hub.transportOf("agent", machine);
+
     return transport ? updraft::live::Transports::name(*transport) : std::string();
 }

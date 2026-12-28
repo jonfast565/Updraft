@@ -50,6 +50,7 @@ public:
             }
 
             std::vector<std::string> ours = Process::splitCommand(cmd);
+
             std::erase(ours, std::string()); // an empty word ("") is kept, Qt drops it
             REQUIRE_MESSAGE(ours == qt, cmd.c_str());
         }

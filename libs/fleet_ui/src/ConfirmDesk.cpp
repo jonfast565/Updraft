@@ -46,8 +46,10 @@ void ConfirmDesk::confirm(const QString& code)
     m_busy = true;
     m_problem.clear();
     emit changed();
+
     const QByteArray body =
         QJsonDocument(QJsonObject{ { QStringLiteral("code"), code.trimmed() } }).toJson(QJsonDocument::Compact);
+
     auto done = [self = QPointer(this), round = m_round](int status, const QJsonObject& answer)
     {
         if (!self || round != self->m_round)
@@ -63,6 +65,7 @@ void ConfirmDesk::confirm(const QString& code)
         }
 
         const QString why = answer[u"message"].toString();
+
         self->m_problem = status == 0     ? tr("Can't reach the fleet server.")
                           : why.isEmpty() ? tr("The server refused it (HTTP %1).").arg(status)
                                           : why;
@@ -84,7 +87,9 @@ void ConfirmDesk::tell(bool confirmed)
 {
     ++m_round;
     m_busy = false;
+
     const auto waiting = std::exchange(m_waiting, {}); // one of them may lead to the next question
+
     emit changed();
     emit finished();
 

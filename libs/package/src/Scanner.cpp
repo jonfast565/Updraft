@@ -132,6 +132,7 @@ bool Scanner::onScript(const TarEntry& e)
     }
 
     const bool install = e.path == "install.udsc";
+
     (install ? m_haveInstall : m_haveUninstall) = true;
     m_target = install ? Target::Install : Target::Uninstall;
     return true;
@@ -140,6 +141,7 @@ bool Scanner::onScript(const TarEntry& e)
 bool Scanner::onPayload(const TarEntry& e)
 {
     const std::string rel = e.path.substr(8);
+
     m_res.listing.entries.push_back({ rel, e.size, e.mode, e.type == '5' });
 
     if (e.type == '0')
@@ -218,6 +220,7 @@ bool Scanner::onData(const char* d, std::int64_t n)
 bool Scanner::onEntryEnd()
 {
     const Target target = m_target;
+
     m_target = Target::None;
 
     if (target == Target::PackageJson)
@@ -236,6 +239,7 @@ bool Scanner::onEntryEnd()
     }
 
     std::error_code ec;
+
     fs::permissions(m_outPath, permsFor(m_outMode, false), ec);
     return true;
 }
@@ -316,6 +320,7 @@ std::optional<Error> Scanner::pump(std::ifstream& in, const std::string& path, c
     while (in)
     {
         in.read(chunk.data(), std::streamsize(chunk.size()));
+
         const std::int64_t n = in.gcount();
 
         if (in.bad())
@@ -324,6 +329,7 @@ std::optional<Error> Scanner::pump(std::ifstream& in, const std::string& path, c
         }
 
         m_inPos += n;
+
         const std::string_view bytes(chunk.data(), size_t(n));
 
         if (!gzip)
@@ -341,6 +347,7 @@ std::optional<Error> Scanner::pump(std::ifstream& in, const std::string& path, c
             }
 
             const auto refused = tar.feed(part.data(), std::int64_t(part.size()));
+
             return refused ? fail(refused->message) : true;
         };
 
@@ -375,6 +382,7 @@ Result<PackageContents> Scanner::run(const std::string& path, const Package::Byt
     }
 
     std::error_code ec;
+
     m_inSize = std::int64_t(fs::file_size(path, ec));
 
     if (m_extract)
@@ -388,6 +396,7 @@ Result<PackageContents> Scanner::run(const std::string& path, const Package::Byt
     }
 
     const auto err = pump(in, path, progress);
+
     m_out.reset();
 
     if (err)
@@ -415,6 +424,7 @@ Result<PackageContents> Scanner::result()
     if (m_extract)
     {
         std::error_code ec;
+
         fs::create_directories(m_payloadRoot, ec); // packages without a payload still get an (empty) directory
         m_res.payloadDir = m_payloadRoot;
     }

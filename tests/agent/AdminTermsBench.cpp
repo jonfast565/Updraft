@@ -11,12 +11,14 @@ void AdminTermsBench::start()
 {
     terms.reset();
     keeper.reset();
+
     const auto keepResult = [this](const std::string& id, const AccountSystem::Outcome& o)
     {
         results[id] = o.outcome + ' ' + o.code;
     };
 
     const auto ignoreList = [](const std::string&) {};
+
     const auto makeSystem = [this](const auto&)
     {
         return std::make_unique<Computer::System>(pc);
@@ -28,7 +30,9 @@ void AdminTermsBench::start()
         ignoreList
     },
                                              makeSystem);
+
     AdminTerms::Host host;
+
     host.now = [this]
     {
         return now;
@@ -50,6 +54,7 @@ void AdminTermsBench::start()
     };
 
     host.changed = [] {};
+
     host.record = [this](const std::string&, const std::string& text)
     {
         history.push_back(text);
@@ -61,6 +66,7 @@ void AdminTermsBench::start()
 std::string AdminTermsBench::give(const std::string& who, int forMinutes)
 {
     std::string said;
+
     const auto automatic = [&](const AdminTerms::Outcome& o)
     {
         said = o.outcome + ' ' + o.code;

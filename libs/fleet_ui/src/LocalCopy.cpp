@@ -31,6 +31,7 @@ QString LocalCopy::shaProblem(const QString& typed)
     };
 
     const bool hex = std::ranges::all_of(typed, matches);
+
     return typed.isEmpty() || (hex && typed.size() == 64) ? QString()
            : hex                                          ? tr("64 digits, this has %1.").arg(typed.size())
                                                           : tr("Only the digits 0-9 and a-f.");
@@ -60,6 +61,7 @@ LocalCopy::Identity LocalCopy::hash(const QString& path)
 
         sum.add({ part.constData(), std::size_t(part.size()) });
         out.size += part.size();
+
         auto showProgress = [this, done = double(out.size) / total]
         {
             m_progress = done;
@@ -80,6 +82,7 @@ bool LocalCopy::read(const QString& path, Took took)
     auto err = [this, path, took = std::move(took)]() -> std::function<void()>
     {
         const Identity identity = hash(path);
+
         return [took, identity]
         {
             took(identity);

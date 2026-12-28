@@ -21,6 +21,7 @@ Json AuditPage::toJson() const
     }
 
     Json json;
+
     json.set("entries", std::move(list))
         .set("next", next)
         .set("first", first)

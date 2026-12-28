@@ -57,6 +57,7 @@ class TstLegacyPortal
         legacy::Engine& checked()
         {
             legacy::Engine& engine = start();
+
             REQUIRE_MESSAGE(engine.check(&why), why);
             return engine;
         }
@@ -95,8 +96,10 @@ class TstLegacyPortal
         void assign(const char* assigned, const char* denied = "[]")
         {
             engine.reset();
+
             Json all = state();
             SettingsKeeper keeper = SettingsKeeper::parse(all["settings"].asString());
+
             REQUIRE(
                 keeper.offer(
                 {
@@ -123,6 +126,7 @@ public:
     void offersAndInstalls()
     {
         Computer computer;
+
         const auto change = [](Catalog::Package& p)
         {
             p.summary = "Mends things";
@@ -131,7 +135,9 @@ public:
 
         computer.u.offer("fix", TestCatalogue::vendor(), change);
         computer.checked();
+
         SoftwareStatus status = computer.fix();
+
         UPDRAFT_COMPARE(status.name + ", " + status.summary + ", " + status.publisher + ", " + status.version + ", " +
                             status.state,
                         std::string("The fix, Mends things, ACME, 1.0.0, available"));
@@ -160,7 +166,9 @@ public:
     void theFleetPutsItHere()
     {
         Computer computer;
+
         computer.settings.set("install_mode", "ask");
+
         const auto change = [](Catalog::Package& p)
         {
             p.approval = true;
@@ -169,6 +177,7 @@ public:
 
         computer.u.offer("fix", TestCatalogue::vendor(), change);
         computer.checked();
+
         const auto round = [&]
         {
             computer.checked();
@@ -199,7 +208,9 @@ public:
     void assignedButNotNow()
     {
         Computer computer;
+
         computer.checked();
+
         const auto round = [&]
         {
             computer.m.time += std::chrono::minutes(31);
@@ -236,8 +247,10 @@ public:
         computer.assign(R"({"fix":{"number":2,"required":false}})");
         round();
         UPDRAFT_COMPARE(computer.fix().installed, std::string("1.0.0"));
+
         // one whose installer asks questions waits for somebody, and is not tried
         Computer otherComputer;
+
         const auto change = [](Json& a, Json&)
         {
             a.set("installer", Json().set("type", "custom").set("attended", true));
@@ -254,28 +267,34 @@ public:
     void whyNot()
     {
         Computer computer;
+
         const auto offered =
             [&](const std::function<void(Catalog::Package&)>& change, Grant g = TestCatalogue::vendor())
         {
             computer.u.withdraw("fix");
             computer.u.offer("fix", std::move(g), change);
+
             const std::string answer = computer.installAnswer(); // it starts the engine that fix() asks
+
             return answer + (computer.fix().id.empty() ? " hidden" : "");
         };
 
         UPDRAFT_COMPARE(offered({}), std::string());
+
         const auto limitAudience = [](Catalog::Package& p)
         {
             p.audience = { "lab" };
         };
 
         UPDRAFT_COMPARE(offered(limitAudience), std::string(" hidden"));
+
         const auto limitPlatforms = [](Catalog::Package& p)
         {
             p.platforms = { "macos-arm64" };
         };
 
         UPDRAFT_COMPARE(offered(limitPlatforms), std::string(" hidden"));
+
         const auto unlist = [](Catalog::Package& p)
         {
             p.listed = false;
@@ -286,6 +305,7 @@ public:
         REQUIRE((!computer.engine->get("fix", &computer.why) && !computer.engine->get("other", &computer.why)));
         UPDRAFT_COMPARE(computer.why, std::string("It is not offered to this computer."));
         computer.settings.set("host_groups", Json(Json::Array{ "lab" }));
+
         const auto allowAudience = [](Catalog::Package& p)
         {
             p.audience = { "lab" };
@@ -319,6 +339,7 @@ public:
         const std::string other = plain(2);
         const std::string hash = base::Crypto::sha256Hex(good);
         const std::string otherHash = base::Crypto::sha256Hex(other);
+
         const auto offer = [&](const std::string& id, const std::string& icon)
         {
             const auto change = [&](Catalog::Package& p)
@@ -340,7 +361,9 @@ public:
         c.u.put(c.u.root() + "/icons/" + hash + ".raw", good);
         c.u.put(c.u.root() + "/icons/" + otherHash + ".raw", good); // not what it is called
         c.u.put(c.u.state() + "/config.jsn", c.settings.dump());
+
         legacy::Cli cli(c.m, c.u.state());
+
         UPDRAFT_COMPARE(cli.run({ "check" }), int(Cli::Ok));
         REQUIRE((kept(hash) == good && kept(otherHash).empty()));
         c.u.put(c.u.root() + "/icons/" + otherHash + ".raw", other + "x");
@@ -355,7 +378,9 @@ public:
         REQUIRE((kept(hash) == good && kept(otherHash).empty())); // gone with its package
 
         using legacy::SoftwareIcons;
+
         REQUIRE(SoftwareIcons::picture(good, hash, "security") == good);
+
         const std::string box = SoftwareIcons::picture("", "", "");
 
         for (const char* category :
@@ -364,6 +389,7 @@ public:
         })
         {
             const std::string drawn = SoftwareIcons::picture(other, hash, category);
+
             UPDRAFT_COMPARE(drawn.size(), SoftwareIcon::kPlainBytes);
             REQUIRE((drawn != box && drawn != other));
         }
@@ -378,8 +404,10 @@ public:
         };
 
         using Colours = SoftwareIcons::Colours;
+
         UPDRAFT_COMPARE(SoftwareIcons::on(box, 16, white, Colours::All).size(), std::size_t(3 * 16 * 16));
         UPDRAFT_COMPARE(SoftwareIcons::on(box, 32, white, Colours::All).substr(0, 3), std::string("\x1f\x4f\xb5"));
+
         std::string half;
 
         for (std::size_t i = 0; i < SoftwareIcon::kPlainBytes; i += 4)
@@ -388,8 +416,10 @@ public:
         }
 
         UPDRAFT_COMPARE(int(static_cast<unsigned char>(SoftwareIcons::on(half, 32, white, Colours::All)[0])), 127);
+
         const std::string dots = SoftwareIcons::on(half, 32, white, Colours::BlackAndWhite);
         const auto black = std::ranges::count(dots, '\0') / 3;
+
         REQUIRE((black > 400 && black < 624 && black + std::ranges::count(dots, '\xff') / 3 == 1024));
 
         for (const char c : SoftwareIcons::on(box, 32, white, Colours::Sixteen))
@@ -409,6 +439,7 @@ public:
         using Icons = legacy::SoftwareIcons;
         legacy::View::Package package;
         package.state.text = "Words";
+
         const auto said = [&](Standing s)
         {
             package.rank = int(s);
@@ -432,10 +463,13 @@ public:
         const std::string plain = Icons::picture("", "", "security");
         const std::string tick = Icons::marked(plain, Mark::Tick);
         const std::string lock = Icons::marked(plain, Mark::Lock);
+
         REQUIRE((Icons::marked(plain, Mark::Nothing) == plain && Icons::marked(plain, Mark::Words) == plain &&
                  Icons::marked("short", Mark::Tick) == "short"));
         REQUIRE((tick != plain && lock != plain && tick != lock && tick.size() == plain.size()));
+
         const std::size_t large = 4 * SoftwareIcon::kLarge * SoftwareIcon::kLarge;
+
         REQUIRE((tick.substr(large) == plain.substr(large) && tick.substr(0, large / 2) == plain.substr(0, large / 2)));
 
         for (const auto colours :
@@ -451,6 +485,7 @@ public:
         };
 
         using Lines = std::vector<std::string>;
+
         REQUIRE((legacy::Shelf::wrapped("Font Pack", fits) == Lines{ "Font Pack" }));
         REQUIRE(
             (legacy::Shelf::wrapped("Letter Writer Professional", fits) == Lines{ "Letter", "Writer Professional" }));
@@ -467,6 +502,7 @@ public:
         using legacy::Contents;
         using Action = Contents::Action;
         Computer computer;
+
         const auto offer = [&](const char* id, const char* name, const char* category,
                                const std::function<void(Catalog::Package&)>& change = {})
         {
@@ -511,12 +547,14 @@ public:
         };
 
         offer("fix", "The fix", "databases", issued);
+
         const auto needApproval = [](Catalog::Package& p)
         {
             p.approval = true;
         };
 
         offer("vault", "Vault", "security", needApproval);
+
         const auto setPublisher = [](Catalog::Package& p)
         {
             p.publisher = "Others";
@@ -532,16 +570,22 @@ public:
                 .dump());
         computer.settings.set("report", Json().set("url", "http://127.0.0.1:9").set("requests", true));
         computer.u.put(computer.u.state() + "/config.jsn", computer.settings.dump());
+
         legacy::Cli cli(computer.m, computer.u.state());
         Contents contents;
+
         contents.read("");
         UPDRAFT_COMPARE(contents.detail(Contents::Tab::Software).title,
                         std::string("Nothing is offered to this computer yet."));
+
         const auto run = [&](std::vector<std::string> words)
         {
             const int code = cli.run(words);
+
             INFO(cli.error());
+
             const std::string ini = cli.view().ini();
+
             UPDRAFT_COMPARE(legacy::View::fromIni(ini).ini(), ini);
             contents.read(ini);
             return code;
@@ -560,9 +604,13 @@ public:
         };
 
         REQUIRE_MESSAGE(run({ "check" }) == int(Cli::Ok), cli.error());
+
         legacy::Shelf& shelf = contents.shelf();
+
         UPDRAFT_COMPARE(names(), std::string("ant;The fix;Vault;"));
+
         using By = legacy::Shelf::By;
+
         REQUIRE((shelf.choices(By::Category) ==
                  std::vector<std::string>{ "All Software", "Databases", "Development", "Security" }));
         REQUIRE((shelf.choices(By::Publisher) == std::vector<std::string>{ "Any Publisher", "ACME", "Others" }));
@@ -635,7 +683,9 @@ public:
         contents.choose(2);
         UPDRAFT_COMPARE(contents.mainButton(Contents::Tab::Software).title, std::string("Ask..."));
         REQUIRE((contents.can(Action::Ask) && !contents.can(Action::Get)));
+
         const auto question = contents.question(Action::Ask, computer.m.time);
+
         REQUIRE((question && question->line));
         UPDRAFT_COMPARE(Contents::problem(Action::Ask, "", computer.m.time), std::string());
         UPDRAFT_COMPARE(Contents::problem(Action::Ask, "for the caf\xe9", computer.m.time), std::string());
@@ -650,6 +700,7 @@ public:
     void aFailedChoiceIsForgotten()
     {
         Computer computer;
+
         computer.checked();
 
         computer.m.result =
@@ -679,6 +730,7 @@ public:
     void aLicenceHasToBeAccepted()
     {
         Computer computer;
+
         const auto licensed = [](Json& a, Json&)
         {
             a.set("installer", Json()
@@ -701,6 +753,7 @@ public:
     void removesAVendorsProgram()
     {
         Computer computer;
+
         computer.checked();
         REQUIRE_MESSAGE(computer.engine->get("fix", &computer.why), computer.why);
         computer.start(); // without the network: what it needs was kept
@@ -737,6 +790,7 @@ public:
     void someAreRemovedByHand()
     {
         Computer computer;
+
         const auto change = [](Json& a, Json&)
         {
             a.set("installer", Json().set("type", "custom"));
@@ -748,6 +802,7 @@ public:
         UPDRAFT_COMPARE(computer.fix().remove, std::string("by-hand"));
         REQUIRE((!computer.engine->remove("fix", &computer.why) && contains(computer.why, "by hand")));
         UPDRAFT_COMPARE(computer.fix().installed, std::string("1.0.0"));
+
         const auto forbidRemoval = [](Catalog::Package& p)
         {
             p.removable = false;
@@ -762,10 +817,13 @@ public:
     void anInterruptedRemovalIsNotCalledDone()
     {
         Computer computer;
+
         computer.checked();
         REQUIRE(computer.engine->get("fix", &computer.why));
+
         Json state = computer.state();
         Json fix = state["products"]["fix"];
+
         state.set("products", Json().set("fix", fix.set("removing", true)));
         computer.u.put(computer.u.state() + "/state.jsn", state.dump());
         computer.start();
@@ -778,6 +836,7 @@ public:
     void aVendorsInstallerNeedsItsGrantToGoBack()
     {
         Computer computer;
+
         computer.checked();
         REQUIRE_MESSAGE(computer.engine->get("fix", &computer.why), computer.why);
         computer.newer("1.1.0", 2);
@@ -786,8 +845,10 @@ public:
         UPDRAFT_COMPARE(computer.fix().installed, std::string("1.1.0"));
         computer.u.withdraw("fix");
         computer.checked();
+
         const std::size_t runs = computer.m.runs.size();
         const std::size_t removed = computer.m.installedRuns.size();
+
         REQUIRE(!computer.engine->rollBack("fix", &computer.why));
         REQUIRE_MESSAGE(contains(computer.why, "Not allowed for this computer"), computer.why);
         REQUIRE((computer.m.runs.size() == runs && computer.m.installedRuns.size() == removed));
@@ -796,6 +857,7 @@ public:
     void aWithdrawnOneStaysAsItIs()
     {
         Computer computer;
+
         computer.checked();
         REQUIRE(computer.engine->get("fix", &computer.why));
         computer.u.withdraw("fix");
@@ -811,6 +873,7 @@ public:
     void anOfferOutlivesItsGrant()
     {
         Computer computer;
+
         computer.settings.set("products", Json(Json::Array{ Json().set("name", "fix") }));
         computer.u.software.catalog.expires = computer.m.time + std::chrono::hours(1);
         computer.u.publishCatalogue();
@@ -829,15 +892,19 @@ public:
         const std::string kept = computer.u.state() + "/catalog.jsn";
         const std::string first = *Fs::readFile(file, 1 << 20);
         const std::string firstSig = *Fs::readFile(file + ".sig", 1 << 20);
+
         const auto change = [](Catalog::Package& p)
         {
             p.name = "Second";
         };
 
         computer.u.offer("fix", TestCatalogue::vendor(), change);
+
         const std::string second = *Fs::readFile(file, 1 << 20);
         const std::string secondSig = *Fs::readFile(file + ".sig", 1 << 20);
+
         computer.checked();
+
         const auto name = [&]
         {
             return computer.fix().name;
@@ -883,6 +950,7 @@ public:
     void asksForIt()
     {
         Computer computer;
+
         const auto change = [](Catalog::Package& p)
         {
             p.approval = true;
@@ -901,6 +969,7 @@ public:
     {
         Computer computer;
         std::string server;
+
         const auto args = [&](test::TestFleet& f)
         {
             server = f.service("server", { Right::kPolicy });
@@ -912,11 +981,13 @@ public:
         REQUIRE_MESSAGE(computer.engine->get("fix", &computer.why), computer.why);
         REQUIRE_MESSAGE(computer.engine->remove("fix", &computer.why), computer.why);
         UPDRAFT_COMPARE(computer.state()["had"]["fix"].asString(), std::string("2.0.0"));
+
         const auto says = [&](int serial, const std::string& version)
         {
             const std::string text =
                 Json().set("serial", serial).set("products", Json().set("fix", UpdateFolder::channel(version))).dump();
             const std::string file = computer.u.root() + "/channels.json";
+
             UpdateFolder::put(file, text);
             UpdateFolder::put(file + ".sig", Signatures::file(DocumentKind::Policy, text, server));
             computer.checked();
@@ -929,7 +1000,9 @@ public:
         says(4, "2.0.0");
         REQUIRE_MESSAGE(computer.engine->get("fix", &computer.why), computer.why);
         computer.engine.reset();
+
         Json broken = computer.state();
+
         REQUIRE(legacy::State::fromJson(broken.dump(), &computer.why));
         REQUIRE(!legacy::State::fromJson(broken.set("had", Json().set("fix", "new")).dump(),
                                          &computer.why)); // not taken for "it never had one"
@@ -948,11 +1021,14 @@ public:
     void fromTheCommandLine()
     {
         Computer computer;
+
         computer.u.put(computer.u.state() + "/config.jsn", computer.settings.dump());
+
         const auto run = [&](const std::vector<std::string>& args)
         {
             Cli cli(computer.m, computer.u.state());
             const int code = cli.run(args);
+
             return std::to_string(code) + " " + cli.output();
         };
 

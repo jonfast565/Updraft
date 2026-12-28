@@ -15,6 +15,7 @@ public:
         const ui_style::DockIcon icon;
         QWindow first;
         QWindow second;
+
         test::Wait::wait(50);
         REQUIRE(!icon.shown());
         first.show();
@@ -33,6 +34,7 @@ public:
     {
         const ui_style::DockIcon icon;
         QWindow window;
+
         window.show();
         window.showMinimized();
         test::Wait::wait(50);
@@ -43,9 +45,12 @@ public:
     {
         const ui_style::DockIcon icon;
         QWindow banner;
+
         banner.setFlags(Qt::Tool | Qt::FramelessWindowHint);
         banner.show();
+
         QWindow notice;
+
         notice.setFlags(Qt::Dialog | Qt::WindowTitleHint);
         notice.show();
         test::Wait::wait(50);

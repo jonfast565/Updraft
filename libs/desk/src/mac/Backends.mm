@@ -3,7 +3,7 @@
 #include "MacDesktop.h"
 #include "updraft/desk/Desktop.h"
 
-#include <AppKit/AppKit.h>
+#import <AppKit/AppKit.h>
 #include <ApplicationServices/ApplicationServices.h>
 #include <IOKit/pwr_mgt/IOPMLib.h>
 #include <ScreenCaptureKit/ScreenCaptureKit.h>

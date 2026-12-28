@@ -31,6 +31,7 @@ bool LaunchServices::load(const std::string& root, Json* out, std::string* err)
     if (parsed && parsed->isObject())
     {
         *out = *parsed;
+
         return true;
     }
 
@@ -148,6 +149,7 @@ std::string LaunchServices::applyUndo(const Json& a)
     }
 
     std::string err;
+
     return setDefaultHandler(root, ext, prev, &err) ? std::string() : err;
 }
 

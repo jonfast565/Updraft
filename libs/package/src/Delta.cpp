@@ -50,7 +50,9 @@ std::optional<Error> compressTarget(ZSTD_CCtx* cctx, std::ifstream& target, std:
         if (!last && input.pos == input.size)
         {
             target.read(in.data(), std::streamsize(in.size()));
+
             const size_t n = size_t(target.gcount());
+
             last = n == 0;
             input = { in.data(), n, 0 };
         }
@@ -200,6 +202,7 @@ Result<DeltaInfo> Delta::parseHeader(const std::string& h)
 std::string Delta::readHeader(std::ifstream& f)
 {
     std::string text(kHeaderSize, '\0');
+
     f.read(text.data(), std::streamsize(text.size()));
     text.resize(size_t(f.gcount()));
     return text;
@@ -258,6 +261,7 @@ Result<DeltaInfo> Delta::make(const std::string& basePath, const std::string& ta
     }
 
     std::unique_ptr<ZSTD_CCtx, CCtxFree> cctx(ZSTD_createCCtx());
+
     ZSTD_CCtx_setParameter(cctx.get(), ZSTD_c_compressionLevel, level);
     ZSTD_CCtx_setParameter(cctx.get(), ZSTD_c_windowLog, windowLog);
     ZSTD_CCtx_setParameter(cctx.get(), ZSTD_c_enableLongDistanceMatching, 1);
@@ -284,7 +288,9 @@ std::optional<Error> Delta::write(ZSTD_CCtx_s* cctx, const std::string& header, 
     // written next to the target and renamed into place only when complete
     const std::string tmp = outPath + ".part";
     std::error_code ec;
+
     fs::remove(tmp, ec);
+
     std::optional<Error> err;
 
     {
@@ -359,6 +365,7 @@ Result<DeltaInfo> Delta::apply(const std::string& basePath, const std::string& d
     }
 
     std::unique_ptr<ZSTD_DCtx, DCtxFree> dctx(ZSTD_createDCtx());
+
     ZSTD_DCtx_setParameter(dctx.get(), ZSTD_d_windowLogMax, info->windowLog);
 
     if (ZSTD_isError(ZSTD_DCtx_refPrefix(dctx.get(), baseMap.data().data(), baseMap.size())))

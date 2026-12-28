@@ -23,6 +23,7 @@ public:
     void aFileFillsItselfIn()
     {
         PackagerUiBench bench;
+
         bench.look("packager-1-drop");
         bench.answers << bench.put("notes.exe",
                                    ProgramSamples::windows(0x8664, 2, { "Acme Notes", "2.1.0", "Acme Ltd" }));
@@ -56,6 +57,7 @@ public:
     void anInstallerNobodyKnowsNeedsAPerson()
     {
         PackagerUiBench bench;
+
         bench.open(bench.installer());
         REQUIRE((bench.sees("attended") && bench.sees("arguments") && bench.sees("way") && !bench.sees("folder")));
         REQUIRE(bench.text("noticed").contains("grant"));
@@ -74,14 +76,17 @@ public:
     void aPackageIsMadeAndReplacedOnlyWhenAsked()
     {
         PackagerUiBench bench;
+
         bench.open(bench.script(PackagerBench::kOurs));
         bench.desk->recipe()->setSystem(base::Platform::currentPlatformId());
         QuickLook::settle();
         bench.click("make");
         UPDRAFT_TRY(!bench.message().isEmpty(), 60000);
         REQUIRE_MESSAGE(bench.message().endsWith("is ready."), qPrintable(bench.message()));
+
         const QString file = bench.dir.filePath("out/tidy-up-1.2.0-" +
                                                 QString::fromStdString(base::Platform::currentPlatformId()) + ".upkg");
+
         REQUIRE(QFileInfo::exists(file));
         bench.look("packager-4-made");
         bench.click("show");
@@ -105,6 +110,7 @@ public:
     void aReleaseIsApproved()
     {
         PackagerUiBench bench;
+
         bench.open(bench.script());
         bench.click("release");
         REQUIRE((!QuickLook::enabled(bench.w, "make") && bench.sees("keyFile") && bench.sees("notes") &&
@@ -130,8 +136,10 @@ public:
     void publishingAsksFirst()
     {
         test::FakeGitHub gh;
+
         REQUIRE(gh.start());
         gh.requiredToken = "ghp_madeUp";
+
         std::string api = gh.baseUrl().toString();
 
         while (api.ends_with('/'))
@@ -140,6 +148,7 @@ public:
         }
 
         PackagerUiBench bench;
+
         bench.desk->setGitHub(api);
         bench.desk->offerRollouts();
         bench.open(bench.script());
@@ -171,7 +180,9 @@ public:
         UPDRAFT_TRY(!bench.message().isEmpty(), 60000);
         REQUIRE_MESSAGE(bench.message().endsWith("on GitHub."), qPrintable(bench.message()));
         bench.look("packager-9-on-github");
+
         QSignalSpy wanted(bench.desk, &PackagerDesk::rolloutRequested);
+
         bench.click("rollOut");
         UPDRAFT_COMPARE(wanted.size(), 1);
     }
@@ -184,6 +195,7 @@ public:
 #else
         const QString name = "<b>nothing<b>.txt";
 #endif
+
         bench.open(bench.put(name, ""));
         REQUIRE_MESSAGE(bench.message().startsWith(name + " can't be packaged: "), qPrintable(bench.message()));
         REQUIRE((bench.sees("chooseFile") && !bench.sees("make")));
@@ -197,24 +209,31 @@ public:
     void aFolderIsDropped()
     {
         PackagerUiBench bench;
+
         bench.put("Kit 1.0/install.sh", PackagerBench::kScript);
         bench.put("Kit 1.0/data.txt", "x");
+
         const QUrl kit = QUrl::fromLocalFile(bench.dir.filePath("Kit 1.0"));
         const QUrl script = QUrl::fromLocalFile(bench.script());
         QMimeData web;
         QMimeData one;
         QMimeData two;
+
         web.setUrls({ QUrl("https://example.org/a.zip") });
         one.setUrls({ kit });
         two.setUrls({ kit, script });
+
         const auto drag = [&bench](QMimeData* data, bool drop)
         {
             QDragEnterEvent enter(QPoint(50, 50), Qt::CopyAction, data, Qt::LeftButton, Qt::NoModifier);
+
             enter.setAccepted(false);
             QCoreApplication::sendEvent(bench.w, &enter);
+
             const bool taken = enter.isAccepted();
             QDropEvent let(QPointF(50, 50), Qt::CopyAction, data, Qt::LeftButton, Qt::NoModifier);
             QDragLeaveEvent leave;
+
             QCoreApplication::sendEvent(bench.w, drop && taken ? static_cast<QEvent*>(&let) : &leave);
             return taken;
         };
@@ -237,6 +256,7 @@ public:
     void whatWasPutRightIsSaid()
     {
         PackagerUiBench bench;
+
         bench.open(bench.installer("3.0", "Thing Ltd"));
         bench.type("product", "acme-thing");
         bench.type("arguments", "--quiet");
@@ -294,6 +314,7 @@ public:
     {
         PackagerUiBench bench;
         QFileOpenEvent event(bench.script());
+
         QCoreApplication::sendEvent(qApp, &event);
         UPDRAFT_TRY_COMPARE(bench.desk->stage(), PackagerDesk::Filling, 20000);
         QuickLook::settle();
@@ -304,6 +325,7 @@ public:
     void theKeyboardAlone()
     {
         PackagerUiBench bench;
+
         bench.w->resize(bench.w->minimumSize());
         test::Wait::wait(100);
         bench.answers << bench.script("tidy.sh") << bench.dir.filePath("updates") << bench.keyFile();
@@ -329,7 +351,9 @@ public:
         UPDRAFT_TRY(!bench.message().isEmpty(), 60000);
         REQUIRE_MESSAGE(bench.message().startsWith("tidy 1.4.0 for "), qPrintable(bench.message()));
         REQUIRE(bench.message().contains("is approved"));
+
         const QByteArray manifest = readAll(bench.dir.filePath("updates/releases/tidy/v1.4.0/manifest.json"));
+
         REQUIRE(manifest.contains("Tidier."));
         bench.key(Qt::Key_N, Qt::ControlModifier);
         UPDRAFT_COMPARE(bench.focused(), QString("chooseFile"));
@@ -339,16 +363,21 @@ public:
     void theFieldStaysInSightWhenTheFormGrows()
     {
         PackagerUiBench bench;
+
         bench.w->resize(bench.w->minimumSize());
         bench.open(bench.installer());
         bench.desk->output()->setRelease(true);
         QuickLook::settle();
+
         QQuickItem* notes = QuickLook::item(bench.w, "notes");
+
         REQUIRE(notes);
         notes->forceActiveFocus();
+
         const auto inSight = [&]
         {
             const QRectF where = notes->mapRectToScene(QRectF(0, 0, notes->width(), notes->height()));
+
             return where.top() >= 0 &&
                    where.bottom() <=
                        QuickLook::item(bench.w, "make")->mapToScene(QPointF()).y(); // above the bar with the button
@@ -365,6 +394,7 @@ public:
     void everyControlHasAName()
     {
         PackagerUiBench bench;
+
         UPDRAFT_COMPARE(QuickLook::unnamed(bench.w), QString());
         bench.open(bench.installer());
         UPDRAFT_COMPARE(QuickLook::unnamed(bench.w), QString());
@@ -381,17 +411,24 @@ public:
     {
         PackagerBench bench;
         PackagerDesk desk;
+
         bench.take(&desk);
+
         const auto stage = QuickLook::stage("Updraft.Packager", "PackagerPane", { 760, 520 },
                                             { { "desk", QVariant::fromValue(&desk) } });
+
         PackagerBench::open(&desk, bench.script());
         QuickLook::settle();
         UPDRAFT_COMPARE(QuickLook::text(stage.get(), "name"), QString("tidy"));
         QuickLook::snapBoth(stage.get(), "packager-12-pane");
+
         keys::KeyRing& ring = keys::KeyRing::shared(); // saved elsewhere while another page was shown
         std::string why;
+
         REQUIRE(ring.add(base::Crypto::generateKeyPair().secretKey, &why));
+
         QQuickItem* pane = stage->contentItem()->childItems().first();
+
         pane->setVisible(false);
         pane->setVisible(true);
         REQUIRE(desk.output()->key()->saved());

@@ -3,7 +3,7 @@
 // | Description: Sam, who may let machines in and sign protected settings, at a console signed in as |
 // |              the admin.                                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../fleet_server/ApprovalBench.h"
@@ -125,6 +125,7 @@ struct JoiningQuickBench : test::ApprovalBench
     QString standing(const std::string& id) const
     {
         const auto* found = core.joinDesk()->find(q(id));
+
         return found ? core.joinDesk()->standing(*found) : QString();
     }
 
@@ -137,6 +138,7 @@ struct JoiningQuickBench : test::ApprovalBench
     static QVariant cell(RowsModel* rows, const QString& key, const QString& role)
     {
         const int row = rows->rowOf(key);
+
         return row < 0 ? QVariant() : rows->rows()[row].value(role);
     }
 

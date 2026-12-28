@@ -23,6 +23,7 @@ std::string AgentService::arg(const Json& p, const char* key)
 Json AgentService::single(const char* key, Json value)
 {
     Json json;
+
     json.set(key, std::move(value));
     return json;
 }
@@ -281,6 +282,7 @@ void AgentService::openDesk()
     }
 
     m_deskProblem = why;
+
     const auto callback = [this]
     {
         openDesk();
@@ -372,6 +374,7 @@ const std::map<std::string, AgentService::Method>& AgentService::methods()
             [](AgentService& s, const Json& p)
             {
                 std::string text;
+
                 return done(s.m_engine.install(arg(p, "product"), arg(p, "version"), &text), text);
             }
         },
@@ -380,6 +383,7 @@ const std::map<std::string, AgentService::Method>& AgentService::methods()
             [](AgentService& s, const Json& p)
             {
                 std::string text;
+
                 return done(s.m_engine.rollback(arg(p, "product"), arg(p, "version"), &text), text);
             }
         },
@@ -389,6 +393,7 @@ const std::map<std::string, AgentService::Method>& AgentService::methods()
             {
                 std::string text;
                 const std::string when = p["when"].isString() ? p["when"].asString() : "now";
+
                 return done(s.m_engine.approve(arg(p, "product"), arg(p, "version"), when, &text), text);
             }
         },
@@ -397,6 +402,7 @@ const std::map<std::string, AgentService::Method>& AgentService::methods()
             [](AgentService& s, const Json& p)
             {
                 std::string text;
+
                 return done(s.m_engine.launchInstaller(arg(p, "product"), arg(p, "version"), &text), text);
             }
         },
@@ -406,6 +412,7 @@ const std::map<std::string, AgentService::Method>& AgentService::methods()
             {
                 bool pending = false;
                 const std::string why = s.m_engine.uninstall(arg(p, "product"), {}, &pending);
+
                 return why.empty() && pending ? Reply::ok(Json().set("pending", true)) : done(why.empty(), why);
             }
         },
@@ -414,6 +421,7 @@ const std::map<std::string, AgentService::Method>& AgentService::methods()
             [](AgentService& s, const Json& p)
             {
                 std::string text;
+
                 return done(s.m_engine.skip(arg(p, "product"), arg(p, "version"), &text), text);
             }
         },

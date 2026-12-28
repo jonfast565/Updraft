@@ -3,7 +3,7 @@
 // | Description: The WebSocket connection itself, over plain TCP or TLS, as the client's             |
 // |              implementation.                                                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ClientImpl.h"
@@ -43,6 +43,7 @@ public:
     std::string answered(const std::string& header) const override
     {
         const auto one = m_answer[header];
+
         return { one.data(), one.size() };
     }
 
@@ -59,6 +60,7 @@ private:
             }
 
             beast::get_lowest_layer(m_ws).expires_after(std::chrono::seconds(20));
+
             const auto onConnected = [this](boost::system::error_code failed, const tcp::endpoint&)
             {
                 if (failed)
@@ -81,6 +83,7 @@ private:
         if constexpr (kTls)
         {
             SSL_set_tlsext_host_name(m_ws.next_layer().native_handle(), m_target.host.c_str());
+
             const auto onHandshake = [this](boost::system::error_code e)
             {
                 return e ? over("tls") : upgrade();
@@ -98,6 +101,7 @@ private:
     {
         beast::get_lowest_layer(m_ws).expires_never(); // the WebSocket has its own timeouts
         m_ws.set_option(websocket::stream_base::timeout{ std::chrono::seconds(15), m_opt.idle, true });
+
         const auto addHeaders = [this](websocket::request_type& r)
         {
             if (!m_opt.bearer.empty())
@@ -118,6 +122,7 @@ private:
         m_ws.write_buffer_bytes(256 * 1024);
         m_ws.binary(m_opt.binary);
         m_ws.auto_fragment(false);
+
         const auto onUpgraded = [this](boost::system::error_code e)
         {
             m_status = int(m_answer.result_int());
@@ -146,6 +151,7 @@ private:
             }
 
             std::string result = beast::buffers_to_string(m_buffer.data());
+
             m_buffer.consume(m_buffer.size());
             received(std::move(result));
             read();
@@ -177,6 +183,7 @@ private:
         }
 
         m_open = false;
+
         const auto stopLoop = [this](boost::system::error_code)
         {
             m_io.stop();

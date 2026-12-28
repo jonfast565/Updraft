@@ -1,10 +1,10 @@
-#include "UpdraftStreamOutput.h"
+#import "UpdraftStreamOutput.h"
 
 #include "PixelBufferImage.h"
 #include "updraft/desk/Desktop.h"
 
 #include <mutex>
-#include <AppKit/AppKit.h>
+#import <AppKit/AppKit.h>
 #include <ApplicationServices/ApplicationServices.h>
 #include <IOKit/pwr_mgt/IOPMLib.h>
 #include <ScreenCaptureKit/ScreenCaptureKit.h>
@@ -32,6 +32,7 @@ using updraft::desk::Desktop;
 - (void)detach
 {
     const std::lock_guard lock(_lock);
+
     _sink = {};
     _stopped = {};
 }

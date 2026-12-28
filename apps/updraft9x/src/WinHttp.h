@@ -3,7 +3,7 @@
 // | Description: Windows NT: the WinHTTP calls, including proxy settings, looked up while the        |
 // |              program runs.                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "NtFeatures.h"
@@ -23,6 +23,7 @@ public:
     {
         static WinHttp http;
         static const bool there = UPDRAFT_NT_WEB && http.load();
+
         return there ? &http : nullptr;
     }
 

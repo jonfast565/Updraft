@@ -51,6 +51,7 @@ OpOutcome opIsUserAdmin(OpEnv& env, const OpArgs& a)
 #else
     const bool admin = false; // elevation is checked by the setup front-end on Windows
 #endif
+
     env.setVar(a.a[0], admin ? "1" : "0");
     return {};
 }

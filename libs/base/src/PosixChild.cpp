@@ -75,7 +75,9 @@ bool PosixChild::spawn(const std::string& program, const std::vector<std::string
 
     m_readFd = fds[0];
     m_errFd = errFds[0];
+
     posix_spawn_file_actions_t fa;
+
     posix_spawn_file_actions_init(&fa);
     posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
     addOutput(&fa, fds[1], errFds[1]);
@@ -88,6 +90,7 @@ bool PosixChild::spawn(const std::string& program, const std::vector<std::string
     std::vector<char*> argv = PosixChild::argv(program, args);
     EnvBlock env(m_options.environment ? &*m_options.environment : nullptr);
     posix_spawnattr_t attr;
+
     posix_spawnattr_init(&attr);
 
     if (m_options.processGroup)
@@ -98,6 +101,7 @@ bool PosixChild::spawn(const std::string& program, const std::vector<std::string
     }
 
     const int rc = ::posix_spawnp(&m_pid, program.c_str(), &fa, &attr, argv.data(), env.posix());
+
     posix_spawnattr_destroy(&attr);
     posix_spawn_file_actions_destroy(&fa);
     closeOpen(fds[1]);
@@ -179,6 +183,7 @@ bool PosixChild::openPipe(int fds[2], std::string* err)
     if (::pipe(fds) != 0)
     {
         *err = std::string("pipe: ") + std::strerror(errno);
+
         return false;
     }
 
@@ -190,6 +195,7 @@ bool PosixChild::openPipe(int fds[2], std::string* err)
 std::vector<char*> PosixChild::argv(const std::string& program, const std::vector<std::string>& args)
 {
     std::vector<char*> list;
+
     list.push_back(const_cast<char*>(program.c_str()));
 
     for (const std::string& a : args)
@@ -265,7 +271,9 @@ void PosixChild::readFrom(int* fd, const std::function<void(std::string_view)>& 
     if (n <= 0)
     {
         ::close(*fd);
+
         *fd = -1;
+
         return;
     }
 
@@ -342,6 +350,7 @@ void PosixChild::end(int* status, bool* flag, const char* why)
     }
 
     *flag = true;
+
     m_out.error = why;
 }
 

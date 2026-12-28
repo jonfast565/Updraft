@@ -2,7 +2,7 @@
 // | File:        WindowsMachine.h                                                                    |
 // | Description: Windows: lists, forbids and controls services and follows the event log.            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "EventHandle.h"
@@ -38,6 +38,7 @@ class WindowsMachine : public ManagedSystem
     static std::wstring wide(const std::string& s)
     {
         const std::u16string text = base::Text::toUtf16(s);
+
         return { text.begin(), text.end() };
     }
 
@@ -61,6 +62,7 @@ protected:
         const bool ok =
             handle && ChangeServiceConfigW(handle.get(), SERVICE_NO_CHANGE, SERVICE_DISABLED, SERVICE_NO_CHANGE,
                                            nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+
         return ok ? "" : code(GetLastError());
     }
 
@@ -91,6 +93,7 @@ private:
             for (DWORD i = 0; i < count; ++i)
             {
                 const EventHandle one(some[i]);
+
                 more = more && f(one.get());
             }
         }

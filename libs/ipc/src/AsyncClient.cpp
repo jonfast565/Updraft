@@ -83,9 +83,12 @@ std::unique_ptr<AsyncClient::Channel> AsyncClient::Channel::open(const std::stri
     }
 
     DWORD mode = PIPE_READMODE_BYTE | PIPE_NOWAIT; // reads and writes return at once
+
     SetNamedPipeHandleState(handle, &mode, nullptr, nullptr);
+
     auto ch = std::make_unique<Channel>();
     ch->m_h = handle;
+
     return ch;
 }
 
@@ -98,6 +101,7 @@ void AsyncClient::Channel::start(io::Reactor& reactor, Ready ready)
 {
     m_reactor = &reactor;
     m_ready = std::move(ready);
+
     const auto callback = [this]
     {
         poll();
@@ -115,6 +119,7 @@ void AsyncClient::Channel::poll()
     };
 
     m_timer = m_reactor->after(std::chrono::milliseconds(10), callback);
+
     DWORD avail = 0;
     const bool open = PeekNamedPipe(m_h, nullptr, 0, nullptr, &avail, nullptr);
     const int ready = (!open || avail > 0 ? io::Reactor::Read : 0) | (m_wantWrite ? io::Reactor::Write : 0);
@@ -125,6 +130,7 @@ void AsyncClient::Channel::poll()
     }
 
     const Ready otherReady = m_ready; // a copy: f may destroy this channel
+
     otherReady(ready);
 }
 
@@ -210,14 +216,17 @@ std::unique_ptr<AsyncClient::Channel> AsyncClient::Channel::open(const std::stri
 
     addr.sun_family = AF_UNIX;
     std::memcpy(addr.sun_path, path.c_str(), path.size() + 1);
+
     auto ch = std::make_unique<Channel>();
     ch->m_fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
 
     if (ch->m_fd >= 0)
     {
         ::fcntl(ch->m_fd, F_SETFD, FD_CLOEXEC);
+
 #ifdef SO_NOSIGPIPE
         const int one = 1;
+
         ::setsockopt(ch->m_fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
 #endif
     }
@@ -245,9 +254,11 @@ void AsyncClient::Channel::start(io::Reactor& reactor, Ready ready)
 {
     m_reactor = &reactor;
     m_ready = std::move(ready);
+
     const auto callback = [this](int r)
     {
         const Ready otherReady = m_ready;
+
         otherReady(r);
     };
 
@@ -359,6 +370,7 @@ bool AsyncClient::connect(const std::string& name, std::string* err)
     }
 
     m_lines = {};
+
     const auto onReady = [this](int ready)
     {
         const std::weak_ptr<bool> alive = m_alive;
@@ -399,6 +411,7 @@ void AsyncClient::call(const std::string& method, const base::Json& params, Repl
     }
 
     const std::int64_t id = m_nextId++;
+
     m_pending.emplace(id, std::move(done));
     m_out += Protocol::request(id, method, params);
     writable();
@@ -480,6 +493,7 @@ void AsyncClient::dispatch(const std::string& line)
     }
 
     ReplyFn done = std::move(it->second);
+
     m_pending.erase(it);
     done(std::move(in.reply));
 }
@@ -488,7 +502,9 @@ void AsyncClient::lost()
 {
     m_channel.reset();
     m_out.clear();
+
     const std::weak_ptr<bool> alive = m_alive;
+
     failPending();
 
     if (!alive.expired() && m_onClosed)
@@ -500,6 +516,7 @@ void AsyncClient::lost()
 void AsyncClient::failPending()
 {
     auto pending = std::move(m_pending);
+
     m_pending.clear();
 
     const std::weak_ptr<bool> alive = m_alive;

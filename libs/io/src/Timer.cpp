@@ -9,6 +9,7 @@ void Timer::start(std::chrono::milliseconds interval)
 {
     stop();
     m_interval = std::max(interval, std::chrono::milliseconds(0));
+
     const auto callback = [this]
     {
         fire();

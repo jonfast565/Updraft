@@ -222,6 +222,7 @@ VmCreated UtmHost::created(const base::Process::Outcome& o, const std::string& w
 VmCreated UtmHost::create(const VmCreate& c)
 {
     const bool spec = bool(c.entry.spec);
+
     return created(
         (spec && c.disk.empty() ? m_exec : m_copy)(m_osascript, scriptArgs(spec ? kCreate : kClone, createValues(c))),
         spec ? "UTM make new virtual machine" : "UTM duplicate");
@@ -248,6 +249,7 @@ VmPower UtmHost::power(const std::string& id)
 {
     const auto result = m_exec(m_osascript, scriptArgs(kLook, { id }));
     const std::string state = result.ok() ? Text::split(Text::trimmed(result.output), ' ').front() : std::string();
+
     return state == "stopped"   ? VmPower::Stopped
            : state == "started" ? VmPower::Running
            : state == "paused"  ? VmPower::Suspended
@@ -279,6 +281,7 @@ std::optional<std::vector<VmOther>> UtmHost::others(std::string* why)
     if (!result.ok())
     {
         *why = created(result, "UTM list").error;
+
         return std::nullopt;
     }
 
@@ -299,6 +302,7 @@ std::optional<std::vector<VmOther>> UtmHost::others(std::string* why)
                               : state == "started" ? VmPower::Running
                               : state == "paused"  ? VmPower::Suspended
                                                    : VmPower::Unknown;
+
         all.push_back({ line.substr(b + 1), {}, line.substr(0, found), power });
     }
 

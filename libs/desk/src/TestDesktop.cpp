@@ -31,12 +31,14 @@ TestDesktop::~TestDesktop()
 Permissions TestDesktop::permissions()
 {
     const std::lock_guard lock(m_lock);
+
     return m_permissions;
 }
 
 void TestDesktop::setPermissions(Permissions p)
 {
     const std::lock_guard lock(m_lock);
+
     m_permissions = std::move(p);
 }
 
@@ -48,6 +50,7 @@ bool TestDesktop::open(Scope scope, std::string* err)
     if (!why.empty())
     {
         *err = why;
+
         return false;
     }
 
@@ -82,10 +85,12 @@ bool TestDesktop::startCapture(int display, int maxFps, FrameSink sink, std::str
     if (display < 0 || display >= m_opt.displays)
     {
         *err = "no such display";
+
         return false;
     }
 
     m_capturing = true;
+
     auto work = [this, display, fps = std::min(maxFps, m_opt.fps), sink = std::move(sink)]
     {
         draw(display, fps, sink);
@@ -160,6 +165,7 @@ void TestDesktop::perform(int fps, const FrameSink& sink)
 
     {
         const std::lock_guard lock(m_lock);
+
         apart = m_pointerSink;
     }
 
@@ -271,6 +277,7 @@ void TestDesktop::movePointer(double x, double y, bool visible)
 
     {
         const std::lock_guard lock(m_lock);
+
         m_pointer = { visible, x, y, nullptr };
         tell = m_pointerSink;
     }
@@ -292,7 +299,9 @@ std::shared_ptr<Picture> TestDesktop::pattern(int width, int height, int frame, 
     };
 
     drawGround(out.get(), display);
+
     const Rect text = parts.text();
+
     TestPaint::fill(*out, text, 0xFFF7F7F5u);
 
     for (int line = 0; line * 18 < text.height; ++line)
@@ -302,6 +311,7 @@ std::shared_ptr<Picture> TestDesktop::pattern(int width, int height, int frame, 
     }
 
     const Rect win = parts.window(frame);
+
     TestPaint::fill(*out, win, 0xFFE9EDF2u);
     TestPaint::fill(*out, Rect{ win.x, win.y, win.width, 28 }, 0xFF2563EBu);
     TestPaint::fill(*out, Rect{ win.x + 20, win.y + 50, (win.width - 40) * (frame + 1) / 24, 16 }, 0xFF16A34Au);
@@ -374,17 +384,20 @@ bool TestDesktop::inject(const InputEvent& e, std::string* err)
     if (m_refuse)
     {
         *err = "refused by the test";
+
         return false;
     }
 
     if (e.kind == InputEvent::Kind::Move && (e.display < 0 || e.display >= m_opt.displays))
     {
         *err = "no such display";
+
         return false;
     }
 
     {
         const std::lock_guard lock(m_lock);
+
         m_held.note(e);
         m_injected.push_back({ e, Clock::now() });
     }
@@ -400,6 +413,7 @@ bool TestDesktop::inject(const InputEvent& e, std::string* err)
 void TestDesktop::releaseAll()
 {
     const std::lock_guard lock(m_lock);
+
     const auto version = [this](const InputEvent& e)
     {
         if (m_keepsKeys)
@@ -417,6 +431,7 @@ void TestDesktop::releaseAll()
 void TestDesktop::onEnded(EndedFn f)
 {
     const std::lock_guard lock(m_lock);
+
     m_ended = std::move(f);
 }
 
@@ -465,6 +480,7 @@ void TestDesktop::endFromSystem(const std::string& reason)
 
     {
         const std::lock_guard lock(m_lock);
+
         f = m_ended;
     }
 
@@ -477,12 +493,14 @@ void TestDesktop::endFromSystem(const std::string& reason)
 std::vector<TestDesktop::Injected> TestDesktop::injected() const
 {
     const std::lock_guard lock(m_lock);
+
     return m_injected;
 }
 
 bool TestDesktop::holdsNothing() const
 {
     const std::lock_guard lock(m_lock);
+
     return m_held.empty();
 }
 

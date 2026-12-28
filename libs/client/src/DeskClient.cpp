@@ -14,6 +14,7 @@ DeskClient::DeskClient(io::Reactor& reactor, const std::string& agentName)
       m_timer(reactor)
 {
     m_timer.setRepeating(true);
+
     const auto callback = [this]
     {
         tick();
@@ -58,6 +59,7 @@ void DeskClient::tick()
     };
 
     ipc->onEvent(onEvent);
+
     const auto onClosed = [this]
     {
         auto path = [this, alive = std::weak_ptr<bool>(m_alive)]
@@ -157,18 +159,21 @@ void DeskClient::call(const std::string& method, Json params, Done done)
 void DeskClient::answer(const std::string& id, bool allow, const std::string& why, Done done)
 {
     Json json;
+
     call("deskAnswer", json.set("id", id).set("allow", allow).set("why", why), std::move(done));
 }
 
 void DeskClient::sign(const std::string& id, const std::string& hostKey, const std::string& code, Done done)
 {
     Json json;
+
     call("deskSign", json.set("id", id).set("key", base::Crypto::toBase64(hostKey)).set("code", code), std::move(done));
 }
 
 void DeskClient::started(const std::string& id)
 {
     Json json;
+
     call("deskStarted", json.set("id", id), {});
 }
 

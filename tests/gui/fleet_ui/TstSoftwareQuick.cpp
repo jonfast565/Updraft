@@ -14,6 +14,7 @@ public:
     void productsAndTheirVersions()
     {
         SoftwareQuickWorld world;
+
         world.go();
         REQUIRE(QuickLook::item(world.w(), "state")); // not signed in: that, and nothing else
         world.enter("alice");
@@ -28,7 +29,9 @@ public:
         world.click("row-acme-app");
         UPDRAFT_COMPARE(world.software()->line(), QString("4 machines, 3 behind 2.1.0"));
         UPDRAFT_COMPARE(world.software()->vendor(), QString("Installed by the vendor's own installer on 1."));
+
         const auto& versions = world.software()->versions()->rows();
+
         UPDRAFT_COMPARE(int(versions.size()), 3);
         UPDRAFT_COMPARE(versions[0].value("version").toString(), QString("2.1.0")); // newest first
         UPDRAFT_COMPARE(versions[1].value("machines").toInt(), 2);
@@ -47,6 +50,7 @@ public:
     void anUpdateIsSentFromHere()
     {
         SoftwareQuickWorld world;
+
         world.fill();
         world.enter("oscar");
         world.go();
@@ -57,7 +61,9 @@ public:
         UPDRAFT_TRY(QuickLook::item(world.w(), "action"), 5000);
         UPDRAFT_COMPARE(int(world.desk()->sending()->target()->target().machines.size()),
                         3); // named, and shown again before anything is signed
+
         const auto* form = qobject_cast<ActionForm*>(world.desk()->sending()->form());
+
         REQUIRE(form);
         UPDRAFT_COMPARE(form->product(), QString("acme-app"));
         UPDRAFT_COMPARE(form->version(), QString("2.1.0"));
@@ -73,6 +79,7 @@ public:
     void aViewerOnlyLooks()
     {
         SoftwareQuickWorld world;
+
         world.fill();
         world.enter("vera");
         world.go();
@@ -89,13 +96,16 @@ public:
         SoftwareQuickWorld world;
         QTemporaryDir dir;
         RolloutPlans plans(&world.client, dir.path());
+
         world.desk()->setRolloutPlans(&plans);
         world.software()->setView(SoftwareDesk::Installed);
         world.desk()->setAdding(true);
         UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Software));
         UPDRAFT_TRY(QuickLook::item(world.w(), "addTitle"), 5000);
         REQUIRE(!QuickLook::item(world.w(), "state"));
+
         QFile script(dir.filePath("tidy 1.2.sh"));
+
         REQUIRE((script.open(QIODevice::WriteOnly) && script.write("#!/bin/sh\necho tidy\n") > 0));
         script.close();
         world.desk()->packager()->open(script.fileName());

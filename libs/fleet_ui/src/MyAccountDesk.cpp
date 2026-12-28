@@ -202,6 +202,7 @@ QString MyAccountDesk::how() const
         : currentSession.role == "admin"
             ? tr("Signed in with a password. The server approves nothing for you until you set up a second factor.")
             : tr("Signed in with a password. A second factor is recommended.");
+
     return currentSession.secondFactor
                ? how + u' ' + tr("%1 recovery codes left.").arg(currentSession.recoveryCodesLeft)
                : how;
@@ -217,6 +218,7 @@ void MyAccountDesk::send(const QByteArray& method, const char* path, const QJson
     m_busy = true;
     m_problem.clear();
     emit changed();
+
     auto done = [this, self = QPointer(this), turn = m_turn, then = std::move(then), always](int status,
                                                                                              const QJsonObject& answer)
     {
@@ -256,6 +258,7 @@ void MyAccountDesk::replaced(const QJsonObject& answer, const QString& done)
     }
 
     const bool owed = m_owed;
+
     m_core->session()->signedIn(m_core->client()->server(), QtFleetClient::sessionOf(answer));
     m_core->showNotice(done, Tone::Success);
 
@@ -282,6 +285,7 @@ QString MyAccountDesk::passwordProblem(const QString& fresh) const
 
     const std::string why =
         AccountRules::checkPassword(AccountRules::normalPassword(fresh.toStdString()), session().user);
+
     return why.empty() ? QString() : ServerReason::text(400, QString::fromStdString(why));
 }
 
@@ -388,6 +392,7 @@ void MyAccountDesk::done()
     }
 
     const bool here = !m_owed && m_core->session()->person() && !m_core->session()->ended();
+
     forget();
 
     if (!here)
@@ -434,6 +439,7 @@ void MyAccountDesk::setFingerprint(const QString& hex)
 QString MyAccountDesk::fingerprintProblem() const
 {
     const std::string why = AccountRules::checkFingerprint(m_fingerprint.trimmed().toLower().toStdString());
+
     return why.empty() ? QString() : ServerReason::text(400, QString::fromStdString(why));
 }
 

@@ -24,24 +24,28 @@ public:
 
         {
             updraft::io::ScopedScheduler scoped(loop);
+
             const auto path = [&]
             {
                 order += 'x';
             };
 
             scoped.post(path);
+
             const auto callback = [&]
             {
                 order += 'y';
             };
 
             scoped.after(5ms, callback);
+
             const auto addLate = [&]
             {
                 order += 'z';
             };
 
             const auto kept = scoped.after(1ms, addLate);
+
             scoped.cancel(kept);
         }
 
@@ -51,6 +55,7 @@ public:
         };
 
         loop.post(addFirst);
+
         const auto addLastAndStop = [&]
         {
             order += 'b';
@@ -67,6 +72,7 @@ public:
         EventLoop loop;
         updraft::io::ScopedScheduler scoped(loop);
         std::string order;
+
         const auto work = [&]
         {
             const auto path = [&]
@@ -78,6 +84,7 @@ public:
         };
 
         std::thread(work).join(); // post from another thread
+
         const auto callback = [&]
         {
             order += 't';
@@ -120,6 +127,7 @@ public:
 
         {
             updraft::io::ScopedHttpClient scoped(fake);
+
             held = scoped.send({}, {});
             scoped.send({}, {});
             fake.calls[1].reset(); // finished and released by the backend
@@ -133,6 +141,7 @@ public:
     {
         EventLoop loop;
         std::string order;
+
         const auto callback = [&]
         {
             order += 'c';
@@ -140,18 +149,21 @@ public:
         };
 
         loop.after(30ms, callback);
+
         const auto addFirst = [&]
         {
             order += 'a';
         };
 
         loop.after(10ms, addFirst);
+
         const auto addDropped = [&]
         {
             order += 'x';
         };
 
         const auto dropped = loop.after(15ms, addDropped);
+
         const auto addSecond = [&]
         {
             order += 'b';
@@ -159,7 +171,9 @@ public:
 
         loop.after(20ms, addSecond);
         loop.cancel(dropped);
+
         const auto start = std::chrono::steady_clock::now();
+
         loop.run();
         UPDRAFT_COMPARE(order, std::string("abc"));
         REQUIRE(std::chrono::steady_clock::now() - start >= 30ms);
@@ -170,6 +184,7 @@ public:
         EventLoop loop;
         std::atomic<int> sum{ 0 };
         std::thread::id ranOn;
+
         const auto work = [&]
         {
             for (int i = 1; i <= 100; ++i)
@@ -192,6 +207,7 @@ public:
         };
 
         std::thread thread(work);
+
         const auto callback = [&]
         {
             loop.stop();
@@ -208,6 +224,7 @@ public:
     void stopFromAnotherThread()
     {
         EventLoop loop;
+
         const auto work = [&]
         {
             std::this_thread::sleep_for(20ms);
@@ -215,6 +232,7 @@ public:
         };
 
         std::thread thread(work);
+
         loop.run(); // returns, or the test times out
         thread.join();
     }
@@ -224,6 +242,7 @@ public:
     {
         EventLoop loop;
         std::string ran;
+
         const auto path = [&]
         {
             ran += 'p';
@@ -233,6 +252,7 @@ public:
         loop.stop();
         loop.run();
         UPDRAFT_COMPARE(ran, std::string("p")); // what was posted first still runs
+
         const auto callback = [&]
         {
             ran += 'a';
@@ -249,12 +269,16 @@ public:
     {
         EventLoop loop;
         int fds[2];
+
         UPDRAFT_COMPARE(::pipe(fds), 0);
+
         std::string got;
         EventLoop::Id w = 0;
+
         const auto callback = [&](int ready)
         {
             REQUIRE((ready & EventLoop::Read));
+
             char buf[16];
             const auto content = ::read(fds[0], buf, sizeof buf);
 
@@ -270,18 +294,21 @@ public:
         };
 
         w = loop.watch(fds[0], EventLoop::Read, callback);
+
         const auto writePipe = [&]
         {
             [[maybe_unused]] auto n = ::write(fds[1], "hi", 2);
         };
 
         loop.after(5ms, writePipe);
+
         const auto closePipe = [&]
         {
             ::close(fds[1]);
         };
 
         loop.after(15ms, closePipe);
+
         const auto stopLoop = [&]
         {
             loop.stop();
@@ -297,9 +324,12 @@ public:
     {
         EventLoop loop;
         int fds[2];
+
         UPDRAFT_COMPARE(::pipe(fds), 0);
+
         int writable = 0;
         EventLoop::Id w = 0;
+
         const auto callback = [&](int ready)
         {
             REQUIRE((ready & EventLoop::Write));
@@ -311,6 +341,7 @@ public:
         };
 
         w = loop.watch(fds[1], EventLoop::Write, callback);
+
         const auto stopLoop = [&]
         {
             loop.stop();

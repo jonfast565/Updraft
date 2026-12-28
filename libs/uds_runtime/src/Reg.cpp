@@ -22,6 +22,7 @@ std::string Reg::needNativeOrSandbox(const OpEnv& env)
 std::string Reg::nativeInstDir(const OpEnv& env, const std::string& text)
 {
     const std::string dir = env.var("INSTDIR");
+
     return sandboxed(env) || dir.empty() ? text : Text::replaceAll(text, dir, SystemProbe::nativeSeparators(dir));
 }
 
@@ -48,6 +49,7 @@ bool Reg::put(OpEnv& env, const std::string& op, const std::string& key, const s
     if (!reg.open(env, &err))
     {
         *out = OpOutcome::fail(err);
+
         return false;
     }
 
@@ -57,12 +59,14 @@ bool Reg::put(OpEnv& env, const std::string& op, const std::string& key, const s
     if (!env.record(op, { key, name }, reg.valueUndo(key, name, had ? &old : nullptr, keyExisted)))
     {
         *out = env.abortOutcome();
+
         return false;
     }
 
     if (!reg.set(key, name, v, &err))
     {
         *out = OpOutcome::fail(err);
+
         return false;
     }
 
@@ -71,6 +75,7 @@ bool Reg::put(OpEnv& env, const std::string& op, const std::string& key, const s
     if (owned)
     {
         base::Json meta = base::Json::Object{};
+
         meta.set("name", name);
         meta.set("data", v.data);
         env.logInstall("reg_owned", key, meta.dump());

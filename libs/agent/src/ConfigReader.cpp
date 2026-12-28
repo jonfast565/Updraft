@@ -78,7 +78,9 @@ bool ConfigReader::scope()
     }
 
     m_c.scope = text == "user" ? Scope::User : Scope::System;
+
     std::string bad;
+
     SettingsKeeper::locksOf(m_o, &bad);
 
     if (!bad.empty())
@@ -98,6 +100,7 @@ bool ConfigReader::source()
     }
 
     const base::Json& so = m_o["source"];
+
     m_c.source.kind = Value::str(so["kind"], m_c.source.kind);
 
     if (m_c.source.kind != "github" && m_c.source.kind != "https")
@@ -246,6 +249,7 @@ bool ConfigReader::external()
     m_c.messagesEnabled = Value::flag(m_o["messages"]["enabled"], true);
     m_c.accountsEnabled = Value::flag(m_o["accounts"]["enabled"], false);
     m_c.automationEnabled = Value::flag(m_o["automation"]["enabled"], false);
+
     std::string why;
     const auto system = SystemItems::parse(m_o["system"], &why);
 
@@ -302,7 +306,9 @@ bool ConfigReader::downloads()
     }
 
     const base::Json& dl = m_o["downloads"];
+
     downloads.enabled = Value::flag(dl["enabled"], false);
+
     const std::string dir = Value::str(dl["dir"], {});
 
     if (!dir.empty() && !base::Fs::isAbsolute(dir))
@@ -420,6 +426,7 @@ bool ConfigReader::collect()
 bool ConfigReader::osPackages()
 {
     AgentConfig::OsPackages& packages = m_c.osPackages;
+
     m_c.guestTools.autoInstall = Value::flag(m_o["guest_tools"]["auto"], false);
 
     if (!m_o.contains("os_packages"))
@@ -428,6 +435,7 @@ bool ConfigReader::osPackages()
     }
 
     const base::Json& osPackages = m_o["os_packages"];
+
     packages.enabled = Value::flag(osPackages["enabled"], true);
     packages.manager = Value::str(osPackages["manager"], packages.manager);
     packages.remove = Value::flag(osPackages["remove"], true);
@@ -457,7 +465,9 @@ bool ConfigReader::osPackages()
 bool ConfigReader::osUpdates()
 {
     const base::Json& osUpdates = m_o["os_updates"];
+
     m_c.osUpdates.enabled = Value::flag(osUpdates["enabled"], false);
+
     const int minutes = Value::whole(osUpdates["timeout_minutes"], m_c.osUpdates.timeoutMinutes);
 
     if (minutes < 1 || minutes > 24 * 60)
@@ -488,6 +498,7 @@ bool ConfigReader::vms()
     }
 
     const base::Json& json = m_o["vms"];
+
     vms.enabled = Value::flag(json["enabled"], false);
 
     for (const std::string& h : Value::strings(json["hypervisors"]))
@@ -626,6 +637,7 @@ bool ConfigReader::manage()
     otherManage.enabled = Value::flag(manage["enabled"], false);
     otherManage.control = Value::flag(manage["control"], false);
     otherManage.maxMinutes = Value::whole(manage["max_minutes"], otherManage.maxMinutes);
+
     return (otherManage.maxMinutes >= 1 && otherManage.maxMinutes <= fleet::ManageGrant::kMaxMinutes) ||
            fail("manage.max_minutes must be 1 or more");
 }
@@ -679,6 +691,7 @@ bool ConfigReader::restart()
     }
 
     const base::Json& json = m_o["restart"];
+
     restart.enabled = Value::flag(json["enabled"], false);
     restart.deferHours = Value::whole(json["defer_hours"], restart.deferHours);
     restart.warnMinutes = Value::whole(json["warn_minutes"], restart.warnMinutes);
@@ -911,6 +924,7 @@ bool ConfigReader::netboot()
     }
 
     std::string why;
+
     return NetbootConfig::read(m_o["netboot"], m_c.stateDir, &m_c.netboot, &why) || fail(why);
 }
 
@@ -1018,6 +1032,7 @@ bool ConfigReader::schedules()
 bool ConfigReader::network()
 {
     std::string why;
+
     m_c.noProxy = Value::str(m_o["proxy"]) == "none";
 
     if (m_o.contains("proxy") && !m_c.noProxy)

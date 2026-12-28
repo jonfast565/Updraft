@@ -80,12 +80,14 @@ std::optional<manage::Process> ProcessList::one() const
     };
 
     const auto it = std::ranges::find_if(m_last.items, matches);
+
     return m_chosen.isEmpty() || it == m_last.items.end() ? std::nullopt : std::optional(*it);
 }
 
 QString ProcessList::about() const
 {
     const auto currentOne = one();
+
     return currentOne ? MachineText::clean(currentOne->command.empty() ? currentOne->name : currentOne->command)
                       : QString();
 }
@@ -93,6 +95,7 @@ QString ProcessList::about() const
 QString ProcessList::chosenWhyNot() const
 {
     const auto currentOne = one();
+
     return !currentOne ? tr("Choose a process first.")
                        : ManageDesk::reasonText(QString::fromStdString(currentOne->fixed));
 }

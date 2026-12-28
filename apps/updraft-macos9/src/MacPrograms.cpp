@@ -14,6 +14,7 @@ bool MacPrograms::ours(const ProcessSerialNumber& process)
     ProcessSerialNumber self = {};
     ProcessSerialNumber other = process;
     Boolean same = false;
+
     return GetCurrentProcess(&self) != noErr || SameProcess(&self, &other, &same) != noErr || same;
 }
 
@@ -45,6 +46,7 @@ bool MacPrograms::next(ProcessSerialNumber* process, Program* out)
     out->id = std::to_string(process->highLongOfPSN) + ":" + std::to_string(process->lowLongOfPSN) + ":" +
               std::to_string(info.processLaunchDate);
     out->name = MacFile::text(name);
+
     // APPD: an application of the Apple menu
     out->window = info.processType == 'APPL' || info.processType == 'APPD' ? "Application" : "Desk accessory";
     out->bytes = std::int64_t(info.processSize);
@@ -112,6 +114,7 @@ std::string MacPrograms::end(const Program& program, bool)
         }
 
         const short answer = askToQuit(process);
+
         return answer == noErr ? "" : "Mac OS could not ask it (error " + std::to_string(answer) + ").";
     }
 

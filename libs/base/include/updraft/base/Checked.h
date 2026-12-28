@@ -3,7 +3,7 @@
 // | Description: 64-bit integer arithmetic that reports overflow instead of wrapping (false =        |
 // |              overflow; *out is then untouched).                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <cstdint>
@@ -28,6 +28,7 @@ public:
         }
 
         *out = a + b;
+
         return true;
     }
 
@@ -39,6 +40,7 @@ public:
         }
 
         *out = a - b;
+
         return true;
     }
 
@@ -47,6 +49,7 @@ public:
         if (a == 0 || b == 0)
         {
             *out = 0;
+
             return true;
         }
 
@@ -56,6 +59,7 @@ public:
         }
 
         *out = a * b;
+
         return true;
     }
 };

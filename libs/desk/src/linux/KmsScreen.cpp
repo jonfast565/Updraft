@@ -118,6 +118,7 @@ public:
         const int fd = m_cards[std::size_t(monitor.card)];
         std::optional<Shown> primary;
         std::optional<Shown> cursor;
+
         planes(fd, monitor.crtc, &primary, &cursor);
 
         if (!primary)
@@ -126,7 +127,9 @@ public:
         }
 
         auto out = std::make_shared<Picture>(monitor.width, monitor.height);
+
         std::memset(out->data(), 0, std::size_t(out->stride()) * std::size_t(out->height()));
+
         const auto base = pixels(fd, primary->buffer, why);
 
         if (!base)
@@ -178,6 +181,7 @@ private:
         }
 
         const char* kind = drmModeGetConnectorTypeName(connector->connector_type);
+
         m_monitors.push_back(
             {
                 card, crtc->crtc_id,
@@ -199,6 +203,7 @@ private:
             }
 
             const auto currentValues = values(fd, plane->plane_id);
+
             const auto of = [&currentValues](const char* name, std::uint64_t other)
             {
                 for (const auto& [n, value] : currentValues)
@@ -281,6 +286,7 @@ private:
         if (!buffer || !buffer->handles[0])
         {
             *why = "the screen's picture is not given to this program";
+
             return nullptr;
         }
 
@@ -337,6 +343,7 @@ private:
             if (drmPrimeHandleToFD(fd, buffer->handles[i], O_RDONLY | O_CLOEXEC, &f->fd) != 0)
             {
                 *why = "the screen's picture could not be passed on";
+
                 return nullptr;
             }
 
@@ -359,6 +366,7 @@ private:
         if (!order)
         {
             *why = "unsupported: the screen's colours are in a form this program does not know";
+
             return nullptr;
         }
 
@@ -367,6 +375,7 @@ private:
         if (drmPrimeHandleToFD(card, b.handles[0], O_RDONLY | O_CLOEXEC, &f.fd) != 0)
         {
             *why = "the screen's picture could not be passed on";
+
             return nullptr;
         }
 
@@ -376,17 +385,21 @@ private:
         if (at == MAP_FAILED)
         {
             *why = "the screen's picture could not be read";
+
             return nullptr;
         }
 
         dma_buf_sync sync{ DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ };
+
         ::ioctl(f.fd, DMA_BUF_IOCTL_SYNC, &sync);
+
         auto out = std::make_shared<Picture>(int(b.width), int(b.height));
 
         const auto* from = static_cast<const std::uint8_t*>(at) + b.offsets[0];
         for (std::uint32_t y = 0; y < b.height; ++y)
         {
             std::uint8_t* to = out->data() + std::ptrdiff_t(y) * out->stride();
+
             std::memcpy(to, from + std::size_t(y) * b.pitches[0], std::size_t(b.width) * 4);
             putInOrder(to, b.width, *order);
         }
@@ -499,6 +512,7 @@ KmsScreen::~KmsScreen() = default;
 std::unique_ptr<KmsScreen> KmsScreen::open(std::string* why)
 {
     std::unique_ptr<KmsScreen> screen(new KmsScreen);
+
     return screen->d->open(why) ? std::move(screen) : nullptr;
 }
 

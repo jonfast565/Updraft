@@ -142,6 +142,7 @@ std::string MachineCopy::hardware()
 Json MachineCopy::read(const std::string& stateDir)
 {
     const Json parsed = Json::parse(Fs::readFile(stateDir + kFile, 4096).value_or("")).value_or(Json());
+
     return parsed["format"].integer() == 1 ? parsed : Json();
 }
 
@@ -156,6 +157,7 @@ std::string MachineCopy::idOf(const AgentConfig& config, const Json& record)
     const std::string own = config.machineId.empty() ? base::Platform::machineId() : config.machineId;
     const std::string taken = record["machine"].asString();
     const bool named = own != base::Platform::machineId() && own != record["from"].asString();
+
     return taken.empty() || named ? own : taken;
 }
 
@@ -172,6 +174,7 @@ void MachineCopy::settle(AgentConfig* config, bool starting, const Log& log, con
     }
 
     const std::string from = config->machineId.empty() ? base::Platform::machineId() : config->machineId;
+
     config->machineId = Crypto::sha256Hex(had + "|" + hardware).substr(0, 32);
 
     if (!starting)

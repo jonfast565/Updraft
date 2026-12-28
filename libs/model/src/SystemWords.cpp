@@ -25,12 +25,14 @@ std::string SystemWords::name(std::string_view id)
     }
 
     const Kind* kind = ReportTables::listOf(id);
+
     return kind ? std::string(kind->name) + " " + shortName(id) : std::string(id);
 }
 
 std::string SystemWords::shortName(std::string_view id)
 {
     const Kind* kind = ReportTables::listOf(id);
+
     return kind ? std::string(id.substr(kind->prefix.size())) : name(id);
 }
 
@@ -214,6 +216,7 @@ std::string SystemWords::reason(const std::string& why)
 std::string SystemWords::line(const SystemState& s)
 {
     const std::string why = reason(s.why);
+
     return state(s.is) + (why.empty() ? "" : ": " + why);
 }
 
@@ -250,6 +253,7 @@ std::vector<std::string> SystemWords::lines(const SystemReport::States& states, 
     };
 
     std::stable_sort(all.begin(), all.end(), isBefore);
+
     std::vector<std::string> out;
 
     for (const auto& [order, text] : all)
@@ -320,6 +324,7 @@ std::string SystemWords::sum(const SystemReport::States& states)
     };
 
     const auto good = std::count_if(states.begin(), states.end(), matches);
+
     return std::size_t(good) == states.size() ? "In place"
                                               : std::to_string(states.size() - std::size_t(good)) + " of " +
                                                     std::to_string(states.size()) + " not in place";

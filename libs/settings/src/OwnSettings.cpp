@@ -41,6 +41,7 @@ std::vector<std::string> OwnSettings::differences(const Json& before, const Json
         }
 
         const auto name = SettingWords::of(e->path);
+
         all.push_back(name.section + ": " + name.name);
     }
 
@@ -55,6 +56,7 @@ std::vector<std::string> OwnSettings::differences(const Json& before, const Json
 std::vector<std::string> OwnSettings::without(const std::vector<std::string>& locks, const std::string& path)
 {
     std::vector<std::string> out;
+
     const auto add = [&out](const std::string& lock)
     {
         if (std::find(out.begin(), out.end(), lock) == out.end())
@@ -189,10 +191,12 @@ bool OwnSettings::storedValue(const Json& own, const SettingsEdit::Change& wante
     if (const std::string wrong = LocalSettings::problem(wanted.path, wanted.value, whom); !wrong.empty())
     {
         *why = wrong;
+
         return false;
     }
 
     *value = LocalSettings::stored(wanted.path, wanted.value, SettingsSchema::at(own, wanted.path), why);
+
     return why->empty();
 }
 
@@ -201,9 +205,11 @@ std::optional<std::string> OwnSettings::apply(std::string_view text, const Setti
 {
     std::string reason;
     const auto before = Json::parse(text, &reason);
+
     const auto fail = [&](const std::string& r)
     {
         *why = r;
+
         return std::nullopt;
     };
 
@@ -225,6 +231,7 @@ std::optional<std::string> OwnSettings::apply(std::string_view text, const Setti
     }
 
     std::string ignored;
+
     // Alone too: when the fleet's settings have to be taken back, it is all there is. What was wrong with it before is
     // not this edit's fault.
     if (!reader.parses(own, &reason) && reader.parses(*before, &ignored))

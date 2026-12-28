@@ -18,12 +18,14 @@ bool FleetAdvice::oneLine(const std::string& s, std::size_t most)
     };
 
     const bool plain = std::none_of(s.begin(), s.end(), matches);
+
     return plain && Text::sanitizeUtf8(s) == s && Text::utf16Length(s) <= most;
 }
 
 std::string FleetAdvice::line(const std::string& title)
 {
     std::string clean = Text::sanitizeUtf8(title);
+
     const auto matches = [](char c)
     {
         return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;

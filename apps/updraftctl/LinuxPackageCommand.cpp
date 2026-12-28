@@ -26,6 +26,7 @@ base::CommandLine LinuxPackageCommand::options() const
 {
     base::CommandLine line("updraftctl " + m_kind, m_rpm ? "An RPM package around the setup program"
                                                          : "A Debian package around the setup program");
+
     line.add({ "output", "file", "Output file", "", { "o" } })
         .add({ "stub", "file", "The Linux updraft-setup program for the target architecture (required)", "" })
         .add(
@@ -120,6 +121,7 @@ bool LinuxPackageCommand::elfMatches(const std::string& b, const std::string& ar
     }
 
     const auto machine = std::uint16_t(static_cast<unsigned char>(b[18]) | static_cast<unsigned char>(b[19]) << 8);
+
     return (arch == "amd64" || arch == "x86_64") ? machine == 0x3E : machine == 0xB7;
 }
 
@@ -162,6 +164,7 @@ int LinuxPackageCommand::fill(const base::CommandLine& p, const PackageScript& f
     }
 
     const bool arm = f.target == "linux-arm64";
+
     s->arch = p.isSet("arch") ? p.value("arch") : m_rpm ? (arm ? "aarch64" : "x86_64") : (arm ? "arm64" : "amd64");
 
     const std::vector<std::string> ok =
@@ -196,8 +199,10 @@ int LinuxPackageCommand::fill(const base::CommandLine& p, const PackageScript& f
     s->version = f.version;
     s->description = s->name;
     s->maintainer = p.isSet("maintainer") ? p.value("maintainer") : "Unknown <root@localhost>";
+
     // where the setup (running as root) will install: needed to remove it again
     std::string why;
+
     s->instDir = f.linuxRootInstallDir(&why);
 
     if (s->instDir.empty())
@@ -221,6 +226,7 @@ int LinuxPackageCommand::readInputs(const base::CommandLine& p, const std::strin
         }
 
         *d = std::move(*content);
+
         return true;
     };
 

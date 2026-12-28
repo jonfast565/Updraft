@@ -25,7 +25,9 @@ public:
         ::updraft::test::Rows::column("location");
         ::updraft::test::Rows::column("allowed");
         ::updraft::test::Rows::column("strip");
+
         const std::string api = "https://api.github.com/repos/o/r/releases/assets/1";
+
         ::updraft::test::Rows::newRow("same origin relative")
             << static_cast<std::string>(api) << static_cast<std::string>(std::string("/other"))
             << static_cast<bool>(true) << static_cast<bool>(false);
@@ -60,8 +62,10 @@ public:
         UPDRAFT_FETCH(std::string, location);
         UPDRAFT_FETCH(bool, allowed);
         UPDRAFT_FETCH(bool, strip);
+
         const auto checked =
             ::updraft::test::Url::checkRedirect(::updraft::test::Url(from), ::updraft::test::Url(from), location);
+
         UPDRAFT_COMPARE(checked.allowed, allowed);
 
         if (allowed)
@@ -80,6 +84,7 @@ public:
         const ::updraft::test::Url origin("https://api.github.com/a");
         const auto checked = ::updraft::test::Url::checkRedirect(
             origin, ::updraft::test::Url("https://storage.example/b"), "https://storage.example/c");
+
         REQUIRE(checked.allowed);
         REQUIRE(checked.stripAuth);
     }

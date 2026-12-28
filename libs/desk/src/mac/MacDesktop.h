@@ -2,7 +2,7 @@
 // | File:        MacDesktop.h                                                                        |
 // | Description: On a Mac, captures the screen and puts in the remote person's input.                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "MacHold.h"
@@ -75,6 +75,7 @@ public:
         const auto before =
             m_heldSince.load() == updraft::desk::Clock::time_point{} ? lastLocalInput() : m_heldSince.load();
         const LocalInput now = m_hold.hold(on);
+
         m_heldSince = now == LocalInput::Held ? before : updraft::desk::Clock::time_point{};
         return now;
     }
@@ -84,6 +85,7 @@ public:
     void onEnded(EndedFn f) override
     {
         const std::lock_guard lock(m_endedLock);
+
         m_ended = std::move(f);
     }
 

@@ -14,6 +14,7 @@ bool ValueTable::isWhole(const Row& row, const TextStore& texts)
 {
     const bool hasAll = row.text == Row::Text::Complete || row.text == Row::Text::ServerOpened ||
                         (row.text == Row::Text::Unproven && !row.part);
+
     return hasAll && row.err.empty() && texts.size(row.out) <= std::int64_t(kMaxValue);
 }
 
@@ -36,6 +37,7 @@ std::string ValueTable::valueOf(const Json& object, const std::string& column)
     }
 
     const Json& value = object[column];
+
     return value.isString() ? value.asString() : value.dump();
 }
 

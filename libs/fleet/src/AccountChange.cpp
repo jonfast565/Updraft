@@ -142,6 +142,7 @@ std::string AccountChange::refusal(const AccountReport& now) const
     };
 
     const bool another = std::any_of(now.accounts.begin(), now.accounts.end(), std::move(matches));
+
     return another ? std::string() : "last-admin";
 }
 

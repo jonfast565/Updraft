@@ -25,6 +25,7 @@ LiveClient::LiveClient(const std::string& url, std::vector<Transport> transports
 void LiveClient::start(std::vector<std::string> topics)
 {
     Line::Hooks hooks;
+
     hooks.about = [this]
     {
         base::Json::Object object;

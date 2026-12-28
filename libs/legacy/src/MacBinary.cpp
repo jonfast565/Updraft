@@ -42,6 +42,7 @@ std::optional<MacBinary> MacBinary::parse(std::string_view h, std::int64_t fileS
     const auto fail = [why](const char* m)
     {
         *why = m;
+
         return std::nullopt;
     };
 

@@ -23,6 +23,7 @@ bool ScriptOption::read(const base::CommandLine& p, Script* s, std::string* why)
     if (!body)
     {
         *why = "--script: cannot read " + file + ": " + *why;
+
         return false;
     }
 
@@ -50,6 +51,7 @@ bool ScriptOption::read(const base::CommandLine& p, Script* s, std::string* why)
         if (!kind)
         {
             *why = "--check must be NAME:KIND:VALUE (KIND exit-code, output-contains, file-exists or program)";
+
             return false;
         }
 
@@ -85,6 +87,7 @@ bool ScriptOption::interpreter(const base::CommandLine& p, Script* s, std::strin
     {
         *why = "can't tell the script's language: " + languages.reason() + ". Say it with --interpreter (" +
                base::Text::join(ScriptLanguages::ids(), ", ") + ")";
+
         return false;
     }
 

@@ -67,6 +67,7 @@ std::string Message::dateHeader(base::TimePoint t)
     const std::chrono::year_month_day d(day);
     const std::chrono::hh_mm_ss<std::chrono::seconds> at(std::chrono::floor<std::chrono::seconds>(t - day));
     char out[64];
+
     std::snprintf(out, sizeof out, "%s, %02u %s %04d %02d:%02d:%02d +0000",
                   kDays[std::chrono::weekday(day).c_encoding()], unsigned(d.day()), kMonths[unsigned(d.month()) - 1],
                   int(d.year()), int(at.hours().count()), int(at.minutes().count()), int(at.seconds().count()));

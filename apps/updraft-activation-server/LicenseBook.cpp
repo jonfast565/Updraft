@@ -19,6 +19,7 @@ using updraft::base::Time;
 int LicenseBook::intOr(const Json& v, int def)
 {
     const auto number = v.integer();
+
     return number && *number >= INT_MIN && *number <= INT_MAX ? int(*number) : def;
 }
 
@@ -47,6 +48,7 @@ std::string LicenseBook::today()
 {
     const auto utc = updraft::base::LocalTime::fromUtc(Time::now());
     std::string text(10, '\0');
+
     std::snprintf(text.data(), text.size() + 1, "%04d-%02d-%02d", utc.year, utc.month, utc.day);
     return text;
 }
@@ -115,6 +117,7 @@ bool LicenseBook::load(const std::string& file, std::string* err)
     if (!text)
     {
         *err = "cannot read " + file;
+
         return false;
     }
 
@@ -123,6 +126,7 @@ bool LicenseBook::load(const std::string& file, std::string* err)
     if (!root || !root->isObject())
     {
         *err = file + " is not valid JSON";
+
         return false;
     }
 

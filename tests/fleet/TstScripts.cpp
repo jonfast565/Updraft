@@ -105,6 +105,7 @@ public:
         {
             REQUIRE_MESSAGE(ids.insert(d.id).second, d.id);
             REQUIRE_MESSAGE(codes.insert(d.missingCode).second, d.missingCode);
+
             // the server drops a result whose code has anything else in it
             REQUIRE_MESSAGE(d.missingCode.size() <= 24, d.missingCode);
             REQUIRE_MESSAGE(d.missingCode.find_first_not_of("abcdefghijklmnopqrstuvwxyz-") == std::string::npos,
@@ -134,6 +135,7 @@ public:
         const auto is = [](const char* file, const char* body, const char* id, By by)
         {
             const auto languages = ScriptLanguages::detect(file, body);
+
             REQUIRE_MESSAGE(languages.id == id, (std::string(file) + " / " + body + " -> " + languages.id));
             REQUIRE_MESSAGE(int(languages.by) == int(by), file);
         };
@@ -191,16 +193,21 @@ public:
         REQUIRE(ScriptLanguages::commandLine("cmd", "f", "macos").empty());
         REQUIRE(ScriptLanguages::commandLine("osascript", "f", "linux").empty());
         REQUIRE(ScriptLanguages::commandLine("lua", "f", "macos").empty());
+
 #ifndef _WIN32
         const auto line = ScriptLanguages::commandLine("sh", "/tmp/a b.sh", "macos");
+
         REQUIRE(line.size() == 2);
         UPDRAFT_COMPARE(line[1], std::string("/tmp/a b.sh")); // one argument, whatever is in it
+
         // the Windows folders, with a stand-in for %ProgramFiles%: the newest Python, and nothing outside the listed
         // places
         ::updraft::test::TempDir programs;
+
         const auto put = [&](const std::string& rel)
         {
             const std::string file = programs.path() + "/" + rel;
+
             REQUIRE(base::Fs::makeDirs(file.substr(0, file.rfind('/'))));
             REQUIRE(base::Fs::writeFileAtomic(file, "x"));
             std::filesystem::permissions(file, std::filesystem::perms::owner_all);
@@ -217,7 +224,9 @@ public:
 
         const char* before = std::getenv("ProgramFiles");
         const std::string keep = before ? before : "";
+
         setenv("ProgramFiles", programs.path().c_str(), 1);
+
         const std::string python = ScriptLanguages::locate("python3", "windows");
         const std::string node = ScriptLanguages::locate("node", "windows");
         const std::string pwsh = ScriptLanguages::locate("pwsh", "windows");
@@ -261,6 +270,7 @@ public:
         script.interpreter = "perl";
         script.body = "#!/bin/sh\necho hi\n";
         const auto now = base::Time::now();
+
         REQUIRE(base::Text::contains(CommandBuilder::buildScript(script, all, now, 0).error, "must name perl"));
         script.interpreter = "ruby";
         REQUIRE(base::Text::contains(CommandBuilder::buildScript(script, all, now, 0).error, "must name ruby"));
@@ -294,7 +304,9 @@ public:
         REQUIRE(warns(check("perl", "#!/bin/sh\n"), Kind::Shebang));
         REQUIRE(warns(check("bash", "#!/bin/bash -e\n"), Kind::Shebang));
         REQUIRE(!warns(check("bash", "#!/bin/bash\n"), Kind::Shebang));
+
         const auto zsh = check("zsh", "echo\n", { "windows-x64", "macos-arm64" });
+
         REQUIRE(zsh.size() == 1);
         REQUIRE(base::Text::contains(zsh[0].text, "Windows"));
         REQUIRE(warns(check("sh", "echo\xC2\xA0hi\n"), Kind::Hidden));
@@ -322,6 +334,7 @@ public:
         }
 
         const auto checked = check("sh", "password=hunter22\n");
+
         REQUIRE(!base::Text::contains(checked.at(0).text, "hunter22")); // the warning does not repeat it
 
         for (const ScriptTemplate& t : ScriptTemplate::all())
@@ -352,6 +365,7 @@ public:
         for (const auto& [id, good, bad] : scripts)
         {
             const auto ok = ScriptSyntax::check(id, good);
+
             REQUIRE_MESSAGE(!base::Fs::existsAny(mark), id);
 
             if (ok.state == ScriptSyntax::State::NotChecked)
@@ -362,7 +376,9 @@ public:
 
             ++checked;
             REQUIRE_MESSAGE(ok.state == ScriptSyntax::State::Ok, (id + ": " + ok.text));
+
             const auto problem = ScriptSyntax::check(id, bad);
+
             REQUIRE_MESSAGE(problem.state == ScriptSyntax::State::Problems, id);
             REQUIRE_MESSAGE(!problem.text.empty(), id);
         }
@@ -381,6 +397,7 @@ public:
         for (const ScriptTemplate& t : ScriptTemplate::all())
         {
             const auto otherChecked = ScriptSyntax::check(t.interpreter, t.body);
+
             REQUIRE_MESSAGE(otherChecked.state != ScriptSyntax::State::Problems,
                             (t.interpreter + " " + t.name + ": " + otherChecked.text));
         }
@@ -394,7 +411,9 @@ public:
         REQUIRE(has(kinds("bash", "if [ -f x ]; then"), "if", T::Keyword));
         REQUIRE(kinds("bash", "/opt/if/x foo-done").empty()); // not keywords inside a word
         REQUIRE(has(kinds("powershell", "if ($x -EQ 'a''b') { Get-Item -Path 3 }"), "'a''b'", T::String));
+
         const auto ps = kinds("pwsh", "if ($x -eq 1) { Get-Item -Path $env:TEMP }");
+
         REQUIRE(has(ps, "-eq", T::Operator));
         REQUIRE(has(ps, "-Path", T::Name));
         REQUIRE(has(ps, "Get-Item", T::Builtin));
@@ -406,7 +425,9 @@ public:
         REQUIRE(has(kinds("cmd", "IF EXIST \"%~dp0a\" GOTO x"), "IF", T::Keyword));
         REQUIRE(has(kinds("python3", "@staticmethod"), "@staticmethod", T::Name));
         REQUIRE(has(kinds("python3", "def f(x): return 0x1F  # n"), "0x1F", T::Number));
+
         const auto perl = kinds("perl", "my @a = map { s/a#b/c/r } split /,#/, $h{x}; # end");
+
         REQUIRE(has(perl, "s/a#b/c/r", T::String));
         REQUIRE(has(perl, "/,#/", T::String));
         REQUIRE(has(perl, "@a", T::Variable));
@@ -423,6 +444,7 @@ public:
     void colouringCarriesOverLines()
     {
         const std::string sh = "cat <<-EOF; cat <<'B'\nif $x\n\tEOF\nmore\nB\nif";
+
         REQUIRE(kinds("sh", sh, 1) == Pairs{ { "if $x", T::String } });
         REQUIRE(kinds("sh", sh, 2) == Pairs{ { "\tEOF", T::Operator } });
         REQUIRE(kinds("sh", sh, 3) == Pairs{ { "more", T::String } });
@@ -452,9 +474,11 @@ public:
         REQUIRE(kinds("node", "`a\nif` if", 1) == Pairs{ { "if`", T::String }, { "if", T::Keyword } });
         REQUIRE(kinds("node", "/* a\nif */ if", 1) == Pairs{ { "if */", T::Comment }, { "if", T::Keyword } });
         REQUIRE(kinds("osascript", "(* a (* b *)\n *) if", 1) == Pairs{ { " *)", T::Comment }, { "if", T::Keyword } });
+
         // another end mark is another state, so an editor knows the lines below changed
         ScriptLexState state;
         ScriptLexState scriptLexState;
+
         ScriptLexer::forInterpreter("sh")->line(u"cat <<EOF", &state);
         ScriptLexer::forInterpreter("sh")->line(u"cat <<END", &scriptLexState);
         REQUIRE(!(state == scriptLexState));
@@ -518,18 +542,21 @@ public:
                 }
 
                 const auto lines = ScriptLexer::forInterpreter(id)->script(base::Text::toUtf16(text));
+
                 REQUIRE(lines.size() == 1);
             }
         }
 
         const auto ms =
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begin).count();
+
         REQUIRE_MESSAGE(ms < 20000, ms); // about 400 texts of 48 KiB each
     }
 
     void theDocumentedTableIsTheRealOne()
     {
         ::updraft::test::File f(std::string(CONSOLE_DOC_PATH));
+
         REQUIRE(f.open(::updraft::test::File::ReadOnly));
         REQUIRE_MESSAGE(
             base::Text::contains(std::string(f.readAll()), ScriptLanguages::markdown()),

@@ -12,6 +12,7 @@ using base::Text;
 WindowsVersion WindowsVersion::read(const WindowsResources& resources)
 {
     WindowsVersion version;
+
     version.parse(resources.block(WindowsResources::kVersion));
     return version;
 }
@@ -63,6 +64,7 @@ std::string WindowsVersion::text(std::string_view block, std::u16string_view key
     }
 
     wanted.append(2, '\0');
+
     std::size_t at = block.find(wanted);
 
     if (at == std::string_view::npos)
@@ -71,6 +73,7 @@ std::string WindowsVersion::text(std::string_view block, std::u16string_view key
     }
 
     at = (at + wanted.size() + 3) & ~std::size_t(3);
+
     const Bytes text(block);
     std::u16string value;
 

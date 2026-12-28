@@ -27,33 +27,46 @@ struct TstNewFleet
     void makesEverythingAtOnce()
     {
         Rig rig;
+
         UPDRAFT_COMPARE(rig.fleet.whyNot(), std::string());
+
         const std::string why = rig.fleet.serve(rig.wanted);
+
         REQUIRE_MESSAGE(why.empty(), why);
         REQUIRE(base::TrustedPath::isPrivate(rig.folder));
         REQUIRE(!Fs::existsAny(rig.folder + "/first.json"));
         REQUIRE((!rig.ring.approver() && !rig.known.root())); // nothing else has changed yet
+
         const std::string config = *Fs::readFile(rig.folder + "/server.json", 1 << 16);
+
         REQUIRE(
             (config.find("admin_token") == std::string::npos && config.find("a few good words") == std::string::npos));
 
         UPDRAFT_COMPARE(rig.fleet.adopt(), std::string());
         UPDRAFT_COMPARE(rig.known.root()->name(), std::string("Example Ltd"));
+
         const auto me = rig.known.holder(rig.ring.approver()->publicKey);
+
         REQUIRE(me);
         UPDRAFT_COMPARE(me->id, std::string("alex"));
         REQUIRE((me->allows(Right::kGrant) && me->allows("command:terminal")));
+
         const Trust trust = rig.known.trust();
         const Account* server = trust.file()->find(NewFleet::kServer);
+
         REQUIRE((server && server->kind == Account::Kind::Service && server->allows(Right::kPolicy) &&
                  !server->allows(Right::kGrant)));
         REQUIRE(rig.ring.hasRootKey(rig.known.root()->key()));
 
         REQUIRE(!rig.ring.savedRoot()->copied); // it stays until there is another copy
+
         const std::string copy = rig.dir.path() + "/root.key";
+
         UPDRAFT_COMPARE(rig.ring.copyRootTo(copy), std::string());
         REQUIRE(base::TrustedPath::isPrivate(copy));
+
         const auto key = keys::ApprovalKey::load(keys::KeyRef::file(copy));
+
         REQUIRE((key.ok() && keys::ApprovalKey::publicKeyOf(key.key) == rig.known.root()->key()));
         rig.fleet.undo(); // too late: nothing is taken away
         REQUIRE((rig.server->running() && Fs::existsAny(rig.folder)));
@@ -79,20 +92,25 @@ struct TstNewFleet
     void leavesNothingWhenItFails()
     {
         const auto blocker = std::make_unique<Rig>(); // another server has the port
+
         UPDRAFT_COMPARE(blocker->fleet.serve(blocker->wanted), std::string());
         std::this_thread::sleep_for(std::chrono::seconds(1));
+
         Rig taken;
         taken.wanted.port = blocker->wanted.port;
         const std::string why = taken.fleet.serve(taken.wanted);
+
         REQUIRE_MESSAGE(why.find("could not start") != std::string::npos, why);
         REQUIRE((!Fs::existsAny(taken.folder) && !taken.server->running()));
 
         Rig refused;
         refused.server->refuses = "no";
+
         UPDRAFT_COMPARE(refused.fleet.serve(refused.wanted), std::string("no"));
         REQUIRE((!Fs::existsAny(refused.folder) && refused.server->stops > 0));
 
         Rig full; // the key store takes nothing
+
         UPDRAFT_COMPARE(full.fleet.serve(full.wanted), std::string());
         full.store->full = true;
         REQUIRE(!full.fleet.adopt().empty());
@@ -120,6 +138,7 @@ struct TstNewFleet
         }
 
         Rig rig;
+
         REQUIRE(Fs::writeFileAtomic(rig.dir.path() + "/x.pem", "nothing"));
         REQUIRE((!NewFleet::pemProblem(rig.dir.path() + "/x.pem", false).empty() &&
                  !NewFleet::pemProblem(rig.dir.path() + "/none.pem", true).empty()));
@@ -133,10 +152,12 @@ struct TstNewFleet
     void aNewerConsoleBringsANewerServer()
     {
         Rig rig;
+
         const auto carried = [&](const std::string& version, bool works)
         {
             const std::string dir = rig.dir.path() + "/carried-" + version;
             const std::string program = dir + "/bin/updraftfleetd";
+
             REQUIRE((Fs::makeDirs(dir + "/bin") && Fs::writeFileAtomic(dir + "/version", version + "\n")));
 
             if (works)
@@ -176,23 +197,30 @@ struct TstNewFleet
         };
 
         const std::string why = fleet.serve(rig.wanted);
+
         REQUIRE_MESSAGE(why.empty(), why);
         UPDRAFT_COMPARE(fleet.adopt(), std::string());
+
         OwnServer own(rig.folder, rig.server);
+
         own.setPatience({ std::chrono::seconds(20), std::chrono::seconds(1) });
         UPDRAFT_COMPARE(own.used(), std::string("0.0.1"));
         REQUIRE(!own.due(carried("0.0.0", true)));
 
         const std::atomic<bool> stop{ false };
         const auto next = carried(now, true);
+
         REQUIRE(own.due(next));
+
         auto done = own.update(next, stop);
+
         REQUIRE_MESSAGE(done.problem.empty(), done.problem);
         UPDRAFT_COMPARE(done.version, now);
         UPDRAFT_COMPARE(own.used(), now);
         REQUIRE(!own.due(next));
 
         const auto broken = carried("9.0.0", false);
+
         REQUIRE(own.due(broken));
         own.setPatience(
         {
@@ -205,7 +233,9 @@ struct TstNewFleet
         REQUIRE(!own.due(broken)); // not over and over
         REQUIRE(own.due(carried("9.0.1", false)));
         UPDRAFT_TRY(Fs::readFile(rig.folder + "/ready", 100).value_or("").starts_with(now + " "), 20000);
+
         const auto db = db::Database::open("sqlite:" + rig.folder + "/fleet.sqlite", nullptr);
+
         REQUIRE((db && std::get<std::int64_t>(db->scalar("SELECT count(*) FROM auth_accounts").value()) == 1));
     }
 
@@ -213,12 +243,15 @@ struct TstNewFleet
     {
         const std::string unit =
             ServerUnit::systemd({ "/opt/my \"apps\"/100%/server", "/home/a$b/server.json", "/tmp/log" });
+
         REQUIRE_MESSAGE(
             unit.find("ExecStart=\"/opt/my \\\"apps\\\"/100%%/server\" \"--config\" \"/home/a$$b/server.json\"\n") !=
                 std::string::npos,
             unit);
         UPDRAFT_COMPARE(ServerUnit::systemd({ "/a\nExecStart=/bad", "/b", "/c" }), std::string());
+
         const std::string plist = ServerUnit::launchd({ "/a & b/server", "/c/server.json", "/c/log" });
+
         REQUIRE((plist.find("/a &amp; b/server") != std::string::npos &&
                  plist.find("com.updraft.fleet-server") != std::string::npos));
     }

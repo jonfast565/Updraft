@@ -19,6 +19,7 @@ AppLife::AppLife(Facts facts, int everyMs, QObject* parent)
 bool AppLife::windowOpen()
 {
     const auto all = QGuiApplication::topLevelWindows();
+
     const auto matches = [](const QWindow* w)
     {
         return w->isVisible() && (w->type() == Qt::Window || w->type() == Qt::Dialog);

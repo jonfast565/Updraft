@@ -2,7 +2,7 @@
 // | File:        Access.h                                                                            |
 // | Description: The class Access                                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -36,6 +36,7 @@ struct Access
     static std::string list(const std::string& sddl)
     {
         const std::size_t at = sddl.find("D:");
+
         return at == std::string::npos ? "" : sddl.substr(at);
     }
 

@@ -2,7 +2,7 @@
 // | File:        Rig.h                                                                               |
 // | Description: Both ends of a manage session over a relay in one process, on a made-up machine.    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "FakeMachine.h"
@@ -71,8 +71,11 @@ public:
         RelayServer::Options options;
         options.agentKey = "report";
         options.viewerKey = "viewer";
+
         relay = std::make_unique<RelayServer>(options);
+
         std::string why;
+
         REQUIRE_MESSAGE(relay->start(&why), why);
         relay->allow(session, base::Time::now() + std::chrono::minutes(5));
         viewer.keys = sealed::Handshake::KeyPair::make();
@@ -104,6 +107,7 @@ public:
         options.role = agent ? RelayLink::Role::Agent : RelayLink::Role::Viewer;
         options.ticket =
             agent ? fleet::RelayTicket::agent("report", session) : fleet::RelayTicket::viewer("viewer", session);
+
         return std::make_unique<RelayLink>(options);
     }
 
@@ -113,7 +117,9 @@ public:
         host.viewerKey = viewer.keys.publicKey;
         host.machineId = machineId;
         host.machine = fake();
+
         HostSession::Events events;
+
         events.acted = [this](const HostSession::Acted& a)
         {
             const auto key = [&]
@@ -135,8 +141,10 @@ public:
         };
 
         h = std::make_unique<HostSession>(host, std::move(events));
+
         const std::string text =
             fleet::SessionProof::text(session, viewer.keys.publicKey, h->publicKey(), machineId, approvedFor);
+
         h->start({ machine.publicKey, Signature::make(DocumentKind::Session, text, machine.secretKey)->signature },
                  link(true));
     }
@@ -145,7 +153,9 @@ public:
     {
         viewer.session = session;
         viewer.machineId = machineId;
+
         ViewerSession::Events events;
+
         events.answered = [this](const std::string& key, const std::string&, bool)
         {
             const auto keepKey = [&]
@@ -253,6 +263,7 @@ public:
     {
         startHost();
         startViewer();
+
         const auto done = [&]
         {
             return welcome.has_value();
@@ -264,6 +275,7 @@ public:
     std::string answer(std::uint32_t id)
     {
         REQUIRE(id != 0);
+
         const auto isAnswered = [&]
         {
             return done.contains(id);
@@ -277,12 +289,14 @@ public:
     bool waitFor(F f, int ms = 15000)
     {
         std::unique_lock guard(lock);
+
         return m_changed.wait_for(guard, std::chrono::milliseconds(ms), f);
     }
 
     std::string said()
     {
         const std::lock_guard guard(lock);
+
         return "host: " + (summary ? summary->reason : "-") + ", viewer: " + viewerEnded +
                ", lines: " + std::to_string(lines.size());
     }
@@ -293,6 +307,7 @@ private:
     {
         {
             const std::lock_guard guard(lock);
+
             f();
         }
 

@@ -75,10 +75,12 @@ struct HostSession::Reading
             std::exchange(left, 0),
             std::move(held)
         });
+
         drop();
 
         {
             const std::lock_guard lock(s.m_lock);
+
             s.m_sent += plain.size();
         }
 
@@ -148,6 +150,7 @@ HostSession::~HostSession()
 session::HostLine::Events HostSession::events()
 {
     session::HostLine::Events events;
+
     events.received = [this](const std::string& plain)
     {
         received(plain);
@@ -161,6 +164,7 @@ session::HostLine::Events HostSession::events()
     events.stopping = [this]
     {
         const std::lock_guard lock(m_lock);
+
         m_over = true;
         m_wake.notify_all();
     };
@@ -184,12 +188,14 @@ session::HostLine::Events HostSession::events()
 bool HostSession::over() const
 {
     const std::lock_guard lock(m_lock);
+
     return m_over;
 }
 
 bool HostSession::stale(int turn) const
 {
     const std::lock_guard lock(m_lock);
+
     return m_over || m_logTurn != turn;
 }
 
@@ -227,6 +233,7 @@ void HostSession::begin()
     };
 
     m_answers = std::thread(work);
+
     const auto listener = [this]
     {
         readLogs();
@@ -266,6 +273,7 @@ void HostSession::answerAll()
     for (;;)
     {
         std::unique_lock lock(m_lock);
+
         const auto rule = [this]
         {
             return m_over || !m_questions.empty();
@@ -279,8 +287,10 @@ void HostSession::answerAll()
         }
 
         const Question question = std::move(m_questions.front());
+
         m_questions.pop_front();
         lock.unlock();
+
         const auto answerQuestion = [this](const auto& one)
         {
             answer(one);
@@ -322,6 +332,7 @@ void HostSession::sendRows(Part part, const std::vector<Item>& items)
 void HostSession::answer(const M::List& q)
 {
     const std::string reason = sendList(q);
+
     send(M::Done
     {
         q.id,
@@ -419,6 +430,7 @@ std::string HostSession::sendSources(std::uint32_t id)
 void HostSession::answer(const M::Act& q)
 {
     const std::string what = std::string(Words::of(q.op)) + ' ' + q.name;
+
     act(q.id, what, m_opt.control ? m_machine->act(q.op, q.name) : "view-only");
 }
 
@@ -427,6 +439,7 @@ void HostSession::answer(const M::End& q)
 {
     std::string name;
     const std::string code = endProcess(q, &name);
+
     act(q.id,
         (q.force ? "Kill process " : "End process ") + std::to_string(q.pid) + (name.empty() ? "" : " (" + name + ")"),
         code);
@@ -440,6 +453,7 @@ std::string HostSession::endProcess(const M::End& q, std::string* name)
     }
 
     const auto all = m_machine->processes();
+
     const auto matches = [&](const Process& p)
     {
         return p.pid == q.pid && p.started == q.started;
@@ -453,6 +467,7 @@ std::string HostSession::endProcess(const M::End& q, std::string* name)
     }
 
     *name = Limits::cut(it->name, Limits::kName);
+
     return it->fixed.empty() ? m_machine->end(q.pid, q.started, q.force) : it->fixed;
 }
 
@@ -479,6 +494,7 @@ void HostSession::readLog(const M::ReadLog& log, int turn)
         std::chrono::duration_cast<std::chrono::milliseconds>(base::Time::now().time_since_epoch()).count();
     Searched searched{ *this, log.id, now, std::int64_t(log.filter.minutes) * 60 * 1000 };
     Machine::Sink sink;
+
     sink.line = [&reading](LogLine l)
     {
         reading.line(std::move(l));
@@ -515,6 +531,7 @@ void HostSession::readLog(const M::ReadLog& log, int turn)
     sink.enough = [this, turn]
     {
         const std::lock_guard guard(m_lock);
+
         return m_finished == turn;
     };
 
@@ -524,6 +541,7 @@ void HostSession::readLog(const M::ReadLog& log, int turn)
     };
 
     const std::string why = m_machine->log(log.filter, sink);
+
     reading.flush();
 
     if ((!why.empty() || !reading.live) && !stale(turn))
@@ -542,6 +560,7 @@ void HostSession::readLogs()
     for (;;)
     {
         std::unique_lock lock(m_lock);
+
         const auto rule = [&]
         {
             return m_over || (m_log && m_logTurn != done);
@@ -556,6 +575,7 @@ void HostSession::readLogs()
 
         const M::ReadLog log = *m_log;
         const int turn = done = m_logTurn;
+
         lock.unlock();
         readLog(log, turn);
     }
@@ -564,6 +584,7 @@ void HostSession::readLogs()
 void HostSession::setLog(std::optional<M::ReadLog> log)
 {
     const std::lock_guard lock(m_lock);
+
     m_log = std::move(log);
     ++m_logTurn;
     m_wake.notify_all();

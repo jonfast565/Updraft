@@ -118,6 +118,7 @@ int ResultsCommand::usage(const std::string& why)
 CommandLine ResultsCommand::options()
 {
     CommandLine line("updraftctl fleet results", "What a push came to on every machine");
+
     line.add({ "server", "url", "Fleet server base URL (a rollout knows its own)", "" })
         .add(
             {
@@ -178,6 +179,7 @@ std::optional<int> ResultsCommand::readRollout(const std::vector<std::string>& a
     std::string why;
     const publish::PlanStore store(line.isSet("dir") ? base::Fs::absolutePath(line.value("dir"))
                                                      : publish::PlanStore::defaultDir());
+
     request->plan = store.load(line.value("rollout"), &why);
 
     if (!request->plan)
@@ -202,6 +204,7 @@ std::optional<int> ResultsCommand::readRollout(const std::vector<std::string>& a
     {
         // the plan names the server whose answers it is judged by
         std::vector<std::string> with = args;
+
         with.insert(with.end(), { "--server", request->plan->server });
         return run(with);
     }

@@ -19,6 +19,7 @@ Process::Options SystemTools::toolOptions()
     options.workingDir = "/";
     options.processGroup = true;
     base::Environment env; // nothing of the agent's own; plain English output
+
     env.insert("PATH", "/usr/bin:/bin:/usr/sbin:/sbin");
     env.insert("LC_ALL", "C");
     env.insert("SYSTEMD_COLORS", "0");
@@ -30,10 +31,12 @@ Process::Options SystemTools::toolOptions()
 SystemTools SystemTools::real(manage::Machine::Stopped stopped)
 {
     SystemTools tools;
+
     tools.run = [stopped](const std::string& program, const std::vector<std::string>& args)
     {
         Process::Options options = toolOptions();
         options.cancelled = stopped;
+
         return Process::run(program, args, options);
     };
 
@@ -47,6 +50,7 @@ SystemTools SystemTools::real(manage::Machine::Stopped stopped)
         options.discardStderr = true;
         options.cancelled = stop;
         LineReader reader(line);
+
         options.onOutput = [&](std::string_view piece)
         {
             if (stop())

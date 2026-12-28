@@ -27,6 +27,7 @@ bool Answer::ask(legacy::Host::Answer* answer, std::string* why)
     if (!m_stream || !CFReadStreamOpen(m_stream.get()) || !wait())
     {
         *why = failure();
+
         return false;
     }
 
@@ -36,12 +37,14 @@ bool Answer::ask(legacy::Host::Answer* answer, std::string* why)
     if (!head)
     {
         *why = failure();
+
         return false;
     }
 
     const long code = CFHTTPMessageGetResponseStatusCode(head.get());
     const Text size(CFHTTPMessageCopyHeaderFieldValue(head.get(), CFSTR("Content-Length")));
     char digits[24] = {};
+
     answer->length = size && CFStringGetCString(size.get(), digits, sizeof digits, kCFStringEncodingASCII)
                          ? std::strtoll(digits, nullptr, 10)
                          : -1;
@@ -63,6 +66,7 @@ bool Answer::ask(legacy::Host::Answer* answer, std::string* why)
            : code / 100 == 3
                ? "it sends the client elsewhere (" + std::to_string(code) + "): put the final address in source.url"
                : "it answered " + std::to_string(code);
+
     return false;
 }
 
@@ -115,6 +119,7 @@ CFDictionaryRef Answer::only(const legacy::Proxy& p)
     };
 
     const void* values[] = { server.get(), port.get(), server.get(), port.get() };
+
     return CFDictionaryCreate(nullptr, names, values, 4, &kCFTypeDictionaryKeyCallBacks,
                               &kCFTypeDictionaryValueCallBacks);
 }
@@ -161,7 +166,9 @@ std::string Answer::failure()
     }
 
     UInt8 none = 0;
+
     CFReadStreamRead(m_stream.get(), &none, 1); // newer systems tell what went wrong only to a read
+
     const CFStreamError error = CFReadStreamGetError(m_stream.get());
 
     if (error.domain == kCFStreamErrorDomainNetDB)

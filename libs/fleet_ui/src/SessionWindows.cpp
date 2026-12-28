@@ -31,6 +31,7 @@ SessionWindows::Open SessionWindows::make(CommandAction kind, const QString& mac
     const char* file = nullptr;
     const char* place = nullptr;
     QVariant desk;
+
     const auto use = [&]<class Desk>(std::unique_ptr<Desk> d, const char* itsFile, const char* itsPlace)
     {
         desk = QVariant::fromValue(d.get());
@@ -55,6 +56,7 @@ SessionWindows::Open SessionWindows::make(CommandAction kind, const QString& mac
     open.window = quick_style::Engine::shared().window("Updraft.Fleet", file, { { QStringLiteral("desk"), desk } });
     open.window->setIcon(ui_style::fleetIcon());
     quick_style::WindowPlace::keep(m_places, place, *open.window);
+
     const auto onActiveChanged = [w = open.window.get(), d = open.desk.get()]
     {
         if (w->isActive())
@@ -75,6 +77,7 @@ void SessionWindows::open(CommandAction kind, const QString& machine, const QStr
     if (it == m_open.end())
     {
         it = m_open.emplace(which, make(kind, machine, name)).first;
+
         // Closed is gone, and the session with it. Not at once: its own code is still running.
         auto onVisibleChanged = [this, which](bool shown)
         {
@@ -113,12 +116,14 @@ ApproveDesk* SessionWindows::approving() const
 QQuickWindow* SessionWindows::window(CommandAction kind, const QString& machine) const
 {
     const auto it = m_open.find({ kind, machine });
+
     return it == m_open.end() ? nullptr : it->second.window.get();
 }
 
 SessionDesk* SessionWindows::desk(CommandAction kind, const QString& machine) const
 {
     const auto it = m_open.find({ kind, machine });
+
     return it == m_open.end() ? nullptr : it->second.desk.get();
 }
 

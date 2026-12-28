@@ -29,6 +29,7 @@ bool Loaded::load(const Cli& c, const std::string& input, bool forUninstall)
     }
 
     const auto compiled = uds::compileFile(input, co);
+
     Common::print(compiled.diagnostics);
 
     if (!compiled.ok())
@@ -44,6 +45,7 @@ bool Loaded::load(const Cli& c, const std::string& input, bool forUninstall)
 bool Loaded::unpack(const std::string& input, bool forUninstall)
 {
     tmp = std::make_unique<base::ScratchDir>();
+
     const auto extracted = pkg::Package::extract(input, tmp->path() + "/x");
 
     if (!extracted)
@@ -55,6 +57,7 @@ bool Loaded::unpack(const std::string& input, bool forUninstall)
     const std::string& ir =
         forUninstall && !extracted->uninstallScript.empty() ? extracted->uninstallScript : extracted->installScript;
     std::string text;
+
     program = uds::Program::parse(ir, &text);
 
     if (!program)

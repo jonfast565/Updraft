@@ -46,6 +46,7 @@ public:
         const auto alex = fleet.person("alex", { "release" });
         std::string why;
         KnownFleet knownFleet(file);
+
         CHECK(!knownFleet.root());
         CHECK(knownFleet.take(fleet.json(), fleet.sig(), &why) == Taken::Refused); // nobody said which root counts
         REQUIRE_MESSAGE(knownFleet.setRoot(fleet.root.front(), &why), why);
@@ -53,10 +54,13 @@ public:
         CHECK(knownFleet.take(other.json(), other.sig(), &why) == Taken::Refused);
 
         KnownFleet again(file);
+
         CHECK_EQ(again.problem(), "");
         CHECK_EQ(again.trust().serial(), 1);
+
         const auto who = again.holder(Crypto::generateKeyPair().publicKey);
         const auto me = again.holder(fleet.file.accounts[0].certificates[0].key);
+
         CHECK((!who && me && me->id == "alex"));
 
         REQUIRE(again.setRoot(other.root.front(), &why)); // another fleet: nobody of the old one counts
@@ -68,9 +72,12 @@ public:
         base::ScratchDir dir;
         const std::string file = dir.path() + "/fleet.json";
         TestFleet fleet;
+
         fleet.person("alex", { "release" });
+
         std::string why;
         KnownFleet knownFleet(file);
+
         REQUIRE((knownFleet.setRoot(fleet.root.front(), &why) &&
                  knownFleet.take(fleet.json(), fleet.sig(), &why) == Taken::Changed));
 
@@ -78,7 +85,9 @@ public:
         for (std::size_t cut = 0; cut + 2 < good.size(); cut += 97)
         {
             REQUIRE(Fs::writeFileAtomic(file, good.substr(0, cut)));
+
             KnownFleet bad(file);
+
             REQUIRE((!bad.problem().empty() && !bad.root() && !bad.trust().file()));
         }
     }
@@ -87,16 +96,20 @@ public:
     {
         TestFleet fleet;
         Rig rig(fleet);
+
         const auto open = [&](const std::optional<TrustEditor::Signed>& s)
         {
             return TrustEditor::open(rig.issuer(), s ? s->json : "", s ? s->signature : "", &rig.why);
         };
 
         auto opened = open(std::nullopt);
+
         REQUIRE_MESSAGE(opened, rig.why);
+
         const auto alex = Crypto::generateKeyPair();
         const auto next = Crypto::generateKeyPair();
         const auto third = Crypto::generateKeyPair();
+
         CHECK_EQ(opened->add(rig.request("alex", alex),
                              { Account::Kind::Person, "Alex", { "release", "command:run-script" }, {} }, rig.quarter),
                  "");
@@ -113,10 +126,13 @@ public:
         CHECK(!opened->add(rig.request("copy", alex), { Account::Kind::Person, "", { "release" }, {} }, rig.quarter)
                    .empty()); // one key is one account's
         CHECK_EQ(opened->file().accounts.size(), std::size_t(1));
+
         auto result = opened->finish(base::Time::now(), &rig.why);
+
         REQUIRE_MESSAGE(result, rig.why);
 
         KnownFleet knownFleet{ std::string() };
+
         REQUIRE((knownFleet.setRoot(fleet.root.front(), &rig.why) &&
                  knownFleet.take(result->json, result->signature, &rig.why) == Taken::Changed));
         opened = open(result);
@@ -147,8 +163,11 @@ public:
     {
         TestFleet fleet;
         TestFleet other;
+
         fleet.person("alex", { "release" });
+
         std::string why;
+
         CHECK(!TrustEditor::open(Rig(other).issuer(), fleet.json(), fleet.sig(), &why));
         CHECK(Text::contains(why, "root"));
         CHECK(!TrustEditor::open(Rig(fleet).issuer(), fleet.json(), {}, &why));
@@ -158,15 +177,18 @@ public:
     void theCommandLine()
     {
         base::ScratchDir dir;
+
         const auto at = [&](const std::string& name)
         {
             return dir.path() + "/" + name;
         };
 
         std::string said;
+
         const auto ctl = [&](std::vector<std::string> args)
         {
             const auto result = base::Process::run(UPDRAFTCTL_EXE, args);
+
             said = Text::replaceAll(result.output + result.errorOutput, "\r\n", "\n");
             return result.exitCode;
         };
@@ -277,6 +299,7 @@ public:
 
         const std::string good = *Fs::readFile(at("channels.json"), 65536);
         std::string bad = good;
+
         bad.replace(bad.find("1.0.0"), 5, "6.6.6");
         REQUIRE(Fs::writeFileAtomic(at("channels.json"), bad));
         CHECK((verify("channels.json") == 1 && promote("2.0.0", "alex.key") == 1)); // and it is not signed over
@@ -302,6 +325,7 @@ private:
         Issuer issuer()
         {
             auto one = Issuer::with(fleet.root.front(), fleet.rootPair.secretKey, &why);
+
             REQUIRE_MESSAGE(one, why);
             return *one;
         }
@@ -309,6 +333,7 @@ private:
         Request request(const std::string& id, const Crypto::KeyPair& pair)
         {
             auto parsedRequest = Request::parse(Request::make(id, pair.secretKey), &why);
+
             REQUIRE_MESSAGE(parsedRequest, why);
             return *parsedRequest;
         }

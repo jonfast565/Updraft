@@ -27,6 +27,7 @@ bool SetupCommand::read(const std::string& file, First* first, std::string* why)
     if (!TrustedPath::isPrivate(file))
     {
         *why = "others can read " + file;
+
         return false;
     }
 
@@ -40,6 +41,7 @@ bool SetupCommand::read(const std::string& file, First* first, std::string* why)
     if (!Fs::remove(file))
     {
         *why = "cannot remove " + file;
+
         return false;
     }
 
@@ -86,16 +88,19 @@ bool SetupCommand::make(const std::string& config, const First& first, std::stri
     if (FleetServer::sqliteFile(options).empty() && options.dbUrl.empty())
     {
         *why = "a server without a database keeps no accounts";
+
         return false;
     }
 
     if (!options.approver.on())
     {
         *why = "the config has no approver";
+
         return false;
     }
 
     options.accounts.events = EventLog::write;
+
     FleetServer server(options);
 
     if (!server.start(why))
@@ -110,6 +115,7 @@ bool SetupCommand::make(const std::string& config, const First& first, std::stri
         if (!store.all().empty())
         {
             *why = "this server has accounts already";
+
             return;
         }
 
@@ -136,8 +142,10 @@ int SetupCommand::run(const std::vector<std::string>& args)
 {
     updraft::base::CommandLine line("updraftfleetd setup",
                                     "The first admin of a new fleet, for the console on this computer");
+
     line.add({ "config", "file", "The server's settings file", "" })
         .add({ "first", "file", "Who the first admin is; it is removed once it is read", "" });
+
     std::string why;
     std::string request;
 

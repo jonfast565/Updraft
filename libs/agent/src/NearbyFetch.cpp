@@ -20,7 +20,9 @@ NearbyFetch::NearbyFetch(io::HttpClient& http, io::Scheduler& scheduler, std::ve
       m_pace(scheduler)
 {
     setLimits({});
+
     DownloadManager::Events downloads;
+
     downloads.progress = [this](const DownloadProgress& p)
     {
         if (p.id != m_id)
@@ -54,6 +56,7 @@ NearbyFetch::NearbyFetch(io::HttpClient& http, io::Scheduler& scheduler, std::ve
 
     m_downloads.setEvents(std::move(downloads));
     m_pace.setRepeating(true);
+
     const auto callback = [this]
     {
         checkPace();
@@ -65,10 +68,12 @@ NearbyFetch::NearbyFetch(io::HttpClient& http, io::Scheduler& scheduler, std::ve
 void NearbyFetch::setLimits(const Limits& l)
 {
     m_limits = l;
+
     DownloadManager::Options options;
     options.maxAttempts = 1;
     options.retryMismatch = false;
     options.transferTimeoutMs = l.silenceMs;
+
     m_downloads.setOptions(options);
 }
 
@@ -121,6 +126,7 @@ void NearbyFetch::askNext()
 
     DownloadRequest request;
     request.request.url = m_peers[m_next++] + path;
+
     request.request.setHeader("Authorization", pass);
     request.request.setHeader("User-Agent", "updraft-agent");
     request.request.direct = true;
@@ -137,7 +143,9 @@ void NearbyFetch::onFinished()
 {
     m_id = 0;
     m_pace.stop();
+
     std::error_code ec;
+
     std::filesystem::rename(Fs::path(partial()), Fs::path(m_package.dest), ec);
 
     if (!ec)
@@ -164,6 +172,7 @@ void NearbyFetch::checkPace()
     }
 
     const bool enough = m_received - m_atLastLook >= m_limits.minBytesPerPace;
+
     m_atLastLook = m_received;
 
     if (enough)

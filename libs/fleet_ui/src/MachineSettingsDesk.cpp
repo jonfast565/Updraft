@@ -47,6 +47,7 @@ MachineSettingsDesk::MachineSettingsDesk(ConsoleCore* core, QObject* parent)
     connect(&m_source, &FleetSettings::statesChanged, this, &MachineSettingsDesk::showSettings);
     connect(&m_source, &FleetSettings::machineLoaded, this, &MachineSettingsDesk::showSettings);
     connect(&m_source, &FleetSettings::said, core, &ConsoleCore::showNotice);
+
     const auto names = [this]
     {
         showPlaces();
@@ -57,6 +58,7 @@ MachineSettingsDesk::MachineSettingsDesk(ConsoleCore* core, QObject* parent)
     connect(core->client(), &QtFleetClient::machinesChanged, this, names);
     connect(core->sorting(), &FleetSorting::changed, this, names);
     connect(core->joinDesk(), &JoinDesk::changed, this, names);
+
     const auto onChanged = [this]
     {
         askServer();
@@ -64,6 +66,7 @@ MachineSettingsDesk::MachineSettingsDesk(ConsoleCore* core, QObject* parent)
     };
 
     connect(core->session(), &SessionController::changed, this, onChanged);
+
     const auto onConnectionChanged = [this](bool ok)
     {
         if (ok)
@@ -84,6 +87,7 @@ MachineSettingsDesk::MachineSettingsDesk(ConsoleCore* core, QObject* parent)
 QString MachineSettingsDesk::roleWhy() const
 {
     const RoleGate* gate = m_core->session()->gate();
+
     return gate->may("operator") ? QString() : gate->why("operator");
 }
 
@@ -323,6 +327,7 @@ void MachineSettingsDesk::propose(const QString& machine, const QString& path, c
     setSearch({});
     setOnlySet(false);
     choose(path);
+
     const Entry* entry = SettingsSchema::find(path.toStdString());
 
     if (!entry || !whyNotSet().isEmpty())
@@ -358,6 +363,7 @@ void MachineSettingsDesk::move(int by)
     }
 
     QStringList groups = m_source.groups();
+
     groups.move(groupAt(), groupAt() + (by < 0 ? -1 : 1));
     m_source.setOrder(groups);
 }
@@ -531,6 +537,7 @@ QString MachineSettingsDesk::noOffer() const
 QString MachineSettingsDesk::valueText(const Entry& e, const Json& v)
 {
     const auto* shape = v.isNull() ? nullptr : settings::SettingShape::of(e.path);
+
     return shape ? Plain::q(shape->summary(v)) : SettingName::value(e, v);
 }
 
@@ -665,6 +672,7 @@ bool MachineSettingsDesk::covers(const QJsonObject& m) const
 
     const QJsonArray among =
         m.value(m_place.scope == u"group" ? u"host_groups" : u"tags").toArray(); // a category's value is a tag
+
     return among.contains(m_place.name);
 }
 
@@ -704,12 +712,14 @@ bool MachineSettingsDesk::asleep(const Entry& e, const Json& here, const Json& e
     const Json wide = m_place.scope == u"machine" ? m_source.machine()["settings"][kApply]["value"]
                                                   : SettingsSchema::at(everyone, kApply);
     const std::string& now = (own.isNull() ? wide : own).asString();
+
     return now.empty() || now == "off";
 }
 
 QString MachineSettingsDesk::standNote(const std::string& path) const
 {
     const auto all = standsOf(path);
+
     const auto fine = [](const Stand& s)
     {
         const auto matches = [](const auto& one)
@@ -742,6 +752,7 @@ void MachineSettingsDesk::showStands()
     const auto stands = standsOf(m_chosen.toStdString());
     QList<QVariantMap> rows = entryStands(stands);
     QList<QVariantMap> machines = machineStands(stands);
+
     shorten(&rows, QStringLiteral("more"));
     shorten(&machines, QStringLiteral("more machines"));
     m_stands.put(rows + machines);
@@ -964,6 +975,7 @@ QString MachineSettingsDesk::whyNotChange() const
     }
 
     const bool wide = m_place.scope == u"group" || m_place.scope == u"category";
+
     return wide && m_chosen == u"host_groups" ? tr("Set a machine's groups on the machine itself, or for all machines.")
                                               : QString();
 }
@@ -992,6 +1004,7 @@ void MachineSettingsDesk::change()
 
     const QStringList groups = m_chosen == u"host_groups" ? reportedGroups() : QStringList();
     const QString where = reach().isEmpty() ? name() : tr("%1 (%2)").arg(name(), reach());
+
     const auto set = [this, place = m_place, path = m_chosen](const Json& value)
     {
         const auto answer = [this](const QString& why)
@@ -1043,6 +1056,7 @@ void MachineSettingsDesk::offerKnown(const QJsonArray& machines)
     {
         const QStringList packages = PushPlanner::factKeys(machines, QStringLiteral("package."),
                                                            { QStringLiteral(".version"), QStringLiteral(".state") });
+
         m_form.know(
         {
             { QStringLiteral("name"), PushPlanner::products(machines) },
@@ -1099,6 +1113,7 @@ void MachineSettingsDesk::clear()
     }
 
     const auto words = SettingName::of(entry()->path);
+
     const auto clearSetting = [this, place = m_place, path = m_chosen]
     {
         m_source.set(place, path, Json());
@@ -1208,6 +1223,7 @@ std::vector<std::pair<QString, QString>> MachineSettingsDesk::changesOf(const ke
         }
 
         const auto words = SettingName::of(setting.path);
+
         changes.emplace_back(QStringLiteral("%1: %2").arg(words.section, words.name),
                              gone ? tr("Back to the machine's own") : Plain::lines(now).join(u'\n'));
     }
@@ -1241,6 +1257,7 @@ void MachineSettingsDesk::askToApprove()
         }
 
         m_toApprove = all;
+
         const auto names = [this](const std::string& m)
         {
             return m_core->joinDesk()->nameOf(Plain::q(m)).toStdString();
@@ -1288,6 +1305,7 @@ QString MachineSettingsDesk::approveRest() const
 void MachineSettingsDesk::approve()
 {
     const FleetSettings::Waiting all = m_toApprove;
+
     dropApproving();
 
     if (!all.empty() && roleWhy().isEmpty())

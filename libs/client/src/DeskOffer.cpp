@@ -17,6 +17,7 @@ std::optional<DeskOffer> DeskOffer::read(const Json& sent, bool system, base::Ti
     const auto refuse = [why](std::string text)
     {
         *why = std::move(text);
+
         return std::nullopt;
     };
 

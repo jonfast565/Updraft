@@ -32,6 +32,7 @@ std::unique_ptr<Stream> Download::open(Host& host, const Address& file, std::str
         if (hop == kMostHops)
         {
             *why = file.server() + ": it redirects too many times";
+
             return nullptr;
         }
 
@@ -41,6 +42,7 @@ std::unique_ptr<Stream> Download::open(Host& host, const Address& file, std::str
         if (!next)
         {
             *why = at.server() + ": its redirect was refused: " + reason;
+
             return nullptr;
         }
 
@@ -69,6 +71,7 @@ std::unique_ptr<Stream> Download::ask(Host& host, const Address& file, const std
     if (!server)
     {
         *why = reason;
+
         return nullptr;
     }
 
@@ -81,6 +84,7 @@ std::unique_ptr<Stream> Download::ask(Host& host, const Address& file, const std
     }
 
     *why = file.server() + ": " + reason + " (" + file.path() + ")";
+
     return nullptr;
 }
 
@@ -89,7 +93,9 @@ std::unique_ptr<Stream> Download::connected(Host& host, const Address& file, std
     std::string reason;
     const bool https = file.kind() == Address::Kind::Https;
     const auto proxy = file.web() ? host.proxyFor(file.server()) : std::nullopt;
+
     host.working({});
+
     auto connect =
         proxy ? host.connect(proxy->server, proxy->port, &reason) : host.connect(file.server(), file.port(), &reason);
 
@@ -97,12 +103,14 @@ std::unique_ptr<Stream> Download::connected(Host& host, const Address& file, std
     {
         *why = "Cannot reach " + (proxy ? "the proxy " + proxy->server : file.server()) +
                (reason.empty() ? "" : ": " + reason);
+
         return nullptr;
     }
 
     if (https && proxy && !tunnel(host, *connect, file, *proxy, &reason))
     {
         *why = "The proxy " + proxy->server + ": " + reason;
+
         return nullptr;
     }
 
@@ -127,6 +135,7 @@ bool Download::tunnel(Host& host, Stream& proxy, const Address& file, const Prox
     if (!proxy.write(ask.data(), ask.size()))
     {
         *why = "the connection broke off";
+
         return false;
     }
 
@@ -138,6 +147,7 @@ bool Download::tunnel(Host& host, Stream& proxy, const Address& file, const Prox
         if (head.size() >= kMaxHead || proxy.read(&c, 1) != 1)
         {
             *why = "not an answer this client understands";
+
             return false;
         }
 
@@ -153,6 +163,7 @@ bool Download::tunnel(Host& host, Stream& proxy, const Address& file, const Prox
 
     *why = code == "407" ? "it asks for a name and password: Settings, Network, Proxy"
                          : "it does not let this computer through (" + code + ")";
+
     return false;
 }
 
@@ -161,18 +172,22 @@ std::unique_ptr<Stream> Download::fetched(Host& host, const Address& file, std::
 {
     std::string reason;
     Host::Answer answer;
+
     host.working({});
+
     auto result = host.fetch(file, host.ownProxy(), &answer, &reason);
 
     if (!result)
     {
         *elsewhere = answer.elsewhere;
         *why = file.server() + ": " + reason + " (" + file.path() + ")";
+
         return nullptr;
     }
 
     std::unique_ptr<Download> download(new Download(host, std::move(result)));
     download->m_left = answer.length;
+
     return download;
 }
 
@@ -213,6 +228,7 @@ bool Download::startHttp(const Address& file, const std::optional<Proxy>& proxy,
     if (!m_server->write(ask.data(), ask.size()))
     {
         *why = "the connection broke off";
+
         return false;
     }
 
@@ -223,12 +239,14 @@ bool Download::startHttp(const Address& file, const std::optional<Proxy>& proxy,
         if (m_waiting.size() > kMaxHead)
         {
             *why = "not an answer this client understands";
+
             return false;
         }
 
         if (receive() <= 0)
         {
             *why = m_waiting.empty() ? "no answer" : "the connection broke off";
+
             return false;
         }
     }
@@ -252,6 +270,7 @@ bool Download::startGopher(const Address& file, std::string* why)
     if (!m_server->write(ask.data(), ask.size()))
     {
         *why = "the connection broke off";
+
         return false;
     }
 
@@ -265,6 +284,7 @@ bool Download::startGopher(const Address& file, std::string* why)
     if (n < 0 || (n == 0 && m_waiting.empty()))
     {
         *why = "no answer";
+
         return false;
     }
 
@@ -276,12 +296,14 @@ bool Download::startGopher(const Address& file, std::string* why)
     }
 
     *why = std::string(kMissing);
+
     return false;
 }
 
 bool Download::gopherError(std::string_view answer)
 {
     const std::string_view line = answer.substr(0, answer.find('\n'));
+
     return !line.empty() && line.front() == '3' && std::count(line.begin(), line.end(), '\t') >= 3;
 }
 
@@ -290,6 +312,7 @@ std::optional<std::int64_t> Download::length(std::string_view head, std::string*
     const auto fail = [why](std::string m)
     {
         *why = std::move(m);
+
         return std::nullopt;
     };
 
@@ -370,13 +393,16 @@ bool Download::tooSlow() const
     constexpr std::int64_t kGrace = 60;
     constexpr std::int64_t kLeastPerSecond = 100;
     const std::int64_t seconds = m_host.uptimeSeconds() - m_started;
+
     return seconds > kGrace && m_received < (seconds - kGrace) * kLeastPerSecond;
 }
 
 std::ptrdiff_t Download::receive()
 {
     char block[8 * 1024];
+
     m_host.working({});
+
     const std::ptrdiff_t n = tooSlow() ? -1 : m_server->read(block, sizeof block);
 
     if (n <= 0)

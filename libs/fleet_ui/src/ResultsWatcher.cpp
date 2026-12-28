@@ -41,6 +41,7 @@ ResultsWatcher::ResultsWatcher(QtFleetClient* client, ResultsSink* sink, QObject
     m_timer.setSingleShot(true);
     m_timer.setInterval(kPollMs);
     connect(&m_timer, &LiveTimer::timeout, this, &ResultsWatcher::round);
+
     const auto onKeysChanged = [this]
     {
         if (m_collector)
@@ -65,6 +66,7 @@ void ResultsWatcher::watch(const QStringList& commands)
     }
 
     m_sink->clear(QStringLiteral("Asking the fleet server…"), ResultsSink::Blank::Asking);
+
     QStringList topics;
 
     for (const QString& c : commands.first(std::min<qsizetype>(commands.size(), 20)))
@@ -73,6 +75,7 @@ void ResultsWatcher::watch(const QStringList& commands)
     }
 
     m_timer.setTopics(topics);
+
     results::Collector::Request request;
 
     for (const QString& c : commands)
@@ -96,15 +99,18 @@ void ResultsWatcher::watchRollout(Plan plan)
 void ResultsWatcher::begin(results::Collector::Request r)
 {
     m_collector = std::make_unique<results::Collector>(requests(m_client), std::move(r), whoApproved(m_client));
+
     const auto show = [this]
     {
         m_sink->setReport(m_collector->report(), m_collector->texts(), QString::fromStdString(m_collector->problem()));
     };
 
     m_collector->onChanged = show;
+
     m_collector->onRound = [this, show]
     {
         show();
+
         const auto& report = m_collector->report();
         const bool over = m_collector->refused() ||
                           (!m_plan && report.complete() && !report.rows.empty() && m_collector->problem().empty());

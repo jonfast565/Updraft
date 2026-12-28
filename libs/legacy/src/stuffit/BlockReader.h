@@ -2,7 +2,7 @@
 // | File:        BlockReader.h                                                                       |
 // | Description: Reads the blocks of StuffIt's Arsenic method one after another.                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ArithmeticDecoder.h"
@@ -43,6 +43,7 @@ private:
     unsigned char recent(std::size_t index) // the index-th last different byte becomes the last one
     {
         const unsigned char c = m_recent[index];
+
         std::copy_backward(m_recent.begin(), m_recent.begin() + std::ptrdiff_t(index),
                            m_recent.begin() + std::ptrdiff_t(index) + 1);
         return m_recent[0] = c;

@@ -34,8 +34,10 @@ public:
     {
         FleetWindowWorld world;
         QQuickWindow* window = world.w();
+
         UPDRAFT_COMPARE(QuickLook::text(window, "connection"), QString("Not connected"));
         world.look("console-0-signed-out");
+
         QSet<QString> words; // each page says what is to be seen there
 
         for (const int place :
@@ -74,6 +76,7 @@ public:
     void aViewerLooksAtRolloutsOnly()
     {
         FleetWindowWorld world;
+
         world.enter("vera");
         world.desk()->setPlace(ConsoleDesk::Rollouts);
         UPDRAFT_TRY(QuickLook::item(world.w(), "newRollout"), 5000);
@@ -92,6 +95,7 @@ public:
     {
         FleetWindowWorld world;
         const std::string alice = world.s.token("alice");
+
         const auto saved = [&](const char* path, const char* body)
         {
             return test::Fetch::run("PUT", world.s.base() + path, alice, body).status;
@@ -102,6 +106,7 @@ public:
                   R"({"rules":[{"id":"disk","title":"Room on the disk","fact":"disk.free_gb","op":"ge","value":10}]})"),
             200);
         UPDRAFT_COMPARE(saved("/admin/alerts/settings", R"({"rules":[{"rule":"disk","minutes":0}]})"), 200);
+
         const auto look = [&]
         {
             const auto tickAlerts = [&]
@@ -114,10 +119,14 @@ public:
 
         look();
         world.enter("vera");
+
         QQuickWindow* window = world.w();
         AlertsDesk* desk = world.desk()->alerts();
+
         UPDRAFT_TRY_COMPARE(desk->rows()->count(), 1, 10000);
+
         const QString key = desk->rows()->rows()[0].value("key").toString();
+
         REQUIRE(desk->rows()->rows()[0].value("text").toString().startsWith("Build Mac: Room on the disk"));
         UPDRAFT_TRY(QuickLook::item(window, "acknowledge-" + key), 5000);
         REQUIRE(!QuickLook::enabled(window, "acknowledge-" + key)); // a viewer only sees
@@ -155,10 +164,15 @@ public:
     {
         test::MailSink sink;
         FleetWindowWorld world;
+
         world.enter("alice");
+
         fleet_ui::SettingsDesk* settings = world.desk()->settings();
+
         world.desk()->openSettings("alerts");
+
         AlertsForm* form = settings->alerts();
+
         UPDRAFT_TRY_MESSAGE(form->ready(), qPrintable(form->words()), 5000);
         world.core.saveRules(QJsonArray
         {
@@ -184,6 +198,7 @@ public:
         REQUIRE(form->help());
         REQUIRE((QuickLook::click(world.w(), "alertsRights") && form->rights()));
         REQUIRE(QuickLook::click(world.w(), "alertsMail"));
+
         const auto field = [](AlertsForm::Field x)
         {
             return "alerts" + QString::number(x);
@@ -214,7 +229,9 @@ public:
         world.type(field(AlertsForm::MailUser), "ann");
         REQUIRE((!QuickLook::enabled(world.w(), "alertsSave") &&
                  QuickLook::text(world.w(), "alertsWhy").startsWith("Password: ")));
+
         QQuickItem* box = QuickLook::item(world.w(), "alertsPassword");
+
         REQUIRE(box);
         box->setProperty("text", "SECRET-ONE");
         QuickLook::settle();
@@ -237,9 +254,12 @@ public:
     void whatHappenedHereAndOnTheServer()
     {
         FleetWindowWorld world;
+
         world.enter("alice");
+
         QQuickWindow* window = world.w();
         ActivityDesk* desk = world.desk()->activity();
+
         world.core.showNotice("Saved <b>it</b>.", ui_style::Tone::Success);
         world.core.showNotice("The server said no.", ui_style::Tone::Danger);
         world.desk()->setPlace(ConsoleDesk::Activity);
@@ -247,7 +267,9 @@ public:
                         QString("The server said no.")); // newest first
         UPDRAFT_COMPARE(desk->rows()->rows()[0].value("result").toString(), QString("Problem"));
         world.look("activity-1-session");
+
         const int all = desk->rows()->count();
+
         REQUIRE(QuickLook::click(window, "problemsOnly"));
         REQUIRE((desk->rows()->count() > 0 && desk->rows()->count() < all));
         world.type("activitySearch", "nothing like it");
@@ -275,15 +297,20 @@ public:
     void theOverviewLeadsToTheMachines()
     {
         FleetWindowWorld world;
+
         world.enter("alice");
+
         QQuickWindow* window = world.w();
+
         UPDRAFT_TRY_COMPARE(world.desk()->overview()->total(), 3, 5000);
         world.lastSeenDaysAgo(FleetWindowWorld::kSilent, 30);
         world.client.refresh();
         UPDRAFT_TRY_COMPARE(world.desk()->overview()->online(), 2, 10000);
         UPDRAFT_COMPARE(world.desk()->overview()->needing(), 1);
         UPDRAFT_COMPARE(world.desk()->overview()->compliance(), QString("No rules"));
+
         OverviewModel judged;
+
         judged.put(
         {
             QJsonObject{ { "id", "a" }, { "compliance", QJsonObject{ { "rate", 0 }, { "fail", 1 } } } },
@@ -300,6 +327,7 @@ public:
         world.desk()->setPlace(ConsoleDesk::Overview);
         REQUIRE(QuickLook::click(window, "needing"));
         UPDRAFT_COMPARE(world.machines()->list()->count(), 1);
+
         // A machine opened from the list of those is shown although a filter hides it.
         world.machines()->setSearch("Build");
         UPDRAFT_COMPARE(world.machines()->list()->count(), 0);
@@ -313,8 +341,11 @@ public:
     void severalAreChosenAndStayChosen()
     {
         FleetWindowWorld world;
+
         world.enter("oscar");
+
         QQuickWindow* window = world.w();
+
         world.desk()->setPlace(ConsoleDesk::Machines);
         QuickLook::settle();
         world.look("console-4-machines");
@@ -335,6 +366,7 @@ public:
 
         // a refresh changes what is shown, not what is chosen, nor where the keyboard is
         QQuickItem* list = QuickLook::item(window, "machines");
+
         REQUIRE(list->hasActiveFocus());
         world.report(FleetWindowWorld::kRoomy, "Front desk", R"({"disk.free_gb":2})");
         world.client.refresh();
@@ -355,29 +387,41 @@ public:
     void aMessageCoversNoRow()
     {
         FleetWindowWorld world;
+
         world.enter("oscar");
         world.desk()->setPlace(ConsoleDesk::Machines);
         QuickLook::settle();
         world.clickRow(FleetWindowWorld::kLow);
+
         const double before = QuickLook::item(world.w(), "search")->mapToScene(QPointF()).y();
+
         world.core.showNotice("Something happened.", ui_style::Tone::Success);
         QuickLook::settle();
+
         const QQuickItem* said = QuickLook::item(world.w(), "message");
         const QQuickItem* search = QuickLook::item(world.w(), "search");
         const QQuickItem* name = QuickLook::item(world.w(), "machineName");
+
         REQUIRE((said && search && name && said->height() > 0));
+
         const double over = said->mapToScene(QPointF()).y();
+
         REQUIRE((search->mapToScene(QPointF()).y() == before &&
                  over > name->mapToScene(QPointF()).y())); // nothing moved under the pointer
+
         const QQuickItem* list = QuickLook::item(world.w(), "machines");
+
         REQUIRE((list && list->mapToScene(QPointF(0, list->height())).y() <= over));
     }
 
     void goodNewsGoesAndBadNewsStays()
     {
         FleetWindowWorld world;
+
         world.enter("oscar");
+
         auto* timer = world.desk()->findChild<QTimer*>("goodNews");
+
         world.core.showNotice("Something happened.", ui_style::Tone::Success);
         REQUIRE((timer && timer->isActive() && timer->interval() >= 10000)); // long enough to read
         world.core.showNotice("The server said no.", ui_style::Tone::Danger);
@@ -390,6 +434,7 @@ public:
     void aNewFleetSaysWhatToDoFirst()
     {
         FleetWindowWorld world(false);
+
         world.enter("oscar", 0);
         UPDRAFT_TRY(QuickLook::item(world.w(), "step-machine"), 5000);
         UPDRAFT_COMPARE(world.desk()->firstSteps().size(), qsizetype(3));
@@ -408,8 +453,11 @@ public:
     void theKeyboardAlone()
     {
         FleetWindowWorld world;
+
         world.enter("oscar");
+
         QQuickWindow* window = world.w();
+
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
         UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Machines));
         QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
@@ -434,15 +482,20 @@ public:
     void theKeyboardStaysOnThePage()
     {
         FleetWindowWorld world;
+
         world.enter("alice");
+
         QQuickWindow* window = world.w();
+
         const auto finds = [&](int place, const char* field)
         {
             world.desk()->setPlace(place);
             QuickLook::settle();
             test::Wait::wait(60);
             QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+
             const QQuickItem* item = QuickLook::item(window, field);
+
             return item && item->hasActiveFocus() && world.desk()->place() == place;
         };
 
@@ -471,7 +524,9 @@ public:
 
         world.desk()->setPlace(ConsoleDesk::Machines);
         QuickLook::settle();
+
         const QString compliance = "sort" + QString::number(MachinesDesk::Compliance);
+
         UPDRAFT_TRY(QuickLook::item(window, compliance), 5000);
         QuickLook::item(window, compliance)->forceActiveFocus(Qt::TabFocusReason);
         QTest::keyClick(window, Qt::Key_Return);
@@ -483,15 +538,18 @@ public:
     {
         FleetWindowWorld world;
         const std::string longName = "The computer behind the second door in the old cellar";
+
         world.report(FleetWindowWorld::kLow, longName, "{}");
         world.enter("oscar");
         world.desk()->setPlace(ConsoleDesk::Machines);
         UPDRAFT_TRY(QuickLook::item(world.w(), "tick-" + FleetWindowWorld::kLow), 5000);
         test::Wait::wait(60);
+
         const auto over = [&](const QString& heading)
         {
             const QQuickItem* head = QuickLook::item(world.w(), heading);
             const QQuickItem* tick = QuickLook::item(world.w(), "tick-" + FleetWindowWorld::kLow);
+
             REQUIRE(head);
             QTest::mouseMove(world.w(), QPoint(int(head->mapToScene(QPointF(20, 0)).x()),
                                                int(tick->mapToScene(QPointF(0, tick->height() / 2)).y())));
@@ -510,6 +568,7 @@ public:
     void aConditionListsOnlyWhatItHoldsFor()
     {
         FleetWindowWorld world;
+
         world.enter("oscar");
         world.desk()->setPlace(ConsoleDesk::Machines);
         QuickLook::settle();
@@ -546,6 +605,7 @@ public:
     void aViewerSeesWhatIsOffAndWhy()
     {
         FleetWindowWorld world;
+
         world.enter("vera");
         world.desk()->setPlace(ConsoleDesk::Machines);
         QuickLook::settle();
@@ -570,6 +630,7 @@ public:
     void tagsAndANote()
     {
         FleetWindowWorld world;
+
         world.enter("oscar");
         world.desk()->setPlace(ConsoleDesk::Machines);
         QuickLook::settle();
@@ -612,6 +673,7 @@ public:
     void onlyWhatIsGoneIsForgotten()
     {
         FleetWindowWorld world;
+
         world.enter("alice");
         world.desk()->setPlace(ConsoleDesk::Machines);
         world.lastSeenDaysAgo(FleetWindowWorld::kLow, 60);
@@ -634,6 +696,7 @@ public:
 
         // two at once, and one came back meanwhile: the notice says what became of each
         QStringList said;
+
         const auto onNotice = [&](const QString& text)
         {
             said << text;
@@ -662,6 +725,7 @@ public:
     void whatAComputerIsIsShownAndFound()
     {
         FleetWindowWorld world;
+
         world.raw(
             R"({"type":"state","machine":")" + FleetWindowWorld::kLow.toStdString() +
             R"(","platform":"macos-arm64","agent":"1.2.0","label":"Build Mac","products":[],"computer":{"name":"build.local","maker":"Apple",)"
@@ -674,8 +738,11 @@ public:
         world.desk()->setPlace(ConsoleDesk::Machines);
         QuickLook::settle();
         world.clickRow(FleetWindowWorld::kLow);
+
         MachineDetail* one = world.machines()->detail();
+
         UPDRAFT_TRY(one->described(), 10000);
+
         const auto value = [one](const QString& key)
         {
             for (const QVariantMap& r : one->computer()->rows())
@@ -711,6 +778,7 @@ public:
     {
         FleetWindowWorld world;
         const std::string id = FleetWindowWorld::kLow.toStdString();
+
         const auto state = [&](const std::string& agent, const std::string& products)
         {
             world.raw(R"({"type":"state","machine":")" + id + R"(","platform":"macos-arm64","agent":")" + agent +
@@ -722,7 +790,9 @@ public:
         world.desk()->setPlace(ConsoleDesk::Machines);
         QuickLook::settle();
         world.clickRow(FleetWindowWorld::kLow);
+
         MachineDetail* one = world.machines()->detail();
+
         UPDRAFT_TRY(one->known(), 10000);
         one->setTab(MachineDetail::History);
         UPDRAFT_TRY_COMPARE(one->history()->note(), QString("No change yet."), 10000);
@@ -746,7 +816,9 @@ public:
         UPDRAFT_COMPARE(one->history()->rows()->count(), 200);
         one->history()->older();
         UPDRAFT_TRY(!one->history()->more(), 10000);
+
         const int all = one->history()->rows()->count();
+
         REQUIRE(all > 200);
         state("1.5.0", "");
         UPDRAFT_TRY_COMPARE(one->history()->rows()->count(), all + 1, 20000);
@@ -761,6 +833,7 @@ public:
     {
         FleetWindowWorld world;
         const std::string id = FleetWindowWorld::kLow.toStdString();
+
         world.report(FleetWindowWorld::kLow, "Build Mac", "{}");
         world.raw(
             R"({"type":"accounts","machine":")" + id +
@@ -770,10 +843,13 @@ public:
         world.desk()->setPlace(ConsoleDesk::Machines);
         QuickLook::settle();
         world.clickRow(FleetWindowWorld::kLow);
+
         MachineDetail* one = world.machines()->detail();
+
         UPDRAFT_TRY(one->accounts()->told(), 10000);
         one->setTab(MachineDetail::Accounts);
         QuickLook::settle();
+
         const auto act = [&](const char* op)
         {
             return QuickLook::item(world.w(), QStringLiteral("accountAct-") + op);
@@ -810,12 +886,14 @@ public:
     {
         FleetWindowWorld world;
         const auto id = FleetWindowWorld::kLow.toStdString();
+
         world.report(
             FleetWindowWorld::kLow, "Build Mac",
             R"({"vms.count":2,"vm.lab01":"started","vm.lab02":"suspended","vms.networks":"lab office","vms.templates":"base","vms.on.fusion":"lab01 lab02","vmsnaps.lab01":"1","vmsnap.lab01.clean":"2026-12-01T10:00:00Z 100 without"})");
         world.raw(
             R"({"type":"install_log","machine":")" + id +
             R"(","log":"job-00000000000000b2","product":"acme-app","version":"2.1.0","kind":"update","state":"running"})");
+
         const auto print = [&](int seq, const char* stream, const char* data)
         {
             world.raw(R"({"type":"command_output","machine":")" + id + R"(","command":"job-00000000000000b2","seq":)" +
@@ -827,9 +905,12 @@ public:
         world.desk()->setPlace(ConsoleDesk::Machines);
         QuickLook::settle();
         world.clickRow(FleetWindowWorld::kLow);
+
         MachineDetail* one = world.machines()->detail();
+
         UPDRAFT_TRY_COMPARE(one->vms()->total(), 2, 10000);
         one->setTab(MachineDetail::Software);
+
         const auto log = [&]
         {
             return QuickLook::item(world.w(), "installLog")
@@ -844,6 +925,7 @@ public:
 
         one->setTab(MachineDetail::Vms);
         QuickLook::settle();
+
         const auto act = [&](fleet::VmEntry::Op op)
         {
             return QuickLook::item(world.w(), "vmAct" + QString::number(int(op)));
@@ -890,15 +972,20 @@ public:
     void sendingStartsWithTheMachinesChosen()
     {
         FleetWindowWorld world;
+
         world.enter("oscar");
+
         QQuickWindow* window = world.w();
+
         world.desk()->setPlace(ConsoleDesk::Machines);
         QuickLook::settle();
         world.clickRow(FleetWindowWorld::kLow);
         world.clickRow(FleetWindowWorld::kRoomy, Qt::ControlModifier);
         REQUIRE(QuickLook::click(window, "send"));
         UPDRAFT_TRY(QuickLook::item(window, "action"), 5000);
+
         SendDesk* send = world.desk()->sending();
+
         UPDRAFT_COMPARE(send->target()->ticked(), 2);
         REQUIRE(!QuickLook::enabled(window, "yes")); // and it says why
         UPDRAFT_COMPARE(QuickLook::text(window, "why"), send->whyNot());
@@ -928,8 +1015,11 @@ public:
     void everyKindOfCommandHasItsFields()
     {
         FleetWindowWorld world;
+
         world.enter("oscar");
+
         QQuickWindow* window = world.w();
+
         world.desk()->send();
         UPDRAFT_TRY(QuickLook::item(window, "action"), 5000);
 
@@ -974,9 +1064,12 @@ public:
     void machinesToInstallAreFilledIn()
     {
         FleetWindowWorld world;
+
         world.enter("oscar");
+
         QQuickWindow* window = world.w();
         auto* form = world.openSend("netboot")->formOf<BootProfilesForm>();
+
         REQUIRE(form);
         world.look("netboot-1-empty");
         world.type("hostname", "web01");
@@ -1050,13 +1143,16 @@ public:
     void virtualMachinesAreFilledIn()
     {
         FleetWindowWorld world;
+
         world.report(
             FleetWindowWorld::kLow, "Build Mac",
             R"({"vms.count":2,"vm.lab01":"started","vm.lab02":"suspended","vms.networks":"lab office","vms.templates":"base","vms.on.fusion":"lab01 lab02","vmsnaps.lab01":"1","vmsnap.lab01.clean":"2026-12-01T10:00:00Z 100 without"})");
         world.enter("oscar");
+
         QQuickWindow* window = world.w();
         SendDesk* send = world.openSend("vm");
         auto* form = send->formOf<VmListForm>();
+
         REQUIRE(form);
         world.look("vms-1-empty");
         world.type("name", "Lab07");
@@ -1100,12 +1196,15 @@ public:
     void aVirtualMachineFromAnImageOrAnother()
     {
         FleetWindowWorld world;
+
         world.report(
             FleetWindowWorld::kLow, "Build Mac",
             R"({"vms.count":0,"vms.networks":"lab","vms.images":"debian-13 ubuntu-24","vms.others.fusion":"Windows 11/Old server"})");
         world.enter("oscar");
+
         SendDesk* send = world.openSend("vm");
         auto* form = send->formOf<VmListForm>();
+
         REQUIRE(form);
         world.type("name", "lab07");
         form->set("hypervisor", "fusion");
@@ -1126,10 +1225,13 @@ public:
     void aVirtualMachineIsStoppedByKeyboardAlone()
     {
         FleetWindowWorld world;
+
         world.report(FleetWindowWorld::kLow, "Build Mac", R"({"vms.count":1,"vm.lab01":"started"})");
         world.enter("oscar");
+
         QQuickWindow* window = world.w();
         SendDesk* send = world.openSend({});
+
         const auto tabTo = [window](const QString& name)
         {
             for (int i = 0; i < 60; ++i)
@@ -1172,14 +1274,18 @@ public:
         };
 
         REQUIRE(tabTo("action"));
+
         const auto key = [&]
         {
             return send->action() == "vm";
         };
 
         REQUIRE(down(key));
+
         auto* form = send->formOf<VmListForm>();
+
         REQUIRE(tabTo("op"));
+
         const auto isStopChosen = [&]
         {
             return form->values().value("op") == "stop";
@@ -1207,6 +1313,7 @@ public:
         REQUIRE(tabTo("targetKind"));
         QTest::keyClick(window, Qt::Key_Space);
         REQUIRE(tabTo("machineTicks"));
+
         const auto isFirstChosen = [&]
         {
             return QuickLook::item(window, "machineTicks")->property("currentIndex").toInt() == 0;
@@ -1225,11 +1332,14 @@ public:
     void anEndedSessionAsksAgain()
     {
         FleetWindowWorld world;
+
         world.enter("oscar");
         world.desk()->setPlace(ConsoleDesk::Machines);
         world.machines()->list()->choose(FleetWindowWorld::kLow);
+
         FleetTray tray;
         QStringList went;
+
         const auto configPath = [&](const QString& where)
         {
             went << where;
@@ -1267,6 +1377,7 @@ public:
     void aSmallWindowCutsNothingOff()
     {
         FleetWindowWorld world;
+
         world.enter("alice");
         world.w()->resize(world.w()->minimumSize());
         test::Wait::wait(100);
@@ -1289,8 +1400,11 @@ public:
              { "send", "runScript", "terminal", "results", "more", "search", "filters", "export", "closeDetail" })
         {
             const QQuickItem* item = QuickLook::item(world.w(), name);
+
             REQUIRE_MESSAGE(item, name);
+
             const QRectF at = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+
             REQUIRE_MESSAGE((at.width() > 20 && QRectF(QPointF(), world.w()->size()).contains(at)), name);
         }
     }
@@ -1298,6 +1412,7 @@ public:
     void whatWasSeenStaysWhenTheServerIsGone()
     {
         FleetWindowWorld world;
+
         world.enter("oscar");
         world.desk()->setPlace(ConsoleDesk::Machines);
         world.s.stop();
@@ -1312,12 +1427,15 @@ public:
     void whatCanNotBeAskedAgainSaysHowOldItIs()
     {
         FleetWindowWorld world;
+
         world.enter("oscar");
         world.desk()->setPlace(ConsoleDesk::Machines);
         world.machines()->find("disk.free < 10 GB", true);
         UPDRAFT_TRY_COMPARE(world.machines()->list()->count(), 1, 10000);
         world.machines()->list()->choose(FleetWindowWorld::kLow);
+
         MachineDetail* detail = world.machines()->detail();
+
         UPDRAFT_TRY(detail->known(), 10000);
         UPDRAFT_COMPARE(detail->stale(), QString());
         world.s.stop();
@@ -1344,6 +1462,7 @@ public:
         QTemporaryDir dir;
         QSettings kept(dir.filePath("view.ini"), QSettings::IniFormat);
         FleetWindowWorld world;
+
         world.enter("oscar");
         world.desk()->showMachines("Online");
         world.machines()->sortBy(MachinesDesk::Compliance);
@@ -1393,6 +1512,7 @@ public:
     void itGoesWhileItIsInFront()
     {
         FleetWindowWorld world;
+
         world.made->desk()->core()->scriptDesk()->open();
 
         for (QWindow* each : QGuiApplication::topLevelWindows())
@@ -1412,6 +1532,7 @@ public:
     void whoAsksForHelpIsTakenAnsweredAndClosed()
     {
         FleetWindowWorld world;
+
         const auto ask = [&](const QString& machine, const char* id, const char* subject, const char* more)
         {
             world.raw(R"({"type":"help_request","machine":")" + machine.toStdString() + R"(","request":{"id":")" + id +
@@ -1421,15 +1542,19 @@ public:
         ask(FleetWindowWorld::kLow, "0011223344556677", "device",
             R"("note":"The printer on floor 2 beeps.\nPaper is in.","problems":[{"at":"2026-12-25T08:00:00Z","text":"Acme: the installer ended with code 1603"}])");
         world.enter("vera");
+
         QQuickWindow* window = world.w();
         HelpBoard* board = world.desk()->help();
+
         UPDRAFT_TRY_COMPARE(board->rows()->count(), 1, 10000);
+
         const auto row = [&](int i, const char* what)
         {
             return board->rows()->rows()[i].value(what).toString();
         };
 
         const QString key = row(0, "key");
+
         UPDRAFT_COMPARE(row(0, "text"), QString("Build Mac: Printer or another device"));
         UPDRAFT_TRY(QuickLook::item(window, "take-" + key), 5000);
         REQUIRE((!QuickLook::enabled(window, "take-" + key) && !board->whyNot().isEmpty())); // a viewer only sees
@@ -1472,9 +1597,11 @@ public:
         const std::string id = FleetWindowWorld::kLow.toStdString();
         const std::string now = base::Time::toIso(base::Time::now());
         const std::string later = base::Time::toIso(base::Time::now() + std::chrono::minutes(50));
+
         world.raw(
             R"({"type":"accounts","machine":")" + id +
             R"(","report":{"accounts":[{"name":"anna","enabled":"yes","admin":"yes"},{"name":"bob","enabled":"yes","admin":"no"},{"name":"it","enabled":"yes","admin":"yes"}]}})");
+
         const auto terms = [&](const std::string& account, const std::string& more)
         {
             world.raw(R"({"type":"admin_terms","machine":")" + id +
@@ -1487,10 +1614,13 @@ public:
         world.desk()->setPlace(ConsoleDesk::Machines);
         QuickLook::settle();
         world.clickRow(FleetWindowWorld::kLow);
+
         MachineDetail* one = world.machines()->detail();
+
         UPDRAFT_TRY(one->accounts()->told(), 10000);
         one->setTab(MachineDetail::Accounts);
         QuickLook::settle();
+
         const auto line = [&](int i)
         {
             return one->accounts()->rows()->rows()[i]["line"].toString();
@@ -1507,7 +1637,9 @@ public:
         world.look("console-18-administrators");
         REQUIRE(QuickLook::click(world.w(), "accountAct-admin"));
         UPDRAFT_TRY(QuickLook::item(world.w(), "howLong"), 5000);
+
         auto* form = qobject_cast<LocalAccountForm*>(world.desk()->sending()->form());
+
         REQUIRE((form && form->name() == "bob" && form->timed() &&
                  form->sentence() == "Make bob an administrator for 1 hour"));
         UPDRAFT_COMPARE(world.desk()->sending()->target()->target().machines, std::vector<std::string>{ id });
@@ -1544,11 +1676,14 @@ public:
     void whoAsksForRightsIsAllowed()
     {
         FleetWindowWorld world;
+
         world.raw(
             R"({"type":"help_request","machine":")" + FleetWindowWorld::kLow.toStdString() +
             R"(","request":{"id":"0011223344556677","at":"2026-12-25T09:00:00Z","subject":"rights","note":"Installing the label printer","problems":[],"rights":{"account":"bob","minutes":120}}})");
         world.enter("oscar");
+
         HelpBoard* board = world.desk()->help();
+
         UPDRAFT_TRY_COMPARE(board->rows()->count(), 1, 10000);
         UPDRAFT_COMPARE(board->rows()->rows()[0]["text"].toString(),
                         QString("Build Mac: bob wants to be administrator for 2 hours"));
@@ -1558,7 +1693,9 @@ public:
         REQUIRE(QuickLook::click(world.w(), "helpAllow"));
         UPDRAFT_TRY(QuickLook::item(world.w(), "howLong"), 5000);
         REQUIRE(!QuickLook::item(world.w(), "helpWords"));
+
         auto* form = qobject_cast<LocalAccountForm*>(world.desk()->sending()->form());
+
         REQUIRE((form && form->sentence() == "Make bob an administrator for 2 hours"));
         test::Wait::wait(300); // the machines' own lists come a moment later
         UPDRAFT_COMPARE(form->name(), QString("bob"));

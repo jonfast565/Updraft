@@ -200,6 +200,7 @@ bool DeskSession::look()
 std::uint64_t DeskSession::left(std::uint64_t now) const
 {
     const std::uint64_t gone = m_live ? now - m_joined : 0;
+
     return gone < m_opt.longest ? m_opt.longest - gone : 0;
 }
 
@@ -326,6 +327,7 @@ void DeskSession::finish(std::uint64_t now)
 fleet::DeskEnding::Counts DeskSession::counts(std::uint64_t now) const
 {
     const std::uint64_t until = m_ended ? m_ended : now;
+
     return { m_live ? std::int64_t((until - m_joined) / 1000) : 0, m_characters, m_keys, m_clicks };
 }
 

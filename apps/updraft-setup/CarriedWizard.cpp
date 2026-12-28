@@ -17,6 +17,7 @@ bool CarriedWizard::hasScreen()
     const auto isSet = [](const char* name)
     {
         const char* value = std::getenv(name);
+
         return value && *value;
     };
 
@@ -62,6 +63,7 @@ std::optional<int> CarriedWizard::run(const std::vector<std::string>& args, std:
     }
 
     all.insert(all.end(), args.begin(), args.end());
+
     base::Process::Options options;
     options.timeoutMs = INT_MAX;
     options.forwardOutput = true;
@@ -70,6 +72,7 @@ std::optional<int> CarriedWizard::run(const std::vector<std::string>& args, std:
     if (!ran.started)
     {
         *why = "the wizard could not be started: " + ran.error;
+
         return std::nullopt;
     }
 

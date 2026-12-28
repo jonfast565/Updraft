@@ -80,6 +80,7 @@ void SettingForm::begin(const SettingsSchema::Entry& entry, const Json& now, con
                         const QStringList& offers, Save save)
 {
     const SettingEditor editor(entry, now);
+
     m_editor = editor;
     m_where = where;
     m_offers = offers;
@@ -103,6 +104,7 @@ void SettingForm::offerNames()
     const auto* entry = m_editor.entry();
     QStringList all =
         entry && entry->type == Type::Texts ? list(SettingCheck::known(*entry)) + m_offers + known() : QStringList();
+
     all.removeDuplicates();
     m_names.offer(all);
 }
@@ -160,6 +162,7 @@ QString SettingForm::title() const
     }
 
     const auto words = SettingName::of(m_editor.entry()->path);
+
     return words.section + QStringLiteral(": ") + words.name;
 }
 
@@ -263,6 +266,7 @@ QString SettingForm::entryKind() const
 QString SettingForm::kept() const
 {
     const std::string more = m_editor.kept();
+
     return more.empty() ? QString() : tr("Also set, and kept as it is: %1").arg(q(more));
 }
 
@@ -401,6 +405,7 @@ void SettingForm::browse()
 
     std::string why;
     const auto text = base::Fs::readFile(chosen.toStdString(), kMaxFile, &why);
+
     m_fileProblem = text ? q(m_editor.take(*text)) : q(why);
     m_file = m_fileProblem.isEmpty() ? QFileInfo(chosen).fileName() : QString();
     touched();
@@ -426,6 +431,7 @@ void SettingForm::loadPart(const QString& key)
 
     std::string why;
     const auto text = base::Fs::readFile(chosen.toStdString(), kMaxFile, &why);
+
     m_loadProblem = text ? QString() : q(why);
 
     if (!text)

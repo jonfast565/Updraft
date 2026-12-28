@@ -171,6 +171,7 @@ public:
         }
 
         *why = "its certificate is for another server";
+
         return nullptr;
     }
 
@@ -223,11 +224,13 @@ public:
     {
         fetched.push_back((proxy ? proxy->text() + " " : "") + file.text());
         answer->length = -1;
+
         auto currentOnFetch = onFetch ? onFetch(file) : nullptr;
 
         if (!currentOnFetch)
         {
             *why = "it does not have that file";
+
             answer->elsewhere = elsewhere;
         }
 

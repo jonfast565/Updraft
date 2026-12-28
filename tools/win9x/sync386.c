@@ -6,6 +6,7 @@ static int taken(void)
 {
     int one = 1;
     __asm__ volatile("xchgl %0, %1" : "+r"(one), "+m"(lock) : : "memory");
+
     return one;
 }
 
@@ -19,6 +20,7 @@ static void enter(void)
 static void leave(void)
 {
     __asm__ volatile("" : : : "memory");
+
     lock = 0;
 }
 
@@ -27,6 +29,7 @@ int compareAndSwap(volatile int* at, int expected, int value) __asm__("___sync_v
 int compareAndSwap(volatile int* at, int expected, int value)
 {
     enter();
+
     const int before = *at;
 
     if (before == expected)
@@ -43,8 +46,10 @@ int fetchAndAdd(volatile int* at, int by) __asm__("___sync_fetch_and_add_4");
 int fetchAndAdd(volatile int* at, int by)
 {
     enter();
+
     const int before = *at;
     *at = before + by;
+
     leave();
     return before;
 }

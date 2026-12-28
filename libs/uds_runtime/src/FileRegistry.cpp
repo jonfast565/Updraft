@@ -90,6 +90,7 @@ RegTree FileRegistry::snapshot(const std::string& key)
 bool FileRegistry::removeTree(const std::string& key, std::string* err)
 {
     const std::string fold = Registry::fold(key);
+
     const auto matches = [&fold](const auto& entry)
     {
         return under(entry.first, fold);
@@ -123,6 +124,7 @@ bool FileRegistry::save(std::string* err)
     }
 
     const std::size_t slash = m_path.rfind('/');
+
     return base::Fs::makeDirs(m_path.substr(0, slash), err) &&
            base::Fs::writeFileAtomic(m_path, Registry::treeToJson(m_tree).dump(4), err);
 }

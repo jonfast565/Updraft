@@ -13,6 +13,7 @@ namespace fs = std::filesystem;
 std::string PayloadDisk::fromDisk(const fs::path& p)
 {
     const std::string name = ScriptText::read(base::Fs::utf8(p.generic_u8string())); // '/' on Windows too
+
 #ifdef __APPLE__
     return base::Text::nfc(name);
 #else
@@ -39,6 +40,7 @@ std::string PayloadDisk::canonical(const std::string& path)
     const auto onDisk = toDisk(path);
     std::error_code ec;
     const fs::path canonical = onDisk ? fs::canonical(*onDisk, ec) : fs::path();
+
     return !onDisk || ec ? std::string() : fromDisk(canonical);
 }
 
@@ -46,6 +48,7 @@ bool PayloadDisk::isFile(const std::string& path)
 {
     std::error_code ec;
     const auto onDisk = toDisk(path);
+
     return onDisk && fs::is_regular_file(*onDisk, ec);
 }
 
@@ -53,6 +56,7 @@ bool PayloadDisk::isDir(const std::string& path)
 {
     std::error_code ec;
     const auto onDisk = toDisk(path);
+
     return onDisk && fs::is_directory(*onDisk, ec);
 }
 
@@ -60,6 +64,7 @@ bool PayloadDisk::isSymLink(const std::string& path)
 {
     std::error_code ec;
     const auto onDisk = toDisk(path);
+
     return onDisk && fs::is_symlink(fs::symlink_status(*onDisk, ec));
 }
 
@@ -74,6 +79,7 @@ bool PayloadDisk::ownerCanExecute(const std::string& path)
     }
 
     const fs::file_status status = fs::status(*onDisk, ec);
+
     return !ec && base::Fs::ownerCanExecute(*onDisk, status);
 }
 
@@ -107,6 +113,7 @@ void PayloadDisk::walk(const std::string& dir, std::vector<std::string>* out, in
     for (const std::string& name : list(dir))
     {
         const std::string text = dir + '/' + name;
+
         out->push_back(text);
 
         if (isDir(text) && !isSymLink(text))

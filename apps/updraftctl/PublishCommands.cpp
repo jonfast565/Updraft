@@ -75,6 +75,7 @@ const Option kRepo
 CommandLine PublishCommands::releaseOptions()
 {
     CommandLine line("updraftctl release create", "Build, approve and publish a release");
+
     line.add(kRepo)
         .add(kKey)
         .add(kToken)
@@ -210,6 +211,7 @@ int PublishCommands::buildDeltas(const CommandLine& p, const std::string& dir, p
     }
 
     std::cout << "building deltas…\n" << std::flush;
+
     const auto out = publish::AutoDelta::make(older, in->packages, dir);
 
     if (!out.error.empty())
@@ -235,6 +237,7 @@ int PublishCommands::buildDeltas(const CommandLine& p, const std::string& dir, p
 CommandLine PublishCommands::policyOptions()
 {
     CommandLine line("updraftctl policy", "Edit, approve and publish channels.json");
+
     line.add({ "file", "file", "Local policy file (default mode; writes FILE and FILE.sig)", "" })
         .add(kRepo)
         .add(kKey)
@@ -337,6 +340,7 @@ int PublishCommands::readInput(const CommandLine& line, const std::vector<std::s
     in->packages = packages;
     in->product = line.value("product");
     in->version = line.value("version");
+
     std::string why;
     const auto externals = ExternalCommand::load(line.values("external"), &why);
 
@@ -504,6 +508,7 @@ int PublishCommands::approvePackage(const std::vector<std::string>& args)
 {
     CommandLine line("updraftctl approve-package",
                      "Approve a package for installers that know your fleet's root certificate");
+
     TrustOption::add(&line);
     line.add(kKey)
         .add({ "output", "file", "Signature file (default: PACKAGE.sig)", "", { "o" } })
@@ -543,6 +548,7 @@ int PublishCommands::approvePackage(const std::vector<std::string>& args)
     // An installer checks it alone, from the root it was built with: so does this.
     const std::string hash = base::Crypto::toHex(*digest);
     const std::string sig = pkg::PackageSignature::sign(hash, size, *key, { trust.json, trust.signature, trust.roots });
+
     why = sig.empty() ? "the key is not an approval key"
                       : pkg::PackageSignature::verify(sig, hash, size, fleet->roots().front().key());
 
@@ -567,6 +573,7 @@ int PublishCommands::approvePackage(const std::vector<std::string>& args)
 int PublishCommands::delta(const std::vector<std::string>& args)
 {
     CommandLine line("updraftctl delta", "An upgrade shortcut from one package to the next");
+
     line.add({ "output", "file", "Output .udelta file", "", { "o" } })
         .add({ "level", "n", "zstd level (default 19)", "" })
         .positionals(2, 2, "OLD.upkg NEW.upkg");
@@ -593,6 +600,7 @@ int PublishCommands::delta(const std::vector<std::string>& args)
     }
 
     std::error_code ec;
+
     std::cout << "wrote " << output << " (" << std::filesystem::file_size(Fs::path(output), ec)
               << " bytes; the full package is " << std::filesystem::file_size(Fs::path(pos[1]), ec) << ")\n"
               << "attach it with: updraftctl release create ... --delta <old version>=" << output << " " << pos[1]
@@ -672,6 +680,7 @@ std::string PublishCommands::readCatalog(const std::string& text, std::string* s
     *said = "catalogue serial " + std::to_string(catalog->serial) + ", " + std::to_string(catalog->packages.size()) +
             " package(s), signature valid" +
             (catalog->expires ? ", valid until " + base::Time::toIso(*catalog->expires) : "");
+
     return {};
 }
 
@@ -721,6 +730,7 @@ int PublishCommands::failed(const std::string& why)
 int PublishCommands::verifyTrust(const CommandLine& line, const std::string& doc, const std::string& signature)
 {
     const std::string path = line.positional()[0];
+
     const auto from = [&](std::string*)
     {
         return std::optional(TrustOption::Files
@@ -753,6 +763,7 @@ int PublishCommands::verify(const std::vector<std::string>& args)
 {
     CommandLine line("updraftctl verify",
                      "Check an approved manifest, policy, catalogue or trust file as a machine does");
+
     line.add({ "sig", "file", "Signature file (default: FILE.sig)", "" }).positionals(1, 1, "FILE");
     TrustOption::add(&line);
 

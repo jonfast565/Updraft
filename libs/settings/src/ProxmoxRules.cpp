@@ -14,6 +14,7 @@ std::string ProxmoxRules::token(const std::string& t)
                       Rules::word(t.substr(at + 1, bang - at - 1), "-_.", 32, "-_.") &&
                       Rules::word(t.substr(bang + 1, equals - bang - 1), "-_.", 64, "-_.") &&
                       Rules::word(t.substr(equals + 1), "-", 128, "-");
+
     return good ? "" : "As user@realm!name=secret.";
 }
 

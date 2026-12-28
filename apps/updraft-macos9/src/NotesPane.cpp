@@ -28,7 +28,9 @@ NotesPane::NotesPane(WindowPtr window, ControlHandle inside, const Rect& frame)
     SetPort(window);
     UseThemeFont(kSmallFont, kSystemScript);
     m_text = TENew(&m_inside, &m_inside);
+
     const int line = (**m_text).lineHeight; // whole lines only
+
     m_inside.bottom = short(m_inside.top + (m_inside.bottom - m_inside.top) / line * line);
     (**m_text).viewRect = m_inside;
 }
@@ -56,6 +58,7 @@ void NotesPane::draw(bool active) const
     };
 
     DrawThemeListBoxFrame(&paper, active ? kActive : kInactive);
+
     const WhitePaper white(m_window, active);
 
     RGBColor black = { 0, 0, 0 };
@@ -73,6 +76,7 @@ void NotesPane::scrolled()
     const int line = (**m_text).lineHeight;
     const int now = (m_inside.top - (**m_text).destRect.top) / line;
     const WhitePaper white(m_window, true);
+
     TEScroll(0, short((now - m_bar.value()) * line), m_text);
 }
 

@@ -11,7 +11,9 @@ using base::Crypto;
 std::string RelayTicket::make(std::string_view key, std::string_view role, std::string_view session)
 {
     std::string block = key.size() > 64 ? Crypto::sha256(key) : std::string(key);
+
     block.resize(64, '\0');
+
     std::string inner = block;
     std::string outer = block;
 

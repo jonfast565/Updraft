@@ -17,6 +17,7 @@ std::string HostNameLetters::composed(std::string_view host)
         utf8proc_map(reinterpret_cast<const utf8proc_uint8_t*>(host.data()), utf8proc_ssize_t(host.size()), &out,
                      utf8proc_option_t(UTF8PROC_STABLE | UTF8PROC_COMPOSE));
     const std::unique_ptr<utf8proc_uint8_t, decltype(&std::free)> owned(out, &std::free);
+
     return size < 0 ? std::string() : std::string(reinterpret_cast<const char*>(out), std::size_t(size));
 }
 

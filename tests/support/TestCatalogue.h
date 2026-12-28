@@ -2,7 +2,7 @@
 // | File:        TestCatalogue.h                                                                     |
 // | Description: A software catalogue that tests fill with packages and grants.                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A software catalogue for the tests to fill, and the grants in it.
@@ -41,6 +41,7 @@ public:
         Grant grant;
         grant.kind = Grant::Kind::Release;
         grant.repo = repo;
+
         return grant;
     }
 
@@ -63,6 +64,7 @@ public:
         Grant grant;
         grant.kind = Grant::Kind::System;
         grant.names = std::move(names);
+
         return grant;
     }
 
@@ -117,7 +119,9 @@ public:
         ++catalog.serial;
         catalog.issued = issued;
         REQUIRE_MESSAGE(catalog.problem().empty(), catalog.problem());
+
         const std::string text = catalog.dump();
+
         return { text, Signatures::file(DocumentKind::Catalog, text, secret) };
     }
 };

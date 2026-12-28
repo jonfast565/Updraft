@@ -2,7 +2,7 @@
 // | File:        Wmi.h                                                                               |
 // | Description: Windows: connects to a WMI namespace and runs queries there.                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Bstr.h"
@@ -55,6 +55,7 @@ public:
         const HRESULT hr =
             wmi.ExecQuery(language.get(), text.get(), WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY, nullptr,
                           rows->ReleaseAndGetAddressOf());
+
         return FAILED(hr) ? hr : allow(rows->Get());
     }
 

@@ -42,12 +42,14 @@ std::optional<AgentConfig> AgentConfig::fromJson(std::string_view json, std::str
     }
 
     const Json root = doc->isObject() ? *doc : Json(Json::Object{});
+
     return ConfigReader(root).read(error);
 }
 
 std::vector<std::string> AgentConfig::audiences() const
 {
     std::vector<std::string> all = hostGroups;
+
     all.insert(all.end(), categories.begin(), categories.end());
     return all;
 }

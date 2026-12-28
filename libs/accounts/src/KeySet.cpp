@@ -29,6 +29,7 @@ bool KeySet::addKey(const Json& k, std::vector<Entry>* out, std::string* why)
     if (!url || !decodedUrl)
     {
         *why = "a key is not base64url";
+
         return false;
     }
 
@@ -50,6 +51,7 @@ bool KeySet::addKey(const Json& k, std::vector<Entry>* out, std::string* why)
     if (twice)
     {
         *why = "two keys have the same id";
+
         return false;
     }
 
@@ -64,6 +66,7 @@ std::optional<KeySet> KeySet::parse(std::string_view json, std::string* why)
     if (!parsed || !(*parsed)["keys"].isArray() || (*parsed)["keys"].size() > 100)
     {
         *why = "not a key set";
+
         return std::nullopt;
     }
 
@@ -83,6 +86,7 @@ std::optional<KeySet> KeySet::parse(std::string_view json, std::string* why)
     }
 
     *why = "no RS256 or ES256 signing key";
+
     return std::nullopt;
 }
 

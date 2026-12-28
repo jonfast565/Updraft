@@ -21,15 +21,21 @@ PasswordSignIn::PasswordSignIn(AccountStore& store, SignInGuard& guard, Exclusiv
 
 SignInMethod::Result PasswordSignIn::busy()
 {
-    return { .outcome = SignInMethod::Outcome::Busy, .message = "The server is busy. Try again in a moment." };
+    return
+    {
+        .outcome = SignInMethod::Outcome::Busy,
+        .message = "The server is busy. Try again in a moment."
+    };
 }
 
 SignInMethod::Result PasswordSignIn::tooMany(std::chrono::seconds wait)
 {
     return
     {
-        .outcome = SignInMethod::Outcome::TooMany, .message = "Too many tries. Wait a moment and try again.",
-        .detail = "too many tries", .wait = wait
+        .outcome = SignInMethod::Outcome::TooMany,
+        .message = "Too many tries. Wait a moment and try again.",
+        .detail = "too many tries",
+        .wait = wait
     };
 }
 
@@ -40,7 +46,11 @@ void PasswordSignIn::verify(Attempt attempt, Done done)
 
     if (typed.empty() || typed.size() > AccountRules::kMaxPassword)
     {
-        return done({ .outcome = Outcome::BadRequest, .message = "Enter a user name and a password." });
+        return done(
+        {
+            .outcome = Outcome::BadRequest,
+            .message = "Enter a user name and a password."
+        });
     }
 
     const auto account = user.empty() ? std::nullopt : m_store.byName(user);
@@ -68,6 +78,7 @@ void PasswordSignIn::verify(Attempt attempt, Done done)
                                                   : "wrong password";
     const WorkQueue::From from =
         device.empty() ? WorkQueue::From{ attempt.network, attempt.site } : WorkQueue::From{ device, {}, true };
+
     run(ticket, from, usable ? account->password : m_nobody, AccountRules::normalPassword(typed), std::move(right),
         wrong, std::move(done));
 }
@@ -78,7 +89,9 @@ void PasswordSignIn::recheck(const Account& a, const std::string& password, cons
     {
         return done(
         {
-            .outcome = Outcome::Refused, .message = "Enter your current password.", .subject = a.name,
+            .outcome = Outcome::Refused,
+            .message = "Enter your current password.",
+            .subject = a.name,
             .detail = "wrong password"
         });
     }
@@ -92,7 +105,11 @@ void PasswordSignIn::recheck(const Account& a, const std::string& password, cons
     }
 
     run(ticket, { a.id, {}, true }, a.password, AccountRules::normalPassword(password),
-        { .outcome = Outcome::Ok, .account = a.id, .subject = a.name }, "wrong password", std::move(done));
+        {
+            .outcome = Outcome::Ok,
+            .account = a.id,
+            .subject = a.name
+        }, "wrong password", std::move(done));
 }
 
 // The Argon2 run on the worker; its answer inside Exclusive. A hash made with older settings is replaced on the way.
@@ -105,15 +122,19 @@ void PasswordSignIn::run(const SignInGuard::Ticket& ticket, const WorkQueue::Fro
         const bool matches = PasswordHash::matches(hash, password) && right.outcome == Outcome::Ok;
         const std::string better =
             matches && PasswordHash::outdated(hash, m_cost) ? PasswordHash::make(password, m_cost) : std::string();
+
         base::Secret::wipe(password);
+
         const auto refuseOrSignIn = [&]
         {
             if (!matches)
             {
                 return done(
                 {
-                    .outcome = Outcome::Refused, .message = "The user name or password is wrong.",
-                    .subject = right.subject, .detail = wrong
+                    .outcome = Outcome::Refused,
+                    .message = "The user name or password is wrong.",
+                    .subject = right.subject,
+                    .detail = wrong
                 });
             }
 
@@ -122,8 +143,10 @@ void PasswordSignIn::run(const SignInGuard::Ticket& ticket, const WorkQueue::Fro
             {
                 return done(
                 {
-                    .outcome = Outcome::Refused, .message = "The user name or password is wrong.",
-                    .subject = right.subject, .detail = "account changed"
+                    .outcome = Outcome::Refused,
+                    .message = "The user name or password is wrong.",
+                    .subject = right.subject,
+                    .detail = "account changed"
                 });
             }
 
@@ -154,7 +177,9 @@ bool PasswordSignIn::hash(const std::string& by, std::string password, std::func
     auto body = [this, password = AccountRules::normalPassword(password), done = std::move(done)]() mutable
     {
         const std::string hash = PasswordHash::make(password, m_cost);
+
         base::Secret::wipe(password);
+
         const auto finishRefused = [&]
         {
             done(hash);

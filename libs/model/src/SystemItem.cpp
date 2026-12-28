@@ -54,6 +54,7 @@ std::string SystemItem::about() const
                             : system == "macos" ? Text::lowerUnicode(path)
                                                 : path;
     const std::string what = kind == Kind::Service ? (windows ? Text::lowerUnicode(service) : service) : one;
+
     return std::to_string(int(kind)) + "\n" + system + "\n" + what + "\n" + (windows ? Text::lowerUnicode(key) : key);
 }
 

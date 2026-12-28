@@ -2,7 +2,7 @@
 // | File:        ConfigReader.h                                                                      |
 // | Description: The parser, one section per method.                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
@@ -87,6 +87,7 @@ private:
     bool nearby()
     {
         std::string why;
+
         return !m_o.contains("nearby") || NearbyConfig::read(m_o["nearby"], &m_c.nearby, &why) || fail(why);
     }
 

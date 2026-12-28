@@ -34,6 +34,7 @@ bool AdminTermStore::store(const Json& entry, const std::string& now) const
     for (const auto& q : running.value_or(updraft::db::Rows{}))
     {
         const std::string id = q.text(0);
+
         const auto hasId = [&](const AdminTerm& t)
         {
             return t.id == id;

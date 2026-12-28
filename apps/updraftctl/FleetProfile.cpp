@@ -15,18 +15,21 @@ using updraft::base::Json;
 std::string FleetProfile::env(const char* name)
 {
     const char* v = std::getenv(name);
+
     return v ? v : "";
 }
 
 bool FleetProfile::usable(const std::string& server)
 {
     const auto url = updraft::base::Url::parse(server);
+
     return url && (url->scheme() == "https" || url->scheme() == "http");
 }
 
 std::string FleetProfile::file()
 {
     const std::string given = env("UPDRAFT_FLEET_PROFILE");
+
     return given.empty() ? updraft::base::AppPaths::userDataHome() + "/updraft-fleet/profile.json" : given;
 }
 
@@ -35,6 +38,7 @@ std::string FleetProfile::server(const std::string& file)
     const auto bytes = Fs::readFile(file, 64 * 1024);
     const auto parsed = bytes ? Json::parse(*bytes) : std::nullopt;
     const std::string text = parsed ? (*parsed)["server"].asString() : std::string();
+
     return usable(text) ? text : std::string();
 }
 
@@ -46,6 +50,7 @@ bool FleetProfile::remember(const std::string& file, const std::string& server)
     }
 
     std::string why;
+
     return Fs::makeDirs(std::filesystem::path(file).parent_path().string()) &&
            Fs::writeFileAtomic(file, Json().set("server", server).dump(4) + "\n", Fs::Access::Private, &why);
 }

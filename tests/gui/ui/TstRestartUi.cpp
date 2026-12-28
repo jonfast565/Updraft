@@ -32,9 +32,11 @@ public:
                 dir.filePath("state") + R"(","ipc_name":")" + dir.filePath("a") +
                 R"(","restart":{"enabled":true,"defer_hours":3}})",
             &err);
+
         REQUIRE_MESSAGE(config, err);
         config->startupDelayMs = 1000000;
         config->allowForeignTarget = true;
+
         test::TestNetwork net(*config);
         agent::AgentService service(*config, agent::ServiceIo
         {
@@ -42,6 +44,7 @@ public:
             net.http(),
             {}
         });
+
         const auto refuseRestart = []
         {
             return std::string("not in a test");
@@ -65,6 +68,7 @@ public:
         }
 
         ui::RestartController restarts({ QString::fromStdString(dir.filePath("a")) }, &notifier, nullptr, 200);
+
         restarts.start();
         test::Wait::wait(300);
         REQUIRE(!restarts.menuAction()->isVisible());
@@ -73,9 +77,12 @@ public:
         fleet::Command cmd;
         cmd.id = "cmd-1";
         cmd.action = fleet::CommandAction::Restart;
+
         UPDRAFT_COMPARE(service.engine().startRestart(cmd), std::string());
         UPDRAFT_TRY(restarts.notice() != nullptr, 5000); // any time is allowed, so the last warning comes at once
+
         ui::RestartNotice* notice = restarts.notice();
+
         REQUIRE(notice->headline().startsWith("This computer restarts "));
         REQUIRE(notice->details().contains("Save your work."));
         REQUIRE((notice->canHour() && notice->canLatest()));
@@ -87,6 +94,7 @@ public:
         {
             // no text cut off
             const QQuickItem* item = QuickLook::item(notice->window(), b);
+
             REQUIRE(item);
             REQUIRE(item->width() >= item->implicitWidth());
         }
@@ -123,6 +131,7 @@ public:
         plan.phase = RestartPlan::Phase::Warning;
         plan.postpone = true;
         ui::RestartNotice notice(plan);
+
         notice.show();
         REQUIRE(notice.details().contains("<b>Alex</b>"));  // as text
         REQUIRE(!QuickLook::item(notice.window(), "hour")); // an hour is past the limit

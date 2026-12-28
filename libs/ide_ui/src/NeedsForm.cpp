@@ -59,12 +59,14 @@ std::pair<QString, QString> NeedsForm::parts(const std::string& value)
 {
     const QString text = q(value);
     const qsizetype at = text.indexOf(QLatin1String(">="));
+
     return at < 0 ? std::pair{ text, QString() } : std::pair{ text.left(at), text.mid(at + 2) };
 }
 
 std::string NeedsForm::joined(const QString& name, const QString& version)
 {
     const QString trimmed = version.trimmed();
+
     return (trimmed.isEmpty() ? name.trimmed() : name.trimmed() + QStringLiteral(">=") + trimmed).toStdString();
 }
 
@@ -99,12 +101,14 @@ NeedsForm::~NeedsForm() = default;
 NeedRow* NeedsForm::made(const NeedRow::Kind& kind, std::optional<Change> (NeedsForm::*change)(const NeedRow&) const)
 {
     auto* row = new NeedRow(kind, this);
+
     auto onTyped = [this, row, change]
     {
         weigh(row, (this->*change)(*row));
     };
 
     connect(row, &NeedRow::typed, this, std::move(onTyped));
+
     auto onLeft = [this, row, change]
     {
         if (const auto c = (this->*change)(*row))
@@ -114,6 +118,7 @@ NeedRow* NeedsForm::made(const NeedRow::Kind& kind, std::optional<Change> (Needs
     };
 
     connect(row, &NeedRow::left, this, std::move(onLeft));
+
     auto onRemoved = [this, row]
     {
         ask(m_source->removeRequirement(row->index()));
@@ -165,6 +170,7 @@ void NeedsForm::setScript(const QString& script)
 bool NeedsForm::hasLine(int line) const
 {
     const auto& all = m_source->requirements();
+
     auto hasLine = [line](const Requirement& r)
     {
         return r.line == line;
@@ -216,12 +222,14 @@ void NeedsForm::fill()
     {
         const std::optional<QString> version =
             os >= 0 ? versionOf(row->id(), all[std::size_t(os)].values) : std::nullopt;
+
         row->fill(os, version.has_value(), {}, version.value_or(QString()));
     }
 
     for (NeedRow* row : std::as_const(m_sizes))
     {
         const int at = only(row->id().toLatin1().constData());
+
         row->fill(at, at >= 0, {}, at < 0 ? QString() : q(all[std::size_t(at)].values.front()));
     }
 
@@ -257,6 +265,7 @@ NeedRow::Kind NeedsForm::kindOf(const Requirement& r)
         };
 
         const auto known = std::find_if(std::begin(kRuntimes), std::end(kRuntimes), matches);
+
         kind.title = known == std::end(kRuntimes) ? q(r.values.front()) : QLatin1String(known->text);
     }
     else if (r.kind == "desktop")
@@ -294,6 +303,7 @@ void NeedsForm::fillPrograms()
         }
 
         const NeedRow::Kind kind = kindOf(all[std::size_t(i)]);
+
         shape << QString::number(all[std::size_t(i)].editable) + kind.id + kind.title;
         indexes << i;
     }
@@ -316,6 +326,7 @@ void NeedsForm::fillPrograms()
         const Requirement& requirement = all[std::size_t(indexes[n])];
         const auto [name, version] =
             requirement.values.empty() ? std::pair<QString, QString>() : parts(requirement.values.front());
+
         m_programs[n]->fill(indexes[n], true, name,
                             requirement.kind == "command"                                    ? version
                             : requirement.kind == "runtime" && requirement.values.size() > 1 ? q(requirement.values[1])
@@ -395,6 +406,7 @@ std::optional<FormSource::Change> NeedsForm::systemChange(const NeedRow& row) co
 std::optional<FormSource::Change> NeedsForm::sizeChange(const NeedRow& row) const
 {
     const std::string text = row.least().trimmed().toStdString();
+
     return set(row.id().toLatin1().constData(),
                text.empty() ? std::vector<std::string>() : std::vector<std::string>{ text });
 }
@@ -440,6 +452,7 @@ void NeedsForm::weigh(NeedRow* row, const std::optional<Change>& change) const
     Requirement requirement = m_source->requirements()[std::size_t(row->index())];
     requirement.values = { row->name().trimmed().toStdString() };
     const QString name = m_judge(m_source->changeRequirement(row->index(), requirement));
+
     row->judge(name, name.isEmpty() ? why : QString());
 }
 
@@ -455,6 +468,7 @@ bool NeedsForm::ask(const Change& change)
     }
 
     const auto first = change.edits.front();
+
     emit edited(change.edits);
 
     if (!first.lines.empty())
@@ -485,6 +499,7 @@ void NeedsForm::addRuntime(int which)
     Requirement requirement;
     requirement.kind = "runtime";
     requirement.values = { kRuntimes[which].id };
+
     add(requirement);
 }
 
@@ -493,6 +508,7 @@ void NeedsForm::addProgram()
     Requirement requirement;
     requirement.kind = "command";
     requirement.values = { "program" };
+
     add(requirement);
 }
 
@@ -530,9 +546,11 @@ void NeedsForm::checkHere()
     }
 
     commit();
+
     auto err = [this, script = m_build()]
     {
         const auto found = ScriptBuild::checkHere(script);
+
         auto showFound = [this, found, text = script.text]
         {
             if (text == m_script.toStdString())
@@ -553,6 +571,7 @@ void NeedsForm::checkHere()
 void NeedsForm::show(const ScriptBuild::Checked& found)
 {
     m_results.clear();
+
     const auto line = [this](const QString& text, Tone tone)
     {
         m_results << QVariantMap

@@ -32,6 +32,7 @@ std::string Text::shellQuote(std::string_view s)
 std::string Text::formatted(const char* fmt, double v, const char* unit)
 {
     char buf[64];
+
     std::snprintf(buf, sizeof buf, fmt, v, unit);
     return buf;
 }
@@ -328,6 +329,7 @@ void Text::appendUtf8(std::string& out, char32_t cp)
 std::u16string Text::toUtf16(std::string_view utf8)
 {
     std::u16string out;
+
     out.reserve(utf8.size());
 
     for (std::size_t i = 0; i < utf8.size();)
@@ -350,6 +352,7 @@ std::u16string Text::toUtf16(std::string_view utf8)
 std::string Text::fromUtf16(std::u16string_view s)
 {
     std::string out;
+
     out.reserve(s.size());
 
     for (std::size_t i = 0; i < s.size(); ++i)
@@ -435,6 +438,7 @@ bool Text::fixedDigits(std::string_view s, std::size_t at, std::size_t n, int* o
     }
 
     *out = v;
+
     return true;
 }
 
@@ -468,6 +472,7 @@ bool Text::toInt64(std::string_view s, std::int64_t* out, int base)
     }
 
     *out = v;
+
     return true;
 }
 
@@ -496,6 +501,7 @@ bool Text::toUInt64(std::string_view s, std::uint64_t* out)
     }
 
     *out = v;
+
     return true;
 }
 
@@ -580,6 +586,7 @@ std::vector<std::string> Text::splitCommand(std::string_view command)
     int quoteCount = 0;
     bool inQuote = false;
     bool quoted = false;
+
     const auto flush = [&]
     {
         // unlike Qt, "" is an empty word: dropping it would give the next word its place

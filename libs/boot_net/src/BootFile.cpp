@@ -33,6 +33,7 @@ bool BootFile::read(const Json& o, BootFile* out)
     }
 
     *out = { Reader::str(o["name"]), Reader::str(o["sha256"]) };
+
     return validName(out->name) && base::NetNames::sha256(out->sha256);
 }
 

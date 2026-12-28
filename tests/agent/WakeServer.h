@@ -3,7 +3,7 @@
 // | Description: A running fleet server for long-poll tests: requests that wait on a thread of their |
 // |              own, and approved commands to push.                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/Fetch.h"
@@ -26,6 +26,7 @@ struct WakeServer
         currentOptions.http.maxRequest = 256 * 1024;
         currentOptions.adminToken = "admin";
         currentOptions.updates.folder = updates;
+
         return currentOptions;
     }
 
@@ -33,6 +34,7 @@ struct WakeServer
         : server(options(updates))
     {
         std::string err;
+
         REQUIRE_MESSAGE(FleetServerTest::start(server, &err), err);
     }
 
@@ -52,6 +54,7 @@ struct WakeServer
     {
         const std::string signature = test::Operators::sign(c, by);
         const auto result = test::Fetch::run("POST", url() + "/admin/commands", "admin", signature);
+
         REQUIRE_MESSAGE(result.status == 200, result.body);
         return signature;
     }

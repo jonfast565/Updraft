@@ -27,12 +27,17 @@ public:
     void exitCodesSayHowItWent()
     {
         Rig rig;
+
         rig.machines(3);
+
         const std::string cmd = rig.send(fleet::CommandAction::RunScript);
+
         rig.finish(cmd, 0, 0, "same\n");
         rig.finish(cmd, 1, 0, "same\n");
         rig.answer(cmd, 2, "applied", "started", false);
+
         Output output = rig.ctl({ "results", cmd, "--group" });
+
         UPDRAFT_COMPARE(output.code, 4);
         REQUIRE_MESSAGE(Text::contains(output.out, "PARTIAL: 2 of 3 finished, 1 running"), output.out);
         REQUIRE_MESSAGE(Text::contains(output.out, "== 2 machines printed the same ==\nweb0, web1\nsame\n"),
@@ -50,12 +55,16 @@ public:
         rig.finish(cmd, 1, 7, "bad\n");
         output = rig.ctl({ "results", cmd, "--format", "json" });
         UPDRAFT_COMPARE(output.code, 3);
+
         const auto doc = Json::parse(output.out);
+
         REQUIRE_MESSAGE(doc, output.out);
         UPDRAFT_COMPARE((*doc)["summary"]["exit_codes"]["7"].asInt(), std::int64_t(1));
         UPDRAFT_COMPARE((*doc)["commands"][0]["action"].asString(), std::string("run-script"));
         UPDRAFT_COMPARE((*doc)["machines"].size(), std::size_t(3));
+
         const std::string file = rig.dir.path() + "/out.csv";
+
         output = rig.ctl({ "results", cmd, "--format", "csv", "--out", file });
         REQUIRE(output.out.empty());
         REQUIRE(Text::contains(output.err, "readable only by you"));
@@ -69,7 +78,9 @@ public:
     void everyActionHasResults()
     {
         Rig rig;
+
         rig.machines(3);
+
         const std::string packages = rig.send(fleet::CommandAction::Packages);
         const std::string install = rig.send(fleet::CommandAction::Install, "acme", "2.0.0");
         const std::string check = rig.send(fleet::CommandAction::CheckNow);
@@ -80,6 +91,7 @@ public:
         }
 
         Output output = rig.ctl({ "results", check });
+
         UPDRAFT_COMPARE(output.code, 0);
         REQUIRE_MESSAGE(Text::contains(output.out, "Check now\nAll 3 finished: 3 succeeded"), output.out);
         rig.finish(packages, 0, 0, "htop 3.3\n");
@@ -89,6 +101,7 @@ public:
         UPDRAFT_COMPARE(output.code, 4);
         REQUIRE_MESSAGE(Text::contains(output.out, "OS packages: install htop"), output.out);
         REQUIRE_MESSAGE(Text::contains(output.out, "1 machine: Refused (system packages are off there)"), output.out);
+
         const auto log = [&](int n, const std::string& state)
         {
             rig.report(Json()
@@ -150,19 +163,28 @@ public:
     void waitingSurvivesAServerRestart()
     {
         Rig rig;
+
         rig.machines(2);
+
         const std::string script = rig.dir.path() + "/fix";
+
         REQUIRE(base::Fs::writeFileAtomic(script, "#!/bin/bash\necho fixed\n"));
+
         test::Process process;
+
         process.setProcessEnvironment(rig.env);
+
         const test::Answered::Call call =
             test::Answered::yes(UPDRAFTCTL_EXE, rig.args(
             {
                 "push", "--action", "run-script", "--script", script, "--all", "--key", rig.key(), "--wait",
                 "--group-output"
             }));
+
         process.start(call.program, call.args);
+
         std::string cmd;
+
         const auto done = [&]
         {
             cmd = rig.onlyCommand();
@@ -170,6 +192,7 @@ public:
         };
 
         const bool sent = test::Wait::waitFor(done, 20000);
+
         REQUIRE_MESSAGE(sent, std::string(process.readAllStandardError()));
         rig.scripts.insert(cmd);
         rig.finish(cmd, 0, 0, "fixed\n");
@@ -180,8 +203,10 @@ public:
         rig.start();
         rig.finish(cmd, 1, 0, "fixed\n");
         REQUIRE(process.waitForFinished(30000));
+
         const std::string out = Text::replaceAll(std::string(process.readAllStandardOutput()), "\r\n", "\n");
         const std::string err(process.readAllStandardError());
+
         REQUIRE_MESSAGE(process.exitCode() == 0, err);
         REQUIRE_MESSAGE(Text::contains(out, "== 2 machines printed the same ==\nweb0, web1\nfixed\n"), out);
         REQUIRE_MESSAGE(out.rfind("Script\n", 0) == 0, out); // nothing but the results on stdout
@@ -193,10 +218,13 @@ public:
     void aPushedScriptKeepsItsBytesAndFindsItsLanguage()
     {
         Rig rig;
+
         rig.machines(1);
+
         const auto push = [&](const std::string& name, const std::string& body, std::vector<std::string> more = {})
         {
             const std::string file = rig.dir.path() + "/" + name;
+
             REQUIRE(base::Fs::writeFileAtomic(file, body));
 
             std::vector<std::string> list
@@ -223,15 +251,19 @@ public:
 
             const auto verified =
                 fleet::CommandVerifier::verify(Text::trimmed(o.out), test::Operators::trust({ &rig.pat }), ctx);
+
             REQUIRE_MESSAGE(verified.command, verified.error);
             REQUIRE(!verified.command->inClear());
+
             const auto opened = sealed_script::ScriptSealer::open(*verified.command, rig.pat.pair.secretKey, nullptr);
+
             REQUIRE(opened);
             return *opened;
         };
 
         const std::string odd = "a\r\nb\xC2\xA0 c\t\xE2\x80\xA8 \xF0\x9F\x98\x80  ";
         Output output = push("x.cmd", odd);
+
         UPDRAFT_COMPARE(script(output).interpreter, std::string("cmd"));
         UPDRAFT_COMPARE(script(output).body, odd);
         REQUIRE_MESSAGE(Text::contains(output.err, "running it as Windows batch (cmd) (cmd): it ends in .cmd"),

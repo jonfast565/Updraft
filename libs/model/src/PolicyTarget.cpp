@@ -12,6 +12,7 @@ bool PolicyTarget::moveOn(base::TimePoint* time) const
         if (!schedule.allows(*time))
         {
             *time = schedule.nextAllowed(*time);
+
             hasMoved = true;
         }
     }
@@ -38,6 +39,7 @@ base::TimePoint PolicyTarget::nextAllowed(base::TimePoint now) const
 std::optional<base::TimePoint> PolicyTarget::waitsUntil(base::TimePoint now) const
 {
     const base::TimePoint time = nextAllowed(now);
+
     return time > now ? std::optional<base::TimePoint>(time) : std::nullopt;
 }
 
@@ -51,6 +53,7 @@ const ChannelTarget* PolicyTarget::channel(const Policy& policy, const ResolveCo
     }
 
     const auto it = pp->channels.find(ctx.channel);
+
     return it == pp->channels.end() ? nullptr : &it->second;
 }
 
@@ -91,8 +94,10 @@ PolicyTarget PolicyTarget::of(const Policy& policy, const ResolveContext& ctx, c
     if (onChannel->installAt)
     {
         target.floor = onChannel->installAt;
+
         InstallSchedule schedule;
         schedule.notBefore = *onChannel->installAt;
+
         target.publisher.push_back(schedule);
     }
 

@@ -265,6 +265,7 @@ int Cli::work(const std::vector<std::string>& args)
     m_checked.clear();
     m_engine.reset();
     m_listsSoftware = args.size() == 1 && args[0] == "software";
+
     const bool status = args.size() == 1 && args[0] == "status";
 
     if (args.size() == 3 && (args[0] == "settings" || args[0] == "join"))
@@ -300,6 +301,7 @@ int Cli::work(const std::vector<std::string>& args)
     }
 
     m_host.working("Checking");
+
     const int code = checkWith(*verb, args, about);
 
     if (over)
@@ -323,6 +325,7 @@ int Cli::checkWith(const Verb& verb, const std::vector<std::string>& args, const
     if (verb.order == Order::Alone)
     {
         const bool done = verb.act(*m_engine, args, &why);
+
         check(); // only for what the window shows
         return done ? int(Ok) : fail(why);
     }
@@ -405,12 +408,14 @@ bool Cli::answersVersion(const std::vector<std::string>& args, int* code)
     }
 
     *code = args[1] == Engine::version().toString() ? int(Ok) : int(Failed);
+
     return true;
 }
 
 bool Cli::open(bool starting, bool takesOver)
 {
     m_engine.reset();
+
     auto config = CentralSettings::load(m_host, m_folder, starting, &m_error);
 
     if (!config)

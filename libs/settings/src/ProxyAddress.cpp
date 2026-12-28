@@ -67,6 +67,7 @@ std::string ProxyAddress::address(const base::Json& o)
     }
 
     const std::string at = host.find(':') == std::string::npos || host.starts_with('[') ? host : "[" + host + "]";
+
     return kind + "://" + who + at + (o["port"].integer() ? ":" + std::to_string(*o["port"].integer()) : "");
 }
 

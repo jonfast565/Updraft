@@ -53,6 +53,7 @@ SortingForm::SortingForm(ConsoleCore* core, CatalogStore* store, QObject* parent
 {
     connect(&m_packages, &PickModel::changed, this, &SortingForm::touched);
     connect(store, &CatalogStore::changed, this, &SortingForm::changed);
+
     const auto onChanged = [this]
     {
         showValues();
@@ -68,6 +69,7 @@ void SortingForm::begin(Kind kind, const QString& id)
     m_id = id;
     m_name = m_parent = m_summary = m_where = m_refused = QString();
     m_values.clear();
+
     QStringList offered;
 
     for (const auto& p : m_store->catalog().packages)
@@ -236,6 +238,7 @@ QString SortingForm::nameProblem() const
                        : m_kind == Collection ? same(m_store->catalog().collections)
                        : m_kind == Machines   ? same(m_core->sorting()->categories().all())
                                               : same(m_core->sorting()->groups().all());
+
     return there ? tr("There is one with this name.") : QString();
 }
 
@@ -299,6 +302,7 @@ QString SortingForm::parentProblem() const
     }
 
     const auto& all = m_store->catalog().categories;
+
     const auto matches = [this](const auto& c)
     {
         return q(c.parent) == m_id;
@@ -316,6 +320,7 @@ QString SortingForm::summaryProblem() const
 
     std::string why;
     const Json one = Json().set("id", "x").set("name", "x").set("summary", m_summary.trimmed().toStdString());
+
     Catalog::parse(Json()
                        .set("format", 1)
                        .set("serial", 1)
@@ -512,6 +517,7 @@ SortingForm::Category SortingForm::category() const
 Json SortingForm::machineList(std::string* why) const
 {
     Json list = Json::Array{};
+
     const auto put = [&](const Category& c)
     {
         Json values = Json::Array{};

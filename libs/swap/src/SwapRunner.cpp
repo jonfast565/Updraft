@@ -79,9 +79,11 @@ void SwapRunner::rollBack(SwapState& s, const SwapPlan& plan)
     }
 
     runCommand(plan.stopCommand, s, "stop");
+
     FileJournalSink sink(m_dir.journal());
     uds::Journal journal(sink, m_dir.backup());
     const uds::RollbackReport rep = journal.rollback(); // idempotent: undone entries are skipped on a second pass
+
     s.warnings.insert(s.warnings.end(), rep.warnings.begin(), rep.warnings.end());
 
     if (rep.ok)
@@ -115,6 +117,7 @@ bool SwapRunner::trusted(SwapState* refused) const
 bool SwapRunner::waitForAgent(SwapState& s, const SwapPlan& plan)
 {
     const auto start = std::chrono::steady_clock::now();
+
     const auto waited = [&]
     {
         return std::chrono::steady_clock::now() - start < std::chrono::milliseconds(plan.waitExitMs);
@@ -153,6 +156,7 @@ bool SwapRunner::waitAndInstall(SwapState& s, const SwapPlan& plan)
     }
 
     FileJournalSink(m_dir.journal()).clear(); // a fresh journal for this attempt
+
     setup::SetupOptions so;
     so.package = plan.package;
     so.trustedSha256 = plan.sha256;
@@ -172,14 +176,18 @@ bool SwapRunner::waitAndInstall(SwapState& s, const SwapPlan& plan)
     }
 
     FileJournalSink sink(m_dir.journal());
+
     session.setJournal(&sink, m_dir.backup());
     session.setMode(plan.mode, plan.from);
     session.setCommitOnSuccess(false);
     session.setPartOfInstallation(true);
+
     uds::FaultInjection injection;
     injection.crashAtOp = m_faults.installCrashAtOp;
     injection.failAtOp = m_faults.installFailAtOp;
+
     session.setFaults(injection);
+
     const uds::RunResult result = session.install(nullptr);
 
     if (result.crashed)
@@ -192,12 +200,15 @@ bool SwapRunner::waitAndInstall(SwapState& s, const SwapPlan& plan)
     if (!result.ok)
     {
         s.error = result.error;
+
         // the interpreter already replayed the journal; a second pass (in rollBack) is a no-op if it succeeded
         return record(s, Phase::RollingBack);
     }
 
     s.installLog = result.installLog;
+
     std::error_code ec;
+
     fs::remove(Fs::path(m_dir.confirmed()), ec);
     return record(s, Phase::Starting);
 }
@@ -212,6 +223,7 @@ bool SwapRunner::installPackage(SwapState& s, const SwapPlan& plan)
     }
 
     std::error_code ec;
+
     fs::remove(Fs::path(m_dir.confirmed()), ec);
     return record(s, Phase::Starting);
 }
@@ -225,6 +237,7 @@ void SwapRunner::putPackageBack(SwapState& s, const SwapPlan& plan)
 
     // It runs already if the package started it: the restart that follows would complain about that.
     SwapState ignored;
+
     runCommand(plan.stopCommand, ignored, "stop");
 }
 
@@ -248,6 +261,7 @@ bool SwapRunner::startAndConfirm(SwapState& s, const SwapPlan& plan)
     if (SwapFiles::exists(m_dir.confirmed()) && isTrusted(m_dir.confirmed(), nullptr))
     {
         FileJournalSink sink(m_dir.journal());
+
         uds::Journal(sink, m_dir.backup()).commit();
         record(s, Phase::Committed);
         return false;
@@ -280,6 +294,7 @@ bool SwapRunner::step(SwapState& s, const SwapPlan& plan)
         rollBack(s, plan);
         s.installLog.clear();
         runCommand(plan.restartCommand, s, "restart"); // the old version
+
         // The terminal phase is the last write: the agent forgets the swap directory as soon as it reads it.
         record(s, Phase::RolledBack);
         return false;

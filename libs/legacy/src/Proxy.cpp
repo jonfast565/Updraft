@@ -25,6 +25,7 @@ std::optional<Proxy> Proxy::parse(std::string_view text, std::string* why)
     if (url && url->scheme() == "socks5")
     {
         *why = "proxy: SOCKS cannot be used here, only http://server:port";
+
         return std::nullopt;
     }
 
@@ -45,6 +46,7 @@ std::optional<Proxy> Proxy::parse(std::string_view text, std::string* why)
     }
 
     *why = "proxy must look like http://server:port";
+
     return std::nullopt;
 }
 

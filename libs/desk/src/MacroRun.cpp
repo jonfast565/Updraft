@@ -32,6 +32,7 @@ MacroRun::~MacroRun()
 void MacroRun::start()
 {
     m_started = Clock::now();
+
     const auto work = [this]
     {
         run();
@@ -68,7 +69,9 @@ void MacroRun::run()
         };
 
         m_desktop.onEnded(onEnded);
+
         const auto left = m_longest - std::chrono::duration_cast<milliseconds>(Clock::now() - m_started);
+
         m_player.setLimit(std::max(left, milliseconds(1)));
         progress = m_player.play(m_macro);
         m_desktop.onEnded({});

@@ -3,14 +3,14 @@
 #include "MacDesktop.h"
 
 #include "MacPointer.h"
-#include "UpdraftStreamOutput.h"
+#import "UpdraftStreamOutput.h"
 #include "updraft/desk/KeyMap.h"
 
 #include <algorithm>
 #include <mutex>
 #include <thread>
 #include <CoreVideo/CoreVideo.h>
-#include <AppKit/AppKit.h>
+#import <AppKit/AppKit.h>
 #include <ApplicationServices/ApplicationServices.h>
 #include <IOKit/pwr_mgt/IOPMLib.h>
 #include <ScreenCaptureKit/ScreenCaptureKit.h>
@@ -80,6 +80,7 @@ bool MacDesktop::open(Scope scope, std::string* err)
         !(currentPermissions.view.empty() && (scope == Scope::View || currentPermissions.control.empty())))
     {
         *err = currentPermissions.view.empty() ? currentPermissions.control : currentPermissions.view;
+
         return false;
     }
 
@@ -87,16 +88,19 @@ bool MacDesktop::open(Scope scope, std::string* err)
     if (!currentPermissions.view.empty() && !CGRequestScreenCaptureAccess())
     {
         *err = currentPermissions.view;
+
         return false;
     }
 
     if (scope == Scope::Control && !currentPermissions.control.empty() && !CGRequestPostEventAccess())
     {
         *err = currentPermissions.control;
+
         return false;
     }
 
     wake();
+
     const std::lock_guard lock(m_inputLock);
 
     if (!m_source)
@@ -120,6 +124,7 @@ void MacDesktop::close()
     }
 
     m_awake = kIOPMNullAssertionID;
+
     const std::lock_guard lock(m_inputLock);
 
     if (m_source)
@@ -158,12 +163,14 @@ std::vector<Display> MacDesktop::displays()
 bool MacDesktop::startCapture(int display, int maxFps, FrameSink sink, std::string* err)
 {
     stopCapture();
+
     const auto all = displays();
     const auto list = ids();
 
     if (!m_open || display < 0 || std::size_t(display) >= std::min(all.size(), list.size()))
     {
         *err = "no such display";
+
         return false;
     }
 
@@ -173,16 +180,19 @@ bool MacDesktop::startCapture(int display, int maxFps, FrameSink sink, std::stri
     }
 
     *err = "unsupported";
+
     return false;
 }
 
 void MacDesktop::stopCapture()
 {
     m_pointer.reset();
+
     SCStream* stream = nil;
 
     {
         const std::lock_guard lock(m_streamLock);
+
         stream = m_stream;
         m_stream = nil;
         [m_output detach];
@@ -195,6 +205,7 @@ void MacDesktop::stopCapture()
     }
 
     dispatch_semaphore_t done = dispatch_semaphore_create(0);
+
     [stream stopCaptureWithCompletionHandler:^(NSError*) {
       dispatch_semaphore_signal(done);
     }];
@@ -208,12 +219,14 @@ bool MacDesktop::inject(const InputEvent& e, std::string* err)
     if (!m_open || !m_source || !CGPreflightPostEventAccess())
     {
         *err = kInput;
+
         return false;
     }
 
     if (!post(e))
     {
         *err = "this key or display does not exist here";
+
         return false;
     }
 
@@ -229,6 +242,7 @@ updraft::desk::Clock::time_point MacDesktop::lastLocalInput()
     }
 
     const double ago = CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateHIDSystemState, kCGAnyInputEventType);
+
     return updraft::desk::Clock::now() - std::chrono::duration_cast<updraft::desk::Clock::duration>(
                                              std::chrono::duration<double>(std::clamp(ago, 0.0, 1e6)));
 }
@@ -236,6 +250,7 @@ updraft::desk::Clock::time_point MacDesktop::lastLocalInput()
 void MacDesktop::wake()
 {
     IOPMAssertionID here = kIOPMNullAssertionID;
+
     IOPMAssertionDeclareUserActivity(CFSTR("Updraft shares this screen"), kIOPMUserActiveLocal, &here);
 
     if (m_awake == kIOPMNullAssertionID)
@@ -295,6 +310,7 @@ bool MacDesktop::begin(CGDirectDisplayID id, const Display& d, int maxFps, Frame
     if (!target)
     {
         *err = kScreen;
+
         return false;
     }
 
@@ -306,6 +322,7 @@ bool MacDesktop::begin(CGDirectDisplayID id, const Display& d, int maxFps, Frame
     one.pixelFormat = kCVPixelFormatType_32BGRA;
     one.showsCursor = m_pointerSink ? NO : YES;
     one.queueDepth = 8; // the slot, the encoder and the last picture each keep one
+
     auto stopped = [this]
     {
         ended("capture");
@@ -320,11 +337,13 @@ bool MacDesktop::begin(CGDirectDisplayID id, const Display& d, int maxFps, Frame
     if (![stream addStreamOutput:output type:SCStreamOutputTypeScreen sampleHandlerQueue:queue error:&error])
     {
         *err = "the screen cannot be captured";
+
         return false;
     }
 
     dispatch_semaphore_t done = dispatch_semaphore_create(0);
     __block BOOL ok = NO;
+
     [stream startCaptureWithCompletionHandler:^(NSError* e) {
       ok = e == nil;
       dispatch_semaphore_signal(done);
@@ -334,11 +353,14 @@ bool MacDesktop::begin(CGDirectDisplayID id, const Display& d, int maxFps, Frame
     if (!answered || !ok)
     {
         [output detach];
+
         *err = "the screen cannot be captured";
+
         return false;
     }
 
     const std::lock_guard lock(m_streamLock);
+
     m_stream = stream;
     m_output = output;
 
@@ -354,6 +376,7 @@ API_AVAILABLE(macos(12.3)) SCDisplay* MacDesktop::shareable(CGDirectDisplayID id
 {
     dispatch_semaphore_t done = dispatch_semaphore_create(0);
     __block SCDisplay* found = nil;
+
     [SCShareableContent getShareableContentExcludingDesktopWindows:NO
                                                onScreenWindowsOnly:YES
                                                  completionHandler:^(SCShareableContent* content, NSError*) {
@@ -382,6 +405,7 @@ void MacDesktop::ended(const std::string& reason)
 
     {
         const std::lock_guard lock(m_endedLock);
+
         f = m_ended;
     }
 
@@ -434,11 +458,14 @@ bool MacDesktop::move(const InputEvent& e)
     }
 
     const CGRect rect = CGDisplayBounds(list[std::size_t(e.display)]);
+
     m_at = CGPointMake(rect.origin.x + e.x * (rect.size.width - 1), rect.origin.y + e.y * (rect.size.height - 1));
+
     const CGEventType type = m_buttons & 1   ? kCGEventLeftMouseDragged
                              : m_buttons & 2 ? kCGEventRightMouseDragged
                              : m_buttons     ? kCGEventOtherMouseDragged
                                              : kCGEventMouseMoved;
+
     return send(CGEventCreateMouseEvent(m_source, type, m_at, m_lastButton));
 }
 
@@ -457,6 +484,7 @@ bool MacDesktop::button(const InputEvent& e)
         const bool near = std::hypot(m_at.x - m_clickAt.x, m_at.y - m_clickAt.y) < 5;
         const bool again = m_lastButton == numbers[i] && near &&
                            now - m_clicked < std::chrono::duration<double>(NSEvent.doubleClickInterval);
+
         m_clicks = again ? m_clicks + 1 : 1;
         m_clicked = now;
         m_clickAt = m_at;
@@ -468,6 +496,7 @@ bool MacDesktop::button(const InputEvent& e)
     }
 
     m_lastButton = numbers[i];
+
     const CGEventType type = i == 0   ? (e.down ? kCGEventLeftMouseDown : kCGEventLeftMouseUp)
                              : i == 1 ? (e.down ? kCGEventRightMouseDown : kCGEventRightMouseUp)
                                       : (e.down ? kCGEventOtherMouseDown : kCGEventOtherMouseUp);
@@ -530,7 +559,9 @@ bool MacDesktop::text(const std::string& utf8)
     }
 
     std::vector<unichar> units(one.length);
+
     [one getCharacters:units.data() range:NSMakeRange(0, one.length)];
+
     bool ok = true;
 
     for (const bool down : { true, false })

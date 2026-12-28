@@ -2,7 +2,7 @@
 // | File:        QtServer.h                                                                          |
 // | Description: The HTTP server on Qt's sockets, with TLS.                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/httpserver/HttpServer.h"
@@ -42,6 +42,7 @@ private:
     {
         const Q_IPV6ADDR six = a.toIPv6Address(); // an IPv4 address comes mapped
         unsigned char bytes[16];
+
         std::copy(six.c, six.c + 16, bytes);
         return Peer::v6(bytes);
     }

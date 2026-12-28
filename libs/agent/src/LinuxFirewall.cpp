@@ -55,6 +55,7 @@ SystemPart::Seen LinuxFirewall::look(const SystemItem&)
     }
 
     const std::string cut = cutOff(with);
+
     return { cut.empty() ? SystemState{ Is::Differs, "" } : SystemState{ Is::Failed, cut }, now };
 }
 
@@ -76,6 +77,7 @@ std::function<bool(const Listener&)> LinuxFirewall::ufw() const
     const std::string standard = m_host.text("/etc/default/ufw", &why).asString();
     const bool open = Text::contains(standard, "\nDEFAULT_INPUT_POLICY=\"ACCEPT\"");
     const std::string rules = m_host.ask(kUfw, { "show", "added" }).value_or("");
+
     const auto app = [this](const std::string& name)
     {
         return m_host.ask(kUfw, { "app", "info", name }).value_or("");
@@ -166,6 +168,7 @@ std::function<bool(const Listener&)> LinuxFirewall::firewalld() const
     }
 
     const bool open = field(zone, "target") == "ACCEPT";
+
     return [open, ports](const Listener& l)
     {
         return open || listed(ports, l);
@@ -202,12 +205,14 @@ std::string LinuxFirewall::setTo(const std::string& with, bool on) const
 SystemPart::Done LinuxFirewall::apply(const SystemItem&, const Json& now)
 {
     const std::string why = setTo(now["tool"].asString(), true);
+
     return { why.empty(), why };
 }
 
 SystemPart::Done LinuxFirewall::restore(const SystemItem&, const Json& before)
 {
     const std::string why = setTo(before["tool"].asString(), before["on"].asBool());
+
     return { why.empty(), why };
 }
 

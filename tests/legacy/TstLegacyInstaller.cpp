@@ -58,15 +58,20 @@ class TstLegacyInstaller
             options.defines["VERSION"] = version;
             options.defines["PRODUCT"] = product;
             const auto compiled = uds::compileSource("setup.uds", script, options);
+
             REQUIRE_MESSAGE(compiled.ok(), (compiled.diagnostics.empty() ? std::string("?")
                                                                          : compiled.diagnostics.front().toString()));
+
             pkg::BuildOptions buildOptions;
             buildOptions.compression = pkg::BuildOptions::Compression::Gzip;
             const std::string file = files.path() + ".upkg";
+
             REQUIRE(pkg::Package::build(file, { 1, product, version, "windows9x-x86" }, compiled.program->dump(), {},
                                         files.path(), buildOptions)
                         .ok());
+
             const std::string bytes = *Fs::readFile(file, 1 << 24);
+
             std::filesystem::remove(file);
             return bytes;
         }
@@ -86,11 +91,14 @@ class TstLegacyInstaller
                                const std::string& program = kProgram)
         {
             Json parts = Json::Array{};
+
             parts.push(part("", program));
             parts.push(part("windowsnt-x86", "another package"));
             parts.push(part("windows9x-x86", package));
+
             const std::string list = Json().set("version", version).set("parts", parts).dump();
             char length[16];
+
             std::snprintf(length, sizeof length, "%08d", int(list.size()));
             return program + "another package" + package + list + length + "UPDRAFT-BOX-1\n";
         }
@@ -98,6 +106,7 @@ class TstLegacyInstaller
         void disk(const std::string& version, const std::string& program = kProgram) const
         {
             const std::string script = *Fs::readFile(UPDRAFT_SETUP_UDS, 1 << 16);
+
             UpdateFolder::put(
                 file(),
                 box(version,
@@ -112,6 +121,7 @@ class TstLegacyInstaller
         {
             const std::string path = u.root() + "/disk/config.jsn";
             Json json = u.settings();
+
             json.set("report", Json().set("url", server)).set("enrol_code", code);
             UpdateFolder::put(path, json.dump());
             return path;
@@ -125,6 +135,7 @@ class TstLegacyInstaller
         std::string run(const char* name) const
         {
             const auto value = c.values.read(kRun, name);
+
             return value ? value->shown() : "-";
         }
 
@@ -156,6 +167,7 @@ class TstLegacyInstaller
         std::string install()
         {
             Installation i = installer();
+
             through(i);
             return i.trouble();
         }
@@ -175,6 +187,7 @@ class TstLegacyInstaller
         std::string remove(bool all = false)
         {
             Removal r(m, system, system.suggested);
+
             r.setAll(all);
             REQUIRE_MESSAGE(r.whyNot().empty(), r.whyNot());
             r.goOn();
@@ -200,8 +213,11 @@ public:
     void goesThroughItsPages()
     {
         Desk d;
+
         d.disk("1.0.0");
+
         Installation i = d.installer();
+
         REQUIRE((i.page() == Page::Welcome && i.title() == "Install Updraft" && contains(i.text(), "1.0.0")));
         REQUIRE((i.mayGoOn() && !i.mayGoBack() && i.mayCancel() && i.nextLabel() == "&Next >"));
         i.goOn();
@@ -231,6 +247,7 @@ public:
     void putsInWhatWasChosen()
     {
         Desk d;
+
         d.disk("1.0.0");
         UPDRAFT_COMPARE(d.install(), std::string());
         UPDRAFT_COMPARE(d.text("client.exe"), std::string("1.0.0"));
@@ -246,6 +263,7 @@ public:
     void aProgramThatIsNotInTheFile()
     {
         Desk d;
+
         d.disk("1.0.0", "");
         UPDRAFT_COMPARE(d.install(), std::string());
         UPDRAFT_COMPARE(d.text("client.exe"), std::string("1.0.0"));
@@ -254,6 +272,7 @@ public:
     void leavesOutWhatTheSystemHasNot()
     {
         Desk d;
+
         d.disk("1.0.0");
         d.system.menu = false;
         UPDRAFT_COMPARE(d.install(), std::string());
@@ -264,9 +283,12 @@ public:
     void saysWhatItCouldNotDo()
     {
         Desk d;
+
         d.disk("1.0.0");
         d.system.advises = "There are no icons.";
+
         Installation i = d.installer();
+
         Desk::through(i);
         REQUIRE_MESSAGE(i.worked(), i.trouble());
         REQUIRE(contains(i.text(), "is installed.\n\nThere are no icons."));
@@ -275,13 +297,16 @@ public:
     void updatesWhatIsThere()
     {
         Desk d;
+
         d.disk("1.0.0");
         UPDRAFT_COMPARE(d.install(), std::string());
         UpdateFolder::put(d.system.suggested + "/config.jsn", "{\"mine\":1}");
         UpdateFolder::put(d.system.suggested + "/state.jsn", "history");
         d.disk("1.1.0");
         d.system.beside = d.fleet();
+
         Installation i = d.installer();
+
         REQUIRE((i.updates() && i.title() == "Update Updraft" && contains(i.text(), "Updraft 1.0.0")));
         REQUIRE(!i.joins()); // it has settings of its own
         i.goOn();
@@ -300,9 +325,12 @@ public:
     void remembersTheChoiceOnAnUpdate()
     {
         Desk d;
+
         d.disk("1.0.0");
         UPDRAFT_COMPARE(d.install(), std::string());
+
         Installation i = d.installer();
+
         i.goOn();
         i.setStarts(false);
         Desk::through(i);
@@ -316,9 +344,13 @@ public:
     void saysWhatItDoes()
     {
         Desk d;
+
         d.disk("1.0.0");
+
         legacy::SetupWork work;
+
         d.m.work = &work;
+
         std::vector<std::string> files;
         int most = -1;
 
@@ -334,6 +366,7 @@ public:
         };
 
         Installation i = d.installer();
+
         Desk::through(i);
         REQUIRE_MESSAGE(i.worked(), i.trouble());
         UPDRAFT_COMPARE(most, 100);
@@ -352,10 +385,13 @@ public:
         }
 
         legacy::SetupWork removal;
+
         d.m.work = &removal;
         UPDRAFT_COMPARE(d.remove(true), std::string());
         REQUIRE(!Fs::existsAny(d.system.suggested));
+
         const std::string gone = Fs::readFile(d.c.root + "/temp/install.log", 1 << 20).value_or("-");
+
         REQUIRE_MESSAGE((contains(gone, "Removed ") && contains(gone, "Uninstalled")), gone);
         UPDRAFT_COMPARE(removal.percent(), 100);
     }
@@ -364,11 +400,16 @@ public:
     void leavesALogWhenItFails()
     {
         Desk d;
+
         d.disk("1.0.0");
         d.system.broken = true;
+
         legacy::SetupWork work;
+
         d.m.work = &work;
+
         Installation i = d.installer();
+
         Desk::through(i);
         REQUIRE(!i.worked());
         UPDRAFT_COMPARE(i.logFile(), d.c.root + "/temp/install.log");
@@ -379,12 +420,17 @@ public:
     void theSystemMayNameThePlaceOfTheLog()
     {
         Desk d;
+
         d.disk("1.0.0");
         d.system.broken = true;
         d.system.logs = d.c.root;
+
         legacy::SetupWork work;
+
         d.m.work = &work;
+
         Installation i = d.installer();
+
         Desk::through(i);
         UPDRAFT_COMPARE(i.logFile(), d.c.root + "/install.log");
         REQUIRE(contains(work.text("|"), "|Ended "));
@@ -393,13 +439,18 @@ public:
     void anOlderOneIsRefused()
     {
         Desk d;
+
         d.disk("2.0.0");
         UPDRAFT_COMPARE(d.install(), std::string());
         d.disk("1.0.0");
+
         const Installation i = d.installer();
+
         REQUIRE((!i.mayGoOn() && contains(i.whyNot(), "newer")));
         d.system.suggested += "-other";
+
         Installation other = d.installer();
+
         other.goOn();
         other.setFolder(d.c.root + "/programs/Updraft");
         REQUIRE((other.updates() && contains(other.whyNot(), "newer")));
@@ -408,9 +459,12 @@ public:
     void anotherProgramsFolder()
     {
         Desk d;
+
         d.disk("1.0.0");
         UpdateFolder::put(d.system.suggested + "/letters.doc", "x");
+
         Installation i = d.installer();
+
         i.goOn();
         REQUIRE((!i.mayGoOn() && contains(i.whyNot(), "other files")));
         UpdateFolder::put(d.system.suggested + "/config.jsn", "{}"); // left by an uninstalled client
@@ -420,8 +474,11 @@ public:
     void damagedContents()
     {
         Desk d;
+
         d.disk("1.0.0");
+
         const std::string good = *Fs::readFile(d.file(), 1 << 24);
+
         UpdateFolder::put(d.file(), good.substr(0, good.size() / 2));
         UPDRAFT_COMPARE(d.installer().whyNot(), std::string(legacy::InstallerBox::kDamaged));
         REQUIRE(!contains(d.installer().text(), "Version"));
@@ -430,8 +487,11 @@ public:
         {
             std::string bad = good;
             bad[at] = char(bad[at] ^ 1);
+
             UpdateFolder::put(d.file(), bad);
+
             const auto before = d.all();
+
             UPDRAFT_COMPARE(d.install(), std::string(legacy::InstallerBox::kDamaged));
             REQUIRE(d.all() == before);
         }
@@ -440,9 +500,12 @@ public:
     void refusesTheWrongSystem()
     {
         Desk d;
+
         d.disk("1.0.0");
         d.system.refuses = "Use the .msi";
+
         const Installation i = d.installer();
+
         REQUIRE((!i.mayGoOn() && i.whyNot() == "Use the .msi"));
     }
 
@@ -474,8 +537,11 @@ public:
         for (const Break& broken : breaks)
         {
             Desk d;
+
             d.disk("1.0.0");
+
             const auto empty = d.all();
+
             broken(d);
             REQUIRE(!d.install().empty());
             REQUIRE(d.all() == empty);
@@ -485,9 +551,12 @@ public:
         for (const Break& broken : breaks)
         {
             Desk d;
+
             d.disk("1.0.0");
             UPDRAFT_COMPARE(d.install(), std::string());
+
             const auto before = d.all();
+
             d.disk("1.1.0");
             broken(d);
             REQUIRE(!d.install().empty());
@@ -504,6 +573,7 @@ public:
         for (int at = 1; at < 200; ++at)
         {
             Desk d;
+
             d.disk("1.0.0");
             d.c.changesLeft = at;
 
@@ -530,9 +600,12 @@ public:
     void joinsAFleet()
     {
         Desk d;
+
         d.disk("1.0.0");
         d.system.beside = d.fleet();
+
         Installation i = d.installer();
+
         REQUIRE((i.joins() && contains(i.fleetText(), "fingerprint")));
         Desk::through(i);
         REQUIRE_MESSAGE(i.worked(), i.trouble());
@@ -542,9 +615,12 @@ public:
     void aFileOfNoFleet()
     {
         Desk d;
+
         d.disk("1.0.0");
         d.system.beside = d.fleet("https://new.example.com");
+
         Installation i = d.installer();
+
         REQUIRE(!i.joins()); // not offered
         i.goOn();
         i.goOn();
@@ -560,10 +636,15 @@ public:
     void aFleetThatChangedMeanwhile()
     {
         Desk d;
+
         d.disk("1.0.0");
+
         const auto before = d.all();
+
         d.system.beside = d.fleet();
+
         Installation i = d.installer();
+
         d.fleet("http://192.0.2.99");
         Desk::through(i);
         REQUIRE(!i.worked());
@@ -574,6 +655,7 @@ public:
     {
         Desk d;
         const auto empty = d.all();
+
         d.disk("1.0.0");
         UPDRAFT_COMPARE(d.install(), std::string());
         UPDRAFT_COMPARE(d.remove(), std::string());
@@ -598,11 +680,15 @@ public:
     {
         Desk d;
         const auto empty = d.all();
+
         d.disk("1.0.0");
         UPDRAFT_COMPARE(d.install(), std::string());
+
         const std::string self = d.u.root() + "/self.upkg";
+
         UpdateFolder::put(self, Desk::package("updraft", "1.2.0", *Fs::readFile(UPDRAFT_SELF_UDS, 1 << 16),
                                               { { "client.exe", "1.2.0" }, { "more.dll", "new" } }));
+
         legacy::Setup setup(d.m, d.system.suggested);
 
         legacy::Setup::Order order
@@ -614,7 +700,9 @@ public:
         };
 
         order.into = d.system.suggested;
+
         bool restart = false;
+
         UPDRAFT_COMPARE(setup.install(self, order, &restart), std::string());
         UPDRAFT_COMPARE(setup.keep(), std::string());
         UPDRAFT_COMPARE(d.text("more.dll"), std::string("new"));
@@ -625,9 +713,12 @@ public:
     void aRemovalThatFailsChangesNothing()
     {
         Desk d;
+
         d.disk("1.0.0");
         UPDRAFT_COMPARE(d.install(), std::string());
+
         const auto before = d.all();
+
         d.system.stays = "Updraft is working";
         UPDRAFT_COMPARE(d.remove(), std::string("Updraft is working"));
         REQUIRE((d.all() == before && !d.system.service.empty()));
@@ -637,6 +728,7 @@ public:
     {
         Desk d;
         const Removal r(d.m, d.system, d.system.suggested);
+
         REQUIRE(contains(r.whyNot(), "no record"));
     }
 };

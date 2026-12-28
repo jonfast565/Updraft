@@ -2,7 +2,7 @@
 // | File:        CustomPageSupport.h                                                                 |
 // | Description: The source of a tiny installer with one custom page, shared by the setup suites.    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/ListOps.h"
@@ -88,6 +88,7 @@ inline bool buildScriptPackage(const std::string& source, const std::string& out
         }
 
         *why = text;
+
         return false;
     }
 
@@ -96,6 +97,7 @@ inline bool buildScriptPackage(const std::string& source, const std::string& out
     if (!built)
     {
         *why = built.error().message;
+
         return false;
     }
 

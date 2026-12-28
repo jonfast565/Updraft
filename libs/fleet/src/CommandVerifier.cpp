@@ -17,6 +17,7 @@ VerifiedCommand CommandVerifier::refuse(std::string why, std::string code)
     VerifiedCommand command;
     command.error = std::move(why);
     command.code = std::move(code);
+
     return command;
 }
 
@@ -25,6 +26,7 @@ VerifiedCommand CommandVerifier::someoneElses()
     VerifiedCommand command;
     command.notForThisMachine = true;
     command.error = "not addressed to this machine";
+
     return command;
 }
 
@@ -42,6 +44,7 @@ std::string CommandVerifier::policyError(const Command& c, const CommandContext&
 
     const Serials& used = c.needsTwo ? ctx.serialsOfTwo : ctx.serials;
     const auto last = used.find(c.account);
+
     return last != used.end() && c.serial <= last->second ? "command serial already seen" : std::string();
 }
 
@@ -155,6 +158,7 @@ VerifiedCommand CommandVerifier::verify(std::string_view envelope, const Trust& 
         // nobody vouches for the payload: it is not even read
         VerifiedCommand command = refuse(who.error, who.code);
         command.refusedKeys = namedKeys(*env, trust);
+
         return command;
     }
 

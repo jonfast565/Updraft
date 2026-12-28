@@ -40,6 +40,7 @@ std::string IniReader::text(const std::string& section, const char* key) const
     }
 
     const auto otherFound = found->second.find(key);
+
     return otherFound == found->second.end() ? std::string() : otherFound->second;
 }
 

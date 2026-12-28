@@ -28,11 +28,14 @@ Candidate Candidate::of(const base::Json& r, Trees& trees, const Corpus& c)
 
     const Replay replay = Replay::prepare(r, trees, c);
     std::string text = r["program"].asString();
+
     candidate.key = base::Crypto::sha256Hex(r["target"].asString() + "\n" + text + "\n" + r["payloadTree"].dump());
     candidate.payload = replay.options.payloadDir;
     candidate.includeRoot = replay.options.includeRoot;
+
     std::string filled = ::updraft::base::Text::replaceAll(
         ::updraft::base::Text::replaceAll(text, "@PAY@", candidate.payload), "@INC@", candidate.includeRoot);
+
     candidate.program = uds::Program::parse(filled);
 
     if (candidate.program && !Eligible::program(*candidate.program))

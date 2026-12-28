@@ -48,6 +48,7 @@ std::optional<Command> CommandDraft::read(const Json& wanted, const std::string&
     const auto refuse = [why](std::string text)
     {
         *why = std::move(text);
+
         return std::nullopt;
     };
 
@@ -70,12 +71,14 @@ std::optional<Command> CommandDraft::read(const Json& wanted, const std::string&
     }
 
     Json json = wanted;
+
     json.set("v", 1)
         .set("id", id)
         .set("account", kNobody)
         .set("serial", 1)
         .set("issued", base::Time::toIso(now))
         .set("expires", base::Time::toIso(now + std::chrono::minutes(validMinutes)));
+
     auto decoded = CommandCodec::decode(json.dump(), why);
 
     if (!decoded)
@@ -118,6 +121,7 @@ std::optional<Command> CommandDraft::open(std::string_view payload, std::string*
     }
 
     *why = std::move(bad);
+
     return std::nullopt;
 }
 

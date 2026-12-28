@@ -40,6 +40,7 @@ const Renewal* ApproverChange::find(const RenewalRound& round, const std::string
     };
 
     const auto it = std::ranges::find_if(round.requests, hasFingerprint);
+
     return it == round.requests.end() ? nullptr : &*it;
 }
 
@@ -85,6 +86,7 @@ ApproverChange ApproverChange::grant(const Renewal& request, const std::string& 
     Account next;
     next.may = replaced ? replaced->may : who.may;
     next.kind = replaced ? replaced->kind : who.kind;
+
     const auto edit = [fingerprint = request.fingerprint(), instead, who,
                        kind = next.kind](bool shorter) -> ApprovalsDesk::Edit
     {
@@ -162,6 +164,7 @@ ApproverChange ApproverChange::renew(const Renewal& request, const Account& acco
     const QString id = q(request.account());
     const QString key = QStringLiteral("key ending in %1").arg(q(certs::ReadOut::tail(request.fingerprint())));
     const bool proven = checked && !certs::ReadOut::needed(state);
+
     const auto edit = [fingerprint = request.fingerprint(), kind = account.kind,
                        proven](bool shorter) -> ApprovalsDesk::Edit
     {
@@ -180,7 +183,9 @@ ApproverChange ApproverChange::renew(const Renewal& request, const Account& acco
             }
 
             e.keepReleasesOf(one->account(), round.releases);
+
             const auto lasts = ApprovalsDesk::validity(kind, shorter);
+
             return one->provenBy(e.file()) ? e.renew(*one, lasts) : e.renew(one->request(), lasts);
         };
     };
@@ -252,6 +257,7 @@ ApproverChange ApproverChange::rights(const Account& a, const std::vector<std::s
         [id = a.id, may, machines](TrustEditor& e, const RenewalRound&)
         {
             const std::string why = e.allow(id, may);
+
             return why.empty() && machines ? e.reach(id, *machines) : why;
         }
     };

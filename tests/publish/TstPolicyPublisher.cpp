@@ -35,6 +35,7 @@ public:
             const PolicyFile two = bench.next(one, "2.0.0");
             const PolicyFile rival = bench.next(one, "3.0.0");
             const PolicyFile three = bench.next(two, "4.0.0");
+
             REQUIRE((publisher.current() && publisher.current()->json.empty()));
             UPDRAFT_COMPARE(publisher.check(one), std::string());
             UPDRAFT_COMPARE(publisher.publish(one, bench.pub).why, std::string());
@@ -49,7 +50,9 @@ public:
             REQUIRE(Text::contains(publisher.publish(two, bench.pub).why, "another one than yours"));
             REQUIRE(Text::contains(publisher.publish(one, bench.pub).why, "newer than yours"));
             UPDRAFT_COMPARE(publisher.current()->json, rival.json);
+
             const auto stranger = Crypto::generateKeyPair();
+
             REQUIRE(Text::contains(publisher.publish(three, Bench::with(stranger)).why,
                                    "Machines would refuse this policy"));
             REQUIRE(Text::contains(publisher.publish({ three.json + " ", three.signature }, bench.pub).why,
@@ -63,10 +66,13 @@ public:
         const PolicyPublisher publisher(bench.github, "t0ken");
         const std::string copy = bench.dir.filePath("copies/acme/channels.json");
         bool changed = true;
+
         REQUIRE(Text::contains(publisher.bringUpToDate(copy, &changed), "Nothing is published"));
+
         const PolicyFile one = bench.next({}, "1.0.0");
         const PolicyFile two = bench.next(one, "2.0.0");
         const PolicyFile three = bench.next(two, "3.0.0");
+
         REQUIRE(publisher.publish(two, bench.pub).why.empty());
         REQUIRE((publisher.bringUpToDate(copy, &changed).empty() && changed));
         UPDRAFT_COMPARE(PolicyFile::read(copy, nullptr)->json, two.json);
@@ -81,6 +87,7 @@ public:
     {
         Bench bench;
         const PolicyFile one = bench.next({}, "1.0.0");
+
         REQUIRE(
             Text::contains(PolicyPublisher(bench.github, "wrong").publish(one, bench.pub).why, "bad or missing token"));
 
@@ -91,12 +98,14 @@ public:
 
         Destination gone = bench.folder;
         gone.folder = bench.dir.filePath("not-mounted");
+
         REQUIRE(Text::contains(PolicyPublisher(gone, {}).publish(one, bench.pub).why,
                                "The folder is not there")); // an unplugged disk is not made up
         REQUIRE(!Fs::existsAny(gone.folder));
         bench.gh.failNext = 50;
         REQUIRE(!PolicyPublisher(bench.github, "t0ken").publish(one, bench.pub).why.empty());
         bench.gh.failNext = 0;
+
         // half of it: the document without its signature. The next try completes it.
         bench.gh.setFile("acme", "policy", "channels.json", one.json);
         UPDRAFT_COMPARE(PolicyPublisher(bench.github, "t0ken").publish(one, bench.pub).why, std::string());
@@ -110,6 +119,7 @@ public:
         for (const Destination& d : { Destination(), bench.folder, bench.github })
         {
             const auto back = Destination::fromJson(d.toJson());
+
             REQUIRE(back);
             UPDRAFT_COMPARE(back->toJson().dump(), d.toJson().dump());
         }
@@ -126,18 +136,21 @@ public:
         };
 
         REQUIRE(bad(bench.folder, leaveFolder));
+
         const auto dropFolder = [](Destination& d)
         {
             d.folder.clear();
         };
 
         REQUIRE(bad(bench.folder, dropFolder));
+
         const auto setShortRepo = [](Destination& d)
         {
             d.repo = "acme";
         };
 
         REQUIRE(bad(bench.github, setShortRepo));
+
         const auto setPlainApi = [](Destination& d)
         {
             d.api = "http://ghe.example/api/v3";
@@ -157,8 +170,10 @@ public:
         to.folder = dir.path();
         const PolicyPublisher publisher(to, {});
         test::TestFleet fleet;
+
         fleet.person("alex", { "release" });
         fleet.person("eve", { "release" });
+
         const auto files = [&]
         {
             return publish::TrustFiles
@@ -170,21 +185,28 @@ public:
         };
 
         const auto first = files();
+
         UPDRAFT_COMPARE(publisher.publishTrust(first, {}), std::string());
+
         const auto with = fleet.file.accounts;
+
         fleet.file.accounts.pop_back();
         fleet.file.serial = 2;
+
         const auto revoked = files();
+
         UPDRAFT_COMPARE(publisher.publishTrust(revoked, first), std::string());
         UPDRAFT_COMPARE(publisher.publishTrust(revoked, first), std::string()); // again: it is there
         fleet.file.accounts = with;
         fleet.file.serial = 9;
         REQUIRE(Text::contains(publisher.publishTrust(files(), first), "Somebody else changed the trust file"));
         REQUIRE(publisher.trustFiles()->json == revoked.json);
+
         // a new root, stopped after each of its files: the same again goes on from there
         fleet.file.accounts.pop_back();
         fleet.file.serial = 3;
         fleet.changeRoot();
+
         const auto next = files();
 
         const std::pair<const char*, const std::string*> order[] =
@@ -206,12 +228,16 @@ public:
         for (const auto& [name, bytes] : order)
         {
             REQUIRE(base::Fs::writeFileAtomic(dir.path() + "/" + name, *bytes));
+
             const auto now = publisher.trustFiles();
             Trust machine = certs::Certificate::trustIn(fleet.root.front());
             std::string why;
+
             machine.take(revoked.json, revoked.signature, &why);
             machine.take(now->json, now->signature, &why, now->roots);
+
             const bool all = *now == next;
+
             REQUIRE((machine.serial() == (all ? 3 : 2) &&
                      machine.root() == fleet.root[all ? 1 : 0].key())); // nobody moves half way
             UPDRAFT_COMPARE(publisher.publishTrust(next, revoked), std::string());
@@ -246,10 +272,13 @@ public:
     {
         Bench bench;
         test::StaticHost host(bench.dir.path());
+
         REQUIRE(host.start());
         REQUIRE(base::Fs::makeDirs(bench.dir.path() + "/updates"));
+
         Destination to;
         to.kind = Destination::Kind::Server;
+
         REQUIRE(!to.problem().empty());
         to.server = Text::trimmed(host.baseUrl().toString());
 
@@ -261,9 +290,13 @@ public:
         UPDRAFT_COMPARE(to.problem(), std::string());
         REQUIRE(Destination::fromJson(to.toJson())->kind == Destination::Kind::Server);
         REQUIRE(Destination::fromJson(to.toJson())->server.empty()); // which one follows from where one is signed in
+
         const PolicyPublisher publisher(to, {});
+
         REQUIRE((publisher.current() && publisher.current()->json.empty())); // none yet
+
         const PolicyFile one = bench.next({}, "1.0.0");
+
         REQUIRE(base::Fs::writeFileAtomic(bench.dir.path() + "/updates/channels.json", one.json));
         REQUIRE(base::Fs::writeFileAtomic(bench.dir.path() + "/updates/channels.json.sig", one.signature));
         UPDRAFT_COMPARE(publisher.current()->json, one.json);
@@ -279,6 +312,7 @@ public:
     {
         using publish::PolicyChanges;
         std::string why;
+
         const auto read = [&](const char* json)
         {
             return PolicyChanges::parse(*base::Json::parse(json), &why);
@@ -286,15 +320,20 @@ public:
 
         const auto two = read(
             R"([{"do":"promote","product":"app","channel":"stable","version":"2.0.0","rollout":5},{"do":"pin","product":"app","who":"host-group:it","version":"2.0.0"}])");
+
         REQUIRE_MESSAGE(two, why);
         UPDRAFT_COMPARE(two->describe(),
                         std::string("promote app 2.0.0 (channel stable, rollout 5); pin app host-group:it 2.0.0"));
+
         auto empty = publish::PolicyEditor::empty();
+
         UPDRAFT_COMPARE(two->apply(&empty), std::string());
+
         const std::string secret = base::Crypto::generateKeyPair().secretKey;
         const std::string before = empty.finish(secret, &why)->json;
         const auto half = read(
             R"([{"do":"rollout","product":"app","channel":"stable","rollout":50},{"do":"rollout","product":"nothing","channel":"stable","rollout":50}])");
+
         REQUIRE(!half->apply(&empty).empty());
         UPDRAFT_COMPARE((*base::Json::parse(empty.finish(secret, &why)->json))["products"].dump(),
                         (*base::Json::parse(before))["products"].dump());

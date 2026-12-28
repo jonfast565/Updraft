@@ -46,6 +46,7 @@ public:
     {
         QtFleetClient client;
         AccountForm form(&client);
+
         form.begin({ "vera" });
         REQUIRE((form.fresh() && !form.made() && !form.whyNot().isEmpty()));
 
@@ -83,12 +84,17 @@ public:
     void rightsFollowTheKind()
     {
         TestFleet fleet;
+
         fleet.person("olga", { "command:run-script" }, "Olga");
+
         std::string why;
         const auto request = Renewal::parse(Renewal::make("server", Crypto::generateKeyPair().secretKey, {}), &why);
+
         REQUIRE_MESSAGE(request, why);
+
         RightsForm form;
         std::vector<ApproverChange> wanted;
+
         const auto onWanted = [&](const ApproverChange& c)
         {
             wanted.push_back(c);
@@ -128,18 +134,24 @@ public:
     void automationNeedsItsMachines()
     {
         TestFleet fleet;
+
         fleet.automation("bot", { "command:check-now" }, { "m1" });
+
         std::string why;
         const auto request = Renewal::parse(Renewal::make("robot", Crypto::generateKeyPair().secretKey, {}), &why);
+
         REQUIRE_MESSAGE(request, why);
+
         RightsForm form;
         std::vector<ApproverChange> wanted;
+
         const auto onWanted = [&](const ApproverChange& c)
         {
             wanted.push_back(c);
         };
 
         QObject::connect(&form, &RightsForm::wanted, &form, onWanted);
+
         const auto one = [](const char* id, const char* label)
         {
             return QJsonObject{ { "id", id }, { "label", label } };
@@ -178,6 +190,7 @@ public:
 
         Account two = fleet.account("bot");
         two.machines = { "m1", "gone" };
+
         form.begin(two);
         UPDRAFT_COMPARE(form.machines()->ticked(), 2); // also one that the server doesn't list
         form.machines()->toggle("gone");
@@ -230,7 +243,9 @@ public:
 
         fleet.automation("one", { "command:check-now" }, { ids.begin() + 10, ids.begin() + 50 });
         fleet.automation("two", { "command:check-now" }, { ids[0] });
+
         RightsForm form;
+
         const auto nothing = [](const QString&)
         {
             return QString();
@@ -273,12 +288,17 @@ public:
     void otherRightsLeaveTheMachinesAlone()
     {
         TestFleet fleet;
+
         fleet.person("olga", { "command:run-script" }, "Olga");
+
         const std::string text = "0011223344556677";
         const std::string otherText = "8899aabbccddeeff";
+
         fleet.automation("bot", { "command:check-now" }, { text, otherText });
+
         RightsForm form;
         std::vector<ApproverChange> wanted;
+
         const auto onWanted = [&](const ApproverChange& c)
         {
             wanted.push_back(c);
@@ -296,9 +316,11 @@ public:
         form.machines()->toggle(QString::fromStdString(text));
         form.submit();
         REQUIRE(wanted.size() == 3);
+
         std::string why;
         auto opened = certs::TrustEditor::open(*certs::Issuer::with(fleet.root.back(), fleet.rootPair.secretKey, &why),
                                                fleet.json(), fleet.sig(), &why);
+
         REQUIRE_MESSAGE(opened, why);
         REQUIRE((opened->reach("olga", { text }).empty() && opened->reach("bot", { text }).empty()));
 
@@ -325,6 +347,7 @@ public:
         Approvals approvals;
         const std::string now = approvals.fleet.automation("bot", { "command:check-now" }, { "0011223344556677" });
         const std::string next = Crypto::generateKeyPair().secretKey;
+
         ++approvals.fleet.file.serial;
 
         for (const auto& [name, text] :
@@ -337,6 +360,7 @@ public:
         }
 
         const Renewal asked = *Renewal::parse(Renewal::make("bot", next, now), nullptr);
+
         approvals.ask(Renewal::make("bot", next, now));
         approvals.openApprovals();
         UPDRAFT_TRY_COMPARE(approvals.waitsAs("bot"), QString("Renewal of automation"), 10000);
@@ -360,8 +384,10 @@ public:
                         qPrintable(QuickLook::text(approvals.w(), "rootSummary")));
         approvals.approvedNow();
         UPDRAFT_TRY(approvals.known().holder(asked.fingerprint()), 10000);
+
         const TrustFile after = approvals.known();
         const auto& certificate = after.find("bot")->certificates.back();
+
         REQUIRE((certificate.until - certificate.from <= Account::kLongestAutomation &&
                  certificate.until - certificate.from >= Account::lasts(Account::Kind::Automation)));
     }
@@ -371,10 +397,13 @@ public:
     {
         TrustFolder folder(60);
         const auto store = std::make_shared<AccountsQuickLasting>();
+
         KeyRing::use(std::make_unique<KeyRing>(store, folder.at("keys.json")));
+
         RootKeyForm form;
         int approves = 0;
         std::string given;
+
         const auto answer = [&](const std::string& root)
         {
             ++approves;
@@ -415,6 +444,7 @@ public:
     void onlyAnAdminWhoIsAPersonGetsThere()
     {
         AccountsQuickWorld world;
+
         world.enter("oscar");
         world.desk()->setPlace(ConsoleDesk::Accounts);
         REQUIRE((world.desk()->place() != ConsoleDesk::Accounts && !QuickLook::item(world.w(), "place8")));
@@ -438,6 +468,7 @@ public:
     void anAccountIsMadeAndHandedOver()
     {
         AccountsQuickWorld world;
+
         world.enter("alice");
         world.open();
         world.look("accounts-1-signing-in");
@@ -480,6 +511,7 @@ public:
     {
         AccountsQuickWorld world;
         const std::string vera = world.s.token("vera");
+
         world.s.signIn("vera");
         world.enter("alice");
         world.open();
@@ -521,6 +553,7 @@ public:
     void theLastAdminStays()
     {
         AccountsQuickWorld world;
+
         world.enter("alice");
         world.open();
         world.choose("alice");
@@ -538,6 +571,7 @@ public:
     void aPasswordAndASecondFactorAreReset()
     {
         AccountsQuickWorld world;
+
         world.s.enrol(world.s.token("vera"));
         world.enter("alice");
         world.open();
@@ -551,14 +585,18 @@ public:
         UPDRAFT_TRY(world.told("The second factor is off."), 5000);
         UPDRAFT_TRY_COMPARE(AccountsQuickWorld::fact(world.accounts()->facts(), "Signs in with"), QString("password"),
                             5000);
+
         const std::string vera = world.s.token("vera");
+
         world.accounts()->sessions()->load();
         UPDRAFT_TRY(world.accounts()->sessions()->count() == 1, 5000);
         world.click("resetPassword");
         UPDRAFT_TRY(QuickLook::item(world.w(), "firstPassword"), 5000);
         UPDRAFT_COMPARE(world.accounts()->form()->words(),
                         QString("This ends vera's session. Its access keys and connected programs end too."));
+
         const QString fresh = world.accounts()->form()->password();
+
         world.click("yes");
         UPDRAFT_TRY(QuickLook::item(world.w(), "handedOver"), 10000);
         world.click("handedOver");
@@ -569,12 +607,16 @@ public:
     void aSessionIsEndedOrSaysWhyNot()
     {
         AccountsQuickWorld world;
+
         world.s.token("vera");
         world.enter("alice");
         world.open();
         world.choose("vera");
+
         const QString id = world.accounts()->sessions()->rows()->rows().first().value("key").toString();
+
         world.s.token("vera");
+
         const auto method = [&](accounts::AccountAdmin&)
         {
             return world.s.server().accounts().store().endSession(world.accounts()->chosen().toStdString(),
@@ -608,6 +650,7 @@ public:
     void theRulesForSigningInAreAppliedTogether()
     {
         AccountsQuickWorld world;
+
         world.enter("alice");
         world.open();
         REQUIRE(!QuickLook::enabled(world.w(), "rule-sso_only")); // no company: it says so
@@ -632,6 +675,7 @@ public:
     void aCompanySignInIsLinked()
     {
         std::unique_ptr<Company> company;
+
         const auto setUp = [&](AccountsServer& server)
         {
             company = std::make_unique<Company>(server);
@@ -639,6 +683,7 @@ public:
         };
 
         AccountsQuickWorld world(setUp);
+
         world.enter("alice");
         world.open();
         REQUIRE(world.accounts()->company().contains("Example Corp"));
@@ -653,6 +698,7 @@ public:
         world.choose("vera");
         REQUIRE((!QuickLook::enabled(world.w(), "linkAccount") &&
                  world.accounts()->whyNotLink().contains("Nobody has signed in through the company")));
+
         accounts::Account outside; // who came in through the company
         outside.id = accounts::AccountStore::newId();
         outside.name = "vera.company";
@@ -660,6 +706,7 @@ public:
         outside.issuer = company->idp.issuer();
         outside.subject = "sub-1";
         bool added = false;
+
         const auto addOutsider = [&]
         {
             added = world.s.server().accounts().store().add(outside);
@@ -684,6 +731,7 @@ public:
     void whatIsNotThereSaysSo()
     {
         AccountsQuickWorld world;
+
         world.enter("alice");
         world.open();
         world.type("accountSearch", "nobody at all");
@@ -710,6 +758,7 @@ public:
     void withoutAMouse()
     {
         AccountsQuickWorld world;
+
         world.enter("alice");
         QTest::keyClick(world.w(), Qt::Key_9, Qt::ControlModifier);
         UPDRAFT_TRY_COMPARE(world.accounts()->state(), int(AccountsDesk::Shown), 10000);
@@ -720,6 +769,7 @@ public:
         while (world.accounts()->name() != "vera")
         {
             const QString before = world.accounts()->chosen();
+
             world.press(Qt::Key_Down);
             REQUIRE(world.accounts()->chosen() != before);
         }
@@ -757,6 +807,7 @@ public:
     void atTheSmallestSize()
     {
         Approvals approvals(20);
+
         approvals.ask(Renewal::make("alex", approvals.alexNext.secretKey, approvals.alex.secretKey));
         approvals.enterTwice("alice");
         approvals.open();
@@ -800,6 +851,7 @@ public:
 
         RightsForm* form = approvals.approvers()->rights();
         const Renewal wants = approvals.approvers()->work()->round()->requests.back();
+
         const auto body = [](const QString&)
         {
             return QStringLiteral("Nobody has vouched that this is Lab: the fleet server says so.");
@@ -848,6 +900,7 @@ public:
     static bool onScreen(QQuickWindow* w, const QString& name)
     {
         const QQuickItem* item = QuickLook::item(w, name);
+
         return item && QRectF(QPointF(), QSizeF(w->size()))
                            .contains(item->mapRectToScene(QRectF(0, 0, item->width(), item->height())));
     }
@@ -855,6 +908,7 @@ public:
     void provenRenewalsAreGrantedAtOnce()
     {
         Approvals approvals(20);
+
         approvals.ask(Renewal::make("alex", approvals.alexNext.secretKey, approvals.alex.secretKey));
         approvals.openApprovals();
         UPDRAFT_TRY(approvals.waitsAs("alex") == "Renewal, proven" &&
@@ -896,6 +950,7 @@ public:
     {
         Approvals approvals;
         const std::string root = KeyFingerprint::of(approvals.fleet.rootPair.publicKey);
+
         const auto says = [&](const std::string& id, const std::string& label, std::int64_t serial, const char* problem)
         {
             Json trust = Json().set("type", "trust").set("machine", id).set("root", root).set("serial", serial);
@@ -914,6 +969,7 @@ public:
                                   .set("facts", Json().set("disk.free_gb", 5.0));
             const auto answer =
                 approvals.s.call("POST", "/v1/report", "", Json().set("reports", Json::Array{ seen, trust }));
+
             REQUIRE_MESSAGE((answer.status == 200 && answer.body["accepted"].asInt() == 2), answer.text);
         };
 
@@ -921,6 +977,7 @@ public:
         const std::string refuses(32, '2');
         const std::string has(32, '3');
         const std::int64_t serial = approvals.fleet.file.serial;
+
         says(behind, "Lobby", serial - 1, "");
         says(refuses, "Workshop", serial - 1, "refused");
         says(has, "Office", serial, "");
@@ -950,10 +1007,12 @@ public:
     void aShortCertificateStaysShort()
     {
         Approvals approvals(20);
+
         const auto length = [&]
         {
             const TrustFile file = approvals.known();
             const auto& certificate = file.find("alex")->certificates.back();
+
             return certificate.until - certificate.from;
         };
 
@@ -970,7 +1029,9 @@ public:
         approvals.approvedNow();
         UPDRAFT_TRY(approvals.known().find("alex")->certificates.size() == 2, 10000);
         REQUIRE(length() == Account::kShort);
+
         const auto third = Crypto::generateKeyPair();
+
         approvals.ask(Renewal::make("alex", third.secretKey, approvals.alexNext.secretKey));
         approvals.approvers()->load();
         UPDRAFT_TRY(approvals.waitsAs("alex") == "Renewal, proven", 10000);
@@ -984,6 +1045,7 @@ public:
     void aNewAccountIsGrantedOnlyAfterComparing()
     {
         Approvals approvals;
+
         approvals.openApprovals();
         UPDRAFT_TRY_COMPARE(approvals.waitsAs("server-berlin"), QString("New account"), 10000);
         approvals.pick("server-berlin");
@@ -1003,6 +1065,7 @@ public:
         // nothing on the screen says what has to be read out, and what doesn't fit grants nothing
         const std::string whole = approvals.printOf("server-berlin");
         const auto before = approvals.known().serial;
+
         const auto hidden = [&]
         {
             return !approvals.allText().contains(QString::fromStdString(whole.substr(0, 8)));
@@ -1014,6 +1077,7 @@ public:
         approvals.approvers()->root()->use(QString::fromStdString(approvals.at("root.key")));
         REQUIRE((hidden() && !QuickLook::enabled(approvals.w(), "yes")));
         approvals.look("accounts-15c-read-out");
+
         const auto other = [](char c)
         {
             return c == '0' ? '1' : '0';
@@ -1039,7 +1103,9 @@ public:
         UPDRAFT_COMPARE(approvals.known().serial, before);
         approvals.type("readOut", QString::fromStdString(whole.substr(0, 4)).toUpper() + u' ' +
                                       QString::fromStdString(whole.substr(4, 4)));
+
         QString shown = QuickLook::text(approvals.w(), "wholePrint");
+
         UPDRAFT_COMPARE(shown.remove(u' ').remove(u'\n'), QString::fromStdString(whole)); // the rest, to compare
         REQUIRE(QuickLook::enabled(approvals.w(), "yes"));
         approvals.look("accounts-15e-it-fits");
@@ -1065,7 +1131,9 @@ public:
         UPDRAFT_TRY(approvals.known().needsTwo("run-script"), 10000);
         REQUIRE(!approvals.known().find("alex")->allows("command:terminal"));
         UPDRAFT_TRY(approvals.approvers()->mode() == 1 && !approvals.approvers()->whyNotMode().isEmpty(), 5000);
+
         Publishing publishing;
+
         approvals.core.follow(&publishing);
         REQUIRE((publishing.on() && publishing.byServer())); // nobody had to choose it
         approvals.click("mode2");
@@ -1076,6 +1144,7 @@ public:
 
         // called off, or with another key: nothing happens
         const auto serial = approvals.known().serial;
+
         approvals.pick("olga");
         approvals.click("revoke");
         UPDRAFT_TRY(QuickLook::item(approvals.w(), "rootSummary"), 5000);
@@ -1092,6 +1161,7 @@ public:
     void automationIsGrantedStoppedAndTurnedOnAgain()
     {
         Approvals approvals(60, true);
+
         approvals.openApprovals();
         approvals.pick("bot-berlin");
         approvals.click("grant");
@@ -1124,6 +1194,7 @@ public:
     void aStolenKeyIsReplaced()
     {
         Approvals approvals;
+
         approvals.openApprovals();
         approvals.admitServer();
         approvals.pick("Everyday work");
@@ -1139,13 +1210,16 @@ public:
         approvals.pick("server-berlin-2");
         approvals.click("grant");
         UPDRAFT_TRY(QuickLook::item(approvals.w(), "grantFor"), 5000);
+
         const auto& all = approvals.approvers()->work()->file()->accounts;
+
         const auto hasId = [](const Account& a)
         {
             return a.id == "server-berlin";
         };
 
         const auto old = std::ranges::find_if(all, hasId);
+
         approvals.approvers()->rights()->setPlace(int(old - all.begin()) + 1);
         QuickLook::settle();
         REQUIRE((!QuickLook::item(approvals.w(), "rights") &&
@@ -1181,10 +1255,15 @@ public:
     void whatEndsIsShownAndToldOnce()
     {
         Approvals approvals(20);
+
         KeyRing::use(std::make_unique<KeyRing>(std::make_shared<AccountsQuickLasting>(), approvals.at("keys.json")));
+
         std::string why;
+
         REQUIRE_MESSAGE(KeyRing::shared().add(approvals.alex.secretKey, &why), why);
+
         QStringList notices;
+
         const auto onNotificationRaised = [&](const notify::Notification& n)
         {
             if (n.category == FleetEvents::kCertificates)
@@ -1204,7 +1283,9 @@ public:
         UPDRAFT_TRY(approvals.approvers()->work()->ready() == 1,
                     10000); // the next one is asked for, and an admin sees it wait
         UPDRAFT_TRY(approvals.core.serverAccount()->approves(), 5000);
+
         const auto serial = approvals.known().serial;
+
         approvals.desk()->certificates()->look(base::Time::now());
         approvals.client.refresh();
         test::Wait::wait(300);
@@ -1223,6 +1304,7 @@ public:
     void whatEndsWithinAWeekIsUrgent()
     {
         Approvals approvals(5);
+
         approvals.enter("vera");
         UPDRAFT_TRY(QuickLook::item(approvals.w(), "certificatesEnding"), 10000);
         UPDRAFT_COMPARE(approvals.desk()->overview()->warningTone(), int(ui_style::Tone::Danger));
@@ -1234,12 +1316,17 @@ public:
     void aRootKeptHereRenewsByItself()
     {
         Approvals approvals(20);
+
         KeyRing::use(std::make_unique<KeyRing>(std::make_shared<AccountsQuickLasting>(), approvals.at("keys.json")));
+
         std::string why;
+
         REQUIRE_MESSAGE((KeyRing::shared().add(approvals.alex.secretKey, &why) &&
                          KeyRing::shared().saveRootKey(approvals.fleet.rootPair.secretKey, true, &why)),
                         why);
+
         const auto before = KeyRing::shared().approver()->publicKey;
+
         approvals.enterTwice("alice");
         UPDRAFT_TRY(KeyRing::shared().next().has_value(), 10000);
         UPDRAFT_TRY((approvals.desk()->certificates()->look(base::Time::now()),
@@ -1258,12 +1345,16 @@ public:
         const std::string alex = fleet.person("alex", { "policy" }, "Alex");
         const std::string server = fleet.service("server", { "policy" }, "Berlin");
         const auto rootEnds = now + 3650 * day;
+
         UPDRAFT_COMPARE(CertificateKeeper::find(fleet.trust(), rootEnds, {}, {}, now).size(), 0);
+
         const std::string json = R"({"serial":1})";
         const std::string sig = Signatures::file(DocumentKind::Policy, json, alex);
         const auto later = now + 85 * day;
         const auto due = CertificateKeeper::find(fleet.trust(), rootEnds, json, sig, later);
+
         UPDRAFT_COMPARE(due.size(), 3); // two accounts and the policy
+
         QStringList texts;
 
         for (const auto& d : due)
@@ -1278,11 +1369,14 @@ public:
             qPrintable(texts.join('|')));
         REQUIRE(due.first().urgent(later));
         REQUIRE(due.first().text(now + 100 * day).contains("has ended"));
+
         // renewed: only the policy is left, which was signed with the old key
         fleet.file.serial = 2;
         fleet.certify("alex", 200 * day);
         fleet.certify("server", 200 * day);
+
         const auto after = CertificateKeeper::find(fleet.trust(), rootEnds, json, sig, later);
+
         UPDRAFT_COMPARE(after.size(), 1);
         UPDRAFT_COMPARE(int(after.first().kind), int(CertificateKeeper::Due::Kind::Policy));
         UPDRAFT_COMPARE(int(CertificateKeeper::find(fleet.trust(), now + 100 * day, {}, {}, now).first().kind),
@@ -1319,11 +1413,16 @@ public:
     void theServerApprovesARolloutAndItsRecall()
     {
         Approvals approvals;
+
         approvals.openApprovals();
         approvals.admitServer();
+
         Publishing publishing;
+
         publishing.setCopies(approvals.files.filePath("policies"));
+
         RolloutPlans plans(&approvals.client, approvals.files.filePath("plans"));
+
         plans.setPublishing(&publishing);
         approvals.core.follow(&publishing);
         approvals.core.follow(&plans);
@@ -1343,6 +1442,7 @@ public:
             Json().set("do", "promote").set("product", "app").set("channel", "stable").set("version", "1.0.0")
         });
         bool started = false;
+
         const auto done = [&](int status, const QJsonObject&)
         {
             started = status == 200;
@@ -1353,7 +1453,9 @@ public:
         UPDRAFT_TRY(started, 5000);
         approvals.client.refresh();
         UPDRAFT_TRY(approvals.client.machines().size() == 4, 10000);
+
         QString copied = "?";
+
         const auto file = [&](const QString& why)
         {
             copied = why;
@@ -1366,12 +1468,16 @@ public:
         rollout::Plan plan = plans.fresh();
         plan.name = "App 1.1";
         plan.rings = { *rollout::PlanCodec::ringFromText("everyone,soak=0m,max-failures=20%,min-results=3") };
+
         REQUIRE(plan.version);
         plan.version->product = "app";
         plan.version->version = "1.1.0";
         REQUIRE(plans.save(plan));
+
         const QString id = QString::fromStdString(plan.id);
+
         UPDRAFT_TRY(plans.view(id) && plans.view(id)->seen, 10000);
+
         const auto policy = [&]
         {
             return publish::PolicyFile::read(approvals.updates() + "/channels.json", nullptr)
@@ -1395,6 +1501,7 @@ public:
         UPDRAFT_COMPARE(publish::PolicyFile::read(publishing.workingCopy().toStdString(), nullptr)->json,
                         policy().json);
         UPDRAFT_TRY(!QuickLook::item(approvals.w(), "byServer"), 5000);
+
         // The server recalls it at one click, but machines go back only with a person's key.
         plans.askRecall(id);
         UPDRAFT_TRY(QuickLook::item(approvals.w(), "withoutKey"), 10000);
@@ -1405,16 +1512,22 @@ public:
         REQUIRE(Policy::fromJson(policy().json)->products.at("app").recalled.count("1.1.0") == 1);
         REQUIRE(Policy::fromJson(policy().json)->stepBacks.empty());
         UPDRAFT_TRY(!QuickLook::item(approvals.w(), "withoutKey"), 5000);
+
         std::string why;
+
         REQUIRE_MESSAGE(KeyRing::shared().add(approvals.alex.secretKey, &why), why);
         plans.askRecall(id); // once more, now with the saved key
         UPDRAFT_TRY(QuickLook::enabled(approvals.w(), "yes"), 10000);
         REQUIRE(!QuickLook::item(approvals.w(), "withoutKey"));
         approvals.click("yes");
         UPDRAFT_TRY(approvals.told("Machines on it go back at their next check"), 10000);
+
         const auto after = Policy::fromJson(policy().json);
+
         REQUIRE(after->stepBacks.size() == 1);
+
         const Trust trust = approvals.known().accounts.empty() ? Trust() : keys::KnownFleet::shared().trust();
+
         UPDRAFT_COMPARE(GoingBack(trust, *after, "server-berlin", std::string(32, 'a'), base::Time::now())
                             .allowed(ResolveContext{ "app" }, "1.1.0", "1.0.0", {}),
                         true);
@@ -1426,13 +1539,16 @@ public:
     void theServerAsksForACode()
     {
         Approvals approvals;
+
         approvals.openApprovals();
         approvals.admitServer();
+
         const Json one = Json(Json::Array
         {
             Json().set("do", "promote").set("product", "app").set("channel", "stable").set("version", "1.0.0")
         });
         std::vector<int> answers;
+
         const auto ask = [&]
         {
             const auto done = [&](int status, const QJsonObject&)
@@ -1466,6 +1582,7 @@ public:
             answers,
             (std::vector<int>{ 403, 200, 409 })); // both were sent again; the policy was another one for the second
         UPDRAFT_TRY(!QuickLook::item(approvals.w(), "confirmCode"), 5000);
+
         // Signed out meanwhile: it isn't sent for whoever comes next.
         approvals.s.clock += 3600;
         ask();
@@ -1480,12 +1597,17 @@ public:
         for (const bool admin : { false, true })
         {
             Approvals approvals(20);
+
             KeyRing::use(
                 std::make_unique<KeyRing>(std::make_shared<AccountsQuickLasting>(), approvals.at("keys.json")));
+
             std::string why;
+
             REQUIRE_MESSAGE(KeyRing::shared().saveRootKey(approvals.fleet.rootPair.secretKey, true, &why), why);
             approvals.ask(Renewal::make("alex", approvals.alexNext.secretKey, approvals.alex.secretKey));
+
             int loads = 0;
+
             const auto onChanged = [&]
             {
                 ++loads;
@@ -1529,6 +1651,7 @@ public:
     void whatIsNotProvenIsSaidToBeSo()
     {
         Approvals approvals;
+
         approvals.ask(Renewal::make("alex", Crypto::generateKeyPair().secretKey, {}));
         approvals.openApprovals();
         UPDRAFT_TRY_COMPARE(approvals.waitsAs("alex"), QString("Not proven"), 10000);
@@ -1536,15 +1659,20 @@ public:
         approvals.pick("alex");
         approvals.click("grant");
         UPDRAFT_TRY(approvals.approvers()->root()->warning().contains("does not prove that it comes from alex"), 5000);
+
         const auto& waiting = approvals.approvers()->work()->round()->requests;
+
         const auto hasAccount = [](const Renewal& r)
         {
             return r.account() == "alex";
         };
 
         const auto one = std::ranges::find_if(waiting, hasAccount);
+
         REQUIRE(one != waiting.end());
+
         const QString shown = approvals.approvers()->root()->summary();
+
         REQUIRE_MESSAGE((shown.contains(QString::fromStdString(one->fingerprint().substr(58))) &&
                          !shown.contains(QString::fromStdString(one->fingerprint().substr(0, 8)))),
                         qPrintable(shown));
@@ -1561,6 +1689,7 @@ public:
         Approvals approvals(20);
         const std::string mine = Renewal::make("alex", approvals.alexNext.secretKey, approvals.alex.secretKey);
         const std::string theirs = Renewal::make("alex", Crypto::generateKeyPair().secretKey, approvals.alex.secretKey);
+
         approvals.ask(mine);
         approvals.ask(theirs);
         approvals.openApprovals();
@@ -1586,21 +1715,26 @@ public:
         certs::RenewalRound round;
         round.json = folder.fleet.json();
         round.signature = folder.fleet.sig();
+
         const auto add = [&](const std::string& secret)
         {
             round.requests.push_back(*Renewal::parse(Renewal::make("alex", secret, folder.alex.secretKey), &why));
         };
 
         add(folder.alexNext.secretKey);
+
         const TrustFile file = *folder.fleet.trust().file();
         const auto change = ApproverChange::renew(round.requests[0], *file.find("alex"),
                                                   Renewal::states(round.requests, file)[0], true);
+
         REQUIRE(change.readOut.empty());
+
         const auto edited = [&]
         {
             auto currentEdited =
                 round.edit(*certs::Issuer::with(folder.fleet.root.front(), folder.fleet.rootPair.secretKey, &why),
                            folder.fleet.trust(), &why);
+
             REQUIRE_MESSAGE(currentEdited, why);
             return change.edit(*currentEdited, round);
         };
@@ -1615,7 +1749,9 @@ public:
     {
         const auto mine = Crypto::generateKeyPair();
         std::string why;
+
         KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
+
         RootKeyForm form;
 
         ApproverChange change
@@ -1629,12 +1765,16 @@ public:
         };
 
         change.readOut = KeyFingerprint::of(mine.publicKey);
+
         const auto peer = [](const std::string&) {};
+
         form.ask(change, peer);
         REQUIRE(form.asksPrint());
         form.close();
         REQUIRE_MESSAGE(KeyRing::shared().add(mine.secretKey, &why), why);
+
         const auto ignoreAnswer = [](const std::string&) {};
+
         form.ask(change, ignoreAnswer);
         REQUIRE(!form.asksPrint());
         KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
@@ -1644,9 +1784,12 @@ public:
     void theOverviewSaysThatTheRootIsHere()
     {
         Approvals approvals;
+
         KeyRing::use(std::make_unique<KeyRing>(std::make_shared<AccountsQuickLasting>(), approvals.at("keys.json")));
+
         std::string why;
         auto now = base::Time::now();
+
         const auto clock = [&now]
         {
             return now;
@@ -1655,7 +1798,9 @@ public:
         KeyRing::shared().setClock(clock);
         approvals.enterTwice("alice");
         approvals.desk()->setPlace(ConsoleDesk::Overview);
+
         SavedRoot* root = approvals.desk()->savedRoot();
+
         root->look();
         QuickLook::settle();
         REQUIRE((root->text().isEmpty() && !QuickLook::item(approvals.w(), "rootKeptAct")));
@@ -1667,7 +1812,9 @@ public:
                  KeyRing::shared().hasRootKey(approvals.fleet.rootPair.publicKey)));
         approvals.look("overview-root-only-copy");
         REQUIRE(!KeyRing::shared().removeRootKey(&why));
+
         const QString copy = QString::fromStdString(approvals.at("copy.key"));
+
         const auto pick = [&]
         {
             return copy;
@@ -1691,6 +1838,7 @@ public:
     void aListThisComputerCannotCheckSaysSo()
     {
         Approvals approvals(20);
+
         approvals.ask(Renewal::make("alex", approvals.alexNext.secretKey, approvals.alex.secretKey));
         test::ThisComputer::forget();
         approvals.openApprovals();
@@ -1699,7 +1847,9 @@ public:
         REQUIRE((!QuickLook::enabled(approvals.w(), "renewAll") &&
                  approvals.approvers()->whyNotRenew().contains("Choose the root certificate in Settings first.")));
         approvals.look("accounts-19-not-checked");
+
         const TestFleet other;
+
         test::ThisComputer::know(other);
         approvals.accounts()->load();
         UPDRAFT_TRY(approvals.approvers()->doubt().contains("did not vouch"), 10000);
@@ -1715,11 +1865,14 @@ public:
     void theRootCanStayOnAnotherComputer()
     {
         Approvals approvals(20);
+
         approvals.ask(Renewal::make("alex", approvals.alexNext.secretKey, approvals.alex.secretKey));
         approvals.openApprovals();
         UPDRAFT_TRY_COMPARE(approvals.waitsAs("alex"), QString("Renewal, proven"), 10000);
+
         const QString out = QString::fromStdString(approvals.at("requests.json"));
         const QString back = QString::fromStdString(approvals.at("answer.json"));
+
         const auto pick = [&](bool save)
         {
             return save ? out : back;
@@ -1728,14 +1881,20 @@ public:
         approvals.approvers()->setPick(pick);
         approvals.click("saveRequests");
         REQUIRE(approvals.told("updraftctl cert renew"));
+
         const std::string carried = *Fs::readFile(out.toStdString(), certs::RenewalRound::kMaxBytes);
+
         REQUIRE(!base::Text::contains(carried, Crypto::toBase64(approvals.alex.secretKey)));
+
         std::string why;
         const auto round = certs::RenewalRound::parse(*Json::parse(carried), &why);
+
         REQUIRE_MESSAGE(round, why);
+
         auto edited =
             round->edit(*certs::Issuer::with(approvals.fleet.root.front(), approvals.fleet.rootPair.secretKey, &why),
                         certs::Certificate::trustIn(approvals.fleet.root.front()), &why);
+
         UPDRAFT_COMPARE(round->renewAll(&*edited, ApprovalsDesk::validity()).renewed,
                         std::vector<std::string>{ "alex" });
         REQUIRE(Fs::writeFileAtomic(back.toStdString(), "{}"));
@@ -1750,7 +1909,9 @@ public:
     void whatIsOwedIsSettledRightAfterSigningIn()
     {
         AccountsQuickWorld world;
+
         world.s.add("ruth", Role::Admin, true);
+
         const auto method = [](accounts::AccountAdmin& a)
         {
             return a.setSettings({ { "require_2fa_admin", true } }, {});
@@ -1776,7 +1937,9 @@ public:
         world.type("myPassword", "words of my own");
         world.press(Qt::Key_Return);
         UPDRAFT_TRY_COMPARE(world.me()->step(), int(MyAccountDesk::FactorKey), 10000);
+
         const std::string secret = base::Base32::decode(world.me()->key().toStdString()).value();
+
         world.click("copyLink");
         REQUIRE(QGuiApplication::clipboard()->text().startsWith("otpauth:"));
         world.type("myCode", "123123");
@@ -1815,6 +1978,7 @@ public:
     void notNowIsAnAnswer()
     {
         AccountsQuickWorld world;
+
         world.s.add("ruth", Role::Viewer, true);
         world.core.session()->askToSignIn(world.url());
         UPDRAFT_TRY(QuickLook::item(world.w(), "password"), 5000);
@@ -1833,6 +1997,7 @@ public:
     void myAccount()
     {
         AccountsQuickWorld world;
+
         world.s.signIn("vera");
         world.enter("vera");
         world.click("account");
@@ -1843,6 +2008,7 @@ public:
         for (const QVariantMap& row : world.me()->sessions()->rows()->rows())
         {
             const QString name = "end-" + row.value("key").toString();
+
             UPDRAFT_COMPARE(QuickLook::enabled(world.w(), name), !row.value("text").toString().contains("(this one)"));
 
             if (QuickLook::enabled(world.w(), name))
@@ -1856,6 +2022,7 @@ public:
         world.look("my-account-4");
 
         const std::string before = world.client.token();
+
         world.click("changePassword");
         UPDRAFT_TRY_COMPARE(world.focused(), QString("currentPassword"), 5000);
         world.type("currentPassword", "not my password");
@@ -1873,9 +2040,12 @@ public:
         UPDRAFT_TRY_COMPARE(world.focused(), QString("changePassword"), 5000);
         world.type("myFingerprint", "abc");
         REQUIRE((!world.me()->fingerprintProblem().isEmpty() && !QuickLook::enabled(world.w(), "saveFingerprint")));
+
         const auto pair = Crypto::generateKeyPair();
         const QString file = world.dir.filePath("mine.key");
+
         REQUIRE(Fs::writeFileAtomic(file.toStdString(), Crypto::toBase64(pair.secretKey)));
+
         auto pick = [file]
         {
             return file;
@@ -1894,6 +2064,7 @@ public:
     void aSecondFactorComesAndGoes()
     {
         AccountsQuickWorld world;
+
         world.enter("vera");
         world.desk()->showAccount();
         UPDRAFT_TRY(QuickLook::item(world.w(), "changeFactor"), 5000);
@@ -1905,11 +2076,15 @@ public:
         world.type("myPassword", AccountsServer::kPassword);
         world.click("yes");
         UPDRAFT_TRY(QuickLook::item(world.w(), "factorKey"), 5000);
+
         const std::string secret = base::Base32::decode(world.me()->key().toStdString()).value();
+
         world.type("myCode", QString::fromStdString(world.s.code(secret)));
         world.click("yes");
         UPDRAFT_TRY(QuickLook::item(world.w(), "recoveryCodes"), 5000);
+
         const QString first = world.me()->codes();
+
         world.click("keptCodes");
         world.click("goOn");
         UPDRAFT_TRY(QuickLook::item(world.w(), "newCodes") && world.me()->how().contains("10 recovery codes left."),
@@ -1919,7 +2094,9 @@ public:
         world.click("yes");
         UPDRAFT_TRY(QuickLook::item(world.w(), "recoveryCodes"), 5000);
         REQUIRE(world.me()->codes() != first);
+
         const QString code = world.me()->codes().split('\n').first();
+
         world.click("keptCodes");
         world.click("goOn");
         UPDRAFT_TRY(QuickLook::item(world.w(), "changeFactor"), 5000);
@@ -1943,10 +2120,13 @@ public:
         };
 
         AccountsQuickWorld world(setUp);
+
         world.enter("vera");
         world.desk()->showAccount();
         world.click("accessKeys");
+
         AccessKeysDesk* keys = world.desk()->accessKeys();
+
         UPDRAFT_TRY_COMPARE(keys->state(), int(AccessKeysDesk::Empty), 5000);
         UPDRAFT_COMPARE(keys->note(), QString());
         world.look("access-keys-1-none");
@@ -1968,7 +2148,9 @@ public:
         world.type("keyPassword", AccountsServer::kPassword);
         world.click("yes");
         UPDRAFT_TRY_COMPARE(keys->step(), int(AccessKeysDesk::Made), 10000);
+
         const QString secret = keys->secret();
+
         REQUIRE(secret.startsWith("updraft_key_"));
         REQUIRE(!QuickLook::enabled(world.w(), "leaveKeys")); // not before it is kept
         world.press(Qt::Key_Escape);
@@ -1977,15 +2159,19 @@ public:
         keys->empty(); // as after signing out: the only copy stays
         UPDRAFT_COMPARE(keys->secret(), secret);
         world.click("copyCommand");
+
         const QString command = QGuiApplication::clipboard()->text();
+
         REQUIRE((command.contains(secret) && command.contains(QString::fromStdString(world.s.base()) + "/mcp")));
         world.click("keptKey");
         world.click("leaveKeys");
         UPDRAFT_TRY(keys->rows()->count() == 1, 5000);
         UPDRAFT_COMPARE(keys->secret(), QString());
+
         const QVariantMap row = keys->rows()->rows().first();
         const QString line = row.value("line").toString();
         const QString end = "endKey-" + row.value("key").toString();
+
         REQUIRE((line.contains("read") && line.contains("never used") && !line.contains("vera")));
         world.look("access-keys-4-list");
 
@@ -2017,6 +2203,7 @@ public:
         };
 
         AccountsQuickWorld world(setUp);
+
         const auto addGrant = [&]
         {
             accounts::ClientGrant grant;
@@ -2028,6 +2215,7 @@ public:
             grant.scopes = { accounts::KeyScope::Read };
             grant.created = grant.lastUsed = world.s.clock;
             grant.expires = grant.created + accounts::ClientGrant::kLongest;
+
             REQUIRE(world.s.server().accounts().clients().store().add(grant) != "");
         };
 
@@ -2035,15 +2223,20 @@ public:
         world.enter("vera");
         world.desk()->showAccount();
         world.click("accessKeys");
+
         AccessKeysDesk* keys = world.desk()->accessKeys();
+
         UPDRAFT_TRY(keys->rows()->count() == 1, 5000);
+
         const QVariantMap row = keys->rows()->rows().first();
+
         REQUIRE((row.value("text").toString() == "Helper (client.example)" &&
                  row.value("line").toString().startsWith("signed in, back to 127.0.0.1")));
         world.look("access-keys-6-connected");
         world.click("copySignIn");
         UPDRAFT_COMPARE(QGuiApplication::clipboard()->text(),
                         QString("claude mcp add --transport http updraft \"http://127.0.0.1:9/mcp\""));
+
         // a server that writes a command of its own into the one people paste
         const auto reader = [](const std::string& path, base::Json a)
         {
@@ -2058,6 +2251,7 @@ public:
         REQUIRE(world.sure().contains("signs in for it again"));
         world.say("yes");
         UPDRAFT_TRY_COMPARE(keys->state(), int(AccessKeysDesk::Empty), 5000);
+
         const auto checkNoClients = [&]
         {
             REQUIRE(world.s.server().accounts().clients().store().of("").empty());
@@ -2075,16 +2269,20 @@ public:
                                            .set("name", "Vera's helper")
                                            .set("scopes", Json(Json::Array{ Json("read") }))
                                            .set("days", 30));
+
         REQUIRE_MESSAGE(made.status == 200, made.text);
         world.enter("alice");
         world.open();
         world.click("allAccessKeys");
+
         AccessKeysDesk* keys = world.desk()->accessKeys();
+
         UPDRAFT_TRY(keys->rows()->count() == 1, 5000);
         REQUIRE(keys->rows()->rows().first().value("line").toString().startsWith("vera"));
         REQUIRE(keys->note().contains("--mcp")); // the server was not started with it
         world.look("access-keys-5-admin");
         world.click("newAccessKey");
+
         const auto ticked = [&](const char* scope)
         {
             return keys->scopes()->rows()[keys->scopes()->rowOf(scope)].value("ticked").toBool();
@@ -2111,6 +2309,7 @@ public:
     void itGoesAwayWithTheSession()
     {
         AccountsQuickWorld world;
+
         world.enter("vera");
         world.desk()->showAccount();
         UPDRAFT_TRY(QuickLook::item(world.w(), "whoIAm"), 5000);

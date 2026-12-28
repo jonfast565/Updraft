@@ -22,6 +22,7 @@ public:
         const Ground ground;
         const Guard on;
         std::string err;
+
         REQUIRE(!Files::installFile(ground.p("new"), ground.p("mine/door/secret"), {}, 0644, &err));
         REQUIRE_MESSAGE(err.find("refusing to follow") != std::string::npos, err.c_str());
         REQUIRE(!Files::writeFile(ground.p("mine/door/made"), "x", -1, &err));
@@ -39,6 +40,7 @@ public:
         const Guard on;
         std::string err;
         std::string text;
+
         REQUIRE(!Files::removeFileOrLink(ground.p("mine/door/secret")));
         REQUIRE(!Files::removeEmptyDir(ground.p("mine/door/sub")));
         REQUIRE(!Files::removeTree(ground.p("mine/door/sub"), &err));
@@ -53,9 +55,11 @@ public:
         const Ground ground;
         const Guard on;
         std::string err;
+
         REQUIRE(!Files::writeFile(ground.p("mine/app/file"), "x", 0644, &err));
         REQUIRE(!Files::installFile(ground.p("new"), ground.p("mine/app/file"), {}, 0644, &err));
         REQUIRE(!Files::setMode(ground.p("mine/app/file"), 0666));
+
         // removing it removes the link
         REQUIRE(Files::removeFileOrLink(ground.p("mine/app/file")));
         ground.untouched();
@@ -66,6 +70,7 @@ public:
         const Ground ground;
         const Guard on;
         std::string err;
+
         REQUIRE_MESSAGE(Files::copyTree(ground.p("mine"), ground.p("copy"), &err), err.c_str());
         UPDRAFT_COMPARE(Files::readLink(ground.p("copy/app/file")), ground.p("theirs/secret"));
         REQUIRE_MESSAGE(Files::removeTree(ground.p("mine"), &err), err.c_str());
@@ -78,9 +83,12 @@ public:
     {
         const Ground ground;
         const Guard on;
+
         REQUIRE(::link(ground.p("theirs/secret").c_str(), ground.p("mine/app/hard").c_str()) == 0);
         REQUIRE(!Files::setMode(ground.p("mine/app/hard"), 0666));
+
         std::string err;
+
         REQUIRE_MESSAGE(Files::installFile(ground.p("new"), ground.p("mine/app/hard"), {}, 0644, &err), err.c_str());
         REQUIRE(Files::removeFileOrLink(ground.p("mine/app/hard")));
         ground.untouched();
@@ -91,8 +99,11 @@ public:
     {
         const Ground ground;
         std::string err;
+
         REQUIRE(::chmod(ground.p("new").c_str(), 04755) == 0);
+
         const Guard on;
+
         REQUIRE(Files::copyFile(ground.p("new"), ground.p("mine/app/a"), &err));
         UPDRAFT_COMPARE(Ground::mode(ground.p("mine/app/a")), 0755);
         REQUIRE(Files::copyTree(ground.p("new"), ground.p("mine/app/b"), &err));
@@ -106,6 +117,7 @@ public:
         const Guard on;
         std::string err;
         std::string text;
+
         REQUIRE_MESSAGE(Files::installFile(ground.p("new"), ground.p("mine/a/b/c"), {}, 0750, &err), err.c_str());
         UPDRAFT_COMPARE(Ground::mode(ground.p("mine/a/b/c")), 0750);
         REQUIRE(Files::readFileLimited(ground.p("mine/a/b/c"), 1000, &text, &err));
@@ -131,6 +143,7 @@ public:
         }
 
         const Guard on;
+
         REQUIRE(!Files::readRootOwned(ground.p("new"), 1000, &text, &err));
         REQUIRE(!Files::copyRootOwned(ground.p("new"), ground.p("copy"), &err));
         REQUIRE_MESSAGE(Files::readRootOwned("/etc/hosts", 1 << 20, &text, &err), err.c_str());
@@ -146,9 +159,11 @@ public:
         const Ground ground;
         std::string err;
         std::string text;
+
         REQUIRE_MESSAGE(Files::makeRootOwnedDir(ground.p("mine/app/.updraft"), &err), err.c_str());
         REQUIRE(Files::writeFile(ground.p("mine/app/.updraft/log"), "ours", 0644, &err));
         REQUIRE_MESSAGE(Files::readRootOwned(ground.p("mine/app/.updraft/log"), 100, &text, &err), err.c_str());
+
         // somebody's own folder under the name is thrown away, not taken over
         fs::create_directories(ground.p("mine/planted"));
         REQUIRE(writeFile(ground.p("mine/planted/log"), "theirs"));

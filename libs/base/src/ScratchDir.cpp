@@ -64,6 +64,7 @@ ScratchDir::~ScratchDir()
     }
 
     std::error_code ec;
+
     fs::remove_all(Fs::path(m_path), ec);
 }
 

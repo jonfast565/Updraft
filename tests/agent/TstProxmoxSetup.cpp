@@ -27,6 +27,7 @@ public:
         server.o.bridge = "vmbr0";
         std::string why;
         const auto made = server.setUp(server.config(), &why);
+
         REQUIRE_MESSAGE(made, why);
 
         for (const char* line :
@@ -40,7 +41,9 @@ public:
         }
 
         UPDRAFT_COMPARE(server.interfaces(), std::string("auto lo\niface lo inet loopback\n"));
+
         const auto config = AgentConfig::fromJson(*made, &why);
+
         REQUIRE_MESSAGE(config, why);
         UPDRAFT_COMPARE(config->vms.proxmox.token, std::string("agent@pve!updraft=0000aaaa-0001"));
         UPDRAFT_COMPARE(config->vms.proxmox.node, std::string("pve1"));
@@ -59,13 +62,20 @@ public:
     void runsAgain()
     {
         ProxmoxSetupServer server;
+
         server.isolated();
+
         std::string why;
         const auto first = server.setUp(server.config(), &why);
+
         REQUIRE_MESSAGE(first, why);
+
         const std::string net = server.interfaces();
+
         server.changes.clear();
+
         const auto second = server.setUp(*first, &why);
+
         REQUIRE_MESSAGE(second, why);
         UPDRAFT_COMPARE(*second, *first);
         UPDRAFT_COMPARE(server.interfaces(), net);
@@ -80,7 +90,9 @@ public:
         REQUIRE(!server.setUp(server.config(), &why));
         REQUIRE_MESSAGE(Text::contains(why, "--new-token"), why);
         server.o.newToken = true;
+
         const auto third = server.setUp(server.config(), &why);
+
         REQUIRE_MESSAGE(third, why);
         REQUIRE(Text::contains(*third, "0000aaaa-0002"));
         REQUIRE(server.did("pveum user token remove agent@pve updraft"));
@@ -90,9 +102,12 @@ public:
     void makesAnIsolatedBridge()
     {
         ProxmoxSetupServer server;
+
         server.isolated();
+
         std::string why;
         const auto made = server.setUp(server.config(), &why);
+
         REQUIRE_MESSAGE(made, why);
         UPDRAFT_COMPARE(server.changes.front(), std::string("ifup vmbr1"));
         UPDRAFT_COMPARE(
@@ -104,7 +119,9 @@ public:
             "\tpost-down iptables -t nat -D POSTROUTING -s '10.20.0.0/24' -o vmbr0 -j MASQUERADE\n");
         UPDRAFT_COMPARE(*Fs::readFile(server.o.interfaces + ".before-updraft", 1000),
                         std::string("auto lo\niface lo inet loopback\n"));
+
         const Json parsed = (*Json::parse(*made))["netboot"];
+
         UPDRAFT_COMPARE(parsed["dhcp_range"].dump(), std::string(R"(["10.20.0.128","10.20.0.254"])"));
         UPDRAFT_COMPARE(parsed["dns"].dump(), std::string(R"(["192.168.1.1"])"));
         UPDRAFT_COMPARE(parsed["ipxe"]["efi"]["name"].asString(), std::string("ipxe-amd64.efi"));
@@ -266,8 +283,10 @@ public:
         for (const auto& [expect, spoil] : cases)
         {
             ProxmoxSetupServer server;
+
             server.isolated();
             spoil(server);
+
             const std::string before = server.interfaces();
             std::string why;
             Json config = *Json::parse(server.config());
@@ -285,6 +304,7 @@ public:
 
         ProxmoxSetupServer server;
         std::string why;
+
         REQUIRE(!server.setUp("[]", &why));
         REQUIRE(!server.setUp("{", &why));
     }
@@ -292,9 +312,12 @@ public:
     void dryRunAndFailure()
     {
         ProxmoxSetupServer server;
+
         server.isolated();
         server.o.dryRun = true;
+
         std::string why;
+
         REQUIRE_MESSAGE(server.setUp(server.config(), &why), why);
         REQUIRE(server.changes.empty());
         UPDRAFT_COMPARE(server.interfaces(), std::string("auto lo\niface lo inet loopback\n"));
@@ -311,6 +334,7 @@ public:
     void subnets()
     {
         const auto subnet = ProxmoxSetup::subnetFrom("192.168.7.200/24");
+
         REQUIRE(subnet);
         UPDRAFT_COMPARE(subnet->first + " " + subnet->last, std::string("192.168.7.1 192.168.7.127"));
 

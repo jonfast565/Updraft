@@ -52,6 +52,7 @@ bool Guard::takeTitle(std::string* title)
     }
 
     *title = std::exchange(m_title, {});
+
     return true;
 }
 
@@ -225,6 +226,7 @@ bool Guard::bounded(std::string* parameters)
     }
 
     *parameters = out + rest;
+
     return true;
 }
 
@@ -232,6 +234,7 @@ void Guard::finishControl(char final)
 {
     std::string moved = std::move(m_sequence);
     const bool good = !m_tooLong && bounded(&moved);
+
     begin(In::Text);
 
     if (!good)
@@ -288,6 +291,7 @@ void Guard::string(char c)
 void Guard::finishString()
 {
     const std::string text = m_in == In::Command ? std::move(m_sequence) : std::string();
+
     begin(In::Text);
 
     if (text.size() < 2 || text[1] != ';' || (text[0] != '0' && text[0] != '2'))

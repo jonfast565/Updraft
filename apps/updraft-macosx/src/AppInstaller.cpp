@@ -35,6 +35,7 @@ RunResult AppInstaller::install()
     }
 
     const RunResult result = legacy::Paths::extension(m_request.file) == ".sit" ? fromArchive() : fromImage();
+
     Tree::remove(m_area);
     return result;
 }
@@ -50,6 +51,7 @@ RunResult AppInstaller::fromArchive()
 
     SitWriter writer(m_area);
     const std::string why = legacy::StuffIt::unpack(*archive, writer, {});
+
     return why.empty() ? choose(m_area, true) : failed(why);
 }
 
@@ -70,6 +72,7 @@ RunResult AppInstaller::fromImage()
                              : opened.end == RunResult::End::Exited
                                  ? failed("The disk image cannot be opened, or it asks to agree to a licence")
                                  : opened;
+
     leaveImage();
     return result;
 }

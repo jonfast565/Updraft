@@ -33,6 +33,7 @@ Inventory Inventory::fromJson(const base::Json& list)
         }
 
         const std::string& presence = o["presence"].asString();
+
         machine.offline = presence != "Online" && presence != "Stale";
 
         for (const base::Json& g : o["host_groups"].array())
@@ -59,6 +60,7 @@ const Inventory::Machine* Inventory::find(const std::string& id) const
     };
 
     const auto it = std::ranges::find_if(machines, hasId);
+
     return it == machines.end() ? nullptr : &*it;
 }
 

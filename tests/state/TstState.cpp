@@ -22,6 +22,7 @@ std::string path(const ::updraft::test::TempDir& dir)
 base::TimePoint utc(int y, unsigned mo, unsigned d, int h, int mi, int s, int ms = 0)
 {
     using namespace std::chrono;
+
     return sys_days(year(y) / month(mo) / day(d)) + hours(h) + minutes(mi) + seconds(s) + milliseconds(ms);
 }
 
@@ -34,6 +35,7 @@ public:
     {
         ::updraft::test::TempDir dir;
         StateDb db;
+
         REQUIRE_MESSAGE(db.open(path(dir)), db.lastError().c_str());
         UPDRAFT_COMPARE(db.schemaVersion(), StateDb::latestSchemaVersion());
 
@@ -46,9 +48,12 @@ public:
     {
         ::updraft::test::TempDir dir;
         StateDb db;
+
         REQUIRE(db.open(path(dir)));
         REQUIRE(db.addEvent("info", "p", "m"));
+
         const std::string ts = db.connection().queryRow("SELECT ts FROM events")->text(0);
+
         REQUIRE_MESSAGE(::updraft::test::Regex(std::string("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"))
                             .match(ts)
                             .hasMatch(),
@@ -63,11 +68,13 @@ public:
 
         {
             StateDb db;
+
             REQUIRE(db.open(path(dir)));
             REQUIRE(db.setSetting("interval", "3600"));
         }
 
         StateDb db;
+
         REQUIRE_MESSAGE(db.open(path(dir)), db.lastError().c_str());
         UPDRAFT_COMPARE(db.schemaVersion(), StateDb::latestSchemaVersion());
         UPDRAFT_COMPARE(db.settingNumber("interval"), std::int64_t(3600));
@@ -79,12 +86,14 @@ public:
 
         {
             StateDb db;
+
             REQUIRE(db.open(path(dir), 1));
             UPDRAFT_COMPARE(db.schemaVersion(), 1);
             REQUIRE(db.addEvent("info", "", "from v1"));
         }
 
         StateDb db;
+
         REQUIRE_MESSAGE(db.open(path(dir)), db.lastError().c_str());
         UPDRAFT_COMPARE(db.schemaVersion(), StateDb::latestSchemaVersion());
         REQUIRE(db.connection().queryRow("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_events_ts'"));
@@ -97,11 +106,13 @@ public:
 
         {
             StateDb db;
+
             REQUIRE(db.open(path(dir)));
             REQUIRE(db.connection().execute("UPDATE schema_version SET version = 999"));
         }
 
         StateDb db;
+
         REQUIRE(!db.open(path(dir)));
         REQUIRE(db.lastError().find("newer") != std::string::npos);
     }
@@ -110,8 +121,10 @@ public:
     {
         ::updraft::test::TempDir dir;
         StateDb db;
+
         REQUIRE(db.open(path(dir)));
         UPDRAFT_COMPARE(db.typicalJobSeconds("acme"), -1.0);
+
         const auto setTimes = [&](int id, const std::string& start, const std::string& end)
         {
             REQUIRE(db.connection().execute("UPDATE jobs SET started = ?, finished = ? WHERE id = ?",
@@ -122,6 +135,7 @@ public:
         for (int i = 0; i < 4; ++i)
         {
             const int id = db.createJob("acme", "update", "1.0.0", "2.0.0");
+
             REQUIRE(db.updateJob(id, i == 3 ? "failed" : "succeeded"));
             setTimes(id, "2026-12-17T10:00:00.000Z",
                      base::Time::toIso(
@@ -130,6 +144,7 @@ public:
 
         const int running = db.createJob("acme", "update", "2.0.0", "3.0.0");
         const auto jobs = db.recentJobs(10);
+
         UPDRAFT_COMPARE(jobs.size(), std::size_t(5));
         UPDRAFT_COMPARE(jobs.front().id, running); // newest first
         REQUIRE(jobs.front().started);
@@ -145,6 +160,7 @@ public:
     {
         ::updraft::test::TempDir dir;
         StateDb db;
+
         REQUIRE(db.open(path(dir)));
         REQUIRE(!db.currentPolicySerial());
         REQUIRE(db.storePolicy(10, "{\"serial\":10}"));
@@ -159,16 +175,21 @@ public:
     {
         ::updraft::test::TempDir dir;
         StateDb db;
+
         REQUIRE(db.open(path(dir)));
+
         ProductRecord record;
         record.name = "acme-app";
         record.installDir = "/opt/acme";
         record.installedVersion = "1.4.1";
+
         REQUIRE(db.upsertProduct(record));
         record.previousVersion = record.installedVersion;
         record.installedVersion = "1.4.2";
         REQUIRE(db.upsertProduct(record));
+
         const auto got = db.product("acme-app");
+
         REQUIRE(got);
         UPDRAFT_COMPARE(got->installedVersion, std::string("1.4.2"));
         UPDRAFT_COMPARE(got->previousVersion, std::string("1.4.1"));
@@ -178,7 +199,9 @@ public:
 
         REQUIRE(db.addEvent("info", "acme-app", "a"));
         REQUIRE(db.addEvent("error", "", "b"));
+
         const auto ev = db.recentEvents(10);
+
         UPDRAFT_COMPARE(ev.size(), std::size_t(2));
         UPDRAFT_COMPARE(ev.front().message, std::string("b"));
     }
@@ -187,6 +210,7 @@ public:
     {
         ::updraft::test::TempDir dir;
         StateDb db;
+
         REQUIRE(db.open(path(dir)));
         REQUIRE(db.addEvent("info", "", "first"));
         db.connection().execute("UPDATE events SET id = 7");
@@ -195,7 +219,9 @@ public:
                                 " WHERE message = 'second'");
         UPDRAFT_COMPARE(db.recentEvents(10).size(), std::size_t(2));
         REQUIRE(db.addEvent("info", "", "third"));
+
         const auto left = db.recentEvents(10);
+
         REQUIRE((left.size() == 2 && left[0].message == "third" && left[1].message == "second"));
     }
 
@@ -204,8 +230,11 @@ public:
     {
         ::updraft::test::TempDir dir;
         StateDb db;
+
         REQUIRE(db.open(path(dir)));
+
         const int id = db.createJob("acme", "update", "1.0.0", "2.0.0");
+
         REQUIRE(db.updateJob(id, "succeeded", "done", 1.0));
 
         const struct
@@ -229,10 +258,13 @@ public:
         REQUIRE(!db.lastInstalled("acme", "3.0.0"));
         REQUIRE(db.connection().execute("UPDATE jobs SET finished = NULL WHERE id = ?", { std::int64_t(id) }));
         REQUIRE(!db.job(id)->finished);
+
         // the stored form is the one the Qt code wrote: milliseconds and a Z
         REQUIRE(db.updateJob(id, "failed"));
+
         const std::string stored =
             db.connection().queryRow("SELECT finished FROM jobs WHERE id = ?", { std::int64_t(id) })->text(0);
+
         REQUIRE_MESSAGE(::updraft::test::Regex(std::string("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"))
                             .match(stored)
                             .hasMatch(),
@@ -245,6 +277,7 @@ public:
     {
         ::updraft::test::TempDir dir;
         StateDb db;
+
         REQUIRE(db.open(path(dir)));
         REQUIRE(db.connection().execute(
             "INSERT INTO settings(key, value) VALUES ('command.serial', '42'), ('pending.a', '{\"x\":1}'), "
@@ -291,8 +324,11 @@ public:
     {
         ::updraft::test::TempDir dir;
         StateDb db;
+
         REQUIRE(db.open(path(dir)));
+
         const std::string body("{\"serial\":1}\r\n\xff\x00tail", 20);
+
         REQUIRE(db.storePolicy(1, body, "W/\"e\""));
         UPDRAFT_COMPARE(db.currentPolicyJson(), body);
         REQUIRE(db.storePolicy(1, body));
@@ -302,13 +338,18 @@ public:
     {
         ::updraft::test::TempDir dir;
         StateDb db;
+
         REQUIRE(db.open(path(dir)));
+
         const int job = db.createJob("acme", "install", "", "1.0.0");
+
         REQUIRE(db.appendJournal(job, 2, "copy", "{\"b\":1}", "[]", "pending"));
         REQUIRE(db.appendJournal(job, 1, "mkdir", "{\"a\":\"é\"}", "[{\"k\":\"rmdir\"}]", "done"));
         REQUIRE(db.setJournalStatus(job, 2, "done"));
         REQUIRE(!db.setJournalStatus(job, 9, "done"));
+
         const auto rows = db.journal(job);
+
         UPDRAFT_COMPARE(rows.size(), std::size_t(2));
         UPDRAFT_COMPARE(rows[0].seq, 1);
         UPDRAFT_COMPARE(rows[0].argsJson, std::string("{\"a\":\"é\"}"));
@@ -336,7 +377,9 @@ public:
         };
 
         REQUIRE(db.replaceInstallLog("acme", "1.0.0", log));
+
         const auto got = db.installLog("acme", "1.0.0");
+
         UPDRAFT_COMPARE(got.size(), log.size());
 
         for (std::size_t i = 0; i < log.size(); ++i)
@@ -356,6 +399,7 @@ public:
         ::updraft::test::TempDir dir;
         StateDb a;
         StateDb b;
+
         REQUIRE(a.open(path(dir)));
         REQUIRE(b.open(path(dir)));
         REQUIRE(a.setSetting("k", "v"));

@@ -47,12 +47,14 @@ SystemPart::Seen ServicePart::look(const SystemItem& item)
     }
 
     const bool starts = service.atStart == AtStart::Fixed || (service.atStart == AtStart::On) == item.running;
+
     return { { starts && SystemServices::up(service) == item.running ? Is::InPlace : Is::Differs, "" }, now };
 }
 
 SystemPart::Done ServicePart::apply(const SystemItem& item, const Json&)
 {
     const std::string why = m_services->bring(item.service, item.running, item.running ? AtStart::On : AtStart::Off);
+
     return { why.empty(), why };
 }
 

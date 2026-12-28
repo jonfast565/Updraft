@@ -26,6 +26,7 @@ constexpr int kUsage = 2;
 bool SfxCommand::exists(const std::string& path)
 {
     std::error_code ec;
+
     return std::filesystem::exists(Fs::path(path), ec);
 }
 
@@ -39,6 +40,7 @@ std::string SfxCommand::defaultStub()
 #else
     const std::string ext;
 #endif
+
     return exists(dir + "/updraft-setup-static" + ext) ? dir + "/updraft-setup-static" + ext
                                                        : dir + "/updraft-setup" + ext;
 }
@@ -66,6 +68,7 @@ int SfxCommand::signInPlace(const std::string& cmd, const std::string& outFile, 
     }
 
     const std::string program = argv.front();
+
     argv.erase(argv.begin());
 
     const auto result = base::Process::run(program, argv);
@@ -88,6 +91,7 @@ int SfxCommand::signInPlace(const std::string& cmd, const std::string& outFile, 
     const auto embedded = copied ? base::Sha256::file(tmp) : std::nullopt;
     const auto original = base::Sha256::file(pkgPath);
     std::error_code ec;
+
     std::filesystem::remove(Fs::path(tmp), ec);
 
     if (!embedded || embedded != original)
@@ -103,6 +107,7 @@ int SfxCommand::signInPlace(const std::string& cmd, const std::string& outFile, 
 base::CommandLine SfxCommand::options()
 {
     base::CommandLine line("updraftctl sfx", "A single-file installer: the setup stub with the package appended");
+
     line.add({ "stub", "file", "setup executable to use as the stub (default: updraft-setup next to updraftctl)", "" })
         .add({ "output", "file", "Output installer", "", { "o" } })
         .add({ "signature", "file", "package signature to embed (default: FILE.upkg.sig when it exists)", "" })
@@ -211,6 +216,7 @@ int SfxCommand::run(const std::vector<std::string>& args)
     }
 
     std::error_code ec;
+
     std::cout << "wrote " << outFile << " (" << std::filesystem::file_size(Fs::path(outFile), ec) << " bytes)\n";
     return kOk;
 }

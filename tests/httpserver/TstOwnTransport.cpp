@@ -20,6 +20,7 @@ public:
     {
         std::shared_ptr<updraft::http::Stream> stream;
         std::promise<void> opened;
+
         const auto answerSlowly = [&](const ResponderPtr& s, const Request& r)
         {
             if (r.path == "/slow")
@@ -34,9 +35,12 @@ public:
 
         HttpServer server({}, answerSlowly);
         std::string err;
+
         REQUIRE_MESSAGE(server.start(&err), err);
+
         updraft::test::TcpSocket events;
         updraft::test::TcpSocket slow;
+
         events.connectToHost(std::string("127.0.0.1"), server.port());
         REQUIRE(events.waitForConnected(5000));
         events.write("GET /events HTTP/1.1\r\nHost: h\r\n\r\n");
@@ -45,7 +49,9 @@ public:
         slow.connectToHost(std::string("127.0.0.1"), server.port());
         REQUIRE(slow.waitForConnected(5000));
         slow.write("GET /slow HTTP/1.1\r\nHost: h\r\n\r\n");
+
         std::string got;
+
         const auto until = [&](const std::string& text)
         {
             const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(1000);
@@ -72,6 +78,7 @@ public:
         stream->send("data: last\n\n");
         stream->close();
         REQUIRE_MESSAGE(until("last"), got);
+
         const auto done = [&]
         {
             return !stream->open();
@@ -85,6 +92,7 @@ public:
     {
         std::shared_ptr<updraft::http::Stream> stream;
         std::atomic<bool> opened{ false };
+
         const auto openStream = [&](const ResponderPtr& s, const Request&)
         {
             stream = s->stream(200, {});
@@ -93,15 +101,19 @@ public:
 
         auto server = std::make_unique<HttpServer>(HttpServer::Options{}, openStream);
         std::string err;
+
         REQUIRE_MESSAGE(server->start(&err), err);
 
         for (const bool serverGoes : { false, true })
         {
             opened = false;
+
             auto client = std::make_unique<updraft::test::TcpSocket>();
+
             client->connectToHost(std::string("127.0.0.1"), server->port());
             REQUIRE(client->waitForConnected(5000));
             client->write("GET / HTTP/1.1\r\nHost: h\r\n\r\n");
+
             const auto done = [&]
             {
                 return opened.load();
@@ -139,7 +151,9 @@ public:
 
         HttpServer server({}, abortRequest);
         std::string err;
+
         REQUIRE_MESSAGE(server.start(&err), err);
+
         std::vector<std::thread> clients;
 
         for (int i = 0; i < 8; ++i)
@@ -157,6 +171,7 @@ public:
                     }
 
                     const std::string ask = "GET / HTTP/1.1\r\nHost: h\r\n\r\n";
+
                     updraft::test::Net::send(fd, ask.data(), ask.size());
 
                     for (int n = 0; n < 2000; ++n)
@@ -180,6 +195,7 @@ public:
         }
 
         updraft::test::TcpSocket after;
+
         after.connectToHost(std::string("127.0.0.1"), server.port());
         REQUIRE(after.waitForConnected(5000));
     }
@@ -197,6 +213,7 @@ public:
 
         HttpServer server({}, refuseUpgrade);
         std::string err;
+
         REQUIRE_MESSAGE(server.start(&err), err);
         UPDRAFT_COMPARE(statusOf(exchange(server.port(), "GET / HTTP/1.1\r\nHost: h\r\n\r\n")), 426);
         UPDRAFT_COMPARE(statusOf(exchange(server.port(), "GET / HTTP/1.1\r\nHost: h\r\nUpgrade: websocket\r\n\r\n")),
@@ -218,6 +235,7 @@ public:
 
         HttpServer server({}, answerOrThrow);
         std::string err;
+
         REQUIRE_MESSAGE(server.start(&err), err);
         UPDRAFT_COMPARE(statusOf(exchange(server.port(), "GET /bad HTTP/1.1\r\nHost: h\r\n\r\n")), 500);
         UPDRAFT_COMPARE(statusOf(exchange(server.port(), "GET / HTTP/1.1\r\nHost: h\r\n\r\n")), 200);
@@ -229,6 +247,7 @@ public:
     {
         HttpServer::Options options;
         options.maxUnasked = 5;
+
         const auto answerFine = [](const ResponderPtr& s, const Request&)
         {
             s->send(200, "fine");
@@ -236,7 +255,9 @@ public:
 
         HttpServer server(options, answerFine);
         std::string err;
+
         REQUIRE_MESSAGE(server.start(&err), err);
+
         std::vector<std::unique_ptr<updraft::test::TcpSocket>> silent;
 
         for (int i = 0; i < 5; ++i)
@@ -278,21 +299,28 @@ public:
         options.stalled = std::chrono::seconds(1);
         std::weak_ptr<int> held;
         updraft::test::TempDir dir;
+
         updraft::test::writeFile(dir.path() + "/big", std::string(64 * 1024 * 1024, 'x'));
+
         const auto sendBigFile = [&](const ResponderPtr& s, const Request& r)
         {
             const auto h = std::make_shared<int>(1);
+
             held = h;
             s->sendFile(dir.path() + "/big", r, {}, h);
         };
 
         HttpServer server(options, sendBigFile);
         std::string err;
+
         REQUIRE_MESSAGE(server.start(&err), err);
+
         updraft::test::TcpSocket client;
+
         client.connectToHost(std::string("127.0.0.1"), server.port());
         REQUIRE(client.waitForConnected(5000));
         client.write("GET / HTTP/1.1\r\nHost: h\r\n\r\n");
+
         const auto wait = [&](bool there, int ms)
         {
             for (int i = 0; i < ms / 20; ++i)
@@ -321,6 +349,7 @@ public:
         HttpServer::Options options;
         options.maxRequest = 8 * 1024 * 1024;
         std::string got;
+
         const HttpServer::Handler take = [&](const ResponderPtr&, const Request& r)
         {
             got = r.body;
@@ -346,7 +375,9 @@ public:
         using updraft::http::TrustedProxies;
         std::string why;
         const auto proxies = TrustedProxies::parse({ "10.1.0.0/16", "127.0.0.1", "fd00::/8" }, &why);
+
         REQUIRE_MESSAGE(proxies, why);
+
         const auto asks = [&](const char* peer, const std::string& header)
         {
             return proxies->client(*Peer::of(peer), header).address;
@@ -371,6 +402,7 @@ public:
         HttpServer::Options options;
         options.proxies = *proxies;
         Request seen;
+
         const auto keepRequest = [&](const ResponderPtr& s, const Request& r)
         {
             seen = r;
@@ -378,6 +410,7 @@ public:
         };
 
         HttpServer server(options, keepRequest);
+
         REQUIRE_MESSAGE(server.start(&why), why);
         exchange(
             server.port(),

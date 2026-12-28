@@ -67,6 +67,7 @@ int AutomationCommand::run(const std::vector<std::string>& args)
     CommandLine line(
         "updraftctl fleet automation",
         "Whether the fleet server approves commands without a person, for AI clients. stop: at once, and what no machine has fetched yet is taken back. resume: for admins");
+
     line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {
@@ -76,6 +77,7 @@ int AutomationCommand::run(const std::vector<std::string>& args)
             })
         .add({ "json", "", "Print the server's answer", "" })
         .positionals(0, 1, "[stop|resume]");
+
     std::string why;
 
     if (!line.parse(args, &why))

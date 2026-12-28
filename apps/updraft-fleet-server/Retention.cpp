@@ -658,6 +658,7 @@ std::int64_t Retention::audit()
     }
 
     const std::int64_t gone = m_db.changes();
+
     m_counts.audit += gone;
     return gone;
 }
@@ -678,6 +679,7 @@ std::int64_t Retention::changes()
     }
 
     const std::int64_t gone = changed + terms;
+
     m_counts.changes += gone;
     return gone;
 }
@@ -740,5 +742,6 @@ std::int64_t Retention::freeSpace()
     }
 
     const auto after = m_db.queryRow("PRAGMA freelist_count");
+
     return after ? std::max<std::int64_t>(before->integer(0) - after->integer(0), 0) : 0;
 }

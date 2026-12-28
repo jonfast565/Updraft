@@ -49,6 +49,7 @@ static void toWhole(Whole w, const Field f)
     h7 &= kLow25;
     h9 += h8 >> 26;
     h8 &= kLow26; /* it has at most 26 bits, and there is room for them */
+
     w[7] = h0 | h1 << 26;
     w[6] = h1 >> 6 | h2 << 19;
     w[5] = h2 >> 13 | h3 << 13;
@@ -62,6 +63,7 @@ static void toWhole(Whole w, const Field f)
 static void fromWhole(Field h, const Whole w)
 {
     const uint32_t top = w[0] >> 6;
+
     h[0] = (int32_t)((w[7] & kLow26) + 19 * (top >> 25));
     h[1] = (int32_t)((w[7] >> 26 | w[6] << 6) & kLow25);
     h[2] = (int32_t)((w[6] >> 19 | w[5] << 13) & kLow26);
@@ -79,6 +81,7 @@ void updraft_fe_mul(Field h, const Field f, const Field g)
     Whole a;
     Whole b;
     Whole product;
+
     toWhole(a, f);
     toWhole(b, g);
     updraft_product16(product, a, b);
@@ -89,6 +92,7 @@ void updraft_fe_sq(Field h, const Field f)
 {
     Whole a;
     Whole product;
+
     toWhole(a, f);
     updraft_square16(product, a);
     fromWhole(h, product);

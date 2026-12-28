@@ -2,7 +2,7 @@
 // | File:        MfDecoder.h                                                                         |
 // | Description: Windows: decodes H.264 with Media Foundation.                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Mf.h"
@@ -29,6 +29,7 @@ public:
     static bool offered()
     {
         ComPtr<IMFTransform> com;
+
         return Mf::ready() &&
                SUCCEEDED(CoCreateInstance(CLSID_CMSH264DecoderMFT, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&com)));
     }

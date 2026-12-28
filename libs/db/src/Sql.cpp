@@ -17,6 +17,7 @@ std::string Sql::forEngine(std::string_view portable, Engine e)
 {
     std::string text(portable);
     const bool pg = e == Engine::Postgres;
+
     replaceAll(text, "$ID", pg ? "BIGSERIAL PRIMARY KEY" : "INTEGER PRIMARY KEY");
     replaceAll(text, "$BLOB", pg ? "BYTEA" : "BLOB");
     replaceAll(text, "$REAL", pg ? "DOUBLE PRECISION" : "REAL");

@@ -4,7 +4,7 @@
 // |              Suspend uses; the documented alternative, SuspendThread on every thread, races with |
 // |              threads being created) and resumes exactly the ones it suspended.                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <cstdlib>
@@ -50,6 +50,7 @@ public:
     static NtCall call(const char* name)
     {
         const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+
         return ntdll ? reinterpret_cast<NtCall>(GetProcAddress(ntdll, name)) : nullptr;
     }
 

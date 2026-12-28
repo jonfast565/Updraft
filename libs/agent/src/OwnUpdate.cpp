@@ -16,6 +16,7 @@ namespace updraft::agent
 const base::Version& OwnUpdate::running()
 {
     static const base::Version version = base::Version::parse(base::BuildVersion::text()).value();
+
     return version;
 }
 
@@ -27,6 +28,7 @@ std::string OwnUpdate::installDir(const AgentConfig& c)
     }
 
     const std::filesystem::path bin = base::Fs::path(base::Process::executableDir());
+
     return bin.filename() == "bin" ? base::Fs::utf8(bin.parent_path()) : std::string();
 }
 
@@ -84,6 +86,7 @@ std::optional<ProductConfig> OwnUpdate::product(const AgentConfig& c, const std:
     config.self = true;
     config.selfConfirmMs = c.ownUpdate.confirmMs;
     config.selfSwapTimeoutMs = c.ownUpdate.timeoutMs;
+
     return config;
 }
 

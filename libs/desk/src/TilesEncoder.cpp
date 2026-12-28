@@ -37,6 +37,7 @@ std::optional<Packet> TilesEncoder::encode(const Frame& f, bool key, std::string
     if (!Codecs::validSize(packet.width, packet.height) || !now.pixels())
     {
         *err = "the picture cannot be read";
+
         return std::nullopt;
     }
 
@@ -69,6 +70,7 @@ std::optional<Packet> TilesEncoder::encode(const Frame& f, bool key, std::string
     }
 
     *err = "cannot compress the picture";
+
     d->last.reset();
     return std::nullopt;
 }

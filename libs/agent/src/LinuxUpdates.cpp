@@ -47,10 +47,12 @@ bool LinuxUpdates::on(How h) const
     if (h == How::Apt)
     {
         const std::string said = m_host.ask("/usr/bin/apt-config", { "dump", "APT::Periodic" }).value_or("");
+
         const auto every = [&said](const std::string& what)
         {
             const std::string head = "APT::Periodic::" + what + " \"";
             const std::size_t at = said.find(head);
+
             return at != std::string::npos && said[at + head.size()] != '0' && said[at + head.size()] != '"';
         };
 

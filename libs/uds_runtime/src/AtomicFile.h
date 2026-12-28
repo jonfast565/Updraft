@@ -2,7 +2,7 @@
 // | File:        AtomicFile.h                                                                        |
 // | Description: What QSaveFile did: write a sibling temp file, then rename it over the final name.  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Place.h"
@@ -47,6 +47,7 @@ public:
     static fs::file_status targetStatus(const std::string& p)
     {
         std::error_code ec;
+
         return fs::status(base::Fs::path(p), ec);
     }
 
@@ -67,6 +68,7 @@ private:
     static fs::file_status linkStatus(const std::string& p)
     {
         std::error_code ec;
+
         return fs::symlink_status(base::Fs::path(p), ec);
     }
 
@@ -87,9 +89,12 @@ public:
 #endif
     {
         const std::string suffix = ".tmp-" + std::to_string(std::random_device()());
+
 #ifdef _WIN32
         m_temp = m_final + suffix;
+
         const int mode = Files::modeOf(m_final);
+
         m_mode = mode >= 0 ? mode : umaskMode();
 
         if (m_why = Place::refusal(m_final); !m_why.empty())
@@ -113,7 +118,9 @@ public:
         }
 
         m_temp = m_at.name() + suffix;
+
         struct stat st{};
+
         m_there = ::fstatat(m_at.folder(), m_at.name(), &st, 0) == 0;
         m_mode = m_there ? Place::copiedMode(st) : umaskMode();
         m_fd = ::openat(m_at.folder(), m_temp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
@@ -177,6 +184,7 @@ private:
 
         const HANDLE handle = CreateFileW(base::Fs::path(file).c_str(), GENERIC_WRITE, 0, &who, CREATE_NEW,
                                           FILE_ATTRIBUTE_NORMAL, nullptr);
+
         LocalFree(who.lpSecurityDescriptor);
 
         if (handle == INVALID_HANDLE_VALUE)
@@ -193,6 +201,7 @@ private:
     {
         ACL none{};
         std::wstring name = base::Fs::path(file).wstring();
+
         return InitializeAcl(&none, sizeof none, ACL_REVISION) &&
                SetNamedSecurityInfoW(name.data(), SE_FILE_OBJECT,
                                      DACL_SECURITY_INFORMATION | UNPROTECTED_DACL_SECURITY_INFORMATION, nullptr,
@@ -210,9 +219,11 @@ private:
         }
 
         const std::wstring name = base::Fs::path(file).wstring();
+
         // Another owner than oneself takes a privilege: without it the access list alone has to do.
         const bool ok = SetFileSecurityW(name.c_str(), OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION, sd) ||
                         SetFileSecurityW(name.c_str(), DACL_SECURITY_INFORMATION, sd);
+
         LocalFree(sd);
         return ok;
     }

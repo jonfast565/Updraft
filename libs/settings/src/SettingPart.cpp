@@ -49,12 +49,14 @@ std::string SettingPart::read(const Json& entry) const
     }
 
     const auto it = std::find(values.begin(), values.end(), json);
+
     return std::to_string(which ? which(entry) : it == values.end() ? 0 : int(it - values.begin()));
 }
 
 bool SettingPart::isSet(const Json& entry) const
 {
     const Json json = key.empty() ? entry : SettingsSchema::at(entry, key);
+
     return kind == Secret ? LocalSettings::isKept(json) || !json.asString().empty() : !read(entry).empty();
 }
 
@@ -64,6 +66,7 @@ std::string SettingPart::problem(const std::string& typed) const
     if (kind == Number && !whole.empty())
     {
         std::int64_t number = 0;
+
         return base::Text::toInt64(whole, &number) && number >= least && number <= most
                    ? std::string()
                    : "A number from " + std::to_string(least) + " to " + std::to_string(most) + ".";

@@ -51,6 +51,7 @@ const Catalog::Package* Catalog::find(std::string_view id) const
     };
 
     const auto it = std::find_if(packages.begin(), packages.end(), hasId);
+
     return it == packages.end() ? nullptr : &*it;
 }
 
@@ -62,12 +63,14 @@ const Catalog::Category* Catalog::category(std::string_view id) const
     };
 
     const auto it = std::find_if(categories.begin(), categories.end(), hasId);
+
     return it == categories.end() ? nullptr : &*it;
 }
 
 std::string Catalog::beside(const std::string& policyPath)
 {
     const auto slash = policyPath.rfind('/');
+
     return slash == std::string::npos ? kName : policyPath.substr(0, slash + 1) + kName;
 }
 
@@ -93,6 +96,7 @@ std::optional<Catalog> Catalog::parse(std::string_view json, std::string* why)
 std::string Catalog::problem() const
 {
     std::string why;
+
     return parse(dump(), &why) ? std::string() : why;
 }
 
@@ -136,6 +140,7 @@ Json Catalog::packageJson(const Package& package)
     }
 
     const auto signatures = Signatures::parse(package.grantSignatures, nullptr);
+
     one.set(
         "grant",
         Json().set("text", package.grant).set("signatures", signatures ? signatures->toJson() : Json(Json::Array{})));
@@ -161,6 +166,7 @@ std::string Catalog::dump() const
     for (const Category& c : categories)
     {
         Json one = Json().set("id", c.id).set("name", c.name);
+
         CatalogText::put(&one, "parent", c.parent);
         all.push(std::move(one));
     }
@@ -173,6 +179,7 @@ std::string Catalog::dump() const
     for (const Collection& c : collections)
     {
         Json one = Json().set("id", c.id).set("name", c.name);
+
         CatalogText::put(&one, "summary", c.summary);
         CatalogText::put(&one, "packages", c.packages);
         all.push(std::move(one));

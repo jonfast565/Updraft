@@ -50,6 +50,7 @@ bool readTime(std::string_view s, mbedtls_x509_time* out)
     };
 
     *out = { digits(0, 4), digits(4, 2), digits(6, 2), digits(8, 2), digits(10, 2), digits(12, 2) };
+
     return true;
 }
 
@@ -67,12 +68,16 @@ bool stamped(const Cms& cms, Authorities& authorities, mbedtls_x509_time* when)
 
         Der all(stamp->content());
         Der info = all.in(Der::kSequence);
+
         info.take(Der::kInteger);
         info.take(Der::kOid);
+
         Der what = info.in(Der::kSequence);
         const mbedtls_md_type_t md = Cms::strong(what.in(Der::kSequence).take(Der::kOid));
         const std::string_view hash = what.take(Der::kOctets);
+
         info.take(Der::kInteger);
+
         mbedtls_x509_time t;
 
         if (!readTime(info.take(Der::kTime), &t) || info.bad() || md == MBEDTLS_MD_NONE ||
@@ -87,6 +92,7 @@ bool stamped(const Cms& cms, Authorities& authorities, mbedtls_x509_time* when)
         }
 
         *when = t;
+
         return true;
     }
 
@@ -149,6 +155,7 @@ std::string Authenticode::layout(const std::string& file, Layout* at, std::strin
     const std::string cannot = "Its signature cannot be read";
     std::string head;
     std::uint32_t size = 0;
+
     const auto start = [&](std::uint32_t, std::string_view b)
     {
         if (head.size() < kHead)
@@ -214,8 +221,11 @@ std::string Authenticode::digest(const std::string& file, const Layout& at, mbed
 {
     const mbedtls_md_info_t* info = mbedtls_md_info_from_type(with);
     mbedtls_md_context_t md;
+
     mbedtls_md_init(&md);
+
     bool ok = info && mbedtls_md_setup(&md, info, 0) == 0 && mbedtls_md_starts(&md) == 0;
+
     const auto add = [&](std::uint32_t from, std::string_view b, std::uint32_t begin, std::uint32_t end)
     {
         begin = std::max(begin, from);
@@ -237,7 +247,9 @@ std::string Authenticode::digest(const std::string& file, const Layout& at, mbed
     };
 
     ok = ok && walk(file, each);
+
     std::string out(info ? mbedtls_md_get_size(info) : 0, '\0');
+
     ok = ok && mbedtls_md_finish(&md, reinterpret_cast<unsigned char*>(out.data())) == 0;
     mbedtls_md_free(&md);
     return ok ? out : std::string();
@@ -248,6 +260,7 @@ std::optional<Cms> Authenticode::strongest(const Cms& first)
     const auto strong = [](const Cms& c)
     {
         Der what(c.content());
+
         what.take(Der::kSequence);
         return c.type() == kIndirectData &&
                Cms::strong(what.in(Der::kSequence).in(Der::kSequence).take(Der::kOid)) != MBEDTLS_MD_NONE;
@@ -272,6 +285,7 @@ std::optional<Cms> Authenticode::strongest(const Cms& first)
 std::string Authenticode::problem(const std::string& file, const std::string& subject)
 {
     m_host.working("Checking who signed it");
+
     Layout at;
     std::string table;
 
@@ -305,6 +319,7 @@ std::string Authenticode::problem(const std::string& file, const std::string& su
     }
 
     const auto best = strongest(*first);
+
     return best ? judge(*best, file, at, subject) : "Its signature is only SHA-1, which can be forged";
 }
 

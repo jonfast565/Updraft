@@ -58,6 +58,7 @@ public:
 
             ++good;
             REQUIRE(macro->durationMs() <= fleet::Macro::kMaxMs);
+
             HeldInput held;
 
             for (const auto& e : MacroTimeline::expand(*macro))
@@ -81,6 +82,7 @@ public:
             "desktop":{"session":"0123456789abcdef0123456789abcdef","scope":"control","minutes":30,"key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=","relay":"wss://f.example:8445"},
             "machines":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]})";
         std::string why;
+
         REQUIRE_MESSAGE(fleet::CommandCodec::decode(seed, &why), why);
 
         for (int i = 0; i < kTextIters; ++i)
@@ -241,6 +243,7 @@ public:
         const auto encoded = enc.encode({ TestDesktop::pattern(300, 200, 0, 0), {}, {} }, true, &err);
         const auto next = enc.encode({ TestDesktop::pattern(300, 200, 1, 0), {}, {} }, false, &err);
         TilesDecoder dec;
+
         REQUIRE(dec.decode(*encoded, &err));
 
         for (int i = 0; i < kBinaryIters * 4; ++i)
@@ -281,6 +284,7 @@ public:
             // two windows in turn, so that packets of every kind come
             const auto encoded = enc.encode(
                 { TestDesktop::pattern(400, 300, i % 2 * 5, 0), {}, start + std::chrono::seconds(i) }, i == 0, &err);
+
             REQUIRE((encoded && dec.decode(*encoded, &err)));
             good.push_back(*encoded);
         }
@@ -356,6 +360,7 @@ public:
         };
 
         RunTilesDecoder dec;
+
         REQUIRE(dec.decode(key, &err));
 
         for (int i = 0; i < kBinaryIters * 10; ++i)
@@ -394,6 +399,7 @@ public:
         test::Random rng(0x264);
         std::string err;
         const auto encoded = enc->encode({ TestDesktop::pattern(320, 240, 0, 0), {}, {} }, true, &err);
+
         REQUIRE_MESSAGE(encoded, err);
 
         const auto dec = Codecs::decoder(Codec::H264);
@@ -401,6 +407,7 @@ public:
         {
             Packet bad = *encoded;
             bad.data = mutate(rng, bad.data);
+
             dec->decode(bad, &err);
         }
 
@@ -419,6 +426,7 @@ public:
         const std::string hello =
             Handshake::encode({ std::string(32, 'h'), std::string(32, 'm'), std::string(64, 's') });
         const std::string path = "/x/v1/desk/0123456789abcdef0123456789abcdef/agent";
+
         REQUIRE(desk_relay::RelayPath::parse(path)->agent);
 
         for (int i = 0; i < kTextIters; ++i)

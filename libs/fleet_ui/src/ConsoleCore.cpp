@@ -52,12 +52,14 @@ ConsoleCore::ConsoleCore(QtFleetClient* client, QObject* parent)
 {
     using C = QtFleetClient;
     using S = SessionController;
+
     connect(m_session, &SessionController::changed, this, &ConsoleCore::tellStatus); // ended, or signed in again
     connect(m_client, &C::keyWanted, this, &ConsoleCore::askForKey);
     connect(m_client, &C::connectionChanged, this, &ConsoleCore::onConnection);
     connectAnswers();
     connect(m_pending, &PendingWatcher::notice, this, &ConsoleCore::notice);
     connect(m_drafts, &DraftWatcher::notice, this, &ConsoleCore::notice);
+
     const auto onChanged = [this]
     {
         m_private->setMachines(m_joinDesk->machines());
@@ -65,6 +67,7 @@ ConsoleCore::ConsoleCore(QtFleetClient* client, QObject* parent)
 
     connect(m_joinDesk, &JoinDesk::changed, m_private, onChanged);
     connect(m_private, &PrivateScripts::listWanted, m_joinDesk, &JoinDesk::load);
+
     const auto onConnectionChanged = [this](bool ok)
     {
         if (ok && m_session->gate()->may("operator"))
@@ -75,6 +78,7 @@ ConsoleCore::ConsoleCore(QtFleetClient* client, QObject* parent)
 
     connect(m_client, &C::connectionChanged, this, onConnectionChanged);
     connect(m_trust, &FleetTrust::changed, this, &ConsoleCore::trustChanged);
+
     const auto onKeySwitched = [this]
     {
         m_private->savedKeysChanged();
@@ -83,6 +87,7 @@ ConsoleCore::ConsoleCore(QtFleetClient* client, QObject* parent)
 
     connect(m_trust, &FleetTrust::keySwitched, this, onKeySwitched);
     connect(m_session, &S::serverChosen, this, &ConsoleCore::serverChosen);
+
     const auto onConnected = [this](const QUrl& url)
     {
         m_opening = true;
@@ -123,6 +128,7 @@ void ConsoleCore::follow(Publishing* publishing)
 void ConsoleCore::follow(RolloutPlans* plans)
 {
     plans->setPrivate(m_private);
+
     const auto nameOf = [this](const std::string& id)
     {
         return m_joinDesk->nameOf(QString::fromStdString(id));
@@ -134,6 +140,7 @@ void ConsoleCore::follow(RolloutPlans* plans)
     };
 
     plans->setNames({ nameOf, doubtsOf });
+
     const auto trust = [this, plans]
     {
         plans->setTrust(m_trust->trust());
@@ -212,6 +219,7 @@ void ConsoleCore::onConnection(bool ok, const QString& problem)
 void ConsoleCore::connectAnswers()
 {
     using C = QtFleetClient;
+
     const auto onMachinesChanged = [this]
     {
         m_gotMachines = true;
@@ -219,6 +227,7 @@ void ConsoleCore::connectAnswers()
     };
 
     connect(m_client, &C::machinesChanged, this, onMachinesChanged);
+
     const auto onCommandsChanged = [this]
     {
         m_gotCommands = true;
@@ -226,6 +235,7 @@ void ConsoleCore::connectAnswers()
     };
 
     connect(m_client, &C::commandsChanged, this, onCommandsChanged);
+
     const auto onComplianceChanged = [this]
     {
         m_gotCompliance = true;
@@ -249,6 +259,7 @@ void ConsoleCore::connectDesks()
 ScriptDesk::Console ConsoleCore::scriptConsole()
 {
     ScriptDesk::Console console;
+
     console.send = [this](const fleet::Command& command, const keys::KeyRef& key, const PrivateScripts::To& to,
                           PushController::Done done)
     {
@@ -264,6 +275,7 @@ ScriptDesk::Console ConsoleCore::scriptConsole()
     };
 
     console.privately = m_private;
+
     console.lastSerial = [this]
     {
         return lastSerial();
@@ -313,6 +325,7 @@ ScriptDesk::Console ConsoleCore::scriptConsole()
 PushAgain::Console ConsoleCore::pushConsole()
 {
     PushAgain::Console console;
+
     console.confirm = [this](const BuiltCommand& built, const QString& summary)
     {
         requestControl(built, summary, {}, {}, true);
@@ -448,6 +461,7 @@ void ConsoleCore::loadComplianceHistory(const QString& rule, std::function<void(
 QString ConsoleCore::whyNotForget() const
 {
     const auto& who = m_session->session();
+
     return !who || who->shared || !who->may("admin")
                ? QStringLiteral("Sign in as an admin for that. The shared token can't.")
                : QString();
@@ -511,6 +525,7 @@ void ConsoleCore::vmCopies(const QString& machine, const fleet::Vms& copies)
                  first.start ? QStringLiteral(" and start %1")
                                    .arg(names.size() == 1 ? QStringLiteral("it") : QStringLiteral("them"))
                              : QString());
+
     requestControl(fleet::CommandBuilder::buildVms(copies, target, base::Time::now(), lastSerial(), 60), summary);
 }
 
@@ -524,12 +539,14 @@ std::string ConsoleCore::account() const
                             : saved   ? saved->publicKey
                                       : std::string();
     const auto who = key.empty() ? std::nullopt : keys::KnownFleet::shared().holder(key);
+
     return who ? who->id : std::string();
 }
 
 qint64 ConsoleCore::lastSerial() const
 {
     const std::string me = account();
+
     return std::max({ PushPlanner::highestSerial(m_client->commands(), me), m_pending->highestSerial(me), m_lastSent });
 }
 
@@ -610,6 +627,7 @@ void ConsoleCore::saveRules(const QJsonArray& rules)
         }
 
         const QString why = body.value(u"message").toString();
+
         showNotice(status == 0 ? QStringLiteral("Can't reach the fleet server.")
                                : QStringLiteral("The server refused the rules: %1").arg(why),
                    Tone::Danger);
@@ -632,6 +650,7 @@ PushTarget ConsoleCore::targetOf(const QString& command) const
         }
 
         const QJsonObject to = v[u"targets"].toObject();
+
         target.all = to.value(u"all").toBool();
 
         for (const QJsonValue& g : to.value(u"host_groups").toArray())
@@ -663,8 +682,10 @@ BuiltCommand ConsoleCore::jobCommand(fleet::JobControl::Op op, const QString& co
 {
     fleet::CommandTarget target;
     target.machines = QtText::toStd(machines);
+
     // a pause lasts as long as its command is valid (at most a day); stop and resume make sense only soon
     const int minutes = op == fleet::JobControl::Op::Pause ? 24 * 60 : 60;
+
     return fleet::CommandBuilder::buildJob({ op, command.toStdString() }, target, base::Time::now(), lastSerial,
                                            minutes);
 }
@@ -674,6 +695,7 @@ BuiltCommand ConsoleCore::vmCommand(fleet::VmEntry::Op op, const QStringList& vm
 {
     fleet::CommandTarget target;
     target.machines = { machine.toStdString() };
+
     return fleet::CommandBuilder::buildVmOp(op, QtText::toStd(vms), target, base::Time::now(), lastSerial, 60,
                                             snapshot.toStdString());
 }
@@ -705,12 +727,14 @@ QString ConsoleCore::vmSummary(const fleet::VmEntry& e, const QString& machineNa
 
     QString verb = QString::fromStdString(fleet::Vms::opName(e.op));
     verb[0] = verb[0].toUpper();
+
     return QStringLiteral("%1 the VM “%2” on %3.").arg(verb, vm, machineName);
 }
 
 QJsonObject ConsoleCore::machineById(const QString& id) const
 {
     const QJsonObject machine = m_client->machine(id);
+
     return machine.isEmpty() ? QJsonObject{ { "id", id } } : machine;
 }
 
@@ -720,6 +744,7 @@ void ConsoleCore::askWhichKey(fleet::CommandAction action, const QString& summar
 {
     const QString text =
         needsTwo(action) ? summary + QStringLiteral(" Needs two approvals: it waits for another person.") : summary;
+
     askKey(
     {
         QStringLiteral("Approve and send"), text,
@@ -778,12 +803,14 @@ bool ConsoleCore::harmless(const fleet::Command& c)
     }
 
     const VmOp op = c.vms.vms.front().op;
+
     return op == VmOp::Start || op == VmOp::Resume || op == VmOp::Suspend || op == VmOp::Snapshot;
 }
 
 bool ConsoleCore::sendsAtOnce(const fleet::Command& c)
 {
     auto& ring = keys::KeyRing::shared();
+
     return harmless(c) && !needsTwo(c.action) && ring.approver() && ring.approvalKey().ok();
 }
 
@@ -791,6 +818,7 @@ void ConsoleCore::requestPicture(const QString& machine, const QString& vm)
 {
     fleet::CommandTarget target;
     target.machines = { machine.toStdString() };
+
     requestControl(
         fleet::CommandBuilder::buildCollect({ {}, { vm.toStdString() } }, target, base::Time::now(), lastSerial(), 60),
         QStringLiteral("Picture the screen of the VM “%1”.").arg(vm));
@@ -805,6 +833,7 @@ void ConsoleCore::changeAccount(const QString& machine, const fleet::AccountChan
         QStringLiteral("%1 on %2.")
             .arg(QString::fromStdString(change.describe()), MachinesModel::displayName(machineById(machine)));
     const bool lock = change.op == fleet::AccountChange::Op::Lock;
+
     requestControl(fleet::CommandBuilder::buildAccount(change, target, base::Time::now(), lastSerial()),
                    lock ? summary + QLatin1Char(' ') + MachineAccounts::lockNote() : summary, {}, {}, true);
 }
@@ -876,6 +905,7 @@ void ConsoleCore::controlJobs(fleet::JobControl::Op op, const QList<QJsonObject>
     if (jobs.size() == 1)
     {
         const auto& [command, on] = *machines.begin();
+
         return requestControl(jobCommand(op, command, on, lastSerial()),
                               QStringLiteral("%1 “%2” (%3) on %4.%5")
                                   .arg(JobControls::opText(op), m_scriptNames.describeJob(jobs.first()), command,
@@ -886,6 +916,7 @@ void ConsoleCore::controlJobs(fleet::JobControl::Op op, const QList<QJsonObject>
     {
         // one schedule: how many machines says more than their names
         const auto& [command, on] = *machines.begin();
+
         return requestControl(jobCommand(op, command, on, lastSerial()),
                               QStringLiteral("%1 the schedule “%2” on %3 machines.%4")
                                   .arg(JobControls::opText(op), m_scriptNames.describeJob(jobs.first()))
@@ -926,6 +957,7 @@ void ConsoleCore::controlSeveral(fleet::JobControl::Op op, const QList<QJsonObje
     for (const QJsonObject& job : jobs)
     {
         const QString machine = job.value(u"machine").toString();
+
         lines << QStringLiteral("%1 (%2) on %3")
                      .arg(m_scriptNames.describeJob(job), job.value(u"command").toString(),
                           MachinesModel::displayName(machineById(machine)));
@@ -992,8 +1024,10 @@ void ConsoleCore::sendInTurn(std::vector<fleet::Command> commands, const keys::K
     }
 
     const fleet::Command first = commands.front();
+
     commands.erase(commands.begin());
     m_lastSent = std::max<qint64>(m_lastSent, commands.empty() ? 0 : commands.back().serial); // theirs are taken
+
     auto sendNext = [this, rest = std::move(commands), key, done = std::move(done)](bool ok, const QString& message)
     {
         if (ok && rest.empty() && done)
@@ -1023,6 +1057,7 @@ void ConsoleCore::sendAtOnce(const fleet::Command& command, const QString& summa
     }
 
     m_onTheWay.insert(summary);
+
     auto onSent = [this, summary, done = std::move(done)](bool ok, const QString& message)
     {
         m_onTheWay.remove(summary);
@@ -1053,6 +1088,7 @@ void ConsoleCore::openSession(fleet::CommandAction kind, const QString& machine,
 void ConsoleCore::askForKey()
 {
     keys::KeyRing::shared().askAgain();
+
     const std::size_t before = m_private->keys();
     QString why;
 
@@ -1099,6 +1135,7 @@ void ConsoleCore::sendCommand(const fleet::Command& given, const keys::KeyRef& k
     if (!stamped)
     {
         const QString text = QString::fromStdString(approver.ok() ? why : approver.error);
+
         showNotice(text, Tone::Danger);
 
         if (done)
@@ -1110,7 +1147,9 @@ void ConsoleCore::sendCommand(const fleet::Command& given, const keys::KeyRef& k
     }
 
     const fleet::Command command = *stamped;
+
     m_lastSent = std::max<qint64>(m_lastSent, command.serial);
+
     const bool script = command.action == fleet::CommandAction::RunScript;
     const BuiltCommand out = script ? m_private->seal(command, key, to) : BuiltCommand{ command, {} };
 
@@ -1118,6 +1157,7 @@ void ConsoleCore::sendCommand(const fleet::Command& given, const keys::KeyRef& k
     {
         // never in clear instead
         const QString why = QStringLiteral("Not sent. %1").arg(QString::fromStdString(out.error));
+
         showNotice(why, Tone::Danger);
 
         if (done)
@@ -1171,6 +1211,7 @@ bool ConsoleCore::hasResults(const fleet::Command& c)
 {
     using A = fleet::CommandAction;
     static const QSet<A> others{ A::Job, A::Terminal, A::Desktop, A::Manage, A::Wake };
+
     return !others.contains(c.action);
 }
 
@@ -1178,6 +1219,7 @@ void ConsoleCore::saveCsv(const QString& path, const std::string& csv)
 {
     std::string why;
     const bool ok = base::Fs::writeFileAtomic(path.toStdString(), csv, base::Fs::Access::Private, &why);
+
     showNotice(ok ? QStringLiteral("Saved to %1, readable only by you.").arg(path)
                   : QStringLiteral("Couldn't save it: %1.").arg(QString::fromStdString(why)),
                ok ? Tone::Success : Tone::Danger);
@@ -1222,6 +1264,7 @@ void ConsoleCore::sendEach(const QByteArray& method, const QString& path, const 
         {},
         {}
     });
+
     const auto finish = [this, tally, all = machines.size(), verb, after]
     {
         const qsizetype n = tally->done.size();
@@ -1320,6 +1363,7 @@ void ConsoleCore::wake(const fleet::WakePlan& plan)
     for (const auto& s : plan.sends)
     {
         woken += s.machines.size();
+
         QStringList names;
 
         for (const std::string& id : s.machines)
@@ -1349,6 +1393,7 @@ void ConsoleCore::wake(const fleet::WakePlan& plan)
     }
 
     everyone.removeDuplicates(); // one with two network cards
+
     const PushController::Done done = [this, everyone](bool ok, const QString& message)
     {
         if (ok)

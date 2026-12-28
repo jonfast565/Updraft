@@ -156,6 +156,7 @@ bool ComputerDetails::readText(const Json& value, std::string* out)
     }
 
     *out = value.asString();
+
     return true;
 }
 

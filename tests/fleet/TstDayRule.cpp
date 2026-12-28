@@ -32,6 +32,7 @@ class TstDayRule
     {
         const year_month_day x(d);
         char b[16];
+
         std::snprintf(b, sizeof b, "%02d-%02u-%02u", int(x.year()) % 100, unsigned(x.month()), unsigned(x.day()));
         return b;
     }
@@ -45,7 +46,9 @@ class TstDayRule
         }
 
         const DayRule dayRule = DayRule::parse(rule);
+
         REQUIRE_MESSAGE(dayRule.valid(), rule << ": " << dayRule.error());
+
         std::vector<Day> all;
 
         for (const auto& p : dayRule.parts())
@@ -58,6 +61,7 @@ class TstDayRule
 
         std::ranges::sort(all);
         all.erase(std::unique(all.begin(), all.end()), all.end());
+
         std::string out;
 
         for (std::size_t i = 0; i < std::min(count, all.size()); ++i)
@@ -78,7 +82,9 @@ class TstDayRule
     static std::string times(const std::string& rule, std::size_t part = 0)
     {
         const DayRule dayRule = DayRule::parse(rule);
+
         REQUIRE_MESSAGE(dayRule.valid(), rule << ": " << dayRule.error());
+
         std::string out;
 
         for (const int t : dayRule.parts().at(part).times)
@@ -277,7 +283,9 @@ public:
     void theDocsAreRight()
     {
         std::ifstream in(std::string(UPDRAFT_SOURCE_DIR) + "/docs/schedule-rules.md");
+
         REQUIRE(in.good());
+
         const auto now = sys_days(year(2026) / 12 / 1);
         int good = 0;
         int bad = 0;
@@ -294,6 +302,7 @@ public:
 
             const std::string rule = line.substr(3, line.find('`', 3) - 3);
             const std::string why = RuleTimes::make(rule, now, now, now + std::chrono::days(366)).problem();
+
             CHECK_MESSAGE(why.empty() != refused, rule << ": " << why);
             ++(refused ? bad : good);
         }

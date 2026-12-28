@@ -9,6 +9,7 @@ using namespace updraft;
 void ChangesBench::facts(const std::string& facts) const
 {
     const auto parsed = base::Json::parse(facts);
+
     REQUIRE(parsed);
     send(base::Json()
              .set("type", "telemetry")

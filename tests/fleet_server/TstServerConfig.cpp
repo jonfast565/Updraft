@@ -24,6 +24,7 @@ public:
         std::string why;
         const std::string text = R"({"bind":"0.0.0.0","port":9443,"data":"fleet.sqlite","db_url":"",)"
                                  R"("admin_token":"A","tls":"/etc/c.pem","tls_key":"k.pem"})";
+
         REQUIRE_MESSAGE(ServerConfig::parse(text, "/srv/fleet", &options, &why), why.c_str());
         UPDRAFT_COMPARE(options.http.bindAddress, std::string("0.0.0.0"));
         UPDRAFT_COMPARE(int(options.http.port), 9443);
@@ -37,6 +38,7 @@ public:
     {
         FleetServer::Options options;
         std::string why;
+
         REQUIRE_MESSAGE(ServerConfig::parse(R"({"approver":{"account":"server-berlin","keys":"signer"}})", "/srv/fleet",
                                             &options, &why),
                         why.c_str());
@@ -50,6 +52,7 @@ public:
         })
         {
             FleetServer::Options fresh;
+
             REQUIRE_MESSAGE(!ServerConfig::parse(bad, "/d", &fresh, &why), bad);
             REQUIRE_MESSAGE(::updraft::base::Text::contains(why, "'approver' takes"), why.c_str());
         }
@@ -60,6 +63,7 @@ public:
     {
         FleetServer::Options options;
         std::string why;
+
         REQUIRE_MESSAGE(
             ServerConfig::parse(
                 R"({"keep_output_days":30,"max_output_mib":"10","keep_reports_days":0,"keep_commands_days":90,"syslog":true,)"
@@ -103,6 +107,7 @@ public:
         for (const auto& [text, reason] : bad)
         {
             FleetServer::Options fresh;
+
             why.clear();
             REQUIRE_MESSAGE(!ServerConfig::parse(text, "/d", &fresh, &why), text);
             REQUIRE_MESSAGE(::updraft::base::Text::contains(why, reason), why.c_str());
@@ -148,6 +153,7 @@ public:
             FleetServer::Options options;
             options.adminToken = "kept";
             std::string why;
+
             REQUIRE_MESSAGE(!ServerConfig::parse(text, "/d", &options, &why), text);
             REQUIRE_MESSAGE(::updraft::base::Text::contains(why, reason), why.c_str());
             UPDRAFT_COMPARE(options.adminToken, std::string("kept")); // nothing applied from a refused file
@@ -159,15 +165,19 @@ public:
         const std::string dir = m_dir.path() + "/Updraft Fleet Server";
         const std::string file = dir + "/server.json";
         std::string why;
+
         REQUIRE_MESSAGE(ServerConfig::createIfMissing(file, &why), why.c_str());
         REQUIRE(::updraft::base::TrustedPath::isPrivate(dir));
+
         FleetServer::Options options;
+
         REQUIRE_MESSAGE(ServerConfig::load(file, &options, &why), why.c_str());
         UPDRAFT_COMPARE(options.http.bindAddress, std::string("127.0.0.1")); // nothing reachable from the network yet
         UPDRAFT_COMPARE(options.adminToken.size(), std::size_t(64));
         UPDRAFT_COMPARE(options.dataFile, Fs::cleanPath(Fs::absolutePath(dir) + "/fleet.sqlite"));
 
         const auto before = Fs::readFile(file, 1 << 16);
+
         REQUIRE_MESSAGE(ServerConfig::createIfMissing(file, &why), why.c_str());
         UPDRAFT_COMPARE(*Fs::readFile(file, 1 << 16), *before); // an existing file is never replaced
     }

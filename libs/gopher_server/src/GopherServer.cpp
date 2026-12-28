@@ -58,10 +58,12 @@ public:
         if (error)
         {
             *err = "not a numeric address to listen on: " + m_opt.bindAddress;
+
             return false;
         }
 
         const tcp::endpoint at(address, m_opt.port);
+
         m_listener.open(at.protocol(), error);
 
         if (!error)
@@ -87,10 +89,12 @@ public:
         if (error)
         {
             *err = "cannot listen on " + m_opt.bindAddress + ':' + std::to_string(m_opt.port) + ": " + error.message();
+
             return false;
         }
 
         accept();
+
         const auto work = [this]
         {
             m_io.run();
@@ -118,6 +122,7 @@ private:
         void drop()
         {
             error_code ignored;
+
             m_timer.cancel();
             m_socket.close(ignored);
         }
@@ -137,6 +142,7 @@ private:
         void start()
         {
             limit();
+
             const auto seen = [this](error_code e, std::size_t n)
             {
                 if (e)
@@ -155,6 +161,7 @@ private:
         void limit()
         {
             m_timer.expires_after(m_all.m_opt.patience);
+
             auto endOnTimeout = [self = shared_from_this()](error_code e)
             {
                 if (!e)
@@ -183,7 +190,9 @@ private:
             }
 
             static const std::string kNone = "3There is no such file here\t\terror.host\t1\r\n.\r\n";
+
             limit();
+
             const auto seen = [this](error_code, std::size_t)
             {
                 goodbye();
@@ -195,6 +204,7 @@ private:
         void next()
         {
             m_file.read(m_block.data(), std::streamsize(m_block.size()));
+
             const std::size_t n = std::size_t(m_file.gcount());
 
             if (n == 0)
@@ -203,6 +213,7 @@ private:
             }
 
             limit();
+
             const auto seen = [this](error_code e, std::size_t)
             {
                 return e ? end() : next();
@@ -215,6 +226,7 @@ private:
         void goodbye()
         {
             error_code ignored;
+
             m_socket.shutdown(tcp::socket::shutdown_send, ignored);
             limit();
             drain();
@@ -233,6 +245,7 @@ private:
         void end()
         {
             const auto self = shared_from_this();
+
             drop();
             m_all.m_all.erase(self);
         }
@@ -269,6 +282,7 @@ private:
             {
                 // out of file handles, most likely: trying again at once would only spin
                 m_pause.expires_after(100ms);
+
                 const auto acceptAgain = [this](error_code stopped)
                 {
                     if (!stopped)
@@ -311,6 +325,7 @@ private:
         }
 
         const auto connection = std::make_shared<Connection>(*this, std::move(s), from);
+
         m_all.insert(connection);
         connection->start();
     }

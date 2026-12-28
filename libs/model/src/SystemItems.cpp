@@ -57,6 +57,7 @@ bool SystemItems::line(std::string_view s, std::size_t most)
 bool SystemItems::plainParts(std::string_view path, char sep)
 {
     const auto parts = Text::split(path, sep);
+
     const auto matches = [](const std::string& p)
     {
         return !p.empty() && p != "." && p != "..";
@@ -68,6 +69,7 @@ bool SystemItems::plainParts(std::string_view path, char sep)
 const std::vector<std::string>& SystemItems::systems()
 {
     static const std::vector<std::string> all = { "windows", "macos", "linux", "haiku" };
+
     return all;
 }
 
@@ -104,12 +106,14 @@ std::string SystemItems::pathProblem(std::string_view system, std::string_view p
         }
 
         const auto parts = Text::split(std::string_view(replaced).substr(3), '\\');
+
         const auto matches = [](const std::string& s)
         {
             return s.back() == '.' || s.back() == ' ' || s.find('~') != std::string::npos;
         };
 
         const bool ends = std::any_of(parts.begin(), parts.end(), matches);
+
         return ends ? "Without ~, and no name may end in a dot or a space." : "";
     }
 
@@ -126,6 +130,7 @@ std::string SystemItems::serviceProblem(std::string_view n)
     }
 
     const std::string low = Text::lower(n);
+
     return low.starts_with("updraft") || low.starts_with("com.updraft") ? "Updraft's own services stay as they are."
                                                                         : "";
 }
@@ -143,6 +148,7 @@ std::string SystemItems::textProblem(std::string_view t)
     };
 
     const bool odd = std::any_of(t.begin(), t.end(), matches);
+
     return odd || Text::sanitizeUtf8(t) != t ? "Only text can be sent." : "";
 }
 
@@ -184,6 +190,7 @@ std::string SystemItems::registryValueProblem(std::string_view type, std::string
     {
         std::uint64_t n = 0;
         const bool number = Text::toUInt64(text, &n) && std::to_string(n) == text;
+
         return number && (type == "qword" || n <= std::numeric_limits<std::uint32_t>::max()) ? ""
                                                                                              : "A whole number from 0.";
     }
@@ -245,6 +252,7 @@ namespace
 std::string service(const Json& o, SystemItem* i)
 {
     const std::string& state = o["state"].asString();
+
     i->service = o["service"].asString();
     i->running = state == "running";
 
@@ -259,6 +267,7 @@ std::string service(const Json& o, SystemItem* i)
 std::string file(const Json& o, SystemItem* i)
 {
     const std::string& readers = o["readers"].asString();
+
     i->path = o["path"].asString();
     i->text = o["text"].asString();
     i->service = o["restart"].asString();
@@ -433,6 +442,7 @@ std::optional<SystemItem> SystemItems::entry(Kind kind, const std::string& name,
     }
 
     *why = name.substr(0, 40) + ": " + bad;
+
     return std::nullopt;
 }
 
@@ -456,6 +466,7 @@ std::string SystemItems::listProblem(std::string_view path, const Json& value)
     }
 
     const std::string key(path.substr(7));
+
     return parse(Json().set(key, value), &why) ? "" : why;
 }
 
@@ -468,6 +479,7 @@ bool SystemItems::leftAlone(const Json& o)
 bool SystemItems::refuse(std::string* why, std::string reason)
 {
     *why = std::move(reason);
+
     return false;
 }
 
@@ -600,6 +612,7 @@ std::optional<SystemItems> SystemItems::parse(const Json& o, std::string* why)
     }))
     {
         *say = "system has something in it that is not known here";
+
         return std::nullopt;
     }
 
@@ -608,6 +621,7 @@ std::optional<SystemItems> SystemItems::parse(const Json& o, std::string* why)
     if (!among(apply, { "off", "watch", "keep" }))
     {
         *say = "system.apply must be off, watch or keep";
+
         return std::nullopt;
     }
 

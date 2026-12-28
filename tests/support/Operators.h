@@ -2,7 +2,7 @@
 // | File:        Operators.h                                                                         |
 // | Description: Makes a test fleet, or its trust, out of a list of people and their rights.         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Operator.h"
@@ -79,6 +79,7 @@ public:
     {
         auto parsedEnvelope = *fleet::CommandEnvelope::parse(envelope);
         parsedEnvelope.signatures = { parsedEnvelope.signatures[i] };
+
         return parsedEnvelope.dump();
     }
 
@@ -94,6 +95,7 @@ public:
         command.script.interpreter = interpreter;
         command.script.body = body;
         command.machines = { machine };
+
         return command;
     }
 };

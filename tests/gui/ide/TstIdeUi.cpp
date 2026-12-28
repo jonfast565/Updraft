@@ -34,8 +34,11 @@ public:
     void aNewScriptIsReadyToWrite()
     {
         IdeWindow ide;
+
         ide.show();
+
         QQuickWindow* window = ide.window();
+
         UPDRAFT_TRY(window->isActive(), 5000);
         UPDRAFT_COMPARE(QuickLook::text(window, "count"), QString("No problems"));
         REQUIRE(QuickLook::item(window, "problems") == nullptr); // nothing to list: the room is the script's
@@ -47,13 +50,16 @@ public:
     void problemsAreListedAndUnderlined()
     {
         IdeUiBench bench;
+
         bench.toEnd(19);
         bench.key(Qt::Key_Return);
         bench.type("Bogus");
         bench.key(Qt::Key_Escape);
         UPDRAFT_TRY(QuickLook::text(bench.w, "count") == u"1 problem", 5000); // by itself, when typing stops
         REQUIRE(bench.item("problem0"));
+
         const auto* doc = bench.d.text()->editor();
+
         REQUIRE(!doc->problemAt(int(bench.text().indexOf("Bogus")) + 1).isEmpty());
         bench.d.goToLine(1);
         bench.click("problem0");
@@ -68,6 +74,7 @@ public:
     void wordsAreCompleted()
     {
         IdeUiBench bench("Product \"a\"\nVar COLOR\nSection \"S\"\n  \nSectionEnd\n");
+
         bench.toEnd(4);
         bench.type("DetailPrint \"$CO");
         bench.d.text()->editor()->complete();
@@ -88,6 +95,7 @@ public:
     {
         IdeUiBench bench("Product \"a\"\nVar COLOR\nSection \"S\"\n  \nSectionEnd\n");
         const auto* doc = bench.d.text()->editor();
+
         bench.toEnd(4);
         bench.type("F");
         REQUIRE(doc->words().isEmpty());
@@ -109,6 +117,7 @@ public:
     void wordsAreFoundAndReplaced()
     {
         IdeUiBench bench;
+
         bench.key(Qt::Key_F, Qt::ControlModifier);
         REQUIRE(bench.has("findWhat"));
         bench.type("DETAIL");
@@ -141,6 +150,7 @@ public:
     void aClickOnAnotherFieldKeepsWhatWasTyped()
     {
         IdeUiBench bench;
+
         bench.click("page0");
         UPDRAFT_COMPARE(QuickLook::text(bench.w, "kind"), QString("Text"));
         bench.fill("field0", "Nickname");
@@ -164,6 +174,7 @@ public:
     void aPageIsDesignedByKeyboard()
     {
         IdeUiBench bench;
+
         bench.page();
         REQUIRE(bench.has("canvas"));
         bench.key(Qt::Key_Return); // to its properties
@@ -172,7 +183,9 @@ public:
         bench.type("Who");
         bench.key(Qt::Key_Tab);
         REQUIRE(bench.text().contains("WHO \"Who\""));
+
         QQuickItem* add = bench.item("addField");
+
         add->forceActiveFocus(Qt::TabFocusReason);
         bench.key(Qt::Key_Space);
         UPDRAFT_TRY(bench.item("add-radio"), 3000);
@@ -199,6 +212,7 @@ public:
     void aFieldIsDragged()
     {
         IdeUiBench bench;
+
         bench.page();
 
         for (const char* kind : { "dir", "combo" })
@@ -208,8 +222,10 @@ public:
 
         test::Wait::wait(80);
         bench.snap("ide-02-form", true);
+
         const QPoint from = bench.middle("row4");
         const QPoint to = bench.middle("row0");
+
         QTest::mousePress(bench.w, Qt::LeftButton, {}, from);
         QTest::mouseMove(bench.w, from - QPoint(0, 20));
         QTest::mouseMove(bench.w, to);
@@ -227,6 +243,7 @@ public:
     void thePageLooksLikeTheWizard()
     {
         IdeUiBench bench;
+
         bench.page();
         UPDRAFT_COMPARE(QuickLook::text(bench.w, "caption"), QString("Form Setup"));
         UPDRAFT_COMPARE(QuickLook::text(bench.w, "heading"), QString("Options"));
@@ -240,7 +257,9 @@ public:
         {
             // nor by Tab
             bench.key(Qt::Key_Tab);
+
             const QQuickItem* at = bench.w->activeFocusItem();
+
             REQUIRE((!at || !at->objectName().startsWith("field:")));
         }
 
@@ -255,6 +274,7 @@ public:
     void requirementsAreFilledIn()
     {
         IdeUiBench bench;
+
         bench.click("needs-place");
         bench.click("on-macos");
         bench.fill("least-macos", "12");
@@ -279,7 +299,9 @@ public:
                 "Requires os \"macos>=12\"\nRequires memory \"4 GB\"\nRequires runtime dotnet 8.0\nRequires command \"python3>=3.10\"\n"),
             qPrintable(bench.text()));
         bench.snap("ide-05-requirements", true);
+
         QSignalSpy checked(bench.d.needs(), &ide_ui::NeedsForm::checked);
+
         bench.click("checkHere");
         REQUIRE((!checked.isEmpty() || checked.wait(20000)));
         REQUIRE(bench.item("results"));
@@ -291,13 +313,19 @@ public:
     void thePreviewInstallsNothing()
     {
         QByteArray needy(kForm);
+
         needy.replace("Page welcome", "Requires command \"no-such-program-here\"\nPage welcome");
+
         IdeUiBench bench(needy.constData());
         const QString inst = QString::fromStdString(base::Platform::homeDir()) + "/Applications/Form";
+
         bench.click("preview");
         REQUIRE_MESSAGE(bench.ide.preview(), qPrintable(bench.d.message()));
+
         setup_ui::SetupWizard* wizard = bench.ide.preview()->wizard();
+
         REQUIRE(bench.ide.preview()->window()->title().contains("nothing is installed"));
+
         QSignalSpy ran(wizard->run(), &setup_ui::SetupRun::ended);
 
         for (int i = 0; i < 6 && ran.isEmpty(); ++i)
@@ -324,7 +352,9 @@ public:
     void aPackageIsBuilt()
     {
         IdeUiBench bench;
+
         REQUIRE(QDir(bench.dir.path()).mkpath("files"));
+
         QByteArray big(24 * 1024 * 1024, Qt::Uninitialized);
 
         quint32 x = 1;
@@ -357,14 +387,17 @@ public:
         bench.click("choose-output");
         bench.snap("ide-08-build", true);
         UPDRAFT_COMPARE(QuickLook::unnamed(bench.w), QString());
+
         QSignalSpy built(&bench.d, &IdeDesk::built);
         bool couldStop = false; // noted as it happens: on a busy computer the build is over before a wait looks again
+
         const auto onProgress = [&]
         {
             couldStop = couldStop || (bench.d.building() && bench.d.progress() > 0 && bench.has("stop"));
         };
 
         const auto noting = QObject::connect(&bench.d, &IdeDesk::progressChanged, &bench.d, onProgress);
+
         bench.click("yes");
         UPDRAFT_TRY(couldStop, 30000);
         QObject::disconnect(noting);
@@ -373,7 +406,9 @@ public:
         REQUIRE_MESSAGE(QuickLook::text(bench.w, "bannerText").startsWith("Built form-1.0.0-"),
                         qPrintable(bench.d.message()));
         bench.snap("ide-08-built", true);
+
         QUrl shown;
+
         const auto show = [&](const QUrl& u)
         {
             shown = u;
@@ -385,6 +420,7 @@ public:
 
         const QString file = built.first().first().toString();
         const QDateTime then = QFileInfo(file).lastModified();
+
         bench.click("build");
         UPDRAFT_TRY(QuickLook::text(bench.w, "yes") == u"Build…", 3000);
         bench.click("yes");
@@ -401,6 +437,7 @@ public:
     void closingAsksAboutUnsavedText()
     {
         IdeUiBench bench;
+
         bench.page();
         bench.fill("field0", "Edited"); // not left yet
         bench.w->close();
@@ -429,6 +466,7 @@ public:
     void everyScriptHasItsTab()
     {
         IdeUiBench bench;
+
         REQUIRE(writeFile(bench.dir.filePath("second.uds"), "Product \"second\"\nName \"Second\"\n"));
         bench.toEnd(1);
         bench.type(" ; mine");
@@ -485,7 +523,9 @@ public:
 
         test::Wait::wait(80);
         bench.snap("ide-16-tabs-many", true);
+
         const QQuickItem* last = bench.item("tab12");
+
         REQUIRE((last && last->mapToScene(QPointF(last->width(), 0)).x() <= bench.w->width()));
         bench.w->close();
         UPDRAFT_TRY(!bench.w->isVisible(), 3000);
@@ -494,6 +534,7 @@ public:
     void everyControlHasAName()
     {
         IdeUiBench bench;
+
         UPDRAFT_COMPARE(QuickLook::unnamed(bench.w), QString());
         bench.click("open");
         UPDRAFT_TRY(bench.item("chooseFile"), 3000);

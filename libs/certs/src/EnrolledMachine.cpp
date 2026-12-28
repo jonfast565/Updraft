@@ -30,6 +30,7 @@ std::optional<EnrolledMachine> EnrolledMachine::read(const Json& entry, const Tr
     }
 
     machine.key = *key;
+
     std::vector<MachineKey> chain;
 
     for (const Json& one : entry["chain"].array())
@@ -49,7 +50,9 @@ std::optional<EnrolledMachine> EnrolledMachine::read(const Json& entry, const Tr
         {
             machine.by = vouch->by();
             machine.name = vouch->name();
+
             const Account* who = trust.file() ? trust.file()->find(machine.by) : nullptr;
+
             machine.byName = who && !who->label.empty() ? who->label : machine.by;
             machine.keys = MachineKey::since(vouch->key(), machine.machine, chain);
             machine.standing = machine.keys.back() == machine.key ? Standing::Vouched : Standing::Broken;
@@ -68,9 +71,11 @@ std::optional<EnrolledMachine> EnrolledMachine::read(const Json& entry, const Tr
     const std::string& check = entry["check"].asString();
     const bool whole = !chain.empty() && chain.front().machine() == machine.machine &&
                        MachineKey::latest(chain.front().key(), machine.machine, chain) == machine.key;
+
     const auto matches = [&](const std::string& k)
     {
         const std::string secret = EnrolCode::secretFor(code, k);
+
         return !secret.empty() && EnrolCode::checks(check, secret, machine.machine, chain.front().key());
     };
 

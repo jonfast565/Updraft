@@ -24,6 +24,7 @@ std::string Check::ringAt(const std::vector<Ring>& rings, std::size_t at)
     }
 
     const std::string why = ring(rings[at], &widest, &groups);
+
     return why.empty() && widest == 100 && at + 1 < rings.size() ? "everyone can only be the last ring" : why;
 }
 

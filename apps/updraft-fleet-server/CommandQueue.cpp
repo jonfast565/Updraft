@@ -37,6 +37,7 @@ std::optional<Command> CommandQueue::open(std::string_view envelope, std::string
     if (!env)
     {
         *why = "expected an approved command envelope";
+
         return std::nullopt;
     }
 
@@ -207,6 +208,7 @@ bool CommandQueue::acceptsMore(bool automatic) const
 {
     const auto count = m_db.queryRow(std::string("SELECT COUNT(*) FROM commands WHERE id ") +
                                      (automatic ? "IN" : "NOT IN") + " (SELECT command FROM automatic_commands)");
+
     return !count || count->integer(0) < kMaxStored;
 }
 
@@ -223,6 +225,7 @@ std::int64_t CommandQueue::lastSerial(const std::string& account, std::int64_t c
     const auto row = m_db.queryRow(
         "SELECT COALESCE(MAX(serial), 0) FROM commands WHERE account = ? AND cosigned = 0 AND serial <= ?",
         { account, ceiling });
+
     return row ? row->integer(0) : 0;
 }
 
@@ -290,7 +293,9 @@ std::string CommandQueue::store(const CommandEnvelope& env, TimePoint now) const
     Json::Array machines(decoded->machines.begin(), decoded->machines.end());
     Json::Array groups(decoded->hostGroups.begin(), decoded->hostGroups.end());
     Json targets; // keys in the order the Qt server wrote them (sorted), so stored rows stay byte-identical
+
     targets.set("all", decoded->allMachines).set("host_groups", std::move(groups)).set("machines", std::move(machines));
+
     const bool stored = m_db.execute(
         "INSERT INTO commands(id, serial, received, expires, action, product, version, envelope, targets, cosigned, payload_sha256, account, schedule, runs_until) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         {
@@ -300,6 +305,7 @@ std::string CommandQueue::store(const CommandEnvelope& env, TimePoint now) const
             decoded->schedule ? Value(TaskSchedule::toJson(*decoded->schedule).dump()) : Value(),
             decoded->schedule ? Value(Time::toIso(decoded->schedule->over())) : Value()
         });
+
     return stored ? std::string() : "a command with this id or serial already exists";
 }
 
@@ -407,6 +413,7 @@ bool CommandQueue::validResult(const std::string& machine, const std::string& co
     };
 
     const bool knownOutcome = outcome == "applied" || outcome == "refused" || outcome == "failed";
+
     return allOf(machine, 8, 64, +hex) && allOf(command, 1, 64, +idChar) && knownOutcome &&
            allOf(code, 0, 24, +codeChar);
 }
@@ -449,6 +456,7 @@ Json CommandQueue::resultExtras(const Json& o)
     }
 
     Json json;
+
     return json.set("exit_code", *exit)
         .set("timed_out", o["timed_out"].asBool(false))
         .set("bytes", *bytes)
@@ -473,6 +481,7 @@ bool CommandQueue::storeResult(const Json& o, const std::string& now) const
     const Json extras = resultExtras(o);
     const bool final = o["final"].asBool(false), script = !extras.isNull();
     const Value none;
+
     return m_db.execute(
         "INSERT INTO command_results(command, machine, received, outcome, code, final, exit_code, timed_out, bytes, truncated, checks, signers, started, parent) "
         "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
@@ -501,6 +510,7 @@ std::string CommandQueue::commandOf(const Json& o) const
     }
 
     const auto row = m_db.queryRow("SELECT id FROM commands WHERE payload_sha256 = ?", { hash });
+
     return row ? row->text(0) : std::string();
 }
 
@@ -545,6 +555,7 @@ bool CommandQueue::roomForLog(const std::string& id, const std::string& machine)
     }
 
     const auto row = m_db.queryRow("SELECT COUNT(DISTINCT command) FROM command_output WHERE machine = ?", { machine });
+
     return row && row->integer(0) < kMostLogs;
 }
 
@@ -592,6 +603,7 @@ bool CommandQueue::storeOutput(const Json& o, const std::string& now) const
 Json CommandQueue::resultJson(const updraft::db::Row& q)
 {
     Json json;
+
     json.set("machine", q.text(0))
         .set("received", q.text(1))
         .set("outcome", q.text(2))
@@ -650,6 +662,7 @@ std::optional<Json> CommandQueue::machines(const std::string& id) const
     }
 
     Json out;
+
     out.set("action", about->text(0))
         .set("subject", about->text(1))
         .set("version", about->text(2))
@@ -663,6 +676,7 @@ std::optional<Json> CommandQueue::machines(const std::string& id) const
 std::string CommandQueue::taskOrSelf(const std::string& id)
 {
     const std::string task = TaskRun::taskOf(id);
+
     return task.empty() ? id : task;
 }
 
@@ -711,6 +725,7 @@ Json CommandQueue::page(const std::string& log, const std::string& machine, std:
     }
 
     Json out;
+
     return out.set("chunks", std::move(chunks))
         .set("next", next)
         .set("more", rows && rows->size() == std::size_t(kMaxChunksPerPage));
@@ -727,6 +742,7 @@ bool CommandQueue::installEnded(const std::string& machine, const std::string& l
     }
 
     *truncated = row->integer(1) != 0;
+
     return true;
 }
 
@@ -770,6 +786,7 @@ bool CommandQueue::storeInstallLog(const Json& o, const std::string& now) const
     const std::string& version = o["version"].asString();
     const std::string& kind = o["kind"].asString();
     const std::string& state = o["state"].asString();
+
     const auto nameChar = [](char ch)
     {
         return std::isalnum(static_cast<unsigned char>(ch)) || ch == '.' || ch == '_' || ch == '-' || ch == '+';
@@ -788,6 +805,7 @@ bool CommandQueue::storeInstallLog(const Json& o, const std::string& now) const
 
     const bool ended = state != "running" && state != "paused";
     const auto bytes = o["bytes"].integer();
+
     return m_db.execute(
         "INSERT INTO install_logs(machine, log, product, version, kind, state, bytes, truncated, started, updated) VALUES (?,?,?,?,?,?,?,?,?,?) "
         "ON CONFLICT(machine, log) DO UPDATE SET state = excluded.state, bytes = excluded.bytes, truncated = excluded.truncated, updated = excluded.updated "
@@ -809,6 +827,7 @@ Json CommandQueue::installs(const std::string& machine) const
     for (const updraft::db::Row& q : rows ? *rows : updraft::db::Rows{})
     {
         Json json;
+
         json.set("log", q.text(0))
             .set("product", q.text(1))
             .set("version", q.text(2))
@@ -829,6 +848,7 @@ Json CommandQueue::installs(const std::string& machine) const
     }
 
     Json out;
+
     return out.set("machine", machine).set("installs", std::move(list));
 }
 
@@ -843,6 +863,7 @@ std::optional<Json> CommandQueue::installOutput(const std::string& machine, cons
     Json out = page(log, machine, after);
     bool truncated = false;
     const bool final = installEnded(machine, log, &truncated);
+
     return out.set("final", final).set("truncated", truncated);
 }
 
@@ -863,6 +884,7 @@ Json CommandQueue::jobs(const std::string& machine) const
     for (const updraft::db::Row& q : rows ? *rows : updraft::db::Rows{})
     {
         Json json = resultJson(q);
+
         json.set("command", q.text(12))
             .set("action", q.text(13))
             .set("subject", q.text(14))
@@ -885,6 +907,7 @@ Json CommandQueue::jobs(const std::string& machine) const
     }
 
     Json out;
+
     return out.set("jobs", std::move(list));
 }
 
@@ -898,6 +921,7 @@ std::optional<Json> CommandQueue::envelope(const std::string& id) const
     }
 
     Json out;
+
     return out.set("command", id).set("envelope", Json::parse(row->text(0)).value_or(Json()));
 }
 
@@ -912,11 +936,13 @@ std::optional<Json> CommandQueue::script(const std::string& run) const
     }
 
     Json out;
+
     out.set("command", id)
         .set("action", row->text(0))
         .set("sent", row->text(1))
         .set("source", "server")
         .set("script", Json());
+
     std::string why;
     const auto c = row->text(0) == "run-script" ? open(row->text(2), &why) : std::nullopt;
 
@@ -1042,6 +1068,7 @@ Json CommandQueue::list(TimePoint now) const
         if (!q.isNull(10))
         {
             const auto& state = held[q.text(0)];
+
             moved.set("active", ScheduleList::standing(state, moved["targets"], q.text(3), q.text(11), now).active)
                 .set("holding", state.holding())
                 .set("schedule", Json::parse(q.text(10)).value_or(Json()))
@@ -1053,6 +1080,7 @@ Json CommandQueue::list(TimePoint now) const
     }
 
     Json result;
+
     result.set("commands", std::move(out));
     return result;
 }

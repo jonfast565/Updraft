@@ -2,7 +2,7 @@
 // | File:        LineDialog.h                                                                        |
 // | Description: The dialog of 'DLOG' 129, or 131 with room for some lines.                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "MacFile.h"
@@ -38,6 +38,7 @@ public:
     short next() const // the item something was done with
     {
         short hit = 0;
+
         ModalDialog(nullptr, &hit);
         return hit;
     }
@@ -45,6 +46,7 @@ public:
     std::string typed() const
     {
         Str255 text;
+
         GetDialogItemText(item(kLine), text);
         return base::Text::trimmed(MacFile::text(text));
     }
@@ -55,6 +57,7 @@ private:
     Handle item(short number) const // every item is a control: 'dlgx' 129 and 131
     {
         ControlHandle control = nullptr;
+
         platinum::GetDialogItemAsControl(m_dialog, number, &control);
         return Handle(control);
     }
@@ -62,6 +65,7 @@ private:
     void set(short number, const std::string& s) const
     {
         Str255 text;
+
         MacFile::pstring(s, text);
         SetDialogItemText(item(number), text);
     }

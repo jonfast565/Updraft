@@ -34,12 +34,14 @@ void ProblemMarks::setScript(ScriptDocument* s)
     }
 
     m_script = s;
+
     const auto onProblemsChanged = [this]
     {
         update();
     };
 
     connect(s, &ScriptDocument::problemsChanged, this, onProblemsChanged);
+
     const auto onMoved = [this]
     {
         update();

@@ -26,18 +26,21 @@ RequestLink::RequestLink(io::EventLoop& loop, io::HttpClient& http, Options o, E
     };
 
     m_silence.setCallback(callback);
+
     const auto onAskAgain = [this]
     {
         ask();
     };
 
     m_again.setCallback(onAskAgain);
+
     const auto onPumpAgain = [this]
     {
         pump();
     };
 
     m_pumpAgain.setCallback(onPumpAgain);
+
     const auto onAckDue = [this]
     {
         m_ackDue = true;
@@ -60,7 +63,9 @@ void RequestLink::drop(Call* call)
     if (const auto before = std::exchange(*call, nullptr))
     {
         before->abort();
+
         auto path = [before] {};
+
         m_loop.post(std::move(path));
     }
 }
@@ -77,6 +82,7 @@ io::HttpRequest RequestLink::request(bool stream, const Parcel& p) const
     io::HttpRequest request;
     request.method = "POST";
     request.url = m_opt.url;
+
     request.setHeader("Content-Type", "application/json");
     request.setHeader("Accept", stream ? "text/event-stream" : "application/json");
     request.setHeader("Authorization", "Bearer " + m_opt.ticket);
@@ -95,13 +101,17 @@ void RequestLink::ask()
     }
 
     drop(&m_downCall);
+
     const bool stream = m_transport == Transport::Events;
     Parcel parcel;
     parcel.ack = m_got;
+
     m_unsaid = 0;
+
     const auto answer = m_down = std::make_shared<Answer>(2 * Parcel::kMaxText);
     const std::weak_ptr<Answer> mine = answer;
     io::HttpClient::Handlers handlers;
+
     handlers.onResponse = [mine](const io::HttpResponse& r)
     {
         if (const auto held = mine.lock())
@@ -164,11 +174,13 @@ void RequestLink::ask()
 void RequestLink::asked(int status, const std::string& body)
 {
     const bool stream = m_transport == Transport::Events;
+
     m_down.reset();
 
     if (!stream && status == 200)
     {
         const std::weak_ptr<int> alive = m_alive;
+
         heard(body);
 
         if (!alive.expired() && !m_over && !m_down)
@@ -197,6 +209,7 @@ void RequestLink::heard(const std::string& text)
     }
 
     m_failures = 0;
+
     const std::weak_ptr<int> alive = m_alive;
 
     if (!std::exchange(m_open, true))
@@ -316,9 +329,11 @@ void RequestLink::pump()
     m_ackDue = false;
     m_unsaid = 0;
     m_pumpedAt = Clock::now();
+
     const auto answer = m_up = std::make_shared<Answer>(0);
     const std::weak_ptr<Answer> mine = answer;
     io::HttpClient::Handlers handlers;
+
     handlers.onResponse = [mine](const io::HttpResponse& r)
     {
         if (const auto held = mine.lock())
@@ -356,6 +371,7 @@ void RequestLink::pump()
 void RequestLink::pumped(int status, const std::string& body)
 {
     m_up.reset();
+
     const auto p = status == 200 ? Parcel::parse(body) : std::nullopt;
 
     if (m_bye && (p || finalStatus(status)) && (!p || p->ack >= m_sent + m_out.size()))
@@ -374,6 +390,7 @@ void RequestLink::pumped(int status, const std::string& body)
     }
 
     m_failures = 0;
+
     const bool none = p->ack == m_sent && !m_out.empty();
     std::size_t bytes = 0;
 

@@ -37,6 +37,7 @@ HWND InputHelper::start()
 bool InputHelper::serves(HWND helper) const
 {
     const LPARAM own = LPARAM(reinterpret_cast<ULONG_PTR>(m_own) & 0xFFFF);
+
     return helper && IsWindow(helper) && SendMessageA(helper, INPUT16_SERVE, INPUT16_VERSION, own) == INPUT16_THERE;
 }
 
@@ -82,6 +83,7 @@ bool InputHelper::mouse(DWORD what, LONG x, LONG y) const
 bool InputHelper::key(BYTE key, BYTE scan, bool down, bool extended) const
 {
     const WPARAM what = WPARAM(key | (down ? 0 : INPUT16_UP) | (extended ? INPUT16_EXTENDED : 0));
+
     return m_helper && SendMessageA(m_helper, INPUT16_KEY, what, scan) == 1;
 }
 

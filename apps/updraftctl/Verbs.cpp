@@ -63,6 +63,7 @@ int Verbs::macro(const std::vector<std::string>& args)
     }
 
     char seconds[32];
+
     std::snprintf(seconds, sizeof seconds, "%.1f", double(macro.durationMs()) / 1000);
     std::cout << "\"" << macro.name << "\" OK: " << macro.steps.size() << " step(s), " << seconds << " s"
               << (macro.repeat > 1 ? " in " + std::to_string(macro.repeat) + " passes" : std::string()) << "\n";
@@ -107,11 +108,13 @@ int Verbs::netboot(const std::vector<std::string>& args)
     }
 
     updraft::base::CommandLine line("updraftctl fleet netboot", "Boot profiles for the boot server role");
+
     line.add({ "kind", "kind", "debian, ubuntu, rhel, windows or proxmox", "" })
         .add({ "dir", "folder", "where to write profiles.json and the answer file", "" })
         .add({ "arch", "arch", "amd64 (default) or arm64", "" })
         .add({ "hypervisor", "name", "vmware or qemu: the guest tools to install (default none)", "" })
         .positionals(1, 1, "example");
+
     std::string why;
     const bool parsed = line.parse(args, &why) && !line.helpRequested();
     const ProfilesFile::Example example =
@@ -209,6 +212,7 @@ int Verbs::machines() const
         }
 
         const std::string& label = m["label"].asString();
+
         std::cout << m["id"].asString() << "  " << padded(m["presence"].asString(), 8) << "  "
                   << (label.empty() ? "-" : label) << "  [" << updraft::base::Text::join(products, ", ") << "]  pass "
                   << num(compliance["pass"]) << " fail " << num(compliance["fail"]) << " unknown "
@@ -274,12 +278,14 @@ int Verbs::compliance() const
 int Verbs::complianceCsv(const updraft::base::Json& rules) const
 {
     std::cout << updraft::results::FleetCsv::compliance(rules);
+
     const auto matches = [](const updraft::base::Json& r)
     {
         return r["fail"].asInt() > 0;
     };
 
     const bool anyFail = std::any_of(rules.array().begin(), rules.array().end(), matches);
+
     return m_p.isSet("fail-on-noncompliant") && anyFail ? kFail : kOk;
 }
 
@@ -393,6 +399,7 @@ bool Verbs::readTimes(PushContent* content) const
     }
 
     std::string bad;
+
     content->times = content->action == updraft::fleet::CommandAction::RunScript
                          ? TimesOption::read(m_p, updraft::base::Time::now(), &bad)
                          : std::nullopt;
@@ -468,6 +475,7 @@ int Verbs::readApproval(const PushContent& content, PushWay* way) const
     }
 
     std::string why;
+
     way->needsTwo = m_p.isSet("two-people");
     way->trust = TrustOption::find(m_p, TrustOption::fromServer(m_p.value("server")), &why);
 
@@ -511,6 +519,7 @@ std::string Verbs::pushProblem(const PushContent& content, const PushWay& way)
 int Verbs::minutesOf(const PushContent& content, const PushWay& way) const
 {
     using namespace updraft::fleet;
+
     return m_p.isSet("valid-for")                           ? std::atoi(m_p.value("valid-for").c_str())
            : way.first || Confirmation::needed(content.vms) ? kGuardedMinutes
            : content.action == CommandAction::Macro         ? CommandBuilder::kMacroMinutes
@@ -674,6 +683,7 @@ int Verbs::send(const PushContent& content, const PushWay& way, const updraft::f
     }
 
     std::ostream& say = m_p.isSet("wait") ? std::cerr : std::cout; // with --wait, stdout is the results alone
+
     say << "queued " << id << " (serial " << command.serial << "); machines pick it up at their next report\n";
 
     if (content.action == updraft::fleet::CommandAction::Job)
@@ -746,6 +756,7 @@ int Verbs::readTarget(updraft::fleet::CommandTarget* target) const
     target->all = m_p.isSet("all");
     target->groups = m_p.values("group");
     target->machines = m_p.values("machine");
+
     const bool search = m_p.isSet("where") || m_p.isSet("tag");
 
     if (int(target->all) + int(!target->groups.empty()) + int(!target->machines.empty()) + int(m_p.isSet("where")) +
@@ -873,6 +884,7 @@ int Verbs::output() const
 
     const int rc = follow(id, log, machines[0], m_p.isSet("follow") ? kForever : 0, reader.get(),
                           !id.empty() && automatic(id, *reader));
+
     return rc == kPending ? kFail : rc;
 }
 
@@ -1135,6 +1147,7 @@ int Verbs::snapshotFirst(const SnapshotFirst& s, const std::string& key, const s
     }
 
     built.command->account = account;
+
     const std::string envelope = CommandSigner::sign(*built.command, key);
 
     if (envelope.empty())
@@ -1159,8 +1172,10 @@ int Verbs::snapshotFirst(const SnapshotFirst& s, const std::string& key, const s
     }
 
     const std::string id = (*sent)["id"].asString();
+
     std::cout << "queued " << id << ": snapshot " << s.name << " of " << updraft::base::Text::join(s.vms, ", ")
               << "; waiting for " << s.host << " (at most " << kGuardedMinutes << " minutes)" << std::endl;
+
     const int rc = follow(id, {}, s.host, kGuardedMinutes);
 
     if (rc == kPending)
@@ -1183,6 +1198,7 @@ int Verbs::snapshotFirst(const SnapshotFirst& s, const std::string& key, const s
     }
 
     *last = std::max(*last, highestSerial(*now, account));
+
     return kOk;
 }
 
@@ -1207,6 +1223,7 @@ int Verbs::afterPush(const SnapshotFirst& s, const std::string& id, updraft::sea
     }
 
     const int rc = failed || (open && !m_p.values("machine").empty()) ? kFail : kOk;
+
     std::cout
         << (failed ? "the push did not succeed. Next step, to go back to the snapshot:\n  "
             : open
@@ -1253,6 +1270,7 @@ bool Verbs::saidRemoved(const updraft::base::Json& answer, const char* what)
 SecondApproval Verbs::secondApprover(updraft::Trust trust) const
 {
     const auto& words = m_p.positional();
+
     return SecondApproval(admin(),
     {
         words.size() > 1 ? words[1] : std::string(), m_p.value("key"), std::move(trust), m_p.isSet("yes"),
@@ -1274,8 +1292,10 @@ int Verbs::pushFirst(const updraft::fleet::BuiltCommand& built, const std::strin
 bool Verbs::readFetch(updraft::fleet::Fetch* f) const
 {
     f->url = m_p.value("url");
+
     const auto url = updraft::base::Url::parse(f->url);
     const std::string path = url ? url->path() : std::string();
+
     f->name = m_p.isSet("name") ? m_p.value("name")
                                 : updraft::base::Url::percentDecode(path.substr(path.find_last_of('/') + 1));
 
@@ -1380,6 +1400,7 @@ bool Verbs::readMinutes(std::optional<int>* out) const
     }
 
     *out = int(n);
+
     return true;
 }
 
@@ -1448,6 +1469,7 @@ bool Verbs::readVmOp(updraft::fleet::Vms* v) const
         entry.op = *op;
         entry.name = name;
         entry.snapshot = m_p.value("snapshot");
+
         v->vms.push_back(std::move(entry));
     }
 
@@ -1506,6 +1528,7 @@ bool Verbs::readMacro(const std::string& file, updraft::fleet::Macro* m)
     }
 
     *m = *parsed;
+
     return true;
 }
 
@@ -1557,7 +1580,9 @@ int Verbs::installResult(const std::string& machine, const std::string& log, boo
 
         std::cerr << "\n-- " << i["kind"].asString() << " " << i["product"].asString() << " " << i["version"].asString()
                   << ": " << i["state"].asString() << (i["truncated"].asBool() ? ", log truncated" : "") << "\n";
+
         const std::string& state = i["state"].asString();
+
         return state == "succeeded"                         ? kOk
                : state == "failed" || state == "rolledback" ? kFail
                                                             : kPending; // held, handed-off
@@ -1644,6 +1669,7 @@ void Verbs::printProduct(const updraft::base::Json& pr, int stale, double maxRat
         !newestVersionLine.empty())
     {
         char pct[32];
+
         std::snprintf(pct, sizeof pct, "%g", maxRate * 100);
         std::cout << "  " << newestVersionLine
                   << (above ? std::string("   <- above ") + pct + "%: consider pausing the rollout" : std::string())
@@ -1677,6 +1703,7 @@ void Verbs::printProduct(const updraft::base::Json& pr, int stale, double maxRat
     }
 
     const auto& staleList = pr["stale"].array();
+
     std::cout << "  not seen for " << stale
               << " day(s): " << (staleList.empty() ? "none" : std::to_string(staleList.size())) << "\n";
 

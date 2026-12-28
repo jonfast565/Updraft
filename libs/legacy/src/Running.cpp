@@ -17,6 +17,7 @@ void Running::fill(std::optional<std::vector<Program>> all)
     m_failed = !all;
     m_known = m_known || all;
     m_all = std::move(all).value_or(std::vector<Program>());
+
     const auto before = [](const Program& a, const Program& b)
     {
         if (a.service != b.service)
@@ -26,10 +27,12 @@ void Running::fill(std::optional<std::vector<Program>> all)
 
         const std::string lower = Text::lower(a.name);
         const std::string text = Text::lower(b.name);
+
         return lower != text ? lower < text : a.id < b.id;
     };
 
     std::sort(m_all.begin(), m_all.end(), before);
+
     const auto there = [this](const std::string& id)
     {
         const auto hasId = [&](const Program& p)
@@ -80,18 +83,21 @@ std::vector<const Program*> Running::shown() const
 int Running::row() const
 {
     const auto all = shown();
+
     const auto hasId = [this](const Program* p)
     {
         return p->id == m_chosen;
     };
 
     const auto it = std::find_if(all.begin(), all.end(), hasId);
+
     return it == all.end() ? -1 : int(it - all.begin());
 }
 
 const Program* Running::chosen() const
 {
     const int at = row();
+
     return at < 0 ? nullptr : shown()[std::size_t(at)];
 }
 
@@ -111,12 +117,14 @@ void Running::choose(int row)
 bool Running::canEnd() const
 {
     const Program* program = chosen();
+
     return program && program->fixed.empty() && (program->service || program->asks || program->force);
 }
 
 bool Running::forces() const
 {
     const Program* program = chosen();
+
     return canEnd() && !program->service && program->force && (!program->asks || asked());
 }
 
@@ -128,6 +136,7 @@ bool Running::end(Programs& programs)
     }
 
     const Program program = *chosen();
+
     m_trouble = programs.end(program, forces());
 
     if (m_trouble.empty() && !program.service)

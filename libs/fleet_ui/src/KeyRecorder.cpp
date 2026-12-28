@@ -15,6 +15,7 @@ using fleet::Keys;
 std::optional<std::uint16_t> KeyRecorder::named(const QKeyEvent& e)
 {
     const auto usage = DeskKeys::usage(e);
+
     return usage && *usage >= Keys::kRightCtrl && *usage <= Keys::kRightMeta
                ? std::optional<std::uint16_t>(*usage - (Keys::kRightCtrl - Keys::kCtrl))
                : usage;
@@ -56,6 +57,7 @@ bool KeyRecorder::event(QEvent* e)
 void KeyRecorder::keyPressEvent(QKeyEvent* e)
 {
     const auto usage = m_listening && !e->isAutoRepeat() ? named(*e) : std::nullopt;
+
     e->setAccepted(m_listening);
 
     if (!usage)
@@ -77,6 +79,7 @@ void KeyRecorder::keyPressEvent(QKeyEvent* e)
 void KeyRecorder::keyReleaseEvent(QKeyEvent* e)
 {
     const auto usage = m_listening && !e->isAutoRepeat() ? named(*e) : std::nullopt;
+
     e->setAccepted(m_listening);
 
     if (usage && std::erase(m_held, *usage) > 0)

@@ -27,6 +27,7 @@ ViewerSession::~ViewerSession()
 session::ViewerLine::Events ViewerSession::events()
 {
     session::ViewerLine::Events events;
+
     events.answered = [this](const std::string& key, const std::string& code, bool known)
     {
         if (m_events.answered)
@@ -67,6 +68,7 @@ session::ViewerLine::Events ViewerSession::events()
 
         {
             const std::lock_guard lock(m_lock);
+
             code = m_exitCode;
         }
 
@@ -85,6 +87,7 @@ void ViewerSession::ready()
 
     {
         const std::lock_guard lock(m_lock);
+
         ready = { m_opt.cols, m_opt.rows };
     }
 
@@ -119,6 +122,7 @@ void ViewerSession::pump()
         {
             const std::lock_guard lock(m_lock);
             const std::uint64_t room = M::kWindow - (m_sent - m_acked);
+
             next.data = m_pending.substr(0, std::size_t(std::min<std::uint64_t>(room, M::kChunk)));
 
             if (next.data.empty())
@@ -143,6 +147,7 @@ void ViewerSession::resize(int cols, int rows)
 
     {
         const std::lock_guard lock(m_lock);
+
         m_opt.cols = cols;
         m_opt.rows = rows;
     }
@@ -166,6 +171,7 @@ void ViewerSession::consumed(std::size_t bytes)
 
     {
         const std::lock_guard lock(m_lock);
+
         m_consumed = std::min(m_consumed + bytes, m_received);
         ack.total = m_consumed;
     }
@@ -196,6 +202,7 @@ void ViewerSession::on(const M::Welcome& m)
 
     {
         const std::lock_guard lock(m_lock);
+
         was = std::exchange(m_live, true);
     }
 
@@ -214,6 +221,7 @@ void ViewerSession::on(const M::Output& m)
 {
     {
         const std::lock_guard lock(m_lock);
+
         m_received += m.data.size();
 
         if (!m_live || m_received - m_consumed > M::kWindow)
@@ -247,6 +255,7 @@ void ViewerSession::on(const M::Ack& m)
 void ViewerSession::on(const M::Exit& m)
 {
     const std::lock_guard lock(m_lock);
+
     m_exitCode = m.code;
 }
 

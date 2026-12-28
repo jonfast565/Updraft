@@ -44,6 +44,7 @@ legacy::RunResult MacScript::run(const std::string& text, int timeoutSeconds, co
     ScriptId script = 0;
     ScriptId value = 0;
     const long compiled = as.compile(as.instance(), &desc, 0, &script);
+
     AEDisposeDesc(&desc);
 
     if (compiled != noErr)
@@ -54,6 +55,7 @@ legacy::RunResult MacScript::run(const std::string& text, int timeoutSeconds, co
 
     Limit limit(as, timeoutSeconds, idle);
     const long ended = as.execute(as.instance(), script, 0, 0, &value);
+
     result.end = limit.passed() ? legacy::RunResult::End::TimedOut : legacy::RunResult::End::Exited;
     result.exitCode = int(ScriptError::number(as, ended));
 

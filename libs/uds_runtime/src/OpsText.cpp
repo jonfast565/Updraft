@@ -21,6 +21,7 @@ using base::Text;
 bool isFile(const std::string& path)
 {
     std::error_code ec;
+
     return std::filesystem::is_regular_file(base::Fs::path(path), ec);
 }
 
@@ -148,6 +149,7 @@ OpOutcome opWriteIni(OpEnv& env, const OpArgs& a)
     }
 
     IniText ini = IniText::parse(raw);
+
     ini.set(a.a[1], a.a[2], a.a[3]);
     return store(env, path, ini.serialize(), existed);
 }
@@ -278,6 +280,7 @@ OpOutcome opJsonGet(OpEnv& env, const OpArgs& a)
     }
 
     const base::Json* found = doc ? path->get(*doc) : nullptr;
+
     setResult(env, a.a[0], found ? std::optional<std::string>(JsonPath::text(*found)) : std::nullopt);
     return {};
 }

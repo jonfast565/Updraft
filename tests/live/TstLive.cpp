@@ -52,9 +52,13 @@ public:
     void tellsWhatChanged()
     {
         Server server;
+
         server.set("a", "1");
+
         LiveClient client(server.url(), { only() });
+
         client.start();
+
         const auto done = [&]
         {
             return client.got["a"] == "1";
@@ -65,8 +69,11 @@ public:
         client.run(200ms);
         UPDRAFT_COMPARE(client.heard, 1); // and said once
         REQUIRE(client.line->transport() == only());
+
         const auto began = std::chrono::steady_clock::now();
+
         server.set("b", "7");
+
         const auto hasNewestB = [&]
         {
             return client.got["b"] == "7";
@@ -78,6 +85,7 @@ public:
         client.line->watch({ "b", "c" });
         server.set("a", "2"); // no longer watched
         server.set("c", "1");
+
         const auto hasFirstC = [&]
         {
             return client.got["c"] == "1";
@@ -94,20 +102,27 @@ public:
     void catchesUpAfterARestart()
     {
         Server server;
+
         server.set("a", "1");
+
         LiveClient client(server.url(), { only() });
+
         client.start();
+
         const auto done = [&]
         {
             return client.got["a"] == "1";
         };
 
         REQUIRE(client.until(done));
+
         const auto port = server.port();
+
         server.stop();
         client.run(150ms);
         server.set("b", "2");
         server.start(port);
+
         const auto hasSecondB = [&]
         {
             return client.got["b"] == "2";
@@ -121,9 +136,13 @@ public:
     void closesALineThatMayNotGoOn()
     {
         Server server;
+
         server.set("a", "1");
+
         LiveClient client(server.url(), { only() });
+
         client.start();
+
         const auto done = [&]
         {
             return client.heard == 1;
@@ -135,6 +154,7 @@ public:
         client.run(300ms);
         UPDRAFT_COMPARE(client.heard, 1);
         server.allow(true);
+
         const auto hasSecondA = [&]
         {
             return client.got["a"] == "2";
@@ -146,10 +166,14 @@ public:
     void isRefusedWithoutTheToken()
     {
         Server server;
+
         server.set("a", "1");
+
         LiveClient client(server.url(), Transports::all(), "wrong");
         client.options.transports = { only(), Transport::Poll };
+
         client.start();
+
         const auto done = [&]
         {
             return client.refused != 0;
@@ -169,7 +193,9 @@ public:
         LiveClient one(server.url(), { only() }, "tok", "m");
         LiveClient two(server.url(), { only() }, "tok", "m");
         one.options.retry = 1s;
+
         one.start();
+
         const auto done = [&]
         {
             return server.hub->transportOf("test", "m") == only();
@@ -181,6 +207,7 @@ public:
         one.run(200ms);
         UPDRAFT_COMPARE(server.hub->count("test"), std::size_t(1));
         server.set("a", "1");
+
         const auto hasHeardOnce = [&]
         {
             return two.heard == 1;
@@ -195,18 +222,24 @@ public:
     {
         auto server = std::make_unique<Server>();
         LiveClient client(server->url(), { only() });
+
         client.start();
+
         const auto done = [&]
         {
             return server->hub->count("test") == 1;
         };
 
         REQUIRE(client.until(done));
+
         const auto began = std::chrono::steady_clock::now();
+
         server.reset();
         REQUIRE(std::chrono::steady_clock::now() - began < 2s);
         client.run(50ms);
+
         const auto stopping = std::chrono::steady_clock::now();
+
         client.line.reset();
         REQUIRE(std::chrono::steady_clock::now() - stopping < 500ms);
     }
@@ -215,9 +248,13 @@ public:
     {
         Server server;
         server.apart = 300ms;
+
         server.set("a", "0");
+
         LiveClient client(server.url(), { only() });
+
         client.start();
+
         const auto done = [&]
         {
             return client.heard == 1;
@@ -243,11 +280,15 @@ public:
     void fallsBackAndComesBack()
     {
         Server server;
+
         server.set("a", "1");
         server.refuseSockets = 400; // a proxy that knows no WebSockets
+
         LiveClient client(server.url());
         client.options.better = 700ms;
+
         client.start();
+
         const auto done = [&]
         {
             return client.heard == 1;
@@ -256,8 +297,11 @@ public:
         REQUIRE(client.until(done));
         REQUIRE(client.line->transport() == Transport::Events);
         server.mute = true; // and one that holds streams back
+
         LiveClient liveClient(server.url());
+
         liveClient.start();
+
         const auto hasHeardOnce = [&]
         {
             return liveClient.heard == 1;
@@ -266,6 +310,7 @@ public:
         REQUIRE(liveClient.until(hasHeardOnce));
         REQUIRE(liveClient.line->transport() == Transport::Poll);
         server.refuseSockets = 0;
+
         const auto isWebSocket = [&]
         {
             return client.line->transport() == Transport::WebSocket;
@@ -274,6 +319,7 @@ public:
         REQUIRE(client.until(isWebSocket));
         UPDRAFT_COMPARE(client.heard, 1);
         server.set("a", "2");
+
         const auto hasHeardTwice = [&]
         {
             return client.heard == 2;
@@ -287,9 +333,13 @@ public:
         Hub::Options options;
         options.offers = { Transport::Poll };
         Server server(options);
+
         server.set("a", "1");
+
         LiveClient client(server.url());
+
         client.start();
+
         const auto done = [&]
         {
             return client.heard == 1;
@@ -305,9 +355,13 @@ public:
         Hub::Options options;
         options.offers = { Transport::Events };
         Server server(options);
+
         server.set("a", "1");
+
         LiveClient client(server.url());
+
         client.start();
+
         const auto done = [&]
         {
             return client.heard == 1;
@@ -315,12 +369,15 @@ public:
 
         REQUIRE(client.until(done));
         REQUIRE(client.line->transport() == Transport::Events);
+
         const auto port = server.port();
+
         server.stop();
         client.run(100ms);
         server.offer({ Transport::Poll });
         server.set("a", "2");
         server.start(port);
+
         const auto hasSecondA = [&]
         {
             return client.got["a"] == "2";
@@ -338,6 +395,7 @@ public:
         Server server(options);
         LiveClient poll(server.url(), { Transport::Poll });
         LiveClient stream(server.url(), { Transport::Events });
+
         poll.start();
         poll.run(2000ms);
         REQUIRE_MESSAGE((server.asked >= 3 && server.asked <= 6), server.asked.load());
@@ -355,14 +413,18 @@ public:
         Server server;
         server.status = 503;
         LiveClient client(server.url());
+
         client.start();
         client.run(1000ms);
         REQUIRE_MESSAGE((server.asked >= 3 && server.asked <= 15), server.asked.load());
         client.line.reset(); // or its next try is counted below
         server.status = 404; // a server from before there was this
+
         LiveClient old(server.url());
+
         server.asked = 0;
         old.start();
+
         const auto done = [&]
         {
             return server.asked >= 3;
@@ -379,10 +441,14 @@ public:
         Hub::Options options;
         options.most = 1;
         Server server(options);
+
         server.set("a", "1");
+
         LiveClient one(server.url());
         LiveClient two(server.url());
+
         one.start();
+
         const auto done = [&]
         {
             return one.heard == 1;
@@ -393,6 +459,7 @@ public:
         two.run(300ms);
         UPDRAFT_COMPARE(two.heard, 0);
         one.line.reset();
+
         const auto hasHeardOnce = [&]
         {
             return two.heard == 1;
@@ -405,6 +472,7 @@ public:
     {
         Hub::Hooks hooks;
         std::atomic<bool> news{ false };
+
         hooks.now = [&](const Hub::Who&, const Hello&)
         {
             Hub::Now now;
@@ -418,6 +486,7 @@ public:
         };
 
         auto hub = std::make_unique<Hub>(Hub::Options{}, hooks);
+
         const auto serveHub = [&](const http::ResponderPtr& s, const http::Request& r)
         {
             hub->serve(s, r, { "test", {}, {}, 0ms, 20ms });
@@ -425,13 +494,16 @@ public:
 
         http::HttpServer server({}, serveHub);
         std::string err;
+
         REQUIRE_MESSAGE(server.start(&err), err);
+
         std::vector<std::unique_ptr<LiveClient>> all;
 
         for (int i = 0; i < 5; ++i)
         {
             all.push_back(std::make_unique<LiveClient>("http://127.0.0.1:" + std::to_string(server.port()) + "/live"));
             all.back()->start();
+
             const auto done = [&]
             {
                 return all.back()->line->up();
@@ -442,6 +514,7 @@ public:
 
         news = true;
         hub->changed("test");
+
         std::set<int> waits;
 
         for (auto& c : all)
@@ -463,6 +536,7 @@ public:
         std::string why;
         const auto news =
             News::parse(R"({"topics":{"machine:ab":"r.1"},"offers":["sse","carrier-pigeon"],"after_ms":40})");
+
         REQUIRE(news);
         UPDRAFT_COMPARE(news->topics.at("machine:ab"), std::string("r.1"));
         UPDRAFT_COMPARE(news->offers.size(), std::size_t(1));
@@ -505,6 +579,7 @@ public:
             R"({"after_ms":40,"offers":["websocket","sse"],"over":"replaced","topics":{"commands":"r1.7","machine:ab":""}})";
         const std::string hello = R"({"after":3,"machine":"aaaa","topics":{"commands":"r1.7"},"transports":["poll"]})";
         const std::string parcel = R"({"ack":2,"from":7,"m":["aGVsbG8=","AAEC"],"over":"peer-gone"})";
+
         UPDRAFT_COMPARE(Parcel::parse(parcel)->dump(), parcel);
 
         for (const char* bad :
@@ -549,6 +624,7 @@ public:
 
             EventReader reader;
             std::vector<std::string> events;
+
             reader.feed("data: " + text + "\n\n", &events);
         }
     }

@@ -47,6 +47,7 @@ using namespace updraft::agent;
 base::CommandLine Daemon::commandLine()
 {
     base::CommandLine line("updraftd", "Updraft update agent");
+
     line.sayVersion();
     line.positionals(
         0, 1,
@@ -197,11 +198,13 @@ bool Daemon::joinFleet(const AgentConfig& cfg, const std::string& code, std::str
     }
 
     bool done = false;
+
     const auto path = [&]
     {
         const auto onJoined = [&](const std::string& w)
         {
             *why = w;
+
             done = true;
             loop.stop();
         };
@@ -321,6 +324,7 @@ int Daemon::runService(const std::string& configPath, bool underScm)
     umask(022);
     std::signal(SIGPIPE, SIG_IGN); // a closed peer is an error return, never the end of the agent
 #endif
+
     // The config names commands this process runs (health checks, the self-update restart) and the root certificate
     // it trusts: refuse one that another user could have written.
     std::string why;
@@ -338,8 +342,10 @@ int Daemon::runService(const std::string& configPath, bool underScm)
     }
 
     io::EventLoop loop;
+
     watchSignals(loop);
     keepLogSmall(loop);
+
     const auto serve = [&loop, &configPath]
     {
         return serveOn(loop, configPath);
@@ -402,6 +408,7 @@ bool Daemon::putBack(const std::string& configPath, Lives* lives, const std::str
 void Daemon::keepLogSmall(io::EventLoop& loop)
 {
     base::ServiceLog::keepSmall();
+
     const auto callback = [&loop]
     {
         keepLogSmall(loop);
@@ -427,6 +434,7 @@ bool Daemon::serve(io::EventLoop& loop, const std::string& configPath, Lives* li
     }
 
     cfg->undone = std::exchange(lives->undone, {});
+
     io::CurlHttpClient http(loop);
 
     if (const auto px = AgentService::proxyFor(*cfg))
@@ -453,9 +461,12 @@ bool Daemon::serve(io::EventLoop& loop, const std::string& configPath, Lives* li
 
     std::cerr << "updraftd: " << (lives->first ? "listening on " : "started again with new settings on ")
               << cfg->ipcName << ", " << cfg->products.size() << " product(s)" << std::endl;
+
     *code = 0;
+
     lives->first = lives->ownFile = false;
     lives->good = cfg->own;
+
     auto onEngineEvent = [&loop, code, lives](const std::string& name, const base::Json& params)
     {
         const bool reload = name == "reloadPending";
@@ -492,6 +503,7 @@ bool Daemon::serve(io::EventLoop& loop, const std::string& configPath, Lives* li
 updraft::agent::RelayConnector Daemon::relayFor(const AgentConfig& c)
 {
     using updraft::desk_net::RelayLink;
+
     return [transports = c.report.liveTransports, proxy = AgentService::proxyFor(c)](
                const std::string& relay, const std::string& session, const std::string& ticket)
     {
@@ -515,6 +527,7 @@ int Daemon::runLoop(io::EventLoop& loop, const std::function<int()>& serve, bool
     if (underScm)
     {
         std::string why;
+
         const auto rule = [&loop]
         {
             loop.stop();
@@ -527,6 +540,7 @@ int Daemon::runLoop(io::EventLoop& loop, const std::function<int()>& serve, bool
         }
 
         const int code = serve();
+
         ServiceWin::end(code);
         return code;
     }
@@ -753,6 +767,7 @@ int Daemon::installService(const std::string& configPath, Scope scope, bool remo
 #ifdef __APPLE__
     spec.logPath = scope == Scope::System ? std::string("/var/log/updraftd.log") : home + "/Library/Logs/updraftd.log";
 #endif
+
     const std::string text = serviceText(spec);
 
     if (text.empty())

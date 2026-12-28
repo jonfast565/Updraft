@@ -82,6 +82,7 @@ AuthorizeRequest AuthorizeRequest::parse(std::string_view query, const std::stri
     }
 
     request.challenge = f->value("code_challenge");
+
     const auto challenge = base::Base64Url::decode(request.challenge, 32);
 
     if (f->value("response_type") != "code")

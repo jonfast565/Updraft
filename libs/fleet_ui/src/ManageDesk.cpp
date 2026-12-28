@@ -28,6 +28,7 @@ ManageDesk::ManageDesk(ConsoleCore* core, const QString& machine, const QString&
     connect(&m_settings, &FleetSettings::machineLoaded, this, &ManageDesk::showPeoples);
     connect(&m_settings, &FleetSettings::said, core, &ConsoleCore::showNotice);
     connect(&m_tick, &QTimer::timeout, this, &ManageDesk::showStats);
+
     const auto onEnough = [this](std::uint32_t id)
     {
         if (m_live)
@@ -37,6 +38,7 @@ ManageDesk::ManageDesk(ConsoleCore* core, const QString& machine, const QString&
     };
 
     connect(&m_log, &ManageLog::enough, this, onEnough);
+
     const auto onWanted = [this]
     {
         if (m_live)
@@ -93,6 +95,7 @@ void ManageDesk::setWatched(bool on)
 fleet::BuiltCommand ManageDesk::command(const fleet::SessionGrant& common, std::int64_t lastSerial)
 {
     fleet::ManageGrant grant;
+
     static_cast<fleet::SessionGrant&>(grant) = common;
     grant.control = m_askControl;
     return fleet::CommandBuilder::buildManage(grant, m_machine.toStdString(), base::Time::now(), lastSerial,
@@ -103,6 +106,7 @@ manage::ViewerSession::Events ManageDesk::events()
 {
     const int turn = this->turn();
     manage::ViewerSession::Events events;
+
     events.answered = [this, turn](const std::string& key, const std::string& code, bool known)
     {
         auto when = [this, key, code, known]
@@ -211,6 +215,7 @@ void ManageDesk::connectTo(std::unique_ptr<sealed::Link> link, const fleet::Sess
     options.machineId = m_machine.toStdString();
     options.keys = std::move(keys);
     options.expectedKey = knownKey;
+
     m_session = std::make_unique<manage::ViewerSession>(std::move(link), std::move(options), events());
     m_session->start();
     say(tr("Waiting for %1. %2").arg(m_name, whenTold()), 1);
@@ -288,6 +293,7 @@ void ManageDesk::showStats()
     }
 
     const auto left = std::max<std::int64_t>(0, m_ends - QDateTime::currentMSecsSinceEpoch()) / 1000;
+
     m_stats = tr("%1 · %2 ms")
                   .arg(left >= 120 ? tr("%1 minutes left").arg(left / 60) : tr("%1 seconds left").arg(left))
                   .arg(m_session->roundTripMs(), 0, 'f', 0);
@@ -306,6 +312,7 @@ void ManageDesk::showDoing()
     const QString why = !m_control ? tr("This session is only to look.")
                         : m_acting ? tr("One thing at a time.")
                                    : QString();
+
     m_services.setDoing(why);
     m_processes.setDoing(why);
 }
@@ -386,6 +393,7 @@ void ManageDesk::letPeople(bool on)
     }
 
     const QString name = QString::fromStdString(fleet::ApproverLabel::revealed(one->name));
+
     const auto go = [this, on, id = QString::fromStdString(one->name)]
     {
         const auto askForSetting = [this, on, id = id.toStdString(), machine = m_machine](const base::Json& now)
@@ -469,6 +477,7 @@ void ManageDesk::actOnService(const QString& op)
     }
 
     const ServiceAct kind = *it;
+
     const auto go = [this, kind, name, id = one->name]
     {
         const auto send = [&]
@@ -529,6 +538,7 @@ void ManageDesk::actOnProcess(bool force)
 
     const QString name =
         tr("%1 (%2)").arg(QString::fromStdString(fleet::ApproverLabel::revealed(one->name))).arg(one->pid);
+
     const auto endProcess = [this, force, name, pid = one->pid, started = one->started]
     {
         const auto send = [&]

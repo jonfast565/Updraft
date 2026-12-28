@@ -8,6 +8,7 @@ class TstBaseCmdline
     static CommandLine make()
     {
         CommandLine line("tool", "A tool");
+
         line.add({ "port", "port", "Port.", "8444" })
             .add({ "verbose", "", "Talk more.", "" })
             .add({ "name", "text", "A name.", "" });
@@ -25,11 +26,14 @@ public:
     {
         CommandLine line = make();
         std::string err;
+
         REQUIRE(run(line, { "--port", "0", "--verbose", "--name=a=b" }, &err));
         UPDRAFT_COMPARE(line.value("port"), std::string("0"));
         REQUIRE(line.isSet("verbose"));
         UPDRAFT_COMPARE(line.value("name"), std::string("a=b"));
+
         CommandLine made = make();
+
         REQUIRE(run(made, {}, &err));
         UPDRAFT_COMPARE(made.value("port"), std::string("8444"));
         REQUIRE((!made.isSet("port") && !made.isSet("verbose")));
@@ -56,6 +60,7 @@ public:
         {
             CommandLine line = make();
             std::string err;
+
             REQUIRE(!run(line, args, &err));
             REQUIRE(!err.empty());
         }
@@ -65,9 +70,12 @@ public:
     {
         CommandLine line = make();
         std::string err;
+
         REQUIRE(run(line, { "-h" }, &err));
         REQUIRE(line.helpRequested());
+
         const std::string text = line.helpText();
+
         REQUIRE(text.find("Usage: tool [options]") == 0);
         REQUIRE(text.find("--port <port>") != std::string::npos);
         REQUIRE(text.find("--verbose") != std::string::npos);
@@ -77,13 +85,16 @@ public:
     {
         CommandLine line = make();
         std::string err;
+
         REQUIRE(
             !run(line, { "--version" }, &err)); // only a program that offers it: a command has to check its arguments
         line.sayVersion();
         REQUIRE(run(line, { "--version" }, &err));
         REQUIRE(line.versionRequested());
         REQUIRE(line.helpText().find("--version") != std::string::npos);
+
         CommandLine made = make();
+
         made.sayVersion();
         REQUIRE(run(made, { "--port", "1" }, &err));
         REQUIRE(!made.versionRequested());
@@ -92,11 +103,14 @@ public:
     void aliasesRepeatsAndPositionals()
     {
         CommandLine line("updraftctl compile", "Compile");
+
         line.add({ "platform", "os-arch", "Target.", "", { "p" } })
             .add({ "define", "name=value", "Define.", "", { "D" }, true })
             .add({ "dry-run", "", "Dry run.", "" })
             .positionals(1, 2, "SCRIPT [OUT]");
+
         std::string err;
+
         REQUIRE_MESSAGE(line.parse(std::vector<std::string>
         {
             "a.uds", "-p", "linux-x64", "-DX=1", "-D", "Y", "--define=Z=2", "out", "--dry-run"
@@ -130,7 +144,9 @@ public:
         line.set("platform", { "macos-arm64" });
         UPDRAFT_COMPARE(line.values("define"), std::vector<std::string>{ "Z" });
         UPDRAFT_COMPARE(line.value("platform"), std::string("macos-arm64"));
+
         const std::string text = line.helpText();
+
         REQUIRE(text.find("Usage: updraftctl compile [options] SCRIPT [OUT]") == 0);
         REQUIRE(text.find("-p, --platform <os-arch>") != std::string::npos);
     }

@@ -28,6 +28,7 @@ bool Server::start(const QString& dir, QString* why)
     // a service account that may answer for activations, and what the installers and the server know of the fleet
     const std::string secret = fleet.service("licences", { Right::kActivation });
     const std::string at = dir.toStdString();
+
     releases = fleet.person("pat", { Right::kRelease });
 
     const std::pair<const char*, std::string> files[] =
@@ -68,6 +69,7 @@ bool Server::start(const QString& dir, QString* why)
     if (!m_proc.waitForStarted(10000))
     {
         *why = "server did not start";
+
         return false;
     }
 
@@ -80,11 +82,13 @@ bool Server::start(const QString& dir, QString* why)
     }
 
     const qsizetype colon = line.lastIndexOf(':');
+
     port = line.mid(colon + 1).trimmed().toInt();
 
     if (!line.startsWith("listening on http://127.0.0.1:") || port <= 0)
     {
         *why = "unexpected first line: " + line + m_proc.readAllStandardError();
+
         return false;
     }
 
@@ -96,6 +100,7 @@ QPair<int, QJsonObject> Server::admin(const QByteArray& method, const QString& p
 {
     QNetworkAccessManager nam;
     QNetworkRequest req(QUrl(QStringLiteral("http://127.0.0.1:%1%2").arg(port).arg(path)));
+
     req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
 
     if (!token.isEmpty())
@@ -106,10 +111,13 @@ QPair<int, QJsonObject> Server::admin(const QByteArray& method, const QString& p
     QNetworkReply* reply = nam.sendCustomRequest(
         req, method, method == "GET" || method == "DELETE" ? QByteArray() : QJsonDocument(body).toJson());
     QEventLoop loop;
+
     QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
     loop.exec();
+
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QJsonObject document = QJsonDocument::fromJson(reply->readAll()).object();
+
     reply->deleteLater();
     return { status, document };
 }
@@ -123,6 +131,7 @@ bool Server::package(const QByteArray& script, const QString& path, std::string*
 
     const std::string at = path.toStdString();
     const std::string bytes = base::Fs::readFile(at, 64 << 20).value_or("");
+
     return base::Fs::writeFileAtomic(at + ".sig",
                                      pkg::PackageSignature::sign(base::Crypto::sha256Hex(bytes),
                                                                  std::int64_t(bytes.size()), releases, fleet.carried()),

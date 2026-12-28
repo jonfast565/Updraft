@@ -39,16 +39,21 @@ struct EventLoop::Waker
     {
 #ifdef _WIN32
         WSADATA wsa;
+
         WSAStartup(MAKEWORD(2, 2), &wsa);
+
         SOCKET result = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
         sockaddr_in address{};
         address.sin_family = AF_INET;
         address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         int len = sizeof address;
+
         ::bind(result, reinterpret_cast<sockaddr*>(&address), sizeof address);
         ::getsockname(result, reinterpret_cast<sockaddr*>(&address), &len);
         ::connect(result, reinterpret_cast<sockaddr*>(&address), sizeof address);
+
         u_long nb = 1;
+
         ioctlsocket(result, FIONBIO, &nb);
         readFd = writeFd = int(result);
 #else
@@ -84,6 +89,7 @@ struct EventLoop::Waker
     void wake() const
     {
         const char b = 1;
+
 #ifdef _WIN32
         ::send(SOCKET(writeFd), &b, 1, 0);
 #else
@@ -123,6 +129,7 @@ void EventLoop::post(Callback cb)
 {
     {
         std::lock_guard lock(m_postLock);
+
         m_posted.push_back(std::move(cb));
     }
 
@@ -133,6 +140,7 @@ EventLoop::Id EventLoop::after(std::chrono::milliseconds delay, Callback cb)
 {
     const Id id = m_next++;
     const auto when = Clock::now() + delay;
+
     m_timers.emplace(id, std::make_pair(when, std::move(cb)));
     m_timerOrder.emplace(when, id);
     return id;
@@ -146,6 +154,7 @@ void EventLoop::cancel(Id timer)
 EventLoop::Id EventLoop::watch(int fd, int events, FdCallback cb)
 {
     const Id id = m_next++;
+
     m_watches.emplace(id, Watch
     {
         fd,
@@ -178,6 +187,7 @@ int EventLoop::pollTimeoutMs() const
         }
 
         const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(when - Clock::now()).count();
+
         return int(std::clamp<long long>(left + 1, 0, 60'000)); // +1: never wake a hair early and spin
     }
 
@@ -190,6 +200,7 @@ void EventLoop::runPosted()
 
     {
         std::lock_guard lock(m_postLock);
+
         batch.swap(m_posted);
     }
 
@@ -205,7 +216,9 @@ void EventLoop::runTimers()
     while (!m_timerOrder.empty() && m_timerOrder.begin()->first <= now)
     {
         const Id id = m_timerOrder.begin()->second;
+
         m_timerOrder.erase(m_timerOrder.begin());
+
         const auto it = m_timers.find(id);
 
         if (it == m_timers.end())
@@ -214,6 +227,7 @@ void EventLoop::runTimers()
         }
 
         Callback cb = std::move(it->second.second);
+
         m_timers.erase(it);
         cb();
     }
@@ -232,6 +246,7 @@ void EventLoop::dispatch(const std::vector<std::pair<Id, int>>& ready)
         }
 
         const FdCallback cb = it->second.cb; // a copy: the watcher may go away while it runs
+
         cb(mask);
     }
 }
@@ -254,6 +269,7 @@ void EventLoop::run()
             PollFd entry{};
             entry.fd = decltype(entry.fd)(watch.fd);
             entry.events = short(((watch.events & Read) ? POLLIN : 0) | ((watch.events & Write) ? POLLOUT : 0));
+
             fds.push_back(entry);
             ids.push_back(id);
         }
@@ -271,12 +287,14 @@ void EventLoop::run()
 
         runPosted();
         runTimers();
+
         std::vector<std::pair<Id, int>> ready;
 
         for (std::size_t i = 1; i < fds.size(); ++i)
         {
             const short revents = fds[i].revents;
             const int mask = ((revents & (POLLIN | POLLHUP | POLLERR)) ? Read : 0) | ((revents & POLLOUT) ? Write : 0);
+
             ready.emplace_back(ids[i], mask);
         }
 

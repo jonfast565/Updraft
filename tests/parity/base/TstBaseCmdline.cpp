@@ -56,13 +56,17 @@ public:
             }
 
             CommandLine ours("t", "");
+
             ours.add({ "platform", "os-arch", "", "", { "p" } })
                 .add({ "define", "nv", "", "", { "D" }, true })
                 .add({ "dry-run", "", "", "" })
                 .positionals(0, 9, "");
+
             QCommandLineParser qt;
+
             qt.addOptions(
                 { { { "p", "platform" }, "", "os-arch" }, { { "D", "define" }, "", "nv" }, { "dry-run", "" } });
+
             QStringList qargs{ "t" };
 
             for (const auto& a : args)
@@ -82,6 +86,7 @@ public:
             REQUIRE_MESSAGE(parsed, qPrintable(qargs.join(' ')));
             ++bothAccepted;
             UPDRAFT_COMPARE(QString::fromStdString(ours.value("platform")), qt.value("platform"));
+
             QStringList defs;
 
             for (const auto& d : ours.values("define"))
@@ -91,6 +96,7 @@ public:
 
             UPDRAFT_COMPARE(defs, qt.values("define"));
             UPDRAFT_COMPARE(ours.isSet("dry-run"), qt.isSet("dry-run"));
+
             QStringList pos;
 
             for (const auto& p : ours.positional())

@@ -31,6 +31,7 @@ bool shortText(const Json& v, std::string* out)
     }
 
     *out = v.asString();
+
     const auto matches = [](char c)
     {
         return static_cast<unsigned char>(c) < 0x20;
@@ -127,6 +128,7 @@ bool ports(const Json& v, std::vector<int>* out)
 bool flag(const Json& v, bool* out)
 {
     *out = v.asBool();
+
     return v.isBool();
 }
 
@@ -140,6 +142,7 @@ bool minutes(const Json& v, int* out)
     }
 
     *out = int(*number);
+
     return true;
 }
 
@@ -292,6 +295,7 @@ bool SsoConfig::sharedTenant(const std::string& issuer)
     const auto parts = Text::split(url->path(), '/');
     const std::string tenant = parts.size() > 1 ? Text::lower(parts[1]) : std::string();
     const bool guid = tenant.size() == 36 && tenant.find_first_not_of("0123456789abcdef-") == std::string::npos;
+
     return !guid || tenant == "9188040d-6c67-4c5b-b112-36a304b66dad"; // the tenant of personal accounts
 }
 
@@ -372,6 +376,7 @@ bool SsoConfig::parse(const Json& j, SsoConfig* out, std::string* why)
     }
 
     *out = config;
+
     return true;
 }
 
@@ -381,6 +386,7 @@ bool SsoConfig::domainsLetIn(const Json& claims, std::string* why) const
         std::ranges::find(hostedDomains, Text::lower(claims["hd"].asString())) == hostedDomains.end())
     {
         *why = "not in an allowed organisation";
+
         return false;
     }
 
@@ -394,6 +400,7 @@ bool SsoConfig::domainsLetIn(const Json& claims, std::string* why) const
     if (!verified)
     {
         *why = "the e-mail address is not verified";
+
         return false;
     }
 
@@ -406,6 +413,7 @@ bool SsoConfig::domainsLetIn(const Json& claims, std::string* why) const
     }
 
     *why = "the e-mail address is not in an allowed domain";
+
     return false;
 }
 
@@ -451,6 +459,7 @@ bool SsoConfig::provesSecondFactor(const Json& claims) const
     };
 
     const auto& amr = claims["amr"].array();
+
     const auto matches = [&](const Json& v)
     {
         return counts(v.asString());
@@ -486,6 +495,7 @@ std::string SsoConfig::redirectPath() const
 std::string SsoConfig::amrOf(const Json& claims)
 {
     std::string out;
+
     const auto add = [&out](const std::string& v)
     {
         const auto matches = [](char c)

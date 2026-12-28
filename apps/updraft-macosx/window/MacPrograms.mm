@@ -1,6 +1,6 @@
 #include "MacPrograms.h"
 
-#include "MainView.h"
+#import "MainView.h"
 
 #include <cerrno>
 #include <csignal>
@@ -19,6 +19,7 @@ std::map<int, MacPrograms::Process> MacPrograms::own()
     std::map<int, Process> out;
     NSTask* ps = [[[NSTask alloc] init] autorelease];
     NSPipe* pipe = [NSPipe pipe];
+
     [ps setLaunchPath:@"/bin/ps"];
     [ps setArguments:[NSArray arrayWithObjects:@"-axo", @"pid=,uid=,rss=,lstart=", nil]];
     [ps setStandardOutput:pipe];
@@ -55,6 +56,7 @@ bool MacPrograms::ofSystem(NSDictionary* application)
 {
     static NSArray* const kTheirs =
         [[NSArray alloc] initWithObjects:@"Finder.app", @"Dock.app", @"loginwindow.app", @"SystemUIServer.app", nil];
+
     return [[application objectForKey:@"NSApplicationProcessIdentifier"] intValue] == getpid() ||
            [kTheirs containsObject:[[application objectForKey:@"NSApplicationPath"] lastPathComponent]];
 }
@@ -85,6 +87,7 @@ std::optional<std::vector<Program>> MacPrograms::list(const std::vector<std::str
         program.window = "Application";
         program.bytes = process->second.bytes;
         program.force = true;
+
         out.push_back(program);
     }
 
@@ -98,6 +101,7 @@ bool MacPrograms::ask(int process)
     {
         id application = [running performSelector:@selector(runningApplicationWithProcessIdentifier:)
                                        withObject:(id)(intptr_t)process];
+
         return [application performSelector:@selector(terminate)] != nil;
     }
 
@@ -111,6 +115,7 @@ bool MacPrograms::ask(int process)
                                                                            returnID:kAutoGenerateReturnID
                                                                       transactionID:kAnyTransactionID];
     AppleEvent answer = {};
+
     return AESendMessage([quit aeDesc], &answer, kAENoReply | kAECanInteract | kAECanSwitchLayer, kAEDefaultTimeout) ==
            noErr;
 }

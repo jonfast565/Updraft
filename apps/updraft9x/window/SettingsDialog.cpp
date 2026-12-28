@@ -58,6 +58,7 @@ SettingsDialog::SettingsDialog(HINSTANCE program, const std::string& folder)
 void SettingsDialog::open(HWND owner, HINSTANCE program, const std::string& folder)
 {
     SettingsDialog dialog(program, folder);
+
     DialogBoxParamA(program, Look::dialog(IDD_SETTINGS), owner, &SettingsDialog::received,
                     reinterpret_cast<LPARAM>(&dialog));
 }
@@ -124,6 +125,7 @@ void SettingsDialog::setUp()
         column.cx = 50;
         column.pszText = const_cast<char*>(title);
         column.iSubItem = n;
+
         send(IDC_SETTINGS, LVM_INSERTCOLUMNA, WPARAM(n++), reinterpret_cast<LPARAM>(&column));
     }
 
@@ -285,6 +287,7 @@ void SettingsDialog::leave()
     if (!m_book.first())
     {
         const auto all = m_book.foot();
+
         return press(all.back().what); // Cancel, or Done where there is only that
     }
 
@@ -302,6 +305,7 @@ void SettingsDialog::leave()
 bool SettingsDialog::askFirst(const std::string& title, const std::string& text, const std::string& button) const
 {
     std::string none;
+
     return AskDialog::ask(m_window, m_program, legacy::Contents::Action::Check, { title, text, button, {} }, &none);
 }
 
@@ -438,7 +442,9 @@ void SettingsDialog::showViews()
 void SettingsDialog::showLines()
 {
     const bool before = m_filling;
+
     m_filling = true;
+
     std::vector<Book::Line> all = m_book.lines();
     const int columns = m_book.first() ? 3 : 2;
     const bool others = columns != m_columns || all.size() != m_lines.size();
@@ -572,7 +578,9 @@ void SettingsDialog::button(int id, const Book::Button* b) const
 bool SettingsDialog::put(int id, RECT at) const
 {
     MapDialogRect(m_window, &at);
+
     RECT now;
+
     GetWindowRect(item(id), &now);
     MapWindowPoints(nullptr, m_window, reinterpret_cast<POINT*>(&now), 2);
 
@@ -593,6 +601,7 @@ void SettingsDialog::showButtons()
     const SettingsPlaces& at = SettingsPlaces::ofLook();
     const auto all = m_book.buttons();
     const auto foot = m_book.foot();
+
     // beside the field and below that; without a field in a row in its place
     const bool field = m_book.field().control != Control::Nothing;
     const long more = !m_book.first() && int(all.size()) == Book::kMostButtons && m_book.about().empty()
@@ -650,6 +659,7 @@ void SettingsDialog::showButtons()
 void SettingsDialog::showSaid()
 {
     const std::string said = m_client.running() ? "Saving..." : m_book.about();
+
     text(IDC_SAID, said);
     show(IDC_SAID, !said.empty());
 }
@@ -657,6 +667,7 @@ void SettingsDialog::showSaid()
 std::string SettingsDialog::typed(int id) const
 {
     char text[kMostTyped + 8];
+
     return std::string(text, GetDlgItemTextA(m_window, id, text, sizeof text));
 }
 

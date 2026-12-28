@@ -28,7 +28,9 @@ NSString* path(const std::string& s)
 bool ClientTask::start(const std::vector<std::string>& arguments)
 {
     const std::string program = m_folder + "/updraft-client";
+
     m_asked = access(m_folder.c_str(), W_OK) != 0;
+
     NSMutableArray* words = [NSMutableArray array];
 
     if (m_asked)
@@ -60,6 +62,7 @@ bool ClientTask::start(const std::vector<std::string>& arguments)
 std::string ClientTask::text(NSPipe* pipe)
 {
     NSData* data = [[pipe fileHandleForReading] readDataToEndOfFile];
+
     return std::string(static_cast<const char*>([data bytes]), [data length]);
 }
 
@@ -72,6 +75,7 @@ ClientTask::End ClientTask::finish(std::string* error)
     if (m_asked && code != 0)
     {
         *error = said;
+
         return said.find("-128") != std::string::npos ? End::Cancelled : End::Failed; // -128: "User canceled"
     }
 
@@ -87,6 +91,7 @@ ClientTask::End ClientTask::finish(std::string* error)
 std::string ClientTask::file(const char* name) const
 {
     NSData* data = [NSData dataWithContentsOfFile:path(m_folder + "/" + name)];
+
     return data ? std::string(static_cast<const char*>([data bytes]), [data length]) : std::string();
 }
 

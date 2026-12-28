@@ -77,6 +77,7 @@ void SystemContext::placeFolders(SystemContext& context)
     auto env = [](const char* n, const std::string& d)
     {
         const char* v = std::getenv(n);
+
         return base::Text::replaceAll(v ? std::string(v) : d, "\\",
                                       "/"); // qEnvironmentVariable: set-but-empty stays empty
     };
@@ -121,6 +122,7 @@ SystemContext SystemContext::host()
     SystemContext context;
     context.home = base::Platform::homeDir();
     context.temp = base::Platform::tempDir();
+
     placeFolders(context);
     context.desktop = context.home + std::string("/Desktop");
     return context;
@@ -142,6 +144,7 @@ SystemContext SystemContext::sandbox(const std::string& root)
     context.programData = root + std::string("/programdata");
     context.commonStartMenuPrograms = context.programData + std::string("/startmenu");
     context.sysRoot = root + std::string("/sys");
+
     return context;
 }
 

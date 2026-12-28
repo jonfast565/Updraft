@@ -20,6 +20,7 @@ using Service = SystemAccess::Service;
 std::string FileSettings::native(const std::string& path) const
 {
     const std::string own = Charset::fromUtf8(path, m_host.charset());
+
     return Charset::toUtf8(own, m_host.charset()) == path ? m_access.real(own) : std::string();
 }
 
@@ -41,6 +42,7 @@ bool FileSettings::updrafts(const std::string& path) const
 
     const std::string own = low(m_host.realPath(m_folder)) + "/";
     const std::string real = low(m_host.realPath(path.substr(0, path.find_last_of("/\\")))) + "/";
+
     return real.starts_with(own);
 }
 
@@ -58,6 +60,7 @@ std::optional<std::string> FileSettings::read(const std::string& path) const
 {
     std::string why;
     const auto in = m_host.openLog(path);
+
     return in ? Files::read(*in, path, std::size_t(kMost), &why) : std::nullopt;
 }
 
@@ -117,6 +120,7 @@ SystemPart::Seen FileSettings::look(const SystemItem& item)
 
     const std::string rights = m_access.rights(path);
     const Json now = Json().set("sha256", Crypto::sha256Hex(*text)).set("rights", Crypto::toBase64(rights));
+
     return { { *text == item.text && m_access.fits(item.readers, rights) ? Is::InPlace : Is::Differs, "" }, now };
 }
 
@@ -167,6 +171,7 @@ std::string FileSettings::write(const std::string& path, const std::string& text
     }
 
     m_host.remove(beside);
+
     bool ok = Files::writePrivate(m_host, beside, text, &why);
     ok = ok && m_access.setRights(beside, rights) && m_access.put(beside, path);
 
@@ -223,6 +228,7 @@ std::string FileSettings::restart(const std::string& service) const
     }
 
     const std::string why = otherService.up ? m_access.run(service, false) : std::string();
+
     return why.empty() ? m_access.run(service, true) : why;
 }
 
@@ -250,6 +256,7 @@ SystemPart::Done FileSettings::apply(const SystemItem& item, const Json& now)
 
     // The service doesn't come up with this file, so it gets the one it came up with.
     const std::string back = putBack(path, now);
+
     restart(item.service);
     return { false, back.empty() ? "restart: " + why : back };
 }
@@ -269,6 +276,7 @@ SystemPart::Done FileSettings::restore(const SystemItem& item, const Json& befor
     }
 
     const std::string why = restart(item.service);
+
     return { true, why.empty() ? "" : "restart: " + why };
 }
 

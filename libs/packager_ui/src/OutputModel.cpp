@@ -29,6 +29,7 @@ OutputModel::OutputModel(QObject* parent)
 void OutputModel::setPick(PathPicker::Ask pick)
 {
     m_pick = std::move(pick);
+
     const auto pickKeyFile = [this]
     {
         return m_pick(PathPicker::For::File, tr("Approval key file"), {});
@@ -73,6 +74,7 @@ QString OutputModel::repoProblem() const
     };
 
     const bool spaces = std::ranges::any_of(m_repo, isSpace);
+
     return m_repo.isEmpty() || (!spaces && RepoRef::parse(m_repo.toStdString()).isValid())
                ? QString()
                : tr("Give the repository as owner/repo");
@@ -190,6 +192,7 @@ QString OutputModel::shown(const QString& path)
     const QString clean = QDir::cleanPath(path.trimmed());
     const QString home = QDir::homePath();
     const bool inside = clean == home || clean.startsWith(home + u'/');
+
     return QDir::toNativeSeparators(inside ? u'~' + clean.mid(home.size()) : clean);
 }
 
@@ -235,7 +238,9 @@ void OutputModel::restore(const QSettings& from)
     }
 
     m_updates = from.value(QStringLiteral("packager/updates")).toString();
+
     const int place = from.value(QStringLiteral("packager/place")).toInt();
+
     m_place = place >= UpdateFolder && place <= FleetServer ? place : int(UpdateFolder);
     m_server = from.value(QStringLiteral("packager/server")).toString();
     m_repo = from.value(QStringLiteral("packager/repo")).toString();

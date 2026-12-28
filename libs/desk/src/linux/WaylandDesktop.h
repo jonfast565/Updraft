@@ -3,7 +3,7 @@
 // | Description: Linux: shares a Wayland session through the desktop's portal, with its own dialog   |
 // |              for consent.                                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "LinuxSession.h"
@@ -80,6 +80,7 @@ private:
     static std::string currentDesktop()
     {
         const char* v = std::getenv("XDG_CURRENT_DESKTOP");
+
         return v ? v : "";
     }
 
@@ -90,6 +91,7 @@ private:
     static int buttonCode(MouseButton b)
     {
         static constexpr int codes[] = { 0x110, 0x111, 0x112, 0x116, 0x115 }; // BTN_LEFT, RIGHT, MIDDLE, BACK, FORWARD
+
         return codes[int(b)];
     }
 
@@ -118,6 +120,7 @@ private:
         {
             const int down = m_wheelY.add(e.dy);
             const int right = m_wheelX.add(e.dx);
+
             return (down == 0 && right == 0) || m_eis->scroll(right, down, err);
         }
         case InputEvent::Kind::Text:

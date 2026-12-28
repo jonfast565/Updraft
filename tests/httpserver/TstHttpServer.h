@@ -3,7 +3,7 @@
 // | Description: Test cases for the HTTP server, plain and over TLS, run on each transport the suite |
 // |              names.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/ElapsedTimer.h"
@@ -44,6 +44,7 @@ namespace updraft::test::httpserver_cases
 inline std::string exchange(std::uint16_t port, const std::string& raw)
 {
     ::updraft::test::TcpSocket s;
+
     s.connectToHost(std::string("127.0.0.1"), port);
 
     if (!s.waitForConnected(5000))
@@ -52,8 +53,10 @@ inline std::string exchange(std::uint16_t port, const std::string& raw)
     }
 
     s.write(raw);
+
     std::string answer;
     ::updraft::test::ElapsedTimer t;
+
     t.start();
 
     while (s.state() == ::updraft::test::TcpSocket::ConnectedState && t.elapsed() < 10000)
@@ -73,9 +76,12 @@ inline std::string exchange(std::uint16_t port, const std::string& raw)
 inline std::string exchangeTls(std::uint16_t port, const std::string& raw, std::string* error = nullptr)
 {
     ::updraft::test::TlsSocket s;
+
     s.setPeerVerifyMode(::updraft::test::TlsSocket::VerifyNone);
     s.connectToHostEncrypted(std::string("127.0.0.1"), port);
+
     ::updraft::test::ElapsedTimer wait; // pump events rather than block: Qt's server may run on this same thread
+
     wait.start();
 
     while (!s.isEncrypted() && s.state() != ::updraft::test::TcpSocket::UnconnectedState && wait.elapsed() < 10000)
@@ -94,8 +100,10 @@ inline std::string exchangeTls(std::uint16_t port, const std::string& raw, std::
     }
 
     s.write(raw);
+
     std::string answer;
     ::updraft::test::ElapsedTimer t;
+
     t.start();
 
     while (s.state() == ::updraft::test::TcpSocket::ConnectedState && t.elapsed() < 10000)
@@ -137,6 +145,7 @@ class TstHttpServer
     static HttpServer::Options options()
     {
         UPDRAFT_FETCH(bool, qt);
+
         HttpServer::Options currentOptions;
 
         if (qt)
@@ -156,30 +165,39 @@ public:
         currentOptions.maxRequest = 1024;
         std::mutex lock;
         Request seen;
+
         const auto keepAndAnswer = [&](const ResponderPtr& s, const Request& r)
         {
             {
                 std::lock_guard guard(lock);
+
                 seen = r;
             }
 
             updraft::base::Json body;
+
             s->sendJson(HttpServer::bearerMatches(r, "tok") ? 200 : 401, body.set("path", r.path));
         };
 
         HttpServer server(currentOptions, keepAndAnswer);
         std::string err;
+
         REQUIRE_MESSAGE(server.start(&err), err.c_str());
+
         const std::string ok = exchange(
             server.port(),
             "POST /v1/x%20y?q=1 HTTP/1.1\r\nHost: h\r\nAuthorization: Bearer tok\r\nContent-Length: 4\r\n\r\nbody");
+
         UPDRAFT_COMPARE(statusOf(ok), 200);
         UPDRAFT_COMPARE(bodyOf(ok), std::string(R"({"path":"/v1/x y"})"));
+
         const Request got = [&]
         {
             std::lock_guard guard(lock);
+
             return seen;
         }();
+
         UPDRAFT_COMPARE(got.method, std::string("POST"));
         UPDRAFT_COMPARE(got.body, std::string("body"));
         UPDRAFT_COMPARE(got.query.value("q"), std::string("1"));
@@ -196,6 +214,7 @@ public:
                         400);
         UPDRAFT_COMPARE(statusOf(exchange(server.port(), "GET / HTTP/1.1\r\nno colon here\r\n\r\n")), 400);
         UPDRAFT_COMPARE(statusOf(exchange(server.port(), "POST / HTTP/1.1\r\n\r\n" + std::string(2000, 'a'))), 413);
+
         // read by Beast: stricter than the hand-written parser was, and nothing a real client sends
         UPDRAFT_COMPARE(statusOf(exchange(server.port(), "GET /\r\n\r\n")), 400); // no HTTP version
         UPDRAFT_COMPARE(statusOf(exchange(server.port(), "GET / HTTP/1.1\nHost: h\n\n")),
@@ -213,22 +232,28 @@ public:
     {
         std::mutex lock; // the std transport calls the handler on its own thread
         ResponderPtr held;
+
         const auto kept = [&]
         {
             std::lock_guard guard(lock);
+
             return held;
         };
 
         const auto holdResponder = [&](const ResponderPtr& s, const Request&)
         {
             std::lock_guard guard(lock);
+
             held = s;
         };
 
         HttpServer server(options(), holdResponder);
         std::string err;
+
         REQUIRE(server.start(&err));
+
         ::updraft::test::TcpSocket c;
+
         c.connectToHost(std::string("127.0.0.1"), server.port());
         REQUIRE(c.waitForConnected(5000));
         c.write("GET / HTTP/1.1\r\n\r\n");
@@ -254,15 +279,20 @@ public:
 
         HttpServer server(options(), answerFromThread);
         std::string err;
+
         REQUIRE(server.start(&err));
+
         ::updraft::test::TcpSocket c;
+
         c.connectToHost(std::string("127.0.0.1"), server.port());
         REQUIRE(c.waitForConnected(5000));
         c.write("POST / HTTP/1.1\r\nContent-Length: 10\r\n\r\nhello");
         c.flush();
         ::updraft::test::Wait::wait(50);
         c.write(" you!");
+
         std::string answer;
+
         UPDRAFT_TRY((answer += c.readAll()).ends_with("hello you!"), 5000);
         UPDRAFT_COMPARE(statusOf(answer), 200);
     }
@@ -271,6 +301,7 @@ public:
     void sendsALargeAnswer()
     {
         const std::string big(4 * 1024 * 1024, 'x');
+
         const auto answerBig = [&](const ResponderPtr& s, const Request&)
         {
             s->send(200, big);
@@ -278,8 +309,11 @@ public:
 
         HttpServer server(options(), answerBig);
         std::string err;
+
         REQUIRE(server.start(&err));
+
         const std::string answer = exchange(server.port(), "GET / HTTP/1.1\r\n\r\n");
+
         UPDRAFT_COMPARE(bodyOf(answer).size(), std::ptrdiff_t(big.size()));
     }
 
@@ -288,6 +322,7 @@ public:
     void servesFilesInRanges()
     {
         UPDRAFT_FETCH(bool, qt);
+
         ::updraft::test::TempDir dir;
         std::string data(8 * 1024 * 1024 + 7, '\0');
 
@@ -297,31 +332,44 @@ public:
         }
 
         const std::string path = dir.filePath(std::string("disk.img"));
+
         REQUIRE(updraft::base::Fs::writeFileAtomic(path, data));
+
         std::string err;
         const std::string cert = dir.filePath(std::string("cert.pem"));
         const std::string key = dir.filePath(std::string("key.pem"));
+
         REQUIRE(updraft::tls::OpenSsl::writeSelfSigned(cert, key, &err, updraft::tls::OpenSsl::KeyType::Rsa));
+
         const auto handler = [&](const ResponderPtr& s, const Request& r)
         {
             s->sendFile(r.path == "/img" ? path : dir.filePath(std::string("none")), r);
         };
 
         HttpServer server(options(), handler);
+
         REQUIRE(server.start(&err));
+
         const auto port = server.port();
         const std::string whole = exchange(port, "GET /img HTTP/1.1\r\n\r\n");
+
         UPDRAFT_COMPARE(statusOf(whole), 200);
         REQUIRE(bodyOf(whole) == data);
         REQUIRE(whole.find("Accept-Ranges: bytes") != std::string::npos);
+
         const std::string part = exchange(port, "GET /img HTTP/1.1\r\nRange: bytes=5000000-5000099\r\n\r\n");
+
         UPDRAFT_COMPARE(statusOf(part), 206);
         REQUIRE(bodyOf(part) == data.substr(5000000, 100));
         REQUIRE(part.find("Content-Range: bytes 5000000-5000099/" + std::to_string(data.size())) != std::string::npos);
+
         const std::string tail = exchange(port, "GET /img HTTP/1.1\r\nRange: bytes=8388600-\r\n\r\n");
+
         REQUIRE(bodyOf(tail) == data.substr(8388600));
         UPDRAFT_COMPARE(statusOf(exchange(port, "GET /img HTTP/1.1\r\nRange: bytes=99999999-\r\n\r\n")), 416);
+
         const std::string head = exchange(port, "HEAD /img HTTP/1.1\r\n\r\n");
+
         UPDRAFT_COMPARE(statusOf(head), 200);
         REQUIRE(bodyOf(head).empty());
         UPDRAFT_COMPARE(statusOf(exchange(port, "GET /missing HTTP/1.1\r\n\r\n")), 404);
@@ -330,6 +378,7 @@ public:
         {
             // leave after the first bytes
             ::updraft::test::TcpSocket c;
+
             c.connectToHost(std::string("127.0.0.1"), port);
             REQUIRE(c.waitForConnected(5000));
             c.write(std::string("GET /img HTTP/1.1\r\n\r\n"));
@@ -339,12 +388,16 @@ public:
 
         ::updraft::test::Wait::wait(100);
         UPDRAFT_COMPARE(statusOf(exchange(port, "GET /img HTTP/1.1\r\nRange: bytes=0-9\r\n\r\n")), 206);
+
         HttpServer::Options currentOptions = options();
         currentOptions.tlsCert = cert;
         currentOptions.tlsKey = key;
         HttpServer secure(currentOptions, handler);
+
         REQUIRE(secure.start(&err));
+
         const std::string overTls = exchangeTls(secure.port(), "GET /img HTTP/1.1\r\nRange: bytes=1-\r\n\r\n");
+
         UPDRAFT_COMPARE(statusOf(overTls), 206);
         REQUIRE(bodyOf(overTls) == data.substr(1));
     }
@@ -353,6 +406,7 @@ public:
     {
         using updraft::http::ByteRange;
         ByteRange range;
+
         UPDRAFT_COMPARE(ByteRange::parse("", 100, &range), ByteRange::Kind::Whole);
         UPDRAFT_COMPARE(range.length, std::uint64_t(100));
         UPDRAFT_COMPARE(ByteRange::parse("bytes=10-", 100, &range), ByteRange::Kind::Part);
@@ -401,26 +455,33 @@ public:
         const std::string key = dir.filePath(std::string("key.pem"));
         std::string err;
         using Key = updraft::tls::OpenSsl::KeyType;
+
         REQUIRE_MESSAGE(updraft::tls::OpenSsl::writeSelfSigned(cert, key, &err, rsa ? Key::Rsa : Key::Ec), err.c_str());
+
         HttpServer::Options currentOptions = options();
         currentOptions.tlsCert = cert;
         currentOptions.tlsKey = key;
+
         const auto answerSecure = [](const ResponderPtr& s, const Request& r)
         {
             s->send(200, "secure " + r.body);
         };
 
         HttpServer server(currentOptions, answerSecure);
+
         REQUIRE_MESSAGE(server.start(&err), err.c_str());
         UPDRAFT_COMPARE(server.scheme(), std::string("https"));
+
         std::string tlsError;
         const std::string answer =
             exchangeTls(server.port(), "POST / HTTP/1.1\r\nContent-Length: 2\r\n\r\nhi", &tlsError);
+
         REQUIRE_MESSAGE(!answer.empty(), (tlsError).c_str());
         UPDRAFT_COMPARE(statusOf(answer), 200);
         UPDRAFT_COMPARE(bodyOf(answer), std::string("secure hi"));
         UPDRAFT_COMPARE(statusOf(exchangeTls(server.port(), "POST / HTTP/1.1\r\nContent-Length: 99999999\r\n\r\n")),
                         413);
+
         // a client that does not speak TLS gets nothing and the server goes on
         REQUIRE(statusOf(exchange(server.port(), "GET / HTTP/1.1\r\n\r\n")) != 200);
         UPDRAFT_COMPARE(statusOf(exchangeTls(server.port(), "GET / HTTP/1.1\r\n\r\n")), 200);
@@ -430,28 +491,36 @@ public:
     void survivesTlsClientsThatReset()
     {
         UPDRAFT_FETCH(bool, qt);
+
         ::updraft::test::TempDir dir;
         const std::string cert = dir.filePath(std::string("cert.pem"));
         const std::string key = dir.filePath(std::string("key.pem"));
         std::string err;
+
         REQUIRE(updraft::tls::OpenSsl::writeSelfSigned(cert, key, &err, updraft::tls::OpenSsl::KeyType::Rsa));
+
         HttpServer::Options currentOptions = options();
         currentOptions.tlsCert = cert;
         currentOptions.tlsKey = key;
+
         const auto answerLong = [](const ResponderPtr& s, const Request&)
         {
             s->send(200, std::string(64 * 1024, 'x'));
         };
 
         HttpServer server(currentOptions, answerLong);
+
         REQUIRE(server.start(&err));
 
         for (int i = 0; i < 30; ++i)
         {
             ::updraft::test::TlsSocket c;
+
             c.setPeerVerifyMode(::updraft::test::TlsSocket::VerifyNone);
             c.connectToHostEncrypted(std::string("127.0.0.1"), server.port());
+
             ::updraft::test::ElapsedTimer t;
+
             t.start();
 
             while (!c.isEncrypted() && c.state() != ::updraft::test::TcpSocket::UnconnectedState && t.elapsed() < 5000)
@@ -482,8 +551,10 @@ public:
         const std::string other = dir.filePath(std::string("other.pem"));
         const std::string otherKey = dir.filePath(std::string("otherkey.pem"));
         std::string err;
+
         REQUIRE(updraft::tls::OpenSsl::writeSelfSigned(cert, key, &err));
         REQUIRE(updraft::tls::OpenSsl::writeSelfSigned(other, otherKey, &err));
+
         const auto fails = [&](const std::string& c, const std::string& k)
         {
             HttpServer::Options currentOptions = options();
@@ -492,6 +563,7 @@ public:
             const auto ignoreRequest = [](const ResponderPtr&, const Request&) {};
             HttpServer server(currentOptions, ignoreRequest);
             std::string why;
+
             return !server.start(&why) && !why.empty();
         };
 
@@ -513,6 +585,7 @@ public:
         const auto ignoreRequest = [](const ResponderPtr&, const Request&) {};
         HttpServer server(currentOptions, ignoreRequest);
         std::string err;
+
         REQUIRE(!server.start(&err));
         REQUIRE(!err.empty());
     }

@@ -2,7 +2,7 @@
 // | File:        Process.h                                                                           |
 // | Description: Runs a program in the background through an interface like QProcess.                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Environment.h"
@@ -90,14 +90,17 @@ public:
         m_options.mergeStderr = m_mode == MergedChannels;
         m_options.forwardOutput = m_mode == ForwardedChannels;
         m_options.captureStderr = m_mode == SeparateChannels;
+
         m_options.onErrorOutput = [this](std::string_view piece)
         {
             std::lock_guard lock(m_mutex);
+
             m_errorOutput.append(piece);
             m_done.notify_all();
         };
 
         m_options.timeoutMs = 24 * 60 * 60 * 1000;
+
         m_options.cancelled = [this]
         {
             return m_kill.load();
@@ -106,6 +109,7 @@ public:
         m_options.onOutput = [this](std::string_view piece)
         {
             std::lock_guard lock(m_mutex);
+
             m_output.append(piece);
             m_done.notify_all();
         };
@@ -113,15 +117,18 @@ public:
         m_options.onStarted = [this](std::int64_t pid)
         {
             std::lock_guard lock(m_mutex);
+
             m_pid = pid;
             m_done.notify_all();
         };
 
         m_state = Running;
+
         const auto work = [this]
         {
             base::Process::Outcome outcome = base::Process::run(m_program, m_args, m_options);
             std::lock_guard lock(m_mutex);
+
             m_outcome = std::move(outcome);
             m_state = NotRunning;
             m_done.notify_all();
@@ -152,6 +159,7 @@ public:
     std::int64_t processId() const
     {
         std::lock_guard lock(m_mutex);
+
         return m_outcome ? 0 : m_pid;
     }
 
@@ -187,6 +195,7 @@ public:
     bool waitForReadyRead(int ms = 30000)
     {
         std::unique_lock lock(m_mutex);
+
         const auto hasOutputOrEnded = [this]
         {
             return !m_output.empty() || m_outcome.has_value();
@@ -213,6 +222,7 @@ public:
     std::string readAllStandardError()
     {
         std::lock_guard lock(m_mutex);
+
         return lines(std::exchange(m_errorOutput, {}));
     }
 
@@ -222,6 +232,7 @@ public:
     bool canReadLine() const
     {
         std::lock_guard lock(m_mutex);
+
         return m_output.find('\n') != std::string::npos;
     }
 
@@ -231,6 +242,7 @@ public:
         std::lock_guard lock(m_mutex);
         const std::size_t end = m_output.find('\n');
         std::string line = m_output.substr(0, end == std::string::npos ? std::string::npos : end + 1);
+
         m_output.erase(0, line.size());
         return line;
     }
@@ -242,6 +254,7 @@ public:
         base::Process::Options options;
         options.forwardOutput = true;
         const auto result = base::Process::run(program, args, options);
+
         return result.started ? (result.crashed ? -2 : result.exitCode) : -2;
     }
 
@@ -254,6 +267,7 @@ private:
     std::string take()
     {
         std::lock_guard lock(m_mutex);
+
         return lines(std::exchange(m_output, {}));
     }
 

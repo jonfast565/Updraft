@@ -46,6 +46,7 @@ void ScriptDesk::openText(const Text& text, const QStringList& machines)
 QString ScriptDesk::originOf(const QString& command, ScriptOrigin::Source source)
 {
     const QString origin = QStringLiteral("From the Scripts page (%1). %2").arg(command, ScriptOrigin::text(source));
+
     return source == ScriptOrigin::Source::Server
                ? origin +
                      QStringLiteral(" Its arguments and checks are the server's copy too: read them before you run it.")
@@ -202,6 +203,7 @@ void ScriptDesk::answered(const From& from, const ScriptRunRequest& r, const Con
 
     ScriptRunRequest confirmed = r;
     confirmed.schedule = c.schedule;
+
     send(from, confirmed, c.key, c.to);
 }
 
@@ -224,7 +226,9 @@ void ScriptDesk::send(const From& from, const ScriptRunRequest& r, const keys::K
 
     m_sending = true;
     m_serial = built.command->serial;
+
     const QString id = QString::fromStdString(built.command->id);
+
     auto done = [self = QPointer<ScriptDesk>(this), from, r, id, to](bool ok, const QString& message)
     {
         if (!self)
@@ -267,10 +271,12 @@ void ScriptDesk::sent(const From& from, const ScriptRunRequest& r, const QString
     held->m_runs.sent(command, r);
     held->m_target = r.target;
     held->m_to = to;
+
     const ScriptReach reach =
         ScriptReach::of(m_client->machines(), r.target, QString::fromStdString(r.script.interpreter));
     const QString where = reach.machines() == 1 ? (reach.run + reach.offline + reach.cannot).first()
                                                 : QStringLiteral("%1 machines").arg(reach.machines());
+
     held->sent(command, where);
 }
 
@@ -308,8 +314,10 @@ void ScriptDesk::stage(const From& from, const ScriptRunRequest& r)
     change.command.action = fleet::CommandAction::RunScript;
     change.command.script = r.script;
     change.validForMinutes = r.validMinutes;
+
     plan.command = std::move(change);
     plan.name = r.name.isEmpty() ? plan.change() : r.name.left(100).toStdString();
+
     auto arch = [this, self = QPointer(this), from]
     {
         if (self)
@@ -350,6 +358,7 @@ void ScriptDesk::stop(const Seat& seat, bool everywhere, const QString& machine)
 
     const QJsonObject object = m_client->machine(machine);
     const QString name = object.isEmpty() ? machine.left(12) : MachinesModel::displayName(object);
+
     m_console.control(
         built, everywhere ? QStringLiteral("Stop the script (%1) on every machine it was sent to.").arg(seat.m_command)
                           : QStringLiteral("Stop the script (%1) on %2.").arg(seat.m_command, name));

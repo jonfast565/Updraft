@@ -8,6 +8,7 @@ namespace updraft::ui
 QDateTime Moments::parse(const QString& iso)
 {
     const QDateTime time = QDateTime::fromString(iso, Qt::ISODateWithMs);
+
     return (time.isValid() ? time : QDateTime::fromString(iso, Qt::ISODate)).toLocalTime();
 }
 
@@ -83,6 +84,7 @@ QStringList Moments::daysAhead(const QDate& today)
 QTime Moments::time(const QString& typed)
 {
     const QTime plain = QTime::fromString(typed.trimmed(), QStringLiteral("H:mm"));
+
     return plain.isValid() ? plain : QLocale().toTime(typed.trimmed(), QLocale::ShortFormat);
 }
 

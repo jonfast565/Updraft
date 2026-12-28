@@ -78,6 +78,7 @@ base::Process::Options Run::options(OpEnv& env, std::int64_t timeoutMs, bool cap
     options.discardStderr = true;
     options.maxOutput = kMaxCapture;
     options.workingDir = workDir(env);
+
     options.cancelled = [&env]
     {
         return env.host.cancelled();

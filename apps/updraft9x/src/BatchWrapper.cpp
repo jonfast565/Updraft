@@ -36,8 +36,10 @@ std::string BatchWrapper::text(const std::string& script, const std::vector<std:
     }
 
     std::string out = "@echo off\r\nset UPDRAFT=\r\n" + call + "\r\n";
+
     // "if errorlevel 5" is true for 5 and above: the last one that is true is the code
     std::string line;
+
     const auto flush = [&]
     {
         if (!line.empty())
@@ -66,6 +68,7 @@ std::string BatchWrapper::printingTo(const std::string& commandCom, const std::s
                                      const std::string& output)
 {
     const std::string line = commandCom + " /E:4096 /C " + wrapper + " > " + output;
+
     return line.size() > kMaxLine ? std::string() : "@echo off\r\n" + line + "\r\n";
 }
 
@@ -84,6 +87,7 @@ std::optional<int> BatchWrapper::exitCode(const std::string& resultFile)
     }
 
     const int code = std::stoi(digits);
+
     return code <= 255 ? std::optional<int>(code) : std::nullopt;
 }
 

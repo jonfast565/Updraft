@@ -2,7 +2,7 @@
 // | File:        WindowsService.h                                                                    |
 // | Description: A Windows service through the Service Control Manager.                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Fs.h"
@@ -37,6 +37,7 @@ public:
         }
 
         alignas(QUERY_SERVICE_CONFIGW) BYTE buf[8192]; // the most the system returns
+
         DWORD size = 0;
         auto* c = reinterpret_cast<QUERY_SERVICE_CONFIGW*>(buf);
 
@@ -54,6 +55,7 @@ public:
         const std::wstring wide(name.begin(), name.end());
         const Handle handle(scm.h ? OpenServiceW(scm.h, wide.c_str(), SERVICE_QUERY_STATUS) : nullptr);
         SERVICE_STATUS st{};
+
         return handle.h && QueryServiceStatus(handle.h, &st) && st.dwCurrentState != SERVICE_STOPPED;
     }
 
@@ -126,6 +128,7 @@ private:
     {
         SERVICE_STATUS_PROCESS st{};
         DWORD size = 0;
+
         const auto query = [&]
         {
             return QueryServiceStatusEx(service, SC_STATUS_PROCESS_INFO, reinterpret_cast<LPBYTE>(&st), sizeof st,
@@ -139,6 +142,7 @@ private:
 
         const HANDLE process = st.dwProcessId ? OpenProcess(SYNCHRONIZE, FALSE, st.dwProcessId) : nullptr;
         SERVICE_STATUS ignored{};
+
         ControlService(service, SERVICE_CONTROL_STOP, &ignored);
 
         for (int i = 0; i < 60 && query() && st.dwCurrentState != SERVICE_STOPPED; ++i)

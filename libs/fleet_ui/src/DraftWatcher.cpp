@@ -26,6 +26,7 @@ DraftWatcher::DraftWatcher(QtFleetClient* client, QObject* parent)
       m_client(client)
 {
     connect(client, &QtFleetClient::commandsChanged, this, &DraftWatcher::refresh);
+
     const auto events = [this]
     {
         refresh();
@@ -57,6 +58,7 @@ DraftWatcher::Draft DraftWatcher::read(const QJsonObject& o)
     };
 
     std::string why;
+
     draft.command = fleet::CommandDraft::open(o.value(u"payload").toString().toStdString(), &why);
 
     if (draft.command)
@@ -138,6 +140,7 @@ std::string DraftWatcher::asks(fleet::Command c)
 void DraftWatcher::approving(const QString& id)
 {
     const Draft* draft = find(id);
+
     m_approving = draft && draft->command ? id : QString();
     m_asks = m_approving.isEmpty() ? std::string() : asks(*draft->command);
 }
@@ -161,6 +164,7 @@ void DraftWatcher::settle(const QString& id, const QString& verb, const QJsonObj
 {
     const QString path =
         QStringLiteral("/admin/drafts/%1/%2").arg(QString::fromLatin1(QUrl::toPercentEncoding(id)), verb);
+
     auto onAnswer = [this, done](int status, const QJsonObject& answer)
     {
         refresh();

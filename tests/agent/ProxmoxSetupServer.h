@@ -2,7 +2,7 @@
 // | File:        ProxmoxSetupServer.h                                                                |
 // | Description: A Proxmox VE server: its files in a folder, and what its tools say and do.          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/RootText.h"
@@ -62,6 +62,7 @@ struct ProxmoxSetupServer
         base::Process::Outcome outcome;
         outcome.started = true;
         outcome.exitCode = code;
+
         (code ? outcome.errorOutput : outcome.output) = std::move(text);
         return outcome;
     }

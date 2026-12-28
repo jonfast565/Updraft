@@ -25,6 +25,7 @@ void WinDesktopLocalEvents::start()
 
     std::promise<DWORD> ready;
     auto id = ready.get_future();
+
     auto work = [this, r = std::move(ready)]() mutable
     {
         run(std::move(r));
@@ -71,6 +72,7 @@ desk::LocalInput WinDesktopLocalEvents::hold(bool on)
 void WinDesktopLocalEvents::run(std::promise<DWORD> ready)
 {
     MSG message;
+
     PeekMessageW(&message, nullptr, 0, 0, PM_NOREMOVE); // makes the thread's message queue before anyone posts to it
     s_thread = GetCurrentThreadId();
 

@@ -3,7 +3,7 @@
 // | Description: Reads the packed collection of install scripts that the script language has to      |
 // |              compile the same as before.                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Corpus.h"
@@ -36,6 +36,7 @@ inline bool readCorpus(Corpus* c, std::string* why)
     if (!f.open(::updraft::test::File::ReadOnly))
     {
         *why = "cannot read " + kCorpus;
+
         return false;
     }
 
@@ -43,6 +44,7 @@ inline bool readCorpus(Corpus* c, std::string* why)
     std::string text;
 
     pkg::ZstdDecompressor decompressor;
+
     const auto append = [&](std::string_view d)
     {
         text.append(d);
@@ -53,6 +55,7 @@ inline bool readCorpus(Corpus* c, std::string* why)
         feed || !decompressor.finished())
     {
         *why = "corrupt corpus";
+
         return false;
     }
 
@@ -64,11 +67,13 @@ inline bool readCorpus(Corpus* c, std::string* why)
     {
         const std::size_t nl = text.find('\n', at);
         const auto line = base::Json::parse(std::string_view(text).substr(at, nl - at), nullptr, po);
+
         at = nl == std::string::npos ? text.size() : nl + 1;
 
         if (!line)
         {
             *why = "bad corpus line";
+
             return false;
         }
 
@@ -95,6 +100,7 @@ inline std::string firstDifference(const std::string& a, const std::string& b)
     }
 
     const std::ptrdiff_t from = std::max<std::ptrdiff_t>(0, i - 80);
+
     return ::updraft::test::TextOps::mid(a, from, 200) + "\n vs\n " + ::updraft::test::TextOps::mid(b, from, 200);
 }
 

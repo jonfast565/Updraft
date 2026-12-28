@@ -15,8 +15,11 @@ Decode::M::Ready Decode::ready(Reader& r)
 {
     M::Ready ready;
     ready.fps = r.u8(60);
+
     r.check(ready.fps >= 1);
+
     const int n = r.u8(8);
+
     r.check(n >= 1);
 
     for (int i = 0; i < n; ++i)
@@ -35,9 +38,11 @@ Decode::M::Ready Decode::ready(Reader& r)
 InputEvent Decode::input(Reader& r)
 {
     const int kind = r.u8(5);
+
     const auto button = [&r]
     {
         const int b = r.u8(4);
+
         return MouseButton(b);
     };
 
@@ -47,21 +52,25 @@ InputEvent Decode::input(Reader& r)
     {
         const int d = r.u8(15);
         const double x = r.part();
+
         return InputEvent::move(d, x, r.part());
     }
     case InputEvent::Kind::Button:
     {
         const MouseButton mouseButton = button();
+
         return InputEvent::press(mouseButton, r.flag());
     }
     case InputEvent::Kind::Scroll:
     {
         const double dx = r.lines();
+
         return InputEvent::scroll(dx, r.lines());
     }
     case InputEvent::Kind::Key:
     {
         const auto number = r.num<std::uint16_t>();
+
         r.check(number >= 4 && number <= 0xE7);
         return InputEvent::key(number, r.flag());
     }
@@ -88,6 +97,7 @@ Decode::M::Welcome Decode::welcome(Reader& r)
         Display display;
         display.name = r.text(200);
         const auto width = r.num<std::uint32_t>(), height = r.num<std::uint32_t>();
+
         r.check(width <= 100000 && height <= 100000);
         display.width = int(width);
         display.height = int(height);
@@ -98,6 +108,7 @@ Decode::M::Welcome Decode::welcome(Reader& r)
     if (r.more())
     {
         const int how = r.u8(2);
+
         r.check(how >= 1);
         welcome.lighter = true;
         welcome.pointerApart = how == 2;
@@ -113,6 +124,7 @@ Decode::M::Video Decode::video(Reader& r)
     video.codec = codec(r);
     video.key = r.flag();
     const auto number = r.num<std::uint32_t>(), h = r.num<std::uint32_t>();
+
     r.check(number <= Codecs::kMaxSide && h <= Codecs::kMaxSide && Codecs::validSize(int(number), int(h)));
     video.width = int(number);
     video.height = int(h);
@@ -130,6 +142,7 @@ Decode::M::Moves Decode::moves(Reader& r)
     M::Moves moves;
     const int first = r.u8(Encode::kWithAck | 15);
     moves.display = first & ~Encode::kWithAck;
+
     r.check(moves.display <= 15);
 
     if (first & Encode::kWithAck)
@@ -139,11 +152,13 @@ Decode::M::Moves Decode::moves(Reader& r)
     }
 
     const int n = r.u8(int(M::kMaxSteps));
+
     r.check(n >= 1);
 
     for (int i = 0; i < n; ++i)
     {
         const int x = r.small();
+
         moves.steps.emplace_back(x, r.small());
     }
 
@@ -169,6 +184,7 @@ Decode::M::PointerLook Decode::pointerLook(Reader& r)
     look.hotX = r.num<std::uint16_t>();
     look.hotY = r.num<std::uint16_t>();
     look.data = r.rest();
+
     r.check(look.width >= 1 && look.width <= M::kPointerSide && look.height >= 1 && look.height <= M::kPointerSide &&
             look.hotX < look.width && look.hotY < look.height && !look.data.empty());
     return look;
@@ -182,6 +198,7 @@ Decode::M::MacroState Decode::macroState(Reader& r)
     state.steps = r.num<std::uint32_t>();
     state.of = r.num<std::uint32_t>();
     state.reason = r.text(80);
+
     return state;
 }
 
@@ -273,6 +290,7 @@ std::optional<Wire::Any> Decode::fromMachine(int kind, Reader& r)
 std::optional<Wire::Any> Decode::any(int kind, Reader& r)
 {
     auto message = fromViewer(kind, r);
+
     return message ? std::move(message) : fromMachine(kind, r);
 }
 

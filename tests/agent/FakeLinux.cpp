@@ -15,8 +15,11 @@ std::map<std::string, std::string> FakeLinux::collect()
     const auto exec = [this](const std::string& program, const std::vector<std::string>& args)
     {
         const std::string line = program + " " + base::Text::join(args, " ");
+
         m_ran.insert(line);
+
         const auto it = m_answers.find(line);
+
         return it == m_answers.end() ? Outcome{} : it->second;
     };
 

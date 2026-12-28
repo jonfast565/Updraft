@@ -11,10 +11,13 @@ BootHelperAgent::BootHelperAgent(const std::string& socket, bool withReactor)
 {
     test::write(downloads.filePath("vmlinuz"), "kernel");
     test::write(downloads.filePath("initrd.gz"), "initrd");
+
     NetbootConfig config;
     std::string why;
+
     REQUIRE_MESSAGE(
         NetbootConfig::read(*base::Json::parse(R"({"enabled":true,"dhcp":"helper"})"), "/nowhere", &config, &why), why);
+
     BootServer::Options options;
     options.scope = base::AppPaths::Scope::User;
     options.downloadsDir = downloads.path();
@@ -22,6 +25,7 @@ BootHelperAgent::BootHelperAgent(const std::string& socket, bool withReactor)
     options.reactor = withReactor ? &test::TestLoop::loop() : nullptr;
     options.helperSocket = socket;
     BootServer::Host host;
+
     host.log = [this](const std::string&, const std::string& m)
     {
         log.push_back(m);
@@ -56,6 +60,7 @@ fleet::Netboot BootHelperAgent::plan(const std::string& host)
     profile.config = "d-i {{hostname}} {{done_url}}\n";
     fleet::Netboot netboot;
     netboot.profiles = { profile };
+
     return netboot;
 }
 

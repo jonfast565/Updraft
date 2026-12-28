@@ -3,7 +3,7 @@
 // | Description: The agent's process: its command line, the service files it writes, and the run     |
 // |              loop it serves IPC and updates on.                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
@@ -75,6 +75,7 @@ private:
     static void onSignal(int)
     {
         const char c = 1;
+
         (void)!::write(s_sigPipe[1], &c, 1);
     }
 #endif

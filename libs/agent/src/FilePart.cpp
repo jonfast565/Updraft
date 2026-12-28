@@ -62,6 +62,7 @@ std::string FilePart::reasonOf(const std::string& why)
     };
 
     const auto it = std::find_if(std::begin(kKnown), std::end(kKnown), matches);
+
     return why.empty() ? "" : it == std::end(kKnown) ? "failed" : it->second;
 }
 
@@ -137,6 +138,7 @@ SystemPart::Seen FilePart::look(const SystemItem& item)
     }
 
     const Json now = Access::json(rights).set("sha256", hash(text));
+
     return { { text == item.text && Access::fits(item.readers, now) ? Is::InPlace : Is::Differs, "" }, now };
 }
 
@@ -167,6 +169,7 @@ SystemPart::Done FilePart::keep(const SystemItem& item, const Json& now)
 
     const std::string file = m_store + "/" + now["sha256"].asString();
     const bool ok = Fs::writeFileAtomic(file, text, Fs::Access::Private) && Files::syncFile(file, nullptr);
+
     return { ok, ok ? "" : "not-written-down" };
 }
 
@@ -228,6 +231,7 @@ SystemPart::Done FilePart::apply(const SystemItem& item, const Json& now)
 
     // The service doesn't come up with this file, so it gets the one it came up with.
     const std::string back = putBack(item.path, now);
+
     restart(item.service);
     return { false, back.empty() ? "restart: " + why : back };
 }
@@ -240,6 +244,7 @@ SystemPart::Done FilePart::restore(const SystemItem& item, const Json& before)
     }
 
     const std::string why = restart(item.service);
+
     return { true, why.empty() ? "" : "restart: " + why };
 }
 

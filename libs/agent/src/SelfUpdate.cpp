@@ -27,6 +27,7 @@ SelfUpdate::SelfUpdate(const AgentConfig& config, StateDb& db, io::Scheduler& sc
     };
 
     m_confirm.setCallback(callback);
+
     const auto onPollDue = [this]
     {
         poll();
@@ -48,6 +49,7 @@ bool SelfUpdate::handOff(const SwapPlan& plan, int jobId, std::string* err)
     if (const auto st = swapDir.readState(); st && !Phases::isTerminal(st->phase))
     {
         *err = "a self-update is already in progress";
+
         return false;
     }
 
@@ -72,7 +74,9 @@ bool SelfUpdate::handOff(const SwapPlan& plan, int jobId, std::string* err)
     if (!startHelper(swapDir))
     {
         remove(swapDir);
+
         *err = "cannot start the self-update helper";
+
         return false;
     }
 
@@ -99,18 +103,21 @@ bool SelfUpdate::prepareDir(const SwapDir& d, std::string* err) const
 #endif
     const std::string helper = m_config.swapHelper.empty() ? base::Process::executableDir() + exe : m_config.swapHelper;
     std::error_code ec;
+
     namespace fs = std::filesystem;
 
     if (!fs::copy_file(base::Fs::path(helper), base::Fs::path(d.helperCopy()), fs::copy_options::overwrite_existing,
                        ec))
     {
         *err = "cannot copy the self-update helper " + helper;
+
         return false;
     }
 
     fs::permissions(base::Fs::path(d.helperCopy()),
                     fs::perms::owner_read | fs::perms::owner_write | fs::perms::owner_exec, fs::perm_options::replace,
                     ec);
+
     std::string from = base::Fs::utf8(base::Fs::path(helper).parent_path());
 #if defined(__APPLE__) || defined(__linux__)
     from = base::Fs::utf8(base::Fs::path(from).parent_path() / "lib");
@@ -122,6 +129,7 @@ bool SelfUpdate::prepareDir(const SwapDir& d, std::string* err) const
                            fs::copy_options::overwrite_existing, ec))
         {
             *err = "cannot copy " + file + " beside the self-update helper";
+
             return false;
         }
     }
@@ -133,6 +141,7 @@ bool SelfUpdate::prepareDir(const SwapDir& d, std::string* err) const
 bool SelfUpdate::keepPrevious(const SwapPlan& plan, const SwapDir& d, std::string* err)
 {
     std::error_code ec;
+
     std::filesystem::copy_file(base::Fs::path(plan.previous), base::Fs::path(d.previousPackage()), ec);
 
     if (ec)
@@ -194,6 +203,7 @@ bool SelfUpdate::runsHere(const SwapDir& d, std::string* err)
 
     *err = "the self-update helper doesn't run here (" +
            (said.started ? "exit code " + std::to_string(said.exitCode) : said.error) + "); nothing was changed";
+
     return false;
 }
 
@@ -328,6 +338,7 @@ void SelfUpdate::reconcile()
     const SwapDir swapDir = dir();
     const auto st = swapDir.readState();
     const auto plan = swapDir.readPlan(nullptr);
+
     m_holding = false;
 
     if (!st || !plan)
@@ -376,6 +387,7 @@ void SelfUpdate::recordCommitted(const SwapPlan& plan, const SwapState& st, cons
     const std::string& from = plan.from;
     const std::string& to = plan.to;
     const InstallLog oldLog = from.empty() ? InstallLog() : InstallLogs::read(m_db, product, from);
+
     InstallLogs::replace(m_db, product, to, st.installLog);
 
     if (!from.empty() && from != to)

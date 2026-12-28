@@ -10,6 +10,7 @@ using base::TimePoint;
 std::string TaskRun::id(std::string_view task, TimePoint slot)
 {
     std::string at = base::Time::toIso(slot);
+
     const auto matches = [](char c)
     {
         return c == '-' || c == ':';

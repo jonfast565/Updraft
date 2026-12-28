@@ -51,6 +51,7 @@ std::optional<Events::One> Events::read(EVT_HANDLE event)
     one.channel = base::Text::fromWide(text(v[EvtSystemChannel]).c_str());
     const unsigned id = v[EvtSystemEventID].Type == EvtVarTypeUInt16 ? v[EvtSystemEventID].UInt16Val : 0;
     one.line.text = std::to_string(id) + ": " + message(provider, event);
+
     return one;
 }
 

@@ -49,6 +49,7 @@ int KeyCommand::run(const std::vector<std::string>& args)
 int KeyCommand::run(const std::vector<std::string>& args, const World& w)
 {
     updraft::base::CommandLine line("updraftctl key", "The approval keys saved on this computer");
+
     line.add({ "json", "", "show: machine-readable output", "" })
         .add({ "yes", "", "remove: I have another copy, or do not need it", "" })
         .add({ "api", "url", "github: GitHub Enterprise's API address", "https://api.github.com" })
@@ -146,7 +147,9 @@ int KeyCommand::backup(const std::string& file, const World& w)
 
     std::string why;
     const std::string code = RecoveryCode::make();
+
     w.err << "Your recovery code. Write it down; it is not shown again:\n\n    " << code << "\n\n";
+
     const auto typed = w.ask("Type it again", &why);
 
     if (!typed)
@@ -244,6 +247,7 @@ int KeyCommand::show(bool json, const World& w)
     {
         const std::string fingerprint = KeyFingerprint::of(k.publicKey);
         const std::string state = KeyRing::name(k.state);
+
         list.push(Json()
                       .set("fingerprint", fingerprint)
                       .set("state", state)

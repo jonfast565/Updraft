@@ -22,6 +22,7 @@ bool NearbyConfig::onlyKeys(const Json& o, std::initializer_list<std::string_vie
     if (!o.isObject())
     {
         *why = where + " must be an object";
+
         return false;
     }
 
@@ -30,6 +31,7 @@ bool NearbyConfig::onlyKeys(const Json& o, std::initializer_list<std::string_vie
         if (std::ranges::find(keys, k) == keys.end())
         {
             *why = where + ": unknown key '" + k + "'";
+
             return false;
         }
     }
@@ -47,6 +49,7 @@ bool NearbyConfig::readServe(const Json& o, NearbyConfig* out, std::string* why)
     if (!o["enabled"].isBool())
     {
         *why = "nearby.serve.enabled must be true or false";
+
         return false;
     }
 
@@ -56,6 +59,7 @@ bool NearbyConfig::readServe(const Json& o, NearbyConfig* out, std::string* why)
     if ((out->serve || o.contains("bind")) && !Address::single(out->bind))
     {
         *why = "nearby.serve.bind must be one IP address of this machine";
+
         return false;
     }
 
@@ -69,6 +73,7 @@ bool NearbyConfig::readServe(const Json& o, NearbyConfig* out, std::string* why)
     if (!port || *port < 1 || *port > 65535)
     {
         *why = "nearby.serve.port must be 1 to 65535";
+
         return false;
     }
 
@@ -86,6 +91,7 @@ bool NearbyConfig::readPeer(const Json& v, NearbyConfig* out, std::string* why)
     if (!plain)
     {
         *why = "nearby.from must be addresses like http://10.0.0.5:8071";
+
         return false;
     }
 
@@ -124,6 +130,7 @@ bool NearbyConfig::read(const Json& o, NearbyConfig* out, std::string* why)
     if (!o["from"].isArray() || o["from"].size() > kMaxPeers)
     {
         *why = "nearby.from must be a list of at most " + std::to_string(kMaxPeers) + " addresses";
+
         return false;
     }
 

@@ -29,6 +29,7 @@ struct TstDataCopies
     void write(int n)
     {
         const auto db = db::Database::open("sqlite:" + file, nullptr);
+
         REQUIRE((db && db->execute("CREATE TABLE IF NOT EXISTS t (n INTEGER)") &&
                  db->execute("INSERT INTO t VALUES (?)", { n })));
     }
@@ -36,6 +37,7 @@ struct TstDataCopies
     static std::int64_t rows(const std::string& of)
     {
         const auto db = db::Database::open("sqlite:" + of, nullptr);
+
         return db ? std::get<std::int64_t>(db->scalar("SELECT count(*) FROM t").value()) : -1;
     }
 
@@ -49,7 +51,9 @@ struct TstDataCopies
         REQUIRE(DataCopies::all(file).empty());
         UPDRAFT_COMPARE(DataCopies::before(file, "1.1.0"), std::string());
         write(2);
+
         const std::string first = file + ".before-1.1.0";
+
         UPDRAFT_COMPARE(DataCopies::all(file), std::vector<std::string>{ first });
         UPDRAFT_COMPARE(rows(first), 1);
         UPDRAFT_COMPARE(rows(file), 2);

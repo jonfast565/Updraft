@@ -3,7 +3,7 @@
 // | Description: Helpers for suites that run the fleet server in process: start it, and read the     |
 // |              report bodies it kept.                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "TestMachines.h"
@@ -46,6 +46,7 @@ public:
     static int count(const FleetServer& s)
     {
         const auto all = s.receivedBodies();
+
         const auto matches = [](const std::string& b)
         {
             return updraft::base::Json::parse(b).value_or(updraft::base::Json())["reports"].size() > 0;

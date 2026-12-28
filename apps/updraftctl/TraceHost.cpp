@@ -56,6 +56,7 @@ void TraceHost::writeJson(const uds::TraceEvent& e)
     }
 
     base::Json otherJson;
+
     otherJson.set("file", e.file)
         .set("line", e.line)
         .set("kind", e.kind)

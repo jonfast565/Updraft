@@ -17,6 +17,7 @@ namespace
 bool isFile(const std::string& p)
 {
     std::error_code none;
+
     return std::filesystem::is_regular_file(base::Fs::path(p), none);
 }
 
@@ -24,6 +25,7 @@ std::string accountName()
 {
     wchar_t name[257];
     DWORD n = 257;
+
     return GetUserNameW(name, &n) ? base::Fs::utf8(std::filesystem::path(name)) : std::string();
 }
 
@@ -84,6 +86,7 @@ base::Environment Shell::environment(base::Environment clean) const
 std::unique_ptr<Pty> Pty::start(const Options& o, std::string* why)
 {
     auto pty = std::make_unique<WindowsPty>();
+
     return pty->begin(o, why) ? std::unique_ptr<Pty>(std::move(pty)) : nullptr;
 }
 

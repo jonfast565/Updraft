@@ -31,6 +31,7 @@ std::string HelperMain::pass(const std::string& file)
 
     const char* p = std::getenv(kPass);
     const std::string pass = p ? p : "";
+
 #ifdef _WIN32
     _putenv_s(kPass, "");
 #else
@@ -110,6 +111,7 @@ int HelperMain::run(const std::vector<std::string>& args)
 int HelperMain::session(DeskHelper::Options h)
 {
     io::EventLoop loop;
+
     const auto over = [&loop]
     {
         loop.stop();
@@ -117,7 +119,9 @@ int HelperMain::session(DeskHelper::Options h)
 
     DeskHelper helper(loop, std::move(h), over);
     io::Timer look(loop);
+
     look.setRepeating(true);
+
     const auto callback = [&helper]
     {
         if (s_stop)

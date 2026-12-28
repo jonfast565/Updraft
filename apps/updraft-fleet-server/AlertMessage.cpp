@@ -22,6 +22,7 @@ std::string AlertMessage::clock(const std::string& iso)
 
     const auto utc = updraft::base::LocalTime::fromUtc(*otherIso);
     char out[40];
+
     std::snprintf(out, sizeof out, "%04d-%02d-%02d %02d:%02d", utc.year, utc.month, utc.day, utc.hour, utc.minute);
     return out;
 }
@@ -31,6 +32,7 @@ std::string AlertMessage::subject() const
     if (m_lines.size() == 1)
     {
         const Line& line = m_lines[0];
+
         return std::string("Updraft: ") + (line.alert.ended.empty() ? "" : "Over: ") + line.machine + ": " + line.title;
     }
 
@@ -84,6 +86,7 @@ Message AlertMessage::to(const updraft::fleet::AlertSettings& s, TimePoint now)
     message.date = now;
     message.id = "<" + updraft::base::Crypto::toHex(updraft::base::Crypto::randomBytes(16)) +
                  s.mail.from.substr(std::min(s.mail.from.size(), s.mail.from.find('@'))) + ">";
+
     return message;
 }
 
@@ -92,6 +95,7 @@ Message AlertMessage::mail(const updraft::fleet::AlertSettings& s, TimePoint now
     Message message = to(s, now);
     message.subject = subject();
     message.text = section("New", false) + section("Over", true) + "Open now: " + std::to_string(m_open) + "\n";
+
     return message;
 }
 
@@ -144,6 +148,7 @@ Message AlertMessage::trial(const updraft::fleet::AlertSettings& s, TimePoint no
     Message message = to(s, now);
     message.subject = "Updraft: Test";
     message.text = "This is how the fleet server's alerts arrive.\n";
+
     return message;
 }
 

@@ -19,6 +19,7 @@ bool DeskRelay::start(const Options& o, const updraft::http::HttpServer::Options
     if (!o.url.empty() && !updraft::fleet::DesktopGrant::validRelay(o.url))
     {
         *err = "--desk-url must be a wss address";
+
         return false;
     }
 
@@ -28,6 +29,7 @@ bool DeskRelay::start(const Options& o, const updraft::http::HttpServer::Options
     }
 
     RelayServer::Options options;
+
     m_agentKey = options.agentKey = updraft::base::Crypto::randomBytes(32);
     options.offers = o.offers;
     m_viewerKey = options.viewerKey = updraft::base::Crypto::randomBytes(32);
@@ -131,6 +133,7 @@ void DeskRelay::admit(const Command& c, const Holder& by)
 std::string DeskRelay::ticket(const std::string& session, const Holder& who) const
 {
     const auto it = m_holders.find(session);
+
     return m_relay && it != m_holders.end() && it->second == who && m_relay->has(session)
                ? updraft::fleet::RelayTicket::viewer(m_viewerKey, session)
                : std::string();
@@ -165,6 +168,7 @@ void DeskRelay::recheck(const std::function<bool(const Holder&)>& stillAllowed)
 updraft::base::Json DeskRelay::describe(std::uint16_t serverPort) const
 {
     updraft::base::Json json;
+
     json.set("enabled", on());
 
     if (!on())

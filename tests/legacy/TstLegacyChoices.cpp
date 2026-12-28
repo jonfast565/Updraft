@@ -32,8 +32,10 @@ class TstLegacyChoices
         bool run(const std::vector<std::string>& args)
         {
             u.put(u.state() + "/config.jsn", settings.dump());
+
             legacy::Cli cli(m, u.state());
             const int code = cli.run(args);
+
             REQUIRE(code != legacy::Cli::Usage);
             view = legacy::View::fromIni(cli.view().ini());
             why = cli.error();
@@ -78,6 +80,7 @@ public:
     void pausedInstallsNothingByItself()
     {
         Computer computer;
+
         computer.automatic();
         REQUIRE(computer.run({ "pause" }));
         REQUIRE((computer.view.paused && contains(computer.view.status.text, "Paused")));
@@ -95,6 +98,7 @@ public:
     void aSkippedVersionIsNotOffered()
     {
         Computer computer;
+
         computer.automatic();
         computer.settings.set("maintenance_window", Json().set("start", "00:00").set("end", "00:00"));
         REQUIRE(computer.run({ "pause" }));
@@ -111,6 +115,7 @@ public:
         REQUIRE(contains(computer.why, "nothing to skip"));
 
         Computer otherComputer;
+
         REQUIRE(otherComputer.run({ "skip", "fix" }));
         REQUIRE(otherComputer.run({ "unskip", "fix" }));
         UPDRAFT_COMPARE(otherComputer.fix().state.text, std::string("Ready"));
@@ -120,6 +125,7 @@ public:
     {
         Computer computer; // "ask": choosing a time is the yes
         const std::string at = computer.local(computer.m.time + hours(5));
+
         REQUIRE(!computer.run({ "later", "fix", "window" }));
         REQUIRE(contains(computer.why, "maintenance_window"));
         REQUIRE(computer.run({ "later", "fix", at }));
@@ -154,11 +160,15 @@ public:
     void waitsForTheWindow()
     {
         Computer computer;
+
         computer.automatic();
+
         const auto now = base::LocalTime::fromUtc(computer.m.time);
+
         const auto clock = [&](int plus)
         {
             char t[8];
+
             std::snprintf(t, sizeof t, "%02d:00", (now.hour + plus) % 24);
             return std::string(t);
         };
@@ -173,6 +183,7 @@ public:
         UPDRAFT_COMPARE(computer.runs(), std::size_t(1));
 
         Computer otherComputer; // a product's own schedule instead; "later … window" means the next time it allows
+
         otherComputer.settings.set(
             "products",
             Json(Json::Array
@@ -194,6 +205,7 @@ public:
     {
         Computer computer;
         const Json stable = Json().set("version", "1.0.0").set("force_after_hours", 24);
+
         computer.u.policy(++computer.serial, Json().set("channels", Json().set("stable", stable)));
         REQUIRE(computer.run({ "check" }));
         computer.m.time += hours(23);
@@ -207,6 +219,7 @@ public:
     void changesTheChannel()
     {
         Computer computer;
+
         computer.u.release("2.0.0");
         computer.u.policy(
             ++computer.serial,
@@ -224,6 +237,7 @@ public:
     void goesBackToTheVersionBefore()
     {
         Computer computer;
+
         REQUIRE(computer.run({ "install", "fix" }));
         REQUIRE(computer.fix().previous.empty());
         computer.offer("2.0.0", &TstLegacyChoices::removable);
@@ -254,7 +268,9 @@ public:
         UPDRAFT_COMPARE(computer.fix().installed, std::string("1.0.0"));
         REQUIRE((computer.fix().skipped && computer.fix().previous.empty()));
         computer.automatic();
+
         const std::size_t before = computer.runs();
+
         REQUIRE(computer.run({ "check" })); // and does not come back by itself
         UPDRAFT_COMPARE(computer.runs(), before);
     }
@@ -263,6 +279,7 @@ public:
     void thePublisherTakesAVersionBack()
     {
         Computer computer;
+
         REQUIRE(computer.run({ "install", "fix" }));
         computer.offer("2.0.0", &TstLegacyChoices::removable);
         REQUIRE(computer.run({ "install", "fix" }));
@@ -285,17 +302,21 @@ public:
     {
         Computer computer;
         std::string server;
+
         const auto args = [&](test::TestFleet& f)
         {
             server = f.service("server", { Right::kPolicy, Right::kSettings });
         };
 
         computer.u.trust(args);
+
         const auto says = [&](Json product, Json extra = Json(Json::Object{}))
         {
             extra.set("serial", ++computer.serial).set("products", Json().set("fix", std::move(product)));
+
             const std::string text = extra.dump();
             const std::string file = computer.u.root() + "/channels.json";
+
             UpdateFolder::put(file, text);
             UpdateFolder::put(file + ".sig", Signatures::file(DocumentKind::Policy, text, server));
             REQUIRE_MESSAGE(computer.run({ "check" }), computer.why);
@@ -306,6 +327,7 @@ public:
             std::string why;
             const auto signature =
                 StepBack::sign({ "fix", from, to, computer.m.time - hours(1), computer.m.time + hours(48) }, key, &why);
+
             REQUIRE_MESSAGE(signature, why);
             return Json().set(
                 "step_backs",
@@ -320,8 +342,10 @@ public:
         computer.u.release("2.0.0", "FIX.BAT", &TstLegacyChoices::removable);
         says(UpdateFolder::channel("2.0.0"));
         UPDRAFT_COMPARE(computer.fix().installed, std::string("2.0.0"));
+
         const Json lower = UpdateFolder::channel("1.0.0");
         const Json pinned = UpdateFolder::channel("2.0.0").set("pins", Json().set("host-group:all", "1.0.0"));
+
         computer.settings.set("host_groups", Json(Json::Array{ "all" }));
 
         const Json recalled = UpdateFolder::channel("1.0.0").set("recalled", Json(Json::Array{ "2.0.0" }));
@@ -344,7 +368,9 @@ public:
     void automationStaysSmall()
     {
         Computer computer;
+
         REQUIRE(computer.run({ "check" }));
+
         const auto known = [&computer]
         {
             for (const auto& [name, value] : computer.view.facts)
@@ -375,6 +401,7 @@ public:
         REQUIRE_MESSAGE(computer.run({ "check" }), computer.why);
         REQUIRE_MESSAGE((known().starts_with(before + ". The newest was refused: ") && contains(known(), "50")),
                         known());
+
         const auto dropMachine = [&](test::TestFleet& f)
         {
             f.account("bot").machines.pop_back();
@@ -389,7 +416,9 @@ public:
     void aVersionThatCannotBeUndone()
     {
         Computer computer;
+
         REQUIRE(computer.run({ "install", "fix" }));
+
         const auto change = [](Json& a, Json& m)
         {
             removable(a, m);
@@ -401,6 +430,7 @@ public:
         REQUIRE(!computer.run({ "rollback", "fix" }));
         REQUIRE(contains(computer.why, "does not allow going back from 2.0.0"));
         UPDRAFT_COMPARE(computer.m.installedRuns.size(), std::size_t(0));
+
         const auto allowDowngrade = [](Json&, Json& m)
         {
             m.set("downgrade_allowed", true);
@@ -421,6 +451,7 @@ public:
         };
 
         Computer computer;
+
         updated(computer);
         computer.m.time += std::chrono::hours(72);
         REQUIRE(!computer.run({ "rollback", "fix" }));
@@ -430,9 +461,12 @@ public:
         REQUIRE(contains(computer.why, "turned off"));
         computer.settings.set("undo_window_hours", 100);
         REQUIRE_MESSAGE(computer.run({ "rollback", "fix" }), computer.why);
+
         Computer late;
+
         updated(late);
         late.m.time += std::chrono::hours(500);
+
         const auto change = [](Json&, Json& m)
         {
             m.set("downgrade_allowed", true);
@@ -440,7 +474,9 @@ public:
 
         late.u.release("1.0.0", "FIX.BAT", change);
         REQUIRE_MESSAGE(late.run({ "rollback", "fix" }), late.why); // its publisher let people go back to it
+
         Computer wrong;
+
         updated(wrong);
         wrong.m.time -= std::chrono::hours(5); // the clock went back: nobody knows how long ago that was
         REQUIRE(!wrong.run({ "rollback", "fix" }));
@@ -451,6 +487,7 @@ public:
     void aFailedWayBackWaitsForAPerson()
     {
         Computer computer;
+
         REQUIRE(computer.run({ "install", "fix" }));
         computer.offer("2.0.0", &TstLegacyChoices::removable);
         REQUIRE(computer.run({ "install", "fix" }));
@@ -474,10 +511,13 @@ public:
     void whyItCannotGoBack()
     {
         Computer computer;
+
         REQUIRE(computer.run({ "install", "fix" }));
         computer.offer("2.0.0");
         REQUIRE(computer.run({ "install", "fix" }));
+
         const std::size_t before = computer.runs();
+
         REQUIRE(!computer.run({ "rollback", "fix" }));
         REQUIRE(contains(computer.why, "names no way to uninstall it"));
         computer.u.policy(++computer.serial,
@@ -499,6 +539,7 @@ public:
     void installsAgain()
     {
         Computer computer;
+
         REQUIRE(!computer.run({ "reinstall", "fix" }));
         REQUIRE(computer.run({ "install", "fix" }));
         computer.offer("2.0.0");
@@ -511,6 +552,7 @@ public:
     void aFailedHealthCheckGoesBack()
     {
         Computer computer;
+
         const auto checked = [&](bool with)
         {
             Json json = Json().set("name", "fix");
@@ -555,6 +597,7 @@ public:
     void checksWhoApprovedIt()
     {
         Computer computer;
+
         const auto by = [](const char* name)
         {
             return [name](Json& a, Json&)
@@ -576,6 +619,7 @@ public:
     {
         Computer computer;
         Contents contents;
+
         const auto look = [&]
         {
             contents.show(computer.view);
@@ -633,11 +677,13 @@ public:
     static Contents three()
     {
         legacy::View view;
+
         const auto add = [&](const char* name, const char* state, bool can)
         {
             legacy::View::Software software;
             software.name = software.title = name, software.target = "2.0", software.channel = "stable",
             software.state.text = state, software.canInstall = can;
+
             view.software.push_back(software);
         };
 
@@ -672,6 +718,7 @@ public:
         };
 
         Contents contents;
+
         contents.show(view);
         return contents;
     }
@@ -681,6 +728,7 @@ public:
     {
         using Tab = Contents::Tab;
         Contents contents = three();
+
         contents.select(2);
         contents.seek(Tab::Updates, "  tools PAINT ");
         UPDRAFT_COMPARE(contents.sought(Tab::Updates), std::string("tools PAINT"));
@@ -708,6 +756,7 @@ public:
     {
         using Tab = Contents::Tab;
         Contents contents = three();
+
         contents.seek(Tab::History, "fonts");
         UPDRAFT_COMPARE(contents.rows(Tab::History).size(), std::size_t(2));
         REQUIRE(contains(contents.copied(0), "Disk is full"));

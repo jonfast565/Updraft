@@ -101,11 +101,15 @@ public:
             }
 
             const QString root = sys.value("SystemRoot");
+
             ref.insert("PATH", win ? root + "\\System32;" + root + ";" + root + "\\System32\\Wbem;" + root +
                                          "\\System32\\WindowsPowerShell\\v1.0"
                                    : QStringLiteral("/usr/bin:/bin:/usr/sbin:/sbin"));
+
             QStringList want = ref.toStringList();
+
             want.sort();
+
             QStringList got;
 
             for (const std::string& e : ExternalInstaller::cleanEnvironment(os).entries())

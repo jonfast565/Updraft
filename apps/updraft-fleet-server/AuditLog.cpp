@@ -132,6 +132,7 @@ void AuditLog::command(const std::string& event, std::string_view envelope, cons
 
     Json targets;
     Json detail;
+
     targets.set("all", decoded->allMachines)
         .set("host_groups", shortList(decoded->hostGroups))
         .set("machines", shortList(decoded->machines))
@@ -141,6 +142,7 @@ void AuditLog::command(const std::string& event, std::string_view envelope, cons
         .set("serial", decoded->serial)
         .set("expires", Time::toIso(decoded->expires))
         .set("targets", std::move(targets));
+
     Json keys = Json::Array{};
 
     for (const updraft::Signature& one : env->signatures)
@@ -211,6 +213,7 @@ void AuditLog::rulesChanged(const Json& before, const Json& after, TimePoint now
     }
 
     Json detail;
+
     detail.set("rules", std::int64_t(is.size()));
 
     const std::pair<const char*, const std::vector<std::string>*> lists[] =
@@ -333,6 +336,7 @@ std::string AuditLog::routeOf(const std::string& path)
 void AuditLog::refused(Refusal group, const std::string& event, Json detail, TimePoint now)
 {
     flush(now);
+
     Window& window = m_windows[group];
 
     if (window.listed == 0)
@@ -442,6 +446,7 @@ std::optional<AuditPage> AuditLog::page(const AuditQuery& q) const
         entry.outcome = r.text(3);
         entry.subject = r.text(4);
         entry.detail = Json::parse(r.text(5)).value_or(Json(Json::Object{}));
+
         page.entries.push_back(std::move(entry));
     }
 

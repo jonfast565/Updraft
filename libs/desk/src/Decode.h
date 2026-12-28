@@ -2,7 +2,7 @@
 // | File:        Decode.h                                                                            |
 // | Description: Reads each kind of screen sharing message from bytes, checking every value.         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Reader.h"
@@ -22,6 +22,7 @@ public:
     static Codec codec(Reader& r)
     {
         const int c = r.u8(int(Codec::KeptTiles));
+
         r.check(c >= 1);
         return Codec(c);
     }
@@ -44,6 +45,7 @@ public:
     {
         const bool visible = r.flag();
         const double x = r.part();
+
         return { visible, x, r.part() };
     }
 

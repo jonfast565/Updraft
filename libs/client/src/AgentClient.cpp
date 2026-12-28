@@ -17,6 +17,7 @@ AgentClient::AgentClient(io::Reactor& reactor, std::vector<std::string> candidat
       m_retry(reactor)
 {
     m_retry.setRepeating(true);
+
     const auto callback = [this]
     {
         tryConnect();
@@ -36,6 +37,7 @@ void AgentClient::start()
 Json AgentClient::pv(const std::string& product, const std::string& version)
 {
     Json object = Json::Object();
+
     object.set("product", product);
     object.set("version", version);
     return object;
@@ -44,6 +46,7 @@ Json AgentClient::pv(const std::string& product, const std::string& version)
 void AgentClient::cancel(std::int64_t job)
 {
     Json object = Json::Object();
+
     send("cancel", object.set("job", Json(job)));
 }
 
@@ -117,6 +120,7 @@ void AgentClient::controlWork(const std::string& op, std::int64_t job, const std
 void AgentClient::setChannel(const std::string& product, const std::string& channel)
 {
     Json object = Json::Object();
+
     object.set("product", product);
     send("setChannel", object.set("channel", channel));
 }
@@ -147,6 +151,7 @@ void AgentClient::tryConnect()
     };
 
     ipc->onEvent(onAgentEvent);
+
     const auto onClosed = [this]
     {
         auto path = [this, alive = std::weak_ptr<bool>(m_alive)]
@@ -169,6 +174,7 @@ void AgentClient::connectedNow()
 {
     m_connected = true;
     m_retry.stop();
+
     const std::weak_ptr<bool> alive = m_alive;
 
     if (m_listener.connectionChanged)
@@ -207,6 +213,7 @@ void AgentClient::lost()
     m_jobs = Json::Array();
     m_history = Json::Array();
     m_retry.start(m_retryEvery);
+
     const std::weak_ptr<bool> alive = m_alive;
 
     if (m_listener.connectionChanged)
@@ -287,6 +294,7 @@ void AgentClient::loadHistory(int limit)
     }
 
     Json object = Json::Object();
+
     fetch("history", object.set("limit", m_historyLimit), "events", &AgentClient::m_history, &Listener::historyChanged);
 }
 
@@ -298,6 +306,7 @@ void AgentClient::loadJobs(int limit)
     }
 
     Json object = Json::Object();
+
     fetch("jobs", object.set("limit", m_jobsLimit), "jobs", &AgentClient::m_jobs, &Listener::jobsChanged);
 }
 
@@ -341,6 +350,7 @@ void AgentClient::onJobProgress(const Json& event)
     const std::weak_ptr<bool> alive = m_alive;
     const bool newJob = m_progress["job"].integer().value_or(-1) != event["job"].integer().value_or(-2);
     const bool newPhase = newJob || m_progress["phase"].asString() != event["phase"].asString();
+
     m_progress = event;
     m_progressAt = Clock::now();
     fire(m_listener.progressChanged);
@@ -359,6 +369,7 @@ void AgentClient::onJobProgress(const Json& event)
 void AgentClient::onJobFinished(const Json& event)
 {
     const std::weak_ptr<bool> alive = m_alive;
+
     m_progress = Json::Object();
     fire(m_listener.progressChanged);
 
@@ -381,6 +392,7 @@ void AgentClient::onJobFinished(const Json& event)
 void AgentClient::onStateChanged(const Json& event)
 {
     const std::weak_ptr<bool> alive = m_alive;
+
     m_status = event;
     fire(m_listener.statusChanged);
 
@@ -408,6 +420,7 @@ void AgentClient::onRelease(const std::function<void(const Json&)>& tell, const 
 void AgentClient::onLog()
 {
     const std::weak_ptr<bool> alive = m_alive;
+
     loadHistory();
 
     if (!alive.expired())

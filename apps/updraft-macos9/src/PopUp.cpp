@@ -29,6 +29,7 @@ void PopUp::draw(const Rect& at, const std::string& text, bool can)
 int PopUp::choose(short menu, const Rect& at, const std::vector<std::string>& names, int chosen)
 {
     const MenuHandle list = GetMenuHandle(menu);
+
     Controls::list(list, names, chosen);
 
     Point corner =
@@ -38,7 +39,9 @@ int PopUp::choose(short menu, const Rect& at, const std::vector<std::string>& na
     };
 
     LocalToGlobal(&corner);
+
     const long choice = PopUpMenuSelect(list, corner.v, corner.h, short(std::max(0, chosen) + 1));
+
     return (choice >> 16) == menu ? int(choice & 0xffff) - 1 : -1;
 }
 

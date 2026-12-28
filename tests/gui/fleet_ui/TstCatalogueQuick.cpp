@@ -40,11 +40,14 @@ public:
     void aPackageIsOffered()
     {
         World world;
+
         world.go();
         UPDRAFT_COMPARE(int(world.catalog()->shelf()->state()), int(SoftwareShelf::Empty));
         world.look("catalogue-00-empty");
         world.click("offerPackage");
+
         PackageForm* form = world.catalog()->form();
+
         UPDRAFT_TRY(QuickLook::item(world.w(), "idField"), 5000);
         UPDRAFT_COMPARE(form->ids(), (QStringList{ "notes", "viewer" })); // what the machines have
         UPDRAFT_COMPARE(form->whyNot(), QString("Say which product it is."));
@@ -85,7 +88,9 @@ public:
         form->save();
         world.approve();
         UPDRAFT_TRY_MESSAGE(world.store()->catalog().find("notes"), qPrintable(form->refused()), 10000);
+
         const auto& package = world.package("notes");
+
         UPDRAFT_COMPARE(package.name, std::string("Notes"));
         UPDRAFT_COMPARE(package.tags, (std::vector<std::string>{ "office", "editor" }));
         REQUIRE((!package.icon.empty() && !package.iconPlain.empty()));
@@ -101,8 +106,10 @@ public:
     void theTabsStayWhereTheyAre()
     {
         World world;
+
         world.go();
         world.click("offerPackage");
+
         const auto item = [&](const char* name)
         {
             return QuickLook::item(world.w(), name);
@@ -114,6 +121,7 @@ public:
         };
 
         UPDRAFT_TRY(item("idField"), 5000);
+
         const auto foot = [&]
         {
             return world.w()->height() - item("yes")->mapToScene({ 0, item("yes")->height() }).y();
@@ -122,8 +130,10 @@ public:
         UPDRAFT_TRY_MESSAGE(std::abs(tabs() - foot()) < 60,
                             qPrintable(QStringLiteral("%1 above, %2 below").arg(tabs()).arg(foot())), 5000);
         QTest::qWait(400); // it is open
+
         const double at = tabs();
         const double below = foot();
+
         world.catalog()->form()->setPage(PackageForm::Source);
         UPDRAFT_TRY(foot() > below + 40, 5000);
         UPDRAFT_COMPARE(tabs(), at);
@@ -136,10 +146,13 @@ public:
     void textNeedsNoKey()
     {
         World world;
+
         world.go();
         world.offer("notes", { { "name", "Notes" }, { "summary", "Old" } });
+
         const std::string grant = world.package("notes").grant;
         PackageForm* form = world.catalog()->form();
+
         world.catalog()->shelf()->select("notes");
         world.click("editPackage");
         UPDRAFT_COMPARE(form->whyNot(), QString("Nothing is different yet."));
@@ -171,10 +184,13 @@ public:
     void aSystemPackageIsSentByItsName()
     {
         World world;
+
         world.go();
+
         const auto offer = [&](const char* id, std::initializer_list<const char*> managers, const char* last)
         {
             PackageForm* form = world.catalog()->form();
+
             world.catalog()->offer(id);
             form->setKind(PackageForm::System);
 
@@ -194,7 +210,9 @@ public:
         UPDRAFT_COMPARE(world.catalog()->whyNotSend(), QString());
         world.catalog()->send();
         UPDRAFT_COMPARE(world.desk()->sending()->action(), QString("packages"));
+
         auto* form = world.desk()->sending()->formOf<PackagesForm>();
+
         UPDRAFT_COMPARE(form->names()->chosen(), QStringList{ "tree" });
         world.desk()->sending()->close();
         offer("fd", { "apt" }, "fd-find");
@@ -206,6 +224,7 @@ public:
     void whatIsInstalledCanBeOffered()
     {
         World world;
+
         world.go();
         world.software()->setView(SoftwareDesk::Installed);
         world.click("row-viewer");
@@ -225,11 +244,14 @@ public:
     void bothViewsAndTheFilters()
     {
         World world;
+
         world.go();
         world.offer("notes", { { "name", "Notes" }, { "publisher", "Acme" }, { "tags", "office" } });
         world.offer("atlas", { { "name", "Atlas" }, { "publisher", "Maps Ltd" }, { "approval", true } });
         world.catalog()->close();
+
         SoftwareShelf* shelf = world.catalog()->shelf();
+
         UPDRAFT_TRY_COMPARE(shelf->rowCount(), 2, 5000);
         world.look("catalogue-08-icons");
         world.click("asList");
@@ -253,6 +275,7 @@ public:
     void whoMayNotIsTold()
     {
         World world;
+
         world.go("oscar");
         REQUIRE(!QuickLook::enabled(world.w(), "offerPackage"));
         REQUIRE(!world.catalog()->whyNot().isEmpty());
@@ -270,6 +293,7 @@ public:
     void withoutAServerThatApproves()
     {
         World world;
+
         world.publishing.setDestination({}); // chosen by a person: the server's own signing does not change it
         world.enterTwice("alice");
         REQUIRE(!world.publishing.byServer());
@@ -281,16 +305,20 @@ public:
         UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Settings));
         UPDRAFT_COMPARE(world.desk()->settings()->chosen(), QString("publishing"));
         world.desk()->setPlace(ConsoleDesk::Software);
+
         publish::Destination to;
         to.kind = publish::Destination::Kind::Folder;
         to.folder = world.path("site");
         to.path = "channels.json";
+
         REQUIRE(Fs::makeDirs(to.folder));
         world.publishing.setDestination(to);
         UPDRAFT_TRY_COMPARE(int(world.store()->state()), int(CatalogStore::Ready), 10000);
         world.offer("notes", { { "name", "Notes" } });
+
         const auto json = Fs::readFile(world.path("site/catalog.json"), 1 << 20);
         const auto sig = Fs::readFile(world.path("site/catalog.json.sig"), 1 << 20);
+
         REQUIRE((json && sig));
         UPDRAFT_COMPARE(
             world.fleet.trust().vouched(DocumentKind::Catalog, Right::kSoftware, *json, *sig, base::Time::now()),
@@ -298,6 +326,7 @@ public:
         world.catalog()->form()->begin("notes", true);
         world.catalog()->form()->set("summary", "Text");
         UPDRAFT_COMPARE(world.catalog()->form()->verb(), QString("Approve…")); // here text needs a key as well
+
         // somebody else publishes meanwhile: theirs is not written over
         REQUIRE(Fs::writeFileAtomic(world.path("site/catalog.json"), *json + "\n"));
         world.catalog()->form()->save();
@@ -312,16 +341,20 @@ public:
     void aNewerConsoleIsNamed()
     {
         World world;
+
         world.publishing.setDestination({});
         world.enterTwice("alice");
+
         publish::Destination to;
         to.kind = publish::Destination::Kind::Folder;
         to.folder = world.path("site");
         to.path = "channels.json";
+
         const auto write = [&](const std::string& version, bool approved)
         {
             const std::string json = R"({"serial":1,"products":{"updraft-fleet":{"channels":{"stable":{"version":")" +
                                      version + R"(","rollout_pct":100}}}}})";
+
             REQUIRE((publish::PolicyFile
             {
                 json, Signatures::file(DocumentKind::Policy, json,
@@ -348,10 +381,13 @@ public:
     void softwareIsSorted()
     {
         World world;
+
         world.go();
         world.offer("notes", { { "name", "Notes" } });
         world.software()->setView(SoftwareDesk::Categories);
+
         SortingForm* form = world.sorting()->form();
+
         world.click("newSorting");
         world.click("newSoftwareCategory");
         UPDRAFT_TRY(QuickLook::item(world.w(), "sortingTitle"), 5000);
@@ -394,20 +430,27 @@ public:
     void machinesAreSorted()
     {
         World world;
+
         world.go();
         world.software()->setView(SoftwareDesk::Categories);
+
         FleetSorting* all = world.core.sorting();
+
         UPDRAFT_TRY(all->known() && world.sorting()->list()->rowOf("machines:role") >= 0,
                     10000); // the server starts with four
+
         const auto tagged = world.s.call("PUT", "/admin/machines/0000000000000010/about", world.client.token(),
                                          Json().set("tags", Json(Json::Array{ Json("role.kiosk") })));
+
         REQUIRE_MESSAGE(tagged.status == 200, tagged.text);
         all->load();
         UPDRAFT_TRY_COMPARE(all->loose().value("role.kiosk"), 1, 10000);
         world.sorting()->choose("machines:role");
         UPDRAFT_COMPARE(world.sorting()->nothing(), QString("It has no values yet."));
         world.click("editSorting");
+
         SortingForm* form = world.sorting()->form();
+
         UPDRAFT_COMPARE(int(form->loose().size()), 1);
         world.click("loose:kiosk"); // the tag becomes the value
         REQUIRE(form->loose().isEmpty());
@@ -436,6 +479,7 @@ public:
     void smartGroupsAreMade()
     {
         World world;
+
         world.go("oscar"); // an operator may: nothing is signed for them
         world.software()->setView(SoftwareDesk::Categories);
         UPDRAFT_TRY(world.core.sorting()->known(), 10000);
@@ -445,7 +489,9 @@ public:
         world.click("newSmartGroup");
         UPDRAFT_TRY(QuickLook::item(world.w(), "sortingTitle"), 5000);
         world.type("sortingTitle", "Low on space");
+
         SortingForm* form = world.sorting()->form();
+
         UPDRAFT_COMPARE(form->whyNot(), QString("Say which machines are in it."));
         world.type("ruleText", "disk.free <");
         REQUIRE(!form->whereProblem().isEmpty());

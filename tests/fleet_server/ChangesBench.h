@@ -3,7 +3,7 @@
 // | Description: Sends a machine's reports to a server store day by day and reads back the changes   |
 // |              it noted.                                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Store.h"
@@ -25,6 +25,7 @@ struct ChangesBench
         const auto parsed = base::Json::parse(R"({"type":"state","machine":")" + test::Store::kMachine +
                                               R"(","platform":"linux-x86_64","agent":"1.0.0","products":[)" + products +
                                               "]" + rest + "}");
+
         REQUIRE(parsed);
         send(*parsed, days);
     }
@@ -35,6 +36,7 @@ struct ChangesBench
     {
         const auto optional =
             list.empty() ? std::optional(base::Json()) : base::Json::parse(R"({"volumes":[],"disks":[)" + list + "]}");
+
         REQUIRE(optional);
         send(base::Json().set("type", "disks").set("machine", test::Store::kMachine).set("report", *optional));
     }

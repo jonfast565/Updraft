@@ -24,9 +24,11 @@ void TraySink::show(const notify::Notification& n)
     }
 
     m_lastAction = n.action;
+
     const auto icon = n.severity == notify::Severity::Critical  ? QSystemTrayIcon::Critical
                       : n.severity == notify::Severity::Warning ? QSystemTrayIcon::Warning
                                                                 : QSystemTrayIcon::Information;
+
     m_tray->showMessage(n.title, n.body, icon);
 }
 

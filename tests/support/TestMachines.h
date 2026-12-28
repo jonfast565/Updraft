@@ -3,7 +3,7 @@
 // | Description: Machines that join an in-process fleet server and sign what they send, as a real    |
 // |              agent does.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Machines for suites that run the fleet server in process: each one joins with a code and signs what it sends, as a
@@ -43,6 +43,7 @@ public:
     static void of(FleetServer& s)
     {
         const std::lock_guard guard(lock());
+
         servers()[s.port()] = &s;
         Fetch::sign = &authorization;
     }
@@ -79,6 +80,7 @@ public:
         const auto now =
             std::chrono::duration_cast<std::chrono::milliseconds>(base::Time::now().time_since_epoch()).count();
         proof.counter = one.counter = std::max<std::int64_t>(one.counter + 1, now);
+
         return proof.header({ method, parsedUrl->path(), body }, it->second->m_register->realm(), one.key);
     }
 
@@ -86,6 +88,7 @@ public:
     static bool followAssignments(FleetServer& s, base::TimePoint now)
     {
         bool changed = false;
+
         const auto tickAssignments = [&]
         {
             changed = s.m_assignments->tick(now);
@@ -101,6 +104,7 @@ public:
     static std::string keyOf(FleetServer& s, const std::string& machine)
     {
         std::string key;
+
         const auto readKey = [&]
         {
             if (const auto row = s.m_db->queryRow("SELECT key FROM enrolled_machines WHERE machine = ?", { machine }))
@@ -117,6 +121,7 @@ public:
     static std::string secretOf(FleetServer& s, const std::string& machine)
     {
         const std::lock_guard guard(lock());
+
         return machines()[{ s.m_register->realm(), machine }].key;
     }
 
@@ -136,6 +141,7 @@ public:
     {
         const std::string sql = hidden ? "UPDATE commands SET sent_schedule = schedule, schedule = NULL WHERE id = ?"
                                        : "UPDATE commands SET schedule = sent_schedule WHERE id = ?";
+
         const auto addCommands = [&]
         {
             if (hidden)
@@ -172,6 +178,7 @@ public:
     {
         const EnrolCode enrolCode = code(s);
         std::string why;
+
         REQUIRE_MESSAGE(base::Fs::makeDirs(stateDir), stateDir);
         REQUIRE_MESSAGE(
             base::Fs::writeFileAtomic(stateDir + "/enrol.code", enrolCode.text(), base::Fs::Access::Private, &why),
@@ -183,6 +190,7 @@ public:
     static base::Json report(FleetServer& s, const std::string& machine, const base::Json& sent)
     {
         base::Json answer;
+
         const auto takeReport = [&]
         {
             answer = s.takeReports(machine, sent);
@@ -203,18 +211,21 @@ private:
     static std::mutex& lock()
     {
         static std::mutex otherMutex;
+
         return otherMutex;
     }
 
     static std::map<std::uint16_t, FleetServer*>& servers()
     {
         static std::map<std::uint16_t, FleetServer*> s;
+
         return s;
     }
 
     static std::map<std::pair<std::string, std::string>, One>& machines()
     {
         static std::map<std::pair<std::string, std::string>, One> m;
+
         return m;
     }
 
@@ -241,6 +252,7 @@ private:
     {
         const EnrolCode enrolCode = newCode();
         const auto now = base::Time::now();
+
         const auto addCode = [&]
         {
             const auto currentCode =
@@ -249,6 +261,7 @@ private:
                                           .set("uses", 1)
                                           .set("until", base::Time::toIso(now + std::chrono::hours(24))),
                                       "test", now);
+
             REQUIRE_MESSAGE(currentCode.status == 200, currentCode.body.dump());
         };
 
@@ -259,6 +272,7 @@ private:
     static bool gone(FleetServer& s, const std::string& machine) // forgotten, so it has to join again
     {
         bool here = false;
+
         const auto lookForMachine = [&]
         {
             here = s.m_db->queryRow("SELECT machine FROM enrolled_machines WHERE machine = ?", { machine }).has_value();
@@ -272,6 +286,7 @@ private:
                             const base::Crypto::KeyPair& pair = base::Crypto::generateKeyPair())
     {
         const EnrolCode enrolCode = code(s);
+
         const auto enrol = [&]
         {
             const auto enrolled =
@@ -280,6 +295,7 @@ private:
                                         .set("statement", MachineKey::make(machine, pair.secretKey))
                                         .set("check", EnrolCode::check(enrolCode.secret(), machine, pair.publicKey)),
                                     base::Time::now());
+
             REQUIRE_MESSAGE(enrolled.status == 200, enrolled.body.dump());
         };
 

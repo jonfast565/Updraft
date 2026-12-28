@@ -68,7 +68,9 @@ H264Headers::H264Headers(int width, int height, int fps)
 H264Headers::Bits H264Headers::unit(int type, const BitWriter& w)
 {
     std::string out("\0\0\0\1", 4);
+
     out.push_back(char(0x60 | type)); // every picture is one that others are made from
+
     std::size_t added = 0;
 
     int zeros = 0;
@@ -91,6 +93,7 @@ H264Headers::Bits H264Headers::unit(int type, const BitWriter& w)
 std::string H264Headers::sequence() const
 {
     BitWriter writer;
+
     writer.bits(66, 8);   // Baseline
     writer.bits(0xC0, 8); // ... Constrained
     writer.bits(std::uint32_t(m_level), 8);
@@ -103,8 +106,10 @@ std::string H264Headers::sequence() const
     writer.ue(std::uint32_t(blocksDown() - 1));
     writer.flag(true); // whole frames
     writer.flag(true);
+
     const int right = (blocksAcross() * 16 - m_width) / 2;
     const int bottom = (blocksDown() * 16 - m_height) / 2;
+
     writer.flag(right || bottom);
 
     if (right || bottom)
@@ -143,6 +148,7 @@ std::string H264Headers::sequence() const
 std::string H264Headers::picture() const
 {
     BitWriter writer;
+
     writer.ue(0);
     writer.ue(0);
     writer.flag(false); // CAVLC
@@ -163,6 +169,7 @@ std::string H264Headers::picture() const
 H264Headers::Bits H264Headers::slice(bool key, std::uint32_t number, std::uint32_t keys) const
 {
     BitWriter writer;
+
     slice(&writer, key, number, keys);
     return unit(key ? 5 : 1, writer);
 }

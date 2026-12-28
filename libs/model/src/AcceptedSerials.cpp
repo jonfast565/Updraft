@@ -15,6 +15,7 @@ bool AcceptedSerials::restore(std::string_view saved)
     if (saved.empty())
     {
         *this = next;
+
         return true;
     }
 
@@ -45,6 +46,7 @@ bool AcceptedSerials::restore(std::string_view saved)
     }
 
     *this = std::move(next);
+
     return true;
 }
 
@@ -71,6 +73,7 @@ std::string AcceptedSerials::toJson() const
 bool AcceptedSerials::counts(const std::string& account, const Trust& trust, std::string_view machineId) const
 {
     const Account* found = trust.file() ? trust.file()->find(account) : nullptr;
+
     return found && found->allows(m_right) && found->covers(machineId);
 }
 
@@ -145,7 +148,9 @@ std::string AcceptedSerials::admit(const Offered& d, const Trust& trust, std::st
     }
 
     const AcceptedSerials before = *this;
+
     accept(d.signer, d.serial, d.sha256);
+
     std::string why;
 
     if (toJson() == before.toJson() || save(&why))
@@ -154,6 +159,7 @@ std::string AcceptedSerials::admit(const Offered& d, const Trust& trust, std::st
     }
 
     *this = before;
+
     return d.name + " could not be remembered, so it is not used: " + why;
 }
 

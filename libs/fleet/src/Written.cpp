@@ -17,6 +17,7 @@ std::optional<int> Written::minuteOf(std::string_view s)
 
     const int h = two(s, 0);
     const int currentTwo = two(s, 3);
+
     return h < 0 || h > 23 || currentTwo < 0 || currentTwo > 59 ? std::nullopt : std::optional(h * 60 + currentTwo);
 }
 

@@ -32,6 +32,7 @@ std::string completeBaseName(const std::string& path)
 {
     const std::string name = Files::fileName(path);
     const std::size_t dot = name.rfind('.');
+
     return dot == std::string::npos ? name : name.substr(0, dot);
 }
 
@@ -92,6 +93,7 @@ OpOutcome linkTo(OpEnv& env, const Shortcut& s)
 
     Undo::List undo;
     std::vector<std::string> created;
+
     env.addDirUndo(Files::folderOf(base::Fs::absolutePath(s.path)), &undo, &created);
     undo.push_back(Undo::removeFile(s.path));
 
@@ -179,6 +181,7 @@ OpOutcome windowsShortcut(OpEnv& env, Shortcut s)
         // sandbox stand-in: a readable text record at the .lnk path
         const std::string text = "[updraft-shortcut]\ntarget=" + s.target + "\nargs=" + s.args + "\nicon=" + s.icon +
                                  "\ndescription=" + s.desc + "\n";
+
         return JournaledFile::write(env, "CreateShortcut", s.path, text, -1);
     }
 
@@ -332,6 +335,7 @@ OpOutcome opAddUninstallEntry(OpEnv& env, const OpArgs& a)
                                             : env.os == "haiku" ? "/config/settings/updraft/installed"
                                                                 : "/.local/share/updraft/installed");
     Json rec = Json::Object{};
+
     rec.set("id", id)
         .set("name", a.a[1])
         .set("version", a.a[2])

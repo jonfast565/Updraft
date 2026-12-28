@@ -45,6 +45,7 @@ bool SharedFile::read(const fs::path& p, std::size_t max, std::string* data, boo
         if (data->size() > max)
         {
             *tooLarge = true;
+
             ok = false;
             break;
         }

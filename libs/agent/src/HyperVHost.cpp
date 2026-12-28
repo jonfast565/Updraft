@@ -229,6 +229,7 @@ VmCreated HyperVHost::create(const VmCreate& c)
 std::string HyperVHost::simple(const char* script, const std::string& id, const std::string& what)
 {
     const auto result = m_run(script, { { "ID", id } });
+
     return result.ok() ? std::string() : failure("Hyper-V " + what, result);
 }
 
@@ -264,6 +265,7 @@ std::string HyperVHost::remove(const std::string& id)
 
     const std::string folder = said(result, "folder");
     const std::string above = folder.empty() ? folder : Fs::utf8(Fs::path(folder).parent_path());
+
     return VmFolder::remove(VmFolder::owns(folder, id) ? folder : above, id);
 }
 
@@ -292,6 +294,7 @@ std::optional<std::vector<VmOther>> HyperVHost::others(std::string* why)
     if (!result.ok())
     {
         *why = failure("Hyper-V Get-VM", result);
+
         return std::nullopt;
     }
 
@@ -313,6 +316,7 @@ std::optional<std::vector<VmOther>> HyperVHost::others(std::string* why)
                               : state == "Saved"                        ? VmPower::Suspended
                               : state == "Running" || state == "Paused" ? VmPower::Running
                                                                         : VmPower::Unknown;
+
         all.push_back({ line.substr(b + 1), {}, line.substr(3, found - 3), power });
     }
 
@@ -322,9 +326,11 @@ std::optional<std::vector<VmOther>> HyperVHost::others(std::string* why)
 VmSource HyperVHost::source(const std::string& id)
 {
     const auto result = m_run(kLook, { { "ID", id } });
+
     const auto bytes = [&](const char* key)
     {
         std::int64_t n = 0;
+
         return result.ok() && Text::toInt64(said(result, key), &n) && n > 0 ? n : -1;
     };
 

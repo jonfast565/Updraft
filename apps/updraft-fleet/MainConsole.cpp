@@ -30,7 +30,9 @@ int MainConsole::main(QApplication& app)
     QGuiApplication::setDesktopFileName("updraft-fleet"); // Linux: the entry with its name and icon
     QApplication::setOrganizationName("Updraft");
     QApplication::setWindowIcon(ui_style::fleetIcon());
+
     QCommandLineParser parser;
+
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addOptions(
@@ -41,13 +43,17 @@ int MainConsole::main(QApplication& app)
     parser.process(app);
 
     QSettings settings;
+
     quick_style::Theme::instance()->keepIn(quick_style::Theme::sharedSettings());
     keys::KeyRing::useSystem();
     keys::KnownFleet::useSystem();
     fleet_ui::Recent::setSettings(&settings);
+
     QUrl url = QUrl(parser.isSet("server") ? parser.value("server") : settings.value("server").toString());
     const auto store = secret_store::SecretStore::system();
+
     fleet_ui::SessionController::moveOutOfSettings(settings, *store);
+
     std::string why;
     const auto given = parser.isSet("token-file")
                            ? base::SecretPrompt::fromFile(parser.value("token-file").toStdString(), &why)
@@ -61,6 +67,7 @@ int MainConsole::main(QApplication& app)
 
     const QString token = parser.isSet("token-file") ? QString::fromStdString(*given)
                                                      : fleet_ui::SessionController::leftInSettings(settings, url);
+
     return run(app, settings, url, token, store.get());
 }
 
@@ -82,13 +89,16 @@ int MainConsole::run(QApplication& app, QSettings& settings, const QUrl& url, co
 {
     fleet_ui::QtFleetClient client;
     fleet_ui::ConsoleCore core(&client);
+
     core.session()->setStore(store);
+
     const auto onServerChosen = [&](const QUrl& u)
     {
         fleet_ui::SessionController::rememberServer(settings, u, client.token());
     };
 
     QObject::connect(&core, &fleet_ui::ConsoleCore::serverChosen, &core, onServerChosen);
+
     const auto onForgotten = [&settings]
     {
         settings.remove("token");
@@ -99,15 +109,23 @@ int MainConsole::run(QApplication& app, QSettings& settings, const QUrl& url, co
                                     "/scripts");
     core.scriptNames().keepIn(QFileInfo(QString::fromStdString(publish::PlanStore::defaultDir())).path() +
                               "/script-names.json");
+
     fleet_ui::Publishing publishing;
+
     publishing.setSettings(&settings);
+
     fleet_ui::RolloutPlans plans(&client, QString::fromStdString(publish::PlanStore::defaultDir()));
+
     plans.setPublishing(&publishing);
     core.follow(&publishing);
     core.follow(&plans);
+
     fleet_ui::FleetWindow window(&core);
+
     window.desk()->setPublishing(&publishing);
+
     fleet_ui::ServerKeeper keeper;
+
     QObject::connect(&keeper, &fleet_ui::ServerKeeper::notice, &core, &fleet_ui::ConsoleCore::showNotice);
     QTimer::singleShot(0, &keeper, qOverload<>(&fleet_ui::ServerKeeper::look));
     window.desk()->software()->keepIn(&settings);
@@ -115,10 +133,13 @@ int MainConsole::run(QApplication& app, QSettings& settings, const QUrl& url, co
     window.desk()->packager()->setSettings(&settings);
     window.keepIn(&settings);
     window.restoreView(settings);
+
     Presence presence(&settings);
+
     presence.serve(&core, &window);
     window.desk()->settings()->setNotifier(presence.notifier());
     QObject::connect(&window, &fleet_ui::FleetWindow::quitRequested, &app, &QApplication::quit);
+
     const auto onAboutToQuit = [&]
     {
         window.saveView(settings);

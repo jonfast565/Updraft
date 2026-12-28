@@ -27,6 +27,7 @@ QString JoinCodeForm::rangeProblem(const QString& text, int most)
 {
     bool ok = false;
     const int n = text.trimmed().toInt(&ok);
+
     return ok && n >= 1 && n <= most ? QString() : tr("A number from 1 to %1.").arg(most);
 }
 
@@ -44,6 +45,7 @@ QString JoinCodeForm::fixedIn() const
 QString JoinCodeForm::missing() const
 {
     const QString where = fixedIn();
+
     return where == u"fleet"  ? tr("Choose the fleet's root certificate first.")
            : where == u"keys" ? tr("Choose your approval key first.")
                               : QString();
@@ -86,6 +88,7 @@ void JoinCodeForm::put(QString* field, const QString& text)
     }
 
     *field = text;
+
     m_refused.clear();
     emit changed();
 }
@@ -137,9 +140,11 @@ void JoinCodeForm::make()
     what.days = m_days.trimmed().toInt();
     what.label = m_name.trimmed().toStdString();
     what.old = m_old;
+
     m_busy = true;
     m_refused.clear();
     emit changed();
+
     auto done = [self = QPointer(this), turn = m_turn](const QString& code, const QString& why)
     {
         if (!self || turn != self->m_turn)
@@ -190,6 +195,7 @@ void JoinCodeForm::saveFile()
     }
 
     const QString why = JoinDesk::saveSettings(path, m_desk->settingsFile(m_code, m_old));
+
     say(why.isEmpty() ? tr("Saved. Whoever has this file can join.") : why, !why.isEmpty());
 }
 

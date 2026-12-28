@@ -103,12 +103,14 @@ QString VmCopy::nameProblem() const
     }
 
     const QStringList all = names();
+
     const auto matches = [](const QString& n)
     {
         return fleet::Vms::validName(n.toStdString());
     };
 
     const bool good = std::ranges::all_of(all, matches);
+
     return good ? QString() : tr("At most 40 lower-case letters, digits and dashes, starting with a letter.");
 }
 

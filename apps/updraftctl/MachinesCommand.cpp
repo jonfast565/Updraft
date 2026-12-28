@@ -66,6 +66,7 @@ const char* const kText =
 CommandLine MachinesCommand::options()
 {
     CommandLine line("updraftctl fleet", "Machines that join, and their settings");
+
     line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {
@@ -126,6 +127,7 @@ std::string MachinesCommand::standing(const EnrolledMachine& m)
 std::string MachinesCommand::nameOf(const EnrolledMachine& m, const std::map<std::string, std::string>& called)
 {
     const auto it = called.find(m.machine);
+
     return it == called.end() ? std::string() : it->second;
 }
 
@@ -159,10 +161,12 @@ std::shared_ptr<KeyRing> MachinesCommand::ringFor(const CommandLine& p, std::str
     if (!given.ok())
     {
         *why = given.error;
+
         return nullptr;
     }
 
     auto ring = std::make_shared<KeyRing>(std::make_shared<updraft::secret_store::MemoryStore>(), std::string());
+
     return ring->add(given.key, why) ? ring : nullptr;
 }
 
@@ -257,6 +261,7 @@ std::optional<Json> MachinesCommand::call(const std::string& method, const std::
                                           std::string* why) const
 {
     const std::string server = m_p.value("server");
+
     return FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("token-file")), method, path,
                               body.isNull() ? std::string() : body.dump(), why);
 }
@@ -283,6 +288,7 @@ int MachinesCommand::code()
 
     what.uses = int(uses);
     what.days = int(days);
+
     std::string why;
 
     if (!withKey(&why))
@@ -392,6 +398,7 @@ std::string MachinesCommand::missing(const EnrolledMachine& machine, const std::
 
     const bool sure = machine.standing == EnrolledMachine::Standing::Fits ||
                       (m_p.isSet("fingerprint") && m_p.value("fingerprint") == KeyFingerprint::of(machine.key));
+
     return sure
                ? std::string()
                : machine.machine +
@@ -662,6 +669,7 @@ std::optional<Json> MachinesCommand::valueOf(const std::string& path, const std:
     if (!found)
     {
         *why = "there is no setting '" + path + "'";
+
         return std::nullopt;
     }
 
@@ -682,6 +690,7 @@ std::optional<Json> MachinesCommand::valueOf(const std::string& path, const std:
     }
 
     *why = SettingsSchema::valueProblem(*found, json);
+
     return why->empty() ? std::optional(json) : std::nullopt;
 }
 
@@ -797,7 +806,9 @@ int MachinesCommand::approveSettings()
     }
 
     std::cout << "You would approve:\n";
+
     const NamedMachines known = NamedMachines::read(m_p, { server, m_p.value("token-file") });
+
     const auto name = [&](const std::string& m)
     {
         return known.name(m);

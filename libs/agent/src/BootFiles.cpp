@@ -136,6 +136,7 @@ std::string BootFiles::bootScript(const NetbootConfig& c, const NetbootPlan* pla
     }
 
     const std::string base = c.baseUrl();
+
     return "#!ipxe\necho Updraft: installing " + profile.hostname + " (" + fleet::Netboot::kindName(profile.kind) +
            ")\n" + "kernel " + base + "/f/" + profile.kernel.name + " initrd=" + profile.initrd.name + ' ' +
            kernelArgs(c, profile, plan->tokens[std::size_t(i)]) + '\n' + "initrd " + base + "/f/" +
@@ -231,6 +232,7 @@ std::string BootFiles::winpeScript(const NetbootConfig& c, const BootProfile& p)
     out += "wpeutil InitializeNetwork\n";
     out += "for /l %%i in (1,1,90) do ping -n 1 -w 1000 " + shareHost(source.share) + " >nul && goto :net\n";
     out += "echo Updraft: no network; is a driver for this network card in the profile? & goto :eof\n:net\n";
+
     // the network can answer ping before SMB connects: try for a minute
     out += "for /l %%i in (1,1,12) do net use S: " + source.share + " /user:" + source.shareUser + ' ' +
            source.sharePassword + (source.sharePort ? " /TCPPORT:" + std::to_string(source.sharePort) : std::string()) +
@@ -244,10 +246,12 @@ std::string BootFiles::winpeScript(const NetbootConfig& c, const BootProfile& p)
     }
 
     out += "set best=\nset bestmb=0\n(echo list disk) > X:\\updraft\\list.txt\n";
+
     // WinPE has no findstr: :consider skips every line of diskpart's output but "Disk <n> <status> <size> <unit>"
     out += "for /f \"tokens=1,2,4,5\" %%a in ('diskpart /s X:\\updraft\\list.txt') do call :consider %%a %%b %%c %%d\n";
     out += "if \"%best%\"==\"\" (echo Updraft: no disk to install to & goto :eof)\n";
     out += "echo Updraft: installing to disk %best% (%bestmb% MB)\n";
+
     // each line is read with delayed expansion off and written with it on, so the "!" of <!-- --> survives
     out +=
         "(for /f \"usebackq eol=| delims=\" %%l in (\"X:\\Windows\\System32\\autounattend.xml\") do (set \"l=%%l\" & setlocal enabledelayedexpansion & "
@@ -439,6 +443,7 @@ std::string BootFiles::agentInstall(const NetbootConfig& c, const BootProfile& p
 
     const std::string ext = p.agent.name.ends_with(".rpm") ? "rpm" : "deb";
     const std::string pkg = "/tmp/updraft-agent." + ext;
+
     return "curl -fsS -o /tmp/updraft-agent.json " + at +
            "agent.json && install -D -m 600 /tmp/updraft-agent.json /etc/updraft/agent.json"
            " && rm -f /tmp/updraft-agent.json && curl -fsS -o " +
@@ -452,6 +457,7 @@ std::string BootFiles::agentInstall(const NetbootConfig& c, const BootProfile& p
 std::string BootFiles::agentConfigFile(const NetbootConfig& c, const BootProfile& p)
 {
     base::Json agentConfig = c.agentConfig;
+
     agentConfig.set("label", p.hostname);
 
     if (p.windows())
@@ -465,6 +471,7 @@ std::string BootFiles::agentConfigFile(const NetbootConfig& c, const BootProfile
 std::string BootFiles::macFromHyphens(std::string_view hexhyp)
 {
     std::string mac = base::Text::lower(std::string(hexhyp));
+
     std::ranges::replace(mac, '-', ':');
     return fleet::Netboot::validMac(mac) ? mac : std::string();
 }

@@ -31,6 +31,7 @@ bool text(const Json& v, std::string* out)
     }
 
     *out = v.asString();
+
     return true;
 }
 
@@ -59,6 +60,7 @@ bool port(const Json& v, int* out)
     }
 
     *out = int(n);
+
     return true;
 }
 
@@ -285,6 +287,7 @@ bool ServerConfig::housekeeping(const std::string& key, const Json& v, const std
         if (!v.isBool())
         {
             *why = "must be true or false";
+
             return false;
         }
 
@@ -302,6 +305,7 @@ bool ServerConfig::housekeeping(const std::string& key, const Json& v, const std
     else if (!v.isString())
     {
         *why = "has the wrong type or value";
+
         return false;
     }
     else if (key == "webhook_secret_file" || key == "metrics_token_file")
@@ -375,6 +379,7 @@ bool ServerConfig::set(const std::string& key, const Json& value, const std::str
     }
 
     std::string reason;
+
     return housekeeping(key, value, dir, options, &reason) || fail(why, "'" + key + "': " + reason);
 }
 
@@ -410,6 +415,7 @@ bool ServerConfig::parse(const std::string& text, const std::string& dir, FleetS
     }
 
     *options = parsed;
+
     return true;
 }
 
@@ -444,6 +450,7 @@ bool ServerConfig::load(const std::string& file, FleetServer::Options* o, std::s
     }
 
     *o = parsed;
+
     return true;
 }
 
@@ -463,6 +470,7 @@ bool ServerConfig::createIfMissing(const std::string& file, std::string* why)
     }
 
     Json json;
+
     json.set("bind", "127.0.0.1").set("port", 8444).set("data", "fleet.sqlite");
     json.set("admin_token", freshToken());
 

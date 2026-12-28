@@ -107,6 +107,7 @@ int MachineAbout::now(const Category& c) const
     for (const QJsonValue& m : m_machines)
     {
         const QJsonArray tags = m.toObject().value(u"tags").toArray();
+
         const auto matches = [&](const auto& v)
         {
             return tags.contains(QString::fromStdString(c.tag(v)));
@@ -255,6 +256,7 @@ QString MachineAbout::tagProblem(const QString& typed) const
     }
 
     const auto kept = m_tags.size() - of(Removed).size();
+
     return kept >= qsizetype(MachineTags::kMaxTags) ? tr("At most %1 tags.").arg(MachineTags::kMaxTags) : QString();
 }
 
@@ -266,6 +268,7 @@ bool MachineAbout::add(const QString& typed)
     }
 
     const QString tag = QString::fromStdString(MachineTags::tidy(typed.toStdString()));
+
     const auto hasName = [&](const Tag& t)
     {
         return t.name == tag;

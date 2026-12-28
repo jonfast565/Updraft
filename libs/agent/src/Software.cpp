@@ -143,6 +143,7 @@ std::string AgentEngine::systemManager() const
 void AgentEngine::fetchCatalogue(std::function<void()> then)
 {
     const std::string path = Catalog::beside(m_config.policyPath);
+
     auto callback = [this, path, then = std::move(then)](base::Result<FetchedFile> f)
     {
         if (!f && f.error().kind != base::Error::Kind::NotFound)
@@ -206,6 +207,7 @@ void AgentEngine::refreshChoices()
 void AgentEngine::refreshOwn()
 {
     refreshParts();
+
     const auto grant = m_catalogue->grant(OwnUpdate::kId, m_now());
     const std::string why = grant ? OwnUpdate::refusalText(OwnUpdate::refusal(m_config)) : std::string();
 
@@ -285,6 +287,7 @@ void AgentEngine::refreshParts()
         config.name = id;
         config.repo = RepoRef::parse(grant->repo);
         config.installDir = place->dir;
+
         m_parts[id] = std::move(config);
 
         if (const std::string bad = m_db.setting("self.bad." + id); !bad.empty())
@@ -310,6 +313,7 @@ void AgentEngine::notePart(const std::string& id, const std::string& dir, const 
     }
 
     m_db.setSetting(key, version);
+
     ProductRecord rec = m_db.product(id).value_or(ProductRecord{});
 
     if (rec.installedVersion == version)
@@ -348,6 +352,7 @@ std::optional<ExternalResult> AgentEngine::openPart(const std::string& product) 
     ExternalResult result;
     result.inUse = place->program;
     result.error = product + " is open";
+
     return result;
 }
 
@@ -362,6 +367,7 @@ std::optional<ExternalResult> AgentEngine::openOwnProgram() const
             ExternalResult result;
             result.inUse = open;
             result.error = base::Fs::utf8(base::Fs::path(open).filename()) + " is open";
+
             return result;
         }
     }
@@ -377,6 +383,7 @@ std::string AgentEngine::windowProgram() const
     }
 
     const auto place = OwnParts::place(*OwnParts::find(OwnParts::kWindow), m_config);
+
     return place ? place->program : std::string();
 }
 
@@ -395,6 +402,7 @@ bool AgentEngine::windowWaits() const
 std::chrono::milliseconds AgentEngine::openAppInterval() const
 {
     const bool window = windowWaits() || !m_db.setting("window.back").empty();
+
     return window ? std::min(m_openAppInterval, std::chrono::milliseconds(10000)) : m_openAppInterval;
 }
 
@@ -511,6 +519,7 @@ bool AgentEngine::installLater(const fleet::Command& command)
     }
 
     m_late.push_back({ command, m_commandApprovedBy, m_checking });
+
     const auto path = [this]
     {
         checkNow();
@@ -616,6 +625,7 @@ void AgentEngine::rememberPackage(const std::string& package, const std::string&
 bool AgentEngine::systemInstalled(const std::string& product, const std::string& version)
 {
     rememberVersion(product, version);
+
     std::string& known = m_systemVersions[product];
     const Chosen::Entry* entry = m_chosen->find(product);
     const std::string before = known.empty() && entry ? entry->systemVersion : known;
@@ -661,6 +671,7 @@ void AgentEngine::systemChanged(const fleet::Packages& p, const PackageJob::Resu
         }
 
         const std::string& id = it->second;
+
         m_systemVersions.erase(id);
 
         if (p.op == fleet::Packages::Op::Remove)
@@ -709,6 +720,7 @@ std::string AgentEngine::installedOf(const std::string& id) const
     }
 
     const auto rec = m_db.product(id);
+
     return rec ? rec->installedVersion : std::string();
 }
 
@@ -732,6 +744,7 @@ std::string AgentEngine::targetOf(const Catalog::Package& p, const Grant& g, con
         }
 
         *version = h.policy->packageTarget(ctx).version;
+
         return version->empty() ? "no-version" : "";
     }
 
@@ -748,6 +761,7 @@ std::string AgentEngine::targetOf(const Catalog::Package& p, const Grant& g, con
     }
 
     *version = res.target->toString();
+
     return PolicyTarget::of(*h.policy, ctx, res).waitsUntil(m_now()) ? "not-yet" : "";
 }
 
@@ -769,6 +783,7 @@ AgentEngine::Offer AgentEngine::offerOf(const std::string& id, const Here& h) co
 
     const auto now = Version::parse(currentOffer.installed);
     const auto next = Version::parse(currentOffer.version);
+
     facts.newer = !currentOffer.system && now && next && *now < *next && facts.target.empty();
 
     if (facts.grant && facts.grant->kind == Grant::Kind::System)
@@ -782,9 +797,13 @@ AgentEngine::Offer AgentEngine::offerOf(const std::string& id, const Here& h) co
 
     facts.asked = askedLately(id);
     facts.denied = m_settings->denied(id);
+
     const PendingRelease ready = pending(id);
+
     facts.waiting = !ready.empty() && !HoldRule::fetchedAhead(ready.reason());
+
     const SoftwareOffer offer(std::move(facts));
+
     currentOffer.install = offer.install();
     currentOffer.remove = offer.remove(true);
     currentOffer.request = offer.request();
@@ -842,6 +861,7 @@ bool AgentEngine::isInOwnPackage(const std::string& product) const
     }
 
     const auto place = OwnParts::place(*OwnParts::find(product), m_config);
+
     return place && !place->here();
 }
 
@@ -856,11 +876,13 @@ void AgentEngine::phaseFeature(Job& j)
 
     j.phase = "install";
     progress(j, "install", 0, "Windows Installer adds it");
+
     auto install = [this, id = j.id, config = m_config]
     {
         uds::RunResult result;
         result.error = OwnPackage::addFleet(config);
         result.ok = result.error.empty();
+
         auto report = [this, id, result]
         {
             onInstallDone(id, result);
@@ -891,6 +913,7 @@ std::string AgentEngine::systemRefusal(const Grant& g) const
     }
 
     const std::string name = g.systemName(systemManager());
+
     return name.empty() ? "other-platform" : m_packages->refusal({ fleet::Packages::Op::Install, { { name, {} } } });
 }
 
@@ -898,6 +921,7 @@ bool AgentEngine::askedLately(const std::string& id) const
 {
     const auto asked = Json::parse(m_db.setting(kAsked));
     const auto at = asked ? base::Time::parseIso((*asked)[id].asString()) : std::nullopt;
+
     return at && SoftwareOffer::stands(*at, m_now());
 }
 
@@ -949,6 +973,7 @@ Json AgentEngine::summaryOf(const std::string& id, const Here& h) const
     const Catalog::Package* package = m_catalogue->find(id);
     const Chosen::Entry* mine = m_chosen->find(id);
     Json json;
+
     json.set("id", id)
         .set("name", package ? package->name
                      : mine  ? mine->name
@@ -994,11 +1019,13 @@ Json AgentEngine::portal(std::size_t offset) const
     for (; at < ids.size() && bytes < kPageBytes; ++at)
     {
         const Json one = summaryOf(ids[at], currentHere);
+
         bytes += one.dump().size();
         packages.push(one);
     }
 
     Json json;
+
     json.set("enabled", m_config.portal.enabled)
         .set("serial", double(m_catalogue->serial()))
         .set("total", double(ids.size()))
@@ -1107,7 +1134,9 @@ std::string AgentEngine::portalInstall(const std::string& id)
     const auto grant = m_catalogue->grant(id, m_now());
     const Chosen::Entry* entry = m_chosen->add(*m_catalogue->find(id), *grant, Chosen::By::Person,
                                                grant->systemName(currentHere.manager), m_now());
+
     record("info", id, "chosen by somebody at this machine");
+
     const std::string why = installSystem(*entry, { offer.version, {} });
 
     if (!why.empty())
@@ -1163,8 +1192,10 @@ std::string AgentEngine::portalRequest(const std::string& id, const std::string&
     }
 
     queueRecord(json);
+
     const auto before = Json::parse(m_db.setting(kAsked));
     Json asked = before && before->isObject() ? *before : Json();
+
     m_db.setSetting(kAsked, asked.set(id, StoredValues::timeText(m_now())).dump());
     record("info", id, "somebody at this machine asked for it");
     softwareChanged();
@@ -1199,9 +1230,12 @@ void AgentEngine::followAssigned()
     const auto items = m_settings->assigned();
     AssignedRecord record = assignedRecord();
     const std::string before = record.dump();
+
     record.keepOnly(items);
+
     const Here currentHere = items.empty() ? Here{} : here();
     const bool held = !deferralReason().empty();
+
     const auto save = [&]
     {
         if (record.dump() != m_db.setting(kAssigned))
@@ -1257,6 +1291,7 @@ void AgentEngine::putAssigned(const std::string& id, const Offer& offer)
 {
     record("info", id, "the fleet puts it on this machine");
     m_softwareFailed.erase(id);
+
     std::string why;
 
     if (!offer.system)
@@ -1335,6 +1370,7 @@ void AgentEngine::removeSystem(const std::string& product, const std::string& co
     auto done = [this, product, command](const PackageJob::Result& r)
     {
         const bool ok = r.outcome == "applied";
+
         rememberVersions(r);
 
         if (ok)
@@ -1396,6 +1432,7 @@ void AgentEngine::phaseRemove(Job& j)
     auto work = [this, otherWork = std::move(otherWork)]
     {
         Removal::Host host;
+
         host.line = [this, id = otherWork.job](const std::string& l)
         {
             auto showLine = [this, l](Job& j)
@@ -1417,6 +1454,7 @@ void AgentEngine::phaseRemove(Job& j)
         };
 
         const Removal::Result result = Removal::run(otherWork, host);
+
         auto finishJobNow = [this, result](Job&)
         {
             finishRemoval(result);
@@ -1437,8 +1475,11 @@ void AgentEngine::finishRemoval(const Removal::Result& r)
     }
 
     Job& job = *m_job;
+
     job.joinWorker();
+
     const std::string product = job.spec.product;
+
     m_db.updateJob(job.id, "succeeded", "done", 1); // progress may have been written after the worker's last word
 
     for (const std::string& w : r.warnings)
@@ -1448,6 +1489,7 @@ void AgentEngine::finishRemoval(const Removal::Result& r)
 
     m_pauseUntil.erase(leaseKey({ job.spec.logId, 0 }));
     m_pauseUntil.erase(leaseKey({ {}, job.id }));
+
     const auto hasProduct = [&](const Spec& s)
     {
         return s.product == product;
@@ -1459,7 +1501,9 @@ void AgentEngine::finishRemoval(const Removal::Result& r)
     m_failedTarget.erase(product);
     packageCache().prune(product, {}, 0);
     queueReport(job, "succeeded", {});
+
     const double seconds = job.clock.elapsedMs() / 1000.0;
+
     record("info", product, job.spec.version + " removed in " + base::ProgressText::duration(seconds));
     emitEvent("jobFinished", jobFinishedEvent(job, true, "succeeded", {}, seconds));
     endInstallLog(job, "succeeded");

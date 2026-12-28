@@ -2,7 +2,7 @@
 // | File:        Application.h                                                                       |
 // | Description: The Mac OS 9 client's application: its menus, events and the main window's actions. |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Mac9Host.h"
@@ -131,6 +131,7 @@ private:
     static void openDeskAccessory(short item)
     {
         Str255 name;
+
         GetMenuItemText(GetMenuHandle(kAppleMenu), item, name);
         OpenDeskAcc(name);
     }

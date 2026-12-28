@@ -27,6 +27,7 @@ void PictureItem::paint(QPainter* p)
     }
 
     const qreal side = std::min(width(), height());
+
     p->setRenderHint(QPainter::SmoothPixmapTransform);
     p->drawImage(QRectF((width() - side) / 2, (height() - side) / 2, side, side), m_image);
 }

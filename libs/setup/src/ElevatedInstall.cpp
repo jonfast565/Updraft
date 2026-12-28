@@ -20,6 +20,7 @@ bool ElevatedInstall::isNeeded(const SetupSession& session)
     };
 
     const auto& pages = session.program().pages;
+
     return session.needsElevation() && !session.options().dryRun && session.options().sandbox.empty() &&
            !session.activation().enabled() && std::ranges::none_of(pages, isOwnPage);
 #else
@@ -32,6 +33,7 @@ std::vector<std::string> ElevatedInstall::arguments(const SetupSession& session)
 {
     const SetupOptions& o = session.options();
     std::vector<std::string> args{ "/S", "--elevated" };
+
     const auto add = [&](const char* flag, const std::string& value)
     {
         if (!value.empty())
@@ -97,6 +99,7 @@ uds::RunResult ElevatedInstall::resultOf(int exitCode, const std::string& output
 uds::RunResult ElevatedInstall::run(const SetupSession& session, uds::Host* host)
 {
     host->detail("Asking for an administrator");
+
     const auto ran = base::Elevated::run(base::Process::executablePath(), arguments(session));
 
     if (!ran.ran)
@@ -104,6 +107,7 @@ uds::RunResult ElevatedInstall::run(const SetupSession& session, uds::Host* host
         uds::RunResult result;
         result.error =
             ran.denied ? "administrator rights were denied" : "administrator rights are required: " + ran.why;
+
         return result;
     }
 

@@ -105,6 +105,7 @@ PolicyPublisher ServerApprover::folder() const
     Destination to;
     to.kind = Destination::Kind::Folder;
     to.folder = m_updates;
+
     return PolicyPublisher(to, {});
 }
 
@@ -179,6 +180,7 @@ const ServerApprover::Paper& ServerApprover::Paper::policy()
             {
                 *why = editor.error().message;
                 *status = 409;
+
                 return std::nullopt;
             }
 
@@ -234,6 +236,7 @@ const ServerApprover::Paper& ServerApprover::Paper::catalog()
             {
                 *why = editor.error().message;
                 *status = 409;
+
                 return std::nullopt;
             }
 
@@ -245,6 +248,7 @@ const ServerApprover::Paper& ServerApprover::Paper::catalog()
             }
 
             const auto done = editor->finish(key, why, now);
+
             return done ? std::optional(Made
             {
                 done->json,
@@ -301,6 +305,7 @@ void ServerApprover::approveAgain(const Paper& paper, TimePoint now)
     }
 
     const auto signatures = updraft::Signatures::parse(there->signature, nullptr);
+
     const auto by = [&](const SavedKey& k)
     {
         const auto hasKey = [&](const updraft::Signature& s)
@@ -400,18 +405,21 @@ std::optional<updraft::certs::Certificate> ServerApprover::certifyMachine(const 
 {
     const auto mine = own(now);
     const auto issuer = mine ? updraft::certs::Issuer::with(*mine, m_key.secret().key, nullptr) : std::nullopt;
+
     return issuer ? issuer->issueMachine(machine, key, v, nullptr) : std::nullopt;
 }
 
 std::optional<ServerApprover::TimePoint> ServerApprover::machinesUntil(TimePoint now) const
 {
     const auto mine = own(now);
+
     return mine ? std::optional(mine->until()) : std::nullopt;
 }
 
 bool ServerApprover::issued(const updraft::certs::Certificate& c, TimePoint now) const
 {
     const auto mine = own(now);
+
     return mine && c.issuedBy(*mine);
 }
 
@@ -448,6 +456,7 @@ std::optional<std::string> ServerApprover::approveSettings(const updraft::Settin
     }
 
     const auto key = m_key.secret();
+
     return key.ok() ? std::optional(updraft::Signatures::file(DocumentKind::Settings, f.dump(), key.key))
                     : std::nullopt;
 }
@@ -455,6 +464,7 @@ std::optional<std::string> ServerApprover::approveSettings(const updraft::Settin
 std::string ServerApprover::presentKey(TimePoint now) const
 {
     const auto currentOwn = own(now);
+
     return currentOwn ? currentOwn->key() : std::string();
 }
 
@@ -511,6 +521,7 @@ std::string ServerApprover::baseProblem(const Paper& paper, const PolicyFile& th
     }
 
     const std::string why = trust.vouched(paper.kind, paper.right, there.json, there.signature, now);
+
     return why.empty()
                ? std::string()
                : "No machine accepts the current " + name + " (" + why + "). Review it and approve it again first.";

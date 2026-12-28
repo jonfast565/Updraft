@@ -63,6 +63,7 @@ std::optional<QemuHost::Vm> QemuHost::read(const std::string& json)
     const auto number = [&](const char* key, std::int64_t most)
     {
         const auto n = (*parsed)[key].integer();
+
         return n && *n > 0 && *n <= most ? int(*n) : 0;
     };
 
@@ -106,6 +107,7 @@ std::vector<std::string> QemuHost::runArgs(const Vm& vm, const std::string& name
 {
     const bool arm = vm.arch == "arm64";
     const bool windows = vm.guest == "windows";
+
     const auto file = [&](const char* f)
     {
         return option(VmFolder::file(folder, f));
@@ -160,6 +162,7 @@ QemuHost::Launch QemuHost::processLaunch()
     return [](const std::string& program, const std::vector<std::string>& args, const std::string& log)
     {
         std::string why;
+
         return base::Process::startDetached(program, args, {}, base::Environment::system(), log, &why) ? std::string()
                                                                                                        : why;
     };
@@ -210,6 +213,7 @@ std::string QemuHost::ownedFolder(const std::string& id)
     }
 
     const std::string folder = id.substr(colon + 1);
+
     return VmFolder::owns(folder, id.substr(0, colon)) ? folder : std::string();
 }
 
@@ -223,6 +227,7 @@ std::string QemuHost::withoutPaths(const std::string& said, const std::string& f
 {
     const std::string home = base::Platform::homeDir();
     const std::string out = Text::replaceAll(said, folder, "the VM's folder");
+
     return home.size() > 1 ? Text::replaceAll(out, home, "~") : out;
 }
 
@@ -343,6 +348,7 @@ std::string QemuHost::fill(const VmCreate& c, const std::string& folder, Vm* vm)
     }
 
     const auto copy = m_copy(m_qemuImg, { "create", "-q", "-f", "qcow2", disk, std::to_string(spec.diskGib) + "G" });
+
     return copy.ok() ? std::string() : failure("qemu-img create", copy);
 }
 
@@ -385,6 +391,7 @@ std::string QemuHost::fillFromOriginal(const VmCreate& c, const std::string& fol
     {
         "convert", "-f", "qcow2", "-O", "qcow2", VmFolder::file(from, kDisk), VmFolder::file(folder, kDisk)
     });
+
     return copy.ok() ? std::string() : withoutPaths(failure("qemu-img convert", copy), from);
 }
 
@@ -426,6 +433,7 @@ std::string QemuHost::start(const std::string& id)
     const bool accelerated = own;
 #else
     const bool accelerated = false;
+
     (void)own;
 #endif
 
@@ -448,6 +456,7 @@ std::string QemuHost::waitUntilRunning(const std::string& folder)
     for (int polls = 0; polls < kStartPolls && steady < kSteadyPolls; ++polls)
     {
         m_pause(kPollMs);
+
         const bool running = powerOf(folder) == VmPower::Running;
 
         if (!running && steady > 0)
@@ -465,6 +474,7 @@ std::string QemuHost::waitUntilRunning(const std::string& folder)
 
     const std::string said = Text::trimmed(Fs::readPrefix(VmFolder::file(folder, kLog), 1 << 16).value_or(""));
     const std::string last = said.substr(said.find_last_of('\n') + 1);
+
     return "QEMU: the VM did not stay running" +
            (last.empty() ? "" : " (" + Text::leftUtf16(withoutPaths(last, folder), 300) + ")");
 }
@@ -534,6 +544,7 @@ std::string QemuHost::remove(const std::string& id)
 VmPower QemuHost::power(const std::string& id)
 {
     const std::string folder = ownedFolder(id);
+
     return folder.empty() ? VmPower::Unknown : powerOf(folder);
 }
 
@@ -562,6 +573,7 @@ VmSource QemuHost::source(const std::string& id)
 
     std::error_code ec;
     const auto takes = std::filesystem::file_size(Fs::path(folder) / kDisk, ec);
+
     return { std::int64_t(vm->diskGib) << 30, ec ? -1 : std::int64_t(takes), Fs::freeBytes(folder) };
 }
 

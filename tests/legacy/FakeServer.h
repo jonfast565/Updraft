@@ -2,7 +2,7 @@
 // | File:        FakeServer.h                                                                        |
 // | Description: A server that hands out a folder and answers as it is told to.                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "FakeMachine.h"
@@ -63,6 +63,7 @@ private:
             }
 
             const std::size_t n = std::min({ max, m_s.piece, m_answer.size() - m_at, m_s.stopAfter - m_at });
+
             std::memcpy(to, m_answer.data() + m_at, n);
             m_at += n;
             return std::ptrdiff_t(n);

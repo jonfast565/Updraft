@@ -2,7 +2,7 @@
 // | File:        Check.h                                                                             |
 // | Description: One check and the state Windows keeps for it.                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Trust.h"
@@ -37,6 +37,7 @@ public:
         CRYPT_PROVIDER_DATA* data = m_t.data(m_data.hWVTStateData);
         CRYPT_PROVIDER_SGNR* first = data ? m_t.signer(data, 0, FALSE, 0) : nullptr;
         CRYPT_PROVIDER_CERT* cert = first ? m_t.certificate(first, 0) : nullptr;
+
         return cert ? cert->pCert : nullptr;
     }
 

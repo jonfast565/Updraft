@@ -8,6 +8,8 @@
 int main(int argc, char** argv)
 {
     qputenv("QT_QPA_PLATFORM", "offscreen"); // runs during the build: no display needed
+
     const QGuiApplication app(argc, argv);
+
     return IconGenerator::run(QGuiApplication::arguments().mid(1));
 }

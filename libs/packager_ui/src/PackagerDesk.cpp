@@ -51,6 +51,7 @@ PackagerDesk::PackagerDesk(QObject* parent)
     connect(&m_recipe, &RecipeModel::changed, this, &PackagerDesk::changed);
     connect(&m_output, &OutputModel::changed, this, &PackagerDesk::changed);
     connect(&m_job, &BackgroundJob::step, this, &PackagerDesk::told);
+
     const auto onCommitted = [this]
     {
         m_stoppable = false;
@@ -131,6 +132,7 @@ void PackagerDesk::drop(const QList<QUrl>& dragged)
     };
 
     const auto first = std::ranges::find_if(dragged, isLocalFile);
+
     open(first->toLocalFile());
 
     if (dragged.size() > 1)
@@ -149,15 +151,18 @@ void PackagerDesk::open(const QString& path)
     startOver();
     m_path = QDir::cleanPath(path); // a dropped folder ends in a slash
     begin(Looking, tr("Looking at %1").arg(QFileInfo(m_path).fileName()));
+
     auto replace = [this, file = m_path.toStdString()]
     {
         std::string why;
+
         const auto cancelled = [this]
         {
             return m_job.cancelled();
         };
 
         const auto found = packager::Recognizer(cancelled).look(file, &why);
+
         auto showScanned = [this, found, why]
         {
             took(found, qs(why));
@@ -212,11 +217,13 @@ void PackagerDesk::startOver()
 void PackagerDesk::putAway()
 {
     auto held = m_recipe.finding().unpacked;
+
     m_recipe.setFinding({});
 
     if (!held.empty())
     {
         auto replace = [held = std::move(held)] {};
+
         m_bin.start(std::move(replace));
     }
 }
@@ -399,6 +406,7 @@ std::optional<Maker::Order> PackagerDesk::order(bool replace)
 void PackagerDesk::start(bool replace)
 {
     say({});
+
     const auto currentOrder = order(replace);
 
     if (!currentOrder)
@@ -424,6 +432,7 @@ void PackagerDesk::start(bool replace)
     }
 
     begin(Making, tr("Starting"));
+
     auto makePackage = [this, order = *currentOrder]
     {
         const auto result = Maker(host()).run(order);
@@ -572,6 +581,7 @@ void PackagerDesk::finish(const Maker::Order& o, const Packager::Made& m)
     }
 
     rememberCorrections();
+
     const QString where = qs(m.folder);
     const QString how = o.release
                             ? tr("%1 %2 for %3 is approved and %4.")
@@ -580,6 +590,7 @@ void PackagerDesk::finish(const Maker::Order& o, const Packager::Made& m)
                                        : o.server ? tr("on the fleet server")
                                                   : tr("in the update folder"))
                             : tr("%1 is ready.").arg(QFileInfo(qs(m.files.front())).fileName());
+
     say(m_unsaved.isEmpty() ? how : how + u' ' + m_unsaved, m_unsaved.isEmpty() ? Tone::Success : Tone::Warning);
 
     m_made =

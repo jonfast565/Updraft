@@ -23,6 +23,7 @@ bool WindowsRegistryEnvBackend::changePath(OpEnv& env, const std::string& how, c
     if (dir.empty() || base::Text::contains(dir, ";") || base::Text::contains(dir, "\n"))
     {
         *err = "invalid PATH entry '" + dirIn + "'";
+
         return false;
     }
 
@@ -36,6 +37,7 @@ bool WindowsRegistryEnvBackend::changePath(OpEnv& env, const std::string& how, c
     RegValue current;
     const bool had = reg.get(key, "Path", &current);
     std::vector<std::string> parts = had ? entries(current.data) : std::vector<std::string>();
+
     const auto same = [&](const std::string& p)
     {
         return base::Text::equalsIgnoreCase(winPath(p), dir);
@@ -93,6 +95,7 @@ bool WindowsRegistryEnvBackend::changeVar(OpEnv& env, bool set, const std::strin
     if (!validVarName(name) || base::Text::equalsIgnoreCase(name, "PATH"))
     {
         *err = "invalid variable name '" + name + "' (use EnvPath* for PATH)";
+
         return false;
     }
 
@@ -132,6 +135,7 @@ bool WindowsRegistryEnvBackend::changeVar(OpEnv& env, bool set, const std::strin
     if (!env.record("EnvDelete", { scope, name }, reg.valueUndo(key, name, &cur, true)))
     {
         *err = env.abortOutcome().error;
+
         return false;
     }
 
@@ -148,6 +152,7 @@ bool WindowsRegistryEnvBackend::changeVar(OpEnv& env, bool set, const std::strin
 std::vector<std::string> WindowsRegistryEnvBackend::entries(const std::string& data)
 {
     std::vector<std::string> parts = base::Text::split(base::Text::readUtf8(data), ';');
+
     const auto matches = [](const std::string& p)
     {
         return p.empty();
@@ -170,6 +175,7 @@ bool WindowsRegistryEnvBackend::keyFor(const std::string& scope, std::string* ke
     else
     {
         *err = "scope must be 'user' or 'system', not '" + scope + "'";
+
         return false;
     }
 
@@ -183,6 +189,7 @@ bool WindowsRegistryEnvBackend::write(OpEnv& env, Reg& c, const std::string& key
     if (!env.record(op, { key, name }, c.valueUndo(key, name, old, keyExisted)))
     {
         *err = env.abortOutcome().error;
+
         return false;
     }
 

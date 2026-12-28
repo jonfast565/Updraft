@@ -10,12 +10,12 @@
 //   more picture)
 // It says what is chosen after every step. Nothing opens on the screen, and the view is not remembered.
 // For this Mac only: the controls look as they do here today, not as on the Mac OS X the program is for.
-#include "../window/Controller.h"
-#include "../window/MainView.h"
-#include "../window/SettingsPanel.h"
+#import "../window/Controller.h"
+#import "../window/MainView.h"
+#import "../window/SettingsPanel.h"
 #include "../window/ShelfView.h"
-#include "Controller+Private.h"
-#include "Controller+Snap.h"
+#import "Controller+Private.h"
+#import "Controller+Snap.h"
 #include "NoRandom.h"
 #include "Snap.h"
 
@@ -30,14 +30,20 @@ int main(int argc, char** argv)
     }
 
     NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
+
     updraft::legacy::NoRandom::install();
     [NSApplication sharedApplication];
     [NSApp setAppearance:[NSAppearance appearanceNamed:NSAppearanceNameAqua]];
+
     Controller* controller = [[Controller alloc] initWithFolder:[NSString stringWithUTF8String:argv[1]]];
+
     [controller reload];
+
     NSWindow* window = [[controller view] window];
+
     [window setFrameOrigin:NSMakePoint(-9000, -9000)]; // off every screen: tabs are only drawn in a window that is open
     [window orderBack:nil];
+
     Snap snap(controller);
     int result = 0;
 

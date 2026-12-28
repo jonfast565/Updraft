@@ -38,6 +38,7 @@ std::string NearbyPass::header(std::string_view certificate, std::string_view pa
 {
     const std::string at = std::to_string(secondsOf(now));
     const std::string signature = certificate.empty() ? std::string() : sign(signedText(path, at));
+
     return signature.empty()
                ? std::string()
                : std::string(kScheme) + Base64Url::encode(certificate) + "." + at + "." + Base64Url::encode(signature);
@@ -56,10 +57,12 @@ bool NearbyPass::issuedHere(std::string_view certificate, const TrustFile& fleet
     const auto issued = [&](const AccountCertificate& listed)
     {
         const auto server = listed.valid(now) ? Certificate::parse(listed.x509, nullptr) : std::nullopt;
+
         return server && server->canIssue() && parsedCertificate->issuedBy(*server);
     };
 
     *key = parsedCertificate->key();
+
     const auto matches = [&](const Account& a)
     {
         return a.kind == Account::Kind::Service && a.covers(parsedCertificate->name()) &&
@@ -101,6 +104,7 @@ std::string NearbyPass::problem(std::string_view header, std::string_view path, 
 
     const std::int64_t away = at - secondsOf(now);
     const std::int64_t most = std::chrono::seconds(kGoodFor).count();
+
     return away > most || away < -most ? "its clock and this one differ" : std::string();
 }
 

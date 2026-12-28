@@ -3,7 +3,7 @@
 // | Description: Windows: the service manager calls the old client's window uses to list, start and  |
 // |              stop services.                                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <windows.h>
@@ -18,6 +18,7 @@ struct WinServicesCalls
     {
         static WinServicesCalls calls;
         static const bool there = calls.load();
+
         return there ? &calls : nullptr;
     }
 

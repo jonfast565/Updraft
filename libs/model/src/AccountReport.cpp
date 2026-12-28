@@ -103,6 +103,7 @@ void AccountReport::add(Account a)
     };
 
     const auto at = std::lower_bound(accounts.begin(), accounts.end(), a, byName);
+
     accounts.insert(at, std::move(a));
 }
 
@@ -114,6 +115,7 @@ const AccountReport::Account* AccountReport::find(std::string_view name) const
     };
 
     const auto it = std::find_if(accounts.begin(), accounts.end(), std::move(hasName));
+
     return it == accounts.end() ? nullptr : &*it;
 }
 
@@ -202,6 +204,7 @@ std::map<std::string, Json> AccountReport::facts() const
         }
 
         const bool counts = a.enabled == Is::Yes;
+
         sureEnabled = sureEnabled && counts;
         enabled += counts;
 

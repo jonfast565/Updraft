@@ -11,7 +11,9 @@ Restoring::Restoring()
 {
     const auto open = SystemDll::find<decltype(::OpenProcessToken)>(kAdvapi, "OpenProcessToken");
     const auto look = SystemDll::find<decltype(::LookupPrivilegeValueA)>(kAdvapi, "LookupPrivilegeValueA");
+
     m_adjust = SystemDll::find<decltype(::AdjustTokenPrivileges)>(kAdvapi, "AdjustTokenPrivileges");
+
     TOKEN_PRIVILEGES want = {};
     want.PrivilegeCount = 1;
     want.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
@@ -22,6 +24,7 @@ Restoring::Restoring()
     }
 
     DWORD size = sizeof m_before;
+
     m_on = look(nullptr, "SeRestorePrivilege", &want.Privileges[0].Luid) &&
            m_adjust(m_token, FALSE, &want, sizeof m_before, &m_before, &size);
 }

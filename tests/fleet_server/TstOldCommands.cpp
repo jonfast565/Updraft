@@ -54,6 +54,7 @@ class TstOldCommands
         std::string after(const Command& c)
         {
             const std::string id = send(c);
+
             pc.run();
             return result(id);
         }
@@ -61,6 +62,7 @@ class TstOldCommands
         void prints(const std::string& text, int exitCode = 0)
         {
             pc.m.result.exitCode = exitCode;
+
             pc.m.onRun = [text](const legacy::RunRequest& r)
             {
                 REQUIRE(Fs::writeFileAtomic(r.output, text));
@@ -72,6 +74,7 @@ class TstOldCommands
             Command currentCommand = command(action);
             currentCommand.product = "app";
             currentCommand.version = version;
+
             return currentCommand;
         }
 
@@ -92,6 +95,7 @@ class TstOldCommands
                                              .set("version", version)
                                              .set("artifacts", Json(Json::Array{ artifact }))
                                              .dump();
+
             REQUIRE(Fs::makeDirs(at));
             REQUIRE((Fs::writeFileAtomic(at + "/APP.BAT", bytes) &&
                      Fs::writeFileAtomic(at + "/manifest.json", manifest) &&
@@ -104,9 +108,12 @@ public:
     void runsAScriptNobodyOnTheWayCanRead()
     {
         Bench bench;
+
         bench.prints("the door is open\r\n");
+
         std::string file;
         const auto print = bench.pc.m.onRun;
+
         bench.pc.m.onRun = [&](const legacy::RunRequest& r)
         {
             file = Fs::readFile(r.file, 1 << 20).value_or("");
@@ -114,7 +121,9 @@ public:
         };
 
         bench.pc.line.clear();
+
         const std::string id = bench.send(bench.script(kScript));
+
         REQUIRE_MESSAGE(bench.pc.run() == Cli::Ok, bench.pc.error);
         UPDRAFT_COMPARE(bench.result(id), std::string("applied"));
         REQUIRE(bench.pc.m.runs.size() == 1);
@@ -133,6 +142,7 @@ public:
         }
 
         const Json page = bench.read(id, bench.kim);
+
         UPDRAFT_COMPARE(page["sealed"].asString(), std::string("opened")); // all of it, and from this machine
         UPDRAFT_COMPARE(Bench::text(page), std::string("the door is open\r\n"));
         REQUIRE(!Text::contains(bench.read(id, bench.sam).dump(), "the door")); // Sam did not sign it
@@ -146,6 +156,7 @@ public:
     void tellsHowAScriptEnded()
     {
         Bench bench;
+
         bench.prints("no such file", 5);
         UPDRAFT_COMPARE(bench.after(bench.script(kScript)), std::string("failed exit"));
 
@@ -158,7 +169,9 @@ public:
 
         UPDRAFT_COMPARE(bench.after(bench.script(kScript)), std::string("failed timeout"));
         bench.pc.m.result = { RunResult::End::NotStarted, -1, "No COMMAND.COM" };
+
         const std::string id = bench.send(bench.script(kScript));
+
         bench.pc.run();
         UPDRAFT_COMPARE(bench.result(id), std::string("failed start"));
         REQUIRE(Text::contains(Bench::text(bench.read(id, bench.kim)), "No COMMAND.COM"));
@@ -206,7 +219,9 @@ public:
         bench.set(json(R"({"scripts.max_output_kib":20})"));
         bench.pc.run();
         bench.prints(std::string(50000, 'x'));
+
         const std::string longOne = bench.send(bench.script(kScript));
+
         bench.pc.run();
         UPDRAFT_COMPARE(bench.result(longOne), std::string("applied"));
         UPDRAFT_COMPARE(Bench::text(bench.read(longOne, bench.kim)).size(), std::size_t(20 * 1024));
@@ -217,10 +232,13 @@ public:
     void aScriptOnItsWayWhileTheKeyChanges()
     {
         Bench bench;
+
         bench.prints("done\r\n");
+
         const std::string before = bench.OldBench::machine().key;
         Json all = bench.pc.state();
         Json member = all["member"];
+
         member.set("made", base::Time::toIso(bench.pc.m.time - std::chrono::hours(24 * 61)));
         REQUIRE(Fs::writeFileAtomic(bench.pc.folder + "/state.jsn", all.set("member", member).dump()));
         UPDRAFT_COMPARE(bench.after(bench.script(kScript)), std::string("applied"));
@@ -230,22 +248,28 @@ public:
     void refusesWhatItMayNotOrCannot()
     {
         Bench bench;
+
         UPDRAFT_COMPARE(bench.after(bench.script("echo 1", "bash")),
                         std::string("refused no-bash")); // allowed, but not on Windows
         UPDRAFT_COMPARE(bench.after(bench.script("echo 1", "python3")), std::string("refused interpreter"));
         UPDRAFT_COMPARE(bench.after(bench.command(CommandAction::Restart)), std::string("refused old-system"));
+
         Command account = bench.command(CommandAction::LocalAccount);
         account.localAccount.name = "anna";
+
         UPDRAFT_COMPARE(bench.after(account), std::string("refused old-system"));
         UPDRAFT_COMPARE(bench.after(bench.command(CommandAction::CheckNow)), std::string("applied"));
+
         Command collect = bench.command(CommandAction::Collect);
         collect.collect.names = { "logs" };
+
         UPDRAFT_COMPARE(bench.after(collect), std::string("refused collect-off"));
 
         // Sealed to another machine's key: whoever passed it on swapped something.
         Command command = bench.command(CommandAction::RunScript);
         command.script.interpreter = "cmd";
         command.script.body = "ver";
+
         UPDRAFT_COMPARE(bench.after(test::SealedScripts::unread(command, bench.kim)),
                         std::string("refused sealed-key"));
 
@@ -260,6 +284,7 @@ public:
         // An owner who takes no commands at all
         Json off = *Json::parse(bench.pc.config());
         Json report = off["report"];
+
         REQUIRE(Fs::writeFileAtomic(bench.pc.folder + "/config.jsn",
                                     off.set("report", report.set("commands", false)).dump()));
         UPDRAFT_COMPARE(bench.after(bench.command(CommandAction::CheckNow)), std::string("nothing"));
@@ -269,25 +294,34 @@ public:
     void installsWhatSomebodyApprovedFor()
     {
         Bench bench;
+
         bench.release(json(R"({"type":"custom","license":{"name":"Vendor terms","url":"https://example.org/terms"}})"));
+
         Command command = bench.command(CommandAction::Install);
         command.product = "app";
         command.version = "1.0.0";
+
         UPDRAFT_COMPARE(bench.after(command), std::string("failed install")); // the licence
         REQUIRE(bench.pc.m.runs.empty());
+
         Command yes = bench.command(CommandAction::Install);
         yes.product = "app";
         yes.version = "1.0.0";
         yes.acceptLicense = "Vendor terms";
+
         UPDRAFT_COMPARE(bench.after(yes), std::string("applied"));
         UPDRAFT_COMPARE(bench.pc.view.software.at(0).installed, std::string("1.0.0"));
+
         Command other = bench.command(CommandAction::Install);
         other.product = "tool";
         other.version = "1.0.0";
+
         UPDRAFT_COMPARE(bench.after(other), std::string("refused no-product"));
+
         Command newer = bench.command(CommandAction::Install);
         newer.product = "app";
         newer.version = "3.0.0";
+
         UPDRAFT_COMPARE(bench.after(newer), std::string("failed install")); // the policy names none such
         UPDRAFT_COMPARE(bench.pc.m.runs.size(), std::size_t(1));
     }
@@ -296,17 +330,21 @@ public:
     void installsAndRemovesFromTheCatalogue()
     {
         Bench bench(Json().set("products", Json(Json::Array{})));
+
         bench.set(json(R"({"report.software":true})"));
         bench.release(json(R"({"type":"custom","root":"/opt/app","uninstall":{"program":"{root}/remove"}})"));
         UPDRAFT_COMPARE(bench.after(bench.about(CommandAction::Uninstall)), std::string("refused not-installed"));
         bench.withdraw("app");
         UPDRAFT_COMPARE(bench.after(bench.about(CommandAction::Install, "1.0.0")), std::string("refused no-product"));
+
         const std::string id = bench.send(bench.about(CommandAction::Install, "1.0.0"));
+
         bench.offer("app", test::TestCatalogue::vendor()); // published just before the computer asks
         bench.pc.run();
         UPDRAFT_COMPARE(bench.result(id), std::string("applied"));
         UPDRAFT_COMPARE(bench.installed(), std::string("1.0.0"));
         bench.pc.run();
+
         const auto app = [&]
         {
             return bench.s->call("GET", "/admin/fleet?product=app", bench.admin).body["products"][0];
@@ -324,11 +362,15 @@ public:
         REQUIRE_MESSAGE(!Text::contains(app()["versions"].dump(), "1.0.0"), app().dump()); // the fleet knows it is gone
 
         bench.offer("tool", test::TestCatalogue::system({ { "apt", "tool" } }));
+
         Command tool = bench.about(CommandAction::Install, "1.0.0");
         tool.product = "tool";
+
         UPDRAFT_COMPARE(bench.after(tool), std::string("refused system-package"));
+
         Grant withdrawn;
         withdrawn.kind = Grant::Kind::Withdrawn;
+
         bench.offer("app", withdrawn);
         UPDRAFT_COMPARE(bench.after(bench.about(CommandAction::Install, "1.0.0")), std::string("refused not-granted"));
     }
@@ -336,13 +378,16 @@ public:
     void asksTheFleetForSoftware()
     {
         Bench bench(Json().set("products", Json(Json::Array{})));
+
         bench.release();
+
         const auto change = [](Catalog::Package& p)
         {
             p.approval = true;
         };
 
         bench.offer("app", test::TestCatalogue::vendor(), change);
+
         const auto requests = [&]
         {
             return bench.s->call("GET", "/admin/software-requests", bench.admin).body["requests"];
@@ -368,6 +413,7 @@ public:
     void pausesGoesBackAndTellsWhoComesAfterIt()
     {
         Bench bench(json(R"({"install_mode":"auto"})"));
+
         UPDRAFT_COMPARE(bench.after(bench.command(CommandAction::Pause)), std::string("applied"));
         bench.release();
         UPDRAFT_COMPARE(bench.pc.fact("Updates"), std::string("paused"));
@@ -387,6 +433,7 @@ public:
             const std::string id = bench.send(bench.command(CommandAction::Restart));
             Json all = bench.pc.state();
             Json commands = all["commands"];
+
             commands.set("open", Json(Json::Array{ id }))
                 .set("replacing", id)
                 .set("replacing_with", version)
@@ -405,10 +452,12 @@ public:
         test::TempDir logs;
         const std::string old = "the first line\n";
         const std::string newest(3 * 1024 * 1024, 'n');
+
         REQUIRE((Fs::writeFileAtomic(logs.filePath("OLD.LOG"), old) &&
                  Fs::writeFileAtomic(logs.filePath("big.log"), newest + "the end") &&
                  Fs::writeFileAtomic(logs.filePath("notes.txt"), "private")));
         std::filesystem::create_symlink(logs.filePath("notes.txt"), logs.filePath("link.log"));
+
         Bench bench(
             Json().set("collect", Json()
                                       .set("enabled", true)
@@ -416,26 +465,34 @@ public:
                                       .set("entries", Json()
                                                           .set("logs", Json(Json::Array{ logs.path() + "/*.log" }))
                                                           .set("own", Json(Json::Array{ "/nowhere/state.jsn" })))));
+
         const auto wants = [&](const std::string& name)
         {
             Command command = bench.command(CommandAction::Collect);
             command.collect.names = { name };
+
             return command;
         };
 
         const std::string id = bench.send(wants("logs"));
+
         bench.pc.line.clear();
         REQUIRE(bench.pc.run() == Cli::Ok);
         UPDRAFT_COMPARE(bench.result(id), std::string("applied"));
 
         const std::string base64 = bench.files(id);
+
         REQUIRE(!Text::contains(bench.pc.line, "first line"));
+
         const std::vector<std::string> keys{ bench.OldBench::machine().key };
         const auto got = BundleReader::open(base64, bench.kim, id, bench.machine, keys);
+
         REQUIRE_MESSAGE(got.ok(), got.problem);
         UPDRAFT_COMPARE(got.files.size(), std::size_t(2)); // not the link, not the notes
         UPDRAFT_COMPARE(BundleReader::content(got, "logs/OLD.LOG"), old);
+
         const std::string big = BundleReader::content(got, "logs/big.log");
+
         REQUIRE((big.size() >= 128 * 1024 && big.size() <= 512 * 1024 && big.ends_with("the end")));
         REQUIRE(!BundleReader::open(base64, bench.sam, id, bench.machine, keys).ok());
         REQUIRE(!BundleReader::open(base64, bench.kim, "c-other", bench.machine, keys).ok());
@@ -448,6 +505,7 @@ public:
     void neverSendsItsOwnFiles()
     {
         Bench bench;
+
         bench.set(json(R"({"collect.enabled":true})"));
         bench.set(Json().set("collect.entries", Json().set("mine", Json(Json::Array
         {
@@ -456,15 +514,19 @@ public:
         bench.sign();
         bench.pc.run();
         bench.pc.run();
+
         Command command = bench.command(CommandAction::Collect);
         command.collect.names = { "mine" };
+
         UPDRAFT_COMPARE(bench.after(command), std::string("failed nothing"));
     }
 
     void neverRunsOneTwice()
     {
         Bench bench;
+
         bench.prints("ok");
+
         const auto print = bench.pc.m.onRun;
 
         // The computer goes off in the middle of it.
@@ -472,6 +534,7 @@ public:
         {};
 
         std::string left;
+
         bench.pc.m.onRun = [&left](const legacy::RunRequest& r)
         {
             left = r.file;
@@ -479,6 +542,7 @@ public:
         };
 
         const std::string id = bench.send(bench.script(kScript));
+
         CHECK_THROWS_AS(bench.pc.run(), Off);
         UPDRAFT_COMPARE(bench.result(id), std::string("nothing"));
         bench.pc.m.onRun = print;
@@ -489,6 +553,7 @@ public:
 
         // Nobody answers when it wants to say how it went: the output is lost, the result is not.
         const auto network = bench.pc.m.onConnect;
+
         bench.pc.m.onRun = [&](const legacy::RunRequest& r)
         {
             print(r);
@@ -496,6 +561,7 @@ public:
         };
 
         const std::string later = bench.send(bench.script(kScript));
+
         bench.pc.run();
         UPDRAFT_COMPARE(bench.result(later), std::string("nothing"));
         bench.pc.m.onConnect = network;
@@ -509,6 +575,7 @@ public:
         std::string why;
         Json all = bench.pc.state();
         Json commands = all["commands"];
+
         REQUIRE(
             !legacy::State::fromJson(all.set("commands", commands.set("used", json(R"({"kim":"5"})"))).dump(), &why));
     }
@@ -517,14 +584,19 @@ public:
     void opensWhatWasSealedToTheKeyBefore()
     {
         Bench bench;
+
         bench.prints("ok");
+
         const Command command = bench.script(kScript);
         Json all = bench.pc.state();
         Json member = all["member"];
+
         REQUIRE(Fs::writeFileAtomic(
             bench.pc.folder + "/state.jsn",
             all.set("member", member.set("made", Time::toIso(bench.pc.m.time - std::chrono::hours(24 * 61)))).dump()));
+
         const std::string key = bench.OldBench::machine().key;
+
         bench.pc.run();
         REQUIRE(bench.OldBench::machine().key != key);
         UPDRAFT_COMPARE(bench.after(command), std::string("applied"));
@@ -537,10 +609,13 @@ public:
         {
             Bench bench(on ? Json().set("automation", Json().set("enabled", true)) : Json(Json::Object{}));
             const std::string bot = bench.fleet.automation("bot", { "command:check-now" }, { bench.machine });
+
             bench.publishFleet();
+
             Command command = bench.command(CommandAction::CheckNow);
             command.account = "bot";
             const auto sent = bench.post("/admin/commands", *Json::parse(fleet::CommandSigner::sign(command, bot)));
+
             REQUIRE_MESSAGE(sent.status == 200, sent.text);
             bench.pc.run();
             UPDRAFT_COMPARE(bench.result(command.id), std::string(on ? "applied" : "refused automation-off"));
@@ -563,23 +638,32 @@ public:
     void twoPeople()
     {
         Bench bench;
+
         bench.prints("ok");
+
         const std::string lee = bench.fleet.person("lee", { "command:run-script" }, "Lee");
+
         bench.fleet.file.twoPersonActions = { "run-script" };
         bench.publishFleet();
         UPDRAFT_COMPARE(bench.after(bench.script(kScript)), std::string("refused cosign-missing"));
         REQUIRE(bench.pc.m.runs.empty());
+
         Command command = bench.script(kScript);
         const auto first = bench.post(
             "/admin/pending", Json().set("envelope", json(fleet::CommandSigner::approveFirst(command, bench.kim))));
+
         REQUIRE_MESSAGE(first.status == 200, first.text);
+
         std::string why;
         auto waiting = fleet::CommandReview::openAll(bench.s->call("GET", "/admin/pending", bench.admin).body,
                                                      bench.now(), Time::now(), nullptr);
+
         REQUIRE(waiting.size() == 1);
         waiting[0].setScript(*sealed_script::ScriptSealer::open(waiting[0].command(), bench.kim, &why));
+
         const auto second =
             bench.post("/admin/pending/" + command.id + "/cosign", json(waiting[0].approve(lee, Time::now()).body));
+
         REQUIRE_MESSAGE(second.status == 200, second.text);
         bench.pc.run();
         UPDRAFT_COMPARE(bench.result(command.id), std::string("applied"));
@@ -590,7 +674,9 @@ public:
     void runsAScriptOnASchedule()
     {
         Bench bench;
+
         bench.prints("cleaned");
+
         Command command = bench.command(CommandAction::RunScript);
         command.script.interpreter = "cmd";
         command.script.body = "echo clean";
@@ -601,10 +687,15 @@ public:
         schedule.until = command.issued + std::chrono::hours(24);
         command.schedule = schedule;
         command = test::SealedScripts::of(command, { { bench.machine, bench.OldBench::machine().key } }, bench.kim);
+
         UPDRAFT_COMPARE(bench.after(command), std::string("applied scheduled"));
+
         const std::size_t atOnce = bench.pc.m.runs.size(); // the slot of the moment it was issued
+
         REQUIRE(atOnce <= 1);
+
         const auto start = bench.pc.m.time;
+
         bench.pc.run({ "status" });
         REQUIRE_MESSAGE(bench.pc.fact("Scheduled script").rfind("Clean up, 20", 0) == 0,
                         bench.pc.fact("Scheduled script")); // and when next
@@ -612,11 +703,14 @@ public:
         REQUIRE(bench.pc.run() == Cli::Ok);
         REQUIRE(bench.pc.run() == Cli::Ok); // the same slot: not again
         UPDRAFT_COMPARE(bench.pc.m.runs.size(), atOnce + 1);
+
         const Json runs = bench.s->call("GET", "/admin/commands/" + command.id + "/runs", bench.admin).body;
+
         REQUIRE_MESSAGE(Text::contains(runs.dump(), command.id + "."), runs.dump());
 
         Command stop = bench.command(CommandAction::Job);
         stop.job = { fleet::JobControl::Op::Pause, command.id };
+
         UPDRAFT_COMPARE(bench.after(stop), std::string("applied"));
         UPDRAFT_COMPARE(bench.result(command.id), std::string("applied task-paused"));
         UPDRAFT_COMPARE(bench.pc.fact("Scheduled script"), std::string("Clean up, paused"));
@@ -636,7 +730,9 @@ public:
     void runsAScriptOnAScheduleInWords()
     {
         Bench bench;
+
         bench.prints("cleaned");
+
         Command command = bench.command(CommandAction::RunScript);
         command.script.interpreter = "cmd";
         command.script.body = "echo clean";
@@ -647,6 +743,7 @@ public:
         const auto due = command.issued + std::chrono::minutes(30);
         schedule.rule = fleet::RuleTimes::make("every day at " + base::LocalTime::text(due).substr(11),
                                                fleet::RuleTimes::dayOf(command.issued), command.issued, schedule.until);
+
         UPDRAFT_COMPARE(schedule.problem(command.issued), std::string());
         command.schedule = schedule;
         command = test::SealedScripts::of(command, { { bench.machine, bench.OldBench::machine().key } }, bench.kim);
@@ -664,6 +761,7 @@ public:
         bench.pc.m.somebody = false;
         Command command = bench.command(CommandAction::Message);
         command.message = { "Printer moved", "It is on the second floor now.", false };
+
         UPDRAFT_COMPARE(bench.after(command), std::string("applied queued"));
         REQUIRE(bench.pc.m.told.empty());
         bench.pc.m.somebody = true;
@@ -674,7 +772,9 @@ public:
         bench.pc.run();
         UPDRAFT_COMPARE(bench.result(command.id), std::string("applied shown"));
         UPDRAFT_COMPARE(bench.pc.m.told.back(), std::string("Kim: Printer moved\nIt is on the second floor now."));
+
         const auto shown = bench.pc.m.told.size();
+
         bench.pc.run();
         UPDRAFT_COMPARE(bench.pc.m.told.size(), shown);
 
@@ -692,9 +792,12 @@ public:
         Bench off(json(R"({"messages":{"enabled":false}})"));
         Command command = off.command(CommandAction::Message);
         command.message = { "Lunch", "Soup today.", false };
+
         UPDRAFT_COMPARE(off.after(command), std::string("refused messages-off"));
+
         Bench none;
         none.pc.m.tells = false;
+
         command = none.command(CommandAction::Message);
         command.message = { "Lunch", "Soup today.", false };
         UPDRAFT_COMPARE(none.after(command), std::string("refused old-system"));

@@ -57,6 +57,7 @@ bool Authorities::load(const std::string& file)
     constexpr std::size_t kMax = 2 << 20;
     std::string ignored;
     const auto pem = Files::read(m_host, file, kMax, &ignored);
+
     return pem && mbedtls_x509_crt_parse(&m_roots, bytes(*pem), pem->size() + 1) >= 0;
 }
 
@@ -107,6 +108,7 @@ std::string Authorities::problem(const Cms::Chain& chain, std::string_view purpo
         std::uint32_t flags = 0;
         const int result = mbedtls_x509_crt_verify_with_profile(
             &all, &m_roots, revoked, &mbedtls_x509_crt_profile_default, nullptr, &flags, &Authorities::each, pass);
+
         return result != 0 && flags == 0 ? std::uint32_t(MBEDTLS_X509_BADCERT_OTHER) : flags;
     };
 

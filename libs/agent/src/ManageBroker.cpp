@@ -105,6 +105,7 @@ std::string ManageBroker::open(const fleet::Command& c)
     options.limits.longest = std::chrono::minutes(std::min(grant.minutes, m_opt.config.maxMinutes));
     HostSession::Events events;
     const int turn = ++*m_turn;
+
     events.live = [this, turn]
     {
         const auto when = [this]
@@ -136,8 +137,10 @@ std::string ManageBroker::open(const fleet::Command& c)
     };
 
     m_session = std::make_unique<HostSession>(std::move(options), std::move(events));
+
     const std::string text = SessionProof::text(grant.session, grant.viewerKey, m_session->publicKey(), m_opt.machineId,
                                                 SessionProof::Use::Manage);
+
     m_session->start({ m_opt.identity->key(), m_opt.identity->sign(DocumentKind::Session, text) },
                      m_opt.connect(grant.relay, grant.session, m_opt.ticket(grant.session)));
     return {};
@@ -171,6 +174,7 @@ void ManageBroker::onActed(const HostSession::Acted& a)
 void ManageBroker::onEnded(const HostSession::Summary& s)
 {
     m_session.reset();
+
     const SessionEnding& ending = SessionEnding::of(s.reason);
     std::string detail = ending.words;
 
@@ -189,6 +193,7 @@ void ManageBroker::onEnded(const HostSession::Summary& s)
     }
 
     const std::string id = std::exchange(m_id, {});
+
     m_host.chunk(id, { 1, "out", detail + "\n" });
     m_host.result(id, ending.outcome, s.reason);
 }

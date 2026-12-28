@@ -2,7 +2,7 @@
 // | File:        Remembered.h                                                                        |
 // | Description: Which transport last worked for a relay.                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/live/Transport.h"
@@ -29,6 +29,7 @@ public:
     static void forget(const std::string& relay)
     {
         const std::lock_guard guard(s_lock);
+
         s_known.erase(relay);
     }
 

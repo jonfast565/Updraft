@@ -35,6 +35,7 @@ bool SetupSystem::usable(const HParamBlockRec& about)
 {
     constexpr unsigned short kLocked = 0x8080; // by the disk itself, or by a program
     const bool local = about.volumeParam.ioVDRefNum < 0 && about.volumeParam.ioVFSID == 0;
+
     return local && !(static_cast<unsigned short>(about.volumeParam.ioVAtrb) & kLocked);
 }
 
@@ -101,6 +102,7 @@ std::string SetupSystem::known(const std::string& disk)
     for (short i = 0; i < kMost; ++i)
     {
         Str255 name = {};
+
         desk.ioNamePtr = name;
         desk.ioIndex = i;
         desk.ioFileCreator = MacFile::kCreator;
@@ -228,6 +230,7 @@ std::string SetupSystem::stop(const std::string&)
     for (int i = 0; i < kTries; ++i)
     {
         const auto all = programs.list({});
+
         const auto isClient = [](const legacy::Program& p)
         {
             return p.name == kClient;
@@ -256,6 +259,7 @@ std::string SetupSystem::prepare(const std::string& folder)
 {
     const std::string above = folder.substr(0, folder.rfind(':'));
     const bool there = above.find(':') == std::string::npos || MacFile::isFolder(above) || MacFile::makeFolder(above);
+
     return there && MacFile::makeFolder(folder) ? "" : "Cannot make the folder " + folder;
 }
 
@@ -267,6 +271,7 @@ std::string SetupSystem::proof(const std::string& folder, const std::string& ver
 std::string SetupSystem::startAlias()
 {
     MacFolder at;
+
     return !MacSystem::before7() && MacSystem::folder('strt', &at.volume, &at.id) ? at.path() + ":" + kClient
                                                                                   : std::string();
 }
@@ -304,6 +309,7 @@ std::string SetupSystem::settle(const std::string& folder, bool starts)
     legacy::Shortcut alias;
     alias.path = path;
     alias.target = folder + ":" + kClient;
+
     return Mac9Computer().makeShortcut(alias);
 }
 

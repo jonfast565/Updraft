@@ -31,6 +31,7 @@ const char* const kText =
 CommandLine EnrolCommand::options()
 {
     CommandLine line("updraftctl fleet init", "A config for the agent");
+
     line.add({ "policy-repo", "owner/repo", "The GitHub repository with the approved policy", "" })
         .add(
         {
@@ -154,12 +155,14 @@ bool EnrolCommand::forOld(Json* o, std::string* why) const
     if (m_p.isSet("policy-repo"))
     {
         *why = "old systems get updates from a folder or over http, not from GitHub";
+
         return false;
     }
 
     if (!m_p.isSet("server"))
     {
         *why = "say where the fleet server is: --server http://SERVER:PORT, with the port of its --old-clients-port";
+
         return false;
     }
 
@@ -202,12 +205,14 @@ bool EnrolCommand::where(Json* o, std::string* why) const
     if ((github && folder) || (!github && !folder && !server))
     {
         *why = "say where updates come from: --server, --policy-repo or --source";
+
         return false;
     }
 
     if (m_p.isSet("code") && !server)
     {
         *why = "a code is for a fleet server: give --server";
+
         return false;
     }
 
@@ -237,6 +242,7 @@ bool EnrolCommand::rootCertificate(Json* o, std::string* why) const
     if (m_p.isSet("root"))
     {
         const auto pem = Fs::readFile(m_p.value("root"), Certificate::kMaxPem, why);
+
         root = pem ? Certificate::parseRoot(*pem, why) : std::nullopt;
 
         if (!root)
@@ -248,6 +254,7 @@ bool EnrolCommand::rootCertificate(Json* o, std::string* why) const
     if (!root)
     {
         *why = "this computer does not know your fleet's root certificate: give it with --root ROOT.pem";
+
         return false;
     }
 
@@ -309,6 +316,7 @@ void EnrolCommand::report(Json* o) const
                     .set("install_logs", false)
                     .set("software", false)
                     .set("requests", false);
+
     o->set("report", json);
 }
 

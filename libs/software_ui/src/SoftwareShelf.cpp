@@ -65,6 +65,7 @@ void SoftwareShelf::put(QList<Item> items)
 
     const bool same = !m_waiting && items.size() == m_items.size() &&
                       std::equal(items.begin(), items.end(), m_items.begin(), isSameItem);
+
     m_waiting.reset();
 
     const QList<Item> was = std::exchange(m_items, std::move(items));
@@ -101,11 +102,13 @@ void SoftwareShelf::updateRows(const QList<Item>& was)
 {
     // rows that keep their order are changed in place, so the view keeps its place
     const QList<int> order = m_shown;
+
     arrange();
 
     if (order != m_shown)
     {
         const QList<int> arranged = std::exchange(m_shown, order);
+
         beginResetModel();
         m_shown = arranged;
         endResetModel();
@@ -190,6 +193,7 @@ SoftwareShelf::State SoftwareShelf::state() const
 const SoftwareShelf::Item* SoftwareShelf::item(const QString& id) const
 {
     const auto it = m_at.constFind(id);
+
     return it == m_at.constEnd() ? nullptr : &m_items[*it];
 }
 
@@ -221,6 +225,7 @@ QString SoftwareShelf::categoryName(const QString& id) const
     }
 
     const auto parent = it->parent.isEmpty() ? m_categories.end() : find(it->parent);
+
     return parent == m_categories.end() ? it->name : tr("%1: %2").arg(parent->name, it->name);
 }
 
@@ -236,6 +241,7 @@ void SoftwareShelf::makeFilters()
     };
 
     const QSet<QString> used = gatherNames();
+
     keepOnly(m_publisher, m_publishers);
     keepOnly(m_tag, m_tags);
 
@@ -442,6 +448,7 @@ const SoftwareShelf::Group* SoftwareShelf::collection() const
     }
 
     const auto it = std::ranges::find(m_collections, m_filter.mid(kCollection.size()), &Group::id);
+
     return it == m_collections.end() ? nullptr : &*it;
 }
 
@@ -498,6 +505,7 @@ bool SoftwareShelf::fits(const Item& i) const
     }
 
     const QString category = m_filter.mid(kCategory.size());
+
     return i.category == category || topOf(i.category) == category;
 }
 
@@ -511,6 +519,7 @@ bool SoftwareShelf::has(const QStringList& texts, const QString& search)
 {
     const QString all = texts.join(u'\n');
     const QStringList words = search.simplified().split(u' ', Qt::SkipEmptyParts);
+
     const auto matches = [&all](const QString& w)
     {
         return all.contains(w, Qt::CaseInsensitive);
@@ -629,6 +638,7 @@ int SoftwareShelf::rowCount(const QModelIndex& parent) const
 int SoftwareShelf::rowOf(const QString& key) const
 {
     const auto it = m_at.constFind(key);
+
     return it == m_at.constEnd() ? -1 : int(m_shown.indexOf(*it));
 }
 

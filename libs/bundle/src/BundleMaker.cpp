@@ -129,6 +129,7 @@ BundleMaker::Entry BundleMaker::gather(const std::string& name, const Options& o
         }
 
         *room -= std::int64_t(newest.data.size());
+
         std::string safeName = BundlePack::safeName(fileName(path));
 
         for (int i = 2; std::find(names.begin(), names.end(), safeName) != names.end(); ++i)
@@ -176,6 +177,7 @@ std::string BundleMaker::archive(const std::vector<Entry>& entries, const Option
 {
     std::string out;
     pkg::ZstdCompressor zstd;
+
     const auto sink = [&out](std::string_view b)
     {
         out.append(b);
@@ -188,6 +190,7 @@ std::string BundleMaker::archive(const std::vector<Entry>& entries, const Option
     };
 
     const bool ok = BundlePack::write(entries, o.command, o.machine, base::Time::now(), why);
+
     return ok && zstd.finish(sink) ? out : std::string();
 }
 

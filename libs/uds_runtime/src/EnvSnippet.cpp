@@ -45,6 +45,7 @@ Json EnvSnippet::array(const std::vector<std::string>& v)
 std::string EnvSnippet::pathLine(const std::string& dir, bool first)
 {
     const std::string path = first ? "\"$__updraft_d:$PATH\"" : "\"$PATH:$__updraft_d\"";
+
     return "__updraft_d=" + Text::shellQuote(dir) + "; case \":$PATH:\" in *\":$__updraft_d:\"*) ;; *) PATH=" + path +
            " ;; esac\n";
 }

@@ -17,12 +17,14 @@ namespace
 std::wstring native(const std::string& s)
 {
     const std::u16string text = base::Text::toUtf16(base::Text::replaceAll(s, "/", "\\"));
+
     return std::wstring(text.begin(), text.end());
 }
 
 std::wstring wide(const std::string& s)
 {
     const std::u16string text = base::Text::toUtf16(s);
+
     return std::wstring(text.begin(), text.end());
 }
 
@@ -36,6 +38,7 @@ void WindowsShell::notifyAssociationsChanged()
 void WindowsShell::broadcastEnvironmentChange()
 {
     DWORD_PTR result = 0; // lets Explorer and new processes pick up PATH changes without a logoff
+
     SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, reinterpret_cast<LPARAM>(L"Environment"), SMTO_ABORTIFHUNG,
                         5000, &result);
 }

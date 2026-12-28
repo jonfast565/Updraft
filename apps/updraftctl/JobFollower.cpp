@@ -64,6 +64,7 @@ bool JobFollower::ours(const base::Json& e) const
     }
 
     const std::string& version = m_params["version"].asString();
+
     return e["product"].asString() == m_params["product"].asString() &&
            (version.empty() || e["version"].asString() == version);
 }

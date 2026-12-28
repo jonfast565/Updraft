@@ -9,6 +9,7 @@ using namespace updraft::fleet_ui;
 Colleague::Colleague(const Ran& r)
 {
     core.scriptDesk()->setDraftsDir(r.w.dir.filePath("colleague"));
+
     const auto onNotice = [this](const QString& text)
     {
         if (!text.isEmpty())
@@ -64,13 +65,16 @@ void Colleague::opened() const
 QString Colleague::give(QQuickWindow* in, const char* button, const QString& file)
 {
     QString why = "(not asked)";
+
     QObject::disconnect(&client, &QtFleetClient::keyWanted, &core, nullptr);
+
     const auto onKeyWanted = [&]
     {
         why = core.privateScripts()->openWith(keys::KeyRef::file(file.toStdString()));
     };
 
     const auto asked = QObject::connect(&client, &QtFleetClient::keyWanted, &core, onKeyWanted);
+
     REQUIRE(test::QuickLook::click(in, button));
     QObject::disconnect(asked);
     return why;

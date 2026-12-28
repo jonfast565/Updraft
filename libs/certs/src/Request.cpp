@@ -42,6 +42,7 @@ std::string Request::make(const std::string& name, std::string_view secretKey)
 
     const std::string out =
         Ossl::pem("CERTIFICATE REQUEST", std::string_view(reinterpret_cast<char*>(der), std::size_t(n)));
+
     OPENSSL_free(der);
     return out;
 }

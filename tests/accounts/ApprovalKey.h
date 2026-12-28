@@ -2,7 +2,7 @@
 // | File:        ApprovalKey.h                                                                       |
 // | Description: A throwaway signing key.                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Base64Url.h"
@@ -43,9 +43,12 @@ public:
         std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(), EVP_MD_CTX_free);
         std::size_t n = 0;
         const auto* in = reinterpret_cast<const unsigned char*>(text.data());
+
         EVP_DigestSignInit(ctx.get(), nullptr, EVP_sha256(), nullptr, m_key.get());
         EVP_DigestSign(ctx.get(), nullptr, &n, in, text.size());
+
         std::string out(n, '\0');
+
         EVP_DigestSign(ctx.get(), reinterpret_cast<unsigned char*>(out.data()), &n, in, text.size());
         out.resize(n);
         return m_kind == Kind::Rsa ? out : raw(out);
@@ -54,6 +57,7 @@ public:
     base::Json jwk() const
     {
         base::Json json;
+
         json.set("kid", m_id).set("use", "sig");
 
         if (m_kind == Kind::Rsa)
@@ -79,8 +83,11 @@ private:
     std::string number(const char* name, int size) const
     {
         BIGNUM* b = nullptr;
+
         EVP_PKEY_get_bn_param(m_key.get(), name, &b);
+
         std::string out(std::size_t(size ? size : BN_num_bytes(b)), '\0');
+
         BN_bn2binpad(b, reinterpret_cast<unsigned char*>(out.data()), int(out.size()));
         BN_free(b);
         return base::Base64Url::encode(out);
@@ -92,6 +99,7 @@ private:
         std::unique_ptr<ECDSA_SIG, decltype(&ECDSA_SIG_free)> s(d2i_ECDSA_SIG(nullptr, &p, long(der.size())),
                                                                 ECDSA_SIG_free);
         std::string out(64, '\0');
+
         BN_bn2binpad(ECDSA_SIG_get0_r(s.get()), reinterpret_cast<unsigned char*>(out.data()), 32);
         BN_bn2binpad(ECDSA_SIG_get0_s(s.get()), reinterpret_cast<unsigned char*>(out.data()) + 32, 32);
         return out;

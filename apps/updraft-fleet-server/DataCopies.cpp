@@ -32,6 +32,7 @@ std::vector<std::string> DataCopies::all(const std::string& file)
     }
 
     std::ranges::sort(found, std::greater{});
+
     std::vector<std::string> out;
 
     for (auto& [when, name] : found)
@@ -49,6 +50,7 @@ std::string DataCopies::copy(const std::string& file, const std::string& to)
     std::string why;
     const std::string dir = to + ".part";
     const std::string part = dir + "/copy";
+
     Fs::removeTree(dir);
 
     if (!TrustedPath::makePrivateDir(dir, 0700, &why))
@@ -115,6 +117,7 @@ std::string DataCopies::before(const std::string& file, const std::string& versi
     }
 
     std::string why;
+
     Fs::writeFileAtomic(noteFile(file), version + "\n", Fs::Access::Private, &why);
     return why;
 }

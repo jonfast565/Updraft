@@ -3,7 +3,7 @@
 // | Description: Answers every report with whatever the test says, whatever the agent has already    |
 // |              taken or refused.                                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/TestHttpServer.h"
@@ -24,9 +24,11 @@ struct Liar : TwoPeopleMachine
         [this](const auto& c, const auto& r)
         {
             bodies.push_back(r.body);
+
             const std::string body = R"({"ok":true,"commands":)" + commands +
                                      (trust.isNull() ? "" : ",\"trust\":" + trust.dump()) +
                                      "}";
+
             c->write(test::TestHttpServer::statusLine(200) +
                      "Content-Type: application/json\r\nContent-Length: " +
                      std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
@@ -39,24 +41,28 @@ struct Liar : TwoPeopleMachine
     void handOver() // what the fleet is now, without the update source
     {
         std::lock_guard lock(server.mutex());
+
         trust = base::Json().set("file", f.fleet.json()).set("signature", f.fleet.sig());
     }
 
     void send(const std::vector<std::string>& envelopes)
     {
         std::lock_guard lock(server.mutex());
+
         commands = "[" + base::Text::join(envelopes, ",") + "]";
     }
 
     std::string all()
     {
         std::lock_guard lock(server.mutex());
+
         return base::Text::join(bodies, "\n");
     }
 
     std::size_t count()
     {
         std::lock_guard lock(server.mutex());
+
         return bodies.size();
     }
 };

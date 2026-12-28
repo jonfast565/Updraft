@@ -31,6 +31,7 @@ Redirect::Decision Redirect::check(std::string_view origin, std::string_view fro
     }
 
     const auto originUrl = Url::parse(origin);
+
     decision.allowed = true;
     decision.target = target->toString();
     decision.stripAuth = !originUrl || !Url::sameOrigin(*originUrl, *target);

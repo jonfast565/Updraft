@@ -3,7 +3,7 @@
 // | Description: The child program of process tests: its arguments make it print, flood, echo, wait  |
 // |              or crash.                                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <csignal>
@@ -40,6 +40,7 @@ private:
     static std::string cwd()
     {
         const std::u8string u8string = std::filesystem::current_path().generic_u8string();
+
         return std::string(u8string.begin(), u8string.end());
     }
 

@@ -2,7 +2,7 @@
 // | File:        CancelKeys.h                                                                        |
 // | Description: On a classic Mac, a dialog filter that lets the keyboard press the Cancel button.   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <cstdio>
@@ -31,6 +31,7 @@ public:
         }
 
         *item = kCancel;
+
         return true;
     }
 };

@@ -21,6 +21,7 @@ constexpr std::int64_t kListLasts = 60'000; // milliseconds a client may keep th
 Json message(const Json& id) // without one when the request's could not be read
 {
     Json json = Json().set("jsonrpc", "2.0");
+
     return id.isNull() ? json : json.set("id", id);
 }
 
@@ -51,6 +52,7 @@ bool Protocol::isId(const Json& id)
 const std::vector<std::string>& Protocol::versions()
 {
     static const std::vector<std::string> all = { kNewest, "2025-11-25", "2025-06-18" };
+
     return all;
 }
 
@@ -87,6 +89,7 @@ std::string Protocol::plain(const std::string& h)
     }
 
     const auto text = base::Crypto::fromBase64Up(h.substr(start.size(), h.size() - start.size() - end.size()), 1024);
+
     return text ? *text : h;
 }
 
@@ -275,6 +278,7 @@ Protocol::Answer Protocol::listed(const Asked& a, const std::vector<Tool>& tools
     if (a.params.contains("cursor"))
     {
         const std::string& cursor = a.params["cursor"].asString();
+
         const auto hasName = [&](const Tool& t)
         {
             return t.name == cursor;
@@ -316,6 +320,7 @@ Protocol::Answer Protocol::listed(const Asked& a, const std::vector<Tool>& tools
 Protocol::Step Protocol::call(const Asked& a, const std::vector<Tool>& tools) const
 {
     const std::string& name = a.params["name"].asString();
+
     const auto hasName = [&](const Tool& t)
     {
         return t.name == name;
@@ -359,7 +364,9 @@ Protocol::Answer Protocol::Call::answer(const Outcome& o) const
 {
     const bool failed = !o.failure.empty();
     Json content = Json::Array{};
+
     content.push(Json().set("type", "text").set("text", failed ? o.failure : o.value.dump()));
+
     Json json = Json().set("content", std::move(content)).set("isError", failed);
 
     if (!failed)

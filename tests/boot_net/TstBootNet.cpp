@@ -44,6 +44,7 @@ class TstBootNet : MacProgram
             places.folder = dir.filePath("copy");
             places.others = { brew() };
             places.root = true;
+
             places.safe = [this](const std::string& p)
             {
                 return !open.contains(p);
@@ -79,6 +80,7 @@ public:
         }
 
         REQUIRE(!MachO::foreign(program({ "/usr/lib/../../Users/x/liba.dylib" })).empty());
+
         // one bad architecture is enough
         UPDRAFT_COMPARE(MachO::libraries(fat({ program({ "/usr/lib/a" }), program({ "/usr/lib/b" }) }))->size(),
                         std::size_t(2));
@@ -107,11 +109,14 @@ public:
     void rootTakesTheSystemsThenTheCopy()
     {
         Computer computer;
+
         UPDRAFT_COMPARE(computer.programs().find(""), std::string());
         write(computer.brew(), program({ "/usr/lib/libSystem.B.dylib" }));
         UPDRAFT_COMPARE(computer.programs().find(""), std::string()); // others can change it
+
         std::string why;
         const auto found = computer.programs().candidate("", &why);
+
         REQUIRE_MESSAGE(found, why);
         REQUIRE_MESSAGE(computer.programs().keep(*found, &why), why);
         UPDRAFT_COMPARE(computer.programs().find(""), computer.programs().copyPath());
@@ -127,13 +132,18 @@ public:
     void aCopyOthersCanChangeIsNotRun()
     {
         Computer computer;
+
         write(computer.brew(), program({ "/usr/lib/a" }));
+
         const auto found = computer.programs().candidate("", nullptr);
+
         REQUIRE(computer.programs().keep(*found, nullptr));
         computer.open.insert(computer.programs().copyPath());
         UPDRAFT_COMPARE(computer.programs().find(""), std::string());
         computer.open.insert(computer.places.folder);
+
         std::string why;
+
         REQUIRE(!computer.programs().keep(*found, &why));
         REQUIRE(why.find("no administrators") != std::string::npos);
     }
@@ -142,9 +152,12 @@ public:
     {
         Computer computer;
         const std::string before = program({ "/usr/lib/a" });
+
         write(computer.brew(), before);
         REQUIRE(computer.programs().copy() == DnsmasqProgram::Copy::None);
+
         const auto found = computer.programs().candidate("", nullptr);
+
         write(computer.brew(), program({ "/usr/lib/b" })); // changed after the yes: what was shown is what is kept
         REQUIRE(computer.programs().keep(*found, nullptr));
         UPDRAFT_COMPARE(*base::Fs::readFile(computer.programs().copyPath(), 4096), before);
@@ -160,6 +173,7 @@ public:
     {
         Computer computer;
         std::string why;
+
         REQUIRE(!computer.programs().candidate("", &why));
         REQUIRE(why.find("brew install") != std::string::npos);
         write(computer.brew(), program({ "/opt/homebrew/lib/libx.dylib" }));
@@ -171,6 +185,7 @@ public:
     void aNamedOneRunsWithAWarning()
     {
         Computer computer;
+
         write(computer.brew(), "x");
         UPDRAFT_COMPARE(computer.programs().find(computer.brew()), computer.brew());
         REQUIRE(computer.programs().warning(computer.brew()).find("can change it") != std::string::npos);
@@ -182,11 +197,14 @@ public:
         BootNetwork bootNetwork;
         BootNetwork again;
         std::string why;
+
         REQUIRE_MESSAGE(BootNetwork::read(network(), "", &bootNetwork, &why), why);
         REQUIRE_MESSAGE(BootNetwork::read(bootNetwork.toJson(), "", &again, &why), why);
         REQUIRE(bootNetwork == again);
         UPDRAFT_COMPARE(bootNetwork.baseUrl(), std::string("http://10.0.0.20:8069"));
+
         Json bad = network();
+
         bad.set("address", "10.0.0.120");
         REQUIRE(!BootNetwork::read(bad, "netboot.", &bootNetwork, &why));
         UPDRAFT_COMPARE(why, std::string("netboot.dhcp_range must not include netboot.address"));

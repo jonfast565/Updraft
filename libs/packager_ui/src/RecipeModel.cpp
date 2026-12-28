@@ -209,6 +209,7 @@ bool RecipeModel::takesAttended() const
 QString RecipeModel::offerText() const
 {
     const std::string where = takesFolder() ? Recipe::offeredIn(m_found, m_recipe.platform) : std::string();
+
     return where.empty() ? QString() : tr("Add to the %1").arg(qs(where));
 }
 
@@ -242,6 +243,7 @@ Recipe RecipeModel::read(bool* open) const
 
     const auto arguments = Recipe::readArguments(m_arguments.toStdString());
     *open = !arguments;
+
     recipe.arguments = arguments.value_or(std::vector<std::string>());
     return recipe;
 }
@@ -251,8 +253,11 @@ void RecipeModel::refresh()
     const std::string platform = m_system >= 0 && m_system < int(m_found.platforms.size())
                                      ? m_found.platforms[std::size_t(m_system)]
                                      : std::string();
+
     m_ways = Recipe::ways(m_found, platform);
+
     bool open = false;
+
     m_recipe = read(&open);
     judge(open);
     emit offered();
@@ -317,6 +322,7 @@ void RecipeModel::judge(bool open)
         const bool empty = (f == Name && m_name.trimmed().isEmpty()) ||
                            (f == Product && m_product.trimmed().isEmpty()) ||
                            (f == Version && m_version.trimmed().isEmpty());
+
         (empty ? m_hints : m_problems)[f] = text;
 
         if (m_missing.isEmpty())
@@ -344,12 +350,14 @@ QString RecipeModel::appKey() const
     }
 
     const QByteArray company = QUrl::toPercentEncoding(qs(m_found.company)); // "setup" alone could be anyone's
+
     return qs(m_suggested.product) + u'~' + QString::fromLatin1(company);
 }
 
 QVariantMap RecipeModel::corrections() const
 {
     QVariantMap out;
+
     const auto keep = [&out](const char* what, const QString& now, const QString& suggested)
     {
         if (now != suggested)
@@ -377,6 +385,7 @@ QVariantMap RecipeModel::corrections() const
 void RecipeModel::correct(const QVariantMap& last)
 {
     QStringList what;
+
     const auto fill = [&](const char* key, bool counts, QString* field, const QString& title)
     {
         const QString value = last.value(QLatin1String(key)).toString();
@@ -387,6 +396,7 @@ void RecipeModel::correct(const QVariantMap& last)
         }
 
         *field = value;
+
         what << title;
     };
 

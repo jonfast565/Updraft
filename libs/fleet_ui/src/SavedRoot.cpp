@@ -27,6 +27,7 @@ int SavedRoot::tone() const
 void SavedRoot::look()
 {
     std::string why;
+
     KeyRing::shared().forgetOldRoot(&why);
     show(why);
 }
@@ -34,6 +35,7 @@ void SavedRoot::look()
 void SavedRoot::show(const std::string& problem)
 {
     const auto root = KeyRing::shared().savedRoot();
+
     m_problem = QString::fromStdString(problem);
     m_copied = root && root->copied;
 
@@ -73,6 +75,7 @@ void SavedRoot::forget()
     const auto removeRoot = [this]
     {
         std::string why;
+
         KeyRing::shared().removeRootKey(&why);
         show(why);
     };

@@ -33,6 +33,7 @@ Packager::Made Packager::failed(std::string why)
 {
     Made made;
     made.error = std::move(why);
+
     return made;
 }
 
@@ -41,6 +42,7 @@ std::string Packager::fileName(const Finding& found, const Recipe& recipe)
     const std::string ending = recipe.way == Way::Image       ? ".dmg"
                                : recipe.way == Way::Installer ? Fs::utf8(Fs::path(found.path).extension())
                                                               : ".upkg";
+
     return recipe.product + "-" + recipe.version + "-" + recipe.platform + base::Text::lower(ending);
 }
 
@@ -89,6 +91,7 @@ bool Packager::went(std::int64_t done, std::int64_t total, int* percent) const
     }
 
     *percent = now;
+
     return true;
 }
 
@@ -98,6 +101,7 @@ publish::ExternalInput Packager::described(const Finding& found, const Recipe& r
     input.platform = recipe.platform;
     input.file = file;
     input.installer = recipe.installer(found);
+
     return input;
 }
 
@@ -128,6 +132,7 @@ Packager::Made Packager::build(const Finding& found, const Recipe& recipe, const
     {
         Made made = failed(fileName(found, recipe) + " is there already.");
         made.there = true;
+
         return made;
     }
 
@@ -139,6 +144,7 @@ Packager::Made Packager::build(const Finding& found, const Recipe& recipe, const
     }
 
     const std::string unfinished = file + ".part";
+
     why = make(found, recipe, unfinished);
 
     if (why.empty() && stopped())
@@ -241,6 +247,7 @@ Packager::Made Packager::release(const Finding& found, const Recipe& recipe, con
     }
 
     step("Approving");
+
     const auto folder = publish::ReleaseFolder::add(updates, in, key);
 
     if (!folder)
@@ -251,6 +258,7 @@ Packager::Made Packager::release(const Finding& found, const Recipe& recipe, con
     Made made;
     made.folder = *folder;
     made.files = { *folder + "/" + fileName(found, recipe), *folder + "/manifest.json" };
+
     return made;
 }
 
@@ -277,6 +285,7 @@ Packager::Made Packager::toServer(const Finding& found, const Recipe& recipe, co
     }
 
     step("Approving");
+
     auto built = publish::ManifestBuilder::build(in, key);
 
     if (!built)
@@ -285,6 +294,7 @@ Packager::Made Packager::toServer(const Finding& found, const Recipe& recipe, co
     }
 
     step("Uploading");
+
     const auto progress = [this](std::int64_t sent, std::int64_t all)
     {
         if (m_host.part && all > 0)
@@ -302,6 +312,7 @@ Packager::Made Packager::toServer(const Finding& found, const Recipe& recipe, co
 
     Made made;
     made.files = { fileName(found, recipe) };
+
     return made;
 }
 
@@ -323,7 +334,9 @@ std::string Packager::make(const Finding& found, const Recipe& recipe, const std
     }
 
     step("Copying");
+
     std::error_code ec;
+
     fs::copy_file(Fs::path(found.path), Fs::path(file), fs::copy_options::overwrite_existing, ec);
     return ec ? "cannot copy it: " + ec.message() : std::string();
 }
@@ -340,6 +353,7 @@ std::string Packager::makePackage(const Finding& found, const Recipe& recipe, co
     const base::ScratchDir files;
     std::string only;
     std::string why;
+
     step("Copying");
 
     if (why = Payload::gather(found, files.path(), &only, m_host.cancelled); !why.empty())
@@ -364,6 +378,7 @@ std::string Packager::makePackage(const Finding& found, const Recipe& recipe, co
     }
 
     step("Compressing");
+
     pkg::BuildOptions build;
 
     if (Platforms::old(recipe.platform))
@@ -372,6 +387,7 @@ std::string Packager::makePackage(const Finding& found, const Recipe& recipe, co
     }
 
     int percent = -1;
+
     build.progress = [&](std::int64_t done, std::int64_t total)
     {
         return went(done, total, &percent);
@@ -379,6 +395,7 @@ std::string Packager::makePackage(const Finding& found, const Recipe& recipe, co
 
     const auto built = pkg::Package::build(file, { 1, recipe.product, recipe.version, recipe.platform },
                                            script.program->dump(), {}, files.path(), build);
+
     return built ? std::string() : built.error().message;
 }
 
@@ -401,6 +418,7 @@ std::string Packager::makeImage(const Finding& found, const Recipe& recipe, cons
     }
 
     step("Making a disk image");
+
     const base::ScratchDir work;
     base::Process::Options options;
     options.timeoutMs = 60 * 60 * 1000;
@@ -413,6 +431,7 @@ std::string Packager::makeImage(const Finding& found, const Recipe& recipe, cons
     }
 
     std::error_code ec;
+
     fs::copy_file(Fs::path(made), Fs::path(file), fs::copy_options::overwrite_existing, ec);
     return ec ? "cannot write the disk image: " + ec.message() : std::string();
 #endif

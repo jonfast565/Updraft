@@ -2,7 +2,7 @@
 // | File:        DeskLinuxRig.h                                                                      |
 // | Description: A private D-Bus with a fake desktop portal on it, for testing Linux screen sharing. |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "FakePortal.h"
@@ -36,7 +36,9 @@ struct DeskLinuxRig
     {
         REQUIRE(bus.start());
         REQUIRE(fake.start(bus.address));
+
         auto otherBus = Bus::open(bus.address, &err);
+
         REQUIRE_MESSAGE(otherBus, err);
         portal = std::make_unique<Portal>(std::move(otherBus));
     }

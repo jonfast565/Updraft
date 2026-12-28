@@ -23,6 +23,7 @@ HostSession::~HostSession()
 session::HostLine::Events HostSession::events()
 {
     session::HostLine::Events events;
+
     events.received = [this](const std::string& plain)
     {
         received(plain);
@@ -59,6 +60,7 @@ void HostSession::stopping()
 {
     {
         const std::lock_guard lock(m_lock);
+
         m_over = true;
 
         if (m_pty)
@@ -80,6 +82,7 @@ void HostSession::startShell()
 
     {
         const std::lock_guard lock(m_lock);
+
         options.cols = m_ready->cols;
         options.rows = m_ready->rows;
     }
@@ -94,6 +97,7 @@ void HostSession::startShell()
 
     {
         const std::lock_guard lock(m_lock);
+
         m_pty = pty;
         m_line.setLive();
         m_summary.started = true;
@@ -127,6 +131,7 @@ void HostSession::startShell()
     };
 
     m_reader = std::thread(work);
+
     const auto listener = [this]
     {
         writeShell();
@@ -147,6 +152,7 @@ void HostSession::readShell()
 
         {
             std::unique_lock lock(m_lock);
+
             const auto rule = [this]
             {
                 return m_over || m_sent - m_acked < M::kWindow;
@@ -169,6 +175,7 @@ void HostSession::readShell()
 
         {
             const std::lock_guard lock(m_lock);
+
             m_sent += piece.size();
         }
 
@@ -180,6 +187,7 @@ void HostSession::readShell()
 
     {
         const std::lock_guard lock(m_lock);
+
         over = m_over;
     }
 
@@ -196,6 +204,7 @@ void HostSession::readShell()
 
     {
         const std::lock_guard lock(m_lock);
+
         m_summary.exitCode = code;
     }
 
@@ -219,6 +228,7 @@ void HostSession::writeShell()
 
         {
             std::unique_lock lock(m_lock);
+
             const auto rule = [this]
             {
                 return m_over || !m_input.empty();
@@ -243,6 +253,7 @@ void HostSession::writeShell()
 
         {
             const std::lock_guard lock(m_lock);
+
             m_input.erase(0, piece.size());
         }
 
@@ -269,6 +280,7 @@ std::string HostSession::finish(const std::string& reason)
 
     {
         const std::lock_guard lock(m_lock);
+
         m_summary.reason = reason;
 
         if (m_summary.started)
@@ -356,6 +368,7 @@ void HostSession::on(const M::Input& m)
 {
     {
         const std::lock_guard lock(m_lock);
+
         m_received += m.data.size();
         m_input += m.data;
 

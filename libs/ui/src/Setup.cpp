@@ -32,6 +32,7 @@ QString Setup::program()
     const QString name = QStringLiteral("updraft-setup");
 #endif
     QStringList places{ QCoreApplication::applicationDirPath() };
+
 #ifdef Q_OS_MACOS
     places << places.first() + QStringLiteral("/../../../bin"); // Updraft.app beside bin/, as it is installed
 #endif

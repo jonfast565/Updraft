@@ -3,7 +3,7 @@
 // | Description: Where the result goes: a file in a folder, or a signed release in an update folder, |
 // |              on GitHub or on a fleet server.                                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/packager_ui/Export.h"
@@ -152,6 +152,7 @@ private:
         }
 
         *field = value;
+
         emit changed();
     }
 

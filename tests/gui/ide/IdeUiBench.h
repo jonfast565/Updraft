@@ -2,7 +2,7 @@
 // | File:        IdeUiBench.h                                                                        |
 // | Description: The script IDE's window, driven by clicks and keys.                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../support/QuickLook.h"
@@ -78,6 +78,7 @@ struct IdeUiBench
     QPoint middle(const char* name) const
     {
         const QQuickItem* quickItem = item(name);
+
         return quickItem->mapToScene(QPointF(quickItem->width() / 2, quickItem->height() / 2)).toPoint();
     }
 

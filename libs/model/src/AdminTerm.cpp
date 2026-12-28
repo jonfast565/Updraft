@@ -47,6 +47,7 @@ bool AdminTerm::validId(std::string_view id)
 std::string AdminTerm::line(std::string_view text)
 {
     std::string clean = Text::sanitizeUtf8(text);
+
     const auto matches = [](char c)
     {
         return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
@@ -147,7 +148,9 @@ std::optional<AdminTerm> AdminTerm::read(const Json& j)
     };
 
     const std::string& state = j["state"].asString();
+
     term.state = state == "kept" ? State::Kept : state == "ended" ? State::Ended : State::Running;
+
     const auto time = [](const std::string& s)
     {
         return s.size() <= 40 && base::Time::parseIso(s);

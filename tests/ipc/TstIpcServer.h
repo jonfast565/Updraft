@@ -2,7 +2,7 @@
 // | File:        TstIpcServer.h                                                                      |
 // | Description: Test cases for the local IPC server, run on each kind of event loop.                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Loop.h"
@@ -66,6 +66,7 @@ protected: // tests/gui/ipc adds the Qt client's case on the same fixture
     {
         std::optional<decltype(f())> out;
         std::atomic<bool> done = false;
+
         const auto work = [&]
         {
             out.emplace(f());
@@ -73,6 +74,7 @@ protected: // tests/gui/ipc adds the Qt client's case on the same fixture
         };
 
         std::thread worker(work);
+
         const auto isDone = [&]
         {
             return done.load();
@@ -125,13 +127,16 @@ public:
     {
         m_loop = makeLoop();
         m_name = "updraft-tst-ipcs-" + std::to_string(::updraft::test::Sys::pid());
+
         const auto onCall = [this](const std::string& m, const Json& p)
         {
             return handle(m, p);
         };
 
         m_server = std::make_unique<ipc::Server>(m_loop->reactor(), onCall);
+
         std::string err;
+
         REQUIRE_MESSAGE(m_server->listen(m_name, false, &err), err.c_str());
     }
 
@@ -153,19 +158,23 @@ public:
             }
 
             std::vector<std::string> seen;
+
             const auto onEvent = [&](const std::string& name, const Json&)
             {
                 seen.push_back(name);
             };
 
             client.onEvent(onEvent);
+
             const ipc::Reply echo = client.call("echo", Json::parse(R"({"x":"y"})").value());
             const ipc::Reply bad = client.call("nope");
+
             client.call("notify"); // the event comes before the reply on the same connection
             return std::tuple{ echo.failed() ? echo.error : echo.result["x"].asString(), bad.error, seen };
         };
 
         const auto [ok, failed, events] = served(callAll);
+
         UPDRAFT_COMPARE(ok, std::string("y"));
         UPDRAFT_COMPARE(failed, std::string("unknown method"));
         UPDRAFT_COMPARE(events, (std::vector<std::string>{ "ping" }));
@@ -176,8 +185,11 @@ public:
         const auto call = [this]
         {
             ipc::Client client;
+
             client.connect(m_name, 2000, nullptr);
+
             bool finished = false;
+
             const auto onEvent = [&](const std::string& name, const Json& p)
             {
                 finished = name == "finished" && p["ok"].asBool();
@@ -185,6 +197,7 @@ public:
 
             client.onEvent(onEvent);
             client.call("later");
+
             const auto body = [&]
             {
                 return finished;
@@ -194,12 +207,14 @@ public:
         };
 
         const auto outcome = served(call);
+
         UPDRAFT_COMPARE(outcome, ipc::Client::Wait::Done);
     }
 
     void authorizerSeesTheRealPeer()
     {
         std::optional<ipc::Peer> seen;
+
         const auto authorizer = [&](const std::string& method, const ipc::Peer& p)
         {
             seen = p;
@@ -207,14 +222,17 @@ public:
         };
 
         m_server->setAuthorizer(authorizer);
+
         const auto call = [this]
         {
             ipc::Client client;
+
             client.connect(m_name, 2000, nullptr);
             return std::pair{ client.call("echo").failed(), client.call("notify").error };
         };
 
         const auto [allowed, refused] = served(call);
+
         REQUIRE(!allowed);
         UPDRAFT_COMPARE(refused, std::string("'notify' needs administrator rights"));
         REQUIRE((seen && seen->known && seen->sameUser));
@@ -229,18 +247,25 @@ public:
     void socketHasItsModeFromTheStart()
     {
         const std::string mine = PipeAcl::of(m_server->path());
+
         UPDRAFT_COMPARE(mine, std::string("D:P(A;;FA;;;SY)(A;;FA;;;OW)"));
+
         const auto handler = [](const std::string&, const Json&)
         {
             return ipc::Reply::ok();
         };
 
         ipc::Server group(m_loop->reactor(), handler);
+
         REQUIRE(group.listen(m_name + "-group", true, nullptr));
+
         ipc::AsyncClient client(m_loop->reactor());
+
         REQUIRE(client.connect(m_name + "-group", nullptr));
+
         const std::string owner =
             client.server().admin ? "RC" : "FA"; // an elevated agent's owner has nothing more than other users
+
         const auto done = [&]
         {
             return WaitNamedPipeA(group.path().c_str(), 1) != 0;
@@ -255,9 +280,13 @@ public:
     void staleSocketsAreReplacedOtherFilesAreNot()
     {
         const std::string path = m_server->path();
+
         m_server.reset();
+
         RawSocket probe(path);
+
         REQUIRE(!probe.ok());
+
         const auto handler = [](const std::string&, const Json&)
         {
             return ipc::Reply::ok();
@@ -265,13 +294,16 @@ public:
 
         ipc::Server again(m_loop->reactor(), handler);
         std::string err;
+
         REQUIRE_MESSAGE(again.listen(m_name, false, &err), err.c_str());
+
         const auto answerOk = [](const std::string&, const Json&)
         {
             return ipc::Reply::ok();
         };
 
         ipc::Server refused(m_loop->reactor(), answerOk);
+
         REQUIRE(!refused.listen(m_name, false, &err));
         REQUIRE_MESSAGE(err.find("cannot create") != std::string::npos, err.c_str());
     }
@@ -279,20 +311,25 @@ public:
     void socketHasItsModeFromTheStart()
     {
         struct stat st{};
+
         UPDRAFT_COMPARE(::lstat(m_server->path().c_str(), &st), 0);
         REQUIRE(S_ISSOCK(st.st_mode));
         UPDRAFT_COMPARE(int(st.st_mode & 0777), 0700);
+
         const auto handler = [](const std::string&, const Json&)
         {
             return ipc::Reply::ok();
         };
 
         ipc::Server group(m_loop->reactor(), handler);
+
         REQUIRE(group.listen(m_name + "-group", true, nullptr));
         UPDRAFT_COMPARE(::lstat(group.path().c_str(), &st), 0);
         UPDRAFT_COMPARE(int(st.st_mode & 0777), 0770);
+
         // nothing of the private directory it was bound in is left behind (another suite's may be there for a moment)
         const ::updraft::test::Dir dir(::updraft::test::TextOps::section(m_server->path(), '/', 0, -2));
+
         const auto done = [&]
         {
             return dir.entryList({ ".updraft-*" }, ::updraft::test::Dir::AllEntries | ::updraft::test::Dir::Hidden)
@@ -305,8 +342,11 @@ public:
     void staleSocketsAreReplacedOtherFilesAreNot()
     {
         const std::string path = m_server->path();
+
         m_server.reset();
+
         RawSocket probe(path);
+
         REQUIRE(!probe.ok()); // closing removed the socket
 
         // a socket file left behind by a daemon that died
@@ -314,6 +354,7 @@ public:
             const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
             sockaddr_un address{};
             address.sun_family = AF_UNIX;
+
             std::memcpy(address.sun_path, path.c_str(), path.size() + 1);
             UPDRAFT_COMPARE(::bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof address), 0);
             ::close(fd);
@@ -326,18 +367,23 @@ public:
 
         ipc::Server again(m_loop->reactor(), handler);
         std::string err;
+
         REQUIRE_MESSAGE(again.listen(m_name, false, &err), err.c_str());
+
         // a regular file is not the server's to delete
         const std::string other = path + "-file";
         ::updraft::test::File f(other);
+
         REQUIRE(f.open(::updraft::test::File::WriteOnly));
         f.close();
+
         const auto answerOk = [](const std::string&, const Json&)
         {
             return ipc::Reply::ok();
         };
 
         ipc::Server refused(m_loop->reactor(), answerOk);
+
         REQUIRE(!refused.listen(other, false, &err));
         REQUIRE_MESSAGE(err.find("not a socket") != std::string::npos, err.c_str());
         REQUIRE(f.exists());
@@ -348,9 +394,12 @@ public:
     void malformedIsAnsweredOverlongIsDropped()
     {
         RawSocket rude(m_server->path());
+
         REQUIRE(rude.ok());
         REQUIRE(rude.write("{\"id\":1}\n"));
+
         std::string got;
+
         const auto done = [&]
         {
             got += rude.readSome();
@@ -359,18 +408,21 @@ public:
 
         m_loop->runUntil(done, 5000);
         UPDRAFT_COMPARE(got, std::string(R"({"error":"malformed request"})") + "\n");
+
         const auto hasOneClient = [&]
         {
             return m_server->clientCount() == 1;
         };
 
         m_loop->runUntil(hasOneClient, 2000);
+
         const auto work = [&]
         {
             rude.write(std::string(ipc::kMaxLine + 2, 'x'));
         };
 
         std::thread writer(work);
+
         const auto hasNoClient = [&]
         {
             return m_server->clientCount() == 0;
@@ -385,7 +437,9 @@ public:
     void aPeerThatStopsReadingIsDropped()
     {
         RawSocket idle(m_server->path());
+
         REQUIRE(idle.ok());
+
         const auto done = [&]
         {
             return m_server->clientCount() == 1;
@@ -398,6 +452,7 @@ public:
         for (int i = 0; i < 64 && m_server->clientCount() == 1; ++i)
         {
             m_server->broadcast("noise", big);
+
             const auto never = []
             {
                 return false;
@@ -413,10 +468,13 @@ public:
     {
         std::atomic<bool> connected = false;
         std::optional<ipc::Client::Wait> outcome;
+
         const auto work = [&]
         {
             ipc::Client client;
+
             connected = client.connect(m_name, 2000, nullptr) && !client.call("echo").failed();
+
             const auto body = []
             {
                 return false;
@@ -426,6 +484,7 @@ public:
         };
 
         std::thread worker(work);
+
         const auto done = [&]
         {
             return connected.load();
@@ -443,30 +502,39 @@ public:
     {
         ipc::AsyncClient client(m_loop->reactor());
         std::vector<std::string> seen;
+
         const auto onEvent = [&](const std::string& name, const Json&)
         {
             seen.push_back(name);
         };
 
         client.onEvent(onEvent);
+
         std::string err;
+
         REQUIRE_MESSAGE(client.connect(m_name, &err), err.c_str());
+
         std::optional<ipc::Reply> echo;
         std::optional<ipc::Reply> unknown;
+
         const auto body = [&](ipc::Reply r)
         {
             echo = std::move(r);
         };
 
         client.call("echo", Json::parse(R"({"x":"y"})").value(), body);
+
         const auto keepUnknown = [&](ipc::Reply r)
         {
             unknown = std::move(r);
         };
 
         client.call("nonsense", Json::Object(), keepUnknown);
+
         const auto ignoreAnswer = [](ipc::Reply) {};
+
         client.call("notify", Json::Object(), ignoreAnswer);
+
         const auto heard = [&](const char* n)
         {
             return std::ranges::find(seen, n) != seen.end();
@@ -482,15 +550,20 @@ public:
         UPDRAFT_COMPARE(echo->result["x"].asString(), std::string("y"));
         UPDRAFT_COMPARE(unknown->error, std::string("unknown method"));
         REQUIRE(heard("ping"));
+
         bool finished = false; // an event that comes later, on its own
+
         const auto onFinished = [&](const std::string& name, const Json& p)
         {
             finished |= name == "finished" && p["ok"].asBool();
         };
 
         client.onEvent(onFinished);
+
         const auto ignoreLater = [](ipc::Reply) {};
+
         client.call("later", Json::Object(), ignoreLater);
+
         const auto isFinished = [&]
         {
             return finished;
@@ -505,6 +578,7 @@ public:
     {
         ipc::AsyncClient client(m_loop->reactor());
         int closed = 0;
+
         const auto onClosed = [&]
         {
             ++closed;
@@ -512,13 +586,16 @@ public:
 
         client.onClosed(onClosed);
         REQUIRE(client.connect(m_name, nullptr));
+
         std::optional<ipc::Reply> echo;
+
         const auto body = [&](ipc::Reply r)
         {
             echo = std::move(r);
         };
 
         client.call("echo", Json::Object(), body);
+
         const auto done = [&]
         {
             return echo.has_value();
@@ -526,14 +603,18 @@ public:
 
         m_loop->runUntil(done, 5000);
         REQUIRE(echo);
+
         std::optional<ipc::Reply> lost;
+
         m_server.reset();
+
         const auto keepLost = [&](ipc::Reply r)
         {
             lost = std::move(r);
         };
 
         client.call("echo", Json::Object(), keepLost);
+
         const auto isLostAndClosed = [&]
         {
             return lost && closed;
@@ -544,10 +625,14 @@ public:
         UPDRAFT_COMPARE(lost->error, std::string("connection closed"));
         UPDRAFT_COMPARE(closed, 1);
         REQUIRE(!client.connected());
+
         std::string err;
+
         REQUIRE(!client.connect(m_name, &err)); // nothing listens now
         REQUIRE(!err.empty());
+
         std::optional<ipc::Reply> refused; // a call on a closed client fails later, not inside call()
+
         const auto keepRefused = [&](ipc::Reply r)
         {
             refused = std::move(r);
@@ -555,6 +640,7 @@ public:
 
         client.call("echo", Json::Object(), keepRefused);
         REQUIRE(!refused);
+
         const auto isRefused = [&]
         {
             return refused.has_value();
@@ -562,6 +648,7 @@ public:
 
         m_loop->runUntil(isRefused, 5000);
         UPDRAFT_COMPARE(refused->error, std::string("connection closed"));
+
         const auto onCall = [this](const std::string& m, const Json& p)
         {
             return handle(m, p);
@@ -570,13 +657,16 @@ public:
         m_server = std::make_unique<ipc::Server>(m_loop->reactor(), onCall);
         REQUIRE(m_server->listen(m_name, false, &err));
         REQUIRE(client.connect(m_name, &err));
+
         std::optional<ipc::Reply> again;
+
         const auto keepAgain = [&](ipc::Reply r)
         {
             again = std::move(r);
         };
 
         client.call("echo", Json::parse(R"({"n":2})").value(), keepAgain);
+
         const auto hasAnswerAgain = [&]
         {
             return again.has_value();
@@ -615,6 +705,7 @@ public:
 
         int calls = 0;
         std::vector<Peer> seen;
+
         const auto authorizer = [&](const std::string&, const Peer& p)
         {
             ++calls;
@@ -623,8 +714,10 @@ public:
         };
 
         m_server->setAuthorizer(authorizer);
+
         std::string err;
         ipc::AsyncClient client(m_loop->reactor());
+
         const auto serverLookup = [&](std::intptr_t)
         {
             return other;
@@ -633,7 +726,9 @@ public:
         client.setServerLookup(serverLookup);
         REQUIRE(!client.connect(m_name, &err));
         REQUIRE_MESSAGE(err.find("another user") != std::string::npos, err);
+
         ipc::Client currentClient;
+
         const auto otherServer = [&](std::intptr_t)
         {
             return other;
@@ -642,6 +737,7 @@ public:
         currentClient.setServerLookup(otherServer);
         REQUIRE(!currentClient.connect(m_name, 1000, &err));
         REQUIRE(!currentClient.connected());
+
         const auto done = []
         {
             return false;
@@ -659,24 +755,30 @@ public:
     void strangersAndCrowdsAreHungUpOn()
     {
         bool welcome = false;
+
         const auto admission = [&](const ipc::Peer&)
         {
             return welcome ? std::string() : std::string("no");
         };
 
         m_server->setAdmission(admission, 3, 10);
+
         std::vector<std::unique_ptr<ipc::AsyncClient>> clients;
         int closed = 0;
+
         const auto connect = [&]
         {
             auto client = std::make_unique<ipc::AsyncClient>(m_loop->reactor());
+
             const auto onClosed = [&]
             {
                 ++closed;
             };
 
             client->onClosed(onClosed);
+
             bool connected = false; // on Windows one at a time waits to be taken
+
             const auto done = [&]
             {
                 return connected = connected || client->connect(m_name, nullptr);
@@ -718,20 +820,24 @@ public:
 
         // Strangers take every place there is; whoever owns the machine still gets in.
         clients.clear();
+
         const auto hasNoClient = [&]
         {
             return m_server->clientCount() == 0;
         };
 
         m_loop->runUntil(hasNoClient, 5000);
+
         int who = 0;
         bool owner = false;
+
         const auto peerLookup = [&](std::intptr_t)
         {
             ipc::Peer peer;
             peer.known = true;
             peer.admin = owner;
             peer.user = owner ? "root" : "user" + std::to_string(++who);
+
             return peer;
         };
 
@@ -776,10 +882,13 @@ public:
 #else
         const char* before = std::getenv("TMPDIR");
         const std::string kept = before ? before : "";
+
         ::setenv("TMPDIR", "/tmp", 1);
         REQUIRE(!ipc::ServerCheck::nameProblem("updraft").empty());
         REQUIRE(ipc::ServerCheck::nameProblem("/tmp/updraft").empty()); // said in full: the owner's own choice
+
         const ::updraft::test::TempDir own;
+
         ::setenv("TMPDIR", own.path().c_str(), 1);
         REQUIRE(ipc::ServerCheck::nameProblem("updraft").empty());
 
@@ -801,6 +910,7 @@ public:
     {
         const std::string name = m_name + "-wide";
         const std::string path = "\\\\.\\pipe\\" + name;
+
         const auto handler = [](const std::string&, const Json&)
         {
             return ipc::Reply::ok(Json().set("n", 1));
@@ -808,16 +918,22 @@ public:
 
         ipc::Server wide(m_loop->reactor(), handler);
         std::string err;
+
         REQUIRE_MESSAGE(wide.listen(name, true, &err), err);
+
         ipc::AsyncClient client(m_loop->reactor());
+
         REQUIRE_MESSAGE(client.connect(name, &err), err);
+
         std::optional<ipc::Reply> reply;
+
         const auto body = [&](ipc::Reply x)
         {
             reply = std::move(x);
         };
 
         client.call("echo", Json::Object(), body);
+
         const auto done = [&]
         {
             return reply.has_value();
@@ -829,16 +945,21 @@ public:
         // The rights themselves: authenticated users may read and write, and lack FILE_CREATE_PIPE_INSTANCE.
         const HANDLE handle = CreateFileA(path.c_str(), ipc::Client::kPipeAccess, 0, nullptr, OPEN_EXISTING,
                                           SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
+
         REQUIRE(handle != INVALID_HANDLE_VALUE);
+
         PACL dacl = nullptr;
         PSECURITY_DESCRIPTOR sd = nullptr;
+
         REQUIRE(GetSecurityInfo(handle, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &dacl, nullptr,
                                 &sd) == ERROR_SUCCESS);
+
         bool found = false;
 
         for (DWORD i = 0; i < dacl->AceCount; ++i)
         {
             ACCESS_ALLOWED_ACE* ace = nullptr;
+
             REQUIRE(GetAce(dacl, i, reinterpret_cast<void**>(&ace)));
 
             if (!IsWellKnownSid(reinterpret_cast<PSID>(&ace->SidStart), WinAuthenticatedUserSid))
@@ -866,10 +987,13 @@ public:
         HANDLE limited = nullptr;
         BYTE sid[SECURITY_MAX_SID_SIZE];
         DWORD size = sizeof sid;
+
         REQUIRE(CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, sid, &size));
         REQUIRE(OpenProcessToken(GetCurrentProcess(),
                                  TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_IMPERSONATE | TOKEN_ASSIGN_PRIMARY, &token));
+
         std::vector<BYTE> user(1024); // the pipe's owner may be the account itself, whose rights are full
+
         REQUIRE(GetTokenInformation(token, TokenUser, user.data(), DWORD(user.size()), &size));
 
         SID_AND_ATTRIBUTES drop[] =
@@ -885,13 +1009,17 @@ public:
         };
 
         REQUIRE(CreateRestrictedToken(token, DISABLE_MAX_PRIVILEGE, 2, drop, 0, nullptr, 0, nullptr, &limited));
+
         HANDLE as = nullptr;
+
         REQUIRE(DuplicateTokenEx(limited, TOKEN_IMPERSONATE | TOKEN_QUERY, nullptr, SecurityImpersonation,
                                  TokenImpersonation, &as));
         REQUIRE(SetThreadToken(nullptr, as));
+
         const HANDLE another = CreateNamedPipeA(path.c_str(), PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE,
                                                 PIPE_UNLIMITED_INSTANCES, 0, 0, 0, nullptr);
         const DWORD why = GetLastError();
+
         RevertToSelf();
 
         for (const HANDLE x : { token, limited, as })
@@ -907,6 +1035,7 @@ public:
     void windowsPipeOfTheWrongAccountIsRefused()
     {
         const std::string system = base::AppPaths::ipcSocketName(base::AppPaths::Scope::System) + "-desk";
+
         const auto handler = [](const std::string&, const Json&)
         {
             return ipc::Reply::ok();
@@ -938,6 +1067,7 @@ public:
     {
         ipc::AsyncClient client(m_loop->reactor());
         bool closed = false;
+
         const auto onClosed = [&]
         {
             closed = true;
@@ -945,13 +1075,16 @@ public:
 
         client.onClosed(onClosed);
         REQUIRE(client.connect(m_name, nullptr));
+
         std::optional<ipc::Reply> echo;
+
         const auto body = [&](ipc::Reply r)
         {
             echo = std::move(r);
         };
 
         client.call("echo", Json::Object(), body);
+
         const auto done = [&]
         {
             return echo.has_value();
@@ -959,9 +1092,12 @@ public:
 
         m_loop->runUntil(done,
                          5000); // connected and known to the server
+
         Json big = Json::Object();
+
         big.set("pad", std::string(ipc::kMaxLine, 'x'));
         m_server->broadcast("huge", big);
+
         const auto isClosed = [&]
         {
             return closed;
@@ -976,6 +1112,7 @@ public:
     {
         auto client = std::make_unique<ipc::AsyncClient>(m_loop->reactor());
         int events = 0;
+
         const auto name = [&](const std::string&, const Json&)
         {
             ++events;
@@ -984,10 +1121,15 @@ public:
 
         client->onEvent(name);
         REQUIRE(client->connect(m_name, nullptr));
+
         const auto body = [](ipc::Reply) {};
+
         client->call("notify", Json::Object(), body);
+
         const auto ignoreAnswer = [](ipc::Reply) {};
+
         client->call("notify", Json::Object(), ignoreAnswer);
+
         const auto done = [&]
         {
             return !client;
@@ -996,6 +1138,7 @@ public:
         m_loop->runUntil(done, 5000);
         REQUIRE(!client);
         UPDRAFT_COMPARE(events, 1);
+
         const auto never = []
         {
             return false;

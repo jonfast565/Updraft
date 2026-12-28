@@ -77,6 +77,7 @@ ServerPublisher::Reply ServerPublisher::send(const std::string& method, const st
     io::CurlHttpClient client(loop);
     Reply out;
     io::HttpClient::Handlers handlers;
+
     handlers.onResponse = [&out](const io::HttpResponse& r)
     {
         out.status = r.status;
@@ -101,6 +102,7 @@ ServerPublisher::Reply ServerPublisher::send(const std::string& method, const st
     };
 
     const auto call = client.send(std::move(req), std::move(handlers));
+
     loop.run();
     out.json = Json::parse(out.body).value_or(Json());
     return out;
@@ -201,6 +203,7 @@ std::string ServerPublisher::put(const std::string& id, std::size_t number, cons
         }
 
         std::string bytes(std::size_t(std::clamp<std::int64_t>(size - have, 0, part)), '\0');
+
         in.clear();
         in.seekg(std::streamoff(have));
         in.read(bytes.data(), std::streamsize(bytes.size()));

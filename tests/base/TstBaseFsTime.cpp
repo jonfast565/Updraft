@@ -31,8 +31,11 @@ public:
         const std::string file = root + "/f";
         const std::string sub = root + "/a/b";
         const std::string link = root + "/l";
+
         REQUIRE((Fs::makeDirs(sub) && Fs::writeFileAtomic(file, "x") && Fs::writeFileAtomic(sub + "/g", "y")));
+
         std::error_code ec;
+
         std::filesystem::create_symlink(Fs::path(file), Fs::path(link), ec);
         REQUIRE(!ec);
         REQUIRE((Fs::remove(link) && Fs::existsAny(file)));
@@ -49,7 +52,9 @@ public:
         const updraft::base::ScratchDir dir;
         const std::string file = dir.path() + "/out.log";
         const int fd = ::open(file.c_str(), O_WRONLY | O_CREAT, 0600); // as launchd hands it over: for writing only
+
         REQUIRE(fd >= 0);
+
         const auto say = [fd](const std::string& t)
         {
             REQUIRE(::write(fd, t.data(), t.size()) == ssize_t(t.size()));
@@ -73,12 +78,15 @@ public:
     void isoRoundTrip()
     {
         const auto iso = Time::parseIso("2026-12-18T09:30:05.123Z");
+
         REQUIRE(iso);
         UPDRAFT_COMPARE(Time::toIso(*iso, true), std::string("2026-12-18T09:30:05.123Z"));
         UPDRAFT_COMPARE(Time::toIso(*iso), std::string("2026-12-18T09:30:05Z"));
         UPDRAFT_COMPARE(*Time::parseIso("2026-12-18T10:30:05.123+01:00"), *iso);
         UPDRAFT_COMPARE(*Time::parseIso("2024-02-29T00:00:00Z"), *Time::parseIso("2024-02-28T23:00:00-01:00"));
+
         const auto now = Time::now();
+
         UPDRAFT_COMPARE(*Time::parseIso(Time::toIso(now, true)), now);
     }
 
@@ -100,6 +108,7 @@ public:
         ::updraft::test::TempDir dir;
         const std::string base = dir.path();
         const std::string text = base + "/a/b/c.txt";
+
         REQUIRE(Fs::makeDirs(base + "/a/b"));
         REQUIRE(!Fs::existsAny(text));
         REQUIRE(Fs::writeFileAtomic(text, std::string("hello\0world", 11)));
@@ -111,10 +120,14 @@ public:
                         0600); // not widened by the umask
 #endif
         UPDRAFT_COMPARE(*Fs::readFile(text, 100), std::string("new"));
+
         std::string why;
+
         REQUIRE((!Fs::readFile(Fs::utf8(Fs::path(text).parent_path()), 100, &why) &&
                  !why.empty())); // a folder is no empty file
+
         std::string err;
+
         REQUIRE((!Fs::readFile(text, 2, &err) && !err.empty()));
         REQUIRE(!Fs::readFile(base + "/missing", 10));
         std::filesystem::create_symlink(base + "/nowhere", base + "/dangling");
@@ -129,17 +142,21 @@ public:
 
         {
             const updraft::base::ScratchDir dir;
+
             REQUIRE(dir.isValid());
             path = dir.path();
 #ifdef _WIN32
             REQUIRE(updraft::base::TrustedPath::isPrivate(path)); // Windows: an owner-only access list
 #else
             const auto perms = std::filesystem::status(updraft::base::Fs::path(path)).permissions();
+
             UPDRAFT_COMPARE(perms & std::filesystem::perms::all, std::filesystem::perms::owner_all);
 #endif
             REQUIRE(updraft::base::Fs::makeDirs(path + "/a/b"));
             REQUIRE(updraft::base::Fs::writeFileAtomic(path + "/a/b/f", "x"));
+
             const updraft::base::ScratchDir other;
+
             REQUIRE(other.path() != path);
         }
 
@@ -150,19 +167,24 @@ public:
     {
         using updraft::base::Fs;
         const updraft::base::ScratchDir dir;
+
         namespace fs = std::filesystem;
+
 #ifdef _WIN32
         // no mode bits: a private file has the owner-only access list, a replaced file keeps the list it had
         using updraft::base::TrustedPath;
+
         REQUIRE(Fs::writeFileAtomic(dir.path() + "/key", "s", Fs::Access::Private));
         REQUIRE(TrustedPath::isPrivate(dir.path() + "/key"));
         REQUIRE(Fs::writeFileAtomic(dir.path() + "/new", "n"));
         REQUIRE(TrustedPath::isPrivate(dir.path() + "/new"));
         REQUIRE(Fs::writeFileAtomic(dir.path() + "/key", "t", Fs::Access::KeepOrShared));
         REQUIRE(TrustedPath::isPrivate(dir.path() + "/key"));
+
         // in the temp folder, whose rights flow into a new shared file
         const std::string inherited =
             Fs::utf8(fs::temp_directory_path()) + "/updraft-fstime-" + std::to_string(::updraft::test::Sys::pid());
+
         REQUIRE(Fs::writeFileAtomic(inherited, "p", Fs::Access::KeepOrShared));
         REQUIRE(!TrustedPath::isPrivate(inherited));
         REQUIRE(Fs::writeFileAtomic(inherited, "r", Fs::Access::Private)); // unless it must be private
@@ -206,6 +228,7 @@ public:
         })
         {
             const std::string path = dir.path() + "/" + bad;
+
             REQUIRE(!Fs::readFile(path, 100));
             REQUIRE(!Fs::isAbsolute(bad));
             REQUIRE(!Fs::utf8(Fs::path(path)).empty());
@@ -226,15 +249,20 @@ public:
         UPDRAFT_COMPARE(Fs::absolutePath("c:/x"), std::string("C:/x"));
         REQUIRE(Fs::isAbsolute("/x"));
         UPDRAFT_COMPARE(Fs::absolutePath("C:/../a."), std::string("C:/a"));
+
         const ::updraft::test::TempDir dir;
         const std::string text = dir.path() + "/held";
+
         REQUIRE(Fs::writeFileAtomic(text, "one"));
 
         {
             std::ifstream reader(Fs::path(text)); // the streams do not share deletion
+
             REQUIRE(reader.good());
+
             std::string why;
             const bool replaced = Fs::writeFileAtomic(text, "two", &why);
+
             REQUIRE_MESSAGE(!replaced, "a held file cannot be replaced: the retry gives up");
             REQUIRE_MESSAGE(::updraft::base::Text::contains(why, "cannot replace"), why.c_str());
         }
@@ -261,10 +289,13 @@ public:
         const std::string file = d.path() + "/f";
         const std::string pipe = d.path() + "/p";
         const std::string link = d.path() + "/l";
+
         REQUIRE(Fs::writeFileAtomic(file, "text"));
         REQUIRE(::mkfifo(pipe.c_str(), 0600) == 0);
         REQUIRE(::symlink(pipe.c_str(), link.c_str()) == 0);
+
         std::string why;
+
         UPDRAFT_COMPARE(Fs::readRegular(file, 4).value_or("?"), std::string("text"));
         REQUIRE((!Fs::readRegular(file, 3, &why) && Text::contains(why, "larger")));
         REQUIRE((!Fs::readRegular(pipe, 10, &why) && Text::contains(why, "not a file")));
@@ -272,6 +303,7 @@ public:
         REQUIRE(!Fs::readRegular(d.path(), 10));
         REQUIRE(!Fs::readRegular("/dev/zero", 10));
         REQUIRE(!Fs::readRegular(file + "x", 10));
+
         // A program in a folder of a person's is not one the administrator may start unasked.
         REQUIRE(TrustedPath::onlyAdministratorsChange("/bin/sh"));
         REQUIRE((::geteuid() == 0 || !TrustedPath::onlyAdministratorsChange(file)));

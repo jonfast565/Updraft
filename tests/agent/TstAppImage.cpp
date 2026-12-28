@@ -43,9 +43,11 @@ public:
     void theApplicationIsCopied()
     {
         UPDRAFT_MAC_ONLY();
+
         Place place;
         const std::string folder = place.make.folder("demo-1");
         const std::string app = Maker::app(folder, "Demo", "org.example.demo", "1");
+
         fs::permissions(app + "/Contents/Resources/version", fs::perms(04666),
                         fs::perm_options::replace); // open to all, and set-user-id
         REQUIRE(
@@ -53,12 +55,18 @@ public:
             {
                 "-wx", "com.apple.FinderInfo", "0000000000000000001000000000000000000000000000000000000000000000", app
             }));
+
         const std::string image = place.make.image("demo-1");
+
         REQUIRE(!image.empty());
+
         const auto result = place.install(image);
+
         REQUIRE_MESSAGE(result.ok, result.error.c_str());
         UPDRAFT_COMPARE(place.version(), std::string("1"));
+
         const std::string there = place.root + "/Applications/Demo.app";
+
         REQUIRE(Maker::tool("/usr/bin/codesign", { "--verify", "--strict", there }));
         UPDRAFT_COMPARE(int(fs::status(there + "/Contents/Resources/version").permissions()), 0644);
         REQUIRE(fs::exists(there + "/Contents/MacOS/Demo"));
@@ -70,9 +78,13 @@ public:
     void anEarlierVersionIsReplacedAndKept()
     {
         UPDRAFT_MAC_ONLY();
+
         Place place;
+
         Maker::app(place.root + "/Applications", "Demo", "org.example.demo", "by hand");
+
         const auto result = place.install(place.make.demo("2"));
+
         REQUIRE_MESSAGE(result.ok, result.error.c_str());
         UPDRAFT_COMPARE(place.version(), std::string("2"));
         UPDRAFT_COMPARE(readAll(place.root + "/area/replaced/Demo.app/Contents/Resources/version"),
@@ -83,13 +95,18 @@ public:
     void somethingElseOfThatNameStays()
     {
         UPDRAFT_MAC_ONLY();
+
         Place place;
+
         Maker::app(place.root + "/Applications", "Demo", "com.other.demo", "other");
+
         const std::string image = place.make.demo("1");
         auto result = place.install(image);
+
         REQUIRE(!result.ok);
         REQUIRE_MESSAGE(Text::contains(result.error, "something else called Demo.app"), result.error.c_str());
         UPDRAFT_COMPARE(place.version(), std::string("other"));
+
         // a link is not followed either, even to the same application
         fs::rename(place.root + "/Applications/Demo.app", place.root + "/elsewhere.app");
         Maker::app(place.root, "same", "org.example.demo", "same");
@@ -103,11 +120,15 @@ public:
     void anUnclearImageIsRefused()
     {
         UPDRAFT_MAC_ONLY();
+
         Place place;
+
         const auto refused = [&place](const std::string& image, const char* why)
         {
             REQUIRE_MESSAGE(!image.empty(), why);
+
             const auto result = place.install(image);
+
             REQUIRE_MESSAGE(!result.ok, why);
             REQUIRE_MESSAGE(Text::contains(result.error, why), result.error.c_str());
             REQUIRE_MESSAGE(place.nothingLeft(), why);
@@ -124,10 +145,12 @@ public:
         }
 
         refused(place.make.image("two"), "more than one application");
+
         const std::string good = readAll(place.make.demo("1"));
         const std::string cut = place.root + "/cut.dmg";
         const std::string noise = place.root + "/noise.dmg";
         const std::string licence = place.root + "/licence.dmg";
+
         writeFile(cut, good.substr(0, good.size() / 2));
         refused(cut, "cannot be opened");
         writeFile(noise, "not an image at all");
@@ -141,23 +164,32 @@ public:
     void anEncryptedImageIsRefused()
     {
         UPDRAFT_MAC_ONLY();
+
         Place place;
+
         writeFile(place.root + "/x.dmg", "encrcdsa and what follows");
+
         const auto result = place.install(place.root + "/x.dmg");
+
         REQUIRE((!result.ok && Text::contains(result.error, "encrypted")));
     }
 
     void anApplicationThatIsNotAsSignedIsRefused()
     {
         UPDRAFT_MAC_ONLY();
+
         Place place;
+
         Maker::app(place.make.folder("unsigned"), "Demo", "org.example.demo", "1", false);
+
         const std::string changed = Maker::app(place.make.folder("changed"), "Demo", "org.example.demo", "1");
+
         writeFile(changed + "/Contents/Resources/version", "changed afterwards");
 
         for (const char* name : { "unsigned", "changed" })
         {
             const auto result = place.install(place.make.image(name));
+
             REQUIRE_MESSAGE(!result.ok, name);
             REQUIRE_MESSAGE(Text::contains(result.error, "not validly signed"), result.error.c_str());
             REQUIRE(!Fs::existsAny(place.root + "/Applications/Demo.app"));
@@ -165,6 +197,7 @@ public:
 
         const std::string good = place.make.demo("1");
         auto result = place.install(good, "ABCDE12345"); // signed, but by nobody Apple knows
+
         REQUIRE_MESSAGE((!result.ok && Text::contains(result.error, "not the ABCDE12345")), result.error.c_str());
         result = place.install(good, "x\" or true //");
         REQUIRE_MESSAGE((!result.ok && Text::contains(result.error, "not a Team ID")), result.error.c_str());
@@ -176,6 +209,7 @@ public:
     void aVendorsSignatureIsChecked()
     {
         UPDRAFT_MAC_ONLY();
+
         const auto [app, team] = smallSignedApplication();
 
         if (app.empty())
@@ -184,12 +218,16 @@ public:
         }
 
         MESSAGE("looking at " << app << ", team " << team);
+
         std::string why;
+
         REQUIRE_MESSAGE(ExternalInstaller::verifySigner({ {}, team }, app, "macos", &why), why.c_str());
         REQUIRE(!ExternalInstaller::verifySigner({ {}, "ABCDE12345" }, app, "macos", &why));
         REQUIRE_MESSAGE(Text::contains(why, "signed by team " + team), why.c_str());
+
         Place place;
         const std::string alone = place.root + "/program"; // out of its application, its signature no longer fits
+
         fs::copy_file(programOf(app), alone);
         UPDRAFT_COMPARE(
             mac_apps::CodeSign::teamIdFrom(Process::run("/usr/bin/codesign", { "-dv", "--verbose=2", alone }).output),
@@ -201,15 +239,21 @@ public:
     void anOpenApplicationIsNotReplaced()
     {
         UPDRAFT_MAC_ONLY();
+
         Place place;
+
         REQUIRE(place.install(place.make.demo("1")).ok);
+
         const std::string there = place.root + "/Applications/Demo.app";
         const std::string next = place.make.demo("2");
 
         {
             AppImageRunning open(there + "/Contents/MacOS/Demo");
+
             UPDRAFT_TRY(OpenPrograms::under(there), 5000);
+
             const auto result = place.install(next);
+
             REQUIRE(!result.ok);
             UPDRAFT_COMPARE(result.inUse, there);
             UPDRAFT_COMPARE(place.version(), std::string("1"));
@@ -225,7 +269,9 @@ public:
     void anAgentWaitsForTheApplicationAndGoesBack()
     {
         UPDRAFT_MAC_ONLY();
+
         Fixture fixture;
+
         REQUIRE(fixture.init());
 
         const Maker make(fixture.root);
@@ -235,33 +281,43 @@ public:
         }
 
         AgentConfig config = fixture.config();
+
         fixture.allowVendor();
+
         TestEngine engine(config);
+
         engine.setOpenAppInterval(std::chrono::milliseconds(200));
 
         {
             std::string err;
+
             REQUIRE_MESSAGE(engine.start(&err), err.c_str());
         }
 
         fixture.setPolicy(1, "1.0.0");
         REQUIRE(runUntilIdle(engine));
         UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
+
         const std::string app = fixture.root + "/home/Applications/Demo.app"; // a per-user agent: the user's own folder
+
         const auto version = [&]
         {
             return readAll(app + "/Contents/Resources/version");
         };
 
         UPDRAFT_COMPARE(version(), std::string("1.0.0"));
+
         std::string err;
 
         {
             AppImageRunning open(app + "/Contents/MacOS/Demo");
+
             UPDRAFT_TRY(OpenPrograms::under(app), 5000);
             fixture.setPolicy(2, "2.0.0");
             REQUIRE(runUntilIdle(engine));
+
             const auto held = PendingRelease::load(engine.db(), "acme-app");
+
             UPDRAFT_COMPARE(held.reason(), std::string("in-use"));
             UPDRAFT_COMPARE(held.text("app"), app);
             UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
@@ -278,6 +334,7 @@ public:
 
         {
             AppImageRunning open(app + "/Contents/MacOS/Demo");
+
             UPDRAFT_TRY(OpenPrograms::under(app), 5000);
             REQUIRE_MESSAGE(engine.rollback("acme-app", {}, &err), err.c_str());
             UPDRAFT_TRY(!engine.busy(), 20000);
@@ -290,6 +347,7 @@ public:
         };
 
         const auto downloads = asked();
+
         REQUIRE(downloads > 0);
         REQUIRE_MESSAGE(engine.rollback("acme-app", {}, &err), err.c_str());
         UPDRAFT_TRY_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"), 20000);
@@ -301,6 +359,7 @@ private:
     static void release(Fixture& f, const std::string& version, const std::string& image)
     {
         REQUIRE(!image.empty());
+
         const std::string bytes = readAll(image);
         const std::string tag = "v" + version;
         const std::string manifest =
@@ -308,6 +367,7 @@ private:
             "\",\"released\":\"2026-12-01T10:00:00Z\",\"artifacts\":[{\"platform\":\"" + Fixture::host() +
             "\",\"asset\":\"demo.dmg\",\"size\":" + std::to_string(bytes.size()) + ",\"sha256\":\"" +
             ::updraft::base::Crypto::sha256Hex(bytes) + "\",\"installer\":{\"type\":\"dmg\"}}]}";
+
         f.pkgAssetId[version] = f.gh.addAsset("acme", "app", tag, "demo.dmg", bytes);
         f.gh.addAsset("acme", "app", tag, "manifest.json", manifest);
         f.gh.addAsset("acme", "app", tag, "manifest.json.sig",

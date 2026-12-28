@@ -30,6 +30,7 @@ void DomainWriter::disk(pugi::xml_node devices, const std::string& file, const c
                         const char* bus, const char* order)
 {
     pugi::xml_node node = with(devices, "disk", { { "type", "file" }, { "device", "disk" } });
+
     with(node, "driver", { { "name", "qemu" }, { "type", format } });
     with(node, "source", { { "file", file } });
     with(node, "target", { { "dev", target }, { "bus", bus } });
@@ -45,6 +46,7 @@ void DomainWriter::network(pugi::xml_node devices, const VmCreate& c, const char
     const std::string& net = c.network.libvirt;
     const bool bridge = net.starts_with("bridge:");
     pugi::xml_node node = with(devices, "interface", { { "type", bridge ? "bridge" : "user" } });
+
     with(node, "mac", { { "address", c.entry.mac } });
 
     if (bridge)

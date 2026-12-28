@@ -73,6 +73,7 @@ void MachineVms::rebuild()
     }
 
     m_ticked.intersect(there);
+
     const QList<QVariantMap> rows = rowsOf(vms);
     QList<QVariantMap> snapshots;
     const auto listed = VmFacts::snapshotsOf(m_facts, one());
@@ -274,6 +275,7 @@ QString MachineVms::snapshotNote() const
 bool MachineVms::snapshotable() const
 {
     const QString state = m_facts.value(QStringLiteral("vmsnaps.") + one()).toString();
+
     return !one().isEmpty() && state != u"unsupported" && state != u"off";
 }
 

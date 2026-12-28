@@ -35,6 +35,7 @@ PushAgain::PushAgain(QtFleetClient* client, Console console, QObject* parent)
 bool PushAgain::repeatable(const QJsonObject& command)
 {
     const auto action = fleet::CommandCodec::actionFromName(command.value(u"action").toString().toStdString());
+
     return action && CommandBuilder::repeatable(*action);
 }
 
@@ -58,9 +59,11 @@ void PushAgain::retryFailed(const QString& command)
         }
 
         results::Sources sources;
+
         sources.commands.push_back({ command.toStdString(), QtJson::fromQt(body) });
         sources.list = QtJson::fromQt(m_client->commands());
         sources.machines = QtJson::fromQt(m_client->machines());
+
         PushTarget failed;
 
         for (const results::Row& r : results::Report::read(sources).rows)
@@ -179,6 +182,7 @@ void PushAgain::offer(fleet::Command sent, const PushTarget& target, const QStri
                 ? QStringLiteral("drafted by %1").arg(from)
                 : QStringLiteral("as sent %1")
                       .arg(QLocale().toString(QtTime::fromStd(sent.issued).toLocalTime(), QLocale::ShortFormat));
+
         return m_console.script(
             { sent.script, target, minutes, name.isEmpty() ? which : name, !name.isEmpty(), sent.schedule });
     }
@@ -224,6 +228,7 @@ QString PushAgain::describe(const fleet::Command& c)
         : c.action == CommandAction::Message      ? QString::fromStdString(c.message.title)
         : c.action == CommandAction::LocalAccount ? QString::fromStdString(c.localAccount.describe())
                                                   : QString();
+
     return SentCommand::describe(
     {
         { "action", QString::fromStdString(fleet::CommandCodec::actionName(c.action)) },

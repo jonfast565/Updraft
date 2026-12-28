@@ -39,6 +39,7 @@ CertificateKeeper::CertificateKeeper(QtFleetClient* client, ApprovalsDesk* desk,
     };
 
     connect(&m_timer, &QTimer::timeout, this, onTimeout);
+
     const auto onConnectionChanged = [this](bool ok)
     {
         m_left.clear(); // maybe another server
@@ -196,9 +197,11 @@ QList<CertificateKeeper::Due> CertificateKeeper::find(const Trust& trust, TimePo
 void CertificateKeeper::look(TimePoint now)
 {
     emit looked();
+
     const auto root = KnownFleet::shared().root();
     const std::string at = m_policy ? m_policy() : std::string();
     const auto policy = at.empty() ? std::nullopt : publish::PolicyFile::read(at, nullptr);
+
     m_due = find(KnownFleet::shared().trust(), root ? root->until() : TimePoint{},
                  policy ? policy->json : std::string(), policy ? policy->signature : std::string(), now);
 
@@ -254,6 +257,7 @@ void CertificateKeeper::askForMine(TimePoint now)
     }
 
     const std::string fingerprint = KeyFingerprint::of(active->publicKey);
+
     const auto hasFingerprint = [&](const AccountCertificate& c)
     {
         return c.fingerprint() == fingerprint;
@@ -274,6 +278,7 @@ void CertificateKeeper::askForMine(TimePoint now)
     }
 
     next = ring.next();
+
     const std::string wanted = next ? KeyFingerprint::of(next->publicKey) : std::string();
 
     if (!next || m_left == wanted || KnownFleet::shared().holder(next->publicKey))
@@ -320,6 +325,7 @@ void CertificateKeeper::renewWithSavedRoot()
     }
 
     m_renewing = true;
+
     auto err = [this, self = QPointer(this), id = root->key()](bool ok)
     {
         if (!self)
@@ -342,6 +348,7 @@ void CertificateKeeper::renewWithSavedRoot()
         }
 
         m_renewing = true;
+
         auto then = [this, self](bool)
         {
             if (self)

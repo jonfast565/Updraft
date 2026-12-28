@@ -33,6 +33,7 @@ Rig::Rig(fleet::DesktopGrant::Scope scope)
     grant.viewerKey = base::Crypto::randomBytes(32);
     grant.relay = "wss://fleet.example.com:8445";
     const auto built = fleet::CommandBuilder::buildDesktop(grant, machine, now, 0, 15);
+
     REQUIRE_MESSAGE(built.command, built.error);
     command = *built.command;
     command.account = alex.id();
@@ -41,6 +42,7 @@ Rig::Rig(fleet::DesktopGrant::Scope scope)
 base::Json Rig::offer() const
 {
     base::Json json;
+
     return json.set("id", command.id)
         .set("stage", "offered")
         .set("command", test::Operators::sign(command, alex))

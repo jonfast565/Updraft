@@ -8,6 +8,7 @@ namespace updraft::ipc
 bool LineSplitter::feed(std::string_view bytes, std::vector<std::string>* lines)
 {
     m_buf.append(bytes);
+
     std::size_t start = 0;
 
     std::size_t nl;

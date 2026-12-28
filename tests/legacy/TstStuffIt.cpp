@@ -23,12 +23,14 @@ class TstStuffIt
     static std::string unpack(const std::string& archive, MemorySink& to, const StuffIt::Limits& limits = {})
     {
         test::MemoryStream in(archive);
+
         return StuffIt::unpack(in, to, limits);
     }
 
     static std::string refused(const std::string& archive, const StuffIt::Limits& limits = {})
     {
         MemorySink sink;
+
         return unpack(archive, sink, limits);
     }
 
@@ -40,6 +42,7 @@ public:
         MemorySink sink;
         int ticks = 0;
         test::MemoryStream in(SitSamples::bytes(SitSamples::kDemo));
+
         const auto tick = [&ticks]
         {
             ++ticks;
@@ -49,7 +52,9 @@ public:
         UPDRAFT_COMPARE(sink.ended, std::vector<std::string>{ "Demo" });
         UPDRAFT_COMPARE(base::Crypto::sha256Hex(sink.forks["Demo"]), std::string(SitSamples::kDemoData));
         UPDRAFT_COMPARE(base::Crypto::sha256Hex(sink.forks["Demo/rsrc"]), std::string(SitSamples::kDemoResources));
+
         const StuffIt::Entry& entry = sink.entries["Demo"];
+
         UPDRAFT_COMPARE(entry.type, std::uint32_t(0x4150504c)); // 'APPL'
         UPDRAFT_COMPARE(entry.dataSize, std::uint32_t(14036));
         REQUIRE(ticks >= 4); // reading and writing of both forks
@@ -64,6 +69,7 @@ public:
             const std::string archive = SitBuilder().file("x", p.method, SitSamples::bytes(p.base64), plain).done();
             const std::string why = unpack(archive, sink);
             const std::string said = p.name + (": " + why);
+
             REQUIRE_MESSAGE(why.empty(), said);
             REQUIRE_MESSAGE(sink.forks["x"] == plain, p.name);
         }
@@ -74,6 +80,7 @@ public:
     void tablesAreComplete()
     {
         using T = legacy::stuffit::Method13Tables;
+
         const auto full = [](const std::uint8_t* lengths, int count)
         {
             std::uint32_t sum = 0;
@@ -108,13 +115,16 @@ public:
                                         .file("Icon\r", "i")
                                         .end()
                                         .done("ST65");
+
         UPDRAFT_COMPARE(unpack(archive, sink), std::string());
         UPDRAFT_COMPARE(sink.ended, (std::vector<std::string>{ "Demo 2.0:Demo", "Demo 2.0:Empty", "Demo 2.0:Icon\r" }));
         UPDRAFT_COMPARE(sink.entries.size(), std::size_t(5));
         REQUIRE(sink.entries["Demo 2.0:Extras"].folder);
         UPDRAFT_COMPARE(sink.forks["Demo 2.0:Demo/rsrc"], std::string("resources"));
         REQUIRE(!sink.forks.count("Demo 2.0:Empty"));
+
         const StuffIt::Entry& entry = sink.entries["Demo 2.0:Demo"];
+
         UPDRAFT_COMPARE(int(entry.finderFlags), 0x2000);
         UPDRAFT_COMPARE(entry.modified, std::uint32_t(3000000000u));
     }
@@ -122,6 +132,7 @@ public:
     void refusesWithAReason()
     {
         const std::string good = SitBuilder().file("x", "bytes").done();
+
         REQUIRE(refused(good).empty());
 
         for (const char* what : { "", "SIT!", "StuffIt", "PK\3\4 a zip file, which is something else entirely" })
@@ -144,6 +155,7 @@ public:
 
         REQUIRE(contains(refused(SitBuilder().end().done()), "damaged"));       // more ends than folders
         REQUIRE(contains(refused(SitBuilder().folder("a").done()), "damaged")); // and fewer
+
         SitBuilder deep;
 
         for (int i = 0; i < 33; ++i)
@@ -161,6 +173,7 @@ public:
         const std::string archive = SitBuilder().file("a", "12345").file("b", "12345").done();
         StuffIt::Limits currentLimits;
         currentLimits.entries = 1;
+
         REQUIRE(contains(refused(archive, currentLimits), "too many"));
         currentLimits.entries = 2;
         currentLimits.bytes = 9;
@@ -170,6 +183,7 @@ public:
 
         MemorySink sink;
         sink.room = 7;
+
         REQUIRE(contains(unpack(archive, sink), "Cannot write b"));
         UPDRAFT_COMPARE(sink.ended, std::vector<std::string>{ "a" });
         sink.refuse = "Not here";
@@ -199,10 +213,12 @@ public:
     {
         using P = legacy::Payload;
         using K = P::Kind;
+
         const auto pick = [](std::vector<P::Item> items)
         {
             std::string why;
             const P::Item* item = P::pick(items, &why);
+
             return item ? item->name : "- " + why;
         };
 

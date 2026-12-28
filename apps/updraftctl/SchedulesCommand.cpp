@@ -76,6 +76,7 @@ std::string SchedulesCommand::line(const Json& o)
 int SchedulesCommand::run(const std::vector<std::string>& args)
 {
     CommandLine commandLine("updraftctl fleet schedules", "The scripts that run by themselves");
+
     commandLine.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {
@@ -85,6 +86,7 @@ int SchedulesCommand::run(const std::vector<std::string>& args)
             })
         .add({ "ended", "", "Those that have ended", "" })
         .add({ "json", "", "Print JSON", "" });
+
     std::string why;
 
     if (!commandLine.parse(args, &why))

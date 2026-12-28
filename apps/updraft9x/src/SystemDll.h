@@ -3,7 +3,7 @@
 // | Description: Functions of Windows' own DLLs that not every version has: looked up, never         |
 // |              imported.                                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <windows.h>
@@ -21,6 +21,7 @@ public:
     static F* find(const char* dll, const char* name)
     {
         const HMODULE module = load(dll);
+
         return module ? reinterpret_cast<F*>(reinterpret_cast<void*>(GetProcAddress(module, name))) : nullptr;
     }
 

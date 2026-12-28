@@ -12,6 +12,7 @@ namespace updraft::desk
 std::string Encode::operator()(const M::Ready& m) const
 {
     Writer writer(kReady);
+
     writer.u8(std::uint8_t(m.fps)).u8(std::uint8_t(m.codecs.size()));
 
     for (const Codec c : m.codecs)
@@ -30,6 +31,7 @@ std::string Encode::operator()(const M::Ready& m) const
 std::string Encode::operator()(const InputEvent& e) const
 {
     Writer writer(kInput);
+
     writer.u8(std::uint8_t(e.kind));
 
     switch (e.kind)
@@ -57,6 +59,7 @@ std::string Encode::operator()(const InputEvent& e) const
 std::string Encode::operator()(const M::Welcome& m) const
 {
     Writer writer(kWelcome);
+
     writer.u8(m.scope == Scope::Control)
         .u8(m.macros)
         .u32(m.seconds)
@@ -95,6 +98,7 @@ std::string Encode::operator()(const M::Video& m) const
 std::string Encode::operator()(const M::Moves& m) const
 {
     Writer writer(kMoves);
+
     writer.u8(std::uint8_t(m.display | (m.ack ? kWithAck : 0)));
 
     if (m.ack)

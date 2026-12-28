@@ -112,6 +112,7 @@ bool Registry::treeFromJson(const Json& json, RegTree* out)
     }
 
     *out = std::move(tree);
+
     return true;
 }
 
@@ -234,6 +235,7 @@ std::string applyPlatformUndo(const Json& action, bool* handled)
     }
 
     *handled = false;
+
     return {};
 }
 

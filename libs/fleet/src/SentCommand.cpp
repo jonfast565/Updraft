@@ -13,6 +13,7 @@ std::optional<Command> SentCommand::read(std::string_view envelope, std::string_
     const auto refuse = [why](const char* text)
     {
         *why = text;
+
         return std::nullopt;
     };
 
@@ -34,6 +35,7 @@ std::optional<Command> SentCommand::read(std::string_view envelope, std::string_
     if (!decoded)
     {
         *why = error;
+
         return std::nullopt;
     }
 
@@ -105,6 +107,7 @@ std::optional<Command> SentCommand::approvedCommand(const Account& a, const Comm
 
     std::string why;
     auto decoded = CommandCodec::decode(e.payload, &why);
+
     return decoded && decoded->account == a.id && good(decoded->issued) ? decoded : std::nullopt;
 }
 

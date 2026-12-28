@@ -54,6 +54,7 @@ AsioServer::~AsioServer()
 {
     {
         const std::lock_guard guard(m_gate->lock);
+
         m_gate->io = nullptr;
     }
 
@@ -70,6 +71,7 @@ AsioServer::~AsioServer()
         while (!m_all.empty())
         {
             const auto first = *m_all.begin();
+
             first->drop();
             m_all.erase(first);
         }
@@ -103,18 +105,22 @@ bool AsioServer::start(std::string* err)
     }
 
     m_port = Socket::localPort(fd);
+
     boost::system::error_code error;
+
     m_listener.assign(Socket::isV6(fd) ? tcp::v6() : tcp::v4(), tcp::acceptor::native_handle_type(fd), error);
 
     if (error)
     {
         *err = "cannot listen: " + error.message();
+
         Socket::close(fd);
         return false;
     }
 
     m_gate->io = &m_io;
     accept();
+
     const auto work = [this]
     {
         m_io.run();
@@ -164,6 +170,7 @@ std::shared_ptr<void> AsioServer::seatFor(const Peer& peer)
     }
 
     ++(*m_unasked)[who];
+
     auto releaseCount = [counts = m_unasked, who](void*)
     {
         if (--(*counts)[who] == 0)
@@ -202,6 +209,7 @@ void AsioServer::accept()
 void AsioServer::acceptLater()
 {
     m_pause.expires_after(100ms);
+
     const auto acceptAgain = [this](boost::system::error_code e)
     {
         if (!e)
@@ -216,7 +224,9 @@ void AsioServer::acceptLater()
 void AsioServer::begin(tcp::socket s)
 {
     boost::system::error_code ignored;
+
     s.set_option(tcp::no_delay(true), ignored);
+
     Peer peer = Socket::peerOf(int(s.native_handle()));
     std::shared_ptr<void> seat = seatFor(peer);
 

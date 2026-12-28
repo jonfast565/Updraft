@@ -41,6 +41,7 @@ const char* const kUsageText =
 CommandLine RolloutCommand::options()
 {
     CommandLine line("updraftctl fleet rollout", "Staged rollouts: rings that advance only when you approve them");
+
     line.add({ "server", "url", "create: the fleet server this rollout is judged by", "" })
         .add(
             {
@@ -148,5 +149,6 @@ int RolloutCommand::run(const std::vector<std::string>& args)
     }
 
     RolloutVerbs verbs(line);
+
     return (verbs.*verb->second)();
 }

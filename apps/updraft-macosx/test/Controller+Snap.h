@@ -2,11 +2,11 @@
 // | File:        Controller+Snap.h                                                                   |
 // | Description: What belongs to Controller+Snap                                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "../window/Controller.h"
-#include "../window/MainView.h"
+#import "../window/Controller.h"
+#import "../window/MainView.h"
 
 #include <cstdio>
 #include <cstdlib>

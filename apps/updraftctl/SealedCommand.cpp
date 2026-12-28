@@ -25,6 +25,7 @@ std::optional<SealedCommand::Enrolled> SealedCommand::enrolled(const base::Comma
     const auto list = ring ? FleetCommand::callRaw(server.url, FleetCommand::tokenFor(server.url, server.tokenFile),
                                                    "GET", "/admin/enrolment", {}, why)
                            : std::nullopt;
+
     return list ? std::optional(keys::MachineDesk(*ring, *fleet).read(*list)) : std::nullopt;
 }
 
@@ -128,20 +129,24 @@ std::vector<std::string> SealedCommand::machineKeys(const base::CommandLine& p, 
     };
 
     const auto it = std::ranges::find_if(*all, hasMachine);
+
     return it == all->end() ? std::vector<std::string>() : it->keys;
 }
 
 std::shared_ptr<PageReader> SealedCommand::reader(const base::CommandLine& p, const Server& server, std::string* why)
 {
     const auto known = std::make_shared<std::map<std::string, std::vector<std::string>>>();
+
     auto readMachineKey = [known, p, server](const std::string& machine)
     {
         // asked for when the first piece is here
         const auto it = known->find(machine);
+
         return it != known->end() ? it->second : (*known)[machine] = machineKeys(p, server, machine);
     };
 
     auto reader = std::make_shared<PageReader>(std::move(readMachineKey));
+
     auto trust = [p, server, found = std::make_shared<std::optional<Trust>>()]
     {
         // asked for when that decides how output is read
@@ -149,6 +154,7 @@ std::shared_ptr<PageReader> SealedCommand::reader(const base::CommandLine& p, co
         if (!*found && !(*found = TrustOption::find(p, TrustOption::fromServer(server.url), &missing)))
         {
             std::cerr << "note: it can't be told who approved this: " << missing << "\n";
+
             *found = Trust();
         }
 
@@ -168,6 +174,7 @@ std::shared_ptr<PageReader> SealedCommand::reader(const base::CommandLine& p, co
     if (opening.empty() && p.isSet("key"))
     {
         *why = problem;
+
         return nullptr;
     }
 

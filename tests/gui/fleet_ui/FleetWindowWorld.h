@@ -2,7 +2,7 @@
 // | File:        FleetWindowWorld.h                                                                  |
 // | Description: A server with three machines and three people, and the window looking at it.        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../accounts/AccountsServer.h"
@@ -70,6 +70,7 @@ struct FleetWindowWorld
     {
         std::string err;
         const auto db = db::Database::open("sqlite://" + dir.filePath("fleet.sqlite").toStdString(), &err);
+
         REQUIRE_MESSAGE(db, err);
         REQUIRE(db->execute("UPDATE machine_telemetry SET received = ? WHERE machine = ?",
                             { base::Time::toIso(base::Time::now() - std::chrono::days(days)), machine.toStdString() }));
@@ -90,7 +91,9 @@ struct FleetWindowWorld
     {
         UPDRAFT_TRY_MESSAGE(test::QuickLook::item(w(), "tick-" + id), qPrintable(id),
                             5000); // rows come with the next frame
+
         QQuickItem* tick = test::QuickLook::item(w(), "tick-" + id);
+
         test::Wait::wait(60);
         QTest::mouseClick(w(), Qt::LeftButton, with, tick->mapToScene(QPointF(60, tick->height() / 2)).toPoint());
         test::QuickLook::settle();

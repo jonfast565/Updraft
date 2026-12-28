@@ -55,6 +55,7 @@ std::string AccountRules::userName(std::string_view typed)
     const std::string lower = Text::lower(typed);
     const bool ok = !lower.empty() && lower.size() <= 64 && std::ranges::all_of(lower, nameChar) &&
                     (std::isalnum(static_cast<unsigned char>(lower[0])) != 0);
+
     return ok ? lower : std::string();
 }
 
@@ -131,6 +132,7 @@ std::string AccountRules::checkFingerprint(const std::string& hex)
     };
 
     const bool ok = hex.size() == 64 && std::ranges::all_of(hex, matches);
+
     return hex.empty() || ok ? std::string() : "a key fingerprint is 64 hex digits (the SHA-256 of the public key)";
 }
 

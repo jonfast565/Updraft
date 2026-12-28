@@ -25,6 +25,7 @@ namespace updraft::desk
 void MfEncoder::configure(const EncodeSettings& s)
 {
     const bool changed = s.bitrate != m_settings.bitrate;
+
     m_settings = s;
 
     if (m_transform && changed)
@@ -41,6 +42,7 @@ std::optional<Packet> MfEncoder::encode(const Frame& f, bool key, std::string* e
     if (!Codecs::validSize(w, h) || !f.image->pixels())
     {
         *err = "the picture cannot be encoded";
+
         return std::nullopt;
     }
 
@@ -49,7 +51,9 @@ std::optional<Packet> MfEncoder::encode(const Frame& f, bool key, std::string* e
         if (!begin(w, h))
         {
             m_transform.Reset();
+
             *err = "Media Foundation has no H.264 encoder for this size";
+
             return std::nullopt;
         }
 
@@ -62,12 +66,14 @@ std::optional<Packet> MfEncoder::encode(const Frame& f, bool key, std::string* e
     }
 
     const DWORD size = DWORD(w) * DWORD(h) * 3 / 2;
+
     const auto fill = [&](BYTE* b)
     {
         Pixels::toNv12(*f.image, b, b + std::size_t(w) * std::size_t(h), w);
     };
 
     const auto in = Mf::sample(size, m_time, fill);
+
     m_time += 166'667;
 
     Packet packet
@@ -94,7 +100,9 @@ std::optional<Packet> MfEncoder::encode(const Frame& f, bool key, std::string* e
     if (status != MF_E_TRANSFORM_NEED_MORE_INPUT)
     {
         m_transform.Reset();
+
         *err = "Media Foundation could not encode";
+
         return std::nullopt;
     }
 
@@ -133,6 +141,7 @@ bool MfEncoder::begin(int w, int h)
     Mf::set(m_transform.Get(), CODECAPI_AVEncMPVDefaultBPictureCount, 0);
     Mf::set(m_transform.Get(), CODECAPI_AVEncMPVGOPSize, 3600);
     Mf::set(m_transform.Get(), CODECAPI_AVEncCommonQualityVsSpeed, 30);
+
     const auto out = Mf::type(MFVideoFormat_H264, w, h, 60);
     const auto in = Mf::type(MFVideoFormat_NV12, w, h, 60);
 
@@ -157,6 +166,7 @@ bool MfEncoder::begin(int w, int h)
 void MfEncoder::readHeader()
 {
     m_header.clear();
+
     ComPtr<IMFMediaType> com;
     UINT32 size = 0;
 

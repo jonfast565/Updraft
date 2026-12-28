@@ -42,6 +42,7 @@ public:
     void aPackageFromEndToEnd()
     {
         Shop shop;
+
         shop.stock();
         shop.start();
         CHECK_EQ(shop.installed(), "");
@@ -66,6 +67,7 @@ public:
 
         {
             EventSpy spy(*shop.e); // gone before the agent it listens to
+
             CHECK_EQ(shop.e->portalRemove("acme-app"), "");
             CHECK_EQ(shop.state(), "working");
             shop.settle();
@@ -89,6 +91,7 @@ public:
     void whyNot()
     {
         Shop shop;
+
         shop.release("1.0.0", "one");
         shop.f.setPolicy(1, "1.0.0");
         shop.start();
@@ -109,6 +112,7 @@ public:
         };
 
         CHECK_EQ(after(delay), "not-offered");
+
         const auto limitAudience = [](auto& p)
         {
             p.listed = true;
@@ -116,6 +120,7 @@ public:
         };
 
         CHECK_EQ(after(limitAudience), "not-offered");
+
         const auto limitPlatforms = [](auto& p)
         {
             p.audience.clear();
@@ -124,6 +129,7 @@ public:
 
         CHECK_EQ(after(limitPlatforms), "other-platform");
         CHECK(shop.at().size() == 0); // and it is not shown where it can't run
+
         const auto needApproval = [](auto& p)
         {
             p.platforms.clear();
@@ -132,6 +138,7 @@ public:
 
         CHECK_EQ(after(needApproval), "approval");
         CHECK_EQ(shop.state(), "available");
+
         const auto breakGrant = [](auto& p)
         {
             p.approval = false;
@@ -175,14 +182,18 @@ public:
         for (const bool works : { true, false })
         {
             Shop shop;
+
             shop.ownAgent();
             shop.f.setPolicy(1, "9.0.0");
             shop.cfg.ownUpdate.timeoutMs = works ? 30000 : 1500;
             shop.start();
+
             const std::string swap = updraft::selfswap::SwapDir::forStateDir(shop.cfg.stateDir);
+
             const auto phase = [&]
             {
                 const auto st = updraft::selfswap::SwapDir(swap).readState();
+
                 return st ? updraft::selfswap::Phases::name(st->phase) : std::string();
             };
 
@@ -191,6 +202,7 @@ public:
             CHECK_EQ(shop.e->portal(0)["total"].asInt(), 0);
             CHECK_EQ(shop.e->uninstall(OwnUpdate::kId, "cmd-1", nullptr), "managed");
             shop.e.reset();
+
             const auto done = [&]
             {
                 return phase() == (works ? "starting" : "rolledBack");
@@ -210,8 +222,11 @@ public:
             }
 
             shop.e = std::make_unique<TestEngine>(shop.cfg);
+
             std::string why;
+
             REQUIRE_MESSAGE(shop.e->start(&why), why);
+
             const auto isSwapGone = [&]
             {
                 return !fs::exists(swap);
@@ -233,6 +248,7 @@ public:
         for (const std::string code : { "0", "1603" })
         {
             Shop shop;
+
             shop.ownPackage();
             shop.desktop();
             shop.cfg.scope = Scope::System; // as the .msi installs it: only such an agent looks after Updraft Fleet
@@ -242,6 +258,7 @@ public:
             shop.f.setPolicy(1, "9.0.0");
 
             const std::string version = shop.f.instDir() + "/version";
+
             REQUIRE(writeFile(shop.f.root + "/cached.msi", version + "\n1\n" + code + "\n"));
             shop.start();
             CHECK_EQ(shop.state(OwnParts::kConsole), "available");
@@ -258,16 +275,20 @@ public:
         for (const bool works : { true, false })
         {
             Shop shop;
+
             shop.ownPackage();
             shop.f.setPolicy(1, "9.0.0");
             shop.cfg.ownUpdate.timeoutMs = works ? 30000 : 1500;
             shop.start();
             shop.e.reset();
+
             const updraft::selfswap::SwapDir swap(updraft::selfswap::SwapDir::forStateDir(shop.cfg.stateDir));
             const std::string wanted = works ? "starting" : "rolledBack";
+
             const auto done = [&]
             {
                 const auto st = swap.readState();
+
                 return st && updraft::selfswap::Phases::name(st->phase) == wanted;
             };
 
@@ -275,8 +296,11 @@ public:
             CHECK_EQ(readAll(shop.f.instDir() + "/version"), works ? "2" : "1");
             CHECK_EQ(shop.file(), "old"); // nothing touched the files that Windows Installer keeps
             shop.e = std::make_unique<TestEngine>(shop.cfg);
+
             std::string why;
+
             REQUIRE_MESSAGE(shop.e->start(&why), why);
+
             const auto isSwapGone = [&]
             {
                 return !fs::exists(swap.path);
@@ -292,6 +316,7 @@ public:
         const auto tried = [](const std::function<void(Shop&)>& change)
         {
             Shop shop;
+
             shop.ownAgent();
             shop.f.setPolicy(1, "9.0.0");
             change(shop);
@@ -306,26 +331,31 @@ public:
         };
 
         CHECK(!tried(turnUpdatesOff)); // the machine's owner turned it off
+
         const auto withdrawGrant = [](Shop& s)
         {
             s.f.withdraw(OwnUpdate::kId);
         };
 
         CHECK(!tried(withdrawGrant)); // nobody granted it
+
         const auto addOwnProduct = [](Shop& s)
         {
             ProductConfig config;
             config.name = "own";
             config.repo = updraft::RepoRef::parse("acme/own");
             config.self = true;
+
             s.cfg.products = { config };
         };
 
         CHECK(!tried(addOwnProduct));
+
         const auto markPackaged = [](Shop& s)
         {
             std::string err;
             const auto reg = updraft::uds::Registry::open(s.cfg.system.sysRoot, &err);
+
             REQUIRE_MESSAGE(reg, err);
             REQUIRE(reg->set("HKLM\\Software\\Updraft", "InstalledBy", { "sz", "msi" }, &err));
         };
@@ -336,6 +366,7 @@ public:
     void agentJsonsProductsAreNotThePortals()
     {
         Shop shop;
+
         shop.stock();
         shop.cfg.products = shop.f.config().products;
         shop.start();
@@ -349,6 +380,7 @@ public:
     void withdrawn()
     {
         Shop shop;
+
         shop.stock();
         shop.start();
         REQUIRE_EQ(shop.e->portalInstall("acme-app"), "");
@@ -370,10 +402,14 @@ public:
     void whatTheServerCanNotDo()
     {
         Shop shop;
+
         shop.release("1.0.0", "one");
         shop.f.setPolicy(1, "1.0.0");
+
         const std::string server = shop.f.fleet.service("server", { Right::kSoftware, Right::kPolicy });
+
         shop.f.publishTrust();
+
         const auto change = [&](auto& p)
         {
             p.grantSignatures = Signatures::file(DocumentKind::Grant, p.grant, server);
@@ -385,7 +421,9 @@ public:
         shop.f.offer("acme-app", Fixture::release());
         shop.check();
         CHECK_EQ(shop.installWhy(), "");
+
         const Catalog before = shop.f.catalog;
+
         shop.f.offer("acme-app", Grant{}); // withdrawn by a person
         shop.check();
         CHECK_EQ(shop.e->portalInstall("acme-app"), "not-granted");
@@ -396,7 +434,9 @@ public:
         shop.f.offer("acme-app", Fixture::release());
         shop.check();
         CHECK_EQ(shop.installWhy(), "");
+
         const auto serial = shop.e->catalogue().serial();
+
         shop.f.catalog.serial = 1;
         shop.f.catalog.packages.clear();
         shop.f.publishCatalog();
@@ -410,11 +450,13 @@ public:
     void anOldCatalogueLetsNothingIn()
     {
         Shop shop;
+
         shop.stock();
         shop.f.catalog.expires = Time::now() + std::chrono::hours(1);
         shop.f.publishCatalog();
         shop.start();
         CHECK_EQ(shop.installWhy(), "");
+
         const auto clock = []
         {
             return Time::now() + std::chrono::hours(2);
@@ -433,6 +475,7 @@ public:
         std::string why;
         const auto package =
             shop.f.makePackage("1.0.0", { { "app.txt", "one" }, { "b.txt", "b" }, { "c.txt", "c" } }, &why);
+
         REQUIRE_MESSAGE(!package.pkg.empty(), why);
         shop.f.publish("1.0.0", package);
         shop.f.offer("acme-app", Fixture::release());
@@ -444,6 +487,7 @@ public:
 
         const test::TempDir shots;
         const std::vector<std::string> parts{ shop.f.state, shop.f.root + "/home", shop.f.root + "/sys" };
+
         const auto copy = [](const std::string& from, const std::string& to)
         {
             fs::remove_all(to);
@@ -461,6 +505,7 @@ public:
 
         int taken = 0;
         int job = 0;
+
         const auto take = [&]
         {
             for (std::size_t i = 0; i < parts.size(); ++i)
@@ -473,12 +518,15 @@ public:
 
         {
             StateDb db;
+
             REQUIRE(db.open(shop.f.state + "/updraft.db"));
             job = db.createJob("acme-app", "uninstall", "1.0.0", "1.0.0");
         }
 
         take();
+
         Removal::Host host;
+
         host.progress = [&](int, int, const std::string&)
         {
             take();
@@ -491,9 +539,11 @@ public:
 
         const auto result =
             Removal::run({ job, "acme-app", "1.0.0", shop.f.state + "/updraft.db", "macos", shop.cfg, nullptr }, host);
+
         REQUIRE_MESSAGE(result.ok, result.error);
         take();
         REQUIRE(taken > 4);
+
         std::set<std::string> ends;
 
         for (int n = 0; n < taken; ++n)
@@ -507,9 +557,13 @@ public:
 
             shop.e = std::make_unique<TestEngine>(shop.cfg);
             REQUIRE_MESSAGE(shop.e->start(&why), why);
+
             const std::string state = shop.e->db().job(job)->state;
+
             ends.insert(state);
+
             const bool gone = shop.installed().empty();
+
             CHECK_EQ(gone, state == "succeeded");
 
             if (gone)
@@ -536,14 +590,19 @@ public:
     {
         Shop shop;
         shop.cfg.stateDir = shop.f.state;
+
         fs::create_directories(shop.f.state);
+
         StateDb db;
+
         REQUIRE(db.open(shop.f.state + "/updraft.db"));
         REQUIRE(db.setSetting(
             Removal::vendorKey("tool"),
             R"({"installer":{"type":"custom","args":["x"],"uninstall":{"program":"/bin/false"}},"file":"/x","sha256":"","size":0})"));
+
         const int job = db.createJob("tool", "uninstall", "1", "1");
         const auto recover = Removal::recover(db, *db.job(job), shop.f.state);
+
         CHECK((!recover.ok && !recover.rolledBack && Text::contains(recover.error, "not known")));
         CHECK_EQ(Removal::refusal(db, "tool"), "");
         REQUIRE(db.setSetting(Removal::vendorKey("tool"),
@@ -557,6 +616,7 @@ public:
     {
         Shop shop;
         std::string why;
+
         shop.f.publish("1.0.0", shop.f.makePackage("1.0.0", { { "app.txt", "one" } }, &why),
                        true); // damaged on the way
         shop.f.offer("acme-app", Fixture::release());
@@ -580,7 +640,9 @@ public:
     void whatMayNotBeRemoved()
     {
         Shop shop;
+
         shop.stock();
+
         const auto change = [](auto& p)
         {
             p.removable = false;
@@ -611,12 +673,15 @@ public:
         Shop shop;
         const FakeBrew brew;
         shop.cfg.osPackages.manager = "brew";
+
         shop.f.offer("cow", Fixture::system({ { "brew", "cowsay" }, { "apt", "cowsay-off" } }));
         shop.f.offer("apt-only", Fixture::system({ { "apt", "htop" } }));
+
         const auto policy = [&](int serial)
         {
             const std::string text =
                 "{\"serial\":" + std::to_string(serial) + R"(,"packages":{"cow":{"channels":{"stable":"latest"}}}})";
+
             shop.f.gh.setFile("acme", "policy", "channels.json", text);
             shop.f.gh.setFile("acme", "policy", "channels.json.sig",
                               Signatures::file(DocumentKind::Policy, text, shop.f.keys.secretKey));
@@ -624,12 +689,15 @@ public:
 
         policy(1);
         shop.cfg.log.level = AgentConfig{}.log.level;
+
         const auto open = [&]
         {
             shop.e.reset();
             shop.e = std::make_unique<TestEngine>(shop.cfg);
             shop.e->setPackageTools(brew.dirs());
+
             std::string why;
+
             REQUIRE_MESSAGE(shop.e->start(&why), why);
             shop.check();
         };
@@ -640,6 +708,7 @@ public:
         CHECK(shop.at("cow")["system"].asBool());
         brew.set("broken", "x");
         REQUIRE_EQ(shop.e->portalInstall("cow"), "");
+
         const auto done = [&]
         {
             return shop.state("cow") != "working";
@@ -650,6 +719,7 @@ public:
         CHECK(!shop.e->chosen().find("cow"));
         fs::remove(brew.path("broken"));
         REQUIRE_EQ(shop.e->portalInstall("cow"), "");
+
         const auto isInstalled = [&]
         {
             return shop.state("cow") == "installed";
@@ -661,6 +731,7 @@ public:
                       shop.e->history(100).dump()); // at whatever level
         CHECK_EQ(shop.at("cow")["installed"].asString(), "1.0");
         open();
+
         const auto isInstalledAgain = [&]
         {
             return shop.state("cow") == "installed";
@@ -670,6 +741,7 @@ public:
                                            30000)); // once brew was asked for something newer
         shop.f.withdraw("cow");
         shop.check();
+
         const auto isWithdrawn = [&]
         {
             return shop.state("cow") == "withdrawn";
@@ -677,6 +749,7 @@ public:
 
         CHECK(updraft::test::Wait::waitFor(isWithdrawn, 30000));
         REQUIRE_EQ(shop.e->portalRemove("cow"), ""); // also without its grant
+
         const auto isRemoved = [&]
         {
             return !brew.has("cowsay") && !shop.e->chosen().find("cow");
@@ -688,7 +761,9 @@ public:
     void asking()
     {
         Shop shop;
+
         shop.stock();
+
         const auto change = [](auto& p)
         {
             p.approval = true;
@@ -702,7 +777,9 @@ public:
         shop.cfg.report.url = "http://127.0.0.1:9/v1/report";
         shop.cfg.report.state = false;
         shop.start();
+
         auto now = Time::now();
+
         const auto clock = [&]
         {
             return now;
@@ -716,6 +793,7 @@ public:
         now += std::chrono::hours(25);
         CHECK_EQ(shop.e->portalRequest("acme-app", ""), "");
         CHECK_EQ(shop.e->portalInstall("acme-app"), "approval");
+
         const auto allowAtOnce = [](auto& p)
         {
             p.approval = false;
@@ -730,7 +808,9 @@ public:
     void theFleetPutsItHere()
     {
         Shop shop;
+
         shop.stock();
+
         const auto change = [](auto& p)
         {
             p.approval = true;
@@ -772,18 +852,23 @@ public:
     void assignedButNotNow()
     {
         Shop shop;
+
         shop.stock();
         shop.assign(R"({"acme-app":{"number":1,"required":false}})");
+
         auto now = Time::now();
         std::string why;
+
         const auto noon = [&]
         {
             std::time_t result = std::chrono::system_clock::to_time_t(now);
             std::tm local = *std::localtime(&result);
+
             return now + std::chrono::hours(12 - local.tm_hour);
         };
 
         now = noon();
+
         shop.clock = [&]
         {
             return now;
@@ -799,6 +884,7 @@ public:
         REQUIRE(updraft::base::Fs::writeFileAtomic(
             shop.f.instDir(), "in the way")); // a file where its folder should be: it can't be installed
         shop.start();
+
         const auto tries = [&]
         {
             shop.check();
@@ -836,7 +922,9 @@ public:
     void aDeniedRequest()
     {
         Shop shop;
+
         shop.stock();
+
         const auto change = [](auto& p)
         {
             p.approval = true;
@@ -859,13 +947,18 @@ public:
     void theSocket()
     {
         Shop shop;
+
         shop.stock();
+
         TestService svc(shop.cfg);
         std::string why;
+
         REQUIRE_MESSAGE(svc.start(&why), why);
         REQUIRE(svc.portalEndpoint());
         REQUIRE(runUntilIdle(svc.engine()));
+
         updraft::test::IpcSession session(updraft::test::TestLoop::loop());
+
         REQUIRE_MESSAGE(session.connectTo(ipc::Client::portalName(shop.cfg.ipcName)), session.error());
 
         for (const char* method :
@@ -876,11 +969,13 @@ public:
         }
 
         const auto list = session.callSync("portal");
+
         REQUIRE(!list.failed());
         CHECK_EQ(list.result["packages"][0]["id"].asString(), "acme-app");
         CHECK(session.callSync("portalPackage", { { "id", "../x" } }).failed());
         CHECK(!session.callSync("portalPackage", { { "id", "acme-app" } }).failed());
         REQUIRE(!session.callSync("portalInstall", { { "id", "acme-app" } }).failed());
+
         const auto done = [&]
         {
             return shop.f.installed(svc.engine().db()) == "1.0.0" && !svc.engine().busy();
@@ -889,6 +984,7 @@ public:
         CHECK(updraft::test::Wait::waitFor(done, 30000));
         CHECK((session.heard("portalChanged") && session.heard("portalProgress")));
         REQUIRE(!session.callSync("portalRemove", { { "id", "acme-app" } }).failed());
+
         const auto isRemoved = [&]
         {
             return !svc.engine().db().product("acme-app");
@@ -913,7 +1009,9 @@ public:
     void thePictures()
     {
         Shop shop;
+
         shop.stock();
+
         std::vector<std::string> pngs;
         std::vector<std::string> hashes;
 
@@ -921,6 +1019,7 @@ public:
         {
             pngs.push_back(picture(60 * i));
             hashes.push_back(base::Crypto::sha256Hex(pngs.back()));
+
             const auto change = [&](auto& p)
             {
                 p.icon = hashes.back();
@@ -938,13 +1037,16 @@ public:
         publish(1, pngs[0]); // another picture than the one named
         publish(2, pngs[2].substr(0, 40));
         shop.start();
+
         auto now = Time::now();
+
         const auto clock = [&]
         {
             return now;
         };
 
         shop.e->setClock(clock);
+
         const auto fetched = [&](int i)
         {
             return shop.f.gh.requestsMatching("/repos/acme/policy/contents/icons/" + hashes[std::size_t(i)]).size();
@@ -959,6 +1061,7 @@ public:
             }
 
             EventSpy spy(*shop.e);
+
             const auto done = [&]
             {
                 return spy.contains("softwareIcon");
@@ -979,16 +1082,21 @@ public:
         }
 
         const auto before = fetched(1);
+
         CHECK_EQ(look(1), "");
         CHECK_EQ(fetched(1), before); // not asked for again at once
         publish(1, pngs[1]);
         now += std::chrono::minutes(11);
         CHECK(look(1) == pngs[1]);
         shop.start();
+
         const auto kept = fetched(0);
+
         CHECK(look(0) == pngs[0]);
         CHECK_EQ(fetched(0), kept); // from the disk
+
         const std::string file = shop.cfg.stateDir + "/icons/" + hashes[0] + ".png";
+
         REQUIRE(base::Fs::writeFileAtomic(file, "damaged"));
         CHECK(look(0) == pngs[0]);
         shop.f.withdraw("app-0");
@@ -1002,10 +1110,14 @@ public:
     void theClient()
     {
         Shop shop;
+
         shop.stock();
+
         const std::string png = picture(200);
         const std::string hash = base::Crypto::sha256Hex(png);
+
         shop.f.gh.setFile("acme", "policy", "icons/" + hash + ".png", png);
+
         const auto change = [&](auto& p)
         {
             p.icon = hash;
@@ -1013,12 +1125,14 @@ public:
         };
 
         shop.f.offer("acme-app", Fixture::release(), change);
+
         client::PortalClient portalClient(updraft::test::TestLoop::loop(),
                                           { shop.cfg.ipcName + "-none", shop.cfg.ipcName });
         std::string icon;
         std::string answers;
         int changes = 0;
         client::PortalClient::Listener listener;
+
         listener.changed = [&]
         {
             ++changes;
@@ -1041,6 +1155,7 @@ public:
         portalClient.setEvery(std::chrono::milliseconds(50));
         portalClient.start();
         CHECK((changes == 1 && !portalClient.connected())); // there is none, and it says so
+
         const auto waitFor = [](const std::function<bool()>& f)
         {
             return updraft::test::Wait::waitFor(f, 30000);
@@ -1049,14 +1164,17 @@ public:
         const auto state = [&]
         {
             const Json* package = portalClient.package("acme-app");
+
             return package ? (*package)["state"].asString() : std::string();
         };
 
         {
             TestService svc(shop.cfg);
             std::string why;
+
             REQUIRE_MESSAGE(svc.start(&why), why);
             REQUIRE(runUntilIdle(svc.engine()));
+
             const auto done = [&]
             {
                 return portalClient.loaded() && portalClient.offers() && state() == "available";
@@ -1065,6 +1183,7 @@ public:
             CHECK(waitFor(done));
             portalClient.wantIcon(hash);
             portalClient.wantIcon(hash);
+
             const auto hasIcon = [&]
             {
                 return icon == png;
@@ -1072,6 +1191,7 @@ public:
 
             CHECK(waitFor(hasIcon));
             portalClient.loadDetails("acme-app");
+
             const auto hasDetails = [&]
             {
                 return portalClient.detailsOf("acme-app")["description"].asString() == "All about it";
@@ -1079,6 +1199,7 @@ public:
 
             CHECK(waitFor(hasDetails));
             portalClient.install("acme-app");
+
             const auto isInstalled = [&]
             {
                 return state() == "installed";
@@ -1086,6 +1207,7 @@ public:
 
             CHECK(waitFor(isInstalled));
             portalClient.install("acme-app");
+
             const auto hasBothAnswers = [&]
             {
                 return answers == "install acme-app ;install acme-app installed;";
@@ -1102,15 +1224,19 @@ public:
 
         CHECK(waitFor(isDisconnected));
         portalClient.remove("acme-app");
+
         const auto hasRefusal = [&]
         {
             return answers.ends_with("remove acme-app not connected to the update agent;");
         };
 
         CHECK(waitFor(hasRefusal));
+
         TestService again(shop.cfg);
         std::string why;
+
         REQUIRE_MESSAGE(again.start(&why), why);
+
         const auto isBack = [&]
         {
             return portalClient.loaded() && state() == "installed";
@@ -1137,18 +1263,21 @@ public:
             grant.issued = shop.f.fleet.start;
             package.grant = grant.dump();
             package.grantSignatures = Signatures::file(DocumentKind::Grant, package.grant, shop.f.keys.secretKey);
+
             shop.f.catalog.packages.push_back(std::move(package));
         }
 
         shop.f.publishCatalog();
         shop.f.setPolicy(1, "1.0.0");
         shop.start();
+
         std::set<std::string> seen;
 
         std::size_t offset = 0;
         for (int parts = 0; parts < 20; ++parts)
         {
             const Json part = shop.e->portal(offset);
+
             CHECK(part.dump().size() < 900 * 1024);
 
             for (const Json& p : part["packages"].array())

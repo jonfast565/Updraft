@@ -149,6 +149,7 @@ bool McpAnswer::cutArray(Json* array, std::size_t excess, std::size_t keep, cons
         }
 
         *array = Json(Json::Array{ std::move(inside) });
+
         return true;
     }
 
@@ -164,6 +165,7 @@ bool McpAnswer::cutArray(Json* array, std::size_t excess, std::size_t keep, cons
 
     *what = Json().set("where", place).set("given", std::int64_t(kept.size())).set("of", std::int64_t(array->size()));
     *array = std::move(kept);
+
     return true;
 }
 
@@ -185,6 +187,7 @@ bool McpAnswer::cutText(Json* string, std::size_t keep, const std::string& place
 
     *what = Json().set("where", place).set("given", std::int64_t(end)).set("of", std::int64_t(text.size()));
     *string = text.substr(0, end);
+
     return true;
 }
 

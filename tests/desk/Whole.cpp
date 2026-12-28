@@ -23,23 +23,27 @@ Whole::Whole()
     me = test::Joined::in(dir.path(), rig.machineId, rig.machine);
     rig.desktop.setSession(SessionState::NoUser);
     REQUIRE(rig.startRelay());
+
     agent::DeskBroker::Options options;
     options.config = { true, true, false, true, 60, 60, true };
     options.reportUrl = "http://127.0.0.1";
     options.machineId = rig.machineId;
     options.identity = me.get();
+
     options.ticket = [](const std::string& session)
     {
         return fleet::RelayTicket::agent("report", session);
     };
 
     agent::DeskBroker::Host host;
+
     host.result = [this](const std::string&, const std::string& outcome, const std::string& code)
     {
         result = { outcome, code };
     };
 
     host.chunk = [](const std::string&, const agent::ScriptChunk&) {};
+
     host.log = [this](const std::string&, const std::string& m)
     {
         history += m + "\n";
@@ -70,7 +74,9 @@ Whole::Whole()
 
     broker = std::make_unique<agent::DeskBroker>(test::TestLoop::loop(), std::move(options), std::move(host));
     socket = std::make_unique<agent::DeskEndpoint>(test::TestLoop::loop(), *broker, base::AppPaths::Scope::User);
+
     std::string why;
+
     REQUIRE_MESSAGE(socket->listen(name(), &why), why);
 }
 
@@ -80,6 +86,7 @@ std::string Whole::start(const std::string& pass)
     options.agent = name();
     options.pass = pass;
     options.every = std::chrono::milliseconds(100);
+
     options.desktop = [this]
     {
         return std::make_unique<Borrowed>(rig.desktop);
@@ -109,6 +116,7 @@ void Whole::ask()
     grant.viewerKey = rig.viewer.keys.publicKey;
     grant.relay = rig.url();
     const auto built = fleet::CommandBuilder::buildDesktop(grant, rig.machineId, base::Time::now(), 0, 15);
+
     REQUIRE_MESSAGE(built.command, built.error);
     command = *built.command;
     command.account = alex.id();
@@ -119,6 +127,7 @@ void Whole::live()
 {
     ask();
     rig.startViewer();
+
     const auto done = [&]
     {
         return rig.pictures > 1;

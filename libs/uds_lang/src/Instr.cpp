@@ -10,6 +10,7 @@ using base::Json;
 Json Instr::toJson() const
 {
     Json json = Json::Object{};
+
     json.set("op", op);
 
     if (!args.empty())

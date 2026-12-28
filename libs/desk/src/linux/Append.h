@@ -2,7 +2,7 @@
 // | File:        Append.h                                                                            |
 // | Description: Linux: appends one argument of the right type to a D-Bus message.                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "BusArg.h"
@@ -20,6 +20,7 @@ struct Append
     void text(int type, const std::string& s) const
     {
         const char* p = s.c_str();
+
         dbus_message_iter_append_basic(it, type, &p);
     }
 
@@ -36,6 +37,7 @@ struct Append
     void operator()(bool v) const
     {
         const dbus_bool_t b = v;
+
         dbus_message_iter_append_basic(it, DBUS_TYPE_BOOLEAN, &b);
     }
 

@@ -23,11 +23,13 @@ Bench::Bench(const QStringList& names)
     const auto run = [this](const ui::AgentHelper::Job& job)
     {
         const std::lock_guard guard(lock);
+
         jobs.push_back(job);
         return refuse ? *refuse : apply(job);
     };
 
     desk()->setRun(run);
+
     const auto look = [](const std::string&)
     {
         return SettingsPageAgent::json(

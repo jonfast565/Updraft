@@ -26,7 +26,9 @@ std::string InternetConfig::value(const char* key) const
     }
 
     Str255 name;
+
     MacFile::pstring(key, name);
+
     char bytes[2048];
     long size = sizeof bytes;
 

@@ -20,6 +20,7 @@ SettingEditor::SettingEditor(const Entry& entry, const Json& now, SettingShape::
       m_whom(whom)
 {
     const auto* local = LocalSettings::find(entry.path);
+
     m_secret = local && local->secret;
     m_set = m_secret && !now.isNull();
 
@@ -39,6 +40,7 @@ SettingEditor::SettingEditor(const Entry& entry, const Json& now, SettingShape::
     {
         const auto all = options();
         const auto it = std::find(all.begin(), all.end(), now.asString());
+
         m_option = it == all.end() ? -1 : int(it - all.begin());
     }
 
@@ -126,6 +128,7 @@ std::string SettingEditor::hint() const
     }
 
     const std::string more = SettingCheck::hint(m_entry->path, m_whom);
+
     return m_entry->type == Type::Number && more.empty()
                ? std::to_string(m_entry->least) + " to " + std::to_string(m_entry->most) + "."
                : more;
@@ -169,6 +172,7 @@ void SettingEditor::setOption(int option)
 std::string SettingEditor::numberProblem(const std::string& text) const
 {
     std::int64_t n = 0;
+
     return Text::toInt64(text, &n) && n >= m_entry->least && n <= m_entry->most
                ? std::string()
                : "A number from " + std::to_string(m_entry->least) + " to " + std::to_string(m_entry->most) + ".";
@@ -217,18 +221,21 @@ const SettingEditor::Item* SettingEditor::current() const
     };
 
     const auto it = std::find_if(m_items.begin(), m_items.end(), hasId);
+
     return it == m_items.end() ? nullptr : &*it;
 }
 
 std::string SettingEditor::typed(const Item& i, const SettingPart& p)
 {
     const auto it = i.typed.find(p.key);
+
     return it == i.typed.end() ? p.read(i.value) : it->second;
 }
 
 std::string SettingEditor::title(const Item& i) const
 {
     const std::string name = m_shape->layout == SettingShape::Named ? i.name : i.value["name"].asString();
+
     return name.empty() ? "New" : name;
 }
 
@@ -295,6 +302,7 @@ std::vector<SettingEditor::Row> SettingEditor::rows() const
     {
         const std::string wrong = itemProblem(i, false);
         const std::string open = itemProblem(i, true);
+
         out.push_back(
         {
             i.id, title(i), !open.empty() ? open : m_shape->words(i.value),
@@ -360,11 +368,13 @@ bool SettingEditor::setPart(const std::string& key, const std::string& text)
     {
         const std::string name = Text::trimmed(text);
         const bool other = name != item->name;
+
         item->name = name;
         return other;
     }
 
     const std::string of = key == kValue ? "" : key;
+
     const auto matches = [&](const SettingPart& one)
     {
         return one.key == of && has(*item, one);
@@ -401,6 +411,7 @@ bool SettingEditor::setPart(const std::string& key, const std::string& text)
 bool SettingEditor::setDay(const std::string& key, const std::string& day, bool on)
 {
     const auto all = fields();
+
     const auto hasKey = [&](const Field& one)
     {
         return one.key == key;
@@ -456,6 +467,7 @@ bool SettingEditor::remove()
     }
 
     const auto row = std::size_t(now - m_items.data());
+
     m_items.erase(m_items.begin() + std::ptrdiff_t(row));
     m_at = m_items.empty() ? 0 : m_items[std::min(row, m_items.size() - 1)].id;
     return true;

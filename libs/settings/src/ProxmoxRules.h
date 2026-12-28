@@ -3,7 +3,7 @@
 // | Description: The checks for the address, name and token of a Proxmox server in the settings      |
 // |              form.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Url.h"
@@ -25,6 +25,7 @@ public:
                            (parsedUrl->path().empty() || parsedUrl->path() == "/");
         const bool here = parsedUrl && parsedUrl->scheme() == "http" &&
                           (parsedUrl->host() == "127.0.0.1" || parsedUrl->host() == "localhost");
+
         return plain && (parsedUrl->scheme() == "https" || here) ? "" : "An address like https://pve.example.org:8006.";
     }
 

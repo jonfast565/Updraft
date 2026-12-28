@@ -24,7 +24,9 @@ bool DesktopGrant::read(const Json& o, DesktopGrant* out, std::string* why)
     }
 
     grant.scope = control ? Scope::Control : Scope::View;
+
     *out = std::move(grant);
+
     return true;
 }
 

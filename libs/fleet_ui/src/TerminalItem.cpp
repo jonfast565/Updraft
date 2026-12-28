@@ -16,7 +16,9 @@ TerminalItem::TerminalItem(QQuickItem* parent)
     setAcceptedMouseButtons(Qt::LeftButton | Qt::MiddleButton | Qt::RightButton);
     setAcceptHoverEvents(true);
     setCursor(Qt::IBeamCursor);
+
     const QSizeF size = m_pane->sizeFor(100, 32);
+
     setImplicitSize(size.width(), size.height());
     listen();
 }
@@ -39,12 +41,14 @@ void TerminalItem::listen()
     };
 
     connect(m_pane, &TerminalPane::changed, this, onChanged);
+
     const auto onScrolled = [this]
     {
         m_moved = true;
     };
 
     connect(m_pane, &TerminalPane::scrolled, this, onScrolled);
+
     const auto onKeyboardReleased = [this]
     {
         setFocus(false);

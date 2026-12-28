@@ -3,7 +3,7 @@
 // | Description: Writes the rebuilt target into `part`, hashing as it goes; removed again on any     |
 // |              failure.                                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Crypto.h"
@@ -39,6 +39,7 @@ public:
     bool open()
     {
         std::error_code ec;
+
         fs::remove(m_path, ec); // never write through something that was left (or planted) under this name
         m_f.reset(std::fopen(m_path.c_str(), "wbx"));
         return bool(m_f);
@@ -57,6 +58,7 @@ public:
     bool moveTo(const std::string& dest)
     {
         std::error_code ec;
+
         fs::rename(m_path, dest, ec); // replaces an existing target
         m_kept = !ec;
         return m_kept;
@@ -73,7 +75,9 @@ private:
     void discard()
     {
         m_f.reset();
+
         std::error_code ec;
+
         fs::remove(m_path, ec);
     }
 

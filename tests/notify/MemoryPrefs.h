@@ -2,7 +2,7 @@
 // | File:        MemoryPrefs.h                                                                       |
 // | Description: Notification preferences kept in a map, so that no test writes to the computer.     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/notify/Preferences.h"
@@ -23,6 +23,7 @@ public:
     bool value(const std::string& key, bool fallback) const override
     {
         const auto it = values.find(key);
+
         return it == values.end() ? fallback : it->second;
     }
 

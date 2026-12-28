@@ -53,6 +53,7 @@ unsigned PackedFork::lowBit()
     }
 
     const unsigned bit = m_byte & 1;
+
     m_byte >>= 1;
     --m_bits;
     return bit;

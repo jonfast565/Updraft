@@ -2,7 +2,7 @@
 // | File:        FakePortal.h                                                                        |
 // | Description: Answers like xdg-desktop-portal, as told, and writes down every call.               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -70,6 +70,7 @@ public:
     std::vector<Call> calls()
     {
         const std::lock_guard guard(m_lock);
+
         return m_calls;
     }
 
@@ -78,6 +79,7 @@ public:
     void closeSession()
     {
         DBusMessage* message = dbus_message_new_signal(m_session.c_str(), "org.freedesktop.portal.Session", "Closed");
+
         dbus_connection_send(m_c, message, nullptr);
         dbus_message_unref(message);
         dbus_connection_flush(m_c);
@@ -89,6 +91,7 @@ private:
     static void variantU(DBusMessageIter* it, std::uint32_t v)
     {
         DBusMessageIter iter;
+
         dbus_message_iter_open_container(it, DBUS_TYPE_VARIANT, "u", &iter);
         dbus_message_iter_append_basic(&iter, DBUS_TYPE_UINT32, &v);
         dbus_message_iter_close_container(it, &iter);
@@ -100,12 +103,14 @@ private:
     static void text(DBusMessageIter* it, const std::string& s)
     {
         const char* p = s.c_str();
+
         dbus_message_iter_append_basic(it, DBUS_TYPE_STRING, &p);
     }
 
     static void pair(DBusMessageIter* it, std::int32_t a, std::int32_t b)
     {
         DBusMessageIter iter;
+
         dbus_message_iter_open_container(it, DBUS_TYPE_STRUCT, nullptr, &iter);
         dbus_message_iter_append_basic(&iter, DBUS_TYPE_INT32, &a);
         dbus_message_iter_append_basic(&iter, DBUS_TYPE_INT32, &b);

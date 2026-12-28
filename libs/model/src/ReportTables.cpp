@@ -15,6 +15,7 @@ const Kind* ReportTables::listOf(std::string_view id)
     };
 
     const auto it = std::find_if(kLists.begin(), kLists.end(), std::move(matches));
+
     return it == kLists.end() ? nullptr : &*it;
 }
 
@@ -26,6 +27,7 @@ const Kind* ReportTables::readyOf(std::string_view id)
     };
 
     const auto it = std::find_if(kReady.begin(), kReady.end(), std::move(matches));
+
     return it == kReady.end() ? nullptr : &*it;
 }
 

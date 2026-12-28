@@ -31,6 +31,7 @@ void ServiceList::clear()
 void ServiceList::put(std::vector<manage::Service> all, const std::string& reason)
 {
     m_services = std::move(all);
+
     QList<Row> rows;
 
     for (const manage::Service& s : m_services)
@@ -128,6 +129,7 @@ std::optional<manage::Service> ServiceList::one() const
     };
 
     const auto it = std::ranges::find_if(m_services, matches);
+
     return m_chosen.isEmpty() || it == m_services.end() ? std::nullopt : std::optional(*it);
 }
 
@@ -148,6 +150,7 @@ QString ServiceList::about() const
 QString ServiceList::chosenWhyNot() const
 {
     const auto currentOne = one();
+
     return !currentOne ? tr("Choose a service first.")
                        : ManageDesk::reasonText(QString::fromStdString(currentOne->fixed));
 }

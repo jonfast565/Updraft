@@ -35,6 +35,7 @@ QStringList PublishingForm::kinds()
 void PublishingForm::setPublishing(Publishing* publishing)
 {
     m_publishing = publishing;
+
     // What a person is in the middle of typing is not taken away.
     const auto onChanged = [this]
     {
@@ -59,6 +60,7 @@ void PublishingForm::setServer(const QString& address)
 void PublishingForm::fill()
 {
     const Destination destination = m_publishing ? m_publishing->destination() : Destination{};
+
     m_kind = destination.kind;
 
     m_texts =
@@ -181,6 +183,7 @@ QStringList PublishingForm::problems() const
 QString PublishingForm::tokenProblem(const QString& token) const
 {
     const QString trimmed = token.trimmed();
+
     return trimmed.isEmpty() || KeyRing::isToken(trimmed.toStdString()) ? QString() : tr("That isn't a token.");
 }
 
@@ -208,6 +211,7 @@ bool PublishingForm::edited() const
 QString PublishingForm::now() const
 {
     const Kind kind = m_publishing ? m_publishing->destination().kind : Kind::None;
+
     return kind == Kind::Folder || kind == Kind::GitHub ? m_publishing->name() : kinds().value(int(kind));
 }
 
@@ -247,6 +251,7 @@ void PublishingForm::save(const QString& token)
 
     m_busy = true;
     say({}, Tone::Neutral);
+
     auto file = [this, self = QPointer(this)](const QString& problem)
     {
         if (self)

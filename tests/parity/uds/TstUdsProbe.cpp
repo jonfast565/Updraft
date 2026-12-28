@@ -26,6 +26,7 @@ QString firstVersion(const QString& text)
 {
     static const QRegularExpression re(QStringLiteral("(\\d+(?:\\.\\d+)+)"));
     const auto match = re.match(text);
+
     return match.hasMatch() ? match.captured(1) : QString();
 }
 
@@ -126,14 +127,19 @@ public:
         {
             const QString currentRandomVersionText = randomVersionText(generator);
             const QString otherRandomVersionText = randomVersionText(generator);
+
             REQUIRE_MESSAGE(
                 SystemProbe::atLeast(currentRandomVersionText.toStdString(), otherRandomVersionText.toStdString()) ==
                     reference::atLeast(currentRandomVersionText, otherRandomVersionText),
                 qPrintable(currentRandomVersionText + " >= " + otherRandomVersionText));
+
             const auto sa = SystemProbe::segments(currentRandomVersionText.toStdString());
+
             UPDRAFT_COMPARE(QString::fromStdString(SystemProbe::format(sa)),
                             QVersionNumber::fromString(currentRandomVersionText).toString());
+
             const QString text = randomVersionText(generator) + u' ' + randomVersionText(generator);
+
             UPDRAFT_COMPARE(QString::fromStdString(SystemProbe::firstVersion(text.toStdString())),
                             reference::firstVersion(text));
         }
@@ -162,6 +168,7 @@ public:
             const QString family = QString::fromLatin1(fam[generator.bounded(4)]);
             const auto needSeg = SystemProbe::segments(need.toStdString());
             const int major = need.isEmpty() ? -1 : needSeg.empty() ? 0 : int(needSeg[0]);
+
             UPDRAFT_COMPARE(
                 QString::fromStdString(SystemProbe::newestRuntime(listing.toStdString(), family.toStdString(), major)),
                 reference::newest(listing, family, need));
@@ -171,10 +178,12 @@ public:
     void thisMachineAsQtSeesIt()
     {
         UPDRAFT_COMPARE(QString::fromStdString(SystemProbe::osVersion()), reference::osVersion());
+
         QTemporaryDir dir;
         const QString missing = dir.filePath("not/yet/there");
         const qint64 qt = QStorageInfo(dir.path()).bytesAvailable();
         const qint64 mine = updraft::base::Fs::freeBytes(missing.toStdString());
+
         REQUIRE_MESSAGE((mine > 0 && std::llabs(mine - qt) < qt / 100 + (64 << 20)),
                         qPrintable(QString("%1 vs %2").arg(mine).arg(qt)));
         REQUIRE(updraft::base::Fs::freeBytes("") > 0);

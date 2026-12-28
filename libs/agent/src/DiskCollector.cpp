@@ -58,6 +58,7 @@ std::optional<XmlElement> DiskCollector::rootDict(std::string_view plist)
 std::string DiskCollector::textOf(const XmlElement& dict, std::string_view key)
 {
     const XmlElement* element = valueOf(dict, key);
+
     return element && (element->name == "string" || element->name == "integer") ? element->text : std::string();
 }
 
@@ -65,6 +66,7 @@ std::string DiskCollector::textOf(const XmlElement& dict, std::string_view key)
 std::string DiskCollector::unescaped(std::string_view s)
 {
     std::string out;
+
     const auto octal = [&s](std::size_t i)
     {
         return i < s.size() && s[i] >= '0' && s[i] <= '7';
@@ -220,6 +222,7 @@ void DiskCollector::smart(int exitCode, std::string_view json, Disk* disk)
     if (!said || !said->isObject())
     {
         *disk = LinuxDisks::unknown(*disk, "output");
+
         return;
     }
 
@@ -289,6 +292,7 @@ DiskCollector::Disk DiskCollector::macDisk(const std::string& name, std::string_
     }
 
     std::int64_t bytes = 0;
+
     disk.model = textOf(*dict, "MediaName");
 
     if (Text::toInt64(textOf(*dict, "TotalSize"), &bytes) && bytes > 0)
@@ -334,6 +338,7 @@ std::vector<DiskCollector::Disk> DiskCollector::mac(const Exec& exec)
     {
         const Outcome outcome = exec(tool, { "info", "-plist", name });
         const std::string why = LinuxDisks::silent(outcome);
+
         out.push_back(why.empty() ? macDisk(name, outcome.output)
                                   : LinuxDisks::unknown({ name, {}, 0, Health::Unknown, {} }, why));
     }
@@ -348,6 +353,7 @@ void DiskCollector::systemVolumes(DiskReport* out)
     struct statfs* mounted = nullptr;
     const int n = getmntinfo_r_np(&mounted, MNT_NOWAIT); // what the kernel knows: nobody is asked
     std::set<std::string> seen;
+
     const auto add = [&](const struct statfs& m, bool system)
     {
         const std::string type = m.f_fstypename;
@@ -374,6 +380,7 @@ void DiskCollector::systemVolumes(DiskReport* out)
     {
         const std::string type = mounted[i].f_fstypename;
         const bool stores = type == "apfs" || type == "hfs" || type == "msdos" || type == "exfat" || type == "ntfs";
+
         // the system hides its own helpers, and what can't be written to is a disk image
         if (stores && (mounted[i].f_flags & MNT_LOCAL) && !(mounted[i].f_flags & (MNT_DONTBROWSE | MNT_RDONLY)))
         {
@@ -419,6 +426,7 @@ std::vector<DiskCollector::Disk> DiskCollector::windows()
 DiskReport DiskCollector::collect(const Cancelled& cancelled)
 {
     const Exec exec = PostureCollector::processExec(cancelled);
+
 #ifdef __linux__
     const auto space = [](const std::string& at, double* total, double* used)
     {
@@ -431,12 +439,14 @@ DiskReport DiskCollector::collect(const Cancelled& cancelled)
 
         *total = double(disk.totalBytes) / LinuxDisks::kGib;
         *used = double(disk.usedBytes) / LinuxDisks::kGib;
+
         return true;
     };
 
     return fromRoot("", exec, space);
 #else
     DiskReport out;
+
     systemVolumes(&out);
 #if defined(__APPLE__)
     out.disks = mac(exec);

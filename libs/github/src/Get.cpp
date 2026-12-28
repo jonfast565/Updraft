@@ -13,8 +13,10 @@ void Get::run(io::HttpRequest request, int hopsLeft)
     m_hopsLeft = hopsLeft;
     m_result = {};
     m_tooLarge = false;
+
     auto self = shared_from_this();
     io::HttpClient::Handlers handlers;
+
     handlers.onResponse = [self](const io::HttpResponse& r)
     {
         return self->onResponse(r);

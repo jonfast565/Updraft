@@ -43,11 +43,14 @@ public:
     void anEmptyPageOffersTheFirst()
     {
         RolloutsQuickWorld world;
+
         REQUIRE(QuickLook::item(world.w(), "noStaged"));
         world.look("rollouts-0-empty");
         REQUIRE(QuickLook::click(world.w(), "emptyAction"));
         UPDRAFT_TRY(QuickLook::item(world.w(), "planVersion"), 5000);
+
         PlanForm* form = world.desk()->plan();
+
         UPDRAFT_COMPARE(form->whyNot(), QString("Choose the policy file."));
         REQUIRE(!QuickLook::enabled(world.w(), "yes"));
         form->usePolicy(QString::fromStdString(world.path("channels.json")));
@@ -71,6 +74,7 @@ public:
         Plan plan = world.plans->fresh();
         plan.rings = { *rollout::PlanCodec::ringFromText("5%"), *rollout::PlanCodec::ringFromText("everyone") };
         std::optional<Plan> saved;
+
         const auto body = [&](const Plan& made)
         {
             saved = made;
@@ -79,6 +83,7 @@ public:
         form.ask(world.plans->inventory(), plan, body);
         form.usePolicy(QString::fromStdString(world.path("channels.json")));
         form.setVersion("2.1.0");
+
         const auto key = [&form](int i)
         {
             return form.rings()->rows()[i].value("key").toString();
@@ -129,11 +134,14 @@ public:
     void aScriptIsStagedFromItsFile()
     {
         RolloutsQuickWorld world;
+
         REQUIRE(base::Fs::writeFileAtomic(world.path("tidy.sh"), "#!/bin/bash\necho tidy\n"));
+
         PlanForm form;
         std::optional<Plan> saved;
         Plan plan = world.plans->fresh();
         plan.rings = { *rollout::PlanCodec::ringFromText("everyone") };
+
         const auto body = [&](const Plan& made)
         {
             saved = made;
@@ -160,6 +168,7 @@ public:
     void ringsAreApprovedOneByOne()
     {
         RolloutsQuickWorld world;
+
         world.plan(0);
         UPDRAFT_COMPARE(QuickLook::text(world.w(), "sign"), QString::fromUtf8("Approve ring 1…"));
         REQUIRE(QuickLook::click(world.w(), "sign"));
@@ -187,17 +196,22 @@ public:
         RolloutsQuickWorld world;
         QSettings settings(world.dir.filePath("s.ini"), QSettings::IniFormat);
         Publishing publishing;
+
         publishing.setSettings(&settings);
         world.plans->setPublishing(&publishing);
+
         publish::Destination to;
         to.kind = publish::Destination::Kind::Folder;
         to.folder = world.dir.path().toStdString();
+
         publishing.setDestination(to);
         world.desk()->setPlace(ConsoleDesk::Overview);
         emit world.desk()->packager()->rolloutRequested("acme-app", "2.1.0");
         UPDRAFT_TRY(QuickLook::item(world.w(), "choosePolicy"), 10000);
         UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Rollouts));
+
         const PlanForm* form = world.desk()->plan();
+
         UPDRAFT_COMPARE(form->product() + '|' + form->version(), QString("acme-app|2.1.0"));
         UPDRAFT_COMPARE(form->policy().toStdString(), world.path("channels.json")); // the published one
         UPDRAFT_COMPARE(form->whyNot(), QString());
@@ -209,6 +223,7 @@ public:
     void aHaltedOneIsOverriddenWithAReason()
     {
         RolloutsQuickWorld world;
+
         world.plan();
         world.approveFirst();
         world.installed(0, false);
@@ -217,8 +232,10 @@ public:
         UPDRAFT_TRY(world.staged()->recall().contains("2.1.0"), 10000);
         REQUIRE(world.staged()->overrides());
         world.look("rollouts-4-halted");
+
         // a roll back starts with the machines that got it
         const PushTarget target = StagedDesk::received(world.plans->views().first().plan, world.plans->inventory());
+
         UPDRAFT_COMPARE(target.machines, std::vector<std::string>{ RolloutsQuickWorld::machine(1) });
         REQUIRE(!target.all);
         world.staged()->askToRollBack();
@@ -251,6 +268,7 @@ public:
     {
         RolloutsQuickWorld world;
         int yes = 0;
+
         const auto ask = [&](bool byServer)
         {
             ApprovalQuestion question
@@ -288,6 +306,7 @@ public:
 
         // Which it is: the server's word and what the trust file lets it do.
         ServerAccount* server = world.core.serverAccount();
+
         server->set("server-berlin");
         REQUIRE(server->approves()); // its certificate is on its way
         world.fleet.service("server-berlin", { "settings" });
@@ -323,12 +342,15 @@ public:
         UPDRAFT_COMPARE(far(R"({"applied":26,"failed":1,"refused":1,"running":3})", 40), QString("28 of 40 finished"));
         UPDRAFT_COMPARE(far(R"({"applied":40})", 40), QString());
         UPDRAFT_COMPARE(far(R"({"applied":0})", 0), QString()); // nobody known: nothing to count
+
         RolloutsQuickWorld world;
+
         world.core.sendCommand(world.command(CommandAction::Install, "acme-app", "2.0.0"),
                                keys::KeyRef::file(world.path("publisher.key")));
         UPDRAFT_TRY_COMPARE(world.commands()->list()->count(), 1, 10000);
         REQUIRE(QuickLook::click(world.w(), "bannerAction")); // the notice leads to them
         UPDRAFT_TRY(world.desk()->message().isEmpty(), 5000);
+
         int results = 0;
 
         for (QWindow* other : QGuiApplication::topLevelWindows())
@@ -354,9 +376,11 @@ public:
         world.client.refresh();
         UPDRAFT_TRY_COMPARE(world.commands()->list()->rows()[0].value("line").toString().section(", ", -1),
                             QString("3 of 8 finished"), 10000);
+
         const auto fact = [&world](const char* key)
         {
             const int row = world.commands()->facts()->rowOf(QLatin1String(key));
+
             return row < 0 ? QString() : world.commands()->facts()->rows()[row].value("value").toString();
         };
 
@@ -379,6 +403,7 @@ public:
     void theCommandsSent()
     {
         RolloutsQuickWorld world;
+
         world.desk()->rollouts()->setView(RolloutsDesk::Commands);
         REQUIRE(QuickLook::item(world.w(), "noCommands"));
         REQUIRE(KeyRing::shared().add(world.pair.secretKey, nullptr)); // only what a known key signed is sent again
@@ -405,11 +430,13 @@ public:
     void aDraftIsApprovedOrDenied()
     {
         RolloutsQuickWorld world;
+
         const auto post = [&](const std::string& command)
         {
             const auto result = test::Fetch::run(
                 "POST", world.base().toStdString() + "/admin/drafts", "admin",
                 Json().set("reason", "The old one\xE2\x80\xAE crashes").set("command", *Json::parse(command)).dump());
+
             REQUIRE_MESSAGE(result.status == 200, result.body);
             return QString::fromStdString((*Json::parse(result.body))["id"].asString());
         };
@@ -426,6 +453,7 @@ public:
                                      RolloutsQuickWorld::machine(0) + R"("]})");
         const QString script = post(
             R"({"action":"run-script","script":{"interpreter":"sh","body":"echo <b>one</b>\necho two\n"},"all":true})");
+
         world.desk()->rollouts()->setView(RolloutsDesk::Waiting);
         world.client.refresh();
         UPDRAFT_TRY_COMPARE(world.commands()->waiting()->count(), 2, 10000);
@@ -467,12 +495,15 @@ public:
     void anAutomaticCommandSaysSo()
     {
         RolloutsQuickWorld world;
+
         world.core.sendCommand(world.command(CommandAction::Install, "acme-app", "2.1.0"),
                                keys::KeyRef::file(world.path("publisher.key")));
         world.desk()->rollouts()->setView(RolloutsDesk::Commands);
         UPDRAFT_TRY_COMPARE(world.commands()->list()->count(), 1, 10000);
         REQUIRE((!world.commands()->automatic() && !QuickLook::item(world.w(), "stopAutomation")));
+
         const std::string id = world.commands()->chosen().toStdString();
+
         const auto addAutomaticCommand = [&]
         {
             REQUIRE(world.server.accounts().store().db().execute(
@@ -484,6 +515,7 @@ public:
         world.client.refresh();
         UPDRAFT_TRY(world.commands()->automatic(), 10000);
         REQUIRE(world.commands()->list()->rows()[0].value("line").toString().startsWith("Automatic"));
+
         QStringList facts;
 
         for (const QVariantMap& f : world.commands()->facts()->rows())
@@ -493,7 +525,9 @@ public:
 
         REQUIRE((facts.contains("eve via key 'laptop'") && facts.contains("It crashes<U+202E>")));
         world.look("rollouts-11-automatic");
+
         QString said;
+
         const auto onNotice = [&](const QString& text)
         {
             said += text;
@@ -502,22 +536,28 @@ public:
         QObject::connect(&world.core, &ConsoleCore::notice, &world.core, onNotice);
         REQUIRE(QuickLook::click(world.w(), "stopAutomation"));
         UPDRAFT_TRY(said.contains("Automation is stopped"), 10000);
+
         const auto parsed =
             Json::parse(test::Fetch::run("GET", world.base().toStdString() + "/admin/automation", "admin", "").body);
+
         REQUIRE((parsed && (*parsed)["automation"].contains("stopped")));
     }
 
     void theSecondPersonDecides()
     {
         RolloutsQuickWorld world(false);
+
         REQUIRE(base::Fs::writeFileAtomic(world.path("sam.key"), base::Crypto::toBase64(world.sam.pair.secretKey)));
+
         QString said;
+
         const auto onNotice = [&](const QString& text)
         {
             said += text;
         };
 
         QObject::connect(&world.core, &ConsoleCore::notice, &world.core, onNotice);
+
         const auto first = [&](std::int64_t serial, const std::string& body)
         {
             fleet::Command command = test::Operators::script(serial, RolloutsQuickWorld::machine(0), body);
@@ -528,6 +568,7 @@ public:
                 world.alex.pair.secretKey, { world.alex.pair.publicKey, world.sam.pair.publicKey });
             const Json json = Json().set(
                 "envelope", *Json::parse(fleet::CommandSigner::approveFirst(command, world.alex.pair.secretKey)));
+
             UPDRAFT_COMPARE(
                 test::Fetch::run("POST", world.base().toStdString() + "/admin/pending", "admin", json.dump()).status,
                 200);
@@ -542,7 +583,9 @@ public:
         world.learn();
         UPDRAFT_TRY(world.commands()->waitingLine().contains("Alex from IT"), 5000);
         world.look("rollouts-7-waiting");
+
         ReviewDesk* desk = world.desk()->rollouts()->review();
+
         world.commands()->chooseWaiting("cmd-100");
         REQUIRE(QuickLook::click(world.w(), "review"));
         UPDRAFT_TRY(QuickLook::item(world.w(), "first"), 5000);
@@ -567,7 +610,9 @@ public:
         UPDRAFT_TRY(QuickLook::item(world.w(), "decline"), 5000);
         REQUIRE(QuickLook::click(world.w(), "decline"));
         UPDRAFT_COMPARE(world.commands()->waiting()->count(), 1); // it asks first
+
         QQuickItem* sure = nullptr;
+
         UPDRAFT_TRY((sure = world.w()->activeFocusItem()) && sure->objectName() == "no",
                     5000); // Cancel has the keyboard
         QTest::keyClick(world.w(), Qt::Key_Backtab);

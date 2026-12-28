@@ -29,6 +29,7 @@ RestartEndpoint::RestartEndpoint(io::Reactor& reactor, RestartKeeper& keeper, st
     };
 
     m_server.setAdmission(who, 4, 16);
+
     auto authorizer = [who](const std::string&, const ipc::Peer& peer)
     {
         return who(peer);
@@ -68,6 +69,7 @@ Reply RestartEndpoint::handle(RestartKeeper& keeper, base::TimePoint now, const 
     }
 
     const std::string why = keeper.postpone(now + std::chrono::minutes(*minutes));
+
     return why.empty() ? Reply::ok(Json().set("restart", keeper.view())) : Reply::fail(why);
 }
 

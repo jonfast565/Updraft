@@ -21,6 +21,7 @@ Session Session::read(const base::Json& a, const std::string& token)
     session.hasPassword = a["has_password"].asBool();
     session.recoveryCodesLeft = int(a["recovery_codes_left"].asInt());
     session.renewIn = a["renew_in"].integer();
+
     return session;
 }
 

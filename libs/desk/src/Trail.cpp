@@ -15,6 +15,7 @@ std::pair<int, int> Trail::stepTo(double x, double y)
 
     const int nx = part(x);
     const int ny = part(y);
+
     return { nx - std::exchange(m_x, nx), ny - std::exchange(m_y, ny) };
 }
 

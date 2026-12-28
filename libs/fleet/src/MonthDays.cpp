@@ -23,6 +23,7 @@ std::vector<MonthDays::Day> MonthDays::of(const std::vector<Days>& groups, year_
         const std::vector<Day> found = d.kind == Kind::Weekly  ? weekly(d, m)
                                        : d.kind == Kind::Daily ? daily(d, m)
                                                                : counted(d, m);
+
         all.insert(all.end(), found.begin(), found.end());
 
         for (const int count : d.later)
@@ -128,6 +129,7 @@ std::vector<MonthDays::Day> MonthDays::counted(const Days& d, year_month m) cons
     for (int i = 0; i < length; ++i)
     {
         const Day day = first(m) + days(i);
+
         each[weekday(day)].push_back(day);
 
         if (weekday(day) <= 5)

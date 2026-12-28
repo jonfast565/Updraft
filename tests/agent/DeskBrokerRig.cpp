@@ -26,6 +26,7 @@ DeskBrokerRig::DeskBrokerRig(AgentConfig::Desktop config)
     };
 
     DeskBroker::Host host;
+
     host.result = [this](const std::string& id, const std::string& outcome, const std::string& code)
     {
         results[id] = { outcome, code };
@@ -42,6 +43,7 @@ DeskBrokerRig::DeskBrokerRig(AgentConfig::Desktop config)
     };
 
     host.changed = [] {};
+
     host.openApp = [this]
     {
         ++opened;
@@ -106,6 +108,7 @@ fleet::Command DeskBrokerRig::session(fleet::DesktopGrant::Scope scope) const
     command.desktop.minutes = 480;
     command.desktop.viewerKey = std::string(32, 'v');
     command.desktop.relay = "wss://fleet.example.com:8445";
+
     return command;
 }
 

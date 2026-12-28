@@ -34,6 +34,7 @@ bool parsePath(const QString& path, QList<Seg>* out, QString* err)
     if (path.isEmpty())
     {
         *err = QStringLiteral("empty JSON path");
+
         return false;
     }
 
@@ -44,6 +45,7 @@ bool parsePath(const QString& path, QList<Seg>* out, QString* err)
         if (!match.hasMatch() || (match.captured(1).isEmpty() && match.captured(2).isEmpty()))
         {
             *err = QStringLiteral("invalid JSON path '%1'").arg(path);
+
             return false;
         }
 
@@ -61,6 +63,7 @@ bool parsePath(const QString& path, QList<Seg>* out, QString* err)
             if (!ok || n > 100000)
             {
                 *err = QStringLiteral("array index out of range in '%1'").arg(path);
+
                 return false;
             }
 
@@ -85,6 +88,7 @@ QJsonValue setPath(const QJsonValue& cur, const QList<Seg>& segs, int i, const Q
         if (!cur.isArray() && !cur.isUndefined() && !cur.isNull())
         {
             *err = QStringLiteral("value is not an array at [%1]").arg(seg.index);
+
             return {};
         }
 
@@ -93,6 +97,7 @@ QJsonValue setPath(const QJsonValue& cur, const QList<Seg>& segs, int i, const Q
         if (seg.index > arr.size())
         {
             *err = QStringLiteral("array index %1 is past the end").arg(seg.index);
+
             return {};
         }
 
@@ -119,6 +124,7 @@ QJsonValue setPath(const QJsonValue& cur, const QList<Seg>& segs, int i, const Q
     if (!cur.isObject() && !cur.isUndefined() && !cur.isNull())
     {
         *err = QStringLiteral("value is not an object at '%1'").arg(seg.key);
+
         return {};
     }
 
@@ -206,6 +212,7 @@ QString jsonSet(const QByteArray* file, const QString& path, const QString& arg,
 
     const QJsonDocument doc = updated.isArray() ? QJsonDocument(updated.toArray()) : QJsonDocument(updated.toObject());
     *written = doc.toJson(QJsonDocument::Indented);
+
     return {};
 }
 
@@ -261,6 +268,7 @@ std::optional<QString> jsonGet(const QByteArray& file, const QString& path)
 QString shQuote(const QString& s)
 {
     QString text = s;
+
     text.replace(u'\'', QStringLiteral("'\\''"));
     return u'\'' + text + u'\'';
 }
@@ -420,6 +428,7 @@ QString jsonSet(const QByteArray* file, const QString& path, const QString& arg,
     }
 
     *written = QByteArray::fromStdString(JsonPath::write(root));
+
     return {};
 }
 
@@ -441,6 +450,7 @@ std::optional<QString> jsonGet(const QByteArray& file, const QString& path)
     }
 
     const Json* json = jp->get(*doc);
+
     return json ? std::optional<QString>(q(JsonPath::text(*json))) : std::nullopt;
 }
 
@@ -457,6 +467,7 @@ public:
             const QByteArray raw = gen.ini();
             reference::Ini ref = reference::Ini::parse(raw);
             IniText ini = IniText::parse(raw.toStdString());
+
             UPDRAFT_COMPARE(QByteArray::fromStdString(ini.serialize()), ref.serialize());
 
             for (int step = 0; step < 6; ++step)
@@ -502,11 +513,14 @@ public:
             QByteArray otherText;
             const QString ea = reference::jsonSet(maybe, path, value, &text);
             const QString eb = jsonSet(maybe, path, value, &otherText);
+
             REQUIRE_MESSAGE(ea == eb, qPrintable(path + " " + value + ": " + ea + " | " + eb));
             REQUIRE_MESSAGE(text == otherText, qPrintable(path + " " + value + "\n" + text + "\n" + otherText));
             (ea.isEmpty() ? written : refused)++;
+
             const auto ga = reference::jsonGet(file, path);
             const auto gb = jsonGet(file, path);
+
             REQUIRE_MESSAGE(bool(ga) == bool(gb), qPrintable(path + " in " + file));
 
             if (ga)
@@ -534,6 +548,7 @@ public:
             {
                 const char* n = names[generator.bounded(int(std::size(names)))];
                 const char* v = values[generator.bounded(int(std::size(values)))];
+
                 ref.vars.insert(QString::fromUtf8(n), QString::fromUtf8(v));
                 mine.vars[n] = v;
             }
@@ -541,6 +556,7 @@ public:
             for (int i = generator.bounded(3); i > 0; --i)
             {
                 const char* d = dirs[generator.bounded(int(std::size(dirs)))];
+
                 (generator.bounded(2) ? ref.append : ref.prepend) << QString::fromUtf8(d);
             }
 
@@ -555,10 +571,14 @@ public:
             }
 
             const QByteArray shell = reference::renderShell(ref, "acme.app");
+
             UPDRAFT_COMPARE(QByteArray::fromStdString(mine.toShell("acme.app")), shell);
+
             // read back what Qt wrote: the same model
             const EnvSnippet back = EnvSnippet::fromShell(shell.toStdString());
+
             UPDRAFT_COMPARE(back.toShell("acme.app"), mine.toShell("acme.app"));
+
             // a mangled model line reads as Qt read it (no raw control characters: Qt took those inside strings, which
             // JSON forbids; Updraft never writes them, it escapes them)
             QByteArray bad = shell;
@@ -609,13 +629,18 @@ public:
     void refusesWhatQtMisread()
     {
         std::string err;
+
         REQUIRE(!JsonPath::document("5", &err)); // Qt took a bare value for an empty object and overwrote it
         REQUIRE(!JsonPath::document("{\"a\":1} x", &err));
+
         const auto dup = JsonPath::document("{\"a\":1,\"a\":2}", &err);
+
         REQUIRE(dup);
         UPDRAFT_COMPARE((*dup)["a"].asNumber(), 2.0); // the last one wins, as in Qt
+
         // INI text that is not UTF-8 keeps its bytes (Qt replaced them with U+FFFD on every write)
         IniText ini = IniText::parse("[S]\nraw=\xff\xfe\n");
+
         ini.set("S", "k", "v");
         UPDRAFT_COMPARE(ini.serialize(), std::string("[S]\nraw=\xff\xfe\nk=v\n"));
     }
@@ -640,6 +665,7 @@ private:
         {
             const auto want = ref.get(section, key);
             const auto got = ini.get(section.toStdString(), key.toStdString());
+
             UPDRAFT_COMPARE(bool(got), bool(want));
 
             if (want)

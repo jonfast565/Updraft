@@ -48,6 +48,7 @@ void LargeFleetWorld::answer(const std::shared_ptr<test::TestHttpServer::Connect
                              const test::TestHttpServer::Request& r)
 {
     const std::string path = r.target.substr(0, r.target.find('?'));
+
     ++requests;
     ++asked[path];
 
@@ -88,9 +89,11 @@ int LargeFleetWorld::cost(const char* name, const std::function<void()>& what) c
 {
     const auto before = client.converted();
     QElapsedTimer timer;
+
     timer.start();
     what();
     test::QuickLook::settle();
+
     const int n = int(client.converted() - before);
 
     if (qEnvironmentVariableIsSet("UPDRAFT_TIMES"))

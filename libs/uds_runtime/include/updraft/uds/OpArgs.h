@@ -2,7 +2,7 @@
 // | File:        OpArgs.h                                                                            |
 // | Description: The expanded arguments and flags that one script operation is run with.             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -26,6 +26,7 @@ struct OpArgs
     std::string flagValue(const std::string& n) const
     {
         const auto it = flags.find(n);
+
         return it == flags.end() || it->second.empty() ? std::string() : it->second.front();
     }
 

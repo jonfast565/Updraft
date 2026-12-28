@@ -2,7 +2,7 @@
 // | File:        Api.h                                                                               |
 // | Description: The registry's functions, looked up once.                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <windows.h>
@@ -17,6 +17,7 @@ public:
     static const Api& get()
     {
         static const Api api;
+
         return api;
     }
 

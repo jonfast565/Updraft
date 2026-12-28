@@ -3,7 +3,7 @@
 // | Description: The path checks and filesystem steps of the file ops, spelled as QFileInfo, QFile   |
 // |              and QDir behaved.                                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Fs.h"
@@ -28,6 +28,7 @@ public:
     {
         std::error_code ec;
         const auto result = fs::file_size(base::Fs::path(p), ec);
+
         return ec ? 0 : std::int64_t(result);
     }
 
@@ -37,6 +38,7 @@ public:
     {
         std::error_code ec;
         fs::directory_iterator it(base::Fs::path(dir), ec);
+
         return ec || it == fs::directory_iterator();
     }
 
@@ -45,6 +47,7 @@ public:
     static bool insideInstDir(const OpEnv& env, const std::string& p)
     {
         const std::string inst = base::Fs::cleanPath(env.var("INSTDIR"));
+
         return !inst.empty() && (p == inst || p.starts_with(inst + '/'));
     }
 

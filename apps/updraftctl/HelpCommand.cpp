@@ -50,6 +50,7 @@ void HelpCommand::print(const Json& r)
 {
     const Json& request = r["request"];
     const std::string& by = r["by"].asString();
+
     line(std::to_string(r["number"].asInt()) + "  " + r["machine"].asString() + "  " +
          updraft::HelpRequest::subjectText(request["subject"].asString()) + "  since " + r["received"].asString() +
          "  " + r["state"].asString() + (by.empty() ? "" : " by " + by));
@@ -79,6 +80,7 @@ CommandLine HelpCommand::options()
     CommandLine line(
         "updraftctl fleet help",
         "Who asked for help at a machine, the newest first. Answer with: updraftctl fleet push message, or allow it with: push local-account --op admin");
+
     line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {

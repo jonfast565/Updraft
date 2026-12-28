@@ -44,6 +44,7 @@ public:
     {
         Bench bench;
         const Json waiting = bench.approver();
+
         UPDRAFT_COMPARE(waiting["account"].asString(), std::string("server-berlin"));
         UPDRAFT_COMPARE(waiting["problem"].asString(), std::string("it waits for its certificate"));
         UPDRAFT_COMPARE(bench.change(Bench::promote("1.0.0")).status, 409);
@@ -53,11 +54,15 @@ public:
 
         bench.s->add("olga", Role::Operator);
         bench.s->add("arne", Role::Admin);
+
         const std::string op = bench.s->token("olga");
         const std::string plain = bench.s->token("arne");
+
         bench.s->enrol(op);
+
         const Json one = Json().set("base", "").set("changes", Bench::promote("1.0.0"));
         const auto bare = bench.s->call("POST", "/admin/policy", plain, one);
+
         REQUIRE_MESSAGE((bare.status == 403 && bare.body["set_up"].asBool()), bare.text); // a password is not enough
         bench.s->enrol(plain);
 
@@ -72,11 +77,13 @@ public:
         REQUIRE(bench.policy().json.empty());
 
         const auto answer = bench.post("/admin/policy", one);
+
         REQUIRE_MESSAGE(answer.status == 200, answer.text);
         UPDRAFT_COMPARE(bench.machineSays(), std::string());
         UPDRAFT_COMPARE(answer.body["file"].asString(), bench.policy().json);
         REQUIRE(bench.recorded("policy-signed", "ada"));
         REQUIRE(bench.recorded("policy-signed", "promote app 1.0.0"));
+
         // two people at once: the second one looks again
         UPDRAFT_COMPARE(bench.s->call("POST", "/admin/policy", plain, one).status, 409);
         REQUIRE(bench.recorded("signing-refused", "Review it again"));
@@ -85,8 +92,10 @@ public:
     void approvesOnlyWhatItMadeItself()
     {
         Bench bench;
+
         bench.admit();
         REQUIRE(bench.change(Bench::promote("1.0.0")).status == 200);
+
         const std::string before = bench.policy().json;
 
         for (const char* bad :
@@ -100,12 +109,14 @@ public:
         }
 
         UPDRAFT_COMPARE(bench.policy().json, before);
+
         // Somebody at the folder changed it: not signed over, but an admin who looked through it can say so.
         REQUIRE(Fs::writeFileAtomic(bench.updates + "/channels.json", Text::replaceAll(before, "1.0.0", "1.0.1")));
         UPDRAFT_COMPARE(bench.change(Bench::promote("2.0.0")).status, 409);
         REQUIRE(!bench.machineSays().empty());
         UPDRAFT_COMPARE(bench.change(Json(Json::Array{ Json().set("do", "resign") })).status, 200);
         UPDRAFT_COMPARE(bench.machineSays(), std::string());
+
         // too many at once
         int refused = 0;
 
@@ -124,15 +135,19 @@ public:
     void passesOnAPersonsWordForGoingBack()
     {
         Bench bench;
+
         bench.admit();
         REQUIRE(bench.change(Bench::promote("1.0.0")).status == 200);
         REQUIRE(bench.change(Bench::promote("2.0.0")).status == 200);
+
         const auto now = std::chrono::floor<std::chrono::seconds>(Time::now());
+
         const auto word = [&](const std::string& key, int days)
         {
             std::string why;
             const auto signature =
                 StepBack::sign({ "app", "2.0.0", "1.0.0", now - kDay, now - kDay + days * kDay }, key, &why);
+
             REQUIRE_MESSAGE(signature, why);
             return Json(Json::Array
             {
@@ -146,19 +161,26 @@ public:
         std::string why;
         keys::KeyRing ring(secret_store::FileStore::open(bench.keys, &why), bench.keys + "/keys.json");
         const auto own = bench.change(word(ring.approvalKey().key, 10));
+
         UPDRAFT_COMPARE(own.status, 400);
         REQUIRE_MESSAGE(Text::contains(own.text, "No machine would go back"), own.text);
         UPDRAFT_COMPARE(bench.change(word(Crypto::generateKeyPair().secretKey, 10)).status, 400);
+
         const auto result = bench.change(word(bench.alex, 10));
+
         REQUIRE_MESSAGE(result.status == 200, result.text);
         REQUIRE(bench.recorded("policy-signed", "step-back app 2.0.0 -> 1.0.0"));
         REQUIRE(bench.change(word(bench.alex, 11)).status == 200); // in place of the one before
         REQUIRE(bench.change(Bench::promote("1.0.0")).status == 200);
+
         const auto policy = Policy::fromJson(bench.policy().json);
+
         REQUIRE(policy->stepBacks.size() == 1);
         UPDRAFT_COMPARE(bench.machineSays(), std::string());
+
         const auto taken = bench.policy();
         auto parsed = publish::PolicyEditor::parse(taken.json); // an ended one goes with the next signature
+
         REQUIRE(Policy::fromJson(parsed->finish(bench.alex, &why, now + 12 * kDay)->json)->stepBacks.empty());
     }
 
@@ -167,6 +189,7 @@ public:
     void recallsWithAPersonsKey()
     {
         Bench bench;
+
         bench.admit();
 
         for (const char* v : { "1.0.0", "2.0.0", "3.0.0" })
@@ -179,8 +202,10 @@ public:
         std::string why;
         std::string said;
         keys::KeyRing ring(secret_store::FileStore::open(bench.keys, &why), bench.keys + "/keys.json");
+
         REQUIRE((Fs::writeFileAtomic(key, Crypto::toBase64(bench.alex), Fs::Access::Private, nullptr) &&
                  Fs::writeFileAtomic(own, Crypto::toBase64(ring.approvalKey().key), Fs::Access::Private, nullptr)));
+
         const auto recall = [&](const std::string& version, const std::vector<std::string>& more)
         {
             std::vector<std::string> args
@@ -190,7 +215,9 @@ public:
             };
 
             args.insert(args.end(), more.begin(), more.end());
+
             const auto result = base::Process::run(UPDRAFTCTL_EXE, args);
+
             said = result.output + result.errorOutput;
             REQUIRE_MESSAGE(result.exitCode == 0, said);
             return Policy::fromJson(bench.policy().json)->stepBacks.size();
@@ -211,16 +238,21 @@ public:
     void aStolenServerCanDoNoMore()
     {
         Bench bench;
+
         bench.admit();
         REQUIRE(bench.change(Bench::promote("1.0.0")).status == 200);
+
         std::string why;
         auto store = secret_store::FileStore::open(bench.keys, &why);
         keys::KeyRing ring(std::move(store), bench.keys + "/keys.json");
         const std::string stolen = ring.approvalKey().key;
+
         REQUIRE(!stolen.empty());
+
         Trust trust = certs::Certificate::trustIn(bench.fleet.root.front());
         const std::string json = *Fs::readFile(bench.updates + "/trust.json", 1 << 20);
         const std::string sig = *Fs::readFile(bench.updates + "/trust.json.sig", 1 << 20);
+
         REQUIRE(trust.take(json, sig, &why) == Trust::Taken::Changed);
 
         const std::string me = keys::ApprovalKey::publicKeyOf(stolen);
@@ -237,6 +269,7 @@ public:
                      .verifyRelease("{}", Signatures::file(DocumentKind::Release, "{}", stolen), std::string(32, 'a'),
                                     Time::now())
                      .empty());
+
         // Itself with every right, signed by itself; and the file of the root from before it was admitted
         TrustFile more = *trust.file();
         more.serial += 5;
@@ -248,14 +281,17 @@ public:
 
         const std::string mine = more.dump();
         Trust later = trust;
+
         REQUIRE(later.take(mine, Signatures::file(DocumentKind::Trust, mine, stolen), &why) == Trust::Taken::Refused);
         REQUIRE(later.take(bench.fleet.json(), bench.fleet.sig(), &why) != Trust::Taken::Changed);
+
         // A renewal in somebody else's name is not one it can prove; whoever has the root sees that, and an old trust
         // file too.
         RenewalRound round = bench.round();
         const std::string forged = Renewal::make("alex", Crypto::generateKeyPair().secretKey, stolen);
         round.requests = { *Renewal::parse(forged, &why) };
         auto edited = round.edit(bench.root(), trust, &why);
+
         REQUIRE_MESSAGE(edited, why);
         REQUIRE(round.renewAll(&*edited, Bench::days(90)).renewed.empty());
         round.json = bench.fleet.json();
@@ -268,18 +304,26 @@ public:
     void renewsItsKeyAndApprovesThePolicyAgain()
     {
         Bench bench;
+
         bench.admit(20); // near its end from the start
         REQUIRE(bench.change(Bench::promote("1.0.0")).status == 200);
+
         const std::string old = bench.approver()["fingerprint"].asString();
+
         bench.open();
+
         const RenewalRound round = bench.round();
+
         REQUIRE((round.requests.size() == 1 && round.requests[0].hasProof()));
+
         const std::string next = round.requests[0].fingerprint();
+
         UPDRAFT_COMPARE(bench.approver()["next"]["fingerprint"].asString(), next);
         UPDRAFT_COMPARE(bench.round().requests[0].fingerprint(), next); // the same key, however often it is asked
         bench.open();
         UPDRAFT_COMPARE(bench.round().requests[0].fingerprint(), next);
         REQUIRE(bench.change(Bench::promote("1.1.0")).status == 200); // the old key signs meanwhile
+
         const auto products = [&]
         {
             return (*Json::parse(bench.policy().json))["products"].dump();
@@ -292,8 +336,11 @@ public:
         std::string why;
         auto edited = bench.round().edit(bench.root(), certs::Certificate::trustIn(bench.fleet.root.front()), &why);
         const auto done = bench.round().renewAll(&*edited, Bench::days(90));
+
         REQUIRE((done.renewed == std::vector<std::string>{ "server-berlin" } && done.refused.empty()));
+
         const auto file = edited->finish(Time::now(), &why);
+
         bench.s.reset();
         REQUIRE(Fs::writeFileAtomic(bench.updates + "/trust.json", file->json));
         REQUIRE(Fs::writeFileAtomic(bench.updates + "/trust.json.sig", file->signature));
@@ -305,7 +352,9 @@ public:
         UPDRAFT_COMPARE(products(), same);
         REQUIRE(Text::contains(bench.policy().signature, next));
         UPDRAFT_COMPARE(bench.machineSays(), std::string());
+
         const std::string settled = bench.policy().json;
+
         bench.open();
         UPDRAFT_COMPARE(bench.policy().json, settled); // once is enough
     }
@@ -315,6 +364,7 @@ public:
     {
         Bench bench;
         const std::string id(32, 'c');
+
         const auto entry = [&]
         {
             test::TestMachines::authorization("POST", bench.s->base() + "/v1/report",
@@ -340,30 +390,38 @@ public:
         bench.admit(20);
         REQUIRE(!report().empty());
         REQUIRE(report().empty()); // once
+
         const auto first = certificate(entry());
+
         REQUIRE((first && first->kind() == certs::Certificate::Kind::Machine && first->name() == id));
         UPDRAFT_COMPARE(Crypto::toBase64(first->key()), entry()["key"].asString());
         REQUIRE(first->until() <= Time::now() + 20 * kDay); // never longer than the server's
+
         // It says who the machine is and signs nothing: no account has that key, and nobody can put it in the trust
         // file.
         REQUIRE(!bench.now().approvalProblem(Right::kSettings, first->key(), Time::now()).empty());
 
         bench.open(); // its own ends soon, so it asked for the next one
+
         const auto renewKey = [&](const RenewalRound& r, TrustEditor& e)
         {
             UPDRAFT_COMPARE(r.renewAll(&e, Bench::days(90)).renewed.size(), std::size_t(1));
         };
 
         const auto one = bench.atTheRoot(renewKey);
+
         REQUIRE_MESSAGE(one.status == 200, one.text);
         REQUIRE(!report().empty());
+
         const auto second = certificate(entry());
+
         REQUIRE((second && second->key() == first->key() && second->until() > Time::now() + 80 * kDay));
     }
 
     void aPersonsRequestTravelsThroughTheServer()
     {
         Bench bench;
+
         bench.admit();
 
         const std::string manifest = R"({"format":1,"product":"app"})";
@@ -372,39 +430,48 @@ public:
         {
             const std::string at = bench.updates + "/releases/app/" + tag;
             const std::string text = manifest + tag;
+
             REQUIRE(
                 (Fs::makeDirs(at) && Fs::writeFileAtomic(at + "/manifest.json", text) &&
                  Fs::writeFileAtomic(at + "/manifest.json.sig", Signatures::file(DocumentKind::Release, text, key))));
         }
 
         bench.s->add("olga", Role::Operator);
+
         const std::string op = bench.s->token("olga");
         const std::string fresh = Crypto::generateKeyPair().secretKey;
+
         const auto ask = [&](const std::string& text)
         {
             return bench.s->call("POST", "/admin/requests", op, Json().set("request", text));
         };
 
         const auto answer = ask(Renewal::make("alex", fresh, bench.alex));
+
         REQUIRE_MESSAGE(answer.status == 200, answer.text);
         UPDRAFT_COMPARE(ask(Renewal::make("alex", fresh, bench.alex)).status, 200); // the same one again
         UPDRAFT_COMPARE(ask("nonsense").status, 400);
         UPDRAFT_COMPARE(bench.s->call("GET", "/admin/requests", op).status, 403);
         REQUIRE((bench.round().requests.size() == 1 && bench.round().releases.size() == 1));
+
         // another key in the same name: a person has to look, and takes one away
         const std::string rival =
             ask(Renewal::make("alex", Crypto::generateKeyPair().secretKey, "")).body["fingerprint"].asString();
         const auto now = Trust(bench.fleet.trust()).file();
+
         REQUIRE(Renewal::states(bench.round().requests, *now)[0] == Renewal::State::Rival);
         UPDRAFT_COMPARE(bench.s->call("DELETE", "/admin/requests/" + rival, op).status, 403);
         UPDRAFT_COMPARE(bench.s->call("DELETE", "/admin/requests/" + rival, bench.admin).status, 200);
+
         const auto renewKeys = [](const RenewalRound& r, TrustEditor& e)
         {
             const auto renewed = r.renewAll(&e, Bench::days(90));
+
             REQUIRE((renewed.renewed == std::vector<std::string>{ "alex" } && renewed.kept == 1));
         };
 
         const auto done = bench.atTheRoot(renewKeys);
+
         REQUIRE_MESSAGE(done.status == 200, done.text);
         REQUIRE(bench.round().requests.empty());
         REQUIRE(bench.recorded("trust-published", "ada"));
@@ -421,13 +488,20 @@ public:
     {
         Bench bench;
         const RenewalRound first = bench.round();
+
         bench.admit();
+
         std::string why;
         auto edited = first.edit(bench.root(), certs::Certificate::trustIn(bench.fleet.root.front()), &why);
+
         REQUIRE(edited->revoke("alex").empty());
+
         auto next = edited->finish(Time::now(), &why);
+
         UPDRAFT_COMPARE(bench.post("/admin/trust", first.answer(*next, "")).status, 409);
+
         RenewalRound lie = bench.round();
+
         UPDRAFT_COMPARE(bench.post("/admin/trust", lie.answer(*next, "")).status,
                         400); // the right base, but no newer file
         next->signature = Signatures::file(DocumentKind::Trust, next->json, bench.alex);
@@ -438,16 +512,20 @@ public:
     void aStolenKeyIsReplaced()
     {
         Bench bench;
+
         bench.admit();
         REQUIRE(bench.change(Bench::promote("1.0.0")).status == 200);
         UPDRAFT_COMPARE(bench.post("/admin/signer", Json().set("replace", "alex")).status, 400);
         UPDRAFT_COMPARE(bench.post("/admin/signer", Json().set("replace", "server-berlin-2")).status, 200);
         bench.open();
         REQUIRE((bench.round().requests.size() == 1 && !bench.round().requests[0].hasProof()));
+
         const std::string said = OwnKey::toCompare(bench.round().texts[0]);
+
         REQUIRE(
             (Text::contains(said, "server-berlin-2") && Text::contains(said, bench.round().requests[0].fingerprint())));
         REQUIRE(OwnKey::toCompare("").empty());
+
         const auto renewWithoutProof = [](const RenewalRound& r, TrustEditor& e)
         {
             REQUIRE(r.renewAll(&e, Bench::days(90)).renewed.empty()); // nobody proves it: one at a time
@@ -455,8 +533,10 @@ public:
         };
 
         const auto done = bench.atTheRoot(renewWithoutProof);
+
         REQUIRE_MESSAGE(done.status == 200, done.text);
         UPDRAFT_COMPARE(bench.approver()["account"].asString(), std::string("server-berlin-2"));
+
         // What the stolen key signed counts no longer, and is not signed again unasked: a thief may have written it.
         REQUIRE(!bench.machineSays().empty());
         UPDRAFT_COMPARE(bench.change(Bench::promote("2.0.0")).status, 409);
@@ -469,6 +549,7 @@ public:
 
         // Revoked without a word: it asks for nothing, until it is given another name, and then with another key.
         const std::string gone = bench.approver()["fingerprint"].asString();
+
         const auto revokeKey = [](const RenewalRound&, TrustEditor& e)
         {
             REQUIRE(e.revoke("server-berlin-2").empty());
@@ -486,17 +567,22 @@ public:
     void followsAnotherRoot()
     {
         Bench bench;
+
         bench.admit();
         REQUIRE(bench.change(Bench::promote("1.0.0")).status == 200);
+
         const auto next = Crypto::generateKeyPair();
         std::string why;
         const auto root = Issuer::makeRoot("Second root", next.secretKey, Bench::days(3650), &why);
         const RenewalRound round = bench.round();
         auto edited = round.edit(bench.root(), certs::Certificate::trustIn(bench.fleet.root.front()), &why);
         RootChain chain;
+
         UPDRAFT_COMPARE(edited->changeRoot(*Issuer::with(*root, next.secretKey, &why), &chain), std::string());
+
         const auto file = edited->finish(Time::now(), &why);
         const auto answer = bench.post("/admin/trust", round.answer(*file, chain.dump()));
+
         REQUIRE_MESSAGE(answer.status == 200, answer.text);
         UPDRAFT_COMPARE(bench.machineSays(), std::string());
         bench.open(); // still with the first root's file
@@ -508,6 +594,7 @@ public:
     void fromTheCommandLine()
     {
         Bench bench;
+
         const auto at = [&](const std::string& name)
         {
             return bench.dir.path() + "/" + name;
@@ -515,10 +602,13 @@ public:
 
         REQUIRE(Fs::writeFileAtomic(at("root.key"), Crypto::toBase64(bench.fleet.rootPair.secretKey),
                                     Fs::Access::Private, nullptr));
+
         std::string said;
+
         const auto run = [&](std::vector<std::string> args)
         {
             const auto result = base::Process::run(UPDRAFTCTL_EXE, args);
+
             said = result.output + result.errorOutput;
             return result.exitCode;
         };
@@ -529,6 +619,7 @@ public:
         };
 
         const std::vector<std::string> root{ "--root", bench.rootFile, "--root-key", at("root.key") };
+
         const auto cert = [&](std::vector<std::string> args, const std::vector<std::vector<std::string>>& more)
         {
             args.insert(args.begin(), "cert");
@@ -550,7 +641,9 @@ public:
         };
 
         REQUIRE_MESSAGE(cert({ "status" }, { server }) == 0, said);
+
         const std::string key = bench.round().requests[0].fingerprint();
+
         REQUIRE((Text::contains(said, "waits: server-berlin") && !Text::contains(said, key.substr(0, 8)) &&
                  Text::contains(said, "new account")));
         CHECK_EQ(cert({ "renew" }, { server, root }), 0);
@@ -563,6 +656,7 @@ public:
 
         CHECK_EQ(cert(issue, { server, root }), 1);
         CHECK((Text::contains(said, "--fingerprint") && !Text::contains(said, key.substr(0, 8))));
+
         std::string late = key.substr(0, 9);
         late[8] = late[8] == '0' ? '1' : '0';
 
@@ -594,8 +688,11 @@ public:
         };
 
         const std::vector<std::string> carried{ "--round", at("round.json"), "--out", at("answer.json") };
+
         REQUIRE_MESSAGE(cert({ "status", "--out", at("round.json") }, { again }) == 0, said);
+
         const std::string before = bench.approver()["fingerprint"].asString();
+
         CHECK_EQ(cert({ "renew", "--round", at("round.json") }, { root }), 1); // nowhere to put it
         REQUIRE_MESSAGE(cert({ "renew" }, { carried, root }) == 0, said);
         CHECK(Text::contains(said, "renewed until"));
@@ -635,8 +732,11 @@ public:
     void theCatalogue()
     {
         Bench bench;
+
         bench.admit(20);
+
         test::TempDir dir;
+
         const auto at = [&](const std::string& name)
         {
             return dir.path() + "/" + name;
@@ -644,6 +744,7 @@ public:
 
         const std::string pat = bench.fleet.person("pat", { "grant" });
         const std::string pam = bench.fleet.person("pam", { "software" });
+
         bench.publishFleet();
         bench.open();
 
@@ -653,12 +754,15 @@ public:
         }
 
         std::string said;
+
         const auto run = [&](std::vector<std::string> args, const std::vector<std::string>& where)
         {
             args.insert(args.begin(), "catalog");
             args.insert(args.end(), where.begin(), where.end());
             args.insert(args.end(), { "--root", bench.rootFile });
+
             const auto result = base::Process::run(UPDRAFTCTL_EXE, args);
+
             said = result.output + result.errorOutput;
             return result.exitCode;
         };
@@ -669,6 +773,7 @@ public:
         };
 
         const std::vector<std::string> folder{ "--folder", bench.updates, "--key", at("pam.key") };
+
         const auto file = [&]
         {
             return Fs::readFile(bench.updates + "/catalog.json", 1 << 20).value_or("");
@@ -696,10 +801,14 @@ public:
             said);
         CHECK(Text::contains(said, "names no version of firefox"));
         CHECK_EQ(counts(), std::string());
+
         std::string why;
         const auto catalog = Catalog::parse(file(), &why);
+
         REQUIRE_MESSAGE(catalog, why);
+
         const auto grant = Catalog::grantOf(*catalog->find("firefox"), bench.now(), "aabb", Time::now(), &why);
+
         REQUIRE_MESSAGE((grant && grant->vendor &&
                          grant->vendor->hosts == std::vector<std::string>{ "download.example.org" } &&
                          catalog->find("firefox")->name == "Firefox"),
@@ -708,6 +817,7 @@ public:
         // The server refuses a grant nobody who may signed, whoever asks.
         const std::string base = Crypto::sha256Hex(file());
         const std::string text = Grant{ "evil", 9, bench.fleet.start, Grant::Kind::Release, {}, {}, {} }.dump();
+
         const auto let = [&](const std::string& secret)
         {
             return bench.post(
@@ -738,6 +848,7 @@ public:
         };
 
         const auto done = bench.atTheRoot(renewOne);
+
         REQUIRE_MESSAGE(done.status == 200, done.text);
         CHECK_EQ(counts(), std::string());
         CHECK(Crypto::sha256Hex(file()) != base);
@@ -762,7 +873,9 @@ public:
     {
         test::TempDir dir;
         const std::string updates = dir.path() + "/updates";
+
         REQUIRE(Fs::makeDirs(updates + "/in"));
+
         const auto problem = [&](const std::string& keys)
         {
             return ServerApprover::problem({ "berlin", keys }, updates, "root.pem");
@@ -775,21 +888,26 @@ public:
         UPDRAFT_COMPARE(problem(dir.path() + "/updates-keys"), std::string());
         REQUIRE(!ServerApprover::problem({ "berlin", "" }, updates, "root.pem").empty());
         REQUIRE(!ServerApprover::problem({ "berlin", dir.path() + "/k" }, "", "root.pem").empty());
+
 #ifndef _WIN32
         std::error_code ec;
+
         std::filesystem::create_directory_symlink(updates, dir.path() + "/elsewhere", ec);
         REQUIRE(!problem(dir.path() + "/elsewhere/keys").empty());
 #endif
+
         std::string why;
         const std::string folder = dir.path() + "/k";
 
         {
             auto store = secret_store::FileStore::open(folder, &why);
+
             REQUIRE(store);
             REQUIRE(store->keep("a", std::string("\0x", 2), ""));
         }
 
         auto store = secret_store::FileStore::open(folder, &why);
+
         REQUIRE(store->read("a").secret == std::string("\0x", 2));
         REQUIRE(base::TrustedPath::isPrivate(folder + "/secrets.json"));
         REQUIRE((store->remove("a") && !store->read("a").secret && !store->read("a").refused));
@@ -806,14 +924,17 @@ public:
     void itsPolicyDoesNotEnd()
     {
         Bench bench;
+
         bench.admit();
         REQUIRE(bench.change(Bench::promote("1.0.0")).status == 200);
         bench.s.reset();
+
         std::string why;
         std::string key;
 
         {
             keys::KeyRing ring(secret_store::FileStore::open(bench.keys, &why), bench.keys + "/keys.json");
+
             key = ring.approvalKey().key;
         }
 
@@ -822,6 +943,7 @@ public:
             Json parsed = *Json::parse(bench.policy().json);
             const std::string json =
                 parsed.set("expires", Time::toIso(Time::now() + days * std::chrono::hours(24))).dump(4) + "\n";
+
             REQUIRE(Fs::writeFileAtomic(bench.updates + "/channels.json", json));
             REQUIRE(Fs::writeFileAtomic(bench.updates + "/channels.json.sig",
                                         Signatures::file(DocumentKind::Policy, json, secret)));
@@ -834,16 +956,21 @@ public:
         };
 
         const std::string near = put(5, key);
+
         bench.open();
         REQUIRE(left() > std::chrono::hours(24 * 60));
         UPDRAFT_COMPARE((*Json::parse(bench.policy().json))["products"].dump(),
                         (*Json::parse(near))["products"].dump());
         UPDRAFT_COMPARE(bench.machineSays(), std::string());
+
         const std::string renewed = bench.policy().json;
+
         bench.open();
         UPDRAFT_COMPARE(bench.policy().json, renewed); // once is enough
         bench.s.reset();
+
         const std::string persons = put(5, bench.alex); // what a person signed is that person's to renew
+
         bench.open();
         UPDRAFT_COMPARE(bench.policy().json, persons);
     }

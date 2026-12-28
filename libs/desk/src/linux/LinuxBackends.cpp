@@ -9,6 +9,7 @@ namespace updraft::desk
 std::unique_ptr<Desktop> LinuxBackends::x11(std::string* why)
 {
     *why = "unsupported: this build of Updraft has no X11 support";
+
     return nullptr;
 }
 
@@ -17,6 +18,7 @@ std::unique_ptr<Desktop> LinuxBackends::x11(std::string* why)
 std::unique_ptr<Desktop> LinuxBackends::wayland(const std::string&, std::string* why)
 {
     *why = "unsupported: this build of Updraft has no Wayland support";
+
     return nullptr;
 }
 

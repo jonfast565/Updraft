@@ -72,6 +72,7 @@ std::string MacArchive::unpack(legacy::Host& host, const legacy::RunRequest& req
     }
 
     Writer writer(to);
+
     return StuffIt::unpack(*archive, writer, {}, tick);
 }
 
@@ -154,6 +155,7 @@ OSType MacArchive::creatorOf(const MacFolder& folder, const std::string& name)
 {
     FSSpec spec;
     FInfo info = {};
+
     return folder.item(name, &spec) == noErr && Hfs::about(spec, &info) == noErr && info.fdType == kApplication
                ? info.fdCreator
                : 0;
@@ -221,6 +223,7 @@ std::string MacArchive::place(const std::string& name, const MacFolder& from, co
     {
         // as it was; in the Trash it may have got another name
         Str255 before;
+
         MacFile::pstring(name, before);
 
         if (to.item(MacFile::text(trashed.name), &there) == noErr && MacFile::text(there.name) != name)
@@ -275,6 +278,7 @@ bool MacArchive::toTrash(const FSSpec& item, FSSpec* there)
 
         Str255 text;
         Str255 before;
+
         MacFile::pstring(other, text);
         MacFile::pstring(name, before);
 

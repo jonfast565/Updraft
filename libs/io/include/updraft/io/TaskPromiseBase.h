@@ -3,7 +3,7 @@
 // | Description: What every Task promise shares: who to resume when it ends, the exception it ended  |
 // |              with, and for a top-level task the callback start() was given.                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <coroutine>
@@ -38,6 +38,7 @@ struct TaskPromiseBase
             if (promise.whenDone)
             {
                 auto done = std::move(promise.whenDone); // the callback may destroy the Task, and with it this frame
+
                 done();
             }
 

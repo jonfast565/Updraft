@@ -86,6 +86,7 @@ bool StateDb::openUrl(const std::string& url, int targetVersion)
     }
 
     std::string err;
+
     m_db = db::Database::open(url, &err);
 
     if (!m_db)
@@ -145,12 +146,14 @@ std::optional<db::Rows> StateDb::select(std::string_view sql, const db::Params& 
 int StateDb::schemaVersion() const
 {
     const auto rows = select("SELECT version FROM schema_version");
+
     return rows && !rows->empty() ? int(rows->front().integer(0)) : 0;
 }
 
 std::string StateDb::setting(const std::string& key) const
 {
     const auto rows = select("SELECT value FROM settings WHERE key = ?", { key });
+
     return rows && !rows->empty() ? rows->front().text(0) : std::string();
 }
 
@@ -175,6 +178,7 @@ bool StateDb::setSetting(const std::string& key, const std::string& value)
 std::int64_t StateDb::settingNumber(const std::string& key) const
 {
     std::int64_t v = 0;
+
     return base::Text::toInt64(setting(key), &v) ? v : 0;
 }
 
@@ -200,6 +204,7 @@ std::string StateDb::currentPolicyJson() const
     }
 
     const db::Blob blob = rows->front().blob(0);
+
     return std::string(reinterpret_cast<const char*>(blob.data()), blob.size());
 }
 
@@ -211,6 +216,7 @@ bool StateDb::forgetPolicy()
 bool StateDb::storePolicy(std::int64_t serial, const std::string& json, const std::string& etag)
 {
     const db::Blob body(json.begin(), json.end());
+
     return run("INSERT INTO policy(id, serial, json, etag, fetched_at) VALUES (1, ?, ?, ?, ?) "
                "ON CONFLICT(id) DO UPDATE SET serial = excluded.serial, json = excluded.json, "
                "etag = excluded.etag, fetched_at = excluded.fetched_at",
@@ -303,6 +309,7 @@ bool StateDb::dropReports(const std::vector<std::int64_t>& ids)
 int StateDb::pendingReportCount() const
 {
     const auto rows = select("SELECT COUNT(*) FROM report_outbox");
+
     return rows && !rows->empty() ? int(rows->front().integer(0)) : 0;
 }
 
@@ -401,6 +408,7 @@ bool StateDb::updateJob(int id, const std::string& state, const std::string& pha
 {
     const bool terminal = state != "running";
     db::Params params{ state, phase, progress, orNull(error) };
+
     // finished is only set when the job reaches a terminal state
     const std::string sql =
         terminal ? "UPDATE jobs SET state = ?, phase = ?, progress = ?, error = ?, finished = ? WHERE id = ?"
@@ -495,6 +503,7 @@ std::optional<base::TimePoint> StateDb::lastInstalled(const std::string& product
         std::string(kJobCols) +
             " WHERE product = ? AND to_ver = ? AND state = 'succeeded' AND kind <> 'uninstall' ORDER BY id DESC LIMIT 1",
         { product, version });
+
     return rows && !rows->empty() ? Rec::job(rows->front()).finished : std::nullopt;
 }
 

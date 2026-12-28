@@ -48,6 +48,7 @@ bool GitHubApi::onApiOrigin(const GitHubConfig& config, const std::string& url)
 {
     const auto parsedUrl = base::Url::parse(url);
     const auto otherUrl = base::Url::parse(config.apiBase);
+
     return parsedUrl && otherUrl && base::Url::sameOrigin(*parsedUrl, *otherUrl);
 }
 
@@ -55,6 +56,7 @@ io::HttpRequest GitHubApi::request(const GitHubConfig& config, const std::string
 {
     io::HttpRequest request;
     request.url = url;
+
     request.setHeader("Accept", accept);
     request.setHeader("User-Agent", config.userAgent);
     request.setHeader("X-GitHub-Api-Version", "2022-11-28");

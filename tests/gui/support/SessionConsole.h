@@ -3,7 +3,7 @@
 // | Description: The operator's side of an end-to-end session test: the console and the window it    |
 // |              opens for one machine.                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The operator's side of a session's end-to-end test: the Qt Quick console and the window it opens for one machine.
@@ -58,6 +58,7 @@ public:
             Fetch::run("GET", client.server().toString().toStdString() + "/admin/enrolment", "admin-token", {});
         const auto all = keys::MachineDesk(keys::KeyRing::shared(), keys::KnownFleet::shared())
                              .read(base::Json::parse(result.body).value_or(base::Json()));
+
         REQUIRE_MESSAGE((all.size() == 1 && all[0].machine == machine.toStdString()), result.body);
         return all[0].standing == certs::EnrolledMachine::Standing::Vouched && all[0].called(as.toStdString());
     }
@@ -107,6 +108,7 @@ public:
     void write(const char* field, const QString& words) const
     {
         QQuickItem* item = QuickLook::item(w(), QLatin1String(field));
+
         REQUIRE_MESSAGE(item, field);
         item->forceActiveFocus();
         QMetaObject::invokeMethod(item, "selectAll");

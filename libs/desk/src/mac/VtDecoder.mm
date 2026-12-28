@@ -18,6 +18,7 @@ ImagePtr VtDecoder::decode(const Packet& p, std::string* err)
     const auto refuse = [&](const std::string& why)
     {
         *err = why;
+
         return nullptr;
     };
 
@@ -56,6 +57,7 @@ ImagePtr VtDecoder::decode(const Packet& p, std::string* err)
               picture = CVPixelBufferRetain(image);
           }
         });
+
     VTDecompressionSessionWaitForAsynchronousFrames(m_session.get()); // the units are only borrowed
 
     if (decoded != noErr || !picture)
@@ -70,6 +72,7 @@ ImagePtr VtDecoder::decode(const Packet& p, std::string* err)
     }
 
     auto out = std::make_shared<PixelBufferImage>(picture);
+
     CVPixelBufferRelease(picture);
     return out;
 }

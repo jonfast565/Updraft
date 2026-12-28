@@ -82,6 +82,7 @@ void ViewerSession::stop(const std::string& reason)
 void ViewerSession::run()
 {
     Link::Events events;
+
     events.received = [this](const std::string& m)
     {
         received(m);
@@ -93,12 +94,14 @@ void ViewerSession::run()
     };
 
     m_link->open(std::move(events));
+
     std::string reason;
 
     for (;;)
     {
         {
             std::unique_lock lock(m_lock);
+
             const auto hasWork = [this]
             {
                 return !m_reason.empty() || !m_queue.empty();
@@ -158,6 +161,7 @@ void ViewerSession::work(Clock::time_point now)
         }
 
         const bool joined = m_heard != Clock::time_point{};
+
         ping = joined && now - m_pinged > milliseconds(1000);
         quiet = joined && now - m_heard > m_opt.quietEnd;
 
@@ -277,11 +281,13 @@ void ViewerSession::hello(const std::string& message)
 
     {
         const std::lock_guard lock(m_sendLock);
+
         m_secure = std::move(keys);
     }
 
     {
         const std::lock_guard lock(m_lock);
+
         m_heard = m_pinged = m_counted = Clock::now();
     }
 
@@ -456,6 +462,7 @@ void ViewerSession::decode(std::uint32_t frame, const Packet& p, std::uint64_t c
 
     {
         const std::lock_guard lock(m_lock);
+
         ++m_frames;
     }
 
@@ -586,6 +593,7 @@ void ViewerSession::sendMove(Clock::time_point now, std::uint32_t ack)
 void ViewerSession::post(const Wire::Any& m)
 {
     const std::lock_guard lock(m_sendLock);
+
     seal(m);
 }
 
@@ -600,6 +608,7 @@ void ViewerSession::seal(const Wire::Any& m)
 ViewerSession::Stats ViewerSession::stats() const
 {
     const std::lock_guard lock(m_lock);
+
     return m_stats;
 }
 

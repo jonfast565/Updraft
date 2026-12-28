@@ -57,6 +57,7 @@ SystemPart::Done PreferencePart::apply(const SystemItem& i, const Json&)
 SystemPart::Done PreferencePart::restore(const SystemItem& i, const Json& before)
 {
     const std::string why = MacPreferences(m_host).set(i.path, i.key, before);
+
     return { why.empty(), why };
 }
 

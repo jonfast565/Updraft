@@ -3,7 +3,7 @@
 // | Description: How one script operation ended: success, an error, a jump to a label or an injected |
 // |              crash.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/uds_runtime/Export.h"
@@ -25,6 +25,7 @@ struct OpOutcome
         OpOutcome outcome;
         outcome.ok = false;
         outcome.error = std::move(m);
+
         return outcome;
     }
 
@@ -34,6 +35,7 @@ struct OpOutcome
     {
         OpOutcome outcome;
         outcome.jump = arg;
+
         return outcome;
     }
 };

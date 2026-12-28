@@ -77,7 +77,9 @@ void KeyModel::offerOther()
 void KeyModel::look()
 {
     m_there = KeyRing::shared().approver().has_value();
+
     const std::string problem = m_there ? KeyRing::shared().problem() : std::string();
+
     m_saved = m_there && !m_wantsFile && problem.empty();
     m_note = m_saved ? QString() : QString::fromStdString(problem);
     emit changed();
@@ -95,7 +97,9 @@ void KeyModel::choose()
 void KeyModel::use(const QString& path)
 {
     m_path = path;
+
     const auto key = path.isEmpty() ? keys::ApprovalKey() : keys::ApprovalKey::load(KeyRef::file(path.toStdString()));
+
     m_problem = path.isEmpty() ? QString() : QString::fromStdString(key.error);
     m_wantsFile = m_there;
     look();

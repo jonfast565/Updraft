@@ -46,6 +46,7 @@ std::string MacOSXHost::machineName() const // as in the Sharing preferences; th
 
     char text[512] = {};
     const bool read = CFStringGetCString(name, text, sizeof text, kCFStringEncodingUTF8);
+
     CFRelease(name);
     return read ? std::string(text) : std::string();
 }
@@ -61,6 +62,7 @@ std::string MacOSXHost::person()
 
     char text[256] = {};
     const bool read = CFStringGetCString(user, text, sizeof text, kCFStringEncodingUTF8);
+
     CFRelease(user);
     return read && std::strcmp(text, "loginwindow") != 0 ? std::string(text) : std::string();
 }
@@ -71,6 +73,7 @@ ComputerDetails MacOSXHost::details() const
     {
         char text[256] = {};
         std::size_t size = sizeof text - 1;
+
         return sysctlbyname(name, text, &size, nullptr, 0) == 0 ? std::string(text) : std::string();
     };
 
@@ -79,6 +82,7 @@ ComputerDetails MacOSXHost::details() const
     details.model = kernel("hw.model");
     details.processor = kernel("machdep.cpu.brand_string"); // PowerPC has none
     details.user = person();
+
     return details;
 }
 
@@ -145,6 +149,7 @@ std::int64_t MacOSXHost::uptimeSeconds() const
     timeval started = {};
     std::size_t size = sizeof started;
     int what[] = { CTL_KERN, KERN_BOOTTIME };
+
     return sysctl(what, 2, &started, &size, nullptr, 0) == 0 ? std::int64_t(time(nullptr) - started.tv_sec) : 0;
 }
 
@@ -193,6 +198,7 @@ bool MacOSXHost::makeFolder(const std::string& path)
 std::unique_ptr<legacy::Stream> MacOSXHost::openPrivate(const std::string& path)
 {
     unlink(path.c_str()); // one that is there would keep its own permissions
+
     const int made = ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
 
     if (made < 0)
@@ -248,6 +254,7 @@ std::unique_ptr<legacy::Stream> MacOSXHost::openLog(const std::string& path)
 std::string MacOSXHost::realPath(const std::string& folder) const
 {
     char real[PATH_MAX];
+
     return realpath(folder.c_str(), real) ? std::string(real) : folder;
 }
 
@@ -263,6 +270,7 @@ std::string MacOSXHost::systemVersion() const
 
     std::fread(text, 1, sizeof text - 1, file);
     std::fclose(file);
+
     const char* at = std::strstr(text, "<key>ProductVersion</key>");
     at = at ? std::strstr(at, "<string>") : nullptr;
 
@@ -314,6 +322,7 @@ std::string MacOSXHost::programFolder()
     }
 
     const std::string text(real);
+
     return text.substr(0, text.rfind('/'));
 }
 
@@ -423,6 +432,7 @@ void MacOSXHost::become(char* const* argv, const char* folder, int output)
     static char home[] = "HOME=/var/root";
     static char lang[] = "LANG=en_US.UTF-8";
     static char* const environment[] = { path, home, lang, nullptr };
+
     setsid();
 
     const int nothing = ::open("/dev/null", O_RDWR);
@@ -457,6 +467,7 @@ RunResult MacOSXHost::run(const RunRequest& request)
 RunResult MacOSXHost::runInstalled(const RunRequest& request)
 {
     std::vector<std::string> line{ request.file };
+
     line.insert(line.end(), request.args.begin(), request.args.end());
 
     if (!request.attended)
@@ -470,7 +481,9 @@ RunResult MacOSXHost::runInstalled(const RunRequest& request)
     }
 
     line.insert(line.begin(), { "/bin/sh", "-c", "\"$0\" \"$@\" &" }); // goes on without us
+
     const RunResult result = execute(line, request.start(), request.timeoutSeconds);
+
     return result.end == RunResult::End::Exited && result.exitCode == 0 ? RunResult{ RunResult::End::Unknown, -1, {} }
                                                                         : result;
 }
@@ -495,6 +508,7 @@ legacy::ProxySettings MacOSXHost::proxies() const
     {
         int n = 0;
         const void* getValue = CFDictionaryGetValue(all, key);
+
         return getValue && CFGetTypeID(getValue) == CFNumberGetTypeID() &&
                        CFNumberGetValue(static_cast<CFNumberRef>(getValue), kCFNumberIntType, &n)
                    ? n
@@ -504,6 +518,7 @@ legacy::ProxySettings MacOSXHost::proxies() const
     const auto text = [](const void* v)
     {
         char s[256] = {};
+
         return v && CFGetTypeID(v) == CFStringGetTypeID() &&
                        CFStringGetCString(static_cast<CFStringRef>(v), s, sizeof s, kCFStringEncodingUTF8)
                    ? std::string(s)
@@ -546,6 +561,7 @@ RunResult MacOSXHost::execute(std::vector<std::string> line, const std::string& 
     }
 
     argv.push_back(nullptr);
+
     const int out = output.empty() ? -1 : ::open(output.c_str(), O_WRONLY | O_TRUNC | O_APPEND);
     const pid_t child = fork();
 

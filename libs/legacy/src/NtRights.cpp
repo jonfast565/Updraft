@@ -99,6 +99,7 @@ std::string NtRights::make(Readers who, bool shut)
     const std::string list = Ace::little(2, 2) + Ace::little(std::uint32_t(kListHead + entries.size()), 2) +
                              Ace::little(count, 2) + Ace::little(0, 2) + entries;
     const auto flags = std::uint32_t(kInOnePiece | kListThere | (shut ? kShut : 0));
+
     return Ace::little(1, 2) + Ace::little(flags, 2) + Ace::little(0, 4) + Ace::little(0, 4) + Ace::little(0, 4) +
            Ace::little(kHead, 4) + list;
 }

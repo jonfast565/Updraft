@@ -67,6 +67,7 @@ OpOutcome pathOp(OpEnv& env, const OpArgs& a, const std::string& how)
 {
     std::string err;
     const bool ok = envPathChange(env, how, a.a[0], a.a[1], &err);
+
     return translate(ok, err, env);
 }
 
@@ -74,6 +75,7 @@ OpOutcome varOp(OpEnv& env, const OpArgs& a, bool set)
 {
     std::string err;
     const bool ok = envVarChange(env, set, a.a[0], a.a[1], set ? a.a[2] : std::string(), &err);
+
     return translate(ok, err, env);
 }
 
@@ -87,6 +89,7 @@ void registerEnvBackend(const std::string& os, EnvBackendFactory factory)
 std::unique_ptr<EnvBackend> makeEnvBackend(const std::string& os)
 {
     const auto it = factories().find(os);
+
     return it == factories().end() ? nullptr : it->second();
 }
 
@@ -98,6 +101,7 @@ bool envPathChange(OpEnv& env, const std::string& how, const std::string& scope,
     if (!backend)
     {
         *err = "no environment backend for '" + env.os + "'";
+
         return false;
     }
 
@@ -112,6 +116,7 @@ bool envVarChange(OpEnv& env, bool set, const std::string& scope, const std::str
     if (!backend)
     {
         *err = "no environment backend for '" + env.os + "'";
+
         return false;
     }
 
@@ -126,24 +131,28 @@ void registerEnvOps(OpRegistry& m)
     };
 
     m.add("envset", cap);
+
     const auto deleteVariable = [](OpEnv& env, const OpArgs& a)
     {
         return varOp(env, a, false);
     };
 
     m.add("envdelete", deleteVariable);
+
     const auto appendPath = [](OpEnv& env, const OpArgs& a)
     {
         return pathOp(env, a, "append");
     };
 
     m.add("envpathappend", appendPath);
+
     const auto prependPath = [](OpEnv& env, const OpArgs& a)
     {
         return pathOp(env, a, "prepend");
     };
 
     m.add("envpathprepend", prependPath);
+
     const auto removePath = [](OpEnv& env, const OpArgs& a)
     {
         return pathOp(env, a, "remove");

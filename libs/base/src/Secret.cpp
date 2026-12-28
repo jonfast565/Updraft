@@ -44,9 +44,11 @@ void Secret::wipe(std::string& s)
 std::string Secret::deriveKey(std::string_view secret, std::string_view purpose)
 {
     Crypto::init();
+
     // From the secret itself. Never from its SHA-256: that is what a database keeps to recognise it by.
     std::string input = std::string(purpose) + '\0' + std::string(secret);
     std::string out(kKeyBytes, '\0');
+
     crypto_generichash(u(out), out.size(), u(input), input.size(), nullptr, 0);
     wipe(input);
     return out;
@@ -61,6 +63,7 @@ std::string Secret::seal(std::string_view plain, std::string_view key, std::stri
 
     const std::string nonce = Crypto::randomBytes(kNonce);
     std::string out(plain.size() + kTag, '\0');
+
     crypto_aead_xchacha20poly1305_ietf_encrypt(u(out), nullptr, u(plain), plain.size(), u(context), context.size(),
                                                nullptr, u(nonce), u(key));
     return nonce + out;

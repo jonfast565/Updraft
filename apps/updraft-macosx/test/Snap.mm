@@ -1,11 +1,11 @@
 #include "Snap.h"
 
-#include "../window/MainView.h"
-#include "../window/SettingsPanel.h"
+#import "../window/MainView.h"
+#import "../window/SettingsPanel.h"
 #include "../window/ShelfView.h"
-#include "Controller+Snap.h"
-#include "MainView+Snap.h"
-#include "ShelfView+Snap.h"
+#import "Controller+Snap.h"
+#import "MainView+Snap.h"
+#import "ShelfView+Snap.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -181,6 +181,7 @@ void Snap::say(const std::string& step) const
         const auto* book = [m_settings book];
         const auto lines = book->lines();
         const int n = book->chosen();
+
         std::printf("%s: %s, %d lines, %s, %d not saved, %s\n", step.c_str(), book->title().c_str(), int(lines.size()),
                     n < 0 ? "none chosen"
                           : (lines[std::size_t(n)].name + " = " + lines[std::size_t(n)].value + " (" +
@@ -195,6 +196,7 @@ void Snap::say(const std::string& step) const
     if (step.rfind("program", 0) == 0 || step == "end" || step.rfind("wait", 0) == 0)
     {
         const auto* chosen = [m_controller contents]->running().chosen();
+
         std::printf("%s: %s, %s\n", step.c_str(), chosen ? chosen->name.c_str() : "none chosen",
                     [m_controller contents]->mainButton(updraft::legacy::Contents::Tab::Programs).title.c_str());
         return;
@@ -213,7 +215,9 @@ void Snap::say(const std::string& step) const
 void Snap::draw(const std::string& to, NSView* view)
 {
     [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.3]];
+
     NSBitmapImageRep* picture = [view bitmapImageRepForCachingDisplayInRect:[view bounds]];
+
     [view cacheDisplayInRect:[view bounds] toBitmapImageRep:picture];
     [[picture representationUsingType:NSPNGFileType
                            properties:[NSDictionary dictionary]] writeToFile:[NSString stringWithUTF8String:to.c_str()]
@@ -258,6 +262,7 @@ NSButton* Snap::button(NSView* in, NSString* title)
 bool Snap::press(const std::string& with)
 {
     const double most = std::atof(with.c_str());
+
     [(with.empty() || most > 0 ? [m_view defaultButton] : button(m_view, [MainView string:with])) performClick:nil];
 
     if (![m_controller contents]->isBusy())

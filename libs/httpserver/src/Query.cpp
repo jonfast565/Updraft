@@ -26,6 +26,7 @@ Query Query::parse(std::string_view raw)
         if (!item.empty())
         {
             const std::size_t eq = item.find('=');
+
             query.m_items.emplace_back(base::Url::percentDecode(item.substr(0, eq)),
                                        eq == std::string_view::npos ? std::string()
                                                                     : base::Url::percentDecode(item.substr(eq + 1)));

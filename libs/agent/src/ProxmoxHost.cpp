@@ -47,6 +47,7 @@ std::string ProxmoxHost::textOf(const Json& v)
     }
 
     const auto number = v.integer();
+
     return number ? std::to_string(*number) : std::string();
 }
 
@@ -84,6 +85,7 @@ std::optional<ProxmoxHost::Id> ProxmoxHost::idFrom(std::string_view text)
     }
 
     const auto vmid = number(text.substr(0, slash), kLowestVmid, kHighestVmid);
+
     return vmid ? std::optional<Id>({ *vmid, std::string(text.substr(slash + 1)) }) : std::nullopt;
 }
 
@@ -94,6 +96,7 @@ std::string ProxmoxHost::uuidFrom(const std::string& smbios1)
         if (part.starts_with("uuid="))
         {
             const std::string uuid = Text::lower(part.substr(5));
+
             return isUuid(uuid) ? uuid : std::string();
         }
     }
@@ -106,6 +109,7 @@ std::string ProxmoxHost::macFrom(const std::string& net)
     const std::string card = Text::split(net, ',').front();
     const std::size_t equals = card.find('=');
     const std::string mac = equals == std::string::npos ? std::string() : Text::lower(card.substr(equals + 1));
+
     return fleet::Vms::validMac("proxmox", mac) ? mac : std::string();
 }
 
@@ -148,6 +152,7 @@ bool ProxmoxHost::validImage(std::string_view volume)
     }
 
     const std::string_view file = volume.substr(colon + 8);
+
     const auto matches = [](char c)
     {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' ||
@@ -155,6 +160,7 @@ bool ProxmoxHost::validImage(std::string_view volume)
     };
 
     const bool plain = std::ranges::all_of(file, matches);
+
     return plain && file.size() <= 128 && file.find_first_not_of(".-") == 0 &&
            (file.ends_with(".qcow2") || file.ends_with(".raw") || file.ends_with(".vmdk"));
 }
@@ -162,6 +168,7 @@ bool ProxmoxHost::validImage(std::string_view volume)
 std::string ProxmoxHost::netValue(const std::string& model, const std::string& mac, const std::string& network)
 {
     const std::size_t colon = network.find(':');
+
     return model + "=" + mac + ",bridge=" + network.substr(0, colon) +
            (colon == std::string::npos ? "" : ",tag=" + network.substr(colon + 1));
 }
@@ -251,6 +258,7 @@ std::string ProxmoxHost::finished(const ProxmoxApi::Reply& started, const std::s
     for (int i = 0; i < minutes * 60 * 1000 / kPollMs; ++i)
     {
         const auto now = m_api.get(path);
+
         lost = now.ok() ? 0 : lost + 1;
 
         if (lost > kLostPolls)
@@ -261,6 +269,7 @@ std::string ProxmoxHost::finished(const ProxmoxApi::Reply& started, const std::s
         if (now.ok() && now.data["status"].asString() == "stopped")
         {
             const std::string how = now.data["exitstatus"].asString();
+
             return how == "OK" || how.starts_with("WARNINGS")
                        ? std::string()
                        : what + ": " +
@@ -281,6 +290,7 @@ std::string ProxmoxHost::finished(const ProxmoxApi::Reply& started, const std::s
 std::string ProxmoxHost::act(const std::string& id, const std::string& verb, const ProxmoxApi::Form& form)
 {
     const Place vm = find(id);
+
     return vm.error.empty() ? finished(m_api.post(vm.path + "/status/" + verb, form), verb, kMinutes) : vm.error;
 }
 
@@ -299,6 +309,7 @@ VmPower ProxmoxHost::power(const std::string& id)
     }
 
     const auto current = m_api.get(vm.path + "/status/current");
+
     return current.ok() ? powerFrom(current.data) : VmPower::Unknown;
 }
 
@@ -352,6 +363,7 @@ std::optional<std::vector<VmOther>> ProxmoxHost::others(std::string* why)
     if (!api.ok() || !api.data.isArray())
     {
         *why = api.ok() ? "Proxmox did not list its VMs" : api.error;
+
         return std::nullopt;
     }
 
@@ -372,6 +384,7 @@ std::optional<std::vector<VmOther>> ProxmoxHost::others(std::string* why)
 VmSource ProxmoxHost::source(const std::string& id)
 {
     const Place vm = find(id);
+
     return vm.error.empty() ? VmSource{ diskBytes(vm.config), -1, -1 } : VmSource{};
 }
 
@@ -423,6 +436,7 @@ std::string ProxmoxHost::nameTaken(const std::string& name) const
         }
 
         const auto& list = all.data.array();
+
         const auto matches = [&](const Json& vm)
         {
             return vm["name"].asString() == name;
@@ -448,6 +462,7 @@ std::string ProxmoxHost::wrongArch(const std::string& arch) const
     }
 
     const auto& list = machines.data.array();
+
     const auto has = [&](const char* type)
     {
         const auto matches = [&](const Json& m)
@@ -485,6 +500,7 @@ std::string ProxmoxHost::freeNumber(int* vmid) const
     }
 
     *vmid = *currentNumber;
+
     return {};
 }
 
@@ -557,7 +573,9 @@ VmCreated ProxmoxHost::fromSpec(const VmCreate& c)
 
     const std::string id = idText(vmid, LibvirtHost::newUuid());
     ProxmoxApi::Form form = specForm(c, idFrom(id)->uuid);
+
     form.push_back({ "vmid", std::to_string(vmid) });
+
     std::string why =
         finished(m_api.post(nodePath() + "/qemu", form), "create", c.image.empty() ? kMinutes : kCopyMinutes);
     const bool unfinished = goesOn(why);
@@ -631,6 +649,7 @@ std::string ProxmoxHost::original(const VmCreate& c, std::string* path) const
     {
         const Place vm = find(c.sourceId);
         *path = vm.path;
+
         return vm.error;
     }
 
@@ -642,6 +661,7 @@ std::string ProxmoxHost::original(const VmCreate& c, std::string* path) const
     }
 
     *path = nodePath() + "/qemu/" + std::to_string(*source);
+
     return {};
 }
 
@@ -681,6 +701,7 @@ VmCreated ProxmoxHost::fromTemplate(const VmCreate& c)
 
     const std::string node = from.substr(0, from.rfind('/')); // /nodes/<node>/qemu
     int vmid = 0;
+
     why = notATemplate(from);
 
     if (why.empty())
@@ -701,6 +722,7 @@ VmCreated ProxmoxHost::fromTemplate(const VmCreate& c)
     }
 
     why = finished(started, "clone", kCopyMinutes);
+
     const std::string path = node + "/" + std::to_string(vmid);
     const bool unfinished = goesOn(why);
     const auto made = m_api.get(path + "/config");
@@ -732,6 +754,7 @@ VmCreated ProxmoxHost::fromTemplate(const VmCreate& c)
     }
 
     const auto now = m_api.get(path + "/config");
+
     return { idText(vmid, uuid), macFrom(now.data["net0"].asString()), now.ok() ? "" : "tool", now.error, false };
 }
 

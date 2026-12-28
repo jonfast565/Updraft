@@ -78,6 +78,7 @@ bool Program::inRange(const Instr& instr, int instrCount, int fnCount, int nSour
 Json Program::fieldJson(const FieldIR& f)
 {
     Json fo = Json::Object{};
+
     fo.set("kind", f.kind)
         .set("var", f.var)
         .set("label", f.label)
@@ -97,6 +98,7 @@ Json Program::fieldJson(const FieldIR& f)
 Json Program::pageJson(const PageIR& p)
 {
     Json po = Json::Object{};
+
     po.set("type", p.type).set("args", ProgramJson::strArray(p.args));
 
     if (p.type != "custom")
@@ -124,6 +126,7 @@ Json Program::pageJson(const PageIR& p)
 Json Program::requirementJson(const RequirementIR& r)
 {
     Json object = Json::Object{};
+
     object.set("kind", r.kind).set("args", ProgramJson::strArray(r.args)).set("file", r.file).set("line", r.line);
 
     if (!r.dir.empty())
@@ -157,6 +160,7 @@ Json Program::requirementJson(const RequirementIR& r)
 Json Program::activationJson(const ActivationIR& a)
 {
     Json object = Json::Object{};
+
     object.set("url", a.url)
         .set("page", a.page)
         .set("key", a.keyVar)
@@ -290,6 +294,7 @@ Json Program::toJson() const
     }
 
     Json root = Json::Object{};
+
     root.set("format", requiredFormat())
         .set("target", target)
         .set("product", product)
@@ -551,6 +556,7 @@ std::string Program::expandLangText(const std::string& text, const std::string& 
     };
 
     const auto interpolate = Strings::interpolate(text, lookup, nullptr);
+
     return interpolate.value_or(text);
 }
 

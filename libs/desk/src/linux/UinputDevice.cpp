@@ -137,6 +137,7 @@ std::pair<double, double> UinputDevice::place(const std::vector<std::pair<int, i
     }
 
     const auto& [w, h] = sizes[std::size_t(e.display)];
+
     return { (left + e.x * w) / std::max(1.0, all), e.y * h / tall };
 }
 
@@ -154,10 +155,12 @@ bool UinputDevice::open(std::string* why)
     if (fd < 0)
     {
         *why = std::string("the kernel's own keyboard and mouse can't be used (uinput: ") + std::strerror(errno) + ")";
+
         return false;
     }
 
     bool ok = true;
+
     const auto allow = [&](unsigned long kind, int code)
     {
         ok = ::ioctl(fd, kind, code) >= 0 && ok;
@@ -191,16 +194,19 @@ bool UinputDevice::open(std::string* why)
         uinput_abs_setup a{};
         a.code = std::uint16_t(axis);
         a.absinfo.maximum = kMost;
+
         ok = ::ioctl(fd, UI_ABS_SETUP, &a) >= 0 && ok;
     }
 
     uinput_setup s{};
     s.id.bustype = BUS_VIRTUAL;
+
     std::strncpy(s.name, "Updraft remote control", sizeof s.name - 1);
 
     if (!ok || ::ioctl(fd, UI_DEV_SETUP, &s) < 0 || ::ioctl(fd, UI_DEV_CREATE) < 0)
     {
         *why = std::string("the kernel's own keyboard and mouse can't be used: ") + std::strerror(errno);
+
         ::close(fd);
         return false;
     }
@@ -228,6 +234,7 @@ bool UinputDevice::send(const InputEvent& e, std::string* why)
     if (all.empty())
     {
         *why = "this can't be typed here";
+
         return false;
     }
 
@@ -239,6 +246,7 @@ bool UinputDevice::send(const InputEvent& e, std::string* why)
         i.type = v.type;
         i.code = v.code;
         i.value = v.value;
+
         raw.push_back(i);
     }
 
@@ -249,6 +257,7 @@ bool UinputDevice::send(const InputEvent& e, std::string* why)
     }
 
     *why = "the kernel refused the input";
+
     return false;
 }
 

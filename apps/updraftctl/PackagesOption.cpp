@@ -88,6 +88,7 @@ bool PackagesOption::read(const CommandLine& p, Packages* out, std::string* why)
     if (given != 1)
     {
         *why = std::string("give one of ") + kUsage;
+
         return false;
     }
 
@@ -103,6 +104,7 @@ bool PackagesOption::read(const CommandLine& p, Packages* out, std::string* why)
         for (const std::string& a : p.values(way->option))
         {
             const std::size_t eq = a.find('=');
+
             wanted.packages.push_back({ a.substr(0, eq), eq == std::string::npos ? std::string() : a.substr(eq + 1) });
         }
     }

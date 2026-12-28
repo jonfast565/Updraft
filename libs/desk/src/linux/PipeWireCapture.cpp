@@ -97,6 +97,7 @@ struct PipeWireCapture::Impl
 
         std::uint8_t space[1024];
         spa_pod_builder b;
+
         spa_pod_builder_init(&b, space, sizeof space);
 
         constexpr int kRegion = int(sizeof(spa_meta_region));
@@ -117,6 +118,7 @@ struct PipeWireCapture::Impl
 
         {
             const std::lock_guard guard(impl->lock);
+
             impl->width = int(impl->format.size.width);
             impl->height = int(impl->format.size.height);
             impl->everything = true;
@@ -198,6 +200,7 @@ struct PipeWireCapture::Impl
         for (int y = 0; y < h; ++y)
         {
             std::uint8_t* to = picture->data() + std::ptrdiff_t(y) * picture->stride();
+
             std::memcpy(to, from + std::ptrdiff_t(y) * stride, std::size_t(w) * 4);
 
             for (int x = 0; redFirst && x < w; ++x)
@@ -224,7 +227,9 @@ struct PipeWireCapture::Impl
     {
         std::uint8_t space[1024];
         spa_pod_builder b;
+
         spa_pod_builder_init(&b, space, sizeof space);
+
         const spa_rectangle size{ 1920, 1080 };
         const spa_rectangle smallest{ 1, 1 };
         const spa_rectangle largest{ 16384, 16384 };
@@ -238,6 +243,7 @@ struct PipeWireCapture::Impl
                                    SPA_VIDEO_FORMAT_RGBx, SPA_VIDEO_FORMAT_RGBA),
             SPA_FORMAT_VIDEO_size, SPA_POD_CHOICE_RANGE_Rectangle(&size, &smallest, &largest),
             SPA_FORMAT_VIDEO_framerate, SPA_POD_CHOICE_RANGE_Fraction(&rate, &slowest, &fastest)));
+
         return pw_stream_connect(stream, PW_DIRECTION_INPUT, node,
                                  pw_stream_flags(PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS |
                                                  PW_STREAM_FLAG_DONT_RECONNECT),
@@ -247,6 +253,7 @@ struct PipeWireCapture::Impl
     bool connect(int fd, std::uint32_t screen)
     {
         node = screen;
+
         static const pw_stream_events events = []
         {
             pw_stream_events e{};
@@ -254,8 +261,10 @@ struct PipeWireCapture::Impl
             e.state_changed = &onState;
             e.param_changed = &onParam;
             e.process = &onProcess;
+
             return e;
         }();
+
         core = pw_context_connect_fd(context, fd, nullptr, 0); // owns the descriptor from here on
 
         if (!core)
@@ -268,8 +277,10 @@ struct PipeWireCapture::Impl
             pw_registry_events e{};
             e.version = PW_VERSION_REGISTRY_EVENTS;
             e.global_remove = &onRemoved;
+
             return e;
         }();
+
         registry = pw_core_get_registry(core, PW_VERSION_REGISTRY, 0);
 
         if (!registry)
@@ -300,6 +311,7 @@ PipeWireCapture::PipeWireCapture(Desktop::FrameSink sink, std::function<void()> 
         pw_init(nullptr, nullptr);
         return true;
     }();
+
     (void)once;
     d->sink = std::move(sink);
     d->lost = std::move(lost);
@@ -309,6 +321,7 @@ PipeWireCapture::~PipeWireCapture()
 {
     {
         const std::lock_guard guard(d->lock);
+
         d->stopping = true;
     }
 
@@ -351,20 +364,25 @@ bool PipeWireCapture::start(Fd remote, std::uint32_t node, std::string* err)
     if (!d->context || pw_thread_loop_start(d->loop) < 0)
     {
         *err = "PipeWire does not start";
+
         return false;
     }
 
     pw_thread_loop_lock(d->loop);
+
     const bool ok = d->connect(remote.release(), node);
+
     pw_thread_loop_unlock(d->loop);
 
     if (!ok)
     {
         *err = "PipeWire refused the screen's video";
+
         return false;
     }
 
     std::unique_lock guard(d->lock);
+
     const auto isKnown = [this]
     {
         return d->width > 0 || d->failed;
@@ -379,18 +397,21 @@ bool PipeWireCapture::start(Fd remote, std::uint32_t node, std::string* err)
 
     // no format this build reads, or no session manager (WirePlumber) that connects the two
     *err = known ? "the desktop ended the screen's video" : "the desktop sent no video this build can read";
+
     return false;
 }
 
 int PipeWireCapture::width() const
 {
     const std::lock_guard guard(d->lock);
+
     return d->width;
 }
 
 int PipeWireCapture::height() const
 {
     const std::lock_guard guard(d->lock);
+
     return d->height;
 }
 

@@ -138,6 +138,7 @@ static Value column(sqlite3_stmt* s, int i)
     case SQLITE_BLOB:
     {
         const auto* p = static_cast<const std::uint8_t*>(sqlite3_column_blob(s, i));
+
         return Blob(p, p + sqlite3_column_bytes(s, i));
     }
     default:

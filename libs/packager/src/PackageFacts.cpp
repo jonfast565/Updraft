@@ -16,6 +16,7 @@ using base::XmlElement;
 std::string PackageFacts::attribute(const XmlElement& e, const char* name)
 {
     const std::string* attribute = e.attribute(name);
+
     return attribute ? base::Text::trimmedUnicode(*attribute) : std::string();
 }
 

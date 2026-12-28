@@ -153,12 +153,14 @@ std::string Script::start(const Call& c, bool wait, int* code)
     for (std::size_t i = 1; i < line.size(); ++i)
     {
         const std::string text = nativePaths(line[i]);
+
         request.args.push_back(m_ground.host.paths().style() == Paths::Style::Posix
                                    ? text
                                    : Charset::fromUtf8(text, m_ground.host.charset()));
     }
 
     std::int64_t ms = 0;
+
     request.timeoutSeconds = Text::toInt64(c.flag("timeout"), &ms) && ms > 0
                                  ? int(std::min<std::int64_t>(ms / 1000 + 1, m_seconds))
                                  : std::min(600, m_seconds);
@@ -183,12 +185,14 @@ std::string Script::start(const Call& c, bool wait, int* code)
     }
 
     *code = done.exitCode;
+
     return {};
 }
 
 std::string Script::exec(const Call& c)
 {
     int code = 0;
+
     return start(c, false, &code);
 }
 
@@ -212,6 +216,7 @@ std::string Script::execWait(const Call& c)
 std::string Script::readEnv(const Call& c)
 {
     const auto variable = m_ground.computer.variable(c.a[1]);
+
     result(c.a[0],
            variable ? std::optional<std::string>(Charset::toUtf8(*variable, m_ground.host.charset())) : std::nullopt);
     return {};
@@ -300,6 +305,7 @@ std::string Script::readReg(const Call& c)
     }
 
     const auto readRegistry = registry->read(key, c.a[3]);
+
     result(c.a[0], readRegistry
                        ? std::optional<std::string>(Charset::toUtf8(readRegistry->shown(), m_ground.host.charset()))
                        : std::nullopt);
@@ -508,6 +514,7 @@ bool Script::makeRoom(const std::string& path, std::string* why)
     if (!backups.empty() && !m_ground.move(path, backups.begin()->second))
     {
         *why = "cannot replace " + path;
+
         return false;
     }
 
@@ -523,6 +530,7 @@ std::string Script::uninstallEntry(const Call& c)
 
     const std::string key = std::string(c.has("machine") ? "HKLM" : "HKCU") +
                             "\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" + c.a[0];
+
     const auto put = [&](const char* name, const std::string& text)
     {
         return writeValue(key, name, RegValue::text(Charset::fromUtf8(nativePaths(text), m_ground.host.charset())));

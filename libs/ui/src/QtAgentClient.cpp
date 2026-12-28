@@ -42,6 +42,7 @@ QtAgentClient::~QtAgentClient() = default;
 client::AgentClient::Listener QtAgentClient::listener()
 {
     client::AgentClient::Listener listener;
+
     listener.connectionChanged = [this](bool on)
     {
         emit connectionChanged(on);

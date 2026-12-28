@@ -46,9 +46,12 @@ class TstLegacy
     static std::string refusedAs(FakeMachine& m, const UpdateFolder& u, const Json& settings)
     {
         Session session(m, u, settings);
+
         REQUIRE(session.check());
         REQUIRE(!session.status().canInstall);
+
         std::string why;
+
         REQUIRE(!session.engine.install("fix", &why));
         REQUIRE(m.runs.empty());
         REQUIRE(session.status().installed.empty());
@@ -58,6 +61,7 @@ class TstLegacy
     static std::string refusedAs(const UpdateFolder& u)
     {
         FakeMachine machine;
+
         return refusedAs(machine, u, u.settings());
     }
 
@@ -68,29 +72,35 @@ public:
         using test::TestFleet;
         UpdateFolder folder;
         FakeMachine machine;
+
         folder.policy(1);
         folder.release("1.0.0");
+
         std::string id;
 
         {
             Session session(machine, folder);
+
             REQUIRE(session.install());
             id = session.engine.machineId();
         }
 
         const auto next = base::Crypto::generateKeyPair();
+
         folder.approveWith(next.secretKey);
         folder.policy(2, UpdateFolder::channel("2.0.0"));
         folder.release("2.0.0");
 
         {
             Session session(machine, folder);
+
             REQUIRE((!session.check() && contains(session.why, "does not trust")));
         }
 
         const auto dropOldest = [](TestFleet& f)
         {
             auto& certificates = f.account(UpdateFolder::kPublisher).certificates;
+
             certificates.erase(certificates.begin());
         };
 
@@ -105,6 +115,7 @@ public:
 
         {
             Session session(machine, folder);
+
             REQUIRE((session.check() && !session.install() && contains(session.why, "does not trust")));
         } // the grant is from the old key
 
@@ -117,6 +128,7 @@ public:
 
         {
             Session session(machine, folder);
+
             REQUIRE_MESSAGE(session.install(), session.why);
             UPDRAFT_COMPARE(session.status().installed, std::string("2.0.0"));
             UPDRAFT_COMPARE(session.engine.machineId(), id);
@@ -128,16 +140,20 @@ public:
 
         {
             Session session(machine, folder);
+
             REQUIRE_MESSAGE(session.check(), session.why);
         }
 
         const std::string good = folder.fleet.json();
         const std::string sig = folder.fleet.sig();
+
         const auto stays = [&](const std::string& json, const std::string& signature)
         {
             UpdateFolder::put(folder.root() + "/trust.json", json);
             UpdateFolder::put(folder.root() + "/trust.json.sig", signature);
+
             Session session(machine, folder);
+
             REQUIRE_MESSAGE(session.check(), session.why);
 
             for (const auto& [name, value] : session.engine.facts())
@@ -162,6 +178,7 @@ public:
 
         {
             Session session(machine, folder);
+
             REQUIRE_MESSAGE(session.check(), session.why);
 
             for (const auto& [name, value] : session.engine.facts())
@@ -180,6 +197,7 @@ public:
 
         {
             Session session(machine, folder);
+
             REQUIRE((!session.check() && contains(session.why, "trust.json")));
         }
     }
@@ -189,12 +207,14 @@ public:
     {
         UpdateFolder folder;
         FakeMachine machine;
+
         folder.policy(1);
         folder.release("1.0.0");
         base::Fs::remove(folder.root() + "/trust.json");
 
         {
             Session session(machine, folder);
+
             REQUIRE((!session.check() && contains(session.why, "no trust file yet")));
         }
 
@@ -204,6 +224,7 @@ public:
         // the root signs trust files only
         UpdateFolder other;
         FakeMachine fakeMachine;
+
         other.approveWith(other.fleet.rootPair.secretKey);
         other.policy(1);
         REQUIRE(!Session(fakeMachine, other).check());
@@ -219,6 +240,7 @@ public:
     {
         UpdateFolder folder;
         FakeMachine machine;
+
         folder.policy(1);
         folder.release("1.0.0");
         REQUIRE(Session(machine, folder).check());
@@ -237,17 +259,23 @@ public:
 
         {
             Session session(machine, folder);
+
             REQUIRE_MESSAGE(session.check(), session.why);
         }
 
         base::Fs::remove(folder.root() + "/roots.json"); // not needed again
+
         Session session(machine, folder);
+
         REQUIRE_MESSAGE(session.install(), session.why);
+
         // without the chain nobody moves
         UpdateFolder other;
         FakeMachine fakeMachine;
+
         other.policy(1);
         REQUIRE(Session(fakeMachine, other).check());
+
         const auto changeRoot = [](test::TestFleet& f)
         {
             f.changeRoot();
@@ -256,7 +284,9 @@ public:
 
         other.trust(changeRoot);
         other.policy(2);
+
         Session currentSession(fakeMachine, other);
+
         REQUIRE(currentSession.check()); // the accounts have the keys they had, and the file it knows still lists them
     }
 
@@ -264,15 +294,19 @@ public:
     void anAccountIsHeldToItsRights()
     {
         using test::TestFleet;
+
         const auto refused = [](const std::function<void(TestFleet&)>& change,
                                 base::TimePoint now = * base::Time::parseIso("2026-12-22T12:00:00Z"))
         {
             UpdateFolder folder;
             FakeMachine machine;
             machine.time = now;
+
             folder.policy(1);
             folder.trust(change);
+
             Session session(machine, folder);
+
             return session.check() ? std::string() : session.why;
         };
 
@@ -282,13 +316,16 @@ public:
         };
 
         const auto changeNothing = [](TestFleet&) {};
+
         UPDRAFT_COMPARE(refused(changeNothing), std::string());
+
         const auto allowReleaseOnly = [&](TestFleet& f)
         {
             pat(f).may = { Right::kRelease };
         };
 
         REQUIRE(contains(refused(allowReleaseOnly), "needs the right"));
+
         const auto limitMachines = [&](TestFleet& f)
         {
             pat(f).allMachines = false;
@@ -296,17 +333,23 @@ public:
         };
 
         REQUIRE(contains(refused(limitMachines), "for this machine"));
+
         const auto archive = [](TestFleet&) {};
+
         REQUIRE(contains(refused(archive, *base::Time::parseIso("2027-03-05T00:00:00Z")), "certificate ended"));
+
         const auto changeNothingLate = [](TestFleet&) {};
+
         REQUIRE(contains(refused(changeNothingLate, *base::Time::parseIso("1998-01-01T00:00:00Z")),
                          "clock is wrong")); // a dead battery
 
         // a release the root vouches for outlives its signer
         UpdateFolder folder;
         FakeMachine machine;
+
         folder.policy(1);
         folder.release("1.0.0");
+
         const auto args = [&](TestFleet& f)
         {
             pat(f).may = { Right::kPolicy, Right::kSoftware, Right::kGrant };
@@ -314,9 +357,11 @@ public:
 
         folder.trust(args);
         REQUIRE(contains(refusedAs(machine, folder, folder.settings()), "needs the right"));
+
         std::string why;
         const std::string manifest =
             *legacy::Files::read(machine, folder.releaseFolder("1.0.0") + "/manifest.json", 100000, &why);
+
         const auto keepRelease = [&](TestFleet& f)
         {
             f.file.keptReleases.push_back(base::Crypto::sha256Hex(manifest));
@@ -330,22 +375,29 @@ public:
     {
         UpdateFolder folder;
         FakeMachine machine;
+
         folder.policy(1);
         folder.release("1.0.0");
+
         std::string seen;
+
         machine.onRun = [&](const legacy::RunRequest& r)
         {
             std::string why;
+
             seen = *legacy::Files::read(machine, r.file, 1000, &why);
         };
 
         Session session(machine, folder);
+
         UPDRAFT_COMPARE(session.status().message, std::string("Not checked"));
         REQUIRE(session.check());
         UPDRAFT_COMPARE(session.status().available, std::string("1.0.0"));
         REQUIRE(session.status().canInstall);
         REQUIRE(machine.runs.empty()); // a check runs nothing
+
         std::string why;
+
         REQUIRE_MESSAGE(session.engine.install("fix", &why), why);
         UPDRAFT_COMPARE(machine.runs.size(), std::size_t(1));
         UPDRAFT_COMPARE(machine.runs[0].file, folder.state() + "/work/package.bat");
@@ -354,6 +406,7 @@ public:
         UPDRAFT_COMPARE(session.status().message, std::string("Up to date"));
 
         Session again(machine, folder);
+
         UPDRAFT_COMPARE(again.status().installed, std::string("1.0.0"));
         REQUIRE(!again.install());
         UPDRAFT_COMPARE(machine.runs.size(), std::size_t(1));
@@ -363,7 +416,9 @@ public:
     {
         UpdateFolder folder;
         FakeMachine machine;
+
         folder.policy(1);
+
         const auto change = [](Json& a, Json&)
         {
             a.set("installer", Json()
@@ -378,7 +433,9 @@ public:
              { legacy::RunResult{ End::Exited, 1, {} }, { End::NotStarted, 0, "no memory" }, { End::TimedOut, 0, {} } })
         {
             machine.result = r;
+
             Session session(machine, folder);
+
             REQUIRE(!session.install());
             REQUIRE(session.status().installed.empty());
             REQUIRE(contains(session.status().message, "Failed: "));
@@ -393,6 +450,7 @@ public:
         };
 
         Session session(machine, folder);
+
         REQUIRE(session.install());
         UPDRAFT_COMPARE(session.status().installed, std::string("1.0.0"));
     }
@@ -401,6 +459,7 @@ public:
     {
         UpdateFolder folder;
         FakeMachine machine;
+
         folder.policy(1);
         folder.release("1.0.0");
 
@@ -412,12 +471,14 @@ public:
         };
 
         Session session(machine, folder);
+
         REQUIRE(session.install());
         REQUIRE(session.status().installed.empty());
         REQUIRE(contains(session.status().message, "Opened"));
 
         // an installer that asks questions counts the same, even when it ends well
         folder.policy(2, UpdateFolder::channel("1.1.0"));
+
         const auto change = [](Json& a, Json&)
         {
             a.set("installer", Json().set("type", "custom").set("attended", true));
@@ -433,6 +494,7 @@ public:
         };
 
         Session currentSession(machine, folder);
+
         REQUIRE(currentSession.install());
         REQUIRE(machine.runs.back().attended);
         REQUIRE(currentSession.status().installed.empty());
@@ -442,7 +504,9 @@ public:
     {
         UpdateFolder folder;
         FakeMachine machine;
+
         folder.policy(1);
+
         const auto change = [](Json& a, Json&)
         {
             a.set("installer", Json().set("type", "custom").set("reboot_codes", Json(Json::Array{ 3010 })));
@@ -458,6 +522,7 @@ public:
         };
 
         Session session(machine, folder);
+
         REQUIRE(session.install());
         REQUIRE(session.status().restart);
         machine.time += std::chrono::minutes(30);
@@ -472,20 +537,28 @@ public:
     {
         UpdateFolder folder;
         FakeMachine machine;
+
         folder.policy(1);
         folder.release("1.0.0");
+
         std::string halfway;
+
         machine.onRun = [&](const legacy::RunRequest&)
         {
             std::string why;
+
             halfway = *legacy::Files::read(machine, folder.state() + "/state.jsn", 100000, &why);
         };
 
         REQUIRE(Session(machine, folder).install());
         folder.put(folder.state() + "/state.jsn", halfway); // the machine stopped while it ran
+
         Json automatic = folder.settings();
+
         automatic.set("install_mode", "auto");
+
         Session session(machine, folder, automatic);
+
         REQUIRE(contains(session.status().message, "Interrupted: 1.0.0"));
         REQUIRE(session.check());
         session.engine.installAutomatic();
@@ -499,9 +572,12 @@ public:
     {
         UpdateFolder folder;
         FakeMachine machine;
+
         folder.policy(1);
         folder.release("1.0.0");
+
         Json automatic = folder.settings();
+
         automatic.set("install_mode", "auto");
 
         machine.result =
@@ -514,6 +590,7 @@ public:
         for (int i = 0; i < 3; ++i)
         {
             Session session(machine, folder, automatic);
+
             REQUIRE(session.check());
             session.engine.installAutomatic();
         }
@@ -530,11 +607,13 @@ public:
         };
 
         Session session(machine, folder, automatic);
+
         REQUIRE(session.check());
         session.engine.installAutomatic();
         UPDRAFT_COMPARE(session.status().installed, std::string("1.0.1"));
 
         Session asks(machine, folder); // "ask" is the default: nothing starts by itself
+
         folder.policy(3, UpdateFolder::channel("1.0.2"));
         folder.release("1.0.2");
         REQUIRE(asks.check());
@@ -546,9 +625,12 @@ public:
     {
         UpdateFolder folder;
         FakeMachine machine;
+
         folder.policy(1);
         folder.release("1.0.0");
+
         Session session(machine, folder);
+
         REQUIRE(session.check());
         folder.put(folder.releaseFolder("1.0.0") + "/FIX.BAT",
                    "@echo off\r\nrem 6.6.6\r\n"); // same size, other content
@@ -557,11 +639,14 @@ public:
         REQUIRE(!legacy::Files::exists(machine, folder.state() + "/work/package.bat"));
 
         folder.release("1.0.0");
+
         const std::string manifest = folder.releaseFolder("1.0.0") + "/manifest.json";
         std::string why;
         std::string bytes = *legacy::Files::read(machine, manifest, 100000, &why);
+
         folder.put(manifest, bytes + " ");
         REQUIRE(contains(refusedAs(machine, folder, folder.settings()), "signature verification failed"));
+
         const auto change = [](Json&, Json& mf)
         {
             mf.set("version", "0.9.0");
@@ -573,7 +658,9 @@ public:
 
         folder.put(folder.root() + "/channels.json",
                    *legacy::Files::read(machine, folder.root() + "/channels.json", 100000, &why) + " ");
+
         Session currentSession(machine, folder);
+
         REQUIRE(!currentSession.check());
         REQUIRE(contains(currentSession.why, "signature verification failed"));
         REQUIRE(std::remove((folder.root() + "/channels.json.sig").c_str()) == 0);
@@ -585,26 +672,36 @@ public:
     {
         UpdateFolder folder;
         FakeMachine machine;
+
         folder.release("1.0.0");
         folder.policy(5);
         REQUIRE(Session(machine, folder).check());
         folder.policy(4);
+
         Session older(machine, folder);
+
         REQUIRE(!older.check());
         REQUIRE(contains(older.why, "older than one that was already used"));
         folder.policy(5, UpdateFolder::channel("2.0.0"));
+
         Session changed(machine, folder);
+
         REQUIRE(!changed.check());
         REQUIRE(contains(changed.why, "changed without a new number"));
         folder.policy(5);
         REQUIRE(Session(machine, folder).check());
 
         Json settings = folder.settings();
+
         settings.set("min_policy_serial", 9);
+
         Session least(machine, folder, settings);
+
         REQUIRE(!least.check());
         folder.policy(6, {}, Json().set("format", 2).set("expires", "2026-12-22T11:00:00Z"));
+
         Session expired(machine, folder);
+
         REQUIRE(!expired.check());
         REQUIRE(contains(expired.why, "expired"));
         folder.policy(6, {}, Json().set("format", 2).set("expires", "2026-12-22T13:00:00Z"));
@@ -615,35 +712,51 @@ public:
     {
         UpdateFolder folder;
         FakeMachine machine;
+
         folder.policy(5);
         folder.release("1.0.0");
         REQUIRE(Session(machine, folder).install());
+
         const std::string current = folder.state() + "/state.jsn";
         const std::string backup = folder.state() + "/state.bak";
+
         REQUIRE(legacy::Files::exists(machine, backup));
         folder.put(current, "{\"format\":1");
         folder.policy(4);
+
         Session session(machine, folder); // the backup still knows the policy
+
         REQUIRE(!session.check());
         folder.put(current, "{\"format\":1");
         folder.put(backup, "");
+
         legacy::Engine engine(machine, folder.config(folder.settings()), folder.state());
         std::string why;
+
         REQUIRE(!engine.open(&why));
         REQUIRE(contains(why, "damaged"));
+
         // a damaged trust record trusts nobody, not even the good file in the folder
         legacy::State broken;
         broken.trust = R"({"format":1,"trust":"AAAA","signature":"x"})";
+
         folder.put(current, broken.toJson());
         folder.policy(6);
+
         Session currentSession(machine, folder);
+
         REQUIRE((!currentSession.check() && contains(currentSession.why, "damaged")));
+
         // stopped between the two renames: only the new file and the backup are there
         std::remove(current.c_str());
+
         legacy::State kept;
+
         kept.policies.accept("pat", 7, std::string(64, 'a'));
         folder.put(folder.state() + "/state.new", kept.toJson());
+
         const auto found = legacy::StateFile(machine, folder.state()).load(&why);
+
         REQUIRE(found);
         UPDRAFT_COMPARE(found->policies.lastSerial(), std::int64_t(7));
     }
@@ -652,9 +765,12 @@ public:
     {
         UpdateFolder folder;
         FakeMachine machine;
+
         folder.policy(1);
         folder.release("1.0.0");
+
         Session session(machine, folder);
+
         REQUIRE(session.check());
         machine.diskFull = true;
         REQUIRE(!session.engine.install("fix", &session.why));
@@ -667,31 +783,40 @@ public:
     {
         UpdateFolder folder;
         FakeMachine machine;
+
         folder.policy(1);
         folder.release("1.0.0");
+
         Json off = folder.settings();
+
         off.set("external_installers", Json().set("enabled", false));
         REQUIRE(contains(refusedAs(machine, folder, off), "external_installers.enabled"));
         folder.offer("fix");
         REQUIRE(contains(refusedAs(machine, folder, folder.settings()), "does not allow a vendor's installer"));
         folder.withdraw("fix");
         REQUIRE(contains(refusedAs(machine, folder, folder.settings()), "not in the software catalogue"));
+
         Json free = folder.settings();
+
         free.set("external_installers", Json().set("without_grant", true));
 
         {
             FakeMachine own;
             UpdateFolder there;
+
             there.policy(1);
             there.release("1.0.0");
             there.withdraw("fix");
+
             Json settings = there.settings();
             Session session(own, there, settings.set("external_installers", Json().set("without_grant", true)));
+
             REQUIRE_MESSAGE(session.install(), session.why);
         }
 
         Grant gone;
         gone.kind = Grant::Kind::Withdrawn;
+
         folder.offer("fix", gone);
         REQUIRE(contains(refusedAs(machine, folder, free), "it was withdrawn"));
         folder.allowVendor();
@@ -709,14 +834,18 @@ public:
         folder.release("1.0.0", "FIX.BAT", change);
         REQUIRE(contains(refusedAs(machine, folder, folder.settings()), "does not accept the licence ACME"));
         folder.allowVendor({}, { "ACME" });
+
         Session session(machine, folder, folder.settings());
+
         REQUIRE_MESSAGE(session.install(), session.why);
     }
 
     void whatItCannotCheckOrRunIsRefused()
     {
         UpdateFolder folder;
+
         folder.policy(1);
+
         const auto change = [](Json& a, Json&)
         {
             a.set("installer", Json().set("type", "custom").set("signer", Json().set("subject", "ACME")));
@@ -724,6 +853,7 @@ public:
 
         folder.release("1.0.0", "FIX.BAT", change);
         REQUIRE(contains(refusedAs(folder), "signature cannot be checked"));
+
         const auto setForeignUrl = [](Json& a, Json&)
         {
             a.erase("asset");
@@ -732,6 +862,7 @@ public:
 
         folder.release("1.0.0", "FIX.BAT", setForeignUrl);
         REQUIRE(contains(refusedAs(folder), "web address"));
+
         const auto useMsi = [](Json& a, Json&)
         {
             a.set("installer", Json().set("type", "msi"));
@@ -743,6 +874,7 @@ public:
         REQUIRE(contains(refusedAs(folder), "Cannot run .com"));
         folder.release("1.0.0", "CON.BAT", {});
         REQUIRE(contains(refusedAs(folder), "name cannot be used"));
+
         const auto dropInstaller = [](Json& a, Json&)
         {
             a.erase("installer");
@@ -750,6 +882,7 @@ public:
 
         folder.release("1.0.0", "FIX.BAT", dropInstaller);
         REQUIRE(contains(refusedAs(folder), "Updraft packages cannot be installed"));
+
         const auto setOtherPlatform = [](Json& a, Json&)
         {
             a.set("platform", "windows-x64");
@@ -757,6 +890,7 @@ public:
 
         folder.release("1.0.0", "FIX.BAT", setOtherPlatform);
         REQUIRE(contains(refusedAs(folder), "Not made for this system"));
+
         const auto needNewerAgent = [](Json&, Json& mf)
         {
             mf.set("min_agent", "9.0.0");
@@ -772,22 +906,28 @@ public:
     {
         UpdateFolder folder;
         FakeMachine machine;
+
         folder.policy(1, UpdateFolder::channel("2.0.0"));
         folder.release("2.0.0");
         folder.release("1.0.0");
         REQUIRE(Session(machine, folder).install());
         folder.policy(2);
+
         Session session(machine, folder);
+
         REQUIRE(!session.install());
         REQUIRE(contains(session.why, "goes back to 1.0.0. The publisher names no way to uninstall it"));
         folder.policy(3, UpdateFolder::channel("3.0.0"));
+
         const auto change = [](Json&, Json& mf)
         {
             mf.set("upgrade_from", ">=2.5.0");
         };
 
         folder.release("3.0.0", "FIX.BAT", change);
+
         Session currentSession(machine, folder);
+
         REQUIRE(!currentSession.install());
         REQUIRE(contains(currentSession.why, "Cannot be installed over 2.0.0"));
         UPDRAFT_COMPARE(machine.runs.size(), std::size_t(1));
@@ -797,10 +937,15 @@ public:
     {
         UpdateFolder folder;
         FakeMachine machine;
+
         folder.release("1.0.0");
+
         const Json later = Json().set("version", "1.0.0").set("install_at", "2026-12-22T15:00:00Z");
+
         folder.policy(1, Json().set("channels", Json().set("stable", later)), Json().set("format", 2));
+
         Session session(machine, folder);
+
         REQUIRE(!session.install());
         REQUIRE(contains(session.why, "Not before 2026-12-22"));
         machine.time += std::chrono::hours(4);
@@ -811,7 +956,9 @@ public:
     {
         UpdateFolder folder;
         FakeMachine machine;
+
         folder.policy(1);
+
         const auto change = [](Json& a, Json&)
         {
             a.set("installer", Json()
@@ -828,6 +975,7 @@ public:
             (std::vector<std::string>{ "/log=" + folder.state() + "/work/package.exe.log", "/dir=C:\\ACME" }));
         UPDRAFT_COMPARE(machine.runs[0].timeoutSeconds, 300);
         folder.policy(2, UpdateFolder::channel("1.1.0"));
+
         const auto useNsis = [](Json& a, Json&)
         {
             a.set("installer", Json().set("type", "nsis"));
@@ -841,11 +989,15 @@ public:
     void settingsItCannotHonourAreErrors()
     {
         UpdateFolder folder;
+
         const auto refused = [&](const std::string& key, Json value)
         {
             Json settings = folder.settings();
+
             settings.set(key, std::move(value));
+
             std::string why;
+
             REQUIRE(!Config::fromJson(settings.dump(), Paths(Paths::Style::Posix), &why));
             return why;
         };
@@ -886,8 +1038,11 @@ public:
             "full path"));
 
         Json windows = folder.settings(); // a setting for Macs only
+
         windows.set("applications", "C:\\Programs").set("source", Json().set("url", "file:///D:/updates"));
+
         std::string why;
+
         REQUIRE(!Config::fromJson(windows.dump(), Paths(Paths::Style::Windows), &why));
         REQUIRE(contains(why, "only the Mac clients"));
     }
@@ -896,9 +1051,12 @@ public:
     {
         UpdateFolder folder;
         FakeMachine machine;
+
         folder.policy(1);
         folder.release("1.0.0");
+
         Json settings = folder.settings();
+
         REQUIRE(Session(machine, folder, settings).install());
         UPDRAFT_COMPARE(machine.runs[0].applications, std::string());
         settings.set("applications", "/Volumes/Big/Applications");
@@ -911,6 +1069,7 @@ public:
     void pathsOfEachSystem()
     {
         std::string why;
+
         const auto url = [&](Paths::Style s, const char* text)
         {
             return Paths(s).fromFileUrl(text, &why).value_or("refused");
@@ -928,6 +1087,7 @@ public:
         UPDRAFT_COMPARE(url(Paths::Style::Posix, "file:///a/%2e%2e/b"), std::string("refused"));
         UPDRAFT_COMPARE(url(Paths::Style::Posix, "https://a.example/b"), std::string("refused"));
         UPDRAFT_COMPARE(Paths(Paths::Style::Windows).join("D:", "a"), std::string("D:\\a"));
+
         const auto absolute = [](Paths::Style s, const char* path)
         {
             return Paths(s).absolute(path);
@@ -967,7 +1127,9 @@ public:
     {
         UpdateFolder folder;
         FakeMachine machine;
+
         folder.policy(1);
+
         const auto change = [](Json&, Json& manifest)
         {
             manifest.set("notes_md", "First line\nsecond line");
@@ -975,10 +1137,12 @@ public:
 
         folder.release("1.0.0", "FIX.BAT", change);
         folder.put(folder.state() + "/config.jsn", folder.settings().dump());
+
         const auto run = [&](std::vector<std::string> args)
         {
             legacy::Cli cli(machine, folder.state());
             const int code = cli.run(args);
+
             return std::pair(code, cli.output() + cli.view().ini());
         };
 
@@ -1004,9 +1168,12 @@ public:
         using K = legacy::ProductStatus::Kind;
         UpdateFolder folder;
         FakeMachine machine;
+
         folder.policy(1);
         folder.release("1.0.0");
+
         Session session(machine, folder);
+
         const auto shows = [&](K kind, const std::string& state, const std::string& headline, bool advice)
         {
             UPDRAFT_COMPARE(int(session.status().kind), int(kind));
@@ -1040,17 +1207,22 @@ public:
         shows(K::Current, "Up to date", "Everything is up to date", false);
 
         Json off = folder.settings();
+
         off.set("external_installers", Json().set("enabled", false));
         folder.policy(2, UpdateFolder::channel("1.1.0"));
         folder.release("1.1.0");
+
         Session blocked(machine, folder, off);
+
         REQUIRE(blocked.check());
         UPDRAFT_COMPARE(blocked.status().state, std::string("Blocked"));
         REQUIRE(contains(blocked.status().advice,
                          "in the settings")); // the owner's own choice, not the publisher's mistake
+
         std::vector<legacy::ProductStatus> two{ blocked.status(), blocked.status() };
         two[1].kind = K::Ready;
         two[1].canInstall = true;
+
         UPDRAFT_COMPARE(legacy::Engine::headline(two), std::string("1 update ready, 1 needs attention"));
     }
 
@@ -1060,7 +1232,9 @@ public:
         {
             UpdateFolder folder;
             FakeMachine machine;
+
             folder.policy(1);
+
             const auto change = [&](Json& a, Json&)
             {
                 a.set("installer", Json().set("type", "custom").set("attended", attended));
@@ -1068,10 +1242,14 @@ public:
 
             folder.release("1.0.0", "SETUP.EXE", change);
             folder.put(folder.state() + "/config.jsn", folder.settings().dump());
+
             legacy::Cli cli(machine, folder.state());
+
             UPDRAFT_COMPARE(cli.run({ "install-all" }), int(legacy::Cli::Ok));
             UPDRAFT_COMPARE(machine.runs.size(), std::size_t(attended ? 0 : 1));
+
             const legacy::View view = cli.view();
+
             UPDRAFT_COMPARE(view.status.text, std::string(attended ? "1 update ready" : "Everything is up to date"));
             REQUIRE(!view.canUpdate);
             UPDRAFT_COMPARE(view.software[0].canInstall, attended);
@@ -1083,7 +1261,9 @@ public:
     {
         UpdateFolder folder;
         FakeMachine machine;
+
         folder.policy(1);
+
         const auto change = [](Json&, Json& manifest)
         {
             manifest.set("notes_md",
@@ -1092,10 +1272,14 @@ public:
 
         folder.release("1.0.0", "FIX.BAT", change);
         folder.put(folder.state() + "/config.jsn", folder.settings().dump());
+
         legacy::Cli cli(machine, folder.state());
+
         UPDRAFT_COMPARE(cli.run({ "check" }), int(legacy::Cli::Ok));
+
         const legacy::View view = cli.view();
         const legacy::View back = legacy::View::fromIni(view.ini());
+
         UPDRAFT_COMPARE(back.ini(), view.ini());
         UPDRAFT_COMPARE(back.software.size(), std::size_t(1));
         UPDRAFT_COMPARE(back.software[0].title, std::string("fix 1.0.0 is ready to install"));
@@ -1130,14 +1314,19 @@ public:
         using Action = Contents::Action;
         using Tab = Contents::Tab;
         Contents contents;
+
         contents.read("");
         UPDRAFT_COMPARE(contents.status(), std::string("Not checked yet"));
         UPDRAFT_COMPARE(contents.detail().title, std::string("No managed software yet"));
         REQUIRE(!contents.hasNotes());
+
         legacy::View noted;
+
         noted.software.resize(2);
         noted.software[1].notes = "Faster";
+
         Contents withNotes;
+
         withNotes.show(noted);
         withNotes.select(0);
         REQUIRE(!withNotes.hasNotes()); // it goes by the selected product
@@ -1284,13 +1473,17 @@ public:
         UpdateFolder folder;
         UpdateFolder other;
         FakeMachine machine;
+
         machine.name.clear();
         folder.policy(1);
         folder.release("1.0.0");
+
         const auto id = [&machine](UpdateFolder& at)
         {
             at.put(at.state() + "/config.jsn", at.settings().dump());
+
             legacy::Cli cli(machine, at.state());
+
             REQUIRE(cli.run({ "status" }) == int(legacy::Cli::Ok));
 
             for (const auto& [name, value] : cli.view().facts)
@@ -1305,6 +1498,7 @@ public:
         };
 
         const std::string first = id(folder);
+
         UPDRAFT_COMPARE(first.size(), std::size_t(32));
         machine.time += std::chrono::hours(5);
         UPDRAFT_COMPARE(id(folder), first); // it stays
@@ -1320,10 +1514,13 @@ public:
         FakeMachine machine;
         machine.characters = legacy::Charset::Name::MacRoman;
         machine.result = { End::NotStarted, -1, "Expected \xd2,\xd3 but found \xd2script\xd3." };
+
         folder.policy(1);
         folder.release("1.0.0");
         folder.put(folder.state() + "/config.jsn", folder.settings().dump());
+
         legacy::Cli cli(machine, folder.state());
+
         UPDRAFT_COMPARE(cli.run({ "install", "fix" }), int(legacy::Cli::Failed));
         UPDRAFT_COMPARE(cli.run({ "check" }), int(legacy::Cli::Ok)); // the records can still be read
         UPDRAFT_COMPARE(cli.view().history[0].note, std::string("Expected \xd2,\xd3 but found \xd2script\xd3."));
@@ -1331,6 +1528,7 @@ public:
             cli.view().software[0].text,
             std::string(
                 "Failed: Expected \xd2,\xd3 but found \xd2script\xd3. Try again, or tell whoever publishes it."));
+
         legacy::State bad;
 
         bad.products["fix"].last =
@@ -1339,6 +1537,7 @@ public:
         };
 
         std::string why;
+
         REQUIRE(!legacy::StateFile(machine, folder.state()).save(bad, &why)); // and nothing like it replaces them
         UPDRAFT_COMPARE(cli.run({ "check" }), int(legacy::Cli::Ok));
     }
@@ -1347,6 +1546,7 @@ public:
     {
         using C = legacy::Charset;
         const std::string text = "Caf\u00e9 \u2022 \u201cx\u201d \u2014 \u4e2d";
+
         UPDRAFT_COMPARE(C::fromUtf8(text, C::Name::MacRoman), std::string("Caf\x8e \xa5 \xd2x\xd3 \xd1 ?"));
         UPDRAFT_COMPARE(C::fromUtf8(text, C::Name::Windows1252), std::string("Caf\xe9 \x95 \x93x\x94 \x97 ?"));
         UPDRAFT_COMPARE(C::display(text, C::Name::MacRoman), std::string("Caf\x8e \xa5 \xd2x\xd3 \xd1 ?"));
@@ -1363,6 +1563,7 @@ public:
     static std::string macBinary(std::size_t data, std::size_t resources)
     {
         std::string text(128, '\0');
+
         const auto put = [&text](std::size_t at, std::size_t v, int bytes)
         {
             for (int i = bytes - 1; i >= 0; --i, v >>= 8)
@@ -1385,9 +1586,11 @@ public:
     void macBinaryFiles()
     {
         UPDRAFT_COMPARE(int(legacy::MacBinary::crc("123456789")), 0x31c3);
+
         std::string why;
         const std::string good = macBinary(200, 10);
         const auto binary = legacy::MacBinary::parse(good, 128 + 256 + 128, &why);
+
         REQUIRE_MESSAGE(binary, why);
         UPDRAFT_COMPARE(binary->type, std::uint32_t(0x4150504c)); // 'APPL'
         REQUIRE(binary->hasIcons);
@@ -1402,6 +1605,7 @@ public:
         {
             std::string bad = good;
             bad[at] = char(bad[at] ^ 0x40);
+
             REQUIRE(!legacy::MacBinary::parse(bad, 512, &why));
         }
     }

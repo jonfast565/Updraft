@@ -21,12 +21,14 @@ public:
         {
             const char* b = t.c_str();
             std::string error;
+
             REQUIRE_MESSAGE((Xml::write({ "a", {}, t, {} }, &error).empty() && !error.empty()), b);
             error.clear();
             REQUIRE_MESSAGE((Xml::write({ "a", { { "v", t } }, {}, {} }, &error).empty() && !error.empty()), b);
         }
 
         std::string error;
+
         REQUIRE(Xml::write({ "a", {}, "line\r\nbreak", {} }, &error).empty());
         REQUIRE(Xml::write({ "1a", {}, {}, {} }, &error).empty());
         REQUIRE(Xml::write({ "a b", {}, {}, {} }, &error).empty());
@@ -34,6 +36,7 @@ public:
         REQUIRE(Xml::write({ "a", {}, "t", { { "b", {}, {}, {} } } }, &error).empty());
         REQUIRE(Xml::write({ "a", { { "x", "1" }, { "x", "2" } }, {}, {} }, &error).empty());
         REQUIRE(Xml::write({ "a", {}, {}, {} }, &error, "x>y").empty());
+
         // allowed: tabs and line feeds, everything printable, non-BMP text
         REQUIRE(!Xml::write({ "a", { { "v", "\t\n\r" } }, "\t\n\u00e9\U0010FFFF", {} }, &error).empty());
     }

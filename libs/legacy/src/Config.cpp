@@ -35,6 +35,7 @@ const std::vector<std::string_view>& Config::followed()
 std::vector<std::string> Config::audiences() const
 {
     std::vector<std::string> all = hostGroups;
+
     all.insert(all.end(), categories.begin(), categories.end());
     return all;
 }
@@ -47,6 +48,7 @@ const Product* Config::product(std::string_view name) const
     };
 
     const auto it = std::find_if(products.begin(), products.end(), hasName);
+
     return it == products.end() ? nullptr : &*it;
 }
 
@@ -58,6 +60,7 @@ std::optional<Config> Config::fromJson(std::string_view json, const Paths& paths
     if (!doc)
     {
         *error = "config is not valid JSON: " + (why.empty() ? std::string("too large") : why);
+
         return std::nullopt;
     }
 

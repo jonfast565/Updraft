@@ -39,6 +39,7 @@ public:
         for (const std::string& url : Store::urls())
         {
             ChangesBench bench(url);
+
             bench.state(R"({"product":"acme","installed":"1.0.0"},{"product":"later","installed":""})",
                         R"(,"label":"Lobby")");
             REQUIRE(bench.changes().empty()); // where its history begins
@@ -53,6 +54,7 @@ public:
             UPDRAFT_COMPARE(bench.changes().size(), std::size_t(5));
             UPDRAFT_COMPARE(bench.changes()[3], std::string("product.acme: 1.1.0 > "));
             UPDRAFT_COMPARE(bench.changes()[4], std::string("product.later: 3.0.0 > "));
+
             // it says no name any more: what it was called goes, the rest stays
             bench.state("", "");
             UPDRAFT_COMPARE(bench.changes().size(), std::size_t(4));
@@ -66,6 +68,7 @@ public:
         for (const std::string& url : Store::urls())
         {
             ChangesBench bench(url);
+
             const auto system = [&](const std::string& at, const std::string& states, const std::string& events = "")
             {
                 bench.send(*Json::parse(R"({"type":"system","machine":")" + Store::kMachine + R"(","report":{"at":")" +
@@ -74,6 +77,7 @@ public:
 
             const std::string good = R"("firewall":{"state":"in-place"})";
             const std::string back = R"({"id":"firewall","what":"put-back"})";
+
             system("1", good);
             REQUIRE(bench.changes().empty());
             system("2", good, back);
@@ -99,6 +103,7 @@ public:
         for (const std::string& url : Store::urls())
         {
             ChangesBench bench(url);
+
             const auto computer = [&](const std::string& c)
             {
                 bench.state("", R"(,"computer":)" + c);
@@ -127,6 +132,7 @@ public:
         for (const std::string& url : Store::urls())
         {
             ChangesBench bench(url);
+
             bench.facts(
                 R"({"os.version":"macOS 27.1","disk.free_gb":100,"cpu.percent":3,"memory.total_gb":15.5,"agent.uptime_s":5,"security.firewall":"on","security.sip":"unknown","security.sip.reason":"timeout","package.curl.state":"absent"})");
             bench.facts(
@@ -157,6 +163,7 @@ public:
             ChangesBench bench(url);
             const std::string text = R"("model":"SSD A","size_gb":500,"health":"good"})";
             const std::string otherText = R"("model":"Disk C","size_gb":4000,"health":)";
+
             bench.disks(R"({"name":"sda",)" + text + R"(,{"name":"sdb",)" + otherText + R"("good"})");
             bench.disks(R"({"name":"sdb",)" + text + R"(,{"name":"sda",)" + otherText +
                         R"("unknown","reason":"asleep"})"); // other letters after a restart
@@ -178,15 +185,18 @@ public:
         for (const std::string& url : Store::urls())
         {
             ChangesBench bench(url);
+
             const auto say = [&](const std::string& list, const std::string& rest = {})
             {
                 const auto parsed = Json::parse(R"({"accounts":[)" + list + "]" + rest + "}");
+
                 REQUIRE(parsed);
                 bench.send(Json().set("type", "accounts").set("machine", Store::kMachine).set("report", *parsed));
             };
 
             const std::string anna = R"({"name":"anna","enabled":"yes","admin":"yes"})";
             const std::string bob = R"({"name":"bob","enabled":"yes","admin":)";
+
             bench.state("");
             say(anna + "," + bob + R"("no"})");
             say(anna + "," + bob + R"("yes"})");
@@ -194,6 +204,7 @@ public:
             say("", R"(,"reason":"permission")");
             say(anna + "," + bob + R"("no"})");
             expect(bench, Lines({ "admin.bob:  > yes", "admin.bob: yes > " }));
+
             const auto machine = [&]
             {
                 return s_machine(bench);
@@ -214,6 +225,7 @@ public:
         for (const std::string& url : Store::urls())
         {
             ChangesBench bench(url);
+
             const auto software = [&](const std::string& version)
             {
                 bench.send(*Json::parse(
@@ -245,6 +257,7 @@ public:
             }
 
             tx.commit();
+
             const auto count = [&]
             {
                 return bench.s.db->queryRow("SELECT COUNT(*) FROM machine_changes")->integer(0);
@@ -284,12 +297,16 @@ public:
     {
         test::TempDir dir;
         test::AccountsServer server(dir.filePath("fleet.sqlite"));
+
         server.start();
         server.add("vera", accounts::Role::Viewer);
+
         const std::string vera = server.token("vera");
+
         const auto report = [&](const std::string& machine, const std::string& version)
         {
             Json array = Json::Array{ Json().set("product", "acme").set("installed", version) };
+
             UPDRAFT_COMPARE(server
                                 .call("POST", "/v1/report", "",
                                       Json().set("reports", Json::Array
@@ -313,17 +330,22 @@ public:
         }
 
         const auto all = server.call("GET", "/admin/changes", vera).body;
+
         UPDRAFT_COMPARE(all["changes"].size(), std::size_t(4));
         UPDRAFT_COMPARE(all["kept_days"].asInt(), std::int64_t(400));
+
         const auto page = server.call("GET", "/admin/changes?limit=1&machine=" + Store::kMachine, vera).body;
+
         REQUIRE((page["changes"].size() == 1 && page["more"].asBool() &&
                  page["changes"][0]["after"].asString() == "1.2.0"));
+
         const auto rest = server
                               .call("GET",
                                     "/admin/changes?machine=" + Store::kMachine +
                                         "&before=" + std::to_string(page["changes"][0]["id"].asInt()),
                                     vera)
                               .body;
+
         REQUIRE((rest["changes"].size() == 1 && !rest["more"].asBool() &&
                  rest["changes"][0]["before"].asString() == "1.0.0"));
 
@@ -338,14 +360,18 @@ public:
             {
                 "fleet", "changes", "--server", server.base(), "--token-file", ::updraft::test::tokenFile(vera)
             });
+
             test::Process process;
+
             process.start(UPDRAFTCTL_EXE, args);
             REQUIRE(process.waitForFinished(60000));
             return std::pair(process.exitCode(), process.readAllStandardOutput() + process.readAllStandardError());
         };
 
         REQUIRE(Text::contains(ctl({ "--machine", Store::kMachine }).second, "=Lobby  acme: 1.1.0 to 1.2.0"));
+
         const std::string csv = ctl({ "--csv", "--limit", "3" }).second;
+
         UPDRAFT_COMPARE(std::ranges::count(csv, '\n'), std::ptrdiff_t(4));
         REQUIRE(!Text::contains(csv, "\"=Lobby\"")); // never a formula
         UPDRAFT_COMPARE(ctl({ "--limit", "0" }).first, 2);

@@ -26,6 +26,7 @@ std::string Words::problem(std::string_view s, std::size_t max, bool lines, cons
     };
 
     const bool plain = std::all_of(s.begin(), s.end(), std::move(matches));
+
     return plain && base::Text::sanitizeUtf8(s) == s ? std::string() : what + " must be plain text";
 }
 

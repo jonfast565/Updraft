@@ -47,6 +47,7 @@ std::optional<manage::Service> LaunchdMachine::serviceIn(const std::string& line
     service.pid = pid;
     service.state = pid ? ServiceState::Running : ServiceState::Stopped;
     service.atStart = AtStart::On;
+
     return service;
 }
 
@@ -115,7 +116,9 @@ manage::Machine::Found<manage::Service> LaunchdMachine::services()
     }
 
     std::map<std::string, Service> found = servicesIn(result.output);
+
     noteDisabled(m_tools.run(kLaunchctl, { "print-disabled", "system" }).output, &found);
+
     Found<Service> out;
 
     for (auto& [name, service] : found)
@@ -210,6 +213,7 @@ base::Process::Outcome LaunchdMachine::load(const std::string& id)
     }
 
     const std::string file = fileOf(id);
+
     return file.empty() ? known : m_tools.run(kLaunchctl, { "bootstrap", "system", file });
 }
 
@@ -218,6 +222,7 @@ std::string LaunchdMachine::fileOf(const std::string& id)
 {
     bool ok = false;
     std::vector<std::string> files = uds::Files::list(daemons, &ok);
+
     const auto matches = [&](const std::string& f)
     {
         return f == id + ".plist";
@@ -284,6 +289,7 @@ std::optional<LaunchdMachine::Entry> LaunchdMachine::entry(std::string_view json
 
     when[10] = 'T';
     when.insert(29, ":").erase(23, 3); // as ISO 8601, in milliseconds
+
     const auto iso = base::Time::parseIso(when);
 
     if (!iso)
@@ -329,6 +335,7 @@ std::string LaunchdMachine::read(const LogFilter& filter, std::int64_t from, std
 
     const auto neverStop = [] {};
     const auto result = m_tools.stream(kLog, only(std::move(args), filter.level), collectEntry, neverStop, stop);
+
     return !result.started ? "unsupported" : result.cancelled ? std::string() : reason(result);
 }
 
@@ -343,6 +350,7 @@ std::string LaunchdMachine::log(const LogFilter& filter, const Sink& sink)
     };
 
     const auto until = std::chrono::steady_clock::now() + kPastTime;
+
     const auto stop = [&]
     {
         return sink.stopped() || sink.enough() || std::chrono::steady_clock::now() > until;
@@ -415,6 +423,7 @@ std::string LaunchdMachine::log(const LogFilter& filter, const Sink& sink)
     const auto live = m_tools.stream(
         kLog, only({ "stream", "--level", filter.level == LogLevel::Debug ? "debug" : "default" }, filter.level),
         passEntry, sink.flush, sink.stopped);
+
     return sink.stopped() ? "" : live.ok() ? "log-ended" : reason(live);
 }
 

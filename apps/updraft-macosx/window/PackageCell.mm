@@ -1,4 +1,4 @@
-#include "PackageCell.h"
+#import "PackageCell.h"
 
 #include "updraft/legacy/Shelf.h"
 
@@ -17,8 +17,10 @@ constexpr float kLine = 14;
 - (void)line:(NSString*)text in:(NSRect)frame marked:(BOOL)marked ink:(NSColor*)ink
 {
     NSMutableParagraphStyle* style = [[[NSMutableParagraphStyle alloc] init] autorelease];
+
     [style setAlignment:NSCenterTextAlignment];
     [style setLineBreakMode:NSLineBreakByTruncatingTail];
+
     NSDictionary* look = [NSDictionary
         dictionaryWithObjectsAndKeys:[NSFont systemFontOfSize:[NSFont smallSystemFontSize]], NSFontAttributeName,
                                      marked ? [NSColor alternateSelectedControlTextColor] : ink,
@@ -27,6 +29,7 @@ constexpr float kLine = 14;
     if (marked)
     {
         const double wide = std::min(double(frame.size.width), double([text sizeWithAttributes:look].width) + 8);
+
         [[NSColor alternateSelectedControlColor] set];
         NSRectFill(NSMakeRect(CGFloat(NSMidX(frame) - wide / 2), frame.origin.y, CGFloat(wide), frame.size.height));
     }
@@ -39,12 +42,14 @@ constexpr float kLine = 14;
 {
     NSDictionary* look = [NSDictionary dictionaryWithObject:[NSFont systemFontOfSize:[NSFont smallSystemFontSize]]
                                                      forKey:NSFontAttributeName];
+
     const auto fits = [&](const std::string& s)
     {
         return [[NSString stringWithUTF8String:s.c_str()] sizeWithAttributes:look].width <= width;
     };
 
     const auto lines = updraft::legacy::Shelf::wrapped([name UTF8String], fits);
+
     return lines.size() > 1 ? [NSString stringWithUTF8String:lines[1].c_str()] : nil;
 }
 
@@ -57,11 +62,13 @@ constexpr float kLine = 14;
 
     const BOOL chosen = [self state] == NSOnState;
     NSImage* image = [self image];
+
     [image setFlipped:[view isFlipped]];
     [image drawInRect:NSMakeRect(NSMidX(frame) - kPicture / 2, frame.origin.y + 4, kPicture, kPicture)
              fromRect:NSZeroRect
             operation:NSCompositeSourceOver
              fraction:1];
+
     const NSRect first = NSMakeRect(frame.origin.x + 1, frame.origin.y + 39, frame.size.width - 2, kLine);
     const NSRect second = NSOffsetRect(first, 0, kLine);
     NSString* said = [self representedObject];

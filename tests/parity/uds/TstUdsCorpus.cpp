@@ -46,7 +46,9 @@ public:
     {
         Corpus corpus;
         QString why;
+
         REQUIRE_MESSAGE(readCorpus(&corpus, &why), qPrintable(why));
+
         Trees trees(corpus);
         Mutator mutator(corpus);
         QRandomGenerator rng(20261219);
@@ -80,6 +82,7 @@ public:
 
                 const std::string wp = want.program ? want.program->dump() : std::string();
                 const std::string hp = got.program ? got.program->dump() : std::string();
+
                 (got.ok() ? compiled : refused)++;
 
                 if (texts == stringList && wp == hp)
@@ -112,7 +115,9 @@ public:
     void compilerMatchesTheQtReferenceOnTrapScripts()
     {
         QTemporaryDir dir;
+
         REQUIRE(dir.isValid());
+
         const QString pay = QFileInfo(dir.path()).canonicalFilePath() + "/payload";
 
         for (const char* d : { "", "/sub", "/sub/deep", "/bin", "/art" })
@@ -130,6 +135,7 @@ public:
         for (const QString& n : files)
         {
             QFile file(pay + "/" + n);
+
             REQUIRE_MESSAGE(file.open(QIODevice::WriteOnly), qPrintable(n));
             file.write(n.toUtf8());
         }
@@ -142,6 +148,7 @@ public:
         REQUIRE(QFile::link(pay + "/nowhere", pay + "/top-broken.txt"));
 
         const QString hdr = "Product \"p\"\nVersion \"1.0.0\"\n";
+
         const auto inSection = [&](const QString& body)
         {
             return hdr + "Var A\nSection \"s\" S1\n" + body + "\nSectionEnd\n";
@@ -369,6 +376,7 @@ public:
             options.target = *uds::Target::parse(target);
 
             uds::CompileOptions withoutPayload = options;
+
             withoutPayload.payloadDir.clear();
 
             for (const QString& script : std::as_const(scripts))
@@ -405,6 +413,7 @@ private:
         const QStringList gotMessages = messages(got);
         const std::string wantProgram = want.program ? want.program->dump() : std::string();
         const std::string gotProgram = got.program ? got.program->dump() : std::string();
+
         *compiled += got.ok();
 
         if (wantMessages == gotMessages && wantProgram == gotProgram)

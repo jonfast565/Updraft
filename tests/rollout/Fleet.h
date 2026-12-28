@@ -3,7 +3,7 @@
 // | Description: The fleet's side: a server in this process and machines that only do what a valid   |
 // |              signature tells them.                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../apps/updraft-fleet-server/FleetServer.h"
@@ -33,6 +33,7 @@ public:
     void report(base::Json entry) const
     {
         base::Json list = base::Json::Array{};
+
         list.push(std::move(entry));
         UPDRAFT_COMPARE(post(base::Json().set("reports", std::move(list)))["accepted"].asInt(), std::int64_t(1));
     }
@@ -53,6 +54,7 @@ private:
     base::Json post(const base::Json& body) const
     {
         const auto result = test::Fetch::run("POST", url() + "/v1/report", "", body.dump());
+
         UPDRAFT_COMPARE(result.status, 200);
         return *base::Json::parse(result.body);
     }

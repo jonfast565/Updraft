@@ -3,7 +3,7 @@
 // | Description: The people of a fleet that wants two of them for scripts, one of its machines, and  |
 // |              a file that grows by a line each time a script runs.                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Fixture.h"
@@ -66,6 +66,7 @@ struct TwoPeopleMachine
     void start()
     {
         std::string err;
+
         engine.reset();
         engine = std::make_unique<TestEngine>(cfg);
         REQUIRE_MESSAGE(engine->start(&err), err);
@@ -77,6 +78,7 @@ struct TwoPeopleMachine
         const test::Operator& author = by ? *by : alex;
         fleet::Command command = test::Operators::script(serial, me, Shell::append(word, log), Shell::kName);
         command.account = author.id();
+
         return test::SealedScripts::of(command, { { me, key.publicKey } }, author.pair.secretKey,
                                        { alex.pair.publicKey, sam.pair.publicKey, lee.pair.publicKey });
     }

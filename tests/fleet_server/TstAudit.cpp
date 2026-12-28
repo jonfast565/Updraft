@@ -39,6 +39,7 @@ const std::string kSecret = "a-secret-of-enough-bytes";
 std::vector<AuditEntry> all(const AuditLog& log)
 {
     const auto page = log.page(*AuditQuery::parse("0", "500", nullptr));
+
     REQUIRE(page);
     return page->entries;
 }
@@ -62,6 +63,7 @@ AuditExport::Options quick(const std::string& url)
     options.webhook.longestPause = std::chrono::milliseconds(20);
     options.webhook.attempts = 4;
     options.webhook.timeout = std::chrono::milliseconds(300);
+
     return options;
 }
 
@@ -72,6 +74,7 @@ AuditEntry entry(std::int64_t id)
     auditEntry.ts = "2026-12-21T12:00:00Z";
     auditEntry.event = "rules-changed";
     auditEntry.outcome = "ok";
+
     return auditEntry;
 }
 
@@ -90,6 +93,7 @@ public:
             Store store(url, {}, &folder.trust());
             store.now = base::Time::now();
             fleet::Command command = Store::command("cmd-1", 41, CommandAction::RunScript, store.now);
+
             command.machines.clear();
 
             for (int i = 0; i < 25; ++i)
@@ -100,7 +104,9 @@ public:
             store.audit->commandPushed(Operators::sign(command, known), store.now);
             store.audit->commandPushed(
                 Operators::sign(Store::command("cmd-2", 42, CommandAction::Install, store.now), stranger), store.now);
+
             const auto currentAll = all(*store.audit);
+
             UPDRAFT_COMPARE(currentAll.size(), std::size_t(2));
             UPDRAFT_COMPARE(currentAll[0].event, std::string("command-pushed"));
             UPDRAFT_COMPARE(currentAll[0].subject, std::string("cmd-1"));
@@ -123,6 +129,7 @@ public:
     void ruleChangesNameTheRules()
     {
         Store store("sqlite::memory:");
+
         const auto rules = [](const std::vector<std::pair<std::string, int>>& list)
         {
             Json out = Json::Array{};
@@ -137,7 +144,9 @@ public:
 
         store.audit->rulesChanged(rules({ { "a", 1 }, { "b", 1 }, { "c", 1 } }),
                                   rules({ { "b", 2 }, { "c", 1 }, { "d", 1 } }), store.now);
+
         const auto currentAll = all(*store.audit);
+
         UPDRAFT_COMPARE(currentAll.at(0).details(), std::string("added d; changed b; removed a; 3 rules now"));
     }
 
@@ -177,6 +186,7 @@ public:
             }
 
             auto currentAll = all(*store.audit);
+
             UPDRAFT_COMPARE(currentAll.size(), std::size_t(AuditLog::kRefusalsPerWindow));
             UPDRAFT_COMPARE(currentAll[0].detail["route"].asString(), std::string("/admin/machines"));
             REQUIRE(!Text::contains(currentAll[0].toJson().dump(), "stranger"));
@@ -209,7 +219,9 @@ public:
             store.audit->requestRefused(AuditLog::Refusal::AdminToken, "/admin/rules", "wrong or missing admin token",
                                         store.now);
             store.audit->commandRefused("command already expired", store.now);
+
             const auto currentAll = all(*store.audit);
+
             UPDRAFT_COMPARE(currentAll.size(), std::size_t(AuditLog::kRefusalsPerWindow + 2));
             UPDRAFT_COMPARE(currentAll.back().event, std::string("command-refused"));
             UPDRAFT_COMPARE(currentAll[currentAll.size() - 2].detail["route"].asString(), std::string("/admin/rules"));
@@ -235,10 +247,12 @@ public:
             };
 
             const AuditPage newest = page("", "10");
+
             UPDRAFT_COMPARE(newest.entries.size(), std::size_t(10));
             UPDRAFT_COMPARE(newest.entries.back().id, std::int64_t(25)); // the newest ones, oldest first
             UPDRAFT_COMPARE(newest.next, std::int64_t(25));
             REQUIRE(!newest.more);
+
             std::int64_t after = 0;
             std::vector<std::int64_t> ids;
 
@@ -286,6 +300,7 @@ public:
     void theQueryIsStrict()
     {
         std::string why;
+
         UPDRAFT_COMPARE(AuditQuery::parse("", "", &why)->limit, AuditQuery::kDefaultLimit);
         REQUIRE(!AuditQuery::parse("", "", &why)->after);
         UPDRAFT_COMPARE(*AuditQuery::parse("7", "500", &why)->after, std::int64_t(7));
@@ -311,13 +326,18 @@ public:
         page.keptDays = 30;
         std::string why;
         const auto back = AuditPage::fromJson(page.toJson(), &why);
+
         REQUIRE_MESSAGE(back, why.c_str());
         REQUIRE(back->toJson() == page.toJson());
+
         const auto refused = [&](const std::string& from, const std::string& to)
         {
             const std::string text = Text::replaceAll(page.toJson().dump(), from, to);
+
             REQUIRE_MESSAGE(text != page.toJson().dump(), from.c_str());
+
             const auto parsed = Json::parse(text);
+
             REQUIRE_MESSAGE(parsed, text.c_str());
             REQUIRE_MESSAGE(!AuditPage::fromJson(*parsed, &why), text.c_str());
         };
@@ -344,12 +364,17 @@ public:
         const FleetFolder folder(Operators::fleet({ &alex, &sam, &kim }, { "run-script" }));
         FleetServer::Options options;
         options.adminToken = "ADMIN-TOKEN";
+
         folder.addTo(&options);
+
         FleetServer server(options);
         std::string err;
+
         REQUIRE_MESSAGE(server.start(&err), err.c_str());
         updraft::test::TestMachines::of(server);
+
         const std::string base = "http://127.0.0.1:" + std::to_string(server.port());
+
         const auto call = [&](const std::string& path, const Json& body)
         {
             return test::Fetch::run("POST", base + path, "ADMIN-TOKEN", body.dump()).status;
@@ -359,20 +384,24 @@ public:
         {
             fleet::Command command = Store::command(id, serial, CommandAction::RunScript, base::Time::now());
             command.account = by.id();
+
             return Operators::envelope(test::SealedScripts::unread(command, by.pair.secretKey), { &by });
         };
 
         const auto push = [&](const std::string& id, int serial)
         {
             const std::string first = waiting(alex, id, serial);
+
             UPDRAFT_COMPARE(call("/admin/pending", Json().set("envelope", *Json::parse(first))), 200);
             return *fleet::CommandEnvelope::parse(first);
         };
 
         const auto env = push("cmd-two", 1);
+
         const auto approve = [&](const Operator& by, const std::string& payload)
         {
             const auto signature = fleet::CommandSigner::signPayload(payload, by.pair.secretKey);
+
             return call(
                 "/admin/pending/cmd-two/cosign",
                 Json().set("key", signature->key).set("signature", base::Crypto::toBase64(signature->signature)));
@@ -397,8 +426,10 @@ public:
         push("cmd-no", 2);
         UPDRAFT_COMPARE(call("/admin/pending/cmd-no/decline", Json().set("x", 1)), 200);
         UPDRAFT_COMPARE(call("/admin/pending/cmd-no/decline", Json().set("x", 1)), 404);
+
         const auto answer = test::Fetch::run("GET", base + "/admin/audit?after=0&limit=500", "ADMIN-TOKEN");
         const auto page = AuditPage::fromJson(Json::parse(answer.body).value_or(Json()));
+
         REQUIRE_MESSAGE(page, answer.body.c_str());
         UPDRAFT_COMPARE(countOf(page->entries, "command-waiting"), 2);
         UPDRAFT_COMPARE(countOf(page->entries, "command-cosigned"), 1);
@@ -424,9 +455,12 @@ public:
         options.adminToken = "ADMIN-TOKEN";
         FleetServer server(options);
         std::string err;
+
         REQUIRE_MESSAGE(server.start(&err), err.c_str());
         updraft::test::TestMachines::of(server);
+
         const std::string base = "http://127.0.0.1:" + std::to_string(server.port());
+
         const auto call = [&](const std::string& method, const std::string& path, const std::string& body = {},
                               const std::string& token = "ADMIN-TOKEN")
         {
@@ -436,14 +470,17 @@ public:
         const Operator me("", {});
         const auto command = Store::command("cmd-1", 1, CommandAction::RunScript, base::Time::now());
         const std::string sent = test::SealedScripts::sign(command, me);
+
         UPDRAFT_COMPARE(call("POST", "/admin/commands", sent), 200);
         UPDRAFT_COMPARE(call("POST", "/admin/commands", sent), 400);
         UPDRAFT_COMPARE(
             call("PUT", "/admin/rules", R"({"rules":[{"id":"r1","title":"t","fact":"os.version","op":"present"}]})"),
             200);
         UPDRAFT_COMPARE(call("PUT", "/admin/rules", R"({"rules":[{"id":"r1"}]})"), 400);
+
         const std::string chunk =
             R"({"reports":[{"type":"command_output","machine":"00112233aabbccdd","command":"cmd-1","seq":1,"stream":"out","data":"PRINTED-TEXT"}]})";
+
         UPDRAFT_COMPARE(call("POST", "/v1/report", chunk, {}), 200);
 
         for (int i = 0; i < 3; ++i)
@@ -464,6 +501,7 @@ public:
         const auto answer = test::Fetch::run("GET", base + "/admin/audit?after=0&limit=500", "ADMIN-TOKEN");
         std::string why;
         const auto page = AuditPage::fromJson(Json::parse(answer.body).value_or(Json()), &why);
+
         REQUIRE_MESSAGE(page, why.c_str());
 
         const std::vector<std::pair<std::string, int>> expected =
@@ -514,17 +552,22 @@ public:
             {
                 "fleet", "audit", "--server", base, "--token-file", ::updraft::test::tokenFile("ADMIN-TOKEN")
             });
+
             test::Process process;
+
             process.start(UPDRAFTCTL_EXE, args);
             REQUIRE(process.waitForFinished(60000));
             return std::tuple(process.exitCode(), process.readAllStandardOutput(), process.readAllStandardError());
         };
 
         const auto [code, out, note] = ctl({});
+
         UPDRAFT_COMPARE(code, 0);
         REQUIRE_MESSAGE(Text::contains(out, "Command sent cmd-1: run-script to 1 machine, serial 1"), out.c_str());
         REQUIRE(Text::contains(note, "it can be wrong"));
+
         const auto [code2, out2, note2] = ctl({ "--after", "2", "--limit", "1", "--json" });
+
         UPDRAFT_COMPARE(code2, 0);
         UPDRAFT_COMPARE(Json::parse(out2).value_or(Json())["entries"][0]["id"].asInt(), std::int64_t(3));
         UPDRAFT_COMPARE(std::get<0>(ctl({ "--limit", "x" })), 2);
@@ -535,8 +578,10 @@ public:
         // the vector of RFC 4231's test case 2, in the header's form
         UPDRAFT_COMPARE(Webhook::signature("what do ya want for nothing?", "Jefe"),
                         std::string("sha256=5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"));
+
         Receiver receiver({ 204 });
         AuditExport x(quick(receiver.url()));
+
         x.start();
         x.offer(entry(1));
         x.offer(entry(2));
@@ -545,6 +590,7 @@ public:
         for (std::size_t i = 0; i < 2; ++i)
         {
             const auto got = receiver.got()[i];
+
             UPDRAFT_COMPARE(got.method, std::string("POST"));
             UPDRAFT_COMPARE(got.body, entry(std::int64_t(i) + 1).toJson().dump());
             UPDRAFT_COMPARE(got.header("x-updraft-signature"), Webhook::signature(got.body, kSecret));
@@ -558,6 +604,7 @@ public:
     {
         Receiver receiver({ 503, 429, 0, 200 });
         AuditExport x(quick(receiver.url()));
+
         x.start();
         x.offer(entry(1));
         x.offer(entry(2));
@@ -571,7 +618,9 @@ public:
         REQUIRE(Text::contains(receiver.got()[4].body, "\"id\":2"));
         test::Wait::wait(100);
         UPDRAFT_COMPARE(receiver.got().size(), std::size_t(5)); // delivered once
+
         std::string why;
+
         UPDRAFT_COMPARE(x.takeDropped(&why), std::int64_t(0));
     }
 
@@ -580,13 +629,16 @@ public:
         Receiver elsewhere({ 200 });
         Receiver receiver({ 302, 200 }, elsewhere.url());
         AuditExport x(quick(receiver.url()));
+
         x.start();
         x.offer(entry(1));
         x.offer(entry(2));
         UPDRAFT_TRY(receiver.got().size() == 2, 10000);
         REQUIRE(Text::contains(receiver.got()[1].body, "\"id\":2")); // the first was dropped, not sent again
+
         std::int64_t dropped = 0;
         std::string why;
+
         UPDRAFT_TRY((dropped += x.takeDropped(&why)) == 1, 10000);
         REQUIRE_MESSAGE(Text::contains(why, "redirects are not followed"), why.c_str());
         UPDRAFT_COMPARE(elsewhere.got().size(), std::size_t(0));
@@ -598,7 +650,9 @@ public:
         options.webhook.queue = 5;
         options.webhook.attempts = 1000000;
         AuditExport x(options);
+
         x.start();
+
         test::DeadlineTimer limit(2000);
 
         for (int i = 1; i <= 2000; ++i)
@@ -607,8 +661,10 @@ public:
         }
 
         REQUIRE(!limit.hasExpired());
+
         std::int64_t dropped = 0;
         std::string why;
+
         UPDRAFT_TRY((dropped += x.takeDropped(&why)) == 1995, 10000);
         UPDRAFT_COMPARE(why, std::string("the queue is full"));
     }
@@ -623,11 +679,15 @@ public:
         options.auditExport.webhook.timeout = std::chrono::seconds(30);
         FleetServer server(options);
         std::string err;
+
         REQUIRE_MESSAGE(server.start(&err), err.c_str());
         updraft::test::TestMachines::of(server);
+
         const std::string url = "http://127.0.0.1:" + std::to_string(server.port()) + "/admin/machines";
+
         UPDRAFT_COMPARE(test::Fetch::run("GET", url, "nope").status, 401);
         UPDRAFT_TRY(receiver.got().size() == 1, 10000); // now the exporter waits for an answer that will not come
+
         test::DeadlineTimer limit(10000);
 
         for (int i = 0; i < 5; ++i)
@@ -652,6 +712,7 @@ public:
         {
             FleetServer server(options);
             std::string err;
+
             REQUIRE_MESSAGE(server.start(&err), err.c_str());
             updraft::test::TestMachines::of(server);
 
@@ -666,9 +727,12 @@ public:
 
         std::string err;
         const auto db = db::Database::open("sqlite://" + options.dataFile, &err);
+
         REQUIRE(db);
+
         FleetTrust nobody;
         const auto entries = all(AuditLog(*db, nobody));
+
         UPDRAFT_COMPARE(countOf(entries, "request-refused"), 2);
         UPDRAFT_COMPARE(countOf(entries, "export-failed"), 1); // counted once a minute, and when the server stops
         REQUIRE(entries.back().detail["dropped"].asInt() >= 1);
@@ -679,6 +743,7 @@ public:
     {
         Store store("sqlite::memory:");
         int sent = 0;
+
         const auto sink = [&](const AuditEntry&)
         {
             ++sent;
@@ -709,6 +774,7 @@ public:
         })
         {
             const std::string why = Webhook::problem(bad, kSecret);
+
             REQUIRE_MESSAGE(!why.empty(), bad);
             REQUIRE(!Text::contains(why, "example.com")); // an address may hold a token
         }
@@ -720,13 +786,17 @@ public:
         options.auditExport.webhookUrl = "https://example.com/";
         FleetServer server(options);
         std::string err;
+
         REQUIRE(!server.start(&err)); // no secret, no server
         REQUIRE(Text::contains(err, "secret"));
 
         test::TempDir dir;
         const std::string file = dir.filePath("secret");
+
         REQUIRE(base::Fs::writeFileAtomic(file, kSecret + "\n"));
+
         FleetServer::Options read;
+
         REQUIRE_MESSAGE(HousekeepingOptions::set("webhook-secret-file", file, &read, &err), err.c_str());
         UPDRAFT_COMPARE(read.auditExport.webhookSecret, kSecret);
         REQUIRE(!HousekeepingOptions::set("webhook-secret-file", dir.filePath("none"), &read, &err));
@@ -738,25 +808,32 @@ public:
         std::vector<std::string> lines;
         AuditExport::Options options;
         options.syslog = true;
+
         options.syslogWrite = [&](const std::string& line)
         {
             std::lock_guard guard(lock);
+
             lines.push_back(line);
         };
 
         REQUIRE(options.on());
         UPDRAFT_COMPARE(AuditExport::problem(options), std::string());
+
         AuditExport x(options);
+
         x.start();
         x.offer(entry(7));
         UPDRAFT_TRY(
             [&]
             {
                 std::lock_guard guard(lock);
+
                 return lines.size() == 1;
             }(),
             10000);
+
         std::lock_guard guard(lock);
+
         UPDRAFT_COMPARE(lines[0], entry(7).toJson().dump());
     }
 };

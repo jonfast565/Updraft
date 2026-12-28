@@ -3,7 +3,7 @@
 // | Description: Reads and writes the JSON values of a compiled script, taking a missing or mistyped |
 // |              member as empty.                                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -25,6 +25,7 @@ public:
     static int num(const base::Json& v, int def = 0)
     {
         const auto number = v.integer();
+
         return number && *number >= std::numeric_limits<int>::min() && *number <= std::numeric_limits<int>::max()
                    ? int(*number)
                    : def;

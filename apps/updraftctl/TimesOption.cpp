@@ -123,6 +123,7 @@ Json TimesOption::toJson(const base::CommandLine& line, base::TimePoint now)
                                  : words             ? "rule"
                                  : once              ? "once"
                                                      : "daily");
+
     const auto number = [&](const char* option, const char* key)
     {
         std::int64_t given = 0;
@@ -160,6 +161,7 @@ std::optional<TaskSchedule> TimesOption::read(const base::CommandLine& line, bas
     if (const std::string problem = conflict(line); !problem.empty())
     {
         *why = problem;
+
         return std::nullopt;
     }
 
@@ -174,6 +176,7 @@ std::optional<TaskSchedule> TimesOption::read(const base::CommandLine& line, bas
         if (!day)
         {
             *why = "--until must be a date like 2027-01-31";
+
             return std::nullopt;
         }
 

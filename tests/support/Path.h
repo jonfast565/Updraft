@@ -2,7 +2,7 @@
 // | File:        Path.h                                                                              |
 // | Description: Joins and takes apart paths held as UTF-8 text with forward slashes.                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Fs.h"
@@ -46,6 +46,7 @@ public:
     static std::string fileName(std::string_view p)
     {
         const auto at = p.find_last_of('/');
+
         return std::string(at == std::string_view::npos ? p : p.substr(at + 1));
     }
 

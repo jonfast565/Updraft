@@ -2,7 +2,7 @@
 // | File:        SlowLink.h                                                                          |
 // | Description: The machine's or the console's end of a line of a given speed.                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Counter.h"
@@ -46,6 +46,7 @@ public:
     std::size_t queued() const override
     {
         const std::lock_guard lock(m_lock);
+
         return m_queued + m_to->queued();
     }
 

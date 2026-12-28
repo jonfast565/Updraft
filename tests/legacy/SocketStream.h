@@ -3,7 +3,7 @@
 // | Description: A connection of the small client on a real socket, which can record what went over  |
 // |              it.                                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A connection of the small client on a real socket, and what went over it.
@@ -51,6 +51,7 @@ public:
         }
 
         const std::size_t n = std::min(max, m_have.size());
+
         m_have.copy(to, n);
         m_have.erase(0, n);
         return std::ptrdiff_t(n);
@@ -79,6 +80,7 @@ public:
         }
 
         *why = "nobody answers";
+
         return nullptr;
     }
 

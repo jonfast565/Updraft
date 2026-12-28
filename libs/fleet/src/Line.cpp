@@ -117,6 +117,7 @@ bool Line::batchLine()
     }
 
     const std::size_t to = name(m_at + 1, u".-");
+
     return to > m_at + 1 && take(to, T::Name, false);
 }
 
@@ -136,6 +137,7 @@ bool Line::endMark()
 
         *m_st = {};
         m_st->in = State::In::Rest;
+
         return take(m_s.size(), T::Keyword, false);
     }
 
@@ -162,7 +164,9 @@ bool Line::block()
         m_st->lineStart = b.atLineStart;
         m_st->depth = 1;
         m_st->kind = b.kind;
+
         const std::size_t from = m_at;
+
         m_at += b.atLineStart ? 0 : b.open.size();
         closeBlock();
         add(from, m_at, b.kind);
@@ -196,6 +200,7 @@ void Line::closeBlock()
     if (m_st->lineStart)
     {
         const bool ends = starts(0, m_st->close);
+
         m_at = m_s.size();
 
         if (ends)
@@ -276,6 +281,7 @@ bool Line::quote()
         }
 
         const std::size_t from = m_at;
+
         openQuote({}, q.close, q.escape, q.doubled, q.manyLines, 0);
         m_at += q.open.size();
         finishQuote(from);
@@ -398,6 +404,7 @@ bool Line::delimited(std::size_t d, int parts)
     const char16_t open = m_s[d];
     const char16_t close = closerOf(open);
     const std::size_t from = m_at;
+
     openQuote(open == close ? View() : View(&open, 1), View(&close, 1), u'\\', false, true, parts);
     m_at = d + 1;
     m_flags = true;
@@ -582,6 +589,7 @@ bool Line::hereString()
     }
 
     const char16_t close[] = { m_s[m_at + 1], u'@' };
+
     openQuote({}, View(close, 2), 0, false, true, 0);
     m_st->lineStart = true;
     add(m_at, m_s.size(), T::String);
@@ -610,6 +618,7 @@ void Line::hereDocLine()
     }
 
     const bool ends = m_s.substr(from, to - from) == doc.end;
+
     add(0, m_s.size(), ends ? T::Operator : T::String);
 
     if (!ends)
@@ -666,6 +675,7 @@ std::size_t Line::dollar(View special, bool scoped) const
     if (c == u'{')
     {
         const std::size_t end = m_s.find(u'}', m_at);
+
         return end == View::npos ? m_s.size() : end + 1;
     }
 
@@ -703,6 +713,7 @@ std::size_t Line::batchVariable() const
     }
 
     const std::size_t to = name(m_at + 1, c == u'%' ? View(u"~:=*-,().") : View());
+
     return to > m_at + 1 && at(to) == c ? to + 1 : m_at;
 }
 
@@ -750,6 +761,7 @@ std::size_t Line::rubyVariable() const
     }
 
     const std::size_t from = m_at + (at(m_at + 1) == u'@' ? 2 : 1);
+
     return isAlpha(at(from)) ? name(from, {}) : m_at;
 }
 
@@ -812,6 +824,7 @@ bool Line::dashWord()
         }
 
         const std::size_t to = name(m_at + 1, {});
+
         return take(to, operators.count(ascii(m_at + 1, to, true)) ? T::Operator : T::Name, false);
     }
 
@@ -821,6 +834,7 @@ bool Line::dashWord()
     }
 
     const std::size_t verb = name(m_at, {});
+
     return at(verb) == u'-' && isAlpha(at(verb + 1)) && take(name(verb + 1, {}), T::Builtin, false);
 }
 
@@ -881,6 +895,7 @@ bool Line::operators()
     const bool joins = !m_out.empty() && m_out.back().kind == T::Operator &&
                        std::size_t(m_out.back().offset + m_out.back().length) == m_at &&
                        bracket(m_s[m_at - 1]) == bracket(m_s[m_at]); // "]]" and "&&" are one sign, "];" two
+
     m_value = m_s[m_at] == u']';
     ++m_at;
 

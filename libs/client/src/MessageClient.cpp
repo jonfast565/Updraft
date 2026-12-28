@@ -14,6 +14,7 @@ MessageClient::MessageClient(io::Reactor& reactor, const std::string& agentName)
       m_timer(reactor)
 {
     m_timer.setRepeating(true);
+
     const auto callback = [this]
     {
         tick();
@@ -50,6 +51,7 @@ void MessageClient::tick()
         };
 
         ipc->onEvent(onEvent);
+
         auto onClosed = [this, alive]
         {
             auto path = [this, alive]
@@ -83,6 +85,7 @@ void MessageClient::shown(const std::string& id)
     if (m_ipc)
     {
         const auto body = [](const ipc::Reply&) {};
+
         m_ipc->call("messageShown", Json().set("id", id), body);
     }
 }

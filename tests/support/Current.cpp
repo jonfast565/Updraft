@@ -8,6 +8,7 @@ namespace updraft::test
 std::string& Current::currentName()
 {
     static std::string text;
+
     return text;
 }
 

@@ -9,6 +9,7 @@ using namespace updraft::agent;
 void Messages::again()
 {
     MessageKeeper::Host host;
+
     host.now = [this]
     {
         return now;

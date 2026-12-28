@@ -98,6 +98,7 @@ int RolloutVerbs::list()
                                   : plan.halt      ? "halted"
                                   : plan.started() ? "started"
                                                    : "not started";
+
         std::cout << plan.id << "  " << padded(state, 11) << "  " << plan.approvedRings.size() << "/"
                   << plan.rings.size() << " rings approved  " << plan.name << "\n";
     }
@@ -157,6 +158,7 @@ int RolloutVerbs::advance()
     }
 
     const auto proposal = publish::RingApproval::propose(*currentPlan, m_seen, m_inventory, policy);
+
     std::cout << proposal.summary << "\n";
 
     for (const std::string& w : proposal.warnings)
@@ -278,6 +280,7 @@ bool RolloutVerbs::change(rollout::Plan* p, std::string* why) const
     {
         *why =
             "say what to roll out: --product P --version V --policy-file FILE, or --script FILE, or one of --install, --remove, --update, --upgrade, --system-update and --refresh";
+
         return false;
     }
 
@@ -410,6 +413,7 @@ std::optional<rollout::Plan> RolloutVerbs::plan(std::string* why) const
     }
 
     *why = "name the plan (updraftctl fleet rollout list)";
+
     return std::nullopt;
 }
 
@@ -418,6 +422,7 @@ bool RolloutVerbs::observe(const rollout::Plan& p, std::string* why)
     if (m_p.isSet("server") && rollout::Plan::canonicalServer(m_p.value("server")) != p.server)
     {
         *why = "this rollout belongs to " + p.server;
+
         return false;
     }
 
@@ -433,6 +438,7 @@ bool RolloutVerbs::observe(const rollout::Plan& p, std::string* why)
     }
 
     m_inventory = rollout::Inventory::fromJson((*machines)["machines"]);
+
     const auto seen = rollout::Evidence::read(p, *results, m_inventory, why);
 
     if (seen)
@@ -484,6 +490,7 @@ int RolloutVerbs::approveRing(const rollout::Plan& p, const std::optional<publis
         {
             std::string no;
             const auto prepare = SealedCommand::prepare(m_p, { p.server, m_token }, &no);
+
             return prepare ? prepare->seal({ std::move(c), {} }, key.key, *trust, false)
                            : fleet::BuiltCommand{ std::nullopt, no };
         }
@@ -576,6 +583,7 @@ void RolloutVerbs::print(const rollout::Plan& p, const rollout::Verdict& v) cons
     {
         const rollout::RingState& state = v.rings[std::size_t(i)];
         const bool open = i <= v.current;
+
         const auto one = [&](int count)
         {
             return open ? std::to_string(count) : std::string("-");
@@ -625,6 +633,7 @@ base::Json RolloutVerbs::json(const rollout::Plan& p, const rollout::Verdict& v)
     {
         const rollout::RingState& state = v.rings[std::size_t(i)];
         base::Json json;
+
         json.set("ring", i + 1)
             .set("target", p.rings[std::size_t(i)].target.text())
             .set("state", state.stateText())
@@ -637,6 +646,7 @@ base::Json RolloutVerbs::json(const rollout::Plan& p, const rollout::Verdict& v)
     }
 
     base::Json json;
+
     return json.set("id", p.id)
         .set("name", p.name)
         .set("phase", v.phaseName())

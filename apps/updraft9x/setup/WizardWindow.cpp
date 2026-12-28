@@ -26,8 +26,10 @@ bool WizardWindow::run(HWND behind)
     kind.hCursor = LoadCursorA(nullptr, reinterpret_cast<const char*>(IDC_ARROW));
     kind.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
     kind.lpszClassName = "UpdraftSetup";
+
     RegisterClassA(&kind);
     s_open = this;
+
     const HWND window = CreateDialogParamA(m_program, Look::dialog(IDD_WIZARD), behind, nullptr, 0);
 
     if (!window)
@@ -55,9 +57,12 @@ void WizardWindow::opened(HWND window)
 
     // in the middle, or as low as it has to be not to hide the name above it; DS_CENTER is new in Windows 95
     RECT at;
+
     GetWindowRect(window, &at);
+
     const int screen = GetSystemMetrics(SM_CYSCREEN);
     const int left = screen - int(at.bottom - at.top);
+
     SetWindowPos(window, nullptr, (GetSystemMetrics(SM_CXSCREEN) - int(at.right - at.left)) / 2,
                  std::max(left / 2, std::min(screen / 6, left * 3 / 4)), 0, 0,
                  SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
@@ -65,6 +70,7 @@ void WizardWindow::opened(HWND window)
     if (const auto font = reinterpret_cast<HFONT>(SendMessageA(window, WM_GETFONT, 0, 0)); font && !Look::old())
     {
         LOGFONTA look = {};
+
         GetObjectA(font, sizeof look, &look);
         look.lfWeight = FW_BOLD;
         m_bold = CreateFontIndirectA(&look);
@@ -120,8 +126,11 @@ bool WizardWindow::handle(UINT message, WPARAM w)
 void WizardWindow::paintSide() const
 {
     RECT frame;
+
     GetWindowRect(control(IDC_SIDE), &frame);
+
     POINT at{ frame.left + 1, frame.top + 1 };
+
     ScreenToClient(m_window, &at);
 
     PAINTSTRUCT paint;
@@ -129,6 +138,7 @@ void WizardWindow::paintSide() const
     const HDC from = CreateCompatibleDC(to);
     const HBITMAP picture = LoadBitmapA(m_program, MAKEINTRESOURCEA(IDB_SIDE31));
     const HGDIOBJ before = SelectObject(from, picture);
+
     BitBlt(to, int(at.x), int(at.y), int(frame.right - frame.left) - 2, int(frame.bottom - frame.top) - 2, from, 0, 0,
            SRCCOPY);
     SelectObject(from, before);
@@ -169,6 +179,7 @@ void WizardWindow::say(int id, const std::string& text) const
 
     auto* self = const_cast<WizardWindow*>(this);
     self->m_filling = true;
+
     SetDlgItemTextA(m_window, id, text.c_str());
     self->m_filling = false;
 }
@@ -176,6 +187,7 @@ void WizardWindow::say(int id, const std::string& text) const
 std::string WizardWindow::typed(int id) const
 {
     char text[1024] = "";
+
     GetDlgItemTextA(m_window, id, text, sizeof text);
     return text;
 }
@@ -230,8 +242,11 @@ void WizardWindow::showBars(bool is) const
     constexpr int kLong = 58;
 
     RECT at;
+
     GetWindowRect(control(IDC_TEXT), &at);
+
     RECT size{ 0, 0, 0, is ? kShort : kLong };
+
     MapDialogRect(m_window, &size);
     SetWindowPos(control(IDC_TEXT), nullptr, 0, 0, int(at.right - at.left), int(size.bottom),
                  SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);

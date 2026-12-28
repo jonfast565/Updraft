@@ -44,6 +44,7 @@ bool DoctorCommand::has(const Json& list, const std::string& text)
 int DoctorCommand::run(const std::vector<std::string>& args)
 {
     CommandLine line("updraftctl fleet doctor", "Why a machine does not answer");
+
     line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {
@@ -80,6 +81,7 @@ int DoctorCommand::run(const std::vector<std::string>& args)
 std::optional<Json> DoctorCommand::get(const std::string& path, std::string* why) const
 {
     const std::string server = m_p.value("server");
+
     return FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("token-file")), "GET", path, {}, why);
 }
 
@@ -235,6 +237,7 @@ bool DoctorCommand::isFor(const Json& targets) const
     }
 
     const auto& groups = m_machine["host_groups"].array();
+
     const auto matches = [&](const Json& g)
     {
         return has(targets["host_groups"], g.asString());
@@ -313,6 +316,7 @@ void DoctorCommand::answer(const Json& command)
         }
 
         const std::string owner = setting(code);
+
         return wrong(what + ": " + outcome + (code.empty() ? "" : " (" + code + ")"),
                      owner.empty() ? "See updraftctl fleet results " + id
                                    : "Its owner has to turn on " + owner + " in agent.json.");
@@ -437,5 +441,6 @@ std::string DoctorCommand::setting(const std::string& code)
     };
 
     const auto it = settings.find(code);
+
     return it == settings.end() ? std::string() : it->second;
 }

@@ -3,7 +3,7 @@
 // | Description: Checks a Qt Quick window as a person sees it: screenshots, named controls,          |
 // |              contrast, and clicks on items.                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // How a Qt Quick window looks and whether everyone can use it: pictures in light and dark, a name on every control,
@@ -31,12 +31,14 @@ public:
     static QString text(QQuickWindow* w, const QString& name)
     {
         const QQuickItem* quickItem = item(w, name);
+
         return quickItem ? quickItem->property("text").toString() : QStringLiteral("(not shown)");
     }
 
     static bool enabled(QQuickWindow* w, const QString& name)
     {
         const QQuickItem* quickItem = item(w, name);
+
         return quickItem && quickItem->isEnabled();
     }
 
@@ -48,7 +50,8 @@ public:
             return false;
         }
 
-        Wait::wait(60);                        // what just appeared is laid out with the next frame
+        Wait::wait(60); // what just appeared is laid out with the next frame
+
         QQuickItem* quickItem = item(w, name); // only now: a list that was read again has made its rows anew
 
         if (!quickItem || !quickItem->isEnabled())
@@ -101,6 +104,7 @@ public:
     static QString unnamed(QQuickWindow* w)
     {
         QStringList out;
+
         collect(QAccessible::queryAccessibleInterface(w), out);
         return out.join(QStringLiteral(", "));
     }
@@ -111,8 +115,11 @@ public:
     {
         auto window = std::make_unique<QQuickWindow>();
         QQmlComponent component(&quick_style::Engine::shared());
+
         component.loadFromModule(module, type);
+
         auto* made = qobject_cast<QQuickItem*>(component.createWithInitialProperties(properties));
+
         REQUIRE_MESSAGE(made, qPrintable(component.errorString()));
         made->setParent(window->contentItem());
         made->setParentItem(window->contentItem());

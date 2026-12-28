@@ -47,6 +47,7 @@ ScriptEditorDesk* EditorTabs::make()
 {
     auto* scriptEditorDesk = new ScriptEditorDesk(m_core, m_draftsDir);
     ScriptSource* source = scriptEditorDesk->source();
+
     auto taken = [this, scriptEditorDesk](const QString& path)
     {
         return isOpen(path, scriptEditorDesk);
@@ -55,6 +56,7 @@ ScriptEditorDesk* EditorTabs::make()
     source->setTaken(std::move(taken));
     connect(source, &ScriptSource::changed, this, &EditorTabs::renamed);
     connect(source, &ScriptSource::recentChanged, this, &EditorTabs::recentChanged);
+
     auto onFreed = [this, scriptEditorDesk]
     {
         free(scriptEditorDesk);
@@ -73,6 +75,7 @@ ScriptEditorDesk* EditorTabs::room()
 code_edit::OpenDocuments::About EditorTabs::about(const QObject* desk) const
 {
     const ScriptSource* source = static_cast<const ScriptEditorDesk*>(desk)->source();
+
     return { source->title(), QDir::toNativeSeparators(source->path()), source->modified() };
 }
 
@@ -85,6 +88,7 @@ bool EditorTabs::blank(const QObject* desk) const
 {
     const auto* currentDesk = static_cast<const ScriptEditorDesk*>(desk);
     const ScriptSource* source = currentDesk->source();
+
     return source->path().isEmpty() && source->origin().isEmpty() && !source->modified() && source->body().isEmpty() &&
            !currentDesk->ran();
 }
@@ -172,6 +176,7 @@ void EditorTabs::openText(const ScriptDesk::Text& text, const QStringList& machi
 void EditorTabs::startNew()
 {
     const QString language = desk()->source()->interpreter();
+
     make()->source()->newScript(language);
 }
 
@@ -185,6 +190,7 @@ void EditorTabs::startFrom(int which)
     }
 
     const fleet::ScriptTemplate& one = all[std::size_t(which)];
+
     room()->source()->newScript(QString::fromStdString(one.interpreter), one.body);
 }
 

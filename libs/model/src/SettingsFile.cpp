@@ -51,6 +51,7 @@ std::optional<SettingsFile> SettingsFile::parse(std::string_view json, std::stri
 
     SettingsFile file;
     const auto& parts = SettingsSchema::parts();
+
     const auto matches = [&](Part p)
     {
         return (*o)["part"].asString() == SettingsSchema::partName(p);
@@ -64,8 +65,10 @@ std::optional<SettingsFile> SettingsFile::parse(std::string_view json, std::stri
     }
 
     file.part = *part;
+
     const auto serial = (*o)["serial"].integer();
     const auto issued = Time::parseIso((*o)["issued"].asString());
+
     file.machine = (*o)["machine"].asString();
 
     if (!serial || *serial < 1 || !issued || !MachineKey::validId(file.machine))

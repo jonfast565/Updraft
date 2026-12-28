@@ -3,7 +3,7 @@
 // | Description: A host with snapshots, as a small model: what it lists, whether the VM runs, its    |
 // |              files, and what goes wrong.                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "FakeHost.h"
@@ -48,6 +48,7 @@ public:
     {
         VmSource vmSource = VmHost::source(id);
         vmSource.diskBytes = disk;
+
         return vmSource;
     }
 

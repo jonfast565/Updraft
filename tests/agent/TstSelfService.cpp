@@ -33,6 +33,7 @@ public:
         Desk desk;
         desk.cfg.report.disks = false;
         std::atomic<int> looked = 0;
+
         const auto disks = [&](const auto&)
         {
             ++looked;
@@ -41,9 +42,13 @@ public:
 
         desk.start(disks);
         CHECK_EQ(looked.load(), 0);
+
         const Json first = desk.health();
+
         CHECK((first["looking"].asBool() && !first.contains("disks"))); // answered at once
+
         const Json known = desk.known();
+
         CHECK(desk.c->heard("healthChanged"));
         CHECK_EQ(known["disks"]["disks"][0]["health"].asString(), "failing");
         CHECK_EQ(known["disks"]["volumes"][0]["used_gb"].asNumber(), 95.0);
@@ -62,6 +67,7 @@ public:
     void whatIsOffAnswersOff()
     {
         Desk desk;
+
         desk.start();
 
         for (const char* m : { "portalPackage", "portalInstall", "portalRequest", "softwareIcon" })
@@ -81,7 +87,9 @@ public:
         desk.cfg.portal.enabled = false;
         desk.c.reset();
         desk.svc = std::make_unique<TestService>(desk.cfg);
+
         std::string why;
+
         REQUIRE_MESSAGE(desk.svc->start(&why), why);
         CHECK(!desk.svc->portalEndpoint()); // nothing to offer: no socket
     }
@@ -90,8 +98,11 @@ public:
     {
         Desk desk;
         desk.cfg.report.url = "http://127.0.0.1:9/v1/report";
+
         desk.start();
+
         SelfService* self = desk.svc->engine().selfService();
+
         const auto say = [&](const char* json)
         {
             self->advised(Json().set("advice", *Json::parse(json)));
@@ -124,9 +135,12 @@ public:
         Desk desk;
         desk.machine = services.make();
         desk.cfg.selfService.services = { "cups", "gone" };
+
         desk.start();
         CHECK(desk.c->callSync("selfService").result["services"].asBool());
+
         Json seen;
+
         const auto done = [&]
         {
             seen = desk.c->callSync("services").result;
@@ -145,6 +159,7 @@ public:
         }
 
         CHECK(!desk.c->callSync("restartService", { { "name", "cups" } }).failed());
+
         const auto result = [&]
         {
             return desk.c->callSync("services").result["services"][0];
@@ -153,6 +168,7 @@ public:
         const auto hasFinished = [&]
         {
             const Json one = result();
+
             return one.contains("result") && !one["doing"].asBool();
         };
 
@@ -169,6 +185,7 @@ public:
     void theServicesMustHaveNames()
     {
         std::string why;
+
         const auto config = [&](const char* services)
         {
             return AgentConfig::fromJson(std::string(R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT
@@ -189,6 +206,7 @@ public:
     static HelpKeeper::Host keeper(std::string& saved, std::vector<HelpRequest>& sent, updraft::base::TimePoint& now)
     {
         HelpKeeper::Host host;
+
         host.saved = [&]
         {
             return saved;
@@ -200,6 +218,7 @@ public:
         };
 
         host.changed = [] {};
+
         host.send = [&](const HelpRequest& r)
         {
             sent.push_back(r);
@@ -215,6 +234,7 @@ public:
         };
 
         host.record = [](const std::string&) {};
+
         host.now = [&]
         {
             return now;
@@ -228,6 +248,7 @@ public:
         ipc::Peer currentPeer;
         currentPeer.known = !user.empty();
         currentPeer.user = user;
+
         return currentPeer;
     }
 
@@ -235,13 +256,16 @@ public:
     {
         Desk desk;
         desk.cfg.report.url = "http://127.0.0.1:9/v1/report";
+
         desk.start();
         CHECK(!desk.c->callSync("selfService").result["help"].asBool()); // an administrator switches it on
         CHECK_EQ(desk.c->callSync("askForHelp", { { "subject", "slow" } }).error, "off");
         desk.cfg.selfService.help = true;
         desk.start();
         CHECK(desk.c->callSync("selfService").result["help"].asBool());
+
         const int before = desk.svc->engine().db().pendingReportCount();
+
         CHECK_EQ(desk.c->callSync("askForHelp", { { "subject", "nonsense" } }).error, "subject");
         CHECK_EQ(desk.c->callSync("askForHelp", { { "subject", "other" }, { "note", "  " } }).error, "note-missing");
         CHECK_EQ(desk.c->callSync("askForHelp", { { "subject", "slow" }, { "note", std::string(1001, 'x') } }).error,
@@ -249,12 +273,17 @@ public:
         CHECK_EQ(desk.c->callSync("askForHelp", { { "subject", "slow" }, { "token", "made up" } }).error,
                  "problems-gone");
         CHECK_EQ(desk.svc->engine().db().pendingReportCount(), before);
+
         const auto asked = desk.c->callSync("askForHelp", { { "subject", "slow" }, { "note", "Since Monday" } });
+
         CHECK_MESSAGE(!asked.failed(), asked.error);
         CHECK_EQ(desk.svc->engine().db().pendingReportCount(), before + 1);
+
         const Json seen = desk.c->callSync("help").result;
+
         CHECK((seen["requests"].size() == 1 && seen["requests"][0]["state"].asString() == "waiting" &&
                seen["left"].asInt() == 4));
+
         const auto done = [&]
         {
             return desk.c->heard("helpChanged");
@@ -275,6 +304,7 @@ public:
         std::vector<HelpRequest> sent;
         auto now = *updraft::base::Time::parseIso("2026-12-25T12:00:00Z");
         auto currentKeeper = std::make_unique<HelpKeeper>(keeper(saved, sent, now));
+
         const auto call = [&](const char* m, Json p, const char* who)
         {
             return *currentKeeper->handle(m, p, peer(who));
@@ -286,12 +316,15 @@ public:
         };
 
         CHECK(!currentKeeper->handle("health", {}, peer("501")));
+
         const std::string token = call("helpProblems", {}, "501").result["token"].asString();
+
         CHECK_EQ(ask("501", token.c_str()), "");
         REQUIRE_EQ(sent.back().problems.size(), 1);
         CHECK_EQ(ask("501"), "");
         CHECK(sent.back().problems.empty()); // nothing that was not ticked
         CHECK_EQ(ask("502"), "");
+
         const auto count = [&](const char* who)
         {
             return call("help", {}, who).result["requests"].size();
@@ -313,7 +346,9 @@ public:
                  })));
         currentKeeper->answered(Json().set("help", "nonsense")); // changes nothing
         currentKeeper = std::make_unique<HelpKeeper>(keeper(saved, sent, now));
+
         const Json mine = call("help", {}, "501").result["requests"];
+
         CHECK((mine[2]["state"].asString() == "taken" && mine[0]["state"].asString() == "waiting"));
         currentKeeper->forget();
         CHECK((saved.empty() && count("501") == 0));
@@ -325,9 +360,12 @@ public:
         std::vector<HelpRequest> sent;
         auto now = *updraft::base::Time::parseIso("2026-12-25T12:00:00Z");
         HelpKeeper helpKeeper(keeper(saved, sent, now));
+
         CHECK_EQ(helpKeeper.handle("askForHelp", Json().set("subject", "network").set("note", ""), peer(""))->error,
                  "");
+
         const Json all = helpKeeper.handle("help", {}, peer(""))->result;
+
         CHECK((all["shared"].asBool() && all["requests"].size() == 1));
         CHECK_EQ(helpKeeper.handle("help", {}, peer("501"))->result["requests"].size(), 1);
     }
@@ -337,7 +375,9 @@ public:
     {
         ipc::Peer peer;
         HANDLE token = nullptr;
+
         alignas(TOKEN_USER) char user[256];
+
         DWORD size = 0;
         LPSTR sid = nullptr;
 
@@ -364,6 +404,7 @@ public:
         ipc::Peer peer;
         peer.known = true;
         peer.uid = std::int64_t(::geteuid());
+
         return ipc::Peer::localAccount(peer);
     }
 #endif
@@ -373,11 +414,16 @@ public:
     void administratorForATimeThroughTheSocket()
     {
         const std::string self = me();
+
         REQUIRE(!self.empty());
+
         FakeComputer pc;
+
         pc.put(self, FakeComputer::Is::Yes, FakeComputer::Is::No);
+
         Desk desk;
         desk.computer = &pc;
+
         desk.start();
         CHECK(!desk.c->callSync("selfService").result["rights"].asBool());
 
@@ -399,6 +445,7 @@ public:
         desk.cfg.accountsEnabled = true;
         desk.cfg.report.url = "http://127.0.0.1:9/v1/report";
         desk.start();
+
         const auto rights = [&]
         {
             return desk.c->callSync("rights").result;
@@ -412,6 +459,7 @@ public:
         CHECK(Wait::waitFor(done, 10000));
         CHECK((rights()["account"].asString() == self && rights()["may"].asInt() == 60 && !rights()["ask"].asBool() &&
                !rights()["admin"].asBool()));
+
         const auto become = [&](std::int64_t minutes, const char* why)
         {
             return desk.c->callSync("becomeAdmin", { { "minutes", minutes }, { "reason", why }, { "account", "anna" } })
@@ -424,6 +472,7 @@ public:
         CHECK_EQ(desk.c->callSync("askForRights", { { "minutes", 60 }, { "reason", "x" } }).error, "off");
         CHECK(pc.did.empty());
         CHECK_EQ(become(30, "a printer"), "");
+
         const auto isAdmin = [&]
         {
             return rights()["state"].asString() == "running" && rights()["admin"].asBool();
@@ -435,6 +484,7 @@ public:
         CHECK((rights()["left_s"].asInt() > 1700 && rights()["left_s"].asInt() <= 1800 &&
                desk.c->heard("rightsChanged")));
         CHECK(updraft::base::Text::contains(desk.svc->engine().history(100).dump(), "a printer"));
+
         bool sent = false;
 
         for (const auto& [id, body] : desk.svc->engine().db().pendingReports(50))
@@ -452,12 +502,14 @@ public:
         CHECK((desk.c->callSync("selfService").result["rights"].asBool() && rights()["state"].asString() == "running" &&
                rights()["may"].asInt() == 0));
         CHECK_EQ(desk.c->callSync("endRights").error, "");
+
         const auto isNoAdmin = [&]
         {
             return pc.admin(self) == FakeComputer::Is::No;
         };
 
         CHECK(Wait::waitFor(isNoAdmin, 10000));
+
         const auto hasNoRights = [&]
         {
             return !desk.c->callSync("selfService").result["rights"].asBool();
@@ -471,12 +523,16 @@ public:
     {
         const std::string self = me();
         FakeComputer pc;
+
         pc.put(self, FakeComputer::Is::Yes, FakeComputer::Is::No);
+
         Desk desk;
         desk.computer = &pc;
         desk.cfg.accountsEnabled = desk.cfg.selfService.help = true;
         desk.cfg.report.url = "http://127.0.0.1:9/v1/report";
+
         desk.start();
+
         const auto done = [&]
         {
             return desk.c->callSync("rights").result["known"].asBool();
@@ -487,6 +543,7 @@ public:
         CHECK_EQ(desk.c->callSync("becomeAdmin", { { "minutes", 15 }, { "reason", "x" } }).error, "not-listed");
         CHECK_EQ(desk.c->callSync("askForHelp", { { "subject", "rights" }, { "note", "x" } }).error,
                  "rights"); // not past the agent's word
+
         const auto ask = [&](std::int64_t minutes, const char* why)
         {
             return desk.c->callSync("askForRights", { { "minutes", minutes }, { "reason", why } }).error;
@@ -496,11 +553,14 @@ public:
         CHECK_EQ(ask(5, "x"), "rights");
         CHECK_EQ(ask(8 * 24 * 60, "x"), "rights");
         CHECK_EQ(ask(60, "a new printer"), "");
+
         const Json one = desk.c->callSync("help").result["requests"][0];
+
         CHECK((one["rights"]["account"].asString() == self && one["rights"]["minutes"].asInt() == 60));
         CHECK(pc.did.empty());
         pc.put(self, FakeComputer::Is::Yes, FakeComputer::Is::Yes); // who has them needs none
         desk.start();
+
         const auto isAdmin = [&]
         {
             return desk.c->callSync("rights").result["admin"].asBool();
@@ -513,6 +573,7 @@ public:
     void whoMayBecomeAdministratorIsChecked()
     {
         std::string why;
+
         const auto config = [&](const char* admin)
         {
             return AgentConfig::fromJson(std::string(R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT
@@ -522,6 +583,7 @@ public:
         };
 
         const auto good = config(R"({"anna":60,"bob":525600})");
+
         REQUIRE_MESSAGE(good, why);
         CHECK((good->selfService.admin.at("anna") == 60 && good->selfService.any()));
 

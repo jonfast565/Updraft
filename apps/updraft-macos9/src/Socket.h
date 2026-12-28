@@ -3,7 +3,7 @@
 // | Description: On a classic Mac, a TCP connection through MacTCP as a stream, which gives up on a  |
 // |              silent server.                                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "MacTcp.h"
@@ -44,6 +44,7 @@ private:
     OSErr order(short what)
     {
         TCPiopb piopb = block(what);
+
         return PBControlSync(reinterpret_cast<ParmBlkPtr>(&piopb));
     }
 

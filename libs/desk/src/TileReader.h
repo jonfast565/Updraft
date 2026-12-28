@@ -2,7 +2,7 @@
 // | File:        TileReader.h                                                                        |
 // | Description: Reads one tile after the other; the first thing that does not hold ends it.         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/Rect.h"
@@ -38,6 +38,7 @@ public:
     {
         const int x = int(m_tile % across()) * kTile;
         const int y = int(m_tile / across()) * kTile;
+
         return { x, y, std::min(kTile, m_width - x), std::min(kTile, m_height - y) };
     }
 
@@ -49,6 +50,7 @@ private:
     std::uint32_t byte()
     {
         const auto b = static_cast<unsigned char>(m_s[0]);
+
         m_s.remove_prefix(1);
         return b;
     }
@@ -59,6 +61,7 @@ private:
     {
         const std::uint32_t currentByte = byte();
         const std::uint32_t otherByte = byte();
+
         return currentByte << 16 | otherByte << 8 | byte();
     }
 

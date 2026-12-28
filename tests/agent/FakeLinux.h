@@ -3,7 +3,7 @@
 // | Description: A folder that stands in for / on a Linux machine, and tools that answer from a      |
 // |              table.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/TempDir.h"
@@ -38,6 +38,7 @@ public:
     FakeLinux& file(const std::string& path, const std::string& text = {})
     {
         const std::string full = m_dir.filePath(path);
+
         base::Fs::makeDirs(full.substr(0, full.find_last_of('/')));
         base::Fs::writeFileAtomic(full, text);
         return *this;

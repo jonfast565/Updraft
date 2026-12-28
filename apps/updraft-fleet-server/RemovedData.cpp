@@ -183,6 +183,7 @@ Json RemovedData::withoutLate(const Json& reports, int* dropped) const
 Json RemovedData::emptyAnswer(const Removed& why)
 {
     Json json;
+
     return json.set("removed", why.toJson())
         .set("machines", Json::Array{})
         .set("chunks", Json::Array{})
@@ -202,11 +203,13 @@ std::optional<Json> RemovedData::commandAnswer(const std::string& id) const
     }
 
     Json json = emptyAnswer(*why);
+
     return json.set("command", id).set("script", Json());
 }
 
 std::optional<Json> RemovedData::installAnswer(const std::string& machine, const std::string& log) const
 {
     const auto why = find(Kind::Install, log, machine);
+
     return why ? std::optional<Json>(emptyAnswer(*why)) : std::nullopt;
 }

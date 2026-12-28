@@ -51,6 +51,7 @@ bool ReleaseFolder::write(const std::string& root, const std::string& tag, const
         Fs::writeFileAtomic(signature, built.signature, Fs::Access::KeepOrShared, why) &&
         StaticLayout::writeRelease(root, built.product, tag,
                                    { { "manifest.json", manifest }, { "manifest.json.sig", signature } }, why);
+
     Fs::removeTree(tmp);
     return ok;
 }
@@ -71,6 +72,7 @@ std::vector<ReleaseFolder::SignedManifest> ReleaseFolder::manifests(const std::s
     }
 
     std::ranges::sort(files);
+
     std::vector<SignedManifest> out;
 
     std::size_t bytes = 0;

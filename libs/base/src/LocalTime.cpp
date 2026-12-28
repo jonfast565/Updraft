@@ -66,6 +66,7 @@ TimePoint LocalTime::toUtc(const LocalDateTime& l)
     {
         // gap: as written in the zone's offset before the change, i.e. moved forward
         std::tm tm = CTime::toTm(l, 0);
+
         t = std::mktime(&tm);
     }
 
@@ -81,6 +82,7 @@ LocalDateTime LocalTime::addDays(const LocalDateTime& l, int n)
     time.year = int(ymd.year());
     time.month = int(unsigned(ymd.month()));
     time.day = int(unsigned(ymd.day()));
+
     return time;
 }
 
@@ -111,6 +113,7 @@ std::optional<TimePoint> LocalTime::parse(std::string_view given)
     // An absolute time: let Time do the offset (it wants seconds and an offset with a colon).
     std::string iso(text.substr(0, 10));
     char buf[16];
+
     std::snprintf(buf, sizeof buf, "T%02d:%02d:%02d", time.hour, time.minute, time.second);
     iso += buf;
 
@@ -187,6 +190,7 @@ std::string LocalTime::text(TimePoint t)
 {
     const LocalDateTime time = fromUtc(t);
     char out[64];
+
     std::snprintf(out, sizeof out, "%04d-%02d-%02d %02d:%02d", time.year, time.month, time.day, time.hour, time.minute);
     return out;
 }

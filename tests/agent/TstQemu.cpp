@@ -38,13 +38,18 @@ public:
         Qemu qemu;
         VmCreate order = qemu.request();
         order.bootDisk = qemu.dir.path() + "/b.img";
+
         REQUIRE(Fs::writeFileAtomic(order.bootDisk, "fat"));
+
         const VmCreated made = qemu.host.create(order);
+
         REQUIRE_MESSAGE(made.code.empty(), made.error);
         UPDRAFT_COMPARE(made.mac, order.entry.mac);
         UPDRAFT_COMPARE(qemu.copies.front().back(), std::string("20G"));
+
         const auto open = std::filesystem::status(Fs::path(qemu.folder("lab01"))).permissions() &
                           (std::filesystem::perms::group_all | std::filesystem::perms::others_all);
+
 #ifndef _WIN32
         REQUIRE(open == std::filesystem::perms::none); // the disk, a seed and the control socket are in there
 #else
@@ -86,6 +91,7 @@ public:
         Qemu qemu;
         const std::string id = qemu.host.create(qemu.request()).id;
         qemu.off = State::Silent;
+
         REQUIRE((!qemu.host.start(id).empty() && qemu.launched.empty()));
         REQUIRE((!qemu.host.remove(id).empty() && Fs::existsAny(qemu.folder("lab01"))));
         REQUIRE(!qemu.host.picture(id, "/x").empty());
@@ -111,12 +117,19 @@ public:
         Qemu qemu;
         VmCreate order = qemu.request();
         order.bootDisk = qemu.dir.path() + "/b.img";
+
         REQUIRE(Fs::writeFileAtomic(order.bootDisk, "fat"));
+
         const std::string id = qemu.host.create(order).id;
+
         REQUIRE(Fs::writeFileAtomic(qemu.folder("lab01") + "/firmware.fd", "boot entries"));
+
         const VmSource size = qemu.host.source(id);
+
         REQUIRE((size.diskBytes == std::int64_t(20) << 30 && size.copyBytes == 4 && size.freeBytes > 0));
+
         VmCreate copy = qemu.request("lab02");
+
         copy.entry.spec.reset();
         copy.entry.mac = "52:54:00:12:34:57";
         copy.sourceId = id;
@@ -124,13 +137,17 @@ public:
         UPDRAFT_COMPARE(qemu.host.create(copy).code, std::string("tool")); // while it runs
         REQUIRE(!Fs::existsAny(qemu.folder("lab02")));
         UPDRAFT_COMPARE(qemu.host.stop(id), std::string());
+
         const VmCreated made = qemu.host.create(copy);
+
         REQUIRE_MESSAGE(made.code.empty(), made.error);
         UPDRAFT_COMPARE(Fs::readFile(qemu.folder("lab02") + "/firmware.fd", 4096).value_or(""),
                         std::string("boot entries"));
         REQUIRE(!Fs::existsAny(qemu.folder("lab02") + "/boot.img"));
+
         const auto was = QemuHost::read(Fs::readFile(qemu.folder("lab01") + "/vm.json", 4096).value_or(""));
         const auto is = QemuHost::read(Fs::readFile(qemu.folder("lab02") + "/vm.json", 4096).value_or(""));
+
         REQUIRE((was && is && was->uuid != is->uuid && is->mac == copy.entry.mac && is->cpus == was->cpus &&
                  was->bootDisk && !is->bootDisk));
 
@@ -152,20 +169,27 @@ public:
         Qemu qemu;
         qemu.failing = "create";
         const VmCreated bad = qemu.host.create(qemu.request());
+
         UPDRAFT_COMPARE(bad.code, std::string("tool"));
         REQUIRE_MESSAGE((Text::contains(bad.error, "broke") && !Text::contains(bad.error, qemu.dir.path())), bad.error);
         REQUIRE(!Fs::existsAny(qemu.folder("lab01")));
         qemu.failing.clear();
+
         VmCreate order = qemu.request();
         order.dir = qemu.dir.path() + "/" + std::string(100, 'x');
+
         REQUIRE(Text::contains(qemu.host.create(order).error, "too long"));
+
         const std::string id = qemu.host.create(qemu.request()).id;
+
         qemu.failing = "launch";
         REQUIRE(!qemu.host.start(id).empty());
         qemu.failing.clear();
         qemu.stays = { true, false }; // it opened its socket, then gave up
         qemu.says = "one\nqemu-system-aarch64: " + qemu.folder("lab01") + "/disk.qcow2: not good\n";
+
         const std::string why = qemu.host.start(id);
+
         REQUIRE_MESSAGE((Text::contains(why, "not good") && !Text::contains(why, qemu.dir.path())), why);
         qemu.stays.clear();
         qemu.running = false;
@@ -188,6 +212,7 @@ public:
         };
 
         const auto args = QemuHost::runArgs(vm, "lab01", "/v,x/lab01", "/fw", true);
+
         const auto has = [&](const std::string& o)
         {
             return std::ranges::find(args, o) != args.end();
@@ -204,12 +229,15 @@ public:
 
         REQUIRE(has("unix:/v,,x/lab01/qmp,server=on,wait=off")); // a comma in a path starts no option
         REQUIRE(has("if=none,id=disk,format=qcow2,discard=unmap,file=/v,,x/lab01/disk.qcow2"));
+
         const auto read = QemuHost::read(QemuHost::write(vm));
+
         REQUIRE((read && read->uuid == vm.uuid && read->guest == "windows" && read->memoryMib == 4096));
 
         for (const char* field : { "uuid", "mac", "arch", "cpus" })
         {
             Json parsed = *Json::parse(QemuHost::write(vm));
+
             parsed.set(field, "a,b=c");
             REQUIRE_MESSAGE(!QemuHost::read(parsed.dump()), field);
         }
@@ -229,24 +257,33 @@ public:
 
         REQUIRE((QmpClient::read(R"({"error":{"class":"GenericError","desc":"no"}})", &out) && out.error == "no" &&
                  out.state == State::Said));
+
 #ifndef _WIN32
         test::TempDir dir;
         const std::string path = dir.path() + "/q";
+
         REQUIRE((QmpClient::ask(path, "query-status", {}).state == State::Gone));
+
         sockaddr_un at{};
         at.sun_family = AF_UNIX;
+
         REQUIRE(path.size() < sizeof at.sun_path);
         std::memcpy(at.sun_path, path.c_str(), path.size() + 1);
+
         const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+
         REQUIRE((::bind(fd, reinterpret_cast<const sockaddr*>(&at), sizeof at) == 0 && ::listen(fd, 4) == 0));
+
         const auto served = [&](const std::string& first, const std::string& second)
         {
             std::string heard;
+
             const auto work = [&]
             {
                 const int peer = ::accept(fd, nullptr, nullptr);
                 char some[512];
                 const std::string hello = "{\"QMP\":{}}\n" + first;
+
                 (void)!::write(peer, hello.data(), hello.size());
 
                 while (std::ranges::count(heard, '\n') < 2)
@@ -272,6 +309,7 @@ public:
 
             std::thread qemu(work);
             const auto answer = QmpClient::ask(path, "screendump", Json().set("filename", "a\"b"));
+
             qemu.join();
 
             if (!second.empty())
@@ -284,6 +322,7 @@ public:
 
         const auto good =
             served("{\"return\":{}}\n", "{\"event\":\"RESUME\"}\n{\"return\":{\"status\":\"running\"}}\n");
+
         REQUIRE((good.state == State::Said && good.result["status"].asString() == "running"));
         REQUIRE((served("{\"return\":{}}\n", "{\"event\":\"RES").state == State::Silent));
         ::close(fd);
@@ -311,6 +350,7 @@ public:
             order.entry.spec->memoryMib = 1024;
             order.dir = dir.path();
             const VmCreated made = host.create(order);
+
             REQUIRE_MESSAGE(made.code.empty(), made.error);
 
             struct Gone
@@ -328,17 +368,23 @@ public:
             } gone{ host, made.id };
 
             UPDRAFT_COMPARE(host.start(made.id), std::string());
+
             const std::string picture = dir.path() + "/p.png";
+
             UPDRAFT_COMPARE(host.picture(made.id, picture), std::string());
             UPDRAFT_COMPARE(VmRunner::pictureType(Fs::readFile(picture, VmRunner::kMaxPicture).value_or("")).empty(),
                             false);
             UPDRAFT_COMPARE(host.stop(made.id), std::string());
+
             VmCreate copy = order;
+
             copy.entry.spec.reset();
             copy.entry.name += "-copy";
             copy.entry.mac = "52:54:00:12:34:57";
             copy.sourceId = made.id;
+
             const VmCreated copied = host.create(copy);
+
             REQUIRE_MESSAGE(copied.code.empty(), copied.error);
             UPDRAFT_COMPARE(host.start(copied.id), std::string());
             UPDRAFT_COMPARE(host.remove(copied.id), std::string());

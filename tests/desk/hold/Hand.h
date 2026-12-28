@@ -3,7 +3,7 @@
 // | Description: Linux: a virtual keyboard or mouse made with uinput, with its device node in a      |
 // |              folder of the test's own.                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <cerrno>
@@ -66,7 +66,9 @@ public:
 
         uinput_setup s{};
         s.id.bustype = BUS_USB;
+
         std::strncpy(s.name, name.c_str(), sizeof s.name - 1);
+
         char sys[64] = {};
 
         if (::ioctl(m_fd, UI_DEV_SETUP, &s) < 0 || ::ioctl(m_fd, UI_DEV_CREATE) < 0 ||
@@ -87,6 +89,7 @@ public:
             unsigned major = 0;
             unsigned minor = 0;
             char colon = 0;
+
             std::ifstream(f.path() / "dev") >> major >> colon >> minor;
             node = (folder / event).string();
             ::unlink(node.c_str());

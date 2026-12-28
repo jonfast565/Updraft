@@ -21,6 +21,7 @@ int ResultsCommandRunner::run(int ring)
     m_collector.onRound = [this, wait]
     {
         const results::Report& report = m_collector.report();
+
         const auto matches = [](const results::Push& p)
         {
             return p.expired;

@@ -97,6 +97,7 @@ std::optional<std::vector<DraftsCommand::Draft>> DraftsCommand::waiting(std::str
         };
 
         std::string problem;
+
         draft.command = CommandDraft::open(o["payload"].asString(), &problem);
         draft.problem = ApproverLabel::revealed(problem);
         out.push_back(std::move(draft));
@@ -126,6 +127,7 @@ std::optional<DraftsCommand::Draft> DraftsCommand::find(const std::string& id, s
     }
 
     *why = "no draft " + id + " is waiting (it may have expired, or been sent or denied)";
+
     return std::nullopt;
 }
 
@@ -345,6 +347,7 @@ std::optional<int> DraftsCommand::seal(const Command& draft, const std::string& 
     }
 
     *built = sealed->seal(std::move(*built), secretKey, trust, m_p.isSet("leave-out"));
+
     return std::nullopt;
 }
 
@@ -414,6 +417,7 @@ CommandLine DraftsCommand::options()
 {
     CommandLine line("updraftctl fleet drafts",
                      "Commands that an AI client proposed and that wait for a person's approval");
+
     line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {

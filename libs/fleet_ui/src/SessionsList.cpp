@@ -73,6 +73,7 @@ void SessionsList::load(Then then)
 void SessionsList::show(const QJsonArray& sessions)
 {
     const QDateTime now = QDateTime::currentDateTimeUtc();
+
     const auto ago = [&](const QJsonValue& v)
     {
         return MachinesModel::relativeTime(QDateTime::fromString(v.toString(), Qt::ISODate), now).toLower();
@@ -128,6 +129,7 @@ void SessionsList::end(const QString& id)
 {
     m_problem.clear();
     emit changed();
+
     const auto onEnded = [this, self = QPointer(this), path = m_path](int status, const QJsonObject& body)
     {
         if (!self || path != m_path)

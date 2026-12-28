@@ -3,7 +3,7 @@
 // | Description: Reads in order; the first failure sticks, and done() is true only when every byte   |
 // |              was used.                                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Text.h"
@@ -46,6 +46,7 @@ public:
     int u8(int max)
     {
         const int number = num<std::uint8_t>();
+
         check(number <= max);
         return number;
     }
@@ -55,6 +56,7 @@ public:
     std::string text(std::size_t max)
     {
         const std::uint32_t n = num<std::uint32_t>();
+
         check(n <= max && n <= m_s.size());
 
         if (!m_ok)
@@ -63,6 +65,7 @@ public:
         }
 
         std::string out(m_s.substr(0, n));
+
         m_s.remove_prefix(n);
         check(base::Text::sanitizeUtf8(out) == out);
         return out;
@@ -71,6 +74,7 @@ public:
     std::string_view rest()
     {
         const std::string_view currentText = m_s;
+
         m_s = {};
         return currentText;
     }

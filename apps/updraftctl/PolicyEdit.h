@@ -3,7 +3,7 @@
 // | Description: One policy edit: read the current document (verified when asked), apply the action, |
 // |              sign, write or push.                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "TrustOption.h"
@@ -34,6 +34,7 @@ private:
     static bool exists(const std::string& path)
     {
         std::error_code ec;
+
         return std::filesystem::exists(base::Fs::path(path), ec);
     }
 

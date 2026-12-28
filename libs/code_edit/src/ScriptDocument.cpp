@@ -22,7 +22,9 @@ void ScriptDocument::setArea(QQuickItem* area)
     }
 
     m_area = area;
+
     auto* held = area->property("textDocument").value<QQuickTextDocument*>();
+
     m_doc = held ? held->textDocument() : nullptr;
 
     if (!m_doc)
@@ -115,6 +117,7 @@ QTextCursor ScriptDocument::cursor() const
     const int end = m_area->property("selectionEnd").toInt();
     const int at = m_area->property("cursorPosition").toInt();
     const int last = std::max(0, m_doc->characterCount() - 1); // none at all while another text comes in
+
     cursor.setPosition(std::clamp(at == end ? start : end, 0, last));
     cursor.setPosition(std::clamp(at, 0, last), QTextCursor::KeepAnchor);
     return cursor;
@@ -153,6 +156,7 @@ void ScriptDocument::follow()
     if (!m_words.isEmpty())
     {
         const auto found = completions();
+
         offer(found.length || (m_suggests && startsWord()) ? found.words : QStringList(), m_pickFirst);
     }
 
@@ -276,6 +280,7 @@ void ScriptDocument::offer(const QStringList& words, bool pickFirst)
 code_edit::CodeLanguage::Completions ScriptDocument::completions() const
 {
     const auto* language = m_highlighter->language();
+
     return language ? language->complete(m_doc->toPlainText(), cursor().position())
                     : code_edit::CodeLanguage::Completions();
 }
@@ -295,6 +300,7 @@ void ScriptDocument::setSuggests(bool on)
 bool ScriptDocument::startsWord() const
 {
     const int at = m_area->property("cursorPosition").toInt();
+
     return at > 0 && QStringLiteral("$/{!").contains(m_doc->characterAt(at - 1));
 }
 
@@ -308,6 +314,7 @@ void ScriptDocument::suggest()
     }
 
     m_typedAt = -1;
+
     const QChar typed = m_doc->characterAt(at - 1);
     const bool starts = startsWord();
 
@@ -341,8 +348,11 @@ void ScriptDocument::setChoice(int i)
 void ScriptDocument::take(const QString& word)
 {
     QTextCursor textCursor = cursor();
+
     textCursor.clearSelection();
+
     const int typed = completions().length;
+
     dismiss();
 
     if (word.isEmpty())
@@ -376,6 +386,7 @@ std::pair<qsizetype, qsizetype> ScriptDocument::placeOf(const QString& text, int
     }
 
     from = column - 1;
+
     const QChar first = text[from];
     const bool quoted = first == u'"' || first == u'\'' || first == u'`';
     qsizetype end = from + 1;
@@ -436,6 +447,7 @@ QString ScriptDocument::problemAt(int position) const
 QString ScriptDocument::chosen() const
 {
     const QString text = cursor().selectedText();
+
     return text.contains(QChar::ParagraphSeparator) ? QString() : text;
 }
 

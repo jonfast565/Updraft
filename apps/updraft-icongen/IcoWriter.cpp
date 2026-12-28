@@ -22,6 +22,7 @@ bool IcoWriter::write(const QString& path, const std::function<QImage(int)>& ren
     {
         QByteArray png;
         QBuffer buf(&png);
+
         buf.open(QIODevice::WriteOnly);
 
         if (!render(s).save(&buf, "PNG"))
@@ -34,6 +35,7 @@ bool IcoWriter::write(const QString& path, const std::function<QImage(int)>& ren
 
     QByteArray out;
     QDataStream ds(&out, QIODevice::WriteOnly);
+
     ds.setByteOrder(QDataStream::LittleEndian);
     ds << quint16(0) << quint16(1) << quint16(sizes.size());
 
@@ -41,6 +43,7 @@ bool IcoWriter::write(const QString& path, const std::function<QImage(int)>& ren
     for (int i = 0; i < sizes.size(); ++i)
     {
         const quint8 dim = sizes[i] >= 256 ? 0 : quint8(sizes[i]); // 0 means 256
+
         ds << dim << dim << quint8(0) << quint8(0) << quint16(1) << quint16(32) << quint32(pngs[i].size()) << offset;
         offset += quint32(pngs[i].size());
     }
@@ -51,5 +54,6 @@ bool IcoWriter::write(const QString& path, const std::function<QImage(int)>& ren
     }
 
     QFile file(path);
+
     return file.open(QIODevice::WriteOnly) && file.write(out) == out.size();
 }

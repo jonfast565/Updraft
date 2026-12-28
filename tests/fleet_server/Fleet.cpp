@@ -31,6 +31,7 @@ Fleet::Fleet(const std::string& url)
     }
 
     REQUIRE(tx.commit());
+
     base::Json rules = base::Json::Array{};
 
     for (int r = 0; r < kRules; ++r)
@@ -41,6 +42,7 @@ Fleet::Fleet(const std::string& url)
     }
 
     std::string why;
+
     REQUIRE_MESSAGE(machines->setRules(rules, &why), why);
     REQUIRE(db->execute(
         "INSERT INTO rule_exceptions(rule, machine, reason, last_day, made, made_by) VALUES ('rule-1', ?, 'known', '2027-01-01', '2026-12-01T00:00:00Z', 'olaf')",
@@ -114,6 +116,7 @@ void Fleet::answer(int c) const
     for (int n = 0; n < kMachines; n += 1 + c % 3)
     {
         const auto& outcome = outcomes[(n + c) % 6];
+
         REQUIRE(db->execute(
             "INSERT INTO command_results(command, machine, received, outcome, code, final, exit_code) VALUES (?,?,?,?,?,?,0)",
             {

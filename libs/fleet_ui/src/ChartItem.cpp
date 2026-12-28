@@ -17,6 +17,7 @@ ChartItem::ChartItem(QQuickItem* parent)
 {
     setImplicitSize(160, 28);
     setAntialiasing(true);
+
     const auto onChanged = [this]
     {
         update();
@@ -99,6 +100,7 @@ QString ChartItem::summary() const
     };
 
     const auto [lo, hi] = std::minmax_element(m_at.begin(), m_at.end(), byValue);
+
     return tr("%1: now %2, lowest %3, highest %4")
         .arg(m_name, valueText(m_at.last().value), valueText(lo->value), valueText(hi->value));
 }
@@ -116,6 +118,7 @@ std::pair<double, double> ChartItem::scale() const
     };
 
     const auto [lo, hi] = std::minmax_element(m_at.begin(), m_at.end(), byValue);
+
     return hi->value - lo->value < 1e-9 ? std::pair(lo->value - 1, hi->value + 1)
                                         : std::pair(lo->value, hi->value); // a flat line sits in the middle
 }
@@ -151,6 +154,7 @@ QString ChartItem::textAt(double x) const
     }
 
     const QDateTime when = QDateTime::fromMSecsSinceEpoch(qint64(m_at[best].when * 1000));
+
     return tr("%1 on %2")
         .arg(valueText(m_at[best].value), m_gap > 0 ? QLocale().toString(when.toUTC().date(), QLocale::ShortFormat)
                                                     : QLocale().toString(when, QLocale::ShortFormat));
@@ -166,10 +170,13 @@ void ChartItem::stretch(QPainter* p, int first, int last) const
     }
 
     QPainterPath area = line;
+
     area.lineTo(at(last).x(), height() - 1);
     area.lineTo(at(first).x(), height() - 1);
     area.closeSubpath();
+
     QColor fill = m_color;
+
     fill.setAlphaF(0.14f);
     p->fillPath(area, fill);
     p->setPen(QPen(m_color, 1.5, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin));
@@ -207,6 +214,7 @@ void ChartItem::paint(QPainter* p)
     }
 
     const QPointF end = at(int(m_at.size()) - 1);
+
     p->fillRect(QRectF(end.x() - 2, end.y() - 2, 4, 4), m_color); // now
 }
 

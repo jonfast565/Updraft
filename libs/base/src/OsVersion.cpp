@@ -132,6 +132,7 @@ std::string OsVersion::macPrettyName(int major, int minor, int micro)
     }
 
     const char* name = macCodename(major, minor);
+
     return name ? "macOS " + std::string(name) + " (" + version + ")" : "macOS " + version;
 }
 
@@ -184,9 +185,11 @@ std::string OsVersion::linuxPrettyName(const std::function<std::string(const std
                                        const std::string& unameFallback)
 {
     Release release;
+
     const auto firstLine = [&](const std::string& path)
     {
         const std::string content = read(path);
+
         return Text::trimmed(content.substr(0, content.find('\n')));
     };
 
@@ -260,10 +263,12 @@ std::string OsVersion::prettyName()
     return out;
 #elif defined(__HAIKU__)
     struct utsname u{};
+
     return ::uname(&u) == 0 ? "Haiku " + Text::replaceAll(u.release, "~", "/") : "Haiku"; // R1~beta6 is R1/beta6
 #else
     struct utsname u{};
     const std::string fallback = ::uname(&u) == 0 ? std::string(u.sysname) + " " + u.release : "unknown";
+
     return linuxPrettyName(readAll, fallback);
 #endif
 }
@@ -272,9 +277,11 @@ std::string OsVersion::kernelVersion()
 {
 #ifdef _WIN32
     const WinVersion v = winVersion();
+
     return std::to_string(v.major) + "." + std::to_string(v.minor) + "." + std::to_string(v.build);
 #else
     struct utsname u{};
+
     return ::uname(&u) == 0 ? std::string(u.release) : std::string();
 #endif
 }

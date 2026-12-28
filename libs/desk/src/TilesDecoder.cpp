@@ -27,6 +27,7 @@ ImagePtr TilesDecoder::decode(const Packet& p, std::string* err)
     const auto refuse = [&](const char* why)
     {
         *err = why;
+
         return nullptr;
     };
 
@@ -63,6 +64,7 @@ ImagePtr TilesDecoder::decode(const Packet& p, std::string* err)
     };
 
     const bool drawn = d->pack.draw(p.data, { p.width, p.height }, p.key, paper);
+
     return drawn ? ImagePtr(d->picture) : refuse("a damaged picture");
 }
 

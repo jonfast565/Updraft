@@ -16,12 +16,17 @@ public:
     void textColoursAndCursor()
     {
         Screen screen(20, 4);
+
         screen.write("plain \x1b[1;31mred\x1b[0m\r\n\xe4\xb8\xad!\x1b[7mx");
+
         const auto top = screen.screenLine();
+
         UPDRAFT_COMPARE(screen.text(top), std::string("plain red"));
         UPDRAFT_COMPARE(screen.text(top + 1), std::string("\xe4\xb8\xad!x"));
+
         const Cell red = screen.cell(top, 6);
         const Cell wide = screen.cell(top + 1, 0);
+
         REQUIRE((red.bold && !red.foreground.isDefault && red.foreground.red > red.foreground.blue &&
                  red.background.isDefault));
         REQUIRE((wide.width == 2 && screen.cell(top + 1, 1).text.empty() && screen.cell(top + 1, 3).reverse));
@@ -51,7 +56,9 @@ public:
         {
             // 0 is "black": seldom written, and meant to be dark
             screen.write("\r\x1b[" + std::to_string(i < 8 ? 30 + i : 82 + i) + "mx");
+
             const Colour colour = screen.cell(screen.screenLine(), 0).foreground;
+
             REQUIRE_MESSAGE(light(colour.red, colour.green, colour.blue) / back >= 4.5, i);
         }
     }
@@ -88,6 +95,7 @@ public:
         REQUIRE(screen.firstLine() > 1900);
         UPDRAFT_COMPARE(screen.text(screen.firstLine()), "line " + std::to_string(screen.firstLine()));
         screen.write("\x1b[?1049hfull");
+
         const auto lines = screen.screenLine();
 
         for (int i = 0; i < 50; ++i)
@@ -106,6 +114,7 @@ public:
     void smallerWithMarginsAndASavedCursor()
     {
         Screen screen(80, 30);
+
         screen.write("\x1b[29;70Hx\x1b"
                      "7\x1b[20;28r\x1b[?6h\x1b[31mred");
         screen.resize(10, 2);
@@ -122,6 +131,7 @@ public:
     void keys()
     {
         Screen screen;
+
         UPDRAFT_COMPARE(screen.key(Key::Up), std::string("\x1b[A"));
         screen.write("\x1b[?1h");
         UPDRAFT_COMPARE(screen.key(Key::Up), std::string("\x1bOA"));
@@ -142,6 +152,7 @@ public:
     void pastes()
     {
         Screen screen;
+
         UPDRAFT_COMPARE(screen.pasted("a\r\nb\nc\td\x1b[201~\x03 \xc2\x9b"), std::string("a\rb\rc\td[201~ "));
         screen.write("\x1b[?2004h");
         UPDRAFT_COMPARE(screen.pasted("x\x1b[201~y"), std::string("\x1b[200~x[201~y\x1b[201~"));
@@ -150,6 +161,7 @@ public:
     void aProgramReachesNothingElse()
     {
         Screen screen;
+
         screen.write("\x1b]52;c;c2VjcmV0\x07\x1b]52;c;?\x07"); // set and read the clipboard
         UPDRAFT_COMPARE(screen.takeReplies(), std::string());
         screen.write("\x1b]0;safe\x07");
@@ -175,6 +187,7 @@ public:
     void sequencesOfAnInsaneSize()
     {
         Screen screen(20, 4);
+
         screen.write("\x1b[b\x1b[9999999999b"
                      "a\x1b[3b.\x1b[99999999b");
         UPDRAFT_COMPARE(screen.text(screen.screenLine()).substr(0, 6), std::string("aaaa.."));
@@ -196,6 +209,7 @@ public:
     void mouseOnlyWhereWanted()
     {
         Screen screen;
+
         UPDRAFT_COMPARE(screen.mouse(2, 3, 1, true), std::string());
         screen.write("\x1b[?1000h\x1b[?1006h");
         REQUIRE(screen.wantsMouse());

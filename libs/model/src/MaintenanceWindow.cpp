@@ -26,6 +26,7 @@ bool MaintenanceWindow::contains(TimePoint t) const
     const int minute = time.minuteOfDay();
     const int day = time.weekday();
     const int prevDay = day == 1 ? 7 : day - 1;
+
     auto dayOk = [&](int d)
     {
         return days.empty() || days.count(d) > 0;
@@ -86,6 +87,7 @@ TimePoint MaintenanceWindow::nextStart(TimePoint from) const
         start.hour = startMinute / 60;
         start.minute = startMinute % 60;
         start.second = 0;
+
         TimePoint candidate = LocalTime::toUtc(start);
 
         if (!LocalTime::exists(start))

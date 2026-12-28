@@ -6,6 +6,7 @@ namespace updraft::test::httpcases
 void CurlBackend::runUntil(const std::function<bool()>& done, int ms)
 {
     const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+
     std::function<void()> tick = [&]
     {
         if (done() || std::chrono::steady_clock::now() > end)

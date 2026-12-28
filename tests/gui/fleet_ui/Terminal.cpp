@@ -10,6 +10,7 @@ Terminal::Terminal(bool active)
 {
     REQUIRE(item);
     item->pane()->setActive(active);
+
     const auto onTyped = [this](const QByteArray& b)
     {
         typed += b;

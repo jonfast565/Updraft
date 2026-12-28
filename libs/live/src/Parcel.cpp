@@ -71,6 +71,7 @@ std::optional<Parcel> Parcel::parse(std::string_view text, std::string* err)
 std::string Parcel::dump() const
 {
     Json object = Json::Object{};
+
     object.set("from", std::int64_t(from)).set("ack", std::int64_t(ack));
 
     if (carries)

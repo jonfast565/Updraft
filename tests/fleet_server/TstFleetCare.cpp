@@ -77,6 +77,7 @@ Json wakeReport(const std::string& machine, const std::string& network, const st
 Json disksReport(const std::string& machine, double total, double used)
 {
     DiskReport report;
+
     report.add("/", true, total, used);
 
     report.disks =
@@ -138,18 +139,23 @@ public:
         for (const std::string& url : Store::urls())
         {
             const Store store(url);
+
             store.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 4)), 0);
             store.report(telemetry(Store::kOther, "Roomy", Json().set("disk.free_gb", 400)), 0);
             store.report(telemetry(kThird, "Silent", Json().set("cpu.percent", 1)), 0);
+
             const auto condition = fleet::RuleLanguage::parseCondition("disk.free < 10 GB");
             const Json matching = store.machines->matching(condition.expr, store.now);
+
             UPDRAFT_COMPARE(matching["machines"].size(), std::size_t(1));
             UPDRAFT_COMPARE(matching["machines"][0]["id"].asString(), Store::kMachine);
             REQUIRE(Text::contains(matching["machines"][0]["evidence"].asString(), "disk.free_gb = 4"));
             UPDRAFT_COMPARE(matching["undetermined"].asInt(), std::int64_t(1)); // never listed as a match
+
             // the negation does not list it either: not known is not "no"
             const Json json =
                 store.machines->matching(fleet::RuleLanguage::parseCondition("not disk.free < 10 GB").expr, store.now);
+
             UPDRAFT_COMPARE(json["machines"].size(), std::size_t(1));
             UPDRAFT_COMPARE(json["machines"][0]["id"].asString(), Store::kOther);
         }
@@ -158,8 +164,10 @@ public:
     void theApiRepeatsTheConditionAndNamesTheMistake()
     {
         const Api api;
+
         api.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 4)));
         api.report(telemetry(Store::kOther, "Roomy", Json().set("disk.free_gb", 400)));
+
         const auto ask = [&](const std::string& where)
         {
             return api.call("GET", "/admin/machines?where=" + base::Url::percentEncode(where));
@@ -167,12 +175,17 @@ public:
 
         const std::string where = "disk.free < 10 GB and machine.platform contains \"mac\"";
         const auto answer = ask(where);
+
         UPDRAFT_COMPARE(answer.status, 200);
+
         const Json found = Json::parse(answer.body).value_or(Json());
+
         UPDRAFT_COMPARE(found["where"].asString(), where);
         UPDRAFT_COMPARE(found["machines"].size(), std::size_t(1));
         REQUIRE(found.contains("undetermined"));
+
         const auto bad = ask("disk.fre < 10 GB");
+
         UPDRAFT_COMPARE(bad.status, 400);
         REQUIRE_MESSAGE(Text::contains(bad.body, "column 1: disk has no field"), bad.body.c_str());
         UPDRAFT_COMPARE(ask("").status, 400); // asked for, and empty: not "everybody"
@@ -184,37 +197,50 @@ public:
     void updraftctlFindsAndPushesToWhatItFound()
     {
         const Api api;
+
         api.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 4)));
         api.report(telemetry(Store::kOther, "Roomy", Json().set("disk.free_gb", 400)));
+
         const auto listed = api.ctl({ "machines", "--where", "disk.free < 10 GB" });
+
         UPDRAFT_COMPARE(listed.code, 0);
         REQUIRE_MESSAGE((Text::contains(listed.out, "Low") && !Text::contains(listed.out, "Roomy")),
                         listed.out.c_str());
         REQUIRE(Text::contains(listed.err, "1 machine matches"));
+
         const auto bad = api.ctl({ "machines", "--where", "disk.free <" });
+
         UPDRAFT_COMPARE(bad.code, 1);
         REQUIRE_MESSAGE(Text::contains(bad.err, "column "), bad.err.c_str());
 
         test::TempDir dir;
         auto push = approvedBySomebody(dir.path(), { "push", "--action", "check-now" });
+
         push.push_back("--where");
+
         const auto with = [&](std::initializer_list<std::string> more)
         {
             auto otherPush = push;
+
             otherPush.insert(otherPush.end(), more);
             return api.ctl(otherPush, true);
         };
 
         const auto none = with({ "disk.free < 1 GB" });
+
         UPDRAFT_COMPARE(none.code, 1);
         REQUIRE_MESSAGE(Text::contains(none.err, "nothing was approved or sent"), none.err.c_str());
         UPDRAFT_COMPARE(with({ "disk.free < 10 GB", "--all" }).code, 2);
         UPDRAFT_COMPARE(api.get("/admin/commands")["commands"].size(), std::size_t(0));
+
         const auto sent = with({ "disk.free < 10 GB" });
+
         REQUIRE_MESSAGE(sent.code == 0, sent.err.c_str());
         REQUIRE_MESSAGE(Text::contains(sent.err, Store::kMachine + "  Low"),
                         sent.err.c_str()); // said before it is signed
+
         const Json command = api.get("/admin/commands")["commands"][0];
+
         REQUIRE_MESSAGE(
             (Text::contains(command.dump(), Store::kMachine) && !Text::contains(command.dump(), Store::kOther)),
             command.dump().c_str());
@@ -225,17 +251,23 @@ public:
         for (const std::string& url : Store::urls())
         {
             const Store store(url);
+
             // a machine that claims a tag does not get it
             store.report(telemetry(Store::kMachine, "Low",
                                    Json().set("disk.free_gb", 4).set("tag.lab.set", true).set("tag.vip.set", 1)),
                          0);
             store.report(telemetry(Store::kOther, "Roomy", Json().set("disk.free_gb", 400)), 0);
+
             const auto matching = [&](const std::string& where)
             {
                 const auto condition = fleet::RuleLanguage::parseCondition(where);
+
                 REQUIRE_MESSAGE(condition.ok(), condition.problem().c_str());
+
                 const Json json = store.machines->matching(condition.expr, store.now);
+
                 UPDRAFT_COMPARE(json["undetermined"].asInt(), std::int64_t(0)); // the server knows every tag: no is no
+
                 std::vector<std::string> ids;
 
                 for (const Json& m : json["machines"].array())
@@ -247,14 +279,18 @@ public:
             };
 
             using Ids = std::vector<std::string>;
+
             UPDRAFT_COMPARE(matching("tag.lab.set == true"), Ids{});
             UPDRAFT_COMPARE(store.count("SELECT COUNT(*) FROM telemetry_history WHERE metric LIKE 'tag.%'"),
                             std::int64_t(0));
+
             const MachineAbout about(*store.db);
             std::string why;
+
             const auto change = [&](const std::string& body)
             {
                 const auto parsedChange = MachineAbout::Change::parse(*Json::parse(body), &why);
+
                 REQUIRE_MESSAGE(parsedChange, why.c_str());
                 return *parsedChange;
             };
@@ -270,7 +306,9 @@ public:
             UPDRAFT_COMPARE(matching("tag.lab.set exists"), Ids{ Store::kMachine });
             UPDRAFT_COMPARE(matching("tag.lab.set missing"), Ids{ Store::kOther });
             UPDRAFT_COMPARE(matching(fleet::MachineTags::condition({ "lab", "old" })).size(), std::size_t(2));
+
             const Json machine = store.machines->machine(Store::kOther, store.now);
+
             UPDRAFT_COMPARE(machine["tags"].dump(), std::string(R"(["old","vip"])"));
             UPDRAFT_COMPARE(machine["about_by"].asString(), std::string("sam"));
 
@@ -286,6 +324,7 @@ public:
                 !about.change({ Store::kOther, Store::kMachine }, change(many + "]}"), {}, "alex", store.now, &why));
             REQUIRE(Text::contains(why, "at most 20"));
             UPDRAFT_COMPARE(store.machines->machine(Store::kOther, store.now)["tags"].size(), std::size_t(2));
+
             // nothing left to say: nothing is kept
             REQUIRE(about.change({ Store::kOther }, change(R"({"tags":[]})"), {}, "alex", store.now, &why));
             REQUIRE(!store.machines->machine(Store::kOther, store.now).contains("tags"));
@@ -296,12 +335,17 @@ public:
     void theApiChangesTagsAndNotesAndRecordsIt()
     {
         const Api api;
+
         api.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 4)));
         api.report(telemetry(Store::kOther, "Roomy", Json().set("disk.free_gb", 400)));
+
         const std::string about = "/admin/machines/" + Store::kMachine + "/about";
+
         UPDRAFT_COMPARE(api.call("PUT", about, R"({"tags":["lab"],"note":"Under the desk.\nAsk SECRET-NAME"})").status,
                         200);
+
         const Json json = api.get("/admin/machines/" + Store::kMachine);
+
         UPDRAFT_COMPARE(json["note"].asString(), std::string("Under the desk.\nAsk SECRET-NAME"));
         UPDRAFT_COMPARE(json["about_by"].asString(), std::string("shared admin token"));
         UPDRAFT_COMPARE(api.call("PUT", about, R"({"note":""})").status, 200); // the tags stay
@@ -321,6 +365,7 @@ public:
         }
 
         UPDRAFT_COMPARE(api.call("PUT", "/admin/machines/aaaaaaaaaaaaaaaa/about", R"({"tags":["lab"]})").status, 404);
+
         // several: all or none
         UPDRAFT_COMPARE(api.call("POST", "/admin/tags",
                                  R"({"machines":[")" + Store::kOther + R"(","aaaaaaaaaaaaaaaa"],"add":["x"]})")
@@ -332,6 +377,7 @@ public:
             api.call("POST", "/admin/tags", R"({"machines":[")" + Store::kOther + R"("],"note":"x"})").status, 400);
 
         const auto audit = api.call("GET", "/admin/audit?after=0&limit=500").body;
+
         REQUIRE(Text::contains(audit, "tags-changed"));
         REQUIRE_MESSAGE(!Text::contains(audit, "SECRET-NAME"),
                         audit.c_str()); // what a note says is not repeated in the record
@@ -342,8 +388,10 @@ public:
         for (const std::string& url : Store::urls())
         {
             const Store currentStore(url);
+
             currentStore.report(telemetry(Store::kMachine, "Full", Json().set("cpu.percent", 1)), 0);
             currentStore.report(telemetry(Store::kOther, "Says nothing", Json().set("cpu.percent", 1)), 0);
+
             const auto store = [&](const Json& r)
             {
                 return currentStore.reports->store(Json(Json::Array{ r }), currentStore.now);
@@ -353,7 +401,9 @@ public:
             UPDRAFT_COMPARE(store(disksReport("../x", 100, 95)), 0);
             UPDRAFT_COMPARE(store(disksReport(Store::kMachine, 100, 95).set("report", "x")),
                             0); // refused, and what was there stays
+
             const Json one = currentStore.machines->machine(Store::kMachine, currentStore.now);
+
             UPDRAFT_COMPARE(one["disks"]["volumes"][0]["used_gb"].asNumber(), 95.0);
             UPDRAFT_COMPARE(one["facts"]["disks.fullest_percent"].asInt(), std::int64_t(95));
             UPDRAFT_COMPARE(one["facts"]["volume.system.free_gb"].asNumber(), 5.0);
@@ -370,7 +420,9 @@ public:
         for (const std::string& url : Store::urls())
         {
             const Store currentStore(url);
+
             currentStore.report(telemetry(Store::kMachine, "Desk", Json().set("cpu.percent", 1)), 0);
+
             const auto store = [&](const char* report)
             {
                 return currentStore.reports->store(Json(Json::Array
@@ -388,7 +440,9 @@ public:
                     R"j({"at":"1","states":{"firewall":{"state":"failed","why":"no-rule: sshd (22/tcp)"},"service:web":{"state":"in-place"}},"events":[]})j"),
                 1);
             UPDRAFT_COMPARE(store(R"({"at":"2","states":{"door":{"state":"in-place"}},"events":[]})"), 0);
+
             const Json one = currentStore.machines->machine(Store::kMachine, currentStore.now);
+
             UPDRAFT_COMPARE(one["system"]["firewall"]["why"].asString(), std::string("no-rule: sshd (22/tcp)"));
             UPDRAFT_COMPARE(one["facts"]["kept.differing"].asInt(), std::int64_t(1));
             UPDRAFT_COMPARE(one["facts"]["setting.service.web.state"].asString(), std::string("in-place"));
@@ -404,6 +458,7 @@ public:
         for (const std::string& url : Store::urls())
         {
             const Store store(url);
+
             const auto wakeable = [&](const Json& r)
             {
                 return store.reports->store(Json(Json::Array{ r }), store.now);
@@ -412,7 +467,9 @@ public:
             store.report(telemetry(Store::kMachine, "Lobby", Json().set("cpu.percent", 1)), 30);
             store.report(telemetry(Store::kOther, "Always on", Json().set("cpu.percent", 1)), 0);
             store.report(telemetry(kThird, "Elsewhere", Json().set("cpu.percent", 1)), 30);
+
             const std::string mac = "a4:83:e7:01:02:03";
+
             UPDRAFT_COMPARE(wakeable(wakeReport(Store::kMachine, "office", { mac }, false)), 1);
             UPDRAFT_COMPARE(wakeable(wakeReport(Store::kOther, "office", {}, true)), 1);
             UPDRAFT_COMPARE(wakeable(wakeReport(kThird, "attic", { "a4:83:e7:01:02:04" }, true)),
@@ -432,22 +489,26 @@ public:
             const auto plan = [&](const std::vector<std::string>& ids)
             {
                 fleet::WakePlan wakePlan;
+
                 REQUIRE(fleet::WakePlan::read(
                     WakeStore(*store.db).plan(ids, store.machines->machines(store.now)["machines"]), &wakePlan));
                 return wakePlan;
             };
 
             const auto currentPlan = plan({ Store::kMachine, Store::kOther, kThird, "aaaaaaaaaaaaaaaa" });
+
             UPDRAFT_COMPARE(currentPlan.sends.size(), std::size_t(1));
             UPDRAFT_COMPARE(currentPlan.sends[0].sender, Store::kOther);
             UPDRAFT_COMPARE(currentPlan.sends[0].wake.macs, std::vector<std::string>{ mac });
             UPDRAFT_COMPARE(currentPlan.missing.size(), std::size_t(2));
             UPDRAFT_COMPARE(currentPlan.missing[0].why, std::string("is online"));
             REQUIRE(Text::contains(currentPlan.missing[1].why, "attic"));
+
             // an address shows up nowhere else
             REQUIRE(!Text::contains(store.machines->machine(Store::kMachine, store.now).dump() +
                                         store.machines->machines(store.now).dump(),
                                     mac));
+
             // turned off by the owner
             UPDRAFT_COMPARE(wakeable(wakeReport(Store::kMachine, "", {}, false)), 1);
             REQUIRE(Text::contains(plan({ Store::kMachine }).missing[0].why, "report.wake"));
@@ -457,28 +518,37 @@ public:
     void updraftctlWakesThroughAnotherMachine()
     {
         const AgeingApi api;
+
         api.api.report(telemetry(Store::kMachine, "Lobby", Json().set("cpu.percent", 1)));
         api.api.report(telemetry(Store::kOther, "Always on", Json().set("cpu.percent", 1)));
         api.api.report(wakeReport(Store::kMachine, "office", { "a4:83:e7:01:02:03" }, false));
         api.api.report(wakeReport(Store::kOther, "office", {}, true));
         api.lastSeenDaysAgo(Store::kMachine, 30);
+
         const auto dry = api.api.ctl(approvedBySomebody(api.dir.path(), { "wake", Store::kMachine, "--dry-run" }));
+
         REQUIRE_MESSAGE(dry.code == 0, dry.err.c_str());
+
         const std::string payload =
             base::Crypto::fromBase64Up(Json::parse(dry.out).value_or(Json())["payload"].asString(), 65536).value_or("");
+
         REQUIRE_MESSAGE((Text::contains(payload, Store::kOther) && Text::contains(payload, "a4:83:e7:01:02:03") &&
                          !Text::contains(payload, Store::kMachine)),
                         payload.c_str());
 
         const auto sent = api.api.ctl(approvedBySomebody(api.dir.path(), { "wake", Store::kMachine }));
+
         REQUIRE_MESSAGE(sent.code == 0, sent.err.c_str());
+
         const std::string listed = api.api.call("GET", "/admin/commands").body;
         const std::string audit = api.api.call("GET", "/admin/audit?after=0&limit=500").body;
+
         REQUIRE_MESSAGE(Text::contains(listed, "1 address"), listed.c_str());
         REQUIRE((!Text::contains(listed, "a4:83:e7") &&
                  !Text::contains(audit, "a4:83:e7"))); // viewers read the first, the second is kept long
 
         const auto awake = api.api.ctl(approvedBySomebody(api.dir.path(), { "wake", Store::kOther }));
+
         UPDRAFT_COMPARE(awake.code, 1);
         REQUIRE_MESSAGE(Text::contains(awake.err, "Always on is online"), awake.err.c_str());
         UPDRAFT_COMPARE(api.api.call("GET", "/admin/wake").status, 400);
@@ -492,17 +562,22 @@ public:
         for (const std::string& url : Store::urls())
         {
             const Store currentStore(url);
+
             currentStore.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 4)), 0);
             currentStore.report(telemetry(Store::kOther, "Roomy", Json().set("disk.free_gb", 400)), 0);
             currentStore.report(telemetry(kThird, "Silent", Json().set("cpu.percent", 1)), 0);
+
             std::string why;
+
             const auto rules = [&](const std::string& json)
             {
                 const Json parsed = *Json::parse(json);
+
                 REQUIRE_MESSAGE(currentStore.machines->setRules(parsed["rules"], &why), why);
             };
 
             rules(kDiskRule);
+
             const ExceptionStore store(*currentStore.db);
 
             for (const std::string& m : { Store::kMachine, Store::kOther, kThird })
@@ -517,13 +592,16 @@ public:
             };
 
             const Json json = rule(currentStore.now);
+
             UPDRAFT_COMPARE(json["fail"].asInt(), std::int64_t(0));
             UPDRAFT_COMPARE(json["pass"].asInt(), std::int64_t(1));
             UPDRAFT_COMPARE(json["unknown"].asInt(), std::int64_t(1)); // an exception does not hide what nobody knows
             UPDRAFT_COMPARE(json["excepted"].asInt(), std::int64_t(1));
             UPDRAFT_COMPARE(json["failing"].size(), std::size_t(0));
             UPDRAFT_COMPARE(json["excepted_machines"][0]["reason"].asString(), std::string("New disk ordered"));
+
             const Json machine = currentStore.machines->machine(Store::kMachine, currentStore.now);
+
             UPDRAFT_COMPARE(machine["compliance"]["excepted"].asInt(), std::int64_t(1));
             UPDRAFT_COMPARE(machine["compliance"]["rate"].asNumber(), 0.0);
             UPDRAFT_COMPARE(machine["findings"][0]["verdict"].asString(), std::string("Excepted"));
@@ -531,6 +609,7 @@ public:
 
             // its time is up, also before anything tidied it away
             const auto later = currentStore.now + std::chrono::hours(24 * 4);
+
             UPDRAFT_COMPARE(rule(later)["fail"].asInt(), std::int64_t(1));
             UPDRAFT_COMPARE(store.takeEnded(currentStore.now).size(), std::size_t(0));
             UPDRAFT_COMPARE(store.takeEnded(later).size(), std::size_t(3));
@@ -548,11 +627,14 @@ public:
     void exceptionsAreMadeAndEndedThroughTheApi()
     {
         const Api api;
+
         api.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 4)));
         REQUIRE(api.call("PUT", "/admin/rules", kDiskRule).status == 200);
+
         const std::string path = "/admin/exceptions/disk/" + Store::kMachine;
         const std::string until = fleet::RuleException::day(base::Time::now() + std::chrono::hours(48));
         const std::string body = Json().set("reason", "SECRET-REASON").set("until", until).dump();
+
         UPDRAFT_COMPARE(api.call("PUT", path, body).status, 200);
         UPDRAFT_COMPARE(api.get("/admin/exceptions")["exceptions"][0]["until"].asString(), until);
         UPDRAFT_COMPARE(api.get("/admin/compliance")["rules"][0]["excepted"].asInt(), std::int64_t(1));
@@ -566,6 +648,7 @@ public:
         REQUIRE(api.call("PUT", "/admin/rules", R"({"rules":[]})").status ==
                 200); // the rule goes, and says what went with it
         UPDRAFT_COMPARE(api.get("/admin/exceptions")["exceptions"].size(), std::size_t(0));
+
         const std::string audit = api.call("GET", "/admin/audit?after=0&limit=500").body;
 
         for (const char* said : { "exception-made", "ended by hand", "the rule changed" })
@@ -581,13 +664,18 @@ public:
         for (const std::string& url : Store::urls())
         {
             const Store store(url);
+
             store.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 4)), 0);
             store.report(telemetry(Store::kOther, "Roomy", Json().set("disk.free_gb", 400)), 0);
+
             std::string why;
             const Json rules = *Json::parse(
                 R"([{"id":"disk","title":"D","fact":"disk.free_gb","op":"ge","value":10},{"id":"cpu","title":"C","fact":"cpu.percent","op":"lt","value":90}])");
+
             REQUIRE_MESSAGE(store.machines->setRules(rules, &why), why);
+
             const ComplianceHistory history(*store.db);
+
             const auto count = [&](int daysAgo)
             {
                 REQUIRE(history.note(store.machines->compliance(store.now), store.daysAgo(daysAgo)));
@@ -598,9 +686,11 @@ public:
             count(1); // the server did not run the day between: nothing is made up for it
             store.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 40)), 0);
             count(1); // the last count of a day stands
+
             const Json now = store.machines->rules();
             const Json disk = history.read("disk", now);
             const Json all = history.read("", now);
+
             UPDRAFT_COMPARE(disk["days"].size(), std::size_t(2));
             UPDRAFT_COMPARE(disk["days"][0]["day"].asString(), std::string("2026-12-18"));
             UPDRAFT_COMPARE(disk["days"][0]["fail"].asInt(), std::int64_t(1));
@@ -618,18 +708,22 @@ public:
     {
         const Store store("sqlite::memory:");
         std::string why;
+
         REQUIRE(store.machines->setRules(
             *Json::parse(R"([{"id":"disk","title":"D","fact":"disk.free_gb","op":"ge","value":10}])"), &why));
         store.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 4)), 0);
         REQUIRE(ExceptionStore(*store.db).save(
             { "disk", Store::kMachine, "x", "2026-12-21", "alice", "2026-12-21T12:00:00Z" }, &why));
+
         int told = 0;
+
         const auto changed = [&](std::initializer_list<std::string>)
         {
             ++told;
         };
 
         FleetCare care(*store.db, *store.machines, *store.audit, changed);
+
         const auto day = [&](std::size_t i)
         {
             return ComplianceHistory(*store.db).read("disk", store.machines->rules())["days"][i];
@@ -641,7 +735,9 @@ public:
         care.tick(store.now + std::chrono::hours(12)); // midnight: the exception is over, and consoles hear of it
         UPDRAFT_COMPARE(told, 1);
         UPDRAFT_COMPARE(day(1)["fail"].asInt(), std::int64_t(1));
+
         const Api api;
+
         UPDRAFT_COMPARE(api.get("/admin/compliance/history")["days"].size(), std::size_t(0));
         UPDRAFT_COMPARE(api.call("GET", "/admin/compliance/history?rule=nope").status, 404);
     }
@@ -649,20 +745,27 @@ public:
     void updraftctlExceptsAMachine()
     {
         const Api api;
+
         api.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 4)));
         REQUIRE(api.call("PUT", "/admin/rules", kDiskRule).status == 200);
         UPDRAFT_COMPARE(api.ctl({ "compliance", "--fail-on-noncompliant" }).code, 1);
         UPDRAFT_COMPARE(api.ctl({ "except", "--rule", "disk", "--machine", Store::kMachine }).code, 2);
+
         const std::string until = fleet::RuleException::day(base::Time::now() + std::chrono::hours(48));
         const auto made = api.ctl(
         {
             "except", "--rule", "disk", "--machine", Store::kMachine, "--until", until, "--reason", "New disk ordered"
         });
+
         REQUIRE_MESSAGE(made.code == 0, made.err);
+
         const auto csv = api.ctl({ "compliance", "--csv" });
+
         REQUIRE_MESSAGE(Text::contains(csv.out, "\"Excepted\",\"" + Store::kMachine + "\""), csv.out);
         REQUIRE(api.ctl({ "machines", "--csv" }).out.starts_with("machine,label,"));
+
         const auto now = api.ctl({ "compliance", "--fail-on-noncompliant" });
+
         REQUIRE_MESSAGE(
             (now.code == 0 && Text::contains(now.out, "excepted 1") && Text::contains(now.out, "New disk ordered")),
             now.out);
@@ -683,7 +786,9 @@ public:
         }
 
         REQUIRE(api.call("PUT", "/admin/rules", kDiskRule).status == 200);
+
         const std::string until = fleet::RuleException::day(base::Time::now() + std::chrono::hours(48));
+
         const auto except = [&](const std::string& m)
         {
             return api.ctl({ "except", "--rule", "disk", "--machine", m, "--until", until, "--reason", "r" });
@@ -695,6 +800,7 @@ public:
         }
 
         const std::string kept = api.ctl({ "except" }).out;
+
         REQUIRE_MESSAGE((Text::contains(kept, Store::kOther) && Text::contains(kept, Store::kMachine) &&
                          !Text::contains(kept, near)),
                         kept);
@@ -709,6 +815,7 @@ public:
         })
         {
             const auto currentExcept = except(m);
+
             REQUIRE_MESSAGE((currentExcept.code == 1 && Text::contains(currentExcept.err, why)), currentExcept.err);
         }
     }
@@ -718,6 +825,7 @@ public:
         for (const std::string& url : Store::urls())
         {
             const Store store(url);
+
             const auto install = [&](const std::string& m)
             {
                 return Json()
@@ -741,7 +849,9 @@ public:
                 store.report(install(m), 0);
                 store.report(state(m), 0);
                 store.report(wakeReport(m, "office", { "a4:83:e7:01:02:03" }, false), 0);
+
                 std::string why;
+
                 REQUIRE(ExceptionStore(*store.db).save(
                     { "disk", m, "x", "2026-12-24", "alice", "2026-12-21T12:00:00Z" }, &why));
                 store.report(Json()
@@ -765,10 +875,12 @@ public:
                 REQUIRE(store.db->execute(
                     "INSERT INTO assignment_machines(assignment, machine, number, since, automatic, done) VALUES (1,?,7,'2026-12-21T12:00:00Z',0,0)",
                     { m }));
+
                 AlertStore alerts(*store.db);
                 AlertStore::Alert alert;
                 alert.machine = m;
                 alert.since = "2026-12-21T12:00:00Z";
+
                 REQUIRE((alerts.add(alert) && alerts.silence({ m, "", "2027-01-01T00:00:00Z", "oscar" })));
                 alerts.setOnLine(m, true);
                 REQUIRE(store.db->execute(
@@ -788,7 +900,9 @@ public:
             };
 
             UPDRAFT_COMPARE(counted(), std::int64_t(2));
+
             const ForgottenMachines forgotten(*store.db);
+
             REQUIRE(forgotten.forget(Store::kMachine, store.now));
             REQUIRE(forgotten.forget(Store::kMachine, store.now)); // twice does no harm
 
@@ -801,6 +915,7 @@ public:
                  })
             {
                 const std::string of = std::string("SELECT COUNT(*) FROM ") + table + " WHERE machine = ?";
+
                 REQUIRE_MESSAGE(store.count(of.c_str(), { Store::kMachine }) == 0, table);
                 REQUIRE_MESSAGE(store.count(of.c_str(), { Store::kOther }) > 0, table);
             }
@@ -820,11 +935,14 @@ public:
     {
         test::TempDir dir;
         test::AccountsServer server(dir.filePath("fleet.sqlite"));
+
         server.start();
         server.add("alice", accounts::Role::Admin);
         server.add("oscar", accounts::Role::Operator);
+
         const std::string alice = server.token("alice");
         const std::string path = "/admin/machines/" + Store::kMachine;
+
         UPDRAFT_COMPARE(server
                             .call("POST", "/v1/report", "",
                                   Json().set("reports", Json::Array
@@ -835,13 +953,17 @@ public:
                             .status,
                         200);
         UPDRAFT_COMPARE(server.call("DELETE", path, alice).status, 409);
+
         std::string err;
         const auto db = db::Database::open("sqlite://" + dir.filePath("fleet.sqlite"), &err);
+
         REQUIRE_MESSAGE(db, err.c_str());
         REQUIRE(db->execute("UPDATE machine_telemetry SET received = ?",
                             { base::Time::toIso(base::Time::now() - std::chrono::days(30)) }));
         UPDRAFT_COMPARE(server.call("DELETE", path, server.token("oscar")).status, 403);
+
         const auto shared = server.call("DELETE", path, "shared");
+
         REQUIRE_MESSAGE((shared.status == 403 && Text::contains(shared.text, "person's admin account")),
                         shared.text.c_str());
         UPDRAFT_COMPARE(server.call("DELETE", "/admin/machines/" + Store::kOther, alice).status, 404);
@@ -849,9 +971,12 @@ public:
         const auto ctl = [&](const std::vector<std::string>& ids)
         {
             std::vector<std::string> args{ "fleet", "forget" };
+
             args.insert(args.end(), ids.begin(), ids.end());
             args.insert(args.end(), { "--server", server.base(), "--token-file", ::updraft::test::tokenFile(alice) });
+
             test::Process process;
+
             process.start(UPDRAFTCTL_EXE, args);
             REQUIRE(process.waitForFinished(60000));
             return process.exitCode();
@@ -861,7 +986,9 @@ public:
         UPDRAFT_COMPARE(ctl({ Store::kMachine }), 0);
         UPDRAFT_COMPARE(ctl({ Store::kMachine }), 1);
         UPDRAFT_COMPARE(server.call("GET", "/admin/machines", alice).body["machines"].size(), std::size_t(0));
+
         const std::string audit = server.call("GET", "/admin/audit?after=0&limit=500", alice).text;
+
         REQUIRE_MESSAGE((Text::contains(audit, "machine-forgotten") && Text::contains(audit, "alice")), audit.c_str());
     }
 
@@ -871,11 +998,15 @@ public:
         const std::string file = dir.path() + "/agent.json";
         const std::string root = dir.path() + "/root.pem";
         const test::TestFleet fleet;
+
         REQUIRE(base::Fs::writeFileAtomic(root, fleet.root.front().pem()));
+
         const auto init = [&](std::vector<std::string> args)
         {
             args.insert(args.begin(), { "fleet", "init", "-o", file });
+
             test::Process process;
+
             process.start(UPDRAFTCTL_EXE, args);
             REQUIRE(process.waitForFinished(60000));
             return process.exitCode();
@@ -896,9 +1027,11 @@ public:
             "https://fleet.example.org/", "--group", "lab"
         }),
                         0);
+
         const std::string text = base::Fs::readFile(file, 1 << 20).value();
         std::string why;
         const auto config = agent::AgentConfig::fromJson(text, &why);
+
         REQUIRE_MESSAGE(config, why);
         UPDRAFT_COMPARE(config->report.url, std::string("https://fleet.example.org/v1/report"));
         REQUIRE((config->products.size() == 1 && config->hostGroups == std::vector<std::string>{ "lab" } &&
@@ -918,10 +1051,13 @@ public:
         const std::string code =
             EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf), base::Crypto::generateKeyPair().secretKey)
                 ->text();
+
         REQUIRE(base::Fs::remove(file));
         UPDRAFT_COMPARE(init({ "--root", root, "--server", "https://fleet.example.org", "--code", "no code" }), 2);
         UPDRAFT_COMPARE(init({ "--root", root, "--server", "https://fleet.example.org", "--code", code }), 0);
+
         const auto least = agent::AgentConfig::fromJson(base::Fs::readFile(file, 1 << 20).value(), &why);
+
         REQUIRE_MESSAGE(least, why);
         REQUIRE((least->products.empty() && least->enrolCode == code));
 
@@ -929,7 +1065,9 @@ public:
         UPDRAFT_COMPARE(init({ "--old", "--root", root, "--server", "https://fleet.example.org", "--code", code }),
                         2); // no TLS there
         UPDRAFT_COMPARE(init({ "--old", "--root", root, "--server", "http://192.0.2.7:8446", "--code", code }), 0);
+
         const base::Json old = *base::Json::parse(base::Fs::readFile(file, 1 << 20).value());
+
         UPDRAFT_COMPARE(old["source"]["url"].asString() + " " + old["report"]["url"].asString(),
                         std::string("http://192.0.2.7:8446/updates http://192.0.2.7:8446"));
     }
@@ -939,6 +1077,7 @@ public:
         Api api;
         const std::string id = "abcdef0123456789";
         const test::Operator me = test::Operator::everything();
+
         const auto push = [&](fleet::CommandAction action, std::int64_t serial)
         {
             fleet::CommandTarget target;
@@ -947,13 +1086,17 @@ public:
                 action == fleet::CommandAction::RunScript
                     ? fleet::CommandBuilder::buildScript({ "bash", "true" }, target, base::Time::now(), serial)
                     : fleet::CommandBuilder::build(action, {}, {}, target, false, base::Time::now(), serial);
+
             REQUIRE_MESSAGE(built.command, built.error);
+
             const auto answer = api.call("POST", "/admin/commands", test::SealedScripts::sign(*built.command, me));
+
             REQUIRE_MESSAGE(answer.status == 200, answer.body);
             return *built.command;
         };
 
         auto result = api.ctl({ "doctor", "nobody" });
+
         UPDRAFT_COMPARE(result.code, 1);
         REQUIRE_MESSAGE(Text::contains(result.out, "report.url"), result.out.c_str());
         api.report(telemetry(id, "Lab host", Json().set("disk.free_gb", 50)));
@@ -961,6 +1104,7 @@ public:
         REQUIRE_MESSAGE((result.code == 0 && Text::contains(result.out, "Nothing wrong")), result.out.c_str());
 
         const auto script = push(fleet::CommandAction::RunScript, 0);
+
         api.report(Json()
                        .set("type", "command_result")
                        .set("machine", id)
@@ -980,6 +1124,7 @@ public:
         const auto parsed =
             Json::parse(api.call("GET", "/admin/commands/" + script.id + "/envelope").body).value_or(Json());
         std::string why;
+
         REQUIRE_MESSAGE(fleet::SentCommand::read(parsed["envelope"].dump(), script.id, test::Operators::trust({ &me }),
                                                  base::Time::now(), &why),
                         why);
@@ -991,6 +1136,7 @@ public:
     void onlyOperatorsReadAnApprovedCommand()
     {
         using accounts::Access;
+
         REQUIRE(accounts::EndpointTable::find("GET", "/admin/commands/cmd-1/envelope").endpoint->access ==
                 Access::Operator);
     }
@@ -1001,6 +1147,7 @@ public:
         FleetServer::Options options;
         options.metricsToken = token;
         const Api api(std::move(options));
+
         const auto report = [&](const Json& e)
         {
             REQUIRE(api.call("POST", "/v1/report", Json().set("reports", Json::Array{ e }).dump(), {}).status == 200);
@@ -1030,6 +1177,7 @@ public:
                     .status == 200);
 
         const auto answer = api.call("GET", "/metrics", {}, token);
+
         UPDRAFT_COMPARE(answer.status, 200);
 
         for (const char* line :
@@ -1087,6 +1235,7 @@ public:
             options.metricsToken = token;
             FleetServer server(options);
             std::string err;
+
             REQUIRE(!server.start(&err));
             REQUIRE_MESSAGE(Text::contains(err, says), err);
         }
@@ -1094,6 +1243,7 @@ public:
         test::TempDir dir;
         FleetServer::Options options;
         std::string err;
+
         REQUIRE(base::Fs::writeFileAtomic(dir.filePath("empty"), "\n"));
         REQUIRE(!HousekeepingOptions::set("metrics-token-file", dir.filePath("empty"), &options,
                                           &err)); // never silently off
@@ -1108,8 +1258,11 @@ public:
         for (const std::string& url : Store::urls())
         {
             const Store store(url);
+
             store.report(telemetry(Store::kMachine, "A", Json().set("cpu.percent", 1)), 0);
+
             std::mutex lock;
+
             const auto agents = []
             {
                 return std::size_t(3);
@@ -1117,6 +1270,7 @@ public:
 
             FleetMetrics metrics("0123456789abcdef", lock, *store.db, *store.machines, agents);
             const std::string text = metrics.count();
+
             REQUIRE_MESSAGE((Text::contains(text, "updraft_live_agents 3\n") &&
                              !Text::contains(text, "updraft_database_bytes 0\n")),
                             text);
@@ -1126,29 +1280,40 @@ public:
     void updraftctlTagsAndPushesToATag()
     {
         const Api api;
+
         api.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 4)));
         api.report(telemetry(Store::kOther, "Roomy", Json().set("disk.free_gb", 400)));
+
         const auto tagged = api.ctl({ "tag", "--where", "disk.free < 10 GB", "--add", "lab" });
+
         REQUIRE_MESSAGE(tagged.code == 0, tagged.err.c_str());
         UPDRAFT_COMPARE(api.ctl({ "tag", "--machine", Store::kMachine, "--add", "Not Good" }).code, 2);
         UPDRAFT_COMPARE(api.ctl({ "tag", "--machine", Store::kMachine }).code, 2);
         UPDRAFT_COMPARE(api.ctl({ "note", "--machine", Store::kMachine, "--text", "Spare" }).code, 0);
         UPDRAFT_COMPARE(api.get("/admin/machines/" + Store::kMachine)["note"].asString(), std::string("Spare"));
+
         const auto listed = api.ctl({ "machines", "--tag", "lab" });
+
         REQUIRE_MESSAGE((Text::contains(listed.out, "Low") && Text::contains(listed.out, "#lab") &&
                          !Text::contains(listed.out, "Roomy")),
                         listed.out.c_str());
+
         test::TempDir dir;
         const auto nobody = api.ctl(approvedBySomebody(
             dir.path(), { "push", "--action", "check-now", "--tag", "lab" })); // who has the tag is the server's word
+
         REQUIRE_MESSAGE((nobody.code == 1 && Text::contains(nobody.err, "nobody vouched for this name") &&
                          Text::contains(nobody.err, "not approved")),
                         nobody.err);
+
         const auto dry = api.ctl(
             approvedBySomebody(dir.path(), { "push", "--action", "check-now", "--tag", "lab", "--dry-run" }), true);
+
         REQUIRE_MESSAGE(dry.code == 0, dry.err.c_str());
+
         const std::string payload =
             base::Crypto::fromBase64Up(Json::parse(dry.out).value_or(Json())["payload"].asString(), 65536).value_or("");
+
         REQUIRE_MESSAGE((Text::contains(payload, Store::kMachine) && !Text::contains(payload, "lab")),
                         payload.c_str()); // names, never the tag
     }
@@ -1163,8 +1328,10 @@ public:
             const Json rules = *Json::parse(
                 R"([{"id":"disk","title":"Room on the\ndisk","fact":"disk.free_gb","op":"ge","value":10,"notice":"Empty the bin."},
                 {"id":"quiet","title":"Quiet","fact":"disk.free_gb","op":"ge","value":10},{"id":"dark","title":"Dark","fact":"os.version","op":"eq","value":"9","notice":""}])");
+
             REQUIRE_MESSAGE(store.machines->setRules(rules, &why), why);
             store.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 4)), 0);
+
             const auto heard = [&]
             {
                 return store.machines->advice(Store::kMachine, store.now);
@@ -1186,15 +1353,18 @@ public:
     void theAnswerToAReportSaysIt()
     {
         const Api api;
+
         UPDRAFT_COMPARE(
             api.call(
                    "PUT", "/admin/rules",
                    R"({"rules":[{"id":"disk","title":"Disk","fact":"disk.free_gb","op":"ge","value":10,"notice":"Empty the bin."}]})")
                 .status,
             200);
+
         const auto answer = [&](int free)
         {
             const Json entry = telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", free));
+
             return Json::parse(
                        api.call("POST", "/v1/report",
                                 Json().set("machine", Store::kMachine).set("reports", Json::Array{ entry }).dump())
@@ -1233,9 +1403,11 @@ public:
             }
 
             UPDRAFT_COMPARE(store.count("SELECT COUNT(DISTINCT metric) FROM telemetry_history"), std::int64_t(100));
+
             const auto id = [](int i)
             {
                 const std::string text = std::to_string(i);
+
                 return std::string(32 - text.size(), '0') + text;
             };
 

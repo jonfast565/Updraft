@@ -12,6 +12,7 @@ public:
     void parsesEveryType()
     {
         const auto parsed = parse(R"({"s":"hi","n":-12.5e1,"b":true,"z":null,"a":[1,2,{"k":[]}],"o":{}})");
+
         REQUIRE((parsed && parsed->isObject()));
         UPDRAFT_COMPARE((*parsed)["s"].asString(), std::string("hi"));
         UPDRAFT_COMPARE((*parsed)["n"].asNumber(), -125.0);
@@ -26,6 +27,7 @@ public:
     void absentOrWrongTypeIsHarmless()
     {
         const Json parsed = *parse(R"({"n":1})");
+
         REQUIRE(parsed["missing"].isNull());
         REQUIRE(parsed["n"]["deeper"].isNull());
         UPDRAFT_COMPARE(parsed["n"].asString(), std::string());
@@ -46,6 +48,7 @@ public:
         })
         {
             std::string err;
+
             REQUIRE_MESSAGE(!parse(s, &err), s);
             REQUIRE_MESSAGE(!err.empty(), s);
         }
@@ -54,6 +57,7 @@ public:
     void errorNamesTheOffset()
     {
         std::string err;
+
         REQUIRE(!parse("[1, ?]", &err));
         REQUIRE_MESSAGE(err.find("byte 4") != std::string::npos, err.c_str());
     }
@@ -63,6 +67,7 @@ public:
         const Json parsed = *parse(
             // a, e-acute, euro, emoji (surrogate pair), \n \t \" \\ \/
             "\"a\\u00e9\\u20ac\\ud83d\\ude00\\n\\t\\\"\\\\\\/\"");
+
         UPDRAFT_COMPARE(parsed.asString(), std::string("a\xC3\xA9\xE2\x82\xAC\xF0\x9F\x98\x80\n\t\"\\/"));
         UPDRAFT_COMPARE(parse("\"\xC3\xA9\xF0\x9F\x98\x80\"")->asString(), std::string("\xC3\xA9\xF0\x9F\x98\x80"));
         UPDRAFT_COMPARE(Json(std::string("a\x01\"b\\")).dump(), std::string("\"a\\u0001\\\"b\\\\\""));
@@ -71,9 +76,12 @@ public:
     void depthIsBounded()
     {
         const std::string deep(300, '[');
+
         REQUIRE(!Json::parse(deep + std::string(300, ']')));
+
         Json::ParseOptions opt;
         opt.maxDepth = 400;
+
         REQUIRE(Json::parse(deep + std::string(300, ']'), nullptr, opt));
         REQUIRE(!Json::parse(std::string(100000, '['), nullptr, opt)); // no stack overflow either
     }
@@ -81,16 +89,20 @@ public:
     void duplicateKeys()
     {
         std::string err;
+
         REQUIRE(!parse(R"({"a":1,"a":2})", &err));
         REQUIRE(err.find("duplicate") != std::string::npos);
+
         Json::ParseOptions lax;
         lax.refuseDuplicateKeys = false;
+
         UPDRAFT_COMPARE((*Json::parse(R"({"a":1,"a":2})", nullptr, lax))["a"].asInt(), std::int64_t(2));
     }
 
     void dumpIsCompactSortedAndStable()
     {
         const Json parsed = *parse(R"( { "b" : [1, 2.5, "x"], "a" : {"z":null,"y":false}, "c": 1e2 } )");
+
         UPDRAFT_COMPARE(parsed.dump(), std::string(R"({"a":{"y":false,"z":null},"b":[1,2.5,"x"],"c":100})"));
         UPDRAFT_COMPARE(
             parsed.dump(2),
@@ -125,6 +137,7 @@ public:
         }
 
         const std::string& name = make()["in"]["name"].asString();
+
         UPDRAFT_COMPARE(
             all + name,
             std::string(
@@ -135,12 +148,17 @@ public:
     void building()
     {
         Json json;
+
         json.set("name", "x").set("n", 3).set("flag", true);
+
         Json list;
+
         list.push(1).push("two");
         json.set("list", list);
         UPDRAFT_COMPARE(json.dump(), std::string(R"({"flag":true,"list":[1,"two"],"n":3,"name":"x"})"));
+
         Json num(5);
+
         num.set("k", 1); // a non-container ignores set()
         REQUIRE(num.isNumber());
     }

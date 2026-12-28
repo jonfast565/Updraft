@@ -17,7 +17,9 @@ std::string Totp::newSecret()
 std::string Totp::hmacSha1(std::string_view key, std::string_view message)
 {
     std::string text = key.size() > 64 ? LegacyDigest::sha1(key) : std::string(key);
+
     text.resize(64, '\0');
+
     std::string inner = text;
     std::string outer = text;
 
@@ -53,6 +55,7 @@ std::string Totp::code(std::string_view secret, std::int64_t step, int digits)
     }
 
     n &= 0x7fffffff;
+
     std::string out(std::size_t(digits), '0');
 
     for (int i = digits - 1; i >= 0; --i, n /= 10)
@@ -83,6 +86,7 @@ std::optional<std::int64_t> Totp::match(std::string_view secret, std::string_vie
 std::string Totp::uri(std::string_view secret, std::string_view issuer, std::string_view account)
 {
     const std::string percentEncode = Url::percentEncode(issuer);
+
     return "otpauth://totp/" + percentEncode + ":" + Url::percentEncode(account) + "?secret=" + Base32::encode(secret) +
            "&issuer=" + percentEncode + "&algorithm=SHA1&digits=6&period=30";
 }

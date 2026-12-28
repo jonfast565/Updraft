@@ -34,12 +34,14 @@ Tone ResultsRead::toneOf(Row::State s)
 QString ResultsRead::progress(const results::Report& r)
 {
     const results::Summary summary = r.summary();
+
     return (summary.complete() ? QString() : QStringLiteral("Partial: ")) + q(summary.progress());
 }
 
 Tone ResultsRead::progressTone(const results::Report& r)
 {
     const results::Summary summary = r.summary();
+
     return !summary.complete()                                        ? Tone::Warning
            : summary.count(Row::State::Failed)                        ? Tone::Danger
            : summary.count(Row::State::Succeeded) == summary.machines ? Tone::Success
@@ -150,6 +152,7 @@ QString ResultsRead::difference(const results::Report& r, const results::Group& 
     const Row& first = r.rows[largest.rows[0]];
     const auto lines =
         results::LineDiff::between(outputOf(first, texts).toStdString(), outputOf(row, texts).toStdString());
+
     return QStringLiteral("- %1 (%2)\n+ %3\n\n").arg(clean(first.name), clean(largest.label), clean(row.name)) +
            q(results::LineDiff::text(lines));
 }
@@ -157,6 +160,7 @@ QString ResultsRead::difference(const results::Report& r, const results::Group& 
 QString ResultsRead::named(const QStringList& names)
 {
     constexpr int kSome = 20;
+
     return names.size() <= kSome ? names.join(QStringLiteral(", "))
                                  : names.mid(0, kSome).join(QStringLiteral(", ")) +
                                        QStringLiteral(" and %1 more").arg(names.size() - kSome);
@@ -166,6 +170,7 @@ QString ResultsRead::copied(const results::Report& r, const results::TextStore& 
 {
     std::string out;
     constexpr std::size_t kMost = 8 * 1024 * 1024; // a clipboard, not an archive
+
     const auto why = [&out](std::string_view s)
     {
         out.append(s);
@@ -209,6 +214,7 @@ QString ResultsRead::save(const QString& path, const results::Report& r, const r
 {
     std::string why;
     *ok = ResultFile::save(path.toStdString(), r, texts, o, &why);
+
     return *ok ? QStringLiteral("Saved to %1, readable only by you. Output can hold secrets.").arg(path)
                : QStringLiteral("Couldn't save the results: %1.").arg(q(why));
 }

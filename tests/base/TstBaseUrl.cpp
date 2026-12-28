@@ -10,6 +10,7 @@ public:
     void refusesBadResolvedReferences()
     {
         const auto base = Url::parse("https://h/x");
+
         REQUIRE(!Url::resolve(*base, "/a b")); // a space is not a URL character
         REQUIRE(!Url::resolve(*base, "//[zz]/"));
         REQUIRE(!Url::resolve(*base, "/%zz"));

@@ -101,6 +101,7 @@ void SetupRun::work()
     if (m_mode != Mode::Uninstall && !m_session.program().requirements.empty())
     {
         const auto needs = m_session.requirements();
+
         const auto matches = [this](const uds::RequirementStatus& r)
         {
             return r.willInstall && m_session.concerns(r);

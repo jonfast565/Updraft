@@ -82,7 +82,9 @@ public:
         bool answer(bool yes) const
         {
             test::Wait::wait(300);
+
             const bool ok = click(yes ? "yes" : "no");
+
             test::Wait::wait(300);
             return ok;
         }
@@ -113,19 +115,25 @@ public:
         Fixture fixture;
         std::string why;
         std::string err;
+
         REQUIRE(fixture.init());
         fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
         fixture.topExtra =
             "\"expires\":\"" + base::Time::toIso(base::Time::now() + std::chrono::hours(24 * 30)) + "\",";
         fixture.setPolicy(7, "1.0.0");
+
         const AgentConfig cfg = fixture.config();
         TestService service(cfg);
+
         REQUIRE_MESSAGE(service.start(&err), err);
+
         Desk desk(cfg.ipcName);
+
         desk.agent.start();
         UPDRAFT_TRY(desk.agent.connected(), 5000);
         REQUIRE(desk.click("place2")); // open while the check runs: it follows
         desk.agent.checkNow();
+
         const auto policy = [&desk]
         {
             for (const QVariant& v : desk.desk->facts())
@@ -142,6 +150,7 @@ public:
         UPDRAFT_TRY(policy().startsWith("7, valid until "), 20000);
         UPDRAFT_COMPARE(QuickLook::unnamed(desk.w), QString());
         QuickLook::snapBoth(desk.w, "9-this-computer");
+
         // notifications are set here, and the tray's own item leads here
         REQUIRE(!desk.desk->muted());
         REQUIRE(desk.click("mute"));
@@ -165,12 +174,14 @@ public:
         })
         {
             const QIcon icon = ui::iconFor(s, false);
+
             REQUIRE(!icon.isNull());
             keys.insert(icon.pixmap(64).toImage().cacheKey());
         }
 
         UPDRAFT_COMPARE(keys.size(), 6);
         REQUIRE(ui::iconFor(client::TrayState::Idle, true).isMask());
+
         // a template icon only has shape: the glyph must be cut out of the disc, or it cannot be seen
         UPDRAFT_COMPARE(qAlpha(ui::iconFor(client::TrayState::Idle, true).pixmap(64).toImage().pixel(32, 32)), 0);
         REQUIRE(qAlpha(ui::iconFor(client::TrayState::Idle, true).pixmap(64).toImage().pixel(12, 32)) > 0);
@@ -181,7 +192,9 @@ public:
         const QImage busy = ui::iconFor(client::TrayState::Working, false).pixmap(64).toImage();
         const QImage quarter = ui::iconFor(client::TrayState::Working, false, 0.25).pixmap(64).toImage();
         const QImage most = ui::iconFor(client::TrayState::Working, false, 0.9).pixmap(64).toImage();
+
         REQUIRE((busy != quarter && quarter != most));
+
         // the ring runs clockwise from 12 o'clock: at 25% the 3 o'clock point is reached, 9 o'clock is not
         const auto bright = [](const QImage& i, int x, int y)
         {
@@ -197,20 +210,25 @@ public:
     void windowDrivesTheAgentEndToEnd()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
         const auto v1 = fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
         const auto v2 =
             fixture.makePackage("2.0.0", { { "app.txt", "two" }, { "big.bin", std::string(48 << 20, 'u') } },
                                 &why); // a step with bytes to show
+
         REQUIRE_MESSAGE((!v1.pkg.empty() && !v2.pkg.empty()), why.c_str());
         fixture.allowDowngrade = true; // step 5 rolls back to it by hand
         fixture.publish("1.0.0", v1);
         fixture.allowDowngrade = false;
         fixture.publish("2.0.0", v2);
         fixture.setPolicy(1, "1.0.0");
+
         const AgentConfig cfg = fixture.config();
         Desk desk(cfg.ipcName);
+
         desk.agent.start();
 
         // 1. no agent yet: the window says so, and nothing can be asked of it
@@ -224,6 +242,7 @@ public:
         // 2. the agent comes up: the client connects on its own
         auto service = std::make_unique<TestService>(cfg);
         std::string err;
+
         REQUIRE_MESSAGE(service->start(&err), err.c_str());
         UPDRAFT_TRY(desk.agent.connected(), 5000);
         UPDRAFT_TRY_COMPARE(desk.updates->rowCount(), 1, 5000);
@@ -238,6 +257,7 @@ public:
         // 3. Check for updates installs 1.0.0, showing how far it is
         double most = 0;
         bool working = false;
+
         const auto onProgressChanged = [&]
         {
             working |= desk.page->working();
@@ -245,7 +265,9 @@ public:
         };
 
         connect(&desk.agent, &ui::QtAgentClient::progressChanged, this, onProgressChanged);
+
         QSignalSpy done(&desk.agent, &ui::QtAgentClient::jobFinished);
+
         UPDRAFT_TRY(desk.enabled("check"), 2000);
         REQUIRE(desk.click("check"));
         UPDRAFT_TRY_COMPARE(done.size(), 1, 30000);
@@ -266,6 +288,7 @@ public:
         bool steps = false;
         bool prepareFirst = false;
         bool snapped = false;
+
         const auto goOn = [&]
         {
             const QJsonObject progress = desk.agent.progress();
@@ -311,9 +334,12 @@ public:
         test::Wait::wait(50);
         REQUIRE(!desk.text("log").isEmpty());
         QuickLook::snapBoth(desk.w, "4-updated-steps");
+
         // History lists both installs, newest first, and what the agent noted
         REQUIRE(desk.click("place1"));
+
         ui::HistoryModel* history = desk.desk->history();
+
         UPDRAFT_TRY_COMPARE(history->rowCount(), 2, 3000);
         UPDRAFT_COMPARE(history->title(), QStringLiteral("Update acme-app 1.0.0 to 2.0.0"));
         UPDRAFT_COMPARE(history->result(), QStringLiteral("Succeeded"));
@@ -348,7 +374,9 @@ public:
         QuickLook::snapBoth(desk.w, "7-rolled-back");
         UPDRAFT_COMPARE(desk.tray.readyActions().size(), 1); // the tray leads to it
         UPDRAFT_COMPARE(desk.tray.readyActions().first()->text(), QStringLiteral("acme-app 2.0.0 is ready…"));
+
         QSignalSpy asked(&desk.tray, &ui::TrayController::productRequested);
+
         desk.tray.readyActions().first()->trigger();
         UPDRAFT_COMPARE(asked.size(), 1);
         desk.desk->setPlace(ui::AgentDesk::History);
@@ -388,33 +416,47 @@ public:
     void theTrayChangesAndRepairs()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
+
         fixture.sectionExtra =
             "  AddUninstallEntry \"acme-app\" \"Acme\" \"1.0.0\" \"Acme\" \"$INSTDIR/uninstall\" /modify \"$INSTDIR/setup --modify $INSTDIR\"\n";
+
         const auto v1 = fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
+
         REQUIRE_MESSAGE(!v1.pkg.empty(), why.c_str());
         fixture.publish("1.0.0", v1);
         fixture.setPolicy(1, "1.0.0");
+
         const AgentConfig cfg = fixture.config();
         TestService service(cfg);
         std::string err;
+
         REQUIRE_MESSAGE(service.start(&err), err.c_str());
+
         ui::QtAgentClient agent({ QString::fromStdString(cfg.ipcName) });
+
         agent.setRetryMs(50);
+
         ui::TrayController tray(&agent);
         const QString asked = QString::fromStdString(fixture.root + "/asked");
         const QString setup = QString::fromStdString(fixture.root + "/fake-setup");
+
         REQUIRE(writeFile(setup.toStdString(), "#!/bin/sh\necho \"$@\" > '" + asked.toStdString() + ".tmp' && mv '" +
                                                    asked.toStdString() + ".tmp' '" + asked.toStdString() + "'\n"));
         QFile::setPermissions(setup, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
         ui::Setup::use(setup);
+
         QSignalSpy done(&agent, &ui::QtAgentClient::jobFinished);
+
         agent.start();
         UPDRAFT_TRY(agent.connected() && !agent.products().isEmpty(), 5000);
         REQUIRE(!tray.maintenanceMenu()->menuAction()->isVisible()); // nothing is installed
         agent.checkNow();
         UPDRAFT_TRY_COMPARE(done.size(), 1, 30000);
+
         const auto product = [&]
         {
             return tray.maintenanceMenu()->actions().value(0) ? tray.maintenanceMenu()->actions().value(0)->menu()
@@ -439,6 +481,7 @@ public:
         UPDRAFT_TRY(QFile::exists(asked), 5000);
         UPDRAFT_COMPARE(readAll(asked.toStdString()), "--modify " + fixture.instDir() + "\n");
 #endif
+
         // a kept package of another version would put that one back: no Change
         REQUIRE(writeFile(fixture.instDir() + "/.updraft/state.json", R"({"version":"0.9.0"})"));
         agent.refresh();
@@ -450,18 +493,23 @@ public:
     void ctlWaitFollowsTheJobAndListsJobs()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
         const auto v1 =
             fixture.makePackage("1.0.0", { { "app.txt", "one" }, { "big.bin", std::string(32 << 20, 'b') } }, &why);
+
         REQUIRE_MESSAGE(!v1.pkg.empty(), why.c_str());
         fixture.publish("1.0.0", v1);
         fixture.setPolicy(1, "1.0.0");
+
         const AgentConfig cfg = fixture.config(); // the agent only checks when asked: just the install below
 
         TestService service(cfg);
         {
             std::string text;
+
             REQUIRE_MESSAGE(service.start(&text), text.c_str());
         }
 
@@ -470,6 +518,7 @@ public:
         {
             QProcess process;
             QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+
             env.insert("UPDRAFT_PROGRESS", "lines"); // no terminal here: ask for the line form of the bar
             process.setProcessEnvironment(env);
             process.start(UPDRAFTCTL_EXE, QStringList{ "agent" } + args +
@@ -495,11 +544,13 @@ public:
 
             *outText = QString::fromUtf8(process.readAllStandardOutput());
             *errText = QString::fromUtf8(process.readAllStandardError());
+
             return process.exitCode();
         };
 
         QString text;
         QString otherText;
+
         UPDRAFT_COMPARE(ctl({ "install", "acme-app", "1.0.0", "--wait" }, &text, &otherText), 0);
         REQUIRE_MESSAGE(QRegularExpression("install acme-app 1.0.0: done in \\d+:\\d\\d").match(text).hasMatch(),
                         qPrintable(text + otherText));
@@ -525,23 +576,30 @@ public:
     void whatsNewAsksBeforeInstalling()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
         std::string err;
         const auto v1 = fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
         const auto v2 = fixture.makePackage("2.0.0", { { "app.txt", "two" } }, &why);
+
         fixture.publish("1.0.0", v1);
         fixture.notes = "## Acme 2.0\n\n- **Offline mode**: keep working without a network\n- Sync is twice as fast\n\n"
                         "![tracking](https://example.com/pixel.png)\n\n[Full changelog](https://example.com/changes)";
         fixture.publish("2.0.0", v2);
         fixture.setPolicy(1, "1.0.0");
+
         AgentConfig cfg = fixture.config();
         cfg.installMode = "ask";
         cfg.maintenanceWindow = *MaintenanceWindow::fromJson(
             QtJson::fromQt(QJsonObject{ { "start", "02:00" }, { "end", "05:00" } }), nullptr);
         TestService service(cfg);
+
         REQUIRE_MESSAGE(service.start(&err), err.c_str());
+
         AgentEngine& engine = service.engine();
+
         const auto clock = []
         {
             return updraft::QtTime::toStd(QDateTime(QDate(2026, 12, 16), QTime(12, 0)));
@@ -553,6 +611,7 @@ public:
 
         Desk desk(cfg.ipcName);
         QSignalSpy approval(&desk.agent, &ui::QtAgentClient::approvalNeeded);
+
         desk.agent.start();
         UPDRAFT_TRY(desk.agent.connected(), 5000);
         REQUIRE(!desk.page->asks());
@@ -571,6 +630,7 @@ public:
         // an application that is open keeps its update waiting; the window names it
         const PendingRelease asked = PendingRelease::load(engine.db(), "acme-app");
         PendingRelease open = asked;
+
         open.set("reason", "in-use").set("app", "/Applications/Acme Notes.app");
         PendingRelease::save(engine.db(), "acme-app", open);
         engine.setPaused(true); // tells the window, and keeps the agent from looking for itself
@@ -590,8 +650,10 @@ public:
         REQUIRE(desk.click("atTime"));
         test::Wait::wait(300);
         REQUIRE(desk.enabled("yes"));
+
         QQuickItem* day = QuickLook::item(desk.w, "day");
         QQuickItem* time = QuickLook::item(desk.w, "time");
+
         REQUIRE((day && time));
         time->setProperty("text", "25:00");
         REQUIRE(!desk.enabled("yes"));
@@ -599,17 +661,22 @@ public:
         day->setProperty("currentIndex", 0);
         time->setProperty("text", "0:00");
         REQUIRE(!desk.enabled("yes")); // it is past
+
         // two days from the real clock (always after the agent's pinned one), at 02:00
         const QDateTime chosen(QDate::currentDate().addDays(2), QTime(2, 0));
+
         day->setProperty("currentIndex", 2);
         time->setProperty("text", "2:00");
+
         bool held = false;
+
         const auto onChanged = [&]
         {
             held |= !desk.page->open();
         };
 
         const auto watch = connect(desk.page, &ui::ProductPage::changed, this, onChanged);
+
         REQUIRE(desk.click("yes"));
         disconnect(watch);
         REQUIRE(held); // until the agent answers
@@ -623,6 +690,7 @@ public:
         QuickLook::snapBoth(desk.w, "13-waits");
 
         QSignalSpy done(&desk.agent, &ui::QtAgentClient::jobFinished);
+
         REQUIRE(desk.click("install"));
         UPDRAFT_TRY(!done.isEmpty() && done.last().first().toJsonObject().value("state").toString() == "succeeded",
                     30000);
@@ -637,10 +705,13 @@ public:
         const QString html = ReleaseNotes::html(
             "Hi <img src='https://x/a.png'> <script>x</script> ![pic](https://x/b.png) ![ref][r]\n\n[r]: https://x/c.png\n\n**bold**",
             Qt::blue);
+
         REQUIRE(!html.contains("<img", Qt::CaseInsensitive));
         REQUIRE(!html.contains("<script", Qt::CaseInsensitive));
         REQUIRE((html.contains("bold") && html.contains("pic")));
+
         QList<QUrl> opened;
+
         const auto body = [&opened](const QUrl& u)
         {
             opened << u;
@@ -673,36 +744,50 @@ public:
     void windowStopsPausesAndResumesWorkUnderWay()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
         std::string err;
         const auto v1 = fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
+
         fixture.sectionExtra =
             "  Sleep 300\n  Sleep 300\n  Sleep 300\n  Sleep 300\n  Sleep 300\n  Sleep 300\n  Sleep 300\n  Sleep 300\n";
+
         const auto v2 = fixture.makePackage("2.0.0", { { "app.txt", "two" }, { "new.txt", "added in v2" } }, &why);
+
         REQUIRE_MESSAGE((!v1.pkg.empty() && !v2.pkg.empty()), why.c_str());
         fixture.publish("1.0.0", v1);
         fixture.publish("2.0.0", v2);
         fixture.setPolicy(1, "1.0.0");
+
         const AgentConfig cfg = fixture.config();
         TestService service(cfg);
+
         REQUIRE_MESSAGE(service.start(&err), err.c_str());
+
         AgentEngine& engine = service.engine();
+
         REQUIRE(engine.install("acme-app", "1.0.0", &err));
         UPDRAFT_TRY(!engine.busy(), 30000);
+
         Desk desk(cfg.ipcName);
+
         desk.agent.start();
         UPDRAFT_TRY(desk.agent.connected() && desk.updates->rowCount() == 1, 5000);
         REQUIRE(!desk.page->working()); // nothing under way
 
         QSignalSpy done(&desk.agent, &ui::QtAgentClient::jobFinished);
+
         REQUIRE(engine.install("acme-app", "2.0.0", &err));
         UPDRAFT_TRY(desk.agent.progress().value("phase").toString() == "install" && desk.enabled("hold"),
                     20000); // a download can be paused too, but has nothing to roll back
         UPDRAFT_COMPARE(desk.page->to(), QStringLiteral("2.0.0"));
         REQUIRE((desk.enabled("stop") && !desk.shown("resume")));
         UPDRAFT_COMPARE(QuickLook::unnamed(desk.w), QString());
+
         QQuickItem* work = QuickLook::item(desk.w, "work");
+
         work->setProperty("still", 1e9); // the second half of a double click on "Install now" does nothing
         REQUIRE((desk.click("hold") && desk.click("stop")));
         test::Wait::wait(300);
@@ -735,7 +820,9 @@ public:
         REQUIRE(desk.click("stop"));
         REQUIRE(desk.answer(true));
         UPDRAFT_TRY_COMPARE(done.size(), 1, 30000);
+
         const QJsonObject over = done.first().first().toJsonObject();
+
         REQUIRE_MESSAGE(over.value("state").toString() == "rolledback", QJsonDocument(over).toJson().toStdString());
         UPDRAFT_COMPARE(readAll(fixture.instDir() + "/bin/app.txt"), std::string("one"));
         UPDRAFT_TRY(!desk.page->working(), 5000);
@@ -849,7 +936,9 @@ public:
         UPDRAFT_COMPARE(WorkWords::pieces(QJsonArray{ running }, progress).size(), 1);
         UPDRAFT_COMPARE(WorkWords::progressLine(progress), QStringLiteral("Installing, step 2 of 5, about 0:41 left"));
         REQUIRE((WorkWords::overall(progress) < 0 && WorkWords::overallLine(progress).isEmpty())); // the only one
+
         QJsonObject second = progress;
+
         second.insert("number", 2);
         second.insert("of", 5);
         UPDRAFT_COMPARE(qRound(100 * WorkWords::overall(second)), 28);
@@ -871,6 +960,7 @@ public:
     void productWords()
     {
         using ui::ProductView;
+
         const auto view = [](std::initializer_list<std::pair<QString, QJsonValue>> more)
         {
             QJsonObject object
@@ -904,7 +994,9 @@ public:
         UPDRAFT_COMPARE(view({}).status().text, QStringLiteral("Not checked yet"));
         UPDRAFT_COMPARE(view({ { "action", "none" }, { "target", "2.0.0" } }).status().text,
                         QStringLiteral("Up to date"));
+
         const ProductView lost = view({ { "action", "none" }, { "reason", "channel 'stable' not defined" } });
+
         UPDRAFT_COMPARE(lost.status().text, QStringLiteral("Nothing offered"));
         REQUIRE((lost.status().tone == ui_style::Tone::Warning && lost.updateHeld().contains("no channel \"stable\"")));
         UPDRAFT_COMPARE(
@@ -914,6 +1006,7 @@ public:
                         QStringLiteral("Recalled"));
 
         const ProductView newer = view({ { "action", "upgrade" }, { "target", "3.0.0" } });
+
         REQUIRE((newer.updateHeld().isEmpty() && newer.available() == "3.0.0"));
         UPDRAFT_COMPARE(view({ { "action", "upgrade" }, { "target", "3.0.0" }, { "skipped", "3.0.0" } }).status().text,
                         QStringLiteral("Skipped 3.0.0"));
@@ -967,6 +1060,7 @@ public:
             {"name":"beta","installed":"1.0.0","channel":"stable","action":"upgrade","target":"2.0.0","pending":{"version":"2.0.0","reason":"approval","notes":"New in beta"}}]})");
         std::vector<std::string> calls;
         io::QtReactor reactor;
+
         const auto handler = [&](const std::string& m, const base::Json& p)
         {
             if (m == "status")
@@ -990,15 +1084,20 @@ public:
 
         ipc::Server server(reactor, handler);
         std::string err;
+
         REQUIRE_MESSAGE(server.listen(name, false, &err), err);
+
         Desk desk(name);
+
         desk.agent.start();
         UPDRAFT_TRY(desk.updates->rowCount() == 2, 5000);
         test::Wait::wait(50);
         UPDRAFT_COMPARE(desk.text("name"), QStringLiteral("beta")); // it starts at the one that waits
         REQUIRE(desk.shown("notes"));
+
         // by keyboard alone: into the list with Tab, where it shows, and to the other row
         QQuickItem* rows = QuickLook::item(desk.w, "products");
+
         REQUIRE((rows->hasActiveFocus() && !rows->property("keyed").toBool()));
         QTest::keyClick(desk.w, Qt::Key_Tab);
         test::Wait::wait(50);
@@ -1018,7 +1117,9 @@ public:
         REQUIRE(desk.more("channel"));
         test::Wait::wait(300);
         REQUIRE(!desk.enabled("yes")); // it is that one already
+
         QQuickItem* list = QuickLook::item(desk.w, "channelList");
+
         REQUIRE(list);
         list->setProperty("currentIndex", 2); // another one
         test::Wait::wait(50);
@@ -1067,6 +1168,7 @@ public:
         {
             const double x = light(a);
             const double y = light(b);
+
             return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
         };
 
@@ -1121,6 +1223,7 @@ public:
     void theSmallestWindowHasEverything()
     {
         Desk desk("updraft-none-small");
+
         desk.w->resize(desk.w->minimumSize());
         test::Wait::wait(100);
         UPDRAFT_COMPARE(QuickLook::unnamed(desk.w), QString());
@@ -1138,6 +1241,7 @@ public:
     {
         const std::string name = "updraft-tst-find-" + std::to_string(QCoreApplication::applicationPid());
         io::QtReactor reactor;
+
         const auto handler = [&](const std::string& m, const base::Json&)
         {
             if (m == "status")
@@ -1165,10 +1269,14 @@ public:
 
         ipc::Server server(reactor, handler);
         std::string err;
+
         REQUIRE_MESSAGE(server.listen(name, false, &err), err);
+
         Desk desk(name);
+
         desk.agent.start();
         UPDRAFT_TRY(desk.updates->rowCount() == 3, 5000);
+
         const auto type = [&](const char* text)
         {
             for (const char* c = text; *c; ++c)
@@ -1223,7 +1331,9 @@ public:
         UPDRAFT_COMPARE(desk.updates->rowCount(), 3);
 
         desk.desk->setPlace(ui::AgentDesk::History);
+
         ui::HistoryModel* history = desk.desk->history();
+
         UPDRAFT_TRY(history->rowCount() == 2, 5000);
         find();
         type("disk full"); // why it failed counts as well
@@ -1331,6 +1441,7 @@ public:
     {
         using ui::Moments;
         const QDateTime now(QDate(2026, 12, 23), QTime(14, 0));
+
         UPDRAFT_COMPARE(Moments::problem(now.addSecs(60), now), QString());
         REQUIRE(!Moments::problem(now, now).isEmpty());
         REQUIRE(!Moments::problem({}, now).isEmpty());
@@ -1350,6 +1461,7 @@ public:
     {
         bool reachable = true;
         bool needed = true;
+
         const auto isReachable = [&]
         {
             return reachable;
@@ -1363,6 +1475,7 @@ public:
         ui::AppLife life({ isReachable, isNeeded }, 20);
         QSignalSpy quit(&life, &ui::AppLife::quit);
         QQuickWindow window;
+
         window.show();
         life.check();
         reachable = needed = false;
@@ -1388,10 +1501,12 @@ public:
         const updraft::test::TempDir dir;
         const QString folder = QString::fromStdString(dir.path());
         const QString program = folder + "/bin/updraft";
+
         REQUIRE(QDir().mkpath(folder + "/bin"));
 
         {
             QFile file(program);
+
             REQUIRE(file.open(QIODevice::WriteOnly));
         }
 
@@ -1424,6 +1539,7 @@ public:
         ui::SingleInstance first(name);
         ui::SingleInstance second(name);
         QSignalSpy shown(&first, &ui::SingleInstance::showRequested);
+
         REQUIRE(first.claim());
         REQUIRE(!second.claim());
         REQUIRE(shown.wait(5000));

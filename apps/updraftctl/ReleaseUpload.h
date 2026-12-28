@@ -2,7 +2,7 @@
 // | File:        ReleaseUpload.h                                                                     |
 // | Description: One built release on its way to a folder, a static host or GitHub.                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "GitHub.h"
@@ -44,6 +44,7 @@ private:
     static std::string absolute(const std::string& path)
     {
         std::error_code ec;
+
         return base::Fs::utf8(std::filesystem::absolute(base::Fs::path(path), ec).lexically_normal());
     }
 

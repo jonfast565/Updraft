@@ -30,6 +30,7 @@ const Json* Json::Object::find(std::string_view key) const
     };
 
     const auto it = std::lower_bound(m_entries.begin(), m_entries.end(), key, isBefore);
+
     return it != m_entries.end() && it->first == key ? &it->second : nullptr;
 }
 
@@ -76,6 +77,7 @@ std::optional<Json> Json::parse(std::string_view text, std::string* err, const P
 std::string Json::dump(int indent) const
 {
     std::string out;
+
     Writer(out, indent).write(*this, 0);
     return out;
 }
@@ -83,6 +85,7 @@ std::string Json::dump(int indent) const
 std::string Json::dumpPretty() const
 {
     std::string out;
+
     Writer(out, 4, true).write(*this, 0);
     return out + '\n';
 }
@@ -95,6 +98,7 @@ std::int64_t Json::asInt(std::int64_t def) const
     }
 
     const double number = std::get<double>(m_v);
+
     return std::fabs(number) < 9.2e18 ? static_cast<std::int64_t>(number) : def;
 }
 
@@ -148,6 +152,7 @@ Json::Object Json::object() &&
 const Json& Json::operator[](std::string_view key) const&
 {
     const Json* found = isObject() ? object().find(key) : nullptr;
+
     return found ? *found : kNull;
 }
 

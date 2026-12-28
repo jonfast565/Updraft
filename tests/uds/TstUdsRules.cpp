@@ -31,6 +31,7 @@ class TstUdsRules
         return [v = std::move(v)](const std::string& n)
         {
             const auto it = v.find(n);
+
             return it == v.end() ? std::nullopt : std::optional<std::string>(it->second);
         };
     }
@@ -38,6 +39,7 @@ class TstUdsRules
     static Words words(const std::string& raw, const std::string& value)
     {
         const auto line = Strings::interpolateCommand(raw, from({ { "V", value } }), nullptr);
+
         REQUIRE(line);
         return Process::splitCommand(*line);
     }
@@ -56,9 +58,11 @@ class TstUdsRules
                 options);
             const std::string why =
                 compiled.diagnostics.empty() ? std::string() : compiled.diagnostics.front().toString();
+
             REQUIRE_MESSAGE(compiled.ok(), why.c_str());
             REQUIRE(dir.isValid());
             root = std::filesystem::canonical(dir.path()).string();
+
             RunOptions runOptions;
             runOptions.system = SystemContext::sandbox(root);
             runOptions.instDir = root + "/app";
@@ -128,6 +132,7 @@ public:
         const auto problem = [](const std::string& raw, const std::string& v)
         {
             const auto one = from({ { "V", v } });
+
             return Strings::batchProblem(raw, *Strings::interpolateCommand(raw, one, nullptr), one);
         };
 
@@ -206,29 +211,42 @@ public:
         {
             const std::string file = op == "Delete" ? "/a.txt" : "";
             Run run(op + " \"$ANSWER" + file + "\"", "$TEMP/../victim");
+
             REQUIRE((!run.result.ok && run.there("/victim/a.txt")));
+
             Run copied("StrCpy $OTHER \"$ANSWER\"\n" + op + " \"$OTHER" + file + "\"", "$TEMP/../victim");
+
             REQUIRE((!copied.result.ok && copied.there("/victim/a.txt")));
         }
 
         Run up("RMDir /r \"$TEMP/../data/$ANSWER\"", "../victim");
+
         REQUIRE((!up.result.ok && up.there("/victim/a.txt")));
+
         Run all("RMDir /r \"$TEMP/../data/$ANSWER\"", "");
+
         REQUIRE((!all.result.ok && all.there("/data/other/c.txt")));
+
         Run moved("Rename \"$ANSWER\" \"$INSTDIR/x\"", "$TEMP/../victim");
+
         REQUIRE((!moved.result.ok && moved.there("/victim/a.txt")));
     }
 
     void anAnswerInItsOwnPlaceWorks()
     {
         Run below("RMDir /r \"$TEMP/../data/$ANSWER\"", "mine");
+
         REQUIRE_MESSAGE(below.result.ok, below.result.error.c_str());
         REQUIRE((!below.there("/data/mine") && below.there("/data/other/c.txt")));
+
         Run own("Delete \"$INSTDIR/$ANSWER\"", "d.txt");
+
         REQUIRE_MESSAGE(own.result.ok, own.result.error.c_str());
         REQUIRE(!own.there("/app/d.txt"));
+
         // a variable the script set anew is no answer any more
         Run anew("StrCpy $ANSWER \"$TEMP/../victim\"\nRMDir /r \"$ANSWER\"", "x");
+
         REQUIRE_MESSAGE(anew.result.ok, anew.result.error.c_str());
         REQUIRE(!anew.there("/victim"));
     }
@@ -237,10 +255,13 @@ public:
     {
 #ifndef _WIN32
         Run r("ExecCapture '/bin/echo \"[$ANSWER]\" end' $OTHER\nFileWrite \"$INSTDIR/n\" \"$OTHER\"", "a b\" c");
+
         REQUIRE_MESSAGE(r.result.ok, r.result.error.c_str());
         UPDRAFT_COMPARE(std::string(test::readAll(r.root + "/app/n")).substr(0, 12), std::string("[a b\" c] end"));
+
         // /words: the variable holds a command line, and the script says so
         Run run("StrCpy $OTHER '/bin/echo one two'\nExecCapture $OTHER $0 /words\nFileWrite \"$INSTDIR/n\" \"$0\"", "");
+
         REQUIRE_MESSAGE(run.result.ok, run.result.error.c_str());
         UPDRAFT_COMPARE(std::string(test::readAll(run.root + "/app/n")).substr(0, 7), std::string("one two"));
 #endif

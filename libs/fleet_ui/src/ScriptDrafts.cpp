@@ -31,6 +31,7 @@ ScriptDrafts::~ScriptDrafts() = default;
 bool ScriptDrafts::own(const QString& id)
 {
     auto lock = std::make_unique<QLockFile>(m_dir + u'/' + id + QStringLiteral(".lock"));
+
     lock->setStaleLockTime(0); // stale only when its program is gone, however long it has been open
 
     if (!lock->tryLock(0))
@@ -182,6 +183,7 @@ void ScriptDrafts::addRecent(const QString& path)
     }
 
     QStringList all = recent();
+
     all.removeAll(path);
     all.prepend(path);
     Fs::writeFileAtomic((m_dir + QStringLiteral("/recent.json")).toStdString(),

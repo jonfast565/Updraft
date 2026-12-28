@@ -91,6 +91,7 @@ bool X11DesktopLocalEvents::start()
     XISelectEvents(m_x.d, m_x.root(), masks.data(), int(masks.size()));
     XSync(m_x.d, False);
     m_on = true;
+
     auto work = [this, opcode]
     {
         run(opcode);
@@ -117,6 +118,7 @@ void X11DesktopLocalEvents::readEvents(int opcode)
     while (XPending(m_x.d))
     {
         XEvent event;
+
         XNextEvent(m_x.d, &event);
 
         if (event.xcookie.type != GenericEvent || event.xcookie.extension != opcode)
@@ -210,12 +212,14 @@ bool X11DesktopLocalEvents::isPressed(const XInputClass& state)
     if (state.c_class == KeyClass)
     {
         const auto& keys = reinterpret_cast<const XKeyState&>(state).keys;
+
         return std::any_of(std::begin(keys), std::end(keys), isSet);
     }
 
     if (state.c_class == ButtonClass)
     {
         const auto& buttons = reinterpret_cast<const XButtonState&>(state).buttons;
+
         return std::any_of(std::begin(buttons), std::end(buttons), isSet);
     }
 
@@ -235,6 +239,7 @@ void X11DesktopLocalEvents::keepHold()
     }
 
     m_looked = Clock::now();
+
     const auto all = real();
     bool keyboard = false;
     bool down = false;
@@ -315,6 +320,7 @@ void X11DesktopLocalEvents::heldEvent(XGenericEventCookie& c)
     const bool repeats = (event.flags & XIKeyRepeat) != 0;
     const auto swallowed = repeats ? LocalHold::Answer::Swallowed
                                    : m_hold.key(std::uint32_t(event.detail), escape, c.evtype == XI_KeyPress);
+
     XFreeEventData(m_x.d, &c);
 
     if (swallowed != LocalHold::Answer::Out)

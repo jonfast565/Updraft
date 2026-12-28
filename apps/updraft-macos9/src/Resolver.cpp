@@ -57,6 +57,7 @@ std::optional<std::uint32_t> Resolver::find(const std::string& name, int patienc
     }
 
     const bool ok = short(now) == noErr || (short(now) == cacheFault && m_answered && m_answer.result == noErr);
+
     return ok && m_answer.addresses[0] ? std::optional<std::uint32_t>(m_answer.addresses[0]) : std::nullopt;
 }
 
@@ -74,6 +75,7 @@ bool Resolver::load(OSType folder, OSType creator)
     for (short i = 1; i < 2000; ++i)
     {
         CInfoPBRec record;
+
         std::memset(&record, 0, sizeof record);
         record.hFileInfo.ioNamePtr = name;
         record.hFileInfo.ioVRefNum = volume;

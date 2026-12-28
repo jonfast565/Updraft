@@ -131,6 +131,7 @@ struct FormSource::Line
     void parse(View text)
     {
         std::string open;
+
         tokens = Lexer::tokenize16(text, &open);
         whole = open.empty() && raw.starts_with(text);
         code = whole ? text.size() : 0;
@@ -148,6 +149,7 @@ struct FormSource::Line
         Line line;
         line.raw = Text::toUtf16(text);
         bool comment = false;
+
         line.parse(Lexer::stripComments16(line.raw, &comment));
         return line;
     }
@@ -172,6 +174,7 @@ struct FormSource::Line
         }
 
         std::vector<std::size_t> at = references(codeText(), variable);
+
         const auto bare = [&](std::size_t i)
         {
             if (i < tokens.size() && !tokens[i].startsQuoted && T::ieq(word(i), variable))
@@ -260,6 +263,7 @@ public:
     std::vector<std::string> now(int line) const
     {
         const auto it = m_changed.find(line);
+
         return it == m_changed.end() ? std::vector<std::string>{ utf8(m_lines[std::size_t(line) - 1].raw) }
                                      : it->second;
     }
@@ -269,6 +273,7 @@ public:
     void insertBefore(int line, const std::string& text)
     {
         auto& one = at(line);
+
         one.insert(one.begin(), text);
     }
 
@@ -297,6 +302,7 @@ FormSource::FormSource(std::string_view script)
     for (std::size_t at = 0; at <= all.size();)
     {
         const std::size_t end = std::min(all.find(u'\n', at), all.size());
+
         m_lines.emplace_back().raw = all.substr(at, end - at);
         at = end + 1;
     }
@@ -317,6 +323,7 @@ void FormSource::read()
         const bool inside = comment;
         const std::u16string code = Lexer::stripComments16(l.raw, &comment);
         const bool goesOn = Lexer::endsWithContinuation16(code);
+
         l.parse(code);
         l.whole = l.whole && !inside && !comment && !continued && !goesOn;
 
@@ -532,6 +539,7 @@ std::string FormSource::header(const char* command) const
 std::string FormSource::programName() const
 {
     const std::string name = header("name");
+
     return shown(name.empty() ? header("product") : name);
 }
 
@@ -543,6 +551,7 @@ std::string FormSource::shown(const std::string& text) const
     {
         // one define may be made of another
         const std::string before = out;
+
         out = filledIn(out);
 
         if (out == before || out.size() > 4096)
@@ -639,6 +648,7 @@ std::string FormSource::freePageId() const
     for (int n = 1;; ++n)
     {
         const std::string id = n == 1 ? "options" : "options" + std::to_string(n);
+
         const auto matches = [&](const Page& p)
         {
             return T::ieq(p.id, id);
@@ -659,6 +669,7 @@ const FormSource::Page* FormSource::pageAt(int page) const
 const FormSource::Field* FormSource::fieldAt(int page, int field) const
 {
     const Page* otherPage = pageAt(page);
+
     return otherPage && field >= 0 && field < int(otherPage->fields.size()) ? &otherPage->fields[std::size_t(field)]
                                                                             : nullptr;
 }
@@ -674,6 +685,7 @@ FormSource::Change FormSource::refused(std::string why)
 {
     FormSource::Change change;
     change.error = std::move(why);
+
     return change;
 }
 
@@ -969,11 +981,13 @@ FormSource::Change FormSource::addPage(const std::string& title) const
     }
 
     Draft draft(m_lines);
+
     declare(variable, &draft);
 
     if (install || (!lastPage && firstBlock))
     {
         auto& at = draft.at(install ? install : firstBlock);
+
         at.insert(at.end() - 1, block.begin(), block.end());
     }
     else
@@ -1020,6 +1034,7 @@ FormSource::Change FormSource::retitle(int page, const std::string& title) const
 
     Draft draft(m_lines);
     draft.at(otherPage->first) = { line.indent() + text + line.tail() };
+
     return draft.done();
 }
 
@@ -1104,6 +1119,7 @@ FormSource::Change FormSource::addField(int page, const std::string& kind) const
     const Line& above =
         m_lines[std::size_t(otherPage->fields.empty() ? otherPage->first : otherPage->fields.back().line) - 1];
     Draft draft(m_lines);
+
     declare(f.var, &draft);
     draft.insertBefore(otherPage->last,
                        above.indent() + (otherPage->fields.empty() ? "  " : "") + fieldText("Field", f));
@@ -1142,6 +1158,7 @@ FormSource::Change FormSource::change(int page, int field, const FieldIR& to) co
     }
 
     const Line& line = m_lines[std::size_t(otherField->line) - 1];
+
     draft.at(otherField->line) = { line.indent() + fieldText(line.word(0), next) + line.tail() };
     return draft.done();
 }
@@ -1179,6 +1196,7 @@ FormSource::Change FormSource::move(int page, int field, int by) const
     Draft draft(m_lines);
     draft.at(otherField->line) = { utf8(m_lines[std::size_t(nextField->line) - 1].raw) };
     draft.at(nextField->line) = { utf8(m_lines[std::size_t(otherField->line) - 1].raw) };
+
     return draft.done();
 }
 
@@ -1198,6 +1216,7 @@ FormSource::Change FormSource::removeField(int page, int field) const
     }
 
     Draft draft(m_lines);
+
     draft.remove(otherField->line);
 
     for (const Field& other : otherPage->fields)
@@ -1213,8 +1232,11 @@ FormSource::Change FormSource::removeField(int page, int field) const
         }
 
         FieldIR free = other.ir;
+
         free.showIf.clear();
+
         const Line& line = m_lines[std::size_t(other.line) - 1];
+
         draft.at(other.line) = { line.indent() + fieldText(line.word(0), free) + line.tail() };
     }
 
@@ -1259,6 +1281,7 @@ std::string FormSource::checkRequirement(const FormSource::Requirement& r)
 
     const std::string text = requirementText("Requires", r);
     std::vector<std::string> words = { r.kind };
+
     words.insert(words.end(), r.values.begin(), r.values.end());
 
     if (!readsBack(text, words))
@@ -1348,6 +1371,7 @@ FormSource::Change FormSource::changeRequirement(int index, const Requirement& t
     const Line& otherLine = m_lines[std::size_t(line) - 1];
     Draft draft(m_lines);
     draft.at(line) = { otherLine.indent() + requirementText(otherLine.word(0), to) + otherLine.tail() };
+
     return draft.done();
 }
 
@@ -1359,6 +1383,7 @@ FormSource::Change FormSource::removeRequirement(int index) const
     }
 
     Draft draft(m_lines);
+
     draft.remove(m_requirements[std::size_t(index)].line);
     return draft.done();
 }
@@ -1370,6 +1395,7 @@ std::string FormSource::apply(std::string_view script, const std::vector<Edit>& 
     for (auto e = edits.rbegin(); e != edits.rend(); ++e)
     {
         const auto at = lines.erase(lines.begin() + (e->line - 1));
+
         lines.insert(at, e->lines.begin(), e->lines.end());
     }
 

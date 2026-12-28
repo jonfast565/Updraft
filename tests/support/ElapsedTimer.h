@@ -3,7 +3,7 @@
 // | Description: Measures milliseconds since it was started, on the steady clock, like               |
 // |              QElapsedTimer.                                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <chrono>
@@ -29,6 +29,7 @@ public:
     std::int64_t restart()
     {
         const std::int64_t ms = elapsed();
+
         start();
         return ms;
     }

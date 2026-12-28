@@ -24,6 +24,7 @@ OverviewModel::OverviewModel(QObject* parent)
 void OverviewModel::put(const QJsonArray& machines, const QJsonObject& fleet, int waiting)
 {
     m_total = int(machines.size());
+
     const auto matches = [](const QJsonValue& m)
     {
         return m.toObject().value(u"presence").toString() == u"Online";
@@ -31,6 +32,7 @@ void OverviewModel::put(const QJsonArray& machines, const QJsonObject& fleet, in
 
     m_online = int(std::ranges::count_if(machines, matches));
     m_compliant = FleetHealth::compliantMachines(machines);
+
     const auto files = [](const QJsonValue& m)
     {
         return m.toObject().value(u"compliance").toObject().value(u"rate").toDouble(-1) >= 0;
@@ -38,6 +40,7 @@ void OverviewModel::put(const QJsonArray& machines, const QJsonObject& fleet, in
 
     m_judged = std::ranges::any_of(machines, files);
     m_waiting = waiting;
+
     QList<QVariantMap> attention;
     QList<QVariantMap> versions;
 
@@ -117,10 +120,12 @@ QVariantList OverviewModel::parts(const QJsonArray& versions)
     {
         const auto va = QtVersion::parse(a.version);
         const auto vb = QtVersion::parse(b.version);
+
         return va && vb ? *va > *vb : va.has_value() > vb.has_value(); // what is no version comes last
     };
 
     std::ranges::stable_sort(all, isBefore);
+
     QVariantList out;
 
     for (const Part& p : all)

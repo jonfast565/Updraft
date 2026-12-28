@@ -2,7 +2,7 @@
 // | File:        Make.h                                                                              |
 // | Description: The fields shapes are made of.                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/settings/SettingCheck.h"
@@ -29,6 +29,7 @@ public:
         part.kind = Part::Number;
         part.least = least;
         part.most = most;
+
         return part;
     }
 
@@ -39,6 +40,7 @@ public:
         part.kind = Part::Choice;
         part.choices = std::move(words);
         part.values = std::move(values);
+
         return part;
     }
 
@@ -46,6 +48,7 @@ public:
     {
         Part part = text(key, label, std::move(check), hint, needed);
         part.kind = Part::Lines;
+
         return part;
     }
 
@@ -53,6 +56,7 @@ public:
     {
         Part part = text(key, "Days", {}, "None ticked: every day.");
         part.kind = Part::Days;
+
         return part;
     }
 
@@ -61,6 +65,7 @@ public:
     {
         Part part = text(key, label, std::move(check), hint, needed);
         part.kind = Part::Secret;
+
         return part;
     }
 

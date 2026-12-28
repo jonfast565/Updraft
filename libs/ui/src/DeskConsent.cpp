@@ -75,6 +75,7 @@ DeskConsent::DeskConsent(const Ask& ask, int answerSeconds, QObject* parent)
 {
     make("DeskConsentView", "notice");
     window()->setProperty("_q_showWithoutActivating", false); // it waits for an answer
+
     const auto onTimeout = [this]
     {
         --m_left;

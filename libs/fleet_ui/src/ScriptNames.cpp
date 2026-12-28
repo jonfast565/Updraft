@@ -25,6 +25,7 @@ void ScriptNames::keepIn(const QString& file)
 QString ScriptNames::cleaned(const QString& name)
 {
     QString out = name.simplified();
+
     const auto isUnprintable = [](QChar c)
     {
         return !c.isPrint();
@@ -120,6 +121,7 @@ QString ScriptNames::of(const QString& command) const
     };
 
     const auto it = std::ranges::find_if(m_entries, hasCommand);
+
     return it == m_entries.end() ? QString() : it->name;
 }
 
@@ -132,18 +134,21 @@ QString ScriptNames::named(const QJsonObject& one, const QString& command) const
     }
 
     const QString name = of(command);
+
     return name.isEmpty() ? name : QCoreApplication::translate("ScriptNames", "Script: %1").arg(name);
 }
 
 QString ScriptNames::describe(const QJsonObject& c) const
 {
     const QString own = named(c, c.value(u"id").toString());
+
     return own.isEmpty() ? SentCommand::describe(c) : own;
 }
 
 QString ScriptNames::describeJob(const QJsonObject& job) const
 {
     const QString own = named(job, job.value(u"command").toString());
+
     return own.isEmpty() ? JobControls::describe(job) : own;
 }
 

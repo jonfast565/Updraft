@@ -13,6 +13,7 @@ bool CallbackListener::start(const std::vector<int>& ports, std::string* why)
         options.bindAddress = "127.0.0.1";
         options.port = std::uint16_t(port);
         options.maxRequest = 16 * 1024;
+
         const auto onRequest = [this](const http::ResponderPtr& s, const http::Request& r)
         {
             serve(s, r);
@@ -38,6 +39,7 @@ std::string CallbackListener::redirectUri() const
 void CallbackListener::expect(const std::string& state)
 {
     std::lock_guard guard(m_lock);
+
     m_state = state;
 }
 
@@ -48,6 +50,7 @@ void CallbackListener::page(const http::ResponderPtr& s, int status, const char*
         std::string(
             "<!doctype html><meta charset=utf-8><title>Updraft Fleet</title><body style=\"font:16px system-ui;margin:4em;text-align:center\"><p>") +
         text + "</p>";
+
     s->send(status, body,
             {
                 { "Content-Type", "text/html; charset=utf-8" },

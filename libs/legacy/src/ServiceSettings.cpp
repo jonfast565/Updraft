@@ -36,6 +36,7 @@ SystemPart::Seen ServiceSettings::look(const SystemItem& item)
     }
 
     const bool starts = service.start < Service::kAutomatic || (service.start == Service::kAutomatic) == item.running;
+
     return { { starts && service.up == item.running ? Is::InPlace : Is::Differs, "" }, now };
 }
 
@@ -74,9 +75,11 @@ std::string ServiceSettings::bring(const std::string& name, bool up, int start) 
 SystemPart::Done ServiceSettings::apply(const SystemItem& item, const Json& now)
 {
     const int start = int(now["start"].asInt(Service::kByHand));
+
     // As the agent: off is started by hand only, and one that is disabled stays so.
     const std::string why =
         bring(item.service, item.running, item.running ? Service::kAutomatic : std::max(start, Service::kByHand));
+
     return { why.empty(), why };
 }
 
@@ -88,6 +91,7 @@ SystemPart::Done ServiceSettings::restore(const SystemItem& item, const Json& be
     }
 
     const std::string why = bring(item.service, before["up"].asBool(), int(before["start"].asInt()));
+
     return { why.empty() || why == "no-service", why };
 }
 

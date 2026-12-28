@@ -25,6 +25,7 @@ public:
         SessionQuickWorld world;
         const std::string secret = world.s.enrol(world.s.token("oscar"));
         world.s.clock += 30;
+
         world.ask(QUrl("http://fleet.example.com"));
         world.type("user", "oscar");
         world.type("password", "whatever it may be");
@@ -51,11 +52,13 @@ public:
 
         // kept for next time, and signing out forgets it
         const std::string token = SavedSession::token(world.kept, world.s.base()).value();
+
         UPDRAFT_COMPARE(token, world.client.token());
 
         {
             QtFleetClient client;
             ConsoleCore later(&client);
+
             later.session()->setStore(&world.kept);
             REQUIRE(later.session()->resume(world.url()));
             UPDRAFT_TRY(later.session()->session().has_value(), 5000);
@@ -73,6 +76,7 @@ public:
     void throughTheCompanyWithAWaitingStateAndCancel()
     {
         std::unique_ptr<test::FakeProvider> idp;
+
         const auto setUp = [&](AccountsServer& s)
         {
             const auto clockNow = [&s]
@@ -81,6 +85,7 @@ public:
             };
 
             idp = std::make_unique<test::FakeProvider>(clockNow);
+
             accounts::SsoConfig config;
             config.name = "Example Corp";
             config.issuer = idp->issuer();
@@ -99,6 +104,7 @@ public:
         };
 
         SessionQuickWorld world(setUp);
+
         world.useBrowser(false); // it opens, and nobody comes back
         world.ask(world.url());
         UPDRAFT_TRY_COMPARE(QuickLook::text(world.w(), "company"), QString("Sign in with Example Corp"), 5000);
@@ -107,8 +113,10 @@ public:
         UPDRAFT_TRY(world.opened.size() == 1, 5000);
         UPDRAFT_COMPARE(world.approving()->step(), int(SignInModel::Browser));
         world.look("session-2-waiting");
+
         const std::string listener =
             http::Query::parse(world.opened[0].query(QUrl::FullyEncoded).toStdString()).value("redirect_uri");
+
         UPDRAFT_COMPARE(Fetch::run("GET", listener, "").status, 404);
         world.click("no");
         UPDRAFT_COMPARE(world.approving()->step(), int(SignInModel::Form));
@@ -132,6 +140,7 @@ public:
     void aRoleHoldsWhateverAsks()
     {
         SessionQuickWorld world;
+
         UPDRAFT_COMPARE(
             world.s
                 .call("PUT", "/admin/rules", "shared",
@@ -143,7 +152,9 @@ public:
         world.core.openPush(fleet::CommandAction::Install, "acme-app");
         REQUIRE(world.told("Needs the operator role. You are signed in as viewer."));
         REQUIRE(!QuickLook::item(world.w(), "steps"));
+
         int asked = 0;
+
         const auto ask = [&](const ApprovalQuestion&, ApprovalQuestion::Answer)
         {
             ++asked;
@@ -164,6 +175,7 @@ public:
     void whatASessionRefusedIsOfferedNotRepeated()
     {
         SessionQuickWorld world;
+
         world.enter("oscar");
         world.end("oscar");
         world.core.saveRules(SessionQuickWorld::rule()); // someone was in the middle of this
@@ -198,6 +210,7 @@ public:
     void anEndedSessionWaitsForAnOpenSheet()
     {
         SessionQuickWorld world;
+
         world.enter("oscar");
         world.desk()->send();
         UPDRAFT_TRY(QuickLook::item(world.w(), "steps"), 5000);
@@ -240,6 +253,7 @@ public:
             };
 
             SessionQuickWorld world(setUp); // the timers do all the asking (tst_fleet_live has the other way)
+
             world.report(
                 R"({"type":"install_log","machine":"0123456789abcdef","log":"log-1","product":"acme-app","version":"2.0.0","kind":"install","state":"running"},
                 {"type":"telemetry","machine":"0123456789abcdef","platform":"macos-arm64","agent":"1.2.0","facts":{"disk.free_gb":40}})");
@@ -268,6 +282,7 @@ public:
     void someoneWhoUsesItStays()
     {
         SessionQuickWorld world;
+
         world.enter("oscar");
 
         for (int i = 0; i < 4; ++i)
@@ -286,6 +301,7 @@ public:
     {
         QTemporaryDir dir;
         QSettings settings(dir.filePath("console.ini"), QSettings::IniFormat);
+
         const auto fill = [&]
         {
             settings.setValue("server", "https://a.example.com");
@@ -312,10 +328,13 @@ public:
     {
         QTemporaryDir dir;
         const QString file = dir.filePath("console.ini");
+
         const auto text = [&](QSettings& s)
         {
             s.sync();
+
             QFile otherFile(file);
+
             REQUIRE(otherFile.open(QIODevice::ReadOnly));
             return otherFile.readAll();
         };
@@ -323,6 +342,7 @@ public:
         SessionQuickLasting keyring;
         secret_store::MemoryStore none;
         QSettings settings(file, QSettings::IniFormat);
+
         settings.setValue("server", "https://fleet.example.com");
         settings.setValue("token", "made-up-shared-token");
         SessionController::moveOutOfSettings(settings, none); // nowhere lasting to put it: left alone
@@ -333,6 +353,7 @@ public:
                         std::string("made-up-shared-token"));
 
         SessionQuickWorld world;
+
         const auto keep = [&]
         {
             world.made->saveView(settings);
@@ -348,6 +369,7 @@ public:
         world.enter("vera");
         REQUIRE(!keep().contains(QByteArray::fromStdString(world.client.token())));
         REQUIRE(text(settings).contains("127.0.0.1"));
+
         // the shared token, in the same sheet; a wrong one is said there
         const auto withToken = [&](const QString& token)
         {

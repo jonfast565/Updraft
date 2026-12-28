@@ -2,7 +2,7 @@
 // | File:        LinuxPosture.h                                                                      |
 // | Description: Linux, below a root folder.                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/PostureCollector.h"
@@ -54,6 +54,7 @@ public:
     {
         const auto stat = base::Fs::readFile(m_root + "/proc/stat", 4 * kToolOutput);
         const auto bootSeconds = stat ? PostureParser::bootSeconds(*stat) : std::nullopt;
+
         return bootSeconds ? std::optional(fromUnix(*bootSeconds)) : std::nullopt;
     }
 
@@ -71,6 +72,7 @@ private:
     {
         const std::string names = "/proc/net/ip_tables_names";
         const auto text = exists(names) ? base::Fs::readFile(m_root + names, 4096) : std::optional<std::string>("");
+
         return !text || base::Text::contains(*text, "filter");
     }
 

@@ -23,6 +23,7 @@ QString HelpDesk::q(const Json& j)
 QString HelpDesk::moment(const Json& iso)
 {
     const QDateTime at = Moments::parse(q(iso));
+
     return at.isValid() ? QLocale().toString(at.toLocalTime(), QLocale::ShortFormat) : QString();
 }
 
@@ -31,6 +32,7 @@ HelpDesk::HelpDesk(PortalLink* link, QObject* parent)
       m_link(link)
 {
     connect(link, &PortalLink::changed, this, &HelpDesk::connected);
+
     const auto onHappened = [this](const QString& event)
     {
         if (event == u"helpChanged")
@@ -159,6 +161,7 @@ QString HelpDesk::words() const
 {
     const QString read = tr(
         "The people who look after this computer can read it. Their answer is shown to whoever is at the screen then.");
+
     return m_all["shared"].asBool() ? read + u' ' + tr("Everybody at this computer sees your request.") : read;
 }
 
@@ -245,6 +248,7 @@ QString HelpDesk::noteProblem() const
 QString HelpDesk::room() const
 {
     const qsizetype left = qsizetype(HelpRequest::kNote) - m_note.size();
+
     return left >= 0 && left <= 100 ? tr("%1 characters left").arg(left) : QString();
 }
 
@@ -339,6 +343,7 @@ void HelpDesk::send()
     m_sending = true;
     m_refused.clear();
     emit changed();
+
     Json json =
         Json().set("subject", HelpRequest::subjects()[std::size_t(m_subject)].code).set("note", m_note.toStdString());
 

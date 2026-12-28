@@ -50,6 +50,7 @@ std::vector<PlanStore::Entry> PlanStore::list() const
     };
 
     std::ranges::sort(plans, isBefore);
+
     const auto byFile = [](const Entry& a, const Entry& b)
     {
         return a.file < b.file;
@@ -122,7 +123,9 @@ bool PlanStore::save(Plan* p, std::string* why) const
     }
 
     Plan next = *p;
+
     ++next.revision;
+
     const std::string text = PlanCodec::encode(next);
 
     if (!PlanCodec::decode(text, &bad))
@@ -137,6 +140,7 @@ bool PlanStore::save(Plan* p, std::string* why) const
     }
 
     *p = std::move(next);
+
     return true;
 }
 

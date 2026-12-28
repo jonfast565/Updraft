@@ -90,6 +90,7 @@ bool Reader::text(const base::Json& o, const char* key, std::size_t max, std::st
     }
 
     *out = o[key].asString();
+
     return true;
 }
 
@@ -103,6 +104,7 @@ bool Reader::time(const base::Json& o, const char* key, base::TimePoint* out)
     }
 
     *out = *iso;
+
     return true;
 }
 
@@ -184,6 +186,7 @@ bool Reader::command(const base::Json& o, fleet::Command* out)
     }
 
     base::Json wire;
+
     wire.set("v", 1)
         .set("id", "plan")
         .set("account", "plan")
@@ -303,6 +306,7 @@ bool Reader::versionRecord(const base::Json& o, const Plan& p, ApprovedRing* r)
     }
 
     const bool ordered = p.approvedRings.empty() || p.approvedRings.back().policySerial < r->policySerial;
+
     return ordered || fail("signed: policy serials must rise");
 }
 

@@ -116,6 +116,7 @@ private:
     {
         static const Json none;
         const auto it = m_machines.find(id);
+
         return it == m_machines.end() ? none : *it->second;
     }
 
@@ -194,6 +195,7 @@ private:
         for (const std::string& m : ids)
         {
             const auto it = results.find(m);
+
             m_out.rows.push_back(row(currentPush, m, it == results.end() ? none : *it->second, currentPush.removed));
         }
 
@@ -213,6 +215,7 @@ private:
         for (const auto& [id, m] : m_machines)
         {
             const std::vector<std::string> in = strings((*m)["host_groups"]);
+
             const auto matches = [&](const std::string& g)
             {
                 return contains(groups, g);
@@ -262,6 +265,7 @@ private:
         }
 
         const std::string& word = r["outcome"].asString();
+
         const auto set = [o](State s, bool settled, std::string reason = {})
         {
             o->state = s;
@@ -523,6 +527,7 @@ private:
         for (int i = 0; i <= verdict.current; ++i)
         {
             const rollout::RingState& state = verdict.rings[std::size_t(i)];
+
             m_out.rings.push_back(
             {
                 plan.ringName(i), state.healthy, state.failed, state.refused, state.waiting, state.waitingEstimate,
@@ -556,12 +561,14 @@ private:
         {
             // whom the judge waits for and no row stands for
             RingCount& count = m_out.rings[std::size_t(i)];
+
             auto matches = [i](const Row& r)
             {
                 return r.ring == i && r.state == State::Unconfirmed;
             };
 
             const auto named = std::ranges::count_if(m_out.rows, std::move(matches));
+
             count.unnamed = std::max(0, count.waiting - int(named));
         }
     }
@@ -569,6 +576,7 @@ private:
     static void judge(const rollout::Answer& a, Row* r)
     {
         using O = rollout::Answer::Outcome;
+
         r->ring = a.ring;
 
         if (a.outcome == O::Healthy)

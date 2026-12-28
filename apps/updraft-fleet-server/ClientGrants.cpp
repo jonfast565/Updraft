@@ -47,6 +47,7 @@ std::string ClientGrants::sealed(const std::string& provider, const std::string&
 std::string ClientGrants::opened(const std::string& sealed, const std::string& under, const std::string& account)
 {
     const auto raw = sealed.empty() ? std::nullopt : Crypto::fromBase64Up(sealed, 32 * 1024);
+
     return raw ? Secret::open(*raw, Secret::deriveKey(under, kPurpose), account).value_or(std::string())
                : std::string();
 }
@@ -95,7 +96,9 @@ ClientGrants::holder(const std::string& access) const
 void ClientGrants::end(const ClientGrant& g, const std::string& who, const std::string& why, const From& from)
 {
     m_grants.remove(g.id);
+
     const auto found = m_around.store.byId(g.account);
+
     m_around.admin.record("client-ended", { who, from.address }, found ? found->name : std::string(),
                           g.name + ": " + why);
 }
@@ -121,13 +124,16 @@ ClientGrants::Allowed ClientGrants::allow(const Account& a, const Session& s, co
     }
 
     m_grants.dropOver(now);
+
     auto has = [now](const auto& c)
     {
         return c.second.until + kRememberCode <= now;
     };
 
     std::erase_if(m_codes, std::move(has));
+
     auto mine = m_grants.of(a.id);
+
     const auto byLastUsed = [](const ClientGrant& x, const ClientGrant& y)
     {
         return x.lastUsed > y.lastUsed;
@@ -255,6 +261,7 @@ void ClientGrants::redeem(const FormFields& f, const From& from, const Done& don
 
     ClientGrant fresh = *found;
     fresh.expires = now + ClientGrant::kLongest;
+
     done(issue(std::move(fresh), lasts ? ClientGrantStore::newFamily() : std::string(),
                lasts ? provider : std::string(), code.confirmed));
 }
@@ -284,6 +291,7 @@ ClientGrants::Answer ClientGrants::issue(ClientGrant g, const std::string& refre
 
     g.lastUsed = now;
     g.refresh = sealed(provider, refresh, g.account);
+
     const std::string access = ClientGrantStore::newAccess();
 
     if (!m_grants.issue(g, access, until, refresh))
@@ -292,6 +300,7 @@ ClientGrants::Answer ClientGrants::issue(ClientGrant g, const std::string& refre
     }
 
     Json out;
+
     out.set("access_token", access)
         .set("token_type", "Bearer")
         .set("expires_in", until - now)
@@ -308,7 +317,9 @@ ClientGrants::Answer ClientGrants::issue(ClientGrant g, const std::string& refre
 void ClientGrants::refresh(const FormFields& f, const From& from, const Done& done)
 {
     const std::string token = f.value("refresh_token");
+
     m_grants.dropOver(m_around.now());
+
     const auto shown = m_grants.byRefresh(token);
 
     if (!shown || shown->grant.client != f.value("client_id"))
@@ -333,6 +344,7 @@ void ClientGrants::refresh(const FormFields& f, const From& from, const Done& do
     }
 
     AuthorizeRequest again; // the same words as when it asked first
+
     again.takeScopes(f.value("scope"));
 
     const bool more = !again.error.empty() || !std::includes(grant.scopes.begin(), grant.scopes.end(),
@@ -370,9 +382,11 @@ void ClientGrants::askCompany(const ClientGrant& g, const Account& a, const std:
     session.method = g.method;
     session.amr = g.amr;
     const std::int64_t span = m_around.company()->config().sessionMinutes * 60;
+
     auto checked = [this, g, token, from, done, provider, span](const SignInMethod::Result& r)
     {
         m_renewing.erase(g.id);
+
         const auto now = m_grants.byRefresh(token); // it may have ended meanwhile
 
         if (r.outcome == Outcome::Refused)

@@ -26,6 +26,7 @@ Joining::Joining(MachineIdentity& identity, std::unique_ptr<io::HttpClient> http
 std::string Joining::beside(const std::string& path) const
 {
     const auto at = m_url.rfind("/v1/");
+
     return at == std::string::npos ? std::string() : m_url.substr(0, at) + path;
 }
 
@@ -69,6 +70,7 @@ void Joining::renewIfDue(base::TimePoint now, Done done)
     }
 
     const std::string url = beside("/v1/renew");
+
     const auto take = [this](const Json& answer, std::string* w)
     {
         return m_identity.renewed(answer, w);
@@ -90,6 +92,7 @@ void Joining::send(const std::string& url, const Json& body, const std::string& 
     req.url = url;
     req.body = body.dump();
     req.timeoutMs = kTimeoutMs;
+
     req.setHeader("Content-Type", "application/json");
     req.setHeader("User-Agent", m_userAgent);
 
@@ -99,8 +102,10 @@ void Joining::send(const std::string& url, const Json& body, const std::string& 
     }
 
     m_busy = true;
+
     auto reply = std::make_shared<std::pair<int, std::string>>(0, std::string());
     io::HttpClient::Handlers handlers;
+
     handlers.onResponse = [reply](const io::HttpResponse& r)
     {
         reply->first = r.status;
@@ -116,6 +121,7 @@ void Joining::send(const std::string& url, const Json& body, const std::string& 
     handlers.onDone = [this, reply, take = std::move(take), done = std::move(done)](const base::Error* e)
     {
         m_busy = false;
+
         const Json answer = Json::parse(reply->second).value_or(Json());
         std::string why = answer["message"].asString();
 

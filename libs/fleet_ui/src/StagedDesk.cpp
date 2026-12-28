@@ -68,6 +68,7 @@ const RolloutView* StagedDesk::view() const
 std::optional<Verdict> StagedDesk::verdict() const
 {
     const RolloutView* rolloutView = view();
+
     return rolloutView ? rolloutView->verdict() : std::nullopt;
 }
 
@@ -137,6 +138,7 @@ QVariantMap StagedDesk::ringRow(const rollout::Plan& plan, int i, const std::opt
     const bool open = now && i <= now->current;
     const bool wasSigned = i < int(plan.approvedRings.size());
     const QString none = QStringLiteral("–");
+
     const auto count = [&](int n)
     {
         return open ? QString::number(n) : none;
@@ -211,6 +213,7 @@ QString StagedDesk::reason() const
 bool StagedDesk::halted() const
 {
     const auto currentVerdict = verdict();
+
     return currentVerdict && currentVerdict->phase == Phase::Halted;
 }
 
@@ -261,12 +264,14 @@ QString StagedDesk::whyNot() const
 bool StagedDesk::overrides() const
 {
     const auto currentVerdict = verdict();
+
     return currentVerdict && !currentVerdict->canApprove() && currentVerdict->canOverride();
 }
 
 QString StagedDesk::approve() const
 {
     const auto currentVerdict = verdict();
+
     return !currentVerdict || currentVerdict->next < 0
                ? QString()
                : (overrides() ? tr("Override and approve ring %1…") : tr("Approve ring %1…"))
@@ -276,6 +281,7 @@ QString StagedDesk::approve() const
 QString StagedDesk::whyNotApprove() const
 {
     const auto currentVerdict = verdict();
+
     return !whyNot().isEmpty()                                               ? whyNot()
            : currentVerdict && (currentVerdict->canApprove() || overrides()) ? QString()
                                                                              : reason();
@@ -387,6 +393,7 @@ void StagedDesk::askToRollBack()
     }
 
     const PushTarget target = received(rolloutView->plan, m_plans->inventory());
+
     m_core->openPush(fleet::CommandAction::Rollback, q(rolloutView->plan.version->product), {}, nullptr, {}, &target);
 }
 

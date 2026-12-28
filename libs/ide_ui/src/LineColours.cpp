@@ -56,6 +56,7 @@ void LineColours::blockComment()
 {
     const std::size_t from = m_at;
     const std::size_t end = m_text.find(u"*/", m_at);
+
     m_at = end == View::npos ? m_text.size() : end + 2;
 
     if (end != View::npos)
@@ -170,6 +171,7 @@ bool LineColours::variable(Kind around)
     }
 
     const std::string name = base::Text::fromUtf16(rest.substr(close ? 2 : 1, to - (close ? 2 : 1)));
+
     m_at += to + (close ? 1 : 0);
     add(from, m_at, open == u'{' && has(uds::ScriptWords::flowWords(), name) ? Kind::Keyword : Kind::Variable);
     return true;

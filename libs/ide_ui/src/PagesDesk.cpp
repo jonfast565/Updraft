@@ -42,6 +42,7 @@ const FormSource::Page* PagesDesk::at() const
 const FormSource::Field* PagesDesk::fieldAt() const
 {
     const auto* one = at();
+
     return one && m_field >= 0 && m_field < int(one->fields.size()) ? &one->fields[std::size_t(m_field)] : nullptr;
 }
 
@@ -106,6 +107,7 @@ void PagesDesk::fill()
 {
     m_page = qBound(-1, m_page < 0 ? 0 : m_page, int(m_source->pages().size()) - 1);
     m_field = count() == 0 ? -1 : qBound(0, m_field, count() - 1);
+
     const bool samePage = m_page == m_shownPage;
     const bool sameField = samePage && m_field == m_shownField;
 
@@ -211,6 +213,7 @@ QStringList PagesDesk::titles() const
 QString PagesDesk::program() const
 {
     const QString name = q(m_source->programName());
+
     return name.isEmpty() ? tr("Setup") : tr("%1 Setup").arg(name);
 }
 
@@ -251,6 +254,7 @@ void PagesDesk::say(const QString& why)
 bool PagesDesk::ask(const FormSource::Change& change)
 {
     const QString why = m_judge(change);
+
     say(why);
 
     if (!why.isEmpty())
@@ -292,6 +296,7 @@ void PagesDesk::commit()
 void PagesDesk::letGo()
 {
     leaveTitle();
+
     QString why = m_form.giveUp();
 
     if (!m_titleProblem.isEmpty())
@@ -348,6 +353,7 @@ void PagesDesk::showPage(int page)
 void PagesDesk::addPage()
 {
     letGo();
+
     const auto page = m_source->addPage("Options");
 
     if (!page.ok())
@@ -383,7 +389,9 @@ void PagesDesk::addField(const QString& kind)
     }
 
     letGo();
+
     const int before = m_field;
+
     m_field = count();
 
     if (ask(m_source->addField(m_page, kind.toStdString())))
@@ -418,6 +426,7 @@ void PagesDesk::moveTo(int field)
     }
 
     letGo();
+
     const std::string before = m_script.toStdString();
     std::string text = before;
 
@@ -449,6 +458,7 @@ void PagesDesk::moveTo(int field)
     }
 
     const int from = std::exchange(m_field, field);
+
     m_shownField = field;
 
     if (!ask(all))
@@ -465,8 +475,10 @@ void PagesDesk::remove()
     }
 
     m_form.revert();
+
     const auto field = m_source->removeField(m_page, m_field);
     const int from = m_field;
+
     m_field = qMin(m_field, count() - 2);
     m_shownField = -1;
 

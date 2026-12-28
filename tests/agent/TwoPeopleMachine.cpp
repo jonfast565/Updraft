@@ -11,6 +11,7 @@
 void TwoPeopleMachine::publishTrust()
 {
     auto& file = f.fleet.file;
+
     const auto matches = [&](const Account& a)
     {
         return a.id != f.publisher.id();
@@ -58,6 +59,7 @@ bool TwoPeopleMachine::prepare()
 bool TwoPeopleMachine::until(const std::function<bool()>& done, int ms)
 {
     auto last = std::chrono::steady_clock::now() - std::chrono::seconds(1);
+
     const auto isDoneOrChecks = [&]
     {
         if (std::chrono::steady_clock::now() - last > std::chrono::milliseconds(100))

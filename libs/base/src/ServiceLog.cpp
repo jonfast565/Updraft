@@ -42,6 +42,7 @@ void ServiceLog::keepSmall()
     }
 
     auto old = s_file;
+
     std::filesystem::rename(s_file, old += L".old", ec);
 
     if (_wfreopen(s_file.c_str(), ec ? L"w" : L"a", stderr))

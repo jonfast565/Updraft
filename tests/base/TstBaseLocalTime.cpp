@@ -26,8 +26,11 @@ public:
     void gapMovesForward()
     {
         const LocalDateTime gap{ 2026, 3, 29, 2, 30, 0 };
+
         REQUIRE(!LocalTime::exists(gap));
+
         const TimePoint time = LocalTime::toUtc(gap);
+
         REQUIRE((time >= LocalTime::toUtc({ 2026, 3, 29, 3, 0, 0 }) &&
                  time <= LocalTime::toUtc({ 2026, 3, 29, 3, 30, 0 })));
     }
@@ -35,6 +38,7 @@ public:
     void repeatedHourIsTheFirst()
     {
         const LocalDateTime twice{ 2026, 10, 25, 2, 30, 0 };
+
         REQUIRE(LocalTime::exists(twice));
         UPDRAFT_COMPARE(LocalTime::toUtc(twice), utc("2026-10-25T00:30:00Z")); // 02:30 CEST, not 02:30 CET
     }

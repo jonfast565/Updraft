@@ -18,8 +18,11 @@ public:
     void aUsersAgentServesWithTheHelper()
     {
         Machine machine;
+
         machine.start();
+
         BootHelperAgent agent(machine.o.places.socket);
+
         UPDRAFT_COMPARE(agent.server->start(), std::string("boot-helper")); // until it has answered
         REQUIRE(agent.becomes(""));
         REQUIRE((agent.named && agent.named->address == "127.0.0.1"));
@@ -27,6 +30,7 @@ public:
         REQUIRE(machine.helper->serving()); // also without a plan: every machine is told to start from its own disk
         UPDRAFT_COMPARE(agent.server->refusal(BootHelperAgent::plan("web01")), std::string());
         agent.send("web01");
+
         const auto done = [&]
         {
             return machine.hosts() == "52:54:00:aa:bb:cc,web01\n";
@@ -34,14 +38,18 @@ public:
 
         REQUIRE(Wait::waitFor(done, 5000));
         agent.server->setPlan("clear", base::Time::now() + std::chrono::hours(1), {});
+
         const auto hasNoHosts = [&]
         {
             return machine.hosts().empty();
         };
 
         REQUIRE(Wait::waitFor(hasNoHosts, 5000));
+
         const auto pid = machine.pid();
+
         agent.server.reset();
+
         const auto hasStopped = [&]
         {
             return !machine.helper->serving();
@@ -54,14 +62,18 @@ public:
     void aLeaseShowsInTheCommandsOutput()
     {
         Machine machine;
+
         machine.dnsmasq(
             "trap '' HUP\nwhile [ ! -e '" + machine.dir.filePath("now") +
             "' ]; do sleep 0.05; done\necho 'dnsmasq-dhcp: DHCPACK(en0) 10.0.0.7 52:54:00:aa:bb:cc web01'\nexec sleep 60");
         machine.start();
+
         BootHelperAgent agent(machine.o.places.socket);
+
         agent.server->start();
         REQUIRE(agent.becomes(""));
         agent.send("web01");
+
         const auto done = [&]
         {
             return agent.server->plan() && agent.server->plan()->verified;
@@ -69,6 +81,7 @@ public:
 
         REQUIRE(Wait::waitFor(done, 5000));
         test::write(machine.dir.filePath("now"), "");
+
         const auto hasAddress = [&]
         {
             return base::Text::join(agent.lines, "").find("got an address") != std::string::npos;
@@ -81,6 +94,7 @@ public:
     {
         Machine machine;
         BootHelperAgent agent(machine.o.places.socket);
+
         UPDRAFT_COMPARE(agent.server->start(), std::string("boot-helper"));
         UPDRAFT_COMPARE(agent.server->refusal(BootHelperAgent::plan("web01")), std::string("boot-helper"));
         agent.server->resume(NetbootPlan::make("cmd-saved", base::Time::now() + std::chrono::hours(1),
@@ -90,6 +104,7 @@ public:
         UPDRAFT_COMPARE(agent.log.size(), std::size_t(1)); // and says so once
         machine.start();
         REQUIRE(agent.becomes(""));
+
         const auto done = [&]
         {
             return machine.hosts() == "52:54:00:aa:bb:cc,web01\n";
@@ -101,8 +116,11 @@ public:
     void aHelperThatRestartsInterruptsNothing()
     {
         Machine machine;
+
         machine.start();
+
         BootHelperAgent agent(machine.o.places.socket);
+
         agent.server->start();
         REQUIRE(agent.becomes(""));
         agent.send("web01");
@@ -111,6 +129,7 @@ public:
         REQUIRE((agent.server->plan() && agent.answers())); // a machine that is installing goes on
         machine.start();
         REQUIRE(agent.becomes(""));
+
         const auto done = [&]
         {
             return machine.hosts() == "52:54:00:aa:bb:cc,web01\n";
@@ -123,9 +142,12 @@ public:
     void theHelpersProblemsAreTheCommands()
     {
         Machine machine;
+
         machine.open.insert(machine.dir.filePath("dnsmasq"));
         machine.start();
+
         BootHelperAgent agent(machine.o.places.socket);
+
         agent.server->start();
         REQUIRE(agent.becomes("dnsmasq"));
         machine.open.clear();
@@ -133,6 +155,7 @@ public:
         machine.peer = test::kUser + 1; // set up for another account since
         machine.helper.reset();
         machine.start();
+
         const auto done = [&]
         {
             return agent.server->problemDetail().find("hung up") != std::string::npos;
@@ -145,8 +168,11 @@ public:
     {
         Machine machine;
         machine.o.config.network.address = machine.o.config.network.serveAs = "10.99.99.1";
+
         machine.start();
+
         BootHelperAgent agent(machine.o.places.socket);
+
         agent.server->start();
         REQUIRE(agent.becomes("interface"));
         REQUIRE(!machine.helper->serving());
@@ -158,6 +184,7 @@ public:
              { R"({"protocol":2,"network":{}})", R"({"protocol":1,"network":{"interface":"en0"}})", R"({})" })
         {
             test::TempDir dir;
+
             const auto handler = [&](const std::string&, const Json&)
             {
                 return ipc::Reply::ok(*Json::parse(answer));
@@ -165,9 +192,13 @@ public:
 
             ipc::Server other(test::TestLoop::loop(), handler);
             std::string why;
+
             REQUIRE_MESSAGE(other.listen(dir.filePath("s"), false, &why), why);
+
             BootHelperAgent agent(dir.filePath("s"));
+
             agent.server->start();
+
             const auto done = [&]
             {
                 return agent.server->problemDetail().find("the boot helper") == 0 &&
@@ -180,6 +211,7 @@ public:
         }
 
         BootHelperAgent without("/nowhere", false);
+
         UPDRAFT_COMPARE(without.server->start(), std::string("boot-helper"));
     }
 
@@ -191,6 +223,7 @@ public:
         for (const char* key : { "interface", "address", "ipxe", "dhcp_range", "http_port", "dnsmasq" })
         {
             Json parsed = *Json::parse(R"({"enabled":true,"dhcp":"helper"})");
+
             parsed.set(key, "x");
             REQUIRE(!NetbootConfig::read(parsed, "/s", &config, &why));
             REQUIRE_MESSAGE(why.find(std::string("netboot.") + key) == 0, why);

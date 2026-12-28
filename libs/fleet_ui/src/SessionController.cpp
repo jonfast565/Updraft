@@ -67,6 +67,7 @@ void SessionController::moveOutOfSettings(QSettings& settings, secret_store::Sec
 QString SessionController::leftInSettings(const QSettings& settings, const QUrl& server)
 {
     const std::string saved = SavedSession::origin(settings.value("server").toString().toStdString());
+
     return !saved.empty() && saved == SavedSession::origin(server.toEncoded().toStdString())
                ? settings.value("token").toString()
                : QString();
@@ -135,6 +136,7 @@ void SessionController::useSharedToken(const QUrl& server, const QByteArray& tok
 void SessionController::identify()
 {
     const std::string token = m_client->token();
+
     auto done = [this, self = QPointer(this), token](int status, const QJsonObject& body)
     {
         if (!self || token != m_client->token())
@@ -186,6 +188,7 @@ void SessionController::signOut()
 {
     const QUrl server = m_client->server();
     const bool person = m_session && !m_session->shared;
+
     const auto finish = [this, server, person](const QUrl& also)
     {
         SavedSession::forget(*m_store, server.toEncoded().toStdString());

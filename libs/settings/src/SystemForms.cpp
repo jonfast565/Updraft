@@ -31,6 +31,7 @@ SettingShape SystemForms::files()
     Part text = Make::text("text", "Text", &SystemItems::textProblem,
                            "Not secret: the fleet server can read it. At most 16 KiB.");
     text.kind = Part::Block;
+
     const auto words = [](const base::Json& o)
     {
         return o["path"].asString();
@@ -89,6 +90,7 @@ SettingShape SystemForms::preferences()
 SystemForms::Part SystemForms::typed()
 {
     Part part = value();
+
     part.has = [](const base::Json& o)
     {
         return !yesNo(o);
@@ -100,6 +102,7 @@ SystemForms::Part SystemForms::typed()
 SystemForms::Part SystemForms::answer()
 {
     Part part = Make::choice("yes", "Value", { "Yes", "No" }, {});
+
     part.which = [](const base::Json& o)
     {
         return o["value"].asString() == "yes" ? 0 : 1;
@@ -118,6 +121,7 @@ SystemForms::Part SystemForms::kinds()
 {
     static const std::vector<std::string> types{ "text", "number", "yesno" };
     Part part = Make::choice("type", "Type", { "Text", "Number", "Yes or no" }, {});
+
     part.which = [](const base::Json& o)
     {
         return int(
@@ -179,6 +183,7 @@ SettingShape SystemForms::list(const char* entry, const char* setting, std::vect
     }
 
     Part what = Make::choice("leave", "Here", { "As below", "Leave alone, whatever is set for more machines" }, {});
+
     what.which = [](const base::Json& o)
     {
         return left(o) ? 1 : 0;
@@ -193,17 +198,20 @@ SettingShape SystemForms::list(const char* entry, const char* setting, std::vect
     };
 
     parts.insert(parts.begin(), std::move(what));
+
     SettingShape shape;
     shape.layout = SettingShape::Named;
     shape.entry = entry;
     shape.most = int(SystemItems::kMost);
     shape.fresh = std::move(fresh);
+
     shape.nameProblem = [](const std::string& n)
     {
         return std::string(SystemItems::validName(n) ? "" : "At most 40 lower-case letters, digits, - and _.");
     };
 
     shape.parts = std::move(parts);
+
     shape.problem = [setting](const base::Json& all)
     {
         return SystemItems::listProblem(setting, all);

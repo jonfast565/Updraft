@@ -76,6 +76,7 @@ bool HousekeepingOptions::whole(const std::string& name, const std::string& valu
     }
 
     *err = "--" + name + " must be a whole number from 0 (keep forever) to " + std::to_string(max);
+
     return false;
 }
 
@@ -146,6 +147,7 @@ bool HousekeepingOptions::set(const std::string& name, const std::string& value,
         {
             *err = "--" + name + " must be 0 (keep forever) or at least " + std::to_string(d.least) +
                    ": a staged rollout is judged from this data, and would send commands again without it";
+
             return false;
         }
 
@@ -198,6 +200,7 @@ bool HousekeepingOptions::set(const std::string& name, const std::string& value,
     }
 
     *err = "unknown option " + name;
+
     return false;
 }
 
@@ -232,10 +235,12 @@ bool HousekeepingOptions::readSecret(const std::string& option, const std::strin
     if (!text)
     {
         *err = "--" + option + ": cannot read it: " + why;
+
         return false;
     }
 
     *out = Text::trimmed(*text);
+
     return true;
 }
 

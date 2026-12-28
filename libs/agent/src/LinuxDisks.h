@@ -2,7 +2,7 @@
 // | File:        LinuxDisks.h                                                                        |
 // | Description: The disks of a Linux machine, below a root folder.                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/DiskCollector.h"
@@ -55,6 +55,7 @@ private:
     double sectors(const std::string& name) const
     {
         std::int64_t n = 0;
+
         return base::Text::toInt64(line(name + "/size"), &n) ? double(n) : 0;
     }
 

@@ -129,7 +129,9 @@ std::string SessionApp::startFor(const std::string& program, const std::vector<s
     }
 
     std::vector<std::string> words{ program };
+
     words.insert(words.end(), args.begin(), args.end());
+
     std::wstring line = Fs::path(Process::windowsCommandLine(words)).wstring();
     std::wstring desktop = L"winsta0\\default";
     const std::wstring exe = Fs::path(program).make_preferred().wstring();
@@ -186,6 +188,7 @@ std::string SessionApp::startFor(const std::string& program, const std::vector<s
     }
 
     std::string why;
+
     return Process::startDetached("/bin/launchctl", all, {}, &why) ? std::string() : why;
 }
 
@@ -211,8 +214,11 @@ std::string SessionApp::startFor(const std::string& program, const std::vector<s
     }
 
     std::vector<std::string> all{ "--machine=" + uid + "@.host", "--user", "--collect", "--quiet", "--", program };
+
     all.insert(all.end(), args.begin(), args.end());
+
     std::string why;
+
     return Process::startDetached("systemd-run", all, {}, &why) ? std::string() : why;
 }
 

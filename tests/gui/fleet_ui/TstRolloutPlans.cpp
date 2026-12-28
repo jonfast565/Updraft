@@ -35,6 +35,7 @@ publish::Destination folder(const QString& path)
     publish::Destination to;
     to.kind = publish::Destination::Kind::Folder;
     to.folder = path.toStdString();
+
     return to;
 }
 
@@ -53,6 +54,7 @@ public:
         }
 
         RolloutPlansConsole console(world);
+
         console.version(world,
         {
             "group:canary,soak=0m,max-failures=20%,min-results=4", "50%,soak=4h,max-failures=20%,min-results=3",
@@ -89,6 +91,7 @@ public:
 
         {
             RolloutPlansConsole later(world); // started when it was ready already: not news
+
             UPDRAFT_TRY(later.status().contains("Ready for ring 2"), 10000);
             REQUIRE(later.notices.isEmpty());
         }
@@ -138,6 +141,7 @@ public:
 
         {
             RolloutPlansConsole later(world);
+
             UPDRAFT_TRY(later.status().contains("Halted"), 10000);
             REQUIRE(later.notices.isEmpty());
         }
@@ -146,7 +150,9 @@ public:
         UPDRAFT_TRY(console.status().contains("Waiting for results"), 10000);
         UPDRAFT_COMPARE(console.plan().approvedRings[2].override->reason,
                         std::string("Three machines had a full disk"));
+
         const auto policy = Policy::fromJson(*base::Fs::readFile(world.policyFile(), 1 << 20));
+
         UPDRAFT_COMPARE(policy->products.at("acme-app").channels.at("stable").rolloutPct, 100);
         REQUIRE(policy->products.at("acme-app").pins.empty());
 
@@ -161,7 +167,9 @@ public:
         REQUIRE(Policy::fromJson(*base::Fs::readFile(world.policyFile(), 1 << 20))
                     ->products.at("acme-app")
                     .recalled.count("2.1.0") == 1);
+
         const auto after = Policy::fromJson(*base::Fs::readFile(world.policyFile(), 1 << 20));
+
         REQUIRE(after->stepBacks.size() == 1);
         UPDRAFT_COMPARE(StepBack::parse(after->stepBacks[0].document, nullptr)->to, std::string("2.0.0"));
     }
@@ -177,7 +185,9 @@ public:
         }
 
         const QString site = world.dir.filePath("site");
+
         REQUIRE(QDir().mkpath(site));
+
         const auto published = [&]
         {
             return publish::PolicyFile::read((site + "/channels.json").toStdString(), nullptr);
@@ -189,6 +199,7 @@ public:
         };
 
         RolloutPlansConsole console(world);
+
         REQUIRE(!console.publishing.on());
         console.publishing.setDestination(folder(site));
         console.version(world,
@@ -221,8 +232,11 @@ public:
         // somebody else published meanwhile: nothing is signed over it
         const publish::PolicyFile ours = *published();
         auto parsed = *publish::PolicyEditor::parse(ours.json);
+
         REQUIRE(parsed.promote("other-app", "stable", "1.0.0").empty());
+
         const auto theirs = parsed.finish(world.keys.secretKey, nullptr);
+
         REQUIRE((publish::PolicyFile{ theirs->json, theirs->signature }.write((site + "/channels.json").toStdString(),
                                                                               nullptr)));
         console.approve(world.keyFile());
@@ -236,7 +250,9 @@ public:
         UPDRAFT_TRY(console.desk.mayPublish(), 10000);
         keys::KeyRing::use(
             std::make_unique<keys::KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
+
         std::string why;
+
         REQUIRE(keys::KeyRing::shared().add(base::Crypto::generateKeyPair().secretKey,
                                             &why)); // another key is saved: the one that signed counts
         console.publishAgain();
@@ -266,20 +282,29 @@ public:
 
         const std::string site = world.dir.filePath("site").toStdString();
         const std::string there = site + "/channels.json";
+
         REQUIRE(QDir().mkpath(QString::fromStdString(site)));
         REQUIRE(publish::PolicyFile::read(world.policyFile(), nullptr)->write(there, nullptr));
+
         RolloutPlansConsole console(world);
+
         console.publishing.setDestination(folder(QString::fromStdString(site)));
         console.version(world,
         {
             "group:canary,soak=0m,max-failures=20%,min-results=4", "everyone,soak=0m,max-failures=20%,min-results=3"
         });
+
         const publish::PolicyFile base = *publish::PolicyFile::read(world.policyFile(), nullptr);
+
         console.approve(world.keyFile());
         UPDRAFT_TRY(console.heard("and published to"), 10000);
+
         auto parsed = *publish::PolicyEditor::parse(base.json);
+
         REQUIRE(parsed.promote("other-app", "stable", "1.0.0").empty());
+
         const auto rival = parsed.finish(world.keys.secretKey, nullptr);
+
         REQUIRE((publish::PolicyFile{ rival->json, rival->signature }.write(there, nullptr)));
         UPDRAFT_TRY(console.desk.mayPublish(), 10000);
         console.publishAgain();
@@ -290,14 +315,19 @@ public:
         UPDRAFT_TRY(console.status().contains("Not started"), 10000);
         console.approve(world.keyFile());
         UPDRAFT_TRY(console.heard("and published to"), 10000);
+
         const auto policy = Policy::fromJson(publish::PolicyFile::read(there, nullptr)->json);
+
         REQUIRE((policy->product("other-app") &&
                  policy->product("acme-app")->pins.count("host-group:canary") == 1)); // both changes
 
         // a colleague who built on this ring does not undo it
         auto more = *publish::PolicyEditor::parse(publish::PolicyFile::read(there, nullptr)->json);
+
         REQUIRE(more.promote("third-app", "stable", "1.0.0").empty());
+
         const auto newer = more.finish(world.keys.secretKey, nullptr);
+
         REQUIRE((publish::PolicyFile{ newer->json, newer->signature }.write(there, nullptr)));
         UPDRAFT_TRY(console.desk.mayPublish(), 10000);
         console.publishAgain();
@@ -322,6 +352,7 @@ public:
         RolloutPlansConsole console(world);
         rollout::Plan plan = console.plans.fresh();
         plan.name = "hi";
+
         plan.command.emplace();
         plan.command->command.action = fleet::CommandAction::RunScript;
         plan.command->command.script = test::Operators::script(1, "x", "echo hi\n").script;
@@ -337,7 +368,9 @@ public:
         console.approve(world.keyFile());
         UPDRAFT_TRY_MESSAGE(console.status().contains("0 of the 3 results"),
                             qPrintable(console.said.join('|') + console.status()), 10000);
+
         const auto sends = console.plan().approvedRings[0].sends;
+
         UPDRAFT_COMPARE(sends.size(), std::size_t(1));
         REQUIRE(sends[0].confirmed);
         UPDRAFT_COMPARE(sends[0].machines.size(), std::size_t(4));
@@ -367,11 +400,14 @@ public:
         }
 
         RolloutPlansConsole console(world);
+
         console.version(world, { "5%", "everyone" });
+
         const QString id = console.desk.chosen();
         rollout::Plan edited = console.plan();
         edited.name = "Acme for all";
         edited.rings[0] = *rollout::PlanCodec::ringFromText("60%");
+
         REQUIRE(console.plans.save(edited));
         UPDRAFT_COMPARE(console.desk.chosen(), id);
         UPDRAFT_COMPARE(console.desk.list()->count(), 1);
@@ -383,6 +419,7 @@ public:
 
         // a plan for another server is not judged by this one, and nothing of it can be signed
         rollout::Plan other = edited;
+
         console.plans.remove(id);
         UPDRAFT_COMPARE(console.desk.list()->count(), 0);
         other.server = "https://elsewhere.example.com";
@@ -405,11 +442,15 @@ public:
     void aNewPlanStartsLikeTheLastOne()
     {
         RolloutPlansWorld world;
+
         world.state(0, "2.0.0");
+
         RolloutPlansConsole console(world);
         const rollout::Plan first = console.plans.fresh();
+
         REQUIRE(!first.version);
         UPDRAFT_COMPARE(int(first.rings.size()), 3);
+
         const rollout::Plan saved = console.version(world,
         {
             "group:canary,soak=2h,max-failures=5%,min-results=1", "everyone,soak=0m,max-failures=5%,min-results=1"
@@ -418,10 +459,12 @@ public:
         elsewhere.id = rollout::Plan::newId();
         elsewhere.server = "https://elsewhere.example.com";
         elsewhere.created += std::chrono::hours(1);
+
         elsewhere.rings.erase(elsewhere.rings.begin());
         REQUIRE(console.plans.save(elsewhere));
 
         const rollout::Plan next = console.plans.fresh();
+
         REQUIRE((next.id != saved.id && next.revision == 0 && !next.started()));
         UPDRAFT_COMPARE(next.version->policyFile, world.policyFile());
         UPDRAFT_COMPARE(next.rings.size(), std::size_t(2));

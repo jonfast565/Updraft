@@ -12,12 +12,14 @@ using base::Json;
 bool VmsFile::read(const std::string& path, Vms* out, std::string* why)
 {
     const auto text = base::Fs::readFile(path, kMaxBytes, why);
+
     return text && parse(*text, out, why);
 }
 
 bool VmsFile::parse(std::string_view json, Vms* out, std::string* why)
 {
     const auto doc = Json::parse(json, why);
+
     return doc && Vms::read(doc->isObject() ? (*doc)["vms"] : *doc, out, why);
 }
 

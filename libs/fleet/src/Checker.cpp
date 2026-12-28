@@ -42,6 +42,7 @@ void Checker::run(const std::vector<std::string>& platforms, std::size_t most)
     for (std::size_t from = 0; from <= m_body.size();)
     {
         const std::size_t end = std::min(m_body.find('\n', from), m_body.size());
+
         line(m_body.substr(from, end - from), ++number, most);
         from = end + 1;
     }

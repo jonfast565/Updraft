@@ -2,7 +2,7 @@
 // | File:        Guard.h                                                                             |
 // | Description: Puts a check before one of the methods of Qt's delegate that lead to the question.  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <AppKit/AppKit.h>
@@ -33,6 +33,7 @@ public:
         constexpr NSEventMask clicks = NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp | NSEventMaskRightMouseDown |
                                        NSEventMaskRightMouseUp | NSEventMaskOtherMouseDown | NSEventMaskOtherMouseUp;
         NSEvent* now = NSApp.currentEvent;
+
         return now && (NSEventMaskFromType(now.type) & clicks) != 0;
     }
 };

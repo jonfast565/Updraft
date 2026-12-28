@@ -33,7 +33,9 @@ bool TileReader::next()
     }
 
     m_bits = RunTiles::bitsFor(colours);
+
     const Rect rect = place();
+
     m_row = rect.width;
     m_total = rect.width * rect.height;
 

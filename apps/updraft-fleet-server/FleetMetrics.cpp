@@ -53,6 +53,7 @@ void FleetMetrics::serve(const updraft::http::ResponderPtr& s, const updraft::ht
     if (m_answer.empty() || now - m_counted >= kKept)
     {
         const std::lock_guard lock(m_lock);
+
         m_answer = count();
         m_counted = now;
     }
@@ -64,6 +65,7 @@ void FleetMetrics::serve(const updraft::http::ResponderPtr& s, const updraft::ht
 std::string FleetMetrics::count() const
 {
     MetricsText out;
+
     out.gauge("updraft_server_info", "The fleet server's version.");
     out.sample({ { "version", updraft::base::BuildVersion::text() } }, 1);
     machines(&out);
@@ -126,6 +128,7 @@ void FleetMetrics::rules(MetricsText* out) const
 void FleetMetrics::versions(MetricsText* out) const
 {
     out->gauge("updraft_product_machines", "Machines with a product installed, by version.");
+
     const auto rows = m_db.query(
         "SELECT product, installed, COUNT(*) FROM machine_state WHERE installed IS NOT NULL AND installed <> '' GROUP BY product, installed ORDER BY 3 DESC, 1, 2");
 
@@ -193,5 +196,6 @@ double FleetMetrics::databaseBytes() const
     const auto rows =
         m_db.query(postgres ? "SELECT pg_database_size(current_database())"
                             : "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()");
+
     return rows && !rows->empty() ? double((*rows)[0].integer(0)) : 0;
 }

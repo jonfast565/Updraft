@@ -27,6 +27,7 @@ class TstTasks
     {
         TaskSchedule schedule;
         std::string why;
+
         REQUIRE_MESSAGE(TaskSchedule::read(*Json::parse(json), issued, &schedule, &why), why);
         return schedule;
     }
@@ -35,6 +36,7 @@ class TstTasks
     {
         TaskSchedule schedule;
         std::string why;
+
         return TaskSchedule::read(*Json::parse(json), issued, &schedule, &why) ? "" : why;
     }
 
@@ -42,6 +44,7 @@ class TstTasks
     {
         CommandTarget target;
         target.all = true;
+
         return target;
     }
 
@@ -58,6 +61,7 @@ class TstTasks
         command.issued = issued;
         command.expires = issued + hours(24);
         command.allMachines = true;
+
         return command;
     }
 
@@ -81,11 +85,14 @@ public:
         const TimePoint now = utc("2026-12-20T12:00:00Z");
         const UserMessage message{ "Printer moved", "It is on the 2nd floor now.\nAsk at the desk.", true };
         const auto built = CommandBuilder::buildMessage(message, everyone(), now, 3);
+
         REQUIRE_MESSAGE(built.command, built.error);
+
         Command command = *built.command;
         command.account = "alex";
         std::string why;
         const auto back = CommandCodec::decode(CommandCodec::encode(command), &why);
+
         REQUIRE_MESSAGE(back, why);
         REQUIRE(back->message == message);
         REQUIRE(CommandBuilder::repeatable(CommandAction::Message));
@@ -113,10 +120,12 @@ public:
              })
         {
             UserMessage out;
+
             REQUIRE_MESSAGE(!UserMessage::read(*Json::parse(bad), &out, &why), bad);
         }
 
         Json elsewhere = *Json::parse(CommandCodec::encode(command));
+
         elsewhere.set("action", "check-now");
         REQUIRE(!CommandCodec::decode(elsewhere.dump(), &why));
     }
@@ -134,6 +143,7 @@ public:
              })
         {
             const TaskSchedule schedule = read(good, issued);
+
             REQUIRE(read(TaskSchedule::toJson(schedule).dump(), issued) == schedule);
         }
 
@@ -167,6 +177,7 @@ public:
         Command command = task("cmd-1", schedule, issued);
         std::string why;
         const auto back = CommandCodec::decode(CommandCodec::encode(command), &why);
+
         REQUIRE_MESSAGE(back, why);
         REQUIRE((back->schedule && *back->schedule == schedule));
         UPDRAFT_COMPARE(CommandCodec::encode(*back), CommandCodec::encode(command)); // a second signer sees all of it
@@ -187,6 +198,7 @@ public:
         const TaskSchedule schedule = read(
             R"({"name":"a","kind":"daily","at":"23:30","days":["mon"],"window_minutes":60,"until":"2027-12-20T00:00:00Z"})",
             issued);
+
         UPDRAFT_COMPARE(iso(schedule.next(issued, issued)), "2026-12-21T22:30:00Z");
         UPDRAFT_COMPARE(iso(schedule.slot(utc("2026-12-21T22:29:59Z"), issued)), "-");
         UPDRAFT_COMPARE(iso(schedule.slot(utc("2026-12-21T23:15:00Z"), issued)),
@@ -195,15 +207,19 @@ public:
         UPDRAFT_COMPARE(iso(schedule.next(utc("2026-12-21T22:30:00Z"), issued)), "2026-12-28T22:30:00Z");
         UPDRAFT_COMPARE(iso(schedule.next(utc("2027-07-01T00:00:00Z"), issued)), "2027-07-05T21:30:00Z"); // summer time
         UPDRAFT_COMPARE(iso(schedule.next(utc("2027-12-14T00:00:00Z"), issued)), "-");
+
         // 02:30 does not exist on this night, and comes twice on the other
         const TaskSchedule gap =
             read(R"({"name":"a","kind":"daily","at":"02:30","until":"2027-12-20T00:00:00Z"})", issued);
+
         UPDRAFT_COMPARE(iso(gap.next(utc("2027-03-27T12:00:00Z"), issued)), "2027-03-28T01:30:00Z");
         UPDRAFT_COMPARE(iso(gap.next(utc("2027-10-30T12:00:00Z"), issued)), "2027-10-31T00:30:00Z");
         UPDRAFT_COMPARE(iso(gap.next(utc("2027-10-31T00:30:00Z"), issued)), "2027-11-01T01:30:00Z");
+
         // a slot that had begun before it was issued is not made up for
         const TaskSchedule noon =
             read(R"({"name":"a","kind":"daily","at":"12:59","until":"2027-12-20T00:00:00Z"})", issued);
+
         UPDRAFT_COMPARE(iso(noon.slot(utc("2026-12-20T12:05:00Z"), issued)), "-");
     }
 
@@ -212,12 +228,15 @@ public:
         const TimePoint issued = utc("2026-12-20T12:00:00Z");
         const TaskSchedule schedule =
             read(R"({"name":"a","kind":"every","minutes":60,"until":"2026-12-20T15:00:00Z"})", issued);
+
         UPDRAFT_COMPARE(iso(schedule.slot(utc("2026-12-20T12:59:59Z"), issued)), "-");
         UPDRAFT_COMPARE(iso(schedule.slot(utc("2026-12-20T14:59:59Z"), issued)), "2026-12-20T14:00:00Z");
         UPDRAFT_COMPARE(iso(schedule.next(utc("2026-12-20T13:00:00Z"), issued)), "2026-12-20T14:00:00Z");
         UPDRAFT_COMPARE(iso(schedule.next(utc("2026-12-20T14:00:00Z"), issued)), "-");
+
         const TaskSchedule once =
             read(R"({"name":"a","kind":"once","at":"2026-12-31T03:00","window_minutes":30})", issued);
+
         UPDRAFT_COMPARE(iso(once.next(issued, issued)), "2026-12-31T02:00:00Z");
         UPDRAFT_COMPARE(iso(once.slot(utc("2026-12-31T02:29:00Z"), issued)), "2026-12-31T02:00:00Z");
         UPDRAFT_COMPARE(iso(once.slot(utc("2026-12-31T02:30:00Z"), issued)), "-");
@@ -237,13 +256,16 @@ public:
     {
         const TimePoint issued = utc("2026-12-20T12:00:00Z");
         const TaskSchedule schedule = read(rule("every other Friday at 09:00 and 17:00"), issued);
+
         REQUIRE(read(TaskSchedule::toJson(schedule).dump(), issued) == schedule);
         REQUIRE(!(read(rule("every other Friday at 09:00 and 17:00", "2026-12-27"), issued) == schedule));
         UPDRAFT_COMPARE(schedule.describe(), "Every other Friday at 09:00 and 17:00, counted from 2026-12-20");
         UPDRAFT_COMPARE(read(rule("every Friday at 09:00"), issued).describe(), "Every Friday at 09:00");
+
         std::string why;
         const Command command = task("cmd-1", schedule, issued);
         const auto back = CommandCodec::decode(CommandCodec::encode(command), &why);
+
         REQUIRE_MESSAGE(back, why);
         REQUIRE((back->schedule && *back->schedule == schedule));
 
@@ -273,6 +295,7 @@ public:
         none.name = "a";
         none.kind = TaskSchedule::Kind::Rule;
         none.until = issued + hours(48);
+
         REQUIRE(!none.problem(issued).empty()); // the words were never read
     }
 
@@ -292,8 +315,10 @@ public:
         UPDRAFT_COMPARE(iso(schedule.slot(utc("2026-12-21T09:00:00Z"), issued)), "-");
         UPDRAFT_COMPARE(iso(schedule.next(utc("2026-12-25T16:00:00Z"), issued)), "2026-12-28T08:00:00Z");
         UPDRAFT_COMPARE(iso(schedule.next(utc("2027-12-19T23:00:00Z"), issued)), "-");
+
         // one that would have begun before it was signed is not made up for
         UPDRAFT_COMPARE(iso(read(rule("every day at 12:59"), issued).slot(utc("2026-12-20T12:05:00Z"), issued)), "-");
+
         // the night without 02:00 to 03:00: 02:45 comes after 03:00, and 02:00 is 03:00
         const TaskSchedule night = read(rule("every day at 02:00, 02:45, 03:00 and 03:30"), issued);
         std::string gap;
@@ -304,6 +329,7 @@ public:
         }
 
         UPDRAFT_COMPARE(gap, "2027-03-28T01:00:00Z 2027-03-28T01:30:00Z 2027-03-28T01:45:00Z 2027-03-29T00:00:00Z ");
+
         // the night that has them twice: each once
         std::string twice;
 
@@ -325,6 +351,7 @@ public:
         for (const char* zone : { "Pacific/Kiritimati", "Europe/Berlin", "America/Los_Angeles", "Pacific/Pago_Pago" })
         {
             test::Env::set("TZ", zone);
+
             TaskBook book;
 
             if (!kept.empty())
@@ -348,6 +375,7 @@ public:
     void aRunHasAnIdOfItsOwn()
     {
         const std::string id = TaskRun::id("cmd-0123456789abcdef", utc("2026-12-31T03:00:00Z"));
+
         UPDRAFT_COMPARE(id, "cmd-0123456789abcdef.20261231T030000Z");
         UPDRAFT_COMPARE(TaskRun::taskOf(id), "cmd-0123456789abcdef");
         REQUIRE(CommandCodec::validId(TaskRun::id(std::string(TaskRun::kMaxTaskId, 'a'), utc("2026-12-31T03:00:00Z"))));
@@ -365,14 +393,19 @@ public:
         const TaskSchedule hourly =
             read(R"({"name":"a","kind":"every","minutes":60,"until":"2026-12-20T16:00:00Z"})", issued);
         TaskBook book;
+
         REQUIRE(book.dump().empty());
         UPDRAFT_COMPARE(book.add(task("cmd-1", hourly, issued), by({ "alex" })), "");
         REQUIRE(!book.due(utc("2026-12-20T12:30:00Z")));
+
         const ScheduledTask* due = book.due(at2);
+
         REQUIRE(due);
         UPDRAFT_COMPARE(book.begin("cmd-1", *due->due(at2)), "cmd-1.20261220T140000Z");
         REQUIRE(!book.due(at2));
+
         TaskBook again; // a restart in the middle of it
+
         REQUIRE(again.restore(book.dump()));
         REQUIRE(!again.due(at2));
         REQUIRE(again.due(utc("2026-12-20T15:00:00Z")));
@@ -398,11 +431,14 @@ public:
         const TimePoint issued = utc("2026-12-20T12:00:00Z");
         const TimePoint now = utc("2026-12-20T13:10:00Z");
         TaskBook book;
+
         REQUIRE(book.coming(now).empty());
+
         const auto every = [&](const char* id, const std::string& name, int minutes, const char* until)
         {
             const std::string when = R"({"name":")" + name + R"(","kind":"every","minutes":)" +
                                      std::to_string(minutes) + R"(,"until":")" + until + "\"}";
+
             UPDRAFT_COMPARE(book.add(task(id, read(when, issued), issued), by({ "alex" })), "");
         };
 
@@ -411,6 +447,7 @@ public:
         every("cmd-3", "Soon", 60, "2026-12-21T12:00:00Z");
         every("cmd-4", "Over", 60, "2026-12-20T13:05:00Z");
         REQUIRE(book.setPaused("cmd-1", true));
+
         std::string said;
 
         for (const auto& c : book.coming(now))
@@ -425,11 +462,14 @@ public:
     {
         const TimePoint issued = utc("2026-12-20T12:00:00Z");
         TaskBook book;
+
         book.add(task("cmd-1",
                       read(R"({"name":"a","kind":"every","minutes":60,"until":"2026-12-20T16:00:00Z"})", issued),
                       issued),
                  by({ "alex" }));
+
         std::string text = book.dump();
+
         text.replace(text.find("\"sh\""), 4, "\"xx\"");
         REQUIRE(!book.restore(text));
         REQUIRE(book.all().empty());
@@ -440,17 +480,22 @@ public:
     {
         const TimePoint now = base::Time::now();
         test::TestFleet fleet(now);
+
         fleet.person("alex", { "command:run-script" }, "Alex");
         fleet.person("sam", { "command:run-script" });
+
         TaskSchedule schedule;
         schedule.name = "a";
         schedule.kind = TaskSchedule::Kind::Every;
         schedule.until = now + hours(24 * 200);
         TaskBook book;
+
         book.add(task("cmd-1", schedule, now), by({ "alex" }));
+
         const ScheduledTask& task = *book.find("cmd-1");
         ApprovedBy who;
         using S = TaskBook::Standing;
+
         REQUIRE(TaskBook::standing(task, fleet.trust(), "ab12", now, &who) == S::Good);
         UPDRAFT_COMPARE(who.describe(), "Alex");
         REQUIRE(who.keys().size() == 1u);

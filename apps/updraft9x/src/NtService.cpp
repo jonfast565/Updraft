@@ -54,7 +54,9 @@ std::string NtService::install()
     }
 
     char path[MAX_PATH] = {};
+
     GetModuleFileNameA(nullptr, path, sizeof path - 1);
+
     const std::string line = "\"" + std::string(path) + "\" service";
     const NtServiceHandle manager(*services, services->manager(nullptr, nullptr, SC_MANAGER_CREATE_SERVICE));
 
@@ -118,6 +120,7 @@ bool NtService::installed()
 
     const NtServiceHandle manager(*services, services->manager(nullptr, nullptr, SC_MANAGER_CONNECT));
     const NtServiceHandle service(*services, manager ? services->open(manager, kName, SERVICE_INTERROGATE) : nullptr);
+
     return service != nullptr;
 }
 
@@ -126,6 +129,7 @@ bool NtService::ends(const Services& services, SC_HANDLE service)
 {
     constexpr int kSeconds = 90; // it may be fetching something
     SERVICE_STATUS state = {};
+
     services.tell(service, SERVICE_CONTROL_STOP, &state);
 
     for (int i = 0; i < kSeconds * 4; ++i, Sleep(250))
@@ -225,7 +229,9 @@ std::string NtService::restart()
 FILETIME NtService::stamp()
 {
     char path[MAX_PATH] = {};
+
     GetModuleFileNameA(nullptr, path, sizeof path - 1);
+
     WIN32_FIND_DATAA found = {};
 
     const HANDLE handle = FindFirstFileA(path, &found);
@@ -271,13 +277,16 @@ void NtService::report(DWORD state)
     s.dwCurrentState = state;
     s.dwControlsAccepted = state == SERVICE_RUNNING ? SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN : 0;
     s.dwWaitHint = state == SERVICE_STOP_PENDING ? 60 * 1000 : 0;
+
     Services::get()->report(s_status, &s);
 }
 
 void NtService::goOnAsNew()
 {
     char path[MAX_PATH] = {};
+
     GetModuleFileNameA(nullptr, path, sizeof path - 1);
+
     std::string line = "\"" + std::string(path) + "\" service-restart";
     STARTUPINFOA how = {};
     how.cb = sizeof how;
@@ -316,10 +325,13 @@ void WINAPI NtService::main(DWORD, char**)
     }
 
     report(SERVICE_RUNNING);
+
     const FILETIME mine = stamp();
+
     const auto replaced = [&mine]
     {
         const FILETIME now = stamp();
+
         return CompareFileTime(&now, &mine) != 0;
     };
 

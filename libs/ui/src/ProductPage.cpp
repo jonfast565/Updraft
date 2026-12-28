@@ -25,6 +25,7 @@ ProductPage::ProductPage(QtAgentClient* agent, UpdatesModel* updates, QObject* p
     m_tick.setInterval(1000);
     connect(&m_waiting, &QTimer::timeout, this, &ProductPage::changed);
     connect(&m_tick, &QTimer::timeout, this, &ProductPage::changed);
+
     const auto onProductsChanged = [this]
     {
         m_waiting.stop();
@@ -33,6 +34,7 @@ ProductPage::ProductPage(QtAgentClient* agent, UpdatesModel* updates, QObject* p
 
     connect(agent, &QtAgentClient::productsChanged, this,
             onProductsChanged); // the answer
+
     const auto onRequestFailed = [this]
     {
         m_waiting.stop();
@@ -75,6 +77,7 @@ void ProductPage::follow()
     }
 
     m_waiting.stop();
+
     const int job = progress.value(u"job").toInt(-1);
     const QString line =
         progress.value(u"phase").toString() == u"install" ? progress.value(u"detail").toString() : QString();
@@ -133,12 +136,14 @@ int ProductPage::tone() const
 QString ProductPage::from() const
 {
     const QString now = m_product.installed();
+
     return now.isEmpty() && isProduct() ? tr("Not installed") : now;
 }
 
 QString ProductPage::to() const
 {
     const QString next = working() && isProduct() ? m_work.value(u"version").toString() : m_product.available();
+
     return next == m_product.installed() ? QString() : next;
 }
 
@@ -231,6 +236,7 @@ bool ProductPage::open() const
 
     const QJsonObject pending = m_product.pending();
     const QString reason = pending.value(u"reason").toString();
+
     return !asks() || reason == u"attended" || reason == u"in-use" || !pending.value(u"approved").toBool() ||
            pending.value(u"when").toString() != u"now";
 }
@@ -238,6 +244,7 @@ bool ProductPage::open() const
 bool ProductPage::canWait() const
 {
     const QString reason = m_product.pending().value(u"reason").toString();
+
     return asks() && reason != u"attended" && reason != u"in-use";
 }
 
@@ -245,6 +252,7 @@ bool ProductPage::offersWindow() const
 {
     const QJsonObject pending = m_product.pending();
     const bool chosen = pending.value(u"approved").toBool() && pending.value(u"when").toString() == u"window";
+
     return canWait() && !chosen && pending.value(u"reason").toString() == u"approval" &&
            m_agent->status().value(u"maintenanceWindow").toBool();
 }
@@ -311,12 +319,14 @@ QString ProductPage::line() const
     }
 
     const QString going = WorkWords::progressLine(m_agent->progressNow());
+
     return holding() ? tr("%1. %2").arg(WorkWords::stateText(m_work), going) : going;
 }
 
 bool ProductPage::holding() const
 {
     const QString state = m_work.value(u"state").toString();
+
     return state == u"paused" || state == u"pausing";
 }
 
@@ -429,6 +439,7 @@ void ProductPage::resume()
 void ProductPage::control(const QString& op, const QJsonObject& work)
 {
     const int job = work.value(u"job").toInt(-1);
+
     m_agent->controlWork(op, job > 0 ? job : -1, job > 0 ? QString() : work.value(u"command").toString());
 }
 
@@ -572,6 +583,7 @@ void ProductPage::sendStop(const Question& q)
 QDateTime ProductPage::moment(int day, const QString& time)
 {
     const QTime otherTime = Moments::time(time);
+
     return otherTime.isValid() && day >= 0 && day < Moments::kDays
                ? QDateTime(QDate::currentDate().addDays(day), otherTime)
                : QDateTime();
@@ -588,6 +600,7 @@ QDateTime ProductPage::suggested() const
     }
 
     const QDateTime soon = now.addSecs(3600);
+
     return QDateTime(soon.date(), QTime(soon.time().hour(), 0))
         .addSecs(3600); // the next full hour that is not too near
 }

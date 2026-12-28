@@ -2,7 +2,7 @@
 // | File:        FirewallText.h                                                                      |
 // | Description: Finds the first listening port in use that a firewall would have no rule to let in. |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Listener.h"
@@ -26,6 +26,7 @@ public:
         };
 
         const auto it = std::ranges::find_if(all, matches);
+
         return it == all.end() ? "" : "no-rule: " + it->words();
     }
 };

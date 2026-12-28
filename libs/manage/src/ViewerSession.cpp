@@ -28,6 +28,7 @@ ViewerSession::~ViewerSession()
 session::ViewerLine::Events ViewerSession::events()
 {
     session::ViewerLine::Events events;
+
     events.answered = [this](const std::string& key, const std::string& code, bool known)
     {
         if (m_events.answered)
@@ -179,6 +180,7 @@ void ViewerSession::consumed(std::size_t bytes)
 
     {
         const std::lock_guard lock(m_lock);
+
         m_consumed = std::min(m_consumed + bytes, m_received);
         ack.total = m_consumed;
     }
@@ -222,6 +224,7 @@ void ViewerSession::on(const M::Welcome& m)
 
     {
         const std::lock_guard lock(m_lock);
+
         was = std::exchange(m_live, true);
     }
 
@@ -275,6 +278,7 @@ void ViewerSession::on(const M::Processes& m)
     Processes& processes = it->second.processes;
     processes.ms = m.ms;
     processes.cores = m.cores;
+
     processes.items.insert(processes.items.end(), m.items.begin(), m.items.end());
 }
 
@@ -282,6 +286,7 @@ void ViewerSession::on(const M::Lines& m)
 {
     {
         const std::lock_guard lock(m_lock);
+
         m_received += m_size;
 
         if (m_received - m_consumed > M::kWindow + 8 * M::kPart)

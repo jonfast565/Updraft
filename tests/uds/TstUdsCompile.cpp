@@ -36,6 +36,7 @@ CompileResult compile(const std::string& src, const std::string& target = "linux
     if (!files.empty())
     {
         options.includeRoot = "/root";
+
         options.readFile = [files](const std::string& p) -> std::optional<std::string>
         {
             const auto it = files.find(p);
@@ -93,9 +94,12 @@ public:
     void columnsCountUtf16UnitsAfterNonAsciiText()
     {
         const auto compiled = compile(std::string("Section \"Main\"\n  DetailPrint \"Über 😀\" extra\nSectionEnd\n"));
+
         REQUIRE(!compiled.ok());
         REQUIRE_MESSAGE(messages(compiled).starts_with("/root/main.uds:2:"), (messages(compiled)).c_str());
+
         const auto otherCompiled = compile(std::string("Section \"Main\"\n  IntOp $0 \"é😀\" + $NOPE\nSectionEnd\n"));
+
         REQUIRE(!otherCompiled.ok());
         UPDRAFT_COMPARE(::updraft::test::TextOps::section(messages(otherCompiled), '\n', 0, 0),
                         std::string("/root/main.uds:2:20: error: undefined variable $NOPE")); // bytes would say 22
@@ -119,12 +123,15 @@ public:
   Product "elsewhere"
 !endif
 )");
+
         REQUIRE_MESSAGE(compiled.ok(), (messages(compiled)).c_str());
         UPDRAFT_COMPARE(compiled.program->name, std::string("has-a"));
         UPDRAFT_COMPARE(compiled.program->version, std::string("2.0.0"));
         UPDRAFT_COMPARE(compiled.program->product, std::string("on-linux"));
+
         const auto otherCompiled =
             compile("!if \"${OS}\" == \"linux\"\nProduct \"p\"\n!else\nProduct \"q\"\n!endif\n", "windows-x64");
+
         UPDRAFT_COMPARE(otherCompiled.program->product, std::string("q"));
     }
 
@@ -133,6 +140,7 @@ public:
         const auto compiled =
             compile("!ifdef X\n!ifdef Y\nName \"xy\"\n!else\nName \"x\"\n!endif\n!else\nName \"none\"\n!endif\n",
                     "linux-x64", {}, { { "X", "1" } });
+
         REQUIRE(compiled.ok());
         UPDRAFT_COMPARE(compiled.program->name, std::string("x"));
     }
@@ -146,6 +154,7 @@ public:
         CompileOptions options;
         options.target = *Target::parse("linux-x64");
         const auto compiled = compileSource("m.uds", src, options);
+
         REQUIRE_MESSAGE(compiled.ok(), (messages(compiled)).c_str());
         UPDRAFT_COMPARE(compiled.program->name, std::string("a ; not a comment"));
         UPDRAFT_COMPARE(compiled.program->version, std::string("1.0.0"));
@@ -155,6 +164,7 @@ public:
     void trailingBackslashInPathIsNotContinuation()
     {
         const auto compiled = compile("Name \"x\"\nInstallDir \"C:\\Program Files\\Acme\\\"\nProduct \"p\"\n");
+
         REQUIRE_MESSAGE(compiled.ok(), (messages(compiled)).c_str());
         UPDRAFT_COMPARE(compiled.program->installDir, std::string("C:\\Program Files\\Acme\\"));
         UPDRAFT_COMPARE(compiled.program->product, std::string("p"));
@@ -175,6 +185,7 @@ public:
         };
 
         const auto compiled = compile("!include \"inc/a.uds\"\nProduct \"${FROMB}\"\n", "linux-x64", {}, {}, files);
+
         REQUIRE_MESSAGE(compiled.ok(), (messages(compiled)).c_str());
         UPDRAFT_COMPARE(compiled.program->name, std::string("from-a"));
         UPDRAFT_COMPARE(compiled.program->product, std::string("yes"));
@@ -191,6 +202,7 @@ public:
         };
 
         const auto compiled = compile("\n!include \"inc/a.uds\"\n", "linux-x64", {}, {}, files);
+
         REQUIRE(!compiled.ok());
         UPDRAFT_COMPARE(compiled.diagnostics.front().file, std::string("/root/inc/a.uds"));
         UPDRAFT_COMPARE(compiled.diagnostics.front().line, 1);
@@ -208,10 +220,13 @@ public:
         };
 
         const auto compiled = compile("!include \"../etc/passwd\"\n", "linux-x64", {}, {}, files);
+
         REQUIRE(!compiled.ok());
         REQUIRE(::updraft::base::Text::contains(messages(compiled), "outside the include root"));
+
         CompileOptions options;
         const auto none = compileSource("m.uds", "!include \"x\"\n", options); // no root: includes disabled
+
         REQUIRE(::updraft::base::Text::contains(messages(none), "not available"));
     }
 
@@ -230,6 +245,7 @@ public:
         };
 
         const auto compiled = compile("!include \"a.uds\"\n", "linux-x64", {}, {}, files);
+
         REQUIRE(::updraft::base::Text::contains(messages(compiled), "include cycle"));
     }
 
@@ -244,8 +260,11 @@ Function f
   !insertmacro Two 1 2
 FunctionEnd
 )");
+
         REQUIRE_MESSAGE(compiled.ok(), (messages(compiled)).c_str());
+
         const auto& code = compiled.program->functions[0].code;
+
         UPDRAFT_COMPARE(code.size(), 2);
         UPDRAFT_COMPARE(code[0].args[0], std::string("x-y"));
         UPDRAFT_COMPARE(code[1].args[0], std::string("1-2"));
@@ -282,7 +301,9 @@ FunctionEnd
     {
         UPDRAFT_FETCH(std::string, src);
         UPDRAFT_FETCH(std::string, needle);
+
         const auto compiled = compile(src);
+
         REQUIRE(!compiled.ok());
         REQUIRE_MESSAGE(::updraft::base::Text::contains(messages(compiled), needle), (messages(compiled)).c_str());
     }
@@ -302,6 +323,7 @@ Page finish /run "$INSTDIR/x"
 Var a
 Var /GLOBAL B
 )");
+
         REQUIRE_MESSAGE(compiled.ok(), (messages(compiled)).c_str());
         UPDRAFT_COMPARE(compiled.program->installDir, std::string("/specific"));
         UPDRAFT_COMPARE(compiled.program->execLevel, std::string("user"));
@@ -316,6 +338,7 @@ Var /GLOBAL B
     {
         ::updraft::test::Rows::column("src");
         ::updraft::test::Rows::column("needle");
+
         auto fn = [](const std::string& body)
         {
             return "Function f\n" + body + "\nFunctionEnd\n";
@@ -457,7 +480,9 @@ Var /GLOBAL B
     {
         UPDRAFT_FETCH(std::string, src);
         UPDRAFT_FETCH(std::string, needle);
+
         const auto compiled = compile(src);
+
         REQUIRE_MESSAGE(!compiled.ok(), "expected a compile error");
         REQUIRE_MESSAGE(
             ::updraft::base::Text::contains(messages(compiled), needle),
@@ -468,8 +493,11 @@ Var /GLOBAL B
     void diagnosticsHaveLocation()
     {
         const auto compiled = compile("Name \"x\"\n\n  Version \"nope\"\n");
+
         REQUIRE(!compiled.ok());
+
         const auto& diagnostic = compiled.diagnostics.front();
+
         UPDRAFT_COMPARE(diagnostic.file, std::string("/root/main.uds"));
         UPDRAFT_COMPARE(diagnostic.line, 3);
         UPDRAFT_COMPARE(diagnostic.col, 11); // column of the offending token (indent restored)
@@ -479,16 +507,23 @@ Var /GLOBAL B
     void platformOpRefused()
     {
         const std::string text = "Function f\nChmod \"x\" 0755\nFunctionEnd\n";
+
         REQUIRE(compile(text, "linux-x64").ok());
         REQUIRE(compile(text, "macos-arm64").ok());
+
         const auto compiled = compile(text, "windows-x64");
+
         REQUIRE(!compiled.ok());
         REQUIRE(::updraft::base::Text::contains(messages(compiled), "not supported on windows"));
+
         // behind a platform guard the same op is fine everywhere
         const std::string otherText = "Function f\n${If} ${IsMacOS}\nChmod \"x\" 0755\n${EndIf}\nFunctionEnd\n";
+
         REQUIRE(compile(otherText, "windows-x64").ok());
         REQUIRE(compile(otherText, "windows-x64").program->functions[0].code.empty());
+
         const std::string sfx = "Function f\nChmod.macos \"x\" 0755\nFunctionEnd\n";
+
         REQUIRE(compile(sfx, "windows-x64").ok());
         UPDRAFT_COMPARE(compile(sfx, "macos-x64").program->functions[0].code.size(), 1);
     }
@@ -529,10 +564,15 @@ Var /GLOBAL B
         for (const auto& [system, word] : systems)
         {
             const auto target = Target::parse(system);
+
             REQUIRE_MESSAGE(target, system);
+
             const auto compiled = compile(text, system);
+
             REQUIRE_MESSAGE(compiled.ok(), system << ": " << messages(compiled));
+
             const auto& code = compiled.program->functions[0].code;
+
             REQUIRE_MESSAGE((code.size() == 1 && code[0].args.size() == 1 && code[0].args[0] == word), system);
         }
 
@@ -559,8 +599,11 @@ FunctionEnd
              { std::pair{ "windows-x64", "win" }, { "macos-arm64", "mac" }, { "linux-x64", "lin" } })
         {
             const auto compiled = compile(text, target);
+
             REQUIRE_MESSAGE(compiled.ok(), (messages(compiled)).c_str());
+
             const auto& code = compiled.program->functions[0].code;
+
             UPDRAFT_COMPARE(code.size(), 1);
             UPDRAFT_COMPARE(code[0].args[0], std::string(expect));
         }
@@ -580,6 +623,7 @@ Function f
 FunctionEnd
 )",
                                       "linux-x64");
+
         REQUIRE_MESSAGE(compiled.ok(), (messages(compiled)).c_str());
         UPDRAFT_COMPARE(opsOf(compiled.program->functions[0].code), std::vector<std::string>({ "DetailPrint" }));
     }
@@ -598,8 +642,11 @@ Function f
   DetailPrint "after"
 FunctionEnd
 )");
+
         REQUIRE_MESSAGE(compiled.ok(), (messages(compiled)).c_str());
+
         const auto& code = compiled.program->functions[0].code;
+
         UPDRAFT_COMPARE(opsOf(code), std::vector<std::string>(
         {
             "__jf", "DetailPrint", "__jmp", "__jf", "DetailPrint", "__jmp", "DetailPrint", "DetailPrint"
@@ -626,8 +673,11 @@ Function f
   Goto start
 FunctionEnd
 )");
+
         REQUIRE_MESSAGE(compiled.ok(), (messages(compiled)).c_str());
+
         const auto& code = compiled.program->functions[0].code;
+
         UPDRAFT_COMPARE(opsOf(code), std::vector<std::string>(
         {
             "StrCpy", "__jf", "DetailPrint", "IntOp", "__jmp", "__jf", "IntOp", "__jmp", "StrCmp", "__jmp"
@@ -644,8 +694,11 @@ FunctionEnd
     {
         const auto compiled = compile(
             "Function f\nDelete \"x\" /nofail\nRMDir /r \"d\"\nExecWait \"cmd\" $0 /timeout 500\nFunctionEnd\n");
+
         REQUIRE_MESSAGE(compiled.ok(), (messages(compiled)).c_str());
+
         const auto& code = compiled.program->functions[0].code;
+
         REQUIRE(code[0].nofail);
         UPDRAFT_COMPARE(code[1].flags.at("r"), std::vector<std::string>({ "1" }));
         UPDRAFT_COMPARE(code[2].flags.at("timeout"), std::vector<std::string>({ "500" }));
@@ -655,6 +708,7 @@ FunctionEnd
     void absolutePosixPathIsNotAFlag()
     {
         const auto compiled = compile("Function f\nDelete /tmp/x\nCreateDirectory /opt\nFunctionEnd\n");
+
         REQUIRE_MESSAGE(compiled.ok(), (messages(compiled)).c_str());
         UPDRAFT_COMPARE(compiled.program->functions[0].code[0].args[0], std::string("/tmp/x"));
         UPDRAFT_COMPARE(compiled.program->functions[0].code[1].args[0], std::string("/opt"));
@@ -663,11 +717,13 @@ FunctionEnd
     void wizardBranding()
     {
         ::updraft::test::TempDir d;
+
         ::updraft::test::Dir(d.path()).mkpath("art");
 
         for (const char* f : { "art/logo.png", "art/side.jpg" })
         {
             ::updraft::test::File file(::updraft::test::Dir(d.path()).filePath(std::string_view(f)));
+
             REQUIRE(file.open(::updraft::test::File::WriteOnly));
             file.write("img");
         }
@@ -675,23 +731,29 @@ FunctionEnd
         const std::string src =
             "WizardIcon \"art/logo.png\"\nWizardImage \"art/./side.jpg\"\nWizardColor \"#0f766e\"\n";
         const auto otherCompiled = compile(src, "linux-x64", d.path());
+
         REQUIRE_MESSAGE(otherCompiled.ok(), (messages(otherCompiled)).c_str());
         UPDRAFT_COMPARE(otherCompiled.program->wizardIcon, std::string("art/logo.png"));
         UPDRAFT_COMPARE(otherCompiled.program->wizardImage, std::string("art/side.jpg"));
         UPDRAFT_COMPARE(otherCompiled.program->wizardColor, std::string("#0F766E"));
+
         const auto back = Program::fromJson(otherCompiled.program->toJson());
+
         REQUIRE(back);
         UPDRAFT_COMPARE(back->wizardIcon, otherCompiled.program->wizardIcon);
         UPDRAFT_COMPARE(back->wizardImage, otherCompiled.program->wizardImage);
         UPDRAFT_COMPARE(back->wizardColor, otherCompiled.program->wizardColor);
+
         // unbranded scripts keep their compiled form: no "wizard" key
         REQUIRE(!compile("Name \"x\"\n").program->toJson().contains("wizard"));
+
         // a per-OS line only counts on that OS
         REQUIRE(compile("WizardColor.windows \"#112233\"\n").program->wizardColor.empty());
 
         const auto bad = [&](const std::string& line, const std::string& needle)
         {
             const auto compiled = compile(line + "\n", "linux-x64", d.path());
+
             return !compiled.ok() && ::updraft::base::Text::contains(messages(compiled), needle) ? std::string()
                                                                                                  : messages(compiled);
         };
@@ -712,11 +774,14 @@ FunctionEnd
     {
         ::updraft::test::TempDir d;
         ::updraft::test::Dir root(d.path());
+
         root.mkpath("bin/lib");
         root.mkpath("empty/sub");
+
         auto write = [&](const std::string& p, const std::string& c, ::updraft::test::File::Permissions perm = {})
         {
             ::updraft::test::File f(root.filePath(p));
+
             REQUIRE(f.open(::updraft::test::File::WriteOnly));
             f.write(c);
             f.close();
@@ -733,7 +798,9 @@ FunctionEnd
         write("bin/skip.tmp", "T");
         write("a.txt", "a");
         write("b.txt", "b");
+
         const std::string body = "Function f\n%1\nFunctionEnd\n";
+
         auto entries = [&](const std::string& line)
         {
             const auto compiled = compile(::updraft::base::Text::qtArg(body, line), "linux-x64", d.path());
@@ -773,6 +840,7 @@ FunctionEnd
                         std::vector<std::string>({ "dir:empty", "dir:empty/sub" }));
 
         const auto app = entries("File \"bin/app\"")[0];
+
         UPDRAFT_COMPARE(int(app["size"].asInt()), 1);
         UPDRAFT_COMPARE(app["sha256"].asString(),
                         std::string("559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd"));
@@ -785,11 +853,14 @@ FunctionEnd
         REQUIRE(
             ::updraft::base::Text::contains(entries("File /oname=x \"*.txt\"")[0]["error"].asString(), "exactly one"));
         REQUIRE(entries("File \"bin\"")[0].contains("error")); // directory without /r matches nothing
+
         // duplicate destination from two patterns
         REQUIRE(::updraft::base::Text::contains(entries("File \"a.txt\" \"a.txt\"")[0]["error"].asString(),
                                                 "same destination"));
+
         // without a payload dir nothing is resolved (lint)
         REQUIRE(compile(::updraft::base::Text::qtArg(body, "File \"anything\""), "linux-x64").ok());
+
         // dead code is never resolved
         REQUIRE(compile(::updraft::base::Text::qtArg(body, "${If} ${IsWindows}\nFile \"missing\"\n${EndIf}"),
                         "linux-x64", d.path())
@@ -806,6 +877,7 @@ FunctionEnd
             "Function f\n${If} ${IsMacOS}\nChmod \"x\" 1\n${EndIf}\n${If} ${IsWindows}\nFrobnicate\n${EndIf}\nFunctionEnd\n";
         CompileOptions options;
         const auto currentLintSource = lintSource("m.uds", src, options);
+
         REQUIRE(hasErrors(currentLintSource));
         REQUIRE_MESSAGE(currentLintSource.size() == 1,
                         (std::to_string(currentLintSource.size()) + ": " +
@@ -824,6 +896,7 @@ FunctionEnd
         const auto activation = [](const std::string& url, const std::string& deactivate = {})
         {
             const std::string text = deactivate.empty() ? std::string() : " /deactivate " + deactivate;
+
             return compile("Product \"p\"\nVersion \"1.0.0\"\nVar K\nActivation \"" + url + "\" /page p /key K" + text +
                            "\nPage custom \"p\"\nField text K \"k\"\nPageEnd\n");
         };
@@ -831,6 +904,7 @@ FunctionEnd
         const auto urls = [&](const std::string& url, const std::string& deactivate = {})
         {
             const auto currentActivation = activation(url, deactivate);
+
             return currentActivation.ok() ? currentActivation.program->activation.url + " " +
                                                 currentActivation.program->activation.deactivateUrl
                                           : "error: " + messages(currentActivation);
@@ -873,19 +947,27 @@ FunctionEnd
         const auto compiled = compile(
             "Product \"p\"\nVersion \"1.0.0\"\nFunction f\n${If} $0 == 1\nDetailPrint \"x\"\n${EndIf}\nFunctionEnd\n"
             "Section \"s\" ID /o\nCall f\nSectionEnd\n");
+
         REQUIRE_MESSAGE(compiled.ok(), (messages(compiled)).c_str());
+
         const updraft::base::Json json = compiled.program->toJson();
         std::string err;
         const auto back = Program::parse(json.dump(4), &err);
+
         REQUIRE_MESSAGE(back, err.c_str());
         REQUIRE(back->toJson() == json);
         UPDRAFT_COMPARE(back->dump(), compiled.program->dump());
+
         updraft::base::Json bad = json;
+
         bad.set("format", 99);
         REQUIRE(!Program::fromJson(bad));
+
         // jump target out of range is rejected
         updraft::base::Json jf = json["functions"][0]["code"][0];
+
         jf.set("t", 99);
+
         updraft::base::Json code = json["functions"][0]["code"];
         updraft::base::Json f0 = json["functions"][0];
         updraft::base::Json fns = json["functions"];
@@ -893,6 +975,7 @@ FunctionEnd
         updraft::base::Json::Array object = code.array();
         updraft::base::Json::Array fa = fns.array();
         object[0] = jf;
+
         f0.set("code", object);
         fa[0] = f0;
         bad2.set("functions", fa);
@@ -903,25 +986,37 @@ FunctionEnd
     void formatIsRaisedOnlyForFeaturesThatMustNotBeSkipped()
     {
         const auto plain = compile("Product \"p\"\nVersion \"1.0.0\"\nSection \"s\"\nDetailPrint \"x\"\nSectionEnd\n");
+
         REQUIRE_MESSAGE(plain.ok(), (messages(plain)).c_str());
         UPDRAFT_COMPARE(plain.program->toJson()["format"].asInt(), std::int64_t(1));
+
         const auto req = compile(
             "Product \"p\"\nVersion \"1.0.0\"\nRequires diskspace 10MB\nSection \"s\"\nDetailPrint \"x\"\nSectionEnd\n");
+
         REQUIRE_MESSAGE(req.ok(), (messages(req)).c_str());
+
         const updraft::base::Json json = req.program->toJson();
+
         UPDRAFT_COMPARE(json["format"].asInt(), std::int64_t(2));
+
         std::string err;
+
         REQUIRE_MESSAGE(Program::fromJson(json, &err), err.c_str());
+
         updraft::base::Json future = json;
         const auto memory = compile(
             "Product \"p\"\nVersion \"1.0.0\"\nRequires memory 4GB\nSection \"s\"\nDetailPrint \"x\"\nSectionEnd\n");
+
         REQUIRE_MESSAGE(memory.ok(), (messages(memory)).c_str());
         UPDRAFT_COMPARE(memory.program->toJson()["format"].asInt(),
                         std::int64_t(4)); // an older setup would not know what to check
+
         const auto desktop = compile(
             "Product \"p\"\nVersion \"1.0.0\"\nRequires desktop\nSection \"s\"\nDetailPrint \"x\"\nSectionEnd\n");
+
         REQUIRE_MESSAGE(desktop.ok(), messages(desktop));
         UPDRAFT_COMPARE(desktop.program->toJson()["format"].asInt(), std::int64_t(5));
+
         const auto part = [&](const std::string& id)
         {
             return compile("Product \"p\"\nVersion \"1.0.0\"\nRequires desktop /section " + id +
@@ -930,7 +1025,9 @@ FunctionEnd
         };
 
         REQUIRE_MESSAGE(part("extra").ok(), messages(part("extra")));
+
         const auto again = Program::fromJson(part("EXTRA").program->toJson(), &err);
+
         REQUIRE_MESSAGE(again, err);
         UPDRAFT_COMPARE(again->requirements.front().section, std::string("EXTRA"));
         REQUIRE((!part("MAIN").ok() && !part("NONE").ok())); // required anyway, and none of that name

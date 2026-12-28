@@ -2,7 +2,7 @@
 // | File:        Date.h                                                                              |
 // | Description: A calendar date with the Qt-like interface the suites use.                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/LocalDateTime.h"
@@ -41,6 +41,7 @@ public:
             std::chrono::sys_days(std::chrono::year_month_day(std::chrono::year(m_y), std::chrono::month(unsigned(m_m)),
                                                               std::chrono::day(unsigned(m_d)))) +
             std::chrono::days(n));
+
         return Date(int(ymd.year()), int(unsigned(ymd.month())), int(unsigned(ymd.day())));
     }
 

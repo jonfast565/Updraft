@@ -62,6 +62,7 @@ bool TaskScheduleReader::number(const base::Json& v, int* out)
     }
 
     *out = int(*number);
+
     return true;
 }
 

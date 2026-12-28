@@ -47,16 +47,21 @@ public:
     void thePacketArrivesAsTheStandardSays()
     {
         Listener wire;
+
         test::TestLoop::install();
+
         io::Scheduler& loop = test::TestLoop::loop();
         WakeSender sender(loop, wire.here());
+
         UPDRAFT_COMPARE(sender.send({ { Fleet::kMac, Fleet::kOther } }), std::string());
+
         const auto done = [&]
         {
             return wire.packets().size() >= 6;
         };
 
         REQUIRE(test::Wait::waitFor(done, 5000));
+
         const auto never = []
         {
             return false;
@@ -64,7 +69,9 @@ public:
 
         (void)test::Wait::waitFor(never, 700);
         UPDRAFT_COMPARE(wire.packets().size(), std::size_t(6)); // three rounds of two, and then quiet
+
         const std::string& packet = wire.packets()[0];
+
         UPDRAFT_COMPARE(packet.size(), std::size_t(102));
         UPDRAFT_COMPARE(packet.substr(0, 6), std::string(6, '\xff'));
 
@@ -79,7 +86,9 @@ public:
     void itSendsOnlySoMuchAndOnlyWhereItIs()
     {
         Listener wire;
+
         test::TestLoop::install();
+
         io::Scheduler& loop = test::TestLoop::loop();
         fleet::Wake many;
 
@@ -90,16 +99,20 @@ public:
         }
 
         WakeSender sender(loop, wire.here());
+
         UPDRAFT_COMPARE(sender.send(many), std::string());
         UPDRAFT_COMPARE(sender.send(many), std::string());
         UPDRAFT_COMPARE(sender.send({ { Fleet::kMac } }), std::string("busy"));
+
         const auto destinations = []
         {
             return std::vector<WakeSender::Destination>{};
         };
 
         WakeSender alone(loop, destinations);
+
         UPDRAFT_COMPARE(alone.send({ { Fleet::kMac } }), std::string("network"));
+
         std::set<std::string> macs;
 
         for (const NetworkCard& c : NetworkCard::all())
@@ -132,10 +145,13 @@ public:
 
         std::string why;
         const auto content = read(R"(,"wake":{"network":"office-2"}},"wake":{"send":true})", &why);
+
         REQUIRE_MESSAGE(content, why);
         UPDRAFT_COMPARE(content->report.wakeNetwork, std::string("office-2"));
         REQUIRE(content->wakeSend);
+
         const auto off = read("}", &why);
+
         REQUIRE_MESSAGE(off, why);
         REQUIRE((!off->wakeSend && off->report.wakeNetwork.empty()));
 
@@ -163,10 +179,14 @@ public:
     void nothingIsReportedOrSentUntilTheOwnerAgrees()
     {
         Fleet fleet;
+
         fleet.init();
+
         Listener wire;
+
         fleet.start(wire.here());
         fleet.push("wake-1", 1);
+
         const auto done = [&]
         {
             return !fleet.result("wake-1")["outcome"].asString().empty();
@@ -182,22 +202,28 @@ public:
     void anApprovedCommandReachesTheWire()
     {
         Fleet fleet;
+
         fleet.init();
         fleet.cfg.report.wakeNetwork = "office-2";
         fleet.cfg.wakeSend = true;
+
         Listener wire;
+
         fleet.start(wire.here());
+
         const auto done = [&]
         {
             return fleet.mine()["network"].asString() == "office-2";
         };
 
         const bool reported = fleet.until(done);
+
         REQUIRE_MESSAGE(reported, fleet.mine().dump());
         UPDRAFT_COMPARE(fleet.mine()["macs"].size(), NetworkCard::all().size());
         UPDRAFT_COMPARE(fleet.mine()["sender"]["id"].asString(), fleet.me);
 
         fleet.push("wake-1", 1);
+
         const auto hasResult = [&]
         {
             return !fleet.result("wake-1")["outcome"].asString().empty();
@@ -206,6 +232,7 @@ public:
         REQUIRE(fleet.until(hasResult));
         UPDRAFT_COMPARE(fleet.result("wake-1")["outcome"].asString(), std::string("applied"));
         UPDRAFT_COMPARE(fleet.result("wake-1")["code"].asString(), std::string("sent"));
+
         const auto hasSentAll = [&]
         {
             return wire.packets().size() >= 6;
@@ -217,6 +244,7 @@ public:
         fleet.cfg.report.wakeNetwork.clear();
         fleet.cfg.wakeSend = false;
         fleet.start(wire.here());
+
         const auto hasNoNetwork = [&]
         {
             return !fleet.mine().contains("network");

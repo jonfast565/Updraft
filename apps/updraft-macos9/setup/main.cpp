@@ -9,6 +9,7 @@ using namespace updraft::macos9;
 int main()
 {
     const std::string self = Mac9Files::programPath(); // before another file is opened
+
     InstallerProgram::start();
     updraft::legacy::NoRandom::install(); // before the first check sum
     Mac9Files::useLocalTime();

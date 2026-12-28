@@ -21,8 +21,10 @@ namespace updraft::macos9
 void InstallerProgram::start()
 {
     std::set_terminate(&InstallerProgram::giveUp);
+
 #ifdef __m68k__ // more than the system gives; for PowerPC it is in installer.r
     constexpr long kStack = 128 * 1024;
+
     SetApplLimit(LMGetApplLimit() - kStack);
 #endif
     MaxApplZone();
@@ -36,7 +38,9 @@ void InstallerProgram::start()
     InitCursor();
     SetMenuBar(GetNewMBar(kMenuBar));
     AppendResMenu(GetMenuHandle(kAppleMenu), 'DRVR');
+
     constexpr short kInsertBelowOthers = -1; // Apple's kInsertHierarchicalMenu
+
     InsertMenu(NewMenu(InstallerWindow::kDisks, "\p"), kInsertBelowOthers);
     DrawMenuBar();
 
@@ -75,6 +79,7 @@ void InstallerProgram::run()
 void InstallerProgram::giveUp()
 {
     const std::type_info* kind = abi::__cxa_current_exception_type();
+
     say("The installer has to quit.", kind ? kind->name() : "an error it did not expect", platinum::kStopAlert);
     ExitToShell();
 
@@ -88,6 +93,7 @@ void InstallerProgram::say(const std::string& what, const std::string& more, sho
     Str255 text;
     Str255 explanation;
     short hit = 0;
+
     MacFile::pstring(what, text);
     MacFile::pstring(more, explanation);
     platinum::StandardAlert(kind, text, explanation, nullptr, &hit);
@@ -131,6 +137,7 @@ void InstallerProgram::handle(EventRecord& e)
 void InstallerProgram::restItems() const
 {
     const MenuHandle file = GetMenuHandle(kFileMenu);
+
     m_window.canUninstall() ? EnableItem(file, kUninstallItem) : DisableItem(file, kUninstallItem);
 }
 
@@ -145,6 +152,7 @@ void InstallerProgram::menu(long choice)
     else if (menu == kAppleMenu && item > 1)
     {
         Str255 name;
+
         GetMenuItemText(GetMenuHandle(kAppleMenu), item, name);
         OpenDeskAcc(name);
     }

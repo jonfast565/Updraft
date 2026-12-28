@@ -59,6 +59,7 @@ void AccessKeysCommand::print(const Json& k)
     const std::string& used = k["last_used"].asString();
     const std::string signedIn =
         k["client"].asString().empty() ? std::string() : "  signed in, back to " + k["back_to"].asString();
+
     std::cout << k["id"].asString() << "  " << k["name"].asString() << "  " << k["user"].asString() << "  "
               << joined(k["scopes"]) << "  " << (k["ended"].asBool() ? "ended " : "until ") << k["expires"].asString()
               << "  " << (used.empty() ? "never used" : "used " + used) << signedIn << "\n";
@@ -189,6 +190,7 @@ CommandLine AccessKeysCommand::options()
     CommandLine line(
         "updraftctl fleet access-keys",
         "Keys that let a program, such as an AI client, use the fleet server's /mcp in your name. Without --make or --end: yours, and for an admin everybody's, with the programs that were connected by signing in");
+
     line.add({ "server", "url", "Fleet server base URL", "" })
         .add({ "make", "name", "Make one with this name", "" })
         .add(

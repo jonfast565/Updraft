@@ -80,6 +80,7 @@ void ScriptSource::attach(code_edit::ScriptDocument* document)
 ScriptSource::Eol ScriptSource::usualEol(const QString& interpreter)
 {
     const auto* found = ScriptLanguages::find(interpreter.toStdString());
+
     return found ? found->eol : Eol::Lf;
 }
 
@@ -103,6 +104,7 @@ void ScriptSource::put(const Content& c)
 void ScriptSource::newScript(const QString& interpreter, const std::string& body)
 {
     const auto loaded = ScriptText::load(QByteArray::fromStdString(body), usualEol(interpreter));
+
     put({ loaded.text, interpreter, {}, {}, loaded.eol, false });
 }
 
@@ -158,6 +160,7 @@ QString ScriptSource::openFile(const QString& path, const QString& otherwise)
 bool ScriptSource::outdated() const
 {
     QFile file(m_path);
+
     return !modified() && file.open(QIODevice::ReadOnly) && file.read(ScriptText::kMaxOpen + 1) != fileBytes();
 }
 
@@ -225,6 +228,7 @@ QString ScriptSource::position() const
     }
 
     const QTextCursor cursor = m_document->cursor();
+
     return tr("Line %1, column %2").arg(cursor.blockNumber() + 1).arg(cursor.positionInBlock() + 1);
 }
 
@@ -336,6 +340,7 @@ bool ScriptSource::saveAs()
 {
     const auto* found = ScriptLanguages::find(m_interpreter.toStdString());
     const QString path = m_askSave(m_path.isEmpty() ? QStringLiteral("script.") + q(found->extensions[0]) : m_path);
+
     return !path.isEmpty() && saveTo(path);
 }
 

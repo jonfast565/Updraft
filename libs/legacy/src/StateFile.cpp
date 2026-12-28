@@ -31,6 +31,7 @@ std::optional<State> StateFile::load(std::string* why) const
         }
 
         any = true;
+
         std::string error;
 
         const auto bytes = Files::read(m_host, path(name), State::kMaxBytes, &error);
@@ -48,6 +49,7 @@ std::optional<State> StateFile::load(std::string* why) const
     }
 
     *why = "The record of earlier updates is damaged (" + damage + ")";
+
     return std::nullopt;
 }
 
@@ -77,6 +79,7 @@ bool StateFile::save(const State& state, std::string* why) const
         if (!m_host.rename(current, backup))
         {
             *why = "cannot write " + backup;
+
             return false;
         }
     }
@@ -84,6 +87,7 @@ bool StateFile::save(const State& state, std::string* why) const
     if (!m_host.rename(next, current))
     {
         *why = "cannot write " + current;
+
         return false;
     }
 

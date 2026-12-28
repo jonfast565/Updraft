@@ -50,6 +50,7 @@ std::optional<std::int64_t> WindowsHost::number(const std::string& key, const st
 {
     std::int64_t n = 0;
     const Json answer = get(key, name);
+
     return answer["type"].asString() == "dword" && Text::toInt64(answer["data"].asString(), &n) ? std::optional(n)
                                                                                                 : std::nullopt;
 }

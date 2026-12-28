@@ -38,6 +38,7 @@ std::optional<DWORD> number(const std::wstring& key, const wchar_t* name)
 {
     DWORD value = 0;
     DWORD size = sizeof value;
+
     return RegGetValueW(HKEY_LOCAL_MACHINE, key.c_str(), name, RRF_RT_REG_DWORD | RRF_SUBKEY_WOW6464KEY, nullptr,
                         &value, &size) == ERROR_SUCCESS
                ? std::optional(value)
@@ -47,6 +48,7 @@ std::optional<DWORD> number(const std::wstring& key, const wchar_t* name)
 ComPtr<INetFwPolicy2> policy()
 {
     ComPtr<INetFwPolicy2> com;
+
     CoCreateInstance(__uuidof(NetFwPolicy2), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&com));
     return com;
 }
@@ -61,6 +63,7 @@ std::string field(INetFwRule& r, Get get)
 {
     BSTR s = nullptr;
     const std::string out = SUCCEEDED((r.*get)(&s)) ? text(s) : std::string();
+
     SysFreeString(s);
     return out;
 }
@@ -71,6 +74,7 @@ std::string expanded(const std::string& path)
     const std::u16string wide = Text::toUtf16(path);
     wchar_t room[1024];
     const DWORD n = ExpandEnvironmentStringsW(std::wstring(wide.begin(), wide.end()).c_str(), room, 1024);
+
     return n > 0 && n <= 1024 ? Text::fromWide(room) : path;
 }
 
@@ -81,6 +85,7 @@ bool ofAnApp(INetFwRule& r)
     BSTR package = nullptr;
     const bool is = SUCCEEDED(r.QueryInterface(IID_PPV_ARGS(&r3))) && SUCCEEDED(r3->get_LocalAppPackageId(&package)) &&
                     !text(package).empty();
+
     SysFreeString(package);
     return is;
 }
@@ -124,6 +129,7 @@ std::optional<WindowsFirewall::Rule> ruleOf(INetFwRule& r)
     out.udp = any || protocol == NET_FW_IP_PROTOCOL_UDP;
     out.profiles = int(profiles) & 7;
     out.block = action != NET_FW_ACTION_ALLOW;
+
     return out;
 }
 
@@ -161,6 +167,7 @@ std::optional<std::vector<WindowsFirewall::Rule>> rules()
     for (;;)
     {
         VARIANT item;
+
         VariantInit(&item);
 
         if (each->Next(1, &item, nullptr) != S_OK)
@@ -191,6 +198,7 @@ std::string programOf(DWORD pid)
     wchar_t path[1024];
     DWORD n = 1024;
     const bool ok = QueryFullProcessImageNameW(handle, 0, path, &n);
+
     CloseHandle(handle);
     return ok ? Text::fromWide(path) : std::string();
 }
@@ -205,6 +213,7 @@ bool here(const Row& row)
     else
     {
         static const UCHAR loop[16] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 };
+
         return std::equal(std::begin(loop), std::end(loop), row.ucLocalAddr);
     }
 }
@@ -258,6 +267,7 @@ bool addAll(std::vector<Listener>* out, bool udp, Get get)
 std::optional<std::vector<Listener>> listeners()
 {
     std::vector<Listener> all;
+
     const auto tcp = [](ULONG family)
     {
         return [family](void* to, DWORD* size)
@@ -386,6 +396,7 @@ bool underManagement()
     const auto ask =
         reinterpret_cast<Ask>(reinterpret_cast<void*>(GetProcAddress(lib, "IsDeviceRegisteredWithManagement")));
     const bool known = ask && SUCCEEDED(ask(&is, 0, nullptr));
+
     FreeLibrary(lib);
     return known && is;
 }
@@ -420,6 +431,7 @@ std::shared_ptr<SystemPart> WindowsFirewall::here(std::vector<std::string> ours)
 {
     const auto com = std::make_shared<ComApartment>(); // for this pass, which is one thread's
     Api api;
+
     api.profiles = [com]
     {
         return profiles();
@@ -434,6 +446,7 @@ std::shared_ptr<SystemPart> WindowsFirewall::here(std::vector<std::string> ours)
     {
         long now = 0;
         const auto currentPolicy = policy();
+
         return currentPolicy && SUCCEEDED(currentPolicy->get_CurrentProfileTypes(&now)) ? int(now) & 7 : 7;
     };
 
@@ -461,6 +474,7 @@ WindowsHost SystemParts::windows()
     std::string why;
     host.registry = uds::Registry::open({}, &why);
     host.managed = inDomain() || underManagement();
+
     host.restartDue = []
     {
         return marked();

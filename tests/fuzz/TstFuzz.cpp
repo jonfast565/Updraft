@@ -132,10 +132,14 @@ public:
         {
             const test::ApprovalKey key(kind, "k1");
             base::Json list = base::Json::Array{};
+
             list.push(key.jwk());
+
             std::string why;
             const auto set = accounts::KeySet::parse(base::Json().set("keys", list).dump(), &why);
+
             REQUIRE(set);
+
             const auto claims = *base::Json::parse(
                 R"({"iss":"https://idp.example","aud":"updraft","sub":"s","nonce":"n","iat":1000,"exp":2000,"groups":["it"]})");
             const std::string token =
@@ -155,6 +159,7 @@ public:
             {
                 const std::string bent = mutate(rng, token);
                 const auto verified = accounts::IdToken::verify(bent, *set, expect);
+
                 REQUIRE((bent == token || !verified.claims));
                 REQUIRE((verified.claims || !verified.why.empty()));
             }
@@ -186,12 +191,15 @@ public:
         const test::ApprovalKey rsa(test::ApprovalKey::Kind::Rsa, "r");
         const test::ApprovalKey ec(test::ApprovalKey::Kind::Ec, "e");
         base::Json list = base::Json::Array{};
+
         list.push(rsa.jwk()).push(ec.jwk());
+
         const std::string keys = base::Json().set("keys", list).dump();
         const std::string discovery =
             R"({"issuer":"https://idp.example","authorization_endpoint":"https://idp.example/a","token_endpoint":"https://idp.example/t","jwks_uri":"https://idp.example/k",
             "end_session_endpoint":"https://idp.example/o","response_types_supported":["code"],"code_challenge_methods_supported":["S256"],"scopes_supported":["openid","offline_access"]})";
         std::string why;
+
         REQUIRE(accounts::OidcDiscovery::parse(discovery, "https://idp.example", false, &why));
 
         for (int i = 0; i < kTextIters; ++i)
@@ -241,8 +249,11 @@ public:
             }
 
             const std::string plain = accounts::AccountAdmin::plainRecoveryCode(mutate(rng, code));
+
             REQUIRE((plain.empty() || plain.size() == 16));
+
             const std::string bent = mutate(rng, sealed);
+
             REQUIRE((bent == sealed || !base::Secret::open(bent, key, "c")));
 
             const std::string text = mutate(rng, base::Base64Url::encode(sealed));
@@ -261,8 +272,11 @@ public:
         options.tlsCert = dir.filePath("c.pem");
         options.tlsKey = dir.filePath("k.pem");
         std::string err;
+
         REQUIRE_MESSAGE(tls::OpenSsl::writeSelfSigned(options.tlsCert, options.tlsKey, &err), err.c_str());
+
         std::atomic<int> asked{ 0 };
+
         const auto countRequest = [&](const http::ResponderPtr& r, const http::Request&)
         {
             ++asked;
@@ -270,9 +284,11 @@ public:
         };
 
         http::HttpServer server(options, countRequest);
+
         REQUIRE_MESSAGE(server.start(&err), err.c_str());
 
         ::updraft::test::Random rng(0x7151);
+
         // the start of a TLS 1.2 ClientHello record: handshake (0x16), version 3.1, a length, ClientHello (0x01)
         const std::string seed =
             ::updraft::test::TextOps::fromHex("160301004a010000460303") + std::string(32, '\x11') +
@@ -282,6 +298,7 @@ public:
         {
             const std::string text = mutate(rng, i % 8 == 0 ? std::string("GET / HTTP/1.1\r\nHost: h\r\n\r\n") : seed);
             auto& result = open.emplace_back();
+
             result.connectToHost(std::string("127.0.0.1"), server.port());
             REQUIRE(result.waitForConnected(5000));
             result.write(text.substr(0, text.size() / 2));
@@ -294,10 +311,14 @@ public:
         }
 
         UPDRAFT_COMPARE(asked.load(), 0);
+
         ::updraft::test::TlsSocket good;
+
         good.setPeerVerifyMode(::updraft::test::TlsSocket::VerifyNone);
         good.connectToHostEncrypted(std::string("127.0.0.1"), server.port());
+
         ::updraft::test::ElapsedTimer t;
+
         t.start();
 
         while (!good.isEncrypted() && t.elapsed() < 5000)
@@ -307,6 +328,7 @@ public:
 
         REQUIRE(good.isEncrypted());
         good.write("GET / HTTP/1.1\r\nHost: h\r\n\r\n");
+
         const auto done = [&]
         {
             return asked.load() == 1;
@@ -323,7 +345,9 @@ public:
         const std::string seed = "POST /v1/report?product=a%20b HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer t\r\n"
                                  "Content-Length: 11\r\n\r\n{\"ok\":true}";
         http::Request nextRequest;
+
         UPDRAFT_COMPARE(P::parse(seed, 1024, &nextRequest), P::State::Complete);
+
         int complete = 0;
 
         for (int i = 0; i < kTextIters; ++i)
@@ -370,7 +394,9 @@ public:
             }
 
             ++allowed;
+
             const auto again = base::Url::parse(checked.target);
+
             REQUIRE_MESSAGE(again, checked.target.c_str());
             UPDRAFT_COMPARE(again->toString(), checked.target);
             UPDRAFT_COMPARE(again->scheme(), std::string("https")); // never downgraded
@@ -391,6 +417,7 @@ public:
         {
             const std::string text = mutate(rng, seed);
             const auto req = ipc::Protocol::parseRequest(text);
+
             ipc::Protocol::parseIncoming(text);
 
             if (!req)
@@ -400,10 +427,14 @@ public:
 
             ++parsed;
             REQUIRE(req->params.isObject());
+
             const std::string back = ipc::Protocol::response(req->id, ipc::Reply::ok(req->params));
+
             UPDRAFT_COMPARE(std::ranges::count(back, '\n'), 1);
+
             std::vector<std::string> lines;
             ipc::LineSplitter split;
+
             REQUIRE(split.feed(back, &lines));
             UPDRAFT_COMPARE(lines.size(), std::size_t(1));
         }
@@ -420,8 +451,10 @@ public:
             "cpu  4705 150 1120 16250 520 30 45 0 0 0\ncpu0 1175 37 280 4062 130 7 11 0 0 0\nintr 123456 1 2 3\n";
         const std::string meminfo =
             "MemTotal:       16384000 kB\nMemFree:         1024000 kB\nMemAvailable:    8192000 kB\nBuffers:          102400 kB\n";
+
         REQUIRE(base::SystemStats::parseProcStat(stat).valid);
         REQUIRE(base::SystemStats::parseMeminfo(meminfo).valid());
+
         int refused = 0;
 
         for (int i = 0; i < kTextIters; ++i)
@@ -451,6 +484,7 @@ public:
 
             const double pct =
                 base::SystemStats::cpuPercent(base::SystemStats::parseProcStat(mutate(rng, stat)), procStat);
+
             REQUIRE((pct == -1 || (pct >= 0 && pct <= 100)));
         }
 
@@ -476,6 +510,7 @@ public:
         {
             const auto parsed = base::Json::parse(mutate(rng, seed));
             const auto report = parsed ? DiskReport::read(*parsed) : std::nullopt;
+
             refused += !report;
 
             if (report)
@@ -503,7 +538,9 @@ public:
             };
 
             agent::DiskCollector::smart(int(rng.bounded(256u)), mutate(rng, smart), &made.disks[1]);
+
             const auto sent = base::Json::parse(made.toJson().dump());
+
             REQUIRE_MESSAGE((sent && DiskReport::read(*sent)), made.toJson().dump().c_str());
         }
 
@@ -527,7 +564,9 @@ public:
 
         const char* names[] = { "/etc/passwd", "/etc/group", "/etc/shadow" };
         test::TempDir root;
+
         std::filesystem::create_directories(root.path() + "/etc");
+
         fleet::Command command;
         command.account = "alex";
         command.id = "c9";
@@ -538,12 +577,16 @@ public:
         command.expires = command.issued + std::chrono::hours(1);
         command.localAccount = { fleet::AccountChange::Op::Admin, "anna", 90 };
         const std::string encoded = fleet::CommandCodec::encode(command);
+
         REQUIRE(fleet::CommandCodec::decode(encoded));
+
         const std::string term =
             R"([{"id":"0011223344556677","account":"anna","since":"2026-12-25T10:00:00Z","until":"2026-12-25T11:00:00Z","minutes":60,"how":"command","by":"Alex","state":"ended","ended":"2026-12-25T11:00:00Z","end":"time","added":["bob"]}])";
         const std::string asked =
             R"({"id":"0011223344556677","at":"2026-12-25T09:00:00Z","subject":"rights","note":"A driver","problems":[],"rights":{"account":"anna","minutes":60}})";
+
         REQUIRE((AdminTerm::readAll(*base::Json::parse(term)) && HelpRequest::read(*base::Json::parse(asked))));
+
         ::updraft::test::Random rng(0xACC);
         int refused = 0;
 
@@ -551,6 +594,7 @@ public:
         {
             const auto parsed = base::Json::parse(mutate(rng, seed));
             const auto report = parsed ? AccountReport::read(*parsed) : std::nullopt;
+
             refused += !report;
 
             if (report)
@@ -597,6 +641,7 @@ public:
 
             const AccountReport made = agent::LinuxAccounts(root.path(), {}, 1).read();
             const auto sent = base::Json::parse(made.toJson().dump());
+
             REQUIRE_MESSAGE((sent && AccountReport::read(*sent)), made.toJson().dump().c_str());
 #endif
         }
@@ -711,11 +756,13 @@ public:
         for (const auto& [seed, read] : parsers)
         {
             REQUIRE(read(seed).known());
+
             int unknown = 0;
 
             for (int i = 0; i < kTextIters; ++i)
             {
                 const agent::PostureFact fact = read(mutate(rng, seed));
+
                 unknown += !fact.known();
 
                 if (!fact.known())
@@ -725,6 +772,7 @@ public:
                 }
 
                 const std::string value = fact.value.asString();
+
                 REQUIRE((fact.value.isNumber() ? fact.value.asNumber() >= 0
                                                : value == "on" || value == "off" || value == "yes" || value == "no"));
             }
@@ -782,7 +830,9 @@ public:
         };
 
         const std::string encoded = std::string(fleet::CommandCodec::encode(command));
+
         REQUIRE(verify(envelope).command); // the seed is valid
+
         const std::string rule =
             R"({"id":"r","title":"t","fact":"agent.version","op":"version_ge","value":"1.0.0","host_group":"lab","fix":{"interpreter":"sh","script":"echo hi"}})";
         const std::string packagesRule =
@@ -860,11 +910,13 @@ public:
         for (const std::string& seed : { version, command })
         {
             std::string why;
+
             REQUIRE_MESSAGE(rollout::PlanCodec::decode(seed, &why), why.c_str());
 
             for (int i = 0; i < kTextIters; ++i)
             {
                 why.clear();
+
                 const auto decoded = rollout::PlanCodec::decode(mutate(rng, seed), &why);
 
                 if (!decoded)
@@ -876,8 +928,10 @@ public:
 
                 REQUIRE(decoded->problem().empty());
                 REQUIRE(decoded->approvedRings.size() <= decoded->rings.size());
+
                 const std::string again = rollout::PlanCodec::encode(*decoded);
                 const auto back = rollout::PlanCodec::decode(again, &why);
+
                 REQUIRE_MESSAGE(back, why.c_str());
                 UPDRAFT_COMPARE(rollout::PlanCodec::encode(*back), again);
                 rollout::Judge::evaluate(*decoded, {}); // nothing it reads can lead the state machine astray
@@ -902,7 +956,9 @@ public:
  "product":"acme","version":"1.2.3","serial":9,"key":"","targets":{"all":false,"host_groups":["lab"],"machines":[],"machine_count":0}}},
  {"id":8,"ts":"2026-12-21T12:00:01Z","event":"sweep","outcome":"ok","subject":"","detail":{"outputs":2,"output_bytes":10}},
  {"id":9,"ts":"2026-12-21T12:00:02Z","event":"rules-changed","outcome":"ok","subject":"","detail":{"rules":1,"added":{"count":1,"ids":["r"]}}}],"next":9,"first":3,"more":true,"kept_days":30})";
+
         REQUIRE(fleet::AuditPage::fromJson(*base::Json::parse(seed)));
+
         int accepted = 0;
 
         for (int i = 0; i < kTextIters; ++i)
@@ -912,6 +968,7 @@ public:
             if (page)
             {
                 ++accepted;
+
                 std::int64_t last = 0;
 
                 for (const fleet::AuditEntry& e : page->entries)
@@ -979,6 +1036,7 @@ public:
         };
 
         const std::string encoded = std::string(fleet::CommandCodec::encode(command));
+
         REQUIRE(fleet::CommandCodec::decode(std::string_view(encoded)));
 
         for (int i = 0; i < kTextIters; ++i)
@@ -1011,6 +1069,7 @@ public:
         };
 
         const std::string encoded = std::string(fleet::CommandCodec::encode(command));
+
         REQUIRE(fleet::CommandCodec::decode(std::string_view(encoded)));
 
         for (int i = 0; i < kTextIters; ++i)
@@ -1070,6 +1129,7 @@ public:
             {
                 const auto ab = fleet::PackageVersion::compare(scheme, text, currentMutate);
                 const auto ba = fleet::PackageVersion::compare(scheme, currentMutate, text);
+
                 UPDRAFT_COMPARE(ab.has_value(), ba.has_value());
 
                 if (ab)
@@ -1086,6 +1146,7 @@ public:
         ::updraft::test::Random rng(0xF1D);
         const std::string seed =
             R"((disk.free < 10 GB or not agent.version >= 1.2.0) and os.reboot_pending == "yes" and package.openssl.state exists)";
+
         REQUIRE(fleet::RuleLanguage::parseCondition(seed).ok());
 
         const base::Json facts =
@@ -1093,6 +1154,7 @@ public:
         for (int i = 0; i < kTextIters; ++i)
         {
             const auto condition = fleet::RuleLanguage::parseCondition(mutate(rng, seed));
+
             UPDRAFT_COMPARE(condition.ok(), !condition.expr.isNull());
             UPDRAFT_COMPARE(condition.ok(), condition.problem().empty());
 
@@ -1161,6 +1223,7 @@ public:
         command.expires = command.issued + std::chrono::hours(1);
         command.wake.macs = { "a4:83:e7:01:02:03", "00:1b:63:aa:bb:cc" };
         const std::string encoded = fleet::CommandCodec::encode(command);
+
         REQUIRE(fleet::CommandCodec::decode(encoded));
 
         for (int i = 0; i < kTextIters; ++i)
@@ -1217,9 +1280,11 @@ public:
 
         ::updraft::test::Random rng(0xDA15);
         const auto start = std::chrono::sys_days(std::chrono::year(2026) / 12 / 20);
+
         const auto check = [&](const std::string& text)
         {
             const fleet::DayRule rule = fleet::DayRule::parse(text);
+
             REQUIRE_MESSAGE(rule.valid() == rule.error().empty(), text);
 
             for (const auto& p : rule.parts())
@@ -1273,10 +1338,15 @@ public:
         schedule.until = command.issued + std::chrono::hours(24 * 30);
         command.schedule = schedule;
         const std::string task = fleet::CommandCodec::encode(command);
+
         REQUIRE(fleet::CommandCodec::decode(task));
+
         fleet::ApprovedBy by;
+
         by.approvers.push_back({ "alex", {}, {} });
+
         fleet::TaskBook book;
+
         REQUIRE(book.add(command, by).empty());
 
         const std::string kept = book.dump();
@@ -1285,7 +1355,9 @@ public:
             if (const auto decoded = fleet::CommandCodec::decode(mutate(rng, task)); decoded && decoded->schedule)
             {
                 REQUIRE(decoded->schedule->problem(decoded->issued).empty());
+
                 const auto next = decoded->schedule->next(decoded->issued, decoded->issued);
+
                 REQUIRE((!next || *next >= decoded->issued));
             }
 
@@ -1300,7 +1372,9 @@ public:
         command.schedule->rule =
             fleet::RuleTimes::make("every other weekday at 09:00 and 5pm", fleet::RuleTimes::dayOf(command.issued),
                                    command.issued, schedule.until);
+
         const std::string inWords = fleet::CommandCodec::encode(command);
+
         REQUIRE(fleet::CommandCodec::decode(inWords));
 
         for (int i = 0; i < kTextIters; ++i)
@@ -1355,6 +1429,7 @@ public:
         };
 
         const std::string encoded = fleet::CommandCodec::encode(command);
+
         REQUIRE(fleet::CommandCodec::decode(encoded));
 
         for (int i = 0; i < kTextIters; ++i)
@@ -1379,6 +1454,7 @@ public:
 
         std::string tar;
         std::string why;
+
         const auto sink = [&](const char* d, std::int64_t n)
         {
             tar.append(d, std::size_t(n));
@@ -1399,6 +1475,7 @@ public:
             pkg::TarEntry entry;
             entry.path = path;
             entry.data = data;
+
             REQUIRE(writer.addEntry(entry, &why));
         }
 
@@ -1428,6 +1505,7 @@ public:
             std::string(64, 'a') +
             R"(","size":1000,"seq":1},{"command":"cmd-2","name":"b.img","url":"http://127.0.0.1/b","sha256":")" +
             std::string(64, 'b') + R"(","size":5,"seq":0}])";
+
         REQUIRE(agent::FetchQueue::fromJson(seed).size() == 2);
 
         for (int i = 0; i < kTextIters; ++i)
@@ -1448,6 +1526,7 @@ public:
     void packagePoliciesKeepPlainVersions()
     {
         ::updraft::test::Random rng(0x9A7E);
+
         REQUIRE(Policy::fromJson(std::string_view(kPolicy))->packages.size() == 1);
 
         for (int i = 0; i < kTextIters; ++i)
@@ -1487,6 +1566,7 @@ public:
             R"({"children":[{"name":"file","info":{"children":[],"filename":"/i/d.vmdk","format":"file"}}],"virtual-size":3221225472,"filename":"/i/d.vmdk","format":"vmdk",)"
             R"("actual-size":353030144,"format-specific":{"type":"vmdk","data":{"extents":[{"filename":"/i/d.vmdk"}]}}})";
         agent::DiskImage::Size size;
+
         REQUIRE(agent::DiskImage::read(whole, "/i/d.vmdk", "vmdk", &size).empty());
 
         for (int i = 0; i < kTextIters; ++i)
@@ -1531,9 +1611,11 @@ public:
         vmEntry.name = "lab02";
         vmEntry.hypervisor = "utm";
         vmEntry.mac = "52:54:00:00:00:02";
+
         vmEntry.spec.reset();
         vmEntry.templateName = "debian-base";
         vmEntry.boot = "disk";
+
         fleet::VmEntry otherEntry;
         otherEntry.op = fleet::VmEntry::Op::Delete;
         otherEntry.name = "lab03";
@@ -1558,8 +1640,10 @@ public:
         fleet::VmEntry copy = vmEntry;
         copy.name = "lab09";
         copy.mac = "52:54:00:00:00:09";
+
         copy.templateName.clear();
         copy.copyOf = "lab02";
+
         fleet::VmEntry image = entry;
         image.name = "lab10";
         image.mac = "00:50:56:00:12:35";
@@ -1568,10 +1652,13 @@ public:
         fleet::VmEntry any = copy;
         any.name = "lab11";
         any.mac = "52:54:00:00:00:11";
+
         any.copyOf.clear();
         any.fromVm = "Windows 11";
         command.vms.vms = { entry, vmEntry, otherEntry, nextEntry, thirdEntry, shot, back, drop, copy, image, any };
+
         const std::string encoded = std::string(fleet::CommandCodec::encode(command));
+
         REQUIRE(fleet::CommandCodec::decode(std::string_view(encoded)));
 
         for (int i = 0; i < kTextIters; ++i)
@@ -1627,6 +1714,7 @@ public:
 
         const std::string registry =
             R"([{"name":"lab01","hypervisor":"fusion","id":"/v/lab01.vmwarevm/lab01.vmx","last":"suspended","snapshots":{"total":2,"taken":[{"name":"s1","time":"2026-12-21T10:00:00Z","bytes":12,"memory":"with"}]}},{"name":"lab02","hypervisor":"utm","id":"A1-B2"}])";
+
         REQUIRE(agent::VmRunner::registryFrom(registry).size() == 2);
 
         for (int i = 0; i < kTextIters; ++i)
@@ -1675,7 +1763,9 @@ public:
             for (const auto& [key, value] : info)
             {
                 REQUIRE(!key.empty());
+
                 const std::string mac = agent::VirtualBoxHost::macFrom(value);
+
                 REQUIRE((mac.empty() || fleet::Vms::validMac("virtualbox", mac)));
             }
 
@@ -1687,10 +1777,13 @@ public:
         for (int i = 0; i < kTextIters; ++i)
         {
             const auto reply = agent::ProxmoxApi::read("x", { i % 2 ? 200 : 500, mutate(rng, answered), {} });
+
             REQUIRE((i % 2 || !reply.ok()));
             (void)agent::ProxmoxHost::powerFrom(reply.data);
+
             const std::string uuid = agent::ProxmoxHost::uuidFrom(reply.data["smbios1"].asString());
             const std::string mac = agent::ProxmoxHost::macFrom(reply.data["net0"].asString());
+
             REQUIRE((uuid.empty() || agent::ProxmoxHost::idFrom(agent::ProxmoxHost::idText(105, uuid))));
             REQUIRE((mac.empty() || fleet::Vms::validMac("proxmox", mac)));
             (void)agent::ProxmoxHost::idFrom(mutate(rng, "105/0c0c0c0c-1111-2222-3333-444444444444"));
@@ -1711,6 +1804,7 @@ public:
         command.expires = command.issued + std::chrono::hours(1);
         command.job = { fleet::JobControl::Op::Pause, "cmd-0123456789abcdef" };
         const std::string encoded = std::string(fleet::CommandCodec::encode(command));
+
         REQUIRE(fleet::CommandCodec::decode(std::string_view(encoded)));
 
         for (int i = 0; i < kTextIters; ++i)
@@ -1815,6 +1909,7 @@ public:
         for (const auto kind : fleet::Netboot::kinds())
         {
             const auto example = fleet::ProfilesFile::example(fleet::Netboot::kindName(kind), "amd64", "qemu");
+
             files.push_back(base::Text::replaceAll(example.profiles, "@" + example.configName, "{{done_url}} {{x}}"));
         }
 
@@ -1835,6 +1930,7 @@ public:
             }
 
             fleet::Netboot back;
+
             REQUIRE_MESSAGE(fleet::ProfilesFile::parse(fleet::ProfilesFile::text(netboot), "/nonexistent", &back, &why),
                             why);
             UPDRAFT_COMPARE(fleet::ProfilesFile::text(back), fleet::ProfilesFile::text(netboot));
@@ -1842,6 +1938,7 @@ public:
 
         const std::string vms =
             R"({"vms":[{"op":"create","name":"a","hypervisor":"proxmox","mac":"52:54:00:00:00:01","network":"lab","boot":"disk","spec":{"guest":"windows","arch":"amd64","cpus":2,"memory_mib":4096,"disk_gib":64}},{"op":"revert","name":"b","snapshot":"s1"}]})";
+
         REQUIRE(fleet::VmsFile::parse(vms, std::make_unique<fleet::Vms>().get(), &why));
 
         for (int i = 0; i < kTextIters; ++i)
@@ -1906,6 +2003,7 @@ public:
 
         bootProfile.tools = { "tools.zip", std::string(64, '9') };
         bootProfile.config = "<unattend><DiskID>{{disk}}</DiskID></unattend>";
+
         fleet::BootProfile otherProfile = profile;
         otherProfile.mac = "52:54:00:12:34:58";
         otherProfile.hostname = "pve01";
@@ -1913,8 +2011,11 @@ public:
         otherProfile.iso = { "pve.iso", std::string(64, 'a') };
         otherProfile.agent = { "updraft-agent.deb", std::string(64, 'b') };
         otherProfile.config = "[global]\nfqdn = \"{{hostname}}.lan\"\n[first-boot]\nurl = \"{{first_boot_url}}\"\n";
+
         command.netboot.profiles = { profile, bootProfile, otherProfile };
+
         const std::string encoded = std::string(fleet::CommandCodec::encode(command));
+
         REQUIRE(fleet::CommandCodec::decode(std::string_view(encoded)));
 
         for (int i = 0; i < kTextIters; ++i)
@@ -1968,6 +2069,7 @@ public:
         ::updraft::test::Random rng(0x9B0C);
         const std::string seed =
             R"({"product":{"product":"pve"},"network_interfaces":[{"link":"eno1","mac":"52:54:00:12:34:58"},{"link":"eno2","mac":"AA:BB:CC:DD:EE:FF"}]})";
+
         REQUIRE(agent::BootFiles::proxmoxMacs(seed) ==
                 std::vector<std::string>{ "52:54:00:12:34:58", "aa:bb:cc:dd:ee:ff" });
 
@@ -2074,6 +2176,7 @@ public:
         {
             std::string why;
             const auto back = StepBack::parse(mutate(rng, good), &why);
+
             REQUIRE(bool(back) == why.empty());
 
             if (!back)
@@ -2097,12 +2200,14 @@ public:
         const auto kp = base::Crypto::generateKeyPair();
         const std::string doc = kManifest;
         const std::string sig = Signatures::file(DocumentKind::Release, doc, kp.secretKey);
+
         const auto genuine = [&](const std::string& d, const std::string& s, const std::string& key)
         {
             return test::SignedWith::key(key, DocumentKind::Release, d, s);
         };
 
         REQUIRE(genuine(doc, sig, kp.publicKey));
+
         ::updraft::test::Random rng(1234);
 
         for (int i = 0; i < 1500; ++i)
@@ -2135,7 +2240,9 @@ public:
     void agentConfigParserSurvivesMutations()
     {
         ::updraft::test::Random rng(42);
+
         REQUIRE(agent::AgentConfig::fromJson(std::string(kConfig)));
+
         int accepted = 0;
 
         for (int i = 0; i < kTextIters; ++i)
@@ -2158,16 +2265,21 @@ public:
     {
         ::updraft::test::Dir golden(UDS_TEST_DATA_DIR "/golden");
         const std::vector<std::string> scripts = golden.entryList({ "*.uds" }, ::updraft::test::Dir::Files);
+
         REQUIRE(!scripts.empty());
+
         ::updraft::test::Random rng(777);
         ::updraft::test::ElapsedTimer total;
+
         total.start();
+
         int compiled = 0;
         int refused = 0;
 
         for (const std::string& name : scripts)
         {
             const std::string seed = readAll(golden.filePath(name));
+
             REQUIRE(!seed.empty());
 
             for (int i = 0; i < 600; ++i)
@@ -2177,8 +2289,11 @@ public:
                     *uds::Target::parse(i % 3 == 0 ? "windows-x64" : (i % 3 == 1 ? "linux-x64" : "macos-arm64"));
                 co.payloadDir = golden.path();
                 ::updraft::test::ElapsedTimer t;
+
                 t.start();
+
                 const auto otherCompiled = uds::compileSource(name, mutate(rng, seed), co);
+
                 REQUIRE_MESSAGE(t.elapsed() < 2000, "compiler took >2s on a small input (algorithmic blow-up?)");
 
                 if (otherCompiled.ok())
@@ -2201,6 +2316,7 @@ public:
                 .c_str());
         ::updraft::test::Log::info("compiler fuzz: %d accepted, %d rejected in %lld ms", compiled, refused,
                                    total.elapsed());
+
         // hostile shapes: deep nesting and huge tokens must be rejected, not overflow the stack
         std::string deep = "Product \"x\"\nName \"x\"\nVersion \"1.0.0\"\n";
 
@@ -2211,6 +2327,7 @@ public:
 
         uds::CompileOptions co;
         co.target = *uds::Target::parse("linux-x64");
+
         REQUIRE(!uds::compileSource("deep", deep, co).ok());
         uds::compileSource("long", "Name \"" + std::string(4 * 1024 * 1024, 'a') + "\"\n",
                            co); // must return, not hang or crash
@@ -2238,7 +2355,9 @@ public:
             }
 
             REQUIRE_MESSAGE(compiled.ok(), (name).c_str());
+
             const std::string seed = compiled.program->dump();
+
             REQUIRE(uds::Program::parse(seed));
 
             for (int i = 0; i < 2000; ++i)
@@ -2254,8 +2373,10 @@ public:
                 }
 
                 ++accepted;
+
                 const std::string text = program->dump();
                 const auto again = uds::Program::parse(text, &why);
+
                 REQUIRE_MESSAGE(again, why.c_str());
                 UPDRAFT_COMPARE(again->dump(), text);
             }
@@ -2267,6 +2388,7 @@ public:
                  ::updraft::base::Text::qtArg(std::string("accepted %1, rejected %2"), std::to_string(accepted)),
                  std::to_string(refused)))
                 .c_str());
+
         // hostile shapes: deep nesting is refused, not a stack overflow
         REQUIRE(!uds::Program::parse(std::string(200000, '[')));
         REQUIRE(!uds::Program::parse(
@@ -2276,7 +2398,9 @@ public:
     void deltaReaderNeverProducesWrongOutput()
     {
         ::updraft::test::TempDir dir;
+
         REQUIRE(dir.isValid());
+
         const std::string root = ::updraft::test::FileInfo(dir.path()).canonicalFilePath();
         ::updraft::test::Random gen(77);
         std::string base(120'000, '\0');
@@ -2287,12 +2411,14 @@ public:
         }
 
         std::string target = base;
+
         target.replace(2000, 400, std::string(400, 'x'));
         target += "tail";
         REQUIRE(writeFile(root + "/old", base));
         REQUIRE(writeFile(root + "/new", target));
         REQUIRE(
             pkg::Delta::make(std::string(root + "/old"), std::string(root + "/new"), std::string(root + "/d"), 5).ok());
+
         const std::string delta = readAll(root + "/d");
         ::updraft::test::Random rng(11);
         int accepted = 0;
@@ -2326,14 +2452,21 @@ public:
     void packageReaderNeverEscapesItsDestination()
     {
         ::updraft::test::TempDir dir;
+
         REQUIRE(dir.isValid());
+
         const std::string root = ::updraft::test::FileInfo(dir.path()).canonicalFilePath();
+
         REQUIRE(writeFile(root + "/payload/bin/a.txt", "alpha"));
         REQUIRE(writeFile(root + "/payload/bin/sub/b.txt", "beta"));
+
         const std::string seedPath = root + "/seed.upkg";
         pkg::PackageInfo info{ 1, "acme", "1.0.0", "linux-x64" };
+
         REQUIRE(pkg::Package::build((seedPath), info, R"({"format":1})", {}, (root + "/payload")));
+
         const std::string seed = readAll(seedPath);
+
         REQUIRE(pkg::Package::inspect((seedPath)));
 
         ::updraft::test::Random rng(2024);
@@ -2343,19 +2476,26 @@ public:
         for (int i = 0; i < kBinaryIters; ++i)
         {
             const std::string text = root + "/m.upkg";
+
             REQUIRE(writeFile(text, mutate(rng, seed)));
+
             std::string before; // sentinel files outside the destination must be untouched
             const std::string sandbox = root + "/out" + std::to_string(i);
+
             ::updraft::test::Dir().mkpath(sandbox);
             REQUIRE(writeFile(sandbox + "/../sentinel.txt", "safe"));
             pkg::Package::inspect((text));
+
             const auto ex = pkg::Package::extract((text), (sandbox + "/dest"));
+
             ex ? ++ok : ++bad;
             UPDRAFT_COMPARE(readAll(sandbox + "/../sentinel.txt"), std::string("safe"));
+
             // nothing may appear next to the destination except the destination itself
             const std::vector<std::string> siblings = ::updraft::test::Dir(sandbox).entryList(
                 ::updraft::test::Dir::AllEntries | ::updraft::test::Dir::NoDotAndDotDot | ::updraft::test::Dir::Hidden |
                 ::updraft::test::Dir::System);
+
             REQUIRE_MESSAGE((siblings.empty() || siblings == std::vector<std::string>{ "dest" }),
                             (::updraft::base::Text::join(siblings, ",")).c_str());
             ::updraft::test::Dir(sandbox).removeRecursively();
@@ -2370,6 +2510,7 @@ public:
             std::string exe = mutate(rng, std::string(256, 'M')) + seed;
             exe += mutate(rng, std::string("\x00\x00\x00\x00\x00\x00\x00\x00UDSFX001", 16));
             const std::string text = root + "/fake.exe";
+
             REQUIRE(writeFile(text, exe));
             pkg::Sfx::find(std::string(text));
         }
@@ -2401,6 +2542,7 @@ public:
             }
 
             const auto options = setup::SetupOptions::parse(args);
+
             (void)(options);
         }
     }
@@ -2416,6 +2558,7 @@ public:
         {
             const auto parsed = base::Json::parse(mutate(rng, seed));
             const auto advice = parsed ? FleetAdvice::read(*parsed) : std::nullopt;
+
             refused += !advice;
 
             if (advice)
@@ -2424,6 +2567,7 @@ public:
             }
 
             const std::string line = FleetAdvice::line("x" + mutate(rng, seed));
+
             REQUIRE(FleetAdvice::read(FleetAdvice{ { { line, "" } } }.toJson()));
         }
 
@@ -2436,7 +2580,9 @@ public:
         const std::string ask =
             R"({"id":"00112233445566778899aabb","at":"2026-12-25T10:00:00Z","subject":"device","note":"It beeps\nall day","problems":[{"at":"2026-12-25T09:00:00Z","text":"Acme: no room"}]})";
         const std::string states = R"([{"id":"00112233445566778899aabb","state":"taken","at":"2026-12-25T11:00:00Z"}])";
+
         REQUIRE((HelpRequest::read(*base::Json::parse(ask)) && HelpState::read(*base::Json::parse(states))));
+
         ::updraft::test::Random rng(0x4e1b);
         int refused = 0;
 
@@ -2444,6 +2590,7 @@ public:
         {
             const auto parsed = base::Json::parse(mutate(rng, ask));
             const auto request = parsed ? HelpRequest::read(*parsed) : std::nullopt;
+
             refused += !request;
 
             if (request)
@@ -2459,6 +2606,7 @@ public:
 
             HelpRequest made = *HelpRequest::read(*base::Json::parse(ask));
             made.problems = { HelpRequest::problemLine("2026-12-25T09:00:00Z", "x" + mutate(rng, ask)) };
+
             REQUIRE_MESSAGE(HelpRequest::read(made.toJson()), made.toJson().dump());
         }
 

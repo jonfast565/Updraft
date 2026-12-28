@@ -67,6 +67,7 @@ public:
     std::string stoppedWithin(std::chrono::milliseconds time)
     {
         std::unique_lock lock(m_mutex);
+
         const auto hasStopped = [this]
         {
             return !m_firstStop.empty();
@@ -101,6 +102,7 @@ private:
 
             stops.push_back(Clock::now());
             noteStop(outcome);
+
             const auto matches = [](Clock::time_point t)
             {
                 return Clock::now() - t > std::chrono::minutes(5);
@@ -137,6 +139,7 @@ private:
         std::string pending;
         base::Process::Options options;
         options.timeoutMs = INT_MAX;
+
         options.cancelled = [this]
         {
             return m_stop.load();
@@ -160,6 +163,7 @@ private:
         };
 
         const auto result = base::Process::run(m_program, { "--keep-in-foreground", "--conf-file=" + m_conf }, options);
+
         m_pid = 0;
         return result.started ? "exit code " + std::to_string(result.exitCode) : result.error;
     }
@@ -193,6 +197,7 @@ bool DnsmasqRunner::publish(const std::string& path, std::string_view text)
     }
 
     std::error_code ec;
+
     fs::permissions(Fs::path(path), fs::perms(0644), fs::perm_options::replace, ec);
     return !ec;
 }

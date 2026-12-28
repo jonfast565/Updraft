@@ -38,6 +38,7 @@ static BOOL CALLBACK isAsked(HWND w, LPARAM l)
     struct Search* search = (struct Search*)l;
     char kind[32] = "";
     DWORD process = 0;
+
     GetWindowThreadProcessId(w, &process);
     GetClassNameA(w, kind, sizeof kind);
 
@@ -251,6 +252,7 @@ static BOOL doWrite(struct Drive* drive, const char* with)
     const size_t length = text ? (size_t)(text - with) : strlen(with);
     HWND other;
     HWND edit;
+
     (void)drive;
 
     if (length >= sizeof kind)
@@ -276,6 +278,7 @@ static BOOL doWrite(struct Drive* drive, const char* with)
 static BOOL doText(struct Drive* drive, const char* with)
 {
     const char* text = strchr(with, ',');
+
     SendMessageA(GetDlgItem(drive->window, atoi(with)), WM_SETTEXT, 0, (LPARAM)(text ? text + 1 : ""));
     Sleep(500);
     return TRUE;
@@ -324,6 +327,7 @@ static BOOL doSays(struct Drive* drive, const char* with)
 {
     char text[1024] = "";
     const HWND field = GetDlgItem(drive->window, atoi(with));
+
     SendMessageA(field, WM_GETTEXT, sizeof text, (LPARAM)text);
     printf("%s%s: %s\n", with, IsWindowEnabled(field) ? "" : " (rests)", text);
     return TRUE;

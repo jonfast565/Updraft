@@ -18,6 +18,7 @@ using namespace updraft::agent;
 OsPackagesRig::OsPackagesRig(Gate config, bool root)
 {
     PackageRunner::Options options;
+
     options.granted = [names = config.granted](const std::string& name)
     {
         return std::ranges::find(names, name) != names.end() || std::ranges::find(names, "*") != names.end();
@@ -26,7 +27,9 @@ OsPackagesRig::OsPackagesRig(Gate config, bool root)
     options.config = std::move(config);
     options.root = root;
     options.dirs = apt.dirs();
+
     PackageRunner::Host host;
+
     host.chunk = [this](const std::string& id, const ScriptChunk& c)
     {
         output[id] += c.data;

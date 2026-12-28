@@ -16,6 +16,7 @@ MessageKeeper::MessageKeeper(io::Scheduler& scheduler, Host host)
       m_timer(scheduler)
 {
     m_timer.setRepeating(true);
+
     const auto callback = [this]
     {
         look();
@@ -119,6 +120,7 @@ Json MessageKeeper::view() const
     for (const Waiting& w : m_waiting)
     {
         Json json = fleet::UserMessage::toJson(w.message);
+
         all.push(json.set("urgent", w.message.urgent).set("id", w.id).set("by", w.by).set("sent", Time::toIso(w.sent)));
     }
 

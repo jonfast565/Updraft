@@ -26,6 +26,7 @@ std::string today(base::TimePoint now)
 std::string UpdateHolds::plusDays(const std::string& date, int days)
 {
     const auto at = base::Time::parseIso(date + "T00:00:00Z");
+
     return at ? today(*at + std::chrono::hours(24 * days)) : std::string();
 }
 
@@ -37,6 +38,7 @@ std::string UpdateHolds::refusal(const Packages& hold, int maxDays, base::TimePo
     }
 
     const int most = hold.packages.empty() ? std::min(maxDays, kPauseDays) : maxDays;
+
     return hold.until > plusDays(today(now), most) ? "hold-too-long" : "";
 }
 
@@ -115,6 +117,7 @@ void UpdateHolds::undo(const UpdateHolds& before)
     for (auto& [kb, until] : m_kbs)
     {
         const auto it = before.m_kbs.find(kb);
+
         until = it == before.m_kbs.end() ? std::string() : it->second;
     }
 

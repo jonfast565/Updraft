@@ -28,13 +28,18 @@ public:
         ManageQuickRig rig;
         ui::QtAgentClient tray({ QString::fromStdString(rig.dir.filePath("a")) });
         QSignalSpy told(&tray, &ui::QtAgentClient::sessionNotice);
+
         tray.start();
         UPDRAFT_TRY(tray.connected(), 5000);
+
         QQuickWindow* window = rig.c->w();
+
         UPDRAFT_COMPARE(QuickLook::unnamed(window), QString());
         QuickLook::snapBoth(window, "manage-1-ask");
         rig.start(true);
+
         ManageList* list = rig.desk()->services();
+
         UPDRAFT_TRY(list->state() == ManageList::Filled, 5000);
         UPDRAFT_COMPARE(list->rows()->count(), 7);
         REQUIRE((!QuickLook::enabled(window, "act-stop") && rig.c->text("servicesWhy") == "Choose a service first."));
@@ -76,10 +81,15 @@ public:
     void processesAreSortedAndEnded()
     {
         ManageQuickRig rig;
+
         rig.start(true);
+
         QQuickWindow* window = rig.c->w();
+
         REQUIRE(rig.c->click("manageTab1"));
+
         ManageList* list = rig.desk()->processes();
+
         UPDRAFT_TRY(list->state() == ManageList::Filled, 5000);
         list->sortBy(2); // memory: the largest first
         UPDRAFT_COMPARE(ManageQuickRig::column(list->rows(), 0), (QStringList{ "postgres", "worker", "systemd" }));
@@ -100,9 +110,12 @@ public:
     void theLogIsSearchedOnTheMachine()
     {
         ManageQuickRig rig;
+
         rig.start(false);
+
         QQuickWindow* window = rig.c->w();
         fleet_ui::ManageLog* log = rig.desk()->log();
+
         REQUIRE((!rig.desk()->mayControl() && !QuickLook::enabled(window, "act-stop")));
         REQUIRE(rig.c->click("manageTab2"));
         UPDRAFT_TRY(log->rows()->count() == 2, 5000); // errors, from the start
@@ -145,7 +158,9 @@ public:
         }
 
         rig.start(false);
+
         fleet_ui::ManageLog* log = rig.desk()->log();
+
         REQUIRE(rig.c->click("manageTab2"));
         UPDRAFT_TRY(log->rows()->count() == 2 && !log->busy(), 5000);
         REQUIRE(rig.c->click("logFollow"));
@@ -162,9 +177,12 @@ public:
     {
         ManageQuickRig rig;
         rig.world.slowSearch = true;
+
         rig.start(false);
+
         QQuickWindow* window = rig.c->w();
         fleet_ui::ManageLog* log = rig.desk()->log();
+
         REQUIRE(rig.c->click("manageTab2"));
         UPDRAFT_TRY(log->progress() > 0.2, 5000);
         REQUIRE((log->busy() && log->reached().startsWith("Back to ") && rig.c->shown("logSearching")));
@@ -185,6 +203,7 @@ public:
     void anotherSessionStartsAfresh()
     {
         ManageQuickRig rig;
+
         rig.start(false);
         UPDRAFT_TRY(rig.desk()->services()->state() == ManageList::Filled, 5000);
         REQUIRE(rig.c->click("end"));
@@ -197,17 +216,22 @@ public:
     void theMachinesPageOpensIt()
     {
         ManageQuickRig rig;
+
         rig.c->w()->close();
         UPDRAFT_TRY(rig.c->w() == nullptr, 3000);
+
         const std::string report =
             R"({"reports":[{"type":"state","machine":")" + rig.c->machine.toStdString() +
             R"(","platform":"macos-arm64","agent":"1.2.0","products":[{"product":"acme-app","installed":"1.0.0","channel":"stable","install_mode":"auto"}]}]})";
+
         test::TestMachines::report(*rig.server, rig.c->machine.toStdString(), *base::Json::parse(report));
         rig.c->client.refresh();
         UPDRAFT_TRY(!rig.c->client.machines().isEmpty(), 10000);
         rig.c->console->show();
         rig.c->console->desk()->openMachine(rig.c->machine);
+
         QQuickWindow* window = rig.c->console->window();
+
         UPDRAFT_TRY(QuickLook::item(window, "manage") != nullptr, 5000);
         QuickLook::snapBoth(window, "manage-6-machine");
         REQUIRE(QuickLook::click(window, "manage"));
@@ -219,6 +243,7 @@ public:
     {
         fleet_ui::ManageLog log;
         QSignalSpy wanted(&log, &fleet_ui::ManageLog::wanted);
+
         log.search();
         UPDRAFT_COMPARE(wanted.size(), 1);
         UPDRAFT_COMPARE(int(log.filter().most), 200);
@@ -247,12 +272,14 @@ public:
     {
         {
             ManageQuickRig rig(false);
+
             REQUIRE(rig.c->click("start"));
             UPDRAFT_TRY(rig.c->problem() == ManageDesk::reasonText("manage-off"), 15000);
             REQUIRE(QuickLook::enabled(rig.c->w(), "start"));
         }
 
         ManageQuickRig rig(true, false);
+
         REQUIRE((rig.c->click("scope1") && rig.c->click("start")));
         UPDRAFT_TRY(rig.c->problem() == ManageDesk::reasonText("manage-control-off"), 15000);
     }
@@ -261,10 +288,15 @@ public:
     void peopleMayBeLetRestartAService()
     {
         ManageQuickRig rig;
+
         rig.start(false);
+
         ManageList* list = rig.desk()->services();
+
         UPDRAFT_TRY(list->state() == ManageList::Filled, 5000);
+
         QSignalSpy wanted(&rig.c->core, &fleet_ui::ConsoleCore::settingWanted);
+
         list->choose("updraftd.service");
         QuickLook::settle();
         REQUIRE(!QuickLook::enabled(rig.c->w(), "act-let"));

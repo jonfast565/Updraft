@@ -129,6 +129,7 @@ std::size_t SystemProbe::numberEnd(std::string_view text, std::size_t at, bool* 
         }
 
         *dotted = true;
+
         ++at;
     }
 
@@ -239,6 +240,7 @@ std::string SystemProbe::osVersion()
     return format({ info.dwMajorVersion, info.dwMinorVersion, info.dwBuildNumber });
 #else
     utsname u{};
+
     return ::uname(&u) == 0 ? firstVersion(u.release) : std::string();
 #endif
 }
@@ -310,6 +312,7 @@ bool SystemProbe::hasDesktop(std::string_view os, const std::string& sysRoot)
         RegValue kind;
         const bool known = registry && registry->get("HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion",
                                                      "InstallationType", &kind);
+
         return known && kind.data != "Server Core" && kind.data != "Nano Server";
     }
 
@@ -332,7 +335,9 @@ std::string SystemProbe::commandOutput(const std::string& command)
     }
 
     const std::string program = parts.front();
+
     parts.erase(parts.begin());
+
     base::Process::Options options;
     options.timeoutMs = 15000;
     const auto result = base::Process::run(program, parts, options);

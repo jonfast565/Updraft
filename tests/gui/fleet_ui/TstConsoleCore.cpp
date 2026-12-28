@@ -76,10 +76,15 @@ public:
     void harmlessWorkGoesOnTheClick()
     {
         Ring ring;
+
         ring.save();
+
         ConsoleCoreWorld world;
+
         world.vouched(ring);
+
         int n = 0;
+
         const auto goes = [&](const std::function<void()>& f)
         {
             world.said.clear();
@@ -96,18 +101,21 @@ public:
         };
 
         goes(resumeVm);
+
         const auto startVm = [&]
         {
             world.vm(VmOp::Start, "lab01");
         };
 
         goes(startVm);
+
         const auto suspendVm = [&]
         {
             world.vm(VmOp::Suspend, "lab02");
         };
 
         goes(suspendVm);
+
         const auto makeSnapshot = [&]
         {
             world.vm(VmOp::Snapshot, "lab02", "before-3");
@@ -139,8 +147,11 @@ public:
     void theRestIsStillAskedAbout()
     {
         Ring ring;
+
         ring.save();
+
         ConsoleCoreWorld world;
+
         world.vm(VmOp::Stop, "lab02");
         world.vm(VmOp::Delete, "lab02");
         world.vm(VmOp::Revert, "lab02", "x1");
@@ -155,9 +166,13 @@ public:
 
         // more than one machine, everyone, and a script are never harmless
         fleet::Command command = *ConsoleCore::vmCommand(VmOp::Start, { "lab01" }, ConsoleCoreWorld::kId, 0).command;
+
         REQUIRE(ConsoleCore::harmless(command));
+
         auto two = command;
+
         two.machines.push_back(kOther.toStdString());
+
         auto group = command;
         group.hostGroups = { "lab" };
         auto all = command;
@@ -184,8 +199,11 @@ public:
     void nothingIsApprovedWhenNobodyCanBeAsked()
     {
         Ring ring;
+
         ring.save();
+
         ConsoleCoreWorld world;
+
         world.core.setAskToApprove({});
         world.vm(VmOp::Stop, "lab02");
         world.core.controlJobs(JobOp::Stop,
@@ -214,8 +232,11 @@ public:
     void aNameNobodyVouchedForIsAskedAbout()
     {
         Ring ring;
+
         ring.save();
+
         ConsoleCoreWorld world;
+
         world.core.joinDesk()->load();
         UPDRAFT_TRY(world.core.joinDesk()->known(), 10000);
         world.vm(VmOp::Start, "lab01");
@@ -227,6 +248,7 @@ public:
         world.vm(VmOp::Start, "lab01");
         UPDRAFT_TRY(world.sent() == 1, 10000);
         UPDRAFT_COMPARE(int(world.asked.size()), 1);
+
         // the server gives it another name: the person vouched for "Lab host"
         world.machine(ConsoleCoreWorld::kId, "Payroll", R"({"vm.lab01":"suspended"})");
         world.refresh(1);
@@ -242,6 +264,7 @@ public:
     {
         Ring ring;
         ConsoleCoreWorld world;
+
         world.vouched(ring);
         world.vm(VmOp::Start, "lab01");
         UPDRAFT_COMPARE(int(world.asked.size()), 1); // none saved
@@ -256,6 +279,7 @@ public:
         UPDRAFT_COMPARE(world.sent(), 0);
 
         packager_ui::KeyModel model;
+
         model.begin();
         REQUIRE_MESSAGE(model.note().contains("refused by the test store"), qPrintable(model.note()));
         REQUIRE((model.key().none() && !model.ready() && !model.mayRemember()));
@@ -268,10 +292,15 @@ public:
     void aSavedKeyIsUsedWithoutAQuestion()
     {
         packager_ui::KeyModel none;
+
         REQUIRE((none.asks() && !none.ready()));
+
         Ring ring;
+
         ring.save();
+
         packager_ui::KeyModel model;
+
         REQUIRE((!model.asks() && model.key().isSaved()));
         model.offerOther();
         REQUIRE((model.asks() && model.key().isSaved()));
@@ -286,6 +315,7 @@ public:
         Ring ring;
         const QString file = ring.file("me.key", ring.key);
         packager_ui::KeyModel model;
+
         model.begin();
         model.use(file);
         REQUIRE((model.mayRemember() && model.remember() && model.other().isEmpty()));
@@ -313,8 +343,11 @@ public:
     void aSecondClickIsNotASecondCommand()
     {
         Ring ring;
+
         ring.save();
+
         ConsoleCoreWorld world;
+
         world.vouched(ring);
         world.core.vmOp(ConsoleCoreWorld::kId, VmOp::Resume, { "lab01" }, {});
         world.core.vmOp(ConsoleCoreWorld::kId, VmOp::Resume, { "lab01" }, {});
@@ -329,12 +362,17 @@ public:
     void anotherAccountsNumbersDoNotCount()
     {
         Ring ring;
+
         ring.save();
+
         ConsoleCoreWorld world;
+
         world.vouched(ring);
+
         const test::Operator other = test::Operator::everything("Somebody");
         fleet::Command command = *ConsoleCore::vmCommand(VmOp::Start, { "lab02" }, ConsoleCoreWorld::kId, 0).command;
         command.serial = fleet::CommandVerifier::highestAllowedSerial(base::Time::now()) - 1000;
+
         UPDRAFT_COMPARE(world.call("POST", "/admin/commands", test::Operators::sign(command, other)).status, 200);
         world.client.refresh();
         UPDRAFT_TRY(PushPlanner::highestSerial(world.client.commands(), other.id()) == command.serial, 10000);
@@ -358,19 +396,25 @@ public:
         {
             // every machine, whatever was asked
             const std::string body = R"({"machines":[{"id":"0123456789abcdef"},{"id":"fedcba9876543210"}]})";
+
             c->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " +
                      std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
             c->close();
         };
 
         test::TestHttpServer old(handler);
+
         REQUIRE(old.start());
+
         QtFleetClient client;
         ConsoleCore core(&client);
+
         UPDRAFT_COMPARE(client.setServer(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(old.port())), "any"),
                         QString());
+
         QString problem;
         QStringList found{ "none yet" };
+
         const auto done = [&](const QString& why, const QStringList& ids, int)
         {
             problem = why;
@@ -390,19 +434,25 @@ public:
         const auto handler = [](const auto& c, const test::TestHttpServer::Request&)
         {
             const std::string body = R"({"ok":false,"message":"not found"})";
+
             c->write("HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: " +
                      std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
             c->close();
         };
 
         test::TestHttpServer old(handler);
+
         REQUIRE(old.start());
+
         QtFleetClient client;
         ConsoleCore core(&client);
+
         UPDRAFT_COMPARE(client.setServer(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(old.port())), "any"),
                         QString());
+
         QSignalSpy said(core.joinDesk(), &JoinDesk::said);
         QSignalSpy notices(&core, &ConsoleCore::notice);
+
         core.joinDesk()->load();
         UPDRAFT_TRY(!core.joinDesk()->problem().isEmpty(), 10000);
         UPDRAFT_COMPARE(core.joinDesk()->problem(), QString("This server is too old for that.")); // the page says it
@@ -435,12 +485,16 @@ public:
         REQUIRE(!VmCopy::whyNot({ { "vm.lab01", "stopped" }, { "vms.networks", "lab" } }, "lab01").isEmpty());
         REQUIRE(!VmCopy::whyNot({ { "vm.lab01", "stopped" }, { "vms.on.fusion", "lab01" } }, "lab01").isEmpty());
         UPDRAFT_COMPARE(VmCopy::whyNot(facts, "lab01"), QString());
+
         QJsonObject later = facts;
         later["vm.lab01"] = "started"; // it may have shut itself down since
+
         UPDRAFT_COMPARE(VmCopy::whyNot(later, "lab01"), QString());
         later["vm.lab01"] = "suspended";
         REQUIRE(VmCopy::whyNot(later, "lab01").contains("suspended"));
+
         VmCopy copy;
+
         copy.begin(facts, "lab01");
         UPDRAFT_COMPARE(copy.name(), QString("lab03"));
         UPDRAFT_COMPARE(copy.network(), QString("lab")); // there is no other
@@ -461,14 +515,19 @@ public:
         }
 
         copy.setName("web1");
+
         const fleet::Vms made = copy.vms();
+
         UPDRAFT_COMPARE(made.vms.size(), std::size_t(2));
         REQUIRE((made.vms[1].copyOf == "lab01" && made.vms[1].hypervisor == "fusion" && made.vms[1].network == "lab"));
 
         Ring ring;
+
         ring.save();
+
         ConsoleCoreWorld world;
         world.answer = KeyRef::saved();
+
         world.core.vmCopies(ConsoleCoreWorld::kId, made);
         UPDRAFT_COMPARE(world.asked,
                         QStringList{ "Copy the VM “lab01” on Lab host to “web1”, “web2” and start them." });
@@ -478,8 +537,11 @@ public:
     void severalVmsAndJobsAreOneQuestion()
     {
         Ring ring;
+
         ring.save();
+
         ConsoleCoreWorld world;
+
         world.vouched(ring);
         world.core.vmOp(ConsoleCoreWorld::kId, VmOp::Stop, { "lab02" }, {});
         UPDRAFT_COMPARE(world.asked, QStringList{ "Stop the VM “lab02” on Lab host." });
@@ -489,6 +551,7 @@ public:
         UPDRAFT_COMPARE(world.sent(), 0);
 
         world.asked.clear();
+
         const auto job = [](const char* command)
         {
             return QJsonObject
@@ -517,9 +580,12 @@ public:
     void oneMachineIsWokenAtOnceAndTwoAreAskedAbout()
     {
         Ring ring;
+
         ring.save();
+
         ConsoleCoreWorld world;
         const QStringList sleepers{ kOther, "1234123412341234" };
+
         const auto wakes = [&](const QString& id, const char* network, const char* macs, const char* send)
         {
             world.report(R"({"type":"machine_wake","machine":")" + id.toStdString() + R"(","network":")" + network +
@@ -553,6 +619,7 @@ public:
         // on two networks: one question, one command for each
         const QString den = "00000000000000d1";
         const QString friendly = "00000000000000d2";
+
         world.machine(den, "Attic");
         world.machine(friendly, "Kitchen");
         wakes(den, "home", R"(["a4:83:e7:01:02:05"])", "false");
@@ -573,8 +640,10 @@ public:
     {
         Ring ring;
         ConsoleCoreWorld world;
+
         world.machine(kOther, "Front desk");
         world.refresh(2);
+
         const auto send = [&](const test::Operator& by)
         {
             const PushTarget target
@@ -589,6 +658,7 @@ public:
 
             const auto built = PushPlanner::build(CommandAction::Install, "acme-app", "2.1.0", target, false,
                                                   QDateTime::currentDateTimeUtc(), world.next());
+
             REQUIRE_MESSAGE(built.command, built.error);
             UPDRAFT_COMPARE(world.call("POST", "/admin/commands", test::Operators::sign(*built.command, by)).status,
                             200);
@@ -596,6 +666,7 @@ public:
         };
 
         const auto first = send(ring.alex);
+
         world.report(R"({"type":"command_result","machine":")" + ConsoleCoreWorld::kId.toStdString() +
                      R"(","command":")" + first.id + R"(","outcome":"failed","code":"download","final":true})");
         world.client.refresh();
@@ -614,13 +685,17 @@ public:
         UPDRAFT_TRY(world.sent() == 2, 10000);
         REQUIRE_MESSAGE((world.asked[1].contains("Lab host") && !world.asked[1].contains("Front desk")),
                         qPrintable(world.asked[1]));
+
         const Json newest = world.commands()[0];
+
         UPDRAFT_COMPARE(newest["targets"]["machines"].size(), std::size_t(1));
         REQUIRE((newest["id"].asString() != first.id && newest["serial"].asInt() > first.serial));
 
         // signed by nobody this computer knows: not offered for signing
         world.serial = newest["serial"].asInt();
+
         const auto strange = send(test::Operator::everything("Somebody"));
+
         world.core.pushAgain()->again(QString::fromStdString(strange.id));
         UPDRAFT_TRY(world.heard("isn't approved by anybody in the trust file"), 10000);
         UPDRAFT_COMPARE(world.sent(), 3);
@@ -632,11 +707,14 @@ public:
     {
         Ring ring;
         ConsoleCoreWorld world;
+
         world.machine(kOther, "Front desk");
         world.refresh(2);
         world.vouched(ring);
         world.answer = KeyRef::file(ring.file("signing.key", ring.key).toStdString());
+
         test::LyingServer liar(world.base());
+
         REQUIRE(world.client.setServer(QUrl(QString::fromStdString(liar.base())), "admin").isEmpty());
         UPDRAFT_TRY(world.client.connected(), 10000);
 
@@ -644,6 +722,7 @@ public:
         world.core.joinDesk()->load();
         UPDRAFT_TRY(world.core.joinDesk()->known(), 10000);
         UPDRAFT_TRY_COMPARE(world.core.joinDesk()->doubt(ConsoleCoreWorld::kId), QString(), 10000);
+
         const auto info = [](Json& j)
         {
             Json all = Json::Array{};
@@ -664,15 +743,20 @@ public:
         const auto built = PushPlanner::build(CommandAction::Install, "acme-app", "2.1.0",
                                               PushTarget{ false, {}, { ConsoleCoreWorld::kId.toStdString() } }, false,
                                               QDateTime::currentDateTimeUtc(), world.next());
+
         REQUIRE_MESSAGE(built.command, built.error);
+
         const std::string id = built.command->id;
+
         UPDRAFT_COMPARE(world.call("POST", "/admin/commands", test::Operators::sign(*built.command, ring.alex)).status,
                         200);
         world.report(R"({"type":"command_result","machine":")" + ConsoleCoreWorld::kId.toStdString() +
                      R"(","command":")" + id + R"(","outcome":"failed","code":"download","final":true})");
         world.client.refresh();
         UPDRAFT_TRY(world.client.commands().size() == 1, 10000);
+
         const std::string where = "/admin/commands/" + id + "/machines";
+
         const auto change = [](std::string& body)
         {
             body = base::Text::replaceAll(body, ConsoleCoreWorld::kId.toStdString(), kOther.toStdString());
@@ -692,8 +776,11 @@ public:
         const auto other = PushPlanner::build(CommandAction::Restart, {}, {},
                                               PushTarget{ false, {}, { ConsoleCoreWorld::kId.toStdString() } }, false,
                                               QDateTime::currentDateTimeUtc(), world.next());
+
         REQUIRE_MESSAGE(other.command, other.error);
+
         const Json envelope = *Json::parse(test::Operators::sign(*other.command, ring.alex));
+
         const auto swapEnvelope = [&](Json& j)
         {
             j.set("envelope", envelope);
@@ -717,10 +804,14 @@ public:
                                     .set("machines", Json(Json::Array{ ConsoleCoreWorld::kId.toStdString() })))
                 .dump();
         const auto left = world.call("POST", "/admin/drafts", wanted);
+
         REQUIRE_MESSAGE(left.status == 200, left.body);
+
         const QString draft = QString::fromStdString((*Json::parse(left.body))["id"].asString());
+
         world.core.drafts()->refresh();
         UPDRAFT_TRY(world.core.drafts()->find(draft) && world.core.drafts()->find(draft)->command, 10000);
+
         const auto changeVersion = [](std::string& body)
         {
             body = base::Text::replaceAll(body, "2.1.0", "1.0.0");
@@ -736,15 +827,20 @@ public:
     void aScriptGoesOutAgainThroughItsOwnQuestion()
     {
         Ring ring;
+
         ring.save();
+
         ConsoleCoreWorld world;
         const auto built = PushPlanner::buildScript(test::Operators::script(1, "x", "echo again\n").script,
                                                     { false, {}, { ConsoleCoreWorld::kId.toStdString() } },
                                                     QDateTime::currentDateTimeUtc(), world.next());
+
         REQUIRE(built.command);
         UPDRAFT_COMPARE(
             world.call("POST", "/admin/commands", test::SealedScripts::sign(*built.command, ring.alex)).status, 200);
+
         QString seen;
+
         const auto ask = [&](const ScriptDesk::Question& q, auto answer)
         {
             seen = QString::fromStdString(q.request.script.body);
@@ -761,11 +857,16 @@ public:
     void controlsWaitTooWhenTheyNeedTwo()
     {
         Ring ring;
+
         ring.needsTwo({ "job" });
+
         ConsoleCoreWorld world(&ring.fleet);
+
         world.core.fleetTrust()->refresh();
         world.answer = KeyRef::file(ring.file("signing.key", ring.key).toStdString());
+
         int offered = 0;
+
         const auto onAnswersExpected = [&]
         {
             ++offered;
@@ -781,6 +882,7 @@ public:
                         QString("Job control: stop cmd-1"));
         UPDRAFT_COMPARE(offered, 0);
         UPDRAFT_COMPARE(world.sent(), 0);
+
         // decided by nobody while no window can show it
         world.core.pending()->setAsk({});
         world.core.pending()->review(QString::fromStdString(world.core.pending()->waiting()[0].command().id));
@@ -794,20 +896,27 @@ public:
     void whoApprovesHasToBeKnown()
     {
         Ring ring;
+
         ring.needsTwo({ "run-script" });
         test::ThisComputer::forget();
+
         ConsoleCoreWorld world(&ring.fleet);
+
         world.core.fleetTrust()->refresh();
+
         fleet::Command command = test::Operators::script(world.next(), ConsoleCoreWorld::kId.toStdString());
         command.needsTwo = true;
+
         world.core.sendCommand(command, KeyRef::file(ring.file("signing.key", ring.key).toStdString()));
         REQUIRE_MESSAGE(world.heard("Choose the root certificate"), qPrintable(world.said.join('|')));
 
         test::ThisComputer::know(ring.fleet);
         world.core.fleetTrust()->refresh();
         world.said.clear();
+
         const test::Operator stranger("", { "run-script" });
         QString why;
+
         const auto done = [&](bool ok, const QString& message)
         {
             if (!ok)
@@ -820,11 +929,13 @@ public:
                                done);
         UPDRAFT_TRY_MESSAGE(why.contains("belongs to no account"), qPrintable(why), 5000);
         command.account = stranger.id();
+
         const auto letter = test::SealedScripts::of(
             command, { { ConsoleCoreWorld::kId.toStdString(), Crypto::generateKeyPair().publicKey } },
             stranger.pair.secretKey, { ring.alex.pair.publicKey });
         const Json first =
             Json().set("envelope", *Json::parse(fleet::CommandSigner::approveFirst(letter, stranger.pair.secretKey)));
+
         REQUIRE(world.call("POST", "/admin/pending", first.dump()).status != 200);
         UPDRAFT_COMPARE(world.sent(), 0);
     }
@@ -839,6 +950,7 @@ public:
         script.script.args = { "--force" };
         script.hostGroups = { "lab" };
         const Trust trust = test::Operators::trust({ &ring.alex, &ring.sam });
+
         const auto opened = [&](const test::Operator& by)
         {
             return *fleet::CommandReview::open(test::Operators::envelope(script, { &by }), trust, base::Time::now(),
@@ -846,9 +958,11 @@ public:
         };
 
         ReviewDesk desk(&world.core);
+
         desk.ask(opened(ring.alex), { "cmd-50" });
         UPDRAFT_COMPARE(desk.first(), QString("Approved first by Alex. The approval is genuine."));
         REQUIRE(desk.note().contains("Approve the oldest first"));
+
         QStringList seen;
 
         for (const QVariantMap& row : desk.facts()->rows())
@@ -867,9 +981,13 @@ public:
         }
 
         UPDRAFT_COMPARE(desk.texts().size(), qsizetype(1));
+
         const QString body = desk.texts().first().toMap().value("text").toString();
+
         REQUIRE((body.contains("rm -rf \"$d\"") && body.contains("<U+202E>")));
+
         bool done = false;
+
         const auto onFinished = [&]
         {
             done = true;
@@ -901,6 +1019,7 @@ public:
         const test::Operator sam("Sam", { "run-script" });
         const test::Operator stranger("", { "run-script" });
         const Trust trust = test::Operators::trust({ &alex, &sam });
+
         const auto by = [&](const QJsonArray& approvers)
         {
             return ApproverText::of({ { "signers", approvers } }, trust);
@@ -924,8 +1043,10 @@ public:
     {
         Ring ring;
         ConsoleCoreWorld world;
+
         world.machine(kOther, "Front desk");
         world.refresh(2);
+
         PrivateScripts scripts(&world.client);
         const std::string kId = ConsoleCoreWorld::kId.toStdString();
         const std::string text = kOther.toStdString();
@@ -957,7 +1078,9 @@ public:
         }
 
         scripts.setMachines({ joined(kId, Standing::Vouched, "Lab host", a1.publicKey), joined(text, Standing::Open) });
+
         auto offer = scripts.offer(one, false);
+
         REQUIRE_MESSAGE((offer.problem.isEmpty() && offer.ready == 1 && offer.left == 0),
                         qPrintable(QStringLiteral("%1 %2 %3").arg(offer.problem).arg(offer.ready).arg(offer.left)));
         UPDRAFT_COMPARE(offer.readers(), QString("Only the machine and whoever approves can read it."));
@@ -983,10 +1106,13 @@ public:
                  .command;
         command.account = ring.alex.id(); // PushController::stamp does that before anything is sealed
         const std::vector<std::string> ids{ kId };
+
         REQUIRE(!scripts.seal(command, mine, { true, ids }).command);
         scripts.setMachines({ joined(kId, Standing::Vouched, "Lab host", a1.publicKey), joined(text, Standing::Open) });
         REQUIRE(!scripts.seal(command, mine, { false, ids }).command);
+
         auto sealed = scripts.seal(command, mine, { true, ids });
+
         REQUIRE_MESSAGE(sealed.command, sealed.error);
         REQUIRE((sealed.command->machines == std::vector<std::string>{ kId } && !sealed.command->allMachines));
         REQUIRE(sealed_script::ScriptSealer::open(*sealed.command, a1.secretKey, nullptr));
@@ -999,6 +1125,7 @@ public:
 
         // the server says who "everyone" is: another machine than those on the screen, and nothing is sealed
         const auto b1 = Crypto::generateKeyPair();
+
         scripts.setMachines(
         {
             joined(kId, Standing::Vouched, "Lab host", a1.publicKey),
@@ -1037,6 +1164,7 @@ public:
     void whoARunReaches()
     {
         QJsonArray fleet; // 3 is offline, 4 and 9 run Windows
+
         const auto id = [](int i)
         {
             return QStringLiteral("00112233aabbcc%1").arg(i, 2, 10, QChar(u'0'));
@@ -1081,6 +1209,7 @@ public:
         };
 
         const ScriptReach reach = ScriptReach::of(fleet, all, "bash");
+
         UPDRAFT_COMPARE(reach.run.size(), qsizetype(7));
         UPDRAFT_COMPARE(reach.offline, QStringList{ "web03" });
         UPDRAFT_COMPARE(reach.cannot, (QStringList{ "web04", "web09" }));
@@ -1106,6 +1235,7 @@ public:
         };
 
         ScriptRuns runs;
+
         REQUIRE(!runs.mayRunAgain(request));
         runs.sent("cmd-1", request);
         REQUIRE(!runs.mayRunAgain(request)); // sent is not run
@@ -1113,6 +1243,7 @@ public:
             "cmd-1",
             { QJsonObject{ { "machine", ConsoleCoreWorld::kId }, { "outcome", "applied" }, { "code", "started" } } });
         REQUIRE(runs.mayRunAgain(request));
+
         auto text = request;
         auto args = request;
         auto longer = request;
@@ -1121,6 +1252,7 @@ public:
         text.script.body += "#";
         args.script.args = { "x" };
         longer.script.timeoutSec += 60;
+
         more.target.machines.push_back(kOther.toStdString());
         elsewhere.target.machines = { kOther.toStdString() };
 
@@ -1133,6 +1265,7 @@ public:
     void onlyWhatChangesAfterTheFirstLookIsNews()
     {
         ConsoleCoreWorld world;
+
         test::Wait::wait(200);
         UPDRAFT_COMPARE(world.told.size(), 0); // how the fleet already was is not news
         world.core.saveRules(QJsonArray{ RuleForm::compose("disk", "10 GB free", "disk.free_gb", "ge", "10", "") });
@@ -1148,12 +1281,15 @@ public:
     {
         Ring ring;
         ConsoleCoreWorld world;
+
         world.machine(kOther, "Front desk");
         world.refresh(2);
+
         const auto send = [&](const std::vector<std::string>& machines)
         {
             const auto built = PushPlanner::build(CommandAction::CheckNow, "", "", { false, {}, machines }, false,
                                                   QDateTime::currentDateTimeUtc(), world.next());
+
             UPDRAFT_COMPARE(
                 world.call("POST", "/admin/commands", test::Operators::sign(*built.command, ring.alex)).status, 200);
             return built.command->id;
@@ -1185,6 +1321,7 @@ public:
 
         const std::string two = send({ ConsoleCoreWorld::kId.toStdString(), kOther.toStdString() });
         const std::string single = send({ ConsoleCoreWorld::kId.toStdString() });
+
         UPDRAFT_TRY((look(), world.client.commands().size() == 2), 20000);
         finish(two, ConsoleCoreWorld::kId, "applied");
         finish(single, ConsoleCoreWorld::kId, "applied");
@@ -1221,6 +1358,7 @@ public:
         QtFleetClient client;
         ConsoleCore late(&client);
         QSignalSpy spy(&late, &ConsoleCore::notificationRaised);
+
         REQUIRE(client.setServer(QUrl(QString::fromStdString(world.base())), "admin").isEmpty());
 
         for (int i = 0; i < 8; ++i)
@@ -1231,6 +1369,7 @@ public:
 
         REQUIRE(client.commands().size() == 2);
         UPDRAFT_COMPARE(spy.size(), qsizetype(0));
+
         // an install that has only been taken is not finished
         REQUIRE(!ResultsDesk::looksComplete({ { "applied", 3 }, { "open", 2 } }, 3));
         REQUIRE(ResultsDesk::looksComplete({ { "applied", 3 }, { "open", 0 } }, 3));
@@ -1243,11 +1382,13 @@ public:
     {
         Ring ring;
         ConsoleCoreWorld world(&ring.fleet);
+
         const auto send = [&](const test::Operator& by)
         {
             const auto built = PushPlanner::build(CommandAction::Install, "acme", "1.2.3",
                                                   { false, {}, { ConsoleCoreWorld::kId.toStdString() } }, false,
                                                   QDateTime::currentDateTimeUtc(), world.next());
+
             return world.call("POST", "/admin/commands", test::Operators::sign(*built.command, by)).status;
         };
 
@@ -1260,10 +1401,13 @@ public:
                     R"({"rules":[{"id":"disk-space","title":"Free space","fact":"disk.free_gb","op":"gt","value":10}]})")
                 .status,
             200);
+
         ActivityDesk desk(&world.core);
+
         desk.setView(ActivityDesk::Record);
         desk.setShown(true);
         UPDRAFT_TRY(desk.rows()->count() >= 3, 10000);
+
         const auto cell = [&](int row, const char* what)
         {
             return desk.rows()->rows()[row].value(what).toString();
@@ -1282,6 +1426,7 @@ public:
     {
         ConsoleCoreWorld world;
         const QString path = world.dir.filePath("machines.csv");
+
         world.core.saveCsv(path, "a,b\r\n");
         REQUIRE(world.heard("readable only by you"));
 #ifndef _WIN32 // there it is an access list, which Qt does not show (tst_base_fstime)
@@ -1295,6 +1440,7 @@ public:
     void theSharedTokenForgetsNoMachine()
     {
         ConsoleCoreWorld world;
+
         world.lastSeenAMonthAgo(ConsoleCoreWorld::kId.toStdString());
         world.core.forget({ ConsoleCoreWorld::kId });
         REQUIRE(world.heard("Sign in as an admin"));
@@ -1305,7 +1451,9 @@ public:
     {
         QTemporaryDir dir;
         QSettings settings(dir.filePath("s.ini"), QSettings::IniFormat);
+
         Recent::setSettings(&settings);
+
         QStringList files;
 
         for (int i = 0; i < 7; ++i)

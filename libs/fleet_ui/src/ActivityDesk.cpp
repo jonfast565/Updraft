@@ -20,6 +20,7 @@ ActivityDesk::ActivityDesk(ConsoleCore* core, QObject* parent)
     m_timer.setInterval(kPollMs);
     m_timer.setTopics({ QStringLiteral("record") });
     connect(&m_timer, &LiveTimer::timeout, this, &ActivityDesk::fetch);
+
     const auto onNotice = [this](const QString& text, Tone tone)
     {
         if (!text.isEmpty())
@@ -29,6 +30,7 @@ ActivityDesk::ActivityDesk(ConsoleCore* core, QObject* parent)
     };
 
     connect(core, &ConsoleCore::notice, this, onNotice);
+
     const auto onLogged = [this](const QString& text, Tone tone)
     {
         add(text, tone);
@@ -43,6 +45,7 @@ void ActivityDesk::add(const QString& text, Tone tone, const QDateTime& when)
                            : tone == Tone::Success ? tr("Done")
                            : tone == Tone::Warning ? tr("Note")
                                                    : QString();
+
     m_session.push_front(
         { QStringLiteral("s%1").arg(++m_made), when.toString(QStringLiteral("HH:mm:ss")), text, result, {}, tone });
 
@@ -61,6 +64,7 @@ ActivityDesk::Entry ActivityDesk::entryOf(const fleet::AuditEntry& e)
 {
     const QDateTime when = QDateTime::fromString(QString::fromStdString(e.ts), Qt::ISODate).toLocalTime();
     QStringList details{ QString::fromStdString(e.details()), QString::fromStdString(e.subject) };
+
     details.removeAll(QString());
 
     const bool ok = e.outcome == "ok";
@@ -80,6 +84,7 @@ bool ActivityDesk::fits(const Entry& e) const
     }
 
     const QString trimmed = m_search.trimmed();
+
     return trimmed.isEmpty() || (e.text + u' ' + e.details + u' ' + e.result).contains(trimmed, Qt::CaseInsensitive);
 }
 
@@ -284,7 +289,9 @@ void ActivityDesk::fetch()
     }
 
     m_inFlight = true;
+
     const QString from = m_after < 0 ? QString() : QStringLiteral("after=%1&").arg(m_after);
+
     auto done = [this, self = QPointer(this), generation = m_generation](int status, const QJsonObject& body)
     {
         if (!self || generation != m_generation)

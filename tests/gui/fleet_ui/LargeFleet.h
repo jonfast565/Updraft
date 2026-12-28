@@ -3,7 +3,7 @@
 // | Description: Made-up server answers for a fleet of a thousand machines, with its commands, jobs  |
 // |              and enrolments.                                                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -26,6 +26,7 @@ public:
     static std::string id(int n)
     {
         char s[33];
+
         std::snprintf(s, sizeof s, "%032x", n + 1);
         return s;
     }

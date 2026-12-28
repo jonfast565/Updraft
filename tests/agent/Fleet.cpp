@@ -42,6 +42,7 @@ using namespace updraft::agent;
 void Fleet::init()
 {
     std::string why;
+
     REQUIRE(FleetServerTest::start(server, &why));
     REQUIRE(f.init());
     f.publish("1.0.0", f.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
@@ -58,15 +59,19 @@ void Fleet::push(const std::string& id, std::int64_t serial) const
     fleet::CommandTarget target;
     target.machines = { me };
     auto built = fleet::CommandBuilder::buildWake({ { kMac, kOther } }, target, base::Time::now(), serial);
+
     REQUIRE_MESSAGE(built.command, built.error);
     built.command->id = id;
+
     const auto result = test::Fetch::run("POST", url() + "/admin/commands", "admin", f.sign(*built.command));
+
     REQUIRE_MESSAGE(result.status == 200, result.body);
 }
 
 bool Fleet::until(const std::function<bool()>& done)
 {
     auto last = std::chrono::steady_clock::now() - std::chrono::seconds(1);
+
     const auto isDoneOrChecks = [&]
     {
         if (std::chrono::steady_clock::now() - last > std::chrono::milliseconds(200))

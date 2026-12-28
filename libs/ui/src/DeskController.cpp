@@ -35,6 +35,7 @@ DeskController::DeskController(const QStringList& agents, notify::Notifier* noti
         auto otherClient = std::make_unique<client::DeskClient>(m_reactor, name.toStdString());
         client::DeskClient* from = otherClient.get();
         client::DeskClient::Listener listener;
+
         listener.status = [this]
         {
             return status();
@@ -139,9 +140,11 @@ void DeskController::lookAtDesktop()
     }
 
     m_lookedAt = now;
+
     auto work = [this, make = m_opt.desktop]
     {
         auto made = make();
+
         QMetaObject::invokeMethod(this, &DeskController::tellDesktop, Qt::QueuedConnection);
         return made;
     };
@@ -164,6 +167,7 @@ void DeskController::tellDesktop()
 Json DeskController::status()
 {
     lookAtDesktop();
+
     Json json;
 
     if (m_offer)
@@ -177,6 +181,7 @@ Json DeskController::status()
     }
 
     const desk::Permissions permissions = m_desktop->permissions();
+
     // what the system can still ask the person for is not a reason to refuse yet
     const auto reason = [&permissions](const std::string& why)
     {
@@ -223,6 +228,7 @@ void DeskController::onOffer(client::DeskClient* from, const Json& offer)
 void DeskController::begin(client::DeskClient* from, const Json& offer)
 {
     std::string why;
+
     m_offer = client::DeskOffer::read(offer, from->servedBySystem(), base::Time::now(), &why);
 
     if (!m_offer)
@@ -327,6 +333,7 @@ void DeskController::later(int turn, std::function<void()> f)
 QString DeskController::who() const
 {
     const QString name = QString::fromStdString(m_offer->signer);
+
     return m_offer->sure() ? name : tr("“%1” (name not verified)").arg(name);
 }
 
@@ -344,12 +351,14 @@ void DeskController::ask()
     if (m_offer->macro())
     {
         const fleet::Macro& macro = m_offer->command.macro;
+
         ask.macro = QString::fromStdString(macro.name);
         ask.steps = int(macro.steps.size()) * macro.repeat;
         ask.seconds = int((macro.durationMs() + 999) / 1000);
     }
 
     m_consent = new DeskConsent(ask, m_opt.answerSeconds);
+
     const auto onFinished = [this, turn = m_turn, dialog = m_consent.data()](bool allowed)
     {
         dialog->deleteLater();
@@ -360,6 +369,7 @@ void DeskController::ask()
         }
 
         const bool late = dialog->unanswered();
+
         m_consent = nullptr;
 
         if (allowed)
@@ -381,6 +391,7 @@ void DeskController::refuse(const std::string& why)
 {
     const std::string command = id();
     client::DeskClient* from = m_from;
+
     m_offer.reset();
     m_from = nullptr;
     from->answer(command, false, why, {});
@@ -390,7 +401,9 @@ void DeskController::refuse(const std::string& why)
 void DeskController::allow()
 {
     const bool macro = m_offer->macro();
+
     showBanner(macro ? tr("%1 is playing a macro on this computer").arg(who()) : tr("%1 is connecting…").arg(who()));
+
     auto cancelled = [this, macro, turn = m_turn](const Json&, const std::string& error)
     {
         if (turn != m_turn)
@@ -421,6 +434,7 @@ void DeskController::showBanner(const QString& text)
     m_banners = std::make_unique<DeskBanners>();
     m_banners->say(text);
     connect(m_banners.get(), &DeskBanners::endRequested, this, &DeskController::endAll);
+
     const auto onContinueRequested = [this]
     {
         if (m_session)
@@ -458,8 +472,10 @@ QString DeskController::shownText() const
 void DeskController::runSession()
 {
     m_held = false;
+
     const desk::HostSession::Options options = desk_helper::OfferedSession::options(*m_offer);
     desk::HostSession::Events events;
+
     events.live = [this, turn = m_turn]
     {
         const auto when = [this]
@@ -505,6 +521,7 @@ void DeskController::runSession()
 
     m_session = std::make_unique<desk::HostSession>(*m_desktop, options, std::move(events));
     m_banners->setCode(QString::fromStdString(m_session->code()));
+
     auto done = [this, turn = m_turn](const Json& r, const std::string& error)
     {
         if (turn != m_turn || !m_session)
@@ -526,6 +543,7 @@ void DeskController::runSession()
 void DeskController::runMacro()
 {
     const int turn = m_turn;
+
     auto onMacroStep = [this, turn](const desk::MacroPlayer::Progress& p)
     {
         auto when = [this, p]
@@ -587,6 +605,7 @@ void DeskController::sessionEnded(const desk::HostSession::Summary& s)
 void DeskController::macroEnded(const desk::MacroPlayer::Progress& p)
 {
     Json json;
+
     finish(json.set("reason", p.reason)
                .set("steps", p.steps)
                .set("of", p.of)
@@ -599,6 +618,7 @@ void DeskController::finish(Json summary)
 {
     client::DeskClient* from = m_from;
     const std::string command = id();
+
     reset();
 
     if (from)

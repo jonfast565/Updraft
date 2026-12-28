@@ -2,7 +2,7 @@
 // | File:        Page.h                                                                              |
 // | Description: A desk with a window of text on it.                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/TestDesktop.h"
@@ -30,6 +30,7 @@ public:
         const int across = m_text.width / 9 - 4;
         const int down = m_text.height / kLine - 2;
         const Rect at{ m_text.x + 12 + n % across * 9, m_text.y + (n / across % down) * kLine + 4, 9, 13 };
+
         letter(at.x, at.y, std::uint32_t(n) * 2654435761u);
         return { at };
     }

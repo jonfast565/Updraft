@@ -2,7 +2,7 @@
 // | File:        StdLoop.h                                                                           |
 // | Description: Runs the local IPC server tests on the event loop without Qt.                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Loop.h"
@@ -43,6 +43,7 @@ public:
     void runUntil(const std::function<bool()>& done, int ms) override
     {
         const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+
         std::function<void()> tick = [&]
         {
             if (done() || std::chrono::steady_clock::now() > end)

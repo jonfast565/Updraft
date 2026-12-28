@@ -44,6 +44,7 @@ std::string ClassicArchive::read(Header* header)
     }
 
     header->name = text.substr(3, name);
+
     StuffIt::Entry& entry = header->file.entry;
     entry.modified = number(text, 80, 4);
     entry.finderFlags = std::uint16_t(number(text, 74, 2));
@@ -58,9 +59,11 @@ std::string ClassicArchive::read(Header* header)
     entry.creator = number(text, 70, 4);
     entry.resourceSize = number(text, 84, 4);
     entry.dataSize = number(text, 88, 4);
+
     PackedFile& file = header->file;
     file.resource = { 0, number(text, 92, 4), std::uint16_t(number(text, 100, 2)) };
     file.data = { 0, number(text, 96, 4), std::uint16_t(number(text, 102, 2)) };
+
     return method(resource, &file.resource.method) && method(data, &file.data.method) ? std::string() : kPassword;
 }
 

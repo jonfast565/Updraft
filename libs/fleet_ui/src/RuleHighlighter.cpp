@@ -49,6 +49,7 @@ void RuleHighlighter::pathSpans(const Token& t, QList<RuleSpan>* out)
 {
     const std::vector<std::string> parts =
         base::Text::split(t.text, '.'); // word tokens are ASCII, so sizes are UTF-16 units too
+
     const auto hasName = [&](const fleet::ObjectDef& o)
     {
         return o.name == parts.front();
@@ -273,7 +274,9 @@ void RuleHighlighter::analyze()
     }
 
     m_stale = false;
+
     const QString text = document()->toPlainText();
+
     m_spans = classify(text);
     m_errors = fleet::RuleLanguage::parse(text.toStdString()).errors;
 }
@@ -287,6 +290,7 @@ const std::vector<fleet::Diagnostic>& RuleHighlighter::diagnostics()
 void RuleHighlighter::highlightBlock(const QString& line)
 {
     analyze();
+
     const int base = currentBlock().position();
     const int end = base + int(line.size());
 
@@ -299,6 +303,7 @@ void RuleHighlighter::highlightBlock(const QString& line)
 
         const int from = std::max(s.offset, base);
         const int to = std::min(s.offset + s.length, end);
+
         setFormat(from - base, to - from, formatFor(s.kind));
     }
 
@@ -314,6 +319,7 @@ void RuleHighlighter::highlightBlock(const QString& line)
         {
             // keep the token colour, add the wavy underline
             QTextCharFormat textCharFormat = format(i - base);
+
             textCharFormat.setUnderlineStyle(style);
             textCharFormat.setUnderlineColor(danger);
             setFormat(i - base, 1, textCharFormat);
@@ -323,6 +329,7 @@ void RuleHighlighter::highlightBlock(const QString& line)
         {
             // an error at the very end: mark the last character
             QTextCharFormat textCharFormat = format(int(line.size()) - 1);
+
             textCharFormat.setUnderlineStyle(style);
             textCharFormat.setUnderlineColor(danger);
             setFormat(int(line.size()) - 1, 1, textCharFormat);

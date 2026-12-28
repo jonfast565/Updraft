@@ -39,6 +39,7 @@ int ReleaseUpload::toFolder() const
 int ReleaseUpload::toServer(const std::string& server, const std::string& key) const
 {
     publish::ServerPublisher::Host host;
+
     host.progress = [last = std::int64_t(-1)](std::int64_t sent, std::int64_t all) mutable
     {
         const std::int64_t tenth = all > 0 ? sent * 10 / all : 10;
@@ -118,6 +119,7 @@ int ReleaseUpload::toGitHub(const std::string& notes) const
     }
 
     publish::GitHubPublisher pub = gh.publisher();
+
     const auto step = [](const std::string& what)
     {
         std::cout << what << "…\n" << std::flush;

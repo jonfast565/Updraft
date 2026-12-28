@@ -13,6 +13,7 @@ SystemItem TablePart::service(const std::string& name, bool running)
     item.name = "x";
     item.service = name;
     item.running = running;
+
     return item;
 }
 
@@ -28,6 +29,7 @@ TablePart::Seen TablePart::look(const SystemItem& i)
     std::int64_t minutes = 0;
     const bool stricter = i.kind == Kind::ScreenLock && base::Text::toInt64(now.asString(), &minutes) && minutes > 0 &&
                           minutes <= i.minutes;
+
     return { { stricter || now.asString() == value(i) ? Is::InPlace : Is::Differs, "" }, now };
 }
 

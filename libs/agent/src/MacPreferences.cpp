@@ -98,6 +98,7 @@ std::string MacPreferences::set(const std::string& file, const std::string& key,
 bool MacPreferences::managed(const std::string& file, const std::string& key) const
 {
     const std::string path = "/Library/Managed Preferences/" + file;
+
     return m_host.has(path + ".plist") && m_host.exec()(kDefaults, { "read", path, key }).ok();
 }
 

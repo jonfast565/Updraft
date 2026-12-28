@@ -22,6 +22,7 @@ bool FleetEvents::down(const QString& p)
 QStringList FleetEvents::namesOf(const FleetSnapshot& s, QStringList ids)
 {
     ids.sort();
+
     QStringList out;
 
     for (const QString& id : ids)
@@ -40,6 +41,7 @@ FleetSnapshot FleetEvents::snapshot(const QJsonArray& machines, const QJsonObjec
     for (const QJsonValue& v : machines)
     {
         const QJsonObject object = v.toObject();
+
         snapshot.presence.insert(object.value(u"id").toString(), object.value(u"presence").toString());
         snapshot.names.insert(object.value(u"id").toString(), MachinesModel::displayName(object));
     }
@@ -47,6 +49,7 @@ FleetSnapshot FleetEvents::snapshot(const QJsonArray& machines, const QJsonObjec
     for (const QJsonValue& r : compliance.value(u"rules").toArray())
     {
         const QJsonObject rule = r.toObject();
+
         snapshot.ruleTitles.insert(rule.value(u"id").toString(), rule.value(u"title").toString());
 
         for (const QJsonValue& f : rule.value(u"failing").toArray())
@@ -70,6 +73,7 @@ FleetSnapshot FleetEvents::snapshot(const QJsonArray& machines, const QJsonObjec
 QList<Notification> FleetEvents::diff(const FleetSnapshot& before, const FleetSnapshot& after)
 {
     QList<Notification> out;
+
     presenceEvents(before, after, &out);
     complianceEvents(before, after, &out);
     rolloutEvents(before, after, &out);
@@ -109,8 +113,11 @@ void FleetEvents::presenceEvents(const FleetSnapshot& a, const FleetSnapshot& b,
         }
 
         QStringList sorted = ids;
+
         sorted.sort();
+
         const QStringList names = namesOf(b, ids);
+
         out->append(
         {
             kPresence, kind + u':' + sorted.join(u','),
@@ -147,6 +154,7 @@ void FleetEvents::complianceEvents(const FleetSnapshot& a, const FleetSnapshot& 
     }
 
     QStringList rules = byRule.keys();
+
     rules.sort();
 
     for (const QString& rule : rules)
@@ -154,6 +162,7 @@ void FleetEvents::complianceEvents(const FleetSnapshot& a, const FleetSnapshot& 
         const QStringList ids = byRule.value(rule);
         const QString title = b.ruleTitles.value(rule, rule);
         QStringList sorted = ids;
+
         sorted.sort();
         out->append(
         {
@@ -168,6 +177,7 @@ void FleetEvents::complianceEvents(const FleetSnapshot& a, const FleetSnapshot& 
 void FleetEvents::rolloutEvents(const FleetSnapshot& a, const FleetSnapshot& b, QList<Notification>* out)
 {
     QStringList ids = b.trippedCommands.keys();
+
     ids.sort();
 
     for (const QString& id : ids)

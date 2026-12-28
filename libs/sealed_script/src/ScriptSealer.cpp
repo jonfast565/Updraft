@@ -52,6 +52,7 @@ fleet::BuiltCommand ScriptSealer::seal(fleet::Command c, const std::vector<Machi
     }
 
     std::vector<std::string> readers;
+
     const auto add = [&readers](std::string key)
     {
         if (std::ranges::find(readers, key) == readers.end())

@@ -54,12 +54,14 @@ std::optional<int> PlanCodec::numberOf(std::string s, bool percent)
     }
 
     std::int64_t n = 0;
+
     const auto matches = [](char c)
     {
         return std::isdigit(static_cast<unsigned char>(c));
     };
 
     const bool digits = !s.empty() && s.size() <= 6 && std::ranges::all_of(s, matches);
+
     return digits && Text::toInt64(s, &n) ? std::optional<int>(int(n)) : std::nullopt;
 }
 
@@ -80,6 +82,7 @@ bool PlanCodec::ringOption(const std::string& part, Ring* r)
     }
 
     *into = *n;
+
     return true;
 }
 
@@ -94,6 +97,7 @@ bool PlanCodec::ringTarget(const std::string& s, RingTarget* t)
     if (s.rfind("group:", 0) == 0)
     {
         t->groups = Text::split(s.substr(6), '+');
+
         const auto matches = [](const std::string& g)
         {
             return g.empty();
@@ -103,6 +107,7 @@ bool PlanCodec::ringTarget(const std::string& s, RingTarget* t)
     }
 
     const auto n = !s.empty() && s.back() == '%' ? numberOf(s, true) : std::nullopt;
+
     t->percent = n.value_or(0);
     return n.has_value() && *n > 0;
 }
@@ -129,6 +134,7 @@ std::string PlanCodec::encode(const Plan& p)
     }
 
     Json json;
+
     json.set("format", kFormat)
         .set("id", p.id)
         .set("name", p.name)
@@ -210,6 +216,7 @@ std::string PlanCodec::ringToText(const Ring& r)
                             : r.target.everyone()    ? "everyone"
                                                      : r.target.text();
     const bool hours = r.soakMinutes > 0 && r.soakMinutes % 60 == 0;
+
     return who + ",soak=" + std::to_string(hours ? r.soakMinutes / 60 : r.soakMinutes) + (hours ? "h" : "m") +
            ",max-failures=" + std::to_string(r.guard.maxFailurePercent) +
            "%,min-results=" + std::to_string(r.guard.minResults);

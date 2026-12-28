@@ -171,6 +171,7 @@ bool FileRegistry::save(QString* err)
     }
 
     QDir().mkpath(QFileInfo(m_path).absolutePath());
+
     QSaveFile file(m_path);
 
     if (!file.open(QIODevice::WriteOnly))

@@ -40,6 +40,7 @@ bool Recipe::isFolderOn(const std::string& os, const std::string& path)
 
     const bool drive = replaced.size() > 3 && Text::lower(replaced.substr(0, 1)) >= "a" &&
                        Text::lower(replaced.substr(0, 1)) <= "z" && replaced.substr(1, 2) == ":/";
+
     return os == "windows" ? drive : replaced.size() > 1 && replaced.front() == '/' && replaced[1] != '/';
 }
 
@@ -89,6 +90,7 @@ Recipe Recipe::suggest(const Finding& found)
     recipe.name = found.name;
     recipe.product = found.in(Kind::UpdraftPackage) ? found.name : FileName::productId(found.name);
     recipe.version = found.version;
+
     // A setup program nobody knows the silent switch of would wait for a click that never comes.
     recipe.attended = found.in(Kind::Installer) && found.type == Type::Custom && found.quiet.empty();
     recipe.arguments = found.quiet;
@@ -113,6 +115,7 @@ Recipe Recipe::suggest(const Finding& found)
 std::optional<Recipe::Problem> Recipe::problem(const Finding& found) const
 {
     const auto all = problems(found);
+
     return all.empty() ? std::nullopt : std::optional(all.front());
 }
 
@@ -121,6 +124,7 @@ std::vector<Recipe::Problem> Recipe::problems(const Finding& found) const
     const auto known = [&](Way w)
     {
         const auto all = ways(found, platform);
+
         return std::ranges::find(all, w) != all.end();
     };
 
@@ -130,6 +134,7 @@ std::vector<Recipe::Problem> Recipe::problems(const Finding& found) const
     }
 
     std::vector<Problem> out;
+
     const auto add = [&out](Field f, std::string text)
     {
         if (!text.empty())

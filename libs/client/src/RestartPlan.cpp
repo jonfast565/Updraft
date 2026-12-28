@@ -25,6 +25,7 @@ std::optional<RestartPlan> RestartPlan::read(const Json& o)
     const std::string& phase = o["phase"].asString();
     plan.phase = phase == "warning" ? Phase::Warning : phase == "restarting" ? Phase::Restarting : Phase::Planned;
     plan.postpone = o["postpone"].asBool(false);
+
     return plan;
 }
 

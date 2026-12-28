@@ -3,7 +3,7 @@
 // | Description: A packager on a folder of its own with a key ring in memory and file dialogs        |
 // |              answered by the test.                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A packager's desk on a folder of its own, with a key ring in memory. Nothing of the person's own computer is read or
@@ -66,6 +66,7 @@ public:
         };
 
         d->setPick(pick);
+
         const auto show = [this](const QUrl& at)
         {
             shown << at;
@@ -98,6 +99,7 @@ public:
     static void open(PackagerDesk* d, const QString& path)
     {
         QSignalSpy looked(d, &PackagerDesk::looked);
+
         d->open(path);
         REQUIRE((d->busy() && d->stage() == PackagerDesk::Looking && d->stoppable()));
         REQUIRE(looked.wait(20000));
@@ -107,7 +109,9 @@ public:
     static void make(PackagerDesk* d, bool yes = true)
     {
         REQUIRE_MESSAGE(d->whyNot().isEmpty(), qPrintable(d->whyNot()));
+
         QSignalSpy finished(d, &PackagerDesk::finished);
+
         d->make();
 
         if (!d->question().isEmpty())

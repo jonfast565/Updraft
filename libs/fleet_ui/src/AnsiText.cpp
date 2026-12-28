@@ -166,6 +166,7 @@ void AnsiText::text(QChar c, QList<Run>* out)
 void AnsiText::put(QChar c, QList<Run>* out)
 {
     const bool again = m_return;
+
     m_return = false;
 
     if (again || out->isEmpty() || out->last().color != m_color || out->last().bold != m_bold)

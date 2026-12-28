@@ -16,6 +16,7 @@ using base::Text;
 manage::Machine::Found<manage::Process> ManagedSystem::processes()
 {
     auto all = m_tools.processes();
+
     return { all.empty() ? "failed" : "", std::move(all) };
 }
 
@@ -128,6 +129,7 @@ std::string ManagedSystem::stayed(ServiceOp op, const std::string& name)
     }
 
     m_tools.pause(std::chrono::milliseconds(1500));
+
     const ServiceState state = look(name).service.state;
 
     if (op == ServiceOp::Stop)

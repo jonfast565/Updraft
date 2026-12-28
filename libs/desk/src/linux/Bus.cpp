@@ -15,6 +15,7 @@ namespace updraft::desk
 std::unique_ptr<Bus> Bus::open(const std::string& address, std::string* err)
 {
     dbus_threads_init_default();
+
     BusError error;
     DBusConnection* connection = address.empty() ? dbus_bus_get_private(DBUS_BUS_SESSION, &error.e)
                                                  : dbus_connection_open_private(address.c_str(), &error.e);
@@ -29,6 +30,7 @@ std::unique_ptr<Bus> Bus::open(const std::string& address, std::string* err)
     if (!connection)
     {
         *err = error.text();
+
         return nullptr;
     }
 
@@ -58,6 +60,7 @@ void Bus::listen(const std::string& rule, SignalFn f)
 {
     {
         const std::lock_guard lock(m_lock);
+
         m_onSignal = std::move(f);
     }
 
@@ -67,11 +70,13 @@ void Bus::listen(const std::string& rule, SignalFn f)
 void Bus::run()
 {
     int fd = -1;
+
     dbus_connection_get_unix_fd(m_c, &fd);
 
     while (m_on && !m_lost)
     {
         pollfd otherPoll{ fd, POLLIN, 0 };
+
         ::poll(&otherPoll, 1, 50);
 
         if (!dbus_connection_read_write(m_c, 0))
@@ -99,6 +104,7 @@ void Bus::take(DBusMessage* m)
 
         {
             const std::lock_guard lock(m_lock);
+
             f = m_onSignal;
         }
 
@@ -151,6 +157,7 @@ DBusMessage* Bus::message(const std::string& to, const std::string& path, const 
     }
 
     DBusMessageIter it;
+
     dbus_message_iter_init_append(message, &it);
 
     for (const BusArg::Value& a : args)
@@ -188,12 +195,14 @@ Bus::Reply Bus::call(const std::string& to, const std::string& path, const std::
     lock.unlock();
     dbus_connection_flush(m_c);
     lock.lock();
+
     const auto hasReply = [&]
     {
         return m_replies.contains(serial) || m_lost;
     };
 
     const bool answered = m_arrived.wait_for(lock, std::chrono::milliseconds(timeoutMs), hasReply);
+
     m_waiting.erase(serial);
 
     if (answered && m_replies.contains(serial))
@@ -218,7 +227,9 @@ bool Bus::send(const std::string& to, const std::string& path, const std::string
     }
 
     dbus_message_set_no_reply(dBusMessage, true);
+
     const bool ok = !m_lost && dbus_connection_send(m_c, dBusMessage, nullptr);
+
     dbus_message_unref(dBusMessage);
 
     if (ok)

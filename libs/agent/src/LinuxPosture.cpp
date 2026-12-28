@@ -46,6 +46,7 @@ PostureFact LinuxPosture::diskEncryption() const
     }
 
     const auto luks = mount->type == "btrfs" ? devices.all(devices.btrfsMembers(name)) : devices.luks(name);
+
     return luks == BlockDevices::Luks::Unknown ? PostureFact::unknown("unsupported")
                                                : PostureFact::onOff(luks == BlockDevices::Luks::Yes);
 }
@@ -60,6 +61,7 @@ PostureFact LinuxPosture::secureBoot() const
     }
 
     const auto bytes = base::Fs::readFile(variable, 64);
+
     return bytes ? PostureParser::secureBootVariable(*bytes) : PostureFact::unknown("permission");
 }
 
@@ -82,8 +84,10 @@ PostureFact LinuxPosture::firewall() const
     };
 
     const PostureFact nft = tool({ "/usr/sbin/nft", "/sbin/nft" }, { "list", "ruleset" }, parse);
+
     // nft does not show rules of the older iptables, so "off" needs their table to be absent
     const bool off = nft.known() && nft.value.asString() == "off";
+
     return off && legacyFilter() ? PostureFact::unknown("rules") : nft;
 }
 
@@ -153,6 +157,7 @@ PostureFact LinuxPosture::tool(const std::vector<std::string>& programs, const s
     };
 
     const auto it = std::ranges::find_if(programs, matches);
+
     return it == programs.end() ? PostureFact::unknown("no-tool") : PostureCollector::run(m_exec, *it, args, parse);
 }
 
@@ -164,6 +169,7 @@ bool LinuxPosture::active(const std::string& unit) const
     };
 
     const PostureFact fact = tool({ "/usr/bin/systemctl", "/bin/systemctl" }, { "is-active", unit }, parse);
+
     return fact.known() && fact.value.asString() == "on";
 }
 
@@ -173,6 +179,7 @@ bool LinuxPosture::fresh(const std::vector<std::string>& paths) const
     {
         std::error_code ec;
         const auto written = fs::last_write_time(base::Fs::path(m_root + p), ec);
+
         return !ec && fs::file_time_type::clock::now() - written < kFreshLists;
     };
 

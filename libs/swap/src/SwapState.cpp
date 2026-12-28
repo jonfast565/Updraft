@@ -12,6 +12,7 @@ using base::Json;
 Json SwapState::toJson() const
 {
     Json json;
+
     json.set("phase", Phases::name(phase))
         .set("helperPid", helperPid)
         .set("error", error)
@@ -29,6 +30,7 @@ SwapState SwapState::fromJson(const Json& o)
     state.installLog =
         InstallLogEntry::fromJsonArray(o["installLog"].isArray() ? o["installLog"] : Json(Json::Array{}));
     state.warnings = Read::strings(o["warnings"]);
+
     return state;
 }
 

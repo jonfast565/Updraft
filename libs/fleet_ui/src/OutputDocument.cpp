@@ -14,7 +14,9 @@ void OutputDocument::setArea(QQuickItem* area)
     }
 
     m_area = area;
+
     const auto* held = area->property("textDocument").value<QQuickTextDocument*>();
+
     m_doc = held ? held->textDocument() : nullptr;
 
     if (m_doc)
@@ -44,6 +46,7 @@ void OutputDocument::setChunks(const QJsonArray& chunks)
     const qsizetype had = m_chunks.size();
     const bool more =
         had > 0 && chunks.size() >= had && chunks.first() == m_chunks.first() && chunks[had - 1] == m_chunks.last();
+
     m_chunks = chunks;
     more ? write(had) : rewrite();
     emit changed();
@@ -70,6 +73,7 @@ void OutputDocument::write(qsizetype from)
     }
 
     QTextCursor cursor(m_doc);
+
     cursor.movePosition(QTextCursor::End);
 
     for (qsizetype i = from; i < m_chunks.size(); ++i)

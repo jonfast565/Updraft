@@ -2,7 +2,7 @@
 // | File:        Picture.h                                                                           |
 // | Description: The publisher's pictures come with the package.                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/setup/SetupSession.h"
@@ -24,6 +24,7 @@ public:
     static QImage of(const setup::SetupSession& s, const std::string& name)
     {
         const std::string file = s.payloadFile(name);
+
         return file.empty() ? QImage() : QImage(SetupWords::q(file));
     }
 };

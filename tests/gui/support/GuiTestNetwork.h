@@ -3,7 +3,7 @@
 // | Description: The network an agent under test gets on the Qt loop: Qt's own HTTP, or curl when    |
 // |              the environment asks for it.                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The network stack an agent under test gets in a Qt suite, on the Qt loop as the tray app runs it: Qt's
@@ -47,6 +47,7 @@ private:
     static bool wantsCurl()
     {
         const char* v = std::getenv("UPDRAFT_TEST_HTTP");
+
         return v && std::strcmp(v, "curl") == 0;
     }
 

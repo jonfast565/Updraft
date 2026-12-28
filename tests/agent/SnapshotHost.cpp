@@ -50,7 +50,9 @@ std::string SnapshotHost::takeSnapshot(const std::string& id, const std::string&
     }
 
     names.push_back(name);
+
     const std::string text = std::to_string(names.size());
+
     files->files["a-00000" + text + ".vmdk"] = 1 << 20;
 
     if (state != VmPower::Stopped)

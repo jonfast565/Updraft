@@ -3,7 +3,7 @@
 // | Description: A throwaway fleet: a root, accounts with real certificates, and the signed trust    |
 // |              file.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Compare.h"
@@ -50,9 +50,11 @@ public:
     {
         file.serial = 1;
         file.issued = start;
+
         std::string why;
         auto otherRoot =
             certs::Issuer::makeRoot("Test fleet", rootPair.secretKey, { start, start + 3650 * kDay }, &why);
+
         REQUIRE_MESSAGE(otherRoot, why);
         root.push_back(*otherRoot);
     }
@@ -78,6 +80,7 @@ public:
         currentAccount.may = std::move(may);
         currentAccount.allMachines = false;
         currentAccount.machines = std::move(machines);
+
         file.accounts.push_back(std::move(currentAccount));
         return certify(id, Account::lasts(Account::Kind::Automation));
     }
@@ -91,6 +94,7 @@ public:
         currentAccount.label = label;
         currentAccount.kind = kind;
         currentAccount.may = std::move(may);
+
         file.accounts.push_back(std::move(currentAccount));
         certify(id, lasts, pair);
     }
@@ -108,10 +112,13 @@ public:
         std::string why;
         const auto issuer = certs::Issuer::with(root.back(), rootPair.secretKey, &why);
         const auto request = certs::Request::parse(certs::Request::make(a.id, pair.secretKey), &why);
+
         REQUIRE_MESSAGE((issuer && request), why);
+
         const bool service = a.kind == Account::Kind::Service;
         const auto issued = issuer->issue(
             *request, { certs::Certificate::kindFor(a.kind), v, service && !a.allows(Right::kRelease) }, &why);
+
         REQUIRE_MESSAGE(issued, why);
         return *issued;
     }
@@ -123,8 +130,11 @@ public:
         std::string why;
         const auto issuer = certs::Issuer::with(
             *certs::Certificate::parse(account(server).certificates.back().x509, &why), secret, &why);
+
         REQUIRE_MESSAGE(issuer, why);
+
         const auto issued = issuer->issueMachine(id, key, { start, start + days }, &why);
+
         REQUIRE_MESSAGE(issued, why);
         return *issued;
     }
@@ -151,9 +161,12 @@ public:
         const auto next = base::Crypto::generateKeyPair();
         const auto otherRoot = certs::Issuer::makeRoot("Test fleet " + std::to_string(root.size() + 1), next.secretKey,
                                                        { start, start + 3650 * kDay }, &why);
+
         REQUIRE_MESSAGE(otherRoot, why);
+
         const auto from = certs::Issuer::with(root.back(), rootPair.secretKey, &why);
         const auto to = certs::Issuer::with(*otherRoot, next.secretKey, &why);
+
         why = from->handOver(*to, &chain);
         REQUIRE_MESSAGE(why.empty(), why);
 
@@ -162,6 +175,7 @@ public:
             for (AccountCertificate& listed : a.certificates)
             {
                 const auto again = to->reissue(*certs::Certificate::parse(listed.x509, &why), &why);
+
                 REQUIRE_MESSAGE(again, why);
                 listed = again->forTrustFile();
             }
@@ -218,6 +232,7 @@ public:
         Trust currentTrust = certs::Certificate::trustIn(root.front());
         std::string why;
         const auto taken = currentTrust.take(json(), sig(), &why, roots());
+
         REQUIRE_MESSAGE(taken == Trust::Taken::Changed, why);
         return currentTrust;
     }
@@ -232,6 +247,7 @@ private:
     std::string add(const std::string& id, Account::Kind kind, std::vector<std::string> may, const std::string& label)
     {
         const KeyPair pair = base::Crypto::generateKeyPair();
+
         enter(id, kind, std::move(may), label, pair);
         return pair.secretKey;
     }

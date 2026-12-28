@@ -12,8 +12,10 @@ namespace updraft::secret_store
 KeychainStore::Answer KeychainStore::read(const std::string& name)
 {
     const auto answer = query(name);
+
     CFDictionarySetValue(answer.get(), kSecReturnData, kCFBooleanTrue);
     CFDictionarySetValue(answer.get(), kSecMatchLimit, kSecMatchLimitOne);
+
     CFTypeRef found = nullptr;
 
     const OSStatus status = SecItemCopyMatching(answer.get(), &found);
@@ -36,7 +38,9 @@ bool KeychainStore::keep(const std::string& name, const std::string& secret, con
         CFDataCreate(nullptr, reinterpret_cast<const UInt8*>(secret.data()), CFIndex(secret.size())));
     const Dictionary change(
         CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks));
+
     CFDictionarySetValue(change.get(), kSecValueData, data.get());
+
     const auto answer = query(name);
 
     const OSStatus updated = SecItemUpdate(answer.get(), change.get());
@@ -46,7 +50,9 @@ bool KeychainStore::keep(const std::string& name, const std::string& secret, con
     }
 
     CFDictionarySetValue(answer.get(), kSecValueData, data.get());
+
     const auto label = text(title);
+
     CFDictionarySetValue(answer.get(), kSecAttrLabel, label.get());
     return SecItemAdd(answer.get(), nullptr) == errSecSuccess;
 }
@@ -57,6 +63,7 @@ KeychainStore::Dictionary KeychainStore::query(const std::string& name)
         CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks));
     const auto service = text("Updraft Fleet");
     const auto account = text(name);
+
     CFDictionarySetValue(dictionary.get(), kSecClass, kSecClassGenericPassword);
     CFDictionarySetValue(dictionary.get(), kSecAttrService, service.get());
     CFDictionarySetValue(dictionary.get(), kSecAttrAccount, account.get());

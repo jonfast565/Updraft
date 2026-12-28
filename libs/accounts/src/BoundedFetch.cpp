@@ -16,6 +16,7 @@ BoundedFetch::Reply BoundedFetch::run(io::HttpRequest request, const Limits& lim
     io::CurlHttpClient client(loop);
     Reply reply;
     std::string problem;
+
     const auto give_up = [&](const char* why)
     {
         if (problem.empty())
@@ -27,6 +28,7 @@ BoundedFetch::Reply BoundedFetch::run(io::HttpRequest request, const Limits& lim
     };
 
     io::HttpClient::Handlers handlers;
+
     handlers.onResponse = [&](const io::HttpResponse& r)
     {
         reply.status = r.status;
@@ -75,7 +77,9 @@ BoundedFetch::Reply BoundedFetch::run(io::HttpRequest request, const Limits& lim
     loop.after(limits.total, callback);
     watch();
     request.timeoutMs = int(limits.total.count());
+
     const auto call = client.send(std::move(request), std::move(handlers));
+
     loop.run();
 
     if (!problem.empty() && call)

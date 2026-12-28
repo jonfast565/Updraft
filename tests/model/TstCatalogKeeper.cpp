@@ -60,12 +60,14 @@ class TstCatalogKeeper
         {
             const std::string why = keeper->take(file.first, file.second, now);
             const std::string kept = keeper->judge(now);
+
             return why.empty() ? kept : why;
         }
 
         std::string why(const std::string& id = "fix")
         {
             std::string text;
+
             return keeper->grant(id, now, &text) ? "" : text;
         }
 
@@ -117,9 +119,12 @@ public:
     void takesNewerOnesOnly()
     {
         World world;
+
         CHECK(contains(world.m.why(), "no software catalogue"));
+
         const auto first = world.offer();
         const auto second = world.next();
+
         CHECK_EQ(world.m.take(second), "");
         CHECK_EQ(world.m.why(), "");
         CHECK(contains(world.m.why("other"), "not in the software catalogue"));
@@ -132,7 +137,9 @@ public:
         CHECK(contains(world.m.take(world.next()), "without a new number"));
         CHECK(contains(world.m.take(world.c.next(world.pat, world.f.start)), "is not accepted")); // may not sign one
         CHECK(!world.m.take({ second.first + " ", second.second }).empty());                      // not what was signed
+
         const std::string junk = "{}";
+
         CHECK(contains(world.m.take({ junk, Signatures::file(DocumentKind::Catalog, junk, world.server) }),
                        "is invalid"));
         CHECK_EQ(world.m.keeper->find("fix")->name, "The fix");
@@ -144,10 +151,13 @@ public:
         for (const bool old : { false, true })
         {
             World world(old);
+
             CHECK_EQ(world.m.take(world.offer()), "");
+
             const Catalog::Package before = world.c.catalog.packages[0];
             Grant gone;
             gone.kind = Grant::Kind::Withdrawn;
+
             CHECK_EQ(world.m.take(world.offer(gone)), "");
             CHECK(contains(world.m.why(), "withdrawn"));
             CHECK((world.m.keeper->withdrawn("fix") && !world.m.keeper->withdrawn("other")));
@@ -169,6 +179,7 @@ public:
             World world(old);
             Grant gone;
             gone.kind = Grant::Kind::Withdrawn;
+
             CHECK_EQ(world.m.take(world.offer(gone)), "");
             world.f.account("pat").may = { Right::kRelease };
             world.m.newTrust(world.f);
@@ -184,8 +195,11 @@ public:
         for (const bool old : { false, true })
         {
             World world(old);
+
             CHECK_EQ(world.m.take(world.offer()), "");
+
             const auto file = world.offer();
+
             CHECK_EQ(world.m.keeper->take(file.first, file.second, world.m.now), "");
             world.m.full = true;
 
@@ -199,7 +213,9 @@ public:
 
             CHECK(contains(world.m.keeper->take(world.next().first, world.next().second, world.m.now),
                            "is not accepted")); // two different files
+
             const auto third = world.next();
+
             CHECK(contains(world.m.keeper->take(third.first, third.second, world.m.now), "the disk is full"));
             CHECK_EQ(world.m.keeper->current()->serial, 2);
             world.m.full = false;
@@ -215,6 +231,7 @@ public:
         World world;
         const auto first = world.offer();
         const auto second = world.next();
+
         CHECK_EQ(world.m.take(first), "");
         world.m.restart();
         CHECK(world.m.keeper->restore(first.first));
@@ -239,6 +256,7 @@ public:
         {
             World world(old);
             const auto file = world.offer();
+
             CHECK_EQ(world.m.take(file), "");
             world.f.account("pat").may = { Right::kRelease }; // no longer lets software in
             world.m.newTrust(world.f);
@@ -259,6 +277,7 @@ public:
     {
         World world;
         world.c.catalog.expires = world.f.start + std::chrono::hours(1);
+
         CHECK_EQ(world.m.take(world.offer(TestCatalogue::system({ { "apt", "fix-it" } }))), "");
         CHECK_EQ(world.m.keeper->systemNames("apt", world.m.now).at("fix-it"), "fix");
         CHECK(world.m.keeper->systemNames("dnf", world.m.now).empty());
@@ -277,11 +296,14 @@ public:
             World world(old);
             world.f.lasts = 10 * TestFleet::kDay;
             const std::string kim = world.f.person("kim", { Right::kGrant });
+
             world.m.newTrust(world.f);
             world.c.offer("fix", TestCatalogue::release(), kim, world.f.start);
             CHECK_EQ(world.m.take(world.next()), "");
             CHECK_EQ(world.m.checked.good.size(), old ? 1u : 0u);
+
             const base::TimePoint first = world.m.now;
+
             world.m.now = first + 20 * TestFleet::kDay;
             world.m.keeper->judge(world.m.now);
             CHECK_EQ(world.m.why().empty(), old);

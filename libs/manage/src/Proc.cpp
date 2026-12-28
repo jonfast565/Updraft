@@ -38,6 +38,7 @@ std::uint32_t Proc::uid(const std::string& status)
 
     const std::size_t from = status.find_first_of("0123456789", at);
     const std::size_t to = status.find_first_not_of("0123456789", from);
+
     return from == std::string::npos ? 0 : std::uint32_t(num(std::string_view(status).substr(from, to - from)));
 }
 

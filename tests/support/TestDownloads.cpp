@@ -8,7 +8,9 @@ TestDownloads::TestDownloads(StateDb* db, io::HttpClient* http)
       m_dm(http ? *http : *m_ownHttp, TestLoop::loop(), db)
 {
     TestLoop::install();
+
     DownloadManager::Events events;
+
     events.progress = [this](const DownloadProgress& p)
     {
         progress(p);

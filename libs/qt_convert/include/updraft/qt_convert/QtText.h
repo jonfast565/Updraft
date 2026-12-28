@@ -3,7 +3,7 @@
 // | Description: Qt-side view of base::Text for code that still holds QString; goes away as callers  |
 // |              move to std strings.                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Text.h"
@@ -35,6 +35,7 @@ public:
     static std::vector<std::string> toStd(const QStringList& l)
     {
         std::vector<std::string> list;
+
         list.reserve(size_t(l.size()));
 
         for (const QString& s : l)
@@ -48,6 +49,7 @@ public:
     static QStringList fromStd(const std::vector<std::string>& v)
     {
         QStringList texts;
+
         texts.reserve(qsizetype(v.size()));
 
         for (const std::string& s : v)

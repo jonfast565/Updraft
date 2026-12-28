@@ -57,6 +57,7 @@ CommandsDesk::State CommandsDesk::stateOf(const QJsonObject& c, int targeted)
     if (targeted > 0 && ResultsDesk::looksComplete(c, targeted) && !c.value(u"expired").toBool())
     {
         const int failed = c.value(u"failed").toInt() + c.value(u"refused").toInt();
+
         return failed ? State{ tr("Done, %1 did not do it").arg(failed), Tone::Warning }
                       : State{ tr("Done"), Tone::Success };
     }
@@ -68,6 +69,7 @@ CommandsDesk::State CommandsDesk::stateOf(const QJsonObject& c, int targeted)
 QString CommandsDesk::progress(const QJsonObject& c, int targeted)
 {
     const int done = c.value(u"applied").toInt() + c.value(u"failed").toInt() + c.value(u"refused").toInt();
+
     return done < targeted ? tr("%1 of %2 finished").arg(done).arg(targeted) : QString();
 }
 
@@ -93,6 +95,7 @@ QString CommandsDesk::whom(const QJsonObject& c, const QJsonArray& machines)
     }
 
     const QString who = PushAgain::whom(to, machines);
+
     return who.isEmpty() ? who : who.at(0).toUpper() + who.mid(1);
 }
 
@@ -173,6 +176,7 @@ void CommandsDesk::refresh()
 void CommandsDesk::putFacts(const QJsonObject& c)
 {
     QList<QVariantMap> facts;
+
     const auto fact = [&facts](const char* key, const QString& name, const QString& value)
     {
         if (value.isEmpty())
@@ -200,8 +204,10 @@ void CommandsDesk::putFacts(const QJsonObject& c)
     if (!c.isEmpty())
     {
         fact("for", tr("For"), whom(c, m_core->client()->machines()));
+
         const auto& trust = m_core->fleetTrust()->trust().file();
         const Account* by = trust ? trust->find(c.value(u"account").toString().toStdString()) : nullptr;
+
         fact("by", tr("Sent by"), by ? QString::fromStdString(by->name()) : QString());
 
         if (const QJsonValue value = c.value(u"automatic"); value.isObject())
@@ -228,7 +234,9 @@ void CommandsDesk::putFacts(const QJsonObject& c)
         }
 
         fact("sent", tr("Sent"), m_list.rows()[m_list.rowOf(m_chosen)].value(QStringLiteral("when")).toString());
+
         const QDateTime until = QDateTime::fromString(c.value(u"expires").toString(), Qt::ISODate).toLocalTime();
+
         fact("until", c.value(u"expired").toBool() ? tr("Expired") : tr("Valid until"),
              until.isValid() ? QLocale().toString(until, tr("MMM d, HH:mm")) : QString());
     }
@@ -426,6 +434,7 @@ void CommandsDesk::askToRollBack()
     }
 
     const PushTarget target = m_core->targetOf(m_chosen);
+
     m_core->openPush(fleet::CommandAction::Rollback, command().value(u"product").toString(), {}, nullptr, {}, &target);
 }
 
@@ -527,18 +536,21 @@ QString CommandsDesk::waitingTitle() const
     }
 
     const auto* currentPendingOne = pendingOne();
+
     return currentPendingOne ? ApproverText::describe(currentPendingOne->command()) : QString();
 }
 
 QString CommandsDesk::waitingLine() const
 {
     const int row = m_waiting.rowOf(m_chosenWaiting);
+
     return row < 0 ? QString() : m_waiting.rows()[row].value(QStringLiteral("line")).toString();
 }
 
 int CommandsDesk::waitingTone() const
 {
     const int row = m_waiting.rowOf(m_chosenWaiting);
+
     return row < 0 ? int(Tone::Neutral) : m_waiting.rows()[row].value(QStringLiteral("tone")).toInt();
 }
 
@@ -571,6 +583,7 @@ void CommandsDesk::putDraftFacts(const DraftWatcher::Draft& draft)
 
     const fleet::Command& command = *draft.command;
     QList<QVariantMap> rows;
+
     const auto fact = [&rows](const QString& name, const QString& value)
     {
         rows << QVariantMap
@@ -592,6 +605,7 @@ void CommandsDesk::putDraftFacts(const DraftWatcher::Draft& draft)
 
     fact(tr("For"),
          PushAgain::whom({ command.allMachines, command.hostGroups, command.machines }, m_core->client()->machines()));
+
     QStringList apart{ QStringLiteral("Valid until") }; // counted anew when it is approved
 
     if (command.machines.empty())
@@ -613,6 +627,7 @@ void CommandsDesk::putDraftFacts(const DraftWatcher::Draft& draft)
     }
 
     const int minutes = int(std::chrono::duration_cast<std::chrono::minutes>(command.expires - command.issued).count());
+
     fact(tr("Valid for"), minutes % 60 ? tr("%1 min").arg(minutes) : tr("%1 h").arg(minutes / 60));
     m_waitingFacts.put(rows);
 }
@@ -620,6 +635,7 @@ void CommandsDesk::putDraftFacts(const DraftWatcher::Draft& draft)
 QString CommandsDesk::draftReason() const
 {
     const auto* currentDraft = draft();
+
     return currentDraft ? currentDraft->reason : QString();
 }
 
@@ -667,6 +683,7 @@ QVariantList CommandsDesk::draftTexts() const
 QString CommandsDesk::whyNotApprove() const
 {
     const auto* currentDraft = draft();
+
     return currentDraft && !currentDraft->command ? currentDraft->problem : whyNot();
 }
 
@@ -680,6 +697,7 @@ void CommandsDesk::approveDraft()
     }
 
     const DraftWatcher::Draft one = *currentDraft; // what was read, whatever the server lists meanwhile
+
     m_core->drafts()->approving(one.id);
     m_core->pushAgain()->draft(*one.command, one.by); // which says what is not sure about the machines
 }

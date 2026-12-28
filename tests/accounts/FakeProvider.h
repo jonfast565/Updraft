@@ -3,7 +3,7 @@
 // | Description: A stand-in sign-in provider on loopback whose person and token behaviour the tests  |
 // |              can change.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ApprovalKey.h"
@@ -52,6 +52,7 @@ public:
                    })
     {
         std::string why;
+
         REQUIRE_MESSAGE(m_server.start(&why), why.c_str());
         person = *Json::parse(
             R"({"sub":"person-1","name":"Pat Person","email":"pat@example.com","email_verified":true,"groups":["staff"],"amr":["pwd","mfa"]})");
@@ -93,6 +94,7 @@ public:
     static std::string token(const Json& claims, const ApprovalKey& k, const Json& header)
     {
         const std::string head = base::Base64Url::encode(header.dump()) + "." + base::Base64Url::encode(claims.dump());
+
         return head + "." + base::Base64Url::encode(k.sign(head));
     }
 
@@ -101,6 +103,7 @@ public:
         const std::string head = base::Base64Url::encode(header.dump()) + "." + base::Base64Url::encode(claims.dump());
         unsigned char mac[32];
         unsigned n = 0;
+
         HMAC(EVP_sha256(), secret.data(), int(secret.size()), reinterpret_cast<const unsigned char*>(head.data()),
              head.size(), mac, &n);
         return head + "." + base::Base64Url::encode(std::string(reinterpret_cast<char*>(mac), n));
@@ -133,7 +136,9 @@ private:
         if (r.path == "/keys")
         {
             ++keyFetches;
+
             Json keys = Json::Array{};
+
             keys.push(published->jwk());
             return json(s, 200, Json().set("keys", std::move(keys)));
         }
@@ -159,7 +164,9 @@ private:
     void discovery(const http::ResponderPtr& s)
     {
         ++discoveryFetches;
+
         Json currentJson;
+
         const auto list = [](std::initializer_list<const char*> v)
         {
             Json array = Json::Array{};
@@ -209,6 +216,7 @@ private:
         }
 
         const std::string code = base::Crypto::toHex(base::Crypto::randomBytes(16));
+
         m_codes[code] = { one("code_challenge"), one("redirect_uri"), one("nonce"), person };
         s->send(302, "",
                 {
@@ -222,6 +230,7 @@ private:
     bool clientOk(const http::Query& f, const http::Request& r) const
     {
         const std::string basic = "Basic " + base::Crypto::toBase64(clientId + ":" + clientSecret);
+
         return clientSecret.empty() ? f.value("client_id") == clientId && r.header("authorization").empty()
                                     : r.header("authorization") == basic;
     }
@@ -264,6 +273,7 @@ private:
         }
 
         Json out;
+
         out.set("access_token", "unused").set("token_type", "Bearer");
 
         if (!refresh || idTokenOnRefresh)
@@ -302,9 +312,12 @@ private:
         }
 
         const Code code = it->second;
+
         m_codes.erase(it);
+
         *nonce = code.nonce;
         *who = code.person;
+
         return f.value("redirect_uri") == code.redirect &&
                base::Base64Url::encode(base::Crypto::sha256(f.value("code_verifier"))) == code.challenge;
     }

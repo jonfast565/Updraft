@@ -63,12 +63,14 @@ bool openPair(Fd* master, Fd* slave, std::string* why)
 bool isFile(const std::string& p)
 {
     std::error_code none;
+
     return std::filesystem::is_regular_file(base::Fs::path(p), none);
 }
 
 bool usable(const std::string& program)
 {
     const std::string name = program.substr(program.rfind('/') + 1);
+
     return program.starts_with('/') && name != "false" && name != "nologin" && ::access(program.c_str(), X_OK) == 0 &&
            isFile(program);
 }
@@ -156,7 +158,9 @@ std::unique_ptr<Pty> Pty::start(const Options& o, std::string* why)
     }
 
     winsize size = PosixPty::sizeOf(o.cols, o.rows);
+
     ::ioctl(master.fd, TIOCSWINSZ, &size);
+
     int report[2];
 
     if (::pipe(report) != 0)
@@ -188,6 +192,7 @@ std::unique_ptr<Pty> Pty::start(const Options& o, std::string* why)
     }
 
     ::close(writeEnd.release());
+
     int e = 0;
     ssize_t n = 0;
 

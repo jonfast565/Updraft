@@ -44,6 +44,7 @@ Issuer::Validity NewFleet::from(std::chrono::seconds lasts)
 {
     const auto start = std::chrono::floor<std::chrono::seconds>(base::Time::now()) -
                        std::chrono::minutes(5); // a machine's clock may be a little behind
+
     return { start, start + lasts };
 }
 
@@ -133,6 +134,7 @@ std::string NewFleet::whyNot() const
 std::string NewFleet::replaces() const
 {
     const auto root = m_known.root();
+
     return root ? root->name() : std::string();
 }
 
@@ -144,6 +146,7 @@ std::string NewFleet::fleetProblem(const std::string& name)
     }
 
     std::string why;
+
     return Issuer::makeRoot(name, Crypto::generateKeyPair().secretKey, from(kRootLasts), &why) ? std::string() : why;
 }
 
@@ -197,6 +200,7 @@ std::string NewFleet::hostProblem(const std::string& host)
     }
 
     const auto url = base::Url::parse("https://" + host + "/");
+
     return url && url->host() == host && host.find_first_of(":/@?# ") == std::string::npos
                ? std::string()
                : "Only the name or address, as in fleet.example.com.";
@@ -223,6 +227,7 @@ std::string NewFleet::pemProblem(const std::string& file, bool key)
     }
 
     const bool fits = text->find(key ? "PRIVATE KEY-----" : "-----BEGIN CERTIFICATE-----") != std::string::npos;
+
     return fits ? std::string() : key ? "There is no private key in it (PEM)." : "There is no certificate in it (PEM).";
 }
 
@@ -266,6 +271,7 @@ std::string NewFleet::make(const Wanted& w)
 {
     std::string why;
     std::string request;
+
     m_user = AccountRules::userName(w.user);
     m_root = Crypto::generateKeyPair();
     m_person = Crypto::generateKeyPair();
@@ -319,6 +325,7 @@ std::string NewFleet::make(const Wanted& w)
 std::string NewFleet::writeConfig(const Wanted& w) const
 {
     Json json;
+
     json.set("bind", w.open() ? "0.0.0.0" : "127.0.0.1")
         .set("port", w.port)
         .set("data", "fleet.sqlite")
@@ -338,6 +345,7 @@ std::string NewFleet::writeConfig(const Wanted& w) const
     const bool written = Fs::makeDirs(at("updates"), &why) &&
                          Fs::writeFileAtomic(at("root.pem"), m_certificate->pem(), Fs::Access::KeepOrShared, &why) &&
                          Fs::writeFileAtomic(at("server.json"), json.dump(2) + "\n", Fs::Access::Private, &why);
+
     return written ? std::string() : why;
 }
 
@@ -410,6 +418,7 @@ std::string NewFleet::trustThem(const Wanted& w, const std::string& request)
     }
 
     const auto lasts = from(AccountCertificate::kLasts);
+
     why = editor->add(person->request(),
                       { Account::Kind::Person, w.person, fleet::Rights::possible(Account::Kind::Person), {} }, lasts);
 
@@ -434,9 +443,11 @@ std::string NewFleet::trustThem(const Wanted& w, const std::string& request)
     }
 
     m_trust = *done;
+
     const std::string file = at("updates") + "/" + TrustFile::kName;
     const bool written = Fs::writeFileAtomic(file + ".sig", m_trust.signature, Fs::Access::KeepOrShared, &why) &&
                          Fs::writeFileAtomic(file, m_trust.json, Fs::Access::KeepOrShared, &why);
+
     return written ? std::string() : why;
 }
 
@@ -457,6 +468,7 @@ std::string NewFleet::adopt()
     if (!m_ring.add(m_person.secretKey, &why))
     {
         std::string ignored;
+
         m_ring.removeRootKey(&ignored, true);
         return why;
     }

@@ -69,6 +69,7 @@ void RunReview::look()
     }
 
     const PushTarget& to = m_question.request.target;
+
     m_question.reach = ScriptReach::of(m_core->client()->machines(), to, q(m_question.request.script.interpreter));
     m_missed = m_core->privateScripts()->offer(to, false).problem;
     m_offer = m_core->privateScripts()->offer(to, m_leaveOut);
@@ -98,6 +99,7 @@ QString RunReview::fingerprint() const
 QVariantList RunReview::facts() const
 {
     QVariantList out;
+
     addScript(&out);
     addLimits(&out);
     addTargets(&out);
@@ -122,20 +124,26 @@ void RunReview::addFact(QVariantList* out, const QString& name, const QString& v
 void RunReview::addScript(QVariantList* out) const
 {
     const fleet::Script& script = m_question.request.script;
+
     addFact(out, tr("Script"), name());
+
     const auto* known = ScriptLanguages::find(script.interpreter);
     const QString before = known ? q(base::Text::join(known->before, " ")) : QString();
+
     addFact(out, tr("Language"),
             !known ? language()
                    : tr("%1, run as %2")
                          .arg(language(), before.isEmpty() ? q(known->program) : q(known->program) + u' ' + before));
+
     const auto lines = std::ranges::count(script.body, '\n') + (script.body.empty() || script.body.back() != '\n');
     const bool crlf = script.body.find("\r\n") != std::string::npos;
+
     addFact(out, tr("Size"),
             tr("%1 bytes, %2, lines end in %3")
                 .arg(QLocale().toString(qulonglong(script.body.size())),
                      lines == 1 ? tr("1 line") : tr("%1 lines").arg(lines),
                      ScriptText::eolName(crlf ? ScriptText::Eol::Crlf : ScriptText::Eol::Lf)));
+
     QStringList args;
 
     for (const std::string& argument : script.args)
@@ -203,6 +211,7 @@ QStringList RunReview::notes() const
 {
     const ScriptRunRequest& request = m_question.request;
     QStringList out;
+
     out << tr("The console can't tell if %1 is allowed. Agents that forbid it refuse.").arg(language());
 
     if (const auto* def = ScriptLanguages::find(request.script.interpreter); def && def->utf8Bom)
@@ -298,6 +307,7 @@ void RunReview::stage()
 void RunReview::finish(const ScriptDesk::Confirmation& c)
 {
     const Answer answer = std::exchange(m_answer, {}); // it may ask the next question itself
+
     emit finished();
     answer(c);
 }

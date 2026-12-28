@@ -20,6 +20,7 @@ bool FileDialog::pick(OSType type, std::string* path)
     };
 
     SFGetFile(at, "\p", nullptr, type ? 1 : -1, types, nullptr, &reply);
+
     FSSpec file;
 
     if (!reply.good || Hfs::spec(reply.vRefNum, 0, reply.fName, &file) != noErr)
@@ -28,6 +29,7 @@ bool FileDialog::pick(OSType type, std::string* path)
     }
 
     *path = MacFile::pathOf(file);
+
     return !path->empty();
 }
 

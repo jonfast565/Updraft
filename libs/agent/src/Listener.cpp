@@ -27,6 +27,7 @@ int Listener::openPort(const std::string& address)
     const bool here = host.starts_with("127.") || host.starts_with("[127.") || host.starts_with("[::1]") ||
                       host.starts_with("[::1%") || host == "::1" || host.ends_with("%lo") ||
                       host.starts_with("[::ffff:127.");
+
     return here ? 0 : int(port);
 }
 

@@ -32,6 +32,7 @@ CommandLine CareCommand::options()
 {
     CommandLine line("updraftctl fleet",
                      "Tags, notes and exceptions from rules on the fleet server, and machines that are gone");
+
     line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {
@@ -131,6 +132,7 @@ int CareCommand::run(const std::vector<std::string>& args)
     }
 
     const CareCommand command(line);
+
     return (command.*kVerbs.at(line.positional()[0]))();
 }
 
@@ -138,6 +140,7 @@ std::optional<Json> CareCommand::call(const std::string& method, const std::stri
                                       std::string* why) const
 {
     const std::string server = m_p.value("server");
+
     return FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("token-file")), method, path,
                               body.isNull() ? std::string() : body.dump(), why);
 }

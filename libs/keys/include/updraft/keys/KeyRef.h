@@ -3,7 +3,7 @@
 // | Description: Which key to approve with, without the key itself: none yet, the saved one, or a    |
 // |              file someone picked.                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/keys/Export.h"
@@ -23,6 +23,7 @@ public:
     {
         KeyRef key;
         key.m_kind = Kind::Saved;
+
         return key;
     }
 
@@ -31,6 +32,7 @@ public:
         KeyRef key;
         key.m_kind = path.empty() ? Kind::None : Kind::File;
         key.m_path = std::move(path);
+
         return key;
     }
 

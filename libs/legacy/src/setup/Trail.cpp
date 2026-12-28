@@ -36,6 +36,7 @@ bool Trail::misled(const std::string& path, const Look& look, End end, int depth
         if (!seen->link.empty())
         {
             const auto to = followed(part, *seen, look);
+
             return !to || misled(last ? *to : *to + path.substr(cut), look, last ? End::Followed : end, depth + 1);
         }
 

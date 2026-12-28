@@ -36,6 +36,7 @@ SettingsEndpoint::SettingsEndpoint(io::Reactor& reactor, const AgentConfig& conf
     };
 
     m_server.setAdmission(who, 4, 16);
+
     auto authorizer = [who](const std::string&, const ipc::Peer& peer)
     {
         return who(peer);
@@ -62,6 +63,7 @@ Json SettingsEndpoint::view(const AgentConfig& c, const Now& now)
         Json::parse(Fs::readFile(c.file, CentralSettings::kMaxOwn).value_or("")).value_or(Json(Json::Object{}));
     const auto fleet =
         SettingsKeeper::parse(Fs::readFile(c.stateDir + CentralSettings::kFile, CentralSettings::kMaxOwn).value_or(""));
+
     const auto charset = [&c](const std::string& path)
     {
         return SettingValues::at(c, path);

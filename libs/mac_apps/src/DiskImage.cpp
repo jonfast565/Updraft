@@ -39,6 +39,7 @@ bool DiskImage::looksLikeOne(const std::string& file)
     }
 
     char mark[4] = {};
+
     f.seekg(-512, std::ios::end);
     return f.read(mark, 4) && std::string_view(mark, 4) == "koly";
 }
@@ -73,6 +74,7 @@ bool DiskImage::mounted() const
 #else
     struct stat a, b;
     const std::string above = Fs::utf8(Fs::path(m_mount).parent_path());
+
     return stat(m_mount.c_str(), &a) != 0 || stat(above.c_str(), &b) != 0 || a.st_dev != b.st_dev;
 #endif
 }
@@ -103,6 +105,7 @@ bool DiskImage::close() const
     }
 
     std::error_code ec;
+
     return !mounted() && fs::remove(Fs::path(m_mount), ec); // only when it is empty
 }
 
@@ -128,6 +131,7 @@ std::vector<std::string> DiskImage::named(const char* ending, bool folder, std::
     }
 
     *why = ec ? "the disk image cannot be read" : "";
+
     std::ranges::sort(found);
     return found;
 }
@@ -162,6 +166,7 @@ std::string DiskImage::make(const std::string& app, const std::string& image, co
     const std::string name = Fs::utf8(Fs::path(app).filename());
     const std::string title = Fs::utf8(Fs::path(app).stem());
     const std::string megabytes = std::to_string(size / (1 << 20) * 11 / 10 + 16) + "m";
+
     // Filled by hand: "hdiutil create -srcfolder" does the same several times slower.
     std::string why = Tool::run(
         kHdiutil, { "create", "-ov", "-size", megabytes, "-fs", "HFS+", "-layout", "NONE", "-volname", title, blank },

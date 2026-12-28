@@ -30,18 +30,21 @@ PrivateScripts::PrivateScripts(QtFleetClient* client, QObject* parent)
     };
 
     m_client->setReader(reader);
+
     const auto keys = [this](const std::string& machine)
     {
         return keysOf(machine);
     };
 
     m_client->setMachineKeys(keys);
+
     const auto automatic = [this](const std::string& command, const base::Json& envelope)
     {
         return m_reader.automatic(command, envelope);
     };
 
     m_client->setAutomatic(automatic);
+
     const auto trust = [this]
     {
         return m_trust;
@@ -70,12 +73,14 @@ std::vector<std::string> PrivateScripts::keysOf(const std::string& machine) cons
     };
 
     const auto it = std::ranges::find_if(m_machines, hasMachine);
+
     return it == m_machines.end() ? std::vector<std::string>() : it->keys;
 }
 
 void PrivateScripts::setTrust(const Trust& trust)
 {
     const bool same = trust.root() == m_trust.root() && trust.json() == m_trust.json();
+
     m_trust = trust;
 
     if (!same && m_client)
@@ -125,12 +130,14 @@ base::Json PrivateScripts::read(const std::string& path, base::Json answer)
     }
 
     QString why;
+
     return openWithSaved(&why) ? m_reader.read(path, std::move(answer)) : out;
 }
 
 bool PrivateScripts::openWithSaved(QString* why)
 {
     m_triedSaved = true;
+
     std::string problem;
     const auto saved = keys::KeyRing::shared().openingKeys(&problem);
 
@@ -140,6 +147,7 @@ bool PrivateScripts::openWithSaved(QString* why)
     }
 
     *why = QString::fromStdString(problem);
+
     return !saved.empty();
 }
 
@@ -168,6 +176,7 @@ PrivateScripts::Offer PrivateScripts::offer(const PushTarget& target, bool leave
 void PrivateScripts::addKey(const std::string& secretKey)
 {
     const std::size_t before = m_reader.keys();
+
     m_reader.addKey(secretKey);
 
     if (m_reader.keys() != before)

@@ -23,6 +23,7 @@ Json json(const std::string& text)
 {
     std::string why;
     const auto parsed = Json::parse(text, &why);
+
     REQUIRE_MESSAGE(parsed, why);
     return *parsed;
 }
@@ -31,6 +32,7 @@ SystemItems items(const std::string& text)
 {
     std::string why;
     const auto parsedItems = SystemItems::parse(json(text), &why);
+
     REQUIRE_MESSAGE(parsedItems, why);
     return *parsedItems;
 }
@@ -38,6 +40,7 @@ SystemItems items(const std::string& text)
 std::string refused(const std::string& text)
 {
     std::string why;
+
     return SystemItems::parse(json(text), &why) ? "" : why.empty() ? "no reason" : why;
 }
 
@@ -54,7 +57,9 @@ public:
             "files":{"motd":{"system":"linux","path":"/etc/motd","text":"Hello\n","readers":"everyone","restart":"ssh"}},
             "registry":{"theme":{"key":"SOFTWARE\\Example","name":"Dark","type":"dword","value":"1"}},
             "preferences":{"window":{"file":"com.apple.loginwindow","key":"SHOWFULLNAME","type":"yesno","value":"yes"}}})");
+
         REQUIRE(currentItems.apply == SystemItems::Apply::Keep);
+
         std::vector<std::string> ids;
 
         for (const auto& i : currentItems.items)
@@ -103,6 +108,7 @@ public:
             refused(
                 R"({"files":{"a":{"system":"linux","path":"/A","text":"1"},"b":{"system":"linux","path":"/a","text":"2"}}})")
                 .empty());
+
         std::string many = R"({"services":{)";
 
         for (int i = 0; i < 65; ++i)
@@ -112,6 +118,7 @@ public:
         }
 
         REQUIRE(!refused(many + "}}").empty());
+
         Json files = Json::Object{};
 
         for (const char* n : { "a", "b", "c", "d" })
@@ -250,10 +257,13 @@ public:
         const Json lab = json(
             R"({"system":{"services":{"b":{"leave":true},"c":{"system":"linux","service":"c","state":"off"}}},"collect":{"entries":{"y":["/y"]}}})");
         const Json both = SettingsSchema::overlay(all, lab);
+
         UPDRAFT_COMPARE(both["collect"].dump(),
                         std::string(R"({"entries":{"y":["/y"]}})")); // as before: the later one as a whole
+
         std::string why;
         const auto items = SystemItems::parse(both["system"], &why);
+
         REQUIRE_MESSAGE(items, why);
         REQUIRE(
             (items->items.size() == 2 && items->items[0].id() == "service:a" && items->items[1].id() == "service:c"));
@@ -266,11 +276,14 @@ public:
     {
         SystemRecord record;
         SystemItem item = items(R"({"files":{"motd":{"system":"linux","path":"/etc/motd","text":"one"}}})").items[0];
+
         record.begin(item, "old", 100);
         item.text = "two";
         record.begin(item, "one", 200);
+
         const SystemRecord again = SystemRecord::parse(record.dump());
         const auto* found = again.find("file:motd");
+
         REQUIRE(found);
         UPDRAFT_COMPARE(found->before.asString(), std::string("old"));
         REQUIRE((found->wanted == item.wanted() && found->tried == 200 && !found->set));
@@ -288,6 +301,7 @@ public:
         SystemItem item;
         item.name = "firewall";
         const std::int64_t day = SystemRecord::kDay;
+
         record.begin(item, false, 1000);
 
         for (int n = 0; n < SystemRecord::kFights; ++n)
@@ -337,6 +351,7 @@ public:
         };
 
         const auto back = SystemReport::read(report.toJson());
+
         REQUIRE(back);
         REQUIRE((back->states == report.states && back->events.size() == 1)); // a first setting is told by its state
         UPDRAFT_COMPARE(report.facts()["kept.differing"].asInt(), std::int64_t(1));

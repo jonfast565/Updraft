@@ -37,6 +37,7 @@ std::string KeyBackup::contents(const std::vector<SavedKey>& keys)
     }
 
     std::ranges::sort(lines);
+
     std::string all;
 
     for (const std::string& l : lines)
@@ -51,6 +52,7 @@ bool KeyBackup::covers(const KeyRing& ring, const std::string& recoveryKey, cons
 {
     const auto text = Fs::readFile(file, kMaxBytes);
     const auto parsed = text ? Json::parse(*text) : std::nullopt;
+
     return parsed && (*parsed)["type"].asString() == kType && (*parsed)["recovery"].asString() == recoveryKey &&
            (*parsed)["contents"].asString() == contents(ring.all()) && !(*parsed)["keys"].asString().empty();
 }
@@ -89,6 +91,7 @@ std::string KeyBackup::write(KeyRing& ring, const std::string& recoveryKey, cons
 
     std::string plain = Json().set("keys", std::move(list)).dump();
     const std::string sealed = SealedBox::seal(*to, plain);
+
     base::Secret::wipe(plain);
 
     if (sealed.empty())
@@ -112,6 +115,7 @@ std::string KeyBackup::write(KeyRing& ring, const std::string& recoveryKey, cons
     }
 
     const auto back = Fs::readFile(file, kMaxBytes, &why);
+
     return back && *back == text ? std::string() : "The backup could not be read back: " + file;
 }
 
@@ -121,6 +125,7 @@ std::optional<std::vector<KeyRing::Entry>> KeyBackup::open(const std::string& fi
     const auto fail = [why](std::string text)
     {
         *why = std::move(text);
+
         return std::nullopt;
     };
 
@@ -177,6 +182,7 @@ std::optional<std::vector<KeyRing::Entry>> KeyBackup::open(const std::string& fi
         }
 
         const State otherState = state == "active" ? State::Active : state == "next" ? State::Next : State::Retired;
+
         out.push_back({ { ApprovalKey::publicKeyOf(key.key), otherState, j["added"].asString() }, key.key });
     }
 

@@ -53,6 +53,7 @@ Rect MoveFinder::probe(const Image& now, const TileGrid& grid, const std::vector
     for (std::size_t i = 0; i < changed.size(); ++i)
     {
         const Rect rect = grid.tile(changed[i]);
+
         left = std::min(left, rect.x);
         top = std::min(top, rect.y);
         right = std::max(right, rect.x + rect.width);
@@ -107,6 +108,7 @@ std::vector<MoveFinder::Move> MoveFinder::best(const Votes& votes)
     }
 
     std::sort(likely.rbegin(), likely.rend());
+
     std::vector<Move> out;
 
     for (std::size_t i = 0; i < std::min(likely.size(), kMoves); ++i)

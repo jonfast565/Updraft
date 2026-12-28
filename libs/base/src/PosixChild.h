@@ -3,7 +3,7 @@
 // | Description: One child process: spawned with its output on a pipe, drained while it runs, reaped |
 // |              on every path.                                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "PauseClock.h"
@@ -115,6 +115,7 @@ private:
     bool childExited() const
     {
         siginfo_t info{};
+
         return ::waitid(P_PID, id_t(m_pid), &info, WEXITED | WNOHANG | WNOWAIT) == 0 && info.si_pid == m_pid;
     }
 

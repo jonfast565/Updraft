@@ -78,6 +78,7 @@ void RowsModel::drop(const QList<QVariantMap>& rows)
 void RowsModel::put(const QList<QVariantMap>& rows)
 {
     const int before = count();
+
     drop(rows);
 
     for (int i = 0; i < rows.size(); ++i)

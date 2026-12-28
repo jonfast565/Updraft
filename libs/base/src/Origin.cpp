@@ -30,12 +30,14 @@ std::string Origin::of(std::string_view url)
 std::string Origin::digest(std::string_view url)
 {
     const std::string one = of(url);
+
     return one.empty() ? std::string() : Base64Url::encode(Crypto::sha256(one));
 }
 
 std::string Origin::tag(std::string_view url)
 {
     const std::string one = of(url);
+
     return one.empty() ? std::string() : Crypto::sha256Hex(one).substr(0, 32);
 }
 

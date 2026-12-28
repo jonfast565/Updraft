@@ -40,6 +40,7 @@ void MachineChanges::put(Known* k, const std::string& item, const std::string& v
 std::string MachineChanges::listOf(const std::string& item)
 {
     const std::size_t dot = item.find('.');
+
     return dot == std::string::npos ? std::string() : item.substr(0, dot);
 }
 
@@ -197,6 +198,7 @@ void MachineChanges::telemetry(const Json& entry, std::vector<Heard>* out) const
         if (key == "memory.total_gb" && value.asNumber() > 0)
         {
             char gb[32];
+
             std::snprintf(gb, sizeof gb, "%.1f GB", value.asNumber());
             put(&load.now, key, gb);
         }
@@ -398,6 +400,7 @@ void MachineChanges::terms(const Json& entry, const std::string& now) const
                                       ? FleetFields::left("ended (" + t.end + ")" + added, 200)
                                   : t.state == AdminTerm::State::Kept ? "not taken back (" + t.trouble + ")"
                                                                       : "running";
+
         after.items[t.id] = state;
 
         if (was == before.items.end())
@@ -466,6 +469,7 @@ bool MachineChanges::same(const std::string& item, const std::string& a, const s
 
     const double x = std::strtod(a.c_str(), nullptr);
     const double y = std::strtod(b.c_str(), nullptr);
+
     return std::fabs(x - y) < 0.03 * std::max(x, y);
 }
 
@@ -560,6 +564,7 @@ bool MachineChanges::knows(const std::string& machine, const std::string& source
     bool any = false;
     const Known currentKnown = known(machine, source, &any);
     const auto it = currentKnown.items.lower_bound(item);
+
     return it != currentKnown.items.end() && (item.ends_with(".") ? it->first.starts_with(item) : it->first == item);
 }
 
@@ -648,6 +653,7 @@ MachineChanges::Json MachineChanges::list(const std::string& machine, std::int64
     }
 
     with.push_back(std::int64_t(limit) + 1);
+
     const auto rows = m_db.query(sql + " ORDER BY id DESC LIMIT ?", with);
     Json out = Json::Array{};
     *more = rows && rows->size() > std::size_t(limit);

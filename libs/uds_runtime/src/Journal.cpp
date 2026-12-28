@@ -61,14 +61,18 @@ void Journal::markDone(int seq)
 std::string Journal::newBackupPath(const std::string& hint)
 {
     base::Fs::makeDirs(m_backupDir);
+
     std::string safe = hint.substr(hint.find_last_of('/') + 1);
+
     std::replace(safe.begin(), safe.end(), ':', '_');
+
     // A journal reopened for recovery starts counting again: never reuse a name an earlier backup still holds.
     std::string text;
 
     do
     {
         char n[16];
+
         std::snprintf(n, sizeof n, "%06d", ++m_backupCounter);
         text = m_backupDir + "/" + n + "_" + safe;
     } while (Files::existsAny(text));
@@ -79,6 +83,7 @@ std::string Journal::newBackupPath(const std::string& hint)
 std::string Journal::describe(const JournalEntry& e)
 {
     const auto args = base::Json::parse(e.argsJson);
+
     return e.op + " " + (args ? args->dump() : e.argsJson);
 }
 

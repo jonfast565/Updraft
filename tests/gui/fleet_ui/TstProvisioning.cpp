@@ -56,6 +56,7 @@ public:
     {
         ProvisioningWorld world;
         auto* netboot = world.netboot();
+
         UPDRAFT_COMPARE(world.desk.action(), QString("netboot"));
         UPDRAFT_COMPARE(netboot->records()->count(), 1);
         REQUIRE(netboot->problems().isEmpty());               // empty is no mistake yet
@@ -92,7 +93,9 @@ public:
         REQUIRE(netboot->problems().contains("hostname"));
         netboot->set("hostname", "web02");
         UPDRAFT_COMPARE(world.desk.whyNot(), QString());
+
         const QString long1(20 * 1024, u'x');
+
         netboot->set("config", long1);
         netboot->choose(netboot->records()->rows()[0].value("key").toString());
         netboot->set("config", long1);
@@ -188,6 +191,7 @@ public:
         auto* netboot = world.netboot();
         const QByteArray content(9 << 20, 'x');
         const QString path = world.file("linux", content);
+
         auto pick = [path]
         {
             return path;
@@ -210,12 +214,14 @@ public:
         UPDRAFT_COMPARE(netboot->files()->rows()[1].value("sha").toString(), QString());
         netboot->readCopy("initrd", world.dir.filePath("absent"));
         UPDRAFT_TRY(netboot->noteBad(), 10000);
+
         // the same file for the next machine: its hash comes along
         netboot->add();
         REQUIRE(netboot->files()->rows()[0].value("known").toStringList().contains("linux"));
         netboot->take("kernel", "linux");
         UPDRAFT_COMPARE(netboot->files()->rows()[0].value("shaProblem").toString(), QString());
         REQUIRE(!netboot->files()->rows()[0].value("sha").toString().isEmpty());
+
         // a file nobody has a hash for doesn't get the one of the file it takes the place of
         netboot->choose(netboot->records()->rows()[0].value("key").toString());
         REQUIRE(!netboot->files()->rows()[0].value("sha").toString().isEmpty());
@@ -228,6 +234,7 @@ public:
     {
         ProvisioningWorld world;
         auto* netboot = world.netboot();
+
         fillDebian(netboot, "web01", "52:54:00:aa:bb:01");
         netboot->set("kind", "windows");
         netboot->addDriver();
@@ -239,7 +246,9 @@ public:
         UPDRAFT_COMPARE(world.desk.periods()[world.desk.period()], QString("24 hours"));
         world.desk.target()->setKind(TargetModel::Everyone);
         UPDRAFT_COMPARE(world.desk.refusals().size(), 0); // nobody says whether it is a boot server
+
         const fleet::Command command = world.sent();
+
         REQUIRE(command.action == CommandAction::Netboot);
         UPDRAFT_COMPARE(command.netboot.profiles.size(), std::size_t(2));
         UPDRAFT_COMPARE(command.netboot.profiles[1].hostname, std::string("web02"));
@@ -251,6 +260,7 @@ public:
     {
         ProvisioningWorld world;
         auto* netboot = world.netboot();
+
         fillDebian(netboot, "web08", "52:54:00:aa:bb:01");
 
         for (int i = 0; i < 4; ++i)
@@ -276,6 +286,7 @@ public:
     {
         ProvisioningWorld world;
         auto* netboot = world.netboot();
+
         netboot->remove();
         UPDRAFT_COMPARE(netboot->records()->count(), 0);
         REQUIRE(!world.desk.whyNot().isEmpty()); // an empty list clears nothing
@@ -292,7 +303,9 @@ public:
         world.desk.goTo(SendDesk::Review);
         REQUIRE(world.desk.whyNot().contains("lost"));
         world.desk.setUnderstood(true);
+
         const fleet::Command command = world.sent();
+
         REQUIRE(command.action == CommandAction::Netboot);
         REQUIRE(command.netboot.profiles.empty());
     }
@@ -302,9 +315,12 @@ public:
         ProvisioningWorld world;
         auto* netboot = world.netboot();
         const auto example = fleet::ProfilesFile::example("ubuntu");
+
         world.file(QString::fromStdString(example.configName), QByteArray::fromStdString(example.config));
+
         const QString path = world.file("profiles.json", QByteArray::fromStdString(example.profiles));
         const QString saved = world.dir.filePath("saved.json");
+
         auto open = [path]
         {
             return path;
@@ -328,14 +344,18 @@ public:
         }
 
         netboot->save();
+
         fleet::Netboot otherNetboot;
         std::string why;
+
         REQUIRE_MESSAGE(fleet::ProfilesFile::read(saved.toStdString(), &otherNetboot, &why), why);
         UPDRAFT_COMPARE(otherNetboot.profiles[0].iso.sha256, kSha.toStdString());
 #ifndef _WIN32 // there it is an access list, which Qt does not show (tst_base_fstime)
         UPDRAFT_COMPARE(QFile::permissions(saved) & (QFile::ReadGroup | QFile::ReadOther), QFile::Permissions());
 #endif
+
         const QVariantMap before = netboot->values();
+
         netboot->openFile(world.file(
             "bad.json",
             QByteArray::fromStdString(ProvisioningWorld::content(saved)).replace("\"lab01\"", "\"lab 01\"")));
@@ -354,6 +374,7 @@ public:
     {
         ProvisioningWorld world;
         auto* vms = world.vms();
+
         UPDRAFT_COMPARE(vms->choices().value("op").toList().size(), 9);
         UPDRAFT_COMPARE(vms->choices().value("hypervisor").toList().size(),
                         qsizetype(fleet::Vms::hypervisors().size()));
@@ -383,6 +404,7 @@ public:
     {
         ProvisioningWorld world;
         auto* vms = world.vms();
+
         REQUIRE(vms->problems().isEmpty());
         vms->set("name", "1lab");
         REQUIRE(vms->problems().contains("name"));
@@ -467,10 +489,14 @@ public:
         vms->set("op", "stop");
         vms->set("name", "lab02");
         UPDRAFT_COMPARE(world.desk.sentence(), QString("Create: lab07 on Proxmox VE; Stop: lab02"));
+
         const fleet::Command command = world.sent();
+
         REQUIRE(command.action == CommandAction::Vm);
         UPDRAFT_COMPARE(command.vms.vms.size(), std::size_t(2));
+
         const fleet::VmEntry& entry = command.vms.vms[0];
+
         UPDRAFT_COMPARE(entry.hypervisor, std::string("proxmox"));
         UPDRAFT_COMPARE(entry.boot, std::string("disk"));
         UPDRAFT_COMPARE(entry.spec->memoryMib, 2048);
@@ -506,11 +532,15 @@ public:
         vms->set("copy_of", "lab07");
         REQUIRE(vms->problems().contains("copy_of")); // of itself
         vms->set("copy_of", "lab02");
+
         const QString saved = world.dir.filePath("copy.json");
+
         vms->saveFile(saved);
         vms->openFile(saved);
         UPDRAFT_COMPARE(vms->values().value("copy_of").toString(), QString("lab02"));
+
         const fleet::Command command = world.sent();
+
         UPDRAFT_COMPARE(command.vms.vms[0].copyOf, std::string("lab02"));
         REQUIRE((!command.vms.vms[0].spec && command.vms.vms[0].templateName.empty()));
     }
@@ -542,11 +572,15 @@ public:
         REQUIRE(vms->problems().contains("image"));
         vms->set("image", "debian-13");
         UPDRAFT_COMPARE(world.desk.whyNot(), QString());
+
         const QString saved = world.dir.filePath("image.json");
+
         vms->saveFile(saved);
         vms->openFile(saved);
         UPDRAFT_COMPARE(vms->values().value("from").toString(), QString("image"));
+
         const fleet::Command command = world.sent();
+
         REQUIRE((command.vms.vms[0].image == "debian-13" && command.vms.vms[0].spec));
         vms->set("from", "spec");
         REQUIRE(!vms->values().contains("image"));
@@ -558,8 +592,10 @@ public:
         UPDRAFT_COMPARE(vms->offers().value("from_vm").toStringList(), QStringList());
         vms->set("hypervisor", "fusion");
         vms->set("from_vm", "Windows 11");
+
         ProvisioningWorld other; // one command per world: the server hands out the first again until it is reported
         const QString any = world.dir.filePath("any.json");
+
         vms->saveFile(any);
         other.vms()->openFile(any);
         UPDRAFT_COMPARE(other.sent().vms.vms[0].fromVm, std::string("Windows 11"));
@@ -569,6 +605,7 @@ public:
     {
         ProvisioningWorld world;
         auto* vms = world.vms();
+
         vms->set("op", "revert");
         vms->set("name", "lab01");
         vms->set("snapshot", "clean");
@@ -588,7 +625,9 @@ public:
         REQUIRE(vms->loss().contains("lab01"));
         world.desk.setPeriod(0);
         world.desk.setUnderstood(true);
+
         const fleet::Command command = world.sent();
+
         REQUIRE(command.vms.vms[0].op == fleet::VmEntry::Op::Delete);
         REQUIRE(command.expires - base::Time::now() <= std::chrono::minutes(60));
     }
@@ -597,6 +636,7 @@ public:
     {
         ProvisioningWorld world;
         auto* vms = world.vms();
+
         vms->set("op", "delete");
 
         for (const char* name : { "a1", "a2", "a3", "a4", "a5" })
@@ -620,7 +660,9 @@ public:
     {
         ProvisioningWorld world;
         auto* vms = world.vms();
+
         world.desk.target()->setKind(TargetModel::Everyone);
+
         const auto why = [&]
         {
             return world.desk.refusals().isEmpty() ? QString() : world.desk.refusals()[0].toMap()["why"].toString();
@@ -663,14 +705,19 @@ public:
             R"([{"op":"create","name":"lab07","hypervisor":"utm","template":"base","mac":"52:54:00:00:00:07","network":"lab","boot":"disk","start":false},
             {"op":"create","name":"lab08","hypervisor":"libvirt","spec":{"arch":"amd64","cpus":4,"memory_mib":4096,"disk_gib":64,"guest":"windows"},"mac":"52:54:00:00:00:08","network":"lab"},
             {"op":"revert","name":"lab01","snapshot":"clean"}])";
+
         vms->openFile(world.file("vms.json", R"({"vms":)" + list + "}"));
         UPDRAFT_COMPARE(vms->records()->count(), 3);
         UPDRAFT_COMPARE(world.desk.whyNot(), QString());
+
         const QString saved = world.dir.filePath("saved.json");
+
         vms->saveFile(saved);
+
         fleet::Vms was;
         fleet::Vms is;
         std::string why;
+
         REQUIRE(fleet::VmsFile::parse(list.toStdString(), &was, &why));
         REQUIRE_MESSAGE(fleet::VmsFile::read(saved.toStdString(), &is, &why), why);
         UPDRAFT_COMPARE(fleet::VmsFile::text(is), fleet::VmsFile::text(was));
@@ -689,6 +736,7 @@ public:
     {
         ProvisioningWorld world;
         auto* netboot = world.netboot();
+
         netboot->setCommands(QJsonArray
         {
             QJsonObject{ { "action", "fetch" }, { "file", "linux" } },

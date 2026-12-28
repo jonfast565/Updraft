@@ -26,8 +26,10 @@ using Programs = std::vector<std::pair<std::int64_t, std::string>>;
 Programs programs()
 {
     std::vector<pid_t> pids(std::size_t(proc_listpids(PROC_ALL_PIDS, 0, nullptr, 0)) / sizeof(pid_t) + 64);
+
     pids.resize(std::size_t(proc_listpids(PROC_ALL_PIDS, 0, pids.data(), int(pids.size() * sizeof(pid_t)))) /
                 sizeof(pid_t));
+
     Programs out;
 
     char path[PROC_PIDPATHINFO_MAXSIZE];
@@ -54,6 +56,7 @@ Programs programs()
     }
 
     pids.resize(bytes / sizeof(DWORD));
+
     Programs out;
 
     std::vector<wchar_t> path(32768);
@@ -81,6 +84,7 @@ Programs programs()
 Programs programs()
 {
     namespace fs = std::filesystem;
+
     Programs out;
 
     std::error_code ec;

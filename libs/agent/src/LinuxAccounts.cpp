@@ -88,6 +88,7 @@ std::vector<LinuxAccounts::Group> LinuxAccounts::groups() const
 std::vector<LinuxAccounts::Group> LinuxAccounts::groupsOf(const User& u) const
 {
     std::vector<Group> out = groups();
+
     const auto matches = [&u](const Group& g)
     {
         return g.gid != u.gid && std::ranges::find(g.members, u.name) == g.members.end();
@@ -170,6 +171,7 @@ Is LinuxAccounts::admin(const User& u, const SudoRules& rules) const
     for (const Group& g : groupsOf(u))
     {
         const May may = rules.group(g.name);
+
         full = full || may == May::Yes;
         unclear = unclear || may == May::Unclear || (may == May::No && customary(g.name));
     }
@@ -194,6 +196,7 @@ std::string LinuxAccounts::last(unsigned uid) const
     }
 
     struct lastlog one{};
+
     file.seekg(std::streamoff(uid) * std::streamoff(sizeof one));
 
     if (!file.read(reinterpret_cast<char*>(&one), sizeof one) || one.ll_time <= 0)
@@ -310,6 +313,7 @@ std::string LinuxAccounts::takeAdmin(const std::string& name) const
 {
     const SudoRules rules = SudoRules::load(m_root);
     const auto all = users();
+
     const auto hasName = [&name](const User& x)
     {
         return x.name == name;
@@ -361,6 +365,7 @@ std::string LinuxAccounts::takeBack(const std::string& name)
 {
     const SudoRules rules = SudoRules::load(m_root);
     const auto all = users();
+
     const auto hasName = [&name](const User& x)
     {
         return x.name == name;

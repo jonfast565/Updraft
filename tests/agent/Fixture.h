@@ -3,7 +3,7 @@
 // | Description: The common ground of the agent's tests: a fake GitHub, a test fleet, a folder and   |
 // |              published releases.                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Published.h"
@@ -160,6 +160,7 @@ public:
     void publishCatalog()
     {
         const auto [text, sig] = software.next(keys.secretKey, fleet.start);
+
         gh.setFile("acme", "policy", Catalog::kName, text);
         gh.setFile("acme", "policy", std::string(Catalog::kName) + ".sig", sig);
     }
@@ -240,6 +241,7 @@ SectionEnd
         published.sha = ::updraft::base::Crypto::sha256Hex(published.pkg);
         published.asset = ::updraft::test::TextOps::args(std::string("acme-%1-%2.upkg"), { version, plat });
         published.path = out;
+
         return published;
     }
 
@@ -261,7 +263,9 @@ SectionEnd
         }
 
         const std::string tmp = root + "/mirror-tmp-" + name;
+
         writeFile(tmp, bytes);
+
         std::string err;
 
         if (std::string text; !StaticLayout::writeRelease(staticRoot, "acme-app", tag, { { name, tmp } }, &text))
@@ -311,6 +315,7 @@ SectionEnd
                                            1)))
             });
         const std::string tag = "v" + version;
+
         manifests[version] = manifest;
         pkgAssetId[version] = gh.addAsset("acme", "app", tag, p.asset, p.pkg);
         gh.addAsset("acme", "app", tag, manifestName, manifest);
@@ -353,6 +358,7 @@ SectionEnd
                 std::to_string(delta.size())),
             ::updraft::base::Crypto::sha256Hex(delta));
         const std::string tag = "v" + version;
+
         pkgAssetId[version] = gh.addAsset("acme", "app", tag, p.asset, p.pkg);
         deltaAssetId[version] = gh.addAsset("acme", "app", tag, deltaAsset, uploaded.empty() ? delta : uploaded);
         gh.addAsset("acme", "app", tag, "manifest.json", manifest);
@@ -401,6 +407,7 @@ SectionEnd
                     topExtra,
                 productExtra.empty() ? std::string() : "," + productExtra
             });
+
         gh.setFile("acme", "policy", "channels.json", policy);
         gh.setFile("acme", "policy", "channels.json.sig",
                    std::string(Signatures::file(DocumentKind::Policy, std::string_view(policy),
@@ -466,6 +473,7 @@ SectionEnd
     std::int64_t lastSerial(StateDb& db) const
     {
         const auto parsed = ::updraft::base::Json::parse(db.setting("command.serials"));
+
         return parsed ? (*parsed)[publisher.id()].asInt(0) : 0;
     }
 

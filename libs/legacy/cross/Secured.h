@@ -2,7 +2,7 @@
 // | File:        Secured.h                                                                           |
 // | Description: TLS over a plain connection with Mbed TLS, for the clients for old systems.         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Host.h"
@@ -60,8 +60,11 @@ private:
     static int receive(void* self, unsigned char* to, std::size_t n)
     {
         Secured& secured = *static_cast<Secured*>(self);
+
         secured.m_host.working({});
+
         const std::ptrdiff_t got = secured.m_plain->read(reinterpret_cast<char*>(to), n);
+
         return got < 0 ? kBroken : int(got);
     }
 

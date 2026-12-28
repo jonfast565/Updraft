@@ -1,6 +1,6 @@
-#include "MainView.h"
+#import "MainView.h"
 
-#include "Controller.h"
+#import "Controller.h"
 #include "ShelfView.h"
 
 using updraft::legacy::Contents;
@@ -28,6 +28,7 @@ constexpr CGFloat kAbout = 76;
 + (std::string)bytes:(NSString*)text
 {
     NSData* data = [text dataUsingEncoding:NSMacOSRomanStringEncoding allowLossyConversion:YES];
+
     return std::string(static_cast<const char*>([data bytes]), [data length]);
 }
 
@@ -36,6 +37,7 @@ constexpr CGFloat kAbout = 76;
 - (NSImageView*)image:(NSRect)frame in:(NSView*)view
 {
     NSImageView* image = [[[NSImageView alloc] initWithFrame:frame] autorelease];
+
     [view addSubview:image];
     return image;
 }
@@ -43,6 +45,7 @@ constexpr CGFloat kAbout = 76;
 - (NSTextField*)label:(NSRect)frame small:(BOOL)small in:(NSView*)view
 {
     NSTextField* label = [[[NSTextField alloc] initWithFrame:frame] autorelease];
+
     [label setEditable:NO];
     [label setSelectable:NO];
     [label setBordered:NO];
@@ -55,6 +58,7 @@ constexpr CGFloat kAbout = 76;
 - (NSButton*)button:(NSString*)title action:(SEL)action frame:(NSRect)frame in:(NSView*)view
 {
     NSButton* button = [[[NSButton alloc] initWithFrame:frame] autorelease];
+
     [button setButtonType:NSMomentaryPushInButton];
     [button setBezelStyle:NSRoundedBezelStyle];
     [button setTitle:title];
@@ -67,6 +71,7 @@ constexpr CGFloat kAbout = 76;
 - (NSScrollView*)scroll:(NSView*)inside frame:(NSRect)frame in:(NSView*)view
 {
     NSScrollView* scroll = [[[NSScrollView alloc] initWithFrame:frame] autorelease];
+
     [scroll setHasVerticalScroller:YES];
     [scroll setBorderType:NSBezelBorder];
     [scroll setDocumentView:inside];
@@ -86,6 +91,7 @@ constexpr CGFloat kAbout = 76;
     {
         NSTableColumn* column =
             [[[NSTableColumn alloc] initWithIdentifier:[NSString stringWithFormat:@"%d", n++]] autorelease];
+
         [[column headerCell] setStringValue:[MainView string:c.title]];
         [[column dataCell] setFont:[NSFont systemFontOfSize:[NSFont smallSystemFontSize]]];
         [[column dataCell] setLineBreakMode:NSLineBreakByTruncatingTail];
@@ -110,6 +116,7 @@ constexpr CGFloat kAbout = 76;
 - (void)addSearch:(int)tab frame:(NSRect)frame in:(NSView*)view
 {
     NSSearchField* search = [[[NSSearchField alloc] initWithFrame:frame] autorelease];
+
     [[search cell] setControlSize:NSSmallControlSize];
     [search setFont:[NSFont systemFontOfSize:[NSFont smallSystemFontSize]]];
     [search setTag:tab];
@@ -127,15 +134,19 @@ constexpr CGFloat kAbout = 76;
 {
     m_detail = [[[NSBox alloc] initWithFrame:frame] autorelease];
     [view addSubview:m_detail];
+
     NSView* inside = [m_detail contentView];
     const NSSize size = [inside bounds].size;
+
     m_icon = [self image:NSMakeRect(8, size.height - 40, 32, 32) in:inside];
     m_text = [self label:NSMakeRect(50, size.height - 48, size.width - 180, 42) small:YES in:inside];
     m_install = [self button:@"Install Now"
                       action:@selector(install:)
                        frame:NSMakeRect(size.width - 122, size.height - 38, 118, 32)
                           in:inside];
+
     const NSRect notes = NSMakeRect(50, 8, size.width - 62, size.height - 60);
+
     m_notes =
         [[[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, notes.size.width - 18, notes.size.height)] autorelease];
     [m_notes setEditable:NO];
@@ -162,11 +173,13 @@ constexpr CGFloat kAbout = 76;
     }
 
     [m_detail setFrame:said];
+
     NSScrollView* list = [m_tables[int(Tab::Updates)] enclosingScrollView];
     NSRect rows = [list frame];
     const CGFloat top = NSMaxY(rows);
     rows.origin.y = NSMaxY(said) + gap;
     rows.size.height = top - rows.origin.y;
+
     [list setFrame:rows];
     [[list superview] setNeedsDisplay:YES];
 
@@ -179,12 +192,17 @@ constexpr CGFloat kAbout = 76;
 - (void)addAbout:(int)tab frame:(NSRect)frame in:(NSView*)view
 {
     NSBox* box = m_abouts[tab] = [[[NSBox alloc] initWithFrame:frame] autorelease];
+
     [view addSubview:box];
+
     NSView* inside = [box contentView];
     const NSSize size = [inside bounds].size;
+
     m_marks[tab] = [self image:NSMakeRect(8, size.height - 40, 32, 32) in:inside];
     m_saids[tab] = [self label:NSMakeRect(50, size.height - 48, size.width - 200, 42) small:YES in:inside];
+
     const BOOL programs = tab == int(Tab::Programs);
+
     m_acts[tab] = [self button:@""
                         action:programs ? @selector(end:) : @selector(chooseSubject:)
                          frame:NSMakeRect(size.width - 142, size.height - 38, 138, 32)
@@ -213,8 +231,10 @@ constexpr CGFloat kAbout = 76;
         }
 
         NSView* view = software ? (NSView*)m_shelf : [[[NSView alloc] initWithFrame:inside] autorelease];
+
         [item setLabel:[MainView string:Contents::name(Tab(i))]];
         [item setView:view];
+
         const bool acts = i == int(Tab::Computer) || i == int(Tab::Programs);
         const CGFloat bottom = i == int(Tab::Updates) ? detail + 2 * gap : acts ? about + 2 * gap : gap;
         const bool seeks = !software && Contents::canSeek(Tab(i));
@@ -248,11 +268,14 @@ constexpr CGFloat kAbout = 76;
 - (void)addHeader
 {
     NSImageView* logo = [self image:NSMakeRect(20, 424, 40, 40) in:self];
+
     [logo setImage:[[[NSImage alloc] initWithContentsOfFile:[[NSBundle mainBundle] pathForResource:@"Updraft"
                                                                                             ofType:@"icns"]]
                        autorelease]];
     [[logo cell] accessibilitySetOverrideValue:@"Logo" forAttribute:NSAccessibilityDescriptionAttribute];
+
     NSTextField* name = [self label:NSMakeRect(67, 442, 510, 22) small:NO in:self];
+
     [name setFont:[NSFont boldSystemFontOfSize:16]];
     [name setStringValue:@"Updraft"];
     m_place = [self label:NSMakeRect(67, 425, 510, 17) small:YES in:self];
@@ -262,6 +285,7 @@ constexpr CGFloat kAbout = 76;
 - (NSProgressIndicator*)bar:(NSRect)frame named:(NSString*)name
 {
     NSProgressIndicator* bar = [[[NSProgressIndicator alloc] initWithFrame:frame] autorelease];
+
     [bar setControlSize:NSSmallControlSize];
     [bar setHidden:YES];
     [bar accessibilitySetOverrideValue:name forAttribute:NSAccessibilityDescriptionAttribute];
@@ -334,6 +358,7 @@ constexpr CGFloat kAbout = 76;
     const bool stop = detail.tone == View::Tone::Danger;
     const bool caution = detail.tone == View::Tone::Warning;
     const OSType icon = stop ? kAlertStopIcon : caution ? kAlertCautionIcon : kAlertNoteIcon;
+
     [box setTitlePosition:NSNoTitle]; // off and on, or a later Mac OS X cuts the title to the width of the one before
     [box setTitle:[MainView string:detail.title]];
     [box setTitlePosition:NSAtTop];
@@ -349,6 +374,7 @@ constexpr CGFloat kAbout = 76;
 {
     const Contents* contents = [m_controller contents];
     const Contents::Button act = contents->mainButton(Tab(tab));
+
     [self show:contents->detail(Tab(tab)) box:m_abouts[tab] icon:m_marks[tab] text:m_saids[tab]];
     [m_acts[tab] setTitle:[MainView string:act.title]];
     [m_acts[tab] setHidden:act.title.empty()];
@@ -364,7 +390,9 @@ constexpr CGFloat kAbout = 76;
 - (void)showDetail
 {
     [self arrange];
+
     const Contents::Detail detail = [m_controller contents]->detail();
+
     [self show:detail box:m_detail icon:m_icon text:m_text];
     [m_notes setString:[MainView string:detail.notes]];
     [m_notes scrollRangeToVisible:NSMakeRange(0, 0)];
@@ -377,6 +405,7 @@ constexpr CGFloat kAbout = 76;
     const updraft::legacy::Bars& bars = contents->bars();
     const bool busy = contents->isBusy();
     const bool two = busy && bars.several();
+
     [m_status setStringValue:[MainView string:contents->status()]];
     [m_status setFrameOrigin:NSMakePoint(17, two ? 39 : 25)];
     [m_progress setFrameOrigin:NSMakePoint(18, two ? 24 : 9)];
@@ -391,6 +420,7 @@ constexpr CGFloat kAbout = 76;
 - (void)showState
 {
     const Contents* contents = [m_controller contents];
+
     [self showProgress];
     [m_place setStringValue:[MainView string:contents->place()]];
     [m_install setEnabled:contents->can(Action::Install)];
@@ -426,6 +456,7 @@ constexpr CGFloat kAbout = 76;
 
     Contents* contents = [m_controller contents];
     const int row = contents->row();
+
     m_rows[tab] = contents->rows(Tab(tab));
     [m_tables[tab] reloadData];
 
@@ -466,6 +497,7 @@ constexpr CGFloat kAbout = 76;
 - (void)seek:(id)sender
 {
     const int tab = int([sender tag]);
+
     [m_controller contents]->seek(Tab(tab), [MainView bytes:[sender stringValue]]);
     [self fill:tab];
     [self showDetail];
@@ -509,6 +541,7 @@ constexpr CGFloat kAbout = 76;
 {
     const std::vector<Contents::Row>& rows = m_rows[[self tabOf:table]];
     const std::size_t at = std::size_t([[column identifier] intValue]);
+
     return std::size_t(row) < rows.size() && at < rows[std::size_t(row)].size() ? [MainView
                                                                                       string:rows[std::size_t(row)][at]]
                                                                                 : @"";

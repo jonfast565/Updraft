@@ -51,6 +51,7 @@ int PolicyEdit::run()
     }
 
     m_there = !policy->empty();
+
     auto editor = publish::PolicyEditor::parse(*policy);
 
     if (!editor)
@@ -78,6 +79,7 @@ int PolicyEdit::run()
     }
 
     warnFromFleet();
+
     const auto handler = handlers().find(m_action);
 
     if (handler == handlers().end())
@@ -242,6 +244,7 @@ TrustOption::Fetch PolicyEdit::published() const
         if (!sig)
         {
             *why = sig.error().message;
+
             return std::nullopt;
         }
 
@@ -263,6 +266,7 @@ std::string PolicyEdit::signature() const
     }
 
     const auto res = GitHub(m_p).fetch(m_path + ".sig", m_ref);
+
     return res ? res->bytes : std::string();
 }
 
@@ -327,6 +331,7 @@ std::string PolicyEdit::promote(PolicyChanges* c) const
     }
 
     const std::string missing = add(c, need(2), json);
+
     return missing.empty() && otherJson.size() > 3 ? add(c, {}, otherJson) : missing;
 }
 
@@ -598,6 +603,7 @@ std::string PolicyEdit::stepBack(PolicyChanges* c) const
     }
 
     const auto key = keys::ApprovalKey::find(m_p.value("key"));
+
     return key.ok()
                ? publish::WayBack::allow(arg(0), arg(1), { arg(2) }, key.key, *m_trust, base::Time::now(), c, int(days))
                : key.error;

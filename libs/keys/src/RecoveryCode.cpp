@@ -84,6 +84,7 @@ std::optional<std::string> RecoveryCode::read(std::string_view typed)
 std::string RecoveryCode::publicKey(const std::string& code)
 {
     const auto keys = BackupKeys::keysOf(code);
+
     return keys ? Crypto::toBase64(keys->publicKey) : std::string();
 }
 

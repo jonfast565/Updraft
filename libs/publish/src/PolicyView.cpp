@@ -33,6 +33,7 @@ const base::Version* PolicyView::pin(const std::string& group) const
     }
 
     const auto it = m_product->pins.find("host-group:" + group);
+
     return it == m_product->pins.end() ? nullptr : &it->second;
 }
 

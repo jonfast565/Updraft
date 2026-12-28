@@ -51,6 +51,7 @@ bool validTime(const QString& t)
 {
     static const QRegularExpression re(
         QRegularExpression::anchoredPattern(QStringLiteral("([01]\\d|2[0-3]):[0-5]\\d")));
+
     return re.match(t).hasMatch();
 }
 
@@ -70,6 +71,7 @@ bool hasControlChars(const QString& s)
 QString systemdArg(const QString& arg)
 {
     QString text = arg;
+
     text.replace(u'\\', QStringLiteral("\\\\"))
         .replace(u'"', QStringLiteral("\\\""))
         .replace(u'%', QStringLiteral("%%"))
@@ -183,6 +185,7 @@ QList<QStringList> firewallAdd(const QString& os, const FirewallRule& r, QString
         }
 
         const QString tool = QStringLiteral("/usr/libexec/ApplicationFirewall/socketfilterfw");
+
         return { { tool, QStringLiteral("--add"), r.program }, { tool, QStringLiteral("--unblockapp"), r.program } };
     }
 
@@ -474,6 +477,7 @@ public:
         };
 
         QRandomGenerator rng(1912);
+
         const auto text = [&]
         {
             QString currentText;
@@ -490,6 +494,7 @@ public:
         {
             const QString currentText = text();
             const std::string otherCurrentText = currentText.toStdString();
+
             UPDRAFT_COMPARE(SystemRules::validTime(otherCurrentText), reference::validTime(currentText));
             UPDRAFT_COMPARE(SystemRules::hasControlChars(otherCurrentText), reference::hasControlChars(currentText));
             UPDRAFT_COMPARE(QString::fromStdString(SystemRules::systemdArg(otherCurrentText)),
@@ -526,6 +531,7 @@ public:
 
             QString qnote;
             std::string snote;
+
             UPDRAFT_COMPARE(qt(SystemRules::firewallAdd(os.toStdString(), sr, &snote)),
                             reference::firewallAdd(os, qr, &qnote));
             UPDRAFT_COMPARE(QString::fromStdString(snote), qnote);
@@ -553,6 +559,7 @@ public:
             // where a script and Windows read a quotation mark differently, the arguments are written Windows' way
             reference::TaskDef native = qt_;
             native.args = QString::fromStdString(updraft::uds::Strings::windowsCommand(st.args));
+
             UPDRAFT_COMPARE(qt(SystemRules::windowsTaskCreate(st)), reference::windowsTaskCreate(native));
             UPDRAFT_COMPARE(qt(SystemRules::windowsTaskDelete(st.name)), reference::windowsTaskDelete(qt_.name));
 
@@ -565,6 +572,7 @@ public:
 
             std::string error;
             const std::string plist = SystemRules::launchdTaskPlist(st, &error);
+
             REQUIRE_MESSAGE(!plist.empty(), error.c_str());
             UPDRAFT_COMPARE(tokens(QByteArray::fromStdString(plist)), tokens(reference::launchdTaskPlist(qt_)));
             UPDRAFT_COMPARE(QByteArray::fromStdString(SystemRules::systemdTaskService(st)),

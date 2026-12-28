@@ -2,7 +2,7 @@
 // | File:        BootRules.h                                                                         |
 // | Description: The class BootRules                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/NetNames.h"
@@ -32,6 +32,7 @@ public:
         const bool good = t.starts_with("\\\\") && slash != std::string::npos &&
                           Rules::word(t.substr(2, slash - 2), ".-", 253, ".-") &&
                           Rules::word(t.substr(slash + 1), "-_.$", 80, "-_.$");
+
         return good ? "" : "As \\\\host\\name.";
     }
 

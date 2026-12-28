@@ -29,16 +29,21 @@ public:
         using updraft::base::Json;
         ::updraft::test::TempDir dir;
         const std::string root = dir.path();
+
 #ifndef _WIN32
         // os_cmd: every command runs; the failures are reported together
         Json cmds = Json::Array{};
+
         cmds.push(Json(Json::Array{ "/usr/bin/true" }));
         cmds.push(Json(Json::Array{ "/usr/bin/false" }));
         cmds.push(Json(Json::Array{ "/bin/sh", "-c", "touch '" + root + "/ran'" }));
+
         const std::string why = Undo::apply(Json().set("k", "os_cmd").set("cmds", cmds));
+
         REQUIRE_MESSAGE(why.find("/usr/bin/false") != std::string::npos, why.c_str());
         REQUIRE(::updraft::test::File::exists(dir.filePath("ran")));
 #endif
+
         // ls_default in a sandbox: the stand-in gets the previous app back, keyed by the lower-cased extension
         UPDRAFT_COMPARE(Undo::apply(Json()
                                         .set("k", "ls_default")
@@ -46,16 +51,21 @@ public:
                                         .set("ext", ".ÄCME")
                                         .set("bundle", "com.example.viewer")),
                         std::string());
+
         const auto ls = Json::parse(updraft::test::readAll(dir.filePath("launchservices.json")));
+
         REQUIRE(ls);
         UPDRAFT_COMPARE((*ls)["defaults"][".äcme"].asString(), std::string("com.example.viewer"));
+
         // a damaged stand-in is refused and left as it is
         REQUIRE(updraft::test::writeFile(dir.filePath("launchservices.json"), "{oops"));
         REQUIRE(
             !Undo::apply(Json().set("k", "ls_default").set("root", root).set("ext", ".x").set("bundle", "b")).empty());
         UPDRAFT_COMPARE(updraft::test::readAll(dir.filePath("launchservices.json")), std::string("{oops"));
+
         // service_remove in a sandbox deletes the service's registry tree
         std::string err;
+
         REQUIRE(Registry::open(root, &err)
                     ->set("HKLM\\SYSTEM\\CurrentControlSet\\Services\\Acme", "Start", { "dword", "2" }, &err));
         UPDRAFT_COMPARE(Undo::apply(Json().set("k", "service_remove").set("root", root).set("name", "Acme")),
@@ -66,15 +76,22 @@ public:
     void durableCopyWritesTheBytesAndReportsMissingFiles()
     {
         ::updraft::test::TempDir d;
+
         REQUIRE(d.isValid());
+
         ::updraft::test::File src(d.path() + "/src.bin");
+
         REQUIRE(src.open(::updraft::test::File::WriteOnly));
         src.write("payload");
         src.close();
+
         const std::string dir = d.path();
         std::string err;
+
         REQUIRE_MESSAGE(uds::Files::copyFileDurable(dir + "/src.bin", dir + "/sub/dst.bin", &err), err.c_str());
+
         ::updraft::test::File dst(d.path() + "/sub/dst.bin");
+
         REQUIRE(dst.open(::updraft::test::File::ReadOnly));
         UPDRAFT_COMPARE(dst.readAll(), std::string("payload"));
         REQUIRE(uds::Files::syncFile(dir + "/src.bin", &err));
@@ -91,8 +108,10 @@ public:
     void registryIsCaseInsensitiveAndExtensible()
     {
         OpRegistry registry = OpRegistry::builtin();
+
         REQUIRE(registry.find("DetailPrint"));
         REQUIRE(!registry.find("RegWriteFoo"));
+
         const auto addOperation = [](OpRegistry& reg)
         {
             const auto cap = [](OpEnv&, const OpArgs&)
@@ -109,6 +128,7 @@ public:
 
         {
             const auto names = registry.names();
+
             REQUIRE(std::ranges::find(names, "detailprint") != names.end());
         }
     }
@@ -117,7 +137,9 @@ public:
     {
         UPDRAFT_COMPARE(Undo::apply(base::Json().set("k", "no_such_kind")),
                         std::string("unknown undo action 'no_such_kind'"));
+
         int called = 0;
+
         const auto handler = [&](const base::Json& a)
         {
             ++called;

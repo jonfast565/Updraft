@@ -22,6 +22,7 @@ Refusal::Refusal(const QString& why, QObject* parent)
 void Refusal::exec()
 {
     QEventLoop loop;
+
     const auto onVisibleChanged = [&loop](bool on)
     {
         if (!on)

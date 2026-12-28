@@ -55,9 +55,11 @@ std::string SealedScript::openIn(Command* c, const Open& with, std::string* why)
     }
 
     bool opened = false;
+
     const auto openLetter = [&](std::string_view about, std::string_view letter)
     {
         auto one = with(about, letter);
+
         opened = one.text.has_value();
         return one;
     };

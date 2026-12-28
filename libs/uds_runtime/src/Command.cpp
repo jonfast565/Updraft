@@ -14,6 +14,7 @@ bool Command::split(const std::string& cmd, Command* out, std::string* err)
     if (parts.empty())
     {
         *err = "empty command";
+
         return false;
     }
 

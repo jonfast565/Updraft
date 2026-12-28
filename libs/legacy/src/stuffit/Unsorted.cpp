@@ -36,6 +36,7 @@ Unsorted::Unsorted(const Block& block)
 unsigned char Unsorted::next()
 {
     m_at = m_block.next[m_at];
+
     unsigned char c = m_block.bytes[m_at];
 
     if (m_block.stirred && m_count == m_stir)

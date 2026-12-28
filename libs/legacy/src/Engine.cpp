@@ -85,6 +85,7 @@ std::string Engine::clock() const
 void Engine::addSchedules(Facts* out) const
 {
     fleet::TaskBook tasks;
+
     tasks.restore(m_state.tasks);
 
     for (const auto& t : tasks.coming(m_host.now()))
@@ -96,6 +97,7 @@ void Engine::addSchedules(Facts* out) const
 std::vector<std::pair<std::string, std::string>> Engine::facts() const
 {
     Facts out;
+
     addHealth(&out);
     addHelp(&out);
     addSchedules(&out);
@@ -177,6 +179,7 @@ void Engine::addFleet(Facts* out) const
     const State::Member& me = m_state.member;
     const SettingsKeeper keeper = SettingsKeeper::parse(m_state.settings);
     const auto sent = SettingsSchema::in(keeper.over(base::Json(base::Json::Object{})));
+
     const auto isInForce = [this](const auto* entry)
     {
         return !SettingsSchema::locked(entry->path, m_config.locks);
@@ -184,6 +187,7 @@ void Engine::addFleet(Facts* out) const
 
     const auto inForce = std::count_if(sent.begin(), sent.end(), isInForce);
     const std::size_t ignored = CentralSettings::ignored(keeper, m_host).size();
+
     out->push_back(
         {
             "Fleet server", m_config.report.server->text() +
@@ -207,6 +211,7 @@ void Engine::addCommands(Facts* out) const
 {
     const std::string more =
         std::string(m_config.scripts.enabled ? ", scripts" : "") + (m_config.collect.enabled ? ", files" : "");
+
     out->push_back({ "Commands", m_config.report.commands ? "yes" + more : "no" });
 
     const Config::Desktop& desktop = m_config.desktop;
@@ -230,6 +235,7 @@ void Engine::addCommands(Facts* out) const
 void Engine::addCatalogue(Facts* out) const
 {
     const Catalog* catalog = m_catalogue ? m_catalogue->current() : nullptr;
+
     out->push_back(
     {
         "Software catalogue", !m_catalogueTrouble.empty() ? m_catalogueTrouble
@@ -251,6 +257,7 @@ bool Engine::open(std::string* why)
     if (!m_host.makeFolder(m_folder))
     {
         *why = "Cannot create " + m_folder;
+
         return false;
     }
 
@@ -343,8 +350,10 @@ bool Engine::talk(bool takeCommands)
     }
 
     m_host.working("Asking the fleet server");
+
     const std::string trust = followTrust(); // it says which server is the fleet's
     bool news = false;
+
     m_fleetTrouble = m_membership->talk(about(), *m_commands, takeCommands, &news);
 
     if (m_membership->reached())
@@ -422,6 +431,7 @@ Commands::Outcome Engine::orderedDesk(const fleet::Command& c, const fleet::Appr
     Desk::End end = Desk(m_host, m_config.desktop, m_state, scopeId(), m_membership->signing())
                         .run(c, by, m_membership->ticket(c.desktop.session), relay);
     *said = std::move(end.detail);
+
     return { end.outcome, end.code };
 }
 
@@ -471,6 +481,7 @@ Commands::Outcome Engine::ordered(const fleet::Command& c)
     }
 
     const Outcome end = installOrdered(c);
+
     dropFailedChoices();
     return end;
 }
@@ -491,6 +502,7 @@ Commands::Outcome Engine::installOrdered(const fleet::Command& c)
     if (offer.kind == Offer::Kind::Current)
     {
         const auto& installed = m_state.products[c.product].installed;
+
         return installed && (c.version.empty() || installed->toString() == c.version) ? Outcome{ "applied", "" }
                                                                                       : Outcome{ "failed", "install" };
     }
@@ -546,6 +558,7 @@ Commands::Outcome Engine::orderedBack(const fleet::Command& c)
 std::string Engine::readyReason(const Product& product, const Offer& offer) const
 {
     const std::string why = gate(product, offer).reason;
+
     return why.empty() ? "approval" : why; // it was tried before, skipped, or updates are paused: a person decides
 }
 
@@ -693,6 +706,7 @@ base::Json Engine::productsReport() const
                          .set("channel", product.channel)
                          .set("install_mode", product.automatic ? "auto" : "ask")
                          .set("delivery", "vendor");
+
         about.set("installed", known != m_state.products.end() && known->second.installed
                                    ? known->second.installed->toString()
                                    : std::string());
@@ -775,6 +789,7 @@ void Engine::tellEnd(const Product& product, const Attempt& a, const std::string
                           .set("agent", kVersion.toString())
                           .set("product", product.name)
                           .set("from", from);
+
     json.set("version", a.version.toString())
         .set("channel", product.channel)
         .set("kind", from.empty() ? "install" : "update")
@@ -876,13 +891,16 @@ bool Engine::check(std::string* why)
 {
     m_offers.clear();
     m_policy.reset();
+
     // Read before the trust file and checked after it: whoever replaces both puts the trust file there first.
     const auto file = Release::policy(m_host, m_config);
+
     m_nothingYet = !file && awaitsFirstPolicy(file.error().message);
 
     if (!file)
     {
         *why = m_nothingYet ? "The fleet has published nothing yet" : file.error().message;
+
         return false;
     } // a server that is not there is not asked twice
 
@@ -893,6 +911,7 @@ bool Engine::check(std::string* why)
     if (!bad.empty())
     {
         *why = m_config.policyPath + ": " + bad + (trust.empty() ? "" : " (" + trust + ")");
+
         return false;
     }
 
@@ -901,6 +920,7 @@ bool Engine::check(std::string* why)
     if (!policy)
     {
         *why = "The policy is invalid: " + bad;
+
         return false;
     }
 
@@ -927,6 +947,7 @@ bool Engine::check(std::string* why)
 bool Engine::awaitsFirstPolicy(const std::string& why) const
 {
     const auto& fleet = m_config.report.server;
+
     return fleet && m_config.updates.web() && m_config.updates.server() == fleet->server() &&
            m_config.updates.port() == fleet->port() && m_state.policies.lastSerial() < 0 &&
            why.find(Download::kMissing) != std::string::npos;
@@ -987,6 +1008,7 @@ std::string Engine::followTrust()
     const std::string roots =
         m_trust.rootSigned(file->bytes, file->signature) ? std::string() : Release::roots(m_host, m_config);
     const auto taken = next.take(file->bytes, file->signature, &why, roots);
+
     m_trustRefused = taken == Trust::Taken::Refused ? why : std::string();
 
     if (taken == Trust::Taken::Refused)
@@ -1045,6 +1067,7 @@ Resolution Engine::resolved(const Policy& policy, const ResolveContext& ctx) con
 {
     const auto gone = m_state.had.find(ctx.product);
     const auto had = ctx.installed || gone == m_state.had.end() ? ctx.installed : std::optional<Version>(gone->second);
+
     return GoingBack(m_trust, policy, m_state.policies.newestBy(), scopeId(), m_host.now())
         .check(policy.resolve(ctx), ctx, had);
 }
@@ -1142,6 +1165,7 @@ Engine::Offer Engine::offerOf(const Policy& policy, const Product& product, cons
     };
 
     const PolicyTarget target = PolicyTarget::of(policy, ctx, resolution);
+
     offer.forceAfterHours = target.forceAfterHours;
     offer.floor = target.floor;
     offer.until = target.waitsUntil(m_host.now());
@@ -1218,6 +1242,7 @@ Engine::Offer Engine::exactly(const Product& product, const Version& version, Fo
     {
         Offer no = refused(why);
         no.settings = settings;
+
         return no;
     }
 
@@ -1353,6 +1378,7 @@ std::string Engine::vendorAddress(const Artifact& a, Address* from) const
     }
 
     *from = *address;
+
     return {};
 }
 
@@ -1363,6 +1389,7 @@ bool Engine::install(const std::string& name, std::string* why)
     if (!product)
     {
         *why = name + " is not in the settings";
+
         return false;
     }
 
@@ -1371,6 +1398,7 @@ bool Engine::install(const std::string& name, std::string* why)
     if (it == m_offers.end())
     {
         *why = "Not checked yet";
+
         return false;
     }
 
@@ -1382,6 +1410,7 @@ bool Engine::install(const std::string& name, std::string* why)
     }
 
     *why = offer.kind == Offer::Kind::Current ? name + " is up to date" : offer.reason;
+
     return false;
 }
 
@@ -1437,12 +1466,14 @@ bool Engine::due(const Product& product) const
 
     const bool tried = state.last.result != Attempt::Result::None && state.last.version == *offer.version;
     const bool chosen = state.later && state.later->version == *offer.version;
+
     return (!tried || chosen) && gate(product, offer).reason.empty();
 }
 
 void Engine::installAutomatic()
 {
     followAssigned();
+
     std::vector<const Product*> all;
 
     for (const Product& p : m_config.products)
@@ -1465,6 +1496,7 @@ void Engine::installThese(const std::vector<const Product*>& all)
     for (const Product* p : all)
     {
         std::string why; // kept in the state, where status() reads it
+
         run(*p, Offer(m_offers[p->name]), &why);
         ++m_step.number;
     }
@@ -1502,12 +1534,14 @@ bool Engine::known(const std::string& product, std::string* why) const
     if (!m_config.product(product))
     {
         *why = product + " is not in the settings";
+
         return false;
     }
 
     if (!m_offers.count(product))
     {
         *why = "Not checked yet";
+
         return false;
     }
 
@@ -1518,6 +1552,7 @@ bool Engine::pause(bool paused, std::string* why)
 {
     State next = m_state;
     next.paused = paused;
+
     return save(std::move(next), why);
 }
 
@@ -1533,11 +1568,13 @@ bool Engine::skip(const std::string& product, std::string* why)
     if (offer.kind != Offer::Kind::Ready && offer.kind != Offer::Kind::Waiting)
     {
         *why = "There is nothing to skip";
+
         return false;
     }
 
     State next = m_state;
     next.products[product].skipped = offer.version;
+
     next.products[product].later.reset();
     return save(std::move(next), why);
 }
@@ -1547,10 +1584,12 @@ bool Engine::offerAgain(const std::string& product, std::string* why)
     if (!m_config.product(product))
     {
         *why = product + " is not in the settings";
+
         return false;
     }
 
     State next = m_state;
+
     next.products[product].skipped.reset();
     return save(std::move(next), why);
 }
@@ -1597,12 +1636,14 @@ bool Engine::later(const std::string& product, const std::string& when, std::str
     if (offer.kind != Offer::Kind::Ready && offer.kind != Offer::Kind::Waiting)
     {
         *why = "There is nothing to install";
+
         return false;
     }
 
     if (offer.attended())
     {
         *why = "It asks questions: install it while somebody is here";
+
         return false;
     }
 
@@ -1618,6 +1659,7 @@ bool Engine::later(const std::string& product, const std::string& when, std::str
         if (otherProduct.schedule.empty() && m_config.schedule.empty() && !m_config.window.enabled)
         {
             *why = "The settings have no maintenance_window or install_schedule";
+
             return false;
         }
     }
@@ -1633,6 +1675,7 @@ bool Engine::later(const std::string& product, const std::string& when, std::str
 
     State next = m_state;
     next.products[product].later = later;
+
     next.products[product].skipped.reset();
     return save(std::move(next), why);
 }
@@ -1648,11 +1691,13 @@ bool Engine::setChannel(const std::string& product, const std::string& channel, 
     if (!policy || !policy->channels.count(channel))
     {
         *why = "There is no channel \"" + channel + "\"";
+
         return false;
     }
 
     State next = m_state;
     next.products[product].channel = channel;
+
     next.products[product].later.reset();
 
     if (!save(std::move(next), why))
@@ -1667,6 +1712,7 @@ bool Engine::setChannel(const std::string& product, const std::string& channel, 
 
     Product& found = *std::find_if(m_config.products.begin(), m_config.products.end(), hasName);
     found.channel = channel;
+
     m_offers[product] = offerFor(*m_policy, found);
     noteOffers();
     return true;
@@ -1693,6 +1739,7 @@ std::string Engine::uninstallRefusal(const Product& product, const Offer& curren
 
     const std::string why =
         artifact.external() ? uninstallerRefusal(*artifact.installer) : "The publisher names no way to uninstall it";
+
     return why.empty() ? why
                        : why + ": remove " + product.name + " " + current.version->toString() +
                              " by hand, then install the older version";
@@ -1736,6 +1783,7 @@ std::string Engine::runUninstaller(const InstallerSpec& spec, const Version& ver
 
     request.timeoutSeconds = spec.timeoutMinutes * 60;
     m_host.working("Removing " + version.toString());
+
     const RunResult result = m_host.runInstalled(request);
 
     if (result.end == RunResult::End::Exited &&
@@ -1766,6 +1814,7 @@ bool Engine::rollBack(const std::string& name, std::string* why, bool byItself)
     if (!before.installed || !before.previous || !(*before.previous < *before.installed))
     {
         *why = "There is no earlier version to go back to";
+
         return false;
     }
 
@@ -1774,6 +1823,7 @@ bool Engine::rollBack(const std::string& name, std::string* why, bool byItself)
     if (older.kind != Offer::Kind::Ready)
     {
         *why = older.reason;
+
         return false;
     }
 
@@ -1822,6 +1872,7 @@ bool Engine::goBack(const Product& product, const Offer& older, bool chosen, std
     if (*why = vendor ? runUninstaller(*current.artifact.installer, leaving) : std::string(); !why->empty())
     {
         std::string unsaved;
+
         remember(product, Attempt::Result::Failed, chosen ? leaving : *older.version,
                  "Could not be rolled back: " + *why, &unsaved);
         return false;
@@ -1853,8 +1904,11 @@ bool Engine::goBack(const Product& product, const Offer& older, bool chosen, std
     }
 
     Product plain = product;
+
     plain.healthCheck.clear(); // the way out is never blocked by it
+
     const bool done = execute(plain, older, file, why);
+
     m_offers[product.name] = offerFor(*m_policy, product);
     return done;
 }
@@ -1872,6 +1926,7 @@ bool Engine::reinstall(const std::string& name, std::string* why)
     if (!installed)
     {
         *why = name + " is not installed";
+
         return false;
     }
 
@@ -1880,11 +1935,13 @@ bool Engine::reinstall(const std::string& name, std::string* why)
     if (again.kind != Offer::Kind::Ready)
     {
         *why = again.reason;
+
         return false;
     }
 
     const Offer offered = m_offers[name];
     const bool done = run(product, again, why);
+
     m_offers[name] = offered; // a newer one is still on offer
     return done;
 }
@@ -1963,6 +2020,7 @@ std::string Engine::fetch(const Product& product, const Offer& offer, std::strin
 
     m_host.remove(*file);
     say(m_config.updates.kind() == Address::Kind::Folder ? "Copying" : "Downloading", product, offer);
+
     std::string why;
     Address from;
 
@@ -2035,11 +2093,14 @@ std::string Engine::health(const Product& product) const
     }
 
     m_host.working("Checking " + product.name);
+
     RunRequest request;
     request.file = product.healthCheck[0];
     request.folder = m_host.paths().join(m_folder, "work");
+
     request.args.assign(product.healthCheck.begin() + 1, product.healthCheck.end());
     request.timeoutSeconds = product.healthCheckSeconds;
+
     const RunResult result = m_host.runInstalled(request);
 
     if (result.end == RunResult::End::Exited && result.exitCode == 0)
@@ -2061,7 +2122,9 @@ std::string Engine::health(const Product& product) const
 RunResult Engine::runInstaller(const Product& product, const Offer& offer, const std::string& file)
 {
     const InstallerSpec& spec = *offer.artifact.installer;
+
     say("Checking", product, offer);
+
     RunResult result;
 
     if (!Files::matches(m_host, file, offer.artifact.size, offer.artifact.sha256)) // once more, right before it runs
@@ -2146,6 +2209,7 @@ bool Engine::execute(const Product& product, const Offer& offer, const std::stri
     }
 
     *why = saved ? end.message : unsaved;
+
     return saved && end.result != Attempt::Result::Failed;
 }
 
@@ -2170,6 +2234,7 @@ bool Engine::setUp(const Product& product, const Offer& offer, const std::string
     }
 
     say("Checking", product, offer);
+
     Setup setup(m_host, m_folder);
     bool restart = offer.artifact.requiresReboot;
     std::string failed;
@@ -2208,6 +2273,7 @@ bool Engine::setUp(const Product& product, const Offer& offer, const std::string
     if (const std::string ill = failed.empty() && !restart ? health(product) : std::string(); !ill.empty())
     {
         const std::string left = setup.putBack();
+
         failed = "Health check failed (" + ill + ")" +
                  (!left.empty() ? ". " + left
                   : before      ? ", back to " + before->toString()
@@ -2232,6 +2298,7 @@ bool Engine::finished(const Product& product, const Offer& offer, bool restart, 
     if (!failed.empty())
     {
         *why = remember(product, Attempt::Result::Failed, *offer.version, failed, &unsaved) ? failed : unsaved;
+
         return false;
     }
 
@@ -2271,6 +2338,7 @@ std::string Engine::proof(const std::string& program, const Version& version) co
     request.args = { "is-version", version.toString() };
     request.timeoutSeconds = 60;
     const RunResult result = m_host.runInstalled(request);
+
     return result.end == RunResult::End::Exited && result.exitCode == 0
                ? std::string()
                : "The new version does not run on this computer";
@@ -2316,6 +2384,7 @@ bool Engine::handOver(const Product& product, const Offer& offer, const std::str
     }
 
     say("Checking", product, offer);
+
     Setup setup(m_host, m_folder);
     bool restart = false;
     std::string failed;
@@ -2372,6 +2441,7 @@ bool Engine::handToCopy(const Product& product, const Offer& offer, const std::s
     }
 
     say("Checking", product, offer);
+
     const OwnInstaller installer(m_host, m_folder);
     std::string failed;
 
@@ -2407,6 +2477,7 @@ bool Engine::replaceBy(const std::string& name, const std::string& version, std:
     if (!m_takesOver || !product.self || !wanted || !m_host.cameByMsi())
     {
         *why = "Updraft does this by itself";
+
         return false;
     }
 
@@ -2426,6 +2497,7 @@ bool Engine::replaceBy(const std::string& name, const std::string& version, std:
     }
 
     m_host.remove(file);
+
     bool restart = false;
 
     if (failed.empty())
@@ -2465,6 +2537,7 @@ std::string Engine::setUpMsi(const Version& version, bool* restart)
 
     bool later = false;
     const std::string left = installer.run(kVersion, Way::Back, &later);
+
     return failed + (left.empty() ? ", back to " + kVersion.toString() : ". " + left);
 }
 
@@ -2481,6 +2554,7 @@ bool Engine::takeOver(const std::string& name, std::string* why)
     if (!product.self || me.kind != Offer::Kind::Ready)
     {
         *why = product.self ? me.reason : name + " is not Updraft itself";
+
         return product.self && finished(product, { me.kind, kVersion, {}, {} }, false, me.reason, why);
     }
 
@@ -2520,6 +2594,7 @@ bool Engine::unhealthy(const Product& product, const Offer& offer, const std::st
     *why = said + (older          ? ", back to " + m_state.products[product.name].installed->toString()
                    : back.empty() ? ""
                                   : ". " + back);
+
     return false;
 }
 
@@ -2527,6 +2602,7 @@ bool Engine::unhealthy(const Product& product, const Offer& offer, const std::st
 Attempt Engine::judge(const InstallerSpec& spec, const RunResult& r, bool* restart) const
 {
     using R = Attempt::Result;
+
     const auto as = [](R result, std::string message)
     {
         return Attempt
@@ -2559,6 +2635,7 @@ Attempt Engine::judge(const InstallerSpec& spec, const RunResult& r, bool* resta
     if (Words::has(spec.rebootCodes, r.exitCode))
     {
         *restart = true;
+
         return as(R::Installed, {});
     }
 
@@ -2602,7 +2679,9 @@ ProductStatus Engine::statusOf(const Product& product) const
     }
 
     status.canInstall = offer.kind == Offer::Kind::Ready;
+
     const bool open = status.canInstall || offer.kind == Offer::Kind::Waiting;
+
     status.skipped = open && state.skipped == offer.version;
     status.canLater = open && !offer.attended();
     status.canWindow =
@@ -2690,6 +2769,7 @@ void Engine::describeOffer(ProductStatus& status, const Product& product, const 
         const auto currentGate = gate(product, offer);
         const bool byItself = !status.attended && !m_state.paused && !currentGate.reason.empty() && currentGate.until;
         const std::string manual = offer.back ? "The publisher goes back to " + status.available : "Ready to install";
+
         return tell(&status, K::Ready, byItself && currentGate.reason != "approval" ? "Scheduled" : "Ready",
                     byItself ? "Installs by itself after " + when(*currentGate.until) : manual);
     }
@@ -2724,6 +2804,7 @@ void Engine::tell(ProductStatus* status, ProductStatus::Kind kind, std::string s
 std::string Engine::headline(const std::vector<ProductStatus>& all)
 {
     using K = ProductStatus::Kind;
+
     const auto count = [&all](auto what)
     {
         return int(std::count_if(all.begin(), all.end(), what));
@@ -2735,6 +2816,7 @@ std::string Engine::headline(const std::vector<ProductStatus>& all)
     };
 
     const int ready = count(command);
+
     const auto isInTrouble = [](const ProductStatus& s)
     {
         return s.kind == K::Failed || s.kind == K::Blocked;

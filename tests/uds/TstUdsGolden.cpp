@@ -73,12 +73,14 @@ void checkGolden(const std::string& name, const std::string& actual)
     if (::updraft::test::Env::isSet("UPDATE_GOLDENS"))
     {
         ::updraft::test::File f(path);
+
         REQUIRE(f.open(::updraft::test::File::WriteOnly | ::updraft::test::File::Truncate));
         f.write(actual);
         return;
     }
 
     const std::string expected = readAll(path);
+
     REQUIRE_MESSAGE(!expected.empty(), ("missing golden " + path + " (run with UPDATE_GOLDENS=1)").c_str());
     UPDRAFT_COMPARE(std::string(actual), std::string(expected));
 }
@@ -101,6 +103,7 @@ public:
     void basicScriptCompilesForEveryTarget()
     {
         UPDRAFT_FETCH(std::string, target);
+
         CompileOptions options;
         options.target = *Target::parse(target);
         options.payloadDir = kData + "/golden/payload";
@@ -113,6 +116,7 @@ public:
         }
 
         REQUIRE_MESSAGE(compiled.ok(), (msgs).c_str());
+
         ::updraft::base::Json j = compiled.program->toJson();
         ::updraft::base::Json src = ::updraft::test::JsonOps::array();
 
@@ -122,7 +126,9 @@ public:
         }
 
         j.set("sources", src);
+
         const std::string text = ::updraft::base::Json(normalize(j)).dumpPretty();
+
         checkGolden("basic." + target + ".json", text);
     }
 
@@ -131,7 +137,9 @@ public:
         CompileOptions options;
         options.target = *Target::parse("linux-x64");
         const auto compiled = compileFile(kData + "/golden/errors.uds", options);
+
         REQUIRE(!compiled.ok());
+
         std::string text;
 
         for (const auto& d : compiled.diagnostics)
@@ -149,6 +157,7 @@ public:
         options.payloadDir = kData + "/golden/payload";
         const auto compiled = compileFile(kData + "/golden/basic.uds", options);
         const auto otherCompiled = compileFile(kData + "/golden/basic.uds", options);
+
         UPDRAFT_COMPARE(compiled.program->dump(), otherCompiled.program->dump());
     }
 
@@ -160,6 +169,7 @@ public:
         for (int cut = 0; cut <= std::ssize(src); ++cut)
         {
             const auto compiled = compileSource("fuzz.uds", src.substr(0, cut), options);
+
             REQUIRE_MESSAGE((compiled.ok() || !compiled.diagnostics.empty()),
                             (::updraft::base::Text::qtArg(std::string("cut %1"), std::to_string(cut))).c_str());
         }
@@ -197,6 +207,7 @@ public:
             }
 
             const auto compiled = compileSource("fuzz.uds", text, options);
+
             REQUIRE_MESSAGE((compiled.ok() || !compiled.diagnostics.empty()),
                             (::updraft::base::Text::qtArg(std::string("iteration %1"), std::to_string(iter))).c_str());
         }
@@ -222,8 +233,10 @@ public:
     void hostileSizes()
     {
         CompileOptions options;
+
         // very long line
         REQUIRE(!compileSource("x.uds", "Name \"" + std::string(100000, 'a') + "\"\n", options).ok());
+
         // deep nesting of blocks
         std::string deep = "Function f\n";
 
@@ -233,6 +246,7 @@ public:
         }
 
         REQUIRE(!compileSource("x.uds", deep, options).ok());
+
         // macro bomb: each level doubles
         std::string bomb = "!macro M0\nDetailPrint \"x\"\n!macroend\n";
 
@@ -243,7 +257,9 @@ public:
         }
 
         bomb += "Function f\n!insertmacro M29\nFunctionEnd\n";
+
         const auto compiled = compileSource("x.uds", bomb, options);
+
         REQUIRE(!compiled.ok()); // capped, not exponential time/memory
     }
 };

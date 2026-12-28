@@ -9,6 +9,7 @@ public:
     void aReleaseGoesToTheServer()
     {
         ReleaseQuickBench bench;
+
         bench.go();
         bench.open();
         REQUIRE((bench.output->consoles() && bench.output->onServer() && !bench.output->server().isEmpty()));
@@ -22,6 +23,7 @@ public:
     void whoMayNotPublishIsTold()
     {
         ReleaseQuickBench bench;
+
         REQUIRE(bench.packager->output()->consoles());
         bench.open();
         REQUIRE(bench.packager->whyNot().contains("Sign in"));

@@ -31,6 +31,7 @@ public:
         currentGrant.number = number ? number : editor.nextNumber(id, now);
         currentGrant.issued = f.start;
         currentGrant.kind = kind;
+
         return Json()
             .set("do", "grant")
             .set("text", currentGrant.dump())
@@ -48,6 +49,7 @@ public:
         }
 
         const auto parsed = CatalogChanges::parse(list, &why);
+
         return parsed ? parsed->apply(&editor, trust, now) : why;
     }
 
@@ -70,7 +72,9 @@ public:
                                     .set("summary", "Web browser"))
         }),
                  "");
+
         const auto* found = editor.catalog().find("firefox");
+
         REQUIRE(found);
         CHECK((found->name == "Firefox" && found->approval && found->category == "browsers"));
         CHECK_EQ(make({ describe("firefox", Json().set("summary", Json()).set("approval", false)) }), "");
@@ -115,14 +119,19 @@ public:
     void aMadeUpNumberStandsInNobodysWay()
     {
         const CatalogEditor kept = editor; // the cases of a suite share it
+
         CHECK_EQ(make({ grant("app", pat) }), "");
+
         Json there = Json::parse(editor.catalog().dump())->set("serial", 1);
         Json::Array packages = there["packages"].array();
         Json approvedOne = packages[0]["grant"];
         Json one = *Json::parse(approvedOne["text"].asString());
+
         packages[0].set("grant",
                         approvedOne.set("text", one.set("number", std::int64_t(9'000'000'000'000'000)).dump()));
+
         const auto made = CatalogEditor::parse(there.set("packages", Json(std::move(packages))).dump());
+
         REQUIRE(made);
         editor = *made;
         CHECK(editor.nextNumber("app", now) < 9'000'000'000'000);
@@ -138,10 +147,14 @@ public:
         TestFleet fleet;
         const std::string ann = fleet.person("ann", { "grant" });
         const std::string ben = fleet.person("ben", { "grant" });
+
         trust = fleet.trust();
+
         const Json old = grant("left", ann);
+
         CHECK_EQ(make({ old }), "");
         CHECK_EQ(make({ grant("left", ben, 0, Grant::Kind::Withdrawn) }), "");
+
         const auto hasId = [](const Account& a)
         {
             return a.id == "ben";
@@ -157,7 +170,9 @@ public:
     void allOfItOrNothing()
     {
         CHECK_EQ(make({ grant("app", pat) }), "");
+
         const std::string before = editor.catalog().dump();
+
         CHECK_EQ(make({ describe("app", Json().set("name", "New")), describe("gone", Json().set("name", "x")) }),
                  "there is no package gone");
         CHECK_EQ(make({ describe("app", Json().set("category", "gone")) }), "app: there is no category gone");
@@ -183,21 +198,28 @@ public:
         to.kind = publish::Destination::Kind::Folder;
         to.folder = dir.path();
         const publish::PolicyPublisher folder(to, {});
+
         REQUIRE((folder.catalog() && folder.catalog()->json.empty()));
         CHECK_EQ(make({ grant("app", pat), change("expire").set("days", 30) }), "");
+
         std::string why;
         auto first = editor;
         const auto one = first.finish(server, &why, now);
+
         REQUIRE_MESSAGE(one, why);
         CHECK((one->serial == 1 && first.catalog().expires && !first.catalog().expired(now) &&
                first.catalog().expired(now + 31 * TestFleet::kDay)));
         CHECK_EQ(folder.publishCatalog({ one->json, one->signature }, trust).why, "");
         CHECK_EQ(folder.catalog()->json, one->json);
+
         const auto other = editor.finish(server, &why, now + std::chrono::hours(1)); // made from the same one
+
         REQUIRE(other);
         CHECK(folder.publishCatalog({ other->json, other->signature }, trust).taken);
+
         auto next = *CatalogEditor::parse(one->json);
         const auto byPat = next.finish(pat, &why, now); // may let software in, but does not decide what is shown
+
         REQUIRE(byPat);
         CHECK_EQ(folder.publishCatalog({ byPat->json, byPat->signature }, trust).why,
                  "Machines would refuse this catalogue: pat may not approve this: it needs the right 'software'");

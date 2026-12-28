@@ -481,6 +481,7 @@ bool readFileLimited(const QString& path, qint64 maxBytes, QByteArray* out, QStr
     }
 
     *out = file.readAll();
+
     return true;
 }
 
@@ -557,6 +558,7 @@ public:
         UPDRAFT_FETCH(QString, op);
         UPDRAFT_FETCH(QString, from);
         UPDRAFT_FETCH(QString, to);
+
         Twins twins;
         QString qerr;
         std::string serr;
@@ -568,6 +570,7 @@ public:
         if ((op == "copyTree" || op == "moveTree") && fromMissing)
         {
             const QStringList before = twins.stdTree();
+
             REQUIRE((op == "copyTree" ? !Files::copyTree(twins.b(from), twins.b(to), &serr)
                                       : !Files::moveTree(twins.b(from), twins.b(to), &serr)));
             UPDRAFT_COMPARE(twins.stdTree(),
@@ -579,9 +582,12 @@ public:
             !QFileInfo(twins.a(from)).isSymLink())
         {
             QByteArray want;
+
             REQUIRE(reference::readFileLimited(twins.a(from), 1 << 20, &want, &qerr));
             REQUIRE(Files::moveTree(twins.b(from), twins.b(to), &serr));
+
             std::string got;
+
             REQUIRE(
                 Files::readLink(twins.b(to)).empty()); // the link is replaced, as copyFile does; Qt wrote through it
             REQUIRE(Files::readFileLimited(twins.b(to), 1 << 20, &got, &serr));
@@ -597,6 +603,7 @@ public:
             // onto itself nothing is lost; the Qt helpers lost it. A link copied as a file becomes the file.
             const QStringList before = twins.stdTree();
             const std::string want = updraft::test::readAll(twins.b(from));
+
             REQUIRE((op == "copyFile"   ? Files::copyFile(twins.b(from), twins.b(to), &serr)
                      : op == "copyTree" ? Files::copyTree(twins.b(from), twins.b(to), &serr)
                                         : Files::moveTree(twins.b(from), twins.b(to), &serr)));
@@ -613,6 +620,7 @@ public:
         if (op == "copyFile" && !QFileInfo(twins.a(from)).isFile())
         {
             const QStringList before = twins.stdTree();
+
             REQUIRE(!Files::copyFile(twins.b(from), twins.b(to), &serr));
             UPDRAFT_COMPARE(twins.stdTree(),
                             before); // the Qt helpers had deleted what was there before they found nothing to copy
@@ -693,7 +701,9 @@ public:
         REQUIRE_MESSAGE(
             q == s,
             qPrintable(QString("qt %1 (%2), std %3 (%4)").arg(q).arg(qerr).arg(s).arg(QString::fromStdString(serr))));
+
         const QString differences = twins.differences();
+
         REQUIRE_MESSAGE(differences.isEmpty(), qPrintable(differences));
     }
 };

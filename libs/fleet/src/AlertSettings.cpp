@@ -26,6 +26,7 @@ void AlertSettings::readRules(const Json& list, AlertSettings* out, std::string*
     if (!list.isArray() || list.size() > AlertSettings::kMaxRules)
     {
         *why = "rules: must be a list of at most 200";
+
         return;
     }
 
@@ -34,6 +35,7 @@ void AlertSettings::readRules(const Json& list, AlertSettings* out, std::string*
     {
         AlertSettings::Rule rule;
         Members members(one, "rules", why);
+
         members.text("rule", &rule.rule).number("minutes", &rule.minutes).end();
 
         if (rule.rule.empty() || !plainText(rule.rule, 100) || !seen.insert(rule.rule).second)
@@ -74,6 +76,7 @@ std::optional<int> AlertSettings::minuteOfDay(std::string_view t)
 
     const int h = (t[0] - '0') * 10 + t[1] - '0';
     const int m = (t[3] - '0') * 10 + t[4] - '0';
+
     return h < 24 && m < 60 ? std::optional(h * 60 + m) : std::nullopt;
 }
 
@@ -290,6 +293,7 @@ Json AlertSettings::toJson(bool secrets) const
 void AlertSettings::readMail(const Json& o, Mail* out, std::string* why)
 {
     Members in(o, "mail", why);
+
     in.flag("on", &out->on)
         .text("server", &out->server)
         .number("port", &out->port)
@@ -317,7 +321,9 @@ void AlertSettings::readMail(const Json& o, Mail* out, std::string* why)
 std::optional<AlertSettings> AlertSettings::read(const Json& j, std::string* why)
 {
     AlertSettings settings;
+
     why->clear();
+
     Members all(j, {}, why);
 
     if (const Json* taken = all.take("contact"))

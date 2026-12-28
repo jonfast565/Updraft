@@ -39,6 +39,7 @@ public:
         const auto fail = [why](const char* what)
         {
             *why = std::string("unsupported: ") + what;
+
             return false;
         };
 
@@ -50,6 +51,7 @@ public:
 
         const auto platform =
             reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(eglGetProcAddress("eglGetPlatformDisplayEXT"));
+
         m_display = platform ? platform(EGL_PLATFORM_SURFACELESS_MESA, nullptr, nullptr) : EGL_NO_DISPLAY;
 
         if (m_display == EGL_NO_DISPLAY)
@@ -63,7 +65,9 @@ public:
         }
 
         eglBindAPI(EGL_OPENGL_ES_API);
+
         const EGLint attributes[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
+
         m_context = eglCreateContext(m_display, EGLConfig(nullptr), EGL_NO_CONTEXT, attributes);
 
         if (m_context == EGL_NO_CONTEXT || !eglMakeCurrent(m_display, EGL_NO_SURFACE, EGL_NO_SURFACE, m_context))
@@ -94,11 +98,13 @@ public:
         if (image == EGL_NO_IMAGE_KHR)
         {
             *why = "the graphics driver did not take the screen's picture";
+
             return nullptr;
         }
 
         GLuint textures[2] = {};
         GLuint frame = 0;
+
         glGenTextures(2, textures);
         glBindTexture(GL_TEXTURE_2D, textures[1]);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, s.width, s.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
@@ -110,15 +116,23 @@ public:
         glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         imageTarget(GL_TEXTURE_EXTERNAL_OES, image);
         glViewport(0, 0, s.width, s.height);
+
         static constexpr GLfloat corners[] = { -1, -1, 1, -1, -1, 1, 1, 1 };
+
         glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, corners);
         glEnableVertexAttribArray(0);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+
         auto out = std::make_shared<Picture>(s.width, s.height);
+
         glPixelStorei(GL_PACK_ALIGNMENT, 1);
+
         std::vector<std::uint8_t> row(std::size_t(s.width) * 4 * std::size_t(s.height));
+
         glReadPixels(0, 0, s.width, s.height, GL_RGBA, GL_UNSIGNED_BYTE, row.data());
+
         const bool ok = glGetError() == GL_NO_ERROR;
+
         glDeleteFramebuffers(1, &frame);
         glDeleteTextures(2, textures);
         destroyImage(m_display, image);
@@ -126,6 +140,7 @@ public:
         if (!ok)
         {
             *why = "the graphics driver could not read the screen's picture";
+
             return nullptr;
         }
 
@@ -206,6 +221,7 @@ private:
              { std::pair{ GLenum(GL_VERTEX_SHADER), corner }, { GLenum(GL_FRAGMENT_SHADER), colour } })
         {
             const GLuint luint = glCreateShader(kind);
+
             glShaderSource(luint, 1, &text, nullptr);
             glCompileShader(luint);
             glAttachShader(gLuint, luint);
@@ -213,7 +229,9 @@ private:
 
         glBindAttribLocation(gLuint, 0, "at");
         glLinkProgram(gLuint);
+
         GLint ok = 0;
+
         glGetProgramiv(gLuint, GL_LINK_STATUS, &ok);
         glUseProgram(gLuint);
         return ok != 0;
@@ -222,9 +240,11 @@ private:
     bool load(void* egl, void* gl)
     {
         bool all = true;
+
         const auto get = [&all](void* from, const char* name, auto* to)
         {
             *to = reinterpret_cast<std::remove_pointer_t<decltype(to)>>(::dlsym(from, name));
+
             all = all && *to;
         };
 #define E(name) get(egl, #name, &name)
@@ -321,6 +341,7 @@ GlImport::~GlImport() = default;
 std::unique_ptr<GlImport> GlImport::make(std::string* why)
 {
     std::unique_ptr<GlImport> import(new GlImport);
+
     return import->d->open(why) ? std::move(import) : nullptr;
 }
 

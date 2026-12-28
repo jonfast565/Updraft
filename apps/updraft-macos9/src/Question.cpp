@@ -19,6 +19,7 @@ bool Question::confirm(const legacy::Contents::Question& question)
     Str255 text;
     Str255 yes;
     Str255 no;
+
     MacFile::pstring(question.title, title);
     MacFile::pstring(question.text, text);
     MacFile::pstring(question.button, yes);
@@ -41,6 +42,7 @@ bool Question::confirm(const legacy::Contents::Question& question)
     };
 
     short hit = 0;
+
     return platinum::StandardAlert(platinum::kCautionAlert, title, text, &buttons, &hit) == noErr && hit == 1;
 }
 
@@ -49,9 +51,12 @@ legacy::Screen::Answer Question::allow(const std::string& what, int seconds)
     using Answer = legacy::Screen::Answer;
     Str255 title;
     Str255 text;
+
     MacFile::pstring(what, title);
     MacFile::pstring("Denied by itself after " + std::to_string(seconds) + " seconds.", text);
+
     static const ModalFilterUPP waits = NewModalFilterUPP(&Patience::filter);
+
     InitCursor(); // it was the watch
 
     const platinum::AlertButtons buttons =
@@ -68,7 +73,9 @@ legacy::Screen::Answer Question::allow(const std::string& what, int seconds)
     };
 
     short hit = 0;
+
     Patience::begin(seconds);
+
     const bool asked = platinum::StandardAlert(platinum::kCautionAlert, title, text, &buttons, &hit) == noErr;
 
     if (Patience::over())
@@ -83,9 +90,12 @@ bool Question::tell(const std::string& title, const std::string& text, int secon
 {
     Str255 head;
     Str255 body;
+
     MacFile::pstring(title, head);
     MacFile::pstring(text, body);
+
     static const ModalFilterUPP waits = NewModalFilterUPP(&Patience::filter);
+
     InitCursor();
 
     const platinum::AlertButtons buttons =
@@ -102,6 +112,7 @@ bool Question::tell(const std::string& title, const std::string& text, int secon
     };
 
     short hit = 0;
+
     Patience::begin(seconds);
     return platinum::StandardAlert(platinum::kNoteAlert, head, body, &buttons, &hit) == noErr && !Patience::over();
 }
@@ -118,7 +129,9 @@ bool Question::ask(Action action, const legacy::Contents::Question& question, co
     {
         *answer = dialog.typed();
         const std::string why = legacy::Contents::problem(action, *answer, now(), question.needed);
+
         dialog.problem(why);
+
         const short hit = dialog.next();
 
         if (hit == LineDialog::kCancel)

@@ -51,6 +51,7 @@ std::string Membership::findServer()
 
     const auto key =
         Crypto::fromBase64(Json::parse(*hello).value_or(Json())["key"].asString(), Crypto::kPublicKeyBytes);
+
     why = key ? m_trust.serverProblem(*key, m_machine, m_host.now()) : "not a fleet server";
 
     if (why.empty())
@@ -77,6 +78,7 @@ std::string Membership::authorization(const std::string& path, const std::string
     proof.counter = me.counter = std::max<std::int64_t>(me.counter + 1, now);
     const std::int64_t began = m_host.uptimeSeconds();
     std::string header = proof.header({ "POST", path, body }, me.realm, me.key);
+
     m_signing = std::max<std::int64_t>(0, m_host.uptimeSeconds() - began);
     return header;
 }
@@ -129,6 +131,7 @@ std::string Membership::post(const std::string& path, const Json& body, SealedPo
     }
 
     *out = std::move(*otherAnswer);
+
     return {};
 }
 
@@ -163,6 +166,7 @@ std::string Membership::relay(const std::string& session, const Json& body, int*
 
     *status = otherAnswer.status;
     *answer = std::move(otherAnswer.body);
+
     return why;
 }
 
@@ -181,6 +185,7 @@ std::string Membership::join()
     me.machine = m_machine;
     me.next = code->keyFor(m_machine).secretKey; // the same again when the answer got lost
     SealedPost::Answer answer;
+
     why = ask("/v1/enrol", code->request(m_machine, me.next), &answer);
 
     if (why.empty() && answer.status != 200)
@@ -268,8 +273,10 @@ bool Membership::settings(const Json& answer)
 
     SettingsKeeper keeper = SettingsKeeper::parse(m_state.settings);
     const std::string before = keeper.dump();
+
     keeper.reached();
     m_reached = true;
+
     const auto works = [this](const SettingsKeeper& with, std::string* why)
     {
         return CentralSettings::with(m_config.own, with, m_host, why).has_value();
@@ -328,6 +335,7 @@ std::string Membership::send(std::vector<Json>& records)
         }
 
         SealedPost::Answer answer;
+
         why = say(Json().set("machine", m_machine).set("commands", false).set("reports", std::move(some)), &answer);
 
         if (why.empty() && answer.status != 200)
@@ -482,12 +490,14 @@ std::string Membership::talk(const Json& about, Commands& commands, bool take, b
     }
 
     heard(answer.body);
+
     const std::string seen = m_state.settings;
     *newSettings = settings(answer.body);
 
     if (why = save(); !why.empty())
     {
         *newSettings = false;
+
         m_state.settings = seen;
         return why;
     } // not kept, not used
@@ -503,6 +513,7 @@ std::string Membership::talk(const Json& about, Commands& commands, bool take, b
     if (!*newSettings && m_state.settings != seen)
     {
         SealedPost::Answer more;
+
         say(request(Json::Array{}, commands, false), &more);
     }
 
@@ -522,6 +533,7 @@ std::string Membership::dropCode(Host& host, const std::string& folder)
     }
 
     Json::Object rest = parsed->object();
+
     rest.erase("enrol_code");
     return OwnFile::write(host, folder, Json(std::move(rest)).dump(2) + "\n");
 }

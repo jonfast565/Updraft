@@ -3,7 +3,7 @@
 // | Description: The compliance rule language behind plain types of the tests: parse, tokenize,      |
 // |              print and complete.                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Compl.h"
@@ -35,6 +35,7 @@ public:
     static std::optional<std::string> printRule(const ComplianceRule& r)
     {
         const auto currentPrintRule = RuleLanguage::printRule(r);
+
         return currentPrintRule ? std::optional<std::string>(*currentPrintRule) : std::nullopt;
     }
 

@@ -451,6 +451,7 @@ std::set<std::string> MachineStore::known() const
 std::vector<MachineStore::Contact> MachineStore::contacts() const
 {
     std::map<std::string, Contact> all;
+
     const auto each = [this](const char* sql, const auto& f)
     {
         const auto rows = m_db.query(sql);
@@ -473,10 +474,12 @@ std::vector<MachineStore::Contact> MachineStore::contacts() const
         Contact& contact = all[q.text(0)];
         contact.lastSeen = q.text(1);
         contact.intervalMinutes = int(q.integer(2));
+
         named(contact, q.text(3), q.text(4));
     };
 
     each("SELECT machine, received, interval_min, label, hostname FROM machine_telemetry", from);
+
     const auto readContact = [&](const updraft::db::Row& q)
     {
         Contact& contact = all[q.text(0)];
@@ -484,6 +487,7 @@ std::vector<MachineStore::Contact> MachineStore::contacts() const
     };
 
     each("SELECT machine, MAX(received) FROM machine_state GROUP BY machine", readContact);
+
     const auto readName = [&](const updraft::db::Row& q)
     {
         if (const auto it = all.find(q.text(0)); it != all.end())
@@ -540,6 +544,7 @@ std::map<std::string, std::vector<Finding>> MachineStore::findings(const std::st
     for (const Row& row : loadRows(only))
     {
         auto found = RuleEngine::evaluateAll(rules, objectOf(row.facts), row.groups);
+
         applyExceptions(row.id, exceptions, &found);
         out[row.id] = std::move(found);
     }
@@ -563,6 +568,7 @@ updraft::FleetAdvice MachineStore::advice(const std::string& machine, TimePoint 
 {
     updraft::FleetAdvice out;
     auto rules = loadRules();
+
     const auto isSilent = [](const ComplianceRule& rule)
     {
         return !rule.notice;
@@ -576,6 +582,7 @@ updraft::FleetAdvice MachineStore::advice(const std::string& machine, TimePoint 
     }
 
     const auto exceptions = ExceptionStore(m_db).inForce(now);
+
     const auto isExcepted = [&](const ComplianceRule& rule)
     {
         return exceptions.contains({ rule.id, machine });
@@ -640,6 +647,7 @@ void MachineStore::addTelemetry(std::map<std::string, Row>& rows, const std::str
         row.label = stored.text(5);
         row.hostname = stored.text(6);
         row.intervalMinutes = int(stored.integer(7));
+
         const auto facts = Json::parse(stored.text(8));
 
         if (!facts)
@@ -694,6 +702,7 @@ void MachineStore::addSnapshots(std::map<std::string, Row>& rows, const std::str
         }
 
         Json po;
+
         po.set("channel", s.text(7));
 
         if (!delivery.empty())
@@ -728,6 +737,7 @@ std::optional<updraft::db::Rows> MachineStore::rowsOf(const std::string& select,
 std::vector<MachineStore::Row> MachineStore::loadRows(const std::string& only) const
 {
     std::map<std::string, Row> rows;
+
     addTelemetry(rows, only);
     addSnapshots(rows, only);
     addNames(rows, only);
@@ -738,6 +748,7 @@ std::vector<MachineStore::Row> MachineStore::loadRows(const std::string& only) c
     addAccounts(rows, only);
     addSoftware(rows, only);
     addAbout(rows, only);
+
     std::vector<Row> out;
 
     for (auto& [id, r] : rows)
@@ -835,6 +846,7 @@ Json MachineStore::toJson(const Row& r, TimePoint now, const std::vector<Complia
     const Json findings =
         findingsJson(r.id, RuleEngine::evaluateAll(rules, objectOf(r.facts), r.groups), exceptions, &counts);
     Json json;
+
     json.set("agent", r.agent).set("compliance", counts);
 
     if (detail)
@@ -935,6 +947,7 @@ Json MachineStore::machines(TimePoint now, bool facts) const
     }
 
     Json result;
+
     result.set("machines", std::move(out));
     return result;
 }
@@ -954,6 +967,7 @@ Json MachineStore::matching(const Json& expr, TimePoint now) const
     for (const Row& r : loadRows())
     {
         const Finding finding = RuleEngine::evaluateExpr(expr, objectOf(r.facts));
+
         undetermined += finding.verdict == Verdict::Unknown;
 
         if (finding.verdict == Verdict::Pass)
@@ -1009,11 +1023,13 @@ Json MachineStore::history(const std::string& id, const std::string& metric) con
         for (const updraft::db::Row& q : *rows)
         {
             Json json;
+
             points.push(std::move(json.set("ts", q.text(0)).set("value", q.real(1))));
         }
     }
 
     Json result;
+
     result.set("metric", metric).set("points", std::move(points));
     return result;
 }
@@ -1031,6 +1047,7 @@ Json MachineStore::rules() const
     }
 
     Json result;
+
     result.set("rules", std::move(out));
     return result;
 }
@@ -1093,6 +1110,7 @@ bool MachineStore::setRules(const Json& rules, std::string* why) const
 bool MachineStore::hasRule(const std::string& id) const
 {
     const auto rows = m_db.query("SELECT 1 FROM rules WHERE id = ?", { id });
+
     return rows && !rows->empty();
 }
 
@@ -1109,6 +1127,7 @@ Json MachineStore::complianceWith(const ComplianceRule& rule, const std::vector<
     {
         const Row& row = rows[i];
         const Finding finding = RuleEngine::evaluate(rule, facts[i], row.groups);
+
         pass += finding.verdict == Verdict::Pass;
         unknown += finding.verdict == Verdict::Unknown;
 
@@ -1133,6 +1152,7 @@ Json MachineStore::complianceWith(const ComplianceRule& rule, const std::vector<
     }
 
     Json json;
+
     json.set("excepted", std::int64_t(allowed.size()))
         .set("excepted_machines", std::move(allowed))
         .set("fail", fail)
@@ -1164,6 +1184,7 @@ Json MachineStore::compliance(TimePoint now) const
     }
 
     Json result;
+
     result.set("machines", std::int64_t(rows.size())).set("rules", std::move(out));
     return result;
 }

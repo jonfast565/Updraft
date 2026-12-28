@@ -124,6 +124,7 @@ std::string CatalogEdit::problemOf(const publish::PolicyFile& current) const
 
     // with a server it is the server that approves, and it looks for itself
     const bool mine = m_to.kind != publish::Destination::Kind::Server;
+
     return mine ? Question::unverified("catalogue", bad, current.json, m_p.isSet("yes")) : std::string();
 }
 
@@ -161,6 +162,7 @@ std::string CatalogEdit::place()
     }
 
     const char* env = std::getenv("GITHUB_TOKEN");
+
     m_token = m_p.isSet("token-file") ? TokenFile::text(m_p.value("token-file"))
               : env && *env           ? std::string(env)
                                       : keys::KeyRing::shared().githubToken(m_to.api);
@@ -176,6 +178,7 @@ TrustOption::Fetch CatalogEdit::published(const publish::PolicyPublisher& there)
         if (!files)
         {
             *why = files.error().message;
+
             return std::nullopt;
         }
 
@@ -256,7 +259,9 @@ std::string CatalogEdit::approve(Grant g, const publish::CatalogEditor& e, publi
     g.package = arg(0);
     g.number = e.nextNumber(g.package, now);
     g.issued = std::chrono::floor<std::chrono::seconds>(now);
+
     const std::string text = g.dump();
+
     c->add(base::Json()
                .set("do", "grant")
                .set("text", text)

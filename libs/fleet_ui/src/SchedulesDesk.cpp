@@ -50,6 +50,7 @@ SchedulesDesk::SchedulesDesk(ConsoleCore* core, QObject* parent)
     m_timer.setInterval(kPollMs);
     m_timer.setTopics({ QStringLiteral("commands") });
     connect(&m_timer, &LiveTimer::timeout, this, &SchedulesDesk::poll);
+
     const auto onCommandsChanged = [this]
     {
         if (m_onScreen)
@@ -131,6 +132,7 @@ void SchedulesDesk::fetchList(bool ended)
 QString SchedulesDesk::problemOf(int status, const QJsonObject& body)
 {
     const QString message = body.value(u"message").toString();
+
     return status == 200       ? QString()
            : status == 0       ? tr("The fleet server can't be reached.")
            : message.isEmpty() ? tr("The server answered %1.").arg(status)
@@ -220,6 +222,7 @@ const std::optional<SchedulesDesk::Read>& SchedulesDesk::timesOf(const QJsonObje
 QString SchedulesDesk::wordsOf(const QJsonObject& schedule) const
 {
     const auto& read = timesOf(schedule);
+
     return read ? QString::fromStdString(read->times.describe()) : tr("Times this console can't read: update it");
 }
 
@@ -233,6 +236,7 @@ QString SchedulesDesk::nextOf(const QJsonObject& schedule) const
     }
 
     const auto next = read->times.next(base::Time::now(), read->issued);
+
     return next ? shortly(QString::fromStdString(base::Time::toIso(*next))) : QString();
 }
 
@@ -507,6 +511,7 @@ void SchedulesDesk::rebuildChosen()
 QString SchedulesDesk::nameOf(const QString& machine) const
 {
     const QJsonObject object = m_core->machineById(machine);
+
     return object.isEmpty() ? machine.left(12) : MachinesModel::displayName(object);
 }
 
@@ -514,6 +519,7 @@ void SchedulesDesk::putFacts()
 {
     const QJsonObject object = one();
     QList<QVariantMap> facts;
+
     const auto fact = [&facts](const char* key, const QString& name, const QString& value)
     {
         if (value.isEmpty())
@@ -554,12 +560,15 @@ void SchedulesDesk::putFacts()
         {
             const auto day = base::LocalTime::addDays(base::LocalTime::fromUtc(read->times.until),
                                                       -1); // `until` is the first moment after it
+
             fact("until", tr("Last day"), QLocale().toString(QDate(day.year, day.month, day.day), tr("MMM d, yyyy")));
         }
 
         fact("for", tr("For"), CommandsDesk::whom(object, m_core->client()->machines()));
+
         const auto& trust = m_core->fleetTrust()->trust().file();
         const Account* by = trust ? trust->find(object.value(u"account").toString().toStdString()) : nullptr;
+
         fact("by", tr("Approved by"), by ? QString::fromStdString(by->name()) : QString());
     }
 
@@ -569,6 +578,7 @@ void SchedulesDesk::putFacts()
 QString SchedulesDesk::caution() const
 {
     const int failed = one()[u"last"][u"failed"].toInt();
+
     return failed == 0   ? QString()
            : failed == 1 ? tr("The latest run failed on 1 machine.")
                          : tr("The latest run failed on %1 machines.").arg(failed);
@@ -652,6 +662,7 @@ void SchedulesDesk::putRuns()
     }
 
     const QJsonObject result = runOf(m_run);
+
     m_feed.show(result.value(u"command").toString(), result.value(u"machine").toString());
     m_feed.setJob(result);
 }
@@ -696,6 +707,7 @@ void SchedulesDesk::putMachines()
         const QJsonObject object = v.toObject();
         const QString id = object.value(u"machine").toString();
         const QString code = object.value(u"code").toString();
+
         there.insert(id);
 
         const Tone tone = code == u"task-paused"                              ? Tone::Warning
@@ -750,6 +762,7 @@ void SchedulesDesk::toggle(const QString& machine)
 void SchedulesDesk::toggleAll()
 {
     const bool all = m_marked.size() == m_machines.count();
+
     m_marked.clear();
 
     if (!all)
@@ -850,6 +863,7 @@ QString SchedulesDesk::note() const
     if (object.value(u"open").toBool())
     {
         const QString until = shortly(object.value(u"expires").toString());
+
         return silent == 1 ? tr("1 machine hasn't answered. It can still take it until %1, and only then be stopped.")
                                  .arg(until)
                : silent > 1

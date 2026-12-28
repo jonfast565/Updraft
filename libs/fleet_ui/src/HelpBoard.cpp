@@ -25,6 +25,7 @@ QString HelpBoard::q(const std::string& s)
 QString HelpBoard::moment(const Json& iso)
 {
     const QDateTime at = QDateTime::fromString(q(iso.asString()), Qt::ISODate);
+
     return at.isValid() ? QLocale().toString(at.toLocalTime(), QLocale::ShortFormat) : QString();
 }
 
@@ -38,6 +39,7 @@ HelpBoard::HelpBoard(ConsoleCore* core, QObject* parent)
     m_timer.setInterval(15000);
     m_timer.setTopics({ QStringLiteral("help") });
     connect(&m_timer, &LiveTimer::timeout, this, &HelpBoard::fetch);
+
     const auto onConnectionChanged = [this](bool on)
     {
         if (on)
@@ -94,6 +96,7 @@ QString HelpBoard::nameOf(const std::string& machine) const
     const QJsonObject object = m_core->machineById(q(machine));
     const QString label = object[u"label"].toString();
     const QString host = object[u"hostname"].toString();
+
     return !label.isEmpty() ? label : !host.isEmpty() ? host : q(machine).left(12);
 }
 
@@ -115,6 +118,7 @@ QString HelpBoard::subjectOf(const Json& request)
 void HelpBoard::put(const Json& answer)
 {
     m_all = answer["requests"];
+
     QList<QVariantMap> rows;
 
     for (const Json& r : m_all.array())
@@ -201,6 +205,7 @@ QString HelpBoard::since() const
     }
 
     const QString asked = tr("Asked %1").arg(moment(one()["request"]["at"]));
+
     return fresh() ? asked
                    : asked + QStringLiteral(" · ") +
                          tr("Taken by %1, %2").arg(q(one()["by"].asString()), moment(one()["changed"]));

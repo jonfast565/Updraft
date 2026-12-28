@@ -26,6 +26,7 @@ fleet::Command Lab::plain() const
     command.script.interpreter = "sh";
     command.script.body = kSecret;
     command.script.args = { "one" };
+
     return command;
 }
 

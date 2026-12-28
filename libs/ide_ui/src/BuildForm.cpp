@@ -46,12 +46,14 @@ void BuildForm::begin(const ScriptBuild::Script& script, const QString& platform
     m_script = script;
     m_payload = QString::fromStdString(script.payload);
     m_folder = folder;
+
     const auto matches = [&](const char* id)
     {
         return platform == QLatin1String(id);
     };
 
     const auto at = std::find_if(std::begin(kPlatforms), std::end(kPlatforms), matches);
+
     m_platform = at == std::end(kPlatforms) ? 0 : int(at - std::begin(kPlatforms));
     name();
 }
@@ -67,6 +69,7 @@ ScriptBuild::Script BuildForm::script() const
 {
     ScriptBuild::Script script = m_script;
     script.payload = m_payload.trimmed().toStdString();
+
     return script;
 }
 
@@ -121,6 +124,7 @@ bool BuildForm::within() const
     const auto files = std::filesystem::weakly_canonical(base::Fs::path(m_payload.trimmed().toStdString()), ec);
     const auto to = std::filesystem::weakly_canonical(base::Fs::path(m_folder.trimmed().toStdString()), ec);
     const auto way = to.lexically_relative(files);
+
     return !way.empty() && *way.begin() != "..";
 }
 

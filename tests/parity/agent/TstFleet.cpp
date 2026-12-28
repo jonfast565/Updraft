@@ -104,6 +104,7 @@ QJsonObject qtSummary(updraft::db::Database& db, const QString& productFilter, c
 
         machine.lastSeen = QtDb::str(q, 9);
         product.outcomes[outcome]++;
+
         const bool failed = outcome == u"failed" || outcome == u"rolledback";
 
         if (failed)
@@ -122,6 +123,7 @@ QJsonObject qtSummary(updraft::db::Database& db, const QString& productFilter, c
         }
 
         auto& attempt = product.attempts[version];
+
         attempt.first++;
 
         if (failed)
@@ -374,11 +376,15 @@ public:
     {
         std::string err;
         const auto db = updraft::db::Database::open("sqlite://:memory:", &err);
+
         REQUIRE_MESSAGE(db, err.c_str());
+
         MachineStore machines(*db);
         CommandQueue commands(*db);
         ReportStore reports(*db, machines, commands);
+
         REQUIRE((reports.createTables(&err) && machines.createTables(&err) && commands.createTables(&err)));
+
         const auto report =
             [](const char* m, const char* product, const char* version, const char* outcome, QJsonObject extra = {})
         {
@@ -452,6 +458,7 @@ public:
                     }
                 }),
                 at("2026-03-28T10:00:00Z")) == 7);
+
         const QDateTime now(QDate(2026, 3, 29), QTime(12, 0), QTimeZone::UTC);
 
         struct Case
@@ -511,6 +518,7 @@ public:
             const QJsonObject actual = updraft::QtJson::toQt(FleetSummary(*db).build({ c.product, c.channel, c.stale },
                                                                                      updraft::QtTime::toStd(now)))
                                            .toObject();
+
             UPDRAFT_COMPARE(QJsonDocument(actual).toJson(), QJsonDocument(expected).toJson());
         }
 
@@ -519,6 +527,7 @@ public:
                                      .toArray()
                                      .at(0)
                                      .toObject(); // the data reaches every branch
+
         UPDRAFT_COMPARE(acme.value("machines").toInt(), 6);
         REQUIRE((acme.contains("ready") && acme.contains("scheduled") && acme.contains("newest")));
         REQUIRE((!acme.value("stale").toArray().isEmpty() && !acme.value("failures").toArray().isEmpty()));
@@ -530,6 +539,7 @@ public:
         const QByteArray key = "c29tZSBwdWJsaXNoZXIga2V5";
         const QByteArray id = "MACHINE-ID-1";
         const QByteArray old = QCryptographicHash::hash(key + '|' + id, QCryptographicHash::Sha256).toHex().left(32);
+
         UPDRAFT_COMPARE(
             QByteArray::fromStdString(MachineKey::idFor(QByteArray::fromBase64(key).toStdString(), id.toStdString())),
             old);

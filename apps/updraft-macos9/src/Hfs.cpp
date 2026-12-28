@@ -25,6 +25,7 @@ FSSpec* writable(const FSSpec& s)
 HParamBlockRec Hfs::block(const FSSpec& item)
 {
     HParamBlockRec pb;
+
     std::memset(&pb, 0, sizeof pb);
     pb.fileParam.ioNamePtr = writable(item)->name;
     pb.fileParam.ioVRefNum = item.vRefNum;
@@ -46,8 +47,11 @@ OSErr Hfs::spec(short volume, long folder, const unsigned char* path, FSSpec* ou
 OSErr Hfs::disk(const std::string& name, FSSpec* out)
 {
     HParamBlockRec pb;
+
     std::memset(&pb, 0, sizeof pb);
+
     Str255 text;
+
     MacFile::pstring(name, text);
     pb.volumeParam.ioNamePtr = text;
     pb.volumeParam.ioVolIndex = -1;
@@ -68,6 +72,7 @@ OSErr Hfs::disk(const std::string& name, FSSpec* out)
 OSErr Hfs::enter(short volume, long folder, const std::string& path, FSSpec* in)
 {
     Str255 text;
+
     MacFile::pstring(path.find(':') == std::string::npos ? path + ":" : path, text);
 
     if (old(volume, folder, text, in) != noErr)
@@ -82,6 +87,7 @@ OSErr Hfs::enter(short volume, long folder, const std::string& path, FSSpec* in)
     }
 
     CInfoPBRec pb;
+
     std::memset(&pb, 0, sizeof pb);
     pb.dirInfo.ioNamePtr = in->name;
     pb.dirInfo.ioVRefNum = in->vRefNum;
@@ -101,6 +107,7 @@ OSErr Hfs::old(short volume, long folder, const unsigned char* path, FSSpec* out
 {
     const std::string all = MacFile::text(path);
     const std::size_t last = all.rfind(':');
+
     std::memset(out, 0, sizeof *out);
 
     if (last == all.size() - 1 && last == all.find(':'))
@@ -130,10 +137,14 @@ OSErr Hfs::old(short volume, long folder, const unsigned char* path, FSSpec* out
 
     out->vRefNum = in.vRefNum;
     out->parID = in.parID;
+
     Str255 name;
+
     MacFile::pstring(leaf, name);
     std::memcpy(out->name, name, std::size_t(name[0]) + 1);
+
     CInfoPBRec pb;
+
     std::memset(&pb, 0, sizeof pb);
     pb.hFileInfo.ioNamePtr = name;
     pb.hFileInfo.ioVRefNum = in.vRefNum;
@@ -147,6 +158,7 @@ OSErr Hfs::open(const FSSpec& file, bool resources, bool write, short* ref)
     pb.ioParam.ioPermssn = write ? fsRdWrPerm : fsRdPerm;
     const OSErr error = resources ? PBHOpenRFSync(&pb) : MacSystem::before7() ? PBHOpenSync(&pb) : PBHOpenDFSync(&pb);
     *ref = pb.ioParam.ioRefNum;
+
     return error;
 }
 
@@ -161,18 +173,21 @@ OSErr Hfs::create(const FSSpec& file, OSType creator, OSType type)
     FInfo info = {};
     info.fdCreator = creator;
     info.fdType = type;
+
     return set(file, info);
 }
 
 OSErr Hfs::remove(const FSSpec& item)
 {
     HParamBlockRec pb = block(item);
+
     return PBHDeleteSync(&pb);
 }
 
 OSErr Hfs::unlock(const FSSpec& item)
 {
     HParamBlockRec pb = block(item);
+
     return PBHRstFLockSync(&pb);
 }
 
@@ -180,12 +195,14 @@ OSErr Hfs::rename(const FSSpec& item, const unsigned char* name)
 {
     HParamBlockRec pb = block(item);
     pb.ioParam.ioMisc = reinterpret_cast<decltype(pb.ioParam.ioMisc)>(const_cast<unsigned char*>(name));
+
     return PBHRenameSync(&pb);
 }
 
 OSErr Hfs::move(const FSSpec& item, long folder)
 {
     CMovePBRec pb;
+
     std::memset(&pb, 0, sizeof pb);
     pb.ioNamePtr = writable(item)->name;
     pb.ioVRefNum = item.vRefNum;
@@ -199,6 +216,7 @@ OSErr Hfs::makeFolder(const FSSpec& where, long* id)
     HParamBlockRec pb = block(where);
     const OSErr error = PBDirCreateSync(&pb);
     *id = pb.fileParam.ioDirID;
+
     return error;
 }
 
@@ -207,6 +225,7 @@ OSErr Hfs::about(const FSSpec& file, FInfo* info)
     HParamBlockRec pb = block(file);
     const OSErr error = PBHGetFInfoSync(&pb);
     *info = pb.fileParam.ioFlFndrInfo;
+
     return error;
 }
 

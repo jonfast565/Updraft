@@ -45,12 +45,14 @@ constexpr const char* kFrom[] = { "Default", "This computer", "Fleet", "Kept her
 std::string SettingsBook::dayName(const std::string& day)
 {
     const auto it = std::find(std::begin(kDays), std::end(kDays), day);
+
     return it == std::end(kDays) ? day : kDayNames[it - std::begin(kDays)];
 }
 
 void SettingsBook::read(std::string_view shown)
 {
     const Json parsed = Json::parse(shown).value_or(Json());
+
     m_root = parsed["root"].asString();
     m_problem = parsed.isNull() ? "The settings show here once Updraft has checked." : parsed["problem"].asString();
     m_fleet = parsed["fleet"].asBool();
@@ -103,6 +105,7 @@ const SettingsBook::Row* SettingsBook::row() const
 {
     const auto all = rows();
     const int at = first() ? m_row : m_top;
+
     return at >= 0 && at < int(all.size()) ? all[std::size_t(at)] : nullptr;
 }
 
@@ -167,6 +170,7 @@ std::string SettingsBook::value(const Row& r, const Json& v) const
     }
 
     const std::string text = v.isNull() ? std::string() : SettingWords::line(*LocalSettings::any(r.path), v);
+
     return text.empty() ? "None" : text;
 }
 
@@ -304,6 +308,7 @@ void SettingsBook::choose(int row)
 void SettingsBook::again()
 {
     const Row* currentRow = row();
+
     m_editor =
         currentRow ? Editor(*LocalSettings::any(currentRow->path), m_drafts.now(*currentRow).value, kOld) : Editor();
 }
@@ -340,10 +345,12 @@ SettingsBook::Field SettingsBook::field() const
         }
 
         const Tick& tick = m_ticks[std::size_t(m_row)];
+
         return { Control::Check, out(dayName(tick.name)), tick.on, {}, -1, {}, false, true };
     }
 
     const auto one = fields()[std::size_t(m_row)];
+
     field.label = out(one.label);
 
     if (one.kind == SettingPart::Days || one.kind == SettingPart::Lines || one.kind == SettingPart::Block)
@@ -380,7 +387,9 @@ SettingsBook::Field SettingsBook::settingField() const
 
     field.label = out(SettingWords::of(chosen->path).name);
     field.can = whyNot(*chosen).empty();
+
     const bool flag = entry()->type == Type::Flag;
+
     field.control = kind == Kind::Text ? Control::Text : flag ? Control::Check : Control::Choice;
     field.on = now.value.asBool();
     field.text = out(m_editor.text());
@@ -628,6 +637,7 @@ void SettingsBook::type(const std::string& typed)
     }
 
     const std::string text = in(typed);
+
     m_said.clear();
 
     if (m_level == Level::Ticks)
@@ -643,7 +653,9 @@ void SettingsBook::type(const std::string& typed)
     }
 
     m_editor.setText(text);
+
     const std::string one = Text::trimmed(text);
+
     m_bad = !one.empty() && !checkText(one).empty();
 
     if (m_bad)
@@ -752,6 +764,7 @@ std::vector<SettingsBook::Button> SettingsBook::foot() const
     }
 
     const bool can = m_level == Level::Ticks || m_editor.whyNot().empty();
+
     return { { Do::Done, "Done", can }, { Do::Cancel, "Cancel", true } };
 }
 
@@ -879,6 +892,7 @@ void SettingsBook::addNames()
     for (const std::string& name : known != m_known.end() ? known->second : SettingCheck::known(*entry()))
     {
         const auto& now = m_editor.names();
+
         m_ticks.push_back({ name, std::find(now.begin(), now.end(), name) != now.end() });
     }
 
@@ -967,8 +981,11 @@ void SettingsBook::done()
     if (!m_part.empty())
     {
         const std::string part = std::exchange(m_part, {});
+
         m_level = Level::Fields;
+
         const auto all = fields();
+
         const auto hasKey = [&](const auto& f)
         {
             return f.key == part;
@@ -980,7 +997,9 @@ void SettingsBook::done()
     if (m_level == Level::Fields && m_editor.listed())
     {
         const auto all = m_editor.rows();
+
         m_level = Level::Entries;
+
         const auto hasId = [&](const auto& e)
         {
             return e.id == m_editor.chosen();
@@ -1078,6 +1097,7 @@ void SettingsBook::failed(const std::string& why)
 SettingsBook::Joining SettingsBook::joining(std::string_view file) const
 {
     const JoinFile chosen = JoinFile::read(file);
+
     return chosen.problem.empty() ? Joining{ {}, chosen.question() } : Joining{ out(chosen.problem), {} };
 }
 

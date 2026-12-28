@@ -3,7 +3,7 @@
 // | Description: The screen of an old computer that is only memory, with someone in front of it who  |
 // |              answers as the test says.                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The screen of an old computer that is only memory, with somebody in front of it who answers as the test says.
@@ -38,6 +38,7 @@ public:
                          : layout == Layout::Rgb555Big ? 16
                          : layout == Layout::Bgr24     ? 24
                                                        : 32;
+
         m_stride = (width * bits + 31) / 32 * 4;
         m_memory.assign(std::size_t(m_stride * height), 0);
 
@@ -52,12 +53,14 @@ public:
     std::string problem(bool control) override
     {
         const std::lock_guard guard(lock);
+
         return !trouble.empty() ? trouble : control ? noControl : "";
     }
 
     Answer ask(const Question& q) override
     {
         const std::lock_guard guard(lock);
+
         asked.push_back(q.who + " wants to " + q.what);
         return answer;
     }
@@ -65,6 +68,7 @@ public:
     void show(const Banner& b) override
     {
         const std::lock_guard guard(lock);
+
         banner = b;
         visible = true;
     }
@@ -72,12 +76,14 @@ public:
     void hide() override
     {
         const std::lock_guard guard(lock);
+
         visible = false;
     }
 
     bool ended() override
     {
         const std::lock_guard guard(lock);
+
         return endUsed;
     }
 
@@ -104,6 +110,7 @@ public:
     Shape shape() override
     {
         const std::lock_guard guard(lock);
+
         return m_shape;
     }
 
@@ -111,6 +118,7 @@ public:
     {
         const std::lock_guard guard(lock);
         *stride = m_stride;
+
         m_rows.assign(m_memory.begin() + from * m_stride, m_memory.begin() + (from + count) * m_stride);
         ++reads;
         time += readTakes;
@@ -133,12 +141,14 @@ public:
     void set(int x, int y, std::uint8_t value)
     {
         const std::lock_guard guard(lock);
+
         m_memory[std::size_t(y * m_stride + x)] = value;
     }
 
     void colours(std::vector<std::uint32_t> palette)
     {
         const std::lock_guard guard(lock);
+
         m_shape.palette = std::move(palette);
     }
 
@@ -146,12 +156,14 @@ public:
     std::uint32_t pixel(int x, int y)
     {
         const std::lock_guard guard(lock);
+
         return m_shape.palette[m_memory[std::size_t(y * m_stride + x)]];
     }
 
     std::vector<desk::InputEvent> inputs()
     {
         const std::lock_guard guard(lock);
+
         return input;
     }
 

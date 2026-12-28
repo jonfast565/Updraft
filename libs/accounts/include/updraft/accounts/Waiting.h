@@ -3,7 +3,7 @@
 // | Description: Things that strangers can begin and that wait for their next step, in memory and    |
 // |              bounded.                                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <algorithm>
@@ -104,6 +104,7 @@ public:
     T* find(const std::string& key, std::int64_t now) // null: unknown, or over
     {
         const auto it = m_items.find(key);
+
         return it == m_items.end() || it->second.what.until <= now ? nullptr : &it->second.what;
     }
 

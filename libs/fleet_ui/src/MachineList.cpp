@@ -25,6 +25,7 @@ MachineList::MachineList(MachinesModel* machines, QObject* parent)
 QHash<int, QByteArray> MachineList::roleNames() const
 {
     auto names = MachineFilterModel::roleNames();
+
     names.insert(ChosenRole, "chosen");
     return names;
 }
@@ -56,6 +57,7 @@ void MachineList::setAttention(bool only)
 int MachineList::rowOf(const QString& id) const
 {
     const auto* all = static_cast<const MachinesModel*>(sourceModel());
+
     return mapFromSource(all->index(all->rowOfId(id), 0)).row(); // -1 when it is hidden, or unknown
 }
 
@@ -187,6 +189,7 @@ void MachineList::step(int by, bool extend)
     }
 
     const int at = rowOf(m_cursor), next = at < 0 ? 0 : std::clamp(at + by, 0, rowCount() - 1);
+
     extend ? extendTo(idAt(next)) : choose(idAt(next));
 }
 

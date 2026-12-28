@@ -14,6 +14,7 @@ int main(int argc, char** argv)
     for (int i = 1; i < argc; ++i)
     {
         const std::string arg = argv[i];
+
         call += (i > 1 ? " " : "") + arg.substr(arg.find_last_of("/\\") == 0 ? 0 : arg.find_last_of("/\\") + 1);
         back = back || arg == "GOBACK=1";
         package = i == 2 ? arg : package;
@@ -23,11 +24,14 @@ int main(int argc, char** argv)
     std::string text;
     std::string code;
     std::ifstream in(package);
+
     std::getline(in, target);
     std::getline(in, text);
     std::getline(in, code);
     std::ofstream(target + ".calls", std::ios::app | std::ios::binary) << call << '\n';
+
     std::string there;
+
     std::ifstream(target) >> there;
 
     if (target.empty() || (there > text && !back))

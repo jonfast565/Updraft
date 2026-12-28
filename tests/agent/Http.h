@@ -3,7 +3,7 @@
 // | Description: One request of a test to a server with a token, and the status and JSON it          |
 // |              answered.                                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/Fetch.h"
@@ -20,6 +20,7 @@ struct Http
                         const std::string& body = {})
     {
         const auto result = updraft::test::Fetch::run(method == "POST" ? "POST" : "GET", url.toString(), token, body);
+
         return { result.status, ::updraft::test::JsonOps::parse(result.body) };
     }
 

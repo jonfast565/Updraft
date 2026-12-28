@@ -62,6 +62,7 @@ std::string TaskSchedule::nameProblem(std::string_view name)
     };
 
     const bool plain = std::all_of(name.begin(), name.end(), matches);
+
     return plain && Text::sanitizeUtf8(name) == name ? std::string() : "The name must be one line of plain text";
 }
 
@@ -87,6 +88,7 @@ std::string TaskSchedule::problem(TimePoint issued) const
     if (kind == Kind::Once)
     {
         const TimePoint last = over();
+
         return last <= issued                         ? "That date has passed"
                : last > latest + std::chrono::days(2) ? "It can be planned at most 366 days ahead"
                                                       : std::string();
@@ -229,6 +231,7 @@ bool TaskSchedule::read(const Json& o, TimePoint issued, TaskSchedule* out, std:
     }
 
     *out = std::move(schedule);
+
     return true;
 }
 
@@ -265,6 +268,7 @@ Json TaskSchedule::toJson(const TaskSchedule& s)
     }
 
     json.set("at", Written::clock(s.atMinute));
+
     Json days = Json::Array{};
 
     for (const int d : s.days)
@@ -296,6 +300,7 @@ std::optional<TimePoint> TaskSchedule::startOn(const LocalDateTime& day) const
     at.hour = atMinute / 60;
     at.minute = atMinute % 60;
     at.second = 0;
+
     return LocalTime::toUtc(at);
 }
 
@@ -308,6 +313,7 @@ std::optional<TimePoint> TaskSchedule::ruleSlot(TimePoint now, TimePoint issued)
     for (int d = -2; d <= 1; ++d)
     {
         const std::vector<TimePoint> ofDay = rule.startsOn(RuleTimes::dayOf(now) + std::chrono::days(d));
+
         starts.insert(starts.end(), ofDay.begin(), ofDay.end());
     }
 
@@ -388,6 +394,7 @@ std::optional<TimePoint> TaskSchedule::slot(TimePoint now, TimePoint issued) con
     }
 
     std::optional<TimePoint> found;
+
     const auto inside = [&](TimePoint start)
     {
         return counts(start, issued) && start <= now && now < start + minutes(windowMinutes);
@@ -396,6 +403,7 @@ std::optional<TimePoint> TaskSchedule::slot(TimePoint now, TimePoint issued) con
     if (kind == Kind::Once)
     {
         const TimePoint start = LocalTime::toUtc(date);
+
         return inside(start) ? std::optional(start) : std::nullopt;
     }
 
@@ -403,6 +411,7 @@ std::optional<TimePoint> TaskSchedule::slot(TimePoint now, TimePoint issued) con
     {
         const auto k = (now - issued) / minutes(everyMinutes);
         const TimePoint start = issued + k * minutes(everyMinutes);
+
         return k >= 1 && start < until ? std::optional(start) : std::nullopt;
     }
 
@@ -429,12 +438,14 @@ std::optional<TimePoint> TaskSchedule::next(TimePoint now, TimePoint issued) con
     if (kind == Kind::Once)
     {
         const TimePoint start = LocalTime::toUtc(date);
+
         return start > now && counts(start, issued) ? std::optional(start) : std::nullopt;
     }
 
     if (kind == Kind::Every)
     {
         const TimePoint start = issued + ((from - issued) / minutes(everyMinutes) + 1) * minutes(everyMinutes);
+
         return start < until ? std::optional(start) : std::nullopt;
     }
 
@@ -458,6 +469,7 @@ TimePoint TaskSchedule::over() const
     }
 
     const auto utc = base::Time::parseIso(Written::day(date) + "T" + Written::clock(date.minuteOfDay()) + ":00Z");
+
     return utc.value_or(TimePoint{}) + std::chrono::hours(12) +
            minutes(windowMinutes); // the last zone to get there is 12 hours behind UTC
 }
@@ -475,6 +487,7 @@ std::string TaskSchedule::describe() const
         const bool hour = everyMinutes % 60 == 0;
         const int n = day ? everyMinutes / 1440 : hour ? everyMinutes / 60 : everyMinutes;
         const std::string unit = day ? "day" : hour ? "hour" : "minute";
+
         return n == 1 ? "Every " + unit : "Every " + std::to_string(n) + " " + unit + "s";
     }
 

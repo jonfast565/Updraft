@@ -3,7 +3,7 @@
 // | Description: The system settings of a pretend old computer: services, file rights and registry,  |
 // |              noting what was changed.                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "FakeValues.h"
@@ -62,7 +62,9 @@ public:
     bool put(const std::string& from, const std::string& to) const override
     {
         owners[to] = owners[from];
+
         std::error_code ec;
+
         std::filesystem::rename(from, to, ec);
         return !ec;
     }

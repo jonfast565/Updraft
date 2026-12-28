@@ -71,6 +71,7 @@ public:
     {
         World world;
         const std::string five = Operators::sign(Operators::script(5, kMe), world.alex);
+
         CHECK(world.admit(five).command);
         CHECK_EQ(world.savedSerial, 5); // the record is there before the command is
         CHECK(!world.admit(five).command);
@@ -88,6 +89,7 @@ public:
         world.full = true;
         const std::string five = Operators::sign(Operators::script(5, kMe), world.alex);
         const auto admit = world.admit(five);
+
         CHECK(!admit.command);
         CHECK(Text::contains(admit.error, "could run twice"));
         CHECK(world.single.empty());
@@ -103,6 +105,7 @@ public:
         test::TestFleet fleet = Operators::fleet({ &world.alex });
         const std::string bot = fleet.automation("bot", { "command:run-script" }, { kMe });
         world.trust = fleet.trust();
+
         const auto sign = [&](std::int64_t serial, CommandAction action = CommandAction::RunScript)
         {
             Command command = Operators::script(serial, kMe);
@@ -133,6 +136,7 @@ public:
     void aRefusalIsToldOnce()
     {
         World world;
+
         const auto junk = [&](int i)
         {
             return Operators::sign(Operators::script(i, kMe), world.stranger);
@@ -140,10 +144,13 @@ public:
 
         const std::string first = junk(1);
         const auto told = world.refused(first);
+
         REQUIRE(told);
         CHECK_EQ((*told)["code"].asString(), "unknown-key");
         CHECK(!world.refused(first));
+
         const std::string good = Operators::sign(Operators::script(5, kMe), world.alex);
+
         world.admit(good);
         CHECK(!world.refused(good)); // seen before: only logged
 
@@ -157,12 +164,16 @@ public:
         CHECK_EQ(answers, CommandDoor::kMaxRefusals);
         world.now += std::chrono::minutes(61);
         CHECK(world.refused(junk(100)));
+
         Json report = Json(Json::Object{});
+
         world.door.describe(&report, world.single, world.byTwoPeople);
         CHECK_EQ(report["refused"].size(), CommandDoor::kMaxRefusals);
         CHECK_EQ(report["after"][world.alex.id()].asInt(), 5);
         CHECK(report["after_cosigned"].isObject());
+
         Json quiet = Json(Json::Object{});
+
         CommandDoor().describe(&quiet, {}, {});
         CHECK(!quiet.contains("refused"));
     }
@@ -181,6 +192,7 @@ public:
         };
 
         using Kind = ScriptCheck::Kind;
+
         CHECK_EQ(holds(Kind::ExitCode, "3", true, 3), std::optional<bool>(true));
         CHECK_EQ(holds(Kind::ExitCode, "3", true, 0), std::optional<bool>(false));
         CHECK_EQ(holds(Kind::ExitCode, "3", false, 3), std::optional<bool>(false));

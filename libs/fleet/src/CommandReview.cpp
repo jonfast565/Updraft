@@ -80,6 +80,7 @@ std::optional<CommandReview> CommandReview::open(std::string_view envelope, cons
                      : who.ok() || who.code == "bad-signature" ? First::BadSignature
                                                                : First::Unknown;
     review.m_doubt = who.error;
+
     return review;
 }
 
@@ -183,6 +184,7 @@ std::vector<CommandReview::Fact> CommandReview::content(const Command& c, const 
         }
 
         const std::string text = v.isString() ? v.asString() : v.dump();
+
         out.push_back(
         {
             ApproverLabel::revealed(path), Leaves::isLong(path, v)
@@ -248,6 +250,7 @@ std::vector<CommandReview::Fact> CommandReview::facts() const
 std::vector<CommandReview::Fact> CommandReview::longTexts(const Json& payload)
 {
     std::vector<Fact> out;
+
     const auto visit = [&](const std::string& path, const Json& v)
     {
         if (!isHeader(path) && path != kSealed && Leaves::isLong(path, v))

@@ -59,6 +59,7 @@ bool IniText::header(const std::string& line, std::string* name)
     }
 
     *name = Text::trimmedUnicode(std::string_view(trimmed).substr(1, trimmed.size() - 2));
+
     return true;
 }
 
@@ -180,6 +181,7 @@ std::optional<std::string> IniText::get(const std::string& sec, const std::strin
     }
 
     const std::string trimmed = Text::trimmedUnicode(m_lines[std::size_t(k)]);
+
     return Text::trimmedUnicode(std::string_view(trimmed).substr(trimmed.find('=') + 1));
 }
 

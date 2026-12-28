@@ -20,6 +20,7 @@ base::Process::Outcome Libvirt::answer(std::string out, int code, std::string er
     outcome.exitCode = code;
     outcome.output = std::move(out);
     outcome.errorOutput = std::move(err);
+
     return outcome;
 }
 

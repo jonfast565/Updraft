@@ -16,6 +16,7 @@ using Is = SystemState::Is;
 bool SystemReport::isPath(const std::string& word)
 {
     const std::size_t cut = word.find_first_of("/\\");
+
     return cut != std::string::npos && !Text::contains(word, "/tcp") && !Text::contains(word, "/udp");
 }
 
@@ -48,6 +49,7 @@ std::string SystemReport::oneLine(const std::string& s)
 bool SystemReport::validId(std::string_view id)
 {
     const Kind* list = ReportTables::listOf(id);
+
     return list ? SystemItems::validName(id.substr(list->prefix.size())) : ReportTables::readyOf(id) != nullptr;
 }
 

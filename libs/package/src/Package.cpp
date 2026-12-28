@@ -36,6 +36,7 @@ using File = std::unique_ptr<std::FILE, FileCloser>;
 std::string packageJson(const PackageInfo& i)
 {
     base::Json json;
+
     json.set("format_version", std::int64_t(i.formatVersion))
         .set("product", i.product)
         .set("version", i.version)
@@ -84,6 +85,7 @@ Result<std::vector<Item>> collectPayload(const std::string& payloadDir)
         }
 
         const bool exec = Fs::ownerCanExecute(it->path(), st);
+
         items.push_back({ rel, it->path(), dir, dir ? 0 : std::int64_t(it->file_size()), exec ? 0755 : 0644 });
     }
 
@@ -183,7 +185,9 @@ Result<bool> Package::build(const std::string& outPath, const PackageInfo& info,
     // written next to the target and renamed into place only when complete
     const std::string tmp = outPath + ".part";
     std::error_code ec;
+
     fs::remove(tmp, ec);
+
     File out(std::fopen(tmp.c_str(), "wb"));
 
     if (!out)
@@ -195,6 +199,7 @@ Result<bool> Package::build(const std::string& outPath, const PackageInfo& info,
 
     {
         Builder builder(out.get(), opt);
+
         err = writeArchive(builder, info, installScript, uninstallScript, *items);
 
         if (!err && !builder.finish())
@@ -268,6 +273,7 @@ Result<PackageContents> Package::extract(const std::string& path, const std::str
     if (progress)
     {
         const auto size = std::int64_t(fs::file_size(path, ec));
+
         progress(size, size);
     }
 

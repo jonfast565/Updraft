@@ -73,12 +73,14 @@ const SessionEnding kEndings[] =
 const SessionEnding& SessionEnding::of(const std::string& reason)
 {
     static const SessionEnding other{ "failed", "failed", "something went wrong" };
+
     const auto matches = [&](const SessionEnding& e)
     {
         return reason == e.reason;
     };
 
     const auto it = std::find_if(std::begin(kEndings), std::end(kEndings), matches);
+
     return it == std::end(kEndings) ? other : *it;
 }
 

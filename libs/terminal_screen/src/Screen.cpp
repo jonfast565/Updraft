@@ -45,6 +45,7 @@ bool shown(char32_t c)
     const bool control = c < 0x20 || (c >= 0x7f && c < 0xa0);
     const bool format = (c >= 0x200b && c <= 0x200f) || (c >= 0x2028 && c <= 0x202e) || (c >= 0x2060 && c <= 0x206f) ||
                         c == 0xfeff || c == 0x061c;
+
     return !control && !format;
 }
 
@@ -120,6 +121,7 @@ public:
         };
 
         vterm_set_utf8(vterm, 1);
+
         const auto answerTerminal = [](const char* s, std::size_t n, void* self)
         {
             static_cast<Impl*>(self)->answer({ s, n });
@@ -162,6 +164,7 @@ public:
         for (int i = 0; i < 16; ++i)
         {
             VTermColor color;
+
             vterm_color_rgb(&color, table[i][0], table[i][1], table[i][2]);
             vterm_state_set_palette_color(state, i, &color);
         }
@@ -178,6 +181,7 @@ public:
     std::string take(std::string before) // what was added since, and what was waiting stays
     {
         std::string made = std::exchange(out, {});
+
         out = std::move(before);
         return made;
     }
@@ -253,6 +257,7 @@ public:
         }
 
         const Line line = std::move(me->history.back());
+
         me->history.pop_back();
         me->cells -= line.size();
 
@@ -274,6 +279,7 @@ public:
     {
         auto* me = static_cast<Impl*>(self);
         me->forgotten += std::int64_t(me->history.size());
+
         me->history.clear();
         me->cells = 0;
         return 1;
@@ -283,6 +289,7 @@ public:
     {
         VTermScreenCell cell{};
         cell.width = 1;
+
         vterm_state_get_default_colors(vterm_obtain_state(vterm), &cell.fg, &cell.bg);
         return cell;
     }
@@ -293,6 +300,7 @@ public:
     void bringInside(int rows, int cols)
     {
         VTermPos now{ 0, 0 };
+
         const auto feed = [this](const std::string& s)
         {
             vterm_input_write(vterm, s.data(), s.size());
@@ -305,12 +313,17 @@ public:
         };
 
         VTermState* state = vterm_obtain_state(vterm);
+
         vterm_state_get_cursorpos(state, &now);
+
         const std::string kept = out; // none of this may answer the program
         const bool visible = cursorShown;
+
         feed("\x1b[?6l\x1b[?69l\x1b[r\x1b"
              "8");
+
         VTermPos saved{ 0, 0 };
+
         vterm_state_get_cursorpos(state, &saved);
         feed("\x1b[?6l");
         place(saved);
@@ -325,6 +338,7 @@ public:
     {
         int r = 0;
         int c = 0;
+
         vterm_get_size(vterm, &r, &c);
         return r;
     }
@@ -352,6 +366,7 @@ public:
         }
 
         *c = one[std::size_t(col)];
+
         return true;
     }
 
@@ -389,6 +404,7 @@ Screen::~Screen() = default;
 void Screen::write(std::string_view output)
 {
     const std::string safe = m->guard.pass(output, cols());
+
     vterm_input_write(m->vterm, safe.data(), safe.size());
 
     if (std::string text; m->guard.takeTitle(&text))
@@ -418,6 +434,7 @@ int Screen::cols() const
 {
     int r = 0;
     int c = 0;
+
     vterm_get_size(m->vterm, &r, &c);
     return c;
 }
@@ -426,6 +443,7 @@ int Screen::rows() const
 {
     int r = 0;
     int c = 0;
+
     vterm_get_size(m->vterm, &r, &c);
     return r;
 }
@@ -544,6 +562,7 @@ std::string Screen::key(Key k, Modifiers mods)
     }
 
     std::string before = std::exchange(m->out, {});
+
     vterm_keyboard_key(m->vterm, vt(k), vt(mods));
     return m->take(std::move(before));
 }
@@ -599,6 +618,7 @@ std::string Screen::pasted(std::string_view text)
     }
 
     std::string before = std::exchange(m->out, {});
+
     vterm_keyboard_start_paste(m->vterm);
     m->out += clean;
     vterm_keyboard_end_paste(m->vterm);
@@ -608,6 +628,7 @@ std::string Screen::pasted(std::string_view text)
 std::string Screen::mouse(int row, int col, int button, bool down, Modifiers mods)
 {
     std::string before = std::exchange(m->out, {});
+
     vterm_mouse_move(m->vterm, std::clamp(row, 0, rows() - 1), std::clamp(col, 0, cols() - 1), vt(mods));
 
     if (button > 0)

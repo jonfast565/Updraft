@@ -26,6 +26,7 @@ std::string OAuthAddress::issuer(const std::string& url)
     }
 
     const int usual = local ? 80 : 443;
+
     return parsedUrl->scheme() + "://" + parsedUrl->host() +
            (parsedUrl->effectivePort() == usual ? std::string() : ":" + std::to_string(parsedUrl->effectivePort()));
 }
@@ -34,6 +35,7 @@ bool OAuthAddress::isResource(const std::string& asked, const std::string& issue
 {
     const auto url = Url::parse(asked);
     const auto mine = Url::parse(issuer);
+
     return url && mine && Url::sameOrigin(*url, *mine) && url->path() == "/mcp" && url->userInfo().empty() &&
            !url->hasQuery() && !url->hasFragment();
 }

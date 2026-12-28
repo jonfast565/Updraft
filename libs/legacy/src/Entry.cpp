@@ -73,6 +73,7 @@ bool Entry::number(const std::string& s, int* port)
     }
 
     *port = std::atoi(s.c_str());
+
     return *port > 0 && *port < 65536;
 }
 

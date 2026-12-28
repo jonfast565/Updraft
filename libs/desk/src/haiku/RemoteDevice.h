@@ -2,7 +2,7 @@
 // | File:        RemoteDevice.h                                                                      |
 // | Description: The device in the input_server.                                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "InputPost.h"
@@ -31,6 +31,7 @@ public:
     static bool send(InputPost p)
     {
         const port_id to = port();
+
         p.owner = ::getpid();
         return to >= 0 && write_port_etc(to, InputPost::kCode, &p, sizeof p, B_RELATIVE_TIMEOUT, 200000) == B_OK;
     }

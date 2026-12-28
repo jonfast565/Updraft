@@ -21,6 +21,7 @@ using namespace updraft;
 bool Relay::init()
 {
     std::string err;
+
     db = db::Database::open("sqlite://:memory:", &err);
 
     if (!db)
@@ -44,6 +45,7 @@ bool Relay::init()
     command.script.interpreter = "sh";
     command.script.body = "echo hi\n";
     command.machines = { kMachine };
+
     return q->enqueue(test::SealedScripts::sign(command, test::Operator("", {})), base::Time::now(), &id).empty();
 }
 
@@ -60,6 +62,7 @@ std::string Relay::add(fleet::CommandAction action, std::int64_t serial, const s
     command.version = version;
     command.machines = { kMachine };
     std::string out;
+
     q->enqueue(test::SealedScripts::sign(command, test::Operator("", {})), base::Time::now(), &out);
     return out;
 }
@@ -67,6 +70,7 @@ std::string Relay::add(fleet::CommandAction action, std::int64_t serial, const s
 bool Relay::result(const std::string& command, const std::string& outcome, bool final, const std::string& now) const
 {
     updraft::base::Json json;
+
     json.set("type", "command_result")
         .set("machine", kMachine)
         .set("command", command)
@@ -78,6 +82,7 @@ bool Relay::result(const std::string& command, const std::string& outcome, bool 
 bool Relay::chunk(std::int64_t seq, const std::string& stream, const std::string& data) const
 {
     updraft::base::Json json;
+
     json.set("type", "command_output")
         .set("machine", kMachine)
         .set("command", id)

@@ -130,12 +130,14 @@ const std::vector<LocalSettings::Hidden>& LocalSettings::hidden()
 const Entry* LocalSettings::find(std::string_view path)
 {
     const auto& all = entries();
+
     const auto matches = [&](const Entry& e)
     {
         return path == e.schema.path;
     };
 
     const auto it = std::find_if(all.begin(), all.end(), matches);
+
     return it == all.end() ? nullptr : &*it;
 }
 
@@ -236,6 +238,7 @@ LocalSettings::Look LocalSettings::look(std::string_view path)
     };
 
     const auto it = all.find(path);
+
     return it == all.end() ? Look::No : it->second;
 }
 
@@ -283,9 +286,11 @@ Json LocalSettings::shown(std::string_view path, const Json& stored)
 Json LocalSettings::stored(std::string_view path, const Json& given, const Json& before, std::string* why)
 {
     const Entry* entry = find(path);
+
     const auto fail = [&](const std::string& reason)
     {
         *why = std::string(path) + ": " + reason;
+
         return Json();
     };
 
@@ -368,6 +373,7 @@ std::string LocalSettings::problem(std::string_view path, const Json& given, Set
     }
 
     const std::string why = SettingCheck::value(schema->path, given, whom);
+
     return why.empty() ? why : std::string(path) + ": " + why;
 }
 

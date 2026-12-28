@@ -21,6 +21,7 @@ constexpr int kApart = 24;
 void WindowPlace::save(QSettings& to, const QString& key, const QWindow& window)
 {
     const Qt::WindowStates states = window.windowStates();
+
     to.setValue(key + QStringLiteral("-maximized"), states.testFlag(Qt::WindowMaximized));
 
     if (!(states & (Qt::WindowMaximized | Qt::WindowFullScreen | Qt::WindowMinimized)))
@@ -32,9 +33,11 @@ void WindowPlace::save(QSettings& to, const QString& key, const QWindow& window)
 void WindowPlace::restore(const QSettings& from, const QString& key, QWindow& window)
 {
     QRect was = from.value(key).toRect();
+
     const auto taken = [&]
     {
         const auto all = QGuiApplication::topLevelWindows();
+
         const auto matches = [&](const QWindow* w)
         {
             return w != &window && w->isVisible() && w->geometry().topLeft() == was.topLeft();
@@ -67,6 +70,7 @@ void WindowPlace::keep(QSettings* settings, const QString& key, QWindow& window)
     }
 
     restore(*settings, key, window);
+
     const auto saveWhenHidden = [settings, key, w = &window](bool shown)
     {
         if (!shown)

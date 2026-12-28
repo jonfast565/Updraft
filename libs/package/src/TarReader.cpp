@@ -65,6 +65,7 @@ bool TarReader::parseOctal(const char* p, int n, quint64* out)
     }
 
     *out = v;
+
     return true;
 }
 
@@ -136,8 +137,10 @@ std::optional<Error> TarReader::readHeader(const char* b, TarEntry* entry)
     }
 
     entry->type = b[156] == '\0' ? '0' : b[156];
+
     const std::string name = field(b, 100);
     const std::string prefix = field(b + 345, 155);
+
     entry->path = prefix.empty() ? name : prefix + '/' + name;
 
     if (!entry->path.empty() && entry->path.back() == '/')
@@ -244,6 +247,7 @@ std::optional<Error> TarReader::take(const char* data, qint64 size, qint64* take
     if (m_end)
     {
         *taken = size;
+
         return checkRest(data, size);
     }
 
@@ -255,12 +259,14 @@ std::optional<Error> TarReader::take(const char* data, qint64 size, qint64* take
     if (m_padLeft > 0)
     {
         *taken = std::min(m_padLeft, size);
+
         m_padLeft -= *taken;
         return m_padLeft == 0 ? endEntry() : std::nullopt;
     }
 
     const qint64 need = TarFormat::kBlock - qint64(m_buf.size());
     *taken = std::min(need, size);
+
     m_buf.append(data, size_t(*taken));
 
     if (m_buf.size() != size_t(TarFormat::kBlock))
@@ -269,6 +275,7 @@ std::optional<Error> TarReader::take(const char* data, qint64 size, qint64* take
     }
 
     const auto err = block(m_buf.data());
+
     m_buf.clear();
 
     if (err)

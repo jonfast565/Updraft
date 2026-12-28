@@ -22,6 +22,7 @@ using base::Fs;
 std::string PackageRun::copyChecked(const std::string& to) const
 {
     std::error_code ec;
+
     std::filesystem::copy_file(Fs::path(m_plan.package), Fs::path(to),
                                std::filesystem::copy_options::overwrite_existing, ec);
 
@@ -32,6 +33,7 @@ std::string PackageRun::copyChecked(const std::string& to) const
 
     const bool same = !m_plan.sha256.empty() &&
                       base::Crypto::toHex(base::Sha256::file(to).value_or("")) == base::Text::lower(m_plan.sha256);
+
     return same ? std::string() : "the package is not the approved one: refusing it";
 }
 
@@ -67,6 +69,7 @@ int PackageRun::start(const std::vector<std::string>& args, std::string* why) co
     if (!done.started || done.timedOut)
     {
         *why = done.timedOut ? "Windows Installer took too long" : "cannot start Windows Installer: " + done.error;
+
         return -1;
     }
 

@@ -42,6 +42,7 @@ bool Removal::isApplication(const Json& record)
 Json Removal::recordOf(const StateDb& db, const std::string& product)
 {
     const auto parsed = Json::parse(db.setting(Removal::vendorKey(product)));
+
     return parsed && parsed->isObject() ? *parsed : Json();
 }
 
@@ -60,6 +61,7 @@ std::string Removal::refusal(const StateDb& db, const std::string& product)
     }
 
     const auto spec = InstallerSpec::fromJson(record["installer"]);
+
     return spec && spec->uninstall && !spec->attended ? "" : "by-hand";
 }
 
@@ -115,11 +117,14 @@ Removal::Result Removal::package(const Work& w, StateDb& db, const Host& host)
 
     const std::string backup = uds::Journal::backupDirFor(w.config.stateDir, w.job);
     uds::StateJournalSink sink(&db, w.job);
+
     session.setJournal(&sink, backup);
     session.setMode("uninstall", w.version);
     session.setCommitOnSuccess(false);
+
     ScriptHost sh(host, w.cancel);
     uds::RunResult run = session.uninstall(&sh);
+
     result.rolledBack = run.rolledBack;
     result.error = run.cancelled ? "cancelled" : run.error;
 
@@ -157,6 +162,7 @@ Removal::Result Removal::vendor(const Work& w, StateDb& db, const Json& record, 
     const std::string file = record["file"].asString();
     const ExternalResult er = ExternalInstaller::uninstall(*spec, file, record["sha256"].asString(),
                                                            std::int64_t(record["size"].asNumber()), w.os, eh);
+
     result.error = er.error;
 
     if (er.ok && forget(db, w, &result) && er.rebootRequired)
@@ -209,6 +215,7 @@ Removal::Result Removal::recover(StateDb& db, const JobRecord& job, const std::s
         }
 
         const AppImage::Placed app = placed(record, stateDir, job.product);
+
         result.rolledBack = Fs::existsAny(app.application) || app.back();
         result.error = result.rolledBack ? "interrupted by a restart; nothing was removed"
                                          : "interrupted by a restart; the application is in " + app.area;
@@ -217,6 +224,7 @@ Removal::Result Removal::recover(StateDb& db, const JobRecord& job, const std::s
 
     const std::string backup = uds::Journal::backupDirFor(stateDir, job.id);
     const uds::RollbackReport report = uds::recoverJob(&db, job.id, backup);
+
     result.rolledBack = report.ok;
     result.warnings = report.warnings;
     result.error =

@@ -1,8 +1,8 @@
-#include "UpdraftOpenedAgain.h"
+#import "UpdraftOpenedAgain.h"
 #include "updraft/ui_style/OpenedAgain.h"
 
 #include <QTimer>
-#include <AppKit/AppKit.h>
+#import <AppKit/AppKit.h>
 
 @implementation UpdraftOpenedAgain
 
@@ -39,6 +39,7 @@ void OpenedAgain::tell(QObject* context, std::function<void()> show)
     {
         static UpdraftOpenedAgain* listener = nil; // the manager doesn't keep it
         listener = [[UpdraftOpenedAgain alloc] initWith:context show:show];
+
         [NSAppleEventManager.sharedAppleEventManager setEventHandler:listener
                                                          andSelector:@selector(opened:reply:)
                                                        forEventClass:kCoreEventClass

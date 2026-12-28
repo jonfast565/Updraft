@@ -9,6 +9,7 @@ extern "C"
     void WINAPI GetSystemTimeAsFileTime(FILETIME* now)
     {
         SYSTEMTIME t;
+
         GetSystemTime(&t);
         SystemTimeToFileTime(&t, now);
     }

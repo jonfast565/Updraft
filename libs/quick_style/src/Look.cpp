@@ -26,6 +26,7 @@ QColor Look::read(const QString& text)
 {
     static const QRegularExpression six(QStringLiteral("^#?([0-9a-fA-F]{6})$"));
     const auto match = six.match(text.trimmed());
+
     return match.hasMatch() ? QColor(u'#' + match.captured(1)) : QColor();
 }
 
@@ -57,6 +58,7 @@ QStringList Look::hints() const
     for (int i = 0; i < used.size(); ++i)
     {
         const QColor color = read(m_texts[i]);
+
         out << (!color.isValid() || color == used[i] ? QString() : tr("Hard to read: %1 is used").arg(used[i].name()));
     }
 
@@ -113,8 +115,10 @@ void Look::pick(int slot)
     }
 
     auto* qColorDialog = new QColorDialog(read(m_texts[slot]));
+
     qColorDialog->setAttribute(Qt::WA_DeleteOnClose);
     qColorDialog->setWindowTitle(tr("Color"));
+
     auto onColorSelected = [this, slot](const QColor& c)
     {
         set(slot, c.name());
@@ -185,6 +189,7 @@ QString Look::nameOf(int slot, int choice) const
 {
     static const QStringList mains{ tr("Blue"), tr("Teal"), tr("Green"), tr("Violet"), tr("Plum"), tr("Amber") };
     static const QStringList grays{ tr("Blue gray"), tr("Neutral gray"), tr("Warm gray"), tr("Green gray") };
+
     return (slot % 2 ? grays : mains).value(choice);
 }
 

@@ -21,6 +21,7 @@ WhitePaper::WhitePaper(WindowPtr window, bool active)
     }
 
     RGBColor white = kWhite;
+
     GetBackColor(&m_before);
     BackPat(&qd.white);
     RGBBackColor(&white);

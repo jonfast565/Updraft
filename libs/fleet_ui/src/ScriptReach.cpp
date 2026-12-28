@@ -51,6 +51,7 @@ ScriptReach ScriptReach::of(const QJsonArray& machines, const PushTarget& target
         const QString presence = m.value(u"presence").toString();
         const bool known = !platform.isEmpty();
         const bool can = !known || (language && language->runsOn(platform.toStdString()));
+
         (!can                                                 ? reach.cannot
          : presence == u"Offline" || presence == u"NeverSeen" ? reach.offline
                                                               : reach.run)

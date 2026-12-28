@@ -286,6 +286,7 @@ template <class List>
 int DayRuleParser::indexIn(const List& names, std::string_view w)
 {
     const auto it = std::find(std::begin(names), std::end(names), w);
+
     return it == std::end(names) ? 0 : int(it - std::begin(names)) + 1;
 }
 
@@ -363,6 +364,7 @@ int DayRuleParser::weekday(std::string_view w)
     }
 
     const std::string_view one = w.ends_with("days") ? w.substr(0, w.size() - 1) : w;
+
     return std::max(indexIn(full, one), indexIn(brief, w));
 }
 
@@ -389,6 +391,7 @@ bool DayRuleParser::names(int (*one)(std::string_view), std::string_view wanted,
     for (;;)
     {
         *out |= std::uint16_t(1u << one(word()));
+
         const std::size_t save = ++m_at;
 
         if (listAnd() && one(word()))
@@ -518,6 +521,7 @@ bool DayRuleParser::ordinals(std::vector<int>* out)
     for (;;)
     {
         out->push_back(n);
+
         const std::size_t save = m_at;
 
         if (!listAnd())
@@ -568,6 +572,7 @@ bool DayRuleParser::amount(int* n)
     }
 
     *n = value;
+
     ++m_at;
     return true;
 }
@@ -578,18 +583,21 @@ bool DayRuleParser::count(int* n)
     if (takeAny({ "other", "second" }))
     {
         *n = 2;
+
         return true;
     }
 
     if (take("third"))
     {
         *n = 3;
+
         return true;
     }
 
     if (take("fourth"))
     {
         *n = 4;
+
         return true;
     }
 
@@ -633,6 +641,7 @@ bool DayRuleParser::later(int* days)
         }
 
         *days = n * unit;
+
         return true;
     }
 
@@ -691,6 +700,7 @@ bool DayRuleParser::countedWeekdays(const std::vector<int>& numbers, std::uint16
 
     Days days;
     days.kind = Kind::NthWeekday;
+
     days.nths.assign(split, numbers.end());
     days.weekdays = weekdays;
     made->push_back(std::move(days));
@@ -704,6 +714,7 @@ bool DayRuleParser::numbered(std::vector<Days>* out)
     std::vector<int> list;
     std::vector<Days> made(1);
     std::uint16_t weekdays = 0;
+
     take("the");
 
     if (!ordinals(&list))
@@ -741,6 +752,7 @@ bool DayRuleParser::numbered(std::vector<Days>* out)
 
     const std::size_t save = m_at;
     std::uint16_t in = 0;
+
     take("of");
 
     if (!months(&in))
@@ -1043,6 +1055,7 @@ bool DayRuleParser::cycle(Cycle* c)
 bool DayRuleParser::cycleTail(Cycle* c)
 {
     const std::size_t start = m_at;
+
     take("of");
 
     if (cycle(c))
@@ -1063,6 +1076,7 @@ bool DayRuleParser::cycleTail(Cycle* c)
     }
 
     *c = { Cycle::Months, 1 };
+
     return true;
 }
 
@@ -1088,6 +1102,7 @@ int DayRuleParser::time()
     }
 
     ++m_at;
+
     int half = text.ends_with("am") ? 1 : text.ends_with("pm") ? 2 : 0;
 
     if (half)
@@ -1118,6 +1133,7 @@ int DayRuleParser::time()
 bool DayRuleParser::times(std::vector<int>* out)
 {
     const std::size_t start = m_at;
+
     take(",");
 
     if (!take("at"))
@@ -1136,6 +1152,7 @@ bool DayRuleParser::times(std::vector<int>* out)
     for (;;)
     {
         out->push_back(currentTime);
+
         const std::size_t save = m_at;
 
         if (!listAnd())
@@ -1216,6 +1233,7 @@ DayRule::Shift DayRuleParser::targetAfterThe()
                         : take("next")                      ? Shift::After
                         : takeAny({ "nearest", "closest" }) ? Shift::Nearest
                                                             : Shift::None;
+
     return shift != Shift::None && weekdayWord() ? shift : Shift::None;
 }
 
@@ -1229,6 +1247,7 @@ bool DayRuleParser::target(Shift* shift)
     if (found != Shift::None)
     {
         *shift = found;
+
         return true;
     }
 
@@ -1244,9 +1263,11 @@ bool DayRuleParser::weekend(Shift* s)
 {
     const std::size_t start = m_at;
     Shift to = Shift::None;
+
     const auto done = [&]
     {
         *s = to;
+
         return true;
     };
 
@@ -1272,6 +1293,7 @@ bool DayRuleParser::weekend(Shift* s)
     }
 
     const std::size_t but = m_at;
+
     take("but");
 
     if (take("if"))
@@ -1326,6 +1348,7 @@ bool DayRuleParser::monthsOnly(Part* p)
 bool DayRuleParser::exception(Part* p)
 {
     const std::size_t start = m_at;
+
     take(",");
 
     if (!takeAny({ "except", "excluding" }) && !takeAll({ "but", "not" }))
@@ -1360,6 +1383,7 @@ bool DayRuleParser::dayAndCycle(std::vector<Days>* named, Cycle* c)
     }
 
     const std::size_t save = m_at;
+
     take(",");
 
     if (!first)
@@ -1442,6 +1466,7 @@ bool DayRuleParser::part(Part* p)
     std::vector<Days> named;
     Cycle cycle;
     const std::size_t start = m_at;
+
     take("on");
 
     if (!dayAndCycle(&named, &cycle))

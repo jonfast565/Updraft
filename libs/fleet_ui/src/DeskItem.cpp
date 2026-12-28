@@ -40,6 +40,7 @@ void DeskItem::setPane(DeskPane* pane)
 
         connect(pane, &DeskPane::changed, this, onChanged);
         connect(pane, &DeskPane::sized, this, &DeskItem::sized);
+
         const auto onKeyboardReleased = [this]
         {
             setFocus(false);

@@ -221,6 +221,7 @@ bool Xml::entitiesKnown(std::string_view d, std::string* error)
             }
 
             const std::size_t end = d.find(close, i + open.size());
+
             i = end == std::string_view::npos ? d.size() : end + close.size() - 1;
             return true;
         };
@@ -315,6 +316,7 @@ std::string Xml::write(const XmlElement& root, std::string* error, std::string_v
 
     pugi::xml_document doc;
     pugi::xml_node decl = doc.append_child(pugi::node_declaration);
+
     decl.append_attribute("version").set_value("1.0");
     decl.append_attribute("encoding").set_value("UTF-8");
 
@@ -324,7 +326,9 @@ std::string Xml::write(const XmlElement& root, std::string* error, std::string_v
     }
 
     build(doc, root);
+
     StringWriter out;
+
     doc.save(out, "\t", pugi::format_indent, pugi::encoding_utf8);
     return out.text;
 }

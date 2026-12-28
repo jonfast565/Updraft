@@ -32,12 +32,14 @@ public:
         ::updraft::test::Random rng(0x1E77);
         const std::string seed =
             SealedLetter::seal({ m_machine.publicKey, m_me.publicKey }, "place", "true words", Crypto::randomBytes(32));
+
         REQUIRE(SealedLetter::open(m_me.secretKey, "place", seed).text == "true words");
 
         for (int i = 0; i < kBinaryIters; ++i)
         {
             const std::string bytes = mutate(rng, seed);
             const auto opened = SealedLetter::open(m_me.secretKey, "place", bytes);
+
             REQUIRE((!opened.text || (opened.mine && *opened.text == "true words")));
             REQUIRE(SealedLetter::readers(bytes) <= SealedLetter::kMaxReaders);
         }
@@ -56,6 +58,7 @@ public:
         command.script.interpreter = "sh";
         command.script.body = "echo";
         const auto built = ScriptSealer::seal(command, { { kMachine, m_machine.publicKey } }, {}, m_me.secretKey);
+
         REQUIRE_MESSAGE(built.command, built.error);
 
         const std::string seed = fleet::CommandCodec::encode(*built.command);
@@ -70,7 +73,9 @@ public:
 
             REQUIRE((!decoded->allMachines && decoded->hostGroups.empty() &&
                      decoded->machines.size() < SealedLetter::readers(decoded->sealedScript)));
+
             const auto opened = ScriptSealer::open(*decoded, m_machine.secretKey, nullptr);
+
             REQUIRE((!opened || opened->body == "echo")); // the script as it was, or none
         }
     }
@@ -78,12 +83,14 @@ public:
     void output()
     {
         ::updraft::test::Random rng(0x0077);
+
         const auto sign = [this](std::string_view t)
         {
             return Signature::make(DocumentKind::Output, t, m_machine.secretKey)->signature;
         };
 
         Json chunks = Json::Array{};
+
         chunks.push(Json()
                         .set("seq", 1)
                         .set("stream", "sealed")
@@ -111,8 +118,10 @@ public:
             };
 
             PageReader reader(machineKeys);
+
             REQUIRE(reader.addKey(m_me.secretKey));
             reader.expect("c1");
+
             const auto page = Json::parse(mutate(rng, seed));
 
             if (!page)
@@ -133,6 +142,7 @@ public:
     void files()
     {
         ::updraft::test::Random rng(0xF11E);
+
         const auto sign = [this](std::string_view t)
         {
             return Signature::make(DocumentKind::Output, t, m_machine.secretKey)->signature;
@@ -143,6 +153,7 @@ public:
         for (int i = 0; i < kBinaryIters; ++i)
         {
             const auto currentFiles = SealedFiles::open("c1", kMachine, mutate(rng, seed), m_me.secretKey);
+
             REQUIRE((!currentFiles ||
                      (currentFiles->archive == "an archive" && currentFiles->from({ m_machine.publicKey }))));
         }

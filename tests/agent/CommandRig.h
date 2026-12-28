@@ -3,7 +3,7 @@
 // | Description: An agent that reports to `server` and takes commands: each check (checkNow) asks    |
 // |              the relay for new ones.                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../apps/updraft-fleet-server/FleetServer.h"
@@ -47,6 +47,7 @@ struct CommandRig
     {
         auto approved = approvedFor(serial, machine, updraft::fleet::CommandAction::Job);
         approved.job = { op, target };
+
         return approved;
     }
 

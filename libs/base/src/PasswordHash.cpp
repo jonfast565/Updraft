@@ -15,6 +15,7 @@ PasswordHash::Cost PasswordHash::cheapest()
 std::string PasswordHash::make(std::string_view password, const Cost& cost)
 {
     Crypto::init();
+
     char out[crypto_pwhash_STRBYTES];
 
     if (crypto_pwhash_str_alg(out, password.data(), password.size(), cost.operations, cost.memoryBytes,

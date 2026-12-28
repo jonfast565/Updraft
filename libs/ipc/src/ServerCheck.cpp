@@ -13,6 +13,7 @@ namespace updraft::ipc
 bool ServerCheck::isSystemName(const std::string& name)
 {
     const std::string system = base::AppPaths::ipcSocketName(base::AppPaths::Scope::System);
+
     return name == system || name == Client::deskName(system) || name == Client::restartName(system) ||
            name == Client::portalName(system) || name == Client::messagesName(system) ||
            name == Client::settingsName(system);
@@ -27,6 +28,7 @@ bool ServerCheck::isSystemAgent(const std::string& name, const Peer& server)
 
 #ifndef _WIN32
     struct stat st{};
+
     return ::lstat(Client::socketPath(name).c_str(), &st) == 0 && S_ISSOCK(st.st_mode) && st.st_uid == 0;
 #else
     return true;

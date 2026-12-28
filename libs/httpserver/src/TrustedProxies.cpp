@@ -27,10 +27,12 @@ std::vector<unsigned char> TrustedProxies::bytesOf(const Peer& p)
     if (otherResult.is_v4())
     {
         const auto result = otherResult.to_v4().to_bytes();
+
         return { result.begin(), result.end() };
     }
 
     const auto result = otherResult.to_v6().to_bytes();
+
     return { result.begin(), result.end() };
 }
 
@@ -50,6 +52,7 @@ std::optional<TrustedProxies> TrustedProxies::parse(const std::vector<std::strin
         };
 
         range.bits = int(range.bytes.size()) * 8;
+
         std::int64_t bits = range.bits;
 
         if (range.bytes.empty() ||
@@ -57,6 +60,7 @@ std::optional<TrustedProxies> TrustedProxies::parse(const std::vector<std::strin
              (!base::Text::toInt64(name.substr(slash + 1), &bits) || bits < 1 || bits > range.bits)))
         {
             *why = "'" + name + "' is no address or network, such as 10.0.0.5 or 10.1.0.0/16";
+
             return std::nullopt;
         }
 
@@ -75,6 +79,7 @@ bool TrustedProxies::contains(const Peer& p) const
     }
 
     const auto bytes = bytesOf(p);
+
     const auto matches = [&](const Range& r)
     {
         if (r.bytes.size() != bytes.size())

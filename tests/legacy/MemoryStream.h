@@ -2,7 +2,7 @@
 // | File:        MemoryStream.h                                                                      |
 // | Description: A read-only stream over bytes in memory that never hands them over all at once.     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Stream.h"
@@ -23,6 +23,7 @@ public:
     std::ptrdiff_t read(char* to, std::size_t max) override
     {
         const std::size_t n = std::min({ max, m_bytes.size() - m_at, std::size_t(1000) }); // never all at once
+
         std::copy_n(m_bytes.data() + m_at, n, to);
         m_at += n;
         return std::ptrdiff_t(n);

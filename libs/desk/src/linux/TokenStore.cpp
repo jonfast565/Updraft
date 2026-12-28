@@ -11,6 +11,7 @@ Json TokenStore::all() const
 {
     const auto text = base::Fs::readFile(m_file, 64 * 1024);
     const auto parsed = text ? Json::parse(*text) : std::nullopt;
+
     return parsed && parsed->isObject() ? *parsed : Json(Json::Object{});
 }
 

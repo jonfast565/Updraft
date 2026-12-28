@@ -36,9 +36,11 @@ void Fetch::await_suspend(std::coroutine_handle<> h)
 {
     m_state = std::make_shared<State>();
     m_state->waiting = h;
+
     HttpClient::Handlers hs;
     const std::shared_ptr<State> st = m_state;
     const std::size_t cap = m_maxBody;
+
     hs.onResponse = [st](const HttpResponse& r)
     {
         st->result.response = r;
@@ -58,6 +60,7 @@ void Fetch::await_suspend(std::coroutine_handle<> h)
     };
 
     Scheduler* scheduler = &m_s;
+
     hs.onDone = [st, scheduler, cap](const base::Error* e)
     {
         st->finished = true;

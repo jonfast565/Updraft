@@ -31,6 +31,7 @@ void FleetTrust::refresh()
 {
     const Trust now = KnownFleet::shared().trust();
     const bool same = now.root() == m_trust.root() && now.json() == m_trust.json();
+
     m_trust = now;
 
     if (same)
@@ -52,6 +53,7 @@ void FleetTrust::ask()
     const std::string seen = !m_seen.empty()  ? m_seen
                              : m_trust.file() ? Trust::seenAs(m_trust.json(), m_trust.signature(), {})
                                               : std::string();
+
     const auto done = [this](int status, const QJsonObject& body)
     {
         const QJsonObject value = body.value(u"trust").toObject();
@@ -66,6 +68,7 @@ void FleetTrust::ask()
         const std::string sig = value.value(u"signature").toString().toStdString();
         const std::string roots = value.value(u"roots").toString().toStdString();
         const auto taken = KnownFleet::shared().take(file, sig, &why, roots);
+
         m_seen = Trust::seenAs(file, sig, roots);
         say(taken == Trust::Taken::Refused
                 ? QStringLiteral("The server's trust file is refused: %1.").arg(QString::fromStdString(why))
@@ -108,6 +111,7 @@ QString FleetTrust::mayText(const Account& a)
 {
     static const std::string kCommand = "command:";
     const auto& table = fleet::Rights::table();
+
     const auto matches = [&](const fleet::Rights::Entry& e)
     {
         return !e.person || a.allows(fleet::Rights::of(e.action));

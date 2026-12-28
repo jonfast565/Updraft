@@ -10,6 +10,7 @@ using Kind = Record::EventKind;
 bool Exposure::concerns(const Record::Affected& a) const
 {
     const std::string base = m_ecosystem.substr(0, m_ecosystem.find(':'));
+
     return (a.ecosystem == m_ecosystem || a.ecosystem == base) && (a.name == m_package || a.name == "*");
 }
 
@@ -17,6 +18,7 @@ bool Exposure::concerns(const Record::Affected& a) const
 int Exposure::compare(const Bound& a, const Bound& b) const
 {
     const int c = m_order(a.version, b.version).value_or(0);
+
     return c != 0 ? c : int(a.after) - int(b.after);
 }
 
@@ -45,10 +47,12 @@ bool Exposure::spansOf(const Record::Range& r, std::vector<Span>* out) const
     const auto isBefore = [&](const Step& a, const Step& b)
     {
         const int order = compareStarts(a.at, b.at);
+
         return order != 0 ? order < 0 : !a.opens && b.opens;
     };
 
     std::ranges::stable_sort(steps, isBefore);
+
     std::optional<Step> open;
 
     for (const Step& step : steps)
@@ -256,6 +260,7 @@ std::vector<Exposure::Span> Exposure::affected() const
 {
     std::vector<Span> sorted = m_spans;
     std::vector<Span> out;
+
     const auto isBefore = [&](const Span& a, const Span& b)
     {
         return compareStarts(a.from, b.from) < 0;

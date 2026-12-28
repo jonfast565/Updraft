@@ -40,12 +40,16 @@ class TstDb
 
         const auto id1 = db.insert("INSERT INTO t_items(name, qty, price, data) VALUES (?,?,?,?)",
                                    { std::string("bolt"), std::int64_t(7), 1.5, Blob{ 0, 1, 255 } });
+
         REQUIRE_MESSAGE(id1.has_value(), db.lastError().c_str());
+
         const auto id2 =
             db.insert("INSERT INTO t_items(name, qty) VALUES (?,?)", { std::string("nut"), std::int64_t(3) });
+
         REQUIRE((id2 && *id2 > *id1));
 
         const auto row = db.queryRow("SELECT name, qty, price, data FROM t_items WHERE id = ?", { *id1 });
+
         REQUIRE(row);
         UPDRAFT_COMPARE(row->text(0), std::string("bolt"));
         UPDRAFT_COMPARE(row->integer(1), std::int64_t(7));
@@ -54,6 +58,7 @@ class TstDb
         UPDRAFT_COMPARE(row->indexOf("qty"), 1);
 
         const auto nut = db.queryRow("SELECT price, data FROM t_items WHERE id = ?", { *id2 });
+
         REQUIRE((nut && nut->isNull(0) && nut->isNull(1)));
 
         // upsert keeps one row per key
@@ -78,6 +83,7 @@ class TstDb
 
             {
                 Savepoint sp(db);
+
                 REQUIRE(!db.execute("INSERT INTO t_items(name) VALUES (?)", { std::string("nut") }));
             }
 
@@ -85,6 +91,7 @@ class TstDb
 
             {
                 Savepoint sp(db);
+
                 REQUIRE(db.execute("UPDATE t_items SET qty = 5 WHERE name = 'nut'"));
                 REQUIRE(sp.release());
             }
@@ -96,6 +103,7 @@ class TstDb
         {
             // uncommitted transaction rolls back
             Transaction tx(db);
+
             REQUIRE(tx.started());
             REQUIRE(db.execute("DELETE FROM t_items"));
         }
@@ -104,6 +112,7 @@ class TstDb
 
         {
             Transaction tx(db);
+
             REQUIRE(db.execute("DELETE FROM t_items"));
             REQUIRE(tx.commit());
         }
@@ -116,6 +125,7 @@ public:
     void sqliteSuite()
     {
         auto db = sqlite();
+
         REQUIRE((db && db->isOpen()));
         UPDRAFT_COMPARE(int(db->engine()), int(Engine::Sqlite));
         exercise(*db);
@@ -124,6 +134,7 @@ public:
     void postgresSuite()
     {
         const char* url = std::getenv("UPDRAFT_TEST_PG_URL");
+
 #ifndef UPDRAFT_HAVE_POSTGRES
         UPDRAFT_SKIP("built without PostgreSQL support");
 #else
@@ -137,6 +148,7 @@ public:
 
         std::string err;
         auto db = Database::open(url, &err);
+
         REQUIRE_MESSAGE(db, err.c_str());
         exercise(*db);
     }
@@ -152,6 +164,7 @@ public:
     void badUrl()
     {
         std::string err;
+
         REQUIRE(!Database::open("mysql://x", &err));
         REQUIRE(err.find("no driver") != std::string::npos);
         REQUIRE(!err.empty());
@@ -164,6 +177,7 @@ public:
             { { "CREATE TABLE a (id $ID, v TEXT)" }, { "CREATE INDEX idx_a ON a(v)" }, { "CREATE TABLE b (id $ID)" } });
         auto db = sqlite();
         std::string err;
+
         REQUIRE_MESSAGE(migrator.migrate(*db, 2, &err), err.c_str());
         UPDRAFT_COMPARE(migrator.currentVersion(*db), 2);
         REQUIRE(migrator.migrate(*db, migrator.latestVersion(), &err));
@@ -171,6 +185,7 @@ public:
         REQUIRE(db->execute("INSERT INTO b DEFAULT VALUES"));
 
         const Migrator older({ { "CREATE TABLE a (id $ID, v TEXT)" } }); // this build knows only v1
+
         REQUIRE(!older.migrate(*db, 1, &err));
         REQUIRE(err.find("newer") != std::string::npos);
     }
@@ -180,6 +195,7 @@ public:
         const Migrator migrator({ { "CREATE TABLE a (id $ID)", "NOT SQL" } });
         auto db = sqlite();
         std::string err;
+
         REQUIRE(!migrator.migrate(*db, 1, &err));
         UPDRAFT_COMPARE(migrator.currentVersion(*db), 0);
         REQUIRE(!db->execute("INSERT INTO a DEFAULT VALUES")); // the table was rolled back too

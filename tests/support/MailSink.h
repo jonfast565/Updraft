@@ -2,7 +2,7 @@
 // | File:        MailSink.h                                                                          |
 // | Description: A mail server on this computer that keeps what it is sent.                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A mail server for the suites: it takes one connection after the other on this computer and keeps what it was sent. It
@@ -45,6 +45,7 @@ public:
             }
 
             const auto from64 = at + mark.size();
+
             return base::Crypto::fromBase64Up(
                        base::Text::replaceAll(data.substr(from64, data.find("\n--", from64) - from64), "\n", ""),
                        1 << 20)
@@ -54,6 +55,7 @@ public:
         std::string subject() const
         {
             const auto at = data.find("Subject: ");
+
             return at == std::string::npos ? "" : data.substr(at + 9, data.find('\n', at) - at - 9);
         }
     };
@@ -68,15 +70,18 @@ public:
     {
         Net::startup();
         m_fd = ::socket(AF_INET, SOCK_STREAM, 0);
+
         sockaddr_in address{};
         address.sin_family = AF_INET;
         address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         socklen_t n = sizeof address;
+
         REQUIRE(::bind(m_fd, reinterpret_cast<sockaddr*>(&address), sizeof address) == 0);
         REQUIRE(::listen(m_fd, 8) == 0);
         REQUIRE(::getsockname(m_fd, reinterpret_cast<sockaddr*>(&address), &n) == 0);
         m_port = ntohs(address.sin_port);
         Net::nonBlocking(m_fd);
+
         const auto work = [this]
         {
             run();
@@ -99,12 +104,14 @@ public:
     std::vector<Mail> mails() const
     {
         const std::lock_guard guard(m_lock);
+
         return m_mails;
     }
 
     std::string talk() const
     {
         const std::lock_guard guard(m_lock);
+
         return m_talk;
     } // every line a client said
 
@@ -140,6 +147,7 @@ private:
             if (const auto end = m_in.find("\r\n"); end != std::string::npos)
             {
                 *out = m_in.substr(0, end);
+
                 m_in.erase(0, end + 2);
                 return true;
             }
@@ -183,12 +191,14 @@ private:
         }
 
         Mail mail;
+
         say(c, "220 sink");
 
         for (std::string l; line(c, &l);)
         {
             {
                 const std::lock_guard guard(m_lock);
+
                 m_talk += l + "\n";
             }
 
@@ -223,6 +233,7 @@ private:
 
                 {
                     const std::lock_guard guard(m_lock);
+
                     m_mails.push_back(mail);
                 }
 

@@ -38,6 +38,7 @@ ComputerDetails ComputerProbe::read()
     details.name = base::Platform::hostName();
     details.system = base::OsVersion::prettyName();
     details.user = signedIn();
+
     board(&details);
 
     for (const NetworkCard& c : NetworkCard::all())
@@ -75,6 +76,7 @@ std::string hardware(const wchar_t* key, const wchar_t* name)
 {
     wchar_t text[256] = {};
     DWORD size = sizeof text;
+
     return RegGetValueW(HKEY_LOCAL_MACHINE, key, name, RRF_RT_REG_SZ, nullptr, text, &size) == ERROR_SUCCESS
                ? utf8(text)
                : std::string();
@@ -124,6 +126,7 @@ std::string firmwareSerial()
 void ComputerProbe::board(ComputerDetails* d)
 {
     constexpr const wchar_t* kBios = L"HARDWARE\\DESCRIPTION\\System\\BIOS";
+
     d->maker = hardware(kBios, L"SystemManufacturer");
     d->model = hardware(kBios, L"SystemProductName");
     d->processor = hardware(L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"ProcessorNameString");
@@ -142,6 +145,7 @@ std::string ComputerProbe::signedIn()
     }
 
     const std::string user = utf8(text);
+
     WTSFreeMemory(text);
     return user;
 }
@@ -170,6 +174,7 @@ std::string textOf(CFTypeRef r)
 
     const auto data = static_cast<CFDataRef>(r);
     const std::string bytes(reinterpret_cast<const char*>(CFDataGetBytePtr(data)), std::size_t(CFDataGetLength(data)));
+
     return bytes.substr(0, bytes.find('\0'));
 }
 
@@ -177,6 +182,7 @@ std::string kernelText(const char* name)
 {
     char text[256] = {};
     std::size_t size = sizeof text - 1;
+
     return sysctlbyname(name, text, &size, nullptr, 0) == 0 ? std::string(text) : std::string();
 }
 
@@ -188,6 +194,7 @@ std::string deviceText(io_registry_entry_t entry, CFStringRef key)
     }
 
     const Ref<CFTypeRef> value(IORegistryEntryCreateCFProperty(entry, key, nullptr, 0));
+
     return textOf(value.get());
 }
 
@@ -200,6 +207,7 @@ void ComputerProbe::board(ComputerDetails* d)
     const io_registry_entry_t product = IORegistryEntryFromPath(kIOMainPortDefault, "IODeviceTree:/product");
     const std::string called = deviceText(product, CFSTR("product-name"));
     const std::string model = kernelText("hw.model");
+
     d->maker = "Apple";
     d->model = called.empty() ? model : called + " (" + model + ")";
     d->serial = ComputerDetails::serialNumber(deviceText(machine, CFSTR(kIOPlatformSerialNumberKey)));
@@ -220,6 +228,7 @@ std::string ComputerProbe::signedIn()
 {
     const Ref<CFStringRef> user(SCDynamicStoreCopyConsoleUser(nullptr, nullptr, nullptr));
     const std::string name = textOf(user.get());
+
     return name == "loginwindow" ? std::string() : name; // nobody is signed in
 }
 
@@ -230,6 +239,7 @@ void ComputerProbe::board(ComputerDetails*) {} // its kernel does not say
 std::string ComputerProbe::signedIn()
 {
     const passwd* otherPasswd = getpwuid(getuid());
+
     return otherPasswd ? otherPasswd->pw_name : std::string();
 }
 
@@ -241,6 +251,7 @@ namespace
 std::string firstLine(const std::string& path)
 {
     const auto text = base::Fs::readFile(path, 4096);
+
     return text ? Text::trimmed(text->substr(0, text->find_first_of(std::string("\n\0", 2)))) : std::string();
 }
 
@@ -251,6 +262,7 @@ void ComputerProbe::board(ComputerDetails* d)
 {
     const std::string dmi = "/sys/class/dmi/id/";
     const std::string tree = "/proc/device-tree/";
+
     d->maker = firstLine(dmi + "sys_vendor");
     d->model = firstLine(dmi + "product_name");
     d->serial = ComputerDetails::serialNumber(firstLine(dmi + "product_serial")); // root only
@@ -280,6 +292,7 @@ void ComputerProbe::board(ComputerDetails* d)
 std::string ComputerProbe::signedIn()
 {
     std::string any;
+
     setutxent();
 
     while (const utmpx* otherUtmpx = getutxent())

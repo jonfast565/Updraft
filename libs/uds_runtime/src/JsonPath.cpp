@@ -69,6 +69,7 @@ bool JsonPath::parsePart(const std::string& p, std::vector<JsonPath::Segment>* o
         if (ec != std::errc() || n > 100000)
         {
             *range = true;
+
             return false;
         }
 
@@ -84,6 +85,7 @@ std::optional<JsonPath> JsonPath::parse(const std::string& path, std::string* er
     if (path.empty())
     {
         *err = "empty JSON path";
+
         return std::nullopt;
     }
 
@@ -99,6 +101,7 @@ std::optional<JsonPath> JsonPath::parse(const std::string& path, std::string* er
         }
 
         *err = range ? "array index out of range in '" + path + "'" : "invalid JSON path '" + path + "'";
+
         return std::nullopt;
     }
 
@@ -120,6 +123,7 @@ bool JsonPath::setAt(Json& cur, const std::vector<Segment>& segs, std::size_t i,
         if (!cur.isArray() && !cur.isNull())
         {
             *err = "value is not an array at [" + std::to_string(segment.index) + "]";
+
             return false;
         }
 
@@ -128,6 +132,7 @@ bool JsonPath::setAt(Json& cur, const std::vector<Segment>& segs, std::size_t i,
         if (std::size_t(segment.index) > arr.size())
         {
             *err = "array index " + std::to_string(segment.index) + " is past the end";
+
             return false;
         }
 
@@ -148,6 +153,7 @@ bool JsonPath::setAt(Json& cur, const std::vector<Segment>& segs, std::size_t i,
     if (!cur.isObject() && !cur.isNull())
     {
         *err = "value is not an object at '" + segment.key + "'";
+
         return false;
     }
 
@@ -213,6 +219,7 @@ std::optional<Json> JsonPath::value(const std::string& arg, std::string* err)
     if (!parsed || parsed->array().size() != 1)
     {
         *err = "invalid JSON value after 'json:'";
+
         return std::nullopt;
     }
 
@@ -239,6 +246,7 @@ std::string JsonPath::text(const Json& v)
     if (v.isNumber())
     {
         char buf[40];
+
         std::snprintf(buf, sizeof buf, "%.17g", v.asNumber());
         return buf;
     }
@@ -276,8 +284,11 @@ void JsonPath::writeIndented(const Json& v, int level, std::string* out)
     }
 
     const std::string inner((std::size_t(level) + 1) * 4, ' ');
+
     *out += v.isObject() ? "{\n" : "[\n";
+
     std::size_t left = v.size();
+
     const auto item = [&](const Json& x)
     {
         writeIndented(x, level + 1, out);
@@ -307,6 +318,7 @@ void JsonPath::writeIndented(const Json& v, int level, std::string* out)
 std::string JsonPath::write(const Json& doc)
 {
     std::string out;
+
     writeIndented(doc, 0, &out);
     return out + "\n";
 }

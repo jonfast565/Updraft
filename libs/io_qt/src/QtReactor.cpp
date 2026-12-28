@@ -66,9 +66,12 @@ struct QtReactor::Watch
     static bool connectFailed(int fd)
     {
         fd_set except;
+
         FD_ZERO(&except);
         FD_SET(SOCKET(fd), &except);
+
         timeval now{ 0, 0 };
+
         return select(0, nullptr, nullptr, &except, &now) == 1;
     }
 #endif
@@ -83,8 +86,10 @@ Reactor::Id QtReactor::watch(int fd, int events, FdCallback cb)
     const Id id = m_next++;
     auto watch = std::make_unique<Watch>();
     watch->cb = std::move(cb);
+
     watch->read.reset(new QSocketNotifier(qintptr(fd), QSocketNotifier::Read));
     watch->write.reset(new QSocketNotifier(qintptr(fd), QSocketNotifier::Write));
+
     // the callback may unwatch (or watch again): look the watch up by id each time instead of capturing it
     const auto fire = [this, id](int ready)
     {
@@ -92,6 +97,7 @@ Reactor::Id QtReactor::watch(int fd, int events, FdCallback cb)
         if (it != m_watches.end())
         {
             const FdCallback cb = it->second->cb;
+
             cb(ready);
         }
     };
@@ -102,6 +108,7 @@ Reactor::Id QtReactor::watch(int fd, int events, FdCallback cb)
     };
 
     QObject::connect(watch->read.get(), &QSocketNotifier::activated, std::move(onActivated));
+
     auto why = [fire]
     {
         fire(Write);
@@ -111,6 +118,7 @@ Reactor::Id QtReactor::watch(int fd, int events, FdCallback cb)
 #ifdef Q_OS_WIN
     watch->failed.reset(new QTimer);
     watch->failed->setInterval(100);
+
     auto onTimeout = [fire, fd]
     {
         if (Watch::connectFailed(fd))

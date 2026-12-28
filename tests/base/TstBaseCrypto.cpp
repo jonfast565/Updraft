@@ -45,6 +45,7 @@ public:
     {
         const auto kp = Crypto::generateKeyPair();
         const std::string sig = Crypto::sign("doc", kp.secretKey);
+
         UPDRAFT_COMPARE(sig.size(), Crypto::kSignatureBytes);
         REQUIRE(Crypto::verify("doc", sig, kp.publicKey));
         REQUIRE(!Crypto::verify("doc ", sig, kp.publicKey));
@@ -57,6 +58,7 @@ public:
     {
         using updraft::base::Crypto;
         using updraft::base::LegacyDigest;
+
         UPDRAFT_COMPARE(Crypto::toHex(LegacyDigest::md5("")), std::string("d41d8cd98f00b204e9800998ecf8427e"));
         UPDRAFT_COMPARE(Crypto::toHex(LegacyDigest::md5("abc")), std::string("900150983cd24fb0d6963f7d28e17f72"));
         UPDRAFT_COMPARE(Crypto::toHex(LegacyDigest::md5(

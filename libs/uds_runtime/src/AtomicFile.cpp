@@ -96,6 +96,7 @@ int AtomicFile::umaskMode()
     return 0666;
 #else
     const mode_t m = ::umask(0);
+
     ::umask(m);
     return 0666 & ~int(m);
 #endif
@@ -138,6 +139,7 @@ bool AtomicFile::commit()
 
 #ifdef _WIN32
     m_out.close();
+
     bool ok = bool(m_out);
 #else
     bool ok = giveRights() && ::fchmod(m_fd, mode_t(m_mode)) == 0 &&
@@ -152,6 +154,7 @@ bool AtomicFile::commit()
     m_fd = -1;
 #endif
     m_open = false;
+
 #ifdef _WIN32
     std::error_code ec;
 
@@ -214,7 +217,9 @@ void AtomicFile::cancel()
     m_open = false;
 #ifdef _WIN32
     m_out.close();
+
     std::error_code ec;
+
     fs::remove(base::Fs::path(m_temp), ec);
 #else
     ::close(m_fd);

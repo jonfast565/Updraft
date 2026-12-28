@@ -24,6 +24,7 @@ InstallWizard::InstallWizard(HINSTANCE program, const std::string& file)
 void InstallWizard::show()
 {
     const Page page = m_installation.page();
+
     hidePage();
     say(IDC_TITLE, m_installation.title());
     say(IDC_TEXT, m_installation.text());
@@ -57,6 +58,7 @@ void InstallWizard::show()
 void InstallWizard::showOptions() const
 {
     const std::string noStart = m_installation.noStart();
+
     say(IDC_STARTS, m_installation.startLabel());
     tick(IDC_STARTS, m_installation.starts());
     enable(IDC_STARTS, noStart.empty());
@@ -80,6 +82,7 @@ void InstallWizard::showOptions() const
 void InstallWizard::showButtons() const
 {
     const Page page = m_installation.page();
+
     say(IDC_FLEET_TEXT, m_installation.fleetText());
     say(IDC_PROBLEM, page == Page::Options ? std::string() : m_installation.whyNot());
     say(IDOK, m_installation.nextLabel());
@@ -126,6 +129,7 @@ void InstallWizard::goBack()
 void InstallWizard::install()
 {
     const HCURSOR before = SetCursor(LoadCursorA(nullptr, reinterpret_cast<const char*>(IDC_WAIT)));
+
     pump();
     m_installation.install();
     SetCursor(before);
@@ -192,6 +196,7 @@ void InstallWizard::browseFolder()
 
     std::string folder = path;
     folder += folder.back() == '\\' ? "Updraft" : "\\Updraft";
+
     m_installation.setFolder(folder);
     show();
 }

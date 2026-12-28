@@ -31,6 +31,7 @@ AgentDesk::AgentDesk(QtAgentClient* agent, notify::Notifier* notifier, QObject* 
       m_settings(agent->candidates())
 {
     connect(&m_software, &SoftwareDesk::changed, this, &AgentDesk::changed);
+
     const auto onSaid = [this](const QString& text, bool bad)
     {
         say({ QStringLiteral("software"), text, bad ? Tone::Danger : Tone::Success });
@@ -41,12 +42,14 @@ AgentDesk::AgentDesk(QtAgentClient* agent, notify::Notifier* notifier, QObject* 
     connect(&m_updates, &UpdatesModel::refreshed, this, &AgentDesk::refresh);
     connect(agent, &QtAgentClient::computerChanged, this, &AgentDesk::changed);
     connect(agent, &QtAgentClient::workAnswered, this, &AgentDesk::answered);
+
     const auto onRequestFailed = [this](const QString& method, const QString& error)
     {
         say({ QStringLiteral("request"), failureText(method, error), Tone::Danger });
     };
 
     connect(agent, &QtAgentClient::requestFailed, this, onRequestFailed);
+
     const auto onSetupFailed = [this](const QString& product)
     {
         say({ QStringLiteral("request"), tr("The setup of %1 did not open.").arg(product), Tone::Danger });
@@ -54,12 +57,14 @@ AgentDesk::AgentDesk(QtAgentClient* agent, notify::Notifier* notifier, QObject* 
 
     connect(&m_page, &ProductPage::setupFailed, this, onSetupFailed);
     connect(notifier, &notify::Notifier::changed, this, &AgentDesk::notificationsChanged);
+
     const auto isManagedOrOn = [this]
     {
         return online() || m_software.online();
     };
 
     m_keepUpdated.setAnswers(isManagedOrOn);
+
     const auto onTurnedOn = [this]
     {
         say({ QStringLiteral("keepUpdated"), tr("Updraft keeps itself up to date."), Tone::Success });
@@ -145,11 +150,13 @@ QString AgentDesk::programsOff() const
 void AgentDesk::refresh()
 {
     const QString checkError = m_agent->status().value(u"lastCheckError").toString();
+
     tell(
     {
         QStringLiteral("check"), checkError.isEmpty() ? QString() : tr("The last check failed: %1").arg(checkError),
         Tone::Warning
     });
+
     const QJsonArray work = m_agent->work();
     bool held = false;
 
@@ -302,6 +309,7 @@ QVariantList AgentDesk::facts() const
                                ? QString::number(qint64(status.value(u"policySerial").toDouble()))
                                : tr("None yet");
     const QDateTime until = Moments::parse(text(u"policyExpires"));
+
     const auto fact = [](const QString& label, const QString& value)
     {
         return QVariantMap{ { QStringLiteral("label"), label }, { QStringLiteral("value"), value } };
@@ -403,6 +411,7 @@ QString AgentDesk::failureText(const QString& method, const QString& error)
     };
 
     const auto it = what.find(method);
+
     return tr("%1: %2").arg(it == what.end() ? tr("The agent refused") : tr(it->second), error);
 }
 

@@ -14,6 +14,7 @@ bool Trust::load()
 {
     constexpr const char* kTrust = "wintrust.dll";
     constexpr const char* kCrypt = "crypt32.dll";
+
     return SystemDll::find(verify, kTrust, "WinVerifyTrust") &&
            SystemDll::find(data, kTrust, "WTHelperProvDataFromStateData") &&
            SystemDll::find(signer, kTrust, "WTHelperGetProvSignerFromChain") &&

@@ -22,12 +22,14 @@ public:
         const auto server = fleet.service("server", { "policy", "software" });
         const Trust trust = fleet.trust();
         const auto now = base::Time::now();
+
         CHECK_EQ(trust.verifyRelease("m", approvedBy(alex, DocumentKind::Release, "m"), "aa", now), "");
         CHECK_EQ(trust.verifyPolicy("p", approvedBy(server, DocumentKind::Policy, "p"), "aa", now), "");
         CHECK_EQ(trust.verifyPolicy("p", approvedBy(alex, DocumentKind::Policy, "p"), "aa", now),
                  "alex may not approve this: it needs the right 'policy'");
         CHECK_EQ(trust.verifyRelease("m", approvedBy(server, DocumentKind::Release, "m"), "aa", now),
                  "server may not approve this: it needs the right 'release'");
+
         // the root signs trust files and nothing else
         CHECK_EQ(trust.verifyPolicy("p", approvedBy(fleet.rootPair.secretKey, DocumentKind::Policy, "p"), "aa", now),
                  "approved by a key this machine does not trust");
@@ -38,10 +40,13 @@ public:
                                   { *Signature::make(DocumentKind::Command, "c", fleet.rootPair.secretKey) }, now)
                      .error,
                  "approved by a key this machine does not trust");
+
         // one kind is never taken for another, though the same key may sign both
         fleet.account("alex").may = { "policy", "release" };
         fleet.file.serial = 2;
+
         const Trust both = fleet.trust();
+
         CHECK_EQ(both.verifyPolicy("x", approvedBy(alex, DocumentKind::Release, "x"), "aa", now),
                  "signature verification failed");
         CHECK_EQ(both.verifyPolicy("other", approvedBy(alex, DocumentKind::Policy, "x"), "aa", now),
@@ -56,6 +61,7 @@ public:
         fleet.account("berlin").machines = { "aa", "bb" };
         const Trust trust = fleet.trust();
         const std::string sig = approvedBy(server, DocumentKind::Policy, "p");
+
         CHECK_EQ(trust.verifyPolicy("p", sig, "bb", base::Time::now()), "");
         CHECK_EQ(trust.verifyPolicy("p", sig, "cc", base::Time::now()), "berlin may not approve for this machine");
     }
@@ -66,17 +72,21 @@ public:
         const auto alex = fleet.person("alex", { "release" }, "Alex from IT");
         const Trust trust = fleet.trust();
         const std::string sig = approvedBy(alex, DocumentKind::Release, "m");
+
         CHECK(trust.verifyRelease("m", sig, "aa", fleet.start + 89 * TestFleet::kDay).empty());
         CHECK(trust.verifyRelease("m", sig, "aa", fleet.start + 90 * TestFleet::kDay)
                   .find("Alex from IT's certificate ended ") == 0);
         CHECK(
             trust.verifyRelease("m", sig, "aa", fleet.start - TestFleet::kDay).find("this computer's clock is wrong") ==
             0);
+
         // a release the root vouches for outlives its signer
         fleet.file.keptReleases = { Crypto::sha256Hex("m") };
         fleet.file.accounts.clear();
         fleet.file.serial = 2;
+
         const Trust later = fleet.trust();
+
         CHECK_EQ(later.verifyRelease("m", sig, "aa", fleet.start + 900 * TestFleet::kDay), "");
         CHECK_EQ(later.verifyRelease("n", approvedBy(alex, DocumentKind::Release, "n"), "aa", base::Time::now()),
                  "approved by a key this machine does not trust");
@@ -86,11 +96,14 @@ public:
     void onlyNewerFilesCount()
     {
         TestFleet fleet;
+
         fleet.person("alex", { "release" });
+
         const std::string first = fleet.json();
         const std::string firstSig = fleet.sig();
         Trust trust = fleet.trust();
         std::string why;
+
         CHECK(trust.take(first, firstSig, &why) == Trust::Taken::Same);
         fleet.file.revoked = { "alex" };
         fleet.file.accounts.clear();
@@ -102,11 +115,14 @@ public:
         CHECK(!trust.file()->find("alex"));
 
         Trust again(fleet.root.front().key());
+
         again.restore(trust.toJson());
         CHECK_EQ(again.problem(), "");
         CHECK_EQ(again.serial(), 2);
+
         TestFleet other;
         Trust fresh(other.root.front().key());
+
         fresh.restore(trust.toJson()); // set up again with another root
         CHECK((fresh.problem().empty() && !fresh.file()));
         CHECK(fresh.take(fleet.json(), fleet.sig(), &why) == Trust::Taken::Refused);
@@ -118,8 +134,11 @@ public:
         TestFleet fleet;
         const auto alex = fleet.person("alex", { "release" });
         Trust trust(fleet.root.front().key());
+
         trust.restore("unreadable");
+
         std::string why;
+
         CHECK(trust.take(fleet.json(), fleet.sig(), &why) == Trust::Taken::Refused);
         CHECK_EQ(trust.verifyRelease("m", approvedBy(alex, DocumentKind::Release, "m"), "aa", base::Time::now()),
                  "the record of trusted accounts is damaged");
@@ -130,6 +149,7 @@ public:
     static std::string problemAfter(const std::function<void(TestFleet&)>& change)
     {
         TestFleet fleet;
+
         fleet.person("alex", { "release", "command:run-script" });
         fleet.service("server", { "policy" });
         change(fleet);
@@ -139,43 +159,51 @@ public:
     void whatIsRefusedAsAWhole()
     {
         const auto change = [](TestFleet&) {};
+
         CHECK_EQ(problemAfter(change), "");
+
         const auto allowScripts = [](TestFleet& f)
         {
             f.account("server").may.push_back("command:run-script");
         };
 
         CHECK_EQ(problemAfter(allowScripts), "server: a service can't hold command:run-script");
+
         const auto allowUnknownRight = [](TestFleet& f)
         {
             f.account("server").may.push_back("command:made-up-later");
         };
 
         CHECK_EQ(problemAfter(allowUnknownRight), "server: a service can't hold command:made-up-later");
+
         const auto allowGrant = [](TestFleet& f)
         {
             f.account("server").may.push_back("grant");
         };
 
         CHECK_EQ(problemAfter(allowGrant), "server: a service can't hold grant");
+
         const auto allowRelease = [](TestFleet& f)
         {
             f.account("server").may.push_back("release");
         };
 
         CHECK_EQ(problemAfter(allowRelease), "server: one service can't hold release and policy");
+
         const auto allowActivation = [](TestFleet& f)
         {
             f.account("alex").may.push_back("activation");
         };
 
         CHECK_EQ(problemAfter(allowActivation), "alex: a person can't hold activation");
+
         const auto repeatKey = [](TestFleet& f)
         {
             f.account("alex").certificates.push_back(f.account("server").certificates[0]);
         };
 
         CHECK_EQ(problemAfter(repeatKey), "server: a key is listed twice");
+
         const auto certifyTwice = [](TestFleet& f)
         {
             f.certify("alex");
@@ -183,29 +211,36 @@ public:
         };
 
         CHECK_EQ(problemAfter(certifyTwice), "alex must have one certificate, or two while it is renewed");
+
         const auto setSimilarLabel = [](TestFleet& f)
         {
             f.account("server").label = "ALEX";
         };
 
         CHECK_EQ(problemAfter(setSimilarLabel), "server: its name looks the same as another account's");
+
         const auto revokeListed = [](TestFleet& f)
         {
             f.file.revoked = { "alex" };
         };
 
         CHECK_EQ(problemAfter(revokeListed), "alex was revoked: its id can't be used again");
+
         const auto repeatId = [](TestFleet& f)
         {
             f.account("alex").id = "server";
         };
 
         CHECK_EQ(problemAfter(repeatId), "server is listed twice");
+
         TestFleet fleet;
+
         fleet.person("alex", { "release" });
         fleet.account("alex").certificates[0].key = fleet.rootPair.publicKey;
+
         Trust trust(fleet.rootPair.publicKey);
         std::string why;
+
         CHECK(trust.take(fleet.json(), fleet.sig(), &why) == Trust::Taken::Refused);
         CHECK_EQ(why, "trust.json is not valid: the root can't be an account");
     }
@@ -216,9 +251,11 @@ public:
         const auto after = [](const std::function<void(TestFleet&, Account&)>& change)
         {
             TestFleet fleet;
+
             fleet.person("alex", { "command:run-script" });
             fleet.automation("bot", { "command:run-script", "command:check-now" }, { "0011223344556677" });
             change(fleet, fleet.account("bot"));
+
             std::string why;
 
             const auto parsed = TrustFile::parse(fleet.json(), &why);
@@ -231,7 +268,9 @@ public:
         };
 
         const auto delay = [](TestFleet&, Account&) {};
+
         CHECK_EQ(after(delay), "");
+
         const auto dropRights = [](TestFleet&, Account& a)
         {
             a.may.clear();
@@ -239,6 +278,7 @@ public:
 
         CHECK_EQ(after(dropRights),
                  ""); // one that is there and signs nothing
+
         const auto allowAllMachines = [](TestFleet&, Account& a)
         {
             a.allMachines = true;
@@ -246,6 +286,7 @@ public:
         };
 
         CHECK(after(allowAllMachines).find("never for all") != std::string::npos);
+
         const auto dropMachines = [](TestFleet&, Account& a)
         {
             a.machines.clear();
@@ -276,6 +317,7 @@ public:
         };
 
         CHECK_EQ(after(certifyTooLong), "bot: a certificate of automation lasts at most 30 days");
+
         // Fifty machines, however many accounts they are spread over
         const auto many = [](int from, int to)
         {
@@ -293,6 +335,7 @@ public:
         const auto spread = [](const std::vector<std::string>& one, const std::vector<std::string>& two)
         {
             TestFleet fleet;
+
             fleet.automation("bot", { "command:check-now" }, one);
 
             if (!two.empty())
@@ -301,6 +344,7 @@ public:
             }
 
             std::string why;
+
             TrustFile::parse(fleet.json(), &why);
             return why;
         };
@@ -310,13 +354,16 @@ public:
         CHECK_EQ(spread(many(0, 30), many(30, 50)), "");
         CHECK_EQ(spread(many(0, 50), many(10, 40)), ""); // the same ones
         CHECK(spread(many(0, 30), many(30, 51)).find("over all its accounts") != std::string::npos);
+
         std::string why;
         std::string other = []
         {
             TestFleet fleet;
+
             fleet.automation("bot", {}, { "0011223344556677" });
             return fleet.json();
         }();
+
         other.replace(other.find("\"automation\""), 12, "\"robot\"");
         CHECK(!TrustFile::parse(other, &why));
         CHECK_EQ(why, "bot: kind must be service, person or automation");
@@ -325,6 +372,7 @@ public:
     void automationIsNoSecondPerson()
     {
         TestFleet fleet;
+
         fleet.person("alex", { "command:run-script" });
         fleet.automation("bot", { "command:run-script" }, { "0011223344556677" });
         fleet.file.twoPersonActions = { "run-script" };
@@ -341,11 +389,14 @@ public:
     void whatIsOnlyWarnedAbout()
     {
         TestFleet fleet;
+
         fleet.person("alex", { "command:run-script", "a-right-of-tomorrow" });
         fleet.service("server", { "policy", "another-new-one" });
         fleet.file.twoPersonActions = { "run-script", "an-action-of-tomorrow" };
         CHECK_EQ(fleet.file.problem(), "");
+
         const auto warnings = fleet.file.warnings(base::Time::now());
+
         CHECK_EQ(warnings.size(), 2u);
         CHECK_EQ(warnings.front(), "run-script needs two people, and 1 may approve it");
         CHECK_EQ(fleet.file.warnings(fleet.start + 200 * TestFleet::kDay).size(), 4u);
@@ -356,11 +407,14 @@ public:
         const auto refused = [](const std::function<void(TestFleet&)>& change)
         {
             TestFleet fleet;
+
             fleet.person("alex", { "release" });
             fleet.service("server", { "policy" });
             change(fleet);
+
             Trust trust(fleet.root.front().key(), certs::Certificate::checkedBy(fleet.root.front()));
             std::string why;
+
             CHECK(trust.take(fleet.json(), fleet.sig(), &why) == Trust::Taken::Refused);
             return why.substr(why.rfind(": ") + 2);
         };
@@ -371,24 +425,28 @@ public:
         };
 
         CHECK_EQ(refused(changeUntil), "the trust file says something else about it");
+
         const auto changeKey = [](TestFleet& f)
         {
             f.account("alex").certificates[0].key = Crypto::generateKeyPair().publicKey;
         };
 
         CHECK_EQ(refused(changeKey), "the trust file says something else about it");
+
         const auto changeId = [](TestFleet& f)
         {
             f.account("alex").id = "alexa";
         };
 
         CHECK_EQ(refused(changeId), "it is for 'alex'");
+
         const auto changeKind = [](TestFleet& f)
         {
             f.account("alex").kind = Account::Kind::Service;
         };
 
         CHECK_EQ(refused(changeKind), "it is of another kind");
+
         const auto changeAutomationKind = [](TestFleet& f)
         {
             f.automation("bot", {}, { "0011223344556677" });
@@ -396,14 +454,17 @@ public:
         };
 
         CHECK_EQ(refused(changeAutomationKind), "it is of another kind");
+
         const auto useForeignCertificates = [](TestFleet& f)
         {
             TestFleet fleet;
+
             fleet.person("alex", {});
             f.account("alex").certificates = fleet.account("alex").certificates;
         };
 
         CHECK_EQ(refused(useForeignCertificates), "it was not issued by the root itself");
+
         const auto breakCertificate = [](TestFleet& f)
         {
             f.account("alex").certificates[0].x509 = "nonsense";
@@ -430,7 +491,9 @@ public:
     void followsItsRoots()
     {
         TestFleet fleet;
+
         fleet.person("alex", { "release" });
+
         const Trust first = fleet.trust();
         std::string why;
         std::string older;
@@ -454,63 +517,82 @@ public:
         };
 
         Trust trust = first;
+
         REQUIRE(trust.take(fleet.json(), fleet.sig(), &why, fleet.roots()) == Trust::Taken::Changed);
         CHECK((trust.root() == fleet.root.back().key() && trust.home() == fleet.root.front().key() &&
                trust.serial() == 3));
+
         // it is still so after a restart, and what is older is not believed again
         Trust again = certs::Certificate::trustIn(fleet.root.front());
+
         again.restore(trust.toJson());
         CHECK((again.problem().empty() && again.root() == trust.root() && again.serial() == 3));
         CHECK(again.take(older, olderSig, &why, fleet.roots()) == Trust::Taken::Refused);
         CHECK(again.root() == trust.root());
+
         // no step without both signatures, no fork, and no way back
         const auto edited = [&](auto change)
         {
             auto parsed = *base::Json::parse(fleet.roots());
             auto steps = parsed["steps"].array();
+
             change(steps);
             return base::Json().set("format", 1).set("steps", base::Json(steps)).dump();
         };
 
         CHECK(taken(first, {}) == Trust::Taken::Refused);
+
         const auto edits = [](auto& s)
         {
             s.erase(s.begin());
         };
 
         CHECK(taken(first, edited(edits)) == Trust::Taken::Refused);
+
         const auto dropFirstSignature = [](auto& s)
         {
             auto one = s[0]["signatures"].array();
+
             one.erase(one.begin());
             s[0].set("signatures", base::Json(one));
         };
 
         CHECK(taken(first, edited(dropFirstSignature)) == Trust::Taken::Refused);
+
         const auto dropLastSignature = [](auto& s)
         {
             auto one = s[0]["signatures"].array();
+
             one.pop_back();
             s[0].set("signatures", base::Json(one));
         };
 
         CHECK(taken(first, edited(dropLastSignature)) == Trust::Taken::Refused);
+
         const auto repeatStep = [](auto& s)
         {
             s.push_back(s[0]);
         };
 
         CHECK(taken(first, edited(repeatStep)) == Trust::Taken::Refused);
+
         // the chain alone moves nobody: a trust file of the root it knows is taken as ever
         TestFleet other;
+
         CHECK(taken(other.trust(), fleet.roots()) == Trust::Taken::Refused);
+
         // one that was set up with a root in the middle follows from there
         Trust middle = certs::Certificate::trustIn(fleet.root[1]);
+
         CHECK(middle.take(fleet.json(), fleet.sig(), &why, fleet.roots()) == Trust::Taken::Changed);
+
         // a small client reads the key alone
         Trust small(fleet.root.front().key());
+
         CHECK(small.take(fleet.json(), fleet.sig(), &why, fleet.roots()) == Trust::Taken::Changed);
+
         Trust kept(fleet.root.front().key());
+
         kept.restore(small.toJson());
         CHECK(kept.root() == fleet.root.back().key());
     }

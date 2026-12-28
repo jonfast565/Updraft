@@ -15,6 +15,7 @@
 updraft::base::CommandLine ActivationServerMain::commandLine()
 {
     updraft::base::CommandLine line("updraft-activation-server", "License activation server for Updraft installers");
+
     line.sayVersion();
     line.add({ "bind", "address", "Address to listen on (default 127.0.0.1).", "127.0.0.1" })
         .add({ "port", "port", "Port (0 = any free port).", "8080" })
@@ -49,12 +50,14 @@ bool ActivationServerMain::options(const updraft::base::CommandLine& c, Activati
     if (port.empty() || *end != '\0' || n > 65535)
     {
         *err = "invalid --port";
+
         return false;
     }
 
     if (c.isSet("tls") != c.isSet("tls-key"))
     {
         *err = "--tls and --tls-key go together";
+
         return false;
     }
 
@@ -69,6 +72,7 @@ bool ActivationServerMain::options(const updraft::base::CommandLine& c, Activati
         if (!token)
         {
             *err = "--admin-token-file: " + *err;
+
             return false;
         }
 
@@ -81,6 +85,7 @@ bool ActivationServerMain::options(const updraft::base::CommandLine& c, Activati
     if (c.isSet("approval-key") != c.isSet("trust") || c.isSet("trust") != c.isSet("root"))
     {
         *err = "--approval-key, --trust and --root go together";
+
         return false;
     }
 
@@ -95,6 +100,7 @@ bool ActivationServerMain::options(const updraft::base::CommandLine& c, Activati
     if (o->rootKey.empty())
     {
         *err = "--root is not a root certificate";
+
         return false;
     }
 
@@ -104,6 +110,7 @@ bool ActivationServerMain::options(const updraft::base::CommandLine& c, Activati
     if (!key.ok())
     {
         *err = "--approval-key: not a base64 Ed25519 secret key (see updraftctl cert request)";
+
         return false;
     }
 
@@ -114,8 +121,10 @@ bool ActivationServerMain::options(const updraft::base::CommandLine& c, Activati
 int ActivationServerMain::main(int argc, char** argv)
 {
     updraft::io::Termination::block(); // before the server threads start
+
     ActivationServer::Options options;
     const std::optional<int> code = read(argc, argv, &options);
+
     return code ? *code : serve(options);
 }
 

@@ -13,6 +13,7 @@ FetchForm::FetchForm(QObject* parent)
     : SendForm(parent)
 {
     connect(&m_copy, &LocalCopy::progressed, this, &FetchForm::progressChanged);
+
     const auto onChanged = [this]
     {
         if (m_copy.stopped())
@@ -46,6 +47,7 @@ void FetchForm::set(QString* field, const QString& value)
     }
 
     *field = value;
+
     m_note.clear();
     emit changed();
 }
@@ -54,6 +56,7 @@ QString FetchForm::given() const
 {
     const auto url = base::Url::parse(m_address.toStdString());
     const std::string path = url ? url->path() : std::string();
+
     return QString::fromStdString(base::Url::percentDecode(path.substr(path.find_last_of('/') + 1)));
 }
 
@@ -64,6 +67,7 @@ fleet::Fetch FetchForm::fetch() const
     fetch.name = (m_name.isEmpty() ? given() : m_name).toStdString();
     fetch.sha256 = m_sha.toStdString();
     fetch.size = m_size.toLongLong();
+
     return fetch;
 }
 
@@ -100,6 +104,7 @@ QString FetchForm::sizeProblem() const
 {
     bool number = false;
     const qint64 size = m_size.toLongLong(&number);
+
     return m_size.isEmpty() || (number && size > 0 && size <= fleet::Fetch::kMaxSize) ? QString()
                                                                                       : tr("In bytes, 64 GiB at most.");
 }
@@ -130,6 +135,7 @@ QString FetchForm::problem() const
 QString FetchForm::sentence() const
 {
     const auto url = base::Url::parse(m_address.toStdString());
+
     return tr("Download %1 (%2) from %3")
         .arg(QString::fromStdString(fetch().name),
              QLocale().formattedDataSize(fetch().size, 1, QLocale::DataSizeTraditionalFormat),

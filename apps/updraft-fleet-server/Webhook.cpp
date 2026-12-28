@@ -21,6 +21,7 @@ Webhook::Webhook(io::Scheduler& scheduler, io::HttpClient& http, Options o)
     };
 
     m_pause.setCallback(callback);
+
     const auto onTimeout = [this]
     {
         if (m_call)
@@ -102,19 +103,24 @@ void Webhook::sendNext()
 
     m_busy = true;
     ++m_sending;
+
     io::HttpRequest request;
     request.method = "POST";
     request.url = m_opt.url;
     request.body = m_queue.front();
     request.timeoutMs = int(m_opt.timeout.count());
+
     request.setHeader("Content-Type", "application/json");
     request.setHeader("User-Agent", "updraftfleetd");
     request.setHeader("X-Updraft-Signature", signature(request.body, m_opt.secret));
+
     auto status = std::make_shared<int>(0);
     io::HttpClient::Handlers handlers;
+
     handlers.onResponse = [status](const io::HttpResponse& resp)
     {
         *status = resp.status;
+
         return true;
     }; // a redirect is not followed by any backend
 
@@ -167,6 +173,7 @@ void Webhook::ended(std::uint64_t sending, int status, bool networkError)
     m_busy = false;
     m_call.reset();
     m_deadline.stop();
+
     const Verdict verdict = judge(status, networkError);
     const std::string what =
         status == 0 ? "the receiver did not answer" : "the receiver answered HTTP " + std::to_string(status);

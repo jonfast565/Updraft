@@ -2,7 +2,7 @@
 // | File:        Reader.h                                                                            |
 // | Description: Reads one plan document.                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -54,6 +54,7 @@ private:
         }
 
         *out = Int(*one);
+
         return true;
     }
 

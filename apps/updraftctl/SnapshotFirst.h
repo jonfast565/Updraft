@@ -3,7 +3,7 @@
 // | Description: push --snapshot-first NAME --snapshot-vm VM: the snapshot as its own signed command |
 // |              to the VM's host, before the push.                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
@@ -36,6 +36,7 @@ struct SnapshotFirst
     {
         updraft::fleet::CommandTarget target;
         target.machines = { host };
+
         return updraft::fleet::CommandBuilder::buildVmOp(updraft::fleet::VmEntry::Op::Snapshot, vms, target,
                                                          updraft::base::Time::now(), last, minutes, name);
     }

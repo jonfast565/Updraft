@@ -2,7 +2,7 @@
 // | File:        Builder.h                                                                           |
 // | Description: Streams tar entries through zstd into `out`.                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Item.h"
@@ -38,6 +38,7 @@ public:
               [this](const char* d, std::int64_t n)
               {
                   const std::string_view part(d, size_t(n));
+
                   return m_gzip ? m_gz.write(part, m_sink) : m_z.write(part, m_sink);
               })
     {
@@ -55,6 +56,7 @@ public:
         entry.path = name;
         entry.type = '5';
         entry.mode = 0755;
+
         return add(entry);
     }
 

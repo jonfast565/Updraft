@@ -3,7 +3,7 @@
 // | Description: Turns a host's progress() and stepProgress() calls into one fraction of the whole   |
 // |              run, for any progress bar.                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/uds_runtime/Export.h"
@@ -36,6 +36,7 @@ public:
     double fraction() const
     {
         const double f = (m_i + m_sub) / m_n;
+
         return f < 0 ? 0 : (f > 1 ? 1 : f);
     }
 

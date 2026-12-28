@@ -2,7 +2,7 @@
 // | File:        ListOps.h                                                                           |
 // | Description: Appending and joining vectors the way QList does.                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <algorithm>
@@ -85,6 +85,7 @@ public:
         }
 
         const std::size_t end = n < 0 ? list.size() : std::min(list.size(), std::size_t(pos + n));
+
         return std::vector<T>(list.begin() + pos, list.begin() + std::ptrdiff_t(end));
     }
 
@@ -92,6 +93,7 @@ public:
     static std::ptrdiff_t removeAll(std::vector<T>& list, const U& v)
     {
         const auto before = list.size();
+
         std::erase(list, v);
         return std::ptrdiff_t(before - list.size());
     }
@@ -100,6 +102,7 @@ public:
     static T takeFirst(std::vector<T>& list)
     {
         T moved = std::move(list.front());
+
         list.erase(list.begin());
         return moved;
     }
@@ -108,6 +111,7 @@ public:
     static T takeLast(std::vector<T>& list)
     {
         T moved = std::move(list.back());
+
         list.pop_back();
         return moved;
     }

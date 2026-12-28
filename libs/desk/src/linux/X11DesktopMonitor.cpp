@@ -58,6 +58,7 @@ std::vector<X11DesktopMonitor> X11DesktopMonitor::fromXrandr(const X& x)
     for (int i = 0; i < count; ++i)
     {
         char* name = XGetAtomName(x.d, info[i].name);
+
         out.push_back(
             { name ? name : "Display", info[i].x, info[i].y, info[i].width, info[i].height, info[i].primary != 0 });
 

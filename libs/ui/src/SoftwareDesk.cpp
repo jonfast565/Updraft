@@ -29,6 +29,7 @@ QString SoftwareDesk::listed(const QStringList& names)
 {
     constexpr qsizetype kMost = 12;
     const QString some = names.mid(0, kMost).join(QStringLiteral(", "));
+
     return names.size() <= kMost ? some : SoftwareDesk::tr("%1 and %2 more").arg(some).arg(names.size() - kMost);
 }
 
@@ -40,6 +41,7 @@ SoftwareDesk::SoftwareDesk(const QStringList& agents, QObject* parent)
     connect(&m_link, &PortalLink::changed, this, &SoftwareDesk::refresh);
     connect(&m_link, &PortalLink::progressed, this, &SoftwareDesk::progressed);
     connect(&m_link, &PortalLink::answered, this, &SoftwareDesk::answer);
+
     const auto onDetailed = [this](const QString& id)
     {
         if (id == m_shelf.current())
@@ -49,6 +51,7 @@ SoftwareDesk::SoftwareDesk(const QStringList& agents, QObject* parent)
     };
 
     connect(&m_link, &PortalLink::detailed, this, onDetailed);
+
     const auto onCame = [this](const QString& hash)
     {
         if (hash == text("icon"))
@@ -59,6 +62,7 @@ SoftwareDesk::SoftwareDesk(const QStringList& agents, QObject* parent)
 
     connect(&m_link.pictures(), &quick_style::PictureShelf::came, this, onCame);
     connect(&m_shelf, &SoftwareShelf::askedChanged, this, &SoftwareDesk::changed); // the collection that is looked at
+
     const auto onCurrentChanged = [this]
     {
         if (m_open && m_shelf.current().isEmpty())
@@ -121,6 +125,7 @@ SoftwareDesk::Standing SoftwareDesk::standing(const Json& p, double done)
 
     using S = SoftwareOffer::Standing;
     const S standing = SoftwareOffer::standing(state, install, p["request"].asString());
+
     const auto stands = [standing](const QString& text, Tone tone)
     {
         return Standing
@@ -152,6 +157,7 @@ SoftwareDesk::Standing SoftwareDesk::standing(const Json& p, double done)
     }
 
     const bool later = install == "no-version" || install == "not-yet" || install == "policy";
+
     return stands(later ? tr("Not available yet") : tr("Not available"), Tone::Neutral);
 }
 
@@ -167,6 +173,7 @@ SoftwareShelf::Item SoftwareDesk::item(const Json& p) const
     item.publisher = words(p["publisher"]);
     item.category = words(p["category"]);
     item.installed = !p["installed"].asString().empty();
+
     // while something is done with it, it stays where it was looked for
     const bool working = p["state"].asString() == "working";
     item.standing =
@@ -206,6 +213,7 @@ void SoftwareDesk::refresh()
     }
 
     m_offered = portal.offers();
+
     QList<SoftwareShelf::Group> categories;
     QList<SoftwareShelf::Group> collections;
 
@@ -287,6 +295,7 @@ void SoftwareDesk::answer(const QString& verb, const QString& id, const QString&
     const QString what = verb == u"remove"    ? tr("%1 was not removed: %2")
                          : verb == u"request" ? tr("%1 was not asked for: %2")
                                               : tr("%1 was not installed: %2");
+
     emit said(what.arg(nameOf(id), reason(why.toStdString())), true);
 }
 
@@ -314,6 +323,7 @@ const Json& SoftwareDesk::one() const
 {
     static const Json none = Json::Object{};
     const Json* package = client().package(m_shelf.current().toStdString());
+
     return package ? *package : none;
 }
 
@@ -325,6 +335,7 @@ QString SoftwareDesk::detail(const char* key) const
 QString SoftwareDesk::nameOf(const QString& id) const
 {
     const Json* package = client().package(id.toStdString());
+
     return package ? words((*package)["name"]) : id;
 }
 
@@ -346,6 +357,7 @@ int SoftwareDesk::tone() const
 QVariantList SoftwareDesk::facts() const
 {
     QVariantList all;
+
     const auto fact = [&all](const QString& label, const QString& value)
     {
         if (value.isEmpty())
@@ -367,6 +379,7 @@ QVariantList SoftwareDesk::facts() const
     };
 
     const Json details = client().detailsOf(m_shelf.current().toStdString());
+
     fact(tr("Installed"), text("installed"));
 
     if (text("version") != text("installed"))
@@ -375,6 +388,7 @@ QVariantList SoftwareDesk::facts() const
     }
 
     fact(tr("Category"), m_shelf.categoryName(text("category")));
+
     QStringList licences;
 
     for (const Json& l : details["licenses"].array())
@@ -419,6 +433,7 @@ bool SoftwareDesk::canMain() const
     }
 
     const std::string install = one()["install"].asString();
+
     return install.empty() || (install == "approval" && one()["request"].asString().empty());
 }
 
@@ -470,12 +485,14 @@ QString SoftwareDesk::why() const
 QString SoftwareDesk::removeWhy() const
 {
     const std::string remove = one()["remove"].asString();
+
     return !installed() || remove.empty() || remove == "working" || remove == "managed" ? QString() : reason(remove);
 }
 
 double SoftwareDesk::progress() const
 {
     const auto progress = client().progress(m_shelf.current().toStdString());
+
     return working() && progress ? progress->done : -1;
 }
 
@@ -513,6 +530,7 @@ void SoftwareDesk::openPackage(const QString& id)
     }
 
     const bool same = m_shelf.current() == id;
+
     m_open = true;
     m_shelf.select(id);
 
@@ -613,6 +631,7 @@ SoftwareDesk::Question SoftwareDesk::all() const
 
     question.matter = All;
     question.title = group->name;
+
     QStringList parts;
 
     if (!question.install.isEmpty())
@@ -694,7 +713,9 @@ QString SoftwareDesk::noteProblem(const QString& note) const
 void SoftwareDesk::confirm(const QString& note)
 {
     const Question question = std::exchange(m_question, {});
+
     emit asked();
+
     client::PortalClient& portalClient = m_link.client();
 
     if (question.matter == Remove)

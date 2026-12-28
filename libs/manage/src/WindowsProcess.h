@@ -3,7 +3,7 @@
 // | Description: Windows: reads a process's times, memory, user and command line, and whether the    |
 // |              system depends on it.                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #ifdef _WIN32
@@ -33,6 +33,7 @@ public:
     static std::uint64_t memory(HANDLE h)
     {
         PROCESS_MEMORY_COUNTERS m{};
+
         return GetProcessMemoryInfo(h, &m, sizeof m) ? std::uint64_t(m.WorkingSetSize) : 0;
     }
 
@@ -45,6 +46,7 @@ public:
     static bool critical(HANDLE h)
     {
         BOOL is = FALSE;
+
         return IsProcessCritical(h, &is) && is;
     }
 };

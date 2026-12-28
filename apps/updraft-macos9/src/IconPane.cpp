@@ -50,6 +50,7 @@ Rect IconPane::inside() const
 void IconPane::draw(bool active) const
 {
     const Rect rect = inside();
+
     DrawThemeListBoxFrame(&rect, active ? kActive : kInactive);
     drawItems();
 }
@@ -60,7 +61,9 @@ void IconPane::drawItem(int index) const
     const int left = m_frame.left + 1 + index % columns() * kWide;
     const int top = m_frame.top + 2 + row * kHigh;
     const Item& item = m_items[std::size_t(index)];
+
     m_picture(index, { short(top + 1), short(left + (kWide - kIcon) / 2) });
+
     const auto fits = [](const std::string& s)
     {
         return Ink::width(s) <= kWide - 8;
@@ -110,6 +113,7 @@ void IconPane::drawItems() const
 {
     Rect rect = inside();
     const RgnHandle before = NewRgn();
+
     GetClip(before);
     ClipRect(&rect);
     Ink::use(Ink::kWhite);
@@ -131,6 +135,7 @@ void IconPane::click(Point at)
 {
     const int column = (at.h - m_frame.left - 1) / kWide;
     const int index = ((at.v - m_frame.top - 2) / kHigh + m_bar.value()) * columns() + column;
+
     m_chosen = column < columns() && index < int(m_items.size()) ? index : -1;
     drawItems();
 }

@@ -35,6 +35,7 @@ Url StaticHost::baseUrl() const
 std::vector<StaticHost::Recorded> StaticHost::requests() const
 {
     std::lock_guard lock(m_mutex);
+
     return m_requests;
 }
 
@@ -85,6 +86,7 @@ void StaticHost::handle(Conn c, const TestHttpServer::Request& r)
 
     {
         std::lock_guard lock(m_mutex);
+
         m_requests.push_back(req);
     }
 
@@ -195,6 +197,7 @@ bool StaticHost::stall(const Conn& c, int status, std::string_view body, const s
 
     c->write(TestHttpServer::statusLine(status) + headers + "Content-Length: " + std::to_string(body.size()) +
              "\r\nConnection: close\r\n\r\n" + std::string(body.substr(0, n)));
+
     auto sendRest = [weak = std::weak_ptr<TestHttpServer::Connection>(c), rest = std::string(body.substr(n))]
     {
         if (const auto conn = weak.lock())

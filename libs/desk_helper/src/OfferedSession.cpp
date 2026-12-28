@@ -20,6 +20,7 @@ desk::HostSession::Options OfferedSession::options(const client::DeskOffer& offe
     options.hold = offer.hold;
     options.longest = std::chrono::minutes(offer.minutes);
     options.machineId = offer.machineId;
+
     return options;
 }
 
@@ -36,6 +37,7 @@ void OfferedSession::start(desk::HostSession* session, const fleet::DesktopGrant
     options.session = grant.session;
     options.role = desk_net::RelayLink::Role::Agent;
     options.ticket = approvedBy["ticket"].asString();
+
     session->start(std::move(me), std::make_unique<desk_net::RelayLink>(std::move(options)));
 }
 

@@ -1,8 +1,8 @@
 #include "ShelfView.h"
 
-#include "Controller.h"
-#include "MainView.h"
-#include "PackageGrid.h"
+#import "Controller.h"
+#import "MainView.h"
+#import "PackageGrid.h"
 #include "updraft/legacy/SoftwareIcons.h"
 
 #include <cstring>
@@ -77,6 +77,7 @@ NSString* const kViewKey = @"SoftwareView";
 - (void)scroll:(NSView*)inside frame:(NSRect)frame
 {
     NSScrollView* scroll = [[[NSScrollView alloc] initWithFrame:frame] autorelease];
+
     [scroll setHasVerticalScroller:YES];
     [scroll setBorderType:NSBezelBorder];
     [scroll setDocumentView:inside];
@@ -88,9 +89,12 @@ NSString* const kViewKey = @"SoftwareView";
 - (void)addList:(NSRect)frame
 {
     constexpr float kPicture = 18;
+
     m_list = [[[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, frame.size.width, frame.size.height)] autorelease];
+
     const std::vector<Contents::Column>& columns = Contents::columns(kTab);
     NSTableColumn* picture = [[[NSTableColumn alloc] initWithIdentifier:@"-1"] autorelease];
+
     [[picture headerCell] setStringValue:@""];
     [picture setDataCell:[[[NSImageCell alloc] initImageCell:nil] autorelease]];
     [picture setWidth:kPicture];
@@ -102,6 +106,7 @@ NSString* const kViewKey = @"SoftwareView";
     {
         NSTableColumn* column =
             [[[NSTableColumn alloc] initWithIdentifier:[NSString stringWithFormat:@"%d", n++]] autorelease];
+
         [[column headerCell] setStringValue:[MainView string:c.title]];
         [[column dataCell] setFont:[NSFont systemFontOfSize:[NSFont smallSystemFontSize]]];
         [[column dataCell] setLineBreakMode:NSLineBreakByTruncatingTail];
@@ -123,6 +128,7 @@ NSString* const kViewKey = @"SoftwareView";
 - (NSButton*)button:(NSString*)title action:(SEL)action frame:(NSRect)frame
 {
     NSButton* button = [[[NSButton alloc] initWithFrame:frame] autorelease];
+
     [button setButtonType:NSMomentaryPushInButton];
     [button setBezelStyle:NSRoundedBezelStyle];
     [button setTitle:title];
@@ -136,7 +142,9 @@ NSString* const kViewKey = @"SoftwareView";
 {
     m_detail = [[[NSBox alloc] initWithFrame:frame] autorelease];
     [self addSubview:m_detail];
+
     const NSSize size = [[m_detail contentView] bounds].size;
+
     m_text = [[[NSTextField alloc] initWithFrame:NSMakeRect(6, size.height - 60, size.width - 140, 58)] autorelease];
     [m_text setEditable:NO];
     [m_text setSelectable:NO];
@@ -158,12 +166,14 @@ NSString* const kViewKey = @"SoftwareView";
     self = [super initWithFrame:frame];
     m_controller = controller;
     m_pictures = [[NSMutableDictionary alloc] init];
+
     constexpr float kGap = 10;
     constexpr float kDetail = 88;
     constexpr float kTop = 20;
     const float width = float(frame.size.width) - 2 * kGap;
     const float top = float(frame.size.height) - kGap - kTop + 4;
     const NSRect middle = NSMakeRect(kGap, kGap + kDetail + 6, width, top - 6 - (kGap + kDetail + 6));
+
     [self addTop:NSMakeRect(kGap, top, width, kTop)];
     m_grid = [[[PackageGrid alloc] initWithWidth:width - 19 finder:self] autorelease];
     [m_grid setTarget:self];
@@ -240,6 +250,7 @@ NSString* const kViewKey = @"SoftwareView";
     }
 
     NSImage* image = [[[NSImage alloc] initWithSize:NSMakeSize(side, side)] autorelease];
+
     [image addRepresentation:dots];
     [m_pictures setObject:image forKey:key];
     return image;
@@ -273,6 +284,7 @@ NSString* const kViewKey = @"SoftwareView";
 - (void)fillGrid
 {
     const Shelf& shelf = [self shelf];
+
     [m_grid setCount:shelf.count()];
 
     for (int i = 0; i < shelf.count(); ++i)
@@ -290,6 +302,7 @@ NSString* const kViewKey = @"SoftwareView";
 - (void)fillList
 {
     const Shelf& shelf = [self shelf];
+
     [m_list reloadData];
 
     for (NSUInteger i = 0; i < [[m_list tableColumns] count]; ++i)
@@ -297,6 +310,7 @@ NSString* const kViewKey = @"SoftwareView";
         // no `in`: Mac OS X 10.4 does not have what it needs
         NSTableColumn* column = [[m_list tableColumns] objectAtIndex:i];
         const bool sorted = [[column identifier] intValue] == shelf.sorted();
+
         [m_list setIndicatorImage:sorted ? [NSImage imageNamed:shelf.descending() ? @"NSDescendingSortIndicator"
                                                                                   : @"NSAscendingSortIndicator"]
                                          : nil
@@ -320,6 +334,7 @@ NSString* const kViewKey = @"SoftwareView";
 - (void)fill
 {
     const bool icons = [self shelf].icons();
+
     m_filling = YES;
     [self fillFilters];
     [self fillGrid];
@@ -336,6 +351,7 @@ NSString* const kViewKey = @"SoftwareView";
     const Contents* contents = [m_controller contents];
     const Contents::Detail detail = contents->detail(kTab);
     const Contents::Button first = contents->mainButton(kTab);
+
     [m_detail
         setTitlePosition:NSNoTitle]; // off and on, or a later Mac OS X cuts the title to the width of the one before
     [m_detail setTitle:[MainView string:detail.title]];
@@ -387,6 +403,7 @@ NSString* const kViewKey = @"SoftwareView";
 {
     NSWindow* window = [self window];
     const BOOL had = [window firstResponder] == [self packages];
+
     [self shelf].icons(icons);
     [[NSUserDefaults standardUserDefaults] setObject:icons ? @"icons" : @"list" forKey:kViewKey];
     [self fill];
@@ -431,6 +448,7 @@ NSString* const kViewKey = @"SoftwareView";
 - (id)tableView:(NSTableView*)table objectValueForTableColumn:(NSTableColumn*)column row:(NSInteger)row
 {
     (void)table;
+
     const Shelf& shelf = [self shelf];
     const int at = [[column identifier] intValue];
 
@@ -445,6 +463,7 @@ NSString* const kViewKey = @"SoftwareView";
     }
 
     const std::vector<Contents::Row> rows = [m_controller contents]->rows(kTab);
+
     return [MainView string:rows[std::size_t(row)][std::size_t(at)]];
 }
 

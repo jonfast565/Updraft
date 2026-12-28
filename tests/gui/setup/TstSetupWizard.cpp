@@ -40,7 +40,9 @@ public:
         REQUIRE(m_dir.isValid());
         root = QFileInfo(m_dir.path()).canonicalFilePath();
         upkg = root + "/hello.upkg";
+
         QString why;
+
         REQUIRE_MESSAGE(buildHelloPackage(upkg, &why), qPrintable(why));
     }
 
@@ -52,8 +54,11 @@ public:
         options.silent = true; // message boxes would otherwise block the test
         SetupSession session(options);
         std::string err;
+
         REQUIRE_MESSAGE(session.load(&err), err.c_str());
+
         SetupLook look(session);
+
         UPDRAFT_COMPARE(look.title().startsWith("Install "), true);
         REQUIRE_MESSAGE(look.enabled("cancel"), "an installer can always be cancelled");
         REQUIRE(!look.shows("back"));
@@ -101,25 +106,30 @@ public:
 
         const QString big = root + "/big.upkg";
         QString why;
+
         REQUIRE_MESSAGE(
             buildPackageFrom(
                 "Product \"big\"\nName \"Big App\"\nVersion \"1.0.0\"\nInstallDir \"$HOME/big\"\nPage instfiles\n"
                 "Section \"s\"\nSetOutPath \"$INSTDIR\"\nFile /r \"data\"\nSectionEnd\n",
                 pl, big, &why),
             qPrintable(why));
+
         SetupOptions options;
         options.package = updraft::test::u8(big);
         options.sandbox = updraft::test::u8(root + "/sbbig");
         options.silent = true;
         SetupSession session(options);
         QList<double> prep;
+
         const auto loadProgress = [&](double f, const std::string&)
         {
             prep << f;
         };
 
         session.setLoadProgress(loadProgress);
+
         std::string err;
+
         REQUIRE_MESSAGE(session.load(&err), err.c_str());
         REQUIRE_MESSAGE((prep.size() >= 3 && prep.last() == 1.0), "preparing a package reports its progress");
 
@@ -129,10 +139,13 @@ public:
         }
 
         SetupLook look(session);
+
         UPDRAFT_COMPARE(look.text("next"),
                         QStringLiteral("Install")); // the script has only `Page instfiles`; still a button starts it
+
         QList<double> overall;
         QList<qint64> stepBytes;
+
         const auto bar = [&]
         {
             return QuickLook::item(look.window(), "progress:overall")->property("value").toDouble();
@@ -167,6 +180,7 @@ public:
     void customPageCompileErrors()
     {
         const QByteArray head = "Product \"x\"\nName \"x\"\nVersion 1.0.0\nInstallDir \"$TEMP/x\"\nVar A\nVar B\n";
+
         const auto diag = [&](const QByteArray& body)
         {
             return compileDiagnostics(head + body + "\nSection \"S\"\nSectionEnd\n");
@@ -193,12 +207,14 @@ public:
     {
         // compile-time: the function must exist, be no callback, and only read
         const QByteArray head = "Product \"x\"\nName \"x\"\nVersion 1.0.0\nInstallDir \"$TEMP/x\"\nVar A\n";
+
         const auto diag = [&](const QByteArray& body)
         {
             return compileDiagnostics(head + body + "\nSection \"S\"\nSectionEnd\n");
         };
 
         const QByteArray page = "Page custom \"p\" \"P\" /validate V\nField text A \"a\"\nPageEnd\n";
+
         REQUIRE(diag(page + "Function V\n  ${If} $A == \"x\"\n    Abort \"no x\"\n  ${EndIf}\nFunctionEnd").isEmpty());
         REQUIRE(diag(page).contains("undefined validate function"));
         REQUIRE(diag(page + "Function V\n  FileWrite \"$TEMP/f\" \"x\"\nFunctionEnd").contains("may only read"));
@@ -212,7 +228,9 @@ public:
 
         const QString pkg = root + "/vp.upkg";
         std::string why;
+
         REQUIRE_MESSAGE(buildScriptPackage(validatePageScript(), pkg, &why), why.c_str());
+
         const auto run = [&](const QString& name, const QStringList& args)
         {
             SetupOptions options = SetupOptions::parse(
@@ -236,6 +254,7 @@ public:
             }
 
             const auto result = session.install(nullptr);
+
             return result.ok ? QStringLiteral("ok:") +
                                    QString::fromUtf8(updraft::test::readAll(root + "/" + name + "/inst/net.txt"))
                              : updraft::test::q(result.error);
@@ -250,8 +269,10 @@ public:
                         QStringLiteral("ok:localhost:443")); // case-insensitive id and name
         UPDRAFT_COMPARE(run("v5", { "/PAGE.net.opts.HOST=a=b" }),
                         QStringLiteral("ok:a=b:8080")); // value may contain '='
+
         // what the user types is data: '$' neither expands another variable nor breaks the install
         UPDRAFT_COMPARE(run("v5b", { "/PAGE.net.opts.HOST=$INSTDIR$(x)" }), QStringLiteral("ok:$INSTDIR$(x):8080"));
+
         // a trailing line break used to pass the author's "^[0-9]+$" (PCRE's $ matches before a final \n)
         REQUIRE(run("v5c", { "/PAGE.net.opts.PORT=80\n" }).contains("control character"));
         REQUIRE(run("v5d", { "--set", "HOST=a\nb" }).contains("control character"));
@@ -272,8 +293,11 @@ public:
         options.silent = true;
         SetupSession session(options);
         std::string loadErr;
+
         REQUIRE_MESSAGE(session.load(&loadErr), loadErr.c_str());
+
         SetupLook look(session);
+
         look.type("field:PORT", "22");
         look.type("field:HOST", "example.org");
         look.next();
@@ -291,7 +315,9 @@ public:
     {
         const QString pkgPath = root + "/cp.upkg";
         std::string why;
+
         REQUIRE_MESSAGE(buildScriptPackage(customPageScript(), pkgPath, &why), why.c_str());
+
         auto run = [&](const QString& name, const QMap<QString, QString>& vars, uds::RunResult* out)
         {
             SetupOptions options;
@@ -309,13 +335,17 @@ public:
             }
 
             *out = session.install(nullptr);
+
             return QString();
         };
 
         uds::RunResult result;
+
         REQUIRE(run("h1", { { "AGREE", "1" }, { "WHO", "bob" }, { "MODE", "safe" } }, &result).isEmpty());
         REQUIRE_MESSAGE(result.ok, qPrintable(updraft::test::q(result.error)));
+
         QFile file(root + "/h1/inst/answers.txt");
+
         REQUIRE(file.open(QIODevice::ReadOnly));
         UPDRAFT_COMPARE(QString::fromUtf8(file.readAll()),
                         QString("who=bob mode=safe agree=1 data=%1/h1/inst/data").arg(root));
@@ -334,7 +364,9 @@ public:
     {
         const QString pkgPath = root + "/cp.upkg";
         std::string why;
+
         REQUIRE_MESSAGE(buildScriptPackage(customPageScript(), pkgPath, &why), why.c_str());
+
         SetupOptions options;
         options.package = updraft::test::u8(pkgPath);
         options.sandbox = updraft::test::u8(root + "/w1");
@@ -342,8 +374,11 @@ public:
         options.silent = true;
         SetupSession session(options);
         std::string err;
+
         REQUIRE_MESSAGE(session.load(&err), err.c_str());
+
         SetupLook look(session);
+
         look.next(); // welcome -> custom page
         UPDRAFT_COMPARE(look.title(), QStringLiteral("Options"));
         UPDRAFT_COMPARE(look.text("field:WHO"), QStringLiteral("anon"));
@@ -367,7 +402,9 @@ public:
         look.next();
         look.finish();
         REQUIRE_MESSAGE(look->result().ok, qPrintable(look.error()));
+
         QFile file(root + "/w1/inst/answers.txt");
+
         REQUIRE(file.open(QIODevice::ReadOnly));
         UPDRAFT_COMPARE(QString::fromUtf8(file.readAll()),
                         QString("who=alice mode=safe agree=1 data=%1/w1/inst/data").arg(root));
@@ -377,7 +414,9 @@ public:
     {
         const QString pkgPath = root + "/cp2.upkg";
         std::string why;
+
         REQUIRE_MESSAGE(buildScriptPackage(customPageScript(), pkgPath, &why), why.c_str());
+
         SetupOptions options;
         options.package = updraft::test::u8(pkgPath);
         options.sandbox = updraft::test::u8(root + "/w2");
@@ -385,8 +424,11 @@ public:
         options.silent = true;
         SetupSession session(options);
         std::string err;
+
         REQUIRE_MESSAGE(session.load(&err), err.c_str());
+
         SetupLook look(session);
+
         look.next();
         REQUIRE(look.click("field:AGREE"));
         look.type("field:DATADIR", root + "/mine/$HOME"); // typed by the user: literal, $ and all
@@ -396,7 +438,9 @@ public:
         look.next();
         look.finish();
         REQUIRE_MESSAGE(look->result().ok, qPrintable(look.error()));
+
         QFile file(root + "/w2/inst/answers.txt");
+
         REQUIRE(file.open(QIODevice::ReadOnly));
         REQUIRE_MESSAGE(QString::fromUtf8(file.readAll()).endsWith("data=" + root + "/mine/$HOME"),
                         "the folder the user typed, not expanded");
@@ -405,7 +449,9 @@ public:
     void langStringsPickTheRunsLanguage()
     {
         REQUIRE(compileDiagnostics(QByteArray(langStringScript())).isEmpty());
+
         const QByteArray head = "Product \"x\"\nName \"x\"\nVersion 1.0.0\nInstallDir \"$TEMP/x\"\n";
+
         const auto one = [&](const QByteArray& body)
         {
             return compileDiagnostics(head + body + "\nSection \"S\"\nSectionEnd\n");
@@ -420,7 +466,9 @@ public:
 
         const QString pkgPath = root + "/ls.upkg";
         std::string why;
+
         REQUIRE_MESSAGE(buildScriptPackage(langStringScript(), pkgPath, &why), why.c_str());
+
         const auto text = [&](const QString& lang, const QString& name)
         {
             SetupOptions options;
@@ -438,6 +486,7 @@ public:
             }
 
             const auto result = session.install(nullptr);
+
             return result.ok ? QString::fromUtf8(updraft::test::readAll(updraft::test::q(options.instDir) + "/g.txt"))
                              : updraft::test::q(result.error);
         };
@@ -454,7 +503,9 @@ public:
     void wizardUsesTheTranslation()
     {
         std::string why;
+
         REQUIRE_MESSAGE(buildScriptPackage(langStringScript(), root + "/ls2.upkg", &why), why.c_str());
+
         const auto directoryTitle = [&](const QString& lang)
         {
             SetupOptions options;
@@ -470,6 +521,7 @@ public:
             }
 
             Translations::install(lang);
+
             SetupLook look(session);
 
             if (lang == u"de")
@@ -496,9 +548,12 @@ public:
     {
         QDir().mkpath(root + "/lp-payload");
         REQUIRE(updraft::test::writeFile(root + "/lp-payload/app.txt", "brand new content"));
+
         std::string why;
+
         REQUIRE_MESSAGE(buildScriptPackage(langPageScript(), root + "/lp.upkg", &why, root + "/lp-payload"),
                         why.c_str());
+
         const auto wizardFor = [&](const QString& lang, const QString& name, bool locked, QString* finishText,
                                    QString* pageTitle, QString* label)
         {
@@ -517,21 +572,26 @@ public:
 
             SetupSession session(options);
             std::string err;
+
             REQUIRE_MESSAGE(session.load(&err), err.c_str());
             Translations::install(lang);
+
             SetupLook look(session);
             *pageTitle = look.title(); // the script starts with the custom page
             *label = look->current<ScriptPage>()->field("WHO")->label();
+
             look.next(); // -> install -> finish
             look.finish();
             REQUIRE_MESSAGE(look->result().ok, qPrintable(look.error()));
             UPDRAFT_COMPARE(look->result().rebootRequired, locked);
+
             *finishText = look.text("result");
         };
 
         QString fin;
         QString title;
         QString label;
+
         wizardFor("de", "lp-de", true, &fin, &title, &label);
         UPDRAFT_COMPARE(title, QStringLiteral("Optionen"));
         UPDRAFT_COMPARE(label, QStringLiteral("Ihr Name"));
@@ -548,21 +608,27 @@ public:
     {
         // a folder below a file; the script doesn't ask for the folder, so only the run finds out
         REQUIRE(updraft::test::writeFile(root + "/blocker", "x"));
+
         std::string err;
+
         REQUIRE_MESSAGE(
             buildScriptPackage(
                 "Product \"b\"\nName \"Blocked\"\nVersion 1.0.0\nInstallDir \"$TEMP/b\"\nPage welcome\nPage instfiles\n"
                 "Section \"s\"\nFileWrite \"$INSTDIR/a.txt\" \"a\"\nSectionEnd\n",
                 root + "/blocked.upkg", &err),
             err.c_str());
+
         SetupOptions options;
         options.package = updraft::test::u8(root + "/blocked.upkg");
         options.sandbox = updraft::test::u8(root + "/sb2");
         options.instDir = updraft::test::u8(root + "/blocker/inst");
         options.silent = true;
         SetupSession session(options);
+
         REQUIRE_MESSAGE(session.load(&err), err.c_str());
+
         SetupLook look(session);
+
         look.next(); // welcome -> installing
         look.finish();
         REQUIRE(!look->result().ok);
@@ -582,26 +648,38 @@ public:
         options.silent = true;
         SetupSession session(options);
         std::string err;
+
         REQUIRE_MESSAGE(session.load(&err), err.c_str());
+
         SetupLook look(session);
+
         look.next();
         look.next();
         look.finish();
         REQUIRE_MESSAGE(look->result().ok, qPrintable(look.error()));
+
         const QStringList lines = look->log()->lines();
+
         REQUIRE_MESSAGE(lines.size() >= 3, qPrintable(lines.join('\n')));
+
         static const QRegularExpression stamped("^\\d\\d:\\d\\d:\\d\\d \\[1/\\d+\\] ");
+
         REQUIRE_MESSAGE(stamped.match(lines.first()).hasMatch(), qPrintable(lines.first()));
         REQUIRE(lines.last().contains("Installation completed"));
+
         const QString file = QString::fromUtf8(updraft::test::readAll(updraft::test::q(options.logFile)));
+
         REQUIRE_MESSAGE((file.contains("[1/") && file.contains("Installation completed")), qPrintable(file));
+
         const QString saved = root + "/log1-saved.log";
+
         look->log()->pickPath = [&]
         {
             return saved;
         };
 
         look->log()->save();
+
         // a text file: CRLF on Windows (QIODevice::Text), so compared by line
         UPDRAFT_COMPARE(QString::fromUtf8(updraft::test::readAll(saved)).remove(u'\r').trimmed(), lines.join('\n'));
 
@@ -621,7 +699,9 @@ Section "Main"
 SectionEnd
 )";
         const QString pkg = root + "/fails.upkg";
+
         REQUIRE_MESSAGE(buildScriptPackage(script, pkg, &err), err.c_str());
+
         SetupOptions fo;
         fo.package = updraft::test::u8(pkg);
         fo.sandbox = updraft::test::u8(root + "/log2");
@@ -629,14 +709,19 @@ SectionEnd
         fo.logFile = updraft::test::u8(root + "/log2.log");
         fo.silent = true;
         SetupSession fs(fo);
+
         REQUIRE_MESSAGE(fs.load(&err), err.c_str());
+
         SetupLook fw(fs);
+
         fw.next(); // welcome -> installing
         fw.finish();
         REQUIRE(!fw->result().ok);
         UPDRAFT_COMPARE(fw.title(), QStringLiteral("Not installed"));
         REQUIRE_MESSAGE(fw.text("result").contains("the license server said no"), qPrintable(fw.text("result")));
+
         const QString all = fw->log()->lines().join('\n');
+
         REQUIRE_MESSAGE(all.contains("about to fail"), qPrintable(all));
         REQUIRE_MESSAGE((all.contains("Error: ") && all.contains("the license server said no")), qPrintable(all));
         REQUIRE_MESSAGE(all.contains("Rolled back: "), qPrintable(all));
@@ -693,7 +778,9 @@ SectionEnd
         {
             const QString pkg = root + "/integrated-" + os.target + ".upkg";
             std::string err;
+
             REQUIRE_MESSAGE(buildScriptPackage(script, pkg, &err, payload, os.target), err.c_str());
+
             auto install = [&](const QString& name, const QStringList& args)
             {
                 const QString sb = root + "/int-" + os.target + "-" + name;
@@ -717,6 +804,7 @@ SectionEnd
                 }
 
                 const auto result = session.install(nullptr);
+
                 return result.ok ? sb : QStringLiteral("failed: ") + updraft::test::q(result.error);
             };
 
@@ -738,7 +826,9 @@ SectionEnd
                             qPrintable(os.target + " menu entry"));
             REQUIRE_MESSAGE((!QFileInfo::exists(result + os.desk) && !QFileInfo(result + os.desk).isSymLink()),
                             qPrintable(os.target + " no desktop shortcut"));
+
             const QString proof = QString::fromUtf8(updraft::test::readAll(result + os.assocProof));
+
             REQUIRE_MESSAGE(proof.contains(os.assocEntry), qPrintable(os.target + ": " + proof.left(600)));
             REQUIRE_MESSAGE((!proof.contains("acmenote\"") && !proof.contains("acmenotes.acmenote")),
                             qPrintable(os.target + ": .acmenote is off by default"));
@@ -751,11 +841,14 @@ SectionEnd
                 "--set", "MENU=0", "--set", "DESK=1", "--set", "UPDATES=off", "/PAGE.integrate.DEFAULT=0",
                 "/PAGE.integrate.ALSONOTE=1"
             });
+
             REQUIRE_MESSAGE((!text.startsWith("failed") && !text.startsWith("usage")),
                             qPrintable(os.target + ": " + text));
             REQUIRE((!QFileInfo::exists(text + os.menu) && !QFileInfo(text + os.menu).isSymLink()));
             REQUIRE((QFileInfo::exists(text + os.desk) || QFileInfo(text + os.desk).isSymLink()));
+
             const QString none = QString::fromUtf8(updraft::test::readAll(text + os.assocProof));
+
             REQUIRE_MESSAGE(!none.contains("acmenote"),
                             qPrintable(os.target + ": ALSONOTE only applies while DEFAULT is ticked"));
             REQUIRE(
@@ -765,15 +858,20 @@ SectionEnd
         // the page in the wizard: ALSONOTE shows only while DEFAULT is ticked, and the answers reach the install
         const QString pkg = root + "/integrated-host.upkg";
         std::string err;
+
         REQUIRE_MESSAGE(buildScriptPackage(script, pkg, &err, payload), err.c_str());
+
         SetupOptions options;
         options.package = updraft::test::u8(pkg);
         options.sandbox = updraft::test::u8(root + "/int-wizard");
         options.instDir = updraft::test::u8(root + "/int-wizard/inst");
         options.silent = true;
         SetupSession session(options);
+
         REQUIRE_MESSAGE(session.load(&err), err.c_str());
+
         SetupLook look(session);
+
         look.next(); // directory
         look.next(); // Desktop integration
         UPDRAFT_COMPARE(look.title(), QStringLiteral("Desktop integration"));
@@ -835,7 +933,9 @@ FunctionEnd
     {
         const QString pkg = root + "/maint.upkg";
         std::string err;
+
         REQUIRE_MESSAGE(buildScriptPackage(maintenanceScript(), pkg, &err), err.c_str());
+
         const QString dir = root + "/maint/inst";
 
         {
@@ -846,24 +946,30 @@ FunctionEnd
             options.silent = true;
             options.vars["COLOR"] = "green";
             SetupSession session(options);
+
             REQUIRE_MESSAGE(session.load(&err), err.c_str());
             session.setSections({ "DOCS" });
+
             updraft::uds::Host quiet;
             const auto result = session.install(&quiet);
+
             REQUIRE_MESSAGE(result.ok, qPrintable(updraft::test::q(result.error)));
         }
 
         // the record keeps the choices and (because of /modify) the package; the uninstall entry names the command
         const QJsonObject state =
             QJsonDocument::fromJson(updraft::test::readAll(dir + "/.updraft/state.json")).object();
+
         UPDRAFT_COMPARE(state.value("sections").toArray().toVariantList(), QVariantList({ "MAIN", "DOCS" }));
         UPDRAFT_COMPARE(state.value("answers").toObject().value("COLOR").toString(), QString("green"));
         REQUIRE(QFileInfo(dir + "/.updraft/setup.upkg").isFile());
         REQUIRE(QFileInfo(dir + "/docs/guide.txt").isFile());
         REQUIRE(!QFileInfo::exists(dir + "/samples"));
+
 #ifdef Q_OS_WIN
         // Windows keeps the entry in the registry: Add/Remove Programs' Modify runs the command
         const QByteArray reg = updraft::test::readAll(root + "/maint/sys/registry.json");
+
         REQUIRE_MESSAGE(reg.contains((dir + "/setup --modify " + dir).toUtf8()), reg.constData());
 #else
 #ifdef Q_OS_MACOS
@@ -874,6 +980,7 @@ FunctionEnd
         const QString entry = root + "/maint/home/" +
                               (mac ? "Library/Application Support/Updraft/installed/acme.json"
                                    : ".local/share/updraft/installed/acme.json");
+
         REQUIRE_MESSAGE(QJsonDocument::fromJson(updraft::test::readAll(entry))
                             .object()
                             .value("modify")
@@ -885,10 +992,13 @@ FunctionEnd
 #ifdef UPDRAFT_SETUP_EXE
         // swap DOCS for SAMPLES, silently, from the kept package
         QProcess p;
+
         p.start(UPDRAFT_SETUP_EXE,
                 { "--modify", dir, "--sandbox", root + "/maint", "--sections", "SAMPLES", "/S", "--verbose" });
         REQUIRE(p.waitForFinished(60000));
+
         QString out = QString::fromUtf8(p.readAllStandardError() + p.readAllStandardOutput());
+
         REQUIRE_MESSAGE(p.exitCode() == 0, qPrintable(out));
         REQUIRE_MESSAGE(out.contains("Modify: adding SAMPLES; removing DOCS"), qPrintable(out));
         REQUIRE(!QFileInfo::exists(dir + "/docs"));
@@ -935,6 +1045,7 @@ FunctionEnd
         p.start(UPDRAFT_SETUP_EXE, { "--uninstall", dir, "--sandbox", root + "/maint", "/S" });
         REQUIRE(p.waitForFinished(60000));
         UPDRAFT_COMPARE(p.exitCode(), 0);
+
         QStringList left;
 
         QDirIterator it(dir, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden, QDirIterator::Subdirectories);
@@ -952,7 +1063,9 @@ FunctionEnd
     {
         const QString pkg = root + "/mw.upkg";
         std::string err;
+
         REQUIRE_MESSAGE(buildScriptPackage(maintenanceScript(), pkg, &err), err.c_str());
+
         const QString dir = root + "/mw/inst";
 
         {
@@ -962,8 +1075,11 @@ FunctionEnd
             options.instDir = updraft::test::u8(dir);
             options.silent = true;
             SetupSession session(options);
+
             REQUIRE_MESSAGE(session.load(&err), err.c_str());
+
             updraft::uds::Host quiet;
+
             REQUIRE(session.install(&quiet).ok);
         }
 
@@ -972,9 +1088,12 @@ FunctionEnd
             options.sandbox = updraft::test::u8(root + "/mw");
             options.silent = true;
             SetupSession session(options);
+
             REQUIRE_MESSAGE(session.loadForMaintenance(updraft::test::u8(dir), SetupSession::Maintenance::Modify, &err),
                             err.c_str());
+
             SetupLook look(session, Mode::Modify);
+
             REQUIRE(look.title().startsWith("Change"));
             look.next();
             REQUIRE((look.ticked("section-MAIN") && !look.enabled("section-MAIN")));     // required
@@ -995,13 +1114,17 @@ FunctionEnd
 
         {
             REQUIRE(QFile::remove(dir + "/samples/one.txt"));
+
             SetupOptions options;
             options.sandbox = updraft::test::u8(root + "/mw");
             options.silent = true;
             SetupSession session(options);
+
             REQUIRE_MESSAGE(session.loadForMaintenance(updraft::test::u8(dir), SetupSession::Maintenance::Repair, &err),
                             err.c_str());
+
             SetupLook look(session, Mode::Repair);
+
             REQUIRE(look.title().startsWith("Repair"));
             UPDRAFT_COMPARE(look.text("next"), QString("Repair"));
             look.snap("10-repair");
@@ -1014,9 +1137,11 @@ FunctionEnd
 
         // a record from an older setup (no state.json) is refused with a reason
         REQUIRE(QFile::remove(dir + "/.updraft/state.json"));
+
         SetupOptions options;
         options.sandbox = updraft::test::u8(root + "/mw");
         SetupSession session(options);
+
         REQUIRE(!session.loadForMaintenance(updraft::test::u8(dir), SetupSession::Maintenance::Repair, &err));
         REQUIRE_MESSAGE(updraft::base::Text::contains(err, updraft::uds::Files::guarded()
                                                                ? "belongs to another folder: unknown"
@@ -1044,20 +1169,27 @@ SectionEnd
 )";
         const QString pkg = root + "/part.upkg";
         std::string err;
+
         REQUIRE_MESSAGE(buildScriptPackage(script, pkg, &err), err.c_str());
         REQUIRE(updraft::test::writeFile(root + "/part/sys/prereqs.json", R"({"free_bytes": 4200000000})"));
+
         SetupOptions options;
         options.package = updraft::test::u8(pkg);
         options.sandbox = updraft::test::u8(root + "/part");
         options.instDir = updraft::test::u8(root + "/part/inst");
         options.silent = true;
         SetupSession session(options);
+
         REQUIRE_MESSAGE(session.load(&err), err.c_str());
+
         SetupLook look(session);
+
         REQUIRE(!look.shows("requirements"));
         look.next();
         REQUIRE((look.shows("section-CONSOLE") && !look.ticked("section-CONSOLE") && !look.enabled("section-CONSOLE")));
+
         const QString why = look->current<SectionsPage>()->choice("CONSOLE")->note;
+
         REQUIRE_MESSAGE(why.contains("Not enough disk space"), qPrintable(why));
         look.snap("12-part-refused");
         look.next();
@@ -1083,23 +1215,34 @@ Section "Main"
 SectionEnd
 )";
         const QString payload = root + "/req-payload";
+
         REQUIRE(updraft::test::writeFile(payload + "/vc_redist.x64.exe", "MZ fake"));
+
         const QString pkg = root + "/req.upkg";
         std::string err;
+
         REQUIRE_MESSAGE(buildScriptPackage(script, pkg, &err, payload), err.c_str());
+
         const QByteArray machine =
             R"({"free_bytes": 4200000000, "commands": {"dotnet --list-runtimes": "Microsoft.WindowsDesktop.App 6.0.25 [C:\\x]"}})";
+
         REQUIRE(updraft::test::writeFile(root + "/req/sys/prereqs.json", machine));
+
         SetupOptions options;
         options.package = updraft::test::u8(pkg);
         options.sandbox = updraft::test::u8(root + "/req");
         options.instDir = updraft::test::u8(root + "/req/inst");
         options.silent = true;
         SetupSession session(options);
+
         REQUIRE_MESSAGE(session.load(&err), err.c_str());
+
         SetupLook look(session);
+
         REQUIRE(look.shows("requirements"));
+
         const QString text = look->current<WelcomePage>()->missing().join('\n') + '\n' + look.text("installs");
+
         REQUIRE_MESSAGE((text.contains("Not enough disk space") &&
                          text.contains("dotnet-desktop 8.0 is required but not installed") &&
                          text.contains("Setup will also install: vcredist-x64 14.38")),
@@ -1111,13 +1254,17 @@ SectionEnd
         // install() refuses the same way, before anything runs
         updraft::uds::Host quiet;
         const updraft::uds::RunResult result = session.install(&quiet);
+
         REQUIRE((!result.ok && session.requirementsFailed()));
         REQUIRE(!QFileInfo::exists(root + "/req/inst/data"));
+
 #ifdef UPDRAFT_SETUP_EXE
         QProcess p;
+
         p.start(UPDRAFT_SETUP_EXE, { "--package", pkg, "--sandbox", root + "/req", "--dir", root + "/req/inst", "/S" });
         REQUIRE(p.waitForFinished(60000));
         UPDRAFT_COMPARE(p.exitCode(), 6);
+
         // once the machine has what it needs, the installer for the missing runtime runs and the install goes on
         REQUIRE(updraft::test::writeFile(
             root + "/req/sys/prereqs.json",
@@ -1125,7 +1272,9 @@ SectionEnd
         p.start(UPDRAFT_SETUP_EXE,
                 { "--package", pkg, "--sandbox", root + "/req", "--dir", root + "/req/inst", "/S", "--verbose" });
         REQUIRE(p.waitForFinished(60000));
+
         const QString out = QString::fromUtf8(p.readAllStandardError() + p.readAllStandardOutput());
+
         REQUIRE_MESSAGE((p.exitCode() == 0 && out.contains("would run vc_redist.x64.exe")), qPrintable(out));
         REQUIRE(QFileInfo(root + "/req/inst/data").isDir());
 #endif
@@ -1146,7 +1295,9 @@ SectionEnd
 )";
         const QString pkg = root + "/defapps.upkg";
         std::string err;
+
         REQUIRE_MESSAGE(buildScriptPackage(script, pkg, &err, {}, "windows-x64"), err.c_str());
+
         SetupOptions options;
         options.package = updraft::test::u8(pkg);
         options.sandbox = updraft::test::u8(root + "/defapps");
@@ -1154,9 +1305,12 @@ SectionEnd
         options.allowForeignTarget = true; // a Windows package; the sandbox stands in for its registry
         options.silent = true;
         SetupSession session(options);
+
         REQUIRE_MESSAGE(session.load(&err), err.c_str());
+
         SetupLook look(session);
         QList<QUrl> opened;
+
         look->openUrl = [&](const QUrl& u)
         {
             opened << u;
@@ -1175,12 +1329,16 @@ SectionEnd
     void publisherBranding()
     {
         const QString payload = root + "/brand-payload";
+
         QDir().mkpath(payload + "/art");
+
         QImage icon(128, 128, QImage::Format_ARGB32);
+
         icon.fill(Qt::transparent);
 
         {
             QPainter painter(&icon);
+
             painter.setRenderHint(QPainter::Antialiasing);
             painter.setPen(Qt::NoPen);
             painter.setBrush(QColor("#f97316"));
@@ -1192,11 +1350,13 @@ SectionEnd
         }
 
         REQUIRE(icon.save(payload + "/art/icon.png"));
+
         QImage side(300, 600, QImage::Format_RGB32);
 
         {
             QPainter painter(&side);
             QLinearGradient gradient(0, 0, 0, 600);
+
             gradient.setColorAt(0, QColor("#0e7490"));
             gradient.setColorAt(1, QColor("#164e63"));
             painter.fillRect(side.rect(), gradient);
@@ -1208,6 +1368,7 @@ SectionEnd
         }
 
         REQUIRE(side.save(payload + "/art/side.png"));
+
         const QByteArray script = R"(Product "brand"
 Name "Orbit Studio"
 Version 2.1.0
@@ -1225,7 +1386,9 @@ SectionEnd
 )";
         const QString pkgPath = root + "/brand.upkg";
         std::string why;
+
         REQUIRE_MESSAGE(buildScriptPackage(script, pkgPath, &why, payload), why.c_str());
+
         SetupOptions options;
         options.package = updraft::test::u8(pkgPath);
         options.sandbox = updraft::test::u8(root + "/b1");
@@ -1233,14 +1396,19 @@ SectionEnd
         options.silent = true;
         SetupSession session(options);
         std::string err;
+
         REQUIRE_MESSAGE(session.load(&err), err.c_str());
         UPDRAFT_COMPARE(session.program().wizardColor, QStringLiteral("#0F766E"));
+
         SetupLook look(session);
+
         const auto pixel = [&](const QString& name, double x, double y)
         {
             updraft::test::Wait::wait(60);
+
             const QQuickItem* item = QuickLook::item(look.window(), name);
             const QImage all = look.window()->grabWindow();
+
             return item ? QColor(all.pixel((item->mapToScene(QPointF(item->width() * x, item->height() * y)) *
                                             all.devicePixelRatio())
                                                .toPoint()))
@@ -1252,6 +1420,7 @@ SectionEnd
         UPDRAFT_COMPARE(pixel("icon", 0.5, 0.15), QStringLiteral("#f97316"));
         UPDRAFT_COMPARE(pixel("icon", 0.5, 0.5), QStringLiteral("#f97316")); // the hub
         REQUIRE_MESSAGE(pixel("art", 0.02, 0.01).startsWith("#0e74"), "the top of a gradient");
+
         // their colour on the main button, and only in this window
         UPDRAFT_COMPARE(pixel("next", 0.06, 0.2), QStringLiteral("#0f766e"));
         REQUIRE(quick_style::Theme::instance()->accent() != QColor("#0f766e"));
@@ -1272,8 +1441,11 @@ SectionEnd
         o2.sandbox = updraft::test::u8(root + "/b2");
         o2.instDir = updraft::test::u8(root + "/b2/inst");
         SetupSession plain(o2);
+
         REQUIRE_MESSAGE(plain.load(&err), err.c_str());
+
         SetupLook pw(plain);
+
         REQUIRE((!pw.shows("icon") && !pw.shows("art")));
         REQUIRE(!pw->accent().isValid());
     }

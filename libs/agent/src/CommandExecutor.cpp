@@ -10,6 +10,7 @@ namespace updraft::agent
 CommandExecutor::Result CommandExecutor::run(const fleet::Command& c)
 {
     using fleet::CommandAction;
+
     m_target.beginCommand(c.id);
 
     switch (c.action)
@@ -219,6 +220,7 @@ CommandExecutor::Result CommandExecutor::runJob(const fleet::Command& c)
 CommandExecutor::Result CommandExecutor::runDesk(const fleet::Command& c)
 {
     const std::string why = m_target.startDesk(c);
+
     return why.empty() ? Result{ "applied", "started" } : Result{ "refused", why };
 }
 
@@ -226,12 +228,14 @@ CommandExecutor::Result CommandExecutor::runDesk(const fleet::Command& c)
 CommandExecutor::Result CommandExecutor::runTerminal(const fleet::Command& c)
 {
     const std::string why = m_target.startTerminal(c);
+
     return why.empty() ? Result{ "applied", "started" } : Result{ "refused", why };
 }
 
 CommandExecutor::Result CommandExecutor::runManage(const fleet::Command& c)
 {
     const std::string why = m_target.startManage(c);
+
     return why.empty() ? Result{ "applied", "started" } : Result{ "refused", why };
 }
 
@@ -240,12 +244,14 @@ CommandExecutor::Result CommandExecutor::runManage(const fleet::Command& c)
 CommandExecutor::Result CommandExecutor::runRestart(const fleet::Command& c)
 {
     const std::string why = m_target.startRestart(c);
+
     return why.empty() ? Result{ "applied", "queued" } : Result{ "refused", why };
 }
 
 CommandExecutor::Result CommandExecutor::runCollect(const fleet::Command& c)
 {
     const std::string why = m_target.startCollect(c);
+
     return why.empty() ? Result{ "applied", "started" } : Result{ "refused", why };
 }
 
@@ -266,6 +272,7 @@ CommandExecutor::Result CommandExecutor::runWake(const fleet::Command& c)
 CommandExecutor::Result CommandExecutor::runMessage(const fleet::Command& c)
 {
     const std::string why = m_target.takeMessage(c);
+
     return why.empty() ? Result{ "applied", "queued" } : Result{ "refused", why };
 }
 
@@ -273,6 +280,7 @@ CommandExecutor::Result CommandExecutor::runMessage(const fleet::Command& c)
 CommandExecutor::Result CommandExecutor::runAccount(const fleet::Command& c)
 {
     const std::string why = m_target.changeAccount(c);
+
     return why.empty() ? Result{ "applied", "started" } : Result{ "refused", why };
 }
 
@@ -282,6 +290,7 @@ CommandExecutor::Result CommandExecutor::runScript(const fleet::Command& c)
     if (c.schedule)
     {
         const std::string why = m_target.scheduleScript(c);
+
         return why.empty() ? Result{ "applied", "scheduled" } : Result{ "refused", why };
     }
 

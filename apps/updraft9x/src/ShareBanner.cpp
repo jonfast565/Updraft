@@ -33,8 +33,10 @@ void ShareBanner::show(const legacy::Screen::Banner& b)
     }
 
     m_shown = b;
+
     const std::string code =
         b.code.size() == 6 ? "Code " + b.code.substr(0, 3) + " " + b.code.substr(3) + "     " : std::string();
+
     SetDlgItemTextA(m_window, IDC_SHARE_WHO, ShareText::shown(b.who + " can " + b.what).c_str());
     SetDlgItemTextA(m_window, IDC_SHARE_MORE, (code + std::to_string(b.minutes) + " min left").c_str());
 }
@@ -58,6 +60,7 @@ void ShareBanner::refresh()
     }
 
     RECT rect;
+
     GetWindowRect(m_window, &rect);
     place(rect.left, rect.top);
 }
@@ -65,9 +68,12 @@ void ShareBanner::refresh()
 void ShareBanner::place(int x, int y)
 {
     RECT rect;
+
     GetWindowRect(m_window, &rect);
+
     const int right = GetSystemMetrics(SM_CXSCREEN) - (rect.right - rect.left);
     const int bottom = GetSystemMetrics(SM_CYSCREEN) - (rect.bottom - rect.top);
+
     m_raised = GetTickCount();
     SetWindowPos(m_window, HWND_TOPMOST, std::max(0, std::min(x, right)), std::max(0, std::min(y, bottom)), 0, 0,
                  SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
@@ -81,6 +87,7 @@ INT_PTR CALLBACK ShareBanner::received(HWND window, UINT message, WPARAM w, LPAR
     }
 
     auto* self = reinterpret_cast<ShareBanner*>(GetWindowLongA(window, DWL_USER));
+
     return self && self->m_window == window && self->handle(message, w);
 }
 
@@ -105,6 +112,7 @@ bool ShareBanner::handle(UINT message, WPARAM w)
     case WM_LBUTTONDOWN:
     {
         RECT rect;
+
         GetCursorPos(&m_grip);
         GetWindowRect(m_window, &rect);
         m_grip = { m_grip.x - rect.left, m_grip.y - rect.top };

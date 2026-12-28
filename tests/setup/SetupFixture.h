@@ -2,7 +2,7 @@
 // | File:        SetupFixture.h                                                                      |
 // | Description: Builds the example installer package for the platform the tests run on.             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/Compare.h"
@@ -53,6 +53,7 @@ inline bool buildHelloPackage(const std::string& outPath, std::string* why)
         }
 
         *why = ::updraft::base::Text::join(list, std::string(1, '\n'));
+
         return false;
     }
 
@@ -61,6 +62,7 @@ inline bool buildHelloPackage(const std::string& outPath, std::string* why)
     if (!built)
     {
         *why = built.error().message;
+
         return false;
     }
 
@@ -93,6 +95,7 @@ inline bool buildPackageFrom(const std::string& script, const std::string& paylo
         }
 
         *why = ::updraft::base::Text::join(list, std::string(1, '\n'));
+
         return false;
     }
 
@@ -101,6 +104,7 @@ inline bool buildPackageFrom(const std::string& script, const std::string& paylo
     if (!built)
     {
         *why = built.error().message;
+
         return false;
     }
 

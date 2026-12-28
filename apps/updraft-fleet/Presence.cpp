@@ -17,6 +17,7 @@ Presence::Presence(QSettings* settings)
       m_notifier(&m_sink, settings)
 {
     const bool tray = fleet_ui::FleetTray::available();
+
     QApplication::setQuitOnLastWindowClosed(!tray);
 
     for (const auto& c : fleet_ui::FleetEvents::categories())
@@ -25,6 +26,7 @@ Presence::Presence(QSettings* settings)
     }
 
     m_tray.muteAction()->setChecked(m_notifier.muted());
+
     const auto onChanged = [this]
     {
         m_tray.muteAction()->setChecked(m_notifier.muted());
@@ -49,12 +51,14 @@ void Presence::serve(fleet_ui::ConsoleCore* core, fleet_ui::FleetWindow* window)
 
     QObject::connect(core, &fleet_ui::ConsoleCore::notificationRaised, &m_notifier, onNotificationRaised);
     QObject::connect(&m_notifier, &notify::Notifier::clicked, window, &fleet_ui::FleetWindow::handleAction);
+
     auto configPath = [window](const QString& action)
     {
         window->handleAction(action);
     };
 
     m_tray.serve(core, std::move(configPath));
+
     const auto showWindow = [window]
     {
         window->show();

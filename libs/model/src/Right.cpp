@@ -109,6 +109,7 @@ std::string Right::automationProblem(const std::vector<std::string>& rights)
     };
 
     const auto it = std::find_if_not(rights.begin(), rights.end(), matches);
+
     return it == rights.end() ? std::string() : "automation can't hold " + *it;
 }
 

@@ -42,12 +42,14 @@ std::string RingApproval::reachText(const Members::Reach& r)
 int RingApproval::newerMachines(const rollout::VersionChange& v, const Inventory& inv)
 {
     const auto want = base::Version::parse(v.version);
+
     const auto matches = [&](const Inventory::Machine& m)
     {
         const auto it = m.products.find(v.product);
         const auto have = it == m.products.end() || it->second.channel != v.channel
                               ? std::nullopt
                               : base::Version::parse(it->second.installed);
+
         return have && want && *have > *want;
     };
 
@@ -62,6 +64,7 @@ int RingApproval::elsewhere(const rollout::VersionChange& v, const std::vector<s
     const auto matches = [&](const Inventory::Machine& m)
     {
         const auto it = m.products.find(v.product);
+
         return it != m.products.end() && it->second.channel != v.channel && m.in(groups);
     };
 
@@ -171,6 +174,7 @@ std::string RingApproval::policyProblem(const Plan& plan, int ring, const std::s
     }
 
     const std::string inTheWay = groupsProblem(plan, ring, now, inventory);
+
     return inTheWay.empty() ? percentProblem(plan, ring, now) : inTheWay;
 }
 
@@ -191,7 +195,9 @@ RingProposal RingApproval::propose(const Plan& p, const Observation& o, const In
     if (p.command)
     {
         out.machines = Members::added(p, ring, inv);
+
         const std::size_t n = out.machines.size();
+
         out.summary = n == 0 ? p.ringName(ring) + " adds no machines right now, so there is no command to approve."
                              : "Sends \"" + p.change() + "\" to " + std::to_string(n) +
                                    (n == 1 ? " machine" : " machines") + " that no earlier ring named.";
@@ -207,8 +213,10 @@ RingProposal RingApproval::propose(const Plan& p, const Observation& o, const In
     }
 
     out.problem = policyProblem(p, ring, policy->json, inv);
+
     const rollout::RingTarget& target = p.rings[std::size_t(ring)].target;
     const std::string what = change.product + " " + change.version;
+
     out.summary = target.groups.empty()
                       ? "Sets " + what + " on " + change.channel + " to " + std::to_string(target.percent) + "%"
                       : "Pins " + what + " for " + base::Text::join(target.groups, ", ");
@@ -258,6 +266,7 @@ std::string RingApproval::mayEdit(const PolicyFile& f, std::string_view secretKe
     // Whoever approved it last may have gone since; then the publisher approves it once again on purpose (updraftctl
     // policy approve-again).
     const std::string bad = trust.vouched(DocumentKind::Policy, Right::kPolicy, f.json, f.signature, now);
+
     return bad.empty() ? bad : "The policy file isn't approved by anybody who may (" + bad + "), so it was left alone.";
 }
 
@@ -282,6 +291,7 @@ bool RingApproval::approvePolicy(int ring, const PolicyFile& policy, const Inven
     const int percent = plan.percentThrough(ring);
     const Json channel = Json().set("product", change.product).set("channel", change.channel).set("rollout", percent);
     PolicyChanges changes;
+
     changes.add(now.targets() ? Json(channel).set("do", "rollout")
                               : Json(channel).set("do", "promote").set("version", change.version));
 
@@ -302,6 +312,7 @@ bool RingApproval::approvePolicy(int ring, const PolicyFile& policy, const Inven
     }
 
     out->changes = changes;
+
     const auto done = apply(policy, changes, r.byServer ? std::string_view() : r.secretKey, &out->error, nullptr);
 
     if (!out->error.empty())
@@ -323,6 +334,7 @@ std::optional<PolicyFile> RingApproval::apply(const PolicyFile& policy, const Po
     if (!editor)
     {
         *why = editor.error().message;
+
         return std::nullopt;
     }
 
@@ -332,14 +344,17 @@ std::optional<PolicyFile> RingApproval::apply(const PolicyFile& policy, const Po
     }
 
     const auto done = editor->finish(secretKey, why);
+
     return done ? std::optional(PolicyFile{ done->json, done->signature }) : std::nullopt;
 }
 
 void RingApproval::completed(RingResult* r, const PolicyFile& policy)
 {
     r->policy = policy;
+
     rollout::ApprovedRing& ring = r->plan.approvedRings.back();
     ring.policySerial = Json::parse(policy.json).value_or(Json())["serial"].asInt();
+
     r->plan.note(ring.at, "Approved " + r->plan.ringName(int(r->plan.approvedRings.size()) - 1) + ", policy serial " +
                               std::to_string(ring.policySerial) + ".");
 }
@@ -348,6 +363,7 @@ fleet::BuiltCommand RingApproval::buildFor(const rollout::CommandChange& change,
                                            std::int64_t lastSerial, const Request& r)
 {
     using fleet::CommandBuilder;
+
     return change.command.action == fleet::CommandAction::RunScript
                ? CommandBuilder::buildScript(change.command.script, target, r.localNow, lastSerial,
                                              change.validForMinutes)
@@ -386,9 +402,11 @@ bool RingApproval::approveCommands(const std::vector<std::string>& machines, con
     for (std::size_t from = 0; from < machines.size(); from += kMachinesPerCommand)
     {
         fleet::CommandTarget target;
+
         target.machines.assign(machines.begin() + std::ptrdiff_t(from),
                                machines.begin() +
                                    std::ptrdiff_t(std::min(machines.size(), from + kMachinesPerCommand)));
+
         auto built = buildFor(change, target, serial, r);
 
         if (built.command)
@@ -511,6 +529,7 @@ bool RingApproval::carries(const PolicyFile& policy, const Plan& p)
     }
 
     const auto groups = p.groupsThrough(ring);
+
     const auto matches = [&](const std::string& g)
     {
         return view.pin(g) && !view.pinnedElsewhere(g);
@@ -554,6 +573,7 @@ std::optional<PolicyFile> RingApproval::recall(const PolicyFile& current, const 
     if (!p.version)
     {
         *why = "a command can't be recalled";
+
         return std::nullopt;
     }
 
@@ -568,6 +588,7 @@ std::optional<PolicyFile> RingApproval::recall(const PolicyFile& current, const 
     }
 
     PolicyChanges changes = recallOf(current, p);
+
     // So that it still holds when a fleet server approves the policy again.
     const std::string no =
         WayBack::allow(p.version->product, p.version->version,

@@ -56,6 +56,7 @@ class TstSetup
     static int run(const std::string& exe, const std::vector<std::string>& args, std::string* output = nullptr)
     {
         ::updraft::test::Process p;
+
         p.start(exe, args);
         p.waitForFinished(60000);
 
@@ -73,6 +74,7 @@ class TstSetup
         std::string text(0x400, '\0');
         text[0] = 'M';
         text[1] = 'Z';
+
         ::updraft::test::Bytes::toLittleEndian<std::uint32_t>(0x80, text.data() + 0x3c);
         memcpy(text.data() + 0x80, "PE\0\0", 4);
         ::updraft::test::Bytes::toLittleEndian<std::uint16_t>(pe32plus ? 0x20b : 0x10b, text.data() + 0x80 + 24);
@@ -90,6 +92,7 @@ class TstSetup
         }
 
         const int dir = certDirOffset(pe32plus);
+
         ::updraft::test::Bytes::toLittleEndian<std::uint32_t>(std::uint32_t(exe.size()), exe.data() + dir);
         ::updraft::test::Bytes::toLittleEndian<std::uint32_t>(std::uint32_t(cert.size()), exe.data() + dir + 4);
         return exe + cert;
@@ -101,7 +104,9 @@ public:
         REQUIRE(m_dir.isValid());
         root = ::updraft::test::FileInfo(m_dir.path()).canonicalFilePath();
         upkg = root + "/hello.upkg";
+
         std::string why;
+
         REQUIRE_MESSAGE(buildHelloPackage(upkg, &why), (why).c_str());
     }
 
@@ -109,6 +114,7 @@ public:
     {
         auto options = SetupOptions::parse(
             { "/S", "--package", "a.upkg", "--dry-run", "--sections", "A,B", "--log", "l.txt", "/D=/opt/my app/dir" });
+
         REQUIRE(options.error.empty());
         REQUIRE((options.silent && options.dryRun && options.sectionsGiven));
         UPDRAFT_COMPARE(options.package, std::string("a.upkg"));
@@ -123,10 +129,15 @@ public:
     void sfxRoundTripAndTamper()
     {
         const std::string stub = root + "/stub.bin";
+
         REQUIRE(updraft::test::writeFile(stub, std::string(5000, 'x')));
+
         const std::string sfx = root + "/installer.bin";
+
         REQUIRE(pkg::Sfx::write(std::string(stub), std::string(upkg), std::string(sfx)).ok());
+
         const auto found = pkg::Sfx::find(std::string(sfx));
+
         REQUIRE(found.ok());
         UPDRAFT_COMPARE(found->size, ::updraft::test::FileInfo(upkg).size());
         UPDRAFT_COMPARE(found->offset, std::int64_t(5000));
@@ -136,8 +147,10 @@ public:
         UPDRAFT_COMPARE(pkg::Sfx::find(std::string(stub)).error().kind, base::Error::Kind::NotFound);
         REQUIRE(!pkg::Sfx::write(std::string(sfx), std::string(upkg), std::string(root + "/twice.bin"))
                      .ok()); // refuses to wrap an installer in an installer
+
         // an oversized length in the trailer is rejected, not trusted
         std::string bad = updraft::test::readAll(sfx);
+
         bad.replace(std::ssize(bad) - 16, 8, ::updraft::test::TextOps::fromHex("ffffffffffffff7f"));
         REQUIRE(updraft::test::writeFile(root + "/bad.bin", bad));
         UPDRAFT_COMPARE(pkg::Sfx::find(std::string(root + "/bad.bin")).error().kind, base::Error::Kind::Parse);
@@ -152,21 +165,28 @@ public:
         options.logFile = root + "/sb1.log";
         SetupSession session(options);
         std::string err;
+
         REQUIRE_MESSAGE(session.load(&err), err.c_str());
         UPDRAFT_COMPARE(session.program().product, std::string("hello-app"));
         UPDRAFT_COMPARE(session.installDir(), options.instDir);
         REQUIRE(!session.needsElevation());
+
         const auto result = session.install(nullptr);
+
         REQUIRE_MESSAGE(result.ok, (result.error).c_str());
+
         const std::string inst = options.instDir;
+
         REQUIRE(::updraft::test::FileInfo::exists(inst + "/bin"));
         REQUIRE(::updraft::test::FileInfo::exists(inst + "/.updraft/install-log.json"));
         REQUIRE(::updraft::base::Text::contains(std::string(updraft::test::readAll(options.logFile)), "Installing"));
+
         // each line starts with the local time as Qt's ISO date wrote it
         const std::string firstLine =
             ::updraft::test::TextOps::section(std::string(updraft::test::readAll(options.logFile)), '\n', 0, 0);
         const ::updraft::test::DateTime stamp = ::updraft::test::DateTime::fromString(
             ::updraft::test::TextOps::section(firstLine, ' ', 0, 0), ::updraft::test::DateTime::ISODate);
+
         REQUIRE_MESSAGE((stamp.isValid() && std::abs(stamp.secsTo(::updraft::test::DateTime::currentDateTime())) < 300),
                         (firstLine).c_str());
         UPDRAFT_COMPARE(::updraft::test::TextOps::section(firstLine, ' ', 0, 0),
@@ -176,12 +196,17 @@ public:
         setupOptions.sandbox = options.sandbox;
         setupOptions.uninstall = true;
         SetupSession us(setupOptions);
+
         REQUIRE_MESSAGE(us.loadInstalled(options.instDir, &err), err.c_str());
+
         const auto ur = us.uninstall(nullptr);
+
         REQUIRE_MESSAGE(ur.ok, (ur.error).c_str());
         REQUIRE_MESSAGE(!::updraft::test::FileInfo::exists(inst),
                         "the installation directory and its record should be gone");
+
         const std::string sb = options.sandbox;
+
         REQUIRE((!::updraft::test::FileInfo::exists(sb + "/home/Desktop/Hello App") &&
                  !::updraft::test::FileInfo::exists(sb + "/home/Desktop/Hello App.command")));
     }
@@ -195,6 +220,7 @@ public:
         options.dryRun = true;
         SetupSession session(options);
         std::string err;
+
         REQUIRE_MESSAGE(session.load(&err), err.c_str());
         REQUIRE(session.install(nullptr).ok);
         REQUIRE(!::updraft::test::FileInfo::exists(options.instDir));
@@ -209,12 +235,16 @@ public:
         options.instDir = root + "/elevated/inst";
         SetupSession session(options);
         std::string err;
+
         REQUIRE_MESSAGE(session.load(&err), err.c_str());
         REQUIRE(!ElevatedInstall::isNeeded(session)); // a sandbox needs nobody's rights
+
         const auto args = ElevatedInstall::arguments(session);
+
         const auto after = [&args](const std::string& flag)
         {
             const auto it = std::ranges::find(args, flag);
+
             return it == args.end() || it + 1 == args.end() ? std::string() : *(it + 1);
         };
 
@@ -234,7 +264,9 @@ public:
     void packageHashIsCheckedOnAPrivateCopy()
     {
         ::updraft::test::File in(upkg);
+
         REQUIRE(in.open(::updraft::test::File::ReadOnly));
+
         const std::string good =
             std::string(::updraft::base::Crypto::toHex(::updraft::base::Crypto::sha256(in.readAll())));
         SetupOptions options;
@@ -245,12 +277,15 @@ public:
 
         {
             SetupSession session(options);
+
             REQUIRE(!session.load(&err));
             REQUIRE_MESSAGE(updraft::base::Text::contains(err, "refusing"), err.c_str());
         }
 
         options.expectedSha256 = ::updraft::base::Text::upperUnicode(good);
+
         SetupSession session(options);
+
         REQUIRE_MESSAGE(session.load(&err), err.c_str());
         UPDRAFT_COMPARE(session.packageSha256(), good);
         REQUIRE(updraft::base::Text::contains(SetupOptions::parse({ "--sha256", "xyz" }).error, "64 hex"));
@@ -262,16 +297,21 @@ public:
         // --elevated used to go after /D=, which swallows the rest of the command line
         const std::vector<std::string> child =
             Elevation::childArguments({ "/S", "--set", "K=a b", "/D=C:\\Program Files\\Acme" }, std::string(64, 'a'));
+
         UPDRAFT_COMPARE(child.front(), std::string("--elevated"));
+
         const SetupOptions options = SetupOptions::parse(child);
+
         REQUIRE_MESSAGE(options.error.empty(), options.error.c_str());
         REQUIRE((options.elevated && options.silent));
         UPDRAFT_COMPARE(options.instDir, std::string("C:\\Program Files\\Acme"));
         UPDRAFT_COMPARE(options.expectedSha256, std::string(64, 'a'));
         UPDRAFT_COMPARE(options.vars.at("K"), std::string("a b"));
+
         // an explicit --sha256 is not doubled, a stray --elevated is not repeated
         UPDRAFT_COMPARE(Elevation::childArguments({ "--sha256", "x", "--elevated" }, "y"),
                         (std::vector<std::string>{ "--elevated", "--sha256", "x" }));
+
         // Windows: CommandLineToArgvW rules
         UPDRAFT_COMPARE(
             updraft::base::Process::windowsCommandLine({ "plain", "a b", "", "say \"hi\"", "C:\\a b\\", "C:\\x\\y" }),
@@ -282,15 +322,20 @@ public:
     {
         const std::string exe = root + "/bad-trailer.bin";
         ::updraft::test::File f(exe);
+
         REQUIRE(f.open(::updraft::test::File::WriteOnly));
         f.write(std::string(64, 'x'));
+
         char t[16];
+
         ::updraft::test::Bytes::toLittleEndian<std::uint64_t>(std::uint64_t(1) << 63 | 8,
                                                               t); // negative when read as qint64
         memcpy(t + 8, "UDSFX001", 8);
         f.write(t, 16);
         f.close();
+
         const auto found = pkg::Sfx::find(std::string(exe));
+
         REQUIRE(!found.ok());
         REQUIRE_MESSAGE(::updraft::base::Text::contains(std::string(found.error().message), "corrupt"),
                         found.error().message.c_str());
@@ -302,6 +347,7 @@ public:
         options.package = root + "/missing.upkg";
         SetupSession session(options);
         std::string err;
+
         REQUIRE(!session.load(&err));
         REQUIRE(!err.empty());
 
@@ -320,6 +366,7 @@ public:
         const std::string sb = root + "/sb3";
         const std::string inst = sb + "/inst";
         std::string out;
+
         UPDRAFT_COMPARE(run(UPDRAFT_SETUP_EXE, { "/S", "--package", upkg, "--sandbox", sb, "/D=" + inst }, &out), 0);
         REQUIRE(::updraft::test::FileInfo::exists(inst + "/bin"));
         UPDRAFT_COMPARE(run(UPDRAFT_SETUP_EXE, { "/S", "--sandbox", sb, "--uninstall", inst }, &out), 0);
@@ -334,13 +381,17 @@ public:
     void staticStubIsSelfContained()
     {
         const std::string dir = root + "/lone";
+
         REQUIRE(::updraft::test::Dir().mkpath(dir));
+
         const std::string sfx = dir + "/hello-setup";
+
         REQUIRE(pkg::Sfx::write(std::string(UPDRAFT_SETUP_STATIC_EXE), std::string(upkg), std::string(sfx)).ok());
 
 #if defined(__APPLE__) || defined(__linux__)
         {
             ::updraft::test::Process p;
+
             p.start(
 #ifdef __APPLE__
                 "otool", { "-L", sfx }
@@ -352,6 +403,7 @@ public:
             if (p.waitForFinished(15000))
             {
                 const std::string libs = std::string(p.readAllStandardOutput());
+
                 REQUIRE_MESSAGE(!::updraft::base::Text::contains(libs, "updraft_"), (libs).c_str());
             }
         }
@@ -367,15 +419,19 @@ public:
 
         p.setProcessEnvironment(env);
         p.setWorkingDirectory(dir);
+
         const std::string sb = root + "/sb5";
         const std::string inst = sb + "/inst";
+
         p.start(sfx, { "/S", "--sandbox", sb, "/D=" + inst });
         REQUIRE(p.waitForFinished(30000));
         UPDRAFT_COMPARE(p.exitCode(), 0);
         REQUIRE_MESSAGE(::updraft::test::FileInfo::exists(inst + "/bin"),
                         (std::string(p.readAllStandardError())).c_str());
+
         // no wizard in this stub: an interactive launch is refused, not a crash
         ::updraft::test::Process q;
+
         q.start(sfx, { "--sandbox", sb });
         REQUIRE(q.waitForFinished(30000));
         UPDRAFT_COMPARE(q.exitCode(), 3);
@@ -388,28 +444,38 @@ public:
         {
             const std::string stub = root + "/fake.exe";
             const std::string sfx = root + "/fake-setup.exe";
+
             REQUIRE(updraft::test::writeFile(stub, fakePe(plus)));
             REQUIRE(pkg::Sfx::write(std::string(stub), std::string(upkg), std::string(sfx)).ok());
+
             const auto plain = pkg::Sfx::find(std::string(sfx));
+
             REQUIRE(plain.ok());
             UPDRAFT_COMPARE(plain->size, ::updraft::test::FileInfo(upkg).size());
+
             // sign it: the certificate table now follows the trailer (with alignment padding in between)
             std::string exe = updraft::test::readAll(sfx);
             exe += "x"; // make the trailer end at an odd offset so padding is really exercised
+
             REQUIRE(updraft::test::writeFile(sfx, exe));
+
             // (the odd byte would break an unsigned file: that is why the stub is re-appended properly below)
             REQUIRE(updraft::test::writeFile(
                 sfx, authenticodeSign(
                          updraft::test::readAll(root + "/fake-setup.exe").substr(0, plain->offset + plain->size + 16),
                          plus, std::string(1203, 'C'))));
+
             const auto signedPkg = pkg::Sfx::find(std::string(sfx));
+
             REQUIRE_MESSAGE(signedPkg.ok(), (signedPkg.ok() ? "" : signedPkg.error().message.c_str()));
             UPDRAFT_COMPARE(signedPkg->offset, plain->offset);
             UPDRAFT_COMPARE(signedPkg->size, plain->size);
             REQUIRE(pkg::Sfx::copyPackage(std::string(sfx), std::string(root + "/out.upkg")).ok());
             UPDRAFT_COMPARE(updraft::test::readAll(root + "/out.upkg"), updraft::test::readAll(upkg));
+
             // a certificate entry pointing outside the file is ignored (and then there is no trailer at the end)
             std::string bad = updraft::test::readAll(sfx);
+
             ::updraft::test::Bytes::toLittleEndian<std::uint32_t>(std::uint32_t(std::ssize(bad) + 100),
                                                                   bad.data() + certDirOffset(plus));
             REQUIRE(updraft::test::writeFile(sfx, bad));
@@ -421,8 +487,11 @@ public:
     {
         const std::string stub = root + "/s-stub.exe";
         const std::string sfx = root + "/s-setup.exe";
+
         REQUIRE(updraft::test::writeFile(stub, fakePe(true)));
+
         std::string out;
+
         // harmless "signer"
         UPDRAFT_COMPARE(run(UPDRAFTCTL_EXE,
                             {
@@ -433,6 +502,7 @@ public:
                         0);
         REQUIRE_MESSAGE(::updraft::base::Text::contains(out, "signed"), (out).c_str());
         REQUIRE(pkg::Sfx::find(std::string(sfx)).ok());
+
         // a "signer" that replaces the file: the installer is rejected
         UPDRAFT_COMPARE(
             run(UPDRAFTCTL_EXE,
@@ -443,6 +513,7 @@ public:
                 &out),
             1);
         REQUIRE_MESSAGE(::updraft::base::Text::contains(out, "damaged"), (out).c_str());
+
         // a failing signer fails the build
         UPDRAFT_COMPARE(run(UPDRAFTCTL_EXE,
                             {
@@ -451,6 +522,7 @@ public:
                             },
                             &out),
                         1);
+
         // the command must name the installer
         UPDRAFT_COMPARE(run(UPDRAFTCTL_EXE, { "sfx", upkg, "--stub", stub, "-o", sfx, "--sign-cmd", "true" }, &out), 2);
     }
@@ -458,10 +530,13 @@ public:
     void singleFileInstaller()
     {
         const std::string sfx = root + "/hello-setup" + kExe;
+
         REQUIRE(pkg::Sfx::write(std::string(kSfxStub), std::string(upkg), std::string(sfx)).ok());
+
         const std::string sb = root + "/sb4";
         const std::string inst = sb + "/inst";
         std::string out;
+
         UPDRAFT_COMPARE(run(sfx, { "/S", "--sandbox", sb, "/D=" + inst }, &out), 0);
         REQUIRE_MESSAGE(::updraft::test::FileInfo::exists(inst + "/bin"), (out).c_str());
         REQUIRE_MESSAGE(::updraft::base::Text::contains(out, "not signature-checked"),
@@ -471,17 +546,23 @@ public:
     void packagesApprovedUnderARoot()
     {
         ::updraft::test::File in(upkg);
+
         REQUIRE(in.open(::updraft::test::File::ReadOnly));
+
         const std::string bytes = in.readAll();
         const std::string hash = std::string(::updraft::base::Crypto::toHex(::updraft::base::Crypto::sha256(bytes)));
         test::TestFleet fleet;
         const std::string pat = fleet.person("pat", { Right::kRelease });
         const std::string pem = root + "/root.pem";
+
         REQUIRE(updraft::test::writeFile(pem, fleet.root.front().pem()));
+
         const std::string sig = pkg::PackageSignature::sign(hash, bytes.size(), pat, fleet.carried());
         const std::string signedPkg = root + "/signed.upkg";
+
         ::updraft::test::File::remove(signedPkg);
         REQUIRE(::updraft::test::File::copy(upkg, signedPkg));
+
         std::string out;
 
         // --package + FILE.sig
@@ -507,10 +588,13 @@ public:
         // single-file installer with the signature embedded (UDSFX002); stripping it (UDSFX001) is refused
         const std::string sfx = root + "/signed-setup" + kExe;
         const std::string bare = root + "/unsigned-setup" + kExe;
+
         REQUIRE(
             pkg::Sfx::write(std::string(kSfxStub), std::string(upkg), std::string(sfx), std::string_view(sig)).ok());
         REQUIRE(pkg::Sfx::write(std::string(kSfxStub), std::string(upkg), std::string(bare)).ok());
+
         const auto found = pkg::Sfx::find(std::string(sfx));
+
         REQUIRE((found.ok() && found->size == std::ssize(bytes) && found->sigSize == std::ssize(sig)));
         UPDRAFT_COMPARE(std::string(*pkg::Sfx::readSignature(std::string(sfx))), sig);
         UPDRAFT_COMPARE(
@@ -519,6 +603,7 @@ public:
         REQUIRE(run(bare, { "/S", "--root", pem, "--sandbox", root + "/sig4", "/D=" + root + "/sig4/inst" }, &out) !=
                 0);
         REQUIRE_MESSAGE(::updraft::base::Text::contains(out, "not approved"), (out).c_str());
+
         // a signature for another package does not transfer
         REQUIRE(pkg::Sfx::write(std::string(kSfxStub), std::string(upkg), std::string(root + "/wrong-setup" + kExe),
                                 pkg::PackageSignature::sign(std::string(64, '0'), bytes.size(), pat, fleet.carried()))

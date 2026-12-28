@@ -47,6 +47,7 @@ RolloutPlans::RolloutPlans(QtFleetClient* client, const QString& dir, QObject* p
       m_store(dir.toStdString())
 {
     connect(m_client, &QtFleetClient::machinesChanged, this, &RolloutPlans::refresh);
+
     const auto onConnectionChanged = [this](bool ok)
     {
         if (!ok)
@@ -93,6 +94,7 @@ void RolloutPlans::keepSeen(const QList<RolloutView>& before, RolloutView* view)
 void RolloutPlans::load()
 {
     const QList<RolloutView> before = m_views;
+
     m_views.clear();
     m_refused.clear();
 
@@ -160,6 +162,7 @@ void RolloutPlans::observe(const RolloutView& v)
 {
     const QString id = q(v.plan.id);
     const QPointer<RolloutPlans> self(this);
+
     const auto onEvidence = [self, id, revision = v.plan.revision](int status, const QJsonObject& body)
     {
         if (self)
@@ -186,6 +189,7 @@ void RolloutPlans::judge(const QString& id, std::int64_t revision, int status, c
         }
 
         std::string why;
+
         v.seen =
             status == 200 ? rollout::Evidence::read(v.plan, QtJson::fromQt(body), inventory(), &why) : std::nullopt;
         v.problem = v.seen ? QString()
@@ -224,6 +228,7 @@ void RolloutPlans::announce(const Plan& p, const Verdict& v)
     const bool knownRunning = known && before->phase != rollout::Phase::Halted;
     const bool becameReady =
         known && (before->phase != rollout::Phase::Ready || before->rings != p.approvedRings.size());
+
     m_known.insert(id, { v.phase, p.approvedRings.size() });
 
     if (halted && (v.newHalt || knownRunning))
@@ -301,6 +306,7 @@ void RolloutPlans::lookAgain(const Plan& p, Seen then)
 {
     const QPointer<RolloutPlans> self(this);
     const QString id = q(p.id);
+
     const auto failed = [self, id]
     {
         if (self)
@@ -317,6 +323,7 @@ void RolloutPlans::lookAgain(const Plan& p, Seen then)
         }
 
         const auto inv = rollout::Inventory::fromJson(QtJson::fromQt(machines)["machines"]);
+
         auto onEvidence = [self, p, inv, then, failed](int code, const QJsonObject& body)
         {
             const auto seen =
@@ -382,6 +389,7 @@ void RolloutPlans::look(const Plan& plan, const Decision& d)
     auto then = [this, plan, d](const Observation& o, const rollout::Inventory& inv)
     {
         const QPointer<RolloutPlans> self(this);
+
         auto done = [self, plan, d, o, inv](int status, const QJsonObject& body)
         {
             if (!self)
@@ -446,6 +454,7 @@ void RolloutPlans::approveSeen(Plan plan, const Decision& decision, const Observ
     const auto me = server ? std::nullopt : keys::KnownFleet::shared().holder(keys::ApprovalKey::publicKeyOf(key.key));
     const std::int64_t lastSerial = fleet::CommandBuilder::highestSerial(
         commands, me ? me->id : std::string(), fleet::CommandVerifier::highestAllowedSerial(base::Time::now()));
+
     const auto seal = [this, &decision](fleet::Command command)
     {
         return m_private ? m_private->seal(command, decision.key, {})
@@ -477,6 +486,7 @@ void RolloutPlans::publishByServer(const QString& id, const std::string& file, c
     auto then = [this, id, result = result](const PolicyFile& approved, const QString&) mutable
     {
         RingApproval::completed(&result, approved);
+
         std::string why;
         const QString name = q(result.plan.ringName(int(result.plan.approvedRings.size()) - 1));
 
@@ -541,6 +551,7 @@ void RolloutPlans::askServer(const QString& id, const std::string& file, const P
 {
     const base::Json body =
         base::Json().set("base", base::Crypto::sha256Hex(before.json)).set("changes", changes.toJson());
+
     auto done = [this, self = QPointer(this), id, file, then = std::move(then)](int status, const QJsonObject& answer)
     {
         if (!self)
@@ -604,6 +615,7 @@ void RolloutPlans::sendNext(Plan plan, std::vector<std::string> envelopes, std::
     {
         const QPointer<RolloutPlans> self(this);
         const QByteArray body = QByteArray::fromStdString(envelopes[at]);
+
         auto done = [self, plan, envelopes, at, lost, problem](int status, const QJsonObject& reply) mutable
         {
             if (!self)
@@ -636,6 +648,7 @@ void RolloutPlans::sendNext(Plan plan, std::vector<std::string> envelopes, std::
 
     const QString id = q(plan.id);
     const QString ring = q(plan.ringName(int(plan.approvedRings.size()) - 1));
+
     Judge::forgetSends(&plan, lost, plan.approvedRings.back().at);
 
     std::string why;
@@ -668,6 +681,7 @@ void RolloutPlans::finish(const QString& id, const QString& text, Tone tone)
 void RolloutPlans::publish(const QString& id, const PolicyFile& policy, const QString& signedText)
 {
     m_approving.insert(id);
+
     const auto onPublished =
         [this, self = QPointer(this), id, policy, signedText, to = m_publishing->name()](const Publishing::Outcome& out)
     {
@@ -803,6 +817,7 @@ void RolloutPlans::recall(const QString& id, const keys::KeyRef& which, const st
     }
 
     m_approving.insert(id);
+
     auto why = [this, self = QPointer(this), id, which, back](const QString& problem)
     {
         if (!self)
@@ -851,6 +866,7 @@ void RolloutPlans::recallByServer(const QString& id, const keys::KeyRef& which, 
     if (!which.none() && !back.empty())
     {
         const auto key = keys::ApprovalKey::load(which);
+
         why = key.ok() ? publish::WayBack::allow(plan->version->product, plan->version->version, back, key.key, m_trust,
                                                  base::Time::now(), &changes)
                        : key.error;
@@ -878,12 +894,14 @@ void RolloutPlans::recallByServer(const QString& id, const keys::KeyRef& which, 
         plan.note(base::Time::now(),
                   "Recalled " + plan.version->product + " " + plan.version->version + " in the policy.");
         m_store.save(&plan);
+
         const QString text =
             leave
                 ? QStringLiteral("%1 is recalled and published. Machines on it go back at their next check.").arg(what)
                 : QStringLiteral(
                       "%1 is recalled and published. Machines on it keep it until a person approves that they may go back.%2")
                       .arg(what, stay.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(stay));
+
         finish(id, text + (warnings.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(warnings)),
                leave ? Tone::Success : Tone::Warning);
     };
@@ -967,6 +985,7 @@ Plan RolloutPlans::fresh() const
         }
 
         std::error_code gone;
+
         plan.rings = e.plan->rings;
 
         plan.version =
@@ -1319,6 +1338,7 @@ void RolloutPlans::askRecallOf(const RolloutView& v)
 QString RolloutPlans::recallSummary(const Plan& plan, const QString& older, bool done, bool goesBack) const
 {
     const rollout::VersionChange& change = *plan.version;
+
     return done
                ? QStringLiteral(
                      "%1 %2 is recalled already. Machines on it or an older version may go back to %3, for %4 days.")

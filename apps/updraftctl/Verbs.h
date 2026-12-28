@@ -2,7 +2,7 @@
 // | File:        Verbs.h                                                                             |
 // | Description: The verbs, one handler each.                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Admin.h"
@@ -115,6 +115,7 @@ public:
         const auto size = r["machines"].size();
         const std::string unknown =
             r["undetermined"].asInt() > 0 ? ", " + num(r["undetermined"]) + " can't be judged" : std::string();
+
         return std::to_string(size) + (size == 1 ? " machine matches" : " machines match") + unknown;
     }
 
@@ -131,6 +132,7 @@ public:
     {
         std::string why;
         const auto answer = m_admin.call("GET", "/admin/commands/" + id + "/machines", {}, &why);
+
         return answer && (*answer)["automatic"].asBool() && approvedByAutomation(id, reader);
     }
 
@@ -138,6 +140,7 @@ public:
     {
         std::string why;
         const auto approvedAs = m_admin.call("GET", updraft::sealed_script::PageReader::envelopePath(id), {}, &why);
+
         return approvedAs && reader.automatic(id, *approvedAs);
     }
 
@@ -241,6 +244,7 @@ private:
     static void printEntry(const updraft::fleet::AuditEntry& e)
     {
         const std::string details = e.details();
+
         std::cout << e.id << "  " << e.ts << "  " << padded(e.outcome, 7) << "  " << e.title()
                   << (e.subject.empty() ? "" : " " + e.subject) << (details.empty() ? "" : ": " + details) << "\n";
     }
@@ -255,6 +259,7 @@ private:
     static std::int64_t highestSerial(const updraft::base::Json& commands, const std::string& account)
     {
         using namespace updraft::fleet;
+
         return CommandBuilder::highestSerial(commands["commands"], account,
                                              CommandVerifier::highestAllowedSerial(updraft::base::Time::now()));
     }
@@ -272,6 +277,7 @@ private:
     {
         std::string why;
         const auto trust = TrustOption::find(m_p, TrustOption::fromServer(m_p.value("server")), &why);
+
         return trust ? (secondApprover(*trust).*verb)() : fail(why);
     }
 

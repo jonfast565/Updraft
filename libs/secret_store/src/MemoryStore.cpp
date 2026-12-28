@@ -17,6 +17,7 @@ MemoryStore::~MemoryStore()
 SecretStore::Answer MemoryStore::read(const std::string& name)
 {
     const auto it = m_secrets.find(name);
+
     return it == m_secrets.end() ? Answer{} : Answer{ it->second };
 }
 

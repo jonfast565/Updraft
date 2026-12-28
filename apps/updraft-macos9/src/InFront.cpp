@@ -21,6 +21,7 @@ InFront::InFront(const std::function<void(EventRecord&)>& onEvent)
     }
 
     ProcessSerialNumber self = {};
+
     m_moved =
         GetFrontProcess(&m_before) == noErr && GetCurrentProcess(&self) == noErr && SetFrontProcess(&self) == noErr;
 
@@ -47,6 +48,7 @@ bool InFront::ours()
     ProcessSerialNumber self = {};
     ProcessSerialNumber front = {};
     Boolean same = false;
+
     return GetCurrentProcess(&self) == noErr && GetFrontProcess(&front) == noErr &&
            SameProcess(&self, &front, &same) == noErr && same;
 }

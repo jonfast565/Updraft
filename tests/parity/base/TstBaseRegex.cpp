@@ -58,6 +58,7 @@ public:
 
             // valid as the compiler checked it (the bare pattern) and as the runtime used it (anchored); \C refused
             const bool qtValid = QRegularExpression(QString::fromStdString(pattern)).isValid() && qt.isValid();
+
             // \C (one code unit) is refused on purpose; a pattern with that text may compile here only if Qt took it
             // too
             if (pattern.find("\\C") != std::string::npos)
@@ -80,6 +81,7 @@ public:
             {
                 const std::string value = build(generator, kValueBits, int(std::size(kValueBits)), 3);
                 const bool hasMatch = qt.match(QString::fromStdString(value)).hasMatch();
+
                 REQUIRE_MESSAGE(mine->matchesWhole(value) == hasMatch, (pattern + "  ~  " + value).c_str());
                 matched += hasMatch;
             }
@@ -163,6 +165,7 @@ public:
             const bool want = q.isValid() && q.match(QString::fromStdString(text)).hasMatch();
             const auto mine = Regex::fromWildcard(built, ci);
             const bool have = mine && mine->matchesWhole(text);
+
             REQUIRE_MESSAGE(want == have,
                             qPrintable(QString::fromStdString(built + "  ~  " + text) + (ci ? " (ci)" : "")));
             UPDRAFT_COMPARE(bool(mine), q.isValid());

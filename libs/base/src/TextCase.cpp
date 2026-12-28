@@ -16,6 +16,7 @@ std::u32string codePoints(std::string_view utf8)
 {
     const std::u16string in = Text::toUtf16(utf8);
     std::u32string out;
+
     out.reserve(in.size());
 
     for (std::size_t i = 0; i < in.size(); ++i)
@@ -36,6 +37,7 @@ std::u32string codePoints(std::string_view utf8)
 std::u16string fromCodePoints(const std::u32string& cps)
 {
     std::u16string out;
+
     out.reserve(cps.size());
 
     for (const char32_t l : cps)
@@ -100,6 +102,7 @@ std::string normalized(std::string_view utf8, utf8proc_option_t form)
     }
 
     std::string text(reinterpret_cast<const char*>(out), std::size_t(result));
+
     std::free(out);
     return text;
 }

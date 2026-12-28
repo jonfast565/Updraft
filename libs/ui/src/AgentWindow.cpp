@@ -15,6 +15,7 @@ AgentWindow::AgentWindow(QtAgentClient* agent, notify::Notifier* notifier, QObje
 {
     m_window->setIcon(ui_style::brandIcon());
     connect(m_window.get(), SIGNAL(quitAsked()), this, SIGNAL(quitRequested())); // declared in the QML
+
     const auto onVisibleChanged = [this](bool on)
     {
         if (!on)
@@ -24,6 +25,7 @@ AgentWindow::AgentWindow(QtAgentClient* agent, notify::Notifier* notifier, QObje
     };
 
     connect(m_window.get(), &QWindow::visibleChanged, this, onVisibleChanged);
+
     // someone who opens the window because an update is ready finds that one; in an open window nothing moves by itself
     const auto onApprovalNeeded = [this](const QJsonObject& r)
     {

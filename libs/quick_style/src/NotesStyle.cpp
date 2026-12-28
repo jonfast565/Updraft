@@ -19,6 +19,7 @@ void NotesStyle::apply(QTextDocument& doc, const QColor& link)
     for (QTextBlock b = doc.begin(); b.isValid(); b = b.next())
     {
         const bool heading = b.blockFormat().headingLevel() > 0;
+
         space(b, heading);
 
         for (auto it = b.begin(); !it.atEnd(); ++it)
@@ -32,6 +33,7 @@ void NotesStyle::space(const QTextBlock& b, bool heading)
 {
     QTextCursor cursor(b);
     QTextBlockFormat format;
+
     format.setTopMargin(heading && b.blockNumber() > 0 ? 10 : 0);
     format.setBottomMargin(heading || b.textList() ? 4 : 10);
 
@@ -72,6 +74,7 @@ void NotesStyle::style(QTextDocument& doc, const QTextFragment& part, bool headi
     }
 
     QTextCursor cursor(&doc);
+
     cursor.setPosition(part.position());
     cursor.setPosition(part.position() + part.length(), QTextCursor::KeepAnchor);
     cursor.mergeCharFormat(format);

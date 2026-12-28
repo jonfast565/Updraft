@@ -80,6 +80,7 @@ struct EisInput::Impl
         }
 
         drop(slot);
+
         *slot = ei_device_ref(d);
     }
 
@@ -88,6 +89,7 @@ struct EisInput::Impl
     bool readyNow()
     {
         const std::lock_guard guard(lock);
+
         return ready();
     }
 
@@ -96,8 +98,11 @@ struct EisInput::Impl
         while (on && !lost)
         {
             pollfd otherPoll{ ei_get_fd(context), POLLIN, 0 };
+
             ::poll(&otherPoll, 1, 50);
+
             const std::lock_guard guard(lock);
+
             ei_dispatch(context);
 
             while (ei_event* e = ei_get_event(context))
@@ -177,6 +182,7 @@ struct EisInput::Impl
     static bool missing(std::string* err)
     {
         *err = "the desktop does not take this input now";
+
         return false;
     }
 
@@ -202,6 +208,7 @@ std::unique_ptr<EisInput> EisInput::connect(Fd fd, std::string* err)
     if (!impl->context)
     {
         *err = "libei does not start";
+
         return nullptr;
     }
 
@@ -210,6 +217,7 @@ std::unique_ptr<EisInput> EisInput::connect(Fd fd, std::string* err)
     if (ei_setup_backend_fd(impl->context, fd.release()) != 0)
     {
         *err = "the desktop's input connection does not work";
+
         return nullptr;
     }
 
@@ -231,6 +239,7 @@ std::unique_ptr<EisInput> EisInput::connect(Fd fd, std::string* err)
     }
 
     *err = "the desktop offered no mouse and keyboard to control";
+
     return nullptr;
 }
 
@@ -267,11 +276,13 @@ bool EisInput::move(const PortalStream& s, double x, double y, std::string* err)
     if (!best)
     {
         *err = "the desktop does not say where this screen is";
+
         return false;
     }
 
     const double w = ei_region_get_width(best);
     const double h = ei_region_get_height(best);
+
     ei_device_pointer_motion_absolute(d->pointer, ei_region_get_x(best) + std::clamp(x * w, 0.0, std::max(0.0, w - 1)),
                                       ei_region_get_y(best) + std::clamp(y * h, 0.0, std::max(0.0, h - 1)));
     d->frame(d->pointer);
@@ -295,6 +306,7 @@ bool EisInput::button(int code, bool down, std::string* err)
 bool EisInput::key(int code, bool down, std::string* err)
 {
     const std::lock_guard guard(d->lock);
+
     return d->keyboard ? d->press(code, down) : Impl::missing(err);
 }
 
@@ -338,6 +350,7 @@ bool EisInput::type(const std::string& utf8, std::string* err)
         if (!d->layout.find(c, &stroke))
         {
             *err = "the keyboard layout here has no key for a character of this text";
+
             return false;
         }
 

@@ -22,9 +22,11 @@ const time_zone* Zone::get()
         std::size_t n = 0;
         const bool named = _dupenv_s(&tz, &n, "TZ") == 0 && tz && *tz;
         const std::string name = named ? tz : "";
+
         std::free(tz);
 
         const time_zone* chosen = called(name);
+
         return chosen ? chosen : current_zone();
     }
     catch (const std::exception&)

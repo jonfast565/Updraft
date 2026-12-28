@@ -2,7 +2,7 @@
 // | File:        Ground.h                                                                            |
 // | Description: `mine` is the folder people can write, `theirs` what the link leads to.             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/TempDir.h"
@@ -28,6 +28,7 @@ struct Ground
     static int mode(const std::string& path)
     {
         struct stat st{};
+
         return ::lstat(path.c_str(), &st) == 0 ? int(st.st_mode & 07777) : -1;
     }
 

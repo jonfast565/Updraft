@@ -27,6 +27,7 @@ std::optional<Wire::Any> Decode::message()
     }
 
     Wire::Any any = (this->*kReaders[kind - 1])();
+
     return m_r.done() ? std::optional(std::move(any)) : std::nullopt;
 }
 
@@ -70,6 +71,7 @@ Wire::Any Decode::act()
     act.id = id();
     act.op = pick<ServiceOp>(int(ServiceOp::Disable));
     act.name = text(Limits::kName);
+
     m_r.check(!act.name.empty());
     return act;
 }
@@ -81,6 +83,7 @@ Wire::Any Decode::end()
     end.pid = big();
     end.started = big();
     end.force = m_r.flag();
+
     return end;
 }
 
@@ -94,6 +97,7 @@ Wire::Any Decode::readLog()
     log.filter.text = text(Limits::kName);
     log.filter.most = m_r.num<std::uint32_t>();
     log.filter.follow = m_r.flag();
+
     m_r.check(log.filter.valid());
     return log;
 }
@@ -114,6 +118,7 @@ Wire::Any Decode::processes()
     processes.id = id();
     processes.ms = big();
     processes.cores = id();
+
     m_r.check(processes.cores >= 1 && processes.cores <= 65536);
     processes.items = rows<Process>();
     return processes;
@@ -145,6 +150,7 @@ Wire::Any Decode::progress()
     progress.id = id();
     progress.ms = big();
     progress.share = m_r.num<std::uint16_t>();
+
     m_r.check(progress.share <= 1000);
     return progress;
 }

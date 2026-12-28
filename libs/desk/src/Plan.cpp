@@ -14,6 +14,7 @@ namespace updraft::desk
 std::string Plan::text() const
 {
     std::string text;
+
     put(&text, moved.size());
 
     for (const Moved& m : moved)
@@ -27,6 +28,7 @@ std::string Plan::text() const
     for (const Pairs* p : { &kept, &leaving })
     {
         put(&text, p->size());
+
         std::vector<std::uint16_t> tiles;
         std::vector<std::uint16_t> slots;
 
@@ -123,6 +125,7 @@ bool Plan::inside(const TileGrid& g, std::uint32_t tile, const Moved& m)
     const Rect rect = g.tile(tile);
     const int x = rect.x + m.dx;
     const int y = rect.y + m.dy;
+
     return x >= 0 && y >= 0 && x + rect.width <= g.width && y + rect.height <= g.height;
 }
 
@@ -131,10 +134,12 @@ std::uint16_t Plan::take(std::string_view* s)
     if (s->size() < 2)
     {
         *s = {};
+
         return 0xFFFF;
     }
 
     const auto result = std::uint16_t(static_cast<unsigned char>((*s)[0]) | static_cast<unsigned char>((*s)[1]) << 8);
+
     s->remove_prefix(2);
     return result;
 }

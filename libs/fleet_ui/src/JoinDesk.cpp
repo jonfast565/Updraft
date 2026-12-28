@@ -124,6 +124,7 @@ const JoinDesk::Machine* JoinDesk::find(const QString& id) const
     };
 
     const auto it = std::ranges::find_if(m_machines, std::move(hasMachine));
+
     return it == m_machines.end() ? nullptr : &*it;
 }
 
@@ -145,12 +146,14 @@ QStringList JoinDesk::fitting() const
 QString JoinDesk::nameOf(const QString& id) const
 {
     const QJsonObject machine = m_client->machine(id);
+
     return machine.isEmpty() ? id.left(12) : MachinesModel::displayName(machine);
 }
 
 std::string JoinDesk::reported(const QString& id) const
 {
     const QJsonObject machine = m_client->machine(id);
+
     return machine.isEmpty() ? std::string() : MachineName::reported(QtJson::fromQt(machine));
 }
 
@@ -295,6 +298,7 @@ QString JoinDesk::saveSettings(const QString& path, const QByteArray& text)
     QSaveFile file(path);
     const bool ok = file.open(QIODevice::WriteOnly) && file.setPermissions(QFile::ReadOwner | QFile::WriteOwner) &&
                     file.write(text) == text.size() && file.commit();
+
     return ok ? QString() : file.errorString();
 }
 
@@ -374,6 +378,7 @@ void JoinDesk::setAccess(const QStringList& ids, const QString& access)
     }
 
     const QString who = ids.size() == 1 ? nameOf(ids.value(0)) : QStringLiteral("%1 machines").arg(ids.size());
+
     inTurn(std::move(work), (access == u"shut"   ? QStringLiteral("Shut out: %1.")
                              : access == u"open" ? QStringLiteral("Let in: %1.")
                                                  : QStringLiteral("May join again with a new code: %1."))
@@ -399,6 +404,7 @@ void JoinDesk::newCode(const MachineDesk::CodeFor& what, std::function<void(cons
         }
 
         const bool ok = status == 200;
+
         done(ok ? text : QString(), ok ? QString() : ServerReason::text(status, body.value(u"message").toString()));
 
         if (ok)

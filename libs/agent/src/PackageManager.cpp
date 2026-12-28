@@ -166,6 +166,7 @@ std::vector<std::string> PackageManager::toolDirs(Kind k, const std::vector<std:
 
 #ifdef _WIN32
     (void)k;
+
     // The agent runs as SYSTEM, whose profile has no winget alias: the App Installer package's own folder first
     std::vector<std::string> dirs;
 
@@ -271,6 +272,7 @@ std::optional<Kind> PackageManager::detect(const std::string& choice, const std:
     if (choice != "auto")
     {
         const auto name = fromName(choice);
+
         return name && !find(backend(*name).tool, toolDirs(*name, dirs)).empty() ? name : std::nullopt;
     }
 
@@ -307,6 +309,7 @@ Argv PackageManager::install(Kind k, const std::vector<fleet::PackageRef>& refs,
     case Kind::Apt:
     {
         Argv argv = { "apt-get", "-y", "-q" };
+
         argv.insert(argv.end(), kAptLock.begin(), kAptLock.end());
 
         if (downgrade)
@@ -365,6 +368,7 @@ Argv PackageManager::remove(Kind k, const std::vector<fleet::PackageRef>& refs)
     case Kind::Apt:
     {
         Argv argv = { "apt-get", "-y", "-q" };
+
         argv.insert(argv.end(), kAptLock.begin(), kAptLock.end());
         argv.push_back("remove");
         return withRefs(argv, k, names);
@@ -428,10 +432,14 @@ Argv PackageManager::upgrade(Kind k, const std::vector<fleet::PackageRef>& refs)
     case Kind::Apt:
     {
         Argv argv = { "apt-get", "-y", "-q" };
+
         argv.insert(argv.end(), kAptLock.begin(), kAptLock.end());
+
         // nobody is there to answer: the owner's edited configuration files stay
         argv.insert(argv.end(), { "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold" });
+
         const Argv what = refs.empty() ? Argv{ "--with-new-pkgs", "upgrade" } : Argv{ "--only-upgrade", "install" };
+
         argv.insert(argv.end(), what.begin(), what.end());
         return withRefs(argv, k, refs);
     }
@@ -454,6 +462,7 @@ Argv PackageManager::upgrade(Kind k, const std::vector<fleet::PackageRef>& refs)
         };
 
         const Argv what = refs.empty() ? Argv{ "--all" } : Argv{ "--exact", "--id", refs[0].name };
+
         argv.insert(argv.end(), what.begin(), what.end());
         return argv;
     }
@@ -486,6 +495,7 @@ std::optional<int> PackageManager::waitingFrom(Kind k, const std::string& output
 
     const PostureFact fact =
         k == Kind::Dnf ? PostureParser::dnfCheckUpdate(exitCode, output) : PostureParser::aptSimulation(output);
+
     return fact.known() && fact.value.isNumber() ? std::optional(int(fact.value.asNumber())) : std::nullopt;
 }
 
@@ -557,6 +567,7 @@ std::optional<std::string> PackageManager::versionFrom(Kind k, const std::string
     }
 
     const std::size_t space = out.find_last_of(' '); // brew: "cowsay 3.04_1" (the newest last)
+
     return space == std::string::npos ? std::string() : out.substr(space + 1);
 }
 
@@ -574,9 +585,11 @@ std::optional<int> PackageManager::compareEpochs(Kind k, const std::string& a, c
 
     std::int64_t x = 0;
     std::int64_t y = 0;
+
     const auto read = [](const std::string& v, std::int64_t* n)
     {
         const auto colon = v.find(':');
+
         return colon == std::string::npos || Text::toInt64(v.substr(0, colon), n);
     };
 
@@ -591,6 +604,7 @@ std::optional<int> PackageManager::compareEpochs(Kind k, const std::string& a, c
 std::string PackageManager::afterEpoch(Kind k, const std::string& version)
 {
     const auto colon = rpmFamily(k) ? version.find(':') : std::string::npos;
+
     return colon == std::string::npos ? version : version.substr(colon + 1);
 }
 
@@ -659,6 +673,7 @@ bool PackageManager::sameVersion(const std::string& installed, const std::string
     }
 
     const std::size_t colon = installed.find(':');
+
     return colon != std::string::npos && wanted.find(':') == std::string::npos && installed.substr(colon + 1) == wanted;
 }
 
@@ -666,9 +681,11 @@ base::Environment PackageManager::environment(Kind k)
 {
 #ifdef _WIN32
     base::Environment env = ExternalInstaller::cleanEnvironment("windows");
+
     env.insert("PATH", env.value("PATH") + ";" + toolDirs(k).front());
 #else
     base::Environment env = ExternalInstaller::cleanEnvironment("linux");
+
     env.insert("PATH", base::Text::join(toolDirs(k), ":"));
 #endif
 

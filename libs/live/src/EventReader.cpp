@@ -10,6 +10,7 @@ bool EventReader::feed(std::string_view bytes, std::vector<std::string>* events)
     while (!bytes.empty())
     {
         const std::size_t end = bytes.find('\n');
+
         m_line.append(bytes.substr(0, end));
 
         if (m_line.size() + m_data.size() > m_most)

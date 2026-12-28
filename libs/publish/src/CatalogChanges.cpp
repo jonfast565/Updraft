@@ -235,6 +235,7 @@ std::string CatalogChanges::about(const Json& c)
     if (what == "grant")
     {
         const auto grant = Grant::parse(text(c, "text"), nullptr);
+
         return !grant ? what : (grant->kind == Grant::Kind::Withdrawn ? "withdraw " : "grant ") + grant->package;
     }
 
@@ -249,6 +250,7 @@ std::string CatalogChanges::about(const Json& c)
                            : c.contains("id")    ? text(c, "id")
                            : c.contains("days")  ? std::to_string(c["days"].asInt())
                                                  : std::string();
+
     return what + (of.empty() ? "" : " " + of) + (names.empty() ? "" : " (" + base::Text::join(names, ", ") + ")");
 }
 
@@ -304,6 +306,7 @@ std::string CatalogChanges::apply(CatalogEditor* editor, const Trust& trust, bas
     }
 
     *editor = std::move(next);
+
     return {};
 }
 

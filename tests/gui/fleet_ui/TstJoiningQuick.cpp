@@ -30,6 +30,7 @@ public:
     void machinesJoinAndAreVouchedFor()
     {
         JoiningQuickBench bench;
+
         bench.two();
         bench.click("machineViews"); // its middle one
         UPDRAFT_COMPARE(bench.desk()->machinesView(), int(ConsoleDesk::JoiningMachines));
@@ -40,6 +41,7 @@ public:
         // All with one click, but their names are shown first. "Cancel" changes nothing.
         bench.click("vouchAll");
         UPDRAFT_TRY(bench.shown("namesSheet") || bench.shown("names"), 5000);
+
         QStringList names;
 
         for (const auto& r : bench.joining()->names()->rows()->rows())
@@ -51,6 +53,7 @@ public:
         bench.look("joining-names");
         bench.click("no");
         UPDRAFT_COMPARE(bench.standing(JoiningQuickBench::kLobby), QString("Joined with your code"));
+
         // A name the server swaps while it is being read is not signed.
         bench.joining()->vouchAll();
         bench.report(JoiningQuickBench::kLobby, "Vault");
@@ -91,6 +94,7 @@ public:
     void aChangedNameIsAskedAbout()
     {
         JoiningQuickBench bench;
+
         bench.two();
         bench.core.joinDesk()->vouch(
             { JoiningQuickBench::q(JoiningQuickBench::kLobby), JoiningQuickBench::q(JoiningQuickBench::kHall) });
@@ -132,14 +136,17 @@ public:
     void aStrangersMachineIsComparedFirst()
     {
         JoiningQuickBench bench;
+
         bench.stranger(JoiningQuickBench::kLobby);
         bench.core.joinDesk()->load();
         bench.desk()->setMachinesView(ConsoleDesk::JoiningMachines);
         UPDRAFT_TRY(bench.standing(JoiningQuickBench::kLobby) == "Not vouched for", 10000);
         REQUIRE(!bench.shown("vouchAll"));
         bench.choose(JoiningQuickBench::kLobby);
+
         const QString print =
             JoiningQuickBench::q(KeyFingerprint::of(bench.machines.at(JoiningQuickBench::kLobby).publicKey));
+
         UPDRAFT_COMPARE(bench.text("fingerprint"), print);
         UPDRAFT_COMPARE(bench.text("vouch"), QString("Vouch…"));
         bench.click("vouch");
@@ -171,6 +178,7 @@ public:
     void aCodeNeedsAKeyFirst()
     {
         JoiningQuickBench bench;
+
         KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
         bench.desk()->addMachine();
         UPDRAFT_TRY(bench.shown("codeMissing"), 5000);
@@ -187,9 +195,12 @@ public:
     void aCodeComesWithItsSettingsFile()
     {
         JoiningQuickBench bench;
+
         bench.desk()->setMachinesView(ConsoleDesk::JoiningMachines);
         UPDRAFT_TRY(bench.core.joinDesk()->oldPort() > 0, 10000);
+
         QStringList notices;
+
         const auto onNotice = [&](const QString& text)
         {
             notices << text;
@@ -214,13 +225,16 @@ public:
             bench.look(old ? "new-code-old" : "new-code");
             bench.click("yes");
             UPDRAFT_TRY(bench.shown("copyCode"), 10000);
+
             const QString code = bench.text("code");
             const QString file = bench.files.filePath(old ? "config.jsn" : "agent.json");
+
             REQUIRE((!code.isEmpty() && bench.text("command").contains(code) == !old));
             UPDRAFT_COMPARE(QuickLook::unnamed(bench.w()), QString());
             bench.click("copyCode");
             UPDRAFT_COMPARE(QGuiApplication::clipboard()->text(), code);
             QGuiApplication::clipboard()->clear();
+
             const auto ask = [&](const QString& suggestion)
             {
                 REQUIRE(file.endsWith(suggestion));
@@ -229,7 +243,9 @@ public:
 
             bench.joining()->form()->setAskFile(ask);
             bench.click("saveCode");
+
             const std::string text = base::Fs::readFile(file.toStdString(), 1 << 20).value();
+
 #ifndef _WIN32 // there it is an access list, which Qt does not show (tst_base_fstime)
             UPDRAFT_COMPARE(int(QFile::permissions(file) &
                                 (QFile::ReadGroup | QFile::ReadOther | QFile::WriteGroup | QFile::WriteOther)),
@@ -240,6 +256,7 @@ public:
             if (old)
             {
                 const auto config = legacy::Config::fromJson(text, legacy::Paths(legacy::Paths::Style::Windows), &why);
+
                 REQUIRE_MESSAGE(config, why);
                 REQUIRE((config->report.commands && config->report.identify));
                 REQUIRE((config->enrolCode == code.toStdString() &&
@@ -249,6 +266,7 @@ public:
             else
             {
                 const Json parsed = *Json::parse(text);
+
                 UPDRAFT_COMPARE(parsed["report"]["url"].asString(), bench.s->base() + "/v1/report");
                 UPDRAFT_COMPARE(parsed["enrol_code"].asString(), code.toStdString());
                 REQUIRE((parsed["report"]["commands"].asBool() && parsed["report"]["live"].asBool() &&
@@ -258,7 +276,9 @@ public:
             bench.click("codeDone");
             UPDRAFT_TRY(!bench.shown("codeDone"), 5000);
             UPDRAFT_COMPARE(bench.joining()->form()->code(), QString()); // forgotten
+
             const std::string listed = bench.s->call("GET", "/admin/enrolment", bench.admin).text;
+
             REQUIRE(listed.find(code.toStdString()) == std::string::npos);
 
             for (const QString& n : notices)
@@ -277,6 +297,7 @@ public:
     void settingsInLayers()
     {
         JoiningQuickBench bench;
+
         bench.two();
         bench.desk()->setMachinesView(ConsoleDesk::SettingsOfMachines);
         UPDRAFT_TRY(bench.shown("settings"), 10000);
@@ -289,6 +310,7 @@ public:
         bench.type("settingText", "30");
         bench.click("yes");
         UPDRAFT_TRY(bench.setting("check_interval_minutes", "value") == "30" && !bench.shown("settingText"), 10000);
+
         const auto flag = [](int option)
         {
             return [option](SettingForm* f)
@@ -308,8 +330,11 @@ public:
         // The machine takes them with its next report, and says what it did. From its details there is a way to its
         // settings.
         const Json got = bench.report(JoiningQuickBench::kLobby, "Lobby")["settings"];
+
         REQUIRE(got.size() == 1);
+
         const Json file = *Json::parse(got[0]["file"].asString());
+
         bench.report(JoiningQuickBench::kLobby, "Lobby",
                      Json()
                          .set("everyday", file["serial"])
@@ -333,7 +358,9 @@ public:
         bench.change("terminal.enabled", flag(0));
         UPDRAFT_COMPARE(bench.setting("terminal.enabled", "from"), QString("This machine"));
         bench.look("machine-settings");
+
         const int all = bench.settings()->settings()->count();
+
         bench.click("onlySet");
         REQUIRE((bench.settings()->settings()->count() < all &&
                  bench.settings()->settings()->rowOf("terminal.enabled") >= 0));
@@ -356,6 +383,7 @@ public:
                 .set("categories",
                      *Json::parse(R"([{"id":"site","name":"Site","values":[{"id":"berlin","name":"Berlin"}]}])"))
                 .set("revision", bench.s->call("GET", "/admin/machine-categories", bench.admin).body["revision"]));
+
         REQUIRE_MESSAGE(sorted.status == 200, sorted.text);
         REQUIRE(bench
                     .post("/admin/machine-categories/values",
@@ -371,6 +399,7 @@ public:
         bench.look("settings-for");
         bench.click("offer-category:site.berlin");
         UPDRAFT_COMPARE(bench.settings()->name(), QString("Site: Berlin"));
+
         const auto fill = [](SettingForm* f)
         {
             f->setText("45");
@@ -388,9 +417,11 @@ public:
     void howTheSystemsSettingsStand()
     {
         JoiningQuickBench bench;
+
         bench.two();
         bench.desk()->setMachinesView(ConsoleDesk::SettingsOfMachines);
         UPDRAFT_TRY(bench.shown("settings"), 10000);
+
         const auto fill = [](SettingForm* f)
         {
             f->setOption(0);
@@ -399,12 +430,14 @@ public:
         bench.change("system.firewall", fill);
         UPDRAFT_COMPARE(bench.setting("system.firewall", "value"), QString("On"));
         UPDRAFT_COMPARE(bench.setting("system.firewall", "note"), QString("“These settings” is off"));
+
         const auto chooseOption = [](SettingForm* f)
         {
             f->setOption(2);
         };
 
         bench.change("system.apply", chooseOption);
+
         const auto system = [&](const std::string& id, const char* states)
         {
             bench.report(
@@ -435,6 +468,7 @@ public:
         bench.settings()->open({ "group", "lab" });
         UPDRAFT_COMPARE(bench.setting("system.firewall", "note"), QString());
         bench.settings()->open({ "group", "kiosks" });
+
         const auto form = [&](const QString& path, const std::vector<std::pair<QString, QString>>& parts)
         {
             bench.settings()->choose(path);
@@ -470,6 +504,7 @@ public:
     void aPersonApprovesWhatCouldRunCode()
     {
         JoiningQuickBench bench;
+
         bench.two();
         bench.desk()->setMachinesView(ConsoleDesk::SettingsOfMachines);
         UPDRAFT_TRY(bench.shown("settings"), 10000);
@@ -485,7 +520,9 @@ public:
         bench.click("approveSettings");
         UPDRAFT_TRY(bench.shown("toApprove"), 10000);
         UPDRAFT_COMPARE(bench.settings()->approving()->count(), 1);
+
         const QVariantMap row = bench.settings()->approving()->rows()[0];
+
         REQUIRE((row["value"] == "/bin/zsh" && row["line"].toString().startsWith("2 machines: ")));
         bench.look("sign-settings");
         bench.click("no");
@@ -494,7 +531,9 @@ public:
         UPDRAFT_TRY(bench.shown("toApprove"), 10000);
         bench.click("yes");
         UPDRAFT_TRY(!bench.shown("approveSettings"), 10000);
+
         const Json approvedOnes = bench.report(JoiningQuickBench::kHall, "Hall")["settings"];
+
         const auto matches = [](const Json& o)
         {
             return base::Text::contains(o["file"].asString(), "/bin/zsh");
@@ -513,14 +552,17 @@ public:
                 .set("terminal", Json().set("shell", "/bin/sh\u202e -c evil"))
                 .set("collect", Json().set("entries", Json().set("logs", Json(Json::Array{ "/var/log/a", "/etc/x" }))));
         all[0].file.machine = "0123456789abcdef";
+
         const auto fields = [](const std::string&)
         {
             return std::string("Hall");
         };
 
         const auto rows = MachineSettingsDesk::describe(all, fields);
+
         UPDRAFT_COMPARE(rows.front()["line"].toString(),
                         QString("1 machine: Hall (01234567)")); // which one: the name is the server's word
+
         QStringList text;
 
         for (const auto& r : rows)
@@ -529,6 +571,7 @@ public:
         }
 
         const QString said = text.join(u'\n');
+
         REQUIRE_MESSAGE((said.contains("⟨U+202E⟩") && said.contains("/var/log/a") && said.contains("/etc/x") &&
                          !said.contains(QChar(0x202e))),
                         qPrintable(said));
@@ -538,17 +581,22 @@ public:
     void withKeysAndInASmallWindow()
     {
         JoiningQuickBench bench;
+
         bench.two();
         bench.w()->resize(bench.w()->minimumSize());
         test::Wait::wait(100);
         bench.desk()->setMachinesView(ConsoleDesk::JoiningMachines);
         bench.look("joining-small");
         REQUIRE(bench.reach("joining"));
+
         const QString first = bench.joining()->chosen();
+
         bench.key(Qt::Key_Down);
         REQUIRE(bench.joining()->chosen() != first);
         REQUIRE(bench.reach("vouch"));
+
         const std::string id = bench.joining()->chosen().section(u':', 1).toStdString();
+
         bench.key(Qt::Key_Space);
         UPDRAFT_TRY(bench.standing(id) == "Vouched for by Sam", 10000);
         bench.desk()->setMachinesView(ConsoleDesk::SettingsOfMachines);
@@ -579,6 +627,7 @@ public:
     void aViewerIsToldWhy()
     {
         JoiningQuickBench bench("vera", Role::Viewer);
+
         bench.desk()->setMachinesView(ConsoleDesk::JoiningMachines);
         UPDRAFT_COMPARE(bench.joining()->state(), int(JoiningDesk::NotAllowed));
         REQUIRE((!bench.on("newCode") && !bench.joining()->words().isEmpty()));
@@ -600,6 +649,7 @@ public:
             }
 
             const auto words = SettingName::of(e.path);
+
             REQUIRE_MESSAGE((!words.section.isEmpty() && !words.name.isEmpty()), e.path);
             REQUIRE_MESSAGE((e.type == SettingsSchema::Type::Object) == (SettingShape::of(e.path) != nullptr), e.path);
             form.begin(e, Json(), "All machines", {}, {});
@@ -765,6 +815,7 @@ public:
         };
 
         SettingForm form;
+
         form.begin(*SettingsSchema::find("products"),
                    *Json::parse(R"([{"name":"p","repo":"o/r"},{"name":"p","repo":"o/s"}])"), "All machines", {}, {});
         REQUIRE(form.whyNot().contains("twice")); // the agent would not say so
@@ -773,8 +824,11 @@ public:
         {
             const auto* found = SettingsSchema::find(t.path);
             const Json parsed = *Json::parse(t.value);
+
             form.begin(*found, parsed, "All machines", {}, {});
+
             const std::string what = std::string(t.path) + " " + t.value;
+
             REQUIRE_MESSAGE(form.whyNot().isEmpty() == t.good, what << ": " << form.whyNot().toStdString());
 
             if (t.good)
@@ -784,9 +838,12 @@ public:
 
             Json config =
                 *Json::parse(R"({"scope":"user","policy_repo":"a/b","products":[{"name":"p","repo":"o/r"}]})");
+
             config.set("root_certificate", UPDRAFT_TEST_ROOT);
             SettingsSchema::set(&config, t.path, parsed);
+
             std::string why;
+
             REQUIRE_MESSAGE(agent::AgentConfig::fromJson(config.dump(), &why).has_value() == t.good,
                             what << ", the agent: " << why);
         }
@@ -796,19 +853,24 @@ public:
     void aProposedSettingGoesOnToItsSignature()
     {
         JoiningQuickBench bench;
+
         bench.two();
         bench.desk()->setPlace(ConsoleDesk::Overview);
         emit bench.core.settingWanted(JoiningQuickBench::q(JoiningQuickBench::kHall), "self_service.services",
                                       Json(Json::Array{ "cups" }));
         UPDRAFT_TRY(bench.shown("toApprove"), 10000);
         UPDRAFT_COMPARE(bench.settings()->place(), "machine:" + JoiningQuickBench::q(JoiningQuickBench::kHall));
+
         const QVariantMap row = bench.settings()->approving()->rows()[0];
+
         REQUIRE((bench.settings()->approving()->count() == 1 && row["value"].toString().contains("cups") &&
                  row["line"].toString().startsWith("1 machine: ")));
         bench.look("sign-proposed");
         bench.click("yes");
         UPDRAFT_TRY(bench.settings()->waiting() == 0, 10000);
+
         const Json files = bench.report(JoiningQuickBench::kHall, "Hall")["settings"];
+
         const auto matches = [](const Json& o)
         {
             return base::Text::contains(o["file"].asString(), "cups");
@@ -822,6 +884,7 @@ public:
     void whoMayBecomeAdministratorIsApproved()
     {
         JoiningQuickBench bench;
+
         bench.two();
         bench.report(
             JoiningQuickBench::kHall, "Hall", Json(Json::Object{}),
@@ -829,7 +892,9 @@ public:
                 R"({"type":"accounts","machine":")" + JoiningQuickBench::kHall +
                 R"(","report":{"accounts":[{"name":"anna","enabled":"yes","admin":"no"},{"name":"bob","enabled":"yes","admin":"no"},{"name":"it","enabled":"yes","admin":"yes"}]}})"));
         bench.desk()->openMachine(JoiningQuickBench::q(JoiningQuickBench::kHall));
+
         MachineDetail* one = bench.desk()->machines()->detail();
+
         UPDRAFT_TRY(one->accounts()->told(), 10000);
         one->setTab(MachineDetail::Accounts);
         QuickLook::settle();
@@ -843,13 +908,17 @@ public:
         bench.look("accounts-let");
         bench.click("yes");
         UPDRAFT_TRY(bench.shown("toApprove"), 10000);
+
         const QVariantMap row = bench.settings()->approving()->rows()[0];
+
         REQUIRE_MESSAGE((row["value"].toString().contains("anna") && row["line"].toString().startsWith("1 machine: ")),
                         qPrintable(row["value"].toString()));
         bench.look("accounts-let-sign");
         bench.click("yes");
         UPDRAFT_TRY(bench.settings()->waiting() == 0, 10000);
+
         const Json files = bench.report(JoiningQuickBench::kHall, "Hall")["settings"];
+
         const auto matches = [](const Json& o)
         {
             return base::Text::contains(o["file"].asString(), "self_service") &&
@@ -874,13 +943,16 @@ public:
             }
 
             UPDRAFT_TRY(bench.shown("toApprove"), 10000);
+
             const QString value = bench.settings()->approving()->rows()[0]["value"].toString();
+
             bench.click("yes");
             UPDRAFT_TRY(bench.settings()->waiting() == 0 && !bench.shown("toApprove"), 10000);
             return value;
         };
 
         QString value = next("bob", "let");
+
         REQUIRE_MESSAGE((value.contains("anna") && value.contains("bob")), qPrintable(value));
         value = next("anna", "unlet");
         REQUIRE_MESSAGE((!value.contains("anna") && value.contains("bob")), qPrintable(value));

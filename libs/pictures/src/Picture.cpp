@@ -14,6 +14,7 @@ std::optional<Picture> Picture::fromPng(std::string_view bytes, std::string* why
 {
     png_image image{};
     image.version = PNG_IMAGE_VERSION;
+
     const auto failed = [&](const std::string& text)
     {
         png_image_free(&image);
@@ -38,6 +39,7 @@ std::optional<Picture> Picture::fromPng(std::string_view bytes, std::string* why
     }
 
     image.format = PNG_FORMAT_RGBA;
+
     Picture out(int(image.width), int(image.height));
 
     if (!png_image_finish_read(&image, nullptr, out.m_pixels.data(), 0, nullptr))
@@ -76,6 +78,7 @@ std::string Picture::toPng() const
 void Picture::set(int x, int y, std::uint8_t red, std::uint8_t green, std::uint8_t blue, std::uint8_t opacity)
 {
     const std::size_t currentPlace = place(x, y);
+
     m_pixels[currentPlace] = char(red);
     m_pixels[currentPlace + 1] = char(green);
     m_pixels[currentPlace + 2] = char(blue);
@@ -171,6 +174,7 @@ Picture Picture::square(int side) const
     }
 
     const int longest = std::max(m_width, m_height);
+
     const auto fit = [&](int one)
     {
         return std::clamp(int(std::lround(double(one) * side / longest)), 1, side);

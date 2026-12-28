@@ -31,6 +31,7 @@ SystemServices::Found SystemServices::find(const std::string& name)
     }
 
     const std::string low = Text::lowerUnicode(name);
+
     const auto is = [&](const Service& s)
     {
         return s.name == name || s.name == name + ".service" ||
@@ -38,6 +39,7 @@ SystemServices::Found SystemServices::find(const std::string& name)
     };
 
     const auto it = std::ranges::find_if(m_all->items, is);
+
     return { "", it == m_all->items.end() ? std::nullopt : std::optional(*it) };
 }
 

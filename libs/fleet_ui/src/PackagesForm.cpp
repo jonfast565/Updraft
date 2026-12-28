@@ -130,6 +130,7 @@ void PackagesForm::setOp(int op)
     }
 
     const bool kbs = takesKbs();
+
     m_op = op;
 
     if (kbs != takesKbs() || !takesNames())
@@ -185,6 +186,7 @@ QString PackagesForm::nameProblem(const QString& typed) const
     }
 
     const bool version = typed.contains(u'=');
+
     return !version || fleet::Packages::validVersion(refs[0].version)
                ? QString()
                : tr("“%1”: after “=” comes a version.").arg(typed);
@@ -222,6 +224,7 @@ QString PackagesForm::problem() const
 
     fleet::Packages currentPackages;
     std::string why;
+
     return fleet::Packages::read(fleet::Packages::toJson(packages()), &currentPackages, &why)
                ? QString()
                : QString::fromStdString(why);
@@ -264,6 +267,7 @@ QString PackagesForm::refusal(const QJsonObject& machine) const
     const QString platform = machine.value(u"platform").toString();
     const bool windowsOnly = chosen() == Op::HoldUpdates || chosen() == Op::ReleaseUpdates ||
                              (chosen() == Op::SystemUpdate && m_names.count() > 0);
+
     return windowsOnly && !platform.isEmpty() && !platform.startsWith(u"windows") ? tr("Not a Windows machine")
                                                                                   : QString();
 }

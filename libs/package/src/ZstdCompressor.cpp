@@ -63,6 +63,7 @@ std::string ZstdCompressor::compress(std::string_view in, int level)
 {
     std::string out;
     ZstdCompressor compressor(level);
+
     const auto sink = [&](std::string_view b)
     {
         out += b;

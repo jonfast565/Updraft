@@ -35,7 +35,9 @@ void Errors::change(::Display* d, bool add)
         s_before = XSetErrorHandler(&handle);
         return true;
     }();
+
     (void)once;
+
     const std::lock_guard lock(s_lock);
 
     if (add)

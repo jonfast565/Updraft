@@ -3,7 +3,7 @@
 // | Description: Two machines and the keys of three people, to seal scripts for and try who can open |
 // |              them.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Machine.h"
@@ -38,6 +38,7 @@ struct Lab
     base::Json machines() const
     {
         base::Json array = base::Json::Array{};
+
         array.push(a.entry({ "web" }));
         array.push(b.entry());
         return array;
@@ -51,6 +52,7 @@ struct Lab
     {
         fleet::CommandTarget target;
         target.all = true;
+
         return target;
     }
 

@@ -30,6 +30,7 @@ bool RemoteDevice::ready(std::string* why)
     if (!device)
     {
         *why = "the file updraft-input is missing beside Updraft";
+
         return false;
     }
 
@@ -59,11 +60,13 @@ bool RemoteDevice::ready(std::string* why)
     }
 
     std::error_code ec;
+
     std::filesystem::rename(base::Fs::path(made), base::Fs::path(to), ec);
 
     if (ec)
     {
         *why = "cannot put Updraft's input device into its folder: " + ec.message();
+
         return false;
     }
 
@@ -78,6 +81,7 @@ bool RemoteDevice::ready(std::string* why)
     }
 
     *why = "Haiku did not load Updraft's input device; restart the computer";
+
     return false;
 }
 

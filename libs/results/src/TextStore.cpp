@@ -15,6 +15,7 @@ TextStore::Writer::Writer(TextStore& store)
     : m_store(store)
 {
     const std::lock_guard<std::mutex> lock(store.m_mutex);
+
     m_file = store.path("part-" + std::to_string(++store.m_next));
 }
 
@@ -67,6 +68,7 @@ bool TextStore::Writer::finish(std::string* key)
     if (!m_store.m_sizes.count(name))
     {
         std::error_code ec;
+
         std::filesystem::rename(Fs::path(m_file), Fs::path(m_store.path(name)), ec);
 
         if (ec)
@@ -78,6 +80,7 @@ bool TextStore::Writer::finish(std::string* key)
     }
 
     *key = name;
+
     return true;
 }
 
@@ -85,12 +88,14 @@ std::int64_t TextStore::size(const std::string& key) const
 {
     const std::lock_guard<std::mutex> lock(m_mutex);
     const auto it = m_sizes.find(key);
+
     return it == m_sizes.end() ? 0 : it->second;
 }
 
 int TextStore::count() const
 {
     const std::lock_guard<std::mutex> lock(m_mutex);
+
     return int(m_sizes.size());
 }
 
@@ -123,6 +128,7 @@ bool TextStore::read(const std::string& key, const std::function<bool(std::strin
 std::string TextStore::text(const std::string& key, std::size_t max, bool* cut) const
 {
     std::string out;
+
     const auto piece = [&](std::string_view p)
     {
         out.append(p);
@@ -130,6 +136,7 @@ std::string TextStore::text(const std::string& key, std::size_t max, bool* cut) 
     };
 
     read(key, piece);
+
     const bool more = out.size() > max;
 
     if (cut)
@@ -161,6 +168,7 @@ bool TextStore::contains(const std::string& key, std::string_view needle) const
     const std::string want = base::Text::lower(needle);
     std::string tail;
     bool found = false;
+
     const auto piece = [&](std::string_view p)
     {
         tail += base::Text::lower(p);

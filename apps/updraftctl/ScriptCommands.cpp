@@ -30,6 +30,7 @@ using namespace updraft;
 int ScriptCommands::compile(const std::vector<std::string>& args)
 {
     Cli cli("compile");
+
     Common::script(cli).add(Common::output("Output file (default: stdout)"));
 
     if (const int rc = cli.parse(args, 1, 1); rc != Cli::kContinue)
@@ -45,6 +46,7 @@ int ScriptCommands::compile(const std::vector<std::string>& args)
     }
 
     const auto compiled = uds::compileFile(cli.arg(0), co);
+
     Common::print(compiled.diagnostics);
 
     if (!compiled.ok())
@@ -66,6 +68,7 @@ int ScriptCommands::compile(const std::vector<std::string>& args)
 int ScriptCommands::lint(const std::vector<std::string>& args)
 {
     Cli cli("lint");
+
     cli.add(Common::define())
         .add(Common::payload())
         .add({ "json", "", "Print the diagnostics as a JSON array (editors, CI)", "" });
@@ -107,6 +110,7 @@ int ScriptCommands::lint(const std::vector<std::string>& args)
 int ScriptCommands::grammar(const std::vector<std::string>& args)
 {
     Cli cli("grammar");
+
     cli.add({ "vscode", "", "TextMate grammar for the VS Code extension", "" })
         .add(Common::output("Output file (default: stdout)"));
 
@@ -134,6 +138,7 @@ std::optional<std::string> ScriptCommands::uninstallScript(const Cli& cli, const
     }
 
     const auto compiled = uds::compileFile(cli.value("uninstall"), options);
+
     Common::print(compiled.diagnostics);
 
     if (!compiled.ok())
@@ -174,6 +179,7 @@ int ScriptCommands::readBuildOptions(const Cli& cli, const std::string& platform
 int ScriptCommands::package(const std::vector<std::string>& args)
 {
     Cli cli("package");
+
     Common::script(cli)
         .add(Common::output("Output .upkg"))
         .add({ "uninstall", "script", "Separate uninstall script", "" })
@@ -202,6 +208,7 @@ int ScriptCommands::package(const std::vector<std::string>& args)
     }
 
     const auto compiled = uds::compileFile(cli.arg(0), compileOptions);
+
     Common::print(compiled.diagnostics);
 
     if (!compiled.ok())
@@ -242,6 +249,7 @@ int ScriptCommands::package(const std::vector<std::string>& args)
 
     std::error_code ec;
     const auto size = std::filesystem::file_size(base::Fs::path(out), ec);
+
     std::cout << "wrote " << out << " (" << info.product << " " << info.version << ", " << info.platform << ", "
               << (ec ? 0 : size) << " bytes)\n";
     return Cli::kOk;
@@ -286,6 +294,7 @@ void ScriptCommands::addRunOptions(Cli* cli)
 int ScriptCommands::run(const std::vector<std::string>& args)
 {
     Cli cli("run");
+
     addRunOptions(&cli);
 
     if (const int rc = cli.parse(args, 1, 1); rc != Cli::kContinue)
@@ -346,6 +355,7 @@ int ScriptCommands::run(const std::vector<std::string>& args)
 int ScriptCommands::uninstall(const std::vector<std::string>& args)
 {
     Cli cli("uninstall");
+
     Common::script(cli)
         .add({ "log", "file", "Install log written by `run --save-log`", "" })
         .add({ "instdir", "dir", "Install directory", "" })
@@ -444,6 +454,7 @@ int ScriptCommands::inspectPackage(const std::string& path)
     for (const auto& e : inspected->entries)
     {
         char cols[48];
+
         std::snprintf(cols, sizeof cols, "%04o %10lld", unsigned(e.mode), static_cast<long long>(e.size));
         std::cout << (e.isDir ? "  d " : "  - ") << cols << "  " << e.path << "\n";
     }
@@ -533,6 +544,7 @@ int ScriptCommands::traceOptions(const Cli& c, const uds::Program& program, uds:
 
         const std::string name = base::Text::upperUnicode(s.substr(0, eq));
         const std::string value = s.substr(eq + 1);
+
         ro->presetVars[name] = base::Text::replaceAll(value, "$", "$$"); // data, not script
         host->learn(name, value);
     }

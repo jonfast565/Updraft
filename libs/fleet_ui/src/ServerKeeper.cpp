@@ -26,9 +26,11 @@ void ServerKeeper::look(std::shared_ptr<OwnServer> server, const OwnServer::Carr
 
     emit notice(tr("Updating the fleet server to %1.").arg(QString::fromStdString(carried.version)),
                 ui_style::Tone::Neutral);
+
     auto err = [this, server, carried](const std::atomic<bool>& stop) -> BackgroundJob::Finish
     {
         const OwnServer::Outcome done = server->update(carried, stop);
+
         return [this, wanted = carried.version, done]
         {
             say(wanted, done);

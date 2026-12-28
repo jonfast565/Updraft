@@ -25,6 +25,7 @@ public:
             "terminal":{"session":"0123456789abcdef0123456789abcdef","minutes":30,"key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=","relay":"wss://f.example:8445"},
             "machines":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]})";
         std::string why;
+
         REQUIRE_MESSAGE(fleet::CommandCodec::decode(seed, &why), why);
 
         for (int i = 0; i < kTextIters; ++i)
@@ -107,6 +108,7 @@ public:
         {
             const std::string bytes = Wire::encode(m);
             const auto same = Wire::decode(bytes);
+
             REQUIRE(same);
             REQUIRE(Wire::encode(*same) == bytes);
 

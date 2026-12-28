@@ -24,8 +24,11 @@ ConsoleCoreWorld::ConsoleCoreWorld(const test::TestFleet* fleet)
         dir.filePath("root.pem").toStdString(); // asked to check nothing before a test gives it a trust file
     options.updates.folder = dir.filePath("updates").toStdString();
     options.retention.auditDays = 365;
+
     QDir().mkpath(dir.filePath("updates"));
+
     const test::TestFleet own;
+
     REQUIRE(base::Fs::writeFileAtomic(options.rootFile, (fleet ? *fleet : own).root.front().pem()));
 
     if (fleet)
@@ -34,21 +37,26 @@ ConsoleCoreWorld::ConsoleCoreWorld(const test::TestFleet* fleet)
     }
 
     server = std::make_unique<FleetServer>(options);
+
     QString err;
+
     REQUIRE_MESSAGE(FleetServerTest::start(*server, &err), qPrintable(err));
     machine(kId, "Lab host", R"({"vm.lab01":"suspended","vm.lab02":"started"})");
+
     const auto onNotice = [this](const QString& text)
     {
         said << text;
     };
 
     QObject::connect(&core, &ConsoleCore::notice, &core, onNotice);
+
     const auto onNotificationRaised = [this](const notify::Notification& n)
     {
         told << n;
     };
 
     QObject::connect(&core, &ConsoleCore::notificationRaised, &core, onNotificationRaised);
+
     const auto ask = [this](const ApprovalQuestion& q, ApprovalQuestion::Answer yes)
     {
         asked << q.summary;
@@ -71,6 +79,7 @@ void ConsoleCoreWorld::vm(VmOp op, const QString& name, const QString& snapshot)
     entry.op = op;
     entry.name = name.toStdString();
     entry.snapshot = snapshot.toStdString();
+
     core.requestControl(ConsoleCore::vmCommand(op, { name }, kId, next(), snapshot),
                         ConsoleCore::vmSummary(entry, "Lab host"), QString::fromStdString(fleet::Vms::warning(entry)));
 }

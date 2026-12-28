@@ -35,6 +35,7 @@ QueuedFetch queued(const std::string& id, const std::string& name)
     fetch.fetch.sha256 = std::string(64, 'a');
     fetch.fetch.size = 1000;
     fetch.seq = 1;
+
     return fetch;
 }
 
@@ -46,8 +47,11 @@ public:
     void downloadsVerifiesAndSendsNoCredentials()
     {
         FileFetcherRig rig;
+
         REQUIRE(rig.start());
+
         const auto res = rig.run(rig.fetch());
+
         UPDRAFT_COMPARE(res.outcome, std::string("applied"));
         UPDRAFT_COMPARE(res.code, std::string(""));
         UPDRAFT_COMPARE(base::Fs::readFile(rig.downloads.filePath("os.iso"), 1 << 20).value_or(""), rig.image);
@@ -66,10 +70,13 @@ public:
     void aFileAlreadyInPlaceIsCheckedNotFetchedAgain()
     {
         FileFetcherRig rig;
+
         REQUIRE(rig.start());
         REQUIRE(rig.run(rig.fetch()).outcome == "applied");
+
         const std::size_t before = rig.gets();
         const auto res = rig.run(rig.fetch());
+
         UPDRAFT_COMPARE(res.outcome, std::string("applied"));
         UPDRAFT_COMPARE(res.code, std::string("present"));
         UPDRAFT_COMPARE(rig.gets(), before);
@@ -78,9 +85,12 @@ public:
     void anotherFileOfThatNameIsNeverReplaced()
     {
         FileFetcherRig rig;
+
         REQUIRE(rig.start());
         REQUIRE(base::Fs::writeFileAtomic(rig.downloads.filePath("os.iso"), "the owner's own file"));
+
         const auto res = rig.run(rig.fetch());
+
         UPDRAFT_COMPARE(res.outcome, std::string("failed"));
         UPDRAFT_COMPARE(res.code, std::string("exists"));
         UPDRAFT_COMPARE(base::Fs::readFile(rig.downloads.filePath("os.iso"), 100).value_or(""),
@@ -92,10 +102,13 @@ public:
     void aWrongHashFailsOnceAndLeavesNothing()
     {
         FileFetcherRig rig;
+
         REQUIRE(rig.start());
+
         fleet::Fetch fetch = rig.fetch();
         fetch.sha256 = std::string(64, 'a');
         const auto res = rig.run(fetch);
+
         UPDRAFT_COMPARE(res.outcome, std::string("failed"));
         UPDRAFT_COMPARE(res.code, std::string("hash"));
         UPDRAFT_COMPARE(rig.gets(), std::size_t(1));
@@ -106,14 +119,21 @@ public:
     void aRedirectOffTheOwnersHostsFails()
     {
         FileFetcherRig rig;
+
         REQUIRE(rig.start());
+
         test::TempDir other;
+
         REQUIRE(base::Fs::writeFileAtomic(other.filePath("os.iso"), rig.image));
+
         test::StaticHost elsewhere(other.path());
+
         REQUIRE(elsewhere.start());
         rig.host->redirectSuffix = ".iso";
         rig.host->redirectTo = test::Url("http://localhost:" + std::to_string(elsewhere.baseUrl().port()) + "/");
+
         const auto res = rig.run(rig.fetch());
+
         UPDRAFT_COMPARE(res.outcome, std::string("failed"));
         UPDRAFT_COMPARE(res.code, std::string("host"));
         UPDRAFT_COMPARE(elsewhere.requests().size(), std::size_t(0));
@@ -125,10 +145,13 @@ public:
     void aPausedFetchGoesOnWhereItStopped()
     {
         FileFetcherRig rig;
+
         REQUIRE(rig.start());
         rig.host->hold = true;
+
         FileFetcher::Options options;
         FileFetcher::Host host;
+
         host.chunk = [&rig](const ScriptChunk& c)
         {
             rig.chunks.push_back(c);
@@ -141,6 +164,7 @@ public:
 
         rig.fetcher = std::make_unique<FileFetcher>(rig.http, test::TestLoop::loop(), rig.config(), options, host);
         rig.fetcher->start(rig.fetch());
+
         const auto done = [&]
         {
             return rig.gets() == 1;
@@ -151,6 +175,7 @@ public:
         REQUIRE(rig.fetcher->paused());
         REQUIRE(!rig.fetcher->pause());
         rig.host->hold = false;
+
         const auto never = []
         {
             return false;
@@ -160,6 +185,7 @@ public:
         REQUIRE(!rig.result); // a pause is not an end
         REQUIRE(base::Text::contains(rig.output(), "paused at"));
         REQUIRE(rig.fetcher->resume());
+
         const auto hasResult = [&]
         {
             return rig.result.has_value();
@@ -174,8 +200,10 @@ public:
         REQUIRE(base::Text::contains(rig.output(), "os.iso: verified"));
 
         FileFetcherRig fileFetcherRig;
+
         REQUIRE(fileFetcherRig.start());
         fileFetcherRig.host->hold = true;
+
         const auto keepChunk = [&fileFetcherRig](const ScriptChunk& c)
         {
             fileFetcherRig.chunks.push_back(c);
@@ -194,6 +222,7 @@ public:
                                               keepResult
                                           });
         fileFetcherRig.fetcher->start(fileFetcherRig.fetch());
+
         const auto hasAsked = [&]
         {
             return fileFetcherRig.gets() == 1;
@@ -203,6 +232,7 @@ public:
         REQUIRE(fileFetcherRig.fetcher->pause());
         fileFetcherRig.host->hold = false;
         fileFetcherRig.fetcher->cancel();
+
         const auto hasSecondResult = [&]
         {
             return fileFetcherRig.result.has_value();
@@ -213,6 +243,7 @@ public:
         UPDRAFT_COMPARE(fileFetcherRig.result->outcome, std::string("failed"));
         UPDRAFT_COMPARE(fileFetcherRig.result->code, std::string("cancelled"));
         REQUIRE(!test::File::exists(fileFetcherRig.downloads.filePath("os.iso")));
+
         const auto neverAgain = []
         {
             return false;
@@ -225,6 +256,7 @@ public:
     void aResumedFetchGoesOnNumberingItsOutput()
     {
         FileFetcherRig rig;
+
         REQUIRE(rig.start());
         REQUIRE(rig.run(rig.fetch(), 41).outcome == "applied");
         UPDRAFT_COMPARE(rig.chunks.front().seq, std::int64_t(42));
@@ -233,13 +265,18 @@ public:
     void theOwnersSettingsDecideWhatIsRefused()
     {
         FileFetcherRig rig;
+
         REQUIRE(rig.start());
+
         const fleet::Fetch fetch = rig.fetch();
         AgentConfig::Downloads downloads = rig.config();
+
         UPDRAFT_COMPARE(FileFetcher::refusal(downloads, fetch), std::string(""));
         downloads.maxGib = 1;
+
         fleet::Fetch big = fetch;
         big.size = std::int64_t(2) << 30;
+
         UPDRAFT_COMPARE(FileFetcher::refusal(downloads, big), std::string("size"));
         downloads.hosts = {}; // no hosts named: nothing is allowed (never "any host")
         UPDRAFT_COMPARE(FileFetcher::refusal(downloads, fetch), std::string("host"));
@@ -259,18 +296,24 @@ public:
         for (const char* why : { "downloads-off", "host", "size", "busy" })
         {
             target.refusal = why;
+
             const auto res = CommandExecutor(target).run(command);
+
             UPDRAFT_COMPARE(res.outcome, std::string("refused"));
             UPDRAFT_COMPARE(res.code, std::string(why));
             REQUIRE(!target.started);
         }
 
         target.refusal.clear();
+
         const auto res = CommandExecutor(target).run(command);
+
         UPDRAFT_COMPARE(res.code, std::string("started"));
         REQUIRE(target.started);
         target.waits = true; // behind another fetch: applied, and not final until its turn comes and it ends
+
         const auto waiting = CommandExecutor(target).run(command);
+
         UPDRAFT_COMPARE(waiting.outcome, std::string("applied"));
         UPDRAFT_COMPARE(waiting.code, std::string("queued"));
     }
@@ -279,11 +322,14 @@ public:
     void fetchesWaitTheirTurnInOrder()
     {
         FetchQueue queue;
+
         REQUIRE(queue.push(queued("cmd-1", "a.iso")));
         REQUIRE(queue.push(queued("cmd-2", "b.iso")));
         REQUIRE(!queue.push(queued("cmd-1", "a.iso"))); // the same command twice
         REQUIRE(queue.holds("cmd-2"));
+
         const FetchQueue back = FetchQueue::fromJson(queue.toJson());
+
         UPDRAFT_COMPARE(back.size(), std::size_t(2));
         UPDRAFT_COMPARE(queue.next()->command, std::string("cmd-1"));
         UPDRAFT_COMPARE(queue.next()->fetch.name, std::string("b.iso"));
@@ -303,6 +349,7 @@ public:
     void queuedFetchesCanBeHeldOrRemoved()
     {
         FetchQueue queue;
+
         queue.push(queued("cmd-1", "a.iso"));
         queue.push(queued("cmd-2", "b.iso"));
         queue.push(queued("cmd-3", "c.iso"));
@@ -322,12 +369,15 @@ public:
     void aDamagedSavedQueueDropsOnlyTheBadEntries()
     {
         FetchQueue queue;
+
         queue.push(queued("cmd-1", "a.iso"));
         queue.push(queued("cmd-2", "../etc.iso"));
         queue.push(queued("cmd-3", "c.iso"));
+
         std::string json = queue.toJson();
         std::vector<std::string> dropped;
         FetchQueue back = FetchQueue::fromJson(json, &dropped);
+
         UPDRAFT_COMPARE(back.size(), std::size_t(2));
         UPDRAFT_COMPARE(dropped, std::vector<std::string>{ "cmd-2" });
         UPDRAFT_COMPARE(back.next()->command, std::string("cmd-1"));
@@ -346,15 +396,19 @@ public:
                                       R"(","state_dir":"/var/lib/updraft")" +
                                           (downloads.empty() ? std::string() : ",\"downloads\":" + downloads) + "}",
                                       &err);
+
             return config ? std::optional(config->downloads) : std::nullopt;
         };
 
         const auto off = cfg("");
+
         REQUIRE(off);
         REQUIRE(!off->enabled);
         UPDRAFT_COMPARE(off->dir, std::string("/var/lib/updraft/downloads"));
+
         const auto on =
             cfg(R"({"enabled":true,"dir":"/srv/isos","hosts":["Mirror.Example.com","127.0.0.1"],"max_gib":20})");
+
         REQUIRE(on);
         UPDRAFT_COMPARE(on->dir, std::string("/srv/isos"));
         UPDRAFT_COMPARE(on->maxGib, 20);

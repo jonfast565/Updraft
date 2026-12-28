@@ -68,6 +68,7 @@ class TstSignInClient
     static SignIn::Answer wait(const std::function<void(SignIn::Done)>& f)
     {
         std::optional<SignIn::Answer> answer;
+
         const auto alive = [&](const SignIn::Answer& x)
         {
             answer = x;
@@ -90,7 +91,9 @@ class TstSignInClient
             io::CurlHttpClient http(loop);
             io::HttpClient::Handlers handlers;
             std::string to;
+
             body.clear();
+
             handlers.onResponse = [&](const io::HttpResponse& r)
             {
                 to = r.header("Location");
@@ -111,6 +114,7 @@ class TstSignInClient
             io::HttpRequest request;
             request.url = next;
             const auto call = http.send(request, std::move(handlers));
+
             loop.run();
             next = to;
         }
@@ -122,14 +126,19 @@ public:
     void passwordAndCode()
     {
         AccountsServer server;
+
         server.start();
         server.add("alice", Role::Operator);
+
         io::CurlHttpClient http(test::TestLoop::loop());
         SignIn in(test::TestLoop::loop(), http, "tests");
+
         UPDRAFT_COMPARE(in.setServer("http://fleet.example.com"),
                         std::string("The server address must be an https URL."));
         REQUIRE(in.setServer(server.base()).empty());
+
         std::optional<SignIn::Options> options;
+
         const auto m_offer = [&](const SignIn::Options& x)
         {
             options = x;
@@ -138,14 +147,17 @@ public:
         in.options(m_offer);
         UPDRAFT_TRY(options.has_value(), 5000);
         REQUIRE((options->reached && options->accounts && options->ssoName.empty()));
+
         const auto body = [&](auto done)
         {
             in.password("alice", "wrong", {}, done);
         };
 
         auto result = wait(body);
+
         REQUIRE(result.kind == Kind::Failed);
         UPDRAFT_COMPARE(result.message, std::string("The user name or password is wrong."));
+
         const auto signInFirst = [&](auto done)
         {
             in.password("alice", AccountsServer::kPassword, {}, done);
@@ -156,8 +168,11 @@ public:
         UPDRAFT_COMPARE(result.session.label(), std::string("alice"));
         REQUIRE((result.session.may("operator") && result.session.may("viewer") && !result.session.may("admin")));
         REQUIRE(!result.device.empty());
+
         const std::string secret = server.enrol(result.session.token);
+
         server.clock += 30;
+
         const auto signInAgain = [&](auto done)
         {
             in.password("alice", AccountsServer::kPassword, result.device, done);
@@ -165,13 +180,16 @@ public:
 
         result = wait(signInAgain);
         REQUIRE(result.kind == Kind::CodeNeeded);
+
         const std::string challenge = result.challenge;
+
         const auto giveWrongCode = [&](auto done)
         {
             in.code(challenge, "000000", done);
         };
 
         REQUIRE(wait(giveWrongCode).kind == Kind::Failed);
+
         const auto giveRightCode = [&](auto done)
         {
             in.code(challenge, server.code(secret), done);
@@ -187,14 +205,18 @@ public:
         Company company;
         io::CurlHttpClient http(test::TestLoop::loop());
         SignIn in(test::TestLoop::loop(), http, "tests");
+
         REQUIRE(in.setServer(company.s.base()).empty());
+
         std::thread browser;
         std::string page;
+
         const auto open = [&](const std::string& url)
         {
             auto work = [&, url]
             {
                 const std::string listener = http::Query::parse(url.substr(url.find('?') + 1)).value("redirect_uri");
+
                 // a stranger's answer, or a probe, changes nothing
                 UPDRAFT_COMPARE(test::Fetch::run("GET", listener + "?code=evil&state=guess", "").status, 404);
                 UPDRAFT_COMPARE(test::Fetch::run("GET", listener, "").status, 404);
@@ -213,6 +235,7 @@ public:
         };
 
         const auto result = wait(body);
+
         browser.join();
         REQUIRE_MESSAGE(result.kind == Kind::SignedIn, result.message.c_str());
         UPDRAFT_COMPARE(result.session.label(), std::string("Pat Person (pat@example.com)"));
@@ -225,7 +248,9 @@ public:
         Company company;
         io::CurlHttpClient http(test::TestLoop::loop());
         SignIn in(test::TestLoop::loop(), http, "tests");
+
         REQUIRE(in.setServer(company.s.base()).empty());
+
         const auto body = [&](auto done)
         {
             const auto openBrowser = [](const std::string&)
@@ -237,7 +262,9 @@ public:
         };
 
         auto otherResult = wait(body);
+
         UPDRAFT_COMPARE(otherResult.message, std::string("Nobody came back from the browser in time. Try again."));
+
         const auto signInWithoutBrowser = [&](auto done)
         {
             const auto openBrowser = [](const std::string&)
@@ -250,8 +277,10 @@ public:
 
         otherResult = wait(signInWithoutBrowser);
         UPDRAFT_COMPARE(otherResult.message, std::string("The browser could not be opened."));
+
         // the person said no at the provider
         std::thread browser;
+
         const auto signInWithBrowser = [&](auto done)
         {
             const auto openBrowser = [&](const std::string& url)
@@ -264,6 +293,7 @@ public:
                         query.value("redirect_uri") +
                             "?error=access_denied&error_description=%3Cscript%3Ehi&state=" + query.value("state"),
                         "");
+
                     REQUIRE(result.body.find("script") == std::string::npos);
                 };
 
@@ -277,9 +307,11 @@ public:
         otherResult = wait(signInWithBrowser);
         browser.join();
         UPDRAFT_COMPARE(otherResult.message, std::string("The sign-in was not completed in the browser."));
+
         // cancelled: the listener is gone and nobody is called
         bool called = false;
         std::string listener;
+
         const auto keepListener = [&](const std::string& url)
         {
             listener = http::Query::parse(url.substr(url.find('?') + 1)).value("redirect_uri");
@@ -320,6 +352,7 @@ public:
         const std::string enc = base::Url::percentEncode(redirect);
         const std::string good =
             "https://idp.example/a?response_type=code&code_challenge=CH&code_challenge_method=S256&redirect_uri=" + enc;
+
         const auto ok = [&](const std::string& url)
         {
             return SignIn::asksForOurs(url, "CH", redirect);
@@ -359,6 +392,7 @@ public:
         for (const Way way : { PassOn, OwnChallenge, DetourPage })
         {
             Company real;
+
             // a session, and the code if the client ever hands one over
             std::string stolen;
             std::string passed;
@@ -366,6 +400,7 @@ public:
             std::string realState;
             const std::string own = real.s.verifier(); // the attacker can make a verifier for the real server
             std::unique_ptr<http::HttpServer> hostile;
+
             const auto serve = [&](const http::ResponderPtr& s, const http::Request& r)
             {
                 if (r.path == "/detour")
@@ -385,6 +420,7 @@ public:
                 if (r.path.ends_with("/start"))
                 {
                     const std::string port = redirect.substr(0, redirect.find("/callback"));
+
                     body.set("redirect_uri",
                              port + "/callback/" + base::Origin::tag(real.s.base())); // what the real server insists on
 
@@ -419,18 +455,25 @@ public:
             };
 
             hostile = std::make_unique<http::HttpServer>(http::HttpServer::Options{}, serve);
+
             std::string why;
+
             REQUIRE(hostile->start(&why));
+
             io::CurlHttpClient http(test::TestLoop::loop());
             SignIn in(test::TestLoop::loop(), http, "tests");
+
             REQUIRE(in.setServer("http://127.0.0.1:" + std::to_string(hostile->port())).empty());
+
             std::thread browser;
             bool opened = false;
+
             const auto signInWithSso = [&](auto done)
             {
                 const auto openBrowser = [&](const std::string& url)
                 {
                     opened = true;
+
                     auto work = [url]
                     {
                         browse(url);
@@ -467,6 +510,7 @@ public:
         const auto refused =
             real.s.call("POST", "/admin/session/sso/finish", "",
                         Json().set("state", started.body["state"].asString()).set("code", "x").set("verifier", theirs));
+
         UPDRAFT_COMPARE(refused.status, 401);
         REQUIRE(real.s.happened("sign-in-failed", "made for another server"));
         UPDRAFT_COMPARE(real.idp.tokenCalls.load(), 0);
@@ -475,15 +519,19 @@ public:
     void serverTextIsPlain()
     {
         using fleet_client::ServerText;
+
         UPDRAFT_COMPARE(ServerText::line("a\x1b[31mb\r\nc\xc2\x9b"
                                          "d\xe2\x80\xae"
                                          "e"),
                         std::string("a[31mbcde"));
         UPDRAFT_COMPARE(ServerText::output("a\x1b]0;x\x07\n\tb\r\n"), std::string("a]0;x\n\tb\r\n"));
+
         const Json clean = ServerText::clean(
             *Json::parse(R"({"message":"x\u001b[2Jy\nz","chunks":[{"data":"l1\nl2\u0007","seq":3}],"ok":true})"));
+
         UPDRAFT_COMPARE(clean.dump(),
                         std::string(R"({"chunks":[{"data":"l1\nl2","seq":3}],"message":"x[2Jyz","ok":true})"));
+
         // and through the real program
         const auto answerHostile = [](const http::ResponderPtr& s, const http::Request&)
         {
@@ -492,8 +540,11 @@ public:
 
         http::HttpServer hostile({}, answerHostile);
         std::string why;
+
         REQUIRE(hostile.start(&why));
+
         test::Process process;
+
         process.setProcessChannelMode(test::Process::MergedChannels);
         process.start(UPDRAFTCTL_EXE,
         {
@@ -501,7 +552,9 @@ public:
             "--server", "http://127.0.0.1:" + std::to_string(hostile.port())
         });
         REQUIRE(process.waitForFinished(30000));
+
         const std::string out = process.readAll();
+
         REQUIRE_MESSAGE(out.find("[2Jpwned") != std::string::npos, out.c_str());
         REQUIRE(out.find('\x1b') == std::string::npos);
     }
@@ -509,18 +562,22 @@ public:
     void anEndedSessionStopsThePollingAndRepeatsNothing()
     {
         AccountsServer server;
+
         server.start();
+
         const std::string id = server.add("alice", Role::Operator);
         io::CurlHttpClient http(test::TestLoop::loop());
         FleetClient client(test::TestLoop::loop(), http);
         std::vector<std::string> ended;
         FleetClient::Listener listener;
+
         listener.sessionEnded = [&](const std::string& why)
         {
             ended.push_back(why);
         };
 
         client.setListener(listener);
+
         const auto signIn = [&]
         {
             return Session::read(server.signIn("alice").body);
@@ -529,7 +586,9 @@ public:
         REQUIRE(client.setSession(server.base(), signIn()).empty());
         client.startPolling(std::chrono::milliseconds(50));
         UPDRAFT_TRY(client.connected(), 5000);
+
         const Session next = signIn();
+
         const auto endSessions = [&]
         {
             server.server().accounts().store().endSessions(id);
@@ -541,8 +600,10 @@ public:
         UPDRAFT_COMPARE(ended.size(), std::size_t(1)); // said once
         UPDRAFT_COMPARE(ended[0], std::string("Your session has ended. Sign in again."));
         REQUIRE(!client.connected());
+
         // a change that was refused is not sent again by signing in
         int status = -1;
+
         const auto done = [&](int st, const Json&)
         {
             status = st;
@@ -556,6 +617,7 @@ public:
         test::Wait::wait(200);
         UPDRAFT_COMPARE(server.call("GET", "/admin/rules", "shared").body["rules"].size(), std::size_t(0));
         (void)next;
+
         // an answer to the old token that comes late does not end the new session
         ended.clear();
         client.request("GET", "/admin/machines", {}, {});
@@ -569,8 +631,11 @@ public:
         Company company;
         io::CurlHttpClient http(test::TestLoop::loop());
         SignIn in(test::TestLoop::loop(), http, "tests");
+
         REQUIRE(in.setServer(company.s.base()).empty());
+
         std::thread browser;
+
         const auto body = [&](auto done)
         {
             const auto openBrowser = [&](const std::string& url)
@@ -588,20 +653,26 @@ public:
         };
 
         const auto result = wait(body);
+
         browser.join();
+
         FleetClient client(test::TestLoop::loop(), http);
         std::vector<std::string> ended;
         FleetClient::Listener listener;
+
         listener.sessionEnded = [&](const std::string& why)
         {
             ended.push_back(why);
         };
 
         client.setListener(listener);
+
         Session session = result.session;
         session.renewIn = 0; // due now, as far as the client knows
+
         company.s.clock += 15 * 60;
         REQUIRE(client.setSession(company.s.base(), session).empty());
+
         int ok = 0;
 
         for (int i = 0; i < 3; ++i)
@@ -616,10 +687,13 @@ public:
 
         UPDRAFT_TRY(ok == 3, 5000);
         UPDRAFT_COMPARE(company.idp.tokenCalls.load(), 2); // the sign-in, and one renewal for all three
+
         // the client's clock was wrong: the server says so, and the next request renews
         company.s.clock += 15 * 60;
+
         int first = -1;
         int second = -1;
+
         const auto keepFirst = [&](int status, const Json&)
         {
             first = status;
@@ -628,6 +702,7 @@ public:
         client.request("GET", "/admin/machines", {}, keepFirst);
         UPDRAFT_TRY(first == 401, 5000);
         REQUIRE(ended.empty());
+
         const auto keepSecond = [&](int status, const Json&)
         {
             second = status;
@@ -639,6 +714,7 @@ public:
         // disabled at the provider
         {
             std::lock_guard guard(company.idp.lock);
+
             company.idp.disabled = true;
         }
 
@@ -653,6 +729,7 @@ public:
     void whatIsRemembered()
     {
         secret_store::MemoryStore store;
+
         REQUIRE(SavedSession::keep(store, "https://Fleet.example.com/", "abc"));
         REQUIRE(SavedSession::token(store, "https://fleet.example.com:443") ==
                 std::string("abc")); // one server, however it is written
@@ -685,8 +762,10 @@ public:
     void theCommandLine()
     {
         Company company;
+
         company.s.add("alice", Role::Admin);
         company.s.add("new", Role::Viewer, true);
+
         Lasting store;
         secret_store::MemoryStore brief;
         std::vector<std::string> typed;
@@ -694,15 +773,18 @@ public:
         std::ostringstream err;
         std::thread browser;
         std::string opened;
+
         const auto type = [&](const std::string&, std::string* why) -> std::optional<std::string>
         {
             if (typed.empty())
             {
                 *why = "no password was given";
+
                 return std::nullopt;
             }
 
             const std::string first = typed.front();
+
             typed.erase(typed.begin());
             return first;
         };
@@ -726,6 +808,7 @@ public:
 
         const test::TempDir folder;
         const std::string profile = folder.filePath("kept/profile.json");
+
         const auto run = [&](std::vector<std::string> args, std::vector<std::string> input = {},
                              secret_store::SecretStore* where = nullptr)
         {
@@ -745,13 +828,17 @@ public:
         REQUIRE(err.str().find("no secret store") != std::string::npos);
         UPDRAFT_COMPARE(run({ "login", "--user", "alice" }, { AccountsServer::kPassword }), 0);
         REQUIRE_MESSAGE(out.str().starts_with("signed in as alice, admin; kept in the test store"), out.str().c_str());
+
         const std::string token = SavedSession::token(store, company.s.base()).value();
+
         REQUIRE((out.str() + err.str()).find(token) == std::string::npos);
         UPDRAFT_COMPARE(FleetProfile::server(profile), company.s.base()); // the server, and nothing secret
         REQUIRE(base::Fs::readFile(profile, 4096)->find(token) == std::string::npos);
         UPDRAFT_COMPARE(run({ "whoami" }), 0);
         REQUIRE(out.str().starts_with("alice, admin on http://127.0.0.1:"));
+
         const std::string secret = company.s.enrol(token);
+
         company.s.clock += 30;
         UPDRAFT_COMPARE(run({ "logout" }), 0);
         REQUIRE(FleetProfile::server(profile).empty());
@@ -769,8 +856,10 @@ public:
         REQUIRE_MESSAGE(out.str().find("(company sign-in)") != std::string::npos, out.str().c_str());
         UPDRAFT_COMPARE(run({ "logout" }), 0);
         REQUIRE(opened.find("/logout") != std::string::npos);
+
         std::ostringstream o2;
         std::ostringstream e2;
+
         UPDRAFT_COMPARE(LoginCommand::run({ "login", "--user", "a", "--server", "http://fleet.example.com" },
                                           { store, type, type, open, o2, e2 }),
                         2); // no password over plain http
@@ -782,15 +871,20 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("it needs a shell");
 #endif
+
         AccountsServer s;
         s.options().mcp = true;
+
         s.start();
         s.add("vera", Role::Viewer);
+
         const std::string session = s.token("vera");
         std::string out;
+
         const auto run = [&](const std::string& args, const std::string& password = {})
         {
             test::Process process;
+
             process.setProcessChannelMode(test::Process::MergedChannels);
             process.start(
                 "/bin/sh",
@@ -814,15 +908,19 @@ public:
         UPDRAFT_COMPARE(run("--end ../accounts"), 2);
         UPDRAFT_COMPARE(run("--make laptop --days 5", AccountsServer::kPassword), 0);
         REQUIRE_MESSAGE(out.find("updraft_key_") != std::string::npos, out.c_str());
+
         const auto keys = s.call("GET", "/admin/access-keys", session);
+
         UPDRAFT_COMPARE(keys.body["keys"].size(), std::size_t(1));
         UPDRAFT_COMPARE(run(""), 0);
         REQUIRE_MESSAGE((out.find("laptop  vera  read  until ") != std::string::npos &&
                          out.find("never used") != std::string::npos && out.find("updraft_key_") == std::string::npos),
                         out.c_str());
         UPDRAFT_COMPARE(run("--end " + keys.body["keys"][0]["id"].asString()), 0);
+
         // a program that was connected by signing in is in the same list
         std::string id;
+
         const auto addGrant = [&]
         {
             accounts::ClientGrant grant
@@ -860,8 +958,10 @@ public:
 #ifndef _WIN32
         unsetenv("UPDRAFT_SECRET_STORE"); // the runner sets it to keep every other case away from here
 #endif
+
         const auto store = secret_store::SecretStore::system();
         const std::string name = "updraft test entry, safe to delete";
+
         REQUIRE(store->set(name, "made up"));
         REQUIRE(store->set(name, "made up again"));
         REQUIRE(store->get(name) == std::string("made up again"));

@@ -17,6 +17,7 @@ std::string DnsmasqConfig::proxy(const BootNetwork& c)
     const std::uint32_t mask = Ipv4::parse(c.netmask).value_or(0);
     std::string out =
         "dhcp-range=" + Ipv4::text(Ipv4::parse(c.address).value_or(0) & mask) + ",proxy," + c.netmask + "\n";
+
     const auto service = [&](const char* arch, const char* file)
     {
         out += std::string("pxe-service=tag:!ipxe,") + arch + ",Updraft," + file + "\n";
@@ -88,6 +89,7 @@ std::string DnsmasqConfig::text(const BootNetwork& c, const Paths& p)
     out += "port=0\n"; // no DNS service
     out += "interface=" + c.interfaceName + "\nbind-interfaces\n";
     out += "pid-file=" + p.pidFile + "\nenable-tftp\ntftp-root=" + p.tftpRoot + "\n";
+
     // Beside a router it gives out nothing, but opens the file all the same, as root: without this, one in a folder of
     // Homebrew's.
     out += "dhcp-leasefile=" + p.leaseFile + "\n";
@@ -95,6 +97,7 @@ std::string DnsmasqConfig::text(const BootNetwork& c, const Paths& p)
     out += c.dhcp == BootNetwork::Dhcp::Proxy ? proxy(c) : addresses(c, p);
     out += "dhcp-boot=tag:ipxe," + c.baseUrl() + "/pxe.ipxe\n";
     out += "log-facility=-\n";
+
     return out;
 }
 
@@ -139,6 +142,7 @@ std::optional<DhcpLease> DnsmasqConfig::leaseFromLog(std::string_view line)
         }
 
         const std::size_t least = std::min(rest.find_first_of(" \t\r\n", result), rest.size());
+
         words.push_back(rest.substr(result, least - result));
         i = least;
     }

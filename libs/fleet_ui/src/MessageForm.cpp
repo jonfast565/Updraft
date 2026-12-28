@@ -55,12 +55,14 @@ QString MessageForm::textProblem() const
 QString MessageForm::room() const
 {
     const qsizetype left = qsizetype(fleet::UserMessage::kMaxText) - m_text.size();
+
     return left == 1 ? tr("1 character left") : tr("%1 characters left").arg(left);
 }
 
 QString MessageForm::problem() const
 {
     const std::string title = fleet::UserMessage::titleProblem(m_title.toStdString());
+
     return QString::fromStdString(title.empty() ? fleet::UserMessage::textProblem(m_text.toStdString()) : title);
 }
 

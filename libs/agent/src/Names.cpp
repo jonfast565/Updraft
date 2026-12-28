@@ -30,6 +30,7 @@ std::string Names::utf8(const std::wstring& w)
 std::string Names::common(PCCERT_CONTEXT cert)
 {
     char oid[] = szOID_COMMON_NAME;
+
     const auto get = [&](wchar_t* to, DWORD n)
     {
         return CertGetNameStringW(cert, CERT_NAME_ATTR_TYPE, 0, oid, to, n);

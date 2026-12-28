@@ -29,6 +29,7 @@ void IdeText::showIn(code_edit::ScriptDocument* editor)
     const QString held = text();
     const bool changed = modified();
     const int at = line();
+
     m_own->disconnect(this);
     m_editor = editor;
     editor->setText(held);
@@ -74,6 +75,7 @@ void IdeText::moveTo(int line)
 void IdeText::apply(const std::vector<uds::FormSource::Edit>& edits)
 {
     QTextCursor cursor(doc());
+
     cursor.beginEditBlock();
 
     for (auto e = edits.rbegin(); e != edits.rend(); ++e)

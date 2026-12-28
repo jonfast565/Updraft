@@ -17,6 +17,7 @@ namespace updraft::test::httpcases
 void QtBackend::runUntil(const std::function<bool()>& done, int ms)
 {
     ::updraft::test::ElapsedTimer t;
+
     t.start();
 
     while (!done() && t.elapsed() < ms)

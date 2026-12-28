@@ -33,7 +33,9 @@ Installation::Installation(Host& host, InstallerSystem& system, const std::strin
 void Installation::look()
 {
     m_before = m_system.installed(m_folder);
+
     const auto chosen = Setup(m_host, m_folder).sections(kProduct);
+
     m_starts = chosen.empty();
 
     for (const std::string& section : chosen)
@@ -110,6 +112,7 @@ std::string Installation::finishedText() const
     }
 
     const std::string advice = m_system.advice();
+
     return "Updraft " + version() + " is installed." + (advice.empty() ? "" : "\n\n" + advice) +
            (m_restart ? "\n\nRestart the computer to finish." : std::string());
 }
@@ -133,6 +136,7 @@ std::string Installation::whyNot() const
     if (m_page == Page::Folder)
     {
         const std::string why = m_system.folderProblem(m_folder);
+
         return !why.empty() ? why : updates() ? beforeProblem() : strangers();
     }
 
@@ -164,6 +168,7 @@ std::string Installation::beforeProblem() const
 {
     const auto there = Version::parse(m_before);
     const auto here = Version::parse(version());
+
     return there && here && *there > *here ? "Updraft " + m_before + " is on this computer, and it is newer."
                                            : std::string();
 }
@@ -282,7 +287,9 @@ void Installation::install()
     }
 
     beginLog();
+
     const bool fresh = m_host.computer()->kind(m_folder) == Computer::Kind::None;
+
     m_trouble = m_system.stop(m_folder);
 
     if (m_trouble.empty())
@@ -321,7 +328,9 @@ void Installation::endLog()
 
     work->note(m_trouble.empty() ? std::string("Installed") : "Not installed: " + m_trouble);
     work->note("Ended " + base::Time::toIso(m_host.now()));
+
     const bool there = m_host.computer()->kind(m_folder) == Computer::Kind::Folder;
+
     m_logFile = work->write(m_host, there ? m_folder : SetupWork::folder(m_host, m_system));
 }
 
@@ -355,6 +364,7 @@ std::string Installation::work(bool fresh)
 std::string Installation::putIn()
 {
     m_host.working("Checking");
+
     const std::string file = packageFile();
 
     if (const std::string why = m_box.take(m_host.platform(), file); !why.empty())
@@ -381,6 +391,7 @@ std::string Installation::putIn()
     }
 
     const std::string why = Setup(m_host, m_folder).install(file, order, &m_restart);
+
     m_host.remove(file);
     return why;
 }

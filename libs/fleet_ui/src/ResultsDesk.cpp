@@ -111,6 +111,7 @@ int ResultsDesk::targeted(const QJsonObject& command) const
 
     const QString id = command.value(u"id").toString();
     const auto it = m_targeted.constFind(id);
+
     return it != m_targeted.constEnd() ? *it : *m_targeted.insert(id, count(command.value(u"targets").toObject()));
 }
 
@@ -166,6 +167,7 @@ bool ResultsDesk::looksComplete(const QJsonObject& c, int targeted)
 
     const int answered = c.value(u"applied").toInt() + c.value(u"refused").toInt() + c.value(u"failed").toInt() +
                          c.value(u"running").toInt();
+
     return answered >= targeted && c.value(u"running").toInt() == 0 && c.value(u"open").toInt() == 0;
 }
 
@@ -216,7 +218,9 @@ void ResultsDesk::count(const QString& command)
             std::nullopt,
             false
         });
+
     m_counting.insert(command, otherCollector);
+
     otherCollector->onRound = [this, command, collector = otherCollector.get()]
     {
         const bool over = collector->problem().empty() && collector->report().complete();

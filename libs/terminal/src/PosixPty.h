@@ -2,7 +2,7 @@
 // | File:        PosixPty.h                                                                          |
 // | Description: A shell on a pseudo-terminal of macOS or Linux.                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/terminal/Pty.h"
@@ -41,6 +41,7 @@ public:
     void resize(int cols, int rows) override
     {
         winsize size = sizeOf(cols, rows);
+
         ::ioctl(m_master, TIOCSWINSZ, &size);
     }
 
@@ -54,6 +55,7 @@ public:
         winsize otherWinsize{};
         otherWinsize.ws_col = static_cast<unsigned short>(cols);
         otherWinsize.ws_row = static_cast<unsigned short>(rows);
+
         return otherWinsize;
     }
 
@@ -61,6 +63,7 @@ private:
     bool ready(short what) const
     {
         pollfd otherPoll{ m_master, what, 0 };
+
         return ::poll(&otherPoll, 1, 100) > 0;
     }
 

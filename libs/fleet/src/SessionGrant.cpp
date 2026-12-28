@@ -31,6 +31,7 @@ bool SessionGrant::validRelay(std::string_view url)
     }
 
     const bool loopback = u->host() == "127.0.0.1" || u->host() == "localhost" || u->host() == "[::1]";
+
     return u->scheme() == "wss" || (u->scheme() == "ws" && loopback);
 }
 
@@ -75,6 +76,7 @@ bool SessionGrant::readCommon(const Json& o, const std::string& name, std::strin
     }
 
     out->minutes = int(*minutes);
+
     const auto key = Crypto::fromBase64(o["key"].asString(), 32);
 
     if (!key)
@@ -90,6 +92,7 @@ bool SessionGrant::readCommon(const Json& o, const std::string& name, std::strin
 Json SessionGrant::commonJson(const SessionGrant& g)
 {
     Json json;
+
     return json.set("session", g.session)
         .set("minutes", g.minutes)
         .set("key", Crypto::toBase64(g.viewerKey))

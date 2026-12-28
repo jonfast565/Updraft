@@ -17,6 +17,7 @@ std::string_view Parts::number(std::string_view* s)
     }
 
     std::string_view part = s->substr(0, n);
+
     s->remove_prefix(n);
     part.remove_prefix(std::min(part.find_first_not_of('0'), part.size()));
     return part;
@@ -41,6 +42,7 @@ std::optional<Parts> Parts::of(std::string_view s, std::string_view versionChars
         }
 
         std::string_view rest = part;
+
         parts.epoch = number(&rest);
         s.remove_prefix(colon + 1);
     }

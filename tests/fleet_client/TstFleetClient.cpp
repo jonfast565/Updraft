@@ -27,6 +27,7 @@ public:
             [this](const std::shared_ptr<test::TestHttpServer::Connection>& c, const test::TestHttpServer::Request& r)
             {
                 last = r;
+
                 const int otherStatus = status;
                 std::string body = otherStatus != 200                ? R"({"error":"no"})"
                                    : r.target == "/admin/machines"   ? R"({"machines":[{"id":"m1"},{"id":"m2"}]})"
@@ -35,6 +36,7 @@ public:
                                    : r.target == "/admin/fleet"      ? R"({"products":{}})"
                                    : r.method == "POST"              ? R"({"saved":true})"
                                                                      : "not json";
+
                 c->write(test::TestHttpServer::statusLine(otherStatus) +
                          "Content-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) +
                          "\r\nConnection: close\r\n\r\n" + body);
@@ -48,6 +50,7 @@ public:
         io::CurlHttpClient http(test::TestLoop::loop());
         FleetClient client(test::TestLoop::loop(), http);
         const std::string https = "The server address must be an https URL.";
+
         UPDRAFT_COMPARE(client.setServer("http://fleet.example.com", "t"), https);
         UPDRAFT_COMPARE(client.setServer("ftp://fleet.example.com", "t"), https);
         UPDRAFT_COMPARE(client.setServer("not a url", "t"), https);
@@ -60,8 +63,10 @@ public:
         UPDRAFT_COMPARE(client.setServer("http://localhost:8080", "t"), std::string());
         UPDRAFT_COMPARE(client.setServer("https://fleet.example.com", "t"), std::string());
         REQUIRE(client.configured());
+
         int status = -1; // unconfigured requests answer at once, with no status
         FleetClient fresh(test::TestLoop::loop(), http);
+
         const auto done = [&](int s, const Json&)
         {
             status = s;
@@ -79,6 +84,7 @@ public:
             [](const std::shared_ptr<test::TestHttpServer::Connection>& c, const test::TestHttpServer::Request&)
             {
                 const std::string body = R"({"x":")" + std::string(65 * 1024 * 1024, 'x') + "\"}";
+
                 c->write(test::TestHttpServer::statusLine(200) + "Content-Type: application/json\r\nContent-Length: " +
                          std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
                 c->close();
@@ -86,11 +92,15 @@ public:
         };
 
         REQUIRE(server.start());
+
         io::CurlHttpClient http(test::TestLoop::loop());
         FleetClient client(test::TestLoop::loop(), http);
+
         UPDRAFT_COMPARE(client.setServer("http://127.0.0.1:" + std::to_string(server.port()), "t"), std::string());
+
         int status = -1;
         bool empty = false;
+
         const auto done = [&](int s, const Json& o)
         {
             status = s;
@@ -106,7 +116,9 @@ public:
     void pollsTheListsAndSaysWhyItCannot()
     {
         Api api;
+
         REQUIRE(api.server.start());
+
         io::CurlHttpClient http(test::TestLoop::loop());
         FleetClient client(test::TestLoop::loop(), http);
         int machines = 0;
@@ -115,6 +127,7 @@ public:
         int fleet = 0;
         std::vector<std::pair<bool, std::string>> changes;
         FleetClient::Listener listener;
+
         listener.machinesChanged = [&]
         {
             ++machines;
@@ -152,6 +165,7 @@ public:
 
         {
             std::lock_guard guard(api.server.mutex());
+
             UPDRAFT_COMPARE(api.last.header("authorization"), std::string("Bearer secret"));
         }
 
@@ -169,12 +183,17 @@ public:
     void serverGoneAndRequest()
     {
         auto api = std::make_unique<Api>();
+
         REQUIRE(api->server.start());
+
         io::CurlHttpClient http(test::TestLoop::loop());
         FleetClient client(test::TestLoop::loop(), http);
+
         REQUIRE(client.setServer(api->server.baseUrl(), "secret").empty());
+
         int status = -1;
         Json body;
+
         const auto done = [&](int s, const Json& b)
         {
             status = s;
@@ -188,11 +207,13 @@ public:
 
         {
             std::lock_guard guard(api->server.mutex());
+
             UPDRAFT_COMPARE(api->last.method, std::string("POST"));
             UPDRAFT_COMPARE(api->last.body, std::string(R"({"rules":[]})"));
         }
 
         status = -1; // a body that is not JSON reads as {}
+
         const auto keepAnswer = [&](int s, const Json& b)
         {
             status = s;
@@ -205,6 +226,7 @@ public:
 
         api.reset();
         status = -1;
+
         const auto keepStatus = [&](int s, const Json&)
         {
             status = s;
@@ -224,9 +246,11 @@ public:
         for (const bool changed : { true, false })
         {
             std::shared_ptr<test::TestHttpServer::Connection> waiting;
+
             const auto answer = [](const std::shared_ptr<test::TestHttpServer::Connection>& c, int status)
             {
                 const std::string body = R"({"token":"new"})";
+
                 c->write(test::TestHttpServer::statusLine(status) +
                          "Content-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) +
                          "\r\nConnection: close\r\n\r\n" + body);
@@ -240,22 +264,29 @@ public:
             };
 
             test::TestHttpServer server{ serve };
+
             REQUIRE(server.start());
+
             io::CurlHttpClient http(test::TestLoop::loop());
             FleetClient client(test::TestLoop::loop(), http);
             int ended = 0;
             FleetClient::Listener listener;
+
             listener.sessionEnded = [&](const std::string&)
             {
                 ++ended;
             };
 
             client.setListener(listener);
+
             const std::string base = "http://127.0.0.1:" + std::to_string(server.port());
             fleet_client::Session session;
             session.token = "old";
+
             UPDRAFT_COMPARE(client.setSession(base, session), std::string());
+
             bool done = false;
+
             const auto onPassword = [&](int status, const Json& body)
             {
                 if (status == 200)
@@ -269,7 +300,9 @@ public:
 
             client.request("POST", "/admin/session/password", "{}", onPassword);
             UPDRAFT_TRY(waiting, 20000);
+
             int list = 0;
+
             const auto onList = [&](int status, const Json&)
             {
                 list = status;
@@ -295,13 +328,17 @@ public:
     void destroyedWithCallsInFlight()
     {
         Api api;
+
         REQUIRE(api.server.start());
+
         io::CurlHttpClient http(test::TestLoop::loop());
         bool ran = false;
 
         {
             FleetClient client(test::TestLoop::loop(), http);
+
             REQUIRE(client.setServer(api.server.baseUrl(), "secret").empty());
+
             const auto done = [&](int, const Json&)
             {
                 ran = true;

@@ -2,7 +2,7 @@
 // | File:        CredentialStore.h                                                                   |
 // | Description: Windows: keeps secrets in the Credential Manager.                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Text.h"
@@ -34,6 +34,7 @@ private:
     static std::wstring target(const std::string& name)
     {
         const std::u16string wide = base::Text::toUtf16("Updraft Fleet: " + name);
+
         return std::wstring(wide.begin(), wide.end());
     }
 };

@@ -3,7 +3,7 @@
 // | Description: A test setup for remote desktop sessions that plays the agent's surroundings and    |
 // |              the unattended helper.                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/Joined.h"
@@ -44,6 +44,7 @@ struct DeskBrokerRig
         base::Json json;
         const auto handle =
             broker->handle("deskHello", json.set("state", state).set("view", view).set("control", control));
+
         REQUIRE(!handle.failed());
         return handle.result;
     }
@@ -58,6 +59,7 @@ struct DeskBrokerRig
     {
         const auto currentHelper =
             helper("deskHello", base::Json().set("state", state).set("view", "").set("control", ""));
+
         REQUIRE_MESSAGE(!currentHelper.failed(), currentHelper.error);
         return currentHelper.result;
     }
@@ -74,6 +76,7 @@ struct DeskBrokerRig
         fleet::Command command = session();
         command.action = fleet::CommandAction::Macro;
         command.macro = *fleet::Macro::parse(R"({"name":"Hi","steps":[{"text":"secret words"}]})", nullptr);
+
         return command;
     }
 

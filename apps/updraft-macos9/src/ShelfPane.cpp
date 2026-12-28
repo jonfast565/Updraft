@@ -69,15 +69,18 @@ ShelfPane::ShelfPane(WindowPtr window, ControlHandle tabs, Contents& contents, l
 {
     m_icons.place(kListAt);
     m_list.place(kListAt);
+
     const auto draw = [this](int row, Point at, bool chosen)
     {
         m_painter.draw(m_contents.shelf().at(row), SoftwareIcon::kSmall, at, Ink::paper(chosen));
     };
 
     m_list.pictures(draw);
+
     std::string why;
     const auto view =
         legacy::Files::exists(m_host, m_settings) ? legacy::Files::read(m_host, m_settings, 16, &why) : std::nullopt;
+
     m_contents.shelf().icons(!view || base::Text::trimmed(*view) != "list");
     show(false);
 }
@@ -136,6 +139,7 @@ void ShelfPane::again()
 std::string ShelfPane::what(const Contents& contents, Contents::Tab tab)
 {
     const std::string& sought = contents.sought(tab);
+
     return contents.narrowed(tab) + (sought.empty() ? "" : ": \xD2" + sought + "\xD3"); // in the Mac's own quotes
 }
 
@@ -143,6 +147,7 @@ void ShelfPane::showChosen()
 {
     const Contents::Detail detail = m_contents.detail(kTab);
     const Contents::Button first = m_contents.mainButton(kTab);
+
     Controls::title(m_group, detail.title);
     Controls::text(m_text, base::Text::replaceAll(detail.text, "\n", "\r"));
     Controls::title(m_first, first.title.empty() ? "Install" : base::Text::replaceAll(first.title, "...", kEllipsis));
@@ -301,7 +306,9 @@ void ShelfPane::icons(bool icons)
     }
 
     m_contents.shelf().icons(icons);
+
     std::string why; // a disk that takes nothing: then it is not remembered
+
     m_host.remove(m_settings);
     legacy::Files::write(m_host, m_settings, icons ? "icons" : "list", &why);
     again();

@@ -32,6 +32,7 @@ Scheduler::TimerId QtScheduler::after(std::chrono::milliseconds delay, Callback 
     const int qtId =
         startTimer(std::max<std::chrono::milliseconds>(delay, std::chrono::milliseconds(0)), Qt::PreciseTimer);
     const TimerId id = m_next++;
+
     m_timers.emplace(id, Pending
     {
         qtId,
@@ -66,6 +67,7 @@ void QtScheduler::timerEvent(QTimerEvent* e)
 
     const TimerId id = found->second;
     Callback cb = std::move(m_timers.at(id).cb);
+
     cancel(id); // one-shot; the callback may schedule or cancel others
     cb();
 }

@@ -3,7 +3,7 @@
 // | Description: The time limit of a child that may be paused: time spent stopped moves the deadline |
 // |              on, so only running time counts.                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <algorithm>
@@ -24,6 +24,7 @@ class PauseClock
     static int msLeft(Clock::time_point deadline)
     {
         const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now()).count();
+
         return left <= 0 ? 0 : int(std::min<long long>(left, 1000));
     }
 

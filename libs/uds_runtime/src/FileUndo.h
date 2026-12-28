@@ -2,7 +2,7 @@
 // | File:        FileUndo.h                                                                          |
 // | Description: The built-in kinds; each is a step the forward op can have left half done.          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Fs.h"
@@ -26,12 +26,14 @@ public:
     static bool isRealDir(const std::string& p)
     {
         std::error_code ec;
+
         return fs::is_directory(fs::symlink_status(base::Fs::path(p), ec));
     }
 
     static bool exists(const std::string& p) // follows links, as QFileInfo::exists did
     {
         std::error_code ec;
+
         return fs::exists(fs::status(base::Fs::path(p), ec));
     }
 

@@ -15,6 +15,7 @@ public:
     void isFilledIn()
     {
         AssignedQuickWorld world;
+
         world.begin();
         world.look("assigned-00-empty");
         world.software()->setView(SoftwareDesk::Catalogue);
@@ -22,7 +23,9 @@ public:
         world.look("assigned-01-package");
         world.click("assignPackage");
         UPDRAFT_TRY(QuickLook::item(world.w(), "assignKind"), 5000);
+
         AssignForm* form = world.form();
+
         UPDRAFT_COMPARE(form->kind(), int(AssignForm::Nobody));
         UPDRAFT_COMPARE(form->packages()->chosen(), QStringList{ "notes" });
         UPDRAFT_COMPARE(form->packages()->rows()->rows().at(0).value("text").toString(), QString("Notes"));
@@ -54,7 +57,9 @@ public:
         UPDRAFT_TRY(!QuickLook::item(world.w(), "assignKind"), 5000);
         UPDRAFT_COMPARE(world.software()->view(), int(SoftwareDesk::Assigned));
         UPDRAFT_COMPARE(world.assigned()->name(), QString("Notes"));
+
         const QVariantList facts = world.assigned()->facts();
+
         REQUIRE((facts.at(0).toMap().value("value").toString().startsWith("All machines, but not ") &&
                  facts.at(2).toMap().value("value").toString().startsWith("Nobody")));
     }
@@ -62,9 +67,12 @@ public:
     void whatBecameOfIt()
     {
         AssignedQuickWorld world;
+
         world.begin();
         world.assignTo({ "machine:" + AssignedQuickWorld::id(0), "machine:" + AssignedQuickWorld::id(1) }, false);
+
         AssignDesk* desk = world.assigned();
+
         UPDRAFT_TRY_COMPARE(desk->rows()->count(), 2, 10000);
         UPDRAFT_COMPARE(world.said(0), QString("Unknown"));
         REQUIRE(!desk->untold().isEmpty());
@@ -73,7 +81,9 @@ public:
         UPDRAFT_TRY_COMPARE(world.said(0), QString("On its way"), 10000);
         UPDRAFT_TRY_COMPARE(world.said(1), QString("Installed"), 10000); // each machine's word comes by itself
         UPDRAFT_TRY((!desk->failed() && desk->untold().isEmpty()), 10000);
+
         const qint64 number = QDateTime::currentSecsSinceEpoch(); // the number it was given, or a little later
+
         world.has(1, "[]", R"({"atlas":{"number":)" + std::to_string(number) + R"(,"why":"failed"}})");
         UPDRAFT_TRY(desk->failed(), 10000);
         world.look("assigned-12-failed");
@@ -85,6 +95,7 @@ public:
     void moreMachinesMatch()
     {
         AssignedQuickWorld world;
+
         world.begin();
 
         for (int i = 0; i < 6; ++i)
@@ -137,6 +148,7 @@ public:
     void requestsAreAnswered()
     {
         AssignedQuickWorld world;
+
         world.begin();
         world.asksFor(0, "notes", "For the\nmeeting <b>today</b>");
         world.asksFor(1, "atlas", "");
@@ -160,6 +172,7 @@ public:
     void whoMayNotIsTold()
     {
         AssignedQuickWorld world;
+
         world.go("oscar");
         world.asksFor(0, "notes", "Please");
         world.software()->setView(SoftwareDesk::Assigned);

@@ -33,8 +33,11 @@ public:
         for (const char* text : recordDocs())
         {
             const auto parsed = Json::parse(text);
+
             REQUIRE(parsed);
+
             const QByteArray qt = QJsonDocument::fromJson(text).toJson(QJsonDocument::Indented);
+
             UPDRAFT_COMPARE(QByteArray::fromStdString(parsed->dump(4) + "\n"), qt);
         }
     }
@@ -54,8 +57,11 @@ public:
         for (const char* d : docs)
         {
             const auto parsed = parse(d);
+
             REQUIRE_MESSAGE(parsed, d);
+
             const QByteArray qt = QJsonDocument::fromJson(d).toJson(QJsonDocument::Compact);
+
             UPDRAFT_COMPARE(QByteArray::fromStdString(parsed->dump()), qt);
         }
     }
@@ -77,10 +83,13 @@ public:
             }
 
             ++accepted;
+
             // anything we accept, Qt accepts too (we are strictly stricter) ...
             REQUIRE_MESSAGE((QJsonDocument::fromJson(in).isObject() || !parsed->isObject()), in.constData());
+
             // ... and our own output parses back to the same value
             const auto again = Json::parse(parsed->dump());
+
             REQUIRE_MESSAGE((again && *again == *parsed), in.constData());
             UPDRAFT_COMPARE(again->dump(), parsed->dump());
         }

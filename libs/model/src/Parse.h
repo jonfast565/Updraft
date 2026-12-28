@@ -2,7 +2,7 @@
 // | File:        Parse.h                                                                             |
 // | Description: Reads versions and whole numbers out of JSON with fallbacks.                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -20,6 +20,7 @@ public:
     static int intOr(const base::Json& v, int def)
     {
         const auto number = v.integer();
+
         return number && *number >= INT32_MIN && *number <= INT32_MAX ? int(*number) : def;
     }
 

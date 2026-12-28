@@ -36,7 +36,9 @@ IdeTabs::IdeTabs(QSettings* settings, QObject* parent)
 IdeDesk* IdeTabs::make()
 {
     auto* ideDesk = new IdeDesk(m_settings);
+
     ideDesk->setAsk(m_ask);
+
     const auto isTaken = [this, ideDesk](const QString& path)
     {
         return isOpen(path, ideDesk);
@@ -44,18 +46,21 @@ IdeDesk* IdeTabs::make()
 
     ideDesk->setTaken(isTaken);
     connect(ideDesk, &IdeDesk::fileChanged, this, &IdeTabs::renamed);
+
     auto onFreed = [this, ideDesk]
     {
         free(ideDesk);
     };
 
     connect(ideDesk, &IdeDesk::freed, this, std::move(onFreed));
+
     auto onPreviewMade = [this, ideDesk]
     {
         emit previewMade(ideDesk);
     };
 
     connect(ideDesk, &IdeDesk::previewMade, this, std::move(onPreviewMade));
+
     auto onPreviewEnding = [this, ideDesk]
     {
         emit previewEnding(ideDesk);
@@ -70,6 +75,7 @@ IdeDesk* IdeTabs::make()
 void IdeTabs::used(const QString& path)
 {
     QStringList files = m_recent;
+
     files.removeAll(path);
     files.prepend(path);
     setRecent(files.mid(0, kRecent));
@@ -100,12 +106,14 @@ void IdeTabs::setAsk(const FileAsk::Ask& ask)
 code_edit::OpenDocuments::About IdeTabs::about(const QObject* desk) const
 {
     const auto* currentDesk = static_cast<const IdeDesk*>(desk);
+
     return { currentDesk->name(), QDir::toNativeSeparators(currentDesk->path()), currentDesk->modified() };
 }
 
 bool IdeTabs::blank(const QObject* desk) const
 {
     const auto* currentDesk = static_cast<const IdeDesk*>(desk);
+
     return currentDesk->path().isEmpty() && !currentDesk->modified() && !currentDesk->building();
 }
 

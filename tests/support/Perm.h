@@ -3,7 +3,7 @@
 // | Description: Qt's permission bits (QFileDevice::Permission); Owner and User are the same bits    |
 // |              here.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Path.h"
@@ -224,12 +224,14 @@ public:
     {
         std::error_code ec;
         const auto st = std::filesystem::status(Path::of(path), ec);
+
         return ec || !std::filesystem::exists(st) ? 0 : fromStd(st.permissions());
     }
 
     static bool set(std::string_view path, Permissions p)
     {
         std::error_code ec;
+
         std::filesystem::permissions(Path::of(path), toStd(p), std::filesystem::perm_options::replace, ec);
         return !ec;
     }

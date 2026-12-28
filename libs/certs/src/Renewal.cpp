@@ -59,6 +59,7 @@ std::optional<Renewal> Renewal::parse(std::string_view text, std::string* why)
     if (!parsed)
     {
         auto bare = Request::parse(text, why);
+
         return bare ? std::optional(Renewal(std::move(*bare))) : std::nullopt;
     }
 

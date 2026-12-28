@@ -37,6 +37,7 @@ int ConsoleProgress::terminalColumns()
     return 0;
 #else
     winsize ws{};
+
     return ::ioctl(fileno(stderr), TIOCGWINSZ, &ws) == 0 ? ws.ws_col : 0;
 #endif
 }
@@ -61,6 +62,7 @@ ConsoleProgress::Mode ConsoleProgress::autoMode()
 #else
     const bool tty = ::isatty(fileno(stderr)) != 0;
 #endif
+
     return tty || env == "bar" ? Mode::Redraw : Mode::Off;
 }
 
@@ -117,6 +119,7 @@ void ConsoleProgress::emitLine(const std::string& s, bool redraw)
     {
         // back to the start and pad over what was there: no escape codes, so every console (Windows too) shows it
         const std::size_t len = Text::utf16Length(s);
+
         std::fputc('\r', stderr);
         put(stderr, s);
         put(stderr, std::string(m_drawn > len ? m_drawn - len : 0, ' '));

@@ -9,8 +9,10 @@ public:
     void callsTheScriptAndSavesItsCode()
     {
         const std::string text = BatchWrapper::text("C:\\U\\FIX.BAT", { "/S", "A:B" }, "C:\\U\\CODE.TXT");
+
         CHECK(text.find("\r\ncall C:\\U\\FIX.BAT /S A:B\r\n") != std::string::npos);
         CHECK(text.find("> C:\\U\\CODE.TXT\r\n") != std::string::npos);
+
         std::size_t from = 0;
 
         for (std::size_t end; (end = text.find("\r\n", from)) != std::string::npos; from = end + 2)

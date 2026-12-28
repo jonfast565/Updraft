@@ -2,7 +2,7 @@
 // | File:        Line.h                                                                              |
 // | Description: Reads one line.                                                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ScriptLexerRules.h"
@@ -90,6 +90,7 @@ private:
     void resumeBlock()
     {
         const T kind = m_st->kind;
+
         closeBlock();
         add(0, m_at, kind);
     }
@@ -103,6 +104,7 @@ private:
         std::vector<State::HereDoc> pending = std::move(m_st->pending);
         *m_st = {};
         m_st->pending = std::move(pending);
+
         m_value = true;
     }
 
@@ -148,6 +150,7 @@ private:
     bool bareMark(const State::HereDoc& doc) const
     {
         const char16_t c = doc.end[0];
+
         return m_r.here == Rules::Here::Ruby && !doc.indented ? c >= u'A' && c <= u'Z' : isAlpha(c);
     }
 

@@ -47,6 +47,7 @@ QImage PictureShelf::get(const QString& hash)
 void PictureShelf::put(const QString& hash, const QByteArray& png)
 {
     m_asked.remove(hash);
+
     std::string why;
     const std::string_view bytes(png.constData(), std::size_t(png.size()));
     const auto picture = png.isEmpty() || !SoftwareIcon::problem(bytes, false).empty()
@@ -63,6 +64,7 @@ void PictureShelf::put(const QString& hash, const QByteArray& png)
     const QImage image(reinterpret_cast<const uchar*>(small.pixels().data()), small.width(), small.height(),
                        small.width() * 4, QImage::Format_RGBA8888);
     auto* kept = new QImage(image.convertToFormat(QImage::Format_ARGB32_Premultiplied)); // its own pixels
+
     m_none.remove(hash);
     m_kept.insert(hash, kept, kept->sizeInBytes());
     emit came(hash);

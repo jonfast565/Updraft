@@ -52,6 +52,7 @@ std::string AgentCommand::localTime(const std::string& iso)
 
     const base::LocalDateTime time = base::LocalTime::fromUtc(*otherIso);
     char buf[32];
+
     std::snprintf(buf, sizeof buf, "%04d-%02d-%02d %02d:%02d:%02d", time.year, time.month, time.day, time.hour,
                   time.minute, time.second);
     return buf;
@@ -65,6 +66,7 @@ void AgentCommand::printJobs(const Json& result)
         const double f = state == "succeeded" ? 1.0 : j["progress"].asNumber();
         const double secs = j["seconds"].asNumber(-1);
         const std::string& from = j["from"].asString();
+
         std::cout << "#" << j["job"].asInt() << "  " << localTime(j["started"].asString()) << "  "
                   << j["product"].asString() << "  " << j["kind"].asString() << " "
                   << (from.empty() ? std::string() : from + " -> ") << j["version"].asString() << "  "
@@ -97,6 +99,7 @@ void AgentCommand::printContainer(const Json& container, int depth)
     const std::string pad(std::size_t(depth) * 4, ' ');
     const std::string inner(std::size_t(depth + 1) * 4, ' ');
     const bool isArray = container.isArray();
+
     std::cout << (isArray ? "[\n" : "{\n");
 
     std::size_t i = 0;
@@ -126,6 +129,7 @@ void AgentCommand::printContainer(const Json& container, int depth)
 base::CommandLine AgentCommand::options()
 {
     base::CommandLine line("updraftctl agent", "Control a running updraftd");
+
     line.add({ "user", "", "talk to the per-user agent (default: system agent, falling back to user)", "" })
         .add({ "socket", "name", "explicit IPC socket name/path", "" })
         .add({ "json", "", "print raw JSON", "" })

@@ -228,6 +228,7 @@ std::string RefusalWords::of(const std::string& code)
     };
 
     const auto found = words.find(code);
+
     return found == words.end() ? code : found->second;
 }
 

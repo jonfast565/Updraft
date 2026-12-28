@@ -18,6 +18,7 @@ DeskHelper::DeskHelper(io::Reactor& reactor, Options options, std::function<void
       m_wait(reactor)
 {
     client::DeskClient::Listener listener;
+
     listener.status = [this]
     {
         return status();
@@ -73,6 +74,7 @@ DeskHelper::DeskHelper(io::Reactor& reactor, Options options, std::function<void
     };
 
     m_client.setSystemCheck(m_opt.systemCheck ? m_opt.systemCheck : systemCheck);
+
     const auto callback = [this]
     {
         if (!m_offer)
@@ -169,6 +171,7 @@ void DeskHelper::begin(const Json& offer)
     }
 
     m_offer = std::move(content);
+
     const auto onAnswered = [this](const Json&, const std::string& error)
     {
         if (error.empty())
@@ -193,6 +196,7 @@ void DeskHelper::runSession()
 {
     desk::HostSession::Options options = OfferedSession::options(*m_offer);
     options.unattended = true;
+
 #ifdef _WIN32
     options.attention = [this]
     {
@@ -206,6 +210,7 @@ void DeskHelper::runSession()
 #endif
 
     desk::HostSession::Events e;
+
     e.live = [this]
     {
         const auto turn = [this]
@@ -227,6 +232,7 @@ void DeskHelper::runSession()
     };
 
     m_session = std::make_unique<desk::HostSession>(*m_desktop, options, std::move(e));
+
     const auto done = [this](const Json& r, const std::string& error)
     {
         if (!error.empty())

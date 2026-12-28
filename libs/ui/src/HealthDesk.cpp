@@ -41,6 +41,7 @@ HealthDesk::HealthDesk(PortalLink* link, QObject* parent)
     m_again.setInterval(30000);
     connect(&m_again, &QTimer::timeout, this, &HealthDesk::ask);
     connect(link, &PortalLink::changed, this, &HealthDesk::connected);
+
     const auto onHappened = [this](const QString& event)
     {
         if (event == u"healthChanged" && m_shown)
@@ -182,6 +183,7 @@ QString HealthDesk::called(const Json& volume)
     }
 
     const QString shown = q(volume["shown"]);
+
     return shown.startsWith(u"/Volumes/") ? shown.mid(9) : shown;
 }
 
@@ -243,6 +245,7 @@ QVariantList HealthDesk::volumes() const
 QString HealthDesk::healthText(const Json& disk)
 {
     const std::string& health = disk["health"].asString();
+
     return health == "good" ? tr("Good") : health == "failing" ? tr("Failing") : tr("Not known");
 }
 
@@ -254,6 +257,7 @@ QVariantList HealthDesk::facts() const
     }
 
     QVariantList all;
+
     const auto fact = [&all](const QString& label, const QString& value, Tone tone = Tone::Neutral)
     {
         all << QVariantMap

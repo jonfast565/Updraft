@@ -96,6 +96,7 @@ std::string ExternalInstaller::sha256Of(const std::string& path, std::int64_t* s
     while (f)
     {
         f.read(buf.data(), std::streamsize(buf.size()));
+
         const std::streamsize n = f.gcount();
 
         if (n <= 0)
@@ -113,6 +114,7 @@ std::string ExternalInstaller::sha256Of(const std::string& path, std::int64_t* s
     }
 
     *size = total;
+
     return base::Crypto::toHex(hash.finish());
 }
 
@@ -137,6 +139,7 @@ bool ExternalInstaller::matchesManifest(const std::string& file, const std::stri
 {
     std::int64_t actualSize = 0;
     const std::string actual = sha256Of(file, &actualSize);
+
     return actual == Text::lower(sha256) && actualSize == size;
 }
 
@@ -145,6 +148,7 @@ void ExternalInstaller::makeExecutable(const std::string& file)
 {
 #ifndef _WIN32
     std::error_code ec;
+
     fs::permissions(Fs::path(file), fs::perms::owner_exec, fs::perm_options::add, ec);
 #else
     (void)file;
@@ -160,6 +164,7 @@ bool ExternalInstaller::verifySigner(const InstallerSpec::Signer& signer, const 
         *why = signer.subject.empty()
                    ? "only a certificate's subject can be checked on Windows; the manifest names just a Team ID"
                    : Authenticode::check(file, signer.subject);
+
         return why->empty();
     }
 
@@ -167,12 +172,14 @@ bool ExternalInstaller::verifySigner(const InstallerSpec::Signer& signer, const 
     {
         *why =
             "the manifest names a vendor signer, which this agent can only check on macOS and Windows; refusing to run it unchecked";
+
         return false;
     }
 
     if (signer.teamId.empty())
     {
         *why = "only a Team ID can be checked on macOS; the manifest names just a subject";
+
         return false;
     }
 
@@ -180,6 +187,7 @@ bool ExternalInstaller::verifySigner(const InstallerSpec::Signer& signer, const 
     if (!bad.empty())
     {
         *why = "the installer cannot be trusted: " + bad;
+
         return false;
     }
 
@@ -195,6 +203,7 @@ std::string ExternalInstaller::named(const std::string& file, const std::string&
 
     const std::string link = folder + "/installer.pkg";
     std::error_code ec;
+
     fs::create_symlink(Fs::path(Fs::absolutePath(file)), Fs::path(link), ec);
     return ec ? file : link;
 }
@@ -219,6 +228,7 @@ std::optional<ExternalInstaller::Command> ExternalInstaller::command(const Insta
         if (!only.empty() && only != os)
         {
             *why = InstallerSpec::typeName(spec.type) + " installers run on " + only + " only";
+
             return std::nullopt;
         }
 
@@ -233,6 +243,7 @@ std::optional<ExternalInstaller::Command> ExternalInstaller::command(const Insta
         if (Text::contains(joined(args), "{root}") && spec.root.empty())
         {
             *why = "the arguments use {root} but the manifest names no root";
+
             return std::nullopt;
         }
 
@@ -248,6 +259,7 @@ std::optional<ExternalInstaller::Command> ExternalInstaller::command(const Insta
     }
 
     *why = spec.type == InstallerSpec::Type::Dmg ? "dmg installers run on macos only" : "unknown installer type";
+
     return std::nullopt;
 }
 
@@ -278,6 +290,7 @@ ExternalResult ExternalInstaller::launch(const InstallerSpec& spec, const std::s
     }
 
     makeExecutable(file);
+
     std::vector<std::string> args;
 
     for (const std::string& a : spec.args)
@@ -354,6 +367,7 @@ ExternalResult ExternalInstaller::execute(const Command& cmd, const InstallerSpe
     options.timeoutMs = int(std::min<std::int64_t>(std::int64_t(spec.timeoutMinutes) * 60 * 1000, INT32_MAX));
     options.environment = cleanEnvironment(os);
     options.workingDir = work.path();
+
     options.onOutput = [&lines](std::string_view b)
     {
         lines.add(b);
@@ -407,6 +421,7 @@ ExternalResult ExternalInstaller::execute(const Command& cmd, const InstallerSpe
     }
 
     const std::string out = lastLines(lines.tail(), 400);
+
     res.error =
         "the installer exited with code " + std::to_string(res.exitCode) + (out.empty() ? std::string() : ": " + out);
     return res;
@@ -431,6 +446,7 @@ std::optional<ExternalInstaller::Command> ExternalInstaller::uninstallCommand(co
     if (!spec.uninstall)
     {
         *why = "the manifest gives no way to uninstall this installer";
+
         return std::nullopt;
     }
 
@@ -441,6 +457,7 @@ std::optional<ExternalInstaller::Command> ExternalInstaller::uninstallCommand(co
         if (os != "windows")
         {
             *why = "msi installers run on windows only";
+
             return std::nullopt;
         }
 
@@ -466,12 +483,14 @@ std::optional<ExternalInstaller::Command> ExternalInstaller::uninstallCommand(co
     if (usesRoot && spec.root.empty())
     {
         *why = "the uninstall uses {root} but the manifest names no root";
+
         return std::nullopt;
     }
 
     if (spec.type != InstallerSpec::Type::Msi && !Fs::isAbsolute(command.program))
     {
         *why = "the uninstaller must be an absolute path, not looked up on PATH";
+
         return std::nullopt;
     }
 

@@ -18,6 +18,7 @@ void PageRow::setUp(HWND window)
         TCITEMA tab = {};
         tab.mask = TCIF_TEXT;
         tab.pszText = const_cast<char*>(Contents::name(Contents::Tab(i)));
+
         SendDlgItemMessageA(window, IDC_TABS, TCM_INSERTITEMA, WPARAM(i), reinterpret_cast<LPARAM>(&tab));
     }
 

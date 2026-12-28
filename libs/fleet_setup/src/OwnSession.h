@@ -3,7 +3,7 @@
 // | Description: Sets up the fleet server as a service of the signed-in user, with launchd or        |
 // |              systemd.                                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_setup/ServerService.h"
@@ -37,6 +37,7 @@ private:
     static std::string home()
     {
         const char* h = std::getenv("HOME");
+
         return h ? h : "";
     }
 

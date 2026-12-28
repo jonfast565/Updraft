@@ -2,7 +2,7 @@
 // | File:        Proc.h                                                                              |
 // | Description: Linux: reads what /proc says about processes, up to a limit.                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Fs.h"
@@ -23,6 +23,7 @@ public:
     static std::uint64_t num(std::string_view s)
     {
         std::uint64_t n = 0;
+
         return base::Text::toUInt64(s, &n) ? n : 0;
     }
 

@@ -2,7 +2,7 @@
 // | File:        Site.h                                                                              |
 // | Description: A site of a fleet whose server gives machines their certificates.                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../fuzz/FuzzSupport.h"
@@ -29,6 +29,7 @@ struct Site
         std::string why;
         const auto key = keys.try_emplace(id, base::Crypto::generateKeyPair()).first->second;
         const auto me = test::Joined::in(c.stateDir, id, key);
+
         REQUIRE_MESSAGE(me->keepCertificate(base::Crypto::toBase64(certificate(id, key).der()), &why), why);
     }
 
@@ -53,6 +54,7 @@ struct Site
     std::string pass(const std::string& path)
     {
         const auto key = base::Crypto::generateKeyPair();
+
         return pass(certificate(std::string(32, 'd'), key), key.secretKey, path);
     }
 

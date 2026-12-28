@@ -15,6 +15,7 @@ using base::Fs;
 SystemKeeper::Store SystemRecordFile::at(std::string file)
 {
     constexpr std::size_t kMost = 8 << 20;
+
     const auto read = [file]() -> std::optional<std::string>
     {
         if (auto text = Fs::readFile(file, kMost))

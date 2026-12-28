@@ -142,8 +142,10 @@ void ManageList::show()
     }
 
     QCollator words;
+
     words.setNumericMode(true);
     words.setCaseSensitivity(Qt::CaseInsensitive);
+
     const auto isBefore = [&](const Row* a, const Row* b)
     {
         const QVariant value = a->sorted.value(m_sort);
@@ -152,10 +154,12 @@ void ManageList::show()
         const int order = !number                                ? words.compare(value.toString(), object.toString())
                           : value.toDouble() < object.toDouble() ? -1
                                                                  : value.toDouble() > object.toDouble();
+
         return order != 0 ? (m_down ? order > 0 : order < 0) : words.compare(a->cells.value(0), b->cells.value(0)) < 0;
     };
 
     std::ranges::stable_sort(some, isBefore);
+
     QList<QVariantMap> rows;
 
     for (const Row* r : some)

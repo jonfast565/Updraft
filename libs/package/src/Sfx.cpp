@@ -36,11 +36,14 @@ Result<bool> writeAtomically(const std::string& path, Fill fill)
 {
     const std::string tmp = path + ".part";
     std::error_code ec;
+
     fs::remove(tmp, ec);
+
     bool ok = false;
 
     {
         std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+
         ok = out && fill(out);
         out.close();
         ok = ok && bool(out);
@@ -97,6 +100,7 @@ std::optional<std::string> Sfx::readAt(std::ifstream& f, std::int64_t at, std::s
     }
 
     std::string text(n, '\0');
+
     f.read(text.data(), std::streamsize(n));
 
     if (std::size_t(f.gcount()) != n)
@@ -113,6 +117,7 @@ bool Sfx::copyBytes(std::ifstream& in, std::int64_t count, std::ofstream& out)
     while (count > 0)
     {
         in.read(buf.data(), std::streamsize(std::min<std::int64_t>(std::int64_t(buf.size()), count)));
+
         const std::streamsize n = in.gcount();
 
         if (n <= 0 || !out.write(buf.data(), n))
@@ -162,6 +167,7 @@ std::int64_t Sfx::certificateTableOffset(std::ifstream& f, std::int64_t fileSize
 
     const std::int64_t off = std::int64_t(le(content->data() + dirs + 4 * 8, 4));
     const std::int64_t len = std::int64_t(le(content->data() + dirs + 4 * 8 + 4, 4));
+
     return off && len && off + len <= fileSize ? off : 0;
 }
 
@@ -195,6 +201,7 @@ Result<EmbeddedPackage> Sfx::withoutSignature(std::ifstream& f, std::int64_t end
 {
     const std::int64_t at = end - kTrailer;
     const auto content = readAt(f, at, 8);
+
     // compare unsigned: a size >= 2^63 must not turn negative
     const std::uint64_t size = content ? le(content->data(), 8) : 0;
 
@@ -226,6 +233,7 @@ Result<EmbeddedPackage> Sfx::withSignature(std::ifstream& f, std::int64_t end)
     }
 
     const std::int64_t sigAt = at - std::int64_t(sig);
+
     return EmbeddedPackage{ sigAt - std::int64_t(size), std::int64_t(size), sigAt, std::int64_t(sig) };
 }
 
@@ -269,6 +277,7 @@ Result<bool> Sfx::write(const std::string& stubPath, const std::string& packageP
         std::string trailer = signature.empty() ? le64(std::uint64_t(pkgSize)) + std::string(kMagic, 8)
                                                 : std::string(signature) + le64(std::uint64_t(pkgSize)) +
                                                       le64(signature.size()) + std::string(kMagic2, 8);
+
         return bool(out.write(trailer.data(), std::streamsize(trailer.size())));
     };
 

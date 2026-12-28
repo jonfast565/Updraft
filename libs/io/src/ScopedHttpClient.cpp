@@ -22,6 +22,7 @@ std::shared_ptr<HttpCall> ScopedHttpClient::send(HttpRequest request, Handlers h
     };
 
     std::erase_if(m_calls, matches);
+
     auto call = m_inner.send(std::move(request), std::move(handlers));
 
     if (call)

@@ -242,6 +242,7 @@ std::optional<Condition> RuleParser::conditionFromJson(const Json& o, std::strin
 Json RuleParser::conditionToJson(const Condition& c)
 {
     Json json;
+
     json.set("fact", c.fact).set("op", opName(c.op));
 
     if (c.op != RuleOp::Present && c.op != RuleOp::Absent)

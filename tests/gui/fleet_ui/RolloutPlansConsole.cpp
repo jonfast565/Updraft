@@ -22,6 +22,7 @@ RolloutPlansConsole::RolloutPlansConsole(RolloutPlansWorld& world)
     };
 
     QObject::connect(&plans, &RolloutPlans::notificationRaised, &plans, onNotificationRaised);
+
     const auto onNotice = [this](const QString& t)
     {
         said << t;
@@ -42,6 +43,7 @@ rollout::Plan RolloutPlansConsole::version(const RolloutPlansWorld& world, const
     rollout::Plan plan = plans.fresh();
     plan.name = "acme-app 2.1.0 (stable)";
     plan.version = rollout::VersionChange{ "acme-app", "2.1.0", "stable", world.policyFile() };
+
     plan.rings.clear();
 
     for (const std::string& r : rings)
@@ -58,10 +60,12 @@ void RolloutPlansConsole::approve(const QString& key, const QString& reason)
 {
     UPDRAFT_TRY(judged(), 10000);
     said.clear();
+
     const RolloutView& view = *plans.view(desk.chosen());
     const auto verdict = *view.verdict();
     const auto machines =
         publish::RingApproval::propose(view.plan, *view.seen, plans.inventory(), std::nullopt).machines;
+
     plans.approveRing(desk.chosen(),
     {
         keys::KeyRef::file(key.toStdString()), reason, verdict.phaseName(), verdict.failures(), machines

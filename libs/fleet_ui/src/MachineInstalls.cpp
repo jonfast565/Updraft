@@ -153,8 +153,10 @@ void MachineInstalls::putInstalls(const QJsonObject& body)
 void MachineInstalls::fetchLog()
 {
     m_inFlight = true;
+
     const QString path =
         QStringLiteral("/admin/machines/%1/installs/%2/output?after=%3").arg(m_machine, m_log).arg(m_after);
+
     auto done = [this, self = QPointer(this), gen = m_generation](int status, const QJsonObject& body)
     {
         if (!self || gen != m_generation)
@@ -198,6 +200,7 @@ void MachineInstalls::took(const QJsonObject& page)
     }
 
     m_final = page.value(u"final").toBool();
+
     QStringList note;
 
     if (const QString removed = RemovedText::note(page, tr("The log")); !removed.isEmpty())

@@ -59,6 +59,7 @@ std::map<std::string, std::vector<std::string>> WayBack::ways(std::string_view p
     }
 
     std::map<std::string, std::vector<std::string>> out;
+
     const auto may = [&](const Version& v, const std::string& channel)
     {
         if (!(v < *from) || productPolicy->isRecalled(v))
@@ -93,6 +94,7 @@ std::string WayBack::allow(const std::string& product, const std::string& from, 
     const auto written = [](const std::string& v)
     {
         const auto release = Version::parse(v);
+
         return release ? release->toString() : v;
     };
 
@@ -121,6 +123,7 @@ std::string WayBack::allow(const std::string& product, const std::string& from, 
     }
 
     *changes = std::move(next);
+
     return {};
 }
 

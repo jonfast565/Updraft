@@ -32,6 +32,7 @@ DeskEndpoint::DeskEndpoint(io::Reactor& reactor, DeskBroker& broker, Scope scope
     };
 
     m_server.setAdmission(admission, 4, 16);
+
     const auto authorizer = [this](const std::string&, const ipc::Peer& peer)
     {
         return authorize(m_scope, peer, &ConsoleUser::is);

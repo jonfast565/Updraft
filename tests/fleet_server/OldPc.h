@@ -3,7 +3,7 @@
 // | Description: A pretend old computer running the real client command line against the server,     |
 // |              recording the bytes of each connection.                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../legacy/FakeMachine.h"
@@ -40,6 +40,7 @@ struct OldPc
     {
         m.name = name;
         m.time = Time::now();
+
         m.onConnect = [this](const std::string& server, int port, std::string* why)
         {
             const auto goesOn = [this]
@@ -66,6 +67,7 @@ struct OldPc
     int run(const std::vector<std::string>& args = { "check" })
     {
         Cli cli(m, folder);
+
         code = cli.run(args);
         output = cli.output();
         error = cli.error();

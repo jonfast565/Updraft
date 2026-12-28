@@ -2,7 +2,7 @@
 // | File:        Tracer.h                                                                            |
 // | Description: Windows: prints where a test crashed, with the stack.                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #ifdef _WIN32
@@ -39,9 +39,12 @@ public:
         const auto touched = exceptionRecord.NumberParameters > 1
                                  ? static_cast<unsigned long long>(exceptionRecord.ExceptionInformation[1])
                                  : 0ull;
+
         std::fprintf(stderr, "crash 0x%08lx on thread %lu, address 0x%llx\n", exceptionRecord.ExceptionCode,
                      GetCurrentThreadId(), touched);
+
         const HANDLE self = GetCurrentProcess();
+
         SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES);
         SymInitialize(self, nullptr, TRUE);
         print(self, exceptionRecord.ExceptionAddress);

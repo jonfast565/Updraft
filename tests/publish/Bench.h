@@ -3,7 +3,7 @@
 // | Description: A release folder and a fake GitHub with a signing key, to publish policies to in    |
 // |              tests.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/FakeGitHub.h"
@@ -27,6 +27,7 @@ struct Bench
     static Trust with(const base::Crypto::KeyPair& k)
     {
         test::TestFleet fleet;
+
         fleet.enter("pat", Account::Kind::Person, { Right::kPolicy }, "Pat", k);
         return fleet.trust();
     }

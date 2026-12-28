@@ -155,15 +155,19 @@ std::string kRaw5()
 void undoSetup(UndoSetup& u, bool noUndoOn2, int windowHours = 72)
 {
     UVERIFY(u.fixture.init());
+
     std::string why;
+
     u.fixture.publish("0.9.0", u.fixture.makePackage("0.9.0", { { "app.txt", "zero" } }, &why));
     u.fixture.publish("1.0.0", u.fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
     u.fixture.noUndo = noUndoOn2;
     u.fixture.publish("2.0.0", u.fixture.makePackage("2.0.0", { { "app.txt", "two" } }, &why));
     u.fixture.noUndo = false;
     u.fixture.setPolicy(1, "1.0.0");
+
     AgentConfig cfg = u.fixture.config();
     cfg.undoWindowHours = windowHours;
+
     u.engine = std::make_unique<TestEngine>(cfg);
     UVERIFY(u.engine->start(&u.err));
     UVERIFY(runUntilIdle(*u.engine));
@@ -177,6 +181,7 @@ void undoSetup(UndoSetup& u, bool noUndoOn2, int windowHours = 72)
 std::string lastFailure(AgentEngine& a)
 {
     const auto failed = a.db().jobsInState("failed");
+
     return failed.empty() ? std::string() : failed.back().error;
 }
 
@@ -195,14 +200,19 @@ public:
         const auto said = [](const std::string& level)
         {
             Fixture fixture;
+
             REQUIRE(fixture.init());
+
             std::string why;
             std::string all;
+
             fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "a", "1" } }, &why));
             fixture.setPolicy(1, "1.0.0");
+
             AgentConfig config = fixture.config();
             config.log.level = level;
             TestEngine engine(config);
+
             REQUIRE(engine.start(&why));
             REQUIRE(runUntilIdle(engine));
             engine.record("warn", {}, "command 7: refused");
@@ -220,7 +230,9 @@ public:
         const std::string from = AgentConfig{}.log.level;
         const std::string few = said(from);
         const std::string more = said("warning");
+
         UPDRAFT_COMPARE(from, std::string("error"));
+
         const auto has = [](const std::string& all, const char* what)
         {
             return base::Text::contains(all, what);
@@ -236,19 +248,25 @@ public:
     void installsInARowAreCounted()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
 
         for (const std::string version : { "1.0.0", "2.0.0" })
         {
             const auto package = fixture.makePackage(version, { { "app.txt", version } }, &why);
+
             REQUIRE_MESSAGE(!package.pkg.empty(), why.c_str());
             fixture.publish(version, package);
         }
 
         TestEngine engine(fixture.config());
+
         REQUIRE_MESSAGE(engine.start(&why), why.c_str());
+
         EventSpy events(engine);
+
         const auto counted = [&]
         {
             std::set<std::pair<std::int64_t, std::int64_t>> all;
@@ -272,7 +290,9 @@ public:
         REQUIRE_MESSAGE(engine.install("acme-app", "2.0.0", &why), why.c_str());
         REQUIRE_MESSAGE(engine.install("acme-app", "1.0.0", &why), why.c_str());
         REQUIRE(runUntilIdle(engine));
+
         const auto two = counted();
+
         REQUIRE((two.contains({ 1, 2 }) && two.contains({ 2, 2 })));
 
         for (const auto& [number, of] : two)
@@ -288,18 +308,25 @@ public:
     void upgradeThenRecallDowngradesFromCache()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
         const auto v1 = fixture.makePackage("1.0.0", { { "app.txt", "one" }, { "old-only.txt", "gone in v2" } }, &why);
+
         REQUIRE_MESSAGE(!v1.pkg.empty(), (why).c_str());
+
         const auto v2 = fixture.makePackage("2.0.0", { { "app.txt", "two" }, { "new.txt", "added in v2" } }, &why);
+
         REQUIRE_MESSAGE(!v2.pkg.empty(), (why).c_str());
         fixture.publish("1.0.0", v1);
         fixture.publish("2.0.0", v2);
 
         TestEngine engine(fixture.config());
         std::string err;
+
         REQUIRE_MESSAGE(engine.start(&err), err.c_str());
+
         EventSpy finished(engine);
 
         fixture.setPolicy(1, "1.0.0");
@@ -336,6 +363,7 @@ public:
 
         const std::string v1Dl = "/dl/" + std::to_string(fixture.pkgAssetId["1.0.0"]);
         const int dlBefore = fixture.gh.requestsMatching(v1Dl).size();
+
         fixture.setPolicy(3, "1.0.0", {}, { "2.0.0" });
         REQUIRE(runUntilIdle(engine));
         UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
@@ -357,7 +385,9 @@ public:
     void theServersWordTakesNoMachineBack()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         const std::string server = fixture.fleet.service("server", { Right::kPolicy, Right::kSettings });
         std::string why;
 
@@ -367,8 +397,11 @@ public:
         }
 
         TestEngine engine(fixture.config());
+
         REQUIRE_MESSAGE(engine.start(&why), why);
+
         int serial = 0;
+
         const auto says = [&](const std::string& version, const std::vector<std::string>& recalled = {})
         {
             fixture.setPolicy(++serial, version, {}, recalled, server);
@@ -383,6 +416,7 @@ public:
             const auto now = std::chrono::floor<std::chrono::seconds>(base::Time::now());
             const auto signature =
                 StepBack::sign({ "acme-app", from, to, now, now + std::chrono::hours(48) }, key, &why);
+
             REQUIRE_MESSAGE(signature, why);
             fixture.topExtra =
                 R"("step_backs":)" +
@@ -404,7 +438,9 @@ public:
         fixture.productExtra = R"("platform_overrides":{")" + Fixture::host() + R"(":{"stable":"1.0.0"}})";
         UPDRAFT_COMPARE(says("2.0.0"), std::string("2.0.0"));
         fixture.productExtra.clear();
+
         const base::Json status = engine.products(); // and the window says why
+
         REQUIRE_MESSAGE(base::Text::contains(status.dump(), "needsPerson"), status.dump());
         word(server, "2.0.0", "1.0.0");
         UPDRAFT_COMPARE(says("1.0.0"), std::string("2.0.0")); // its own word for it
@@ -442,8 +478,10 @@ public:
     {
         std::string why;
         const auto v1 = f.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
+
         f.sectionExtra =
             "  Sleep 250\n  Sleep 250\n  Sleep 250\n  Sleep 250\n  Sleep 250\n  Sleep 250\n  Sleep 250\n  Sleep 250\n";
+
         const auto v2 = f.makePackage("2.0.0", { { "app.txt", "two" }, { "new.txt", "added in v2" } }, &why);
 
         if (v1.pkg.empty() || v2.pkg.empty())
@@ -482,10 +520,13 @@ public:
     void aQueuedVersionIsAskedAgain()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         const std::string server = fixture.fleet.service("server", { Right::kPolicy });
         TestEngine engine(fixture.config());
         std::string err;
+
         REQUIRE_MESSAGE(engine.start(&err), err);
         REQUIRE(slowUpgrade(fixture, engine));
         fixture.sectionExtra.clear();
@@ -500,14 +541,21 @@ public:
     void aStoppedInstallRollsBack()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         TestEngine engine(fixture.config());
         std::string err;
+
         REQUIRE_MESSAGE(engine.start(&err), err.c_str());
         REQUIRE(slowUpgrade(fixture, engine));
+
         const int job = int(installWork(engine)["job"].asInt());
+
         UPDRAFT_COMPARE(engine.controlJob(fleet::JobControl::Op::Resume, job).refusal, std::string("not-paused"));
+
         const auto controlJob = engine.controlJob(fleet::JobControl::Op::Stop, job);
+
         REQUIRE(controlJob.refusal.empty());
         REQUIRE(controlJob.pending);
         UPDRAFT_TRY(!engine.busy(), 20000);
@@ -522,9 +570,12 @@ public:
     void aPauseEndsByItselfAtItsTimeLimit()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::atomic<int> hoursAhead{ 0 }; // the engine's clock offset; declared first so it outlives the engine
         TestEngine engine(fixture.config());
+
         const auto clock = [&hoursAhead]
         {
             return base::Time::now() + std::chrono::hours(hoursAhead.load());
@@ -532,10 +583,14 @@ public:
 
         engine.setClock(clock);
         engine.setPauseCheckEvery(std::chrono::milliseconds(50));
+
         std::string err;
+
         REQUIRE_MESSAGE(engine.start(&err), err.c_str());
         REQUIRE(slowUpgrade(fixture, engine));
+
         const int job = int(installWork(engine)["job"].asInt());
+
         UPDRAFT_COMPARE(installWork(engine)["can"].dump(),
                         std::string(R"(["stop","pause"])")); // what the tray app offers
         REQUIRE(engine.controlJob(fleet::JobControl::Op::Pause, job).pending);
@@ -549,6 +604,7 @@ public:
         hoursAhead = AgentEngine::kMaxPauseHours + 1;
         UPDRAFT_TRY(!engine.busy(), 20000);
         UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("2.0.0"));
+
         bool said = false;
 
         for (const base::Json& h : engine.history(50))
@@ -563,18 +619,26 @@ public:
     void aPausedInstallHoldsBetweenSteps()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         TestEngine engine(fixture.config());
         std::string err;
+
         REQUIRE_MESSAGE(engine.start(&err), err.c_str());
+
         EventSpy events(engine);
+
         REQUIRE(slowUpgrade(fixture, engine));
+
         const int job = int(installWork(engine)["job"].asInt());
+
         REQUIRE(engine.controlJob(fleet::JobControl::Op::Pause, job).pending);
         UPDRAFT_COMPARE(engine.controlJob(fleet::JobControl::Op::Pause, job).refusal, std::string("already-paused"));
         UPDRAFT_TRY(installWork(engine)["state"].asString() == "paused", 10000);
         REQUIRE(events.contains("jobPaused"));
         UPDRAFT_COMPARE(engine.db().jobsInState("paused").size(), std::size_t(1));
+
         const auto done = []
         {
             return false;
@@ -596,14 +660,19 @@ public:
     void aPausedInstallDoesNotHoldUpShutdown()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         auto engine = std::make_unique<TestEngine>(fixture.config());
         std::string err;
+
         REQUIRE_MESSAGE(engine->start(&err), err.c_str());
         REQUIRE(slowUpgrade(fixture, *engine));
         REQUIRE(engine->controlJob(fleet::JobControl::Op::Pause, int(installWork(*engine)["job"].asInt())).pending);
         UPDRAFT_TRY(installWork(*engine)["state"].asString() == "paused", 10000);
+
         const auto start = std::chrono::steady_clock::now();
+
         engine.reset();
         REQUIRE(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
     }
@@ -611,13 +680,18 @@ public:
     void refusesPoliciesApprovedByAnotherKey()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
         const auto v1 = fixture.makePackage("1.0.0", { { "a", "1" } }, &why);
+
         fixture.publish("1.0.0", v1);
         fixture.setPolicy(1, "1.0.0", {}, {}, ::updraft::base::Crypto::generateKeyPair().secretKey);
+
         TestEngine engine(fixture.config());
         std::string err;
+
         REQUIRE(engine.start(&err));
         REQUIRE(runUntilIdle(engine));
         REQUIRE(fixture.installed(engine.db()).empty());
@@ -628,13 +702,18 @@ public:
     void refusesTamperedPackagesAndBadManifests()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
         const auto v1 = fixture.makePackage("1.0.0", { { "a", "1" } }, &why);
+
         fixture.publish("1.0.0", v1, /*tamperSha=*/true);
         fixture.setPolicy(1, "1.0.0");
+
         TestEngine engine(fixture.config());
         std::string err;
+
         REQUIRE(engine.start(&err));
         REQUIRE(runUntilIdle(engine));
         REQUIRE_MESSAGE(fixture.installed(engine.db()).empty(),
@@ -643,11 +722,16 @@ public:
 
         // manifest signed by the wrong key
         Fixture otherFixture;
+
         REQUIRE(otherFixture.init());
+
         const auto package = otherFixture.makePackage("1.0.0", { { "a", "1" } }, &why);
+
         otherFixture.publish("1.0.0", package, false, ::updraft::base::Crypto::generateKeyPair().secretKey);
         otherFixture.setPolicy(1, "1.0.0");
+
         TestEngine e2(otherFixture.config());
+
         REQUIRE(e2.start(&err));
         REQUIRE(runUntilIdle(e2));
         REQUIRE(otherFixture.installed(e2.db()).empty());
@@ -658,16 +742,21 @@ public:
     void failingHealthCheckRollsBackAutomatically()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
         const auto v1 = fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
         const auto v2 = fixture.makePackage("2.0.0", { { "app.txt", "two" } }, &why);
+
         fixture.publish("1.0.0", v1);
         fixture.publish("2.0.0", v2);
+
         std::string err;
 
         {
             TestEngine engine(fixture.config({ CMAKE_COMMAND_PATH, "-E", "true" }));
+
             REQUIRE(engine.start(&err));
             fixture.setPolicy(1, "1.0.0");
             REQUIRE(runUntilIdle(engine));
@@ -675,12 +764,14 @@ public:
         }
 
         TestEngine engine(fixture.config({ CMAKE_COMMAND_PATH, "-E", "false" }));
+
         REQUIRE(engine.start(&err));
         fixture.setPolicy(2, "2.0.0");
         REQUIRE(runUntilIdle(engine));
         UPDRAFT_TRY(!engine.busy(), 30000);
         UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
         UPDRAFT_COMPARE(readAll(fixture.instDir() + "/bin/app.txt"), std::string("one"));
+
         bool sawHealth = false;
 
         for (const auto& v : engine.history(50))
@@ -695,25 +786,31 @@ public:
     void healthCheckThatCannotStartRollsBack()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
         std::string err;
+
         fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
         fixture.publish("2.0.0", fixture.makePackage("2.0.0", { { "app.txt", "two" } }, &why));
 
         {
             TestEngine engine(fixture.config());
+
             REQUIRE(engine.start(&err));
             fixture.setPolicy(1, "1.0.0");
             REQUIRE(runUntilIdle(engine));
         }
 
         TestEngine engine(fixture.config({ fixture.root + "/no-such-health-check" }));
+
         REQUIRE(engine.start(&err));
         fixture.setPolicy(2, "2.0.0");
         REQUIRE(runUntilIdle(engine));
         UPDRAFT_TRY(!engine.busy(), 30000);
         UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
+
         bool sawReason = false;
 
         for (const auto& v : engine.history(50))
@@ -728,7 +825,9 @@ public:
     void deltaUpdateDownloadsOnlyTheDifference()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
         std::string err;
         std::string big(300'000, '\0');
@@ -742,6 +841,7 @@ public:
         const auto v1 = fixture.makePackage("1.0.0", { { "app.txt", "one" }, { "big.bin", big } }, &why);
         const auto v2 = fixture.makePackage("2.0.0", { { "app.txt", "two" }, { "big.bin", big } }, &why);
         const auto v3 = fixture.makePackage("3.0.0", { { "app.txt", "three" }, { "big.bin", big } }, &why);
+
         fixture.publish("1.0.0", v1);
         REQUIRE(
             pkg::Delta::make(std::string(v1.path), std::string(v2.path), std::string(fixture.root + "/d12.udelta"), 5)
@@ -750,12 +850,14 @@ public:
         REQUIRE(
             pkg::Delta::make(std::string(v2.path), std::string(v3.path), std::string(fixture.root + "/d23.udelta"), 5)
                 .ok());
+
         // 3.0.0's delta is served damaged: the hash check must reject it and the agent must fall back to the full
         // package
         REQUIRE(fixture.publishWithDelta("3.0.0", v3, "2.0.0", fixture.root + "/d23.udelta",
                                          std::string(readAll(fixture.root + "/d23.udelta")).replace(30, 4, "ZZZZ")));
 
         TestEngine engine(fixture.config());
+
         REQUIRE(engine.start(&err));
         fixture.setPolicy(1, "1.0.0");
         REQUIRE(runUntilIdle(engine));
@@ -784,7 +886,9 @@ public:
     void deltaIsSkippedWhenTheBasePackageIsNotCached()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
         std::string err;
         std::string big(100'000, '\0');
@@ -797,11 +901,14 @@ public:
 
         const auto v1 = fixture.makePackage("1.0.0", { { "app.txt", "one" }, { "big.bin", big } }, &why);
         const auto v2 = fixture.makePackage("2.0.0", { { "app.txt", "two" }, { "big.bin", big } }, &why);
+
         fixture.publish("1.0.0", v1);
         REQUIRE(pkg::Delta::make(std::string(v1.path), std::string(v2.path), std::string(fixture.root + "/d.udelta"), 5)
                     .ok());
         REQUIRE(fixture.publishWithDelta("2.0.0", v2, "1.0.0", fixture.root + "/d.udelta"));
+
         TestEngine engine(fixture.config());
+
         REQUIRE(engine.start(&err));
         fixture.setPolicy(1, "1.0.0");
         REQUIRE(runUntilIdle(engine));
@@ -834,6 +941,7 @@ private:
         std::string err;
         const auto v1 = w.f.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
         const auto v2 = w.f.makePackage("2.0.0", { { "app.txt", "two" } }, &why);
+
         w.f.publish("1.0.0", v1);
         w.f.publish("2.0.0", v2);
         w.cfg = w.f.config();
@@ -881,6 +989,7 @@ private:
     {
         std::string err;
         TestEngine engine(w.cfg);
+
         const auto hook = [&](const std::string& p)
         {
             ::updraft::test::ListOps::append(*restarts, { p });
@@ -903,18 +1012,24 @@ public:
     void selfUpdateIsHandedOffAndConfirmedByTheNewAgent()
     {
         SelfWorld world;
+
         REQUIRE(selfWorld(world, 30000));
+
         std::vector<std::string> restarts;
+
         handOff(world, &restarts);
         UPDRAFT_TRY_COMPARE(swapPhase(world.swapDir), std::string("starting"), 30000);
         UPDRAFT_COMPARE(readAll(world.f.instDir() + "/bin/app.txt"),
                         std::string("two")); // installed, not yet committed
+
         // the service manager starts the new binary: it holds, confirms after selfConfirmMs, the helper commits
         std::string err;
         TestEngine engine(world.cfg);
         EventSpy confirmed(engine);
+
         REQUIRE(engine.start(&err));
         engine.checkNow(); // not while it holds, but as soon as the update is settled
+
         const auto sawCheck = [&confirmed]
         {
             const auto hasName = [](const auto& e)
@@ -930,6 +1045,7 @@ public:
         UPDRAFT_TRY(sawCheck(), 10000);
         UPDRAFT_COMPARE(world.f.installed(engine.db()), std::string("2.0.0"));
         UPDRAFT_COMPARE(readAll(world.f.instDir() + "/bin/app.txt"), std::string("two"));
+
         bool sawConfirm = false;
 
         for (const auto& e : confirmed)
@@ -948,16 +1064,21 @@ public:
     void anUpdateHelperThatDoesNotRunEndsNothing()
     {
         SelfWorld world;
+
         REQUIRE(selfWorld(world, 30000));
+
         const std::string broken = world.cfg.stateDir + "-helper";
+
         REQUIRE(base::Fs::writeFileAtomic(broken, "not a program"));
 
         for (const std::string& helper : { std::string(CMAKE_COMMAND_PATH "-is-not-there"), broken })
         {
             world.cfg.swapHelper = helper;
+
             std::string err;
             std::vector<std::string> restarts;
             TestEngine engine(world.cfg);
+
             const auto hook = [&](const std::string& p)
             {
                 restarts.push_back(p);
@@ -977,14 +1098,20 @@ public:
     void selfUpdateThatIsNeverConfirmedIsRolledBackByTheHelper()
     {
         SelfWorld world;
+
         REQUIRE(selfWorld(world, 1500));
+
         std::vector<std::string> restarts;
+
         handOff(world, &restarts);
+
         // the new agent never comes up: the helper times out and puts 1.0.0 back on its own
         UPDRAFT_TRY_COMPARE(swapPhase(world.swapDir), std::string("rolledBack"), 30000);
         UPDRAFT_COMPARE(readAll(world.f.instDir() + "/bin/app.txt"), std::string("one"));
+
         std::string err;
         TestEngine engine(world.cfg);
+
         REQUIRE(engine.start(&err)); // the old agent records the outcome
         REQUIRE(!::updraft::test::FileInfo::exists(world.swapDir));
         UPDRAFT_COMPARE(world.f.installed(engine.db()), std::string("1.0.0"));
@@ -999,16 +1126,23 @@ public:
     void helperThatDiedIsResumedByTheNextAgent()
     {
         SelfWorld world;
+
         REQUIRE(selfWorld(world, 30000));
+
         std::vector<std::string> restarts;
+
         handOff(world, &restarts);
         UPDRAFT_TRY_COMPARE(swapPhase(world.swapDir), std::string("starting"), 30000);
+
         const std::int64_t pid = selfswap::SwapDir(world.swapDir).readState()->helperPid;
+
         REQUIRE(pid > 0);
         ::kill(pid_t(pid), SIGKILL); // the helper dies while it waits
         UPDRAFT_TRY(!base::Process::isAlive(pid), 5000);
+
         std::string err;
         TestEngine engine(world.cfg); // the new agent finds it dead, restarts it, confirms
+
         REQUIRE(engine.start(&err));
         UPDRAFT_TRY(!::updraft::test::FileInfo::exists(world.swapDir), 30000);
         UPDRAFT_COMPARE(world.f.installed(engine.db()), std::string("2.0.0"));
@@ -1026,9 +1160,12 @@ public:
         };
 
         REQUIRE(::updraft::base::Text::contains(ServiceUnit::systemdUnit(spec), "\nKillMode=process\n"));
+
         const std::string plist = ServiceUnit::launchdPlist(spec);
+
         UPDRAFT_COMPARE(plistValue(plist, "AbandonProcessGroup"), std::string("<true"));
         REQUIRE(!ServiceUnit::defaultRestartCommand(Scope::System).empty());
+
         // an explicit umask, so installed software stays readable whatever started the service
         REQUIRE(::updraft::base::Text::contains(ServiceUnit::systemdUnit(spec), "\nUMask=0022\n"));
         UPDRAFT_COMPARE(plistValue(plist, "Umask"), std::string("<integer 18"));
@@ -1039,7 +1176,9 @@ public:
     void anAgentStartsWithoutItsDesktopSocket()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         AgentConfig cfg = fixture.config();
         cfg.desktop.enabled = true;
 #ifdef _WIN32
@@ -1050,19 +1189,28 @@ public:
 #ifdef _WIN32
         const HANDLE inTheWay = CreateNamedPipeA(path.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
                                                  PIPE_TYPE_BYTE, 1, 0, 0, 0, nullptr);
+
         REQUIRE(inTheWay != INVALID_HANDLE_VALUE);
 #else
         REQUIRE(writeFile(path, "in the way"));
 #endif
+
         TestService svc(cfg);
+
         svc.setDeskRetry(std::chrono::milliseconds(100));
+
         std::string err;
+
         REQUIRE_MESSAGE(svc.start(&err), err);
         REQUIRE(!svc.sharesDesktop());
+
         ::updraft::test::IpcSession client(::updraft::test::TestLoop::loop());
+
         REQUIRE_MESSAGE(client.connectTo(cfg.ipcName), client.error());
         REQUIRE(!client.callSync("status").failed());
+
         const base::Json history = svc.engine().history(50);
+
         REQUIRE_MESSAGE(history.dump().find("screen sharing is off for now") != std::string::npos, history.dump());
         ::updraft::test::Wait::wait(350);
 #ifdef _WIN32
@@ -1102,20 +1250,28 @@ public:
 
         // over the socket: the OS-reported identity is used (here replaced by an unprivileged one), not anything sent
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         AgentConfig cfg = fixture.config();
         TestService svc(cfg);
+
         const auto peerLookup = [&](std::intptr_t h)
         {
             Peer peer = stranger;
             peer.user = Peer::of(h).user;
+
             return peer;
         };
 
         svc.setPeerLookup(peerLookup);
+
         std::string err;
+
         REQUIRE_MESSAGE(svc.start(&err), err.c_str());
+
         updraft::test::IpcSession client(updraft::test::TestLoop::loop());
+
         REQUIRE_MESSAGE(client.connectTo(cfg.ipcName), client.error().c_str());
         REQUIRE(client.callSync("status").error.empty());
         REQUIRE(base::Text::contains(client.callSync("pause").error, "administrator"));
@@ -1124,15 +1280,21 @@ public:
         REQUIRE(base::Text::contains(
             client.callSync("install", { { "product", "acme-app" }, { "version", "1.0.0" } }).error, "administrator"));
         REQUIRE(!svc.engine().paused());
+
         // the real lookup identifies this test process as the daemon's own user
         AgentConfig cfg2 = fixture.config();
         cfg2.ipcName += "-2";
         cfg2.stateDir += "-2";
         TestService svc2(cfg2);
+
         REQUIRE_MESSAGE(svc2.start(&err), err.c_str());
+
         updraft::test::IpcSession c2(updraft::test::TestLoop::loop());
+
         REQUIRE_MESSAGE(c2.connectTo(cfg2.ipcName), c2.error().c_str());
+
         const ipc::Reply paused = c2.callSync("pause");
+
         REQUIRE_MESSAGE(paused.error.empty(), paused.error.c_str());
         REQUIRE(svc2.engine().paused());
         UPDRAFT_COMPARE(c2.callSync("pauseWork", { { "command", "cmd-none" } }).error, std::string("no-job"));
@@ -1142,13 +1304,18 @@ public:
     void manualInstallOfARecalledVersionIsRefused()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
         std::string err;
+
         fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
         fixture.publish("2.0.0", fixture.makePackage("2.0.0", { { "app.txt", "two" } }, &why));
         fixture.setPolicy(1, "2.0.0", "1.0.0", { "1.0.0" });
+
         TestEngine engine(fixture.config());
+
         REQUIRE(engine.start(&err));
         REQUIRE(runUntilIdle(engine));
         UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("2.0.0"));
@@ -1163,20 +1330,27 @@ public:
     void manualDowngradeNeedsThePublishersConsent()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
         std::string err;
+
         fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
         fixture.allowDowngrade = true;
         fixture.publish("1.5.0", fixture.makePackage("1.5.0", { { "app.txt", "one and a half" } }, &why));
         fixture.allowDowngrade = false;
         fixture.publish("2.0.0", fixture.makePackage("2.0.0", { { "app.txt", "two" } }, &why));
         fixture.setPolicy(1, "2.0.0");
+
         TestEngine engine(fixture.config());
+
         REQUIRE(engine.start(&err));
         REQUIRE(runUntilIdle(engine));
         UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("2.0.0"));
+
         EventSpy done(engine);
+
         REQUIRE(engine.rollback("acme-app", "1.0.0", &err)); // accepted, then refused by 1.0.0's manifest
         UPDRAFT_TRY(!engine.busy(), 30000);
         UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("2.0.0"));
@@ -1189,13 +1363,17 @@ public:
     void undoingARecentUpdateNeedsNoConsent()
     {
         UndoSetup setup;
+
         undoSetup(setup, false);
         REQUIRE(setup.ok);
+
         AgentEngine& engine = *setup.engine;
+
         REQUIRE(engine.rollback("acme-app", "1.0.0", &setup.err)); // 1.0.0 has no downgrade_allowed
         UPDRAFT_TRY(!engine.busy(), 30000);
         UPDRAFT_COMPARE(setup.fixture.installed(engine.db()), std::string("1.0.0"));
         REQUIRE_MESSAGE(engine.db().jobsInState("failed").empty(), (lastFailure(engine)).c_str());
+
         // No chain: from 1.0.0 the "previous" is now 2.0.0, so 0.9.0 still needs its own consent.
         REQUIRE(engine.rollback("acme-app", "0.9.0", &setup.err));
         UPDRAFT_TRY(!engine.busy(), 30000);
@@ -1207,6 +1385,7 @@ public:
     void undoRefusedWhenTheReleaseSaysNoUndo()
     {
         UndoSetup setup;
+
         undoSetup(setup, true);
         REQUIRE(setup.ok);
         REQUIRE(setup.engine->rollback("acme-app", "1.0.0", &setup.err));
@@ -1220,8 +1399,10 @@ public:
     {
         {
             UndoSetup setup;
+
             undoSetup(setup, false);
             REQUIRE(setup.ok);
+
             // pretend 2.0.0 went in four days ago
             REQUIRE(setup.engine->db().connection().execute(
                 "UPDATE jobs SET finished = ? WHERE to_ver = '2.0.0'",
@@ -1238,6 +1419,7 @@ public:
 
         {
             UndoSetup setup;
+
             undoSetup(setup, false, 0);
             REQUIRE(setup.ok);
             REQUIRE(setup.engine->rollback("acme-app", "1.0.0", &setup.err));
@@ -1251,6 +1433,7 @@ public:
     void undoToARecalledVersionIsStillRefused()
     {
         UndoSetup setup;
+
         undoSetup(setup, false);
         REQUIRE(setup.ok);
         setup.fixture.setPolicy(2, "2.0.0", {}, { "1.0.0" }); // 1.0.0 recalled
@@ -1263,16 +1446,23 @@ public:
     void cachePruningLeavesOtherProductsAlone()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
         std::string err;
+
         fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
         fixture.publish("2.0.0", fixture.makePackage("2.0.0", { { "app.txt", "two" } }, &why));
+
         AgentConfig cfg = fixture.config();
         cfg.keepPackages = 1;
         TestEngine engine(cfg);
+
         REQUIRE(engine.start(&err));
+
         const std::string other = cfg.stateDir + "/cache/acme-app-helper-1.0.0-" + cfg.platform + ".upkg";
+
         REQUIRE(updraft::test::writeFile(other, "another product's offline-rollback package"));
         fixture.setPolicy(1, "1.0.0");
         REQUIRE(runUntilIdle(engine));
@@ -1290,10 +1480,13 @@ public:
         const std::string open = d.path() + "/open";
         const std::string link = d.path() + "/link";
         const std::string fine = d.path() + "/fine";
+
         REQUIRE((::updraft::test::Dir().mkpath(open) && ::updraft::test::Dir().mkpath(fine)));
         ::updraft::test::File::setPermissions(open, ::updraft::test::File::Permissions(0x7777)); // rwx for everyone
         REQUIRE(::updraft::test::File::link(fine, link));
+
         std::string why;
+
         REQUIRE((!::updraft::base::TrustedPath::isTrusted(open, &why) &&
                  ::updraft::base::Text::contains(why, "written by other users")));
         REQUIRE((!::updraft::base::TrustedPath::isTrusted(link, &why) &&
@@ -1307,14 +1500,20 @@ public:
                              ::updraft::test::File::ReadOther),
                         ::updraft::test::File::Permissions());
         REQUIRE(!::updraft::base::TrustedPath::makePrivateDir(link, 0700, &why)); // a link is never followed
+
         // the agent refuses a state directory that is a link, and runs no helper from an untrusted swap directory
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         AgentConfig cfg = fixture.config();
+
         REQUIRE(::updraft::test::File::link(fine, cfg.stateDir + "-link"));
         cfg.stateDir += "-link";
+
         TestEngine engine(cfg);
         std::string err;
+
         REQUIRE(!engine.start(&err));
         REQUIRE_MESSAGE(updraft::base::Text::contains(err, "unsafe state directory"), err.c_str());
     }
@@ -1326,6 +1525,7 @@ public:
         ::updraft::test::TempDir d;
         const std::string state = d.path() + "/Updraft";
         const std::string sample = d.path() + "/sample.json";
+
         REQUIRE(updraft::test::writeFile(sample, "{}"));
         REQUIRE(updraft::test::writeFile(state + "/state.db", "ours"));
         REQUIRE(updraft::test::writeFile(state + "/cache/x.upkg.part", "theirs?"));
@@ -1334,8 +1534,10 @@ public:
         ::updraft::test::File::setPermissions(state + "/state.db",
                                               ::updraft::test::File::ReadOwner | ::updraft::test::File::WriteOwner);
         ::updraft::test::File::setPermissions(state + "/cache/x.upkg.part", ::updraft::test::File::Permissions(0x6666));
+
         std::vector<std::string> done;
         std::string err;
+
         REQUIRE_MESSAGE(StatePrep::prepare(state, state + "/agent.json", sample, &done, &err), err.c_str());
         REQUIRE(base::TrustedPath::isTrusted(state, &err));
         REQUIRE(::updraft::test::FileInfo::exists(state + "/state.db")); // ours and private: kept
@@ -1343,6 +1545,7 @@ public:
         REQUIRE(!::updraft::test::FileInfo(state + "/swap").isSymLink());
         REQUIRE(::updraft::test::FileInfo::exists(state + "/agent.json"));
         REQUIRE_MESSAGE(done.size() >= 3, base::Text::join(done, "\n").c_str());
+
         // a second run finds nothing to do; a trusted config is kept as it is
         REQUIRE(updraft::test::writeFile(state + "/agent.json", "{\"edited\":1}"));
         ::updraft::test::File::setPermissions(state + "/agent.json",
@@ -1351,8 +1554,10 @@ public:
         REQUIRE_MESSAGE(StatePrep::prepare(state, state + "/agent.json", sample, &done, &err), err.c_str());
         REQUIRE_MESSAGE(done.empty(), base::Text::join(done, "\n").c_str());
         UPDRAFT_COMPARE(updraft::test::readAll(state + "/agent.json"), std::string("{\"edited\":1}"));
+
         // a state "directory" that is a link is moved aside whole and created anew
         const std::string linked = d.path() + "/linked";
+
         REQUIRE(::updraft::test::File::link(state, linked));
         REQUIRE_MESSAGE(StatePrep::prepare(linked, {}, {}, &done, &err), err.c_str());
         REQUIRE((::updraft::test::FileInfo(linked).isDir() && !::updraft::test::FileInfo(linked).isSymLink()));
@@ -1363,18 +1568,24 @@ public:
     void interruptedInstallIsRolledBackOnRestart()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
         const auto v1 = fixture.makePackage("1.0.0", { { "a.txt", "1" }, { "b.txt", "2" }, { "c.txt", "3" } }, &why);
+
         REQUIRE(!v1.pkg.empty());
         ::updraft::test::Dir().mkpath(fixture.state);
+
         int jobId = 0;
 
         {
             // a previous daemon died ("power loss") in the middle of an install
             StateDb db;
+
             REQUIRE(db.open((fixture.state + "/updraft.db")));
             jobId = db.createJob("acme-app", "install", "", "1.0.0");
+
             uds::CompileOptions co;
             co.target = *uds::Target::parse(Fixture::host());
             co.payloadDir = fixture.root + "/payload-1.0.0";
@@ -1383,7 +1594,9 @@ public:
                 std::string(
                     "Product \"acme-app\"\nName \"A\"\nVersion \"1.0.0\"\nInstallDir \"$HOME/acme\"\nSection \"s\" S /required\n  SetOutPath \"$INSTDIR\"\n  File /r \"bin\"\nSectionEnd\n"),
                 co);
+
             REQUIRE(compiled.ok());
+
             uds::StateJournalSink sink(&db, jobId);
             uds::RunOptions options;
             options.system = uds::SystemContext::sandbox((fixture.root + "/sys"));
@@ -1393,13 +1606,16 @@ public:
             options.backupDir = uds::Journal::backupDirFor(fixture.state, jobId);
             options.fault.crashAtOp = 1;
             const auto result = uds::Interpreter::run(*compiled.program, options);
+
             REQUIRE(result.crashed);
             REQUIRE(::updraft::test::FileInfo::exists(fixture.instDir())); // partial install is on disk
         }
 
         fixture.setPolicy(1, "1.0.0");
+
         TestEngine engine(fixture.config());
         std::string err;
+
         REQUIRE_MESSAGE(engine.start(&err), err.c_str()); // start() repairs interrupted jobs
         UPDRAFT_COMPARE(engine.db().job(jobId)->state, std::string("rolledback"));
         REQUIRE_MESSAGE(!::updraft::test::FileInfo::exists(fixture.instDir() + "/bin/a.txt"),
@@ -1409,17 +1625,23 @@ public:
     void ipcDrivesTheEngine()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
         const auto v1 = fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
+
         fixture.publish("1.0.0", v1);
         fixture.setPolicy(1, "1.0.0");
+
         AgentConfig cfg = fixture.config();
         TestService svc(cfg);
         std::string err;
+
         REQUIRE_MESSAGE(svc.start(&err), err.c_str());
 
         updraft::test::IpcSession client(updraft::test::TestLoop::loop());
+
         REQUIRE_MESSAGE(client.connectTo(cfg.ipcName), client.error().c_str());
 
         UPDRAFT_COMPARE(client.callSync("status").result["state"].asString(), std::string("idle"));
@@ -1431,7 +1653,9 @@ public:
         REQUIRE(client.callSync("checkNow").error.empty());
         UPDRAFT_TRY(client.heard("jobFinished"), 30000);
         REQUIRE(client.heard("jobProgress"));
+
         const base::Json products = client.callSync("listProducts").result["products"];
+
         UPDRAFT_COMPARE(products[0]["installed"].asString(), std::string("1.0.0"));
         REQUIRE(client.callSync("history", { { "limit", 10 } }).result["events"].size() > 0);
         REQUIRE(client.callSync("pause").error.empty());
@@ -1439,6 +1663,7 @@ public:
 
         // a peer that never sends a newline cannot make the daemon buffer without bound
         updraft::test::LocalSocket rude;
+
         REQUIRE(rude.connectTo(cfg.ipcName));
 
         for (int i = 0; i < 20 && rude.connected(); ++i)
@@ -1457,10 +1682,13 @@ public:
         spec.exePath = "/opt/Up & Draft/updraftd";
         spec.configPath = "/etc/updraft/agent.json";
         const std::string plist = ServiceUnit::launchdPlist(spec);
+
         REQUIRE(::updraft::base::Text::contains(plist, "<string>com.updraft.agent</string>"));
         REQUIRE_MESSAGE(::updraft::base::Text::contains(plist, "Up &amp; Draft"), "paths must be XML-escaped");
         REQUIRE(::updraft::base::Text::contains(plist, "<key>KeepAlive</key>"));
+
         const std::string unit = ServiceUnit::systemdUnit(spec);
+
         REQUIRE(::updraft::base::Text::contains(
             unit, "ExecStart=\"/opt/Up & Draft/updraftd\" --foreground --config /etc/updraft/agent.json"));
         REQUIRE(::updraft::base::Text::contains(unit, "WantedBy=multi-user.target"));
@@ -1468,6 +1696,7 @@ public:
         REQUIRE(::updraft::base::Text::contains(ServiceUnit::systemdUnit(spec), "WantedBy=default.target"));
         REQUIRE(::updraft::base::Text::contains(ServiceUnit::launchdPlist(spec), "com.updraft.agent.user"));
         REQUIRE(::updraft::base::Text::contains(ServiceUnit::windowsServiceCommand(spec), "--service"));
+
         // Haiku's launch_daemon: quotes and backslashes are escaped, and a word it would put a folder in for is refused
         spec.configPath = "/boot/home/a \"b\\c";
         UPDRAFT_COMPARE(
@@ -1487,40 +1716,51 @@ public:
     void askModeWaitsForApproval()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
         const auto v1 = fixture.makePackage("1.0.0", { { "a", "1" } }, &why);
         const auto v2 = fixture.makePackage("2.0.0", { { "a", "2" } }, &why);
         const auto v3 = fixture.makePackage("3.0.0", { { "a", "3" } }, &why);
+
         fixture.notes = "## What's new\n\n- Faster *sync*\n- [Changelog](https://example.com/changes)";
         fixture.publish("1.0.0", v1);
         fixture.notes.clear();
         fixture.publish("2.0.0", v2);
         fixture.publish("3.0.0", v3);
+
         AgentConfig cfg = fixture.config();
         cfg.installMode = "ask";
         TestEngine engine(cfg);
         std::string err;
+
         REQUIRE(engine.start(&err));
+
         ::updraft::test::DateTime now(::updraft::test::Date(2026, 12, 16), ::updraft::test::Time(12, 0));
+
         const auto clock = [&]
         {
             return ::updraft::test::DateTime::toStd(now);
         };
 
         engine.setClock(clock);
+
         EventSpy events(engine);
 
         fixture.setPolicy(1, "1.0.0");
         REQUIRE(runUntilIdle(engine));
         REQUIRE_MESSAGE(fixture.installed(engine.db()).empty(), "ask mode must not install on its own");
+
         ::updraft::base::Json p = engine.products()[0];
+
         UPDRAFT_COMPARE(p["installMode"].asString(), std::string("ask"));
         UPDRAFT_COMPARE(p["state"].asString(), std::string("awaiting-approval"));
         UPDRAFT_COMPARE(p["pending"]["version"].asString(), std::string("1.0.0"));
         REQUIRE(::updraft::base::Text::contains(p["pending"]["notes"].asString(), "Faster *sync*"));
         REQUIRE(
             ::updraft::test::FileInfo::exists(fixture.state + "/cache/acme-app-1.0.0-" + Fixture::host() + ".upkg"));
+
         bool told = false;
 
         for (const auto& a : events)
@@ -1537,6 +1777,7 @@ public:
         // another check: still waiting, nothing downloaded again
         const std::string dl1 = "/dl/" + std::to_string(fixture.pkgAssetId["1.0.0"]);
         const int before = fixture.gh.requestsMatching(dl1).size();
+
         REQUIRE(runUntilIdle(engine));
         REQUIRE(fixture.installed(engine.db()).empty());
         UPDRAFT_COMPARE(fixture.gh.requestsMatching(dl1).size(), before);
@@ -1591,27 +1832,37 @@ public:
     void approvedForTonightWaitsForTheWindow()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
         const auto v1 = fixture.makePackage("1.0.0", { { "a", "1" } }, &why);
+
         fixture.publish("1.0.0", v1);
         fixture.setPolicy(1, "1.0.0");
+
         AgentConfig cfg = fixture.config();
         cfg.installMode = "download-only";
         cfg.maintenanceWindow = *MaintenanceWindow::fromJson(::updraft::test::JsonOps::parse(kRaw0()), nullptr);
         TestEngine engine(cfg);
         std::string err;
+
         REQUIRE(engine.start(&err));
+
         ::updraft::test::DateTime now(::updraft::test::Date(2026, 12, 16), ::updraft::test::Time(12, 0));
+
         const auto clock = [&]
         {
             return ::updraft::test::DateTime::toStd(now);
         };
 
         engine.setClock(clock);
+
         EventSpy events(engine);
+
         REQUIRE(runUntilIdle(
             engine)); // noon, outside the window: downloads and waits anyway (only installing waits for it)
+
         bool told = true;
 
         for (const auto& a : events)
@@ -1646,23 +1897,32 @@ public:
     void autoModeDownloadsOutsideTheWindowAndInstallsInIt()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
+
         fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "a", "1" } }, &why));
         fixture.setPolicy(1, "1.0.0");
+
         AgentConfig cfg = fixture.config();
         cfg.maintenanceWindow = *MaintenanceWindow::fromJson(::updraft::test::JsonOps::parse(kRaw0()), nullptr);
         TestEngine engine(cfg);
         std::string err;
+
         REQUIRE(engine.start(&err));
+
         ::updraft::test::DateTime now(::updraft::test::Date(2026, 12, 16), ::updraft::test::Time(12, 0));
+
         const auto clock = [&]
         {
             return ::updraft::test::DateTime::toStd(now);
         };
 
         engine.setClock(clock);
+
         EventSpy events(engine);
+
         REQUIRE(runUntilIdle(engine));
         REQUIRE_MESSAGE(::updraft::test::FileInfo::exists(cachePkg(fixture, "1.0.0")),
                         "downloaded at noon, outside the window");
@@ -1672,6 +1932,7 @@ public:
                                                               ::updraft::test::DateTime::ISODate),
                         ::updraft::test::DateTime(::updraft::test::Date(2026, 12, 17), ::updraft::test::Time(2, 0)));
         UPDRAFT_COMPARE(engine.db().product("acme-app")->state, std::string("ready"));
+
         bool asked = false;
         bool ready = false;
 
@@ -1691,16 +1952,23 @@ public:
     void thePublishersInstallAtIsAFloorForEverybody()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
+
         fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "a", "1" } }, &why));
         fixture.channelExtra = R"(,"install_at":"2026-12-20T02:00")"; // no offset: this machine's local time
         fixture.policyFormat = 2;
         fixture.setPolicy(1, "1.0.0");
+
         TestEngine engine(fixture.config());
         std::string err;
+
         REQUIRE(engine.start(&err));
+
         ::updraft::test::DateTime now(::updraft::test::Date(2026, 12, 16), ::updraft::test::Time(12, 0));
+
         const auto clock = [&]
         {
             return ::updraft::test::DateTime::toStd(now);
@@ -1714,6 +1982,7 @@ public:
         UPDRAFT_COMPARE(::updraft::test::DateTime::fromString(pendingOf(engine)["installAt"].asString(),
                                                               ::updraft::test::DateTime::ISODate),
                         ::updraft::test::DateTime(::updraft::test::Date(2026, 12, 20), ::updraft::test::Time(2, 0)));
+
         // a time the user chose that is earlier than the publisher's date does not win
         REQUIRE(engine.approve("acme-app", {}, "2026-12-17T03:00", &err));
         ::updraft::test::Wait::wait(200);
@@ -1722,6 +1991,7 @@ public:
         engine.reevaluate();
         ::updraft::test::Wait::wait(200);
         REQUIRE(fixture.installed(engine.db()).empty());
+
         // the machine slept through the date: it installs on waking, not never
         now = ::updraft::test::DateTime(::updraft::test::Date(2026, 12, 24), ::updraft::test::Time(9, 0));
         engine.reevaluate();
@@ -1731,18 +2001,25 @@ public:
     void aHostGroupScheduleAndTheAdminsSlotGateInstalls()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
+
         fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "a", "1" } }, &why));
         fixture.productExtra = R"("schedules":{"host-group:lab":{"days":["sat"],"at":"03:00","duration_minutes":60}})";
         fixture.policyFormat = 2;
         fixture.setPolicy(1, "1.0.0");
+
         AgentConfig cfg = fixture.config();
         cfg.hostGroups = { "lab" };
         TestEngine engine(cfg);
         std::string err;
+
         REQUIRE(engine.start(&err));
+
         ::updraft::test::DateTime now(::updraft::test::Date(2026, 12, 16), ::updraft::test::Time(12, 0)); // a Wednesday
+
         const auto clock = [&]
         {
             return ::updraft::test::DateTime::toStd(now);
@@ -1761,17 +2038,22 @@ public:
 
         // the admin's own slot: Sundays 04:00, used instead of a maintenance window
         Fixture otherFixture;
+
         REQUIRE(otherFixture.init());
         otherFixture.publish("1.0.0", otherFixture.makePackage("1.0.0", { { "a", "1" } }, &why));
         otherFixture.setPolicy(1, "1.0.0");
+
         AgentConfig c2 = otherFixture.config();
         c2.installSchedule = *InstallSchedule::fromJson(
             ::updraft::test::JsonOps::object(
                 { { "days", ::updraft::test::JsonOps::array({ "sun" }) }, { "at", "04:00" } }),
             nullptr);
         TestEngine e2(c2);
+
         REQUIRE(e2.start(&err));
+
         ::updraft::test::DateTime now2(::updraft::test::Date(2026, 12, 16), ::updraft::test::Time(12, 0));
+
         const auto laterClock = [&]
         {
             return ::updraft::test::DateTime::toStd(now2);
@@ -1791,16 +2073,23 @@ public:
     void aUserChosenTimeInstallsThere()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
+
         fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "a", "1" } }, &why));
         fixture.setPolicy(1, "1.0.0");
+
         AgentConfig cfg = fixture.config();
         cfg.installMode = "ask";
         TestEngine engine(cfg);
         std::string err;
+
         REQUIRE(engine.start(&err));
+
         ::updraft::test::DateTime now(::updraft::test::Date(2026, 12, 16), ::updraft::test::Time(12, 0));
+
         const auto clock = [&]
         {
             return ::updraft::test::DateTime::toStd(now);
@@ -1822,19 +2111,26 @@ public:
     void theForceClockStartsWhenThePublishersDatePasses()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
+
         fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "a", "1" } }, &why));
         fixture.forceAfterHours = 1;
         fixture.channelExtra = R"(,"install_at":"2026-12-20T02:00:00Z")";
         fixture.policyFormat = 2;
         fixture.setPolicy(1, "1.0.0");
+
         AgentConfig cfg = fixture.config();
         cfg.installMode = "ask";
         TestEngine engine(cfg);
         std::string err;
+
         REQUIRE(engine.start(&err));
+
         ::updraft::test::DateTime now(::updraft::test::Date(2026, 12, 16), ::updraft::test::Time(12, 0));
+
         const auto clock = [&]
         {
             return ::updraft::test::DateTime::toStd(now);
@@ -1842,6 +2138,7 @@ public:
 
         engine.setClock(clock);
         REQUIRE(runUntilIdle(engine));
+
         // held since Dec 16, but the hour starts at the publisher's date, not when it was downloaded
         UPDRAFT_COMPARE(::updraft::test::DateTime::fromString(pendingOf(engine)["forceAt"].asString(),
                                                               ::updraft::test::DateTime::ISODate)
@@ -1860,15 +2157,20 @@ public:
     void aPreDownloadCannotBeApprovedAsIfItWereAnUpdate()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
+
         fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "a", "1" } }, &why));
         fixture.publish("2.0.0", fixture.makePackage("2.0.0", { { "a", "2" } }, &why));
         fixture.channelExtra = R"(,"next":"2.0.0")";
         fixture.policyFormat = 2;
         fixture.setPolicy(1, "1.0.0");
+
         TestEngine engine(fixture.config());
         std::string err;
+
         REQUIRE(engine.start(&err));
         REQUIRE(runUntilIdle(engine));
         UPDRAFT_COMPARE(pendingOf(engine)["reason"].asString(), std::string("next"));
@@ -1880,16 +2182,22 @@ public:
     void predownloadFetchesTheTargetBeforeTheRolloutReachesThisMachine()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
+
         fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "a", "1" } }, &why));
         fixture.publish("2.0.0", fixture.makePackage("2.0.0", { { "a", "2" } }, &why));
         fixture.setPolicy(1, "1.0.0");
+
         TestEngine engine(fixture.config());
         std::string err;
+
         REQUIRE(engine.start(&err));
         REQUIRE(runUntilIdle(engine));
         UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
+
         // 2.0.0 is rolled out to nobody yet, but announced as pre-downloadable
         fixture.rolloutPct = 0;
         fixture.channelExtra = R"(,"predownload":true)";
@@ -1904,6 +2212,7 @@ public:
         REQUIRE_MESSAGE((engine.db().product("acme-app")->state != "awaiting-approval" &&
                          engine.db().product("acme-app")->state != "ready"),
                         "not an update for this machine yet");
+
         // the rollout widens: it installs without being asked and without fetching again
         ::updraft::test::File::remove(fixture.state + "/cache/.marker");
         fixture.rolloutPct = 100;
@@ -1916,20 +2225,26 @@ public:
     void anAnnouncedNextVersionIsFetchedAndHeldWithoutTargetingIt()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
+
         fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "a", "1" } }, &why));
         fixture.publish("2.0.0", fixture.makePackage("2.0.0", { { "a", "2" } }, &why));
         fixture.channelExtra = R"(,"next":"2.0.0")";
         fixture.policyFormat = 2;
         fixture.setPolicy(1, "1.0.0");
+
         TestEngine engine(fixture.config());
         std::string err;
+
         REQUIRE(engine.start(&err));
         REQUIRE(runUntilIdle(engine));
         UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
         REQUIRE(::updraft::test::FileInfo::exists(cachePkg(fixture, "2.0.0")));
         UPDRAFT_COMPARE(pendingOf(engine)["reason"].asString(), std::string("next"));
+
         // the day comes: the channel moves to 2.0.0 and it installs from the cache
         fixture.channelExtra.clear();
         fixture.policyFormat = 0;
@@ -1941,15 +2256,22 @@ public:
     void aRecallWhileAReleaseIsReadyDropsIt()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
+
         fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "a", "1" } }, &why));
         fixture.publish("2.0.0", fixture.makePackage("2.0.0", { { "a", "2" } }, &why));
         fixture.setPolicy(1, "1.0.0");
+
         TestEngine engine(fixture.config());
         std::string err;
+
         REQUIRE(engine.start(&err));
+
         ::updraft::test::DateTime now(::updraft::test::Date(2026, 12, 16), ::updraft::test::Time(12, 0));
+
         const auto clock = [&]
         {
             return ::updraft::test::DateTime::toStd(now);
@@ -1976,12 +2298,17 @@ public:
     void aPolicyFromANewerFormatIsRefusedAndTheOldOneKeepsWorking()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
+
         fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "a", "1" } }, &why));
         fixture.setPolicy(1, "1.0.0");
+
         TestEngine engine(fixture.config());
         std::string err;
+
         REQUIRE(engine.start(&err));
         REQUIRE(runUntilIdle(engine));
         UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
@@ -1995,26 +2322,35 @@ public:
     void maintenanceWindowAndMeteredDeferAutomaticWorkOnly()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
         const auto v1 = fixture.makePackage("1.0.0", { { "a", "1" } }, &why);
         const auto v2 = fixture.makePackage("2.0.0", { { "a", "2" } }, &why);
+
         fixture.publish("1.0.0", v1);
         fixture.publish("2.0.0", v2);
         fixture.setPolicy(1, "1.0.0");
+
         AgentConfig cfg = fixture.config();
         cfg.maintenanceWindow = *MaintenanceWindow::fromJson(::updraft::test::JsonOps::parse(kRaw0()), nullptr);
         TestEngine engine(cfg);
         std::string err;
+
         REQUIRE(engine.start(&err));
+
         ::updraft::test::DateTime now(::updraft::test::Date(2026, 12, 16), ::updraft::test::Time(12, 0));
+
         const auto clock = [&]
         {
             return ::updraft::test::DateTime::toStd(now);
         };
 
         engine.setClock(clock);
+
         bool metered = false;
+
         const auto meteredProbe = [&]
         {
             return metered;
@@ -2049,6 +2385,7 @@ public:
     {
         std::string err;
         const auto window = *MaintenanceWindow::fromJson(::updraft::test::JsonOps::parse(kRaw1()), nullptr);
+
         auto at = [](int y, int m, int d, int h, int mi)
         {
             return ::updraft::test::DateTime::toStd(
@@ -2066,18 +2403,23 @@ public:
 
         std::string perr;
         const auto http = ProxySpec::parse("http://us%40er:p%3Aw@Proxy.Corp:8080", &perr);
+
         REQUIRE((http && http->type == ProxySpec::Type::Http && http->port == 8080 && http->user == "us@er" &&
                  http->password == "p:w" && http->host == "proxy.corp"));
         REQUIRE((ProxySpec::parse("socks5://10.0.0.1", &perr)->port == 1080 &&
                  ProxySpec::parse("https://p", &perr)->port == 443));
         REQUIRE((!ProxySpec::parse("ftp://x", &perr) && !ProxySpec::parse("nonsense", &perr)));
+
         const auto cfg = AgentConfig::fromJson(kRaw4(), &err);
+
         REQUIRE_MESSAGE(cfg, err.c_str());
         UPDRAFT_COMPARE(cfg->maxBytesPerSec, std::int64_t(524288));
         REQUIRE((!cfg->deferOnMetered && cfg->proxy && cfg->maintenanceWindow.enabled));
         REQUIRE(!AgentConfig::fromJson(kRaw5(), &err));
+
         const auto direct = AgentConfig::fromJson(
             R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","proxy":"none"})", &err);
+
         REQUIRE((direct && direct->noProxy && !direct->proxy && !cfg->noProxy));
     }
 
@@ -2086,6 +2428,7 @@ public:
     {
         Fixture fixture;
         std::string why;
+
         REQUIRE(fixture.init());
 
         for (const char* v : { "1.0.0", "2.0.0", "3.0.0" })
@@ -2096,14 +2439,18 @@ public:
         AgentConfig cfg = fixture.config();
         TestEngine engine(cfg);
         std::atomic<int> days{ 0 };
+
         const auto clock = [&days]
         {
             return base::Time::now() + std::chrono::hours(24 * days.load());
         };
 
         engine.setClock(clock);
+
         std::string err;
+
         REQUIRE(engine.start(&err));
+
         const auto until = [](int d)
         {
             return "\"expires\":\"" + base::Time::toIso(base::Time::now() + std::chrono::hours(24 * d)) + "\",";
@@ -2148,11 +2495,14 @@ public:
         Fixture fixture;
         std::string why;
         std::string err;
+
         REQUIRE(fixture.init());
         fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
+
         AgentConfig cfg = fixture.config();
         cfg.minPolicySerial = 5;
         TestEngine engine(cfg);
+
         REQUIRE(engine.start(&err));
         fixture.setPolicy(4, "1.0.0");
         REQUIRE(runUntilIdle(engine));
@@ -2175,19 +2525,24 @@ public:
     void configParsingIsStrict()
     {
         std::string err;
+
         REQUIRE(!AgentConfig::fromJson("{", &err));
         REQUIRE(!AgentConfig::fromJson(cfgNoKey(), &err)); // no public key: never run unsigned
         REQUIRE(base::Text::contains(err, "root_certificate"));
         REQUIRE(!AgentConfig::fromJson(cfgInsecureApi(), &err));
+
         const auto ok = AgentConfig::fromJson(cfgGood(), &err);
+
         REQUIRE_MESSAGE(ok, err.c_str());
         UPDRAFT_COMPARE(ok->products.at(0).healthCheck, (std::vector<std::string>{ "x", "y" }));
         REQUIRE(!AgentConfig::fromJson(cfgBadProduct(), &err));
         UPDRAFT_COMPARE(ok->installMode, std::string("auto"));
+
         const auto ask = AgentConfig::fromJson(
             R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT
             R"(","install_mode":"ask","products":[{"name":"p","repo":"o/r","install_mode":"download-only"}]})",
             &err);
+
         REQUIRE_MESSAGE(ask, err.c_str());
         UPDRAFT_COMPARE(ask->installMode, std::string("ask"));
         UPDRAFT_COMPARE(ask->products.at(0).installMode, std::string("download-only"));

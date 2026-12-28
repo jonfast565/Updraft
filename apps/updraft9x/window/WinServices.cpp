@@ -51,6 +51,7 @@ std::vector<std::string> WinServices::names()
     {
         const bool all =
             calls->list(manager, SERVICE_WIN32, SERVICE_STATE_ALL, part.data(), kPart, &needed, &count, &next);
+
         more = !all && GetLastError() == ERROR_MORE_DATA && count > 0;
 
         for (DWORD i = 0; (all || more) && i < count; ++i)
@@ -82,6 +83,7 @@ legacy::Program WinServices::about(const std::string& name)
     }
 
     const DWORD state = service.state();
+
     program.window = state == SERVICE_RUNNING   ? "Service, runs"
                      : state == SERVICE_STOPPED ? "Service, stopped"
                                                 : "Service, busy";

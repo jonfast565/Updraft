@@ -28,6 +28,7 @@ std::optional<PolicyFile> PolicyFile::read(const std::string& file, std::string*
 bool PolicyFile::write(const std::string& file, std::string* why) const
 {
     using Access = base::Fs::Access;
+
     return base::Fs::writeFileAtomic(file, json, Access::KeepOrShared, why) &&
            base::Fs::writeFileAtomic(file + ".sig", signature, Access::KeepOrShared, why);
 }

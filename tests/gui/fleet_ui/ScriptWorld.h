@@ -3,7 +3,7 @@
 // | Description: The console on a real server with two vouched machines and a key in memory, where   |
 // |              the script suites start.                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The Qt Quick console on a real in-process fleet server, with two machines somebody vouched for and a key in memory:
@@ -55,6 +55,7 @@ struct ScriptWorld
     {
         FleetServer::Options currentOptions;
         currentOptions.adminToken = "admin";
+
         return currentOptions;
     }
 
@@ -72,6 +73,7 @@ struct ScriptWorld
         }
 
         QString err;
+
         REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
         REQUIRE(base::Fs::writeFileAtomic(path("publisher.key"), base::Crypto::toBase64(pair.secretKey)));
         machine(kMac, "macos-arm64", "Build Mac", "lab");
@@ -83,6 +85,7 @@ struct ScriptWorld
         }
 
         core.scriptDesk()->setDraftsDir(dir.filePath("drafts"));
+
         const auto onNotice = [this](const QString& text)
         {
             if (!text.isEmpty())
@@ -121,9 +124,12 @@ struct ScriptWorld
     void report(const Json& entry) const
     {
         Json list = Json::Array{};
+
         list.push(entry);
+
         const auto result =
             Fetch::run("POST", base().toStdString() + "/v1/report", "", Json().set("reports", std::move(list)).dump());
+
         REQUIRE_MESSAGE((*Json::parse(result.body))["accepted"].asInt() == 1, result.body);
     }
 
@@ -203,6 +209,7 @@ struct ScriptWorld
         fleet::Command currentCommand = command(fleet::CommandAction::RunScript, machine);
         currentCommand.script.interpreter = interpreter;
         currentCommand.script.body = body;
+
         return currentCommand;
     }
 
@@ -227,6 +234,7 @@ struct ScriptWorld
 
         const auto result =
             Fetch::run("POST", base().toStdString() + "/admin/commands", "admin", Operators::sign(c, me.who));
+
         REQUIRE_MESSAGE(result.status == 200, result.body);
         return c.id;
     }
@@ -264,6 +272,7 @@ struct ScriptWorld
     std::string fromHere(const fleet::Command& c)
     {
         bool sent = false;
+
         const auto done = [&sent](bool ok, const QString& why)
         {
             REQUIRE_MESSAGE(ok, qPrintable(why));
@@ -288,6 +297,7 @@ struct ScriptWorld
     static void type(QQuickWindow* in, const QString& field, const QString& text)
     {
         QQuickItem* item = QuickLook::item(in, field);
+
         REQUIRE_MESSAGE(item, qPrintable(field));
         item->forceActiveFocus();
         QTest::keyClick(in, Qt::Key_A, Qt::ControlModifier);

@@ -3,7 +3,7 @@
 // | Description: The account system of computers where local accounts are not managed: everything is |
 // |              answered with unsupported.                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AccountSystem.h"
@@ -28,6 +28,7 @@ public:
     {
         AccountReport report;
         report.reason = "unsupported";
+
         return report;
     }
 

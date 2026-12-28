@@ -107,6 +107,7 @@ ImagePtr KeptTilesDecoder::decode(const Packet& p, std::string* err)
     const auto refuse = [&](const char* why)
     {
         *err = why;
+
         return nullptr;
     };
 
@@ -154,6 +155,7 @@ ImagePtr KeptTilesDecoder::decode(const Packet& p, std::string* err)
     }
 
     std::shared_ptr<Picture> next;
+
     const auto begin = [&]
     {
         next = p.key ? std::make_shared<Picture>(p.width, p.height) : std::make_shared<Picture>(*d->picture);

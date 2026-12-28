@@ -23,6 +23,7 @@ std::optional<Picture> AppPicture::ofProgram(std::string_view file)
 {
     const auto resources = WindowsResources::of(file);
     const Bytes group(resources ? resources->block(WindowsResources::kIconGroup) : std::string_view());
+
     // Each entry: width, height (0 = 256), colours, nothing, planes, bits, size, and the number of the picture.
     std::pair<std::uint32_t, std::uint32_t> best{ 0, 0 };
     std::optional<std::uint32_t> number;
@@ -54,18 +55,22 @@ std::optional<Picture> AppPicture::ofProgram(std::string_view file)
 std::optional<Picture> AppPicture::of(const std::string& path, std::string* why)
 {
     std::string none;
+
     why = why ? why : &none;
+
     std::error_code ec;
     std::string from = path;
 
     if (std::filesystem::is_directory(Fs::path(path), ec))
     {
         const auto app = mac_apps::AppBundle::read(path);
+
         from = app ? app->picture : std::string();
 
         if (from.empty())
         {
             *why = "it names no picture of its own";
+
             return std::nullopt;
         }
     }
@@ -75,6 +80,7 @@ std::optional<Picture> AppPicture::of(const std::string& path, std::string* why)
     if (!file.open(from))
     {
         *why = "it can't be read";
+
         return std::nullopt;
     }
 

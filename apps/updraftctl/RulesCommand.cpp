@@ -83,6 +83,7 @@ int RulesCommand::run(const std::vector<std::string>& args)
     };
 
     const auto verb = args.empty() ? kVerbs.end() : kVerbs.find(args[0]);
+
     return verb == kVerbs.end() ? usage() : verb->second({ args.begin() + 1, args.end() });
 }
 
@@ -134,6 +135,7 @@ std::optional<Json> RulesCommand::compiled(const std::string& file)
 int RulesCommand::check(const std::vector<std::string>& args)
 {
     CommandLine line("updraftctl fleet rules check", "Checks a rule file");
+
     line.add({ "json", "", "Print the compiled rules as the JSON the server stores", "" }).positionals(1, 1, "FILE");
 
     std::string why;
@@ -213,6 +215,7 @@ Json RulesCommand::merged(const Json& theirs, const Json& mine, int* replaced)
 int RulesCommand::put(const std::vector<std::string>& args)
 {
     CommandLine line("updraftctl fleet rules put", "Sends rules to the fleet server");
+
     line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {
@@ -221,6 +224,7 @@ int RulesCommand::put(const std::vector<std::string>& args)
                 ""
             })
         .positionals(1, 1, "FILE");
+
     std::string why;
 
     if (!line.parse(args, &why) || line.helpRequested())
@@ -244,6 +248,7 @@ int RulesCommand::put(const std::vector<std::string>& args)
 
     const std::string server = line.value("server");
     const std::string token = FleetCommand::tokenFor(server, line.value("token-file"));
+
     // as the server sent it: what is cleaned for a terminal would change the scripts of the rules that stay
     const auto now = FleetCommand::callRaw(server, token, "GET", "/admin/rules", {}, &why);
 
@@ -278,6 +283,7 @@ bool RulesCommand::readFile(const std::string& path, const std::vector<std::stri
     if (!text)
     {
         *why = "cannot read " + path + ": " + *why;
+
         return false;
     }
 
@@ -298,6 +304,7 @@ bool RulesCommand::readFile(const std::string& path, const std::vector<std::stri
     if (!records)
     {
         *why = path + ": " + *why;
+
         return false;
     }
 
@@ -311,6 +318,7 @@ bool RulesCommand::readFile(const std::string& path, const std::vector<std::stri
         }
 
         std::string id = r.id;
+
         out->insert_or_assign(std::move(id), std::move(r));
     }
 
@@ -321,6 +329,7 @@ bool RulesCommand::readFolder(const std::string& path, const std::vector<std::st
                               std::map<std::string, Record>* out, std::string* why)
 {
     namespace fs = std::filesystem;
+
     std::error_code ec;
     std::size_t files = 0;
 
@@ -344,12 +353,14 @@ bool RulesCommand::readFolder(const std::string& path, const std::vector<std::st
     if (ec)
     {
         *why = "cannot read " + path + ": " + ec.message();
+
         return false;
     }
 
     if (files == 0)
     {
         *why = path + " has no .json files";
+
         return false;
     }
 
@@ -366,6 +377,7 @@ bool RulesCommand::readRecords(const std::vector<std::string>& paths, const std:
         if (Text::lower(path).ends_with(".zip"))
         {
             *why = path + ": unpack it first and name the folder";
+
             return false;
         }
 
@@ -385,6 +397,7 @@ CommandLine RulesCommand::osvOptions()
 {
     CommandLine line("updraftctl fleet rules from-osv",
                      "Rules for versions with known vulnerabilities, from downloaded OSV records");
+
     line.add(
     {
         "ecosystem", "name",

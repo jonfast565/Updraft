@@ -2,7 +2,7 @@
 // | File:        Shape.h                                                                             |
 // | Description: Stroked outline and filled dots of a glyph, on a 24×24 grid.                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui_style/Icons.h"
@@ -29,6 +29,7 @@ struct Shape
     static void arc(QPainterPath& p, qreal cx, qreal cy, qreal r, qreal start, qreal sweep)
     {
         const QRectF box(cx - r, cy - r, 2 * r, 2 * r);
+
         p.arcMoveTo(box, start);
         p.arcTo(box, start, sweep);
     }
@@ -36,6 +37,7 @@ struct Shape
     static QPointF onCircle(qreal cx, qreal cy, qreal r, qreal deg)
     {
         const qreal toRadians = qDegreesToRadians(deg);
+
         return { cx + r * std::cos(toRadians), cy - r * std::sin(toRadians) };
     }
 

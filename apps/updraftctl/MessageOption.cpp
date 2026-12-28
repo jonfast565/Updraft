@@ -17,6 +17,7 @@ bool MessageOption::read(const base::CommandLine& p, fleet::UserMessage* out, st
     if (!why->empty())
     {
         *why = "--title: " + *why;
+
         return false;
     }
 

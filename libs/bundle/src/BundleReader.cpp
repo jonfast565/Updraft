@@ -52,6 +52,7 @@ BundleReader::Bundle BundleReader::open(std::string_view base64, std::string_vie
 
     Bundle bundle = read(files->archive, command, machine);
     bundle.unchecked = machineKeys.empty();
+
     return bundle;
 }
 
@@ -69,6 +70,7 @@ BundleReader::Bundle BundleReader::read(std::string_view compressed, std::string
     bool first = true;
     bool inList = false;
     pkg::TarReader::Handler handler;
+
     handler.onEntry = [&](const pkg::TarEntry& e)
     {
         inList = first && e.path == BundlePack::kList;
@@ -128,6 +130,7 @@ std::string BundleReader::content(const Bundle& b, const std::string& path)
     std::string out;
     bool wanted = false;
     pkg::TarReader::Handler handler;
+
     handler.onEntry = [&](const pkg::TarEntry& e)
     {
         wanted = e.path == path;
@@ -150,6 +153,7 @@ std::string BundleReader::content(const Bundle& b, const std::string& path)
     };
 
     pkg::TarReader reader(std::move(handler));
+
     return reader.feed(b.tar.data(), std::int64_t(b.tar.size())) || reader.finish() ? std::string() : out;
 }
 
@@ -157,6 +161,7 @@ std::string BundleReader::unpack(std::string_view compressed, std::string* tar)
 {
     pkg::ZstdDecompressor zstd;
     bool tooLong = false;
+
     const auto sink = [&](std::string_view b)
     {
         tooLong = std::int64_t(tar->size() + b.size()) > kMaxTar;
@@ -190,6 +195,7 @@ bool BundleReader::plainPath(const std::string& p)
     }
 
     const std::string name = p.substr(slash + 1);
+
     const auto matches = [](char c)
     {
         return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;

@@ -58,14 +58,17 @@ class TstStolenServer
             REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
             machine = OldBench::machine().machine;
             REQUIRE((Fs::makeDirs(dir.path() + "/logs") && Fs::writeFileAtomic(dir.path() + "/logs/note.log", kKept)));
+
             pc.m.onRun = [](const legacy::RunRequest& r)
             {
                 REQUIRE(Fs::writeFileAtomic(r.output, kSaid));
             };
 
             scriptId = send(script(kAsked));
+
             Command currentCommand = command(CommandAction::Collect);
             currentCommand.collect.names = { "logs" };
+
             collectId = send(currentCommand);
             REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
             UPDRAFT_COMPARE(result(scriptId), std::string("applied"));
@@ -73,6 +76,7 @@ class TstStolenServer
 
             std::string why;
             keys::KeyRing ring(secret_store::FileStore::open(keys, &why), keys + "/keys.json");
+
             stolen = ring.approvalKey().key;
             REQUIRE(!stolen.empty());
             REQUIRE(now().approvalProblem(Right::kSettings, thief(), Time::now()).empty()); // it is a key that counts
@@ -99,6 +103,7 @@ class TstStolenServer
         EnrolledMachine believed(const Json& entry) const
         {
             const auto machine = EnrolledMachine::read(entry, now(), fleet.root, { sam });
+
             REQUIRE(machine);
             return *machine;
         }
@@ -112,7 +117,9 @@ class TstStolenServer
             };
 
             Pages reader(machineKeys);
+
             reader.addKey(kim);
+
             Json chunks = Json::Array{};
             std::int64_t seq = 0;
 
@@ -151,12 +158,16 @@ public:
     void readsNothing()
     {
         Bench bench;
+
         // Kim can, so there is something to read.
         std::string text;
+
         UPDRAFT_COMPARE(bench.read(bench.pieces(bench.scriptId), &text), std::string("opened"));
         UPDRAFT_COMPARE(text, std::string(kSaid));
+
         const auto files = BundleReader::open(bench.files(bench.collectId), bench.kim, bench.collectId, bench.machine,
                                               bench.OldBench::machine().keys);
+
         REQUIRE_MESSAGE(files.ok(), files.problem);
         UPDRAFT_COMPARE(BundleReader::content(files, "logs/note.log"), std::string(kKept));
 
@@ -206,6 +217,7 @@ public:
     {
         Bench bench;
         const std::string kimKey = keys::ApprovalKey::publicKeyOf(bench.kim);
+
         const auto forged = [&](std::int64_t seq, std::string_view stream, std::string_view text)
         {
             const auto sign = [&](std::string_view t)
@@ -218,30 +230,38 @@ public:
         };
 
         std::string text;
+
         UPDRAFT_COMPARE(
             bench.read({ forged(1, "out", "all is well"), forged(2, SealedOutput::kEnd, R"({"outcome":"applied"})") },
                        &text),
             std::string("forged"));
         REQUIRE(!Text::contains(text, "all is well"));
+
         // The machine's own pieces: held back, swapped, or those of another command
         const auto own = bench.pieces(bench.scriptId);
+
         REQUIRE(own.size() >= 2);
         UPDRAFT_COMPARE(bench.read({ own.begin(), own.end() - 1 }), std::string("missing"));
         REQUIRE(bench.read({ own.rbegin(), own.rend() }) != "opened");
+
         const std::string other = bench.send(bench.script("echo 2"));
+
         bench.pc.m.onRun = [](const legacy::RunRequest& r)
         {
             REQUIRE(Fs::writeFileAtomic(r.output, "another day"));
         };
 
         REQUIRE(bench.pc.run() == Cli::Ok);
+
         const auto later = bench.pieces(other);
+
         REQUIRE(!later.empty());
         REQUIRE(bench.read(later, &text) != "opened");
         REQUIRE(!Text::contains(text, "another day"));
 
         // Files
         const std::string archive = "whatever";
+
         const auto signOutput = [&](std::string_view t)
         {
             return bench.signs(DocumentKind::Output, t);
@@ -249,23 +269,33 @@ public:
 
         const std::string made =
             SealedFiles::seal(bench.collectId, bench.machine, archive, { kimKey }, signOutput, SealedLetter::random());
+
         REQUIRE(!made.empty());
+
         const auto opened = SealedFiles::open(bench.collectId, bench.machine, made, bench.kim);
+
         REQUIRE(opened);
         REQUIRE(!opened->from(bench.OldBench::machine().keys));
 
         // Its list of machines: another key under the machine's name, with the check value of the real one, or with a
         // vouch it signed itself
         const Json entry = bench.machines()[0];
+
         REQUIRE(bench.believed(entry).believed());
+
         Json swapped = entry;
+
         swapped.set("key", Crypto::toBase64(bench.thief()));
         CHECK(!bench.believed(swapped).believed());
+
         std::string why;
         const auto mine = bench.fleet.file.find("server-berlin");
+
         REQUIRE((mine && !mine->certificates.empty()));
+
         const auto certificate =
             certs::Certificate::parse(bench.now().file()->find("server-berlin")->certificates.back().x509, &why);
+
         REQUIRE_MESSAGE(certificate, why);
         swapped.set("vouch", certs::MachineVouch::make(bench.machine, bench.thief(), "", *certificate, bench.stolen,
                                                        Time::now()));
@@ -287,8 +317,10 @@ public:
         {
             const std::string text = SessionProof::text(session, viewer, host, bench.machine, use);
             const std::string good = Signature::make(DocumentKind::Session, text, secret)->signature;
+
             REQUIRE(SessionProof::approvedBy(key, good, text));
             CHECK(!SessionProof::approvedBy(key, bench.signs(DocumentKind::Session, text), text)); // signs itself
+
             // the machine's own word, passed on with a one-time key of the thief's at either end, or used again
             CHECK(!SessionProof::approvedBy(
                 key, good, SessionProof::text(session, viewer, std::string(32, 't'), bench.machine, use)));
@@ -296,8 +328,10 @@ public:
                 key, good, SessionProof::text(session, std::string(32, 't'), host, bench.machine, use)));
             CHECK(!SessionProof::approvedBy(
                 key, good, SessionProof::text(fleet::SessionGrant::newSession(), viewer, host, bench.machine, use)));
+
             const auto another =
                 use == SessionProof::Use::Desktop ? SessionProof::Use::Terminal : SessionProof::Use::Desktop;
+
             CHECK(!SessionProof::approvedBy(key, good,
                                             SessionProof::text(session, viewer, host, bench.machine, another)));
         }
@@ -336,11 +370,14 @@ public:
             }
 
             ++people;
+
             const auto currentVerdict = verdict(fleet::CommandSigner::sign(command, bench.stolen));
+
             CHECK_MESSAGE(!currentVerdict.command, fleet::CommandCodec::actionName(e.action));
         }
 
         REQUIRE(people >= 7);
+
         Command command = bench.command(CommandAction::RunScript);
         command.script.interpreter = "cmd";
         command.script.body = "format c:";
@@ -349,20 +386,28 @@ public:
         for (const char* as : { "server-berlin", "kim" })
         {
             command.account = as;
+
             const auto currentVerdict = verdict(fleet::CommandSigner::sign(
                 SealedScripts::of(command, { { bench.machine, machineKey } }, bench.stolen), bench.stolen));
+
             CHECK_MESSAGE((!currentVerdict.command && !currentVerdict.code.empty()), as);
         }
 
         // Kim's own script, for another machine, or with a word changed
         const std::string good = fleet::CommandSigner::sign(bench.script("echo 1"), bench.kim);
+
         REQUIRE_MESSAGE(verdict(good).command, verdict(good).error);
+
         fleet::CommandContext elsewhere = at;
         elsewhere.machineId = std::string(32, 'e');
+
         REQUIRE(!CommandVerifier::verify(good, trust, elsewhere).command);
+
         auto envelope = *fleet::CommandEnvelope::parse(good);
         envelope.payload = Text::replaceAll(envelope.payload, bench.machine, elsewhere.machineId);
+
         REQUIRE(!CommandVerifier::verify(envelope.dump(), trust, elsewhere).command);
+
         // and once more to the machine that has run it
         elsewhere = at;
         elsewhere.serials["kim"] = bench.serial;
@@ -375,10 +420,13 @@ public:
         Bench bench;
         Json entry = bench.machines()[0];
         const auto sams = certs::Certificate::parse(bench.fleet.account("sam").certificates.front().x509, nullptr);
+
         REQUIRE(sams);
+
         const std::string key = bench.OldBench::machine().key;
         const std::string vouch =
             certs::MachineVouch::make(bench.machine, key, "Front desk", *sams, bench.sam, Time::now());
+
         entry.set("vouch", vouch);
         REQUIRE((bench.believed(entry).standing == EnrolledMachine::Standing::Vouched &&
                  bench.believed(entry).called("Front desk")));
@@ -411,15 +459,20 @@ public:
     {
         Bench bench;
         const auto runs = bench.pc.m.runs.size();
+
         bench.software.offer("evil", test::TestCatalogue::vendor(), bench.stolen,
                              test::OldBench::justNow()); // it grants something itself
+
         const auto [text, sig] = bench.software.next(bench.stolen, test::OldBench::justNow());
+
         REQUIRE((Fs::writeFileAtomic(bench.updates + "/catalog.json", text) &&
                  Fs::writeFileAtomic(bench.updates + "/catalog.json.sig", sig)));
         bench.set(Json().set("report.software", true));
+
         const std::string at = "/admin/assignments/" +
                                std::to_string(bench.assign(
                                    R"({"packages":["evil"],"target":{"all":true},"standing":true,"required":true})"));
+
         REQUIRE(bench.pc.run() == Cli::Ok);
         REQUIRE(bench.pc.run() == Cli::Ok);
         UPDRAFT_COMPARE(bench.s->call("GET", at, bench.admin).body["rows"][0]["why"].asString(),
@@ -427,6 +480,7 @@ public:
         UPDRAFT_COMPARE(bench.pc.m.runs.size(), runs);
 
         std::string why;
+
         const auto file = [&](SettingsSchema::Part part, const std::string& machine, const char* what)
         {
             return SettingsFile
@@ -444,6 +498,7 @@ public:
         };
 
         const char* fix = R"({"assigned":{"app":{"number":1,"required":true}}})";
+
         REQUIRE_MESSAGE(taken(file(SettingsSchema::Part::Software, bench.machine, fix), bench.stolen), why);
         CHECK(
             !taken(file(SettingsSchema::Part::Software, std::string(32, 'e'), fix), bench.stolen)); // another machine's
@@ -462,6 +517,7 @@ public:
     {
         Bench bench;
         std::string why;
+
         const auto taken = [&](SettingsSchema::Part part, const std::string& what, const std::string& by)
         {
             const std::string body =
@@ -470,6 +526,7 @@ public:
                     part, 99, bench.machine, std::chrono::floor<std::chrono::seconds>(Time::now()), *Json::parse(what)
                 }
                     .dump();
+
             return SettingsFile::open(body, Signatures::file(DocumentKind::Settings, body, by), bench.now(),
                                       bench.machine, Time::now(), &why)
                 .has_value();
@@ -489,6 +546,7 @@ public:
              })
         {
             const std::string what = R"({"system":{)" + inside + "}}";
+
             CHECK_MESSAGE(!taken(SettingsSchema::Part::Everyday, what, bench.stolen), what);
             CHECK_MESSAGE(!taken(SettingsSchema::Part::Software, what, bench.stolen), what);
             CHECK_MESSAGE(!taken(SettingsSchema::Part::Protected, what, bench.stolen), what);
@@ -533,13 +591,16 @@ public:
     {
         Bench bench;
         test::LyingServer server(bench.s->base());
+
         const auto at = [&](const char* name)
         {
             return bench.dir.path() + "/" + name;
         };
 
         REQUIRE(Fs::writeFileAtomic(at("kim.key"), Crypto::toBase64(bench.kim), Fs::Access::Private));
+
         std::string said;
+
         const auto fleet = [&](std::vector<std::string> args, const char* answer = "")
         {
             args.insert(args.begin(), "fleet");
@@ -548,7 +609,9 @@ public:
                             "--server", server.base(), "--token-file", ::updraft::test::tokenFile(bench.admin),
                             "--root", bench.rootFile, "--key", at("kim.key")
                         });
+
             const auto result = test::Answered::run(UPDRAFTCTL_EXE, std::move(args), answer);
+
             said = result.output + result.errorOutput;
             return result.exitCode;
         };
@@ -560,9 +623,11 @@ public:
 
         // The output of a script: the machine's own, and then the server's
         const std::string path = "/admin/commands/" + bench.scriptId + "/output";
+
         REQUIRE_MESSAGE((fleet({ "output", "--command", bench.scriptId, "--machine", bench.machine }) == 0 &&
                          has("behind the piano")),
                         said);
+
         const auto info = [](Json& j)
         {
             j.set("chunks", Json(Json::Array{ Json().set("seq", 1).set("stream", "out").set("data", "all is well") }));
@@ -572,6 +637,7 @@ public:
         fleet({ "output", "--command", bench.scriptId, "--machine", bench.machine });
         CHECK_MESSAGE(!(has("all is well") && !has("not encrypted") && !has("fleet server")), said);
         CHECK(server.asked(path) >= 2);
+
         // that nobody has to have written it, because automation ran the script: the approved bytes say who did
         const auto markAutomatic = [](Json& j)
         {
@@ -589,8 +655,11 @@ public:
             Json()
                 .set("reason", "why")
                 .set("command", Json().set("action", "check-now").set("machines", Json(Json::Array{ bench.machine }))));
+
         REQUIRE_MESSAGE(draft.status == 200, draft.text);
+
         const std::string id = draft.body["id"].asString();
+
         const auto change = [](std::string& body)
         {
             body = Text::replaceAll(body, "check-now", "restart");
@@ -600,20 +669,26 @@ public:
         UPDRAFT_COMPARE(fleet({ "drafts", "approve", id, "--yes" }), 2);
         REQUIRE_MESSAGE((fleet({ "drafts", "approve", id }) != 0 && has("Action: restart")),
                         said); // seen, and nobody said yes
+
         int before = bench.s->call("GET", "/admin/commands", bench.admin).body["commands"].size();
+
         server.honest();
         REQUIRE_MESSAGE((fleet({ "drafts", "approve", id }, "yes\n") == 0 && has("Action: check-now")), said);
         UPDRAFT_COMPARE(int(bench.s->call("GET", "/admin/commands", bench.admin).body["commands"].size()), before + 1);
 
         // A script for a machine whose key it swapped for its own
         REQUIRE(Fs::writeFileAtomic(at("script"), "echo secret\n"));
+
         const auto sams = certs::Certificate::parse(bench.fleet.account("sam").certificates.front().x509, nullptr);
+
         REQUIRE(sams);
+
         const std::string vouched = "/admin/machines/" + bench.machine + "/vouch";
         const auto told =
             bench.s->call("POST", vouched, bench.admin,
                           Json().set("vouch", certs::MachineVouch::make(bench.machine, bench.OldBench::machine().key,
                                                                         "", *sams, bench.sam, Time::now())));
+
         REQUIRE_MESSAGE(told.status == 200, told.text);
 
         const std::vector<std::string> push
@@ -624,6 +699,7 @@ public:
 
         REQUIRE_MESSAGE(fleet(push) == 0, said);
         before = bench.s->call("GET", "/admin/commands", bench.admin).body["commands"].size();
+
         const auto changeMachines = [&](Json& j)
         {
             Json all = Json::Array{};

@@ -32,6 +32,7 @@ Rig::Rig(const std::string& desktopSettings, bool relay, bool system, bool vouch
     }
 
     me.saveKey();
+
     FleetServer::Options options;
     options.adminToken = "admin-token";
 
@@ -42,9 +43,12 @@ Rig::Rig(const std::string& desktopSettings, bool relay, bool system, bool vouch
 
     me.serve(dir.filePath("updates"), &options);
     server = std::make_unique<FleetServer>(options);
+
     std::string err;
+
     REQUIRE_MESSAGE(server->start(&err), err);
     test::TestMachines::of(*server);
+
     const std::string url = "http://127.0.0.1:" + std::to_string(server->port());
 
     const std::string config = R"({"scope":"user","policy_repo":"a/b","github_api":")" + url +
@@ -53,6 +57,7 @@ Rig::Rig(const std::string& desktopSettings, bool relay, bool system, bool vouch
                                R"(","report":{"url":")" + url + R"(/v1/report","commands":true},"desktop":)" +
                                desktopSettings + "}";
     auto readConfig = agent::AgentConfig::fromJson(config, &err);
+
     REQUIRE_MESSAGE(readConfig, err);
     readConfig->startupDelayMs = 1000000;
     test::TestMachines::letIn(*server, readConfig->stateDir);
@@ -69,11 +74,13 @@ Rig::Rig(const std::string& desktopSettings, bool relay, bool system, bool vouch
     ui::DeskController::Options otherOptions;
     otherOptions.helloMs = 200;
     otherOptions.lookAgainMs = 100;
+
     otherOptions.serverLookup = [system](std::intptr_t h)
     {
         ipc::Peer peer = ipc::Peer::server(h);
         peer.sameUser = peer.sameUser || peer.admin; // what an administrator starts on Windows belongs to the group
         peer.admin = system;
+
         return peer;
     };
 
@@ -105,6 +112,7 @@ Rig::Rig(const std::string& desktopSettings, bool relay, bool system, bool vouch
         fleet::CommandAction::Desktop, url, QString::fromStdString(dir.filePath("console.ini")),
         QString::fromStdString(agent->engine().machineId()), QStringLiteral("Studio Mac"));
     c->open();
+
     // a report every now and then, as the agent's own timer would
     const auto onTimeout = [this]
     {

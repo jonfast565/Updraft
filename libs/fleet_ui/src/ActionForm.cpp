@@ -183,6 +183,7 @@ QString ActionForm::refusal(const QJsonObject& machine) const
 
         const auto want = QtVersion::parse(m_version);
         const auto have = QtVersion::parse(installed);
+
         return takesVersion() && want && have && *want == *have ? tr("Already on %1").arg(m_version) : QString();
     }
 

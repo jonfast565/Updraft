@@ -13,6 +13,7 @@ using base::Json;
 Json Removed::toJson() const
 {
     Json json;
+
     json.set("at", at).set("reason", reason == Reason::Age ? "age" : "cap");
     json.set(reason == Reason::Age ? "days" : "cap_bytes", limit);
 

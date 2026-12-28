@@ -34,12 +34,14 @@ bool Grant::validHost(std::string_view host)
 const std::vector<std::string>& Grant::managers()
 {
     static const std::vector<std::string> all{ "apt", "dnf", "yum", "zypper", "brew", "winget", "pkgman" };
+
     return all;
 }
 
 std::string Grant::systemName(std::string_view manager) const
 {
     const auto it = names.find(std::string(manager));
+
     return it == names.end() ? std::string() : it->second;
 }
 
@@ -70,6 +72,7 @@ std::string Grant::dump() const
     if (vendor)
     {
         Json object = Json::Object{};
+
         CatalogText::put(&object, "hosts", vendor->hosts);
         CatalogText::put(&object, "licenses", vendor->licenses);
         what.set("vendor", std::move(object));

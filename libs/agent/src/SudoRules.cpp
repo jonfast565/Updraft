@@ -73,6 +73,7 @@ SudoRules SudoRules::load(const std::string& root)
 SudoRules SudoRules::parse(std::string_view text)
 {
     SudoRules rules;
+
     rules.line({}, text, 0);
     return rules;
 }

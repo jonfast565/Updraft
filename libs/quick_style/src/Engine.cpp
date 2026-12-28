@@ -47,9 +47,11 @@ bool Engine::asking()
     };
 
     const auto windows = QGuiApplication::topLevelWindows();
+
     const auto matches = [&open](const QWindow* w)
     {
         const auto parts = w->findChildren<QObject*>();
+
         return std::ranges::any_of(parts, open);
     };
 
@@ -61,6 +63,7 @@ Engine::Engine(QObject* parent)
       m_guard(new Guard)
 {
     static const volatile auto templates = &qml_register_types_QtQuick_Templates;
+
     Q_UNUSED(templates)
     addImportPath(QStringLiteral(":/updraft/modules")); // first, so before Qt's own
     addUrlInterceptor(m_guard.get());
@@ -88,7 +91,9 @@ Engine::~Engine()
 std::unique_ptr<QQuickWindow> Engine::window(const char* module, const char* type, const QVariantMap& properties)
 {
     QQmlComponent component(this);
+
     component.loadFromModule(module, type);
+
     QObject* made = component.createWithInitialProperties(properties);
     auto* window = qobject_cast<QQuickWindow*>(made);
 

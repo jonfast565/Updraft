@@ -25,6 +25,7 @@ PackageRunner::PackageRunner(io::Scheduler& scheduler, Options options, Host hos
 PackageRunner::~PackageRunner()
 {
     *m_alive = false;
+
     m_cancel = true;
 
     if (m_worker.joinable())
@@ -273,6 +274,7 @@ bool PackageRunner::runsStill()
     }
 
     const Done done = m_running->done;
+
     m_running.reset();
     save();
 
@@ -299,6 +301,7 @@ PackageJob::Options PackageRunner::jobOptions(const Entry& entry) const
     options.healthCheckTimeoutMs = entry.extras.healthCheckTimeoutMs;
     options.output.maxOutput = m_opt.maxOutput;
     options.output.lastSeq = 1; // after a possible "queued behind" line
+
     return options;
 }
 
@@ -310,6 +313,7 @@ void PackageRunner::sayStarted(const Entry& entry) const
     }
 
     const bool byTheSystem = fleet::Packages::takesKbs(entry.packages.op) && m_opt.os != OsUpdates::Os::Linux;
+
     m_host.log("info", "command " + entry.id + ": " + fleet::Packages::describe(entry.packages) +
                            (m_kind && !byTheSystem ? " with " + PackageManager::name(*m_kind) : ""));
 }
@@ -356,11 +360,15 @@ void PackageRunner::runNext()
     }
 
     save();
+
     PackageJob::Options options = jobOptions(*m_running);
+
     beginHolds(*m_running, &options);
+
     const auto alive = m_alive;
     const std::string id = m_running->id;
     const bool own = bool(m_running->done); // the agent's own work has no command to stream output to
+
     options.output.onChunk = [this, alive, id, own](ScriptChunk chunk)
     {
         if (!own)
@@ -370,9 +378,11 @@ void PackageRunner::runNext()
     };
 
     sayStarted(*m_running);
+
     auto work = [this, alive, id, packages = m_running->packages, options]
     {
         const PackageJob::Result result = PackageJob::run(packages, options);
+
         auto report = [this, alive, id, result]
         {
             if (*alive)
@@ -562,6 +572,7 @@ void PackageRunner::save() const
     }
 
     Json json;
+
     json.set("waiting", waiting);
 
     if (m_running && !m_running->done)

@@ -2,7 +2,7 @@
 // | File:        MonthDays.h                                                                         |
 // | Description: The days a part picks, month by month.                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/DayRule.h"
@@ -34,6 +34,7 @@ public:
     static year_month monthOf(Day d)
     {
         const year_month_day ymd(d);
+
         return ymd.year() / ymd.month();
     }
 
@@ -44,6 +45,7 @@ public:
     bool allowed(year_month m) const
     {
         const unsigned i = unsigned(m.month());
+
         return (!m_part.inMonths || has(m_part.inMonths, i)) && !has(m_part.exceptMonths, i);
     }
 

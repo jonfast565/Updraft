@@ -37,18 +37,21 @@ std::optional<Reply> HelpKeeper::handle(const std::string& method, const Json& p
     }
 
     const std::string why = ask(p, peer);
+
     return why.empty() ? Reply::ok() : Reply::fail(why);
 }
 
 int HelpKeeper::left() const
 {
     const auto since = m_host.now() - std::chrono::hours(24);
+
     const auto matches = [&](const Asked& a)
     {
         return Time::parseIso(a.request.at).value_or(since) > since;
     };
 
     const auto today = std::ranges::count_if(m_all, matches);
+
     return std::max(0, HelpRequest::kPerDay - int(today));
 }
 
@@ -127,6 +130,7 @@ std::string HelpKeeper::askForRights(const std::string& name, std::int64_t minut
     request.note = base::Text::trimmed(reason);
     request.account = name;
     request.minutes = minutes;
+
     return send(std::move(request), peer);
 }
 
@@ -148,7 +152,9 @@ std::string HelpKeeper::send(HelpRequest r, const ipc::Peer& peer)
     m_host.send(r);
     m_all.push_back({ r, account(peer), {}, r.at });
     keep();
+
     const std::string name = ipc::Peer::nameOf(peer);
+
     m_host.record((name.empty() ? "somebody" : name) + " at this computer asked for " +
                   (r.forRights() ? "administrator rights" : "help"));
     m_host.changed();
@@ -170,6 +176,7 @@ void HelpKeeper::answered(const Json& answer)
     }
 
     m_seen = HelpState::seen(answer["help"]);
+
     bool news = false;
 
     for (const HelpState& s : *states)
@@ -232,6 +239,7 @@ void HelpKeeper::read(const std::string& saved)
 void HelpKeeper::keep()
 {
     const auto old = m_host.now() - std::chrono::days(kKeptDays);
+
     const auto matches = [&](const Asked& a)
     {
         return Time::parseIso(a.changed).value_or(old) <= old;

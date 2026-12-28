@@ -3,7 +3,7 @@
 // | Description: A host serving one image, an agent's downloads folder and the fetcher's output and  |
 // |              result.                                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/StaticHost.h"
@@ -40,6 +40,7 @@ struct FileFetcherRig
         otherDownloads.enabled = true;
         otherDownloads.dir = downloads.path();
         otherDownloads.hosts = { "127.0.0.1" };
+
         return otherDownloads;
     }
 

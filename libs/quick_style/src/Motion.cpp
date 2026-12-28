@@ -11,6 +11,7 @@ bool Motion::reduced()
 {
 #ifdef _WIN32
     BOOL animate = TRUE;
+
     return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0) && !animate;
 #else
     return false; // the desktops have no common setting

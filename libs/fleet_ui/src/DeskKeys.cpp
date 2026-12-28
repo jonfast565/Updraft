@@ -212,6 +212,7 @@ std::optional<std::uint16_t> DeskKeys::named(int qtKey)
     };
 
     const auto it = names.find(qtKey);
+
     return it == names.end() ? std::nullopt : std::optional<std::uint16_t>(*it);
 }
 

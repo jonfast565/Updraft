@@ -16,6 +16,7 @@ base::Json VerifiedCommand::refusal(const std::string& machine, std::string_view
     }
 
     base::Json json;
+
     json.set("type", "command_result")
         .set("machine", machine)
         .set("outcome", "refused")

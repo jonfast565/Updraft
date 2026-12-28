@@ -3,7 +3,7 @@
 // | Description: A registry in memory with a tree of keys, which reports each change before making   |
 // |              it.                                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Registry.h"
@@ -28,6 +28,7 @@ public:
     std::optional<legacy::RegValue> read(const std::string& k, const std::string& n) const override
     {
         const auto found = all.find(k);
+
         return found == all.end() || !found->second.count(n) ? std::nullopt
                                                              : std::optional<legacy::RegValue>(found->second.at(n));
     }

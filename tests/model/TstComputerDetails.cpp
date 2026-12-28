@@ -20,6 +20,7 @@ public:
         details.macs = { "aa:bb:cc:dd:ee:ff" };
         const Json json = details.toJson();
         const auto back = ComputerDetails::read(json);
+
         REQUIRE_MESSAGE(back, json.dump());
         UPDRAFT_COMPARE(back->serial, std::string("C02X Y"));
         REQUIRE(
@@ -40,6 +41,7 @@ public:
         }
 
         REQUIRE(ComputerDetails::read(*Json::parse("{}")));
+
         Json many = Json::Array{};
 
         for (std::size_t i = 0; i <= ComputerDetails::kMaxList; ++i)

@@ -30,6 +30,7 @@ PortalEndpoint::PortalEndpoint(io::Reactor& reactor, AgentEngine& engine)
     };
 
     m_server.setAdmission(who, 4, 16);
+
     auto authorizer = [who](const std::string&, const ipc::Peer& peer)
     {
         return who(peer);
@@ -41,6 +42,7 @@ PortalEndpoint::PortalEndpoint(io::Reactor& reactor, AgentEngine& engine)
 bool PortalEndpoint::listen(const std::string& agentName, std::string* err)
 {
     const bool system = m_engine.config().scope == Scope::System;
+
     m_server.setOpenToUsers(system);
     return m_server.listen(ipc::Client::portalName(agentName), system, err);
 }
@@ -99,6 +101,7 @@ Reply PortalEndpoint::handle(AgentEngine& e, const std::string& method, const Js
     }
 
     const std::string id = p["id"].asString();
+
     const auto done = [](const std::string& why)
     {
         return why.empty() ? Reply::ok() : Reply::fail(why);
@@ -117,6 +120,7 @@ Reply PortalEndpoint::handle(AgentEngine& e, const std::string& method, const Js
     if (method == "portalIcon")
     {
         const Json icon = e.portalIcon(p["icon"].asString());
+
         return icon.size() > 0 ? Reply::ok(icon) : Reply::fail("not-offered");
     }
 
@@ -146,6 +150,7 @@ Reply PortalEndpoint::handle(AgentEngine& e, const std::string& method, const Js
     }
 
     const Json one = e.portalPackage(id);
+
     return one.size() > 0 ? Reply::ok(one) : Reply::fail("not-offered");
 }
 

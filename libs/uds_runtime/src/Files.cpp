@@ -58,6 +58,7 @@ std::string Files::absoluteFolderOf(const std::string& path)
     std::error_code ec;
     const fs::path text = Fs::path(path);
     const std::string abs = text.is_absolute() ? path : Fs::utf8(fs::current_path(ec) / text);
+
     return AtomicFile::folderOf(AtomicFile::cleanPath(abs));
 }
 
@@ -65,6 +66,7 @@ std::string Files::canonical(const std::string& p)
 {
     std::error_code ec;
     const fs::path canonical = fs::canonical(Fs::path(p), ec);
+
     return ec ? std::string()
               : Fs::utf8(canonical.generic_u8string()); // '/' on Windows too, as Fs::cleanPath writes it
 }
@@ -144,6 +146,7 @@ private:
 int Files::modeOf(const std::string& path)
 {
     const fs::file_status targetStatus = AtomicFile::targetStatus(path);
+
     return fs::exists(targetStatus) ? int(targetStatus.permissions() & fs::perms::all) : -1;
 }
 
@@ -156,6 +159,7 @@ bool Files::setMode(const std::string& path, int mode)
     }
 
     std::error_code ec;
+
     fs::permissions(Fs::path(path), fs::perms(mode) & fs::perms::all, fs::perm_options::replace, ec);
     return !ec;
 #else
@@ -176,6 +180,7 @@ bool Files::setMode(const std::string& path, int mode)
     struct stat st{};
     const bool planted = ::fstat(fd, &st) != 0 || (S_ISREG(st.st_mode) && st.st_nlink > 1 && at.othersCanWrite());
     const bool ok = !planted && ::fchmod(fd, mode_t(mode & 07777)) == 0;
+
     ::close(fd);
     return ok;
 #endif
@@ -185,6 +190,7 @@ bool Files::isInside(const std::string& child, const std::string& root)
 {
     const std::string text = canonical(child);
     const std::string currentCanonical = canonical(root);
+
     return !text.empty() && !currentCanonical.empty() && text.rfind(currentCanonical + "/", 0) == 0;
 }
 
@@ -231,6 +237,7 @@ std::vector<std::string> Files::missingDirs(const std::string& dir)
     while (!cur.empty() && !exists(cur))
     {
         chain.insert(chain.begin(), cur);
+
         const std::string parent = folderOf(cur);
 
         if (parent == cur)
@@ -270,6 +277,7 @@ bool Files::makePath(const std::string& dir)
     }
 
     std::error_code ec;
+
     fs::create_directories(Fs::path(dir), ec);
     return !ec;
 #else
@@ -281,9 +289,11 @@ bool Files::removeEmptyDir(const std::string& dir)
 {
 #ifdef _WIN32
     std::error_code ec;
+
     return Place::refusal(dir).empty() && fs::remove(Fs::path(dir), ec) && !ec;
 #else
     const Place at(dir);
+
     return at.ok() && ::unlinkat(at.folder(), at.name(), AT_REMOVEDIR) == 0;
 #endif
 }
@@ -307,6 +317,7 @@ bool Files::renameOver(const std::string& from, const std::string& to, std::stri
     }
 
     std::error_code ec;
+
     fs::rename(Fs::path(from), Fs::path(to), ec);
     return !ec || fail(err, ec.message());
 #else
@@ -331,6 +342,7 @@ bool Files::removeFileOrLink(const std::string& path)
     }
 
     std::error_code ec;
+
     return fs::remove(Fs::path(path), ec) && !ec;
 #else
     const Place at(path);
@@ -462,6 +474,7 @@ bool Files::syncFile(const std::string& path, std::string* err)
     }
 
     const bool ok = FlushFileBuffers(h) != 0;
+
     CloseHandle(h);
     return ok || fail(err, "cannot sync " + path);
 #else
@@ -479,8 +492,10 @@ bool Files::syncFile(const std::string& path, std::string* err)
         const bool ok = full ? ::fcntl(fd, F_FULLFSYNC) == 0 || ::fsync(fd) == 0 : ::fsync(fd) == 0;
 #else
         (void)full;
+
         const bool ok = ::fsync(fd) == 0;
 #endif
+
         ::close(fd);
         return ok;
     };
@@ -512,6 +527,7 @@ std::vector<std::string> Files::list(const std::string& dir, bool* ok)
     }
 
     *ok = !ec;
+
     return names;
 #else
     return Place::list(dir, ok);
@@ -589,6 +605,7 @@ bool Files::removeTree(const std::string& path, std::string* err)
     }
 
     std::error_code ec;
+
     fs::remove_all(Fs::path(path), ec);
 #else
     emptyAndRemove(path);
@@ -705,6 +722,7 @@ bool Files::installFile(const std::string& src, const std::string& dest, const s
     while ((n = in.read(buf.data(), buf.size())) > 0)
     {
         const std::string_view chunk(buf.data(), std::size_t(n));
+
         hash.add(chunk);
 
         if (!out.write(chunk))
@@ -773,10 +791,12 @@ std::string Files::readLink(const std::string& path)
 #ifdef _WIN32
     std::error_code ec;
     const fs::path result = fs::read_symlink(Fs::path(path), ec);
+
     return ec ? std::string() : Fs::utf8(result);
 #else
     std::string buf(4096, '\0');
     const ssize_t n = ::readlink(path.c_str(), buf.data(), buf.size());
+
     return n > 0 ? buf.substr(0, std::size_t(n)) : std::string();
 #endif
 }
@@ -978,7 +998,9 @@ std::string Files::doubtAbout(const Source& in, const std::string& path)
 
 #ifdef _WIN32
     (void)in;
+
     std::string why;
+
     return base::TrustedPath::isTrusted(folderOf(path), &why) && base::TrustedPath::isTrusted(path, &why)
                ? std::string()
                : why;
@@ -1018,6 +1040,7 @@ bool Files::read(const std::string& path, std::int64_t maxBytes, bool rootOwned,
 
     std::error_code ec;
     const auto size = fs::file_size(Fs::path(path), ec);
+
     const auto tooBig = [&]
     {
         return fail(err, path + " is larger than " + std::to_string(maxBytes) + " bytes");
@@ -1030,6 +1053,7 @@ bool Files::read(const std::string& path, std::int64_t maxBytes, bool rootOwned,
 
     // read to the end, not to the stat size: /proc and pipes report 0
     out->clear();
+
     std::string buf(64 * 1024, '\0');
     std::ptrdiff_t n = 0;
 

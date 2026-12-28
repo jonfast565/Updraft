@@ -61,6 +61,7 @@ constexpr Chooser kChoosers[] =
 CommandLine AssignCommand::options()
 {
     CommandLine line("updraftctl fleet", "Software for machines, and requests for it");
+
     line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {
@@ -105,6 +106,7 @@ std::string AssignCommand::joined(const Json& list)
 bool AssignCommand::number(const std::string& s)
 {
     std::int64_t n = 0;
+
     return Text::toInt64(s, &n) && n > 0;
 }
 
@@ -165,6 +167,7 @@ int AssignCommand::run(const std::vector<std::string>& args)
     }
 
     const AssignCommand command(line);
+
     return line.positional()[0] == "requests" ? command.runRequests() : command.runAssign();
 }
 
@@ -176,6 +179,7 @@ int AssignCommand::runRequests() const
     }
 
     const bool good = m_args.size() == 2 && (m_args[0] == "approve" || m_args[0] == "deny") && number(m_args[1]);
+
     return good ? answer(m_args[1], m_args[0] == "approve") : bad("say approve or deny, and the number of the request");
 }
 
@@ -228,6 +232,7 @@ std::optional<Json> AssignCommand::call(const std::string& method, const std::st
                                         std::string* why) const
 {
     const std::string server = m_p.value("server");
+
     return FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("token-file")), method, path,
                               body.isNull() ? std::string() : body.dump(), why);
 }
@@ -243,7 +248,9 @@ bool AssignCommand::agreed(const std::string& question) const
     }
 
     std::cout << " Go on? [y/N] " << std::flush;
+
     std::string typed;
+
     return std::getline(std::cin, typed) && (typed == "y" || typed == "yes");
 }
 
@@ -276,6 +283,7 @@ std::string AssignCommand::what(const Json& a)
 {
     const std::string packages = joined(a["packages"]);
     const std::string collection = a["collection"].asString();
+
     return (collection.empty() ? packages : "collection " + collection + " (" + packages + ")") + "   for " +
            who(a["target"]) + "   " +
            (a["required"].asBool()   ? "required"
@@ -325,12 +333,14 @@ int AssignCommand::show(const std::string& id) const
     }
 
     std::cout << what(*answer) << "\n";
+
     bool untold = false;
 
     for (const Json& r : (*answer)["rows"].array())
     {
         const std::string& state = r["state"].asString();
         const std::string& reason = r["why"].asString();
+
         untold = untold || state == "unknown";
         std::cout << "  " << r["machine"].asString().substr(0, 12) << "   " << r["package"].asString() << "   "
                   << (state == "has"       ? "installed"
@@ -415,6 +425,7 @@ int AssignCommand::add(const std::vector<std::string>& packages) const
 
     const auto result = std::int64_t((*seen)["machines"].size());
     const auto unsure = (*seen)["undetermined"].asInt();
+
     std::cout << (m_p.isSet("collection") ? "Collection " + m_p.value("collection") : Text::join(packages, ", "))
               << " for " << who(json) << "\n";
 

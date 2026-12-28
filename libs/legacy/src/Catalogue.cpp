@@ -47,6 +47,7 @@ std::string Catalogue::fetch()
     }
 
     const std::string why = take(*file);
+
     judge();
     return why;
 }

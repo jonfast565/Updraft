@@ -20,6 +20,7 @@ EnrolCode MachineRegisterBench::code(int uses, const std::string& only, std::chr
     }
 
     const auto answer = s.call("POST", "/admin/enrolment/codes", "shared", json);
+
     REQUIRE_MESSAGE(answer.status == 200, answer.text);
     return code;
 }
@@ -31,10 +32,13 @@ test::AccountsServer::Answer MachineRegisterBench::post(const std::string& path,
     request.method = "POST";
     request.url = s.base() + path;
     request.body = body;
+
     request.setHeader("Content-Type", "application/json");
     request.setHeader("Authorization",
                       authorization.empty() ? "none" : authorization); // or the test helper would sign it
+
     const auto result = test::Fetch::run(std::move(request));
+
     return { result.status, base::Json::parse(result.body).value_or(base::Json()), result.body };
 }
 
@@ -59,6 +63,7 @@ Hand MachineRegisterBench::joined(const std::string& machine)
     };
 
     const auto joined = join(&hand, code());
+
     REQUIRE_MESSAGE(joined.status == 200, joined.text);
     return hand;
 }

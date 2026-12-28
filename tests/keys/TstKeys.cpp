@@ -37,6 +37,7 @@ public:
     void whichKeyApproves()
     {
         Bench bench;
+
         REQUIRE(!bench.ring()->approver());
         REQUIRE(!bench.ring()->approvalKey().ok());
         REQUIRE_MESSAGE(bench.ring()->add(bench.a, &bench.why), bench.why);
@@ -46,14 +47,19 @@ public:
     void askingWhetherOneIsSavedReadsNoSecret()
     {
         Bench bench;
+
         REQUIRE(bench.ring()->add(bench.a, &bench.why));
+
         const auto ring = bench.ring();
+
         bench.store->reads = 0;
         REQUIRE((ring->approver() && ring->all().size() == 1));
         UPDRAFT_COMPARE(bench.store->reads, 0);
         REQUIRE((ring->approvalKey().ok() && ring->approvalKey().ok()));
         UPDRAFT_COMPARE(bench.store->reads, 1); // then held
+
         const std::string text = *Fs::readFile(bench.file, 65536);
+
         REQUIRE(!Text::contains(text, Crypto::toBase64(bench.a)));
         REQUIRE(!Text::contains(text, Crypto::toBase64(bench.a).substr(0, 40)));
     }
@@ -61,11 +67,16 @@ public:
     void anotherKeyRetiresTheFirst()
     {
         Bench bench;
+
         REQUIRE((bench.ring()->add(bench.a, &bench.why) && bench.ring()->add(bench.b, &bench.why)));
+
         const auto ring = bench.ring();
+
         UPDRAFT_COMPARE(ring->approvalKey().key, bench.b);
         UPDRAFT_COMPARE(int(ring->all().size()), 2);
+
         const auto opening = ring->openingKeys();
+
         REQUIRE(
             (opening.size() == 2 && std::ranges::count(opening, bench.a) == 1)); // still opens what was sealed to it
         REQUIRE(ring->add(bench.a, &bench.why));                                 // and may come back
@@ -83,14 +94,18 @@ public:
     void aRefusalIsNotAskedTwice()
     {
         Bench bench;
+
         REQUIRE(bench.ring()->add(bench.a, &bench.why));
+
         const auto ring = bench.ring();
+
         bench.store->refuse = true;
         bench.store->reads = 0;
 
         for (int i = 0; i < 3; ++i)
         {
             const auto approvalKey = ring->approvalKey();
+
             REQUIRE((!approvalKey.ok() && approvalKey.refused &&
                      Text::contains(approvalKey.error, "refused by the test store")));
         }
@@ -106,6 +121,7 @@ public:
     void whatIsDamagedIsSaidAndNotWrittenOver()
     {
         Bench bench;
+
         REQUIRE(bench.ring()->add(bench.a, &bench.why));
         bench.store->set(Bench::entry(bench.a), Crypto::toBase64(bench.b)); // another key under its name
         REQUIRE(Text::contains(bench.ring()->approvalKey().error, "damaged"));
@@ -117,7 +133,9 @@ public:
         {
             // every way to lose the end of it
             REQUIRE(Fs::writeFileAtomic(bench.file, good.substr(0, cut)));
+
             std::string problem;
+
             REQUIRE((bench.ring()->all(&problem).empty() && !problem.empty()));
             REQUIRE((!bench.ring()->add(bench.b, &bench.why) && !bench.ring()->approvalKey().ok()));
             UPDRAFT_COMPARE(*Fs::readFile(bench.file, 65536), good.substr(0, cut));
@@ -130,7 +148,9 @@ public:
              })
         {
             REQUIRE(Fs::writeFileAtomic(bench.file, bad));
+
             std::string problem;
+
             REQUIRE((bench.ring()->all(&problem).empty() && !problem.empty()));
         }
     }
@@ -138,6 +158,7 @@ public:
     void whatIsNotSavedChangesNothing()
     {
         Bench bench;
+
         REQUIRE(bench.ring()->add(bench.a, &bench.why));
         bench.store->full = true;
         REQUIRE(!bench.ring()->add(bench.b, &bench.why));
@@ -153,6 +174,7 @@ public:
     void theOrderOfLooking()
     {
         Bench bench;
+
         KeyRing::use(bench.ring());
         REQUIRE(Text::contains(ApprovalKey::find({}).error, "key import"));
         REQUIRE(KeyRing::shared().add(bench.a, &bench.why));
@@ -176,10 +198,12 @@ public:
         std::ostringstream out;
         std::ostringstream err;
         std::string typed = "ghp_madeUp";
+
         const auto run = [&](const std::vector<std::string>& args)
         {
             out.str({});
             err.str({});
+
             const auto typeKey = [&](const std::string&, std::string*)
             {
                 return std::optional<std::string>(typed);
@@ -190,6 +214,7 @@ public:
 
         const std::string file = bench.put("a.key", Crypto::toBase64(bench.a));
         const std::string print = fleet::KeyFingerprint::of(Bench::pub(bench.a));
+
         UPDRAFT_COMPARE(run({ "show" }), 0);
         REQUIRE(Text::contains(out.str(), "no approval key"));
         UPDRAFT_COMPARE(run({ "import", bench.put("bad.key", "nonsense") }), 1);
@@ -238,6 +263,7 @@ public:
         std::ostringstream out;
         std::ostringstream err;
         std::string typed;
+
         const auto echo = [&](const std::string&, std::string*)
         {
             // types what was shown
@@ -255,11 +281,14 @@ public:
         };
 
         const std::string file = bench.dir.filePath("copy");
+
         UPDRAFT_COMPARE(run(*ring, { "backup", file }), 1); // nothing to back up
         REQUIRE(ring->add(bench.a, &bench.why));
         err.str({});
         UPDRAFT_COMPARE(run(*ring, { "backup", file }), 0);
+
         KeyRing other(std::make_shared<Store>(), bench.dir.filePath("other.json"));
+
         UPDRAFT_COMPARE(run(other, { "restore", file }), 0);
         UPDRAFT_COMPARE(other.secretOf(Bench::pub(bench.a)).key, bench.a);
         typed = keys::RecoveryCode::make();
@@ -273,6 +302,7 @@ public:
     {
         Bench bench;
         auto ring = bench.ring();
+
         REQUIRE(!ring->activateNext(&bench.why));
         REQUIRE((ring->add(bench.a, &bench.why) && ring->addNext(bench.b, &bench.why)));
         REQUIRE(!ring->addNext(Crypto::generateKeyPair().secretKey, &bench.why)); // two at most
@@ -287,7 +317,9 @@ public:
     void theRecoveryCode()
     {
         const std::string code = keys::RecoveryCode::make();
+
         UPDRAFT_COMPARE(code.size(), std::size_t(44));
+
         std::string typed;
 
         for (const char c : code)
@@ -297,8 +329,10 @@ public:
 
         UPDRAFT_COMPARE(keys::RecoveryCode::read(typed).value_or(""), code);
         UPDRAFT_COMPARE(keys::RecoveryCode::publicKey(typed), keys::RecoveryCode::publicKey(code));
+
         std::string wrong = code;
         wrong[0] = wrong[0] == 'A' ? 'B' : 'A';
+
         REQUIRE((!keys::RecoveryCode::read(wrong) && !keys::RecoveryCode::read("") &&
                  keys::RecoveryCode::publicKey(wrong).empty()));
         REQUIRE(keys::RecoveryCode::make() != code);
@@ -311,9 +345,12 @@ public:
         const std::string root = Crypto::generateKeyPair().secretKey;
         const std::string pub = Bench::pub(root);
         const auto ring = bench.ring();
+
         REQUIRE((ring->add(bench.a, &bench.why) && !ring->hasRootKey(pub)));
         REQUIRE_MESSAGE(ring->saveRootKey(root, true, &bench.why), bench.why);
+
         const auto again = bench.ring();
+
         bench.store->reads = 0;
         REQUIRE((again->hasRootKey(pub) && !again->hasRootKey(Bench::pub(bench.b))));
         UPDRAFT_COMPARE(bench.store->reads, 0);
@@ -324,8 +361,11 @@ public:
 
         const std::string code = keys::RecoveryCode::make();
         const std::string file = bench.dir.filePath("backup");
+
         UPDRAFT_COMPARE(keys::KeyBackup::write(*again, keys::RecoveryCode::publicKey(code), file), std::string());
+
         const auto entries = keys::KeyBackup::open(file, code, &bench.why);
+
         REQUIRE((entries && entries->size() == 1));
 
         bench.store->stuck = true;
@@ -348,9 +388,11 @@ public:
         const std::string pub = Bench::pub(root);
         const std::chrono::hours day{ 24 };
         const auto start = base::Time::now();
+
         const auto later = [&](int days)
         {
             auto ring = bench.ring();
+
             auto clock = [=]
             {
                 return start + days * day;
@@ -376,7 +418,9 @@ public:
         REQUIRE(!later(1)->saveRootKey(bench.b, true, &bench.why)); // another fleet's would take its place
         REQUIRE(!later(1)->copyRootTo(bench.dir.filePath("no/such/folder/root.key")).empty());
         REQUIRE(!later(1)->savedRoot()->copied);
+
         const std::string copy = bench.dir.filePath("copy.key");
+
         UPDRAFT_COMPARE(later(1)->copyRootTo(copy), std::string());
         REQUIRE((base::TrustedPath::isPrivate(copy) && keys::ApprovalKey::load(keys::KeyRef::file(copy)).key == root));
         REQUIRE((later(1)->savedRoot()->copied && !later(31)->hasRootKey(pub) && later(1)->removeRootKey(&bench.why)));
@@ -393,10 +437,15 @@ public:
             Bench bench;
             const std::string root = Crypto::generateKeyPair().secretKey;
             const std::string pub = Bench::pub(root);
+
             REQUIRE((bench.ring()->add(bench.a, &bench.why) && bench.ring()->saveRootKey(root, true, &bench.why)));
+
             auto index = *base::Json::parse(*Fs::readFile(bench.file, 1 << 16));
+
             REQUIRE(Fs::writeFileAtomic(bench.file, index.set("root_saved", date).dump()));
+
             const auto ring = bench.ring();
+
             REQUIRE((ring->approvalKey().key == bench.a && ring->savedRoot() && !ring->savedRoot()->copied &&
                      ring->hasRootKey(pub)));
             UPDRAFT_COMPARE(ring->copyRootTo(bench.dir.filePath("copy")), std::string());
@@ -408,6 +457,7 @@ public:
     {
         Bench bench;
         const auto ring = bench.ring();
+
         REQUIRE((ring->add(bench.a, &bench.why) && ring->holds(KeyFingerprint::of(Bench::pub(bench.a))) &&
                  !ring->holds(KeyFingerprint::of(Bench::pub(bench.b))) && !ring->holds("")));
         REQUIRE((ring->add(bench.b, &bench.why) &&
@@ -421,9 +471,11 @@ public:
         const std::string code = keys::RecoveryCode::make();
         const std::string to = keys::RecoveryCode::publicKey(code);
         const std::string file = bench.dir.filePath("backup");
+
         REQUIRE((ring->add(bench.a, &bench.why) && ring->addNext(bench.b, &bench.why)));
         UPDRAFT_COMPARE(keys::KeyBackup::write(*ring, to, file), std::string());
         REQUIRE(keys::KeyBackup::covers(*ring, to, file));
+
         const std::string text = *Fs::readFile(file, 1 << 20);
 
         for (const std::string& k : { bench.a, bench.b })
@@ -438,9 +490,12 @@ public:
                  Text::contains(bench.why, "another backup")));
 
         const auto entries = keys::KeyBackup::open(file, code, &bench.why);
+
         REQUIRE(entries);
+
         KeyRing other(std::make_shared<Store>(), bench.dir.filePath("other.json"));
         const std::string own = Crypto::generateKeyPair().secretKey;
+
         REQUIRE(other.add(own, &bench.why));
         UPDRAFT_COMPARE(other.restore(*entries, &bench.why).value_or(-1), 2);
         UPDRAFT_COMPARE(other.approver()->publicKey, Bench::pub(own)); // what is in use here stays in use

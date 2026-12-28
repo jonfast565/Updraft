@@ -55,6 +55,7 @@ std::unique_ptr<legacy::Stream> MacTcp::connect(const std::string& server, int p
     if (!to)
     {
         *why = "that name is not known";
+
         return nullptr;
     }
 
@@ -64,6 +65,7 @@ std::unique_ptr<legacy::Stream> MacTcp::connect(const std::string& server, int p
     }
 
     *why = "nobody answers on port " + std::to_string(port);
+
     return nullptr;
 }
 

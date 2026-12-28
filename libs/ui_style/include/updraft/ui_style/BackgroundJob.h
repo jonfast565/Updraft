@@ -2,7 +2,7 @@
 // | File:        BackgroundJob.h                                                                     |
 // | Description: One piece of slow work at a time, off the window's thread.                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui_style/Export.h"
@@ -35,6 +35,7 @@ public:
     void cancel()
     {
         State was = State::Free;
+
         m_state.compare_exchange_strong(was, State::Cancelled);
     }
 

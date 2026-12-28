@@ -21,6 +21,7 @@ using fleet::ScriptLanguages;
 std::string ScriptRunner::fileName(const std::string& interpreter)
 {
     const fleet::ScriptLanguageDef* def = ScriptLanguages::find(interpreter);
+
     return def ? def->fileName : "script";
 }
 
@@ -62,6 +63,7 @@ base::Process::Options ScriptRunner::processOptions(const Options& options, int 
     process.workingDir = folder;
     process.mergeStderr = false;
     process.captureStderr = true;
+
     process.onOutput = [&chunks](std::string_view bytes)
     {
         chunks.add("out", bytes);
@@ -80,6 +82,7 @@ base::Process::Options ScriptRunner::processOptions(const Options& options, int 
     };
 
     process.processGroup = true;
+
     process.paused = [&options]
     {
         return options.pause && options.pause->load();
@@ -121,8 +124,11 @@ ScriptResult ScriptRunner::run(const fleet::Script& script, const Options& optio
     OutputChunker chunks(options);
     const auto process = processOptions(options, script.timeoutSec, work.path(), chunks);
     const std::string program = line.front();
+
     line.erase(line.begin());
+
     const auto outcome = base::Process::run(program, line, process);
+
     chunks.finish();
 
     result.started = outcome.started;
@@ -157,6 +163,7 @@ bool ScriptRunner::checkHolds(const ScriptCheck& c, const std::string& captured,
                               const Options& options)
 {
     const bool ended = r.started && !r.timedOut && !r.cancelled && !r.crashed;
+
     const auto exists = [](const std::string& path)
     {
         return base::Fs::existsAny(path);
@@ -171,6 +178,7 @@ bool ScriptRunner::checkHolds(const ScriptCheck& c, const std::string& captured,
     otherOptions.timeoutMs = 60 * 1000;
     otherOptions.discardOutput = true;
     otherOptions.environment = ExternalInstaller::cleanEnvironment(options.os);
+
     otherOptions.cancelled = [&options]
     {
         return options.cancel && options.cancel->load();

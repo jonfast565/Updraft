@@ -85,6 +85,7 @@ int MainClient::takeOver(const Words& words)
 
     constexpr int kPatience = 60; // seconds, for the old client to end
     const win9x::TakeOver::Window window(folder);
+
     return in(folder, words, kPatience);
 }
 
@@ -131,7 +132,9 @@ int MainClient::in(const std::string& folder, const Words& words, int patience)
     win9x::Win9xHost host;
     legacy::Cli cli(host, folder);
     const int code = cli.run(words);
+
     std::fputs(cli.output().c_str(), stdout);
+
     std::string why;
 
     if (code == legacy::Cli::Usage || legacy::Files::write(host, folder + "\\status.ini", cli.view().ini(), &why))

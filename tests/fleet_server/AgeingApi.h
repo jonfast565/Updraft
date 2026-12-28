@@ -3,7 +3,7 @@
 // | Description: A server whose data file a test can open too, to let a machine's last report grow   |
 // |              old.                                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../apps/updraft-fleet-server/FleetServer.h"
@@ -22,6 +22,7 @@ struct AgeingApi
         {
             FleetServer::Options options;
             options.dataFile = dir.filePath("fleet.sqlite");
+
             return options;
         }()
     };

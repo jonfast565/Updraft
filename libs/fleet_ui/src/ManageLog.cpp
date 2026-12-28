@@ -167,12 +167,14 @@ void ManageLog::add(const manage::Messages::Lines& lines)
 
     static const std::array<QString, 4> kLevels{ tr("Error"), tr("Warning"), tr("Info"), tr("Debug") };
     static constexpr std::array<int, 4> kTones{ 5, 4, 1, 1 };
+
     m_left += lines.left;
 
     for (const manage::LogLine& l : lines.items)
     {
         const QString key = QString::number(++m_next);
         const auto at = std::size_t(l.level);
+
         m_lines.insert(key, l);
         m_shown.prepend(
             {
@@ -192,6 +194,7 @@ void ManageLog::add(const manage::Messages::Lines& lines)
     while (m_shown.size() > kKeep)
     {
         const QString oldest = m_shown.takeLast()["key"].toString();
+
         m_lines.remove(oldest);
 
         if (oldest == m_chosen)
@@ -243,6 +246,7 @@ void ManageLog::searched(const manage::Messages::Progress& p)
 QString ManageLog::backTo() const
 {
     const QDateTime time = QDateTime::fromMSecsSinceEpoch(qint64(m_reached));
+
     return time.date() == QDate::currentDate() ? time.toString(QStringLiteral("HH:mm"))
                                                : time.toString(QStringLiteral("yyyy-MM-dd HH:mm"));
 }
@@ -272,6 +276,7 @@ void ManageLog::choose(const QString& key)
 QString ManageLog::about() const
 {
     const auto it = m_lines.find(m_chosen);
+
     return it == m_lines.end() ? QString() : MachineText::clean(it->text);
 }
 

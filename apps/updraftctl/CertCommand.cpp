@@ -77,6 +77,7 @@ std::string day(base::TimePoint t)
 CommandLine CertCommand::options()
 {
     CommandLine line("updraftctl cert", "Certificates, accounts and the trust file");
+
     TrustOption::add(&line);
     TrustPlace::add(&line);
     line.add({ "root-key", "file", "The root's private key", "" })
@@ -254,6 +255,7 @@ std::optional<Issuer::Validity> CertCommand::validity(int days, std::string* why
     if (m_p.isSet("days") && (!Text::toInt64(m_p.value("days"), &n) || n < 1 || n > 2 * kRootDays))
     {
         *why = "--days takes a number of days";
+
         return std::nullopt;
     }
 
@@ -318,6 +320,7 @@ std::optional<std::string> CertCommand::ownKey(std::string* why) const
         if (Fs::existsAny(m_p.value("key-out")))
         {
             *why = m_p.value("key-out") + " is there already; it is left as it is";
+
             return std::nullopt;
         }
 
@@ -332,6 +335,7 @@ std::optional<std::string> CertCommand::ownKey(std::string* why) const
     if (!ring.lasting())
     {
         *why = "this computer has no secret store for the key: say where to write it with --key-out FILE";
+
         return std::nullopt;
     }
 
@@ -353,6 +357,7 @@ std::optional<std::string> CertCommand::ownKey(std::string* why) const
     }
 
     const bool saved = active ? ring.addNext(pair.secretKey, why) : ring.add(pair.secretKey, why);
+
     return saved ? std::optional(pair.secretKey) : std::nullopt;
 }
 
@@ -399,6 +404,7 @@ int CertCommand::request() const
     }
 
     const std::string fingerprint = KeyFingerprint::of(ApprovalKey::publicKeyOf(*key));
+
     m_w.out << (leaves ? "left a request with " + m_p.value("server") : "wrote " + out) << " for key "
             << KeyFingerprint::shortForm(fingerprint) << ". It holds no secret"
             << (leaves ? "\n" : ": give it to whoever has the root\n")
@@ -434,6 +440,7 @@ std::vector<std::string> CertCommand::rights(std::string* why) const
         if (trimmed == "commands")
         {
             const std::vector<std::string> all = commandRights();
+
             out.insert(out.end(), all.begin(), all.end());
             continue;
         }
@@ -444,6 +451,7 @@ std::vector<std::string> CertCommand::rights(std::string* why) const
         if (!known)
         {
             *why = "\"" + trimmed + "\" is not a right";
+
             return {};
         }
 
@@ -469,12 +477,14 @@ std::optional<Renewal> CertCommand::readRequest(std::string* why) const
     if (what.empty())
     {
         *why = "name the request: its file, or its account";
+
         return std::nullopt;
     }
 
     if (Fs::existsAny(what))
     {
         const auto text = Fs::readFile(what, Renewal::kMaxBytes, why);
+
         return text ? Renewal::parse(*text, why) : std::nullopt;
     }
 
@@ -524,6 +534,7 @@ std::optional<Renewal> CertCommand::readRequest(std::string* why) const
                ? "no request of " + what + " waits"
                : "more than one key waits as " + what +
                      ", and one may be a thief's: say which with --fingerprint, as its owner reads it out";
+
     return std::nullopt;
 }
 
@@ -569,6 +580,7 @@ std::optional<Issuer> CertCommand::issuer(const std::string& certificate, const 
     if (!key.ok())
     {
         *why = key.error;
+
         return std::nullopt;
     }
 
@@ -582,6 +594,7 @@ std::optional<TrustEditor> CertCommand::editor(std::string* why) const
         if (!m_p.isSet(need))
         {
             *why = std::string("this needs --") + need + " FILE";
+
             return std::nullopt;
         }
     }
@@ -595,6 +608,7 @@ std::optional<TrustEditor> CertCommand::editor(std::string* why) const
     }
 
     m_from = std::move(*from);
+
     // What this computer has seen is the measure, if it is this fleet it knows: an older file may leave out that
     // somebody was revoked.
     const Trust given = Certificate::trustIn(root->certificate());
@@ -608,6 +622,7 @@ std::optional<TrustEditor> CertCommand::editor(std::string* why) const
     }
 
     why->clear();
+
     const bool ours = !seen.root().empty() && (seen.root() == key || seen.home() == key || after.root() == key);
     auto edited = m_from.edit(std::move(*root), ours ? seen : given, why);
 
@@ -1065,6 +1080,7 @@ void CertCommand::printReach(std::int64_t serial) const
     }
 
     const auto reach = fleet::TrustReach::of(*machines, serial);
+
     m_w.out << "  " << reach.text() << "\n";
 
     for (const auto& l : reach.late)
@@ -1319,10 +1335,13 @@ int CertCommand::show() const
 int CertCommand::trust(const std::vector<std::string>& args, const World& w)
 {
     CommandLine line("updraftctl fleet trust", "The fleet this computer works for");
+
     TrustOption::add(&line);
     line.add({ "server", "url", "Take the newest trust file from this fleet server", "" })
         .positionals(0, 1, "[ROOT.pem]");
+
     std::string why;
+
     const auto fail = [&](const std::string& text)
     {
         w.err << "error: " << text << "\n";

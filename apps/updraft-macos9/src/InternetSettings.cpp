@@ -32,6 +32,7 @@ legacy::ProxySettings InternetSettings::proxies()
     for (int i = 0; i < count && at < direct.size(); ++i)
     {
         const std::string domain = pascalText(direct, at);
+
         at += domain.size() + 1;
 
         if (!domain.empty())

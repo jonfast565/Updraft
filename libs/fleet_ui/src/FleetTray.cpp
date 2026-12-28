@@ -15,6 +15,7 @@ FleetTray::FleetTray(QObject* parent)
     : QObject(parent)
 {
     using ui_style::Glyph;
+
     m_status = m_menu.addAction(QString());
     m_status->setEnabled(false);
     m_menu.addSeparator();
@@ -60,6 +61,7 @@ FleetTray::FleetTray(QObject* parent)
     connect(m_send, &QAction::triggered, this, &FleetTray::sendRequested);
     connect(m_refresh, &QAction::triggered, this, &FleetTray::refreshRequested);
     connect(m_mute, &QAction::toggled, this, &FleetTray::muteToggled);
+
     const auto openWindow = [this]
     {
         emit openRequested();
@@ -107,13 +109,18 @@ QString FleetTray::tooltipFor(State s, int attention)
 QIcon FleetTray::iconFor(State s, bool monochrome)
 {
     QPixmap pm(64, 64);
+
     pm.fill(Qt::transparent);
+
     QPainter painter(&pm);
+
     painter.setRenderHint(QPainter::Antialiasing);
+
     const QColor base = monochrome              ? QColor(Qt::black)
                         : s == State::Attention ? QColor("#d97706")
                         : s == State::Healthy   ? QColor("#0f9d8a")
                                                 : QColor("#64748b");
+
     painter.setBrush(base);
     painter.setPen(Qt::NoPen);
     painter.drawRect(6, 3, 52, 40);
@@ -154,7 +161,9 @@ QIcon FleetTray::iconFor(State s, bool monochrome)
     }
 
     painter.end();
+
     QIcon icon(pm);
+
     icon.setIsMask(monochrome);
     return icon;
 }
@@ -162,12 +171,14 @@ QIcon FleetTray::iconFor(State s, bool monochrome)
 void FleetTray::serve(ConsoleCore* core, std::function<void(const QString&)> go)
 {
     connect(core, &ConsoleCore::statusChanged, this, &FleetTray::setStatus);
+
     auto onOpenRequested = [go]
     {
         go(QStringLiteral("open"));
     };
 
     connect(this, &FleetTray::openRequested, core, std::move(onOpenRequested));
+
     auto onAttentionRequested = [go]
     {
         go(QStringLiteral("attention"));
@@ -176,6 +187,7 @@ void FleetTray::serve(ConsoleCore* core, std::function<void(const QString&)> go)
     connect(this, &FleetTray::attentionRequested, core, std::move(onAttentionRequested));
     connect(this, &FleetTray::pageRequested, core, go);
     connect(this, &FleetTray::refreshRequested, core->client(), &QtFleetClient::refresh);
+
     auto onSignInRequested = [core, go]
     {
         go(QStringLiteral("open"));
@@ -187,6 +199,7 @@ void FleetTray::serve(ConsoleCore* core, std::function<void(const QString&)> go)
     };
 
     connect(this, &FleetTray::signInRequested, core, std::move(onSignInRequested));
+
     auto onSendRequested = [core, go]
     {
         go(QStringLiteral("open"));
@@ -203,11 +216,13 @@ void FleetTray::serve(ConsoleCore* core, std::function<void(const QString&)> go)
 void FleetTray::setStatus(bool configured, bool connected, int attention)
 {
     m_state = stateFor(configured, connected, attention);
+
 #ifdef Q_OS_MACOS
     constexpr bool mono = true;
 #else
     constexpr bool mono = false;
 #endif
+
     m_tray.setIcon(iconFor(m_state, mono));
     m_tray.setToolTip(tooltipFor(m_state, attention));
     m_attention->setText(attention > 0 ? tr("%n machine(s) need attention", nullptr, attention)

@@ -24,6 +24,7 @@ std::optional<fleet::Command> PushController::stamp(QtFleetClient* client, fleet
     if (!trust.file())
     {
         *why = fleet.root() ? "The fleet has no trust file yet." : "Choose the root certificate in Settings first.";
+
         return std::nullopt;
     }
 
@@ -91,6 +92,7 @@ void PushController::send(QtFleetClient* client, const fleet::Command& given, co
         }
 
         const QString why = body.value(u"message").toString();
+
         done(false, status == 0     ? QStringLiteral("Can't reach the fleet server.")
                     : why.isEmpty() ? QStringLiteral("The server refused it (%1).").arg(status)
                                     : QStringLiteral("The server refused it: %1").arg(why));
@@ -111,6 +113,7 @@ void PushController::sendFirst(QtFleetClient* client, const fleet::Command& comm
     }
 
     const base::Json body = base::Json().set("envelope", base::Json::parse(envelope).value_or(base::Json()));
+
     const auto tellAnswer = [done, client](int status, const QJsonObject& answer)
     {
         if (status == 200)
@@ -122,6 +125,7 @@ void PushController::sendFirst(QtFleetClient* client, const fleet::Command& comm
         }
 
         const QString why = answer.value(u"message").toString();
+
         done(false, status == 0 ? QStringLiteral("Can't reach the fleet server.")
                                 : QStringLiteral("The server refused it: %1").arg(why));
     };

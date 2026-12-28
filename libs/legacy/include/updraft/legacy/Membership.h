@@ -3,7 +3,7 @@
 // | Description: This computer as a member of its fleet: joining with a code, reports, the settings  |
 // |              the fleet made for it, and its next key.                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -87,6 +87,7 @@ private:
     std::string save() const
     {
         std::string why;
+
         m_save(&why);
         return why;
     }

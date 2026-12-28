@@ -222,6 +222,7 @@ end run
 const std::vector<ScriptTemplate>& ScriptTemplate::all()
 {
     static const std::vector<ScriptTemplate> templates = table();
+
     return templates;
 }
 

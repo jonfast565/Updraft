@@ -22,8 +22,11 @@ using namespace updraft::desk;
 bool FakePortal::start(const std::string& address)
 {
     dbus_threads_init_default();
+
     DBusError error;
+
     dbus_error_init(&error);
+
     // the bus's socket is there a moment before it answers
     const auto done = [&]
     {
@@ -109,6 +112,7 @@ void FakePortal::entry(DBusMessageIter* dict, const char* key, const char* type,
 {
     DBusMessageIter iter;
     DBusMessageIter dBusMessageIter;
+
     dbus_message_iter_open_container(dict, DBUS_TYPE_DICT_ENTRY, nullptr, &iter);
     dbus_message_iter_append_basic(&iter, DBUS_TYPE_STRING, &key);
     dbus_message_iter_open_container(&iter, DBUS_TYPE_VARIANT, type, &dBusMessageIter);
@@ -125,11 +129,13 @@ void FakePortal::handle(DBusMessage* m)
 
     {
         const std::lock_guard guard(m_lock);
+
         m_calls.push_back({ method, path, args });
     }
 
     DBusMessage* answer = dbus_message_new_method_return(m);
     DBusMessageIter it;
+
     dbus_message_iter_init_append(answer, &it);
 
     if (method == "Get")
@@ -149,6 +155,7 @@ void FakePortal::handle(DBusMessage* m)
     else if (method == "OpenPipeWireRemote" || method == "ConnectToEIS")
     {
         int fds[2];
+
         REQUIRE(::pipe(fds) == 0);
         dbus_message_iter_append_basic(&it, DBUS_TYPE_UNIX_FD, &fds[0]);
         ::close(fds[0]);
@@ -173,12 +180,16 @@ void FakePortal::request(DBusMessage* m, DBusMessage* answer, DBusMessageIter* i
                          const base::Json& args, const std::string& token)
 {
     std::string sender = std::string(dbus_message_get_sender(m)).substr(1);
+
     std::ranges::replace(sender, '.', '_');
+
     const std::string path = "/org/freedesktop/portal/desktop/request/" + sender + "/" + token;
     const char* p = path.c_str();
+
     dbus_message_iter_append_basic(it, DBUS_TYPE_OBJECT_PATH, &p);
     dbus_connection_send(m_c, answer, nullptr);
     dbus_message_unref(answer);
+
     const base::Json& options = args[args.size() - 1];
     std::uint32_t code = responses.contains(method) ? responses[method] : 0;
 
@@ -201,6 +212,7 @@ void FakePortal::respond(const std::string& path, const std::string& method, std
     DBusMessage* message = dbus_message_new_signal(path.c_str(), "org.freedesktop.portal.Request", "Response");
     DBusMessageIter it;
     DBusMessageIter dict;
+
     dbus_message_iter_init_append(message, &it);
     dbus_message_iter_append_basic(&it, DBUS_TYPE_UINT32, &code);
     dbus_message_iter_open_container(&it, DBUS_TYPE_ARRAY, "{sv}", &dict);
@@ -208,6 +220,7 @@ void FakePortal::respond(const std::string& path, const std::string& method, std
     if (method == "CreateSession")
     {
         m_session = "/org/freedesktop/portal/desktop/session/" + sessionToken;
+
         const auto fill = [&](DBusMessageIter* v)
         {
             text(v, m_session);
@@ -224,34 +237,42 @@ void FakePortal::respond(const std::string& path, const std::string& method, std
         };
 
         entry(&dict, "devices", "u", fill);
+
         const auto addToken = [&](DBusMessageIter* v)
         {
             text(v, "next-token");
         };
 
         entry(&dict, "restore_token", "s", addToken);
+
         const auto addStreams = [&](DBusMessageIter* v)
         {
             DBusMessageIter list;
             DBusMessageIter one;
             DBusMessageIter props;
+
             dbus_message_iter_open_container(v, DBUS_TYPE_ARRAY, "(ua{sv})", &list);
             dbus_message_iter_open_container(&list, DBUS_TYPE_STRUCT, nullptr, &one);
+
             const std::uint32_t node = 42;
+
             dbus_message_iter_append_basic(&one, DBUS_TYPE_UINT32, &node);
             dbus_message_iter_open_container(&one, DBUS_TYPE_ARRAY, "{sv}", &props);
+
             const auto addPosition = [](DBusMessageIter* x)
             {
                 pair(x, 1920, 0);
             };
 
             entry(&props, "position", "(ii)", addPosition);
+
             const auto addSize = [](DBusMessageIter* x)
             {
                 pair(x, 1280, 800);
             };
 
             entry(&props, "size", "(ii)", addSize);
+
             const auto addMapping = [](DBusMessageIter* x)
             {
                 text(x, "screen-2");

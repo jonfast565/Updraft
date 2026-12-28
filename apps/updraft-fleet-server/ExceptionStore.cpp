@@ -27,6 +27,7 @@ ExceptionStore::Map ExceptionStore::all() const
 ExceptionStore::Map ExceptionStore::inForce(TimePoint now) const
 {
     Map out = all();
+
     const auto matches = [&](const auto& e)
     {
         return !e.second.inForce(now);
@@ -43,10 +44,12 @@ bool ExceptionStore::save(const RuleException& e, std::string* why) const
     if (!have || have->empty() || (*have)[0].integer(0) >= kMax)
     {
         *why = "the server keeps at most " + std::to_string(kMax) + " exceptions";
+
         return false;
     }
 
     *why = "the server could not save it";
+
     return m_db.execute(
         "INSERT INTO rule_exceptions(rule, machine, reason, last_day, made, made_by) VALUES (?,?,?,?,?,?) ON CONFLICT(rule, machine) DO UPDATE SET "
         "reason = excluded.reason, last_day = excluded.last_day, made = excluded.made, made_by = excluded.made_by",
@@ -56,6 +59,7 @@ bool ExceptionStore::save(const RuleException& e, std::string* why) const
 bool ExceptionStore::remove(const std::string& rule, const std::string& machine) const
 {
     const bool was = all().contains({ rule, machine });
+
     return m_db.execute("DELETE FROM rule_exceptions WHERE rule = ? AND machine = ?", { rule, machine }) && was;
 }
 

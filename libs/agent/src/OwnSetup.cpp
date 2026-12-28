@@ -48,6 +48,7 @@ OwnSetup::Place OwnSetup::usual(Scope scope)
 bool OwnSetup::isSample(const std::string& text)
 {
     const auto json = Json::parse(text);
+
     return json && (*json)["policy_repo"].asString() == "YOUR-ORG/updraft-policy";
 }
 
@@ -62,24 +63,29 @@ std::string OwnSetup::whyNot() const
     {
         const auto text = Fs::readFile(m_place.config, kMaxConfig);
         std::string why;
+
         return !text ? kUnreadable : AgentConfig::fromJson(*text, &why) ? kSetUp : isSample(*text) ? "" : kBroken;
     }
 
     std::string why;
+
     return Fs::existsAny(m_place.stateDir) && !base::TrustedPath::isTrusted(m_place.stateDir, &why) ? kFolder : "";
 }
 
 void OwnSetup::look(std::function<void(bool open)> then)
 {
     GitHubConfig github = m_place.github;
+
     github.token.clear();
     m_github = std::make_unique<GitHubClient>(github, m_http);
+
     const auto answered = [then = std::move(then)](const base::Result<FetchedFile>& file)
     {
         then(file.ok());
     };
 
     const HomeFleet::Place& home = m_place.home.place();
+
     m_github->fetchFile(RepoRef::parse(home.repository), TrustFile::beside(kPolicy), home.branch, {}, answered);
 }
 
@@ -94,8 +100,10 @@ void OwnSetup::check(const std::string& token, base::TimePoint now, std::functio
     m_token = token;
     m_files.clear();
     m_config.clear();
+
     GitHubConfig github = m_place.github;
     github.token = token;
+
     m_github = std::make_unique<GitHubClient>(github, m_http);
     fetch(0, now, std::move(then));
 }
@@ -119,6 +127,7 @@ void OwnSetup::fetch(std::size_t index, base::TimePoint now, std::function<void(
     }
 
     const std::string name = documents[index / 2] + (index % 2 == 0 ? "" : ".sig");
+
     auto fetched = [this, index, now, name, then = std::move(then)](const base::Result<FetchedFile>& file)
     {
         if (!file.ok())
@@ -132,6 +141,7 @@ void OwnSetup::fetch(std::size_t index, base::TimePoint now, std::function<void(
     };
 
     const HomeFleet::Place& home = m_place.home.place();
+
     m_github->fetchFile(RepoRef::parse(home.repository), name, home.branch, {}, std::move(fetched));
 }
 
@@ -164,7 +174,9 @@ std::string OwnSetup::problem(base::TimePoint now) const
 
     const std::string machine = Enrolment::machineOf(*config);
     const std::string& policy = m_files.at(kPolicy);
+
     why = trust.verifyPolicy(policy, m_files.at(std::string(kPolicy) + ".sig"), machine, now);
+
     const auto parsed = why.empty() ? Policy::fromJson(policy, &why) : std::nullopt;
 
     if (!parsed)
@@ -178,6 +190,7 @@ std::string OwnSetup::problem(base::TimePoint now) const
     }
 
     const std::string list = Catalog::beside(kPolicy);
+
     why = trust.verify(DocumentKind::Catalog, Right::kSoftware, m_files.at(list), m_files.at(list + ".sig"), machine,
                        now);
     return why.empty() ? why : "the catalogue is refused: " + why;

@@ -162,6 +162,7 @@ std::optional<std::string> Printer::node(const base::Json& n, int parentPrec)
         }
 
         const std::string text = base::Text::join(parts, std::string(" ") + word + " ");
+
         return prec < parentPrec ? "(" + text + ")" : text;
     };
 
@@ -178,10 +179,12 @@ std::optional<std::string> Printer::node(const base::Json& n, int parentPrec)
     if (n.contains("not"))
     {
         const auto inner = node(n["not"], 2);
+
         return inner ? std::optional<std::string>("not " + *inner) : std::nullopt;
     }
 
     const auto currentCondition = RuleParser::conditionFromJson(n);
+
     return currentCondition ? condition(*currentCondition) : std::nullopt;
 }
 

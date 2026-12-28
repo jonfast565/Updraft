@@ -103,6 +103,7 @@ void RunTiles::add(std::string* data, std::uint32_t tile, const std::uint8_t* pi
 {
     const std::size_t count = std::size_t(width) * std::size_t(height);
     std::array<std::int16_t, 256> number;
+
     number.fill(-1);
     m_count = 0;
 

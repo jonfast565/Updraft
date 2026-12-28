@@ -35,6 +35,7 @@ std::string Registry::key(std::string_view hive, std::string_view path)
     }
 
     const std::string name = lower == "hklm" ? "HKLM" : lower == "hkcu" ? "HKCU" : "HKCR";
+
     return sub.empty() ? name : name + "\\" + sub;
 }
 

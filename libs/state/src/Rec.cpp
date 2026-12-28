@@ -19,6 +19,7 @@ DownloadRecord Rec::download(const db::Row& r)
     record.state = r.text(6);
     record.attempts = int(r.integer(7));
     record.lastError = r.text(8);
+
     return record;
 }
 
@@ -36,6 +37,7 @@ JobRecord Rec::job(const db::Row& r)
     record.error = r.text(8);
     record.started = time(r, 9);
     record.finished = time(r, 10);
+
     return record;
 }
 

@@ -22,6 +22,7 @@ namespace updraft::fleet_ui
 std::vector<std::string> CollectedFiles::one(const keys::ApprovalKey& k, std::string* why)
 {
     *why = k.error;
+
     return k.ok() ? std::vector<std::string>{ k.key } : std::vector<std::string>();
 }
 
@@ -43,6 +44,7 @@ std::optional<bundle::BundleReader::Bundle> CollectedFiles::open(const keys::Key
     }
 
     *why = QString::fromStdString(keys.empty() ? problem : otherBundle.problem);
+
     return std::nullopt;
 }
 
@@ -64,6 +66,7 @@ CollectedFiles::Pictures CollectedFiles::picturesIn(const bundle::BundleReader::
         QByteArray bytes = QByteArray::fromStdString(bundle::BundleReader::content(opened, path));
         QBuffer buffer(&bytes);
         QImageReader reader(&buffer, file.suffix().toLatin1());
+
         reader.setAutoDetectImageFormat(false);
 
         const QSize size = reader.size();

@@ -78,10 +78,13 @@ WindowPtr newWindow(ControlHandle* root)
     const short kind = MacSystem::before7() ? short(noGrowDocProc) : short(movableDBoxProc);
     Rect at = kWindowAt;
     const Rect screen = qd.screenBits.bounds;
+
     OffsetRect(&at, short((screen.right - at.right) / 2), short(std::max(48, (screen.bottom - at.bottom) / 3)));
+
     const WindowPtr window = MacSystem::color()
                                  ? NewCWindow(nullptr, &at, "\pSettings", false, kind, WindowPtr(-1), false, 0)
                                  : NewWindow(nullptr, &at, "\pSettings", false, kind, WindowPtr(-1), false, 0);
+
     SetThemeWindowBackground(window, kDialogBackground, false);
     CreateRootControl(window, root);
     SetPort(window);
@@ -110,6 +113,7 @@ SettingsWindow::SettingsWindow(legacy::Cli& cli, legacy::Host& host, const std::
     for (short i = 0; i < Book::kMostButtons; ++i)
     {
         const short top = short(kButtonsTop + i * kButtonStep);
+
         m_buttons[i].control = Controls::add(m_window, { kPushButton },
                                              { top, kButtonsLeft, short(top + kButtonHeight), 526 }, "", nullptr);
     }
@@ -135,6 +139,7 @@ SettingsWindow::~SettingsWindow()
 void SettingsWindow::run(legacy::Cli& cli, legacy::Host& host, const std::string& folder, const Others& others)
 {
     SettingsWindow window(cli, host, folder);
+
     window.loop(others);
 }
 
@@ -145,6 +150,7 @@ void SettingsWindow::loop(const Others& others)
     {
         EventRecord event;
         const bool any = WaitNextEvent(everyEvent, &event, kBlink, nullptr);
+
         SetPort(m_window);
 
         if (any)
@@ -220,6 +226,7 @@ void SettingsWindow::mouse(EventRecord& e)
     }
 
     Point here = e.where;
+
     GlobalToLocal(&here);
     click(here, short(e.modifiers));
 }
@@ -230,8 +237,10 @@ void SettingsWindow::click(Point at, short modifiers)
     {
         m_line.focus(false);
         m_list.click(at);
+
         const bool twice =
             TickCount() - m_clicked < (unsigned long)(LMGetDoubleTime()) && m_clickedRow == m_list.chosen();
+
         m_clicked = twice ? 0 : TickCount();
         m_clickedRow = m_list.chosen();
         return twice ? openOrTick() : choose(m_list.chosen());
@@ -433,6 +442,7 @@ void SettingsWindow::leave()
     }
 
     const int n = m_book.waiting();
+
     m_done = n == 0 ||
              confirm("Discard the changes?",
                      n == 1 ? "One change is not saved." : std::to_string(n) + " changes are not saved.", "Discard");
@@ -467,6 +477,7 @@ void SettingsWindow::press(Do what)
 bool SettingsWindow::confirm(const std::string& title, const std::string& text, const std::string& button) const
 {
     std::string none;
+
     const auto body = []
     {
         return base::Time::now();
@@ -516,6 +527,7 @@ void SettingsWindow::save(const char* verb, const std::string& text)
 {
     std::string why;
     const std::string file = m_host.paths().join(m_folder, OwnFile::kChanges);
+
     m_book.busy(true);
     show();
     SetCursor(*GetCursor(watchCursor));
@@ -574,6 +586,7 @@ void SettingsWindow::show()
     }
 
     const bool same = int(rows.size()) == m_rows && m_title == m_book.title();
+
     m_rows = int(rows.size());
     m_title = m_book.title();
     same ? m_list.change(std::move(rows), m_book.chosen())
@@ -581,8 +594,10 @@ void SettingsWindow::show()
     Controls::text(m_where, m_title);
     SetControlVisibility(m_where, !first, false);
     m_field = m_book.field();
+
     const bool check = m_field.control == Control::Check;
     const bool line = m_field.control == Control::Text;
+
     Controls::text(m_label, m_field.label);
     SetControlValue(m_check, m_field.on);
     SetControlVisibility(m_check, check, false);
@@ -696,6 +711,7 @@ void SettingsWindow::draw()
     if (m_book.first())
     {
         const auto views = m_book.views();
+
         PopUp::draw(kViewsAt, views[std::size_t(m_book.view())], m_active);
     }
 

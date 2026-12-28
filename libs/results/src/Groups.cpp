@@ -25,6 +25,7 @@ std::string Groups::normalised(const std::string& key, const Row& row, const Tex
     base::Sha256 hash;
     std::string line;
     std::string held;
+
     const auto take = [&](std::string_view l)
     {
         const std::string result = ignore.apply(l, row);
@@ -45,6 +46,7 @@ std::string Groups::normalised(const std::string& key, const Row& row, const Tex
         for (std::size_t from = 0;;)
         {
             const std::size_t end = p.find('\n', from);
+
             line.append(p.substr(from, end == std::string_view::npos ? end : end - from));
 
             if (end == std::string_view::npos)
@@ -210,6 +212,7 @@ std::vector<Group> Groups::byOutcome(const Report& r, const std::vector<std::siz
         }
 
         Group& group = out[it->second];
+
         group.rows.push_back(i);
         group.hasText = group.hasText || row.hasText();
     }

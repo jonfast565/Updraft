@@ -28,6 +28,7 @@ class TstFleetLive
         Console()
         {
             FleetClient::Listener listener;
+
             listener.machinesChanged = [this]
             {
                 ++machines;
@@ -66,6 +67,7 @@ class TstFleetLive
             fleet_client::Session session;
             session.token = token;
             session.shared = token == "shared";
+
             UPDRAFT_COMPARE(client.setSession(s.base(), session), std::string());
             client.startPolling(1h); // so that only the line brings anything
             UPDRAFT_TRY((client.live() && machines && compliance && fleet && commands), 5000);
@@ -85,6 +87,7 @@ class TstFleetLive
                                .set("platform", "macos")
                                .set("agent", "1.0")
                                .set("products", Json(Json::Array{}).push(product));
+
         return Json().set("machine", AccountsServer::kMachine).set("reports", Json(Json::Array{}).push(entry));
     }
 
@@ -99,6 +102,7 @@ class TstFleetLive
         currentCommand.action = fleet::CommandAction::CheckNow;
         currentCommand.machines = { AccountsServer::kMachine };
         static const auto keys = base::Crypto::generateKeyPair();
+
         return fleet::CommandSigner::sign(currentCommand, std::string_view(keys.secretKey));
     }
 
@@ -116,19 +120,26 @@ public:
     void onlyWhatChangedIsAskedForAgain()
     {
         UPDRAFT_FETCH(int, transport);
+
         AccountsServer server;
         server.options().live.offers = { live::Transport(transport) };
+
         server.start();
+
         Console console;
+
         console.start(server, "shared");
         REQUIRE(console.client.transport() == live::Transport(transport));
+
         int hints = 0;
+
         const auto events = [&]
         {
             ++hints;
         };
 
         const auto watch = console.client.watch({ "command:cmd-5", "record" }, events);
+
         test::Wait::wait(400);
         hints = 0;
         UPDRAFT_COMPARE(server.call("POST", "/admin/commands", "shared", *Json::parse(command(5))).status, 200);
@@ -146,9 +157,13 @@ public:
     void aBusyFleetIsNotAskedForEachChange()
     {
         AccountsServer server;
+
         server.start();
+
         Console console;
+
         console.start(server, "shared");
+
         const auto until = std::chrono::steady_clock::now() + 1500ms;
         int reports = 0;
 
@@ -165,9 +180,12 @@ public:
     void anOpenConsoleKeepsNobodySignedIn()
     {
         AccountsServer server;
+
         server.start();
         server.add("vera", accounts::Role::Viewer);
+
         Console console;
+
         console.start(server, server.token("vera"));
         server.clock += 13 * 3600; // past the idle limit; the line was open all the time
         UPDRAFT_COMPARE(server.call("POST", "/v1/report", "", state()).status, 200);
@@ -181,10 +199,15 @@ public:
     void aDisabledAccountHearsNothingMore()
     {
         AccountsServer server;
+
         server.start();
+
         const std::string id = server.add("vera", accounts::Role::Viewer);
+
         server.add("root", accounts::Role::Admin);
+
         Console console;
+
         console.start(server, server.token("vera"));
         UPDRAFT_COMPARE(
             server.call("PUT", "/admin/accounts/" + id, server.token("root"), Json().set("enabled", false)).status,

@@ -92,12 +92,14 @@ int Relay::Impl::refusal(const RelayPath& p, const std::string& link) const
     }
 
     const SidePtr& there = it->second.sides[p.agent];
+
     return there && (link.empty() || there->link != link) ? 409 : 0;
 }
 
 Side* Relay::Impl::other(const RelayPath& p) const
 {
     const auto it = sessions.find(p.session);
+
     return it == sessions.end() ? nullptr : it->second.sides[!p.agent].get();
 }
 
@@ -105,9 +107,11 @@ WebSocket::Events Relay::Impl::events(const RelayPath& p, const std::shared_ptr<
 {
     WebSocket::Events events;
     const auto self = shared_from_this();
+
     events.opened = [self, p]
     {
         const std::lock_guard guard(self->lock);
+
         self->goOn(p);
     }; // the other side may have been waiting for this one
 
@@ -121,6 +125,7 @@ WebSocket::Events Relay::Impl::events(const RelayPath& p, const std::shared_ptr<
         if (queued < self->opt.maxQueued / 2)
         {
             const std::lock_guard guard(self->lock);
+
             self->goOn(p);
         }
     };
@@ -128,6 +133,7 @@ WebSocket::Events Relay::Impl::events(const RelayPath& p, const std::shared_ptr<
     events.closed = [self, p, side]
     {
         const std::lock_guard guard(self->lock);
+
         self->leave(p, side.get());
     };
 
@@ -162,6 +168,7 @@ bool Relay::Impl::heard(const RelayPath& p, const std::shared_ptr<SocketSide>& s
 bool Relay::Impl::pass(const RelayPath& p, Side& side, const Message& m)
 {
     Side* otherSide = other(p);
+
     side.held = !otherSide || !otherSide->ready() || otherSide->queued() > opt.maxQueued;
 
     if (!side.held)
@@ -262,6 +269,7 @@ void Relay::Impl::sweep()
 {
     const auto now = base::Time::now();
     const auto tick = Clock::now();
+
     const auto hasEnded = [&](auto& entry)
     {
         if (entry.second.until > now)
@@ -274,6 +282,7 @@ void Relay::Impl::sweep()
     };
 
     std::erase_if(sessions, hasEnded);
+
     std::vector<std::pair<RelayPath, SidePtr>> all;
 
     for (const auto& [id, session] : sessions)
@@ -344,6 +353,7 @@ Relay::~Relay()
 {
     {
         const std::lock_guard guard(d->lock);
+
         d->stopping = true;
 
         for (auto& s : d->sessions)
@@ -368,6 +378,7 @@ bool Relay::mayListen(const http::HttpServer::Options& o, std::string* err)
     }
 
     *err = "without TLS the desktop relay only listens on this machine (127.0.0.1)";
+
     return false;
 }
 
@@ -534,6 +545,7 @@ void Relay::Impl::exchange(const Exchange& e, const http::ResponderPtr& s, const
 
     const bool bye = !e.parcel.over.empty();
     const auto ignoreAnswer = [](int, const std::string&) {};
+
     side->take(bye ? s : std::make_shared<http::Responder>(std::make_shared<AnswerTo>(ignoreAnswer)), e.parcel);
 
     if (!bye)
@@ -623,14 +635,17 @@ std::shared_ptr<HttpSide> Relay::Impl::httpSide(const RelayPath& p, const std::s
 
     const auto self = weak_from_this();
     const auto me = std::make_shared<Side*>(nullptr);
+
     auto passMessage = [self, p, me](const Message& m)
     {
         const auto held = self.lock();
+
         return held && *me && held->pass(p, **me, m);
     };
 
     auto side = std::make_shared<HttpSide>(link, opt.silence, std::move(passMessage));
     *me = side.get();
+
     seat(p, side);
     return side;
 }
@@ -638,6 +653,7 @@ std::shared_ptr<HttpSide> Relay::Impl::httpSide(const RelayPath& p, const std::s
 bool Relay::hasRoomFor(const std::string& session) const
 {
     const std::lock_guard guard(d->lock);
+
     return fleet::DesktopGrant::validSession(session) && !d->sessions.contains(session) &&
            d->sessions.size() < d->opt.maxSessions;
 }
@@ -650,6 +666,7 @@ bool Relay::allow(const std::string& session, base::TimePoint until)
     }
 
     const std::lock_guard guard(d->lock);
+
     d->sessions[session].until = until;
     return true;
 }
@@ -657,6 +674,7 @@ bool Relay::allow(const std::string& session, base::TimePoint until)
 bool Relay::has(const std::string& session) const
 {
     const std::lock_guard guard(d->lock);
+
     return d->sessions.contains(session);
 }
 
@@ -673,6 +691,7 @@ void Relay::end(const std::string& session)
 std::size_t Relay::sessions() const
 {
     const std::lock_guard guard(d->lock);
+
     return d->sessions.size();
 }
 

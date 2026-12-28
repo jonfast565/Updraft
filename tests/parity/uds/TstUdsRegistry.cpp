@@ -29,6 +29,7 @@ QString makeRegKey(const QString& hiveIn, const QString& subkey)
     }
 
     QString sub = subkey;
+
     sub.replace(u'/', u'\\');
 
     while (sub.startsWith(u'\\'))
@@ -89,6 +90,7 @@ public:
 
         const QStringList names = { "", "Name", "NAME", "Path", "Ä", "ä", "İ" };
         QRandomGenerator rng(4242);
+
         const auto key = [&]
         {
             QString part = parts[rng.bounded(2)];
@@ -108,6 +110,7 @@ public:
             reference::FileRegistry registry(qdir.path());
             std::string err;
             auto currentRegistry = Registry::open(sdir.path().toStdString(), &err);
+
             REQUIRE_MESSAGE(currentRegistry, err.c_str());
 
             for (int step = 0; step < 200; ++step)
@@ -140,6 +143,7 @@ public:
                 case 6:
                 {
                     const reference::RegTree snap = registry.snapshot(text);
+
                     REQUIRE(fromQt(snap) == currentRegistry->snapshot(text.toStdString()));
                     registry.restoreTree(snap, &qerr);
                     currentRegistry->restoreTree(fromQt(snap), &err);
@@ -153,6 +157,7 @@ public:
                 RegValue sv;
                 const bool qh = registry.get(text, name, &qv);
                 const bool sh = currentRegistry->get(text.toStdString(), name.toStdString(), &sv);
+
                 UPDRAFT_COMPARE(sh, qh);
 
                 if (qh)
@@ -165,6 +170,7 @@ public:
 
             // what was saved reads back the same
             auto again = Registry::open(sdir.path().toStdString(), &err);
+
             REQUIRE_MESSAGE(again, err.c_str());
             REQUIRE(again->snapshot("HKCU") == fromQt(reference::FileRegistry(qdir.path()).snapshot("HKCU")));
             REQUIRE(again->snapshot("HKLM") == fromQt(reference::FileRegistry(qdir.path()).snapshot("HKLM")));
@@ -178,6 +184,7 @@ public:
         {
             reference::FileRegistry registry(dir.path());
             QString err;
+
             registry.set("HKCU\\Software\\Ünï", "Näme", { "expand", "%HOME%\\x" }, &err);
             registry.set("HKLM\\Software\\Empty", "", { "dword", "1" }, &err);
             registry.removeValue("HKLM\\Software\\Empty", "", &err); // leaves an empty key behind
@@ -185,8 +192,11 @@ public:
 
         std::string err;
         auto registry = Registry::open(dir.path().toStdString(), &err);
+
         REQUIRE_MESSAGE(registry, err.c_str());
+
         RegValue value;
+
         REQUIRE(registry->get("HKCU\\SOFTWARE\\ÜNÏ", "NÄME", &value));
         UPDRAFT_COMPARE(value, (RegValue
         {

@@ -2,7 +2,7 @@
 // | File:        Terminal.h                                                                          |
 // | Description: The console's terminal view alone in a window, recording what is typed into it.     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../support/QuickLook.h"
@@ -35,6 +35,7 @@ struct Terminal
     QPoint cell(int col, int row) const
     {
         const QSizeF sizeF = item->pane()->cell();
+
         return item->mapToScene({ 6 + (col + 0.5) * sizeF.width(), 6 + (row + 0.5) * sizeF.height() }).toPoint();
     }
 };

@@ -50,6 +50,7 @@ std::string Attempt::name(Result r)
     };
 
     const auto it = std::find_if(std::begin(kResults), std::end(kResults), std::move(matches));
+
     return std::string(it->second);
 }
 
@@ -61,6 +62,7 @@ std::optional<Attempt::Result> Attempt::fromName(std::string_view name)
     };
 
     const auto it = std::find_if(std::begin(kResults), std::end(kResults), std::move(matches));
+
     return it == std::end(kResults) ? std::nullopt : std::optional<Result>(it->first);
 }
 

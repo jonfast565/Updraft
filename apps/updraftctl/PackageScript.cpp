@@ -16,6 +16,7 @@ std::optional<PackageScript> PackageScript::read(const std::string& pkgPath, con
     if (!extracted)
     {
         *why = pkgPath + ": " + extracted.error().message;
+
         return std::nullopt;
     }
 
@@ -25,6 +26,7 @@ std::optional<PackageScript> PackageScript::read(const std::string& pkgPath, con
     if (!prog)
     {
         *why = pkgPath + ": install script: " + perr;
+
         return std::nullopt;
     }
 
@@ -38,6 +40,7 @@ std::optional<PackageScript> PackageScript::read(const std::string& pkgPath, con
     script.payloadDir = extracted->payloadDir;
     script.admin = prog->execLevel == "admin";
     script.m_program = std::make_shared<const uds::Program>(*prog);
+
     return script;
 }
 
@@ -57,5 +60,6 @@ std::string PackageScript::linuxRootInstallDir(std::string* why) const
     uds::RunOptions ro;
     ro.system = context;
     ro.allowForeignTarget = true;
+
     return uds::Interpreter::defaultInstallDir(*m_program, ro, why);
 }

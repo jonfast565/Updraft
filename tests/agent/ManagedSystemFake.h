@@ -3,7 +3,7 @@
 // | Description: Answers by how a command line begins; several answers to the same are given in      |
 // |              turn, the last one again and again.                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/SystemTools.h"
@@ -34,6 +34,7 @@ struct ManagedSystemFake
         outcome.started = true;
         outcome.exitCode = code;
         outcome.output = text;
+
         return outcome;
     }
 

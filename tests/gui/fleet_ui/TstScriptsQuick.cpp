@@ -49,6 +49,7 @@ public:
     {
         ScriptWorld world;
         ScriptsDesk* desk = world.desk()->scripts();
+
         world.desk()->setPlace(ConsoleDesk::Scripts);
         UPDRAFT_TRY_COMPARE(desk->state(), int(ScriptsDesk::Empty), 10000);
         REQUIRE(QuickLook::item(world.w(), "noScripts"));
@@ -99,6 +100,7 @@ public:
         };
 
         const std::string packages = world.quietly(install);
+
         world.output(here, ScriptWorld::kMac, 1, "out", "cleaning /Users/build/Library/Caches\n");
         world.finish(here, ScriptWorld::kMac, 0, *Json::parse(R"([{"name":"ok","pass":true}])"));
         QThread::msleep(1100); // later ones are listed first
@@ -185,13 +187,18 @@ public:
     {
         ScriptWorld world;
         const QString kept = world.dir.filePath("own/script-names.json");
+
         world.core.scriptNames().keepIn(kept);
+
         const std::string mine = world.quietly(world.script("sh", "exit 0\n"));
         const std::string other = world.quietly(world.script("sh", "exit 1\n", ScriptWorld::kPc));
+
         world.core.scriptNames().remember(QString::fromStdString(mine), "clean\nup.sh");
         world.finish(mine, ScriptWorld::kMac, 0);
         world.finish(other, ScriptWorld::kPc, 1);
+
         ScriptsDesk* desk = world.desk()->scripts();
+
         world.desk()->setPlace(ConsoleDesk::Scripts);
         UPDRAFT_TRY_COMPARE(desk->list()->count(), 2, 10000);
         world.look("scripts-9-names");
@@ -206,6 +213,7 @@ public:
         UPDRAFT_COMPARE(desk->list()->count(), 2);
         world.client.refresh();
         UPDRAFT_TRY_COMPARE(world.desk()->rollouts()->commands()->list()->count(), 2, 10000);
+
         QStringList commands;
 
         for (const QVariantMap& r : world.desk()->rollouts()->commands()->list()->rows())
@@ -215,7 +223,9 @@ public:
 
         commands.sort();
         UPDRAFT_COMPARE(commands, QStringList({ "Run a script", "Script: clean up.sh" }));
+
         ScriptNames again;
+
         again.keepIn(kept);
         UPDRAFT_COMPARE(again.of(QString::fromStdString(mine)), QString("clean up.sh"));
         UPDRAFT_COMPARE(again.of(QString::fromStdString(other)), QString());
@@ -240,11 +250,13 @@ public:
         const std::string quietly = world.quietly(world.script("sh", "sleep 600\n"));
         const std::string text = world.quietly(world.script("sh", "sleep 601\n"));
         const std::string otherQuietly = world.quietly(world.script("sh", "exit 0\n"));
+
         world.state(quietly, ScriptWorld::kMac, "applied", "started");
         world.state(text, ScriptWorld::kMac, "applied", "started");
         world.finish(otherQuietly, ScriptWorld::kMac, 0);
         world.desk()->setPlace(ConsoleDesk::Scripts);
         UPDRAFT_TRY_COMPARE(desk->list()->count(), 3, 10000);
+
         const auto key = [](const std::string& command)
         {
             return QString::fromStdString(command + "/" + ScriptWorld::kMac);
@@ -273,6 +285,7 @@ public:
         desk->choose(key(quietly));
         desk->toggle(key(otherQuietly));
         world.state(text, ScriptWorld::kMac, "applied", "paused");
+
         const auto matches = [](const QVariantMap& r)
         {
             return r.value("line").toString().startsWith("Paused");
@@ -298,8 +311,11 @@ public:
         auto world = std::make_unique<ScriptWorld>();
         ScriptsDesk* desk = world->desk()->scripts();
         const std::string quietly = world->quietly(world->script("sh", "echo hi\n"));
+
         world->finish(quietly, ScriptWorld::kMac, 0);
+
         const std::string text = world->quietly(world->script("sh", "echo ho\n", ScriptWorld::kPc));
+
         world->finish(text, ScriptWorld::kPc, 0);
         world->desk()->setPlace(ConsoleDesk::Scripts);
         UPDRAFT_TRY_COMPARE(desk->list()->count(), 2, 10000);
@@ -334,13 +350,16 @@ public:
         ScriptWorld world;
         fleet::Command command = world.script("sh", "apt-get install -y nginx\n", "");
         const std::string id = world.quietly(command);
+
         world.state(id, ScriptWorld::kMac, "applied", "started");
         world.output(id, ScriptWorld::kMac, 1, "out", "Reading package lists...\nSetting up nginx (1.24.0)\n");
         world.output(id, ScriptWorld::kMac, 2, "err", "debconf: unable to initialize frontend\n");
         world.finish(id, ScriptWorld::kPc, 3);
         world.desk()->setPlace(ConsoleDesk::Rollouts);
         world.desk()->rollouts()->setView(RolloutsDesk::Commands);
+
         CommandOutput* output = world.desk()->rollouts()->commands()->output();
+
         UPDRAFT_TRY((test::Refresher::again(world.client), output->machines()->count() == 2), 15000);
         output->choose(ScriptWorld::kMac);
         UPDRAFT_TRY(output->feed()->text().contains("debconf"), 10000);
@@ -392,15 +411,21 @@ public:
         ScriptWorld world;
         fleet::Command command = world.script("bash", kBash, "");
         command.script.args = { "--all" };
+
         world.fromHere(command);
         world.desk()->setPlace(ConsoleDesk::Rollouts);
         world.desk()->rollouts()->setView(RolloutsDesk::Commands);
+
         CommandsDesk* commands = world.desk()->rollouts()->commands();
+
         UPDRAFT_TRY((test::Refresher::again(world.client), commands->list()->count() == 1), 10000);
+
         RunReview* review = world.desk()->review();
+
         const auto shown = [&world]
         {
             const QObject* object = world.w()->findChild<QObject*>("runSheet");
+
             return object && object->property("opened").toBool();
         };
 
@@ -431,7 +456,9 @@ public:
         UPDRAFT_TRY_COMPARE(world.sent(), 2, 10000);
         REQUIRE(!world.made->editor()->made());
         UPDRAFT_TRY((test::Refresher::again(world.client), commands->list()->count() == 2), 10000);
+
         const auto again = world.core.approvedScripts().find(world.core.scriptDesk()->lastCommand());
+
         REQUIRE((again && again->whole));
         UPDRAFT_COMPARE(again->whole->body, kBash);
         UPDRAFT_COMPARE(again->whole->args, command.script.args);
@@ -449,24 +476,30 @@ public:
                          R"({"action":"run-script","script":{"interpreter":"sh","body":"echo drafted"},"machines":[")" +
                          std::string(ScriptWorld::kMac) + R"("]})"))
                 .set("reason", "To see");
+
         const auto call = [&](const char* method, const std::string& path, const std::string& body)
         {
             return test::Fetch::run(method, world.base().toStdString() + path, "admin", body);
         };
 
         const auto posted = call("POST", "/admin/drafts", draft.dump());
+
         REQUIRE_MESSAGE(posted.status == 200, posted.body);
+
         const std::string id = (*Json::parse(posted.body))["id"].asString();
         CommandsDesk* desk = world.desk()->rollouts()->commands();
+
         world.desk()->setPlace(ConsoleDesk::Rollouts);
         world.desk()->rollouts()->setView(RolloutsDesk::Waiting);
         world.client.refresh();
         UPDRAFT_TRY_COMPARE(desk->waiting()->count(), 1, 10000);
         desk->chooseWaiting(QString::fromStdString(id));
         REQUIRE(QuickLook::click(world.w(), "approveDraft"));
+
         const auto shown = [&world]
         {
             const QObject* object = world.w()->findChild<QObject*>("runSheet");
+
             return object && object->property("opened").toBool();
         };
 
@@ -475,20 +508,27 @@ public:
         UPDRAFT_TRY_COMPARE((*Json::parse(call("GET", "/admin/drafts/" + id, "").body))["state"].asString(),
                             std::string("sent"), 10000);
         UPDRAFT_TRY_COMPARE(desk->waiting()->count(), 0, 10000);
+
         const std::string sent = call("GET", "/admin/commands", "").body;
+
         REQUIRE_MESSAGE((sent.find("echo drafted") == std::string::npos), sent); // sealed on this computer
+
         const auto odd = call(
             "POST", "/admin/drafts",
             R"({"reason":"Now","command":{"action":"run-script","override_window":true,"script":{"interpreter":"sh","body":"x"},"all":true}})");
+
         REQUIRE_MESSAGE((odd.status == 400 && odd.body.find("maintenance window") != std::string::npos), odd.body);
     }
 
     void aScriptGetsTimesOfItsOwn()
     {
         ScriptWorld world;
+
         world.core.scriptDesk()->offer(
             { world.script("bash", kBash).script, { false, {}, { ScriptWorld::kMac } }, 60, "clean.sh", {} });
+
         RunReview* review = world.desk()->review();
+
         UPDRAFT_TRY(QuickLook::item(world.w(), "when"), 10000);
         REQUIRE(!QuickLook::item(world.w(), "taskName"));
         UPDRAFT_COMPARE(review->verb(), QString("Approve and run"));
@@ -508,8 +548,10 @@ public:
         REQUIRE(QuickLook::click(world.w(), "yes"));
         UPDRAFT_TRY_COMPARE(world.sent(), 1, 10000);
         UPDRAFT_TRY(!world.core.scriptDesk()->lastCommand().isEmpty(), 10000);
+
         const std::string task = world.core.scriptDesk()->lastCommand().toStdString();
         const auto approvedHere = world.core.approvedScripts().find(QString::fromStdString(task));
+
         REQUIRE(approvedHere);
 
         const auto say = [&](const std::string& id, const char* outcome, const char* code)
@@ -523,14 +565,18 @@ public:
         say(task, "applied", "scheduled");
         QThread::msleep(1100);
         world.finish(fleet::TaskRun::id(task, base::Time::now()), ScriptWorld::kMac, 0);
+
         ScriptsDesk* desk = world.desk()->scripts();
+
         world.desk()->setPlace(ConsoleDesk::Scripts);
         UPDRAFT_TRY_COMPARE(desk->list()->count(), 2, 15000);
         UPDRAFT_COMPARE(desk->list()->rows()[0].value("line").toString(), QString::fromUtf8("Passed · Clean up"));
         UPDRAFT_COMPARE(desk->list()->rows()[1].value("line").toString(), QString::fromUtf8("Scheduled · Clean up"));
         REQUIRE(!act(desk, fleet::JobControl::Op::Stop)["on"].toBool()); // the run is over
         desk->choose(desk->list()->rows()[1].value("key").toString());
+
         using Op = fleet::JobControl::Op;
+
         REQUIRE((act(desk, Op::Stop)["on"].toBool() && act(desk, Op::Pause)["on"].toBool() &&
                  !act(desk, Op::Resume)["on"].toBool()));
         world.look("scripts-12-task");
@@ -545,13 +591,18 @@ public:
     {
         ScriptWorld world(ScriptWorld::options(), false);
         QImage screen(320, 200, QImage::Format_RGB32);
+
         screen.fill(Qt::darkBlue);
+
         QByteArray png;
         QBuffer buffer(&png);
+
         REQUIRE((buffer.open(QIODevice::WriteOnly) && screen.save(&buffer, "PNG")));
+
         fleet::Command command = world.command(CommandAction::Collect, ScriptWorld::kMac);
         command.collect.names = { "app" };
         const std::string id = world.quietly(command);
+
         const auto made = [&](const std::string& name, const std::string& data)
         {
             bundle::BundleMaker::Options options;
@@ -559,6 +610,7 @@ public:
             options.machine = ScriptWorld::kMac;
             options.maxSealed = 100000;
             options.readers = { world.pair.publicKey };
+
             options.sign = [&world](std::string_view t)
             {
                 return Signature::make(DocumentKind::Output, t,
@@ -567,18 +619,23 @@ public:
             };
 
             options.whole["vm-screens"][name] = data;
+
             const auto currentMade = bundle::BundleMaker::make({ { "vm-screens" } }, options);
+
             REQUIRE_MESSAGE(currentMade.ok(), currentMade.code);
             return base::Crypto::toBase64(currentMade.sealed);
         };
 
         const std::string files = made("lab01.png", png.toStdString());
+
         world.state(id, ScriptWorld::kMac, "applied", "started");
         world.output(id, ScriptWorld::kMac, 1, "out", "vm-screens: 1 file, 1 KiB\n");
         world.output(id, ScriptWorld::kMac, 2, "file", files);
         world.desk()->setPlace(ConsoleDesk::Rollouts);
         world.desk()->rollouts()->setView(RolloutsDesk::Commands);
+
         OutputFeed* feed = world.desk()->rollouts()->commands()->output()->feed();
+
         UPDRAFT_TRY((test::Refresher::again(world.client), feed->text().contains("vm-screens")), 15000);
         REQUIRE(!QuickLook::item(world.w(), "saveFiles")); // not before all of it is here
         world.finish(id, ScriptWorld::kMac, 0);
@@ -586,13 +643,17 @@ public:
         REQUIRE(!QuickLook::text(world.w(), "output").contains(QString::fromStdString(files.substr(0, 20))));
         REQUIRE(QuickLook::click(world.w(), "saveFiles"));
         UPDRAFT_TRY(QuickLook::item(world.w(), "filesPath"), 5000);
+
         FilesDesk* desk = world.desk()->files();
+
         REQUIRE(!QuickLook::enabled(world.w(), "yes")); // no key yet
         desk->setPath(QString::fromStdString(world.path("publisher.key")));
         UPDRAFT_COMPARE(desk->pathProblem(), QString("There is already a file with that name."));
         desk->setPath(world.dir.filePath("nowhere/files.tar"));
         UPDRAFT_COMPARE(desk->pathProblem(), QString("There is no such folder."));
+
         const QString target = world.dir.filePath("files.tar");
+
         desk->setPath(target);
         REQUIRE(base::Fs::writeFileAtomic(world.path("other.key"), base::Crypto::toBase64(world.stranger.secretKey)));
         desk->key()->use(QString::fromStdString(world.path("other.key")));
@@ -621,7 +682,9 @@ public:
         desk->key()->use(QString::fromStdString(world.path("publisher.key")));
         desk->showPictures();
         REQUIRE((desk->pictures().isEmpty() && desk->problem().contains("no picture")));
+
         const QByteArray sealed = QByteArray::fromStdString(files);
+
         desk->ask({ QString::fromStdString(id), ScriptWorld::kMac, sealed, {} }, true); // whose key it is, nobody said
         UPDRAFT_TRY(QuickLook::text(world.w(), "filesDoubt").contains("may not have sent these"), 5000);
         desk->ask({ QString::fromStdString(id), ScriptWorld::kMac, sealed, { world.stranger.publicKey } }, true);

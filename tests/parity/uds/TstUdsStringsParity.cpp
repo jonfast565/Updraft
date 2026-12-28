@@ -164,6 +164,7 @@ bool walk(const QString& s, OnText&& onText, OnVar&& var, QString* error)
 bool validateInterpolation(const QString& s, const std::function<bool(const QString&)>& onVar, QString* error)
 {
     const auto onText = [](QChar) {};
+
     const auto var = [&](const QString& name, QString* err)
     {
         if (onVar(name))
@@ -186,6 +187,7 @@ std::optional<QString> interpolate(const QString& s,
                                    const std::function<std::optional<QString>(const QString&)>& lookup, QString* error)
 {
     QString out;
+
     out.reserve(s.size());
 
     const auto onText = [&](QChar c)
@@ -224,6 +226,7 @@ bool hasVariables(const QString& s)
 {
     bool found = false;
     const auto onText = [](QChar) {};
+
     const auto var = [&](const QString&, QString*)
     {
         found = true;
@@ -247,6 +250,7 @@ std::optional<QString> unescapeLiteral(const QString& s)
 QString normalizePath(const QString& p)
 {
     QString out = p;
+
     out.replace(u'\\', u'/');
     return out;
 }
@@ -266,6 +270,7 @@ bool compareValues(const QString& op, const QString& a, const QString& b)
     else
     {
         const int c = a.compare(b, Qt::CaseSensitive);
+
         cmp = c < 0 ? -1 : (c > 0 ? 1 : 0);
     }
 
@@ -438,6 +443,7 @@ std::optional<QString> oldLookup(const QString& n)
 std::optional<std::string> newLookup(const std::string& n)
 {
     const auto currentOldLookup = oldLookup(QString::fromStdString(n));
+
     return currentOldLookup ? std::optional<std::string>(currentOldLookup->toStdString()) : std::nullopt;
 }
 
@@ -517,6 +523,7 @@ public:
             if (std::string_view(t) == "$(stra\xC3\x9F)")
             {
                 std::string text;
+
                 REQUIRE(!Strings::interpolate(t, newLookup, &text));
                 UPDRAFT_COMPARE(text, std::string("invalid variable name 'STRA\xC3\x9F'"));
                 continue;
@@ -526,6 +533,7 @@ public:
             std::string ne;
             const auto interpolate = old::interpolate(otherText, oldLookup, &oe);
             const auto otherInterpolate = Strings::interpolate(t, newLookup, &ne);
+
             UPDRAFT_COMPARE(otherInterpolate.has_value(), interpolate.has_value());
 
             if (interpolate)
@@ -538,8 +546,10 @@ public:
             }
 
             UPDRAFT_COMPARE(Strings::hasVariables(t), old::hasVariables(otherText));
+
             const auto ou = old::unescapeLiteral(otherText);
             const auto nu = Strings::unescapeLiteral(t);
+
             UPDRAFT_COMPARE(nu.has_value(), ou.has_value());
 
             if (ou)
@@ -551,6 +561,7 @@ public:
             QStringList nv;
             QString ove;
             std::string nve;
+
             const auto onVar = [&](const QString& x)
             {
                 ov << x;
@@ -558,6 +569,7 @@ public:
             };
 
             const bool ook = old::validateInterpolation(otherText, onVar, &ove);
+
             const auto keepUnknownName = [&](const std::string& x)
             {
                 nv << QString::fromStdString(x);
@@ -565,6 +577,7 @@ public:
             };
 
             const bool nok = Strings::validateInterpolation(t, keepUnknownName, &nve);
+
             UPDRAFT_COMPARE(nok, ook);
             UPDRAFT_COMPARE(nv, ov);
             UPDRAFT_COMPARE(QString::fromStdString(nve), ove);

@@ -2,7 +2,7 @@
 // | File:        AgentSettingsRunning.h                                                              |
 // | Description: A real updraftd in a folder of its own.                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/Sys.h"
@@ -28,6 +28,7 @@ public:
     {
         std::string why;
         const auto parsed = base::Json::parse(text, &why);
+
         REQUIRE_MESSAGE(parsed, why);
         return *parsed;
     }

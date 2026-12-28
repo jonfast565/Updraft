@@ -3,7 +3,7 @@
 // | Description: Haiku: the input server device through which remote keyboard and mouse input        |
 // |              arrives.                                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "InputPost.h"
@@ -28,6 +28,7 @@ public:
         static char name[] = "Updraft remote control";
         static input_device_ref device = { name, B_UNDEFINED_DEVICE, nullptr };
         static input_device_ref* all[] = { &device, nullptr };
+
         return RegisterDevices(all);
     }
 
@@ -54,6 +55,7 @@ private:
     static bool alive(team_id team)
     {
         team_info info;
+
         return get_team_info(team, &info) == B_OK;
     }
 
@@ -64,6 +66,7 @@ private:
     BMessage* made(std::uint32_t what) const
     {
         auto* bMessage = new BMessage(what);
+
         bMessage->AddInt64("when", system_time());
         return bMessage;
     }
@@ -104,6 +107,7 @@ private:
     std::uint32_t modifiers() const
     {
         const Map map;
+
         return map.map ? m_keys.modifiers(*map.map, m_locks) : m_locks;
     }
 

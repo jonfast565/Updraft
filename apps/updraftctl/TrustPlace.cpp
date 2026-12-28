@@ -39,6 +39,7 @@ std::optional<Json> TrustPlace::ask(const std::string& method, const std::string
                                     std::string* why) const
 {
     const std::string server = m_p.value("server");
+
     return FleetCommand::callRaw(server, FleetCommand::tokenFor(server, m_p.value("token-file")), method, path, body,
                                  why);
 }
@@ -48,6 +49,7 @@ std::optional<RenewalRound> TrustPlace::read(std::string* why) const
     if (onServer())
     {
         const auto answer = ask("GET", "/admin/requests", {}, why);
+
         return answer ? RenewalRound::parse(*answer, why) : std::nullopt;
     }
 
@@ -55,12 +57,14 @@ std::optional<RenewalRound> TrustPlace::read(std::string* why) const
     {
         const auto text = Fs::readFile(m_p.value("round"), RenewalRound::kMaxBytes, why);
         const auto parsed = text ? Json::parse(*text, why) : std::nullopt;
+
         return parsed ? RenewalRound::parse(*parsed, why) : std::nullopt;
     }
 
     if (!m_p.isSet("trust"))
     {
         *why = "say where the trust file is: --server URL, --round FILE or --trust FILE";
+
         return std::nullopt;
     }
 
@@ -96,6 +100,7 @@ std::optional<RenewalRound> TrustPlace::read(std::string* why) const
     }
 
     const std::string folder = Fs::utf8(Fs::path(Fs::absolutePath(file)).parent_path());
+
     const auto wanted = [](const std::string&, const std::string&)
     {
         return true;
@@ -141,6 +146,7 @@ std::string TrustPlace::write(const RenewalRound& from, const TrustEditor::Signe
     if (onServer())
     {
         *said = "published on " + m_p.value("server");
+
         return send(answer);
     }
 
@@ -153,6 +159,7 @@ std::string TrustPlace::write(const RenewalRound& from, const TrustEditor::Signe
 
         *said = "wrote " + m_p.value("out") + ". Take it back and publish it: updraftctl cert publish " +
                 m_p.value("out") + " --server URL";
+
         return Fs::writeFileAtomic(m_p.value("out"), answer.dump(1) + "\n", Fs::Access::KeepOrShared, &why)
                    ? std::string()
                    : why;
@@ -160,23 +167,27 @@ std::string TrustPlace::write(const RenewalRound& from, const TrustEditor::Signe
 
     *said = "wrote " + m_p.value("trust") + " (+ .sig" + (roots.empty() ? "" : ", roots.json") +
             "). Publish them beside channels.json; until then nothing changes for the machines";
+
     return writeFiles(next, roots);
 }
 
 std::string TrustPlace::send(const Json& answer) const
 {
     std::string why;
+
     return ask("POST", "/admin/trust", answer.dump(), &why) ? std::string() : why;
 }
 
 std::optional<Json> TrustPlace::machines(std::string* why) const
 {
     const auto all = ask("GET", "/admin/machines", {}, why);
+
     return all ? std::optional((*all)["machines"]) : std::nullopt;
 }
 
 std::string TrustPlace::leave(const std::string& request) const
 {
     std::string why;
+
     return ask("POST", "/admin/requests", Json().set("request", request).dump(), &why) ? std::string() : why;
 }

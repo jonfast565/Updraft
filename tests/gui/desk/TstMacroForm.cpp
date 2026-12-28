@@ -25,6 +25,7 @@ Macro parsed(const std::string& json)
 {
     std::string why;
     const auto macro = Macro::parse(json, &why);
+
     REQUIRE_MESSAGE(macro, why);
     return *macro;
 }
@@ -43,6 +44,7 @@ public:
     void everyStepComesBack()
     {
         Form form;
+
         form.load(parsed(kAll));
         UPDRAFT_COMPARE(form.whyNot(), QString());
         UPDRAFT_COMPARE(text(*form.macro()), text(parsed(kAll)));
@@ -105,6 +107,7 @@ public:
     void aFieldSaysWhatIsWrongAsItIsEdited()
     {
         Form form;
+
         UPDRAFT_COMPARE(form.whyNot(), QString("Add a step, or record some."));
         form.add(MacroForm::Move);
         UPDRAFT_COMPARE(form.whyNot(), QString("Give the macro a name."));
@@ -142,6 +145,7 @@ public:
     void keysAndText()
     {
         Form form;
+
         form.setName("Keys");
         form.add(MacroForm::Key);
         UPDRAFT_COMPARE(form.keyProblem(), QString("Choose a key."));
@@ -174,7 +178,9 @@ public:
     void theListIsPutInOrder()
     {
         Form form;
+
         form.load(parsed(R"({"name":"m","steps":[{"wait":1},{"wait":2},{"wait":3}]})"));
+
         const auto order = [&]
         {
             QString out;
@@ -214,6 +220,7 @@ public:
         QString next = good;
         QString offered;
         Form form;
+
         const auto pick = [&](bool save, const QString& name)
         {
             if (save)
@@ -228,7 +235,9 @@ public:
         form.load(parsed(kAll));
         form.save();
         UPDRAFT_COMPARE(offered, QString("Everything.json"));
+
         Form otherForm;
+
         const auto pickNext = [&](bool, const QString&)
         {
             return next;
@@ -253,6 +262,7 @@ public:
         QQuickWindow window;
         fleet_ui::KeyRecorder rec(window.contentItem());
         QStringList heard;
+
         const auto onHeard = [&](const QString& c)
         {
             heard << c;

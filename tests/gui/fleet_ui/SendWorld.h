@@ -3,7 +3,7 @@
 // | Description: The console's sheet for sending commands, on a real server with a lab and a lobby   |
 // |              machine.                                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../../apps/updraft-fleet-server/FleetServer.h"
@@ -48,6 +48,7 @@ struct SendWorld
             options.rootFile =
                 file("root.pem", QByteArray::fromStdString(fleet.root.front().pem())).toStdString();
             options.updates.folder = dir.filePath("updates").toStdString();
+
             REQUIRE(QDir().mkpath(dir.filePath("updates")));
             file("updates/trust.json", QByteArray::fromStdString(fleet.json()));
             file("updates/trust.json.sig", QByteArray::fromStdString(fleet.sig()));
@@ -74,6 +75,7 @@ struct SendWorld
                 const std::string& facts) const
     {
         const std::string who = R"("machine":")" + id.toStdString() + R"(","platform":")" + platform + "\"";
+
         post(R"({"type":"telemetry",)" + who + R"(,"agent":"1.2.0","label":")" + name.toStdString() +
              R"(","host_groups":["lab"],"facts":)" + facts + "}");
         post(R"({"type":"state",)" + who + R"(,"agent":"1.2.0","products":[{"product":"acme-app","installed":")" +
@@ -83,6 +85,7 @@ struct SendWorld
     QString file(const QString& name, const QByteArray& text) const
     {
         QFile currentFile(dir.filePath(name));
+
         REQUIRE(currentFile.open(QIODevice::WriteOnly));
         currentFile.write(text);
         return currentFile.fileName();

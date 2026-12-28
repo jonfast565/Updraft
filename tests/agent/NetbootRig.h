@@ -3,7 +3,7 @@
 // | Description: A boot server on 127.0.0.1 with a downloads folder holding a kernel and an initrd,  |
 // |              and what it reported.                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/TempDir.h"
@@ -65,6 +65,7 @@ struct NetbootRig
     {
         fleet::Netboot netboot;
         netboot.profiles = { profile("52:54:00:00:00:01", "web01"), profile("52:54:00:00:00:02", "web02") };
+
         return netboot;
     }
 

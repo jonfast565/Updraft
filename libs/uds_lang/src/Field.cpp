@@ -11,6 +11,7 @@ namespace updraft::uds
 bool validateField(const FieldIR& f, const std::string& value, std::string* normalized, std::string* why)
 {
     using base::Text;
+
     auto fail = [&](const std::string& m)
     {
         if (why)

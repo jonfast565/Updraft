@@ -33,6 +33,7 @@ public:
             }
 
             QUrl rel;
+
             rel.setPath(QStringLiteral("releases/%1/%2/%3").arg(product, tag, name));
             return url.resolved(rel).toEncoded().toStdString();
         };

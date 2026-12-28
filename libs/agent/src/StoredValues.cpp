@@ -56,6 +56,7 @@ std::optional<minutes> StoredValues::offset(std::string_view z, bool* local)
     }
 
     const minutes off = hours(h) + minutes(m);
+
     return z[0] == '-' ? -off : off;
 }
 
@@ -158,6 +159,7 @@ std::string StoredValues::localTimeText(base::TimePoint t)
 {
     const base::LocalDateTime time = base::LocalTime::fromUtc(t);
     char buf[32];
+
     std::snprintf(buf, sizeof buf, "%04d-%02d-%02dT%02d:%02d:%02d", time.year, time.month, time.day, time.hour,
                   time.minute, time.second);
     return buf;

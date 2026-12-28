@@ -3,7 +3,7 @@
 // | Description: A library of the system's that may be missing: looked up while the program runs, so |
 // |              Updraft opens without it.                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "MacFile.h"
@@ -25,6 +25,7 @@ public:
         Str255 name;
         Str255 error;
         Ptr entry;
+
         MacFile::pstring(library, name);
         m_there = GetSharedLibrary(name, 'pwpc', kReferenceCFrag, &m_library, &entry, error) == noErr;
 #endif
@@ -39,6 +40,7 @@ public:
         Str255 name;
         Ptr address = nullptr;
         SymClass kind;
+
         MacFile::pstring(symbol, name);
 
         if (!m_there || FindSymbol(m_library, name, &address, &kind) != noErr)

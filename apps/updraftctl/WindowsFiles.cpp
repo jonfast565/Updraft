@@ -53,6 +53,7 @@ const WindowsFiles::Part WindowsFiles::kParts[3] =
 int WindowsFiles::run(const std::vector<std::string>& args)
 {
     CommandLine line("updraftctl fleet netboot windows-files", "Copy WinPE's files out of a Windows install ISO");
+
     line.add(
     {
         "dir", "folder",
@@ -60,6 +61,7 @@ int WindowsFiles::run(const std::vector<std::string>& args)
     })
         .add({ "name", "prefix", "the files' name prefix, e.g. win11-24h2-arm64 (default win)", "" })
         .positionals(1, 1, "SOURCE");
+
     std::string why;
 
     if (!line.parse(args, &why) || line.helpRequested() || !line.isSet("dir"))
@@ -96,6 +98,7 @@ int WindowsFiles::run(const std::vector<std::string>& args)
     }
 
     const int rc = copy(root, line.value("dir"), prefix);
+
     detach(mountPoint);
     return rc;
 }
@@ -144,6 +147,7 @@ std::string WindowsFiles::attach(const std::string& iso, const std::string& moun
     if (!Fs::makeDirs(mountPoint, &err))
     {
         *why = "cannot create " + mountPoint + ": " + err;
+
         return {};
     }
 
@@ -156,15 +160,19 @@ std::string WindowsFiles::attach(const std::string& iso, const std::string& moun
     }
 
     std::error_code ec;
+
     fs::remove(Fs::path(mountPoint), ec);
+
     const bool busy = result.output.find("Resource busy") != std::string::npos;
     *why = busy ? iso + " is attached already; give its folder (in /Volumes) instead"
                 : "hdiutil could not attach " + iso + ": " + result.output + result.error;
 #else
     (void)iso;
     (void)mountPoint;
+
     *why = "mount the ISO first and give its folder (only macOS attaches it here)";
 #endif
+
     return {};
 }
 
@@ -172,7 +180,9 @@ void WindowsFiles::detach(const std::string& mountPoint)
 {
 #ifdef __APPLE__
     updraft::base::Process::run("/usr/bin/hdiutil", { "detach", "-quiet", mountPoint });
+
     std::error_code ec;
+
     fs::remove(Fs::path(mountPoint), ec);
 #else
     (void)mountPoint;

@@ -48,11 +48,14 @@ WindowPtr newWindow(ControlHandle* root)
 {
     Rect at = kWindowAt;
     const Rect screen = qd.screenBits.bounds;
+
     OffsetRect(&at, short((screen.right - at.right) / 2), short(std::max(48, (screen.bottom - at.bottom) / 3)));
+
     const WindowPtr window =
         MacSystem::color()
             ? NewCWindow(nullptr, &at, "\pUpdraft Installer", false, noGrowDocProc, WindowPtr(-1), true, 0)
             : NewWindow(nullptr, &at, "\pUpdraft Installer", false, noGrowDocProc, WindowPtr(-1), true, 0);
+
     SetThemeWindowBackground(window, kDialogBackground, false);
     CreateRootControl(window, root);
     SetPort(window);
@@ -88,6 +91,7 @@ InstallerWindow::InstallerWindow(const std::string& file)
     SetControlMaximum(m_bar, 100);
     SetControlMaximum(m_fileBar, 100);
     Controls::ring(m_next, true);
+
     m_host.setupWork()->changed = [this]
     {
         progress(*m_host.setupWork());
@@ -152,6 +156,7 @@ void InstallerWindow::show()
     const bool options = !m_removal && m_installation.page() == Page::Options;
     const bool asks = m_removal && m_removal->page() == legacy::Removal::Page::Ask;
     const bool opens = mayOpen();
+
     m_header = now.title;
     Controls::text(m_text, base::Text::replaceAll(now.text, "\n", "\r"));
     see(m_text, !options && !m_reads);
@@ -174,6 +179,7 @@ void InstallerWindow::showOptions(bool there)
     const std::string noStart = m_installation.noStart();
     const std::string file = m_installation.fleetFile();
     const std::string name = file.empty() ? file : file.substr(file.rfind(':') + 1) + "\r";
+
     Controls::title(m_starts, plain(m_installation.startLabel()));
     SetControlValue(m_starts, m_installation.starts());
     Controls::enable(m_starts, noStart.empty());
@@ -207,6 +213,7 @@ void InstallerWindow::showButtons(const Look& look)
 void InstallerWindow::progress(const legacy::SetupWork& work)
 {
     const Boolean unknown = work.percent() < 0;
+
     SetControlData(m_bar, kWholeControl, kIndeterminateTag, sizeof unknown, &unknown);
     SetControlValue(m_bar, short(std::max(0, work.percent())));
     SetControlValue(m_fileBar, short(std::max(0, work.filePercent())));
@@ -284,13 +291,17 @@ void InstallerWindow::mouse(EventRecord& e)
         return leave();
     }
 
-    if (part == inContent)
+    if (part != inContent)
     {
-        SetPort(m_window);
-        Point here = e.where;
-        GlobalToLocal(&here);
-        click(here, short(e.modifiers));
+        return;
     }
+
+    SetPort(m_window);
+
+    Point here = e.where;
+
+    GlobalToLocal(&here);
+    click(here, short(e.modifiers));
 }
 
 void InstallerWindow::click(Point at, short modifiers)
@@ -468,6 +479,7 @@ int InstallerWindow::disk() const
 {
     const std::string name = m_installation.folder().substr(0, m_installation.folder().find(':'));
     const auto found = std::find(m_disks.begin(), m_disks.end(), name);
+
     return found == m_disks.end() ? -1 : int(found - m_disks.begin());
 }
 
@@ -503,6 +515,7 @@ void InstallerWindow::redraw()
 void InstallerWindow::drawHeader() const
 {
     constexpr RGBColor kLavender = { 0xcccc, 0xcccc, 0xffff };
+
     Ink::use(MacSystem::color() ? kLavender : Ink::kWhite);
     PaintRect(&kHeaderAt);
     Ink::use(Ink::kBlack);
@@ -521,6 +534,7 @@ void InstallerWindow::drawHeader() const
 
     constexpr short kBaseline = 27;
     Str255 title;
+
     MacFile::pstring(m_header, title);
     TextFont(systemFont);
     TextSize(0);

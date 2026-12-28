@@ -40,6 +40,7 @@ std::string failureText(LONG code)
     }
 
     char hex[16];
+
     std::snprintf(hex, sizeof hex, "0x%08lX", static_cast<unsigned long>(code));
     return std::string("the installer is not validly signed (") + hex + ")";
 }

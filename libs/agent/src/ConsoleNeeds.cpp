@@ -44,6 +44,7 @@ std::string ConsoleNeeds::windowsVersion(const uds::SystemContext& system)
     uds::RegValue build;
     const bool known = registry && registry->get("HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion",
                                                  "CurrentBuildNumber", &build);
+
     return known ? "10.0." + build.data : std::string();
 }
 

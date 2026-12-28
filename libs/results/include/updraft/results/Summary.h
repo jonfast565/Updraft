@@ -3,7 +3,7 @@
 // | Description: How a command or rollout went over its machines: counts by state, exit codes, times |
 // |              and failed checks.                                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/results/Row.h"
@@ -39,6 +39,7 @@ struct UPDRAFT_RESULTS_EXPORT Summary
     int count(Row::State s) const
     {
         const auto it = states.find(s);
+
         return it == states.end() ? 0 : it->second;
     }
 

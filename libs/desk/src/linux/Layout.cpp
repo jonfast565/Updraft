@@ -32,6 +32,7 @@ bool Layout::load(int fd, std::size_t size)
     }
 
     m_map = nullptr;
+
     void* at = mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0);
 
     if (at == MAP_FAILED)
@@ -45,6 +46,7 @@ bool Layout::load(int fd, std::size_t size)
     }
 
     const auto* text = static_cast<const char*>(at);
+
     m_map = xkb_keymap_new_from_buffer(m_context, text, strnlen(text, size), XKB_KEYMAP_FORMAT_TEXT_V1,
                                        XKB_KEYMAP_COMPILE_NO_FLAGS);
     munmap(at, size);
@@ -60,9 +62,11 @@ bool Layout::find(char32_t c, Stroke* out) const
 
     const xkb_keysym_t symbol =
         c == '\n' ? xkb_keysym_t(XKB_KEY_Return) : xkb_utf32_to_keysym(c); // a line feed has a keysym of its own
+
     const auto bit = [this](const char* name)
     {
         const xkb_mod_index_t result = xkb_keymap_mod_get_index(m_map, name);
+
         return result == XKB_MOD_INVALID ? xkb_mod_mask_t(0) : xkb_mod_mask_t(1) << result;
     };
 
@@ -108,6 +112,7 @@ xkb_layout_index_t Layout::groupOf(xkb_keycode_t key) const
 bool Layout::makes(xkb_keycode_t key, xkb_level_index_t level, const Wanted& wanted) const
 {
     const xkb_keysym_t* symbols = nullptr;
+
     return xkb_keymap_key_get_syms_by_level(m_map, key, groupOf(key), level, &symbols) == 1 &&
            (symbols[0] == wanted.symbol || xkb_keysym_to_utf32(symbols[0]) == wanted.character);
 }
@@ -124,6 +129,7 @@ bool Layout::holdable(xkb_keycode_t key, xkb_level_index_t level, const Wanted& 
         }
 
         *out = { int(key) - 8, (masks[i] & wanted.shift) != 0, (masks[i] & wanted.third) != 0 };
+
         return true;
     }
 

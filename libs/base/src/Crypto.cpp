@@ -10,13 +10,16 @@ namespace updraft::base
 bool Crypto::init()
 {
     static const bool ok = sodium_init() >= 0;
+
     return ok;
 }
 
 Crypto::KeyPair Crypto::generateKeyPair()
 {
     init();
+
     KeyPair kp{ std::string(crypto_sign_PUBLICKEYBYTES, '\0'), std::string(crypto_sign_SECRETKEYBYTES, '\0') };
+
     crypto_sign_keypair(SodiumBytes::u(kp.publicKey), SodiumBytes::u(kp.secretKey));
     return kp;
 }
@@ -31,6 +34,7 @@ Crypto::KeyPair Crypto::keyPairFrom(std::string_view seed)
     }
 
     KeyPair kp{ std::string(crypto_sign_PUBLICKEYBYTES, '\0'), std::string(crypto_sign_SECRETKEYBYTES, '\0') };
+
     crypto_sign_seed_keypair(SodiumBytes::u(kp.publicKey), SodiumBytes::u(kp.secretKey), SodiumBytes::u(seed));
     return kp;
 }
@@ -43,6 +47,7 @@ std::string Crypto::sign(std::string_view message, std::string_view secretKey)
     }
 
     std::string sig(crypto_sign_BYTES, '\0');
+
     crypto_sign_detached(SodiumBytes::u(sig), nullptr, SodiumBytes::u(message), message.size(),
                          SodiumBytes::u(secretKey));
     return sig;
@@ -62,7 +67,9 @@ bool Crypto::verify(std::string_view message, std::string_view signature, std::s
 std::string Crypto::toBase64(std::string_view raw)
 {
     init();
+
     std::string out(sodium_base64_encoded_len(raw.size(), sodium_base64_VARIANT_ORIGINAL), '\0');
+
     sodium_bin2base64(out.data(), out.size(), SodiumBytes::u(raw), raw.size(), sodium_base64_VARIANT_ORIGINAL);
     out.resize(out.size() - 1); // the terminating NUL
     return out;
@@ -138,7 +145,9 @@ std::optional<std::string> Crypto::fromBase64Up(std::string_view text, std::size
 std::string Crypto::randomBytes(std::size_t n)
 {
     init();
+
     std::string out(n, '\0');
+
     randombytes_buf(out.data(), n);
     return out;
 }
@@ -146,7 +155,9 @@ std::string Crypto::randomBytes(std::size_t n)
 std::string Crypto::sha256(std::string_view data)
 {
     init();
+
     std::string text(crypto_hash_sha256_BYTES, '\0');
+
     crypto_hash_sha256(SodiumBytes::u(text), SodiumBytes::u(data), data.size());
     return text;
 }
@@ -154,8 +165,10 @@ std::string Crypto::sha256(std::string_view data)
 std::string Crypto::hmacSha256(std::string_view data, std::string_view key)
 {
     init();
+
     std::string text(crypto_auth_hmacsha256_BYTES, '\0');
     crypto_auth_hmacsha256_state st;
+
     crypto_auth_hmacsha256_init(&st, SodiumBytes::u(key), key.size());
     crypto_auth_hmacsha256_update(&st, SodiumBytes::u(data), data.size());
     crypto_auth_hmacsha256_final(&st, SodiumBytes::u(text));
@@ -166,6 +179,7 @@ std::string Crypto::hmacSha256(std::string_view data, std::string_view key)
 std::string Crypto::agree(std::string_view mine, std::string_view theirs)
 {
     init();
+
     unsigned char me[crypto_scalarmult_SCALARBYTES];
     unsigned char other[crypto_scalarmult_BYTES];
     std::string shared(crypto_box_BEFORENMBYTES, '\0');
@@ -173,6 +187,7 @@ std::string Crypto::agree(std::string_view mine, std::string_view theirs)
                     crypto_sign_ed25519_pk_to_curve25519(other, SodiumBytes::u(theirs)) == 0 &&
                     crypto_sign_ed25519_sk_to_curve25519(me, SodiumBytes::u(mine)) == 0 &&
                     crypto_box_beforenm(SodiumBytes::u(shared), other, me) == 0;
+
     sodium_memzero(me, sizeof me);
     return ok ? shared : std::string();
 }
@@ -185,6 +200,7 @@ std::string Crypto::lock(std::string_view message, std::string_view key)
     }
 
     std::string box = hmacSha256(message, hmacSha256("nonce", key)).substr(0, crypto_secretbox_NONCEBYTES);
+
     box.resize(crypto_secretbox_NONCEBYTES + crypto_secretbox_MACBYTES + message.size());
     crypto_secretbox_easy(SodiumBytes::u(box) + crypto_secretbox_NONCEBYTES, SodiumBytes::u(message), message.size(),
                           SodiumBytes::u(std::string_view(box)), SodiumBytes::u(key));
@@ -216,6 +232,7 @@ std::string Crypto::toHex(std::string_view raw)
 {
     static const char digits[] = "0123456789abcdef";
     std::string out;
+
     out.reserve(raw.size() * 2);
 
     for (unsigned char c : raw)

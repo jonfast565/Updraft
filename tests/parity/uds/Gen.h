@@ -3,7 +3,7 @@
 // | Description: Random INI files, names and other script input from a seed, for comparing uds with  |
 // |              Qt.                                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -49,6 +49,7 @@ public:
     QString key()
     {
         static const char* k[] = { "a", "b", "c", "é", "Z", "a b", "k1" };
+
         return QString::fromUtf8(pick(k));
     }
 

@@ -20,8 +20,11 @@ public:
     {
         const QByteArray text = R"({"a":[1,2.5,"x",null,true,{"k":"v"}],"b":{"c":false},"s":"café"})";
         const auto json = QtJson::parse(text);
+
         REQUIRE(json);
+
         const QJsonValue object = QtJson::toQt(*json);
+
         UPDRAFT_COMPARE(object, QJsonValue(QJsonDocument::fromJson(text).object()));
         UPDRAFT_COMPARE(QtJson::fromQt(object), *json);
     }
@@ -32,6 +35,7 @@ public:
     {
         int checked = 0;
         QStringList differ;
+
         auto check = [&](const QByteArray& text, const QString& where)
         {
             QJsonParseError err;
@@ -44,6 +48,7 @@ public:
 
             QString why;
             const auto ours = QtJson::parse(text, &why);
+
             ++checked;
 
             if (!ours)
@@ -65,7 +70,9 @@ public:
             while (it.hasNext())
             {
                 QFile file(it.next());
+
                 REQUIRE(file.open(QIODevice::ReadOnly));
+
                 const QByteArray body = file.readAll();
                 const QString rel = file.fileName().mid(root.size() + 1);
 
@@ -95,6 +102,7 @@ public:
     void parseReportsWhy()
     {
         QString why;
+
         REQUIRE(!QtJson::parse("{\"a\":", &why));
         REQUIRE(!why.isEmpty());
     }

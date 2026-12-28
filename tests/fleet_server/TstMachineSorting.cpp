@@ -28,6 +28,7 @@ class TstMachineSorting
     {
         std::string why;
         const auto parsed = Json::parse(text, &why);
+
         REQUIRE_MESSAGE(parsed, (why + text));
         return *parsed;
     }
@@ -59,6 +60,7 @@ class TstMachineSorting
                                    .set("agent", "1.2.0")
                                    .set("label", "")
                                    .set("facts", Json().set("disk.free_gb", 5.0));
+
             return test::TestMachines::report(s->server(), machine,
                                               Json()
                                                   .set("reports", Json::Array{ state })
@@ -73,6 +75,7 @@ class TstMachineSorting
             std::string why;
             const auto opened = SettingsFile::open(all[0]["file"].asString(), all[0]["signature"].asString(), now(),
                                                    machine, Time::now(), &why);
+
             REQUIRE_MESSAGE(opened, why);
             return opened->settings.dump();
         }
@@ -120,6 +123,7 @@ public:
     {
         std::string why;
         const auto good = MachineCategories::parse(json(kRoles), &why);
+
         REQUIRE_MESSAGE(good, why);
         UPDRAFT_COMPARE(good->toJson().dump(), json(kRoles).dump());
         UPDRAFT_COMPARE(good->label("role.kiosk"), std::string("Role: Kiosk"));
@@ -156,6 +160,7 @@ public:
         std::string why;
         const char* full = R"([{"id":"full","name":"Low on space","where":"disk.free < 10 GB"}])";
         const auto good = SmartGroups::parse(json(full), &why);
+
         REQUIRE_MESSAGE(good, why);
         UPDRAFT_COMPARE(good->toJson().dump(), json(full).dump());
         REQUIRE((good->find("full") && !good->find("empty")));
@@ -176,6 +181,7 @@ public:
     void aMachineHasOneValueOfEach()
     {
         Bench bench;
+
         UPDRAFT_COMPARE(bench.get("/admin/machine-categories").body["categories"].size(),
                         std::size_t(4)); // to begin with
         REQUIRE_MESSAGE(bench.categories(kRoles).status == 200, "categories");
@@ -186,8 +192,10 @@ public:
         UPDRAFT_COMPARE(bench.tagsOf(kBerlin), std::string(R"(["role.kiosk"])"));
         UPDRAFT_COMPARE(bench.get("/admin/machine-categories").body["machines"].dump(),
                         std::string(R"({"role.desk":1,"role.kiosk":1,"site.kiosk":1})"));
+
         // conditions find them like any tag
         const auto found = bench.get("/admin/machines?where=tag.role.desk.set%20%3D%3D%20true");
+
         REQUIRE_MESSAGE((found.body["machines"].size() == 1 && found.body["machines"][0]["id"].asString() == kKiosk),
                         found.text);
         REQUIRE(bench.values({ kKiosk }, R"({"role":null})").status == 200);
@@ -207,6 +215,7 @@ public:
     void tagsLeaveCategoriesAlone()
     {
         Bench bench;
+
         REQUIRE(bench.tags(kKiosk, R"({"tags":["role.test","x"]})").status ==
                 200); // looks like a value, and is only a tag
         REQUIRE(bench.categories(kRoles).status == 200);
@@ -220,6 +229,7 @@ public:
              })
         {
             const auto tags = bench.tags(kKiosk, bad);
+
             REQUIRE_MESSAGE(tags.status == 400, (bad + tags.text));
         }
 
@@ -231,24 +241,33 @@ public:
     void changingTheListLosesNothing()
     {
         Bench bench;
+
         REQUIRE(bench.tags(kKiosk, R"({"tags":["role.a","role.b"]})").status == 200);
+
         const auto two =
             bench.categories(R"([{"id":"role","name":"Role","values":[{"id":"a","name":"A"},{"id":"b","name":"B"}]}])");
+
         REQUIRE_MESSAGE((two.status == 409 && Text::contains(two.text, "1 machine has more than one")), two.text);
         REQUIRE(bench.categories(R"([{"id":"role","name":"Role","values":[{"id":"a","name":"A"}]}])").status ==
                 200); // the tag is a value now
+
         const auto used = bench.categories("[]");
+
         REQUIRE_MESSAGE((used.status == 409 && Text::contains(used.text, "1 machine has \\\"Role: A\\\"")), used.text);
+
         // somebody else's change is not lost
         const auto stale = bench.s->call("PUT", "/admin/machine-categories", bench.admin,
                                          Json().set("categories", json(kRoles)).set("revision", "0123456789abcdef"));
+
         REQUIRE((stale.status == 409));
         REQUIRE(bench.values({ kKiosk }, R"({"role":null})").status == 200);
         REQUIRE(bench.s
                     ->call("PUT", "/admin/machine-settings", bench.admin,
                            json(R"({"scope":"category","name":"role.a","set":{"keep_packages":3}})"))
                     .status == 200);
+
         const auto set = bench.categories("[]");
+
         REQUIRE_MESSAGE((set.status == 409 && Text::contains(set.text, "settings")), set.text);
         REQUIRE(bench.s
                     ->call("PUT", "/admin/machine-settings", bench.admin,
@@ -263,8 +282,10 @@ public:
     void forgettingASortedMachine()
     {
         Bench bench;
+
         REQUIRE(
             (bench.categories(kRoles).status == 200 && bench.values({ kKiosk }, R"({"role":"desk"})").status == 200));
+
         const auto ageTelemetry = [&]
         {
             REQUIRE(bench.s->server().accounts().store().db().execute(
@@ -273,8 +294,10 @@ public:
 
         bench.s->server().exclusively(ageTelemetry);
         bench.s->add("adam", Role::Admin);
+
         const std::string adam = bench.s->token("adam");
         const auto refused = bench.s->call("DELETE", "/admin/machines/" + kKiosk, adam);
+
         REQUIRE_MESSAGE((refused.status == 403 && refused.body["set_up"].asBool()), refused.text);
         UPDRAFT_COMPARE(bench.s->call("DELETE", "/admin/machines/" + kBerlin, adam).status, 200); // that one has none
         UPDRAFT_COMPARE(bench.s->call("DELETE", "/admin/machines/" + kKiosk, bench.admin).status, 200);
@@ -284,14 +307,17 @@ public:
     void whoMaySortWhat()
     {
         Bench bench;
+
         REQUIRE(bench.categories(kRoles).status == 200);
         bench.s->add("olga", Role::Operator);
         bench.s->add("vera", Role::Viewer);
         bench.s->add("adam", Role::Admin);
+
         const std::string olga = bench.s->token("olga");
         const std::string vera = bench.s->token("vera");
         const std::string adam = bench.s->token("adam");
         const std::string shared = bench.s->options().adminToken;
+
         UPDRAFT_COMPARE(bench.put("/admin/smart-groups", "groups", json("[]"), adam).status,
                         200); // an admin, with a password alone
 
@@ -303,6 +329,7 @@ public:
         }
 
         const std::string group = R"([{"id":"full","name":"Low on space","where":"disk.free < 10 GB"}])";
+
         UPDRAFT_COMPARE(bench.put("/admin/smart-groups", "groups", json(group), vera).status, 403);
         UPDRAFT_COMPARE(bench.put("/admin/smart-groups", "groups", json(group), olga).status, 200);
         UPDRAFT_COMPARE(
@@ -320,7 +347,9 @@ public:
     void settingsFollowTheCategory()
     {
         Bench bench;
+
         REQUIRE(bench.categories(kRoles).status == 200);
+
         const auto set = [&](const std::string& body)
         {
             return bench.s->call("PUT", "/admin/machine-settings", bench.admin, json(body));
@@ -341,10 +370,13 @@ public:
             std::string(R"({"categories":["role.kiosk","site.kiosk"],"check_interval_minutes":30,"keep_packages":4})"));
         REQUIRE(set("{\"scope\":\"machine\",\"name\":\"" + kKiosk + "\",\"set\":{\"keep_packages\":9}}").status == 200);
         REQUIRE(Text::contains(bench.settings(kKiosk), "\"keep_packages\":9"));
+
         const Json about = bench.get("/admin/machine-settings/machines/" + kKiosk).body["settings"];
+
         UPDRAFT_COMPARE(about["check_interval_minutes"]["from"].asString(), std::string("category role.kiosk"));
         REQUIRE(bench.values({ kKiosk }, R"({"role":null,"site":null})").status == 200);
         UPDRAFT_COMPARE(bench.settings(kKiosk), std::string(R"({"check_interval_minutes":60,"keep_packages":9})"));
+
         // not by hand, and not for a value that isn't there
         UPDRAFT_COMPARE(set(R"({"scope":"fleet","name":"","set":{"categories":["role.kiosk"]}})").status, 400);
         UPDRAFT_COMPARE(set(R"({"scope":"category","name":"role.other","set":{"keep_packages":3}})").status, 400);
@@ -363,9 +395,12 @@ public:
                 .set("products", Json::Array{})
                 .dump(),
             &why);
+
         REQUIRE_MESSAGE(config, why);
+
         Catalog::Package package;
         package.audience = { "role.kiosk" };
+
         REQUIRE(package.isFor(config->audiences()));
         package.audience = { "role.desk", "lab" };
         REQUIRE(package.isFor(config->audiences()));
@@ -377,12 +412,15 @@ public:
     {
         Bench bench;
         std::string said;
+
         const auto run = [&](std::vector<std::string> args)
         {
             args.insert(args.begin(), "fleet");
             args.insert(args.end(),
                         { "--server", bench.s->base(), "--token-file", ::updraft::test::tokenFile(bench.admin) });
+
             test::Process process;
+
             process.setProcessChannelMode(test::Process::MergedChannels);
             process.start(UPDRAFTCTL_EXE, args);
             REQUIRE(process.waitForFinished(60000));

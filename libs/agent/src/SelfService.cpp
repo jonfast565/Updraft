@@ -67,6 +67,7 @@ SelfService::SelfService(io::Scheduler& scheduler, const AgentConfig::SelfServe&
     }
 
     makeHelp();
+
     m_host.rights.changed = [this]
     {
         m_host.tell("rightsChanged");
@@ -83,6 +84,7 @@ void SelfService::makeHelp()
     }
 
     HelpKeeper::Host help;
+
     help.saved = [this]
     {
         return m_host.setting(kHelp);
@@ -100,6 +102,7 @@ void SelfService::makeHelp()
 
     help.send = m_host.help;
     help.problems = m_host.problems;
+
     help.record = [this](const std::string& text)
     {
         m_host.record("info", text);
@@ -111,6 +114,7 @@ void SelfService::makeHelp()
 std::string SelfService::who(const ipc::Peer& peer)
 {
     const std::string name = ipc::Peer::nameOf(peer);
+
     return name.empty() ? "somebody at this computer" : name + " at this computer";
 }
 
@@ -152,12 +156,14 @@ std::optional<Reply> SelfService::handle(const std::string& method, const Json& 
     }
 
     const std::string why = restart(p["name"].asString(), peer);
+
     return why.empty() ? Reply::ok() : Reply::fail(why);
 }
 
 std::vector<manage::Service> SelfService::listed(const manage::Machine::Stopped& stopped) const
 {
     auto all = m_host.machine(stopped)->services().items;
+
     const auto matches = [this](const manage::Service& s)
     {
         return std::ranges::find(m_config.services, s.name) == m_config.services.end();
@@ -198,6 +204,7 @@ Json SelfService::services()
     };
 
     m_services.refresh(base::Time::now());
+
     Json list = Json::Array{};
 
     for (const std::string& name : m_config.services)
@@ -217,6 +224,7 @@ Json SelfService::services()
             };
 
             const auto it = std::ranges::find_if(*all, hasName);
+
             one.set("state", it == all->end() ? "missing" : states.at(it->state))
                 .set("title", it == all->end() ? std::string() : manage::Limits::tidy(*it).title);
         }
@@ -257,6 +265,7 @@ void SelfService::restarted()
 {
     const std::string name = std::exchange(m_restarting, {});
     const std::string code = *m_restart.last();
+
     m_restarts[name] = { code, std::chrono::steady_clock::now() };
     m_host.record(code.empty() ? "info" : "warn",
                   m_by + " restarted the service " + name + (code.empty() ? "" : ": " + code));
@@ -285,6 +294,7 @@ SelfService::Look SelfService::look(const std::function<bool()>& cancelled) cons
     look.restart = m_host.restartWanted();
     look.uptime = BootMark::now().uptimeMs / 1000;
     look.disks = m_host.disks(cancelled);
+
     return look;
 }
 
@@ -299,6 +309,7 @@ Json SelfService::health()
     }
 
     const Look& look = *m_look.last();
+
     json.set("at", m_at)
         .set("disks", m_before.toJson())
         .set("uptime_s", look.uptime)
@@ -323,6 +334,7 @@ Json SelfService::health()
 Json SelfService::advice() const
 {
     const auto kept = Json::parse(m_host.setting(kAdvice));
+
     return kept && kept->isObject() && FleetAdvice::read((*kept)["items"]) ? *kept : Json();
 }
 
@@ -358,6 +370,7 @@ void SelfService::advised(const Json& answer)
 
     const Json items = readAdvice->toJson();
     const bool same = advice()["items"].dump() == items.dump();
+
     m_host.keep(kAdvice, Json().set("at", base::Time::toIso(base::Time::now())).set("items", items).dump());
 
     if (!same)

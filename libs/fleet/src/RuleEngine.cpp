@@ -30,6 +30,7 @@ bool versionCompare(const Json& fact, const Json& want, Pred pred)
 {
     const auto version = base::Version::parse(Value::text(fact));
     const auto parsedVersion = base::Version::parse(Value::text(want));
+
     return version && parsedVersion && pred(base::Version::compare(*version, *parsedVersion));
 }
 
@@ -37,6 +38,7 @@ bool textCheck(const Json& fact, const Json& want, bool prefix)
 {
     const std::string lower = base::Text::lower(Value::text(fact));
     const std::string text = base::Text::lower(Value::text(want));
+
     return prefix ? lower.rfind(text, 0) == 0 : lower.find(text) != std::string::npos;
 }
 
@@ -300,6 +302,7 @@ Finding RuleEngine::combine(const std::vector<Finding>& parts, Verdict decisive)
     }
 
     finding.verdict = decisive == Verdict::Fail ? Verdict::Pass : Verdict::Fail;
+
     const auto isAny = [](const Finding&)
     {
         return true;
@@ -423,6 +426,7 @@ Finding RuleEngine::evaluateExpr(const Json& node, const Json& facts)
     }
 
     const auto condition = RuleParser::conditionFromJson(node);
+
     return condition ? evaluateCondition(*condition, facts) : Finding{}; // an invalid node is Unknown, never Pass
 }
 
@@ -435,6 +439,7 @@ Finding RuleEngine::evaluate(const ComplianceRule& rule, const Json& facts, cons
 
     Finding finding = rule.hasExpr() ? evaluateExpr(rule.expr, facts) : evaluateCondition(rule, facts);
     finding.ruleId = rule.id;
+
     return finding;
 }
 
@@ -442,6 +447,7 @@ std::vector<Finding> RuleEngine::evaluateAll(const std::vector<ComplianceRule>& 
                                              const std::vector<std::string>& hostGroups)
 {
     std::vector<Finding> out;
+
     out.reserve(rules.size());
 
     for (const ComplianceRule& r : rules)

@@ -52,6 +52,7 @@ ProxySettings ProxySettings::fromWindows(std::string_view servers, std::string_v
 bool ProxySettings::loopback(const std::string& server)
 {
     const auto ip = Address::ipv4(server);
+
     return server == "localhost" || (ip && *ip >> 24 == 127);
 }
 
@@ -145,6 +146,7 @@ bool ProxySettings::inNetwork(const std::string& server, const std::string& netw
     }
 
     const std::uint32_t mask = n == 0 ? 0 : 0xffffffffu << (32 - n);
+
     return (*ip & mask) == (*net & mask);
 }
 

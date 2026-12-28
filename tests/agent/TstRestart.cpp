@@ -35,6 +35,7 @@ fleet::Command command(const std::string& id = "cmd-1")
     currentCommand.allMachines = true;
     currentCommand.issued = base::Time::now();
     currentCommand.expires = currentCommand.issued + hours(1);
+
     return currentCommand;
 }
 
@@ -46,6 +47,7 @@ public:
     void warnedThenRestartedThenProved()
     {
         RestartRig rig;
+
         REQUIRE(rig.keeper->start("cmd-1", "Alex"));
         UPDRAFT_COMPARE(rig.phase(), std::string("warning"));
         UPDRAFT_COMPARE(rig.left().count(), minutes(10).count());
@@ -71,14 +73,17 @@ public:
     void aMachineThatStaysUpIsAFailure()
     {
         RestartRig rig;
+
         rig.keeper->start("cmd-1", "");
         rig.pass(minutes(10));
         rig.pass(minutes(9));
         REQUIRE(rig.results.empty());
         rig.pass(minutes(2));
         UPDRAFT_COMPARE(rig.results["cmd-1"], std::string("failed/not-restarted"));
+
         RestartRig bad;
         bad.refuses = "ended with 1";
+
         bad.keeper->start("cmd-2", "");
         bad.pass(minutes(10));
         UPDRAFT_COMPARE(bad.results["cmd-2"], std::string("failed/exit"));
@@ -88,6 +93,7 @@ public:
     void putOffButNeverPastTheOwnersLimit()
     {
         RestartRig rig({ true, 2, 10, {} });
+
         rig.keeper->start("cmd-1", "");
         UPDRAFT_COMPARE(rig.keeper->postpone(rig.now + minutes(5)), std::string("earlier"));
         UPDRAFT_COMPARE(rig.keeper->postpone(rig.now + hours(1)), std::string());
@@ -109,6 +115,7 @@ public:
         UPDRAFT_COMPARE(rig.restarts, 1);
 
         RestartRig never({ true, 0, 10, {} });
+
         never.keeper->start("cmd-1", "");
         UPDRAFT_COMPARE(never.keeper->postpone(never.now + hours(1)), std::string("limit"));
         UPDRAFT_COMPARE(RestartRig().keeper->postpone(base::Time::now()), std::string("none"));
@@ -122,6 +129,7 @@ public:
         window.endMinute = 4 * 60;
         RestartRig rig({ true, 8, 10, window });
         rig.now = *base::LocalTime::parse("2026-06-10 12:00");
+
         rig.again();
         rig.keeper->start("cmd-1", "");
         UPDRAFT_COMPARE(rig.phase(), std::string("planned"));
@@ -141,6 +149,7 @@ public:
     void neverIntoRunningWork()
     {
         RestartRig rig;
+
         rig.keeper->start("cmd-1", "");
         rig.busy = "the package manager";
         rig.pass(minutes(10));
@@ -160,6 +169,7 @@ public:
     void restartedByHandCounts()
     {
         RestartRig rig;
+
         rig.keeper->start("cmd-1", "");
         rig.keeper->postpone(rig.now + hours(3));
         rig.boot = { "boot-2", 5000 };
@@ -173,6 +183,7 @@ public:
     void cancelledRefusedAndDamaged()
     {
         RestartRig rig;
+
         REQUIRE(!rig.keeper->cancel("cmd-1"));
         rig.keeper->start("cmd-1", "");
         REQUIRE(!rig.keeper->cancel("cmd-2"));
@@ -204,14 +215,18 @@ public:
         REQUIRE(!BootMark::another({ "a", 9 }, { "a", 5 }));
         REQUIRE(BootMark::another({ "", 90000 }, { "", 40000 }));
         REQUIRE(!BootMark::another({ "", 40000 }, { "", 90000 }));
+
         const BootMark one = BootMark::now();
         const BootMark two = BootMark::now();
+
         REQUIRE(one.uptimeMs > 0);
 #ifndef _WIN32
         REQUIRE(!one.id.empty());
 #endif
         REQUIRE(!BootMark::another(one, two));
+
         const auto tool = Reboot::command(); // a small container has none; run() then says so
+
 #if defined(_WIN32) || defined(__APPLE__)
         REQUIRE(!tool.empty());
 #endif
@@ -225,6 +240,7 @@ public:
     void thePersonsSocket()
     {
         RestartRig rig;
+
         const auto call = [&](const std::string& m, const Json& p)
         {
             return RestartEndpoint::handle(*rig.keeper, rig.now, m, p);
@@ -257,17 +273,22 @@ public:
         };
 
         std::string err;
+
         REQUIRE_MESSAGE(parse("", &err), err);
         REQUIRE(!parse("", &err)->restart.enabled);
         REQUIRE(!parse(R"(,"restart":{"defer_hours":4})", &err)->restart.enabled);
+
         const auto parsed =
             parse(R"(,"maintenance_window":{"start":"02:00","end":"04:00"},"restart":{"enabled":true})", &err);
+
         REQUIRE_MESSAGE(parsed, err);
         REQUIRE(parsed->restart.enabled);
         UPDRAFT_COMPARE(parsed->restart.window.startMinute, 120); // the maintenance window, unless it has its own
+
         const auto own = parse(
             R"(,"maintenance_window":{"start":"02:00","end":"04:00"},"restart":{"enabled":true,"window":{"start":"12:00","end":"13:00"}})",
             &err);
+
         UPDRAFT_COMPARE(own->restart.window.startMinute, 720);
         UPDRAFT_COMPARE(own->maintenanceWindow.startMinute, 120);
 
@@ -285,11 +306,14 @@ public:
     {
         const std::string json = std::string(fleet::CommandCodec::encode(command()));
         const auto back = fleet::CommandCodec::decode(json);
+
         REQUIRE(back);
         REQUIRE(back->action == fleet::CommandAction::Restart);
+
         fleet::Command currentCommand = command();
         currentCommand.overrideWindow = true;
         std::string why;
+
         REQUIRE(!fleet::CommandCodec::decode(std::string(fleet::CommandCodec::encode(currentCommand)), &why));
         REQUIRE_MESSAGE(why.find("cannot override") != std::string::npos, why);
     }
@@ -299,10 +323,13 @@ public:
     void inTheAgent()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         AgentConfig cfg = fixture.config();
         std::string err;
         int restarts = 0;
+
         const auto fake = [&](TestService& s)
         {
             const auto countRestart = [&]
@@ -321,6 +348,7 @@ public:
 
         {
             TestService off(cfg);
+
             fake(off);
             REQUIRE_MESSAGE(off.start(&err), err);
             UPDRAFT_COMPARE(off.engine().startRestart(command()), std::string("restart-off"));
@@ -331,12 +359,15 @@ public:
 
         {
             TestService svc(cfg);
+
             fake(svc);
             REQUIRE_MESSAGE(svc.start(&err), err);
             REQUIRE(svc.restartEndpoint() != nullptr);
             UPDRAFT_COMPARE(svc.engine().startRestart(command()), std::string());
             UPDRAFT_COMPARE(svc.engine().startRestart(command("cmd-2")), std::string("already-planned"));
+
             updraft::test::IpcSession person(updraft::test::TestLoop::loop());
+
             REQUIRE_MESSAGE(person.connectTo(ipc::Client::restartName(cfg.ipcName)), person.error());
             UPDRAFT_COMPARE(person.callSync("restartStatus").result["restart"]["phase"].asString(),
                             std::string("warning"));
@@ -347,6 +378,7 @@ public:
 
         {
             TestService svc(cfg); // the plan outlives the agent
+
             fake(svc);
             REQUIRE_MESSAGE(svc.start(&err), err);
             UPDRAFT_COMPARE(svc.engine().status()["restart"]["command"].asString(), std::string("cmd-1"));
@@ -358,12 +390,16 @@ public:
         }
 
         cfg.restart.enabled = false; // the owner turned it off while one was planned
+
         TestService svc(cfg);
+
         fake(svc);
         REQUIRE_MESSAGE(svc.start(&err), err);
         REQUIRE(svc.engine().db().setting("restart.plan").empty());
         UPDRAFT_COMPARE(restarts, 0);
+
         const ipc::Peer stranger{ true, 4242, false, false };
+
         REQUIRE(!AgentService::authorize("postponeRestart", stranger).empty());
     }
 };

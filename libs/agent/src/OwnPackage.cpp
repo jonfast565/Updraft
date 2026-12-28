@@ -31,6 +31,7 @@ std::string OwnPackage::value(const AgentConfig& c, const std::string& key, cons
 {
     const auto registry = uds::Registry::open(c.system.sysRoot, nullptr);
     uds::RegValue found;
+
     return registry && registry->get(key, name, &found) ? found.data : std::string();
 }
 
@@ -49,6 +50,7 @@ std::string OwnPackage::installer(const AgentConfig& c)
 #ifdef _WIN32
     wchar_t folder[MAX_PATH] = {};
     const UINT n = GetSystemDirectoryW(folder, MAX_PATH);
+
     return n > 0 && n < MAX_PATH ? base::Fs::utf8(std::filesystem::path(folder) / L"msiexec.exe") : std::string();
 #else
     return {};
@@ -69,6 +71,7 @@ std::string OwnPackage::about(const AgentConfig& c, const char* what)
     DWORD size = 1024;
     const bool known =
         !product.empty() && MsiGetProductInfoW(product.c_str(), name.c_str(), text, &size) == ERROR_SUCCESS;
+
     return known ? base::Fs::utf8(std::filesystem::path(text)) : std::string();
 #else
     return {};
@@ -96,6 +99,7 @@ std::string OwnPackage::addFleet(const AgentConfig& c)
     const base::ScratchDir folder;
     const std::string package = folder.path() + "/" + name;
     std::error_code ec;
+
     std::filesystem::copy_file(base::Fs::path(kept), base::Fs::path(package), ec);
 
     if (folder.path().empty() || ec)

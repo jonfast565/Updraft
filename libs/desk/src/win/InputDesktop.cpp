@@ -56,6 +56,7 @@ bool InputDesktop::followed()
     }
 
     const std::wstring name = nameOf(inputDesktop);
+
     CloseDesktop(inputDesktop);
     return name == nameOf(GetThreadDesktop(GetCurrentThreadId()));
 }

@@ -32,6 +32,7 @@ Outcome printed(std::string text, int exitCode = 0)
     outcome.started = true;
     outcome.exitCode = exitCode;
     outcome.output = std::move(text);
+
     return outcome;
 }
 
@@ -275,6 +276,7 @@ public:
     {
         const auto root =
             P::rootMount(mountinfo("8:1", "ext4", "/dev/sda1") + mountinfo("253:0", "xfs", "/dev/mapper/root"));
+
         REQUIRE(root);
         UPDRAFT_COMPARE(root->device + " " + root->type + " " + root->source,
                         std::string("253:0 xfs /dev/mapper/root")); // the last one covers the first
@@ -332,6 +334,7 @@ public:
         const std::string dnf =
             "Last metadata expiration check: 0:12:33 ago on Mon 21 Dec 2026.\n\nkernel.aarch64    6.12.4-1.fc43   updates\n"
             "a-package-with-a-very-long-name.noarch\n                  1.2-3.fc43      updates\nObsoleting Packages\nnew.noarch  2-1  updates\n    old.noarch 1-1 @System\n";
+
         UPDRAFT_COMPARE(FakeLinux::said(P::dnfCheckUpdate(100, dnf)), std::string("2"));
         UPDRAFT_COMPARE(
             FakeLinux::said(P::dnfCheckUpdate(0, "Last metadata expiration check: 0:12:33 ago on Mon 21 Dec 2026.\n")),
@@ -501,6 +504,7 @@ public:
         };
 
         std::vector<std::string> ran;
+
         const auto exec = [&](const std::string& program, const std::vector<std::string>& args)
         {
             ran.push_back(program + " " + base::Text::join(args, " "));
@@ -508,6 +512,7 @@ public:
         };
 
         Posture posture = PostureCollector::mac(exec, std::nullopt, now);
+
         UPDRAFT_COMPARE(ran.size(), 6);
         UPDRAFT_COMPARE(FakeLinux::said(posture.facts["security.disk_encryption"]), std::string("on"));
         UPDRAFT_COMPARE(FakeLinux::said(posture.facts["security.firewall"]), std::string("on"));
@@ -536,6 +541,7 @@ public:
         const auto ending = [&](const std::function<void(Outcome&)>& change)
         {
             Outcome outcome = printed(kFileVaultOn); // text that would read as "on"
+
             change(outcome);
             answers["/usr/bin/fdesetup status"] = outcome;
             return FakeLinux::said(PostureCollector::mac(exec, std::nullopt).facts["security.disk_encryption"]);
@@ -547,36 +553,42 @@ public:
         };
 
         UPDRAFT_COMPARE(ending(known), std::string("?no-tool"));
+
         const auto timeOut = [](Outcome& o)
         {
             o.timedOut = true;
         };
 
         UPDRAFT_COMPARE(ending(timeOut), std::string("?timeout"));
+
         const auto cancelRun = [](Outcome& o)
         {
             o.cancelled = true;
         };
 
         UPDRAFT_COMPARE(ending(cancelRun), std::string("?stopped"));
+
         const auto overflowOutput = [](Outcome& o)
         {
             o.outputTooLarge = true;
         };
 
         UPDRAFT_COMPARE(ending(overflowOutput), std::string("?output"));
+
         const auto crashRun = [](Outcome& o)
         {
             o.crashed = true;
         };
 
         UPDRAFT_COMPARE(ending(crashRun), std::string("?failed"));
+
         const auto failRun = [](Outcome& o)
         {
             o.exitCode = 3;
         };
 
         UPDRAFT_COMPARE(ending(failRun), std::string("?failed"));
+
         const auto refuseRun = [](Outcome& o)
         {
             o.exitCode = 1;
@@ -591,6 +603,7 @@ public:
         const auto fact = [](const std::string& mount, const std::map<std::string, std::string>& files)
         {
             FakeLinux os;
+
             os.file("proc/self/mountinfo", mount);
 
             for (const auto& [path, text] : files)
@@ -649,12 +662,16 @@ public:
         };
 
         UPDRAFT_COMPARE(fact(ext4, lvm), std::string("on"));
+
         auto mixed = lvm;
         mixed["block/sdb/dev"] = "8:16\n";
         mixed["block/dm-1/slaves/sdb"] = "";
+
         UPDRAFT_COMPARE(fact(ext4, mixed), std::string("off"));
+
         auto plain = lvm;
         plain["block/dm-0/dm/uuid"] = "CRYPT-PLAIN-luks\n"; // may be keyed with anything
+
         UPDRAFT_COMPARE(fact(ext4, plain), std::string("?unsupported"));
         plain["block/dm-0/dm/uuid"] = "CRYPT-VERITY-root\n"; // signed, not encrypted
         UPDRAFT_COMPARE(fact(ext4, plain), std::string("off"));
@@ -662,6 +679,7 @@ public:
 
         // btrfs: the mount has no device number of its own, and every member counts
         const std::string btrfs = mountinfo("0:32", "btrfs", "/dev/mapper/vg-root");
+
         UPDRAFT_COMPARE(fact(btrfs, lvm), std::string("?unsupported")); // its members are not known
         lvm["fs/btrfs/u1/devices/dm-1"] = "";
         UPDRAFT_COMPARE(fact(btrfs, lvm), std::string("on"));
@@ -673,6 +691,7 @@ public:
         UPDRAFT_COMPARE(fact(mountinfo("7:0", "ext4", "/dev/loop0"), { { "block/loop0/dev", "7:0\n" } }),
                         std::string("?unsupported"));
         UPDRAFT_COMPARE(fact("garbage", lvm), std::string("?output"));
+
         // a loop in the tree ends
         UPDRAFT_COMPARE(fact(ext4, { { "block/dm-1/dev", "253:1\n" }, { "block/dm-1/slaves/dm-1", "" } }),
                         std::string("?unsupported"));
@@ -686,6 +705,7 @@ public:
 
         {
             FakeLinux os;
+
             UPDRAFT_COMPARE(os.fact("security.firewall"), std::string("?no-tool")); // nothing to ask is not "off"
             os.tool(ctl, "is-active firewalld.service", printed("active\n"));
             UPDRAFT_COMPARE(os.fact("security.firewall"), std::string("on"));
@@ -693,6 +713,7 @@ public:
 
         {
             FakeLinux os;
+
             os.tool(ctl, "is-active firewalld.service", stopped)
                 .tool(ctl, "is-active ufw.service", printed("active\n"))
                 .file("etc/ufw/ufw.conf", "ENABLED=yes\n");
@@ -715,6 +736,7 @@ public:
     {
         FakeLinux os;
         auto facts = os.collect();
+
         UPDRAFT_COMPARE(facts["security.secure_boot"], std::string("?unsupported"));
         UPDRAFT_COMPARE(facts["os.reboot_pending"], std::string("?unsupported")); // a missing file alone is not "no"
         UPDRAFT_COMPARE(facts["os.updates_pending"], std::string("?unsupported"));
@@ -729,11 +751,14 @@ public:
         UPDRAFT_COMPARE(os.fact("os.reboot_pending"), std::string("no"));
         os.tool("/usr/bin/needs-restarting", "-r", printed("Reboot is required to fully utilize these updates.\n", 1));
         UPDRAFT_COMPARE(os.fact("os.reboot_pending"), std::string("yes"));
+
         FakeLinux debian;
+
         debian.file("run/reboot-required", "*** System restart required ***\n");
         UPDRAFT_COMPARE(debian.fact("os.reboot_pending"), std::string("yes"));
 
         const std::string apt = "-s -o Debug::NoLocking=1 dist-upgrade";
+
         debian.tool("/usr/bin/apt-get", apt, printed(kApt));
         UPDRAFT_COMPARE(debian.fact("os.updates_pending"),
                         std::string("?stale")); // no package lists: a count would be a guess
@@ -745,6 +770,7 @@ public:
         UPDRAFT_COMPARE(debian.fact("os.updates_pending"), std::string("?failed"));
 
         FakeLinux fedora;
+
         fedora.tool("/usr/bin/dnf", "-C check-update", printed("kernel.aarch64 6.12 updates\n", 100));
         UPDRAFT_COMPARE(fedora.fact("os.updates_pending"), std::string("?stale"));
         fedora.file("var/cache/libdnf5/updates-1/repodata/repomd.xml", "<repomd/>");
@@ -778,8 +804,11 @@ public:
         };
 
         const base::TimePoint now = base::Time::now();
+
         posture.bootedAt = now - std::chrono::hours(2);
+
         const base::Json json = posture.toJson(now);
+
         UPDRAFT_COMPARE(json["security.firewall"].asString(), std::string("off"));
         REQUIRE(!json.contains("security.firewall.reason"));
         UPDRAFT_COMPARE(json["security.sip"].asString() + " " + json["security.sip.reason"].asString(),
@@ -800,11 +829,14 @@ public:
         cfg.stateDir = dir.path();
         TelemetryCollector::Inputs in;
         in.posture = base::Json().set("security.firewall", "on");
+
         const auto sent = [&](bool telemetry, bool posture)
         {
             cfg.report.telemetry = telemetry;
             cfg.report.posture = posture;
+
             const base::Json facts = TelemetryCollector::collect(cfg, in)["facts"];
+
             return std::string(facts.contains("agent.version") ? "telemetry " : "") +
                    (facts.contains("security.firewall") ? "posture" : "");
         };
@@ -822,6 +854,7 @@ public:
         int ready = 0;
         const std::thread::id here = std::this_thread::get_id();
         bool elsewhere = false;
+
         const auto onReady = [&]
         {
             ++ready;
@@ -832,13 +865,16 @@ public:
         {
             ++collected;
             elsewhere = std::this_thread::get_id() != here;
+
             Posture posture;
             posture.facts["security.firewall"] = PostureFact::onOff(true);
+
             return posture;
         };
 
         PostureRunner runner(loop, onReady, collect);
         const base::TimePoint now = base::Time::now();
+
         UPDRAFT_COMPARE(runner.facts(now).size(), 0);
         REQUIRE(!runner.refresh(now));
         REQUIRE(!runner.refresh(now)); // one at a time
@@ -878,10 +914,12 @@ public:
             };
 
             PostureRunner runner(loop, ready, collect);
+
             runner.refresh(base::Time::now());
         }
 
         REQUIRE(sawCancel);
+
         const auto path = [&]
         {
             loop.stop();
@@ -906,6 +944,7 @@ public:
                                            : words.contains(v.asString()) ||
                                                  (key == "os.updates_waiting" &&
                                                   (v.asString() == "none" || v.asString().starts_with("KB")));
+
             REQUIRE_MESSAGE(ok, key.c_str());
         }
 

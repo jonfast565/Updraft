@@ -140,6 +140,7 @@ void OpenDocuments::choose(int i)
 void OpenDocuments::step(int by)
 {
     const int n = int(m_desks.size());
+
     choose(((current() + by) % n + n) % n);
 }
 
@@ -163,6 +164,7 @@ void OpenDocuments::close(int i)
     }
 
     QObject* desk = m_desks[i];
+
     m_all = false;
     m_closing = nullptr;
     show(desk); // whose text it asks about is on screen
@@ -197,6 +199,7 @@ bool OpenDocuments::askAll()
 {
     m_closing = nullptr;
     m_all = false;
+
     QObject* was = m_front;
 
     for (QObject* desk : QList<QObject*>(m_desks))

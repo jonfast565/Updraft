@@ -79,6 +79,7 @@ std::optional<int> VulnRule::semantic(const std::string& a, const std::string& b
 {
     const auto va = base::Version::parse(a);
     const auto vb = base::Version::parse(b);
+
     return va && vb ? std::optional(base::Version::compare(*va, *vb)) : std::nullopt;
 }
 
@@ -165,6 +166,7 @@ std::string VulnRule::idFor(const Subject& s)
 std::string VulnRule::condition(const Subject& s, const std::vector<Exposure::Span>& safe)
 {
     const std::string path = s.product ? "product." + s.name + ".installed" : "package." + s.name + ".version";
+
     const auto written = [&](const std::string& v)
     {
         return s.product ? base::Version::parse(v)->toString() : "\"" + v + "\"";
@@ -202,6 +204,7 @@ std::string VulnRule::listOf(const std::vector<std::string>& ids)
 {
     constexpr std::size_t kShown = 30;
     const std::vector<std::string> shown(ids.begin(), ids.begin() + std::ptrdiff_t(std::min(ids.size(), kShown)));
+
     return Text::join(shown, ", ") +
            (ids.size() > kShown ? " and " + std::to_string(ids.size() - kShown) + " more" : std::string());
 }
@@ -211,6 +214,7 @@ std::string VulnRule::commentOn(const Subject& s, const Exposure& exposure, cons
                                 std::string* note)
 {
     std::string comment;
+
     const auto say = [&](const std::string& line)
     {
         comment += "# " + line + "\n";
@@ -248,6 +252,7 @@ std::string VulnRule::rule(const Subject& s, const std::vector<Exposure::Span>& 
 {
     const std::string title = Text::leftUtf16(s.name, 60) +
                               (s.withUnfixed ? ": no known vulnerability" : ": no vulnerability that has a fix");
+
     return "rule " + idFor(s) + " \"" + title + "\"" +
            (s.group.empty() ? std::string() : " for group \"" + s.group + "\"") + ": " + condition(s, safe) + "\n";
 }
@@ -258,6 +263,7 @@ VulnRule::Result VulnRule::make(const Subject& s, const std::vector<Record>& rec
     {
         Result result;
         result.problem = std::move(why);
+
         return result;
     };
 

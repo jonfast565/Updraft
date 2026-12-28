@@ -20,6 +20,7 @@ public:
         fleet_ui::QtFleetClient client;
         fleet_ui::ConsoleCore core(&client);
         fleet_ui::FleetWindow console(&core);
+
         console.keepIn(&settings);
         console.show();
         console.desk()->setPlace(fleet_ui::ConsoleDesk::Software);
@@ -28,7 +29,9 @@ public:
         test::QuickLook::snapBoth(console.window(), "software-3-signed-out");
         REQUIRE(
             test::QuickLook::click(console.window(), "openIde")); // without a server, too; the Mac's menu does the same
+
         ide_ui::IdeWindow* ide = console.openIde();
+
         REQUIRE(ide->window()->isVisible());
         ide->desk()->text()->setText("Product \"mine\"\n");
         ide->window()->close();
@@ -46,9 +49,11 @@ public:
         QTemporaryDir dir;
         QSettings settings(dir.filePath("s.ini"), QSettings::IniFormat);
         const QRect place(140, 150, 700, 500); // well below a Mac's menu bar
+
         const auto open = [&]
         {
             auto window = std::make_unique<QWindow>();
+
             window->resize(300, 200);
             WindowPlace::keep(&settings, "windows/one", *window);
             WindowPlace::bring(*window);
@@ -56,12 +61,15 @@ public:
         };
 
         auto first = open();
+
         UPDRAFT_COMPARE(first->size(), QSize(300, 200));
         first->setGeometry(place);
         first->close();
         first = open();
         UPDRAFT_COMPARE(first->geometry(), place);
+
         const auto second = open(); // not right on top of the first
+
         UPDRAFT_COMPARE(second->size(), place.size());
         REQUIRE(second->position() != first->position());
         second->close();
@@ -78,7 +86,9 @@ public:
         first = open();
         UPDRAFT_COMPARE(first->size(), QSize(300, 200));
         first->close();
+
         QWindow none;
+
         WindowPlace::keep(nullptr, "windows/two", none);
         none.show();
         none.close();

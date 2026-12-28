@@ -14,6 +14,7 @@ class TstLegacyRandom
     static std::string some(RandomPool& p, std::size_t n = 32)
     {
         std::string text(n, '\0');
+
         REQUIRE(p.fill(text.data(), n));
         return text;
     }
@@ -25,6 +26,7 @@ public:
     {
         RandomPool pool;
         std::string text(8, 'x');
+
         pool.add("Tuesday, and what is known to everybody");
         REQUIRE((!pool.ready() && !pool.fill(text.data(), text.size())));
         UPDRAFT_COMPARE(text, std::string(8, 'x'));
@@ -39,18 +41,21 @@ public:
         RandomPool coarse;
         std::uint64_t t = 0;
         std::uint64_t n = 0;
+
         const auto clock = []
         {
             return std::uint64_t(7);
         };
 
         REQUIRE(!still.stir(clock));
+
         const auto evenClock = [&t]
         {
             return t += 100;
         };
 
         REQUIRE(!even.stir(evenClock)); // always the same step
+
         const auto coarseClock = [&n]
         {
             return ++n / 1000 * 55;
@@ -63,6 +68,7 @@ public:
     {
         RandomPool pool;
         RandomPool randomPool;
+
         REQUIRE((pool.stir(&TstLegacyRandom::clock) && randomPool.stir(&TstLegacyRandom::clock)));
         REQUIRE(some(pool) != some(randomPool));
     }
@@ -72,11 +78,13 @@ public:
         const std::string seed(32, 's');
         RandomPool pool;
         RandomPool randomPool;
+
         pool.trust(seed.data(), seed.size());
         randomPool.trust(seed.data(), seed.size());
         UPDRAFT_COMPARE(some(pool), some(randomPool)); // it is made from what went in, and nothing else
         pool.add("one more thing");
         REQUIRE(some(pool) != some(randomPool));
+
         std::set<std::string> seen;
 
         for (int i = 0; i < 1000; ++i)
@@ -85,6 +93,7 @@ public:
         }
 
         UPDRAFT_COMPARE(seen.size(), std::size_t(1000));
+
         const std::string longer = some(pool, 100000);
         int ones = 0;
 

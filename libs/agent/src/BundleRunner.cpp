@@ -17,6 +17,7 @@ BundleRunner::BundleRunner(io::Scheduler& scheduler, Options options, Host host)
 BundleRunner::~BundleRunner()
 {
     *m_alive = false;
+
     m_cancel = true;
 
     if (m_worker.joinable())
@@ -72,12 +73,14 @@ std::string BundleRunner::start(const std::string& id, const fleet::Collect& c, 
     m_seq = 0;
     m_cancel = false;
     m_host.running(id);
+
     bundle::BundleMaker::Options options;
     options.entries = m_opt.config.entries;
     options.command = id;
     options.machine = m_opt.machine;
     options.never = m_opt.stateDir;
     options.readers = std::move(readers);
+
     options.sign = [me = MachineIdentity(*m_opt.identity)](std::string_view text)
     {
         return me.sign(DocumentKind::Output, text);
@@ -85,6 +88,7 @@ std::string BundleRunner::start(const std::string& id, const fleet::Collect& c, 
 
     options.maxSealed = std::size_t(m_opt.config.maxKib) * 1024;
     options.cancel = &m_cancel;
+
     Pictures pictures;
 
     for (const std::string& vm : c.vms)
@@ -106,6 +110,7 @@ std::string BundleRunner::start(const std::string& id, const fleet::Collect& c, 
 
         auto otherMade = bundle::BundleMaker::make(wanted, options);
         otherMade.summary = missed + otherMade.summary;
+
         deliver({ otherMade.code, std::move(otherMade.sealed), std::move(otherMade.summary) }, alive);
     };
 
@@ -164,6 +169,7 @@ void BundleRunner::done(const Made& made)
     }
 
     const std::string code = !made.code.empty() ? made.code : m_cancel ? "cancelled" : send(made.sealed);
+
     m_id.clear();
     m_host.running({});
     m_host.result(id, code.empty() ? "applied" : "failed", code);

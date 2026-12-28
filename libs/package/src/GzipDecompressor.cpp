@@ -61,6 +61,7 @@ std::optional<Error> GzipDecompressor::feed(std::string_view data, const std::fu
 
         d->z.next_out = reinterpret_cast<Bytef*>(d->out.data());
         d->z.avail_out = uInt(d->out.size());
+
         const int currentInflate = inflate(&d->z, Z_NO_FLUSH);
 
         if (currentInflate != Z_OK && currentInflate != Z_STREAM_END && currentInflate != Z_BUF_ERROR)

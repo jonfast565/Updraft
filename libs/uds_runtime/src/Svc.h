@@ -2,7 +2,7 @@
 // | File:        Svc.h                                                                               |
 // | Description: Names, paths and command runs shared by the three families.                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Platform.h"
@@ -45,6 +45,7 @@ public:
     static base::Json parseObject(const std::string& text)
     {
         const auto doc = base::Json::parse(text);
+
         return doc && doc->isObject() ? *doc : base::Json(base::Json::Object{});
     }
 

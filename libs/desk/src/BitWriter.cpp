@@ -24,6 +24,7 @@ void BitWriter::bits(std::uint32_t value, int count)
 void BitWriter::ue(std::uint32_t value)
 {
     const int length = std::bit_width(value + 1);
+
     bits(0, length - 1);
     bits(value + 1, length);
 }

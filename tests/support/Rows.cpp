@@ -14,6 +14,7 @@ namespace
 RowState& rows()
 {
     static RowState state;
+
     return state;
 }
 
@@ -34,6 +35,7 @@ const std::any* Rows::valueIn(const Rows::Table& t, const Rows::Entry* row, std:
     }
 
     const auto result = std::size_t(it - t.columns.begin());
+
     return result < row->values.size() ? &row->values[result] : nullptr;
 }
 
@@ -60,6 +62,7 @@ void Rows::collectGlobal(bool on)
 Rows::Row Rows::newRow(std::string tag)
 {
     Table& table = current();
+
     table.rows.push_back({ std::move(tag), {} });
     return Row(&table.rows.back().values);
 }

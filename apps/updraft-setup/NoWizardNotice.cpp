@@ -21,6 +21,7 @@ void NoWizardNotice::show(const std::string& msg)
     }
 
     const std::u16string text = base::Text::toUtf16(msg);
+
     MessageBoxW(nullptr, reinterpret_cast<const wchar_t*>(text.c_str()), L"Updraft Setup", MB_OK | MB_ICONINFORMATION);
 }
 
@@ -35,6 +36,7 @@ bool NoWizardNotice::startedByExplorer()
 
     const DWORD parent = entry(snap, GetCurrentProcessId()).th32ParentProcessID;
     const bool explorer = parent != 0 && _wcsicmp(entry(snap, parent).szExeFile, L"explorer.exe") == 0;
+
     CloseHandle(snap);
     return explorer;
 }

@@ -38,6 +38,7 @@ template <class T>
 std::string parsed(const Json& v)
 {
     std::string why;
+
     return T::fromJson(v, &why) ? std::string() : Rules::sentence(why);
 }
 
@@ -47,6 +48,7 @@ SettingShape schedule()
     shape.parts = Make::schedule({});
     shape.problem = &parsed<InstallSchedule>;
     shape.words = &Words::schedule;
+
     return shape;
 }
 
@@ -79,6 +81,7 @@ SettingShape filled(std::vector<Part> parts, std::function<std::string(const Jso
 {
     SettingShape shape;
     shape.parts = parts;
+
     shape.problem = [parts = std::move(parts)](const Json& o)
     {
         return missing(parts, o);
@@ -92,6 +95,7 @@ SettingShape proxmox()
 {
     Part ca = Make::text("ca_file", "Its certificate authority", &Rules::path, "A .pem file. Empty: the system's own.");
     ca.file = true;
+
     const auto words = [](const Json& o)
     {
         return o["url"].asString();
@@ -119,6 +123,7 @@ SettingShape SettingShape::window()
 {
     SettingShape shape;
     Part when = Make::choice("", "Installs", { "At certain hours", "At any time" }, {});
+
     when.which = [](const Json& o)
     {
         return o.size() == 0 ? 1 : 0;
@@ -186,6 +191,7 @@ SettingShape SettingShape::nearby()
     };
 
     shape.problem = &nearbyProblem;
+
     shape.words = [](const Json& o)
     {
         std::vector<std::string> out;
@@ -215,6 +221,7 @@ Part SettingShape::productKind()
 {
     Part part = Make::choice("", "Comes from", { "Releases", "The system's packages" }, {},
                              "Releases: the place under “Where updates come from”.");
+
     part.which = [](const Json& o)
     {
         return isPackage(o) ? 1 : 0;
@@ -269,9 +276,11 @@ std::string SettingShape::productsProblem(const Json& all)
 {
     std::vector<std::string> names;
     std::vector<std::string> packages;
+
     const auto twice = [](std::vector<std::string>* seen, const std::string& one)
     {
         const bool had = std::find(seen->begin(), seen->end(), one) != seen->end();
+
         seen->push_back(one);
         return had;
     };
@@ -301,6 +310,7 @@ SettingShape SettingShape::productList(std::vector<Part> parts)
     shape.entry = "Product";
     shape.parts = std::move(parts);
     shape.problem = &productsProblem;
+
     shape.words = [](const Json& p)
     {
         return isPackage(p)         ? "Package " + p["package"]["name"].asString()
@@ -316,6 +326,7 @@ SettingShape SettingShape::products()
     Part repo = Make::text("repo", "GitHub repository", &Rules::repo, "As owner/name. Only for updates from GitHub.");
     Part tag = Make::text("tag_prefix", "Tags start with");
     Part dir = Make::text("install_dir", "Folder", &Rules::path, "Empty: the usual place.");
+
     const auto check = [](const std::string& t)
     {
         return std::string(fleet::Packages::validName(t) ? "" : "A package's name.");
@@ -404,6 +415,7 @@ SettingShape SettingShape::entries(Check pattern)
     shape.entry = "Collection";
     shape.most = 64;
     shape.fresh = Json(Json::Array{});
+
     shape.nameProblem = [](const std::string& n)
     {
         return std::string(fleet::Collect::validName(n) ? "" : "At most 40 lower-case letters, digits, - and _.");
@@ -451,6 +463,7 @@ SettingShape SettingShape::templates()
     };
 
     shape.problem = &nothing;
+
     shape.words = [](const Json& t)
     {
         return t.asString();
@@ -504,6 +517,7 @@ SettingShape SettingShape::images()
     }
 
     shape.problem = &imagesProblem;
+
     shape.words = [](const Json& i)
     {
         return i["file"].asString().empty() ? i["proxmox"].asString() : i["file"].asString();
@@ -597,6 +611,7 @@ SettingShape SettingShape::networks()
     shape.entry = "Network";
     shape.nameProblem = &VmRules::name;
     shape.parts = networkParts();
+
     shape.problem = [](const Json& all)
     {
         for (const auto& [name, net] : all.object())
@@ -633,6 +648,7 @@ SettingShape SettingShape::proxy(bool old)
     Part kind = old ? Make::choice("kind", "Kind", { "HTTP", "None, not the system's either" }, { "http", "none" })
                     : Make::choice("kind", "Kind", { "HTTP", "HTTPS", "SOCKS 5", "None, not the system's either" },
                                    { "http", "https", "socks5", "none" });
+
     const auto used = [](const Json& o)
     {
         return o["kind"].asString() != "none";
@@ -671,6 +687,7 @@ SettingShape SettingShape::proxy(bool old)
 
     SettingShape shape = filled({ kind, host, port, user, password }, std::move(words));
     shape.fresh = Json().set("kind", "http");
+
     return shape;
 }
 
@@ -715,6 +732,7 @@ SettingShape SettingShape::windowsShare()
     for (const char* arch : { "amd64", "arm64" })
     {
         const std::string key = std::string("wimboot_") + arch;
+
         parts.push_back(Make::text(key + ".name", arch[1] == 'm' ? "wimboot, x64" : "wimboot, ARM", &BootRules::file,
                                    "In the downloads folder."));
         parts.push_back(
@@ -727,6 +745,7 @@ SettingShape SettingShape::windowsShare()
     };
 
     SettingShape shape = filled(parts, words);
+
     shape.problem = [parts = std::move(parts)](const Json& o)
     {
         if (const std::string why = missing(parts, o); !why.empty())
@@ -905,6 +924,7 @@ const SettingShape* SettingShape::of(const std::string& path, For whom)
     }
 
     const auto it = shapes().find(path);
+
     return it == shapes().end() ? nullptr : &it->second;
 }
 

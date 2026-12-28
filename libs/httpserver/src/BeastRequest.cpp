@@ -26,6 +26,7 @@ BeastRequest::State BeastRequest::parse(std::string_view bytes, std::size_t maxB
                                         std::size_t* body)
 {
     bhttp::request_parser<bhttp::string_body> p;
+
     p.eager(true);
     p.header_limit(std::uint32_t(std::min<std::size_t>(bytes.size() + 1, 1u << 20)));
     p.body_limit(maxBody);
@@ -35,6 +36,7 @@ BeastRequest::State BeastRequest::parse(std::string_view bytes, std::size_t maxB
     while (!p.is_done())
     {
         const std::size_t n = p.put(boost::asio::buffer(bytes.data() + used, bytes.size() - used), ec);
+
         used += n;
 
         if (ec == bhttp::error::need_more && !p.is_header_done())
@@ -116,7 +118,9 @@ BeastRequest::State BeastRequest::fill(bhttp::request<bhttp::string_body>&& m, R
     }
 
     request.body = std::move(m.body());
+
     *out = std::move(request);
+
     return State::Complete;
 }
 

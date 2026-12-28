@@ -3,7 +3,7 @@
 // | Description: A raw local socket (named pipe on Windows) to talk to a server under test byte by   |
 // |              byte.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ipc/Client.h"
@@ -89,6 +89,7 @@ inline bool LocalSocket::connectTo(const std::string& name)
 inline bool LocalSocket::connected() const
 {
     DWORD avail = 0;
+
     return m_h != INVALID_HANDLE_VALUE && PeekNamedPipe(m_h, nullptr, 0, nullptr, &avail, nullptr);
 }
 
@@ -180,6 +181,7 @@ inline bool LocalSocket::connected() const
 
     char c;
     const ssize_t n = ::recv(m_fd, &c, 1, MSG_PEEK);
+
     return n > 0 || (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR));
 }
 

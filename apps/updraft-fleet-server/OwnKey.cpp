@@ -34,6 +34,7 @@ std::string OwnKey::newKey()
 bool OwnKey::apart(const std::string& folder, const std::string& other)
 {
     std::error_code ec;
+
     const auto real = [&ec](const std::string& p)
     {
         return std::filesystem::weakly_canonical(Fs::path(Fs::absolutePath(p)), ec);
@@ -41,6 +42,7 @@ bool OwnKey::apart(const std::string& folder, const std::string& other)
 
     const auto currentReal = real(folder);
     const auto otherReal = real(other);
+
     const auto inside = [](const std::filesystem::path& what, const std::filesystem::path& where)
     {
         return std::mismatch(where.begin(), where.end(), what.begin(), what.end()).first == where.end();
@@ -69,6 +71,7 @@ bool OwnKey::start(const Options& o, TimePoint now, std::string* err)
 
     Names currentNames = names();
     const auto mine = m_ring->approver();
+
     // Another name than last time, and nobody knows the key there is: it may have been given up for a reason, so it
     // gets no second chance.
     const bool fresh = !mine || (currentNames.askedAs != o.account && !listed(mine->publicKey));
@@ -88,6 +91,7 @@ bool OwnKey::start(const Options& o, TimePoint now, std::string* err)
     if (!keep(currentNames))
     {
         *err = "can't write to " + m_folder;
+
         return false;
     }
 
@@ -112,6 +116,7 @@ OwnKey::Names OwnKey::names() const
 {
     const auto text = Fs::readFile(m_folder + "/account.json", kMaxNames);
     const Json parsed = text ? Json::parse(*text).value_or(Json()) : Json();
+
     return { parsed["asked_as"].asString(), parsed["account"].asString(), parsed["next"].asString() };
 }
 
@@ -126,12 +131,14 @@ bool OwnKey::keep(const Names& n) const
 const Account* OwnKey::listed(const std::string& publicKey) const
 {
     const auto& file = m_trust.now().file();
+
     return file ? file->holder(KeyFingerprint::of(publicKey)) : nullptr;
 }
 
 const Account* OwnKey::account() const
 {
     const auto key = active();
+
     return key ? listed(key->publicKey) : nullptr;
 }
 
@@ -149,6 +156,7 @@ bool OwnKey::prepare(const std::string& id, std::string* why)
     if (!keep(currentNames))
     {
         *why = "can't write to " + m_folder;
+
         return false;
     }
 
@@ -186,6 +194,7 @@ void OwnKey::tick(TimePoint now)
     }
 
     const std::string fingerprint = KeyFingerprint::of(key->publicKey);
+
     const auto matches = [&](const AccountCertificate& x)
     {
         return KeyFingerprint::of(x.key) == fingerprint;
@@ -216,6 +225,7 @@ std::string OwnKey::waiting() const
                     (key && listed(key->publicKey) && listed(key->publicKey)->id == currentNames.next)
                 ? m_ring->secretOf(key->publicKey).key
                 : std::string();
+
         return Renewal::make(currentNames.next, m_ring->secretOf(next->publicKey).key, present);
     }
 
@@ -226,6 +236,7 @@ std::string OwnKey::waiting() const
 
     const auto& file = m_trust.now().file();
     const bool gone = file && (std::ranges::find(file->revoked, currentNames.account) != file->revoked.end());
+
     return gone ? std::string() : Renewal::make(currentNames.account, m_ring->secretOf(key->publicKey).key, {});
 }
 

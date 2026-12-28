@@ -3,7 +3,7 @@
 // | Description: Records the arguments of each firing of a signal and waits for one, like            |
 // |              QSignalSpy.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Signal.h"
@@ -92,12 +92,14 @@ public:
     Spy(O* object, Signal<A...> O::* signal)
     {
         auto* sig = &(object->*signal);
+
         auto slot = [rows = m_rows](const A&... args)
         {
             rows->push_back(Row({ Value(std::any(args))... }));
         };
 
         const int id = sig->connect(std::move(slot));
+
         m_disconnect = [sig, id]
         {
             sig->disconnect(id);
@@ -133,6 +135,7 @@ public:
     Row takeFirst()
     {
         Row row = m_rows->front();
+
         m_rows->erase(m_rows->begin());
         return row;
     }
@@ -143,6 +146,7 @@ public:
     bool wait(int timeoutMs = 5000)
     {
         const std::size_t before = m_rows->size();
+
         const auto done = [&]
         {
             return m_rows->size() > before;

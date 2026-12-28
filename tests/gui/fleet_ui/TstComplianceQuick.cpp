@@ -33,6 +33,7 @@ public:
     void anEmptyPageOffersTheFirstRule()
     {
         ComplianceQuickWorld world;
+
         world.go("alice");
         REQUIRE(QuickLook::item(world.w(), "noRules"));
         world.look("compliance-0-empty");
@@ -63,11 +64,14 @@ public:
     void whoFailsAndHowFarAButtonReaches()
     {
         ComplianceQuickWorld world;
+
         world.go(
             "oscar",
             std::string(kDisk) +
                 R"(,{"id":"kernel","title":"A kernel","fact":"os.kernel","op":"present","fix":{"interpreter":"sh","script":"echo hi\n"}})");
+
         ComplianceDesk* desk = world.compliance();
+
         UPDRAFT_COMPARE(desk->counts(), QString("1 pass (25%), 2 failing, 1 unknown"));
         UPDRAFT_COMPARE(desk->condition(), QString("rule disk \"Enough disk\": disk.free >= 10 GB"));
         REQUIRE(desk->failing()->rows()[0].value("line").toString().contains("disk.free_gb"));
@@ -96,7 +100,9 @@ public:
         // to one of its machines and back, by its title
         world.click("open-" + ComplianceQuickWorld::kLow);
         UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Machines));
+
         MachineDetail* one = world.desk()->machines()->detail();
+
         UPDRAFT_COMPARE(one->machine(), ComplianceQuickWorld::kLow);
         one->setTab(MachineDetail::Compliance);
         UPDRAFT_TRY(one->findings()->count() > 0, 10000);
@@ -120,13 +126,16 @@ public:
     void aFixOpensForTheMachinesThatFail()
     {
         ComplianceQuickWorld world;
+
         world.go(
             "oscar",
             R"({"id":"disk","title":"Enough disk","fact":"disk.free_gb","op":"ge","value":10,"fix":{"packages":{"op":"upgrade","packages":[{"name":"openssl"}]}}})");
         UPDRAFT_COMPARE(QuickLook::text(world.w(), "runFix"), QString("Run fix on 2 failing…"));
         world.click("runFix");
         UPDRAFT_TRY(QuickLook::item(world.w(), "action"), 5000);
+
         const auto* form = qobject_cast<PackagesForm*>(world.desk()->sending()->form());
+
         REQUIRE(form);
         UPDRAFT_COMPARE(const_cast<PackagesForm*>(form)->names()->chosen(), QStringList{ "openssl" });
         UPDRAFT_COMPARE(int(world.desk()->sending()->target()->target().machines.size()), 2);
@@ -152,10 +161,14 @@ public:
         world.click("runFix");
         REQUIRE(world.made->editor()->made());
         REQUIRE(QFontInfo(QFont(quick_style::Theme::mono())).fixedPitch()); // what scripts and output are shown in
+
         ScriptEditorDesk* editor = world.made->editor()->desk();
+
         UPDRAFT_COMPARE(editor->source()->body(), QByteArray("rm -rf /tmp/old-builds\n"));
+
         QString why;
         const auto request = editor->request(&why);
+
         REQUIRE_MESSAGE(request, qPrintable(why));
         UPDRAFT_COMPARE(request->target.machines,
                         std::vector<std::string>{ ComplianceQuickWorld::kFull.toStdString() });
@@ -165,6 +178,7 @@ public:
     void aFailingMachineIsExceptedForAWhile()
     {
         ComplianceQuickWorld world;
+
         world.go("oscar", kDisk);
         world.click("machine-" + ComplianceQuickWorld::kLow);
         world.click("except");
@@ -177,7 +191,9 @@ public:
         world.type("exceptionUntil", QDateTime::currentDateTimeUtc().date().addDays(30).toString(Qt::ISODate));
         world.type("exceptionReason", "New disk ordered, ticket 4711");
         world.click("yes");
+
         ComplianceDesk* desk = world.compliance();
+
         UPDRAFT_TRY_COMPARE(desk->excepted()->count(), 1, 10000);
         UPDRAFT_COMPARE(desk->failing()->count(), 1);
         UPDRAFT_COMPARE(desk->list()->rows()[0].value("rate").toString(),
@@ -193,7 +209,9 @@ public:
         test::Wait::wait(300);
         world.look("compliance-5-excepted");
         world.click("endException");
+
         QQuickItem* sure = nullptr;
+
         UPDRAFT_TRY((sure = world.w()->activeFocusItem()) && sure->objectName() == "no",
                     5000); // it asks, and Cancel has the keyboard
         UPDRAFT_COMPARE(desk->excepted()->count(), 1);
@@ -205,6 +223,7 @@ public:
     void aRuleIsDeletedAfterAsking()
     {
         ComplianceQuickWorld world;
+
         world.go("oscar", kDisk);
         world.click("deleteRule");
         UPDRAFT_TRY(QuickLook::item(world.w(), "yes"), 5000);
@@ -223,6 +242,7 @@ public:
         ComplianceQuickWorld world;
         std::string err;
         const auto db = db::Database::open("sqlite://" + world.dir.filePath("fleet.sqlite").toStdString(), &err);
+
         REQUIRE_MESSAGE(db, err);
 
         const QDate today = QDateTime::currentDateTimeUtc().date();
@@ -251,6 +271,7 @@ public:
     void aViewerLooksAndExports()
     {
         ComplianceQuickWorld world;
+
         world.go(
             "vera",
             R"({"id":"disk","title":"Enough disk","fact":"disk.free_gb","op":"ge","value":10,"fix":{"interpreter":"sh","script":"echo hi\n"}})");
@@ -270,7 +291,9 @@ public:
         world.look("compliance-8-viewer");
         world.click("copyRules");
         REQUIRE(QGuiApplication::clipboard()->text().contains("Enough disk"));
+
         const QString path = world.dir.filePath("out.csv");
+
         const auto ask = [&](ComplianceDesk::File)
         {
             return path;
@@ -278,7 +301,9 @@ public:
 
         world.compliance()->setAskPath(ask);
         world.compliance()->exportResults();
+
         QFile file(path);
+
         REQUIRE(file.open(QIODevice::ReadOnly));
         REQUIRE(file.readAll().contains("Enough disk"));
         world.desk()->signOut();
@@ -289,13 +314,17 @@ public:
     void rulesAreImportedAfterAsking()
     {
         ComplianceQuickWorld world;
+
         world.go(
             "oscar",
             R"({"id":"disk","title":"Enough disk","fact":"disk.free_gb","op":"ge","value":10,"fix":{"interpreter":"sh","script":"echo hi\n"}})");
+
         const QString path = world.dir.filePath("in.rules");
+
         const auto file = [&](const QByteArray& text)
         {
             QFile currentFile(path);
+
             REQUIRE(currentFile.open(QIODevice::WriteOnly));
             currentFile.write(text);
         };
@@ -321,17 +350,24 @@ public:
                         QString("echo hi\n")); // a rule that comes without a fix keeps it
 
         QString why;
+
         REQUIRE(!ComplianceDesk::readRules(R"({"rules":[{"id":"a","title":"x"}]})", &why));
         REQUIRE(why.contains("Rule 1"));
         REQUIRE(!ComplianceDesk::readRules("{}", &why));
         REQUIRE(!ComplianceDesk::readRules("", &why));
+
         const QByteArray twice = QByteArray(R"({"rules":[)") + kDisk + "," + kDisk + "]}";
+
         REQUIRE(!ComplianceDesk::readRules(twice, &why));
         REQUIRE(why.contains("two rules"));
         world.compliance()->exportRules(); // what is exported comes in again
+
         QFile currentFile(path);
+
         REQUIRE(currentFile.open(QIODevice::ReadOnly));
+
         const auto back = ComplianceDesk::readRules(currentFile.readAll(), &why);
+
         REQUIRE_MESSAGE(back, qPrintable(why));
         UPDRAFT_COMPARE(int(back->size()), 2);
     }
@@ -339,6 +375,7 @@ public:
     void theTextIsColouredCompletedAndChecked()
     {
         ComplianceQuickWorld world;
+
         world.go("oscar", kDisk);
         world.openEditor("editRule");
         UPDRAFT_TRY(QuickLook::item(world.w(), "ruleId"), 5000);
@@ -394,6 +431,7 @@ public:
     void onlyValidRulesAreBuilt()
     {
         Form form;
+
         UPDRAFT_COMPARE(form.f.groups(), (QStringList{ "Every machine", "lab" }));
         REQUIRE(form.f.facts().contains("product.acme-app.installed"));
         form.type("Enough disk", "disk.free_gb", "is at least", "10");
@@ -413,6 +451,7 @@ public:
                 R"({"id":"disk-space","title":"Another name","fact":"disk.free_gb","op":"ge","value":10,"host_group":"lab"})"));
 
         Form otherForm({}, { form.saved });
+
         otherForm.type("Disk space", "disk.free_gb", "is at least", "10");
         REQUIRE(otherForm.f.idProblem().contains("already"));
         REQUIRE(!otherForm.f.whyNot().isEmpty());
@@ -424,6 +463,7 @@ public:
     void theFormFollowsTheSchema()
     {
         Form form;
+
         form.f.setFact("security.firewall");
         REQUIRE(form.f.fixedValues());
         UPDRAFT_COMPARE(form.f.values(), (QStringList{ "on", "off" }));
@@ -450,6 +490,7 @@ public:
     void formAndTextStayInStep()
     {
         Form form;
+
         form.type("Plenty", "disk.free_gb", "is at least", "10");
         form.f.setPage(RuleForm::Text);
         UPDRAFT_COMPARE(form.f.text(), QString("rule plenty \"Plenty\": disk.free >= 10 GB"));
@@ -462,11 +503,13 @@ public:
 
         Form tree(json(
             R"({"id":"t","title":"T","expr":{"any":[{"fact":"os.kernel","op":"present"},{"fact":"disk.free_gb","op":"ge","value":1}]}})"));
+
         UPDRAFT_COMPARE(tree.f.page(), int(RuleForm::Text));
         UPDRAFT_COMPARE(tree.f.text(), QString("rule t \"T\": os.kernel exists or disk.free >= 1 GB"));
         REQUIRE(tree.f.pageProblem().contains("several conditions"));
 
         Form half; // what is not finished is not lost
+
         half.f.setTitle("Half");
         half.f.setPage(RuleForm::Text);
         UPDRAFT_COMPARE(half.f.page(), int(RuleForm::Fields));
@@ -476,6 +519,7 @@ public:
     void badTextAndRenamingAreRefused()
     {
         Form form;
+
         form.f.setPage(RuleForm::Text);
         form.f.setText("rule r \"T\": disk.free >= 10"); // a size needs its unit
         form.f.save();
@@ -485,6 +529,7 @@ public:
         REQUIRE(form.f.textProblem().contains("found 2"));
 
         Form old(json(kDisk));
+
         old.f.setId("other");
         UPDRAFT_COMPARE(old.f.id(), QString("disk"));
         old.f.setPage(RuleForm::Text);
@@ -516,12 +561,14 @@ public:
         {
             // saved from any page, with its line ends
             Form form(rule);
+
             form.f.setPage(page);
             form.f.save();
             UPDRAFT_COMPARE(form.saved.value("fix").toObject(), fix);
         }
 
         Form text(rule); // the text is what counts after a look at the fix
+
         text.f.setPage(RuleForm::Text);
         text.f.setText("rule disk \"T\": disk.free >= 7 GB");
         text.f.setPage(RuleForm::Fix);
@@ -541,6 +588,7 @@ public:
         };
 
         Form form(stripped);
+
         REQUIRE(form.f.fixKept());
         form.f.save();
         REQUIRE(form.saved.isEmpty());
@@ -554,6 +602,7 @@ public:
         };
 
         Form currentForm(stripped);
+
         currentForm.f.save();
         REQUIRE(currentForm.saved.isEmpty());
     }
@@ -561,12 +610,15 @@ public:
     void aFixIsEditedInTheWindow()
     {
         ComplianceQuickWorld world;
+
         world.go(
             "oscar",
             R"({"id":"disk","title":"Enough disk","fact":"disk.free_gb","op":"ge","value":10,"fix":{"interpreter":"sh","script":"echo hi\r\n"}})");
         world.openEditor("editRule");
         world.page(2);
+
         QQuickItem* area = QuickLook::item(world.w(), "script");
+
         world.page(0);
         world.form()->setShown(true);
         world.form()->setAdvice("Empty the bin.");
@@ -607,9 +659,11 @@ public:
         {
             // one rule's script never ends up in another's
             world.compliance()->choose(id);
+
             const QByteArray before = world.compliance()->fixable()
                                           ? world.saved(QString(id) == "os").value("fix")["script"].toString().toUtf8()
                                           : QByteArray();
+
             world.openEditor("editRule");
             world.page(2);
             UPDRAFT_COMPARE(world.form()->fixScript(), before);
@@ -636,7 +690,9 @@ public:
         };
 
         rule["fix"] = fix;
+
         Form form(rule);
+
         UPDRAFT_COMPARE(form.f.fixes()[form.f.fix()], QString("Update software"));
         UPDRAFT_COMPARE(form.f.packages()->chosen(), QStringList{ "openssl" });
         REQUIRE(form.f.fixTakesNames());
@@ -652,6 +708,7 @@ public:
         REQUIRE(!form.f.fixProblem().isEmpty());
         form.f.setFix(0); // back to a script that is empty: no fix
         form.saved = {};
+
         const auto now = [&](const QJsonObject& r)
         {
             form.saved = r;
@@ -668,6 +725,7 @@ public:
     {
         QJsonObject rule = json(kDisk);
         Form none(rule);
+
         none.f.save();
         REQUIRE((!none.saved.isEmpty() && !none.saved.contains("notice")));
         rule["notice"] = "Empty the bin.";
@@ -675,6 +733,7 @@ public:
         for (const int page : { 0, 1, 2 })
         {
             Form form(rule);
+
             REQUIRE((form.f.isShown() && form.f.advice() == "Empty the bin."));
             form.f.setPage(page);
             form.f.save();
@@ -682,6 +741,7 @@ public:
         }
 
         Form form(rule);
+
         form.f.setAdvice(QString(201, 'x'));
         REQUIRE((!form.f.adviceProblem().isEmpty() && !form.f.whyNot().isEmpty()));
         form.f.setShown(false);

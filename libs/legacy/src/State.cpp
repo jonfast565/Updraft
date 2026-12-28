@@ -39,6 +39,7 @@ void State::ended(const std::string& product, const Attempt& attempt)
 std::string State::toJson() const
 {
     Json all;
+
     all.set("format", 1);
     writeProducts(&all);
 
@@ -86,6 +87,7 @@ void State::writeProducts(Json* all) const
     }
 
     all->set("products", std::move(list));
+
     Json gone = Json::Object{};
 
     for (const auto& [name, version] : had)
@@ -169,6 +171,7 @@ std::optional<State> State::fromJson(std::string_view json, std::string* error)
     const auto fail = [error](const std::string& problem)
     {
         *error = problem;
+
         return std::nullopt;
     };
 
@@ -259,6 +262,7 @@ bool State::readProducts(const Json& doc, std::string* error)
         if (!content)
         {
             *error = "the record of " + name + " is damaged";
+
             return false;
         }
 
@@ -272,6 +276,7 @@ bool State::readProducts(const Json& doc, std::string* error)
         if (!version)
         {
             *error = "the record of what was removed is damaged";
+
             return false;
         }
 

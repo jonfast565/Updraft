@@ -54,6 +54,7 @@ fs::path Fs::path(const std::string& utf8)
 {
     const int n = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), nullptr, 0);
     std::wstring wide(std::size_t(n), L'\0');
+
     MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), wide.data(), n);
     return fs::path(wide);
 }
@@ -63,6 +64,7 @@ std::string Fs::utf8(const fs::path& p)
     const std::wstring wide = p.generic_wstring();
     const int n = WideCharToMultiByte(CP_UTF8, 0, wide.data(), int(wide.size()), nullptr, 0, nullptr, nullptr);
     std::string utf8(std::size_t(n), '\0');
+
     WideCharToMultiByte(CP_UTF8, 0, wide.data(), int(wide.size()), utf8.data(), n, nullptr, nullptr);
     return utf8;
 }
@@ -88,7 +90,9 @@ bool Fs::ownerCanExecute(const fs::path& p, const fs::file_status& st)
 {
 #ifdef _WIN32
     (void)st;
+
     const std::string ext = Text::lower(utf8(p.extension()));
+
     return ext == ".exe" || ext == ".com" || ext == ".bat" || ext == ".cmd" || ext == ".ps1";
 #else
     (void)p;
@@ -99,6 +103,7 @@ bool Fs::ownerCanExecute(const fs::path& p, const fs::file_status& st)
 bool Fs::existsAny(const std::string& path)
 {
     std::error_code ec;
+
     return fs::symlink_status(utf8Path(path), ec).type() != fs::file_type::not_found && !ec;
 }
 
@@ -239,6 +244,7 @@ std::optional<std::string> Fs::readPrefix(const std::string& path, std::size_t n
     }
 
     std::string text(n, '\0');
+
     in.read(text.data(), static_cast<std::streamsize>(n));
 
     if (in.bad())
@@ -266,11 +272,13 @@ bool Fs::writeFileAtomic(const std::string& path, std::string_view data, Access 
     if (!TempFile::write(tmp, target, data, access))
     {
         std::error_code ec;
+
         fs::remove(tmp, ec);
         return fail(err, "cannot write " + tmp.string());
     }
 
     std::error_code ec;
+
 #ifdef _WIN32
     SharedFile::replace(tmp, target, ec);
 #else
@@ -280,6 +288,7 @@ bool Fs::writeFileAtomic(const std::string& path, std::string_view data, Access 
     if (ec)
     {
         const std::string why = ec.message();
+
         fs::remove(tmp, ec);
         return fail(err, "cannot replace " + path + ": " + why);
     }
@@ -290,6 +299,7 @@ bool Fs::writeFileAtomic(const std::string& path, std::string_view data, Access 
 bool Fs::makeDirs(const std::string& dir, std::string* err)
 {
     std::error_code ec;
+
     fs::create_directories(utf8Path(dir), ec);
 
     if (ec)
@@ -317,6 +327,7 @@ bool Fs::remove(const std::string& path)
 bool Fs::removeTree(const std::string& path)
 {
     std::error_code ec;
+
     fs::remove_all(Fs::path(path), ec);
     return !existsAny(path);
 }
@@ -351,6 +362,7 @@ std::int64_t Fs::freeBytes(const std::string& dir)
 {
     std::error_code ec;
     const fs::space_info space = fs::space(existingParent(dir), ec);
+
     return ec ? -1 : std::int64_t(space.available);
 }
 
@@ -362,13 +374,16 @@ std::string Fs::cleanPath(std::string_view in)
     }
 
     std::string text(in);
+
 #ifdef _WIN32
     std::replace(text.begin(), text.end(), '\\', '/');
+
     const bool unc =
         text.size() > 2 && text[0] == '/' && text[1] == '/' && text[2] != '/'; // "//server..."; a bare "//" is the root
 #else
     const bool unc = false;
 #endif
+
     // the root, then segments
     std::size_t start = 0;
     std::string root = rootOf(text, unc, &start);
@@ -410,12 +425,14 @@ std::string Fs::rootOf(const std::string& text, bool isUnc, std::size_t* start)
     if (isUnc)
     {
         *start = 2;
+
         return "//";
     }
 
     if (text[0] == '/')
     {
         *start = 1;
+
         return "/";
     }
 
@@ -425,17 +442,20 @@ std::string Fs::rootOf(const std::string& text, bool isUnc, std::size_t* start)
     if (hasDrive && text.size() > 2 && text[2] == '/')
     {
         *start = 3;
+
         return text.substr(0, 3);
     }
 
     if (hasDrive)
     {
         *start = 2;
+
         return text.substr(0, 2);
     }
 #endif
 
     *start = 0;
+
     return {};
 }
 
@@ -448,6 +468,7 @@ std::vector<std::string> Fs::cleanSegments(const std::string& text, std::size_t 
     {
         const std::size_t slash = std::min(text.find('/', i), text.size());
         const std::string segment = text.substr(i, slash - i);
+
         i = slash + 1;
 
         if (segment.empty() || segment == ".")
@@ -494,6 +515,7 @@ std::string Fs::absolutePath(std::string_view in)
     }
 
     const std::filesystem::path cwd = std::filesystem::current_path(ec);
+
     return cleanPath(utf8(cwd) + "/" + std::string(in));
 }
 

@@ -46,5 +46,6 @@ bool FleetFields::name(const std::string& s, std::size_t max)
 bool FleetFields::isoTime(const std::string& s)
 {
     using updraft::base::Time;
+
     return Time::parseIso(s) || (s.size() == 19 && Time::parseIso(s + 'Z'));
 }

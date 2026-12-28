@@ -33,6 +33,7 @@ class TstGitHub
         config.apiBase = gh->baseUrl().toString();
         config.token = token;
         config.timeoutMs = 5000;
+
         return config;
     }
 
@@ -74,11 +75,15 @@ public:
     {
         gh->addAsset("acme", "app", "v1.0.0", "manifest.json", "{}");
         gh->addRelease("acme", "app", "v2.0.0-rc.1", true);
+
         auto found = byTag("v2.0.0-rc.1");
+
         REQUIRE((found && found->ok()));
         UPDRAFT_COMPARE((*found)->tag, std::string("v2.0.0-rc.1"));
         REQUIRE((*found)->prerelease);
+
         auto one = byTag("v1.0.0");
+
         REQUIRE((one && one->ok()));
         UPDRAFT_COMPARE((*one)->assets.size(), std::size_t(1));
         REQUIRE((*one)->asset("manifest.json"));
@@ -86,7 +91,9 @@ public:
                         std::string("Bearer secret-token"));
         UPDRAFT_COMPARE(::updraft::test::MapOps::value(gh->requests().front().headers, "x-github-api-version"),
                         std::string("2022-11-28"));
+
         auto missing = byTag("v404");
+
         REQUIRE((missing && !missing->ok()));
         UPDRAFT_COMPARE(missing->error().kind, Kind::NotFound);
     }
@@ -94,6 +101,7 @@ public:
     void tagsAreEncodedIntoOnePathSegment()
     {
         auto found = byTag("a/../b c");
+
         REQUIRE((found && !found->ok()));
         REQUIRE_MESSAGE(::updraft::base::Text::contains(gh->requests().back().target, "/releases/tags/a%2F..%2Fb%20c"),
                         gh->requests().back().target.c_str());
@@ -103,8 +111,10 @@ public:
     {
         gh->addRelease("acme", "app", "v1.0.0");
         REQUIRE(byTag("v1.0.0")->ok());
+
         const int remaining = gh->rateLimitRemaining;
         auto again = byTag("v1.0.0");
+
         REQUIRE((again && again->ok()));
         UPDRAFT_COMPARE((*again)->tag, std::string("v1.0.0"));
         REQUIRE(!::updraft::test::MapOps::value(gh->requests().back().headers, "if-none-match").empty());
@@ -114,13 +124,16 @@ public:
     void fetchAssetStripsAuthOnCrossOriginRedirect()
     {
         gh->addAsset("acme", "app", "v1.0.0", "manifest.json", "{\"hello\":1}");
+
         const ReleaseAsset found = (*byTag("v1.0.0"))->assets[0];
         auto body = asset(found);
+
         REQUIRE((body && body->ok()));
         UPDRAFT_COMPARE(**body, std::string("{\"hello\":1}"));
 
         const auto api = gh->requestsMatching("/repos/acme/app/releases/assets/");
         const auto dl = gh->requestsMatching("/dl/");
+
         UPDRAFT_COMPARE(api.size(), 1);
         UPDRAFT_COMPARE(dl.size(), 1);
         UPDRAFT_COMPARE(::updraft::test::MapOps::value(api[0].headers, "authorization"),
@@ -136,6 +149,7 @@ public:
         {
             ReleaseAsset releaseAsset;
             releaseAsset.apiUrl = (gh->baseUrl().toString() + path);
+
             return asset(releaseAsset, cap);
         };
 
@@ -144,23 +158,27 @@ public:
         gh->rawResponses["/unframed"] = "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n" + std::string(100000, 'x');
 
         auto loop = fetch("/loop");
+
         REQUIRE((loop && !loop->ok()));
         REQUIRE_MESSAGE(loop->error().message.find("too many redirects") != std::string::npos,
                         loop->error().message.c_str());
         UPDRAFT_COMPARE(gh->requestsMatching("/loop").size(), 6); // the first request and 5 hops
 
         auto ftp = fetch("/ftp");
+
         REQUIRE((ftp && !ftp->ok()));
         REQUIRE_MESSAGE(ftp->error().message.find("refusing redirect") != std::string::npos,
                         ftp->error().message.c_str());
 
         auto big = fetch("/unframed", 1000);
+
         REQUIRE((big && !big->ok()));
         UPDRAFT_COMPARE(big->error().kind, Kind::TooLarge);
 
         // the fake is http, so the downgrade case is checked on the policy itself
         const auto checked =
             base::Redirect::check("https://api.example", "https://api.example/a", "http://api.example/b");
+
         REQUIRE(!checked.allowed);
         REQUIRE(checked.reason.find("downgrade") != std::string::npos);
     }
@@ -168,7 +186,9 @@ public:
     void fetchAssetSizeCap()
     {
         gh->addAsset("acme", "app", "v1.0.0", "big.bin", std::string(100000, 'x'));
+
         auto body = asset((*byTag("v1.0.0"))->assets[0], 1000);
+
         REQUIRE((body && !body->ok()));
         UPDRAFT_COMPARE(body->error().kind, Kind::TooLarge);
     }
@@ -178,6 +198,7 @@ public:
         ReleaseAsset releaseAsset;
         releaseAsset.apiUrl = "https://evil.example/asset";
         auto body = asset(releaseAsset);
+
         REQUIRE((body && !body->ok()));
         UPDRAFT_COMPARE(gh->requests().size(), 0);
     }
@@ -185,12 +206,17 @@ public:
     void assetRequestNeverCarriesTokenToForeignHost()
     {
         const auto foreign = client->assetDownloadRequest("https://evil.example/repos/o/r/releases/assets/1");
+
         UPDRAFT_COMPARE(foreign.header("Authorization"), std::string());
+
         const std::string base = gh->baseUrl().toString();
+
         UPDRAFT_COMPARE(client->assetDownloadRequest(base + "/repos/o/r/releases/assets/1").header("Authorization"),
                         std::string("Bearer secret-token"));
+
         // another port of the same host is another origin
         const auto port = base::Url::parse(base)->port();
+
         UPDRAFT_COMPARE(
             client->assetDownloadRequest("http://127.0.0.1:" + std::to_string(port + 1) + "/x").header("Authorization"),
             std::string());
@@ -199,7 +225,9 @@ public:
     void fetchFileWithEtag()
     {
         gh->setFile("acme", "policy", "channels.json", R"({"serial":1})");
+
         const RepoRef policy{ "acme", "policy" };
+
         const auto get = [&](const std::string& etag)
         {
             const auto start = [&](auto cb)
@@ -211,6 +239,7 @@ public:
         };
 
         auto answer = get({});
+
         REQUIRE((answer && answer->ok()));
         UPDRAFT_COMPARE((*answer)->bytes, std::string(R"({"serial":1})"));
         REQUIRE(!(*answer)->etag.empty());
@@ -220,11 +249,14 @@ public:
 
         const std::string etag = (*answer)->etag;
         auto again = get(etag);
+
         REQUIRE((again && again->ok()));
         REQUIRE((*again)->notModified);
 
         gh->setFile("acme", "policy", "channels.json", R"({"serial":2})");
+
         auto changed = get(etag);
+
         REQUIRE(!(*changed)->notModified);
         UPDRAFT_COMPARE((*changed)->bytes, std::string(R"({"serial":2})"));
     }
@@ -233,7 +265,9 @@ public:
     {
         gh->addRelease("acme", "app", "v1.0.0");
         gh->rateLimitRemaining = 0;
+
         auto found = byTag("v1.0.0");
+
         REQUIRE((found && !found->ok()));
         UPDRAFT_COMPARE(found->error().kind, Kind::RateLimited);
         REQUIRE((found->error().retryAfter && *found->error().retryAfter > base::Time::now()));
@@ -241,6 +275,7 @@ public:
 
         const auto before = gh->requests().size();
         auto again = byTag("v1.0.0");
+
         REQUIRE((again && !again->ok()));
         UPDRAFT_COMPARE(again->error().kind, Kind::RateLimited);
         UPDRAFT_COMPARE(gh->requests().size(), before); // short-circuited locally
@@ -250,7 +285,9 @@ public:
     {
         gh->addRelease("acme", "app", "v1.0.0");
         gh->failNext = 1;
+
         auto found = byTag("v1.0.0");
+
         REQUIRE((found && !found->ok()));
         UPDRAFT_COMPARE(found->error().kind, Kind::Http);
         UPDRAFT_COMPARE(found->error().httpStatus, 500);
@@ -332,6 +369,7 @@ public:
         config.apiBase = "http://127.0.0.1:1";
         GitHubClient dead(config, http);
         auto found = byTag("v1.0.0", &dead);
+
         REQUIRE((found && !found->ok()));
         UPDRAFT_COMPARE(found->error().kind, Kind::Network);
     }

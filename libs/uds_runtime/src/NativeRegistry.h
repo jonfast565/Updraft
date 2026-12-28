@@ -2,7 +2,7 @@
 // | File:        NativeRegistry.h                                                                    |
 // | Description: Windows: reads and writes the system's own registry, in its 64-bit view.            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Text.h"
@@ -26,6 +26,7 @@ class NativeRegistry : public RegistryStore
     static std::wstring w(const std::string& s)
     {
         const std::u16string wide = base::Text::toUtf16(s);
+
         return std::wstring(wide.begin(), wide.end());
     }
 
@@ -37,6 +38,7 @@ class NativeRegistry : public RegistryStore
     static T number(const std::string& s)
     {
         T v = 0;
+
         std::from_chars(s.data(), s.data() + s.size(), v); // toUInt / toULongLong: 0 when not a number
         return v;
     }
@@ -61,6 +63,7 @@ public:
     RegTree snapshot(const std::string& key) override
     {
         RegTree out;
+
         collect(key, &out);
         return out;
     }

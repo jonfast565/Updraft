@@ -32,6 +32,7 @@ Json KeepUpdatedDesk::ask(const std::string& program, bool own)
     base::Process::Options options;
     options.timeoutMs = kLookMs;
     const auto result = base::Process::run(program, { "keep-updated", "--look", own ? "--user" : "--system" }, options);
+
     return Json::parse(result.output).value_or(Json());
 }
 
@@ -53,6 +54,7 @@ void KeepUpdatedDesk::look()
         [self = QPointer(this), look = m_look, program = m_program, own = AgentHelper::isOwn(m_program)]
     {
         const Json said = look(program, own);
+
         auto tell = [self, said]
         {
             if (self)
@@ -72,6 +74,7 @@ void KeepUpdatedDesk::look()
 void KeepUpdatedDesk::looked(const Json& said)
 {
     const std::string why = said["why"].isString() ? said["why"].asString() : "unknown";
+
     m_offered = why.empty() || why == "unreadable";
     m_needsToken = !said["open"].asBool();
     emit changed();
@@ -151,6 +154,7 @@ void KeepUpdatedDesk::turnOn()
     m_busy = true;
     m_refused.clear();
     emit changed();
+
     auto then = [self = QPointer(this)](const AgentHelper::Result& result)
     {
         if (self)

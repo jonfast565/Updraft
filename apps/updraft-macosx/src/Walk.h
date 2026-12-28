@@ -2,7 +2,7 @@
 // | File:        Walk.h                                                                              |
 // | Description: Every file and folder of a tree, folders before and after what is in them.          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <cstring>
@@ -25,6 +25,7 @@ public:
         : m_path(path)
     {
         char* const roots[] = { m_path.data(), nullptr };
+
         m_fts = fts_open(roots, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nullptr);
     }
 

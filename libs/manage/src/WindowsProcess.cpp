@@ -34,6 +34,7 @@ bool WindowsProcess::times(HANDLE h, std::uint64_t* started, std::uint64_t* cpuM
 
     *started = number(made);
     *cpuMs = (number(kernel) + number(user)) / 10000;
+
     return true;
 }
 
@@ -61,6 +62,7 @@ std::string WindowsProcess::user(HANDLE h)
     DWORD domainSize = 256;
     SID_NAME_USE use{};
     const PSID sid = reinterpret_cast<TOKEN_USER*>(room.data())->User.Sid;
+
     return LookupAccountSidW(nullptr, sid, name, &nameSize, domain, &domainSize, &use) ? base::Text::fromWide(name)
                                                                                        : std::string();
 }

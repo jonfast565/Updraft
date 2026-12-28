@@ -58,6 +58,7 @@ QString DeskBanner::clock() const
     }
 
     const qint64 s = m_since.elapsed() / 1000;
+
     return QStringLiteral("%1:%2").arg(s / 60).arg(s % 60, 2, 10, QLatin1Char('0'));
 }
 
@@ -75,6 +76,7 @@ void DeskBanner::place()
     }
 
     const QRect rect = m_screen->availableGeometry();
+
     window()->setPosition(rect.center().x() - window()->width() / 2, rect.top() + 8);
 }
 
@@ -131,7 +133,9 @@ void DeskBanner::drag()
     }
 
     m_moved = true;
+
     const QRect rect = screen->availableGeometry();
+
     window()->setPosition(std::clamp(to.x(), rect.left(), std::max(rect.left(), rect.right() - window()->width())),
                           std::clamp(to.y(), rect.top(), std::max(rect.top(), rect.bottom() - window()->height())));
 }

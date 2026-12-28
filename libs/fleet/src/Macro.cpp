@@ -19,6 +19,7 @@ using Kind = MacroStep::Kind;
 Json Macro::pointJson(double x, double y)
 {
     Json array = Json::Array{};
+
     return array.push(x).push(y);
 }
 
@@ -95,6 +96,7 @@ Macro::Range Macro::range(Number n)
 bool Macro::goodName(std::string_view name)
 {
     const std::size_t n = base::Text::utf16Length(name);
+
     const auto matches = [](char c)
     {
         return static_cast<unsigned char>(c) >= 0x20 && c != 0x7F;
@@ -106,6 +108,7 @@ bool Macro::goodName(std::string_view name)
 bool Macro::goodText(std::string_view text)
 {
     const int n = MacroText::codePoints(text);
+
     const auto matches = [](char c)
     {
         return (static_cast<unsigned char>(c) >= 0x20 && c != 0x7F) || c == '\n' || c == '\t';
@@ -118,6 +121,7 @@ std::string Macro::stepProblem(const MacroStep& s)
 {
     std::string why;
     MacroStep back;
+
     return MacroReader(&why).step(stepJson(s), &back) ? std::string() : why;
 }
 
@@ -235,6 +239,7 @@ Json Macro::toJson(const Macro& m)
     }
 
     Json json;
+
     return json.set("name", m.name).set("display", m.display).set("repeat", m.repeat).set("steps", std::move(steps));
 }
 

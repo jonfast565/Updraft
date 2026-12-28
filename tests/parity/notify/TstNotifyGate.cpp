@@ -21,6 +21,7 @@ public:
     {
         MemoryPrefs prefs;
         Gate gate(prefs);
+
         gate.addCategory({ "a", "A", "", true });
         gate.addCategory({ "b", "B", "", false });
         REQUIRE((gate.enabled("a") && !gate.enabled("b") && !gate.enabled("unknown")));

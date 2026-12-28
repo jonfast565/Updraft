@@ -255,6 +255,7 @@ static int longs(void)
                           b = i < kEdges * kEdges ? edges[i % kEdges]
                               : i & 1             ? any()
                                                   : (uint64_t)any() << 32 | any();
+
         wrong += a * b != slowly(a, b);
     }
 
@@ -286,6 +287,7 @@ static int examples(void)
     unsigned char point[32];
     unsigned char shared[32];
     int wrong = 0;
+
     bytes(seed, "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
     crypto_sign_seed_keypair(publicKey, secret, seed);
     bytes(wants, "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a");

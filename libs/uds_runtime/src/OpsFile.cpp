@@ -265,6 +265,7 @@ OpOutcome opRename(OpEnv& env, const OpArgs& a)
 
     Undo::List undo;
     std::vector<std::string> created;
+
     env.addDirUndo(Paths::absoluteFolder(to), &undo, &created);
     undo.push_back(Undo::restoreMove(to, from));
 
@@ -461,6 +462,7 @@ OpOutcome opSymlink(OpEnv& env, const OpArgs& a)
 
     Undo::List undo;
     std::vector<std::string> created;
+
     env.addDirUndo(Paths::absoluteFolder(link), &undo, &created);
     undo.push_back(Undo::removeFile(link));
 
@@ -578,6 +580,7 @@ bool removePathJournaled(OpEnv& env, const std::string& op, const std::string& p
     if (!env.record(op, { path }, undo))
     {
         *crash = env.abortOutcome();
+
         return false;
     }
 
@@ -616,6 +619,7 @@ bool removeEmptyDirJournaled(OpEnv& env, const std::string& path, bool* nonEmpty
     if (!Paths::isEmptyDir(path))
     {
         *nonEmpty = true;
+
         return true;
     }
 
@@ -625,6 +629,7 @@ bool removeEmptyDirJournaled(OpEnv& env, const std::string& path, bool* nonEmpty
     }))
     {
         *crash = env.abortOutcome();
+
         return false;
     }
 
@@ -652,6 +657,7 @@ void registerFileOps(OpRegistry& m)
     m.add("createdirectory", opCreateDirectory);
     m.add("chmod", opChmod);
     m.add("symlink", opSymlink);
+
     // File needs the instruction's data array, which the engine passes through OpArgs::data.
     const auto item = [](OpEnv& env, const OpArgs& a)
     {

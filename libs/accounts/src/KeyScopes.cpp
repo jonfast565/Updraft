@@ -18,6 +18,7 @@ const std::vector<KeyScope>& KeyScopes::all()
 const char* KeyScopes::name(KeyScope s)
 {
     static const char* const names[] = { "read", "private", "change", "approve", "run" };
+
     return names[int(s)];
 }
 

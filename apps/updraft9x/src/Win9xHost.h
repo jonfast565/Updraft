@@ -3,7 +3,7 @@
 // | Description: Windows 3.1 to Me (updraft9x.exe) and NT 3.1 to 8.1 (updraftnt.exe): programs       |
 // |              through CreateProcess, scripts through COMMAND.COM or, from NT on, cmd.exe.         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "NtFeatures.h"
@@ -81,6 +81,7 @@ public:
     std::string systemName() const override
     {
         const DWORD version = GetVersion();
+
         return windowsName(int(version & 0xff), int(version >> 8 & 0xff), !(version & 0x80000000), systemVersion());
     }
 

@@ -2,7 +2,7 @@
 // | File:        Nudge.h                                                                             |
 // | Description: System 6 has no call that brings a program to the front.                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "MacSystem.h"
@@ -22,6 +22,7 @@ public:
         : m_note()
     {
         constexpr short kNotification = 8; // Apple's nmType
+
         m_note.qType = kNotification;
         m_note.nmMark = 1;
         m_note.nmSound = reinterpret_cast<Handle>(-1); // the system's own

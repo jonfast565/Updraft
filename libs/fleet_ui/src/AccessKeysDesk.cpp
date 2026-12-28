@@ -55,6 +55,7 @@ AccessKeysDesk::AccessKeysDesk(ConsoleCore* core, QObject* parent)
 QString AccessKeysDesk::role() const
 {
     const auto session = m_core->session()->session();
+
     return session ? QString::fromStdString(session->role) : QString();
 }
 
@@ -113,6 +114,7 @@ void AccessKeysDesk::load()
     }
 
     emit changed();
+
     auto done = [this, self = QPointer(this), turn = m_turn](int status, const QJsonObject& body)
     {
         if (!self || turn != m_turn)
@@ -231,6 +233,7 @@ QString AccessKeysDesk::whyNotMake() const
     }
 
     const auto session = m_core->session()->session();
+
     return session && !session->hasPassword
                ? (signInAt().isEmpty() ? tr("Accounts that sign in through the company can't have any.")
                                        : tr("Company accounts have none: let the program sign in."))
@@ -259,6 +262,7 @@ void AccessKeysDesk::end(const QString& id)
             {
                 tr("End the access key “%1”?").arg(name), tr("Whatever uses it is refused from then on."), tr("End")
             };
+
     auto endKey = [this, id, name]
     {
         auto done = [this, self = QPointer(this), name](int status, const QJsonObject& body)
@@ -328,6 +332,7 @@ QString AccessKeysDesk::nameProblem() const
     }
 
     const std::string why = AccountRules::checkKeyName(m_name.trimmed().toStdString());
+
     return why.empty() ? QString() : ServerReason::text(400, QString::fromStdString(why));
 }
 
@@ -380,6 +385,7 @@ void AccessKeysDesk::showScopes()
     {
         const QString key = QString::fromLatin1(KeyScopes::name(scope));
         const bool may = mine && Roles::covers(*mine, KeyScopes::least(scope));
+
         rows << scopeRow(key, text, hint, may);
     }
 
@@ -473,6 +479,7 @@ void AccessKeysDesk::create(const QString& password)
     m_busy = true;
     m_refused.clear();
     emit changed();
+
     auto done = [this, self = QPointer(this), turn = m_turn](int status, const QJsonObject& answer)
     {
         if (!self || turn != m_turn)

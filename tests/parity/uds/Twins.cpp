@@ -58,6 +58,7 @@ QString Twins::differences() const
 void Twins::put(const QString& p, const QByteArray& data, int mode)
 {
     QDir().mkpath(QFileInfo(p).path());
+
     QFile file(p);
 
     if (!file.open(QIODevice::WriteOnly))
@@ -96,7 +97,9 @@ QStringList Twins::snapshot(const QString& root)
     {
         const QString next = it.next();
         struct stat st{};
+
         ::lstat(QFile::encodeName(next).constData(), &st);
+
         QString line = next.mid(root.size()) + QStringLiteral(" mode=%1").arg(st.st_mode & 07777, 0, 8);
 
         if (S_ISLNK(st.st_mode))

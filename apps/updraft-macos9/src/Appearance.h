@@ -2,7 +2,7 @@
 // | File:        Appearance.h                                                                        |
 // | Description: The system's own functions, all of them or none.                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ButtonLook.h"
@@ -48,6 +48,7 @@ struct Appearance
     static const Appearance& get()
     {
         static const Appearance appearance;
+
         return appearance;
     }
 };

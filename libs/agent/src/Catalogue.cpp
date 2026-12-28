@@ -43,6 +43,7 @@ bool Catalogue::save(std::string* why)
     }
 
     *why = m_db.lastError();
+
     return false;
 }
 
@@ -53,12 +54,14 @@ bool Catalogue::load(std::string* err)
     if (!m_serials.restore(m_db.readSetting(kAccepted).value_or("unreadable")))
     {
         *err = "the record of accepted catalogues is damaged";
+
         return false;
     }
 
     if (!m_numbers.restore(m_db.readSetting(kNumbers).value_or("unreadable")))
     {
         *err = "the record of software grants is damaged";
+
         return false;
     }
 
@@ -87,6 +90,7 @@ std::string Catalogue::take(const std::string& json, const std::string& sigFile,
     }
 
     m_judgedAt.reset();
+
     const bool changed = m_db.setting(kFile) != json;
 
     // it is used all the same: what it withdraws counts at once, and without its etag it comes again
@@ -109,6 +113,7 @@ std::string Catalogue::take(const std::string& json, const std::string& sigFile,
 std::int64_t Catalogue::serial() const
 {
     const Catalog* catalog = current();
+
     return catalog ? catalog->serial : -1;
 }
 

@@ -23,6 +23,7 @@ TargetModel::TargetModel(QObject* parent)
 void TargetModel::setMachines(const QJsonArray& machines)
 {
     m_all = machines;
+
     QStringList there;
 
     for (const QJsonValue& m : machines)
@@ -47,7 +48,9 @@ void TargetModel::choose(const PushTarget& t)
     m_search.clear();
     m_onlyTicked = false;
     m_on.clear();
+
     QStringList groups = QtText::fromStd(t.groups);
+
     auto isUnknown = [known = PushPlanner::groups(m_all)](const QString& g)
     {
         return !known.contains(g);
@@ -136,6 +139,7 @@ bool TargetModel::shows(const QJsonObject& m) const
 
     const QString all = text.join(u' ');
     const QStringList words = m_search.split(u' ', Qt::SkipEmptyParts);
+
     const auto matches = [&](const QString& w)
     {
         return all.contains(w, Qt::CaseInsensitive);
@@ -195,6 +199,7 @@ void TargetModel::put()
 bool TargetModel::allShown() const
 {
     const auto& rows = m_rows.rows();
+
     const auto matches = [](const QVariantMap& r)
     {
         return r.value("ticked").toBool();
@@ -233,6 +238,7 @@ QString TargetModel::text() const
     const QStringList names = m_kind == Chosen ? chosenNames() : m_groups.chosen();
     const QString shown = names.mid(0, 6).join(QStringLiteral(", "));
     const QString all = names.size() > 6 ? tr("%1 and %2 more").arg(shown).arg(names.size() - 6) : shown;
+
     return m_kind == Groups && !names.isEmpty() ? tr("Groups: %1").arg(all) : all;
 }
 
@@ -253,6 +259,7 @@ void TargetModel::tickShown()
     for (const QVariantMap& r : rows)
     {
         const QString id = r.value("key").toString();
+
         m_on.removeAll(id);
 
         if (!off)

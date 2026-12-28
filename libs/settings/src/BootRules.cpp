@@ -13,6 +13,7 @@ std::string BootRules::plain(const std::string& t)
     };
 
     const bool good = t.size() <= 128 && std::all_of(t.begin(), t.end(), matches);
+
     return good ? "" : "Without spaces, quotes and % ^ & | < > !";
 }
 

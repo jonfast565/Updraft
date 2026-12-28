@@ -35,6 +35,7 @@ std::vector<std::string> Script::newFolders(const std::string& folder) const
 void Script::takesAway(const std::string& path, Json::Array* undo, std::map<std::string, std::string>* backups)
 {
     const std::string backup = m_journal.backup();
+
     undo->push_back(Journal::restoreFile(path, backup));
     (*backups)[path] = backup;
 }
@@ -123,6 +124,7 @@ void Script::tell(const Place& place, std::int64_t bytes) const
     if (work)
     {
         const double part = place.size > 0 ? double(std::min(bytes, place.size)) / double(place.size) : 1;
+
         work->file(m_ground.native(place.to), int(100 * part));
     }
 }
@@ -137,6 +139,7 @@ void Script::log(const char* what, const std::string& kind, const std::string& t
     }
 
     const bool path = kind == "file" || kind == "dir" || kind == "link";
+
     work->note(std::string(what) + " " + (path ? m_ground.native(target) : target + (meta.empty() ? "" : "\\" + meta)));
 }
 
@@ -145,6 +148,7 @@ std::string Script::putOne(const Place& place, const std::string& own, std::map<
 {
     std::string sha;
     const std::int64_t before = m_progress.done();
+
     m_ground.copied = nullptr;
 
     if (place.payload)
@@ -265,6 +269,7 @@ std::string Script::store(const std::string& path, const std::string& bytes)
 
     const bool own = !before || m_installed.count(file); // else it was there before: not this package's to remove
     const int mode = before ? m_ground.computer.mode(m_ground.native(path)) : -1;
+
     why = put({ { half, path, mode, false, {} } });
     m_ground.remove(half);
 
@@ -305,6 +310,7 @@ bool Script::remove(const std::vector<std::string>& paths, std::string* why)
         if (!m_ground.move(path, backup))
         {
             *why = path + " is in use: close it and try again";
+
             return false;
         }
 
@@ -330,6 +336,7 @@ void Script::removed(const std::string& path, int done, int all) const
 bool Script::removeFolders(const std::vector<std::string>& paths, std::string* why)
 {
     std::vector<std::string> deepest = paths;
+
     const auto bySize = [](const std::string& a, const std::string& b)
     {
         return a.size() > b.size();
@@ -437,6 +444,7 @@ std::string Script::addPlace(const Json& entry, std::vector<Place>* files)
 
     const std::string to = path(entry["dest"].asString());
     const std::string name = m_ground.computer.nameFor(m_ground.native(item->second.file), Ground::nameOf(to));
+
     files->push_back(
     {
         item->second.file, Ground::folderOf(to) + "/" + name, int(entry["mode"].integer().value_or(-1)), true,
@@ -455,6 +463,7 @@ std::string Script::deleteFile(const Call& c)
     }
 
     std::string why;
+
     remove({ text }, &why);
     return why;
 }
@@ -691,6 +700,7 @@ std::string Script::fileWrite(const Call& c)
     const std::string currentPath = path(c.a[0]);
     std::string why;
     const auto before = c.has("append") ? text(currentPath, &why) : std::optional<std::string>(std::string());
+
     return before ? store(currentPath, *before + c.a[1]) : why;
 }
 
@@ -738,6 +748,7 @@ std::string Script::writeIni(const Call& c)
     }
 
     IniText ini = IniText::parse(*before);
+
     ini.set(c.a[1], c.a[2], c.a[3]);
     return store(currentPath, ini.serialize());
 }
@@ -754,6 +765,7 @@ std::string Script::deleteIni(const Call& c)
     }
 
     IniText ini = IniText::parse(*before);
+
     return ini.get(c.a[1], c.a[2]) ? (ini.remove(c.a[1], c.a[2]), store(currentPath, ini.serialize())) : std::string();
 }
 
@@ -762,6 +774,7 @@ std::string Script::readIni(const Call& c)
     const std::string currentPath = path(c.a[1]);
     std::string why;
     const auto now = text(currentPath, &why);
+
     result(c.a[0], now ? IniText::parse(*now).get(c.a[2], c.a[3]) : std::nullopt);
     return {};
 }
@@ -809,6 +822,7 @@ std::string Script::jsonGet(const Call& c)
     const auto now = isFile(currentPath) ? text(currentPath, &why) : std::nullopt;
     const auto doc = now ? JsonPath::document(*now, &why) : std::nullopt;
     const Json* json = doc ? at->get(*doc) : nullptr;
+
     result(c.a[0], json ? std::optional<std::string>(JsonPath::text(*json)) : std::nullopt);
     return {};
 }

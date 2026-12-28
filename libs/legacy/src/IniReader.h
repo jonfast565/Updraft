@@ -3,7 +3,7 @@
 // | Description: Its own reader: Windows' GetPrivateProfileString reads the whole file again for     |
 // |              every value.                                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Text.h"
@@ -27,6 +27,7 @@ public:
     int number(const std::string& section, const char* key) const
     {
         std::int64_t n = 0;
+
         return base::Text::toInt64(text(section, key), &n) && n >= 0 && n < 100 ? int(n) : 0;
     }
 

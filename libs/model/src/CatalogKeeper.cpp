@@ -78,6 +78,7 @@ const Catalog* CatalogKeeper::current() const
 const Catalog::Package* CatalogKeeper::find(std::string_view package) const
 {
     const Catalog* catalog = current();
+
     return catalog ? catalog->find(package) : nullptr;
 }
 
@@ -105,6 +106,7 @@ std::optional<Grant> CatalogKeeper::checked(const Catalog::Package& p, base::Tim
 bool CatalogKeeper::saysWithdrawn(const Catalog::Package& p)
 {
     const auto grant = Catalog::grantIn(p, nullptr);
+
     return grant && grant->kind == Grant::Kind::Withdrawn;
 }
 
@@ -236,6 +238,7 @@ std::optional<Grant> CatalogKeeper::grant(std::string_view package, base::TimePo
 bool CatalogKeeper::withdrawn(std::string_view package) const
 {
     const auto it = m_judged.find(package);
+
     return it != m_judged.end() && it->second.withdrawn;
 }
 

@@ -2,7 +2,7 @@
 // | File:        Dir.h                                                                               |
 // | Description: Lists and changes folders through an interface like QDir.                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "File.h"
@@ -75,12 +75,14 @@ public:
     bool mkdir(std::string_view p) const
     {
         std::error_code error;
+
         return std::filesystem::create_directory(Path::of(filePath(p)), error);
     }
 
     bool rmdir(std::string_view p) const
     {
         std::error_code error;
+
         return std::filesystem::is_directory(Path::of(filePath(p)), error) &&
                std::filesystem::remove(Path::of(filePath(p)), error);
     }
@@ -209,6 +211,7 @@ public:
     static bool setCurrent(std::string_view p)
     {
         std::error_code error;
+
         std::filesystem::current_path(Path::of(p), error);
         return !error;
     }
@@ -263,6 +266,7 @@ private:
     static std::error_code& ec()
     {
         thread_local std::error_code error;
+
         return error;
     }
 

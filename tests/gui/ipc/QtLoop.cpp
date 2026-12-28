@@ -14,6 +14,7 @@ namespace updraft::test::ipc_cases
 void QtLoop::runUntil(const std::function<bool()>& done, int ms)
 {
     QElapsedTimer timer;
+
     timer.start();
 
     while (!done() && timer.elapsed() < ms)

@@ -46,6 +46,7 @@ MappedFile& MappedFile::operator=(MappedFile&& o) noexcept
 bool MappedFile::open(const std::string& path, std::string* err)
 {
     close();
+
     const std::wstring wide = std::filesystem::u8path(path).wstring();
     HANDLE file = CreateFileW(wide.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                               FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -70,7 +71,9 @@ bool MappedFile::open(const std::string& path, std::string* err)
     }
 
     HANDLE mapping = sized ? CreateFileMappingW(file, nullptr, PAGE_READONLY, 0, 0, nullptr) : nullptr;
+
     CloseHandle(file);
+
     void* view = mapping ? MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0) : nullptr;
 
     if (!view)
@@ -114,6 +117,7 @@ void MappedFile::close()
 bool MappedFile::open(const std::string& path, std::string* err)
 {
     close();
+
     const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
 
     if (fd < 0)
@@ -131,6 +135,7 @@ bool MappedFile::open(const std::string& path, std::string* err)
         ::fstat(fd, &st) == 0; // the size of the file that is open, not of whatever the name points at now
     const auto size = sized ? std::size_t(st.st_size) : 0;
     void* p = (!sized || size == 0) ? nullptr : ::mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0);
+
     ::close(fd);
 
     if (sized && size == 0)

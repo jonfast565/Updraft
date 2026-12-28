@@ -34,9 +34,12 @@ public:
         std::string seed("\xcf\xfa\xed\xfe\x0c\0\0\x01\0\0\0\0\x02\0\0\0\x01\0\0\0\x30\0\0\0\0\0\0\0\0\0\0\0", 32);
         seed += std::string("\x0c\0\0\0\x30\0\0\0\x18\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 24) + "/usr/lib/libS.dylib" +
                 std::string(5, '\0');
+
         REQUIRE(MachO::foreign(seed).empty());
+
         std::string fat("\xca\xfe\xba\xbe\0\0\0\x01\x01\0\0\x0c\0\0\0\0\0\0\0\x1c\0\0\0\x50\0\0\0\0", 28);
         fat += seed;
+
         REQUIRE(MachO::foreign(fat).empty());
 
         for (const std::string& s : { seed, fat })
@@ -68,11 +71,13 @@ public:
             std::string(64, 'a') + R"("}}})";
         BootNetwork network;
         std::string why;
+
         REQUIRE_MESSAGE(BootNetwork::read(*base::Json::parse(seed), "", &network, &why), why);
 
         for (int i = 0; i < kTextIters; ++i)
         {
             const auto parsed = base::Json::parse(mutate(rng, seed));
+
             why.clear();
 
             if (!parsed)
@@ -87,6 +92,7 @@ public:
             }
 
             BootNetwork again;
+
             REQUIRE_MESSAGE(BootNetwork::read(network.toJson(), "", &again, &why), why);
             REQUIRE(network == again);
 
@@ -105,6 +111,7 @@ public:
             R"({"hosts":[{"mac":"52:54:00:aa:bb:cc","hostname":"web01"},{"mac":"52:54:00:aa:bb:cd","hostname":"web02"}]})";
         std::vector<BootHost> hosts;
         std::string why;
+
         REQUIRE_MESSAGE(HelperWire::readHosts(*base::Json::parse(seed), &hosts, &why), why);
 
         for (int i = 0; i < kTextIters; ++i)
@@ -140,11 +147,13 @@ public:
             std::string(64, 'a') + R"("}}}})";
         boot_helper::HelperConfig config;
         std::string why;
+
         REQUIRE_MESSAGE(boot_helper::HelperConfig::read(*base::Json::parse(seed), &config, &why), why);
 
         for (int i = 0; i < kTextIters; ++i)
         {
             const auto parsed = base::Json::parse(mutate(rng, seed));
+
             why.clear();
 
             if (!parsed)

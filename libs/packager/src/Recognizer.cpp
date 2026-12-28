@@ -89,6 +89,7 @@ Finding Recognizer::named(Kind kind, const std::string& what, const std::string&
     finding.kind = kind;
     finding.what = what;
     finding.path = path;
+
     return finding;
 }
 
@@ -100,6 +101,7 @@ std::optional<Finding> Recognizer::look(const std::string& path, std::string* wh
     if (!fs::exists(Fs::path(whole), ec))
     {
         *why = "there is nothing at " + whole;
+
         return std::nullopt;
     }
 
@@ -138,6 +140,7 @@ std::optional<Finding> Recognizer::lookAt(const std::string& path, int depth, st
     if (depth > kDeepest)
     {
         *why = "it is packed too many times over";
+
         return std::nullopt;
     }
 
@@ -173,12 +176,14 @@ std::optional<Finding> Recognizer::file(const std::string& path, int depth, std:
     if (!fs::is_regular_file(Fs::path(path), ec))
     {
         *why = "it is neither a file nor a folder";
+
         return std::nullopt;
     }
 
     if (fs::file_size(Fs::path(path), ec) == 0 || ec)
     {
         *why = ec ? "it cannot be read" : "it is empty";
+
         return std::nullopt;
     }
 
@@ -204,6 +209,7 @@ std::optional<Finding> Recognizer::file(const std::string& path, int depth, std:
         Finding finding = named(Kind::OldArchive, "StuffIt archive", path);
         finding.type = Type::Custom;
         finding.platforms = { "macos9-ppc", "macos9-m68k", "macosx-ppc", "macosx-x86" };
+
         return finding;
     }
 
@@ -225,6 +231,7 @@ std::optional<Finding> Recognizer::file(const std::string& path, int depth, std:
 
     Finding finding = named(Kind::File, "File", path);
     finding.platforms = Platforms::of({ "macos", "windows", "linux" });
+
     return finding;
 }
 
@@ -246,6 +253,7 @@ std::optional<Finding> Recognizer::byEnding(const std::string& path, const std::
 
     Finding finding = named(known.kind, known.what, path);
     finding.platforms = Platforms::of(known.systems);
+
     finding.platforms.insert(finding.platforms.end(), known.old.begin(), known.old.end());
 
     if (known.kind == Kind::Script)
@@ -335,6 +343,7 @@ Finding Recognizer::installer(const std::string& path, Type type)
     if (type == Type::Pkg)
     {
         const PackageFacts facts = PackageFacts::read(path);
+
         finding.name = facts.name;
         finding.version = facts.version;
         finding.signer = CodeSign::signer(path);
@@ -353,6 +362,7 @@ Finding Recognizer::installer(const std::string& path, Type type)
     }
 
     const bool arm = finding.program && finding.program->runsOn("arm64");
+
     finding.platforms =
         arm ? std::vector<std::string>{ "windows-arm64" } : std::vector<std::string>{ "windows-x64", "windows-arm64" };
 
@@ -471,6 +481,7 @@ std::optional<Finding> Recognizer::updraftPackage(const std::string& path, std::
     if (!inspected)
     {
         *why = "it is not an Updraft package that can be read: " + inspected.error().message;
+
         return std::nullopt;
     }
 
@@ -478,6 +489,7 @@ std::optional<Finding> Recognizer::updraftPackage(const std::string& path, std::
     finding.name = inspected->info.product;
     finding.version = inspected->info.version;
     finding.platforms = { inspected->info.platform };
+
     return finding;
 }
 
@@ -496,6 +508,7 @@ std::optional<Finding> Recognizer::folder(const std::string& path, std::string* 
     Finding finding = named(Kind::Folder, "Folder", path);
     finding.starters = startersIn(path);
     finding.platforms = Platforms::of({ "macos", "windows", "linux" });
+
     return finding;
 }
 
@@ -537,6 +550,7 @@ std::optional<Finding> Recognizer::archive(const std::string& path, int depth, s
     if (!into->isValid())
     {
         *why = "there is no room to unpack it";
+
         return std::nullopt;
     }
 
@@ -560,6 +574,7 @@ std::optional<Finding> Recognizer::archive(const std::string& path, int depth, s
     if (only.size() == 1 && fs::is_symlink(Fs::path(only.front()), ec))
     {
         *why = "it holds nothing but a link";
+
         return std::nullopt;
     } // to itself, for one
 
@@ -601,6 +616,7 @@ void Recognizer::describeApplication(Finding* f, const std::string& app)
     f->version = about->version;
     f->program = about->program.empty() ? std::nullopt : Program::read(about->program);
     f->picture = AppPicture::of(app);
+
     const auto runsOn = [f](const char* arch)
     {
         return f->program && f->program->runsOn(arch);
@@ -647,7 +663,9 @@ std::optional<Finding> Recognizer::application(const std::string& path, std::str
 {
 #ifndef __APPLE__
     (void)path;
+
     *why = "a Mac application can only be packaged on a Mac";
+
     return std::nullopt;
 #else
     const auto into = std::make_shared<base::ScratchDir>();
@@ -665,16 +683,19 @@ std::optional<Finding> Recognizer::application(const std::string& path, std::str
     if (!AppBundle::read(copy) || !AppBundle::dropFinderNotes(copy))
     {
         *why = "it is not a complete application";
+
         return std::nullopt;
     }
 
     Finding finding = named(Kind::MacApp, "Mac application", copy);
+
     finding.unpacked.push_back(into);
     describeApplication(&finding, copy);
 
     if (finding.platforms.empty())
     {
         *why = "it is not made for a Mac this knows";
+
         return std::nullopt;
     }
 
@@ -690,6 +711,7 @@ std::optional<Finding> Recognizer::application(const std::string& path, std::str
     else if (!CodeSign::unchanged(copy).empty())
     {
         *why = "its signature is broken, so agents would refuse it. Get a fresh copy from its vendor.";
+
         return std::nullopt;
     }
 
@@ -710,6 +732,7 @@ std::optional<Finding> Recognizer::diskImage(const std::string& path, int depth,
     Finding f = named(Kind::DiskImage, "Mac disk image", path);
     f.type = Type::Dmg;
     f.platforms = { "macos-arm64", "macos-x64", "macosx-x86", "macosx-ppc" };
+
     f.notes.push_back("What is on it can only be looked at on a Mac. It has to hold one signed application.");
     return f;
 #else
@@ -731,6 +754,7 @@ std::optional<Finding> Recognizer::diskImage(const std::string& path, int depth,
     {
         const std::string copy = into->path() + "/" + packages.front();
         std::error_code ec;
+
         fs::copy_file(Fs::path(disk.folder() + "/" + packages.front()), Fs::path(copy), ec);
 
         if (ec)

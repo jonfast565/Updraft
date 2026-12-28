@@ -100,6 +100,7 @@ std::string Reboot::run()
     }
 
     const std::string said = base::Text::trimmed(result.output);
+
     return argv.front() + (result.timedOut ? " did not answer" : " ended with " + std::to_string(result.exitCode)) +
            (said.empty() ? "" : ": " + said);
 }

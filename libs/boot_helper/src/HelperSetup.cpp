@@ -70,10 +70,12 @@ HelperSetup::System HelperSetup::System::real()
 #endif
     system.agentIsSystems = Fs::existsAny(system.launchd ? "/Library/LaunchDaemons/com.updraft.agent.plist"
                                                          : "/etc/systemd/system/updraftd.service");
+
     system.run = [](const std::vector<std::string>& c)
     {
         base::Process::Options options;
         options.timeoutMs = 60 * 1000;
+
         return base::Process::run(c.front(), { c.begin() + 1, c.end() }, options).ok();
     };
 
@@ -104,6 +106,7 @@ HelperSetup::System HelperSetup::System::real()
     };
 
     system.ask = &base::CommandLine::confirmed;
+
     system.say = [](const std::string& line)
     {
         std::cout << line << "\n";
@@ -131,7 +134,9 @@ bool HelperSetup::install(const Request& request, std::string* why)
 
     const bool hadCopy = Fs::existsAny(m_s.programs.copyPath());
     const std::string service = Fs::readFile(m_s.places.serviceFile, 64 * 1024).value_or(std::string());
+
     stopService();
+
     std::string problem;
 
     if (setAside(&problem) && write(plan, &problem) && startService(&problem))
@@ -180,8 +185,11 @@ std::string HelperSetup::takeBack(const std::string& service, bool hadCopy) cons
     }
 
     std::error_code ec;
+
     fs::rename(Fs::path(before()), Fs::path(m_s.places.folder), ec);
+
     const bool back = !ec && put(m_s.places.serviceFile, service, false, nullptr) && startService(nullptr);
+
     return back ? "the one from before runs again" : "the one from before could not be started again";
 }
 
@@ -240,7 +248,9 @@ bool HelperSetup::gather(const Request& r, Plan* out, std::string* why) const
     }
 
     network.set("ipxe", std::move(pins));
+
     Json config = Json::Object();
+
     config.set("uid", *uid).set("user", r.user).set("network", std::move(network));
 
     if (!HelperConfig::read(config, &out->config, why))
@@ -317,6 +327,7 @@ void HelperSetup::show(const Plan& p) const
 {
     const BootNetwork& network = p.config.network;
     const bool proxy = network.dhcp == BootNetwork::Dhcp::Proxy;
+
     m_s.say("Network:  " + network.interfaceName + ", " + network.address);
     m_s.say("DHCP:     " + (proxy ? std::string("the network's own server stays; this adds where to boot from")
                                   : "this computer gives out " + network.rangeFirst + " to " + network.rangeLast));
@@ -347,6 +358,7 @@ bool HelperSetup::put(const std::string& path, const std::string& bytes, bool pr
     }
 
     std::error_code ec;
+
     fs::permissions(Fs::path(path), fs::perms(program ? 0755 : 0644), fs::perm_options::replace, ec);
     return !ec || fail(why, "cannot set the rights of " + path);
 }
@@ -385,6 +397,7 @@ bool HelperSetup::write(const Plan& p, std::string* why) const
     }
 
     const std::string service = m_s.launchd ? launchdPlist(at) : systemdUnit(at);
+
     return put(at.program(), p.program, true, why) && put(at.config(), p.config.toJson().dump() + "\n", false, why) &&
            put(at.serviceFile, service, false, why);
 }
@@ -394,6 +407,7 @@ bool HelperSetup::startService(std::string* why) const
     if (!m_s.launchd)
     {
         const bool ok = m_s.run({ "systemctl", "daemon-reload" }) && m_s.run({ "systemctl", "enable", "--now", kUnit });
+
         return ok || fail(why, "systemd did not start the service (journalctl -u " + std::string(kUnit) + ")");
     }
 
@@ -463,6 +477,7 @@ bool HelperSetup::removeAll(bool dnsmasqToo) const
 bool HelperSetup::uninstall(std::string* why)
 {
     const bool kept = m_s.agentIsSystems && Fs::existsAny(m_s.programs.copyPath());
+
     stopService();
 
     const bool rest = Fs::removeTree(before());
@@ -490,6 +505,7 @@ bool HelperSetup::status()
 
     const bool up = runs();
     const BootNetwork& network = config->network;
+
     m_s.say(std::string(up ? "Runs" : "Installed, but does not run") + ": " + network.interfaceName + ", " +
             network.address + ", for " + config->user);
 
@@ -499,6 +515,7 @@ bool HelperSetup::status()
     }
 
     const std::string dnsmasq = m_s.programs.find("");
+
     m_s.say(dnsmasq.empty() ? "  no dnsmasq that root may run" : "  dnsmasq: " + dnsmasq);
 
     if (const std::string warning = m_s.programs.warning(""); !warning.empty())
@@ -519,6 +536,7 @@ bool HelperSetup::status()
 std::string HelperSetup::launchdPlist(const HelperPlaces& p)
 {
     using base::Plist;
+
     // Unlike the agent's, without AbandonProcessGroup: dnsmasq must not outlive the helper.
     return Plist(Plist::Dict
     {

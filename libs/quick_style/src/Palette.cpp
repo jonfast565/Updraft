@@ -17,6 +17,7 @@ Palette::Palette(bool dark, const QColor& main, const QColor& gray)
     const QColor g0 = standardGray(dark);
     const QColor color = main.isValid() ? main : m0;
     const QColor otherColor = gray.isValid() ? gray : g0;
+
     page = tinted(pick(0xffffff, 0x151d2d), g0, otherColor);
     ground = tinted(pick(0xf6f8fb, 0x111826), g0, otherColor);
     raised = tinted(pick(0xffffff, 0x1c263a), g0, otherColor);
@@ -27,13 +28,16 @@ Palette::Palette(bool dark, const QColor& main, const QColor& gray)
     selected = pale(pick(0xe8effc, 0x20304f), m0, color);
     soft = pale(pick(0xdce8fd, 0x2a4070), m0, color);
     onAccent = tinted(pick(0xffffff, 0x0f1c36), m0, color);
+
     const QList<QColor> under{ selected, soft, quiet }; // the closest to a word's own lightness decides
+
     const auto darker = [](const QColor& a, const QColor& b)
     {
         return luminance(a) < luminance(b);
     };
 
     const QColor worst = dark ? *std::ranges::max_element(under, darker) : *std::ranges::min_element(under, darker);
+
     muted = readable(otherColor, worst, dark);
     accent = readable(color, worst, dark);
 }
@@ -52,6 +56,7 @@ double Palette::contrast(const QColor& a, const QColor& b)
 {
     const double x = luminance(a);
     const double y = luminance(b);
+
     return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
 }
 
@@ -65,6 +70,7 @@ QColor Palette::withLuminance(const QColor& hue, double saturation, double lumin
     for (int i = 0; i < 16; ++i)
     {
         const float mid = (low + high) / 2;
+
         (luminance(QColor::fromHslF(h, float(saturation), mid)) < luminance_ ? low : high) = mid;
     }
 
@@ -79,6 +85,7 @@ QColor Palette::tinted(const QColor& designed, const QColor& standard, const QCo
     }
 
     const double by = chosen.hslSaturationF() / standard.hslSaturationF();
+
     return withLuminance(chosen, std::min(1.0, designed.hslSaturationF() * by), luminance(designed));
 }
 
@@ -91,6 +98,7 @@ QColor Palette::pale(const QColor& designed, const QColor& standard, const QColo
     }
 
     const float s = designed.hslSaturationF() * std::min(1.f, chosen.hslSaturationF() / standard.hslSaturationF());
+
     return QColor(QColor::fromHslF(std::max(0.f, chosen.hslHueF()), s, designed.lightnessF()).rgb());
 }
 
@@ -104,6 +112,7 @@ QColor Palette::readable(const QColor& c, const QColor& on, bool dark)
     // a little more: colours are whole numbers
     const double aim = kReadable + 0.1;
     const double at = luminance(on) + 0.05;
+
     return withLuminance(c, c.hslSaturationF(), dark ? at * aim - 0.05 : at / aim - 0.05);
 }
 

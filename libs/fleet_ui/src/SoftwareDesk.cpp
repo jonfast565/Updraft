@@ -22,6 +22,7 @@ SoftwareDesk::SoftwareDesk(ConsoleCore* core, QObject* parent)
     connect(core->session(), &SessionController::changed, this, &SoftwareDesk::changed);
     connect(&m_catalog, &CatalogDesk::changed, this, &SoftwareDesk::show); // names and pictures come from it
     connect(&m_shelf, &SoftwareShelf::currentChanged, this, &SoftwareDesk::show);
+
     const auto onPackageWanted = [this](const QString& id)
     {
         m_catalog.shelf()->clearFilters();
@@ -30,12 +31,14 @@ SoftwareDesk::SoftwareDesk(ConsoleCore* core, QObject* parent)
     };
 
     connect(&m_sorting, &SortingDesk::packageWanted, this, onPackageWanted);
+
     const auto onFinished = [this]
     {
         setView(Catalogue);
     };
 
     connect(m_catalog.form(), &PackageForm::finished, this, onFinished);
+
     const auto goOn = [this]
     {
         setView(Assigned);
@@ -48,6 +51,7 @@ void SoftwareDesk::keepIn(QSettings* settings)
 {
     m_shelf.keepIn(settings);
     m_catalog.shelf()->keepIn(settings);
+
     const auto same = [](SoftwareShelf* from, SoftwareShelf* to)
     {
         auto onViewChanged = [from, to]
@@ -107,6 +111,7 @@ ProductList::Product SoftwareDesk::product() const
 CatalogDesk::Item SoftwareDesk::one() const
 {
     const auto* item = m_shelf.item(chosen());
+
     return item ? *item : CatalogDesk::Item();
 }
 
@@ -169,6 +174,7 @@ void SoftwareDesk::showProducts()
         item.standing = behind ? SoftwareOffer::Standing::UpdateReady : SoftwareOffer::Standing::Installed;
         item.tone = behind ? ui_style::Tone::Warning : ui_style::Tone::Neutral;
         item.rank = int(item.standing);
+
         all << item;
     }
 
@@ -230,6 +236,7 @@ QString SoftwareDesk::vendor() const
 QString SoftwareDesk::sendText() const
 {
     const auto currentProduct = product();
+
     return currentProduct.behind > 0 && !currentProduct.newest.isEmpty()
                ? tr("Send to %1 behind…").arg(currentProduct.behind)
                : tr("Send update…");

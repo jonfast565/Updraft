@@ -48,6 +48,7 @@ std::optional<QueuedFetch> FetchQueue::next()
     }
 
     QueuedFetch fetch = std::move(*it);
+
     m_waiting.erase(it);
     return fetch;
 }
@@ -60,6 +61,7 @@ QueuedFetch* FetchQueue::find(std::string_view command)
     };
 
     const auto it = std::ranges::find_if(m_waiting, hasCommand);
+
     return it == m_waiting.end() ? nullptr : &*it;
 }
 
@@ -98,6 +100,7 @@ bool FetchQueue::held(std::string_view command) const
 std::vector<QueuedFetch> FetchQueue::takeAll()
 {
     std::vector<QueuedFetch> all(std::make_move_iterator(m_waiting.begin()), std::make_move_iterator(m_waiting.end()));
+
     m_waiting.clear();
     return all;
 }
@@ -114,6 +117,7 @@ std::string FetchQueue::toJson() const
     for (const QueuedFetch& q : m_waiting)
     {
         Json json;
+
         json.set("command", q.command)
             .set("name", q.fetch.name)
             .set("url", q.fetch.url)

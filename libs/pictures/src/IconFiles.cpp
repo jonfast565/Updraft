@@ -74,6 +74,7 @@ std::optional<IconFiles> IconFiles::ofFile(const std::string& path, std::string*
     }
 
     *why = "no icon could be made from it";
+
     return std::nullopt;
 }
 

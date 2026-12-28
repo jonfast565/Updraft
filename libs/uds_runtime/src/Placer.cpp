@@ -14,7 +14,9 @@ OpOutcome Placer::run()
 {
     Undo::List undo;
     std::vector<std::string> created;
+
     env.addDirUndo(Paths::absoluteFolder(dest), &undo, &created);
+
     const bool existed = Files::existsAny(dest);
 
     if (!env.protectFile(dest, &undo, &err))

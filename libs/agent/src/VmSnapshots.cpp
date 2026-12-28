@@ -25,6 +25,7 @@ constexpr std::int64_t kGib = std::int64_t(1) << 30;
 std::string VmSnapshots::powerText(VmPower p)
 {
     static const char* const text[] = { "in a state that is not known", "stopped", "suspended", "running" };
+
     return text[int(p)];
 }
 
@@ -54,6 +55,7 @@ VmSnapshots::Step VmSnapshots::check(const fleet::VmEntry& e)
     }
 
     m_space = *space;
+
     const auto same = std::ranges::count(m_names, e.snapshot);
 
     if (e.op == Op::Snapshot)
@@ -224,6 +226,7 @@ std::string VmSnapshots::leftBehind(const std::string& name)
     const std::string there = !names                             ? "whether the snapshot is there is not known"
                               : std::ranges::count(*names, name) ? "the snapshot " + name + " is listed"
                                                                  : "no snapshot " + name + " is listed";
+
     return "; the VM is now " + powerText(m_host.power(m_id)) + ", and " + there;
 }
 

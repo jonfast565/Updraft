@@ -45,6 +45,7 @@ void Mf::set(IMFTransform* t, const GUID& property, ULONG value, bool flag)
     }
 
     VARIANT v;
+
     VariantInit(&v);
     v.vt = flag ? VT_BOOL : VT_UI4;
 

@@ -61,6 +61,7 @@ std::string winPath(std::string p)
 Json parseObject(const std::string& text)
 {
     const auto doc = Json::parse(text);
+
     return doc && doc->isObject() ? *doc : Json(Json::Object{});
 }
 
@@ -79,6 +80,7 @@ std::string mergeDefaultAssociations(const std::string& file, const std::string&
     if (!text && base::Fs::existsAny(file))
     {
         *error = file + " can't be read (" + why + "); it is not replaced";
+
         return {};
     }
 
@@ -87,12 +89,14 @@ std::string mergeDefaultAssociations(const std::string& file, const std::string&
     if (text && !base::Xml::read(*text, &old, &why))
     {
         *error = file + " is not valid XML (" + why + "); it is not replaced";
+
         return {};
     }
 
     const auto textOf = [](const base::XmlElement& element, const char* name)
     {
         const std::string* attribute = element.attribute(name);
+
         return attribute ? Text::readUtf8(*attribute) : std::string();
     };
 
@@ -154,6 +158,7 @@ OpOutcome claimExtension(OpEnv& env, const std::string& classes, const std::stri
     }
 
     OpOutcome out;
+
     return Reg::put(env, "RegisterFileAssoc", classes + "\\" + ext, {}, { "sz", progId }, &out, true) ? OpOutcome{}
                                                                                                       : out;
 }
@@ -218,6 +223,7 @@ OpOutcome windowsDefault(OpEnv& env, const OpArgs& a, const std::string& ext, co
     {
         // Windows 10/11 only let the user choose the default app: hand them the Settings page for this program
         const std::string param = a.flag("machine") ? "registeredAppMachine" : "registeredAppUser";
+
         env.followUps.push_back("default-apps ms-settings:defaultapps?" + param + "=" + base::Url::percentEncode(app));
     }
 
@@ -249,6 +255,7 @@ OpOutcome windowsFileAssoc(OpEnv& env, const OpArgs& a, const std::string& ext, 
     }
 
     OpOutcome out;
+
     const auto put = [&](const std::string& key, const std::string& name, const std::string& data)
     {
         return Reg::put(env, op, key, name, { "sz", data }, &out);
@@ -333,6 +340,7 @@ std::string mimePackage(const std::string& ext, const std::string& mime, const s
     };
 
     base::XmlElement& type = info.add("mime-type").set("type", mime);
+
     type.add("comment", desc);
     type.add("glob").set("pattern", "*" + ext);
     return base::Xml::write(info, why);
@@ -388,6 +396,7 @@ OpOutcome linuxFileAssoc(OpEnv& env, const OpArgs& a, const std::string& ext, co
         }
 
         Json meta = Json::Object{};
+
         meta.set("mime", mime).set("ours", desktopId + ";").set("previous", previous);
         env.logInstall("mime_default", list, meta.dump());
     }
@@ -396,6 +405,7 @@ OpOutcome linuxFileAssoc(OpEnv& env, const OpArgs& a, const std::string& ext, co
     {
         // best effort: refresh the databases so the association takes effect now
         std::string ignore;
+
         SystemCommand::run("update-mime-database", { env.sys.home + "/.local/share/mime" }, &ignore);
         SystemCommand::run("update-desktop-database", { Files::folderOf(base::Fs::absolutePath(apps)) }, &ignore);
     }
@@ -465,6 +475,7 @@ OpOutcome macFileAssoc(OpEnv& env, const OpArgs& a, const std::string& ext, cons
     }
 
     Json meta = Json::Object{};
+
     meta.set("bundle", bundleId).set("previous", previous).set("root", root);
     env.logInstall("ls_default", ext, meta.dump());
     return {};

@@ -103,6 +103,7 @@ class TstOauthParts
             for (std::size_t i = 0; i < row.size(); ++i)
             {
                 const std::string text = row.text(i);
+
                 REQUIRE(text.find(access.substr(15)) == std::string::npos);
                 REQUIRE((text.size() < 8 || refresh.find(text) == std::string::npos)); // a few letters fit by chance
             }
@@ -114,6 +115,7 @@ public:
     {
         std::string why;
         const auto fields = FormFields::parse("a=1&b=x+y%2Bz&c=&d&%C3%A9=%E2%82%AC", &why);
+
         REQUIRE_MESSAGE(fields, why);
         UPDRAFT_COMPARE(fields->value("b"), std::string("x y+z"));
         REQUIRE((fields->has("c") && fields->has("d") && fields->value("é") == "€" && !fields->has("e") &&
@@ -169,6 +171,7 @@ public:
     void whatLooksLikeAKey()
     {
         const std::string key = AccessKey::newSecret();
+
         REQUIRE(AccessKey::isSecret(key));
 
         for (const std::string& bad :
@@ -184,6 +187,7 @@ public:
     void whatAClientAsksFor()
     {
         const auto good = AuthorizeRequest::parse(query(), kIssuer);
+
         REQUIRE_MESSAGE((good.unusable.empty() && good.error.empty()), (good.unusable + good.why));
         REQUIRE((good.state == "s 1" && good.scopes == std::set{ KeyScope::Read, KeyScope::Private }));
         REQUIRE(AuthorizeRequest::parse(query({}, "scope"), kIssuer).scopes == std::set{ KeyScope::Read });
@@ -233,6 +237,7 @@ public:
         for (const auto& [change, code] : told)
         {
             const auto request = AuthorizeRequest::parse(query(change), kIssuer);
+
             REQUIRE_MESSAGE((request.unusable.empty() && request.error == code),
                             (change.begin()->first + ": " + request.error + request.unusable));
             REQUIRE(!request.scopes.contains(KeyScope::Run));
@@ -300,6 +305,7 @@ public:
     {
         std::string why;
         const auto metadata = ClientMetadata::parse(document().dump(), kClient, &why);
+
         REQUIRE_MESSAGE(metadata, why);
         REQUIRE((metadata->name == "Helper" && metadata->host == "client.example" && metadata->refreshes &&
                  !metadata->onlyLocal()));
@@ -365,11 +371,13 @@ public:
             [](Json& j)
             {
                 Json array = Json::Array{};
+
                 j.set("redirect_uris", array.push("app://back").push("http://client.example/back"));
             },
             [](Json& j)
             {
                 Json array = Json::Array{};
+
                 j.set("grant_types", array.push("client_credentials"));
             }
         };
@@ -377,6 +385,7 @@ public:
         for (std::size_t i = 0; i < bends.size(); ++i)
         {
             Json json = document();
+
             bends[i](json);
             why.clear();
             REQUIRE_MESSAGE((!ClientMetadata::parse(json.dump(), kClient, &why) && !why.empty()), std::to_string(i));
@@ -399,6 +408,7 @@ public:
             if (p == 4)
             {
                 unsigned v[4];
+
                 REQUIRE(std::sscanf(text.c_str(), "%u.%u.%u.%u", v, v + 1, v + 2, v + 3) == 4);
 
                 for (int i = 0; i < 4; ++i)
@@ -410,6 +420,7 @@ public:
             {
                 // eight full groups
                 unsigned v[8];
+
                 REQUIRE(std::sscanf(text.c_str(), "%x:%x:%x:%x:%x:%x:%x:%x", v, v + 1, v + 2, v + 3, v + 4, v + 5,
                                     v + 6, v + 7) == 8);
 
@@ -453,6 +464,7 @@ public:
     void nothingIsFetchedFromThisComputer()
     {
         std::atomic<int> asked{ 0 };
+
         const auto answerSecret = [&](const http::ResponderPtr& s, const http::Request&)
         {
             ++asked;
@@ -461,16 +473,20 @@ public:
 
         http::HttpServer inside({}, answerSecret);
         std::string why;
+
         REQUIRE_MESSAGE(inside.start(&why), why);
+
         const auto fetch = [&](const std::string& url, bool open)
         {
             io::HttpRequest request;
             request.url = url;
             request.publicOnly = open;
+
             return BoundedFetch::run(std::move(request), { std::chrono::milliseconds(3000), 5120 });
         };
 
         const std::string port = std::to_string(inside.port());
+
         UPDRAFT_COMPARE(fetch("http://127.0.0.1:" + port + "/", false).body, std::string("secret")); // it is there
         UPDRAFT_COMPARE(asked.load(), 1);
 
@@ -481,6 +497,7 @@ public:
              })
         {
             const auto result = fetch(url, true);
+
             REQUIRE_MESSAGE((result.status == 0 && result.body.empty() && !result.error.empty()), url);
         }
 
@@ -496,7 +513,13 @@ public:
             std::int64_t until;
         };
 
-        Waiting<One> waiting({ .perNetwork = 2, .perSite = 3, .most = 4 });
+        Waiting<One> waiting(
+        {
+            .perNetwork = 2,
+            .perSite = 3,
+            .most = 4
+        });
+
         REQUIRE(waiting.keep("a", { "n1", "s1", 10 }, 1).empty());
         REQUIRE(waiting.keep("b", { "n1", "s1", 10 }, 1).empty());
         REQUIRE((waiting.keep("c", { "n1", "s1", 10 }, 1).size() == 1 && !waiting.find("a", 1) &&
@@ -515,7 +538,9 @@ public:
         AccountStore accounts(database);
         std::string why;
         std::string id;
+
         REQUIRE_MESSAGE(accounts.createTables(&why), why);
+
         AccountAdmin admin(accounts, {});
 
         const AccountAdmin::By me
@@ -526,6 +551,7 @@ public:
 
         REQUIRE(admin.create({ "pat", "", "hash", Role::Admin, false }, me, &id).empty());
         REQUIRE(admin.create({ "sam", "", "hash", Role::Admin, false }, me).empty());
+
         const ClientGrantStore store(database);
 
         ClientGrant grant
@@ -542,18 +568,23 @@ public:
         };
 
         ClientGrant wide = grant;
+
         wide.scopes.insert(KeyScope::Run);
         REQUIRE(store.add(wide).empty()); // never
         wide.scopes = { KeyScope::Sign };
         REQUIRE(store.add(wide).empty());
         grant.id = store.add(grant);
         REQUIRE(!grant.id.empty());
+
         const std::string access = ClientGrantStore::newAccess();
         const std::string refresh = ClientGrantStore::newFamily();
+
         REQUIRE(store.issue(grant, access, 1000, refresh));
         REQUIRE((store.byAccess(access, 999) && store.byAccess(access, 999)->scopes == grant.scopes &&
                  !store.byAccess(access, 1000)));
+
         const auto first = store.byRefresh(refresh);
+
         REQUIRE((first && first->current && first->grant.id == grant.id && first->grant.client == kClient));
 
         // stored as hashes
@@ -568,6 +599,7 @@ public:
         // one use: the next has the same family, and the one before is known as used
         const std::string next = ClientGrantStore::nextTurn(refresh);
         const std::string second = ClientGrantStore::newAccess();
+
         REQUIRE((next != refresh && next.size() == refresh.size()));
         REQUIRE(store.issue(grant, second, 1000, next));
         REQUIRE((store.byRefresh(next)->current && store.byRefresh(refresh) && !store.byRefresh(refresh)->current));
@@ -583,15 +615,18 @@ public:
         }
 
         REQUIRE((!store.byAccess(refresh, 500) && ClientGrantStore::nextTurn(access).empty()));
+
         // a row that says more than it can opens nothing
         REQUIRE(database.execute("UPDATE auth_grants SET scopes = 'read run' WHERE id = ?", { grant.id }));
         REQUIRE(store.byAccess(access, 500)->scopes.empty());
         REQUIRE(database.execute("UPDATE auth_grants SET scopes = 'read' WHERE id = ?", { grant.id }));
         UPDRAFT_COMPARE(store.of("").size(), std::size_t(1));
         REQUIRE(store.of("nobody").empty());
+
         // unused for long, it is over
         REQUIRE(!store.byAccess(ClientGrantStore::newAccess(), 500));
         REQUIRE(ClientGrant(*store.byId(grant.id)).over(100 + ClientGrant::kIdle));
+
         // whatever ends the sessions ends it
         REQUIRE(admin.setRole(id, Role::Viewer, me).empty());
         REQUIRE((!store.byId(grant.id) && !store.byAccess(second, 500) && !store.byRefresh(next)));
@@ -610,6 +645,7 @@ public:
     {
         std::string err;
         const auto database = db::Database::open("sqlite::memory:", &err);
+
         REQUIRE(database);
         grantsOn(*database);
     }
@@ -627,8 +663,10 @@ public:
         }
 
         db::PostgresDriver::install();
+
         std::string err;
         const auto database = db::Database::open(url, &err);
+
         REQUIRE_MESSAGE(database, err.c_str());
 
         for (const char* t :

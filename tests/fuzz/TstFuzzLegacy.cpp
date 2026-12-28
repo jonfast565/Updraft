@@ -47,8 +47,10 @@ public:
             R"({"fleet":true,"https":true,"paths":"classic","settings":{"version":"v","rows":[{"path":"install_mode","source":"fleet","value":"ask","fleet":"ask"},{"path":"products","source":"here","value":[{"name":"fix","channel":"beta"}]},
             {"path":"proxy","source":"here","value":{"kind":"http","host":"gate","port":8080,"user":"a","password":{"kept":true}}},{"path":"scripts.interpreters","source":"kept","value":["cmd"]},{"path":"install_schedule","source":"default"},{"path":"undo_window_hours","source":"default","value":72}]}})";
         Book whole(legacy::Charset::Name::Windows1252);
+
         whole.read(shown);
         REQUIRE(whole.lines().size() > 3);
+
         const auto any = [&rng](std::size_t below)
         {
             return int(rng.bounded(int(below) + 1));
@@ -58,11 +60,13 @@ public:
         for (int i = 0; i < kTextIters / 6; ++i)
         {
             Book book(legacy::Charset::Name::MacRoman);
+
             book.read(i % 4 == 0 ? shown : mutate(rng, shown));
 
             for (int step = 0; step < 12; ++step)
             {
                 book.choose(any(book.lines().size()) - 1);
+
                 const auto field = book.field();
 
                 if (field.control == Book::Control::Check)
@@ -81,7 +85,9 @@ public:
                 }
 
                 book.about();
+
                 auto all = book.buttons();
+
                 REQUIRE(all.size() <= std::size_t(Book::kMostButtons));
 
                 if (step % 5 == 4)
@@ -110,13 +116,16 @@ public:
     {
         const legacy::Paths paths(legacy::Paths::Style::Windows);
         std::string why;
+
         REQUIRE_MESSAGE(legacy::Config::fromJson(kSettings, paths, &why), why);
+
         test::Random rng(0x95);
         int refused = 0;
 
         for (int i = 0; i < kTextIters; ++i)
         {
             why.clear();
+
             const auto config = legacy::Config::fromJson(mutate(rng, kSettings), paths, &why);
 
             if (!config)
@@ -164,6 +173,7 @@ public:
 
             legacy::Download::gopherError(mutate(rng, std::string("3Not here\t\terror.host\t1\r\n.\r\n")));
             why.clear();
+
             const auto address = legacy::Address::parse(
                 mutate(rng, std::string(i % 2 ? "gopher://server:7070/1/my%20files" : "http://server:81/updates")),
                 paths, &why);
@@ -188,14 +198,17 @@ public:
     {
         std::string why;
         const auto good = legacy::State::fromJson(kRecord, &why);
+
         REQUIRE_MESSAGE(good, why);
         REQUIRE(legacy::State::fromJson(good->toJson(), &why)->toJson() == good->toJson());
+
         test::Random rng(0x98);
         int refused = 0;
 
         for (int i = 0; i < kTextIters; ++i)
         {
             why.clear();
+
             const auto state = legacy::State::fromJson(mutate(rng, kRecord), &why);
 
             if (!state)
@@ -207,6 +220,7 @@ public:
 
             const auto again =
                 legacy::State::fromJson(state->toJson(), &why); // what was accepted can be written and read again
+
             REQUIRE_MESSAGE(again, why);
             UPDRAFT_COMPARE(again->toJson(), state->toJson());
         }
@@ -219,6 +233,7 @@ public:
     {
         const std::string program = "the program";
         const std::string package(3000, 'p');
+
         const auto part = [](const std::string& platform, const std::string& bytes)
         {
             return "{\"platform\":\"" + platform + "\",\"size\":" + std::to_string(bytes.size()) + ",\"sha256\":\"" +
@@ -240,6 +255,7 @@ public:
             legacy::InstallerBox box(m, "SETUP.EXE");
             std::string why = box.open();
             why = why.empty() ? box.take("windows9x-x86", "UPDRAFT.UPK") : why;
+
             refused += !why.empty();
             REQUIRE((i > 0 || why.empty()));
             REQUIRE(m.copied == (why.empty() ? package : std::string()));
@@ -309,7 +325,9 @@ private:
         }
 
         s[kChecksum] = s[kChecksum + 1] = 0;
+
         const std::uint16_t crc = test::SitBuilder::crc(s.substr(kEntry, kHeader));
+
         s[kChecksum] = char(crc >> 8);
         s[kChecksum + 1] = char(crc & 255);
         return s;

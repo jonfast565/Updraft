@@ -700,12 +700,14 @@ const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
 const SettingsSchema::Entry* SettingsSchema::find(std::string_view path)
 {
     const auto& all = entries();
+
     const auto matches = [&](const Entry& e)
     {
         return path == e.path;
     };
 
     const auto it = std::find_if(all.begin(), all.end(), matches);
+
     return it == all.end() ? nullptr : &*it;
 }
 
@@ -717,12 +719,14 @@ const char* SettingsSchema::partName(Part part)
 const std::vector<SettingsSchema::Part>& SettingsSchema::parts()
 {
     static const std::vector<Part> all = { Part::Everyday, Part::Protected, Part::Software };
+
     return all;
 }
 
 std::string SettingsSchema::valueProblem(const Entry& e, const Json& v)
 {
     const std::string name = e.path;
+
     const auto word = [](const Json& one, std::int64_t most)
     {
         return one.isString() && Text::utf16Length(one.asString()) <= std::size_t(most) &&
@@ -751,6 +755,7 @@ std::string SettingsSchema::valueProblem(const Entry& e, const Json& v)
     case Type::Number:
     {
         const auto number = v.integer();
+
         return number && *number >= e.least && *number <= e.most
                    ? ""
                    : name + " must be a whole number from " + std::to_string(e.least) + " to " + std::to_string(e.most);
@@ -768,6 +773,7 @@ std::string SettingsSchema::valueProblem(const Entry& e, const Json& v)
 
         const bool ok =
             v.isArray() && v.size() <= kMostTexts && std::all_of(v.array().begin(), v.array().end(), matches);
+
         return ok ? "" : name + " must be a list of words";
     }
     case Type::Object:
@@ -859,6 +865,7 @@ Json SettingsSchema::at(const Json& settings, std::string_view path)
 {
     const auto dot = path.find('.');
     const Json& here = settings[std::string(path.substr(0, dot))];
+
     return dot == std::string_view::npos ? here : at(here, path.substr(dot + 1));
 }
 
@@ -871,6 +878,7 @@ void SettingsSchema::set(Json* settings, std::string_view path, Json value)
     if (dot != std::string_view::npos)
     {
         Json inner = object.contains(key) && object[key].isObject() ? object[key] : Json(Json::Object{});
+
         set(&inner, path.substr(dot + 1), std::move(value));
         value = inner.size() > 0 ? std::move(inner) : Json();
     }

@@ -33,6 +33,7 @@ CommandLine WakeCommand::options()
 {
     CommandLine line("updraftctl fleet wake",
                      "Wake machines that are asleep, through one on the same network that is awake");
+
     line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {

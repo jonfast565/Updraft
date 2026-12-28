@@ -19,6 +19,7 @@ class TstFleetServerBin
     static std::string get(std::uint16_t port, const std::string& path, const std::string& token = {})
     {
         ::updraft::test::TcpSocket s;
+
         s.connectToHost(std::string("127.0.0.1"), port);
 
         if (!s.waitForConnected(5000))
@@ -28,6 +29,7 @@ class TstFleetServerBin
 
         s.write("GET " + path + " HTTP/1.1\r\n" +
                 (token.empty() ? std::string() : "Authorization: Bearer " + token + "\r\n") + "\r\n");
+
         std::string answer;
 
         while (s.waitForReadyRead(5000))
@@ -42,14 +44,19 @@ public:
     void servesAndStopsOnSigterm()
     {
         ::updraft::test::Process p;
+
         p.start(std::string(FLEET_SERVER_BIN),
                 { "--port", "0", "--admin-token-file", ::updraft::test::tokenFile("ADMIN") });
         REQUIRE(p.waitForStarted());
         UPDRAFT_TRY(p.canReadLine(), 10000);
+
         const std::string line = ::updraft::base::Text::trimmed(p.readLine());
+
         REQUIRE_MESSAGE(line.starts_with("listening on http://127.0.0.1:"), line.c_str());
+
         const std::uint16_t port = std::uint16_t(::updraft::test::TextOps::toUInt(
             ::updraft::test::TextOps::mid(line, static_cast<std::int64_t>(line.rfind(':')) + 1)));
+
         REQUIRE(port > 0);
         REQUIRE(get(port, "/health").starts_with("HTTP/1.1 200"));
         REQUIRE(get(port, "/admin/fleet", "ADMIN").starts_with("HTTP/1.1 200"));
@@ -71,35 +78,44 @@ public:
         const auto notes = [](std::vector<std::string> args)
         {
             ::updraft::test::Process p;
+
             args.insert(args.begin(), { "--port", "0" });
             p.start(std::string(FLEET_SERVER_BIN), args);
             UPDRAFT_TRY(p.canReadLine(), 10000);
             ::updraft::test::Wait::wait(200); // the notes follow the first line
+
             const std::string text = p.readAllStandardError();
+
             p.kill();
             REQUIRE(p.waitForFinished(10000));
             return text;
         };
 
         const std::string upgraded = notes({});
+
         REQUIRE_MESSAGE(::updraft::base::Text::contains(upgraded, "--keep-output-days 30"), upgraded.c_str());
         REQUIRE(::updraft::base::Text::contains(upgraded, "0 keeps everything"));
+
         const std::string chosen = notes(
         {
             "--keep-output-days", "30", "--keep-reports-days", "0", "--keep-commands-days", "90", "--keep-audit-days",
             "0"
         });
+
         REQUIRE_MESSAGE(!::updraft::base::Text::contains(chosen, "--keep-"), chosen.c_str());
     }
 
     void aWebhookWithoutASecretDoesNotStart()
     {
         ::updraft::test::Process p;
+
         p.start(std::string(FLEET_SERVER_BIN),
                 { "--port", "0", "--webhook", "https://hooks.example.com/TOKEN-IN-PATH" });
         REQUIRE(p.waitForFinished(10000));
         UPDRAFT_COMPARE(p.exitCode(), 1);
+
         const std::string text = p.readAllStandardError();
+
         REQUIRE(::updraft::base::Text::contains(text, "secret"));
         REQUIRE(!::updraft::base::Text::contains(text, "TOKEN-IN-PATH"));
     }
@@ -113,13 +129,18 @@ public:
         };
 
         ::updraft::test::Process p;
+
         p.start(std::string(FLEET_SERVER_BIN),
                 { "--port", "0", "--admin-token-file=" + updraft::test::tokenFile("ADMIN"), "--desk" });
         REQUIRE(p.waitForStarted());
         UPDRAFT_TRY(p.canReadLine(), 10000);
+
         const std::uint16_t port = portOf(::updraft::base::Text::trimmed(p.readLine()));
+
         UPDRAFT_TRY(p.canReadLine(), 10000);
+
         const std::string relay = ::updraft::base::Text::trimmed(p.readLine());
+
         REQUIRE_MESSAGE(relay.starts_with("desktop relay on ws://127.0.0.1:"), relay);
         REQUIRE(get(port, "/admin/desk").starts_with("HTTP/1.1 401"));
         REQUIRE(get(port, "/admin/desk", "ADMIN").find("\"port\":" + std::to_string(portOf(relay))) !=
@@ -132,10 +153,14 @@ public:
     void saysWhereUpdatesAre()
     {
         ::updraft::test::TempDir dir;
+
         REQUIRE(::updraft::base::Fs::writeFileAtomic(dir.filePath("channels.json"), "{}"));
+
         ::updraft::test::Process p;
+
         p.start(std::string(FLEET_SERVER_BIN),
                 { "--port", "0", "--updates", dir.path(), "--updates-port", "0", "--gopher-port", "0" });
+
         const auto line = [&p]
         {
             UPDRAFT_TRY(p.canReadLine(), 10000);
@@ -144,11 +169,15 @@ public:
 
         REQUIRE(line().starts_with("listening on "));
         REQUIRE(line().starts_with("updates on http://127.0.0.1:"));
+
         const std::string http = line();
         const std::string gopher = line();
+
         REQUIRE_MESSAGE((gopher.starts_with("updates on gopher://127.0.0.1:") && gopher.ends_with("/1/updates")),
                         gopher);
+
         const std::uint16_t port = std::uint16_t(std::stoi(http.substr(http.rfind(':') + 1)));
+
         REQUIRE(get(port, "/updates/channels.json").ends_with("\r\n\r\n{}"));
         p.kill();
         REQUIRE(p.waitForFinished(10000));
@@ -182,6 +211,7 @@ public:
         for (const std::vector<std::string>& args : bad)
         {
             ::updraft::test::Process p;
+
             p.start(std::string(FLEET_SERVER_BIN), args);
             REQUIRE(p.waitForFinished(10000));
             UPDRAFT_COMPARE(p.exitCode(), 2);
@@ -190,6 +220,7 @@ public:
         }
 
         ::updraft::test::Process help;
+
         help.start(std::string(FLEET_SERVER_BIN), { "--help" });
         REQUIRE(help.waitForFinished(10000));
         UPDRAFT_COMPARE(help.exitCode(), 0);

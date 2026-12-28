@@ -181,6 +181,7 @@ bool ProductReader::version(const base::Json& v, std::optional<base::Version>* o
     }
 
     *out = base::Version::parse(v.asString());
+
     return out->has_value();
 }
 
@@ -192,6 +193,7 @@ bool ProductReader::time(const base::Json& v, std::optional<base::TimePoint>* ou
     }
 
     *out = base::Time::parseIso(v.asString());
+
     return out->has_value();
 }
 

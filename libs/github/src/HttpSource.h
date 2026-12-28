@@ -2,7 +2,7 @@
 // | File:        HttpSource.h                                                                        |
 // | Description: The class HttpSource                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Url.h"
@@ -21,6 +21,7 @@ public:
     std::string describe() const override
     {
         const auto url = base::Url::parse(m_base);
+
         return url ? url->scheme() + "://" + url->host() + (url->port() > 0 ? ":" + std::to_string(url->port()) : "") +
                          url->path()
                    : m_base;
@@ -40,6 +41,7 @@ private:
     {
         const auto asked = base::Url::parse(url);
         const auto own = base::Url::parse(m_base);
+
         return asked && own && base::Url::sameOrigin(*asked, *own);
     }
 

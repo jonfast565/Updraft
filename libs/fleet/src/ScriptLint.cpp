@@ -145,6 +145,7 @@ bool ScriptLint::valueFollows(std::string_view low, std::size_t end, bool isOpti
     }
 
     i = pastQuotes(low, i);
+
     const std::size_t from = i;
 
     while (i < low.size() && !std::isspace(static_cast<unsigned char>(low[i])) &&
@@ -200,6 +201,7 @@ std::vector<ScriptWarning> ScriptLint::check(std::string_view interpreter, std::
                                              const std::vector<std::string>& platforms)
 {
     std::vector<ScriptWarning> out;
+
     Checker(interpreter, body, &out).run(platforms, kMaxOfAKind);
     return out;
 }

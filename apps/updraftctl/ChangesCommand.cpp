@@ -39,6 +39,7 @@ int ChangesCommand::bad(const std::string& why)
 CommandLine ChangesCommand::options()
 {
     CommandLine line("updraftctl fleet changes", "What changed on machines, the newest first");
+
     line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {

@@ -16,6 +16,7 @@ Computer::Computer()
     s.places.work = dir.filePath("work");
     s.places.serviceFile = dir.filePath("service.plist");
     s.places.logFile = dir.filePath("log");
+
     s.places.safe = [this](const std::string& p)
     {
         return !open.contains(p);
@@ -26,9 +27,11 @@ Computer::Computer()
     places.folder = dir.filePath("copy");
     places.others = { dir.filePath("brew") };
     places.safe = s.places.safe;
+
     open.insert(dir.filePath("brew"));
     s.programs = boot_net::DnsmasqProgram(places);
     s.self = dir.filePath("self");
+
     s.run = [this](const std::vector<std::string>& c)
     {
         ran.push_back(base::Text::join(c, " "));

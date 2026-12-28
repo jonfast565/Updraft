@@ -48,12 +48,14 @@ void RpmHeader::int16(int tag, const std::vector<std::uint16_t>& v)
 std::string RpmHeader::build(int regionTag) const
 {
     std::vector<Entry> sorted = m_entries;
+
     const auto byTag = [](const Entry& a, const Entry& b)
     {
         return a.tag < b.tag;
     };
 
     std::ranges::stable_sort(sorted, byTag);
+
     std::string store;
     std::string index;
 
@@ -74,18 +76,23 @@ std::string RpmHeader::build(int regionTag) const
 
     const int nindex = int(sorted.size()) + 1; // including the region entry
     std::string region;
+
     be32(region, std::uint32_t(regionTag));
     be32(region, kBin);
     be32(region, std::uint32_t(-(nindex * 16)));
     be32(region, 16);
+
     std::string regionIndex;
+
     be32(regionIndex, std::uint32_t(regionTag));
     be32(regionIndex, kBin);
     be32(regionIndex, std::uint32_t(store.size()));
     be32(regionIndex, 16);
     store += region;
+
     std::string text("\x8e\xad\xe8\x01", 4);
     text += std::string(4, '\0');
+
     be32(text, std::uint32_t(nindex));
     be32(text, std::uint32_t(store.size()));
     return text + regionIndex + index + store;

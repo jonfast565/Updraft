@@ -43,11 +43,13 @@ AccessKey AccessKeyStore::read(const db::Row& r)
 std::string AccessKeyStore::add(AccessKey k, const std::string& secret) const
 {
     k.id = AccountStore::newId();
+
     const bool ok = m_db.execute("INSERT INTO auth_access_keys(" + kCols + ", secret_hash) VALUES (?,?,?,?,?,?,?,?)",
                                  {
                                      k.id, k.account, k.name, AccessKey::scopesText(k.scopes), k.created, k.lastUsed,
                                      k.expires, AccountStore::hashOf(secret)
                                  });
+
     return ok ? k.id : std::string();
 }
 
@@ -61,6 +63,7 @@ std::optional<AccessKey> AccessKeyStore::bySecret(const std::string& secret) con
 
     const auto row = m_db.queryRow("SELECT " + kCols + " FROM auth_access_keys WHERE secret_hash = ?",
                                    { AccountStore::hashOf(secret) });
+
     return row ? std::optional(read(*row)) : std::nullopt;
 }
 
@@ -84,6 +87,7 @@ std::vector<AccessKey> AccessKeyStore::of(const std::string& account) const
 std::optional<AccessKey> AccessKeyStore::byId(const std::string& id) const
 {
     const auto row = m_db.queryRow("SELECT " + kCols + " FROM auth_access_keys WHERE id = ?", { id });
+
     return row ? std::optional(read(*row)) : std::nullopt;
 }
 

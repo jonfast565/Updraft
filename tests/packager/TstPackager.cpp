@@ -89,6 +89,7 @@ public:
              })
         {
             const auto parts = FileName::split(file);
+
             CHECK_MESSAGE(parts.name == name, file << ": " << parts.name);
             CHECK_MESSAGE(parts.version == version, file << ": " << parts.version);
             CHECK_MESSAGE(parts.arch == arch, file << ": " << parts.arch);
@@ -111,6 +112,7 @@ public:
              })
         {
             const auto otherVersion = FileName::version(text);
+
             CHECK_MESSAGE(otherVersion.text == version, text << ": " << otherVersion.text);
             CHECK_MESSAGE(otherVersion.cut == cut, text);
         }
@@ -124,6 +126,7 @@ public:
         Bench bench;
         const Finding app = bench.look(
             bench.put("notes.exe", ProgramSamples::windows(0x8664, 2, { "Acme Notes", "2.1.0", "Acme Ltd" })));
+
         REQUIRE(app.in(Finding::Kind::Program));
         UPDRAFT_COMPARE(app.name, std::string("Acme Notes"));
         UPDRAFT_COMPARE(app.version, std::string("2.1.0"));
@@ -133,6 +136,7 @@ public:
 
         const Finding inno = bench.look(bench.put(
             "tool-setup.exe", ProgramSamples::windows(0x14c, 2, { "Tool", "", "" }, "Inno Setup Setup Data (6.2.0)")));
+
         REQUIRE(inno.type == InstallerSpec::Type::Inno);
         UPDRAFT_COMPARE(inno.version, std::string("5.6.7")); // only numbers, four of them
         REQUIRE(says(inno.notes, "5.6.7.8"));
@@ -140,6 +144,7 @@ public:
 
         const Finding unknown =
             bench.look(bench.put("install-thing.exe", ProgramSamples::windows(0x14c, 2, { "Thing", "3.0", "" })));
+
         REQUIRE((unknown.in(Finding::Kind::Installer) && unknown.type == InstallerSpec::Type::Custom));
         REQUIRE(Recipe::suggest(unknown).attended); // nobody knows how to run it silently
         UPDRAFT_COMPARE(Recipe::ways(unknown, "windows-x64").size(), std::size_t(2));
@@ -147,11 +152,16 @@ public:
         const Finding wrapped = bench.look(bench.put(
             "FC8005US.EXE",
             ProgramSamples::windows(0x14c, 2, { "InstallShield (R)", "9.1.0", "InstallShield Software Corporation" })));
+
         REQUIRE((wrapped.in(Finding::Kind::Installer) && Recipe::suggest(wrapped).attended));
         UPDRAFT_COMPARE(wrapped.name + "|" + wrapped.version, std::string("FC8005US|")); // not what wraps it
+
         std::string burn = ProgramSamples::windows(0x14c, 2, { "Drivers", "1.4", "" });
+
         burn.replace(burn.find(".rsrc"), 8, ".wixburn");
+
         const Recipe quiet = Recipe::suggest(bench.look(bench.put("drivers.exe", burn)));
+
         REQUIRE((!quiet.attended && quiet.arguments.front() == "/quiet"));
 
         UPDRAFT_COMPARE(bench.look(bench.put("tool", ProgramSamples::linux(62, true))).platforms,
@@ -177,14 +187,19 @@ public:
         const Finding finding =
             bench.look(bench.put("clean up 1.2.sh", "#!/bin/sh\nprintf '%s|' \"$@\" > '" + mark + "'\n"));
         Recipe recipe = Recipe::suggest(finding);
+
         UPDRAFT_COMPARE(recipe.version, std::string("1.2.0"));
         REQUIRE(finding.guessed);
         recipe.platform = base::Platform::currentPlatformId();
         recipe.arguments = { "two words", "$HOME", "100%", "it's" };
+
         auto made = Packager().build(finding, recipe, bench.out);
+
         REQUIRE_MESSAGE(made.ok(), made.error);
         REQUIRE(made.files.front().ends_with("/clean-up-1.2.0-" + recipe.platform + ".upkg"));
+
         auto ran = bench.install(made.files.front(), "box");
+
         REQUIRE_MESSAGE(ran.ok(), ran.output);
         UPDRAFT_COMPARE(
             readAll(mark),
@@ -195,6 +210,7 @@ public:
         REQUIRE(Packager().build(finding, recipe, bench.out, true).ok());
 
         const Finding bad = bench.look(bench.put("bad 1.0.sh", "exit 7\n"));
+
         recipe = with(bad, "");
         recipe.platform = base::Platform::currentPlatformId();
         made = Packager().build(bad, recipe, bench.out);
@@ -208,15 +224,20 @@ public:
     void aFolderAndAnArchiveKeepTheirFiles()
     {
         Bench bench;
+
         bench.put("Acme Kit/data/a b.txt", "one");
         bench.put("Acme Kit/data/$price", "two");
         bench.put("Acme Kit/.hidden/x", "three");
         bench.put("Acme Kit/.DS_Store", "litter");
         bench.put("Acme Kit/install.sh",
                   "#!/bin/sh\ncp \"$(dirname \"$0\")/data/a b.txt\" \"$(dirname \"$0\")/installed\"\n");
+
         const Finding folder = bench.look(bench.root + "/Acme Kit");
+
         UPDRAFT_COMPARE(folder.starters, std::vector<std::string>{ "install.sh" });
+
         Recipe recipe = with(folder, "1.0.0");
+
         UPDRAFT_COMPARE(recipe.start, std::string("install.sh"));
 
         if (base::Platform::currentOs() == base::Os::Windows)
@@ -225,11 +246,17 @@ public:
         }
 
         recipe.platform = base::Platform::currentPlatformId();
+
         const auto made = Packager().build(folder, recipe, bench.out);
+
         REQUIRE_MESSAGE(made.ok(), made.error);
+
         const auto ran = bench.install(made.files.front(), "box");
+
         REQUIRE_MESSAGE(ran.ok(), ran.output);
+
         const std::string in = bench.root + "/box/appdir-admin/Acme Kit/";
+
         UPDRAFT_COMPARE(readAll(in + "data/a b.txt") + readAll(in + "data/$price") + readAll(in + ".hidden/x"),
                         std::string("onetwothree"));
         UPDRAFT_COMPARE(readAll(in + "installed"), std::string("one"));
@@ -237,7 +264,9 @@ public:
 
         REQUIRE(
             Process::run("tar", { "-czf", bench.root + "/Acme Kit 3.1.tar.gz", "-C", bench.root, "Acme Kit" }).ok());
+
         const Finding archive = bench.look(bench.root + "/Acme Kit 3.1.tar.gz");
+
         REQUIRE(archive.in(Finding::Kind::Folder));
         UPDRAFT_COMPARE(archive.name, std::string("Acme Kit"));
         UPDRAFT_COMPARE(archive.version, std::string("3.1.0"));
@@ -251,10 +280,12 @@ public:
         fs::create_symlink(".", Fs::path(bench.root + "/only/round"));
         REQUIRE(Process::run("tar", { "-cf", bench.root + "/round.tar", "-C", bench.root + "/only", "round" }).ok());
         REQUIRE(Text::contains(bench.refusal(bench.root + "/round.tar"), "nothing but a link"));
+
         // A folder that can't be looked into is not taken for a good one.
         const auto folderInTar = [](const std::string& name, const char* mode)
         {
             std::string otherText(512, '\0');
+
             const auto put = [&](std::size_t at, const std::string& text)
             {
                 otherText.replace(at, text.size(), text);
@@ -269,6 +300,7 @@ public:
             put(148, "        ");
             put(156, "5");
             put(257, std::string("ustar\00000", 8));
+
             unsigned sum = 0;
 
             for (const unsigned char c : otherText)
@@ -277,6 +309,7 @@ public:
             }
 
             char text[8];
+
             std::snprintf(text, sizeof text, "%06o", sum);
             put(148, std::string(text, 7));
             return otherText;
@@ -291,6 +324,7 @@ public:
         }
 
         const auto refused = Packager().build(bench.look(bench.root + "/Acme Kit"), recipe, bench.out, true);
+
         REQUIRE_MESSAGE(Text::contains(refused.error, "a link (etc)"), refused.error);
     }
 
@@ -300,10 +334,15 @@ public:
         const Finding finding =
             bench.look(bench.put("notes.exe", ProgramSamples::windows(0x8664, 2, { "Acme Notes", "2.1.0", "" })));
         Recipe recipe = Recipe::suggest(finding);
+
         UPDRAFT_COMPARE(recipe.usualFolder(finding), std::string("C:\\Program Files\\Acme Notes"));
+
         const auto made = Packager().build(finding, recipe, bench.out);
+
         REQUIRE_MESSAGE(made.ok(), made.error);
+
         const auto listed = Process::run(UPDRAFTCTL_EXE, { "inspect", made.files.front() });
+
         REQUIRE_MESSAGE((listed.ok() && Text::contains(listed.output, "notes.exe")), listed.output);
         recipe.folder = "relative/path";
         REQUIRE(recipe.problem(finding)->field == Recipe::Field::Folder);
@@ -323,12 +362,14 @@ public:
         }
 
         const std::string sleeper = bench.root + "/sleep";
+
         fs::copy_file("/bin/sleep", Fs::path(sleeper));
 #ifdef __APPLE__
         REQUIRE(Process::run("/usr/bin/codesign", { "-s", "-", "-f", sleeper })
                     .ok()); // macOS stops copies of its own programs
 #endif
         fs::permissions(Fs::path(sleeper), fs::perms::owner_read | fs::perms::owner_write); // as a download leaves it
+
         const Finding tool = bench.look(sleeper);
 
         if (!tool.in(Finding::Kind::Program))
@@ -339,10 +380,15 @@ public:
         Recipe one = with(tool, "1.0.0");
         one.platform = base::Platform::currentPlatformId();
         const auto package = Packager().build(tool, one, bench.out);
+
         REQUIRE_MESSAGE(package.ok(), package.error);
+
         const auto ran = bench.install(package.files.front(), "box");
+
         REQUIRE_MESSAGE(ran.ok(), ran.output);
+
         const auto works = Process::run(bench.root + "/box/appdir-admin/sleep/sleep", { "0" });
+
         REQUIRE_MESSAGE(works.ok(), works.error << works.output << " " << works.exitCode);
     }
 
@@ -355,22 +401,30 @@ public:
         Recipe recipe = Recipe::suggest(script);
         recipe.platform = "linux-x64";
         auto made = Packager().release(script, recipe, updates, key, "First.");
+
         REQUIRE_MESSAGE(made.ok(), made.error);
         UPDRAFT_COMPARE(made.folder, updates + "/" + StaticLayout::releaseDir("tidy", "v1.0.0"));
 
         const Finding msi =
             bench.look(bench.put("Tidy-1.0.msi", "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1" + std::string(600, 'm')));
         Recipe suggest = Recipe::suggest(msi);
+
         made = Packager().release(msi, suggest, updates, key);
         REQUIRE_MESSAGE(made.ok(), made.error);
+
         const std::string json = readAll(made.folder + "/manifest.json");
+
         REQUIRE(test::SignedWith::key(bench.keys.publicKey, DocumentKind::Release, json,
                                       readAll(made.folder + "/manifest.json.sig")));
+
         const auto both = Manifest::fromJson(json, &bench.why);
+
         REQUIRE_MESSAGE(both, bench.why);
         UPDRAFT_COMPARE(both->notesMarkdown, std::string("First."));
+
         const Artifact* linux = both->artifactFor("linux-x64");
         const Artifact* windows = both->artifactFor("windows-x64");
+
         REQUIRE((linux && windows && !linux->external() && windows->external()));
         REQUIRE(windows->installer->type == InstallerSpec::Type::Msi);
         UPDRAFT_COMPARE(windows->installer->rebootCodes, std::vector<int>{ 3010 });
@@ -380,13 +434,17 @@ public:
         made = Packager().release(msi, suggest, updates, key);
         REQUIRE_MESSAGE(made.ok(), made.error);
         UPDRAFT_COMPARE(readAll(made.folder + "/manifest.json"), json);
+
         const Finding changed =
             bench.look(bench.put("Tidy-1.0.msi", "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1" + std::string(700, 'n')));
+
         made = Packager().release(changed, suggest, updates, key);
         REQUIRE_MESSAGE(Text::contains(made.error, "Give it a new version"), made.error);
         UPDRAFT_COMPARE(readAll(updates + "/" + StaticLayout::releaseDir("tidy", "v1.0.0") + "/manifest.json"), json);
         recipe.platform = "linux-arm64";
+
         const std::string other = base::Crypto::generateKeyPair().secretKey;
+
         REQUIRE(Text::contains(Packager().release(script, recipe, updates, other).error, "another key"));
         writeFile(updates + "/" + StaticLayout::releaseDir("tidy", "v1.0.0") + "/" + windows->asset, "changed");
         made = Packager().release(script, recipe, updates,
@@ -403,13 +461,19 @@ public:
         const Finding msi =
             bench.look(bench.put("Tidy-1.0.msi", "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1" + std::string(600, 'm')));
         const auto made = Packager().build(msi, Recipe::suggest(msi), bench.out);
+
         REQUIRE_MESSAGE(made.ok(), made.error);
         UPDRAFT_COMPARE(made.files.size(), std::size_t(2));
+
         test::TestFleet fleet; // not the one this computer may know
+
         fleet.enter("ci", Account::Kind::Service, { Right::kRelease }, {}, bench.keys);
+
         Process::Options options;
         options.environment = base::Environment::system();
+
         fleet.tell(bench.root, &*options.environment);
+
         const auto result =
             Process::run(UPDRAFTCTL_EXE,
                          {
@@ -417,6 +481,7 @@ public:
                              "--external", made.files[1], "--to", "dir:" + bench.root + "/up"
                          },
                          options);
+
         REQUIRE_MESSAGE(result.ok(), result.output);
         REQUIRE(Fs::existsAny(bench.root + "/up/" + StaticLayout::releaseDir("tidy", "v1.0.0") + "/" +
                               "tidy-1.0.0-windows-x64.msi"));
@@ -427,16 +492,23 @@ public:
         Bench bench;
         const Finding bat = bench.look(bench.put("fix 1.0.bat", "@echo off\r\n"));
         Recipe recipe = Recipe::suggest(bat);
+
         REQUIRE(recipe.way == Recipe::Way::Package);
         recipe.platform = "windows9x-x86";
         REQUIRE(recipe.problem(bat)); // there are no packages on Windows 95
         recipe.way = Recipe::ways(bat, recipe.platform).front();
         recipe.start.clear();
+
         const auto made = Packager().release(bat, recipe, bench.root + "/up", bench.keys.secretKey);
+
         REQUIRE_MESSAGE(made.ok(), made.error);
+
         const auto manifest = Manifest::fromJson(readAll(made.folder + "/manifest.json"), &bench.why);
+
         REQUIRE((manifest && manifest->artifactFor("windows9x-x86")->installer->type == InstallerSpec::Type::Custom));
+
         const Finding sit = bench.look(bench.put("Old Game 1.0.sit", "SIT!" + std::string(100, 'x')));
+
         UPDRAFT_COMPARE(sit.platforms.front(), std::string("macos9-ppc"));
         REQUIRE(std::ranges::find(sit.platforms, "macos9-m68k") != sit.platforms.end());
     }
@@ -445,14 +517,18 @@ public:
     void aFormHearsEveryProblemAndHowFarItIs()
     {
         Bench bench;
+
         bench.put("Kit/data.bin", std::string(3 << 20, 'x') + "end");
+
         const Finding finding = bench.look(bench.root + "/Kit");
         Recipe recipe = with(finding, "1.0.0");
+
         REQUIRE(recipe.problems(finding).empty());
         recipe.name.clear();
         recipe.product = "two words";
         recipe.version = "1";
         recipe.folder = "somewhere";
+
         std::vector<Recipe::Field> wrong;
 
         for (const auto& p : recipe.problems(finding))
@@ -476,6 +552,7 @@ public:
         REQUIRE(!Packager().build(finding, with(finding, "1.0.0"), "out").ok());
 
         std::vector<double> parts;
+
         const auto keepPart = [&](double p)
         {
             parts.push_back(p);
@@ -484,6 +561,7 @@ public:
         REQUIRE(Packager({ {}, {}, keepPart }).build(finding, with(finding, "1.0.0"), bench.out).ok());
         REQUIRE((parts.size() > 2 && std::ranges::is_sorted(parts) && parts.back() == 1.0));
         parts.clear(); // stopped in the middle of compressing: nothing is left of it
+
         const auto isStarted = [&]
         {
             return !parts.empty();
@@ -495,6 +573,7 @@ public:
         };
 
         const auto stopped = Packager({ {}, isStarted, keepPartNow }).build(finding, with(finding, "2.0.0"), bench.out);
+
         UPDRAFT_COMPARE(stopped.error, std::string("cancelled"));
         UPDRAFT_COMPARE(parts.size(), std::size_t(1));
 
@@ -505,6 +584,7 @@ public:
         };
 
         const auto late = Packager({ {}, isCompressed, keepPartNow }).build(finding, with(finding, "2.0.0"), bench.out);
+
         UPDRAFT_COMPARE(late.error, std::string("cancelled"));
 
         for (const auto& e : fs::directory_iterator(Fs::path(bench.out)))
@@ -520,10 +600,13 @@ public:
         const MacMaker make(bench.root);
         const std::string app = Bench::unsignedApp(make.folder("apps"));
         const Finding finding = bench.look(app);
+
         REQUIRE((finding.in(Finding::Kind::MacApp) && finding.platforms.front() == "macos-arm64"));
         REQUIRE(says(finding.notes, "It is unsigned"));
+
         const Recipe recipe = with(finding, "1.0.0");
         const auto made = Packager().build(finding, recipe, bench.out);
+
         REQUIRE_MESSAGE(made.ok(), made.error);
         REQUIRE(mac_apps::CodeSign::unsealed(app)); // the original stays as it is
 
@@ -532,20 +615,25 @@ public:
             agent::ExternalInstaller::Host host;
             host.apps = { bench.root + "/Applications", bench.root + "/area", true };
             const std::string bytes = readAll(image);
+
             return agent::ExternalInstaller::run(recipe.installer(finding), image, base::Crypto::sha256Hex(bytes),
                                                  std::ssize(bytes), "macos", host);
         };
 
         const auto installed = put(made.files.front());
+
         REQUIRE_MESSAGE(installed.ok, installed.error);
         UPDRAFT_COMPARE(readAll(bench.root + "/Applications/Demo.app/Contents/Resources/version"), std::string("1"));
 
         // the image it made is recognised again, and so is the application in an archive
         const Finding image = bench.look(made.files.front());
+
         REQUIRE((image.in(Finding::Kind::DiskImage) && image.type == InstallerSpec::Type::Dmg &&
                  image.path == made.files.front()));
         REQUIRE(Process::run("/usr/bin/ditto", { "-c", "-k", "--keepParent", app, bench.root + "/Demo-2.0.zip" }).ok());
+
         const Finding zipped = bench.look(bench.root + "/Demo-2.0.zip");
+
         REQUIRE((zipped.in(Finding::Kind::MacApp) && Fs::existsAny(zipped.path + "/Contents/Info.plist")));
         UPDRAFT_COMPARE(zipped.version, std::string("2.0.0"));
     }
@@ -555,16 +643,21 @@ public:
         Bench bench;
         const MacMaker make(bench.root);
         const std::string broken = MacMaker::app(make.folder("broken"), "Demo", "org.example.demo", "1");
+
         writeFile(broken + "/Contents/Resources/version", "changed after it was signed");
         REQUIRE(Text::contains(bench.refusal(broken), "signature is broken"));
 
         const std::string raw = make.folder("raw");
+
         Bench::unsignedApp(raw);
+
         const Finding taken =
             bench.look(make.image("raw")); // agents would refuse the image, so the application is packaged anew
+
         REQUIRE((taken.in(Finding::Kind::MacApp) && !taken.path.starts_with(bench.root)));
 
         const std::string two = make.folder("two");
+
         MacMaker::app(two, "One", "org.example.one", "1");
         MacMaker::app(two, "Two", "org.example.two", "1");
         REQUIRE(Text::contains(bench.refusal(make.image("two")), "more than one"));
@@ -575,6 +668,7 @@ public:
         Bench bench;
         const MacMaker make(bench.root);
         const std::string folder = make.folder("kit");
+
         bench.put("payload/etc/kit.txt", "kit");
         REQUIRE(Process::run("/usr/bin/pkgbuild",
         {
@@ -582,7 +676,9 @@ public:
             folder + "/Kit.pkg"
         })
                     .ok());
+
         const Finding finding = bench.look(make.image("kit"));
+
         REQUIRE((finding.type == InstallerSpec::Type::Pkg && Fs::existsAny(finding.path)));
         UPDRAFT_COMPARE(finding.version, std::string("4.2.0"));
         UPDRAFT_COMPARE(finding.name, std::string("Kit"));

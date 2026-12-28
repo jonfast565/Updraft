@@ -50,6 +50,7 @@ public:
     void agreesWithQUrl()
     {
         UPDRAFT_FETCH(QString, text);
+
         const QUrl url(text, QUrl::StrictMode);
         const auto parsedUrl = Url::parse(text.toStdString());
 
@@ -68,7 +69,9 @@ public:
         UPDRAFT_COMPARE(parsedUrl->userInfo().empty(), url.userInfo().isEmpty() && !text.contains("@"));
         UPDRAFT_COMPARE(parsedUrl->hasFragment(), url.hasFragment());
         UPDRAFT_COMPARE(parsedUrl->port(), url.port());
+
         const QString host = url.host().contains(':') ? '[' + url.host() + ']' : url.host();
+
         UPDRAFT_COMPARE(QString::fromStdString(parsedUrl->host()), host);
     }
 
@@ -131,8 +134,10 @@ public:
     {
         UPDRAFT_FETCH(QString, ref);
         UPDRAFT_FETCH(QString, expected);
+
         const auto base = Url::parse("http://a/b/c/d;p?q");
         const auto resolved = Url::resolve(*base, ref.toStdString());
+
         REQUIRE(resolved);
         UPDRAFT_COMPARE(QString::fromStdString(resolved->toString()), expected);
         UPDRAFT_COMPARE(QString::fromStdString(resolved->toString()),

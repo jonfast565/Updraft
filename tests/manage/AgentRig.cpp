@@ -33,7 +33,9 @@ void AgentRig::make()
     };
 
     options.machine = fake();
+
     ManageBroker::Host host;
+
     host.result = [this](const std::string& id, const std::string& outcome, const std::string& code)
     {
         results[id] = outcome + "/" + code;
@@ -65,8 +67,11 @@ fleet::Command AgentRig::command() const
     grant.relay = relay->scheme() + "://127.0.0.1:" + std::to_string(relay->port());
     grant.control = control;
     const auto built = fleet::CommandBuilder::buildManage(grant, machineId, base::Time::now(), 0, 10);
+
     REQUIRE_MESSAGE(built.command, built.error);
+
     fleet::Command command = *built.command;
     command.account = "jon";
+
     return command;
 }

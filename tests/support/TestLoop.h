@@ -2,7 +2,7 @@
 // | File:        TestLoop.h                                                                          |
 // | Description: The one event loop of a suite, which the test's waits keep running.                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The suite's event loop: one io::EventLoop for the std helpers (downloads, the agent engine, curl) on the test
@@ -24,6 +24,7 @@ public:
     static io::EventLoop& loop()
     {
         static io::EventLoop instance;
+
         install();
         return instance;
     }
@@ -40,6 +41,7 @@ public:
             Wait::setPump(pump);
             return true;
         }();
+
         (void)once;
     }
 
@@ -47,12 +49,14 @@ public:
     static void runFor(std::chrono::milliseconds maxTime)
     {
         io::EventLoop& eventLoop = loop();
+
         const auto callback = [&eventLoop]
         {
             eventLoop.stop();
         };
 
         const auto timer = eventLoop.after(maxTime, callback);
+
         eventLoop.run();
         eventLoop.cancel(timer);
     }

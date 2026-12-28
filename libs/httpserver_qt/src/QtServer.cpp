@@ -42,6 +42,7 @@ bool QtServer::start(std::string* err)
     }
 
     *err = m_server->errorString().toStdString();
+
     return false;
 }
 
@@ -61,6 +62,7 @@ bool QtServer::makeServer(std::string* err)
     }
 
     auto ssl = std::make_unique<QSslServer>();
+
     ssl->setSslConfiguration(*conf);
     m_server = std::move(ssl);
     return true;
@@ -73,10 +75,13 @@ void QtServer::acceptAll()
         auto intake = std::make_shared<Intake>(
             m_opt, m_handler, std::make_shared<Responder>(std::make_shared<QtConnection>(SocketRef::track(socket))),
             peerOf(socket->peerAddress()));
+
         QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+
         auto onReadyRead = [socket, intake]
         {
             const QByteArray chunk = socket->readAll();
+
             intake->feed(chunk.constData(), std::size_t(chunk.size()));
         };
 
@@ -92,6 +97,7 @@ std::optional<QSslConfiguration> QtServer::tlsConfig(std::string* err) const
     if (!file.open(QIODevice::ReadOnly) || !currentFile.open(QIODevice::ReadOnly))
     {
         *err = "cannot read the TLS certificate or key";
+
         return std::nullopt;
     }
 
@@ -101,10 +107,12 @@ std::optional<QSslConfiguration> QtServer::tlsConfig(std::string* err) const
     if (chain.isEmpty())
     {
         *err = "no certificate in " + m_opt.tlsCert;
+
         return std::nullopt;
     }
 
     conf.setLocalCertificateChain(chain);
+
     const QByteArray keyPem = currentFile.readAll();
     QSslKey key(keyPem, QSsl::Rsa, QSsl::Pem);
 
@@ -116,6 +124,7 @@ std::optional<QSslConfiguration> QtServer::tlsConfig(std::string* err) const
     if (key.isNull())
     {
         *err = "cannot read the private key " + m_opt.tlsKey + " (RSA or EC, PEM)";
+
         return std::nullopt;
     }
 

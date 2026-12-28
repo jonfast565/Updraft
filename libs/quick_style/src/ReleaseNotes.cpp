@@ -28,13 +28,16 @@ QString ReleaseNotes::html(const QString& markdown, const QColor& link)
 
     QTextDocument doc;
     QFont font = QGuiApplication::font();
+
     font.setPixelSize(Theme::body());
     doc.setDefaultFont(font);
     doc.setMarkdown(QString(markdown).replace(image, QStringLiteral("\\1")),
                     QTextDocument::MarkdownFeatures(QTextDocument::MarkdownDialectGitHub) |
                         QTextDocument::MarkdownNoHTML);
     NotesStyle::apply(doc, link);
+
     static const QRegularExpression anyImage(QStringLiteral("<img[^>]*>"));
+
     return doc.toHtml().remove(anyImage);
 }
 

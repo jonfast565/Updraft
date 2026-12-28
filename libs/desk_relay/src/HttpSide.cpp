@@ -70,6 +70,7 @@ bool HttpSide::confirmed(std::uint64_t ack)
     for (; m_first < ack; ++m_first)
     {
         const std::size_t size = m_out.front()->size();
+
         m_bytes -= size;
 
         if (m_first < m_next)
@@ -147,6 +148,7 @@ void HttpSide::answerUp()
 
     Parcel parcel;
     parcel.ack = m_taken;
+
     before->send(200, parcel.dump(), kPlain);
 }
 
@@ -195,6 +197,7 @@ void HttpSide::give(const http::ResponderPtr& s, const Parcel& p, bool stream, s
     Parcel first; // the first word: a proxy that keeps it back is found out by its absence
     first.from = m_first;
     first.carries = true;
+
     m_stream->send(live::EventReader::event(first.dump()));
     m_greeted = true;
     flush();
@@ -217,6 +220,7 @@ Parcel HttpSide::next()
     for (std::size_t size = 0; !allSent(); ++m_next)
     {
         const Message& message = m_out[std::size_t(m_next - m_first)];
+
         size += message->size();
 
         if ((!parcel.messages.empty() && size > Parcel::kBatch) || parcel.messages.size() >= Parcel::kMaxMessages)

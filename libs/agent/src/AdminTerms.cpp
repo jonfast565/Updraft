@@ -85,6 +85,7 @@ AdminTerms::Term* AdminTerms::open(const std::string& account)
     };
 
     const auto found = std::ranges::find_if(m_terms, matches);
+
     return found == m_terms.end() ? nullptr : &*found;
 }
 
@@ -96,6 +97,7 @@ AdminTerms::Term* AdminTerms::byId(const std::string& id)
     };
 
     const auto found = std::ranges::find_if(m_terms, matches);
+
     return found == m_terms.end() ? nullptr : &*found;
 }
 
@@ -112,6 +114,7 @@ bool AdminTerms::any() const
 const AdminTerm* AdminTerms::of(const std::string& account) const
 {
     const Term* term = const_cast<AdminTerms*>(this)->open(account);
+
     return term && term->phase == Phase::Given ? &term->shown : nullptr;
 }
 
@@ -146,6 +149,7 @@ std::chrono::seconds AdminTerms::left(const AdminTerm& shown) const
     const auto byUse = std::chrono::milliseconds(shown.minutes * 60000 - used);
     const auto byClock = std::chrono::duration_cast<std::chrono::milliseconds>(
         Time::parseIso(shown.until).value_or(m_host.now()) - m_host.now());
+
     return std::max(std::chrono::seconds(0), std::chrono::ceil<std::chrono::seconds>(std::min(byUse, byClock)));
 }
 
@@ -154,6 +158,7 @@ std::string AdminTerms::give(const Wanted& w, const std::string& command, Done d
     const std::string id = base::Crypto::toHex(base::Crypto::randomBytes(12));
     AccountKeeper::Job job;
     job.id = command;
+
     job.before = [this, w, id](const AccountReport& now)
     {
         return begin(w, id, now);
@@ -193,6 +198,7 @@ std::optional<AdminTerms::Outcome> AdminTerms::begin(const Wanted& wanted, const
     }
 
     count();
+
     const auto since = m_host.now();
     Term* running = open(wanted.account);
 
@@ -214,7 +220,9 @@ std::optional<AdminTerms::Outcome> AdminTerms::begin(const Wanted& wanted, const
     term.before = running->before;
     term.alone = running->alone;
     term.phase = Phase::Given;
+
     *running = term;
+
     keep();
     m_timer.start(kLook);
     m_host.record("warn", sentence(term));
@@ -281,6 +289,7 @@ AdminTerm AdminTerms::shownOf(const Wanted& wanted, const std::string& id, base:
 void AdminTerms::beginNew(Term term, const AccountReport& now)
 {
     term.before = administrators(now);
+
     const auto canAdminister = [](const auto& account)
     {
         return account.admin == Is::Yes && account.enabled == Is::Yes;
@@ -324,6 +333,7 @@ void AdminTerms::given(const std::string& id, const Outcome& o)
 std::string AdminTerms::sentence(const Term& t) const
 {
     const AdminTerm& term = t.shown;
+
     return term.account + " is an administrator for " + fleet::AccountChange::howLong(int(term.minutes)) +
            (term.how == "ahead" ? ", as allowed beforehand"
             : term.by.empty()   ? ""
@@ -354,6 +364,7 @@ std::string AdminTerms::change(const std::string& command, const fleet::AccountC
 {
     AccountKeeper::Job job;
     job.id = command;
+
     job.work = [change](AccountSystem& system)
     {
         return AccountSystem::carryOut(system, change);
@@ -407,7 +418,9 @@ void AdminTerms::takeBack(Term& t)
     }
 
     t.working = true;
+
     AccountKeeper::Job job;
+
     job.work = [name = t.shown.account, alone = t.alone](AccountSystem& system)
     {
         return AccountSystem::endTerm(system, name, alone);
@@ -439,9 +452,12 @@ void AdminTerms::takenBack(const std::string& id, const Outcome& outcome, const 
     }
 
     const auto wait = ++term->tries < 10 ? kAgain : kLater;
+
     term->again = m_host.now() + wait;
     term->againUp = m_host.boot().uptimeMs + std::chrono::milliseconds(wait).count();
+
     const bool news = term->shown.state != State::Kept || term->shown.trouble != outcome.code;
+
     term->shown.state = State::Kept;
     term->shown.trouble = outcome.code;
     keep();
@@ -474,6 +490,7 @@ void AdminTerms::close(Term& t, const std::string& end)
     t.shown.ended = Time::toIso(m_host.now());
     t.shown.end = end;
     t.shown.trouble.clear();
+
     std::string more;
 
     for (const std::string& n : t.shown.added)
@@ -511,6 +528,7 @@ void AdminTerms::count()
     const BootMark now = m_host.boot();
     const std::int64_t gone =
         BootMark::another(m_mark, now) ? now.uptimeMs : std::max<std::int64_t>(0, now.uptimeMs - m_mark.uptimeMs);
+
     m_mark = now;
 
     for (Term& t : m_terms)
@@ -525,6 +543,7 @@ void AdminTerms::count()
 void AdminTerms::tick()
 {
     count();
+
     const auto now = m_host.now();
     std::vector<std::string> over;
 

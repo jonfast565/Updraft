@@ -2,7 +2,7 @@
 // | File:        FileInfo.h                                                                          |
 // | Description: What a path is and may be done with, asked the way QFileInfo is.                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "File.h"
@@ -71,6 +71,7 @@ public:
     {
         std::error_code ec;
         const auto canonical = std::filesystem::canonical(Path::of(m_path), ec);
+
         return ec ? std::string() : Path::text(canonical);
     }
 
@@ -82,6 +83,7 @@ public:
     {
         const std::string text = fileName();
         const auto at = text.find_last_of('.');
+
         return at == std::string::npos ? std::string() : text.substr(at + 1);
     }
 
@@ -89,12 +91,14 @@ public:
     {
         const std::string text = fileName();
         const auto at = text.find('.');
+
         return at == std::string::npos ? std::string() : text.substr(at + 1);
     }
 
     std::string baseName() const
     {
         const std::string text = fileName();
+
         return text.substr(0, text.find('.'));
     }
 
@@ -102,6 +106,7 @@ public:
     {
         const std::string text = fileName();
         const auto at = text.find_last_of('.');
+
         return at == std::string::npos ? text : text.substr(0, at);
     }
 
@@ -122,6 +127,7 @@ public:
         }
 
         const auto now = std::filesystem::file_time_type::clock::now(); // libc++ has no clock_cast
+
         return std::chrono::time_point_cast<std::chrono::system_clock::duration>(result - now +
                                                                                  std::chrono::system_clock::now());
     }
@@ -130,12 +136,14 @@ private:
     std::filesystem::file_status st() const
     {
         std::error_code ec;
+
         return std::filesystem::status(Path::of(m_path), ec);
     }
 
     std::filesystem::file_status lst() const
     {
         std::error_code ec;
+
         return std::filesystem::symlink_status(Path::of(m_path), ec);
     }
 

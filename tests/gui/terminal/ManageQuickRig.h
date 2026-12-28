@@ -3,7 +3,7 @@
 // | Description: The console managing a machine's services and processes through a real server and   |
 // |              agent.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../../apps/updraft-fleet-server/FleetServer.h"
@@ -49,6 +49,7 @@ public:
     std::vector<std::string> told()
     {
         const std::lock_guard guard(world.lock);
+
         return world.told;
     }
 

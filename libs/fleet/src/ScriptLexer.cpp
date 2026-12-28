@@ -25,6 +25,7 @@ using Rules = ScriptLexer::Rules;
 std::vector<std::string> ScriptLexer::list(const char* words)
 {
     std::vector<std::string> out = base::Text::split(words, ' ');
+
     out.erase(std::remove(out.begin(), out.end(), std::string()), out.end());
     std::sort(out.begin(), out.end());
     return out;
@@ -429,6 +430,7 @@ const std::vector<Rules>& ScriptLexer::rulesTable()
 
         return rules;
     }();
+
     return table;
 }
 
@@ -458,6 +460,7 @@ std::vector<std::vector<ScriptSpan>> ScriptLexer::script(std::u16string_view tex
     for (std::size_t from = 0;;)
     {
         const std::size_t end = text.find(u'\n', from);
+
         out.push_back(line(text.substr(from, end == View::npos ? View::npos : end - from), &state));
 
         if (end == View::npos)

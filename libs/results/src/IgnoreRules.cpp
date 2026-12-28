@@ -58,6 +58,7 @@ void IgnoreRules::replaceAfter(std::string* s, const std::string& prefix)
     for (std::size_t at = s->find(prefix); at != std::string::npos; at = s->find(prefix, from))
     {
         std::size_t end = at + prefix.size();
+
         out.append(*s, from, end - from).append("\x01");
 
         while (end < s->size() && !std::isspace(static_cast<unsigned char>((*s)[end])))

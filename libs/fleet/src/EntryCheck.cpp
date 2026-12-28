@@ -71,12 +71,15 @@ void EntryCheck::create()
 void EntryCheck::spec(const VmSpec& s)
 {
     need(m_e.templateName.empty(), "template", "cannot go with a spec: a VM needs either a template or a spec");
+
     // iPXE crashes a VM under Apple's firmware, which has no network boot of its own, so nothing could install an
     // empty one
     need(Vms::installsEmpty(m_e.hypervisor), "template",
          "is missing: it needs a template on " + m_e.hypervisor + ", where an empty VM cannot install itself");
+
     // QEMU's arm64 machine has no disk Windows can use by itself
     const bool amdOnly = s.guest == "windows" && (m_e.hypervisor == "libvirt" || m_e.hypervisor == "proxmox");
+
     need(m_e.image.empty() || Vms::validName(m_e.image), "image", "must be an image name the owner listed");
     need(EntryReader::oneOf(Vms::archs(), s.arch), "spec.arch", "must be " + choices(Vms::archs()));
     need(!amdOnly || s.arch != "arm64", "spec.arch",
@@ -107,6 +110,7 @@ void EntryCheck::boot()
     }
 
     const std::string on = m_e.hypervisor == "virtualbox" ? " for a template on virtualbox" : " on " + m_e.hypervisor;
+
     need(false, "boot", may.size() > 1 ? "must be " + choices(may) : "must be " + may[0] + on);
 }
 

@@ -116,6 +116,7 @@ std::optional<TrustEditor> RenewalRound::edit(Issuer root, const Trust& known, s
     const auto fail = [why](std::string text)
     {
         *why = std::move(text);
+
         return std::nullopt;
     };
 
@@ -176,6 +177,7 @@ RenewalRound::Done RenewalRound::renewAll(TrustEditor* editor, Issuer::Validity 
         }
 
         *editor = std::move(next);
+
         done.renewed.push_back(renewal.account());
         done.kept += kept;
     }
@@ -186,6 +188,7 @@ RenewalRound::Done RenewalRound::renewAll(TrustEditor* editor, Issuer::Validity 
 Json RenewalRound::answer(const TrustEditor::Signed& next, const std::string& rootsNow) const
 {
     Json json = Json().set("base", seenAs()).set("file", next.json).set("signature", next.signature);
+
     return rootsNow.empty() ? json : json.set("roots", rootsNow);
 }
 

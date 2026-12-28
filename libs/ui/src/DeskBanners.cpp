@@ -26,6 +26,7 @@ DeskBanners::~DeskBanners()
 void DeskBanners::add(QScreen* screen)
 {
     auto* deskBanner = new DeskBanner(screen);
+
     connect(deskBanner, &DeskBanner::endRequested, this, &DeskBanners::endRequested);
     connect(deskBanner, &DeskBanner::continueRequested, this, &DeskBanners::continueRequested);
     deskBanner->say(m_text);
@@ -68,6 +69,7 @@ void DeskBanners::present()
     };
 
     connect(qGuiApp, &QGuiApplication::screenAdded, this, onScreenAdded);
+
     const auto onScreenRemoved = [this](QScreen* s)
     {
         remove(s);

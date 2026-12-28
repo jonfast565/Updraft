@@ -29,6 +29,7 @@ std::wstring WindowsPty::block(const base::Environment& env)
 WindowsPty::~WindowsPty()
 {
     hangUp();
+
     // Closing the console waits, on some versions of Windows, for someone to read its last output.
     const auto work = [this]
     {
@@ -95,6 +96,7 @@ bool WindowsPty::begin(const Options& o, std::string* why)
 bool WindowsPty::read(std::string* out, std::size_t max)
 {
     out->resize(max);
+
     DWORD n = 0;
 
     // After a hang-up it goes on, without handing anything over: the console waits for a reader to close.
@@ -159,6 +161,7 @@ void WindowsPty::closeConsole()
 
     {
         const std::lock_guard lock(m_lock);
+
         console = std::exchange(m_console, nullptr);
     }
 
@@ -171,10 +174,13 @@ void WindowsPty::closeConsole()
 bool WindowsPty::launch(const Options& o, std::string* why)
 {
     SIZE_T bytes = 0;
+
     InitializeProcThreadAttributeList(nullptr, 1, 0, &bytes);
+
     std::vector<char> room(bytes);
     STARTUPINFOEXW s{};
     s.StartupInfo.cb = sizeof s;
+
     // Said to be none, or the agent's own output, when it has one, would be the shell's too.
     s.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
     s.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(room.data());
@@ -189,6 +195,7 @@ bool WindowsPty::launch(const Options& o, std::string* why)
                                               nullptr, nullptr) &&
                     create(o, &s, why);
     const DWORD error = GetLastError();
+
     DeleteProcThreadAttributeList(s.lpAttributeList);
     return ok || failed(why, "it cannot be started", error);
 }
@@ -196,15 +203,21 @@ bool WindowsPty::launch(const Options& o, std::string* why)
 bool WindowsPty::create(const Options& o, STARTUPINFOEXW* s, std::string*)
 {
     std::vector<std::string> argv{ o.program };
+
     // cmd.exe reads its own command line, where the "/Windows" of "C:/Windows/..." would be a switch
     std::ranges::replace(argv[0], '/', '\\');
     argv.insert(argv.end(), o.args.begin(), o.args.end());
+
     std::wstring line = wide(base::Process::windowsCommandLine(argv));
     std::wstring env = block(o.environment);
     std::wstring dir = wide(o.workingDir);
+
     std::ranges::replace(dir, L'/', L'\\');
+
     const wchar_t* where = GetFileAttributesW(dir.c_str()) != INVALID_FILE_ATTRIBUTES ? dir.c_str() : nullptr;
+
     m_job.set(CreateJobObjectW(nullptr, nullptr));
+
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit{};
     limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
 
@@ -222,6 +235,7 @@ bool WindowsPty::create(const Options& o, STARTUPINFOEXW* s, std::string*)
     }
 
     m_process.set(p.hProcess);
+
     const bool held = AssignProcessToJobObject(m_job.get(), p.hProcess);
     const DWORD error = GetLastError();
 

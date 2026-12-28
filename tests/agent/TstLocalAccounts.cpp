@@ -51,11 +51,14 @@ struct TstLocalAccounts
     void whatIsSentIsReadBack()
     {
         AccountReport report;
+
         report.add({ "bob", Is::Yes, Is::No, "never", Fixed::No });
         report.add({ "anna", Is::No, Is::Unknown, "2026-12-01T10:00:00Z", Fixed::Own });
         report.add({ "../x", Is::Yes, Is::Yes, {}, Fixed::No });
         REQUIRE(!report.whole);
+
         const auto back = AccountReport::read(report.toJson());
+
         REQUIRE((back && *back == report));
 
         for (const char* bad : { "-L", "", " a", "a/b", "a:b", "a\nb", "a,b", "$(x)|", "..", "\xff" })
@@ -84,13 +87,16 @@ struct TstLocalAccounts
     void rulesCountOnlyWhatIsCertain()
     {
         AccountReport report;
+
         report.add({ "root", Is::Yes, Is::Yes, {}, Fixed::System });
         report.add({ "anna", Is::Yes, Is::Yes, {}, Fixed::No });
         report.add({ "bob", Is::Yes, Is::No, {}, Fixed::No });
         report.add({ "old", Is::No, Is::Unknown, {}, Fixed::No }); // locked: whatever it was
         UPDRAFT_COMPARE(report.facts()["accounts.admins"].asNumber(), 1.0);
         UPDRAFT_COMPARE(report.facts()["accounts.enabled"].asNumber(), 2.0);
+
         AccountReport unclear = report;
+
         unclear.add({ "carl", Is::Yes, Is::Unknown, {}, Fixed::No });
         UPDRAFT_COMPARE(unclear.facts()["accounts.admins"].asString(), std::string("unknown"));
         UPDRAFT_COMPARE(unclear.facts()["accounts.enabled"].asNumber(), 3.0);
@@ -103,6 +109,7 @@ struct TstLocalAccounts
 
         AccountReport none;
         none.reason = "unsupported";
+
         UPDRAFT_COMPARE(none.facts()["accounts.admins"].asString(), std::string("unknown"));
     }
 
@@ -112,6 +119,7 @@ struct TstLocalAccounts
         {
             const SudoRules rules = SudoRules::parse(rule);
             const May currentMay = who[0] == '%' ? rules.group(who.substr(1)) : rules.user(who);
+
             return std::string(currentMay == May::Yes  ? "yes"
                                : currentMay == May::No ? "no"
                                                        : "unclear") +
@@ -161,6 +169,7 @@ struct TstLocalAccounts
     void aLinuxMachine()
     {
         Linux box;
+
         UPDRAFT_COMPARE(said(box.read()), std::string("anna yes yes; bob yes no; keys no no; root no yes system; "));
 #ifndef _WIN32
         REQUIRE(Fs::makeDirs(box.at("/home/keys/.ssh")));
@@ -187,6 +196,7 @@ struct TstLocalAccounts
     void lockingAndRights()
     {
         Linux box;
+
         UPDRAFT_COMPARE(box.change(Op::Lock, "bob"), std::string("applied"));
         UPDRAFT_COMPARE(box.ran.back(),
                         std::string("usermod -L -e 1 bob")); // the end of the account, not only its password
@@ -202,6 +212,7 @@ struct TstLocalAccounts
     void whatIsNeverDone()
     {
         Linux box;
+
         UPDRAFT_COMPARE(box.change(Op::Lock, "root"), std::string("refused system-account"));
         UPDRAFT_COMPARE(box.change(Op::Lock, "nobody"), std::string("refused no-account"));
         UPDRAFT_COMPARE(box.change(Op::Lock, "daemon"), std::string("refused no-account"));
@@ -216,15 +227,19 @@ struct TstLocalAccounts
         box.put("/etc/sudoers", "root ALL=(ALL) ALL\n");
         UPDRAFT_COMPARE(box.change(Op::Admin, "bob"), std::string("refused no-admin-group"));
         REQUIRE(box.ran.empty());
+
         Linux other;
         other.broken = true;
+
         UPDRAFT_COMPARE(other.change(Op::Lock, "bob"), std::string("failed not-changed")); // whatever the tool says
+
         const auto exec = [](const auto&, const auto&)
         {
             return Outcome();
         };
 
         LinuxAccounts bare(other.dir.path(), exec, 0);
+
         UPDRAFT_COMPARE(AccountSystem::carryOut(bare, { Op::Lock, "bob" }).code, std::string("no-tool"));
     }
 
@@ -237,10 +252,13 @@ struct TstLocalAccounts
             MacAccounts::enabledFrom("User <anna> is not be allowed to authenticate until password is changed: x\n"),
             Is::Yes);
         UPDRAFT_COMPARE(MacAccounts::enabledFrom("what?"), Is::Unknown);
+
         std::vector<std::string> ran;
+
         const auto exec = [&](const std::string& tool, const std::vector<std::string>& args)
         {
             const std::string line = tool.substr(tool.rfind('/') + 1) + " " + Text::join(args, " ");
+
             ran.push_back(line);
 
             if (line == "dscl . -list /Users UniqueID")
@@ -269,6 +287,7 @@ struct TstLocalAccounts
         };
 
         MacAccounts mac(exec, last, 0);
+
         UPDRAFT_COMPARE(said(mac.read()), std::string("anna yes yes; it admin yes no; root no yes system; "));
         mac.apply({ Op::Lock, "it admin" });
         UPDRAFT_COMPARE(ran.back(), std::string("pwpolicy -u it admin disableuser"));
@@ -280,10 +299,13 @@ struct TstLocalAccounts
     void changesTakeTurns()
     {
         Linux box;
+
         box.swap("/etc/group", "sudo:x:27:anna", "sudo:x:27:anna,bob");
         test::TestLoop::install();
+
         std::vector<std::string> results;
         std::string saved;
+
         const auto keepResult = [&](const std::string& id, const AccountSystem::Outcome& o)
         {
             results.push_back(id + " " + o.outcome + " " + o.code);
@@ -300,6 +322,7 @@ struct TstLocalAccounts
         };
 
         AccountKeeper keeper(test::TestLoop::loop(), { keepResult, keepIds }, make);
+
         UPDRAFT_COMPARE(keeper.add("c1", { Op::NoAdmin, "anna" }), std::string());
         UPDRAFT_COMPARE(keeper.add("c2", { Op::NoAdmin, "bob" }), std::string());
         UPDRAFT_COMPARE(saved, std::string("c1,c2"));
@@ -307,7 +330,9 @@ struct TstLocalAccounts
         UPDRAFT_COMPARE(results[0], std::string("c1 applied "));
         UPDRAFT_COMPARE(results[1], std::string("c2 refused last-admin"));
         UPDRAFT_COMPARE(saved, std::string());
+
         std::vector<std::string> cut;
+
         const auto each = [&](const std::string& id)
         {
             cut.push_back(id);
@@ -320,6 +345,7 @@ struct TstLocalAccounts
     void thisMachine()
     {
         const AccountReport report = AccountSystem::collect({});
+
         REQUIRE(AccountReport::read(report.toJson()));
 #ifdef __APPLE__
         REQUIRE(report.find("root"));
@@ -336,10 +362,12 @@ struct TstLocalAccounts
     void aTimeEndsOnLinux()
     {
         Linux box;
+
         const auto end = [&]
         {
             LinuxAccounts accounts = box.system();
             const auto endTerm = AccountSystem::endTerm(accounts, "bob", false);
+
             return endTerm.outcome + (endTerm.code.empty() ? "" : " " + endTerm.code);
         };
 

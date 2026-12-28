@@ -46,6 +46,7 @@ Json SettingsDesk::ask(const std::string& program)
 {
     base::Process::Options options;
     options.timeoutMs = 30000;
+
     return Json::parse(base::Process::run(program, { "setting-choices" }, options).output).value_or(Json());
 }
 
@@ -60,6 +61,7 @@ SettingsDesk::SettingsDesk(const QStringList& agents, QObject* parent)
         auto agent = std::make_unique<Agent>();
         agent->name = name.toStdString();
         agent->client = std::make_unique<client::SettingsClient>(m_reactor, agent->name);
+
         const auto onChanged = [this, one = agent.get()]
         {
             heard(one);
@@ -132,12 +134,14 @@ std::vector<SettingsDesk::Agent*> SettingsDesk::seen() const
 SettingsDesk::Agent* SettingsDesk::current() const
 {
     const auto all = seen();
+
     const auto hasName = [this](const Agent* a)
     {
         return a->name == m_agent;
     };
 
     const auto it = std::ranges::find_if(all, hasName);
+
     return it != all.end() ? *it : all.empty() ? nullptr : all.front();
 }
 
@@ -156,6 +160,7 @@ QStringList SettingsDesk::agents() const
 int SettingsDesk::agent() const
 {
     const auto all = seen();
+
     return int(std::ranges::find(all, current()) - all.begin());
 }
 
@@ -203,6 +208,7 @@ SettingsDesk::State SettingsDesk::state() const
 QString SettingsDesk::problem() const
 {
     const Agent* agent = current();
+
     return !agent                             ? QString()
            : agent->client->problem().empty() ? tr("The updater and this window are of different versions.")
                                               : q(agent->client->problem());
@@ -211,6 +217,7 @@ QString SettingsDesk::problem() const
 const settings::SettingRow* SettingsDesk::rowOf(const std::string& path) const
 {
     const Agent* agent = current();
+
     return agent ? agent->drafts.find(path) : nullptr;
 }
 
@@ -225,6 +232,7 @@ bool SettingsDesk::fits(const Row& r, const Now& n) const
     const auto words = SettingName::of(r.path);
     const QString all = words.section + u' ' + words.name + u' ' + q(r.path);
     const QStringList wanted = m_search.simplified().split(u' ', Qt::SkipEmptyParts);
+
     const auto matches = [&](const QString& w)
     {
         return all.contains(w, Qt::CaseInsensitive);
@@ -280,6 +288,7 @@ QVariantMap SettingsDesk::shown(const Row& setting) const
     if (control == Choice)
     {
         const auto chosen = std::ranges::find(any->choices, inForce.value.asString());
+
         option = chosen == any->choices.end() ? -1 : int(chosen - any->choices.begin());
         options = choiceWords(setting.path, any->choices);
     }
@@ -333,6 +342,7 @@ QString SettingsDesk::stands(const Row& r)
     };
 
     const bool fine = std::ranges::all_of(r.system, matches);
+
     return fine ? QString() : q(SystemWords::sum(r.system));
 }
 
@@ -356,6 +366,7 @@ QList<QVariantMap> SettingsDesk::fitting() const
         }
 
         const auto section = std::ranges::find(sections, SettingWords::of(setting.path).section);
+
         found.emplace_back(std::size_t(section - sections.begin()), shown(setting));
     }
 
@@ -365,6 +376,7 @@ QList<QVariantMap> SettingsDesk::fitting() const
     };
 
     std::ranges::stable_sort(found, isBefore);
+
     QList<QVariantMap> all;
 
     for (auto& [section, setting] : found)
@@ -424,6 +436,7 @@ QString SettingsDesk::title() const
     }
 
     const auto words = SettingName::of(row()->path);
+
     return words.section + QStringLiteral(": ") + words.name;
 }
 
@@ -492,6 +505,7 @@ bool SettingsDesk::opens() const
 {
     const Row* currentRow = row();
     const auto* any = currentRow ? LocalSettings::any(currentRow->path) : nullptr;
+
     return any && (any->type != Type::Flag || !now(*currentRow).sure);
 }
 
@@ -513,6 +527,7 @@ bool SettingsDesk::keeps() const
 bool SettingsDesk::canKeep() const
 {
     const Row* currentRow = row();
+
     return currentRow && !m_busy && SettingsSchema::find(currentRow->path) && currentRow->path != "assigned" &&
            (keeps() || current()->view()["fleet"].asBool());
 }
@@ -592,6 +607,7 @@ void SettingsDesk::lookAround(Agent* a)
     auto err = [self = QPointer(this), look = m_look, program, name = a->name]
     {
         const Json known = look(program);
+
         auto markKnown = [self, known, name]
         {
             if (!self)
@@ -718,9 +734,11 @@ void SettingsDesk::save()
 
     const std::string text = current()->drafts.edit().dump();
     const std::string name = current()->name;
+
     m_busy = true;
     say({}, int(Tone::Neutral));
     refill();
+
     const auto onChecked = [this, name, text](const ipc::Reply& r)
     {
         const std::string why = r.error.empty() ? r.result["problem"].asString() : r.error;
@@ -831,6 +849,7 @@ QString SettingsDesk::said() const
     }
 
     const QString undone = q(agent->view()["undone"].asString());
+
     return undone.isEmpty() || undone == agent->undone
                ? QString()
                : tr("The last change was taken back, the updater did not start with it: %1").arg(undone);
@@ -861,6 +880,7 @@ QString SettingsDesk::whyNotJoin() const
     }
 
     const std::string program = std::filesystem::path(agent->view()["program"].asString()).stem().string();
+
     return program == "updraftd" ? QString() : tr("The updater inside this window can't.");
 }
 
@@ -873,6 +893,7 @@ void SettingsDesk::beginJoin()
 
     const Agent* agent = current();
     const bool runs = agent && !agent->view().isNull();
+
     m_join.about(runs ? agent->view()["program"].asString() : AgentHelper::installed(),
                  runs ? agent->view()["config"].asString() : std::string(), !runs || agent->everybody());
     m_join.begin();

@@ -39,7 +39,9 @@ pcre2_code* compileRaw(const std::string& pattern, std::string* err, std::size_t
     if (!c && err)
     {
         PCRE2_UCHAR buf[256];
+
         pcre2_get_error_message(code, buf, sizeof buf);
+
         *err = reinterpret_cast<const char*>(buf) + std::string(" at offset ") +
                std::to_string(offset >= shift ? offset - shift : 0);
     }
@@ -60,6 +62,7 @@ std::optional<Regex> Regex::compile(std::string_view pattern, std::string* err)
     }
 
     pcre2_code_free(bare);
+
     auto code = std::make_unique<Code>();
     code->code = compileRaw("\\A(?:" + std::string(pattern) + ")\\z", err, 5); // Qt's anchoredPattern()
 
@@ -94,6 +97,7 @@ bool Regex::matchesWhole(std::string_view subject) const
 
     const int rc =
         pcre2_match(m_code->code, reinterpret_cast<PCRE2_SPTR>(subject.data()), subject.size(), 0, 0, md, nullptr);
+
     pcre2_match_data_free(md);
     return rc >= 0; // invalid UTF-8 is an error (< 0): no match
 }

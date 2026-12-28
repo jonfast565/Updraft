@@ -19,12 +19,14 @@ std::string VmHost::lastLine(const std::string& text)
 {
     const std::string trimmed = Text::trimmed(text);
     const std::size_t nl = trimmed.find_last_of('\n');
+
     return nl == std::string::npos ? trimmed : trimmed.substr(nl + 1);
 }
 
 VmSource VmHost::source(const std::string& id)
 {
     const auto files = space(id);
+
     return files ? VmSource{ -1, files->total(), files->freeBytes } : VmSource{};
 }
 
@@ -77,6 +79,7 @@ std::string VmHost::failure(const std::string& what, const base::Process::Outcom
     }
 
     const std::string said = lastLine(o.errorOutput.empty() ? o.output : o.errorOutput);
+
     return what + ": exit " + std::to_string(o.exitCode) +
            (said.empty() ? "" : " (" + Text::leftUtf16(said, 300) + ")");
 }
@@ -84,6 +87,7 @@ std::string VmHost::failure(const std::string& what, const base::Process::Outcom
 std::string VmHost::takeDisk(const std::string& from, const std::string& to)
 {
     std::error_code ec;
+
     std::filesystem::rename(Fs::path(from), Fs::path(to), ec);
     return ec ? "cannot move the disk into the VM's folder: " + ec.message() : std::string();
 }

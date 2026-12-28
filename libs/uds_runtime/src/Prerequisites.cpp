@@ -52,6 +52,7 @@ Json fake(const Machine& m)
     }
 
     auto doc = Json::parse(raw);
+
     return doc && doc->isObject() ? *doc : Json(Json::Object{});
 }
 
@@ -148,6 +149,7 @@ std::string runtimeVersion(const Machine& m, const Req& r)
                                                         : "Microsoft.NETCore.App";
     const P::Segments needV = P::segments(need);
     const int major = need.empty() ? -1 : needV.empty() ? 0 : int(needV[0]);
+
     return P::newestRuntime(commandOutput(m, "dotnet --list-runtimes"), family, major);
 }
 
@@ -176,6 +178,7 @@ void evaluateOs(Machine& m, const Req& r, Status& st)
     {
         const std::string name = Text::lowerUnicode(alt.substr(0, alt.find('>')));
         const std::string need = Text::contains(alt, ">=") ? alt.substr(alt.find('=') + 1) : std::string();
+
         wanted.push_back(need.empty() ? osLabel(name) : osLabel(name) + " " + need + " or later");
 
         if (name == m.env.os && P::atLeast(have, need))
@@ -219,6 +222,7 @@ void evaluateDiskSpace(Machine& m, const Req& r, Status& st)
     const std::string path = dir ? *dir : r.ir.dir;
     const std::int64_t have = freeBytes(m, path);
     const std::string shown = P::nativeSeparators(path);
+
     st.what = Text::bytesSi(need) + " free on " + shown;
     st.found = have < 0 ? "unknown" : Text::bytesSi(have) + " free";
     st.met = have < 0 || have >= need; // unknown: do not block (the copy itself reports a full disk)
@@ -254,6 +258,7 @@ void evaluateMemory(Machine& m, const Req& r, Status& st)
     }
 
     const std::int64_t have = memoryBytes(m);
+
     st.what = Text::bytesSi(need) + " of memory";
     st.found = have < 0 ? "unknown" : Text::bytesSi(have);
     st.met = have >= need;
@@ -270,6 +275,7 @@ void evaluateRuntime(Machine& m, const Req& r, Status& st)
     const std::string name = r.arg(0);
     const std::string need = r.arg(1);
     const std::string have = Text::readUtf8(runtimeVersion(m, r));
+
     st.what = need.empty() ? name : name + " " + need;
     st.found = have.empty() ? "not found" : have;
     st.met = !have.empty() && P::atLeast(have, need);
@@ -288,6 +294,7 @@ void evaluateCommand(Machine& m, const Req& r, Status& st)
     const std::string need = r.arg(1);
     const std::string out = Text::readUtf8(commandOutput(m, r.ir.detect.empty() ? name + " --version" : r.ir.detect));
     const std::string have = P::firstVersion(out);
+
     st.what = need.empty() ? name : name + " " + need + " or later";
     st.found = out.empty() ? "not found" : have.empty() ? "found" : have;
     st.met = !out.empty() && (need.empty() || P::atLeast(have, need));
@@ -305,8 +312,10 @@ void evaluateCommand(Machine& m, const Req& r, Status& st)
 void evaluateCheck(Machine& m, const Req& r, Status& st)
 {
     st.what = r.arg(0);
+
     // read-only (the compiler enforces it); run in dry-run mode so even a stray op changes nothing
     const Flow flow = m.runCallback(r.arg(0));
+
     st.met = flow == Flow::Next;
     st.found = st.met ? "ok" : "refused";
 
@@ -377,6 +386,7 @@ std::string installerFile(const Machine& m, const std::string& installer)
     const std::string payload = base::Fs::cleanPath(m.env.payloadDir());
     const bool absolute = installer.starts_with('/') || installer.starts_with(':');
     const std::string file = base::Fs::cleanPath(absolute || payload.empty() ? installer : payload + '/' + installer);
+
     return !payload.empty() && file.starts_with(payload + '/') && Files::isFile(file) ? file : std::string();
 }
 
@@ -386,11 +396,13 @@ int fakeInstall(Machine& m, const Req& r)
     Json json = fake(m);
     const std::string name = r.arg(0);
     const int code = int(json["installer_exit"][name].asNumber(0));
+
     detail(m, "[sandbox] would run " + r.ir.installer + " " + r.ir.installerArgs);
 
     if (code == 0 || code == 3010 || code == 1641)
     {
         Json rt = json["runtimes"].isObject() ? json["runtimes"] : Json(Json::Object{});
+
         rt.set(name, r.arg(1, "1.0"));
         json.set("runtimes", rt);
         saveFake(m, json);
@@ -405,6 +417,7 @@ bool realInstall(Machine& m, const Req& r, const std::string& file, int* code, s
     base::Process::Options options;
     options.discardOutput = true;
     options.timeoutMs = 30 * 60 * 1000;
+
     options.cancelled = [&m]
     {
         return m.host.cancelled();
@@ -415,28 +428,33 @@ bool realInstall(Machine& m, const Req& r, const std::string& file, int* code, s
     if (!run.started)
     {
         *err = "cannot start the installer for " + name + ": " + Text::readUtf8(run.error);
+
         return false;
     }
 
     if (run.cancelled)
     {
         *err = "cancelled";
+
         return false;
     }
 
     if (run.timedOut)
     {
         *err = "the installer for " + name + " did not finish in 30 minutes";
+
         return false;
     }
 
     if (run.crashed)
     {
         *err = "the installer for " + name + " crashed";
+
         return false;
     }
 
     *code = run.exitCode;
+
     return true;
 }
 
@@ -454,12 +472,14 @@ bool runInstaller(Machine& m, const RequirementIR& ir, std::string* err)
     if (file.empty())
     {
         *err = "the installer for " + name + " (" + ir.installer + ") is not in the package";
+
         return false;
     }
 
     if (!m.env.record("Requires", { name, ir.installer }, {}, /*irreversible*/ true))
     {
         *err = m.env.abortOutcome().error;
+
         return false;
     }
 
@@ -487,6 +507,7 @@ bool runInstaller(Machine& m, const RequirementIR& ir, std::string* err)
     if (code != 0)
     {
         *err = Text::qtArg("the installer for " + name + " failed (exit code %2)", std::to_string(code));
+
         return false;
     }
 
@@ -536,8 +557,10 @@ Flow ensureRequirements(Machine& m)
         }
 
         Status status = evaluate(m, requirement);
+
         at.file = requirement.file;
         at.line = requirement.line;
+
         const bool installable = !status.met && status.willInstall;
 
         if (installable && m.opt.dryRun)

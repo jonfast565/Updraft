@@ -12,6 +12,7 @@ public:
     void machinesAreFoundByTheirCategory()
     {
         SortingQuickWorld world;
+
         world.go();
         UPDRAFT_TRY_COMPARE(world.machines()->detail()->tags(), QStringList(), 1000);
         world.machines()->setValue("role", "role.kiosk");
@@ -35,6 +36,7 @@ public:
     void aSmartGroupAndAConditionGoTogether()
     {
         SortingQuickWorld world;
+
         world.go();
         world.machines()->setSmartGroup("full");
         UPDRAFT_TRY_COMPARE(world.shown(), (QStringList{ SortingQuickWorld::kHall, SortingQuickWorld::kLobby }), 10000);
@@ -43,8 +45,10 @@ public:
         UPDRAFT_TRY_COMPARE(world.shown(), QStringList{ SortingQuickWorld::kLobby }, 10000);
         world.machines()->clearFilter("condition");
         UPDRAFT_TRY_COMPARE(world.shown(), (QStringList{ SortingQuickWorld::kHall, SortingQuickWorld::kLobby }), 10000);
+
         // somebody changes what the group means, and then takes it away
         const std::string token = world.client.token();
+
         world.put("/admin/smart-groups", "groups",
                   SortingQuickWorld::json(R"([{"id":"full","name":"Low on space","where":"disk.free < 4 GB"}])"),
                   token);
@@ -59,6 +63,7 @@ public:
     void valuesAreSetOnSeveralMachines()
     {
         SortingQuickWorld world;
+
         world.go();
         world.machines()->list()->chooseAll();
         world.machines()->editAbout();
@@ -81,6 +86,7 @@ public:
         world.machines()->list()->choose(SortingQuickWorld::kHall);
         UPDRAFT_COMPARE(world.machines()->detail()->tags(), (QStringList{ "Role: Front desk", "Site: Berlin", "vip" }));
         world.look("sorting-2-machine");
+
         // a value typed as a tag is refused where it is typed
         world.machines()->editAbout();
         REQUIRE(!world.machines()->about()->tagProblem("role.kiosk").isEmpty());
@@ -89,6 +95,7 @@ public:
     void withoutASecondFactorTheValuesStay()
     {
         SortingQuickWorld world;
+
         world.go();
         world.desk()->signOut();
         UPDRAFT_TRY(!world.sorting()->known(), 5000);
@@ -110,6 +117,7 @@ public:
     void theFiltersFitASmallWindow()
     {
         SortingQuickWorld world;
+
         world.go();
         world.w()->resize(800, 480);
         world.click("filters");
@@ -120,6 +128,7 @@ public:
         for (const char* name : { "category", "categoryValue", "smartGroup", "condition" })
         {
             const QQuickItem* item = QuickLook::item(world.w(), name);
+
             REQUIRE_MESSAGE(item, name);
             REQUIRE_MESSAGE(QRectF(0, 0, 800, 480).contains(item->mapRectToScene(item->boundingRect())), name);
         }

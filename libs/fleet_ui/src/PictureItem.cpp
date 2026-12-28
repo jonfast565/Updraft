@@ -30,6 +30,7 @@ void PictureItem::paint(QPainter* p)
     }
 
     const QSizeF fits = QSizeF(m_image.size()).scaled(size(), Qt::KeepAspectRatio);
+
     p->setRenderHint(QPainter::SmoothPixmapTransform);
     p->drawImage(QRectF(QPointF((width() - fits.width()) / 2, 0), fits), m_image);
 }

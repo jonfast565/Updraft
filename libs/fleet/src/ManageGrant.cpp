@@ -15,6 +15,7 @@ bool ManageGrant::read(const Json& o, ManageGrant* out, std::string* why)
     }
 
     *out = std::move(grant);
+
     return true;
 }
 

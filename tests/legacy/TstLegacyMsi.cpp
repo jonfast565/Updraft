@@ -31,6 +31,7 @@ class TstLegacyMsi
             m.byMsi = true;
             UpdateFolder::put(m.client, kMine);
             UpdateFolder::put(kept(kMine), kMine);
+
             m.onRun = [this](const legacy::RunRequest& r)
             {
                 windowsInstaller(r);
@@ -39,6 +40,7 @@ class TstLegacyMsi
             m.onInstalled = [this](const legacy::RunRequest& r)
             {
                 const bool asks = r.args.size() == 2 && r.args[0] == "is-version";
+
                 return legacy::RunResult{ End::Exited, asks && program() != r.args[1] ? 1 : 0, {} };
             };
         }
@@ -73,6 +75,7 @@ class TstLegacyMsi
             };
 
             const std::string name = kind.empty() ? "FIX.UPKG" : "FIX.MSI";
+
             u.release(version, name, change);
             UpdateFolder::put(u.releaseFolder(version) + "/" + name, holds);
             u.policy(++serial, UpdateFolder::channel(version));
@@ -81,8 +84,10 @@ class TstLegacyMsi
         bool run(const std::vector<std::string>& args)
         {
             UpdateFolder::put(u.state() + "/config.jsn", settings.dump());
+
             legacy::Cli cli(m, u.state());
             const int code = cli.run(args);
+
             view = legacy::View::fromIni(cli.view().ini());
             why = cli.error();
             return code == legacy::Cli::Ok;
@@ -113,10 +118,13 @@ public:
     void aCopyRunsTheNewerOne()
     {
         Computer computer;
+
         computer.publish(kNext, kNext);
         REQUIRE_MESSAGE(computer.run({ "install", "fix" }), computer.why);
         REQUIRE(computer.m.runs.empty()); // it would stop the service this client is
+
         const legacy::RunRequest copy = computer.m.installedRuns.back();
+
         UPDRAFT_COMPARE(copy.file, computer.u.state() + "/next/client");
         UPDRAFT_COMPARE(Fs::readFile(copy.file, 100).value_or("-"), kMine);
         REQUIRE(copy.attended);
@@ -135,11 +143,14 @@ public:
     void oneThatDoesNotWorkIsPutBack()
     {
         Computer computer;
+
         computer.publish(kNext, "broken");
         REQUIRE(computer.run({ "check" }));
         REQUIRE(!computer.run({ "replace", "fix", kNext }));
         REQUIRE_MESSAGE(contains(computer.why, "does not run on this computer, back to " + kMine), computer.why);
+
         const auto& back = computer.m.runs.at(1);
+
         UPDRAFT_COMPARE(back.file, computer.kept(kMine));
         REQUIRE((back.args ==
                  std::vector<std::string>{ "MSIRESTARTMANAGERCONTROL=Disable", "GOBACK=1", "REINSTALLMODE=amus" }));
@@ -161,6 +172,7 @@ public:
         })
         {
             Computer computer;
+
             computer.publish(kNext, kNext);
             computer.codes = { code };
             REQUIRE(!computer.run({ "replace", "fix", kNext }));
@@ -171,6 +183,7 @@ public:
         }
 
         Computer restarts;
+
         restarts.publish(kNext, kNext);
         restarts.codes = { 3010 };
         REQUIRE_MESSAGE(restarts.run({ "replace", "fix", kNext }), restarts.why);
@@ -180,16 +193,19 @@ public:
     void onlyWhatFitsIsTaken()
     {
         Computer plain; // an Updraft package would change files that Windows Installer keeps account of
+
         plain.publish(kNext, kNext, "");
         REQUIRE(!plain.run({ "install", "fix" }));
         REQUIRE_MESSAGE(contains(plain.why, "windows9x-x86-msi"), plain.why);
 
         Computer other;
         other.m.byMsi = false;
+
         other.publish(kNext, kNext);
         REQUIRE(!other.run({ "install", "fix" }));
 
         Computer noWayBack;
+
         std::filesystem::remove(noWayBack.kept(kMine));
         noWayBack.publish(kNext, kNext);
         REQUIRE(!noWayBack.run({ "install", "fix" }));
@@ -200,6 +216,7 @@ public:
     void aChangedFileIsNotRun()
     {
         Computer computer;
+
         computer.publish(kNext, kNext);
         UpdateFolder::put(computer.u.releaseFolder(kNext) + "/FIX.MSI", "1000.0.1");
         REQUIRE(!computer.run({ "replace", "fix", kNext }));
@@ -211,17 +228,24 @@ public:
     void whatThePackageLetsItDo()
     {
         Computer computer;
+
         std::filesystem::remove(computer.kept(kMine));
+
         const std::string package = computer.u.root() + "/Updraft.msi";
+
         UpdateFolder::put(package, "package");
+
         const std::string state = computer.u.state();
+
         UPDRAFT_COMPARE(legacy::MsiSteps::in(computer.m, state, package, ""), std::string());
         UPDRAFT_COMPARE(Fs::readFile(computer.kept(kMine), 100).value_or("-"), std::string("package"));
+
         // it runs from there when the client updates itself
         UPDRAFT_COMPARE(legacy::MsiSteps::in(computer.m, state, computer.kept(kMine), ""), std::string());
         UPDRAFT_COMPARE(Fs::readFile(computer.kept(kMine), 100).value_or("-"), std::string("package"));
 
         const std::string config = computer.u.root() + "/config.jsn";
+
         UpdateFolder::put(config, "{}");
         REQUIRE(!legacy::MsiSteps::in(computer.m, state, package, config).empty());
         REQUIRE(!Fs::existsAny(state + "/config.jsn"));
@@ -238,6 +262,7 @@ public:
     void thePackageFitsTheClient()
     {
         const std::string wxs = *Fs::readFile(UPDRAFT_OLD_WXS, 1 << 20);
+
         REQUIRE(contains(wxs, "InstallerVersion=\"110\""));
         REQUIRE(contains(wxs, "ExeCommand=\"" + std::string(legacy::MsiSteps::kIn) + " "));
         REQUIRE(contains(wxs, "ExeCommand=\"" + std::string(legacy::MsiSteps::kOut) + "\""));
@@ -253,6 +278,7 @@ public:
     void onlyForItself()
     {
         Computer computer;
+
         computer.settings.set("products", Json(Json::Array{ Json().set("name", "fix") }));
         computer.publish(kNext, kNext);
         REQUIRE(!computer.run({ "replace", "fix", kNext }));

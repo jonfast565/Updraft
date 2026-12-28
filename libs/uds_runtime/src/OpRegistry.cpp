@@ -13,6 +13,7 @@ void OpRegistry::add(const std::string& name, OpImpl impl)
 const OpImpl* OpRegistry::find(const std::string& name) const
 {
     const auto it = m_ops.find(base::Text::lowerUnicode(name));
+
     return it == m_ops.end() ? nullptr : &it->second;
 }
 
@@ -48,6 +49,7 @@ OpRegistry OpRegistry::builtin()
 const OpRegistry& OpRegistry::shared()
 {
     static const OpRegistry registry = builtin();
+
     return registry;
 }
 

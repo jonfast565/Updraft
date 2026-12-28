@@ -138,6 +138,7 @@ BuiltCommand CommandBuilder::buildScript(const Script& script, const CommandTarg
     Command command;
     command.action = CommandAction::RunScript;
     command.script = script;
+
     return finish(std::move(command), target, now, lastSerial, validForMinutes);
 }
 
@@ -154,7 +155,9 @@ BuiltCommand CommandBuilder::scheduled(BuiltCommand script, const TaskSchedule& 
     }
 
     script.command->schedule = schedule;
+
     std::string why;
+
     return CommandCodec::decode(wireOf(*script.command), &why) ? script : refuse(why);
 }
 
@@ -245,6 +248,7 @@ BuiltCommand CommandBuilder::buildFetch(const Fetch& fetch, const CommandTarget&
     command.action = CommandAction::Fetch;
     command.fetch = fetch;
     command.fetch.sha256 = base::Text::lower(fetch.sha256);
+
     return finish(std::move(command), target, now, lastSerial, validForMinutes);
 }
 
@@ -327,6 +331,7 @@ BuiltCommand CommandBuilder::buildVmOp(VmEntry::Op op, const std::vector<std::st
         entry.op = op;
         entry.name = n;
         entry.snapshot = snapshot;
+
         vms.vms.push_back(std::move(entry));
     }
 
@@ -347,6 +352,7 @@ BuiltCommand CommandBuilder::buildDesktop(const DesktopGrant& grant, const std::
 
     CommandTarget target;
     target.machines = { machine };
+
     return finish(std::move(command), target, now, lastSerial, validForMinutes);
 }
 
@@ -364,6 +370,7 @@ BuiltCommand CommandBuilder::buildTerminal(const TerminalGrant& grant, const std
 
     CommandTarget target;
     target.machines = { machine };
+
     return finish(std::move(command), target, now, lastSerial, validForMinutes);
 }
 
@@ -381,6 +388,7 @@ BuiltCommand CommandBuilder::buildManage(const ManageGrant& grant, const std::st
 
     CommandTarget target;
     target.machines = { machine };
+
     return finish(std::move(command), target, now, lastSerial, validForMinutes);
 }
 
@@ -442,10 +450,13 @@ BuiltCommand CommandBuilder::finish(Command c, const CommandTarget& target, base
 
     c.account.clear();
     c.id = "cmd-" + base::Crypto::toHex(base::Crypto::randomBytes(8));
+
     const auto nowSecs = time_point_cast<seconds>(now);
+
     c.serial = std::max<std::int64_t>(lastSerial + 1, nowSecs.time_since_epoch().count());
     c.issued = nowSecs - seconds(30); // a little in the past: agents refuse commands dated in the future
     c.expires = nowSecs + minutes(validForMinutes);
+
     const std::string wire = wireOf(c);
 
     if (wire.size() > CommandCodec::limitFor(c.action) && c.action == CommandAction::RunScript)
@@ -531,10 +542,13 @@ BuiltCommand CommandBuilder::again(const Command& sent, const CommandTarget& tar
     }
 
     Command command = sent;
+
     command.machines.clear();
     command.hostGroups.clear();
+
     const auto valid =
         duration_cast<minutes>(sent.expires - sent.issued).count(); // half a minute more than was asked for
+
     return finish(std::move(command), target, now, lastSerial, int(std::clamp<std::int64_t>(valid, 1, 30 * 24 * 60)));
 }
 
@@ -546,7 +560,9 @@ BuiltCommand CommandBuilder::byTwoPeople(BuiltCommand built)
     }
 
     built.command->needsTwo = true;
+
     std::string why;
+
     return CommandCodec::decode(wireOf(*built.command), &why) ? built : refuse(why);
 }
 

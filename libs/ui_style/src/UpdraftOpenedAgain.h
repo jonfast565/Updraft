@@ -2,11 +2,11 @@
 // | File:        UpdraftOpenedAgain.h                                                                |
 // | Description: The class UpdraftOpenedAgain                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <QPointer>
-#include <AppKit/AppKit.h>
+#import <AppKit/AppKit.h>
 #include <QObject>
 #include <functional>
 

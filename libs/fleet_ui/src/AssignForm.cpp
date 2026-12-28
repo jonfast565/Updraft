@@ -42,6 +42,7 @@ AssignForm::AssignForm(ConsoleCore* core, CatalogStore* store, QObject* parent)
     const auto names = [this](const QString& id)
     {
         const auto* found = m_store->catalog().find(id.toStdString());
+
         return found ? q(found->name) : id;
     };
 
@@ -52,6 +53,7 @@ AssignForm::AssignForm(ConsoleCore* core, CatalogStore* store, QObject* parent)
     connect(&m_packages, &PickModel::changed, this, &AssignForm::changed);
     connect(&m_include, &SelectorModel::changed, this, &AssignForm::touched);
     connect(&m_except, &SelectorModel::changed, this, &AssignForm::touched);
+
     const auto again = [this]
     {
         if (m_open)
@@ -122,18 +124,21 @@ QStringList AssignForm::collections() const
 int AssignForm::collection() const
 {
     const auto& all = m_store->catalog().collections;
+
     auto hasId = [id = m_collection.toStdString()](const auto& c)
     {
         return c.id == id;
     };
 
     const auto it = std::ranges::find_if(all, std::move(hasId));
+
     return it == all.end() ? 0 : int(it - all.begin()) + 1;
 }
 
 void AssignForm::setCollection(int at)
 {
     const auto& all = m_store->catalog().collections;
+
     m_collection = at >= 1 && at <= int(all.size()) ? q(all[std::size_t(at - 1)].id) : QString();
     emit changed();
 }
@@ -265,6 +270,7 @@ QString AssignForm::reach() const
 
     MachineSelector::Part these;
     these.machines = QtText::toStd(m_reached);
+
     return tr("%1: %2").arg(machines(m_reached.size()),
                             SelectorModel::said(these, m_core->client()->machines(), *m_core->sorting()));
 }
@@ -351,6 +357,7 @@ void AssignForm::save()
 
     m_sending = true;
     emit changed();
+
     auto done = [self = QPointer(this), turn = m_turn](int status, const QJsonObject& answer)
     {
         if (!self || turn != self->m_turn)

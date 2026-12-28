@@ -24,12 +24,14 @@ std::optional<std::string> Files::read(Host& host, const std::string& path, std:
     }
 
     *why = "cannot open " + path;
+
     return std::nullopt;
 }
 
 std::optional<std::string> Files::read(Host& host, const Address& file, std::size_t max, std::string* why)
 {
     const auto in = open(host, file, why);
+
     return in ? read(*in, file.text(), max, why) : std::nullopt;
 }
 
@@ -53,6 +55,7 @@ std::unique_ptr<Stream> Files::open(Host& host, const Address& file, std::string
 std::optional<std::string> Files::read(Stream& in, const std::string& name, std::size_t max, std::string* why)
 {
     std::string out;
+
     const auto use = [&](std::string_view b)
     {
         return out.size() + b.size() <= max && (out.append(b), true);
@@ -66,6 +69,7 @@ std::optional<std::string> Files::read(Stream& in, const std::string& name, std:
     }
 
     *why = end == Blocks::End::Error ? "cannot read " + name : name + " is too large";
+
     return std::nullopt;
 }
 
@@ -78,6 +82,7 @@ bool Files::put(std::unique_ptr<Stream> out, const std::string& path, std::strin
     }
 
     *why = "cannot write " + path;
+
     return false;
 }
 
@@ -106,12 +111,14 @@ bool Files::copyChecked(Host& host, const Address& from, const std::string& to, 
     if (!out)
     {
         *why = "cannot write " + to;
+
         return false;
     }
 
     Measure measure(size);
     Progress progress(host, size);
     bool wrote = true;
+
     const auto use = [&](std::string_view b)
     {
         progress.add(std::int64_t(b.size()));
@@ -119,6 +126,7 @@ bool Files::copyChecked(Host& host, const Address& from, const std::string& to, 
     };
 
     const auto end = Blocks::each(*in, use);
+
     wrote = out->finish() && wrote;
 
     if (wrote && end == Blocks::End::All && measure.is(sha256))
@@ -127,9 +135,11 @@ bool Files::copyChecked(Host& host, const Address& from, const std::string& to, 
     }
 
     host.remove(to);
+
     *why = !wrote                      ? "cannot write " + to + " (is the disk full?)"
            : end == Blocks::End::Error ? "cannot read " + from.text()
                                        : from.text() + " is not the file the publisher approved";
+
     return false;
 }
 
@@ -137,6 +147,7 @@ bool Files::matches(Host& host, const std::string& path, std::int64_t size, cons
 {
     const auto in = Progress::counted(host, host.open(path, false), size);
     Measure measure(size);
+
     const auto use = [&](std::string_view b)
     {
         return measure.add(b);

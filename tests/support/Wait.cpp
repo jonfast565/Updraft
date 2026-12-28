@@ -10,6 +10,7 @@ namespace updraft::test
 Wait::Pump& Wait::pumpFn()
 {
     static Wait::Pump pump = [](std::chrono::milliseconds) {}; // no event loop: waiting only lets time pass
+
     return pump;
 }
 
@@ -31,6 +32,7 @@ void Wait::wait(int ms)
     do
     {
         pump(duration_cast<milliseconds>(deadline - steady_clock::now()));
+
         const auto left = ceil<milliseconds>(deadline - steady_clock::now());
 
         if (left <= 0ms)

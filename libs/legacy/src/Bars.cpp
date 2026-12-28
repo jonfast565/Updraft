@@ -16,6 +16,7 @@ bool Bars::working(const std::string& what)
     }
 
     const bool other = m_text != what || m_percent != -1;
+
     m_text = what;
     m_percent = -1;
     return other;
@@ -24,12 +25,14 @@ bool Bars::working(const std::string& what)
 bool Bars::progress(int percent)
 {
     const int now = std::clamp(percent, -1, 100);
+
     return !m_text.empty() && std::exchange(m_percent, now) != now;
 }
 
 int Bars::all() const
 {
     const int here = m_step.from + (m_step.to - m_step.from) * std::max(0, m_percent) / 100;
+
     return ((m_step.number - 1) * 100 + here) / std::max(1, m_step.of);
 }
 
@@ -37,6 +40,7 @@ std::string Bars::said() const
 {
     const std::string which =
         several() ? " (" + std::to_string(m_step.number) + " of " + std::to_string(m_step.of) + ")" : std::string();
+
     return m_text + which + "..." + (m_percent < 0 ? std::string() : " " + std::to_string(m_percent) + "%");
 }
 
@@ -62,6 +66,7 @@ std::optional<Bars> Bars::read(std::string_view ini)
     }
 
     ini.remove_suffix(1);
+
     int n[5] = {};
 
     for (int& one : n)
@@ -89,6 +94,7 @@ std::optional<Bars> Bars::read(std::string_view ini)
     bars.m_text = ini;
     bars.m_percent = percent;
     bars.m_step = { number, of, from, to };
+
     return bars;
 }
 

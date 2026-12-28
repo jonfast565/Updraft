@@ -3,7 +3,7 @@
 // | Description: Somebody of a throwaway fleet vouches for a machine that joined its server, as the  |
 // |              console does.                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Somebody of a throwaway fleet vouches for a machine that joined its server, as the console does it.
@@ -28,11 +28,16 @@ public:
     {
         std::string key;
         std::string why;
+
         UPDRAFT_TRY(!(key = TestMachines::keyOf(server, machine)).empty(), 20000);
+
         const auto mine = certs::Certificate::parse(fleet.account(who.id()).certificates.back().x509, &why);
+
         REQUIRE_MESSAGE(mine, why);
+
         const std::string vouch =
             certs::MachineVouch::make(machine, key, name, *mine, who.pair.secretKey, base::Time::now());
+
         REQUIRE(!vouch.empty());
         TestMachines::vouch(server, machine, vouch);
         return key;

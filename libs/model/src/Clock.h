@@ -3,7 +3,7 @@
 // | Description: Reads and writes times of day and day names, as in install schedules and            |
 // |              maintenance windows.                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -24,6 +24,7 @@ public:
     static std::string hhMm(int minutes)
     {
         char b[8];
+
         std::snprintf(b, sizeof b, "%02d:%02d", minutes / 60, minutes % 60);
         return b;
     }

@@ -162,6 +162,7 @@ std::string NativeRegistry::decode(DWORD type, const std::vector<char>& raw)
 std::vector<char> NativeRegistry::encode(const std::string& type, const std::string& data)
 {
     std::vector<char> out;
+
     const auto bytes = [&out](const void* p, std::size_t n)
     {
         out.insert(out.end(), static_cast<const char*>(p), static_cast<const char*>(p) + n);
@@ -170,11 +171,13 @@ std::vector<char> NativeRegistry::encode(const std::string& type, const std::str
     if (type == "dword")
     {
         const auto value = number<std::uint32_t>(data);
+
         bytes(&value, 4);
     }
     else if (type == "qword")
     {
         const auto value = number<std::uint64_t>(data);
+
         bytes(&value, 8);
     }
     else if (type == "bin" || type.starts_with("type"))
@@ -221,6 +224,7 @@ bool NativeRegistry::get(const std::string& key, const std::string& name, RegVal
     if (ok)
     {
         std::vector<char> buf(size);
+
         ok = RegQueryValueExW(otherKey, w(name).c_str(), nullptr, &type, reinterpret_cast<LPBYTE>(buf.data()), &size) ==
              ERROR_SUCCESS;
         buf.resize(size);
@@ -255,6 +259,7 @@ bool NativeRegistry::set(const std::string& key, const std::string& name, const 
     const std::vector<char> data = encode(v.type, v.data);
     const LONG rc = RegSetValueExW(otherKey, w(name).c_str(), 0, typeOf(v.type),
                                    reinterpret_cast<const BYTE*>(data.data()), DWORD(data.size()));
+
     RegCloseKey(otherKey);
 
     if (rc != ERROR_SUCCESS && err)
@@ -278,6 +283,7 @@ bool NativeRegistry::removeValue(const std::string& key, const std::string& name
     }
 
     const LONG rc = RegDeleteValueW(otherKey, w(name).c_str());
+
     RegCloseKey(otherKey);
 
     if (rc != ERROR_SUCCESS && rc != ERROR_FILE_NOT_FOUND)
@@ -397,7 +403,9 @@ bool NativeRegistry::removeKeyIfEmpty(const std::string& key)
 
     const bool told = RegQueryInfoKeyW(otherKey, nullptr, nullptr, nullptr, &keys, nullptr, nullptr, &values, nullptr,
                                        nullptr, nullptr, nullptr) == ERROR_SUCCESS;
+
     RegCloseKey(otherKey);
+
     // Windows itself would delete one that still has values.
     return told && keys == 0 && values == 0 && RegDeleteKeyExW(root, w(sub).c_str(), view(), 0) == ERROR_SUCCESS;
 }

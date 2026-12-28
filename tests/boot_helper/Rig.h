@@ -2,7 +2,7 @@
 // | File:        Rig.h                                                                               |
 // | Description: A helper with everything it needs in one folder.                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/File.h"
@@ -54,6 +54,7 @@ struct Rig
         o.places.folder = dir.filePath("folder");
         o.places.work = dir.filePath("work");
         o.places.socket = dir.filePath("s");
+
         o.places.safe = [this](const std::string& p)
         {
             return !open.contains(p);
@@ -61,19 +62,23 @@ struct Rig
 
         REQUIRE(Fs::makeDirs(o.places.files()));
         write(o.places.files() + "/ipxe.efi", "loader");
+
         DnsmasqProgram::Places places;
         places.system = { dir.filePath("dnsmasq") };
         places.folder = dir.filePath("copy");
         places.others = {};
         places.safe = o.places.safe;
+
         o.programs = DnsmasqProgram(places);
         o.pause = std::chrono::milliseconds(20);
         o.settle = std::chrono::milliseconds(500);
+
         o.peers = [this](std::intptr_t)
         {
             ipc::Peer otherPeer;
             otherPeer.known = true;
             otherPeer.uid = peer;
+
             return otherPeer;
         };
 
@@ -82,6 +87,7 @@ struct Rig
                                    R"(,"user":"jon","network":{"dhcp":"proxy","interface":")" + loopback() +
                                    R"(","address":"127.0.0.1","ipxe":{"efi":{"name":"ipxe.efi","sha256":")" +
                                    base::Crypto::sha256Hex("loader") + R"("}}}})";
+
         REQUIRE_MESSAGE(HelperConfig::read(*Json::parse(config), &o.config, &why), why);
         dnsmasq("trap '' HUP\necho 'dnsmasq-dhcp: DHCPACK(en0) 10.0.0.7 52:54:00:aa:bb:cc web01'\nexec sleep 60");
     }
@@ -98,6 +104,7 @@ struct Rig
     void start()
     {
         std::string why;
+
         const auto keepLine = [this](const std::string& l)
         {
             log.push_back(l);
@@ -110,6 +117,7 @@ struct Rig
     std::int64_t pid()
     {
         std::int64_t n = 0;
+
         const auto done = [&]
         {
             return base::Text::toInt64(base::Text::trimmed(Fs::readFile(dir.filePath("pid"), 100).value_or("")), &n);

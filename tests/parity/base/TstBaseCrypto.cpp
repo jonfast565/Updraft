@@ -26,6 +26,7 @@ public:
             }
 
             const QByteArray text = QByteArray::fromStdString(data);
+
             UPDRAFT_COMPARE(LegacyDigest::md5(data),
                             QCryptographicHash::hash(text, QCryptographicHash::Md5).toStdString());
             UPDRAFT_COMPARE(LegacyDigest::sha1(data),

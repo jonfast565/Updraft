@@ -10,6 +10,7 @@ public:
     void splitAndReplace()
     {
         using T = updraft::base::Text;
+
         UPDRAFT_COMPARE(T::split("a..b", '.'), (std::vector<std::string>{ "a", "", "b" }));
         UPDRAFT_COMPARE(T::split("", '.'), (std::vector<std::string>{ "" }));
         UPDRAFT_COMPARE(T::replaceAll("x%1y%1", "%1", "<n>"), std::string("x<n>y<n>"));

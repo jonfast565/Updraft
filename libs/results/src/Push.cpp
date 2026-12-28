@@ -60,6 +60,7 @@ std::string Push::wordFor(const std::string& action)
     };
 
     const auto it = words.find(action);
+
     return it != words.end() ? it->second : action.empty() ? "Push" : action;
 }
 

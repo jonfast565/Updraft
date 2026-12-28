@@ -1,7 +1,7 @@
-#include "../window/Controller.h"
+#import "../window/Controller.h"
 
-#include "../window/MainView.h"
-#include "Controller+Snap.h"
+#import "../window/MainView.h"
+#import "Controller+Snap.h"
 
 #include <cstdio>
 #include <cstdlib>

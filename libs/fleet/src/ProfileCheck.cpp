@@ -37,6 +37,7 @@ FieldProblems ProfileCheck::run()
     }
 
     const bool text = m_p.config.find('\0') == std::string::npos && base::Text::sanitizeUtf8(m_p.config) == m_p.config;
+
     need(!m_p.config.empty() && text, "config", "must be the installer's answer file, as UTF-8 text");
     return std::move(m_out);
 }
@@ -79,6 +80,7 @@ std::string ProfileCheck::needs() const
     }
 
     const std::string kind = Netboot::kindName(m_p.kind);
+
     return kind + (m_p.needsIso() ? " needs the iso, its kernel and initrd" : " needs a kernel and initrd");
 }
 
@@ -91,6 +93,7 @@ void ProfileCheck::drivers()
     {
         const FileRef& file = m_p.drivers[i];
         const std::string key = "drivers." + std::to_string(i);
+
         need(Netboot::driverFile(file.name), key + ".name", "must list driver files: .inf, .sys, .cat, .dll or .exe");
         need(names.insert(base::Text::lower(file.name)).second, key + ".name", "must list no file twice");
         sha(key, file);

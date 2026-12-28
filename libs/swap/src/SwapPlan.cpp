@@ -35,6 +35,7 @@ uds::SystemContext SwapPlan::systemFromJson(const Json& o)
 Json SwapPlan::toJson() const
 {
     Json json;
+
     json.set("product", product)
         .set("package", package)
         .set("instDir", instDir)

@@ -27,10 +27,15 @@ using client::TrayState;
 QIcon iconFor(TrayState s, bool monochrome, double progress)
 {
     QPixmap pm(64, 64);
+
     pm.fill(Qt::transparent);
+
     QPainter painter(&pm);
+
     painter.setRenderHint(QPainter::Antialiasing);
+
     QColor base = monochrome ? QColor(Qt::black) : QColor("#3b82f6");
+
     painter.setBrush(base);
     painter.setPen(Qt::NoPen);
     painter.drawRect(6, 6, 52, 52);
@@ -54,7 +59,9 @@ QIcon iconFor(TrayState s, bool monochrome, double progress)
     }
 
     painter.end();
+
     QIcon icon(pm);
+
     icon.setIsMask(monochrome); // macOS template image: adapts to light/dark menu bars
     return icon;
 }
@@ -63,6 +70,7 @@ void TrayController::drawProgress(QPainter& painter, bool monochrome, double pro
 {
     // progress ring: a thin full track, and a thick arc clockwise from 12 o'clock for how far the job is
     QColor track(Qt::white);
+
     track.setAlpha(monochrome ? 255 : 90);
     painter.setPen(QPen(track, 2));
     painter.drawEllipse(17, 17, 30, 30);
@@ -124,6 +132,7 @@ TrayController::TrayController(QtAgentClient* agent, QSettings* settings, QObjec
     addSoftware();
     addUpdates();
     addPages();
+
     const auto openWindow = [this]
     {
         emit openWindowRequested();
@@ -133,6 +142,7 @@ TrayController::TrayController(QtAgentClient* agent, QSettings* settings, QObjec
 
     connectAgent();
     connectNotifications();
+
     const auto onClicked = [this](const QString& action)
     {
         if (action != QLatin1String(MessageController::kAction))
@@ -164,6 +174,7 @@ void TrayController::addSoftware()
 {
     using ui_style::Glyph;
     auto* open = m_menu.addAction(ui_style::icon(Glyph::Window), tr("Open Updraft"));
+
     connect(open, &QAction::triggered, this, &TrayController::openWindowRequested);
     m_software = m_menu.addAction(ui_style::icon(Glyph::Overview), tr("Get software"));
     m_software->setVisible(false);
@@ -176,6 +187,7 @@ void TrayController::addSoftware()
 void TrayController::addUpdates()
 {
     using ui_style::Glyph;
+
     m_readyEnd = m_menu.addSeparator();
     m_check = m_menu.addAction(ui_style::icon(Glyph::Refresh), tr("Check for updates"));
     m_maintain = m_menu.addMenu(ui_style::icon(Glyph::Settings), tr("Change or repair"));
@@ -183,6 +195,7 @@ void TrayController::addUpdates()
     m_pause = m_menu.addAction(ui_style::icon(Glyph::Pause), tr("Pause updates"));
     m_pause->setCheckable(true);
     m_menu.addSeparator();
+
     const auto onCheck = [this]
     {
         if (m_managed)
@@ -202,16 +215,21 @@ void TrayController::addUpdates()
 void TrayController::addPages()
 {
     using ui_style::Glyph;
+
     connect(m_menu.addAction(ui_style::icon(Glyph::Clock), tr("History")), &QAction::triggered, this,
             &TrayController::historyRequested);
     connect(m_menu.addAction(ui_style::icon(Glyph::Computer), tr("This computer")), &QAction::triggered, this,
             &TrayController::computerRequested);
     connect(m_menu.addAction(ui_style::icon(Glyph::Settings), tr("Settings")), &QAction::triggered, this,
             &TrayController::settingsRequested);
+
     auto* prefs = m_menu.addAction(ui_style::icon(Glyph::Info), tr("Notifications…"));
+
     connect(prefs, &QAction::triggered, this, &TrayController::notificationSettingsRequested);
     m_menu.addSeparator();
+
     auto* quit = m_menu.addAction(ui_style::icon(Glyph::Power), tr("Quit Updraft"));
+
     connect(quit, &QAction::triggered, this, &TrayController::quitRequested);
 }
 
@@ -243,6 +261,7 @@ void TrayController::updateReady()
         auto* qAction = new QAction(
             ui_style::icon(ui_style::Glyph::Update),
             tr("%1 %2 is ready…").arg(view.name(), view.available()).replace(u'&', QStringLiteral("&&")), this);
+
         auto onTriggered = [this, name = view.name()]
         {
             emit productRequested(name);
@@ -318,6 +337,7 @@ void TrayController::update()
     constexpr bool mono = false;
 #endif
     const bool working = state == TrayState::Working && !progressNow.isEmpty();
+
     m_tray.setIcon(iconFor(state, mono, working ? progressNow.value("progress").toDouble() : -1));
     m_tray.setToolTip(tip);
     m_status->setText(tip);
@@ -474,6 +494,7 @@ void TrayController::onJobFinished(const QJsonObject& job)
     }
 
     const bool back = state == u"rolledback";
+
     announce("problems", (back ? "rolledback:" : "failed:") + name,
              back ? tr("Update rolled back") : tr("Update failed"),
              back ? tr("%1 did not work and was undone. %2").arg(name, job.value("error").toString())
@@ -484,6 +505,7 @@ void TrayController::onJobFinished(const QJsonObject& job)
 void TrayController::onConnectionChanged(bool isConnected)
 {
     const int was = m_wasConnected;
+
     m_wasConnected = isConnected ? 1 : 0;
 
     if (was == 1 && !isConnected)
@@ -512,6 +534,7 @@ bool TrayController::showWhenAvailable()
     }
 
     m_trayWait.setInterval(kTrayCheckMs);
+
     const auto onTimeout = [this]
     {
         if (trayAvailable())

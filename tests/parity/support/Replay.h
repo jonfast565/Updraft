@@ -3,7 +3,7 @@
 // | Description: One record's compile: its options with the folders rebuilt here, and how to name    |
 // |              those folders back.                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Corpus.h"
@@ -40,11 +40,13 @@ struct Replay
     {
         Replay replay;
         const bool custom = r["customReader"].asBool();
+
         // a custom reader never touches the disk: its include root only has to look like a path
         const QString inc = custom ? QStringLiteral("/corpus/inc")
                                    : trees.make(r["includeTree"], !r["includeRootCanonical"].asString().empty());
         const QString pay = trees.make(r["payloadTree"], !r["payloadDirCanonical"].asString().empty());
         Paths toNew;
+
         toNew.add(QStringLiteral("@INC@"), inc);
         toNew.add(QStringLiteral("@PAY@"), pay);
 
@@ -72,6 +74,7 @@ struct Replay
         {
             const Json reads = r["reads"];
             const Paths back = replay.newToToken;
+
             compileOptions.readFile = [reads, &c, back](const std::string& path) -> std::optional<std::string>
             {
                 const Json& read = reads[back.apply(QString::fromStdString(path)).toStdString()];

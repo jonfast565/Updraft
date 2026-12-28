@@ -25,6 +25,7 @@ public:
         tool.takes.add("name", mcp::Schema::text("", 20).needed())
             .add("ids", mcp::Schema::list("", mcp::Schema::whole("", 0, 9), 4))
             .add("how", mcp::Schema::object("", { { "loud", mcp::Schema::flag("") } }));
+
         const mcp::Protocol protocol({ "test", "1", {} });
         const std::string version = "io.modelcontextprotocol/protocolVersion";
         const std::string newest = mcp::Protocol::kNewest;
@@ -38,6 +39,7 @@ public:
         for (int i = 0; i < kTextIters; ++i)
         {
             const bool modern = i % 2;
+
             const auto header = [&](const std::string& n) -> std::string
             {
                 return !modern                       ? ""
@@ -49,6 +51,7 @@ public:
             };
 
             const auto taken = protocol.take(mutate(rng, modern ? fresh : old), header, { tool });
+
             REQUIRE(bool(taken.answer) != bool(taken.call));
 
             if (taken.answer)
@@ -74,14 +77,19 @@ public:
         const auto now = base::Time::now();
         std::string why;
         const auto good = fleet::CommandDraft::read(*Json::parse(wanted), "draft-1", 60, now, &why);
+
         REQUIRE_MESSAGE(good, why);
+
         const std::string payload = fleet::CommandCodec::encode(*good);
+
         REQUIRE_MESSAGE(fleet::CommandDraft::open(payload, &why), why);
+
         int read = 0;
 
         for (int i = 0; i < kTextIters; ++i)
         {
             const std::string text = mutate(rng, payload);
+
             why.clear();
 
             if (const auto draft = fleet::CommandDraft::open(text, &why))
@@ -102,7 +110,9 @@ public:
             }
 
             why.clear();
+
             const auto made = fleet::CommandDraft::read(*json, "draft-1", 60, now, &why);
+
             REQUIRE_MESSAGE(bool(made) == why.empty(), why);
 
             if (!made)

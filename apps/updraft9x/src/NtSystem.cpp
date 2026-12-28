@@ -33,6 +33,7 @@ std::string textOf(PSID sid)
 {
     LocalFreer text;
     const auto convert = NtCalls::find<SidText>(kAdvapi, "ConvertSidToStringSidA");
+
     return convert && convert(sid, reinterpret_cast<char**>(&text.p)) ? std::string(static_cast<char*>(text.p))
                                                                       : std::string();
 }
@@ -51,9 +52,12 @@ std::string NtSystem::userOf(HANDLE process)
     }
 
     DWORD size = 0;
+
     info(token, TokenUser, nullptr, 0, &size);
+
     const auto user = std::make_unique<char[]>(size + 1);
     const bool read = info(token, TokenUser, user.get(), size, &size);
+
     CloseHandle(token);
 
     if (!read)
@@ -62,6 +66,7 @@ std::string NtSystem::userOf(HANDLE process)
     }
 
     const char* sid = static_cast<const char*>(reinterpret_cast<TOKEN_USER*>(user.get())->User.Sid);
+
     return std::string(
         sid, 8 + 4 * std::size_t(static_cast<unsigned char>(sid[1]))); // sid[1]: how many numbers it ends with
 }
@@ -69,12 +74,14 @@ std::string NtSystem::userOf(HANDLE process)
 std::string NtSystem::thisUser()
 {
     std::string sid = NtSystem::userOf(GetCurrentProcess());
+
     return sid.empty() ? sid : textOf(sid.data());
 }
 
 int NtSystem::version()
 {
     const DWORD version = GetVersion();
+
     return version & 0x80000000 ? 0 : int(version & 0xff);
 }
 
@@ -83,7 +90,9 @@ bool NtSystem::win31()
 #ifdef UPDRAFT_TEST_WIN31 // to try on Windows 95 what is done for 3.1
     return true;
 #endif
+
     const DWORD v = GetVersion();
+
     return UPDRAFT_WINDOWS31 && (v & 0x80000000) && (v & 0xff) < 4;
 }
 
@@ -164,6 +173,7 @@ std::string NtSystem::shortPath(const std::string& path)
     }
 
     const bool asItIs = !shorten || win31();
+
     return asItIs && GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES ? path : std::string();
 }
 
@@ -250,8 +260,10 @@ bool NtSystem::on64Bit()
     {
         const auto ask = NtCalls::find<Ask>(NtCalls::kKernel, "IsWow64Process");
         BOOL yes = FALSE;
+
         return ask && ask(GetCurrentProcess(), &yes) && yes;
     }();
+
     return is;
 }
 

@@ -2,7 +2,7 @@
 // | File:        Snippets.h                                                                          |
 // | Description: The snippet files of one product, and the rules for what goes into them.            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Backend.h"
@@ -31,12 +31,14 @@ public:
     {
         std::string raw;
         std::string err;
+
         return Files::readFileLimited(file, 1 << 20, &raw, &err) ? raw : std::string();
     }
 
     static EnvSnippet load(const Backend& b)
     {
         const std::string raw = readSmall(b.file);
+
         return b.pathsD ? EnvSnippet::fromPathsD(raw) : EnvSnippet::fromShell(raw);
     }
 

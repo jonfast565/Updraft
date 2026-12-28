@@ -2,7 +2,7 @@
 // | File:        Shown.h                                                                             |
 // | Description: The window on what a collector found out about a fake fleet.                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../results/FakeFleet.h"
@@ -57,6 +57,7 @@ struct Shown
     int pick(const QString& outcome)
     {
         const int i = int(ResultsBoard::outcomes().indexOf(outcome));
+
         board.setOutcome(i);
         settle();
         return i;

@@ -62,6 +62,7 @@ SessionState LinuxSession::ask()
     const auto env = [](const char* name)
     {
         const char* v = std::getenv(name);
+
         return std::string(v ? v : "");
     };
 
@@ -71,6 +72,7 @@ SessionState LinuxSession::ask()
     options.maxOutput = 4096;
     const auto result = base::Process::run(
         "loginctl", { "show-session", id.empty() ? "auto" : id, "-p", "Active", "-p", "LockedHint" }, options);
+
     return result.ok() ? judge(parse(result.output), env("XDG_CURRENT_DESKTOP")) : SessionState::Unknown;
 }
 
@@ -79,6 +81,7 @@ SessionState LinuxSession::ask()
 SessionState LinuxSession::state()
 {
     std::unique_lock lock(m_lock);
+
     m_asked = Clock::now();
 
     if (m_watching)
@@ -93,6 +96,7 @@ SessionState LinuxSession::state()
 
     m_state = ask();
     m_watching = true;
+
     const auto work = [this]
     {
         watch();
@@ -105,6 +109,7 @@ SessionState LinuxSession::state()
 void LinuxSession::watch()
 {
     std::unique_lock lock(m_lock);
+
     const auto isOver = [this]
     {
         return m_over;
@@ -118,7 +123,9 @@ void LinuxSession::watch()
         }
 
         lock.unlock();
+
         const SessionState state = ask();
+
         lock.lock();
         m_state = state;
     }
@@ -130,6 +137,7 @@ LinuxSession::~LinuxSession()
 {
     {
         const std::lock_guard lock(m_lock);
+
         m_over = true;
     }
 

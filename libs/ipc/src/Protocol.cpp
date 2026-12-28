@@ -12,6 +12,7 @@ using base::Json;
 std::string Protocol::request(std::int64_t id, std::string_view method, const Json& params)
 {
     Json json;
+
     json.set("id", id).set("method", method).set("params", params.isObject() ? params : Json(Json::Object()));
     return json.dump() + "\n";
 }
@@ -40,6 +41,7 @@ std::string Protocol::response(const std::optional<Json>& id, const Reply& reply
 std::string Protocol::event(std::string_view name, const Json& params)
 {
     Json json;
+
     json.set("event", name).set("params", params.isObject() ? params : Json(Json::Object()));
     return json.dump() + "\n";
 }

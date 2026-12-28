@@ -19,6 +19,7 @@ public:
     {
 #ifdef Q_OS_WIN
         const std::size_t colon = s.find(':', 2);
+
         return colon != std::string::npos ||
                (s.size() > 1 && s[1] == ':' && !std::isalpha(static_cast<unsigned char>(s[0]))) ||
                (!s.empty() && s[0] == ':');
@@ -84,11 +85,14 @@ public:
             // "../" kept its '/')
             const QString qt = QDir::cleanPath(QString::fromStdString(text));
             const std::string mine = Fs::cleanPath(text);
+
             // the input as both read it: on Windows a backslash is a separator too
             std::string slashed = text;
+
 #ifdef Q_OS_WIN
             std::ranges::replace(slashed, '\\', '/');
 #endif
+
             const auto clean = [](QString p)
             {
 #ifdef Q_OS_WIN

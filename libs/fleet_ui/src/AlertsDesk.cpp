@@ -26,6 +26,7 @@ AlertsDesk::AlertsDesk(ConsoleCore* core, QObject* parent)
     m_timer.setInterval(15000);
     m_timer.setTopics({ QStringLiteral("alerts") });
     connect(&m_timer, &LiveTimer::timeout, this, &AlertsDesk::fetch);
+
     const auto onConnectionChanged = [this](bool on)
     {
         if (on)
@@ -81,6 +82,7 @@ QString AlertsDesk::nameOf(const QString& machine) const
     const QJsonObject object = m_core->machineById(machine);
     const QString label = object[u"label"].toString();
     const QString host = object[u"hostname"].toString();
+
     return !label.isEmpty() ? label : !host.isEmpty() ? host : machine.left(12);
 }
 
@@ -88,6 +90,7 @@ void AlertsDesk::put(const QJsonObject& answer)
 {
     QList<QVariantMap> rows;
     QList<QVariantMap> silences;
+
     m_fresh = 0;
 
     for (const QJsonValue& alert : answer[u"alerts"].toArray())

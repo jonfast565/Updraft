@@ -170,6 +170,7 @@ Json Packages::toJson(const Packages& p)
     for (const PackageRef& r : p.packages)
     {
         Json json;
+
         json.set("name", r.name);
 
         if (!r.version.empty())
@@ -181,6 +182,7 @@ Json Packages::toJson(const Packages& p)
     }
 
     Json json;
+
     json.set("op", opName(p.op)).set("packages", list);
     return p.until.empty() ? json : json.set("until", p.until);
 }
@@ -211,6 +213,7 @@ bool Packages::readPackage(const Json& o, Op op, PackageRef* out, std::string* w
     }
 
     *out = std::move(package);
+
     return true;
 }
 
@@ -280,6 +283,7 @@ bool Packages::read(const Json& o, Packages* out, std::string* why)
     }
 
     *out = std::move(packages);
+
     return true;
 }
 

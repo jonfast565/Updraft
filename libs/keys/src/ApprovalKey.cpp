@@ -18,6 +18,7 @@ using base::Crypto;
 std::string ApprovalKey::fromEnvironment()
 {
     const char* env = std::getenv("UPDRAFT_APPROVAL_KEY");
+
     return env ? env : "";
 }
 
@@ -31,6 +32,7 @@ std::string ApprovalKey::publicKeyOf(std::string_view key)
     }
 
     std::string pub(key.substr(Crypto::kSecretKeyBytes - Crypto::kPublicKeyBytes));
+
     return Crypto::verify("updraft", Crypto::sign("updraft", key), pub) ? pub : std::string();
 }
 
@@ -51,12 +53,14 @@ ApprovalKey ApprovalKey::load(const KeyRef& which)
     if (which.isSaved())
     {
         auto approvalKey = KeyRing::shared().approvalKey();
+
         return { std::move(approvalKey.key), std::move(approvalKey.error) };
     }
 
     if (which.none())
     {
         const std::string env = fromEnvironment();
+
         return env.empty() ? ApprovalKey{ {}, "Choose an approval key file (or set UPDRAFT_APPROVAL_KEY)." }
                            : parse(env);
     }
@@ -69,6 +73,7 @@ ApprovalKey ApprovalKey::load(const KeyRef& which)
     }
 
     ApprovalKey key = parse(*bytes);
+
     base::Secret::wipe(*bytes);
     return key;
 }
@@ -91,6 +96,7 @@ ApprovalKey ApprovalKey::find(const std::string& file)
     }
 
     std::string damaged;
+
     KeyRing::shared().all(&damaged);
 
     if (!damaged.empty())
@@ -129,6 +135,7 @@ std::vector<std::string> ApprovalKey::opening(const std::string& file, std::stri
     if (!key.ok())
     {
         *why = key.error;
+
         return {};
     }
 

@@ -3,7 +3,7 @@
 // | Description: A fleet server that hands software and updates to clients for old systems, with a   |
 // |              catalogue of its own.                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ApprovalBench.h"
@@ -57,6 +57,7 @@ struct OldBench : ApprovalBench
     void publishCatalogue()
     {
         const auto [text, sig] = software.next(gwen, justNow());
+
         REQUIRE((Fs::writeFileAtomic(updates + "/catalog.json", text) &&
                  Fs::writeFileAtomic(updates + "/catalog.json.sig", sig)));
     }
@@ -77,6 +78,7 @@ struct OldBench : ApprovalBench
                                                .set("uses", 1)
                                                .set("until", Time::toIso(Time::now() + std::chrono::hours(24)))
                                                .set("old", true));
+
         REQUIRE_MESSAGE(answer.status == 200, answer.text);
         return currentCode.text();
     }
@@ -86,6 +88,7 @@ struct OldBench : ApprovalBench
     certs::EnrolledMachine machine()
     {
         const auto readMachine = certs::EnrolledMachine::read(machines()[0], now(), fleet.root, { sam });
+
         REQUIRE(readMachine);
         return *readMachine;
     }
@@ -99,12 +102,14 @@ struct OldBench : ApprovalBench
     {
         const auto answer = s->call("PUT", "/admin/machine-settings", admin,
                                     Json().set("scope", "fleet").set("name", "").set("set", what));
+
         REQUIRE_MESSAGE(answer.status == 200, answer.text);
     }
 
     std::int64_t assign(const char* body)
     {
         const auto answer = post("/admin/assignments", Json::parse(body)->set("reach", 1));
+
         REQUIRE_MESSAGE(answer.status == 200, answer.text);
         return answer.body["id"].asInt();
     }
@@ -122,7 +127,9 @@ struct OldBench : ApprovalBench
         }
 
         REQUIRE(files.size() > 0);
+
         const auto answer = post("/admin/machine-settings/signed", Json().set("files", files));
+
         REQUIRE_MESSAGE(answer.status == 200, answer.text);
     }
 };

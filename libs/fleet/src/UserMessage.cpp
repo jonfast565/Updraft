@@ -61,6 +61,7 @@ bool UserMessage::read(const Json& o, UserMessage* out, std::string* why)
     }
 
     *out = std::move(message);
+
     return true;
 }
 

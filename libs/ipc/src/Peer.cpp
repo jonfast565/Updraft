@@ -27,7 +27,9 @@ namespace
 std::vector<char> tokenInfo(HANDLE token, TOKEN_INFORMATION_CLASS c)
 {
     DWORD len = 0;
+
     GetTokenInformation(token, c, nullptr, 0, &len);
+
     std::vector<char> list(len);
 
     if (!len || !GetTokenInformation(token, c, list.data(), len, &len))
@@ -48,6 +50,7 @@ std::string sidText(PSID sid)
     }
 
     const std::string out = text;
+
     LocalFree(text);
     return out;
 }
@@ -72,6 +75,7 @@ Peer Peer::server(std::intptr_t handle)
     if (owner && OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mine))
     {
         const auto me = tokenInfo(mine, TokenUser);
+
         CloseHandle(mine);
         peer.known = !me.empty();
         peer.admin = IsWellKnownSid(owner, WinLocalSystemSid) || IsWellKnownSid(owner, WinBuiltinAdministratorsSid);
@@ -101,6 +105,7 @@ std::string Peer::nameOf(const Peer& peer)
     DWORD hereSize = MAX_COMPUTERNAME_LENGTH + 1;
     SID_NAME_USE use{};
     const bool found = LookupAccountSidW(nullptr, sid, name, &nameSize, domain, &domainSize, &use) != FALSE;
+
     LocalFree(sid);
 
     if (!found)
@@ -109,12 +114,14 @@ std::string Peer::nameOf(const Peer& peer)
     }
 
     const bool local = GetComputerNameW(here, &hereSize) && _wcsicmp(here, domain) == 0;
+
     return local ? base::Text::fromWide(name) : base::Text::fromWide(domain) + "\\" + base::Text::fromWide(name);
 }
 
 std::string Peer::localAccount(const Peer& peer)
 {
     const std::string name = nameOf(peer);
+
     return name.find('\\') == std::string::npos ? name : std::string();
 }
 
@@ -160,6 +167,7 @@ void Peer::readTokens(void* theirs, void* own)
     }
 
     const PSID sid = reinterpret_cast<const TOKEN_USER*>(theirUser.data())->User.Sid;
+
     known = true;
     user = sidText(sid);
     sameUser = EqualSid(sid, reinterpret_cast<const TOKEN_USER*>(ownUser.data())->User.Sid) != FALSE;
@@ -215,6 +223,7 @@ Peer Peer::of(std::intptr_t handle)
     HANDLE mine = nullptr;
     const bool ok =
         OpenProcessToken(proc, TOKEN_QUERY, &tok) && OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mine);
+
     CloseHandle(proc);
 
     if (ok)
@@ -250,6 +259,7 @@ std::string Peer::nameOf(const Peer& peer)
     char room[4096];
     passwd entry{};
     passwd* found = nullptr;
+
     return getpwuid_r(uid_t(peer.uid), &entry, room, sizeof room, &found) == 0 && found ? found->pw_name
                                                                                         : std::string();
 }
@@ -262,6 +272,7 @@ std::string Peer::localAccount(const Peer& peer)
     passwd* found = nullptr;
     const bool back = !name.empty() && getpwnam_r(name.c_str(), &entry, room, sizeof room, &found) == 0 && found &&
                       std::int64_t(found->pw_uid) == peer.uid;
+
     return back ? name : std::string();
 }
 

@@ -112,6 +112,7 @@ std::optional<std::vector<std::string>> WinComputer::list(const std::string& fol
     } while (FindNextFileA(handle, &found));
 
     const bool whole = GetLastError() == ERROR_NO_MORE_FILES;
+
     FindClose(handle);
     return whole ? std::optional(out) : std::nullopt;
 }
@@ -135,6 +136,7 @@ std::int64_t WinComputer::freeBytes(const std::string& path) const
     DWORD bytes = 0;
     DWORD clusters = 0;
     DWORD total = 0;
+
     return GetDiskFreeSpaceA(disk.c_str(), &sectors, &bytes, &clusters, &total)
                ? std::int64_t(sectors) * bytes * clusters
                : -1;
@@ -144,6 +146,7 @@ std::string WinComputer::folder(UINT(WINAPI* get)(LPSTR, UINT))
 {
     char path[MAX_PATH];
     const UINT n = get(path, sizeof path);
+
     return n < sizeof path ? std::string(path, n) : std::string();
 }
 
@@ -152,17 +155,20 @@ std::map<std::string, std::string> WinComputer::places(bool everyone) const
     const auto text = [&](const char* key, const char* name)
     {
         const auto content = m_registry.read(key, name);
+
         return content ? content->shown() : std::string();
     };
 
     const std::string mine = std::string("HKCU\\") + kExplorer;
     const std::string all = std::string("HKLM\\") + kExplorer;
+
     // 95 has no folders for everybody, and no Application Data before Internet Explorer 4
     const auto shell = [&](const char* name, const std::string& otherwise)
     {
         const std::string common =
             everyone ? text(all.c_str(), (std::string("Common ") + name).c_str()) : std::string();
         const std::string own = common.empty() ? text(mine.c_str(), name) : common;
+
         return own.empty() ? otherwise : own;
     };
 
@@ -179,6 +185,7 @@ std::map<std::string, std::string> WinComputer::places(bool everyone) const
     {
         char p[MAX_PATH];
         const DWORD n = GetTempPathA(sizeof p, p);
+
         return n < sizeof p ? std::string(p, n) : std::string();
     }();
 
@@ -219,6 +226,7 @@ std::optional<std::string> WinComputer::variable(const std::string& name) const
 {
     char text[4096];
     const DWORD n = GetEnvironmentVariableA(name.c_str(), text, sizeof text);
+
     return n > 0 && n < sizeof text ? std::optional(std::string(text, n)) : std::nullopt;
 }
 
@@ -284,9 +292,12 @@ bool WinComputer::forDos(const std::string& program)
 
     const bool whole = std::fread(head, 1, sizeof head, file) == sizeof head;
     long at = 0;
+
     std::memcpy(&at, head + 60, 4);
+
     const bool windows = whole && at > 0 && std::fseek(file, at, SEEK_SET) == 0 && std::fread(mark, 1, 2, file) == 2 &&
                          mark[1] == 'E' && (mark[0] == 'N' || mark[0] == 'P');
+
     std::fclose(file);
     return whole && !windows;
 }
@@ -306,6 +317,7 @@ std::string WinComputer::makeShortcut(const legacy::Shortcut& shortcut)
     const std::string why = SUCCEEDED(make(kShellLink, nullptr, CLSCTX_INPROC_SERVER, kShellLinkA, &link))
                                 ? save(link, shortcut)
                                 : "Windows cannot make shortcuts here";
+
     end();
     return why;
 }
@@ -314,6 +326,7 @@ std::string WinComputer::save(void* made, const legacy::Shortcut& s) const
 {
     auto* link = static_cast<IShellLinkA*>(made);
     const Holder held(link);
+
     link->SetPath(s.target.c_str());
     link->SetArguments(s.arguments.c_str());
     link->SetDescription(s.description.c_str());
@@ -348,6 +361,7 @@ std::string WinComputer::save(void* made, const legacy::Shortcut& s) const
     }
 
     char code[24];
+
     std::snprintf(code, sizeof code, " (error %08lx)", static_cast<unsigned long>(saved));
     return "cannot write " + s.path + code;
 }

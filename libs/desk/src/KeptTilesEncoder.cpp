@@ -69,6 +69,7 @@ struct KeptTilesEncoder::State
         }
 
         const std::size_t before = tiles->size();
+
         copyBy(moves, now, g, tiles, plan);
 
         if (tiles->size() <= before / 2)
@@ -77,6 +78,7 @@ struct KeptTilesEncoder::State
         }
 
         std::vector<MoveFinder::Move> found = MoveFinder::find(now, *last, g, *tiles);
+
         found.resize(std::min(found.size(), MoveFinder::kMoves - plan->moved.size()));
         copyBy(found, now, g, tiles, plan);
         moves.clear();
@@ -141,6 +143,7 @@ struct KeptTilesEncoder::State
             }
 
             const std::size_t slot = index.add(h);
+
             shelf.put(slot, *last, rect);
             plan->leaving.emplace_back(std::uint16_t(i), std::uint16_t(slot));
         }
@@ -203,6 +206,7 @@ std::optional<Packet> KeptTilesEncoder::encode(const Frame& f, bool key, std::st
     if (!Codecs::validSize(packet.width, packet.height) || !now.pixels())
     {
         *err = "the picture cannot be read";
+
         return std::nullopt;
     }
 
@@ -263,6 +267,7 @@ std::optional<Packet> KeptTilesEncoder::encode(const Frame& f, bool key, std::st
     }
 
     *err = "cannot compress the picture";
+
     d->last.reset();
     return std::nullopt;
 }

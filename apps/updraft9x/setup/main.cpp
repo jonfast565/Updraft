@@ -24,14 +24,18 @@ int WINAPI WinMain(HINSTANCE program, HINSTANCE, char* line, int)
     if (!from.empty())
     {
         Uninstaller::waitFor(from);
+
         RemoveWizard wizard(program, from);
         const bool ran = wizard.run(nullptr);
+
         Uninstaller::removeCopy();
         return ran ? 0 : 1;
     }
 
     char self[MAX_PATH] = "";
+
     GetModuleFileNameA(nullptr, self, sizeof self - 1);
+
     const HWND behind = Backdrop::open(program);
     InstallWizard wizard(program, self);
     const bool ran = wizard.run(behind);

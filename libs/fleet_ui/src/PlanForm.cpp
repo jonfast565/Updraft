@@ -89,6 +89,7 @@ void PlanForm::ask(const rollout::Inventory& inv, const Plan& draft, Save save)
     }
 
     const rollout::VersionChange change = draft.version.value_or(rollout::VersionChange{});
+
     m_inventory = inv;
     m_plan = draft;
     m_save = std::move(save);
@@ -101,6 +102,7 @@ void PlanForm::ask(const rollout::Inventory& inv, const Plan& draft, Save save)
     m_arguments.clear();
     m_body.reset();
     m_language = q(fleet::ScriptLanguages::ids().front());
+
     std::set<std::string> groups;
 
     for (const auto& m : inv.machines)
@@ -140,6 +142,7 @@ void PlanForm::ask(const rollout::Inventory& inv, const Plan& draft, Save save)
 void PlanForm::take(const Ring& r, std::size_t at)
 {
     const Who who = !r.target.groups.empty() ? Groups : r.target.everyone() ? Everyone : Percent;
+
     m_rings.insert(m_rings.begin() + std::ptrdiff_t(at), { QStringLiteral("ring-%1").arg(++m_made), who, r });
 }
 
@@ -241,6 +244,7 @@ QString PlanForm::usualName() const
 {
     const bool known = m_plan.command || (m_what == Version ? !m_product.isEmpty() && !m_version.trimmed().isEmpty()
                                                             : m_body.has_value());
+
     return known ? q(plan().change()) : QString();
 }
 
@@ -258,6 +262,7 @@ const ProductPolicy* PlanForm::known() const
     }
 
     const auto it = m_policy->products.find(m_product.toStdString());
+
     return it == m_policy->products.end() ? nullptr : &it->second;
 }
 
@@ -383,7 +388,9 @@ void PlanForm::choosePolicy()
 void PlanForm::usePolicy(const QString& file)
 {
     m_policyFile = file;
+
     const auto text = file.isEmpty() ? std::nullopt : base::Fs::readFile(file.toStdString(), 4 << 20);
+
     m_policy.reset();
 
     if (text)
@@ -440,6 +447,7 @@ QStringList PlanForm::languages() const
 int PlanForm::language() const
 {
     const auto& ids = fleet::ScriptLanguages::ids();
+
     return int(std::ranges::find(ids, m_language.toStdString()) - ids.begin());
 }
 
@@ -562,6 +570,7 @@ void PlanForm::setPercent(const QString& ring, const QString& percent)
 
     bool ok = false;
     const int n = percent.trimmed().toInt(&ok);
+
     currentRow->ring.target.percent = ok && n >= 1 && n <= 100 ? n : 0;
     edited();
 }
@@ -616,6 +625,7 @@ QVariantList PlanForm::choices(const QString& what, int now) const
     }
 
     std::ranges::sort(values);
+
     QVariantList out;
 
     for (const int v : values)
@@ -642,6 +652,7 @@ QVariantList PlanForm::choices(const QString& what, int now) const
 Plan PlanForm::plan() const
 {
     Plan plan = m_plan;
+
     plan.rings.clear();
 
     for (const Row& r : m_rings)
@@ -671,6 +682,7 @@ Plan PlanForm::plan() const
             change.command.script.body = m_body.value_or(std::string());
             change.command.script.interpreter = m_language.toStdString();
             change.command.script.args = base::Process::splitCommand(m_arguments.toStdString());
+
             plan.command = std::move(change);
         }
     }
@@ -759,6 +771,7 @@ QString PlanForm::whyNot() const
     }
 
     const QString said = q(why);
+
     return said.at(0).toUpper() + said.mid(1) + u'.';
 }
 
@@ -771,6 +784,7 @@ void PlanForm::save()
 
     const Save then = std::exchange(m_save, {});
     const Plan currentPlan = plan();
+
     emit finished();
     then(currentPlan);
 }

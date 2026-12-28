@@ -21,6 +21,7 @@ namespace
 int digitsAt(const std::string& s, std::size_t at) // "HH:MM" parts; validTime has checked the shape
 {
     int n = 0;
+
     return Text::fixedDigits(s, at, 2, &n) ? n : 0;
 }
 
@@ -84,6 +85,7 @@ bool SystemRules::validTime(const std::string& t)
 {
     int h = 0;
     int m = 0;
+
     return t.size() == 5 && t[2] == ':' && Text::fixedDigits(t, 0, 2, &h) && Text::fixedDigits(t, 3, 2, &m) &&
            h <= 23 && m <= 59;
 }
@@ -253,6 +255,7 @@ SystemRules::Commands SystemRules::macFirewallAdd(const FirewallRule& rule, std:
     }
 
     const std::string tool = "/usr/libexec/ApplicationFirewall/socketfilterfw";
+
     return { { tool, "--add", rule.program }, { tool, "--unblockapp", rule.program } };
 }
 
@@ -456,6 +459,7 @@ std::string SystemRules::systemdTaskTimer(const TaskDef& t)
     // boot, and logon for user timers: the user manager starts with the session
     const std::string when =
         t.trigger == "daily" ? "OnCalendar=*-*-* " + t.at + ":00\nPersistent=true\n" : std::string("OnBootSec=1min\n");
+
     return "[Unit]\nDescription=Timer for " + t.name + "\n\n[Timer]\n" + when + "\n[Install]\nWantedBy=timers.target\n";
 }
 

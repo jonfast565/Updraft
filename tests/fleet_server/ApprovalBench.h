@@ -2,7 +2,7 @@
 // | File:        ApprovalBench.h                                                                     |
 // | Description: A server that hands out a folder, and the fleet whose root is somewhere else.       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A fleet server that signs, the folder it hands out, and the fleet whose root is somewhere else, for the suites.
@@ -59,6 +59,7 @@ struct ApprovalBench
     {
         std::string why;
         const auto there = TrustFile::parse(*base::Fs::readFile(updates + "/trust.json", 1 << 20), &why);
+
         REQUIRE_MESSAGE(there, why);
 
         for (const Account& a : there->accounts)
@@ -111,6 +112,7 @@ struct ApprovalBench
         std::string why;
         const auto answer = s->call("GET", "/admin/requests", admin);
         auto parsedRound = certs::RenewalRound::parse(answer.body, &why);
+
         REQUIRE_MESSAGE(parsedRound, (why + answer.text));
         return *parsedRound;
     }
@@ -118,12 +120,14 @@ struct ApprovalBench
     certs::Issuer root() const
     {
         std::string why;
+
         return *certs::Issuer::with(fleet.root.back(), fleet.rootPair.secretKey, &why);
     }
 
     static certs::Issuer::Validity days(int n)
     {
         const auto from = std::chrono::floor<std::chrono::seconds>(base::Time::now()) - std::chrono::minutes(5);
+
         return { from, from + n * std::chrono::hours(24) };
     }
 
@@ -133,9 +137,12 @@ struct ApprovalBench
         const certs::RenewalRound renewalRound = round();
         std::string why;
         auto edited = renewalRound.edit(root(), certs::Certificate::trustIn(fleet.root.front()), &why);
+
         REQUIRE_MESSAGE(edited, why);
         f(renewalRound, *edited);
+
         const auto next = edited->finish(base::Time::now(), &why);
+
         REQUIRE_MESSAGE(next, why);
         return post("/admin/trust", renewalRound.answer(*next, renewalRound.roots));
     }
@@ -152,6 +159,7 @@ struct ApprovalBench
         };
 
         const auto one = atTheRoot(approveRequest);
+
         REQUIRE_MESSAGE(one.status == 200, one.text);
     }
 
@@ -167,6 +175,7 @@ struct ApprovalBench
     std::string base() const
     {
         const auto currentPolicy = policy();
+
         return currentPolicy.json.empty() ? std::string() : base::Crypto::sha256Hex(currentPolicy.json);
     }
 
@@ -187,6 +196,7 @@ struct ApprovalBench
     {
         Trust trust = certs::Certificate::trustIn(fleet.root.front());
         std::string why;
+
         trust.take(*base::Fs::readFile(updates + "/trust.json", 1 << 20),
                    *base::Fs::readFile(updates + "/trust.json.sig", 1 << 20), &why,
                    base::Fs::readFile(updates + "/roots.json", 1 << 20).value_or(""));
@@ -199,15 +209,19 @@ struct ApprovalBench
         Trust trust = certs::Certificate::trustIn(fleet.root.front());
         std::string why;
         const auto roots = base::Fs::readFile(updates + "/roots.json", 1 << 20);
+
         trust.take(*base::Fs::readFile(updates + "/trust.json", 1 << 20),
                    *base::Fs::readFile(updates + "/trust.json.sig", 1 << 20), &why, roots.value_or(""));
+
         const auto currentPolicy = policy();
+
         return trust.verifyPolicy(currentPolicy.json, currentPolicy.signature, std::string(32, 'a'), base::Time::now());
     }
 
     bool recorded(const std::string& event, const std::string& part)
     {
         const base::Json entries = s->call("GET", "/admin/audit?limit=200", admin).body["entries"];
+
         const auto matches = [&](const base::Json& e)
         {
             return e["event"].asString() == event && base::Text::contains(e.dump(), part);

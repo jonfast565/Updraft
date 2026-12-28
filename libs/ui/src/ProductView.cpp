@@ -19,6 +19,7 @@ QString ProductView::openApplication(const QJsonObject& pending)
 bool ProductView::asks() const
 {
     const QString reason = pending().value(u"reason").toString();
+
     return !pending().isEmpty() && reason != u"rollout" && reason != u"next";
 }
 
@@ -30,6 +31,7 @@ QString ProductView::available() const
     }
 
     const QString text = action();
+
     return text == u"upgrade" || text == u"install" || text == u"downgrade" ? target() : QString();
 }
 

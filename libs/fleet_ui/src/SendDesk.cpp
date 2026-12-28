@@ -55,6 +55,7 @@ SendDesk::SendDesk(ConsoleCore* core, QObject* parent)
     const char* updates = QT_TR_NOOP("Updates");
     const char* machine = QT_TR_NOOP("Machine");
     const char* provisioning = QT_TR_NOOP("Provisioning");
+
     addForm(plain,
     {
         { CommandAction::Install, plain, updates, QT_TR_NOOP("Install a version") },
@@ -65,19 +66,33 @@ SendDesk::SendDesk(ConsoleCore* core, QObject* parent)
         { CommandAction::Resume, plain, updates, QT_TR_NOOP("Resume updates") },
         { CommandAction::Restart, plain, machine, QT_TR_NOOP("Restart") }
     });
+
     auto* packages = new PackagesForm(this);
+
     addForm(packages, { { CommandAction::Packages, packages, machine, QT_TR_NOOP("Packages and OS updates") } });
+
     auto* message = new MessageForm(this);
+
     addForm(message, { { CommandAction::Message, message, machine, QT_TR_NOOP("Show a message") } });
+
     auto* account = new LocalAccountForm(this);
+
     addForm(account, { { CommandAction::LocalAccount, account, machine, QT_TR_NOOP("Lock or change an account") } });
+
     auto* collect = new CollectForm(this);
+
     addForm(collect, { { CommandAction::Collect, collect, machine, QT_TR_NOOP("Collect files") } });
+
     auto* fetch = new FetchForm(this);
+
     addForm(fetch, { { CommandAction::Fetch, fetch, provisioning, QT_TR_NOOP("Download a file") } });
+
     auto* profiles = new BootProfilesForm(this);
+
     addForm(profiles, { { CommandAction::Netboot, profiles, provisioning, QT_TR_NOOP("Network boot") } });
+
     auto* vms = new VmListForm(this);
+
     addForm(vms, { { CommandAction::Vm, vms, provisioning, QT_TR_NOOP("Virtual machines") } });
     m_form = plain;
     connect(&m_target, &TargetModel::changed, this, &SendDesk::edited);
@@ -90,6 +105,7 @@ void SendDesk::addForm(SendForm* form, const QList<Kind>& kinds)
 {
     m_forms << form;
     m_kinds << kinds;
+
     auto onChanged = [this, form]
     {
         if (form == m_form)
@@ -141,6 +157,7 @@ void SendDesk::begin(const Request& r)
     m_open = true;
     emit changed();
     emit asked();
+
     auto config = [this, self = QPointer(this), round = ++m_round](const QJsonArray& machines)
     {
         if (self && m_open && round == m_round)
@@ -328,6 +345,7 @@ QString SendDesk::about() const
 {
     const QString approvedHere =
         tr("The command is signed here with your key. The server only relays it; machines verify the signature first.");
+
     return m_form->takenBy().isEmpty() ? approvedHere : m_form->takenBy() + QStringLiteral("\n\n") + approvedHere;
 }
 
@@ -335,6 +353,7 @@ int SendDesk::mustCount() const
 {
     const PushTarget target = m_target.target();
     const int n = plan().matched();
+
     return !target.isEmpty() && RunRules::needsNumber(target, n) ? n : 0;
 }
 
@@ -377,6 +396,7 @@ int SendDesk::period() const
     };
 
     const auto it = std::find_if(std::begin(kPeriods), std::end(kPeriods), matches);
+
     return it == std::end(kPeriods) ? int(std::size(kPeriods)) - 1 : int(it - std::begin(kPeriods));
 }
 
@@ -577,7 +597,9 @@ void SendDesk::send()
 
     m_open = false;
     emit finished();
+
     const QString id = QString::fromStdString(built.command->id);
+
     const auto openResults = [core = QPointer(m_core), id, show = m_showResults && !second()](bool ok, const QString&)
     {
         if (core && ok && show)

@@ -2,7 +2,7 @@
 // | File:        Controller.h                                                                        |
 // | Description: The one window, and updraft-client doing the work.                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ClientTask.h"
@@ -22,6 +22,7 @@
     NSWindow* m_window;
     MainView* m_view;
     updraft::macosx::MacPrograms* m_programs;
+
     // the second: while the programs are open
     NSTimer* m_timer;
     NSTimer* m_looks;

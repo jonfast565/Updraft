@@ -11,6 +11,7 @@ std::pair<double, double> PortalStream::at(double px, double py, int pixelsWide,
 {
     const double w = width > 0 ? width : pixelsWide;
     const double h = height > 0 ? height : pixelsHigh;
+
     // the far edge itself is outside the screen
     return { std::clamp(px * w, 0.0, std::max(0.0, w - 1)), std::clamp(py * h, 0.0, std::max(0.0, h - 1)) };
 }
@@ -18,6 +19,7 @@ std::pair<double, double> PortalStream::at(double px, double py, int pixelsWide,
 bool PortalStream::notifyInPixels(const std::string& currentDesktop)
 {
     const auto names = base::Text::split(currentDesktop, ':');
+
     return std::find(names.begin(), names.end(), "GNOME") != names.end();
 }
 

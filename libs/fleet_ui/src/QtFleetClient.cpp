@@ -23,6 +23,7 @@ QtFleetClient::~QtFleetClient() = default;
 fleet_client::FleetClient::Listener QtFleetClient::listener()
 {
     fleet_client::FleetClient::Listener listener;
+
     listener.machinesChanged = [this]
     {
         ++m_round;
@@ -181,6 +182,7 @@ quint64 QtFleetClient::watch(const QStringList& topics, std::function<void()> ch
 QString QtFleetClient::transport() const
 {
     const auto transport = m_client.transport();
+
     return transport ? QString::fromLatin1(live::Transports::name(*transport)) : QString();
 }
 
@@ -237,6 +239,7 @@ QJsonObject QtFleetClient::machine(const QString& id) const
     }
 
     const auto at = m_rowOf.constFind(id);
+
     return at == m_rowOf.constEnd() ? QJsonObject() : all[*at].toObject();
 }
 
@@ -248,6 +251,7 @@ QJsonObject QtFleetClient::commandsAnswer() const
 QDateTime QtFleetClient::updated() const
 {
     const auto updated = m_client.updated();
+
     return updated ? QtTime::fromStd(*updated) : QDateTime();
 }
 

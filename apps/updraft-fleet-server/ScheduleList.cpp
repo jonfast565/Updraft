@@ -90,6 +90,7 @@ std::map<std::string, ScheduleList::Last> ScheduleList::lastRuns(const std::vect
     for (const Row& r : rows ? *rows : Rows{})
     {
         Last& last = out[r.text(0)];
+
         (r.text(1) == "failed" ? last.failed : r.text(1) == "running" ? last.running : last.applied) = r.integer(2);
         last.at = std::max(last.at, r.text(3));
     }
@@ -120,6 +121,7 @@ std::optional<std::string> ScheduleList::issued(const std::string& envelope)
 {
     std::string why;
     const auto queue = CommandQueue::open(envelope, &why);
+
     return queue ? std::optional(Time::toIso(queue->issued)) : std::nullopt;
 }
 

@@ -79,6 +79,7 @@ void Theme::load()
     }
 
     m_settings->sync(); // the other app may have changed them
+
     QList<QColor> out;
 
     for (const char* key : kKeys)
@@ -122,6 +123,7 @@ void Theme::use(const QList<QColor>& colours)
 Theme* Theme::instance()
 {
     static Theme* theme = new Theme(qGuiApp);
+
     return theme;
 }
 
@@ -129,6 +131,7 @@ Theme* Theme::create(QQmlEngine* engine, QJSEngine*)
 {
     auto* own = engine ? engine->findChild<Theme*>(Qt::FindDirectChildrenOnly) : nullptr;
     Theme* theme = own ? own : instance();
+
     QJSEngine::setObjectOwnership(theme, QJSEngine::CppOwnership); // engines come and go
     return theme;
 }
@@ -157,6 +160,7 @@ void Theme::follow()
 QColor Theme::hover() const
 {
     QColor color = ink();
+
     color.setAlphaF(m_dark ? 0.08f : 0.06f);
     return color;
 }
@@ -218,6 +222,7 @@ QString Theme::mono()
     static const QString family = []
     {
         QStringList names{ QFontDatabase::systemFont(QFontDatabase::FixedFont).family() };
+
         names << QStringLiteral("Menlo") << QStringLiteral("Consolas") << QStringLiteral("DejaVu Sans Mono")
               << QStringLiteral("Courier New");
 
@@ -231,6 +236,7 @@ QString Theme::mono()
 
         return names.first();
     }();
+
     return family;
 }
 

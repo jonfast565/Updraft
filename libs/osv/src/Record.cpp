@@ -24,6 +24,7 @@ bool Record::validId(std::string_view s)
 std::optional<Record> Record::fromJson(const Json& o, std::string* why)
 {
     const Reader read(why);
+
     const auto refuse = [&](const std::string& m)
     {
         read.fail(m);

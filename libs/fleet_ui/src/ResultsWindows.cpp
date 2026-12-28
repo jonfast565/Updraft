@@ -30,7 +30,9 @@ void ResultsWindows::show(const ResultsDesk::Wanted& wanted)
     auto made = std::make_unique<One>();
     One* one = made.get();
     one->watcher = std::make_unique<ResultsWatcher>(m_client, &one->board);
+
     connect(&one->board, &ResultsBoard::keyWanted, m_client, &QtFleetClient::keyWanted);
+
     const auto onKeysChanged = [board = &one->board](bool given)
     {
         if (given)
@@ -44,6 +46,7 @@ void ResultsWindows::show(const ResultsDesk::Wanted& wanted)
         "Updraft.Fleet", "ResultsMain", { { QStringLiteral("board"), QVariant::fromValue(&one->board) } });
     one->window->setIcon(ui_style::fleetIcon());
     quick_style::WindowPlace::keep(m_settings, "windows/results", *one->window);
+
     auto onVisibleChanged = [this, one](bool on)
     {
         if (on)

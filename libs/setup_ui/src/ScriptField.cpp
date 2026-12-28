@@ -33,7 +33,11 @@ ScriptField::ScriptField(const setup::SetupSession& session, const uds::FieldIR&
     if (m_kind == Check)
     {
         std::string normal;
-        m_text = uds::validateField({ .kind = "check" }, ir.def, &normal, nullptr) ? SetupWords::q(normal)
+
+        m_text = uds::validateField(
+        {
+            .kind = "check"
+        }, ir.def, &normal, nullptr) ? SetupWords::q(normal)
                                                                                    : QStringLiteral("0");
     }
 
@@ -66,6 +70,7 @@ void ScriptField::judge()
     };
 
     std::string why;
+
     m_why = uds::validateField(m_ir, raw(), &m_normal, &why) ? QString()
                                                              : QCoreApplication::translate("QObject", why.c_str());
 }

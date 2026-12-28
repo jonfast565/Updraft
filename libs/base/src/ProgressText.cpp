@@ -41,8 +41,10 @@ std::string ProgressText::bar(double f, int width)
 {
     f = std::isfinite(f) ? std::clamp(f, 0.0, 1.0) : 0.0;
     width = std::max(1, width);
+
     const int filled = int(std::floor(f * width));
     std::string pct = std::to_string(int(std::floor(f * 100)));
+
     pct.insert(0, pct.size() < 3 ? 3 - pct.size() : 0, ' ');
     return "[" + std::string(size_t(filled), '#') + std::string(size_t(width - filled), '.') + "] " + pct + "%";
 }

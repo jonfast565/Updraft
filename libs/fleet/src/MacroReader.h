@@ -2,7 +2,7 @@
 // | File:        MacroReader.h                                                                       |
 // | Description: Reads one macro.                                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Text.h"
@@ -63,6 +63,7 @@ private:
     bool name(const base::Json& v, std::string* out)
     {
         *out = v.asString();
+
         return (v.isString() && Macro::goodName(*out)) || fail("name must be one line of 1 to 80 characters");
     }
 

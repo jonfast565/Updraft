@@ -27,6 +27,7 @@ bool parsePath(const std::string& path, std::vector<Seg>* out, std::string* err)
     if (path.empty())
     {
         *err = std::string("empty JSON path");
+
         return false;
     }
 
@@ -37,6 +38,7 @@ bool parsePath(const std::string& path, std::vector<Seg>* out, std::string* err)
         if (!match.hasMatch() || (match.captured(1).empty() && match.captured(2).empty()))
         {
             *err = ::updraft::base::Text::qtArg(std::string("invalid JSON path '%1'"), path);
+
             return false;
         }
 
@@ -54,6 +56,7 @@ bool parsePath(const std::string& path, std::vector<Seg>* out, std::string* err)
             if (!ok || n > 100000)
             {
                 *err = ::updraft::base::Text::qtArg(std::string("array index out of range in '%1'"), path);
+
                 return false;
             }
 
@@ -108,6 +111,7 @@ public:
             std::string text;
             const bool qtOk = reference::parsePath(path, &segs, &qe);
             const auto mine = JsonPath::parse(path, &text);
+
             REQUIRE_MESSAGE(qtOk == bool(mine), ::updraft::base::Crypto::toHex(seed).c_str());
 
             if (!qtOk)
@@ -116,6 +120,7 @@ public:
             }
 
             IniText ini = IniText::parse(std::string(seed.c_str(), std::size_t(seed.size())));
+
             ini.set("a", "b", "c");
             REQUIRE(ini.get("a", "b").value_or("") == "c");
         }

@@ -25,13 +25,16 @@ namespace updraft::desk
 bool WaylandDesktop::open(Scope scope, std::string* err)
 {
     close();
+
     const Permissions permissions = m_facts.permissions();
     const std::string& no = scope == Scope::Control ? permissions.control : permissions.view;
+
     m_refusal = "no-permission";
 
     if (!no.empty())
     {
         *err = no;
+
         return false;
     }
 
@@ -51,12 +54,14 @@ bool WaylandDesktop::open(Scope scope, std::string* err)
     }
 
     m_tokens.save(scope, grant.restoreToken);
+
     const auto onClosed = [this]
     {
         ended("portal-closed");
     };
 
     portal->onClosed(onClosed);
+
 #ifdef UPDRAFT_DESK_EI
     std::unique_ptr<EisInput> eis;
 
@@ -78,6 +83,7 @@ bool WaylandDesktop::open(Scope scope, std::string* err)
     }
 
     const std::lock_guard lock(m_lock);
+
     m_grant = grant;
     m_control = scope == Scope::Control;
 #ifdef UPDRAFT_DESK_EI
@@ -97,6 +103,7 @@ std::shared_ptr<Portal> WaylandDesktop::openPortal(std::string* err)
 
     auto portal = std::make_shared<Portal>(std::move(bus));
     const std::lock_guard lock(m_lock);
+
     m_portal = portal;
     return portal;
 }
@@ -104,7 +111,9 @@ std::shared_ptr<Portal> WaylandDesktop::openPortal(std::string* err)
 bool WaylandDesktop::ask(Scope scope, Portal& portal, PortalGrant* grant, std::string* err)
 {
     const std::string token = m_tokens.load(scope);
+
     m_tokens.save(scope, {}); // single use; and one that is refused must not be offered again
+
     Portal::Outcome outcome = portal.start(scope, m_facts, token, grant, err);
 
     if (outcome == Portal::Outcome::Failed && !token.empty() && !m_interrupted)
@@ -130,6 +139,7 @@ bool WaylandDesktop::connectEis(Scope scope, Portal& portal, std::unique_ptr<Eis
     }
 
     *eis = EisInput::connect(std::move(fd), err);
+
     return *eis != nullptr;
 }
 #endif
@@ -137,6 +147,7 @@ bool WaylandDesktop::connectEis(Scope scope, Portal& portal, std::unique_ptr<Eis
 void WaylandDesktop::interrupt()
 {
     m_interrupted = true;
+
     const std::lock_guard lock(m_lock);
 
     if (m_portal)
@@ -149,10 +160,12 @@ void WaylandDesktop::close()
 {
     stopCapture();
     releaseAll();
+
     std::shared_ptr<Portal> portal;
 
     {
         const std::lock_guard lock(m_lock);
+
 #ifdef UPDRAFT_DESK_EI
         m_eis.reset();
 #endif
@@ -190,6 +203,7 @@ std::vector<Display> WaylandDesktop::displays()
 bool WaylandDesktop::startCapture(int display, int, FrameSink sink, std::string* err)
 {
     stopCapture();
+
     std::shared_ptr<Portal> portal;
     std::uint32_t node = 0;
 
@@ -199,6 +213,7 @@ bool WaylandDesktop::startCapture(int display, int, FrameSink sink, std::string*
         if (!m_portal || display < 0 || std::size_t(display) >= m_grant.streams.size())
         {
             *err = "no such display";
+
             return false;
         }
 
@@ -239,6 +254,7 @@ bool WaylandDesktop::startCapture(int display, int, FrameSink sink, std::string*
     }
 
     const std::lock_guard lock(m_captureLock);
+
     m_capture = std::move(capture);
     return true;
 }
@@ -250,12 +266,14 @@ bool WaylandDesktop::inject(const InputEvent& e, std::string* err)
     if (!m_portal || !m_control)
     {
         *err = "control was not allowed";
+
         return false;
     }
 
     if (m_over)
     {
         *err = "the desktop ended the sharing";
+
         return false;
     }
 
@@ -287,6 +305,7 @@ void WaylandDesktop::onEnded(EndedFn f)
 {
     {
         const std::lock_guard lock(m_endedLock);
+
         m_ended = f;
     }
 
@@ -307,6 +326,7 @@ void WaylandDesktop::ended(const std::string& reason)
 
     {
         const std::lock_guard lock(m_endedLock);
+
         f = m_ended;
     }
 
@@ -350,12 +370,14 @@ bool WaylandDesktop::post(const InputEvent& e, std::string* err)
     if (!code)
     {
         *err = "this key does not exist here";
+
         return false;
     }
 
     if (e.kind == InputEvent::Kind::Move && (e.display < 0 || std::size_t(e.display) >= m_grant.streams.size()))
     {
         *err = "no such display";
+
         return false;
     }
 
@@ -382,6 +404,7 @@ bool WaylandDesktop::post(const InputEvent& e, std::string* err)
     {
         const PortalStream stream = m_grant.streams[std::size_t(e.display)].forNotify(currentDesktop());
         const auto [x, y] = stream.at(e.x, e.y, m_wide, m_high);
+
         return said(m_portal->move(stream.node, x, y));
     }
     case InputEvent::Kind::Button:
@@ -392,6 +415,7 @@ bool WaylandDesktop::post(const InputEvent& e, std::string* err)
     {
         const int down = m_wheelY.add(e.dy);
         const int right = m_wheelX.add(e.dx);
+
         return said((down == 0 || m_portal->scroll(0, down)) && (right == 0 || m_portal->scroll(1, right)));
     }
     case InputEvent::Kind::Text:
@@ -435,6 +459,7 @@ bool WaylandDesktop::typeByName(const std::string& utf8)
         }
 
         const int sym = keysymOf(c);
+
         ok = ok && m_portal->keysym(sym, true) && m_portal->keysym(sym, false);
     }
 
@@ -449,6 +474,7 @@ std::unique_ptr<Desktop> LinuxBackends::wayland(const std::string& stateDir, std
     if (!bus)
     {
         *why = "unsupported: no D-Bus session bus (" + err + ")";
+
         return nullptr;
     }
 
@@ -457,6 +483,7 @@ std::unique_ptr<Desktop> LinuxBackends::wayland(const std::string& stateDir, std
     if (const std::string no = facts.permissions().view; !no.empty())
     {
         *why = no;
+
         return nullptr;
     }
 

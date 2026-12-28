@@ -47,6 +47,7 @@ std::optional<WindowsResources> WindowsResources::of(std::string_view program)
     const std::uint64_t optional = coff + 20;
     const auto sections = text.u16(coff + 2);
     const auto optionalSize = text.u16(coff + 16);
+
     return sections && optionalSize
                ? std::optional(WindowsResources(program, optional, optional + *optionalSize, *sections))
                : std::nullopt;
@@ -111,6 +112,7 @@ std::string_view WindowsResources::block(std::uint32_t kind, std::optional<std::
 
     const auto address = m_file.u32(folder);
     const auto size = m_file.u32(folder + 4);
+
     return address && size && *size <= (1u << 20) ? m_file.part(placeOf(*address), *size) : std::string_view();
 }
 

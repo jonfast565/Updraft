@@ -17,6 +17,7 @@ bool SystemRecord::damaged(std::string_view text)
     }
 
     const Json parsed = Json::parse(text).value_or(Json());
+
     return !parsed["entries"].isObject() || parse(text).all().size() != parsed["entries"].size();
 }
 
@@ -91,6 +92,7 @@ std::string SystemRecord::dump() const
 SystemRecord::Entry* SystemRecord::find(const std::string& id)
 {
     const auto it = m_entries.find(id);
+
     return it == m_entries.end() ? nullptr : &it->second;
 }
 

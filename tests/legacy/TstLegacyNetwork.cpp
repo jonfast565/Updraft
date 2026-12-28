@@ -41,6 +41,7 @@ class TstLegacyNetwork
         {
             legacy::Engine engine(m, u.config(settings), u.state());
             std::string why;
+
             REQUIRE_MESSAGE(engine.open(&why), why);
 
             if (!engine.check(&why))
@@ -61,6 +62,7 @@ class TstLegacyNetwork
     {
         std::string why;
         const auto parsedAddress = Address::parse(url, Paths(Paths::Style::Windows), &why);
+
         return parsedAddress
                    ? parsedAddress->server() + "|" + std::to_string(parsedAddress->port()) + "|" + parsedAddress->path()
                    : why;
@@ -111,10 +113,13 @@ public:
         std::string why;
         const auto http = *Address::parse("http://server:81/updates", Paths(Paths::Style::Classic), &why);
         const auto file = http.under("releases").under("my fix").under("SETUP 1.EXE");
+
         UPDRAFT_COMPARE(file.path(), std::string("/updates/releases/my%20fix/SETUP%201.EXE"));
         UPDRAFT_COMPARE(file.beside(".sig").text(),
                         std::string("http://server:81/updates/releases/my%20fix/SETUP%201.EXE.sig"));
+
         const auto gopher = *Address::parse("gopher://server/1/updates", Paths(Paths::Style::Classic), &why);
+
         UPDRAFT_COMPARE(gopher.under("my fix").path(), std::string("/updates/my fix"));
         UPDRAFT_COMPARE(gopher.text(), std::string("gopher://server/1/updates")); // both are right in a browser
         UPDRAFT_COMPARE(gopher.under("channels.json").text(), std::string("gopher://server/9/updates/channels.json"));
@@ -126,9 +131,11 @@ public:
         {
             Setup setup(url);
             std::string seen;
+
             setup.m.onRun = [&](const legacy::RunRequest& r)
             {
                 std::string why;
+
                 seen = *legacy::Files::read(setup.m, r.file, 1000, &why);
             };
 
@@ -144,6 +151,7 @@ public:
     {
         Setup http(kBoth[0]);
         Setup gopher(kBoth[1]);
+
         http.install();
         gopher.install();
         UPDRAFT_COMPARE(http.server.last, std::string("server:80"));
@@ -161,6 +169,7 @@ public:
         {
             Setup setup(url);
             setup.server.piece = 1;
+
             UPDRAFT_COMPARE(setup.install(), std::string());
         }
     }
@@ -170,6 +179,7 @@ public:
         for (const char* url : kBoth)
         {
             Setup setup(url);
+
             setup.server.change = [](std::string a)
             {
                 const auto at = a.find("rem 1.0.0");
@@ -183,6 +193,7 @@ public:
 
             REQUIRE(contains(setup.install(), "is not the file the publisher approved"));
             REQUIRE(setup.m.runs.empty());
+
             setup.server.change = [](std::string a)
             {
                 const auto at = a.find("\"serial\":1");
@@ -217,6 +228,7 @@ public:
         }
 
         Setup setup(kBoth[0]); // closed politely, but too early: the length says so
+
         setup.server.change = [](const std::string& a)
         {
             return a.substr(0, a.size() - 1);
@@ -230,6 +242,7 @@ public:
     {
         Setup currentSetup("http://server:81/updates");
         currentSetup.m.systemProxies = legacy::ProxySettings::fromWindows("ftp=other:21;http=proxy:3128", "*.local");
+
         currentSetup.server.change = [](const std::string&)
         {
             return std::string("HTTP/1.0 407 Proxy Authentication Required\r\n\r\n");
@@ -259,6 +272,7 @@ public:
              { "http://localhost:81/updates", "http://127.0.0.1/updates", "gopher://server/1/updates" })
         {
             Setup setup(direct);
+
             setup.settings.set("proxy", "http://gate:8080");
             setup.install();
             REQUIRE_MESSAGE(!contains(setup.server.last, "gate"), direct);
@@ -269,6 +283,7 @@ public:
     {
         using legacy::ProxySettings;
         const auto windows = ProxySettings::fromWindows("http://Proxy.corp:80/", "10.*;*.lab.corp;<local>;169.254/16");
+
         REQUIRE(windows.http);
         UPDRAFT_COMPARE(windows.http->text(), std::string("proxy.corp:80"));
 
@@ -285,6 +300,7 @@ public:
         for (const char* none : { "", "ftp=a:21", "http=a:99999", "http=a b", "https://a:1", "http=:80" })
         {
             const auto bad = ProxySettings::fromWindows(none, "");
+
             REQUIRE_MESSAGE((!bad.http || std::string(none) == "http=a b"), none);
         }
     }
@@ -302,6 +318,7 @@ public:
             std::ptrdiff_t read(char* to, std::size_t max) override
             {
                 const std::size_t n = std::min(max, m_s.size());
+
                 std::memcpy(to, m_s.data(), n);
                 m_s.erase(0, n);
                 return std::ptrdiff_t(n);
@@ -318,15 +335,18 @@ public:
         UpdateFolder folder;
         FakeMachine machine;
         machine.https = true;
+
         machine.onFetch = [&folder](const Address& a) -> std::unique_ptr<legacy::Stream>
         {
             const bool vendor = a.server() == "acme.example";
             const auto bytes = base::Fs::readFile(
                 vendor ? folder.releaseFolder("1.0.0") + "/FIX.BAT" : folder.root() + a.path().substr(8), 1 << 24);
+
             return bytes ? std::make_unique<Text>(*bytes) : nullptr;
         };
 
         folder.policy(1);
+
         const auto change = [](Json& a, Json&)
         {
             a.erase("asset");
@@ -334,14 +354,20 @@ public:
         };
 
         folder.release("1.0.0", "FIX.BAT", change);
+
         Json json = folder.settings();
+
         json.set("source", Json().set("url", "https://server/updates"));
+
         const auto install = [&]() -> std::string
         {
             std::string why;
             const auto config = legacy::Config::fromJson(json.dump(), Paths(Paths::Style::Posix), &why, true);
+
             REQUIRE_MESSAGE(config, why);
+
             legacy::Engine engine(machine, *config, folder.state());
+
             REQUIRE(engine.open(&why));
 
             if (!engine.check(&why))
@@ -360,16 +386,19 @@ public:
             UpdateFolder none;
             FakeMachine own;
             own.https = true;
+
             own.onFetch = [&none](const Address& a) -> std::unique_ptr<legacy::Stream>
             {
                 const auto bytes =
                     base::Fs::readFile(a.server() == "acme.example" ? none.releaseFolder("1.0.0") + "/FIX.BAT"
                                                                     : none.root() + a.path().substr(8),
                                        1 << 24);
+
                 return bytes ? std::make_unique<Text>(*bytes) : nullptr;
             };
 
             none.policy(1);
+
             const auto setForeignUrl = [](Json& a, Json&)
             {
                 a.erase("asset");
@@ -378,12 +407,16 @@ public:
 
             none.release("1.0.0", "FIX.BAT", setForeignUrl);
             none.withdraw("fix");
+
             Json settings = none.settings();
+
             settings.set("source", Json().set("url", "https://server/updates"))
                 .set("external_installers", Json().set("without_grant", true));
+
             std::string why;
             legacy::Engine engine(
                 own, *legacy::Config::fromJson(settings.dump(), Paths(Paths::Style::Posix), &why, true), none.state());
+
             REQUIRE_MESSAGE((engine.open(&why) && engine.check(&why) && engine.install("fix", &why)), why);
             UPDRAFT_COMPARE(own.runs.size(), std::size_t(1));
         }
@@ -395,9 +428,11 @@ public:
         UPDRAFT_COMPARE(machine.runs.size(), std::size_t(1));
         folder.put(folder.releaseFolder("1.0.0") + "/FIX.BAT", "something else");
         folder.policy(2);
+
         std::string why;
         legacy::Engine again(machine, *legacy::Config::fromJson(json.dump(), Paths(Paths::Style::Posix), &why, true),
                              folder.state());
+
         REQUIRE((again.open(&why) && again.check(&why)));
         REQUIRE(!again.reinstall("fix", &why));
         REQUIRE(contains(why, "not the file the publisher approved"));
@@ -411,6 +446,7 @@ public:
         setup.m.ownHttps = true;
         std::string why;
         const Paths paths(Paths::Style::Posix);
+
         const auto from = [&](const char* url)
         {
             return *Address::parse(url, paths, &why, setup.m.speaksHttps());
@@ -451,6 +487,7 @@ public:
         Setup setup("http://server/updates");
         setup.m.https = setup.m.ownHttps = true; // the system's own finds nothing
         std::string why;
+
         REQUIRE(legacy::Files::read(
             setup.m, *Address::parse("https://server/updates/channels.json", Paths(Paths::Style::Posix), &why, true),
             1 << 20, &why));
@@ -464,6 +501,7 @@ public:
         {
             std::string why;
             auto address = *Address::parse(url, Paths(Paths::Style::Posix), &why, true);
+
             address.stayOn(std::move(only));
             return legacy::Files::read(s.m, address, 1 << 20, &why) ? std::string() : why;
         };
@@ -481,6 +519,7 @@ public:
         Setup setup("http://server/updates");
         setup.m.ownHttps = true;
         const char* kFile = "https://server/old/channels.json";
+
         sending(setup, "https://cdn.example/updates/channels.json?sig=a%2Fb&t=1");
         UPDRAFT_COMPARE(read(setup, kFile),
                         std::string(
@@ -500,12 +539,15 @@ public:
         })
         {
             sending(setup, bad);
+
             const std::string why = read(setup, kFile);
+
             REQUIRE_MESSAGE(contains(why, "redirect was refused"), (std::string(bad) + ": " + why));
             UPDRAFT_COMPARE(setup.server.asked.size(), std::size_t(1));
         }
 
         setup.server.asked.clear();
+
         setup.server.change = [](const std::string&)
         {
             return std::string("HTTP/1.1 301 Moved\r\nLocation: /round\r\n\r\n");
@@ -521,10 +563,13 @@ public:
         {
             Setup setup(url);
             setup.server.unreachable = true;
+
             UPDRAFT_COMPARE(setup.install(), std::string("Cannot reach server: nobody answers"));
             setup.server.unreachable = false;
             base::Fs::removeTree(setup.u.releaseFolder("1.0.0"));
+
             const std::string why = setup.install();
+
             REQUIRE_MESSAGE(
                 contains(why, "server: it does not have that file (/updates/releases/fix/v1.0.0/manifest.json)"), why);
         }
@@ -532,6 +577,7 @@ public:
         UpdateFolder folder; // a system without a network
         FakeMachine machine;
         std::string why;
+
         REQUIRE(!legacy::Files::read(machine, *Address::parse(kBoth[0], Paths(Paths::Style::Posix), &why), 100, &why));
         UPDRAFT_COMPARE(why, std::string("Cannot reach server: this client has no network"));
     }
@@ -542,6 +588,7 @@ public:
         {
             std::string why;
             const auto currentLength = Download::length(head, &why);
+
             return currentLength ? std::to_string(*currentLength) : why;
         };
 
@@ -570,12 +617,14 @@ public:
     void anEndlessHeadOrFileStops()
     {
         Setup setup(kBoth[0]);
+
         setup.server.change = [](const std::string&)
         {
             return "HTTP/1.1 200 OK\r\nX: " + std::string(1 << 20, 'x');
         };
 
         REQUIRE(contains(setup.install(), "not an answer"));
+
         setup.server.change = [](const std::string&)
         {
             return "HTTP/1.1 200 OK\r\n\r\n" + std::string(8 << 20, 'x');

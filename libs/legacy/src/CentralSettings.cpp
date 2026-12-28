@@ -58,6 +58,7 @@ bool CentralSettings::follows(std::string_view path, const Host& host)
     }
 
     const auto& all = Config::followed();
+
     return std::find(all.begin(), all.end(), path) != all.end();
 }
 
@@ -163,6 +164,7 @@ std::optional<Config> CentralSettings::load(Host& host, const std::string& folde
     if (!Files::exists(host, file))
     {
         *why = kNoneYet;
+
         return std::nullopt;
     }
 

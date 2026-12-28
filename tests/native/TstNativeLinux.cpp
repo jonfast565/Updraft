@@ -32,6 +32,7 @@ class TstNativeLinux
     base::Environment xdgEnv() const
     {
         base::Environment environment = base::Environment::system();
+
         environment.insert("HOME", home);
         environment.insert("XDG_CONFIG_HOME", home + "/.config");
         environment.insert("XDG_DATA_HOME", home + "/.local/share");
@@ -45,6 +46,7 @@ class TstNativeLinux
         base::Process::Options options;
         options.environment = xdgEnv();
         options.timeoutMs = 30000;
+
         return base::Text::trimmed(base::Process::run("xdg-mime", args, options).output);
     }
 
@@ -56,6 +58,7 @@ class TstNativeLinux
         context.localAppData = home + "/.local/share";
         context.desktop = home + "/Desktop";
         context.startMenuPrograms = home + "/.local/share/applications";
+
         return context;
     }
 
@@ -87,6 +90,7 @@ public:
 
         REQUIRE(m_dir.isValid());
         home = m_dir.path();
+
         // the tools below run as child processes of the ops: they must see the temporary home too
         test::Env::set("XDG_CONFIG_HOME", home + "/.config");
         test::Env::set("XDG_DATA_HOME", home + "/.local/share");
@@ -114,22 +118,28 @@ public:
         options.system = system();
         options.instDir = home + "/app";
         options.backupDir = home + "/backup";
+
         REQUIRE((base::Fs::makeDirs(options.instDir) &&
                  write(options.instDir + "/tool",
                        "#!/bin/sh\n"))); // xdg-mime passes over an entry whose program isn't there
         std::filesystem::permissions(base::Fs::path(options.instDir + "/tool"), std::filesystem::perms::owner_all);
+
         const RunResult result = Interpreter::run(program, options);
+
         REQUIRE_MESSAGE(result.ok, result.error.c_str());
         REQUIRE(test::File::exists(home + "/.local/share/applications/Updraft Test.desktop"));
         UPDRAFT_COMPARE(xdgMime({ "query", "default", "application/x-updrafttest" }),
                         std::string("updrafttest.updrafttest.desktop"));
+
         // update-mime-database ran: a file with the extension is recognised as the new type
         REQUIRE(write(home + "/sample.updrafttest", "x"));
         UPDRAFT_COMPARE(xdgMime({ "query", "filetype", home + "/sample.updrafttest" }),
                         std::string("application/x-updrafttest"));
 
         options.backupDir = home + "/backup2";
+
         const RunResult runResult = Interpreter::uninstall(program, result.installLog, options);
+
         REQUIRE_MESSAGE(runResult.ok, runResult.error.c_str());
         UPDRAFT_COMPARE(xdgMime({ "query", "default", "application/x-updrafttest" }),
                         std::string("other-viewer.desktop"));

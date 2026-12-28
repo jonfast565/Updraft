@@ -12,15 +12,20 @@ public:
     void anchoredWhole()
     {
         const auto re = Regex::compile("[0-9]+");
+
         REQUIRE(re);
         REQUIRE(re->matchesWhole("8080"));
         REQUIRE(!re->matchesWhole("80\n")); // \z, not $
         REQUIRE(!re->matchesWhole("x80"));
+
         const auto alt = Regex::compile("a|b"); // alternatives stay inside the anchors
+
         REQUIRE(alt->matchesWhole("b"));
         REQUIRE(!alt->matchesWhole("ab"));
         REQUIRE(!re->matchesWhole("8\xff")); // invalid UTF-8 never matches
+
         std::string err;
+
         REQUIRE(!Regex::compile("(a", &err));
         REQUIRE(!Regex::compile("a)(b"));  // cannot escape the anchoring group
         REQUIRE(!Regex::compile("a\\Cb")); // a single code unit

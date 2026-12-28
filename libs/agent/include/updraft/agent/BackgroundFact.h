@@ -3,7 +3,7 @@
 // | Description: Something slow found out now and then on a worker thread, with the last answer      |
 // |              kept.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Something slow the agent finds out on a worker thread now and then, with the last answer kept in memory: a restart,
@@ -40,6 +40,7 @@ public:
     ~BackgroundFact()
     {
         *m_alive = false;
+
         m_cancel = true; // stops a tool that is running
 
         if (m_worker.joinable())
@@ -83,6 +84,7 @@ private:
         }
 
         m_running = true;
+
         auto work = [this, alive = m_alive]
         {
             const auto isCancelled = [this]
@@ -91,6 +93,7 @@ private:
             };
 
             T found = m_collect(isCancelled);
+
             auto path = [this, alive, found = std::move(found)]
             {
                 if (!*alive)

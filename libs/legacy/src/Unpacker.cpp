@@ -78,6 +78,7 @@ Unpacker::Method Unpacker::method(int number)
     };
 
     const auto it = kMethods.find(number);
+
     return it == kMethods.end() ? nullptr : it->second;
 }
 

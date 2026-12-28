@@ -63,8 +63,10 @@ void SoftwareIcons::pump()
     while (!m_waiting.empty() && m_running.size() < std::size_t(kAtOnce))
     {
         const std::string hash = m_waiting.front();
+
         m_waiting.pop_front();
         m_running.insert(hash);
+
         auto onFetched = [this, hash, alive = std::weak_ptr<bool>(m_alive)](base::Result<FetchedFile> f)
         {
             if (!alive.expired())
@@ -80,6 +82,7 @@ void SoftwareIcons::pump()
 void SoftwareIcons::fetched(const std::string& hash, const base::Result<FetchedFile>& f)
 {
     m_running.erase(hash);
+
     const bool ok = f && SoftwareIcon::is(f->bytes, hash, false) && Fs::makeDirs(m_folder) &&
                     Fs::writeFileAtomic(file(hash), f->bytes);
 
@@ -104,12 +107,14 @@ void SoftwareIcons::keepOnly(const std::set<std::string>& named)
     };
 
     std::erase_if(m_failed, matches);
+
     const auto has = [&](const std::string& hash)
     {
         return !named.contains(hash);
     };
 
     std::erase_if(m_waiting, has);
+
     std::error_code ec;
     std::vector<fs::path> gone;
 

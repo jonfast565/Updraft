@@ -20,6 +20,7 @@ void Recent::add(const QString& kind, const QString& value)
     }
 
     QStringList values = list(kind);
+
     values.removeAll(value);
     values.prepend(value);
     s_settings->setValue("recent/" + kind, values.mid(0, kKept));

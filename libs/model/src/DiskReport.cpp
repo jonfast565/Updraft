@@ -69,6 +69,7 @@ bool DiskReport::readVolume(const Json& j, DiskReport::Volume* v)
     }
 
     *v = { j["name"].asString(), j["shown"].asString(), j["total_gb"].asNumber(), j["used_gb"].asNumber() };
+
     return v->totalGb > 0 && v->usedGb <= v->totalGb;
 }
 
@@ -93,6 +94,7 @@ bool DiskReport::readDisk(const Json& j, DiskReport::Disk* d)
     }
 
     *d = { j["name"].asString(), j["model"].asString(), j["size_gb"].asNumber(), *health, j["reason"].asString() };
+
     return true;
 }
 
@@ -258,6 +260,7 @@ std::map<std::string, Json> DiskReport::facts() const
     for (const Volume& v : volumes)
     {
         const std::string at = "volume." + v.name;
+
         out[at + ".free_gb"] = hundredth(v.totalGb - v.usedGb);
         out[at + ".total_gb"] = v.totalGb;
         out[at + ".used_percent"] = v.usedPercent();

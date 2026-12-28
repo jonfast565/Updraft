@@ -21,6 +21,7 @@ std::uint64_t Index::hash(const Image& i, const Rect& t)
         for (int x = 0; x < t.width / 2; ++x, p += 8)
         {
             std::uint64_t two;
+
             std::memcpy(&two, p, 8);
             h = (h ^ two) * 0x9FB21C651E98DF25ull;
             h ^= h >> 32;

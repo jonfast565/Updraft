@@ -37,6 +37,7 @@ std::vector<std::string> Members::added(const Plan& p, int ring, const Inventory
     const std::vector<std::string> named = p.addressed();
     const std::set<std::string> done(named.begin(), named.end());
     std::vector<std::string> out = through(p, ring, inv);
+
     const auto byCount = [&](const std::string& m)
     {
         return done.count(m) > 0;
@@ -95,6 +96,7 @@ Members::Reach Members::reachOf(const Plan& p, int ring, const Inventory& inv)
 {
     const Reach now = reachThrough(p, ring, inv);
     const Reach before = reachThrough(p, ring - 1, inv);
+
     return { std::max(0, now.machines - before.machines), now.estimate || before.estimate };
 }
 

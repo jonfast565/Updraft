@@ -21,6 +21,7 @@ RestartKeeper::RestartKeeper(io::Scheduler& scheduler, const AgentConfig::Restar
       m_timer(scheduler)
 {
     m_timer.setRepeating(true);
+
     const auto callback = [this]
     {
         tick();
@@ -53,6 +54,7 @@ bool RestartKeeper::start(const std::string& id, const std::string& by)
     plan.limit = now + std::chrono::hours(m_config.deferHours);
     plan.due = allowed(now + warning());
     plan.boot = m_host.boot();
+
     m_plan = plan;
     m_timer.start(std::chrono::seconds(5));
     say("restart planned for " + clock(plan.due));
@@ -165,6 +167,7 @@ void RestartKeeper::warn(TimePoint now)
     }
 
     const TimePoint due = allowed(std::max(m_plan->due, now + warning()));
+
     m_plan->warned = due <= now + warning() + std::chrono::minutes(1);
 
     if (due == m_plan->due && !m_plan->warned)
@@ -234,6 +237,7 @@ Json RestartKeeper::view() const
     }
 
     Json json;
+
     return json.set("command", m_plan->id)
         .set("by", m_plan->by)
         .set("at", Time::toIso(m_plan->due))
@@ -247,6 +251,7 @@ Json RestartKeeper::view() const
 void RestartKeeper::store()
 {
     Json json;
+
     json.set("command", m_plan->id)
         .set("by", m_plan->by)
         .set("limit", Time::toIso(m_plan->limit))
@@ -307,6 +312,7 @@ void RestartKeeper::say(const std::string& text)
 void RestartKeeper::finish(const std::string& outcome, const std::string& code, const std::string& detail)
 {
     const std::string id = m_plan->id;
+
     m_plan.reset();
     m_timer.stop();
     m_host.save({});
@@ -319,6 +325,7 @@ std::string RestartKeeper::clock(TimePoint t)
 {
     const base::LocalDateTime time = base::LocalTime::fromUtc(t);
     char b[32];
+
     std::snprintf(b, sizeof b, "%04d-%02d-%02d %02d:%02d", time.year, time.month, time.day, time.hour, time.minute);
     return b;
 }

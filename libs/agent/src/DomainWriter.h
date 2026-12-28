@@ -2,7 +2,7 @@
 // | File:        DomainWriter.h                                                                      |
 // | Description: Builds and edits a <domain>.                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/VmCreate.h"
@@ -30,6 +30,7 @@ public:
     static bool isHardDisk(const pugi::xml_node& d)
     {
         const std::string device = d.attribute("device").as_string("disk");
+
         return device == "disk" || device == "lun";
     }
 };

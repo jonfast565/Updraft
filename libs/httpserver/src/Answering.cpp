@@ -26,6 +26,7 @@ namespace updraft::http
 void Answering::writeStreamed(std::string head, Body body)
 {
     m_shared->open = false;
+
     auto notice = [h = std::move(head), b = std::move(body)](Peerless& c) mutable
     {
         c.answer(std::move(h), std::move(b));
@@ -48,6 +49,7 @@ std::shared_ptr<Stream> Answering::stream(std::string head)
 std::shared_ptr<WebSocket> Answering::upgrade(const Request& r, WebSocket::Options o, WebSocket::Events e)
 {
     const auto closed = e.closed;
+
     auto beginSocket = [r, o, e = std::move(e)](Peerless& c) mutable
     {
         c.beginSocket(r, o, std::move(e));

@@ -24,6 +24,7 @@ CommandOutput::CommandOutput(ConsoleCore* core, QObject* parent)
 {
     m_timer.setInterval(kPollMs);
     connect(&m_timer, &LiveTimer::timeout, this, &CommandOutput::poll);
+
     const auto onMachinesChanged = [this]
     {
         if (!m_command.isEmpty())
@@ -49,6 +50,7 @@ bool CommandOutput::has(const QString& action)
 QString CommandOutput::startOf(const QJsonValue& run)
 {
     const QString began = run[u"started"].toString();
+
     return QLocale().toString(
         QDateTime::fromString(began.isEmpty() ? run[u"received"].toString() : began, Qt::ISODate).toLocalTime(),
         tr("MMM d, HH:mm"));
@@ -174,6 +176,7 @@ void CommandOutput::take(int status, const QJsonObject& body)
 QString CommandOutput::problemOf(int status, const QJsonObject& body)
 {
     const QString message = body.value(u"message").toString();
+
     return status == 200       ? QString()
            : status == 0       ? tr("The fleet server can't be reached.")
            : message.isEmpty() ? tr("The server answered %1.").arg(status)
@@ -187,6 +190,7 @@ void CommandOutput::takeRuns(int status, const QJsonObject& body)
     m_runsProblem = problemOf(status, body);
     m_runsKnown = status == 200;
     m_runs = {};
+
     const QJsonArray all = m_runsKnown ? body.value(u"runs").toArray() : QJsonArray();
 
     QSet<QString> starts;
@@ -211,6 +215,7 @@ QString CommandOutput::keyOf(const QJsonValue& r)
 {
     const QString run = r[u"command"].toString();
     const QString machine = r[u"machine"].toString();
+
     return run.isEmpty() ? machine : run + u'@' + machine;
 }
 
@@ -281,7 +286,9 @@ QJsonObject CommandOutput::result() const
 void CommandOutput::choose(const QString& key)
 {
     m_chosen = key;
+
     const QJsonObject object = result();
+
     m_feed.show(object.value(u"command").toString(m_command), object.value(u"machine").toString(key));
     m_feed.setJob(object);
     emit changed();

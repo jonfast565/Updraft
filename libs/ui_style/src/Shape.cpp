@@ -20,13 +20,18 @@ namespace updraft::ui_style
 void Shape::paintGlyph(QPainter& painter, Glyph g, const QRectF& rect, const QColor& color)
 {
     const Shape shape = shapeFor(g);
+
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing);
+
     const qreal k = std::min(rect.width(), rect.height()) / 24.0;
+
     painter.translate(rect.center() - QPointF(12 * k, 12 * k));
     painter.scale(k, k);
+
     // a little heavier when small, so 16 px icons do not look faint
     const qreal w = k < 0.8 ? 2.0 : 1.75;
+
     painter.setPen(QPen(color, w, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin));
     painter.setBrush(Qt::NoBrush);
     painter.drawPath(shape.stroke);
@@ -39,6 +44,7 @@ void Shape::paintGlyph(QPainter& painter, Glyph g, const QRectF& rect, const QCo
 void Shape::poly(QPainterPath& p, std::initializer_list<QPointF> pts, bool close)
 {
     auto it = pts.begin();
+
     p.moveTo(*it++);
 
     for (; it != pts.end(); ++it)
@@ -56,11 +62,13 @@ void Shape::arcHead(QPainterPath& p, qreal cx, qreal cy, qreal r, qreal deg, boo
 {
     const QPointF tip = onCircle(cx, cy, r, deg);
     const qreal toRadians = qDegreesToRadians(deg);
+
     // tangent in the direction of travel (screen coordinates: y down)
     const QPointF qPointF =
         ccw ? QPointF(-std::sin(toRadians), -std::cos(toRadians)) : QPointF(std::sin(toRadians), std::cos(toRadians));
     const QPointF n(std::cos(toRadians), -std::sin(toRadians)); // outward normal
     const qreal L = 4.2;
+
     p.moveTo(tip - qPointF * L + n * L * 0.15);
     p.lineTo(tip);
     p.lineTo(tip - qPointF * L * 0.15 - n * L);

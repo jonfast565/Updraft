@@ -283,6 +283,7 @@ Json PageReader::output(const std::string& command, const std::string& machine, 
     for (const Json& c : answer["chunks"].array())
     {
         const std::int64_t seq = c["seq"].asInt();
+
         gap = gap || seq != last + 1;
         last = seq;
 
@@ -389,6 +390,7 @@ Json PageReader::openedByServer(const std::string& command, Json answer) const
     }
 
     const bool part = said == noteName(Note::Missing) || said == noteName(Note::Forged);
+
     return answer.set("sealed", noteName(part ? Note::ServerPart : Note::Server));
 }
 
@@ -400,6 +402,7 @@ Json PageReader::script(const std::string& command, Json answer) const
     otherCommand.sealedScript =
         base::Crypto::fromBase64Up(answer["sealed"].asString(), fleet::CommandCodec::kMaxSealedBytes).value_or("");
     const auto text = script(otherCommand);
+
     return text ? answer.set("script", fleet::Script::toJson(*text)) : answer;
 }
 

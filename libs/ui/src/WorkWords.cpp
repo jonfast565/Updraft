@@ -44,6 +44,7 @@ QJsonArray WorkWords::pieces(const QJsonArray& work, const QJsonObject& progress
     }
 
     QJsonArray all = work;
+
     all.prepend(QJsonObject
     {
         { QStringLiteral("job"), job },
@@ -88,6 +89,7 @@ QString WorkWords::phaseName(const QString& phase)
     };
 
     const auto it = names.find(phase);
+
     return it == names.end() ? phase : tr(it->second);
 }
 
@@ -194,6 +196,7 @@ QString WorkWords::describe(const QJsonObject& w)
     };
 
     const auto it = actions.find(w.value(u"action").toString());
+
     return QStringLiteral("%1 %2 %3")
         .arg(it == actions.end() ? tr("Install") : tr(it->second), w.value(u"product").toString(),
              w.value(u"version").toString())
@@ -236,6 +239,7 @@ QString WorkWords::stateText(const QJsonObject& w)
 bool WorkWords::stopped(const QJsonObject& job)
 {
     const QString error = job.value(u"error").toString();
+
     return error == u"cancelled" || error == u"download: cancelled" || error == u"resolve: cancelled";
 }
 
@@ -288,6 +292,7 @@ QString WorkWords::answerText(const QString& op, const QString& error, bool pend
     if (!error.isEmpty())
     {
         const auto found = refusals.find(error);
+
         return tr("The agent did not %1 it: %2.").arg(op, found == refusals.end() ? error : tr(found->second));
     }
 

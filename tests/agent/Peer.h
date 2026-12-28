@@ -3,7 +3,7 @@
 // | Description: A peer that misbehaves in one way, and remembers what it was asked and with which   |
 // |              headers.                                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/TestHttpServer.h"
@@ -44,12 +44,14 @@ public:
     std::string url() const
     {
         const std::string baseUrl = m_server.baseUrl();
+
         return baseUrl.substr(0, baseUrl.size() - 1);
     }
 
     std::vector<updraft::test::TestHttpServer::Request> asked()
     {
         const std::lock_guard guard(m_server.mutex());
+
         return m_asked;
     }
 

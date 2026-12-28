@@ -46,6 +46,7 @@ std::wstring systemDrive()
 {
     wchar_t dir[MAX_PATH] = {};
     const UINT n = GetSystemWindowsDirectoryW(dir, MAX_PATH);
+
     return n >= 2 && n < MAX_PATH && dir[1] == L':' ? std::wstring(dir, 2) : std::wstring();
 }
 
@@ -63,6 +64,7 @@ PostureFact protectionStatus(IWbemServices& wmi, const std::wstring& drive)
 
     ComPtr<IWbemClassObject> row;
     ULONG got = 0;
+
     hr = rows->Next(20000, 1, &row, &got);
 
     if (hr == HRESULT(WBEM_S_TIMEDOUT))
@@ -81,10 +83,13 @@ PostureFact protectionStatus(IWbemServices& wmi, const std::wstring& drive)
     }
 
     VARIANT v;
+
     VariantInit(&v);
     hr = row->Get(L"ProtectionStatus", 0, &v, nullptr, nullptr);
+
     const std::optional<std::int64_t> status =
         SUCCEEDED(hr) && v.vt == VT_I4 ? std::optional<std::int64_t>(v.lVal) : std::nullopt;
+
     VariantClear(&v);
     return PostureParser::bitLocker(status);
 }
@@ -101,6 +106,7 @@ PostureFact diskEncryption()
 
     ComPtr<IWbemServices> wmi;
     const HRESULT hr = Wmi::connect(L"ROOT\\CIMV2\\Security\\MicrosoftVolumeEncryption", &wmi);
+
     return FAILED(hr) ? comFailure(hr) : protectionStatus(*wmi.Get(), drive);
 }
 
@@ -159,6 +165,7 @@ PostureFact secureBoot()
 {
     FIRMWARE_TYPE type = FirmwareTypeUnknown;
     const bool bios = GetFirmwareType(&type) && type == FirmwareTypeBios;
+
     return PostureParser::windowsSecureBoot(
         Machine::number(L"SYSTEM\\CurrentControlSet\\Control\\SecureBoot\\State", L"UEFISecureBootEnabled"), bios);
 }
@@ -202,12 +209,14 @@ static void addWaitingUpdates(std::map<std::string, PostureFact>* facts, const P
     options.cancelled = cancelled;
     options.discardStderr = true;
     options.mergeStderr = false;
+
     const PostureCollector::Exec exec = [&options](const std::string& program, const std::vector<std::string>& args)
     {
         return base::Process::run(program, args, options);
     };
 
     PostureFact kbs = PostureFact::unknown("failed");
+
     const auto prompt = [&kbs](const base::Process::Outcome& x)
     {
         kbs = OsUpdates::windowsWaitingKbs(x.exitCode, x.output);

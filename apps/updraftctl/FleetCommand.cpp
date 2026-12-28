@@ -173,6 +173,7 @@ const char* const kUsageText =
 CommandLine options()
 {
     CommandLine line("updraftctl fleet", "The fleet server's admin API");
+
     line.add({ "server", "url", "Fleet server base URL (updraftfleetd)", "" })
         .add(
             {
@@ -344,7 +345,9 @@ CommandLine options()
 int FleetCommand::tartExample(Json vm, const std::string& dir)
 {
     vm.set("template", "debian-base");
+
     Json list = Json::Array{};
+
     list.push(std::move(vm));
 
     if (const int rc = Verbs::writeNew(dir, { { "vms.json", Json().set("vms", std::move(list)).dump(2) + "\n" } });
@@ -364,6 +367,7 @@ std::string FleetCommand::profilesFor(const std::string& profiles, const std::st
 {
     const auto doc = Json::parse(profiles);
     Json profile = (*doc)["profiles"].array().front();
+
     profile.set("mac", mac);
     return Json().set("profiles", Json::Array{ std::move(profile) }).dump(2) + "\n";
 }
@@ -371,6 +375,7 @@ std::string FleetCommand::profilesFor(const std::string& profiles, const std::st
 CommandLine FleetCommand::vmOptions()
 {
     CommandLine line("updraftctl fleet vm", "Virtual machines for the VM host role");
+
     line.add({ "dir", "folder", "where to write vms.json, profiles.json and the answer file", "" })
         .add({ "hypervisor", "name", updraft::fleet::Vms::hypervisorList(), "" })
         .add({ "guest", "name", "debian (default) or windows", "" })
@@ -382,6 +387,7 @@ CommandLine FleetCommand::vmOptions()
 Json FleetCommand::vmSpec(const std::string& guest, const std::string& arch)
 {
     const bool windows = guest == "windows";
+
     return Json()
         .set("arch", arch)
         .set("cpus", windows ? 4 : 2)
@@ -407,6 +413,7 @@ void FleetCommand::sayNext(const std::string& dir, const std::string& guest, con
 Json FleetCommand::labVm(const std::string& hypervisor, const std::string& mac, const std::string& boot)
 {
     Json vm;
+
     vm.set("op", "create")
         .set("name", "lab01")
         .set("hypervisor", hypervisor)
@@ -427,6 +434,7 @@ int FleetCommand::vm(const std::vector<std::string>& args)
     const std::string hypervisor =
         line.parse(args, &why) && !line.helpRequested() ? line.value("hypervisor") : std::string();
     const std::string guest = line.isSet("guest") ? line.value("guest") : "debian";
+
     const auto matches = [&](const VmExample& example)
     {
         return hypervisor == example.hypervisor;
@@ -455,7 +463,9 @@ int FleetCommand::vm(const std::vector<std::string>& args)
     }
 
     vm.set("spec", vmSpec(guest, arch));
+
     Json list = Json::Array{};
+
     list.push(std::move(vm));
 
     updraft::fleet::Vms checked;
@@ -492,6 +502,7 @@ std::string FleetCommand::tokenFor(const std::string& server, const std::string&
     }
 
     const char* env = std::getenv("UPDRAFT_FLEET_TOKEN");
+
     return env && *env ? env : LoginCommand::savedToken(server);
 }
 
@@ -532,6 +543,7 @@ std::optional<Json> FleetCommand::find(const std::string& server, const std::str
     }
 
     *error = "this fleet server is too old to find machines by a condition or a tag";
+
     return std::nullopt;
 }
 
@@ -544,6 +556,7 @@ std::map<std::string, std::string> FleetCommand::queryOf(const std::string& path
          found == std::string::npos ? std::vector<std::string>() : Text::split(path.substr(found + 1), '&'))
     {
         const std::size_t eq = part.find('=');
+
         query[part.substr(0, eq)] =
             eq == std::string::npos ? std::string() : updraft::base::Url::percentDecode(part.substr(eq + 1));
     }
@@ -586,6 +599,7 @@ std::string FleetCommand::newestVersionLine(const Json& product, double maxRate,
     const double rate = newest["failure_rate"].asNumber();
     *above = rate > maxRate;
     char pct[32];
+
     std::snprintf(pct, sizeof pct, rate * 100 < 10 ? "%.1f" : "%.0f", rate * 100);
     return "newest " + newest["version"].asString() + ": " + Verbs::num(newest["attempts"]) + " attempt(s), " +
            Verbs::num(newest["failed"]) + " failed (" + pct + "%)";
@@ -653,6 +667,7 @@ std::optional<std::vector<std::string>> FleetCommand::machineIds(const std::stri
             *error = found.empty() ? "no machine is \"" + one + "\" (updraftctl fleet machines lists them)"
                                    : "\"" + one + "\" could be " + std::to_string(found.size()) +
                                          " machines: " + Text::join(found, ", ");
+
             return std::nullopt;
         }
 
@@ -941,5 +956,6 @@ int FleetCommand::runVerb(CommandLine& line)
     }
 
     const Verbs verbs(line);
+
     return (verbs.*verb->second)();
 }

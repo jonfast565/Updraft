@@ -2,7 +2,7 @@
 // | File:        ThisComputer.h                                                                      |
 // | Description: Makes this computer work for a test fleet, in memory, for the length of one test.   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The fleet that this computer works for, for one test: in memory, and none again afterwards.
@@ -31,6 +31,7 @@ public:
     {
         auto known = std::make_unique<keys::KnownFleet>(std::string());
         std::string why;
+
         REQUIRE_MESSAGE(known->setRoot(fleet.root.front(), &why), why);
         REQUIRE_MESSAGE(known->take(fleet.json(), fleet.sig(), &why) == Trust::Taken::Changed, why);
         keys::KnownFleet::use(std::move(known));

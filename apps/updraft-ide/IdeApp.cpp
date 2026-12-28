@@ -24,15 +24,19 @@ IdeApp::IdeApp(QApplication& app)
 int IdeApp::run()
 {
     QCommandLineParser parser;
+
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addPositionalArgument("script", "Scripts to open", "[script.uds...]");
     parser.process(m_app);
 
     quick_style::Theme::instance()->keepIn(quick_style::Theme::sharedSettings());
+
     QSettings settings;
     ide_ui::IdeWindow window(&settings);
+
     window.takeFiles();
+
     // Quitting is closing the window: unsaved changes are asked about.
     QObject::connect(&window, &ide_ui::IdeWindow::quitRequested, window.window(), &QWindow::close);
     window.show();

@@ -3,7 +3,7 @@
 // | Description: Reads the packed collection of install scripts with Qt, for the tests that compare  |
 // |              the script language with its Qt twin.                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Corpus.h"
@@ -35,6 +35,7 @@ inline bool readCorpus(Corpus* c, QString* why)
     if (!file.open(QIODevice::ReadOnly))
     {
         *why = "cannot read " + kCorpus;
+
         return false;
     }
 
@@ -42,6 +43,7 @@ inline bool readCorpus(Corpus* c, QString* why)
     std::string text;
 
     pkg::ZstdDecompressor decompressor;
+
     const auto append = [&](std::string_view d)
     {
         text.append(d);
@@ -52,6 +54,7 @@ inline bool readCorpus(Corpus* c, QString* why)
         feed || !decompressor.finished())
     {
         *why = "corrupt corpus";
+
         return false;
     }
 
@@ -63,11 +66,13 @@ inline bool readCorpus(Corpus* c, QString* why)
     {
         const std::size_t nl = text.find('\n', at);
         const auto line = base::Json::parse(std::string_view(text).substr(at, nl - at), nullptr, po);
+
         at = nl == std::string::npos ? text.size() : nl + 1;
 
         if (!line)
         {
             *why = "bad corpus line";
+
             return false;
         }
 
@@ -94,6 +99,7 @@ inline QString firstDifference(const QString& a, const QString& b)
     }
 
     const qsizetype from = std::max<qsizetype>(0, i - 80);
+
     return a.mid(from, 200) + "\n vs\n " + b.mid(from, 200);
 }
 

@@ -16,6 +16,7 @@ int Migrator::currentVersion(Database& db) const
     }
 
     const auto* number = std::get_if<std::int64_t>(&*scalar);
+
     return number ? static_cast<int>(*number) : 0;
 }
 

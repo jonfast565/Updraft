@@ -3,7 +3,7 @@
 // | Description: Turns an updraftctl sub-command and its arguments into the request to send, from a  |
 // |              table.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Request.h"
@@ -23,6 +23,7 @@ class Requests
     {
         int v = 0;
         const auto result = std::from_chars(s.data(), s.data() + s.size(), v);
+
         return result.ec == std::errc() && result.ptr == s.data() + s.size() ? v : 0;
     }
 

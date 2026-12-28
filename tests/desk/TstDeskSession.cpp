@@ -31,6 +31,7 @@ std::string tryJoin(RelayLink::Options o)
     std::mutex lock;
     std::condition_variable changed;
     std::string result;
+
     const auto say = [&](const std::string& r)
     {
         {
@@ -47,26 +48,32 @@ std::string tryJoin(RelayLink::Options o)
 
     RelayLink link(std::move(o));
     Link::Events events;
+
     events.opened = [&]
     {
         say("opened");
     };
 
     events.received = [](const std::string&) {};
+
     events.closed = [&](const std::string& r)
     {
         say(r);
     };
 
     link.open(std::move(events));
+
     std::unique_lock guard(lock);
+
     const auto hasEnded = [&]
     {
         return !result.empty();
     };
 
     changed.wait_for(guard, std::chrono::seconds(8), hasEnded);
+
     const std::string text = result;
+
     guard.unlock();
     link.close();
     return text;
@@ -84,6 +91,7 @@ public:
         Rig rig({ 320, 200, 1, 60, true });
         std::atomic<int> attention{ 0 };
         rig.host.unattended = true;
+
         rig.host.attention = [&attention]
         {
             ++attention;
@@ -93,6 +101,7 @@ public:
         REQUIRE(rig.startRelay());
         rig.startHost();
         rig.startViewer();
+
         const auto done = [&]
         {
             return rig.pictures > 2 && rig.welcome;
@@ -104,10 +113,12 @@ public:
         {
             rig.desktop.setSession(s);
             std::this_thread::sleep_for(milliseconds(900));
+
             int before = 0;
 
             {
                 const std::lock_guard guard(rig.lock);
+
                 before = rig.pictures;
             }
 
@@ -130,13 +141,16 @@ public:
         };
 
         REQUIRE(test::Wait::until(hasAttention));
+
         const auto typed = rig.desktop.injected();
+
         const auto matches = [](const auto& i)
         {
             return i.event.usage == 0x04;
         };
 
         REQUIRE(std::ranges::any_of(typed, matches));
+
         const auto isDeleteKey = [](const auto& i)
         {
             return i.event.usage == 0x4C;
@@ -145,6 +159,7 @@ public:
         REQUIRE(std::ranges::none_of(typed, isDeleteKey));
         REQUIRE(rig.desktop.holdsNothing());
         rig.desktop.setSession(SessionState::Unknown); // another person's session came to the screen
+
         const auto hasMoved = [&]
         {
             return rig.hostEnded == "session-moved";
@@ -158,9 +173,11 @@ public:
     {
         Rig rig({ 400, 300, 1, 60, true, TestDesktop::Scene::Still, true });
         rig.viewer.lighter = true;
+
         REQUIRE(rig.startRelay());
         rig.startHost();
         rig.startViewer();
+
         const auto done = [&]
         {
             return rig.pictures > 0 && rig.welcome && rig.look && !rig.pointedAt.empty();
@@ -169,6 +186,7 @@ public:
         REQUIRE_MESSAGE(rig.waitFor(done), rig.said());
         REQUIRE((rig.welcome->lighter && rig.welcome->pointerApart));
         UPDRAFT_COMPARE(int(rig.shown.codec), int(Codec::KeptTiles));
+
         const int pictures = rig.pictures;
         const std::size_t told = rig.pointedAt.size();
 
@@ -178,6 +196,7 @@ public:
         }
 
         rig.v->send(InputEvent::press(MouseButton::Left, true));
+
         const auto hasTyped = [&]
         {
             return !rig.desktop.injected().empty() &&
@@ -185,18 +204,22 @@ public:
         };
 
         REQUIRE(test::Wait::until(hasTyped));
+
         const auto in = rig.desktop.injected();
+
         UPDRAFT_COMPARE(in.size(), std::size_t(101)); // the whole way, and then the press
         REQUIRE(std::abs((in.end() - 2)->event.x - 0.99) < 1e-4);
         std::this_thread::sleep_for(milliseconds(700));
 
         {
             const std::lock_guard guard(rig.lock);
+
             REQUIRE_MESSAGE((rig.pictures == pictures && rig.pointedAt.size() == told),
                             rig.said()); // it is where the viewer put it: nothing to say
         }
 
         rig.desktop.movePointer(0.1, 0.2); // the person there
+
         const auto isPointerSeen = [&]
         {
             return rig.pointedAt.size() > told && std::abs(rig.pointedAt.back().x - 0.1) < 1e-4;
@@ -204,6 +227,7 @@ public:
 
         REQUIRE_MESSAGE(rig.waitFor(isPointerSeen), rig.said());
         rig.desktop.movePointer(0.1, 0.2, false);
+
         const auto isPointerHidden = [&]
         {
             return !rig.pointedAt.back().visible;
@@ -212,17 +236,21 @@ public:
         REQUIRE_MESSAGE(rig.waitFor(isPointerHidden), rig.said());
         rig.desktop.setSession(SessionState::Secure); // nothing of it while the system asks something
         std::this_thread::sleep_for(milliseconds(700));
+
         const auto places = [&]
         {
             const std::lock_guard guard(rig.lock);
+
             return rig.pointedAt.size();
         };
 
         const std::size_t before = places();
+
         rig.desktop.movePointer(0.9, 0.9);
         std::this_thread::sleep_for(milliseconds(500));
         UPDRAFT_COMPARE(places(), before);
         rig.desktop.setSession(SessionState::Active);
+
         const auto isPointerBack = [&]
         {
             return rig.pointedAt.size() > before && rig.pointedAt.back().visible;
@@ -230,6 +258,7 @@ public:
 
         REQUIRE_MESSAGE(rig.waitFor(isPointerBack), rig.said());
         rig.v->end();
+
         const auto hasEnded = [&]
         {
             return !rig.hostEnded.empty();
@@ -243,34 +272,43 @@ public:
     {
         Rig rig({ 320, 200, 1, 60, true });
         rig.viewer.lighter = true;
+
         REQUIRE(rig.startRelay());
         rig.startHost();
         rig.startViewer();
+
         const auto done = [&]
         {
             return rig.pictures > 5;
         };
 
         REQUIRE_MESSAGE(rig.waitFor(done), rig.said());
+
         const auto within = [&](int ms)
         {
             int before = 0;
 
             {
                 const std::lock_guard guard(rig.lock);
+
                 before = rig.pictures;
             }
 
             std::this_thread::sleep_for(milliseconds(ms));
+
             const std::lock_guard guard(rig.lock);
+
             return rig.pictures - before;
         };
 
         rig.v->setWatched(false);
         std::this_thread::sleep_for(milliseconds(300));
+
         const int hidden = within(2000);
+
         REQUIRE_MESSAGE((hidden >= 1 && hidden <= 4), hidden);
         rig.v->setWatched(true);
+
         const auto hasNewPictures = [&]
         {
             return rig.pictures > 20 + hidden;
@@ -283,9 +321,11 @@ public:
     void nothingLighterUnlessAskedFor()
     {
         Rig rig({ 320, 200, 1, 60, true, TestDesktop::Scene::Still, true });
+
         REQUIRE(rig.startRelay());
         rig.startHost();
         rig.startViewer();
+
         const auto done = [&]
         {
             return rig.pictures > 0 && rig.welcome;
@@ -294,9 +334,12 @@ public:
         REQUIRE_MESSAGE(rig.waitFor(done), rig.said());
         REQUIRE((!rig.welcome->lighter && !rig.welcome->pointerApart && !rig.look));
         UPDRAFT_COMPARE(int(rig.shown.codec), int(Codec::Tiles));
+
         const int pictures = rig.pictures;
+
         rig.v->setWatched(false); // says nothing to such a machine
         rig.v->send(InputEvent::move(0, 0.9, 0.9));
+
         const auto hasNewPicture = [&]
         {
             return rig.pictures > pictures;
@@ -310,9 +353,11 @@ public:
     void picturesInputAndACleanEnd()
     {
         Rig rig({ 400, 300, 2, 60, true });
+
         REQUIRE(rig.startRelay());
         rig.startHost();
         rig.startViewer();
+
         const auto done = [&]
         {
             return rig.pictures > 5 && rig.welcome;
@@ -322,7 +367,9 @@ public:
         UPDRAFT_COMPARE(rig.code, rig.h->code());
         UPDRAFT_COMPARE(rig.seenKey, rig.machine.publicKey);
         UPDRAFT_COMPARE(rig.welcome->displays.size(), std::size_t(2));
+
         const Image& shown = *rig.shown.image; // smaller when this computer is too busy to keep up
+
         REQUIRE((shown.width() <= 400 && std::abs(shown.width() * 3 - shown.height() * 4) <= 8));
 
         rig.v->send(InputEvent::move(0, 0.1, 0.1));
@@ -335,23 +382,29 @@ public:
         rig.v->send(InputEvent::press(MouseButton::Left, true));
         rig.v->send(InputEvent::press(MouseButton::Left, false));
         rig.v->send(InputEvent::key(0x04, true));
+
         const auto hasClicked = [&]
         {
             return !rig.desktop.injected().empty() && rig.desktop.injected().back().event.kind == InputEvent::Kind::Key;
         };
 
         REQUIRE(test::Wait::until(hasClicked));
+
         const auto in = rig.desktop.injected();
+
         REQUIRE_MESSAGE(in.size() < 12, in.size()); // the moves were merged; the presses were not
+
         const auto matches = [](const auto& i)
         {
             return i.event.kind == InputEvent::Kind::Button;
         };
 
         const auto press = std::ranges::find_if(in, matches);
+
         REQUIRE(std::abs((press - 1)->event.y - 0.49) < 1e-6); // the press comes after the newest move
 
         rig.v->select(1);
+
         const auto isOtherDisplay = [&]
         {
             return rig.welcome->display == 1;
@@ -360,6 +413,7 @@ public:
         REQUIRE(rig.waitFor(isOtherDisplay));
         REQUIRE(!rig.desktop.holdsNothing());
         rig.v->end();
+
         const auto hasEnded = [&]
         {
             return !rig.hostEnded.empty();
@@ -372,6 +426,7 @@ public:
         REQUIRE(!rig.desktop.isOpen());
         UPDRAFT_COMPARE(rig.summary->keys, 1);
         UPDRAFT_COMPARE(rig.summary->clicks, 1);
+
         const auto isUsedUp = [&]
         {
             return rig.relay->sessions() == 0;
@@ -384,9 +439,11 @@ public:
     {
         Rig rig;
         rig.host.scope = Scope::View;
+
         REQUIRE(rig.startRelay());
         rig.startHost();
         rig.startViewer();
+
         const auto done = [&]
         {
             return rig.pictures > 0;
@@ -397,6 +454,7 @@ public:
         rig.v->send(InputEvent::key(0x04, true));
         rig.v->send(InputEvent::type("x"));
         rig.v->playMacro(R"({"name":"m","steps":[{"key":"a"}]})");
+
         const auto hasNotices = [&]
         {
             return rig.notices.size() >= 2;
@@ -489,6 +547,7 @@ public:
             REQUIRE(rig.startRelay());
             rig.startHost();
             rig.startViewer();
+
             const auto done = [&]
             {
                 return rig.pictures > 0;
@@ -497,6 +556,7 @@ public:
             REQUIRE(rig.waitFor(done));
             rig.v->send(InputEvent::key(fleet::Keys::kShift, true));
             rig.v->send(InputEvent::press(MouseButton::Right, true));
+
             const auto hasTyped = [&]
             {
                 return rig.desktop.injected().size() >= 2;
@@ -504,6 +564,7 @@ public:
 
             REQUIRE(test::Wait::until(hasTyped));
             c.cause(rig);
+
             const auto hasEnded = [&]
             {
                 return !rig.hostEnded.empty();
@@ -538,15 +599,19 @@ public:
         Rig rig;
         rig.host.quietRelease = milliseconds(700);
         rig.host.quietEnd = milliseconds(2500);
+
         REQUIRE(rig.startRelay());
         rig.startHost();
+
         const auto dropWhenSilent = [&](int, std::string m)
         {
             const std::lock_guard guard(lock);
+
             return silent ? std::vector<std::string>{} : std::vector<std::string>{ std::move(m) };
         };
 
         rig.startViewer(std::make_unique<Tamper>(std::make_unique<RelayLink>(rig.link(false)), dropWhenSilent));
+
         const auto done = [&]
         {
             return rig.pictures > 0;
@@ -554,6 +619,7 @@ public:
 
         REQUIRE(rig.waitFor(done));
         rig.v->send(InputEvent::key(fleet::Keys::kShift, true));
+
         const auto hasTypedOnce = [&]
         {
             return rig.desktop.injected().size() == 1;
@@ -563,6 +629,7 @@ public:
 
         {
             const std::lock_guard guard(lock);
+
             silent = true;
         }
 
@@ -573,6 +640,7 @@ public:
 
         REQUIRE(test::Wait::until(holdsNothing));
         REQUIRE(rig.hostEnded.empty());
+
         const auto hasHostEnded = [&]
         {
             return !rig.hostEnded.empty();
@@ -621,11 +689,16 @@ public:
             for (const bool fromHost : { true, false })
             {
                 Rig rig;
+
                 REQUIRE(rig.startRelay());
+
                 auto bent = std::make_unique<Tamper>(std::make_unique<RelayLink>(rig.link(fromHost)), change);
+
                 rig.startHost(fromHost ? std::move(bent) : nullptr);
                 rig.startViewer(fromHost ? nullptr : std::move(bent));
+
                 const std::string& ended = fromHost ? rig.viewerEnded : rig.hostEnded;
+
                 const auto done = [&]
                 {
                     return !ended.empty();
@@ -643,9 +716,11 @@ public:
             // another machine's key than the one it was vouched for with
             Rig rig;
             rig.viewer.expectedKey = base::Crypto::generateKeyPair().publicKey;
+
             REQUIRE(rig.startRelay());
             rig.startHost();
             rig.startViewer();
+
             const auto done = [&]
             {
                 return !rig.viewerEnded.empty();
@@ -660,9 +735,11 @@ public:
             // that key itself is welcome
             Rig rig;
             rig.viewer.expectedKey = rig.machine.publicKey;
+
             REQUIRE(rig.startRelay());
             rig.startHost();
             rig.startViewer();
+
             const auto done = [&]
             {
                 return rig.pictures > 0;
@@ -675,10 +752,12 @@ public:
             // a signature for another machine
             Rig rig;
             rig.viewer.machineId = "x";
+
             REQUIRE(rig.startRelay());
             rig.startHost();
             rig.machineId = std::string(64, 'b');
             rig.startViewer();
+
             const auto done = [&]
             {
                 return !rig.viewerEnded.empty();
@@ -691,14 +770,17 @@ public:
         {
             // someone with the ticket but not the grant's key: it cannot make a single valid message
             Rig rig;
+
             REQUIRE(rig.startRelay());
             rig.startHost();
             rig.viewer.keys = Handshake::KeyPair::make();
+
             // the machine's signature names the real viewer, so an impostor must skip that check: speak to the relay
             // directly
             RelayLink impostor(rig.link(false));
             Link::Events events;
             std::string fake;
+
             events.received = [&](const std::string& m)
             {
                 const auto hello = Handshake::decode(m);
@@ -715,6 +797,7 @@ public:
 
             events.closed = [](const std::string&) {};
             impostor.open(std::move(events));
+
             const auto done = [&]
             {
                 return !rig.hostEnded.empty();
@@ -733,8 +816,10 @@ public:
     void aRelayPosingAsTheMachineGetsNoInput()
     {
         Rig rig;
+
         rig.viewer.expectedKey.clear();
         REQUIRE(rig.startRelay());
+
         const auto posing = base::Crypto::generateKeyPair();
         TestDesktop fake(TestDesktop::Options
         {
@@ -744,13 +829,16 @@ public:
             60,
             true
         });
+
         rig.host.session = rig.session;
         rig.host.viewerKey = rig.viewer.keys.publicKey; // from the signed command, which the relay can read
         rig.host.machineId = rig.machineId;
+
         HostSession real(rig.desktop, rig.host, {}); // the machine itself, which never gets through
         HostSession impostor(fake, rig.host, {});
         const std::string text =
             fleet::SessionProof::text(rig.session, rig.viewer.keys.publicKey, impostor.publicKey(), rig.machineId);
+
         impostor.start(
         {
             posing.publicKey,
@@ -758,6 +846,7 @@ public:
         },
                        std::make_unique<RelayLink>(rig.link(true)));
         rig.startViewer();
+
         const auto done = [&]
         {
             return rig.pictures > 3;
@@ -774,6 +863,7 @@ public:
         REQUIRE(fake.injected().empty());
         rig.v->confirm();
         rig.v->send(InputEvent::key(0x04, true));
+
         const auto hasTypedOnce = [&]
         {
             return fake.injected().size() == 1;
@@ -820,6 +910,7 @@ public:
         options.keys = keys;
         options.codecs = { Codec::Tiles };
         ViewerSession::Events events;
+
         events.picture = [&](const ViewerSession::Shown&)
         {
             while (hold)
@@ -831,26 +922,33 @@ public:
         events.ended = [&](const std::string& r)
         {
             const std::lock_guard guard(lock);
+
             ended = r;
         };
 
         ViewerSession session(std::move(link), std::move(options), std::move(events));
+
         session.start();
+
         const auto done = [&]
         {
             return direct->open_.load();
         };
 
         REQUIRE(test::Wait::until(done));
+
         auto host = Handshake::host(hostKeys, keys.publicKey, currentText);
+
         direct->e.received(Handshake::encode(
             {
                 hostKeys.publicKey, machine.publicKey,
                 updraft::Signature::make(updraft::DocumentKind::Session, currentText, machine.secretKey)->signature
             }));
+
         TilesEncoder enc;
         std::string why;
         const auto encoded = enc.encode({ TestDesktop::pattern(640, 400, 0, 0), {}, {} }, true, &why);
+
         REQUIRE(encoded->data.size() < Messages::kChunk);
 
         for (std::uint32_t n = 1; n <= 200; ++n)
@@ -870,9 +968,11 @@ public:
         }
 
         hold = false;
+
         const auto hasEnded = [&]
         {
             const std::lock_guard guard(lock);
+
             return !ended.empty();
         };
 
@@ -929,16 +1029,20 @@ public:
         HostSession session(desktop, options, {});
         auto link = std::make_unique<Stuck>();
         Stuck* stuck = link.get();
+
         session.start({ std::string(32, 'k'), std::string(64, 's') }, std::move(link));
+
         const auto done = [&]
         {
             return stuck->sent == 1;
         };
 
         REQUIRE(test::Wait::until(done));
+
         auto viewer =
             Handshake::viewer(keys, session.publicKey(),
                               fleet::SessionProof::text(options.session, keys.publicKey, session.publicKey(), "m"));
+
         stuck->e.received(viewer->channel.seal(Wire::encode(Messages::Ready
         {
             { Codec::Tiles },
@@ -962,6 +1066,7 @@ public:
         std::atomic<bool> locked{ false };
         std::atomic<int> after{ 0 };
         std::atomic<std::uint64_t> lockedAt{ 0 };
+
         rig.onPicture = [&](const ViewerSession::Shown& s)
         {
             if (locked && s.captured > lockedAt)
@@ -973,6 +1078,7 @@ public:
         REQUIRE(rig.startRelay());
         rig.startHost();
         rig.startViewer();
+
         const auto done = [&]
         {
             return rig.pictures > 10;
@@ -983,6 +1089,7 @@ public:
         lockedAt = std::uint64_t(
             std::chrono::duration_cast<std::chrono::microseconds>(Clock::now().time_since_epoch()).count());
         locked = true;
+
         const auto hasEnded = [&]
         {
             return !rig.hostEnded.empty();
@@ -998,9 +1105,11 @@ public:
     void aSystemPromptNeitherKeepsKeysNorTheSession()
     {
         Rig rig;
+
         REQUIRE(rig.startRelay());
         rig.startHost();
         rig.startViewer();
+
         const auto done = [&]
         {
             return rig.pictures > 0;
@@ -1008,6 +1117,7 @@ public:
 
         REQUIRE(rig.waitFor(done));
         rig.v->send(InputEvent::key(fleet::Keys::kShift, true));
+
         const auto holdsKey = [&]
         {
             return !rig.desktop.holdsNothing();
@@ -1020,6 +1130,7 @@ public:
         REQUIRE(!rig.desktop.holdsNothing()); // still pending, not forgotten
         rig.desktop.refuseReleases(false);
         rig.desktop.setSession(SessionState::Active);
+
         const auto holdsNothing = [&]
         {
             return rig.desktop.holdsNothing();
@@ -1030,9 +1141,11 @@ public:
 
         Rig shorter;
         shorter.host.longest = milliseconds(1200);
+
         REQUIRE(shorter.startRelay());
         shorter.startHost();
         shorter.startViewer();
+
         const auto hasPicture = [&]
         {
             return shorter.pictures > 0;
@@ -1040,6 +1153,7 @@ public:
 
         REQUIRE_MESSAGE(shorter.waitFor(hasPicture), shorter.said());
         shorter.desktop.setSession(SessionState::Secure);
+
         const auto hasShorterEnded = [&]
         {
             return !shorter.hostEnded.empty();
@@ -1052,9 +1166,11 @@ public:
     void endStopsAMacroAtOnce()
     {
         Rig rig;
+
         REQUIRE(rig.startRelay());
         rig.startHost();
         rig.startViewer();
+
         const auto done = [&]
         {
             return rig.pictures > 0;
@@ -1062,6 +1178,7 @@ public:
 
         REQUIRE(rig.waitFor(done));
         rig.v->playMacro(R"({"name":"m","repeat":1000,"steps":[{"text":"aaaaaaaaaa"}]})");
+
         const auto hasTyped = [&]
         {
             return rig.desktop.injected().size() > 5;
@@ -1069,7 +1186,9 @@ public:
 
         REQUIRE(test::Wait::until(hasTyped));
         rig.h->end("ended-here");
+
         const std::size_t then = rig.desktop.injected().size();
+
         const auto hasEnded = [&]
         {
             return !rig.hostEnded.empty();
@@ -1085,9 +1204,11 @@ public:
         Rig rig;
         RelayServer::Options options;
         options.maxSessions = 2;
+
         REQUIRE(rig.startRelay(options));
         rig.startHost();
         rig.startViewer();
+
         const auto done = [&]
         {
             return rig.pictures > 0;
@@ -1096,28 +1217,36 @@ public:
         REQUIRE(rig.waitFor(done));
         UPDRAFT_COMPARE(tryJoin(rig.link(false)), std::string("taken")); // a second viewer
         UPDRAFT_COMPARE(tryJoin(rig.link(true)), std::string("taken"));
+
         auto bad = rig.link(false);
         bad.ticket = fleet::RelayTicket::agent("report", rig.session); // the other side's ticket
+
         UPDRAFT_COMPARE(tryJoin(bad), std::string("refused"));
         bad.ticket = "admin";
         UPDRAFT_COMPARE(tryJoin(bad), std::string("refused"));
+
         auto unknown = rig.link(false);
         unknown.session = fleet::DesktopGrant::newSession();
         unknown.ticket = fleet::RelayTicket::viewer("admin", unknown.session);
+
         UPDRAFT_COMPARE(tryJoin(unknown), std::string("refused")); // no signed command brought this session
 
         const auto later = base::Time::now() + std::chrono::minutes(1);
+
         REQUIRE(rig.relay->allow(unknown.session, later));
         REQUIRE(!rig.relay->allow(fleet::DesktopGrant::newSession(), later)); // the limit
         REQUIRE(!rig.relay->allow("nonsense", later));
         rig.v->end();
+
         const auto hasEnded = [&]
         {
             return !rig.hostEnded.empty();
         };
 
         REQUIRE(rig.waitFor(hasEnded));
+
         auto again = rig.link(false);
+
         const auto hasOneSession = [&]
         {
             return rig.relay->sessions() == 1;
@@ -1134,8 +1263,11 @@ public:
         Rig rig;
         RelayServer::Options options;
         options.maxQueued = 300 * 1024;
+
         REQUIRE(rig.startRelay(options));
+
         constexpr int kMessages = 300;
+
         const auto message = [](int n)
         {
             return std::to_string(n) + ":" + std::string(std::size_t(100 + (n * 7919) % 200000), char('a' + n % 26));
@@ -1150,6 +1282,7 @@ public:
         RelayLink to(rig.link(false));
         Link::Events in;
         Link::Events out;
+
         in.received = [&](const std::string& m)
         {
             if (got % 10 == 0)
@@ -1158,6 +1291,7 @@ public:
             }
 
             const std::lock_guard guard(lock);
+
             wrong = wrong || m != message(got);
             ++got;
             changed.notify_all();
@@ -1166,6 +1300,7 @@ public:
         in.closed = out.closed = [&](const std::string&)
         {
             const std::lock_guard guard(lock);
+
             closed = true;
             changed.notify_all();
         };
@@ -1179,6 +1314,7 @@ public:
 
         {
             std::unique_lock guard(lock);
+
             const auto hasAll = [&]
             {
                 return got == kMessages || closed;
@@ -1198,7 +1334,9 @@ public:
     void messagesOfTwoThreadsKeepTheirOrder()
     {
         Rig rig;
+
         REQUIRE(rig.startRelay());
+
         constexpr int kMessages = 2000;
         std::mutex sending;
         std::mutex lock;
@@ -1209,6 +1347,7 @@ public:
         bool closed = false;
         RelayLink one(rig.link(true));
         RelayLink other(rig.link(false));
+
         const auto sendNext = [&]
         {
             const std::lock_guard guard(sending);
@@ -1221,6 +1360,7 @@ public:
 
         Link::Events mine;
         Link::Events theirs;
+
         mine.received = [&](const std::string&)
         {
             sendNext();
@@ -1230,7 +1370,9 @@ public:
         theirs.received = [&](const std::string& m)
         {
             other.send("answer");
+
             const std::lock_guard guard(lock);
+
             wrong = wrong || m != std::to_string(got);
 
             if (++got == kMessages)
@@ -1242,6 +1384,7 @@ public:
         mine.closed = theirs.closed = [&](const std::string&)
         {
             const std::lock_guard guard(lock);
+
             closed = true;
             changed.notify_all();
         };
@@ -1256,6 +1399,7 @@ public:
 
         {
             std::unique_lock guard(lock);
+
             const auto hasAll = [&]
             {
                 return got == kMessages || closed;
@@ -1273,17 +1417,20 @@ public:
     void relayClosesAtTheEndOfTheGrant()
     {
         Rig rig;
+
         REQUIRE(rig.startRelay());
         rig.session = fleet::DesktopGrant::newSession();
         REQUIRE(rig.relay->allow(rig.session, base::Time::now() + milliseconds(1500)));
         rig.startHost();
         rig.startViewer();
+
         const auto done = [&]
         {
             return rig.pictures > 0;
         };
 
         REQUIRE(rig.waitFor(done));
+
         const auto haveBothEnded = [&]
         {
             return !rig.hostEnded.empty() && !rig.viewerEnded.empty();
@@ -1300,9 +1447,12 @@ public:
         RelayServer::Options options;
         options.bindAddress = "0.0.0.0";
         Rig rig;
+
         REQUIRE(!rig.startRelay(options, &err));
         REQUIRE_MESSAGE(err.find("without TLS") != std::string::npos, err);
+
         RelayServer::Options none;
+
         REQUIRE(!RelayServer(none).start(&err));
         REQUIRE(err.find("key") != std::string::npos);
     }
@@ -1314,19 +1464,25 @@ public:
         options.tlsCert = dir.filePath("c.pem");
         options.tlsKey = dir.filePath("k.pem");
         std::string err;
+
         REQUIRE_MESSAGE(tls::OpenSsl::writeSelfSigned(options.tlsCert, options.tlsKey, &err), err);
+
         Rig rig;
+
         REQUIRE_MESSAGE(rig.startRelay(options, &err), err);
+
         const auto trusting = [&](bool agent)
         {
             auto link = rig.link(agent);
             link.caFile = options.tlsCert;
+
             return std::make_unique<RelayLink>(link);
         };
 
         UPDRAFT_COMPARE(tryJoin(rig.link(false)), std::string("tls")); // the system does not trust this certificate
         rig.startHost(trusting(true));
         rig.startViewer(trusting(false));
+
         const auto done = [&]
         {
             return rig.pictures > 3;
@@ -1339,6 +1495,7 @@ public:
     void relaySurvivesGarbage()
     {
         Rig rig;
+
         REQUIRE(rig.startRelay());
 
         test::Random rng(0xDE5C);
@@ -1358,6 +1515,7 @@ public:
 
             std::string err;
             const auto fd = test::Net::connect("127.0.0.1", rig.relay->port(), &err);
+
             REQUIRE_MESSAGE(fd != test::Net::invalid, err);
             test::Net::send(fd, text.data(), text.size());
             test::Net::close(fd);
@@ -1372,6 +1530,7 @@ public:
         REQUIRE(test::Wait::until(done));
         rig.startHost();
         rig.startViewer();
+
         const auto hasPictureOrEnded = [&]
         {
             return rig.pictures > 0 || !rig.viewerEnded.empty();
@@ -1384,9 +1543,11 @@ public:
     void macrosPlayInASession()
     {
         Rig rig;
+
         REQUIRE(rig.startRelay());
         rig.startHost();
         rig.startViewer();
+
         const auto done = [&]
         {
             return rig.pictures > 0 && rig.welcome;
@@ -1395,6 +1556,7 @@ public:
         REQUIRE(rig.waitFor(done));
         REQUIRE(rig.welcome->macros);
         rig.v->playMacro(R"({"name":"m","steps":[{"jump":1}]})");
+
         const auto hasNotice = [&]
         {
             return rig.notices.size() == 1;
@@ -1403,6 +1565,7 @@ public:
         REQUIRE(rig.waitFor(hasNotice));
         UPDRAFT_COMPARE(rig.notices[0], std::string("macro-invalid"));
         rig.v->playMacro(R"({"name":"m","steps":[{"move":[0.5,0.5]},{"text":"hi"},{"key":"enter"}]})");
+
         const auto hasMacroEnded = [&]
         {
             return !rig.macros.empty() && !rig.macros.back().running;
@@ -1412,6 +1575,7 @@ public:
         UPDRAFT_COMPARE(rig.macros.back().reason, std::string("done"));
         UPDRAFT_COMPARE(rig.macros.back().steps, 3u);
         rig.v->playMacro(R"({"name":"m","steps":[{"press":"shift"},{"wait":60000},{"release":"shift"}]})");
+
         const auto holdsKey = [&]
         {
             return !rig.desktop.holdsNothing();
@@ -1419,6 +1583,7 @@ public:
 
         REQUIRE(test::Wait::until(holdsKey));
         rig.v->stopMacro();
+
         const auto hasViewerStopped = [&]
         {
             return !rig.macros.back().running && rig.macros.back().reason == "ended-by-viewer";
@@ -1433,9 +1598,11 @@ public:
         Rig rig;
         Permissions permissions;
         permissions.control = "no";
+
         rig.desktop.setPermissions(permissions);
         REQUIRE(rig.startRelay());
         rig.startHost();
+
         const auto done = [&]
         {
             return !rig.hostEnded.empty();
@@ -1450,9 +1617,11 @@ public:
     {
         Rig rig;
         rig.host.hold = true;
+
         REQUIRE(rig.startRelay());
         rig.startHost();
         rig.startViewer();
+
         const auto done = [&]
         {
             return rig.pictures > 1 && rig.welcome;
@@ -1461,9 +1630,11 @@ public:
         REQUIRE_MESSAGE(rig.waitFor(done), rig.said());
         std::this_thread::sleep_for(milliseconds(900));
         REQUIRE((rig.desktop.useLocally() && rig.held.empty())); // only looked at so far
+
         const auto last = [&]
         {
             const std::lock_guard guard(rig.lock);
+
             return rig.held.empty()                      ? std::string("none")
                    : rig.held.back() == LocalInput::Held ? "held"
                    : rig.held.back() == LocalInput::Free ? "free"
@@ -1471,6 +1642,7 @@ public:
         };
 
         rig.v->send(InputEvent::move(0, 0.5, 0.5));
+
         const auto isHeld = [&]
         {
             return last() == "held";
@@ -1480,6 +1652,7 @@ public:
         REQUIRE(
             (!rig.desktop.useLocally() && !rig.desktop.pressLocally(4, true) && !rig.desktop.pressLocally(4, false)));
         rig.v->playMacro(R"({"name":"m","steps":[{"wait":900},{"key":"a"}]})"); // nothing of theirs pauses it
+
         const auto hasMacro = [&]
         {
             return !rig.macros.empty();
@@ -1487,12 +1660,14 @@ public:
 
         REQUIRE_MESSAGE(rig.waitFor(hasMacro), rig.said());
         REQUIRE(!rig.desktop.useLocally());
+
         const auto hasMacroEnded = [&]
         {
             return !rig.macros.back().running;
         };
 
         REQUIRE_MESSAGE(rig.waitFor(hasMacroEnded), rig.said());
+
         const auto matches = [](const auto& m)
         {
             return m.paused;
@@ -1500,6 +1675,7 @@ public:
 
         REQUIRE(std::ranges::none_of(rig.macros, matches));
         rig.v->holdLocal(false); // for a password
+
         const auto isFree = [&]
         {
             return last() == "free";
@@ -1508,6 +1684,7 @@ public:
         REQUIRE(test::Wait::until(isFree));
         REQUIRE(rig.desktop.useLocally());
         rig.v->holdLocal(true);
+
         const auto isHeldAgain = [&]
         {
             return last() == "held";
@@ -1524,6 +1701,7 @@ public:
         }
 
         REQUIRE(rig.desktop.useLocally());
+
         const auto haveBothEnded = [&]
         {
             return rig.hostEnded == "ended-here" && rig.viewerEnded == "ended-here";
@@ -1543,15 +1721,19 @@ public:
             rig.host.hold = true;
             rig.host.quietRelease = milliseconds(700);
             rig.host.quietEnd = std::chrono::seconds(30);
+
             REQUIRE(rig.startRelay());
             rig.startHost();
+
             std::atomic<bool> gone{ false };
+
             const auto dropWhenGone = [&gone](int, std::string m)
             {
                 return gone ? std::vector<std::string>{} : std::vector<std::string>{ std::move(m) };
             };
 
             rig.startViewer(std::make_unique<Tamper>(std::make_unique<RelayLink>(rig.link(false)), dropWhenGone));
+
             const auto done = [&]
             {
                 return rig.welcome.has_value();
@@ -1559,6 +1741,7 @@ public:
 
             REQUIRE_MESSAGE(rig.waitFor(done), rig.said());
             rig.v->send(InputEvent::press(MouseButton::Left, true));
+
             const auto isHeldThere = [&]
             {
                 return !rig.heldThere.empty() && rig.heldThere.back() == LocalInput::Held;
@@ -1566,6 +1749,7 @@ public:
 
             REQUIRE(rig.waitFor(isHeldThere));
             gone = true;
+
             const auto isFreeThere = [&]
             {
                 return rig.heldThere.back() == LocalInput::Free;
@@ -1580,10 +1764,12 @@ public:
         {
             Rig rig;
             rig.host.hold = !off;
+
             rig.desktop.cannotHold();
             REQUIRE(rig.startRelay());
             rig.startHost();
             rig.startViewer();
+
             const auto done = [&]
             {
                 return rig.welcome.has_value();
@@ -1593,7 +1779,9 @@ public:
             rig.v->send(InputEvent::move(0, 0.5, 0.5));
             std::this_thread::sleep_for(milliseconds(1200));
             REQUIRE(rig.desktop.useLocally());
+
             const std::lock_guard guard(rig.lock);
+
             REQUIRE((off ? rig.held.empty() : rig.held == std::vector<LocalInput>{ LocalInput::Cannot }));
         }
     }

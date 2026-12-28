@@ -29,6 +29,7 @@ public:
     std::string run(Stream& in)
     {
         pkg::GzipDecompressor gz;
+
         const auto onEntry = [this](const pkg::TarEntry& e)
         {
             return entry(e);
@@ -60,6 +61,7 @@ public:
             const auto sink = [&](std::string_view part)
             {
                 const auto feed = tar.feed(part.data(), std::int64_t(part.size()));
+
                 return feed ? fail(feed->message) : m_why.empty();
             };
 
@@ -155,6 +157,7 @@ private:
         if (e.type != '5')
         {
             char name[16];
+
             std::snprintf(name, sizeof name, "p%06d", m_count);
             item.file = m_folder + "/" + name;
             m_file = m_ground.host.open(m_ground.native(item.file), true);
@@ -201,6 +204,7 @@ private:
     bool end()
     {
         const bool whole = !m_file || m_file->finish();
+
         m_file.reset();
         m_text = nullptr;
         return whole || fail("Cannot write the package's files (is the disk full?)");
@@ -218,7 +222,9 @@ private:
         m_out.product = (*info)["product"].asString();
         m_out.version = (*info)["version"].asString();
         m_out.platform = (*info)["platform"].asString();
+
         std::string why;
+
         m_out.program = uds::Program::parse(m_script, &why);
 
         if (m_out.removal.empty())

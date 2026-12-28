@@ -16,6 +16,7 @@ std::string AccessKey::newSecret()
 bool AccessKey::isSecret(std::string_view text)
 {
     static const std::string prefix = kPrefix;
+
     return text.size() == prefix.size() + 64 && text.starts_with(prefix) &&
            text.find_first_not_of("0123456789abcdef", prefix.size()) == std::string_view::npos;
 }

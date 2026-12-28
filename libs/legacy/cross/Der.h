@@ -2,7 +2,7 @@
 // | File:        Der.h                                                                               |
 // | Description: Reads DER, one value after the other.                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <string_view>
@@ -44,6 +44,7 @@ public:
         const auto inner = take(tag);
         Der bytes(inner);
         bytes.m_bad = m_bad;
+
         return bytes;
     }
 

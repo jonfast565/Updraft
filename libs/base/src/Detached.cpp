@@ -42,6 +42,7 @@ bool Detached::start(const std::string& program, const std::vector<std::string>&
                      const Environment* envVars, const std::string& logFile, std::string* err)
 {
     EnvBlock env(envVars);
+
 #ifdef _WIN32
     (void)logFile;
     return startWindows(program, args, workingDir, env, err);
@@ -55,7 +56,9 @@ bool Detached::startWindows(const std::string& program, const std::vector<std::s
                             const std::string& workingDir, EnvBlock& env, std::string* err)
 {
     std::vector<std::string> argv{ WinProgram::native(program) };
+
     argv.insert(argv.end(), args.begin(), args.end());
+
     const std::string line = Process::windowsCommandLine(argv);
     std::wstring wideLine = Fs::path(line).wstring();
     const std::wstring wideDir = Fs::path(workingDir).wstring();
@@ -85,14 +88,19 @@ bool Detached::startPosix(const std::string& program, const std::vector<std::str
                           const std::string& workingDir, EnvBlock& env, const std::string& logFile, std::string* err)
 {
     posix_spawn_file_actions_t fa;
+
     posix_spawn_file_actions_init(&fa);
     addActions(&fa, workingDir, logFile);
+
     posix_spawnattr_t attr;
+
     posix_spawnattr_init(&attr);
     posix_spawnattr_setflags(&attr, spawnFlags(logFile));
+
     std::vector<char*> argv = PosixChild::argv(program, args);
     pid_t pid = -1;
     const int rc = ::posix_spawnp(&pid, program.c_str(), &fa, &attr, argv.data(), env.posix());
+
     posix_spawn_file_actions_destroy(&fa);
     posix_spawnattr_destroy(&attr);
 

@@ -26,6 +26,7 @@ GitHubConfig GitHubPublisher::apiConfig() const
     config.token = m_config.token;
     config.userAgent = m_config.userAgent;
     config.timeoutMs = m_config.timeoutMs;
+
     return config;
 }
 
@@ -49,6 +50,7 @@ GitHubPublisher::Reply GitHubPublisher::send(const std::string& verb, const std:
 
     const auto target = base::Url::parse(url);
     const auto home = base::Url::parse(m_config.apiBase);
+
     // only the token of github.com goes to github.com's own upload host; one of another server never does
     const bool ours = home && home->scheme() == "https" && home->host() == "api.github.com";
     const bool uploads =
@@ -67,6 +69,7 @@ GitHubPublisher::Reply GitHubPublisher::send(const std::string& verb, const std:
     io::CurlHttpClient client(loop);
     Reply out;
     io::HttpClient::Handlers handlers;
+
     handlers.onResponse = [&out](const io::HttpResponse& r)
     {
         out.status = r.status;
@@ -91,6 +94,7 @@ GitHubPublisher::Reply GitHubPublisher::send(const std::string& verb, const std:
     };
 
     const auto call = client.send(std::move(req), std::move(handlers));
+
     loop.run();
     return out;
 }
@@ -229,11 +233,13 @@ base::Result<GitHubPublisher::CreatedRelease> GitHubPublisher::createRelease(con
                                                                              const std::string& notes, bool prerelease)
 {
     Json body;
+
     body.set("tag_name", tag)
         .set("name", title.empty() ? tag : title)
         .set("body", notes)
         .set("draft", false)
         .set("prerelease", prerelease);
+
     const Reply reply = send("POST", api(repoPath(repo) + "/releases"), "application/json", body.dump());
 
     if (reply.status != 201)
@@ -272,6 +278,7 @@ base::Result<std::int64_t> GitHubPublisher::uploadAsset(const CreatedRelease& re
     }
 
     const auto parsed = Json::parse(reply.body);
+
     return parsed ? (*parsed)["id"].asInt() : std::int64_t(0);
 }
 
@@ -288,6 +295,7 @@ base::Result<std::string> GitHubPublisher::putFile(const Repo& repo, const std::
 
     const auto existing = cur.status == 200 ? Json::parse(cur.body) : std::nullopt;
     Json body;
+
     body.set("message", message).set("content", base::Crypto::toBase64(data));
 
     if (!branch.empty())
@@ -308,6 +316,7 @@ base::Result<std::string> GitHubPublisher::putFile(const Repo& repo, const std::
     }
 
     const auto parsed = Json::parse(reply.body);
+
     return parsed ? (*parsed)["content"]["sha"].asString() : std::string();
 }
 
@@ -318,6 +327,7 @@ base::Result<std::optional<std::string>> GitHubPublisher::readFile(const Repo& r
     io::CurlHttpClient http(loop);
     GitHubClient gh(apiConfig(), http);
     std::optional<base::Result<FetchedFile>> res;
+
     const auto callback = [&](base::Result<FetchedFile> r)
     {
         res.emplace(std::move(r));

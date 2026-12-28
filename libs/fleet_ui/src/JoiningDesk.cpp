@@ -45,6 +45,7 @@ JoiningDesk::JoiningDesk(ConsoleCore* core, QObject* parent)
     connect(desk(), &JoinDesk::said, core, &ConsoleCore::showNotice);
     connect(core->session(), &SessionController::changed, this, &JoiningDesk::askServer);
     connect(core->session(), &SessionController::changed, this, &JoiningDesk::changed);
+
     const auto onConnectionChanged = [this](bool ok)
     {
         if (ok)
@@ -64,6 +65,7 @@ JoiningDesk::JoiningDesk(ConsoleCore* core, QObject* parent)
 QString JoiningDesk::why(const char* role) const
 {
     const RoleGate* gate = m_core->session()->gate();
+
     return gate->may(role) ? QString() : gate->why(role);
 }
 
@@ -141,6 +143,7 @@ QVariantMap JoiningDesk::rowOf(const Machine& m, int group) const
 QString JoiningDesk::codeName(const QJsonObject& c)
 {
     const QString label = c.value(u"label").toString();
+
     return (label.isEmpty() ? c.value(u"hash").toString().left(12) : label) +
            (c.value(u"old").toBool() ? tr(" (old system)") : QString());
 }
@@ -166,6 +169,7 @@ void JoiningDesk::refresh()
     for (const Machine& m : desk()->machines())
     {
         const int group = groupOf(m);
+
         inGroup[group] << rowOf(m, group);
     }
 
@@ -183,7 +187,9 @@ void JoiningDesk::refresh()
     }
 
     m_any = !rows.isEmpty();
+
     const QString wanted = m_search.trimmed();
+
     const auto isOtherText = [&](const QVariantMap& r)
     {
         return !(r["text"].toString() + u' ' + r["line"].toString() + u' ' + r["key"].toString())
@@ -317,6 +323,7 @@ QVariantList JoiningDesk::warnings() const
 {
     QVariantList out;
     const Machine* currentMachine = machine();
+
     const auto say = [&](const QString& text, Tone tone)
     {
         if (text.isEmpty())
@@ -350,6 +357,7 @@ QVariantList JoiningDesk::warnings() const
 QVariantList JoiningDesk::facts() const
 {
     QVariantList out;
+
     const auto fact = [&](const QString& name, const QString& value)
     {
         if (value.isEmpty())
@@ -387,7 +395,9 @@ QVariantList JoiningDesk::facts() const
     fact(tr("Used"), tr("%1 of %2").arg(object.value(u"used").toInt()).arg(object.value(u"uses").toInt()));
     fact(tr("Until"), JoinDesk::day(object.value(u"until").toString().toStdString()));
     fact(tr("Made by"), object.value(u"who").toString());
+
     const QString only = object.value(u"machine").toString();
+
     fact(tr("Only for"), only.isEmpty() ? QString() : desk()->nameOf(only));
     return out;
 }
@@ -414,12 +424,14 @@ QString JoiningDesk::whyNotAgain() const
 JoiningDesk::Asked JoiningDesk::askedNow(const QString& id) const
 {
     const Machine* machine = desk()->find(id);
+
     return machine && desk()->canVouch(*machine) ? Asked{ id, machine->key, desk()->reported(id) } : Asked{};
 }
 
 bool JoiningDesk::stands(const Asked& was) const
 {
     const Asked now = askedNow(was.id);
+
     return !now.id.isEmpty() && now.key == was.key && now.name == was.name;
 }
 
@@ -520,6 +532,7 @@ void JoiningDesk::vouchAsked()
     }
 
     const QString id = m_asked.id;
+
     closeAsked();
     desk()->vouch({ id });
 }
@@ -555,6 +568,7 @@ QStringList JoiningDesk::renamedOnes() const
 QString JoiningDesk::nameLine(const QString& id) const
 {
     const Machine* machine = desk()->find(id);
+
     return machine && desk()->renamed(*machine) && !machine->name.empty()
                ? tr("“%1”, until now “%2”").arg(desk()->nameOf(id), q(machine->name))
                : QStringLiteral("“%1”").arg(desk()->nameOf(id));
@@ -593,6 +607,7 @@ void JoiningDesk::askNames(const QStringList& ids, const QStringList& ticked)
 void JoiningDesk::vouchTicked()
 {
     const QStringList ids = m_names.chosen();
+
     dropOutdated();
 
     if (ids.isEmpty() || m_named.isEmpty() || !why("operator").isEmpty())

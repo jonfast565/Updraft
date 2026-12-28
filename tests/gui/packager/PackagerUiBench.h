@@ -2,7 +2,7 @@
 // | File:        PackagerUiBench.h                                                                   |
 // | Description: The packager's window, driven by clicks and keys.                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../support/QuickLook.h"
@@ -42,6 +42,7 @@ struct PackagerUiBench : test::PackagerBench
     void click(const QString& name) const
     {
         QQuickItem* item = test::QuickLook::item(w, name);
+
         REQUIRE_MESSAGE(item, qPrintable(name));
         item->forceActiveFocus(Qt::TabFocusReason);
         REQUIRE_MESSAGE(test::QuickLook::click(w, name), qPrintable(name));
@@ -50,6 +51,7 @@ struct PackagerUiBench : test::PackagerBench
     void type(const QString& field, const QString& text) const
     {
         QQuickItem* item = test::QuickLook::item(w, field);
+
         REQUIRE_MESSAGE(item, qPrintable(field));
         item->forceActiveFocus();
         write(text);

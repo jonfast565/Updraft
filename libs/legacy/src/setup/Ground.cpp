@@ -67,6 +67,7 @@ bool Ground::inside(const std::string& path, const std::string& folder)
 {
     const std::string lower = Text::lower(path);
     const std::string text = Text::lower(folder);
+
     return !text.empty() && (lower == text || lower.rfind(text.back() == '/' ? text : text + "/", 0) == 0);
 }
 
@@ -102,6 +103,7 @@ std::string Ground::script(const std::string& native) const
     }
 
     const std::string text = Charset::toUtf8(native, host.charset());
+
     return clean(style == Style::Windows ? text : "/" + Text::replaceAll(text, ":", "/"));
 }
 
@@ -138,6 +140,7 @@ std::string Ground::impossible(const std::string& name) const
     };
 
     std::string plain = own;
+
     std::replace_if(plain.begin(), plain.end(), odd, 'x');
     return Paths::validName(plain) ? "" : "cannot be a file's name on Windows";
 }
@@ -242,6 +245,7 @@ bool Ground::move(const std::string& from, const std::string& to)
 
     const std::string half = to + ".t";
     const int mode = computer.mode(native(from));
+
     remove(half);
 
     if (!copy(from, half) || (mode >= 0 && !setMode(half, mode)) || !rename(half, to))
@@ -266,6 +270,7 @@ bool Ground::write(const std::string& path, std::string_view bytes, std::string*
     }
 
     *why = "cannot write " + path;
+
     return false;
 }
 

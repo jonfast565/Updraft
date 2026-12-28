@@ -24,6 +24,7 @@ std::optional<std::string> SecretPrompt::line(std::string* why)
     if (!std::getline(std::cin, text))
     {
         *why = "no password was given";
+
         return std::nullopt;
     }
 
@@ -55,11 +56,14 @@ std::optional<std::string> SecretPrompt::read(const std::string& prompt, std::st
     if (!quiet.ok())
     {
         *why = "cannot turn off the terminal's echo; pipe the password in instead";
+
         return std::nullopt;
     }
 
     std::cerr << prompt << ": " << std::flush;
+
     auto currentLine = line(why);
+
     std::cerr << "\n";
     return currentLine;
 }
@@ -86,6 +90,7 @@ std::optional<std::string> SecretPrompt::readNew(const std::string& prompt, std:
     }
 
     *why = "the two passwords are not the same";
+
     return std::nullopt;
 }
 
@@ -102,6 +107,7 @@ bool SecretPrompt::readContent(const std::string& path, std::string* text, std::
         }
 
         *text = std::move(*read);
+
         return true;
     }
 
@@ -125,6 +131,7 @@ std::optional<std::string> SecretPrompt::fromFile(const std::string& path, std::
     }
 
     std::string secret(Text::trimmed(text));
+
     Secret::wipe(text);
 
     if (!secret.empty() && secret.size() <= kMaxFileBytes && secret.find_first_of("\r\n") == std::string::npos)

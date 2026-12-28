@@ -81,12 +81,14 @@ std::string Setup::install(const std::string& file, const Order& order, bool* re
     }
 
     const std::string left = d->journal.putBack();
+
     return left.empty() ? why : why + ". " + left;
 }
 
 std::string Setup::carryOut(const std::string& file, const Order& order, bool* restart)
 {
     d->clearFiles();
+
     PackageFile package;
 
     if (const std::string why = package.unpack(d->ground, file, d->files(), order.size); !why.empty())
@@ -178,6 +180,7 @@ std::string Setup::removeAll(const std::vector<Order>& orders, bool* restart)
     }
 
     std::vector<Order> known;
+
     const auto isKnown = [this](const Order& order)
     {
         return has(order.product);
@@ -209,6 +212,7 @@ std::string Setup::removeAll(const std::vector<Order>& orders, bool* restart)
     }
 
     const std::string left = d->journal.putBack();
+
     return left.empty() ? why : why + ". " + left;
 }
 
@@ -254,12 +258,14 @@ std::string Setup::takeAway(const Order& order, bool* restart)
     }
 
     *restart = *restart || script.restart();
+
     return {};
 }
 
 std::string Setup::keep()
 {
     std::string why;
+
     return !d || d->journal.keep(&why) ? std::string() : why;
 }
 

@@ -11,6 +11,7 @@ Schema Schema::text(std::string about, std::size_t most)
 {
     Schema schema(Kind::Text, std::move(about));
     schema.m_most = std::int64_t(most);
+
     return schema;
 }
 
@@ -18,6 +19,7 @@ Schema Schema::choice(std::string about, std::vector<std::string> values)
 {
     Schema schema(Kind::Choice, std::move(about));
     schema.m_values = std::move(values);
+
     return schema;
 }
 
@@ -26,6 +28,7 @@ Schema Schema::whole(std::string about, std::int64_t least, std::int64_t most)
     Schema schema(Kind::Whole, std::move(about));
     schema.m_least = least;
     schema.m_most = most;
+
     return schema;
 }
 
@@ -47,6 +50,7 @@ Schema Schema::any(std::string about)
 Schema Schema::list(std::string about, Schema of, std::size_t most)
 {
     Schema schema(Kind::List, std::move(about));
+
     schema.m_of.push_back(std::move(of));
     schema.m_most = std::int64_t(most);
     return schema;
@@ -56,6 +60,7 @@ Schema Schema::object(std::string about, std::vector<Field> fields)
 {
     Schema schema(Kind::Object, std::move(about));
     schema.m_fields = std::move(fields);
+
     return schema;
 }
 
@@ -174,6 +179,7 @@ std::string Schema::problem(const Json& v, const std::string& place) const
     case Kind::Whole:
     {
         const auto number = v.integer();
+
         return number && *number >= m_least && *number <= m_most
                    ? std::string()
                    : what + " must be a whole number from " + std::to_string(m_least) + " to " + std::to_string(m_most);

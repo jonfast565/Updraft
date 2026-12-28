@@ -86,6 +86,7 @@ std::string WinSystem::real(const std::string& path) const
     }
 
     const std::string folder = std::string(windows) + "\\system32\\";
+
     return Text::lower(path).rfind(Text::lower(folder), 0) == 0
                ? std::string(windows) + "\\Sysnative\\" + path.substr(folder.size())
                : path;
@@ -118,6 +119,7 @@ bool WinSystem::guarded(const std::string& path) const
 bool WinSystem::restricts(const std::string& path) const
 {
     DWORD disk = 0;
+
     return NtSystem::version() > 0 &&
            GetVolumeInformationA(path.substr(0, 3).c_str(), nullptr, 0, nullptr, nullptr, &disk, nullptr, 0) &&
            (disk & FS_PERSISTENT_ACLS);
@@ -146,7 +148,9 @@ std::string WinSystem::rights(const std::string& path) const
     }
 
     get(path.c_str(), kWhat, nullptr, 0, &size);
+
     std::string text(size, '\0');
+
     return size > 0 && get(path.c_str(), kWhat, text.data(), size, &size) ? plain + text : plain;
 }
 
@@ -175,12 +179,14 @@ bool WinSystem::setRights(const std::string& path, const std::string& rights) co
     }
 
     const DWORD attributes = attributesIn(rights);
+
     return SetFileAttributesA(path.c_str(), attributes ? attributes : FILE_ATTRIBUTE_NORMAL) != 0;
 }
 
 bool WinSystem::fits(Readers who, const std::string& rights) const
 {
     const std::string descriptor = descriptorIn(rights);
+
     return descriptor.empty() ? who != Readers::Admins : NtRights::fits(who, descriptor);
 }
 
@@ -192,6 +198,7 @@ std::string WinSystem::rightsFor(Readers who, const std::string& rights) const
     }
 
     const std::string attributes = rights.empty() ? bytesOf(FILE_ATTRIBUTE_ARCHIVE) : rights.substr(0, kAttributes);
+
     return NtSystem::version() > 0 ? attributes + NtRights::make(who, NtSystem::version() >= 5) : attributes;
 }
 
@@ -241,6 +248,7 @@ legacy::SystemAccess::Service WinSystem::service(const std::string& name) const
     }
 
     out.there = true;
+
     SERVICE_STATUS now = {};
     std::vector<QUERY_SERVICE_CONFIGA> room(8192 / sizeof(QUERY_SERVICE_CONFIGA)); // the most it ever takes
 

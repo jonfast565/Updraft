@@ -1,8 +1,8 @@
 #include "../window/ShelfView.h"
 
-#include "MainView+Private.h"
-#include "ShelfView+Private.h"
-#include "ShelfView+Snap.h"
+#import "MainView+Private.h"
+#import "ShelfView+Private.h"
+#import "ShelfView+Snap.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -12,6 +12,7 @@
 - (void)type:(NSString*)letters
 {
     NSView* to = [self packages];
+
     [[self window] makeFirstResponder:to];
     [to keyDown:[NSEvent keyEventWithType:NSKeyDown
                                        location:NSZeroPoint

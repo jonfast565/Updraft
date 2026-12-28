@@ -2,7 +2,7 @@
 // | File:        StuffIt5Archive.h                                                                   |
 // | Description: StuffIt 5 to 7: https://github.com/mietek/theunarchiver/wiki/StuffIt5Format         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Archive.h"
@@ -37,6 +37,7 @@ private:
     static bool whole(std::string h)
     {
         const std::uint32_t crc = number(h, 32, 2);
+
         h[32] = h[33] = 0;
         return ForkWriter::crc16(0, h.data(), h.size()) == crc;
     }

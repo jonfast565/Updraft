@@ -26,6 +26,7 @@ const std::set<Processor::U16>& Processor::reserved()
 void Processor::run(const std::string& name, std::string_view src)
 {
     const int idx = addFile(name, -1, 0);
+
     processText(idx, decode(src), 0);
 
     if (!conds.empty())
@@ -52,6 +53,7 @@ Processor::U16 Processor::substitute(const U16& line, int file, int ln)
     {
         U16 out;
         const bool changed = substituteOnce(cur, &out);
+
         cur = std::move(out);
 
         if (!changed)
@@ -108,6 +110,7 @@ const Processor::U16* Processor::defineAt(const U16& line, std::size_t at, std::
 
     const U16 name = line.substr(at + 2, *end - at - 2);
     const auto define = defines.find(name);
+
     return reserved().contains(name) || define == defines.end() ? nullptr : &define->second;
 }
 
@@ -139,6 +142,7 @@ std::optional<std::string> Processor::loadInclude(const std::string& fromName, c
     if (opts.includeRoot.empty())
     {
         *err = "!include is not available here (no include root)";
+
         return std::nullopt;
     }
 
@@ -151,6 +155,7 @@ std::optional<std::string> Processor::loadInclude(const std::string& fromName, c
         if ((path + "/").rfind(root + "/", 0) != 0 && path.rfind(root + "/", 0) != 0)
         {
             *err = "include '" + target + "' is outside the include root";
+
             return std::nullopt;
         }
 
@@ -171,12 +176,14 @@ std::optional<std::string> Processor::loadInclude(const std::string& fromName, c
     if (canon.empty())
     {
         *err = "cannot find include '" + target + "'";
+
         return std::nullopt;
     }
 
     if (canon.rfind(canonRoot + "/", 0) != 0)
     {
         *err = "include '" + target + "' is outside the include root";
+
         return std::nullopt;
     }
 
@@ -185,10 +192,12 @@ std::optional<std::string> Processor::loadInclude(const std::string& fromName, c
     if (!data)
     {
         *err = "cannot read include '" + target + "' (missing or larger than 4 MiB)";
+
         return std::nullopt;
     }
 
     *resolved = canon;
+
     return data;
 }
 
@@ -226,12 +235,14 @@ void Processor::processText(int file, const U16& text, int depth)
         if (Lexer::endsWithContinuation16(stripped))
         {
             U16 trimmed = Str::trimmed(stripped);
+
             trimmed.pop_back();
             pending += trimmed + u' ';
             continue;
         }
 
         const U16 logical = pending + stripped;
+
         pending.clear();
         handleLine(file, pendingLine, pendingOff, logical, depth);
     }
@@ -340,6 +351,7 @@ void Processor::directive(int file, int ln, int off, const Toks& toks, int depth
         const bool parent = active();
         const bool defined = defines.contains(arg(toks, 1));
         const bool cond = cmd == u"!ifdef" ? defined : !defined;
+
         conds.push_back({ parent, parent && cond, parent && cond, false, ln });
         return;
     }
@@ -500,6 +512,7 @@ void Processor::include(int file, int ln, const Toks& toks, int depth)
     }
 
     const int idx = addFile(resolved, file, ln);
+
     processText(idx, decode(*data), depth + 1);
 }
 

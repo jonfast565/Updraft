@@ -35,13 +35,18 @@ TerminalQuickRig::TerminalQuickRig(bool allowed, bool vouched, bool savedKey)
     FleetServer::Options options;
     options.adminToken = "admin-token";
     options.desk.on = true;
+
     me.serve(dir.filePath("updates"), &options);
     server = std::make_unique<FleetServer>(options);
+
     std::string err;
+
     REQUIRE_MESSAGE(server->start(&err), err);
     test::TestMachines::of(*server);
+
     const std::string url = "http://127.0.0.1:" + std::to_string(server->port());
     base::Json config;
+
     config.set("scope", "user")
         .set("policy_repo", "a/b")
         .set("github_api", "http://127.0.0.1:1")
@@ -52,15 +57,19 @@ TerminalQuickRig::TerminalQuickRig(bool allowed, bool vouched, bool savedKey)
         .set("ipc_name", dir.filePath("a"));
     config.set("report", base::Json().set("url", url + "/v1/report").set("commands", true));
     config.set("terminal", base::Json().set("enabled", allowed).set("shell", termtest::Shells::forAgent(home.path())));
+
     auto readConfig = agent::AgentConfig::fromJson(config.dump(), &err);
+
     REQUIRE_MESSAGE(readConfig, err);
     readConfig->startupDelayMs = 1000000;
     test::TestMachines::letIn(*server, readConfig->stateDir);
     readConfig->allowForeignTarget = true;
     net = std::make_unique<test::TestNetwork>(*readConfig);
+
     const auto makeLine = [](const std::string& relay, const std::string& session, const std::string& ticket)
     {
         using desk_net::RelayLink;
+
         return std::make_unique<RelayLink>(RelayLink::Options
         {
             relay,
@@ -83,6 +92,7 @@ TerminalQuickRig::TerminalQuickRig(bool allowed, bool vouched, bool savedKey)
     c = std::make_unique<test::SessionConsole>(
         fleet::CommandAction::Terminal, url, QString::fromStdString(dir.filePath("console.ini")),
         QString::fromStdString(agent->engine().machineId()), QStringLiteral("build-04"));
+
     const auto onTimeout = [this]
     {
         agent->engine().checkNow();

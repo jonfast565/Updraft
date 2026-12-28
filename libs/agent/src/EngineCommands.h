@@ -2,7 +2,7 @@
 // | File:        EngineCommands.h                                                                    |
 // | Description: The engine as fleet commands see it.                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentEngine.h"
@@ -92,6 +92,7 @@ public:
     {
         // the pause ends by itself with the command that asked for it (the engine caps it at kMaxPauseHours)
         const auto controlWork = m_e.controlWork(c.job.op, c.job.command, c.expires);
+
         return { controlWork.refusal, controlWork.pending };
     }
 
@@ -119,8 +120,10 @@ private:
     bool asCommand(F f)
     {
         m_e.setCommandLogId(m_id);
+
         std::string err;
         const bool ok = f(&err);
+
         m_e.setCommandLogId({});
         return ok;
     }

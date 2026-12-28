@@ -30,6 +30,7 @@ FakeComputer::Kind FakeComputer::kind(const std::string& p) const
 {
     std::error_code ec;
     const auto result = std::filesystem::symlink_status(p, ec);
+
     return std::filesystem::is_symlink(result)     ? Kind::Link
            : std::filesystem::is_directory(result) ? Kind::Folder
            : std::filesystem::exists(result)       ? Kind::File

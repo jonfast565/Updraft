@@ -87,6 +87,7 @@ CtlResult runCtl(const std::vector<std::string>& args, const ::updraft::base::En
 
     updraft::base::Process::Outcome r;
     std::atomic<bool> done = false;
+
     const auto work = [&]
     {
         r = updraft::base::Process::run(UPDRAFTCTL_EXE, args, options);
@@ -101,7 +102,9 @@ CtlResult runCtl(const std::vector<std::string>& args, const ::updraft::base::En
     }
 
     worker.join();
+
     const std::string text = r.output + r.error;
+
     return { r.crashed || !r.started ? -1 : r.exitCode, text, text };
 }
 
@@ -127,6 +130,7 @@ class TstPublish
     {
         HttpSync::Reply reply;
         std::atomic<bool> done = false;
+
         const auto work = [&]
         {
             reply = call();
@@ -148,19 +152,26 @@ public:
     void vendorInstallersAreDescribedHashedAndSigned()
     {
         ::updraft::test::TempDir dir;
+
         REQUIRE(dir.isValid());
+
         const ::updraft::base::Crypto::KeyPair kp = ::updraft::base::Crypto::generateKeyPair();
         ::updraft::test::File key(dir.filePath("k.key"));
+
         REQUIRE(key.open(::updraft::test::File::WriteOnly));
         key.write(::updraft::base::Crypto::toBase64(kp.secretKey));
         key.close();
+
         const std::string bytes = "#!/bin/sh\nexit 0\n";
         ::updraft::test::File inst(dir.filePath("setup-linux.run"));
+
         REQUIRE(inst.open(::updraft::test::File::WriteOnly));
         inst.write(bytes);
         inst.close();
+
         ::updraft::base::Environment env; // the fleet of this test, not the one this computer may know
         ::updraft::test::TestFleet fleet;
+
         fleet.enter("ci", Account::Kind::Service, { Right::kRelease }, {}, kp);
         fleet.tell(dir.path(), &env);
 
@@ -170,6 +181,7 @@ public:
             "--quiet", "--timeout-min", "30", "-o", dir.filePath("a.json")
         },
                           env);
+
         REQUIRE_MESSAGE(ctl.code == 0, (ctl.err).c_str());
         ctl = runCtl(
         {
@@ -256,15 +268,21 @@ public:
         },
                      env);
         REQUIRE_MESSAGE(ctl.code == 0, (ctl.err).c_str());
+
         ::updraft::test::File mf(dir.filePath("out/manifest.json"));
+
         REQUIRE(mf.open(::updraft::test::File::ReadOnly));
+
         const std::string json = mf.readAll();
         std::string why;
         const auto parsed = parseM(json, &why);
+
         REQUIRE_MESSAGE(parsed, (why).c_str());
         UPDRAFT_COMPARE(parsed->product, std::string("vendor-tool"));
+
         const Artifact* hosted = parsed->artifactFor("linux-x64");
         const Artifact* pinned = parsed->artifactFor("windows-x64");
+
         REQUIRE((hosted && pinned));
         UPDRAFT_COMPARE(hosted->asset, std::string("setup-linux.run"));
         UPDRAFT_COMPARE(hosted->sha256, ::updraft::base::Crypto::sha256Hex(bytes));
@@ -273,7 +291,9 @@ public:
         UPDRAFT_COMPARE(hosted->installer->timeoutMinutes, 30);
         UPDRAFT_COMPARE(pinned->url, std::string("https://download.example.org/qt-online-installer.exe"));
         UPDRAFT_COMPARE(pinned->installer->license->name, std::string("LGPL-3.0"));
+
         ::updraft::test::File sig(dir.filePath("out/manifest.json.sig"));
+
         REQUIRE(sig.open(::updraft::test::File::ReadOnly));
         REQUIRE_MESSAGE(
             ::updraft::test::SignedWith::key(kp.publicKey, DocumentKind::Release, json, std::string(sig.readAll())),
@@ -300,6 +320,7 @@ public:
                      env);
         REQUIRE(ctl.code != 0);
         REQUIRE_MESSAGE(::updraft::base::Text::contains(ctl.err, "refused by agents"), (ctl.err).c_str());
+
         // no product/version for an installer-only release
         ctl = runCtl(
         {
@@ -315,20 +336,26 @@ public:
     void httpSyncFollowsRedirectsSafely()
     {
         updraft::test::FakeGitHub gh;
+
         REQUIRE(gh.start());
+
         const std::string data(300000, 'v');
         const std::int64_t id = gh.addAsset("acme", "tool", "v1", "setup.exe", data);
+
         gh.rawResponses["/vendor"] = "HTTP/1.1 302 Found\r\nLocation: " + gh.altBaseUrl().toEncoded() + "/dl/" +
                                      std::to_string(id) + "\r\nContent-Length: 0\r\n\r\n";
         gh.rawResponses["/loop"] = "HTTP/1.1 302 Found\r\nLocation: /loop\r\nContent-Length: 0\r\n\r\n";
 
         updraft::io::HttpRequest req;
         req.url = (gh.baseUrl().toString() + "/vendor");
+
         req.setHeader("Authorization", "Bearer secret");
+
         updraft::base::Sha256 hash;
         std::int64_t size = 0;
         HttpSync::Options options;
         options.followRedirects = true;
+
         options.onChunk = [&](std::string_view b)
         {
             size += std::int64_t(b.size());
@@ -342,21 +369,26 @@ public:
         };
 
         const HttpSync::Reply reply = served(call);
+
         REQUIRE_MESSAGE(reply.error.empty(), reply.error.c_str());
         UPDRAFT_COMPARE(reply.status, 200);
         UPDRAFT_COMPARE(size, std::int64_t(data.size()));
         UPDRAFT_COMPARE(hash.finish(), ::updraft::base::Crypto::sha256(data));
+
         const auto dl = gh.requestsMatching("/dl/");
+
         UPDRAFT_COMPARE(dl.size(), 1);
         REQUIRE_MESSAGE(!dl[0].headers.contains("authorization"), "token followed the redirect to another origin");
 
         req.url = (gh.baseUrl().toString() + "/loop");
+
         const auto followRedirects = [&]
         {
             return HttpSync::run(req, options);
         };
 
         UPDRAFT_COMPARE(served(followRedirects).error, std::string("too many redirects"));
+
         // without followRedirects the 302 itself is the answer
         const auto runWithoutOptions = [&]
         {
@@ -370,18 +402,23 @@ public:
     {
         const ::updraft::base::Crypto::KeyPair kp = ::updraft::base::Crypto::generateKeyPair();
         auto ed = PolicyEditor::empty();
+
         UPDRAFT_COMPARE(ed.promote("app", "stable", "1.0.0"), std::string());
         REQUIRE(ed.finish(std::string_view(kp.secretKey), nullptr));
         UPDRAFT_COMPARE(ed.promote("app", "stable", "1.1.0", 10), std::string());
         REQUIRE(ed.warnings().empty()); // previous (1.0.0) exists: no warning
+
         const auto result = ed.finish(std::string_view(kp.secretKey), nullptr);
+
         REQUIRE(result);
         UPDRAFT_COMPARE(result->serial, 2);
         REQUIRE_MESSAGE(
             ::updraft::test::SignedWith::key(kp.publicKey, DocumentKind::Policy, result->json, result->signature),
             "signature must verify");
+
         const Policy pol = parsePolicy(result->json);
         const auto& channel = pol.products.at("app").channels.at("stable");
+
         UPDRAFT_COMPARE(channel.version.toString(), std::string("1.1.0"));
         UPDRAFT_COMPARE(channel.rolloutPct, 10);
         UPDRAFT_COMPARE(channel.previous->toString(), std::string("1.0.0"));
@@ -408,16 +445,20 @@ public:
         UPDRAFT_COMPARE(ed.setRollout("app", "stable", 100), std::string());
 
         UPDRAFT_COMPARE(ed.recall("app", "1.1.0"), std::string());
+
         const auto otherResult = ed.finish(std::string_view(kp.secretKey), nullptr);
         const Policy after = parsePolicy(otherResult->json);
+
         UPDRAFT_COMPARE(after.products.at("app").channels.at("stable").version.toString(), std::string("1.0.0"));
         REQUIRE(after.products.at("app").isRecalled(*base::Version::parse("1.1.0")));
+
         ResolveContext on;
         on.product = "app";
         on.platform = "linux-x64";
         on.machineId = "m";
         on.installed = base::Version::parse("1.1.0");
         const auto down = after.resolve(on);
+
         UPDRAFT_COMPARE(down.action, Resolution::Action::Downgrade);
         UPDRAFT_COMPARE(down.target->toString(), std::string("1.0.0"));
         REQUIRE_MESSAGE(!ed.promote("app", "stable", "1.1.0").empty(), "promoting a recalled version must be refused");
@@ -429,27 +470,36 @@ public:
         const auto kp = ::updraft::base::Crypto::generateKeyPair();
         const base::TimePoint day = *base::Time::parseIso("2026-12-01T00:00:00Z");
         auto ed = PolicyEditor::empty();
+
         UPDRAFT_COMPARE(ed.promote("app", "stable", "1.0.0"), std::string());
         UPDRAFT_COMPARE(ed.finish(std::string_view(kp.secretKey), nullptr, day)->expires,
                         std::string("2027-03-01T00:00:00Z")); // a new policy: 90 days
         UPDRAFT_COMPARE(ed.setValidity(0), std::string());
+
         const auto plain = ed.finish(std::string_view(kp.secretKey), nullptr, day);
+
         REQUIRE((plain && plain->expires.empty() && !::updraft::base::Text::contains(plain->json, "expires")));
         REQUIRE(!ed.setValidity(-1).empty());
         REQUIRE(!ed.setValidity(3651).empty());
         UPDRAFT_COMPARE(ed.setValidity(30), std::string());
+
         const auto first = ed.finish(std::string_view(kp.secretKey), nullptr, day);
+
         UPDRAFT_COMPARE(first->expires, std::string("2026-12-31T00:00:00Z"));
         UPDRAFT_COMPARE(parsePolicy(first->json).format, 1);
+
         auto later = PolicyEditor::parse(first->json);
+
         REQUIRE(later);
         UPDRAFT_COMPARE(later->finish(std::string_view(kp.secretKey), nullptr, day + std::chrono::hours(48))->expires,
                         std::string("2027-01-02T00:00:00Z"));
         UPDRAFT_COMPARE(later->setValidity(0), std::string());
         REQUIRE(later->finish(std::string_view(kp.secretKey), nullptr, day)->expires.empty());
+
         // a date someone wrote by hand stays, and is never signed once it is over
         auto fixed = PolicyEditor::parse(R"({"serial":1,"expires":"2026-12-02T00:00:00Z","products":{}})");
         std::string why;
+
         REQUIRE(fixed->finish(std::string_view(kp.secretKey), &why, day));
         REQUIRE(!fixed->finish(std::string_view(kp.secretKey), &why, day + std::chrono::hours(48)));
         REQUIRE(::updraft::base::Text::contains(why, "expired"));
@@ -464,6 +514,7 @@ public:
     void editorRefusesBadInput()
     {
         auto ed = PolicyEditor::empty();
+
         REQUIRE(!ed.promote("app", "stable", "banana").empty());
         REQUIRE(!ed.promote("app", "stable", "1.0.0", 101).empty());
         REQUIRE(!ed.promote("", "stable", "1.0.0").empty());
@@ -478,7 +529,9 @@ public:
         UPDRAFT_COMPARE(ed.unpin("app", "machine:abc"), std::string());
         REQUIRE(!PolicyEditor::parse("{not json"));
         REQUIRE(!PolicyEditor::parse(R"({"serial":1,"products":{"a":{"channels":{"stable":{"version":"x"}}}}})"));
+
         std::string why;
+
         REQUIRE(!ed.finish("short-key", &why)); // a bad key is an error, not a silently unsigned policy
         REQUIRE(base::Text::contains(why, "could not be approved"));
     }
@@ -488,10 +541,13 @@ public:
         const ::updraft::base::Crypto::KeyPair kp = ::updraft::base::Crypto::generateKeyPair();
         auto ed = PolicyEditor::parse(
             R"({"serial":7,"x_note":"keep me","products":{"app":{"channels":{"stable":{"version":"2.0.0","previous":"1.0.0"}},"pins":{"machine:m1":"2.0.0"},"extra":1}}})");
+
         REQUIRE(ed);
         UPDRAFT_COMPARE(ed->recall("app", "2.0.0"), std::string());
         REQUIRE(base::Text::contains(base::Text::join(ed->warnings(), "\n"), "pin machine:m1"));
+
         const auto result = ed->finish(std::string_view(kp.secretKey), nullptr);
+
         UPDRAFT_COMPARE(result->serial, 8);
         REQUIRE((base::Text::contains(result->json, "x_note") && base::Text::contains(result->json, "\"extra\"")));
     }
@@ -500,45 +556,62 @@ public:
     {
         const ::updraft::base::Crypto::KeyPair kp = ::updraft::base::Crypto::generateKeyPair();
         auto ed = PolicyEditor::parse(R"({"serial":1,"products":{"app":{"channels":{"stable":{"version":"1.0.0"}}}}})");
+
         REQUIRE(ed);
+
         // a plain policy stays format 1: older agents read it
         REQUIRE(!::updraft::test::JsonOps::parse(ed->finish(std::string_view(kp.secretKey), nullptr)->json)
                      .contains("format"));
         UPDRAFT_COMPARE(ed->promote("app", "stable", "2.0.0", 10), std::string());
+
         PolicyEditor::ChannelOptions options;
         options.installAt = std::string("2099-12-20T02:00:00Z");
         options.predownload = true;
         options.next = std::string("2.1.0");
         options.forceAfterHours = 72;
+
         UPDRAFT_COMPARE(ed->setChannelOptions("app", "stable", options), std::string());
         UPDRAFT_COMPARE(
             ed->setSchedule("app", "lab",
                             ::updraft::test::JsonOps::object(
                                 { { "days", ::updraft::test::JsonOps::array({ "sat" }) }, { "at", "03:00" } })),
             std::string());
+
         auto result = ed->finish(std::string_view(kp.secretKey), nullptr);
+
         REQUIRE(result);
+
         const Policy pol = parsePolicy(result->json);
+
         UPDRAFT_COMPARE(pol.format, 2);
+
         const ChannelTarget& target = pol.products.at("app").channels.at("stable");
+
         REQUIRE((target.installAt && target.predownload && target.next && target.forceAfterHours == 72));
         REQUIRE(pol.products.at("app").schedules.count("host-group:lab"));
+
         // promoting the next version drops the old version's date and the announcement it just fulfilled
         UPDRAFT_COMPARE(ed->promote("app", "stable", "2.1.0", 100), std::string());
         result = ed->finish(std::string_view(kp.secretKey), nullptr);
+
         const Policy pol1 = parsePolicy(result->json);
         const ChannelTarget& t2 = pol1.products.at("app").channels.at("stable");
+
         REQUIRE((!t2.installAt && !t2.next && t2.predownload));
+
         // removing everything new returns it to format 1
         PolicyEditor::ChannelOptions off;
         off.predownload = false;
+
         UPDRAFT_COMPARE(ed->setChannelOptions("app", "stable", off), std::string());
         UPDRAFT_COMPARE(ed->clearSchedule("app", "lab"), std::string());
         REQUIRE(!::updraft::test::JsonOps::parse(ed->finish(std::string_view(kp.secretKey), nullptr)->json)
                      .contains("format"));
+
         // bad input
         PolicyEditor::ChannelOptions bad;
         bad.installAt = std::string("tonight");
+
         REQUIRE(!ed->setChannelOptions("app", "stable", bad).empty());
         bad = {};
         bad.next = std::string("x");
@@ -552,27 +625,36 @@ public:
     void manifestBuilderValidatesAndApproves()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
         const auto lin = fixture.makePackage("1.0.0", { { "a", "x" } }, &why, "linux-x64");
         const auto mac = fixture.makePackage("1.0.0", { { "a", "x" } }, &why, "macos-arm64");
         const auto other = fixture.makePackage("2.0.0", { { "a", "x" } }, &why, "windows-x64");
+
         REQUIRE_MESSAGE((!lin.pkg.empty() && !mac.pkg.empty() && !other.pkg.empty()), (why).c_str());
+
         ManifestInput in;
         in.packages = { lin.path, mac.path };
         in.released = "2026-12-01T10:00:00Z";
         in.upgradeFrom = ">=0.9.0";
         const auto ok = ManifestBuilder::build(in, std::string_view(fixture.keys.secretKey));
+
         REQUIRE_MESSAGE(ok, (ok ? "" : ok.error().message.c_str()));
         REQUIRE(
             ::updraft::test::SignedWith::key(fixture.keys.publicKey, DocumentKind::Release, ok->json, ok->signature));
+
         const auto parsed = parseM(ok->json, &why);
+
         REQUIRE_MESSAGE(parsed, (why).c_str());
         UPDRAFT_COMPARE(parsed->artifacts.size(), 2);
         REQUIRE(parsed->artifactFor("macos-arm64"));
         UPDRAFT_COMPARE(parsed->artifacts[0].sha256, ::updraft::base::Crypto::sha256Hex(lin.pkg));
+
         // reproducible: same inputs, same bytes
         UPDRAFT_COMPARE(ManifestBuilder::build(in, std::string_view(fixture.keys.secretKey))->json, ok->json);
+
         // mixed versions, duplicates and empty input are refused
         in.packages = { lin.path, other.path };
         REQUIRE(!ManifestBuilder::build(in, std::string_view(fixture.keys.secretKey)));
@@ -589,15 +671,20 @@ public:
     void cliPublishesAndTheAgentFollowsPolicy()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
         fixture.gh.requiredToken = "s3cret";
+
         std::string why;
         const auto v1 = fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
         const auto v2 = fixture.makePackage("2.0.0", { { "app.txt", "two" } }, &why);
+
         REQUIRE_MESSAGE((!v1.pkg.empty() && !v2.pkg.empty()), (why).c_str());
 
         ::updraft::base::Environment env = ::updraft::base::Environment::system();
+
         env.insert("GITHUB_TOKEN", "s3cret");
+
         const std::string api = fixture.gh.baseUrl().toString();
         const std::string keyPrefix = fixture.root + "/signing";
         const std::vector<std::string> common = { "--api", api };
@@ -609,6 +696,7 @@ public:
         };
 
         const auto kg = runCtl(ask, env);
+
         UPDRAFT_COMPARE(kg.code, 0);
         REQUIRE(!::updraft::base::Text::contains(
             kg.out, ::updraft::base::Text::trimmed(std::string(readAll(keyPrefix + ".key")))));
@@ -619,10 +707,12 @@ public:
                         ::updraft::test::File::Permissions());
 #endif
         UPDRAFT_COMPARE(runCtl(ask, env).code, 1);
+
         // what that key signs counts because of its account, and nothing else does
         const std::string made =
             ::updraft::base::Crypto::fromBase64(::updraft::base::Text::trimmed(readAll(keyPrefix + ".key")), 64)
                 .value_or("");
+
         fixture.fleet.file.accounts.clear();
         fixture.fleet.enter("cli", Account::Kind::Person, { Right::kRelease, Right::kPolicy }, "Pat",
                             { made.substr(32), made });
@@ -631,7 +721,9 @@ public:
 
         // release create: wrong token is a clear failure and uploads nothing
         ::updraft::base::Environment bad = env;
+
         bad.insert("GITHUB_TOKEN", "wrong");
+
         auto fail =
             runCtl(::updraft::test::ListOps::concat(std::vector<std::string>
             {
@@ -639,6 +731,7 @@ public:
             },
                                                     common),
                    bad);
+
         UPDRAFT_COMPARE(fail.code, 1);
         REQUIRE_MESSAGE(
             (::updraft::base::Text::contains(fail.err, "401") || ::updraft::base::Text::contains(fail.err, "token")),
@@ -655,6 +748,7 @@ public:
                        },
                        common),
                    env);
+
         UPDRAFT_COMPARE(missing.code, 1);
         REQUIRE_MESSAGE(::updraft::base::Text::contains(missing.err, "none.md"), (missing.err).c_str());
         REQUIRE(fixture.gh.assetNames("acme", "app", "v1.0.0").empty());
@@ -670,6 +764,7 @@ public:
                 },
                                                  common),
                 env);
+
             REQUIRE_MESSAGE(ctl.code == 0, (ctl.err).c_str());
         }
 
@@ -701,9 +796,11 @@ public:
         cfg.github.token = "s3cret";
         TestEngine engine(cfg);
         std::string err;
+
         REQUIRE(engine.start(&err));
 
         auto step = promote({ "promote", "acme-app", "1.0.0" });
+
         REQUIRE_MESSAGE(step.code == 0, (step.err).c_str());
         REQUIRE(runUntilIdle(engine));
         UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
@@ -736,9 +833,12 @@ public:
         REQUIRE(writeFile(fixture.root + "/pol/channels.json", fixture.gh.fileData("acme", "policy", "channels.json")));
         REQUIRE(writeFile(fixture.root + "/pol/channels.json.sig",
                           fixture.gh.fileData("acme", "policy", "channels.json.sig")));
+
         const auto ver = runCtl({ "verify", fixture.root + "/pol/channels.json" }, env);
+
         REQUIRE_MESSAGE((ver.code == 0 && ::updraft::base::Text::contains(ver.out, "serial 4")),
                         (ver.out + ver.err).c_str());
+
         // a tampered document does not verify
         REQUIRE(writeFile(fixture.root + "/pol/channels.json",
                           fixture.gh.fileData("acme", "policy", "channels.json") + " "));
@@ -746,9 +846,12 @@ public:
 
         // local (offline) mode: edit a file, then `show`
         const std::string local = fixture.root + "/local/channels.json";
+
         ::updraft::test::Dir().mkpath(fixture.root + "/local");
+
         auto lp =
             runCtl({ "policy", "promote", "acme-app", "3.0.0", "--file", local, "--key", keyPrefix + ".key" }, env);
+
         REQUIRE_MESSAGE(lp.code == 0, (lp.err).c_str());
         REQUIRE(::updraft::test::FileInfo::exists(local + ".sig"));
         REQUIRE(::updraft::base::Text::contains(runCtl({ "policy", "show", "--file", local }, env).out, "3.0.0"));
@@ -757,7 +860,9 @@ public:
     void deltaTravelsFromTheCliToTheAgent()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
         std::string big(200'000, '\0');
 
@@ -769,20 +874,27 @@ public:
 
         const auto v1 = fixture.makePackage("1.0.0", { { "app.txt", "one" }, { "big.bin", big } }, &why);
         const auto v2 = fixture.makePackage("2.0.0", { { "app.txt", "two" }, { "big.bin", big } }, &why);
+
         REQUIRE_MESSAGE((!v1.pkg.empty() && !v2.pkg.empty()), (why).c_str());
+
         ::updraft::base::Environment env = ::updraft::base::Environment::system();
+
         env.insert("GITHUB_TOKEN", "t0k");
         fixture.gh.requiredToken = "t0k";
+
         const std::vector<std::string> common = { "--api", fixture.gh.baseUrl().toString() };
         const std::string keyPrefix = fixture.root + "/signing";
+
         UPDRAFT_COMPARE(
             runCtl({ "cert", "request", "cli", "--key-out", keyPrefix + ".key", "--out", keyPrefix + ".csr" }, env)
                 .code,
             0);
+
         // what that key signs counts because of its account, and nothing else does
         const std::string made =
             ::updraft::base::Crypto::fromBase64(::updraft::base::Text::trimmed(readAll(keyPrefix + ".key")), 64)
                 .value_or("");
+
         fixture.fleet.file.accounts.clear();
         fixture.fleet.enter("cli", Account::Kind::Person, { Right::kRelease, Right::kPolicy }, "Pat",
                             { made.substr(32), made });
@@ -790,8 +902,10 @@ public:
         fixture.fleet.tell(fixture.root, &env);
 
         const auto ctl = runCtl({ "delta", v1.path, v2.path, "-o", fixture.root + "/d.udelta", "--level", "5" }, env);
+
         REQUIRE_MESSAGE(ctl.code == 0, (ctl.err).c_str());
         REQUIRE(::updraft::test::FileInfo(fixture.root + "/d.udelta").size() < std::ssize(v2.pkg) / 5);
+
         // a delta that does not rebuild a package of the release is refused before anything is uploaded
         UPDRAFT_COMPARE(
             runCtl(::updraft::test::ListOps::concat(
@@ -815,6 +929,7 @@ public:
                    env)
                 .code,
             0);
+
         const auto r2 =
             runCtl(::updraft::test::ListOps::concat(
                        std::vector<std::string>
@@ -824,6 +939,7 @@ public:
                        },
                        common),
                    env);
+
         REQUIRE_MESSAGE(r2.code == 0, (r2.err).c_str());
         REQUIRE((std::find(fixture.gh.assetNames("acme", "app", "v2.0.0").begin(),
                            fixture.gh.assetNames("acme", "app", "v2.0.0").end(),
@@ -833,7 +949,9 @@ public:
         cfg.github.token = "t0k";
         TestEngine engine(cfg);
         std::string err;
+
         REQUIRE(engine.start(&err));
+
         auto promote = [&](const std::vector<std::string>& a)
         {
             return runCtl(
@@ -852,6 +970,7 @@ public:
         REQUIRE(runUntilIdle(engine));
         UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("2.0.0"));
         UPDRAFT_COMPARE(readAll(fixture.instDir() + "/bin/app.txt"), std::string("two"));
+
         bool usedDelta = false;
 
         for (const auto& v : engine.history(50))
@@ -866,9 +985,12 @@ public:
     void deltasAreBuiltFromTheLastReleases()
     {
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
         ::updraft::test::Random rng(11);
+
         const auto noise = [&]
         {
             std::string text(200'000, '\0');
@@ -886,24 +1008,32 @@ public:
                                             &why); // shares nothing with 2.0.0
         const auto v1 = fixture.makePackage("1.0.0", { { "app.txt", "one" }, { "big.bin", big } }, &why);
         const auto v2 = fixture.makePackage("2.0.0", { { "app.txt", "two" }, { "big.bin", big } }, &why);
+
         REQUIRE_MESSAGE((!v0.pkg.empty() && !v1.pkg.empty() && !v2.pkg.empty()), why.c_str());
+
         ::updraft::base::Environment env = ::updraft::base::Environment::system();
+
         fixture.fleet.tell(fixture.root, &env);
         fixture.staticRoot = fixture.root + "/www";
         fixture.publishTrust();
         REQUIRE(writeFile(fixture.root + "/pub.key", ::updraft::base::Crypto::toBase64(fixture.keys.secretKey)));
+
         const std::string www = fixture.root + "/www";
+
         const auto release = [&](std::vector<std::string> more)
         {
             std::vector<std::string> args{ "release", "create", "--key", fixture.root + "/pub.key" };
+
             args.insert(args.end(), more.begin(), more.end());
             return runCtl(args, env);
         };
 
         const auto first = release({ "--to", "dir:" + www, "--delta-last", "2", v0.path });
+
         REQUIRE_MESSAGE((first.code == 0 && ::updraft::base::Text::contains(first.out, "no deltas")),
                         (first.out + first.err).c_str());
         REQUIRE(release({ "--to", "dir:" + www, v1.path }).code == 0);
+
         const auto promote = [&](const std::string& v)
         {
             return runCtl(
@@ -915,6 +1045,7 @@ public:
         };
 
         REQUIRE(promote("1.0.0") == 0);
+
         AgentConfig cfg = fixture.config();
         cfg.source.kind = "https";
         cfg.source.url = ::updraft::test::Url::fromLocalFile(www).toString();
@@ -922,6 +1053,7 @@ public:
         cfg.products[0].repo = {};
         TestEngine engine(cfg);
         std::string err;
+
         REQUIRE_MESSAGE(engine.start(&err), err.c_str());
         REQUIRE(runUntilIdle(engine));
         UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
@@ -940,19 +1072,23 @@ public:
         {
             "--to", "dir:" + www, "--delta-last", "5", "--delta-from", v1.path, v2.path
         }); // 1.0.0 named twice: made once
+
         REQUIRE_MESSAGE(currentRelease.code == 0, currentRelease.err.c_str());
         REQUIRE_MESSAGE((::updraft::base::Text::contains(currentRelease.out, "from 1.0.0 for") &&
                          ::updraft::base::Text::contains(currentRelease.out, "instead of")),
                         currentRelease.out.c_str());
         REQUIRE_MESSAGE(::updraft::base::Text::contains(currentRelease.out, "no delta from 0.9.0"),
                         currentRelease.out.c_str());
+
         const auto manifest = ::updraft::base::Json::parse(readAll(www + "/releases/acme-app/v2.0.0/manifest.json"))
                                   .value_or(::updraft::base::Json());
+
         UPDRAFT_COMPARE(manifest["artifacts"].array().at(0)["delta_from"].size(), std::size_t(1));
         REQUIRE(promote("2.0.0") == 0);
         REQUIRE(runUntilIdle(engine));
         UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("2.0.0"));
         UPDRAFT_COMPARE(readAll(fixture.instDir() + "/bin/app.txt"), std::string("two"));
+
         bool usedDelta = false;
 
         for (const auto& v : engine.history(50))

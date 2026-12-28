@@ -3,7 +3,7 @@
 // | Description: A folder in place of / and tools that answer from a table and remember what they    |
 // |              were told. systemctl works on `on`.                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/TempDir.h"
@@ -33,6 +33,7 @@ struct SystemValuesFake
         outcome.started = true;
         outcome.exitCode = exitCode;
         outcome.output = std::move(text);
+
         return outcome;
     }
 

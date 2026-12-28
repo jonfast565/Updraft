@@ -17,6 +17,7 @@ public:
         })
         {
             const auto version = Version::parse(s);
+
             REQUIRE_MESSAGE(version, s);
             UPDRAFT_COMPARE(version->toString(), std::string(s));
         }
@@ -49,6 +50,7 @@ public:
         {
             const auto version = *Version::parse(ordered[i]);
             const auto parsedVersion = *Version::parse(ordered[i + 1]);
+
             REQUIRE_MESSAGE(version < parsedVersion, ordered[i]);
             REQUIRE((parsedVersion > version && version != parsedVersion && version <= parsedVersion &&
                      parsedVersion >= version));
@@ -83,6 +85,7 @@ public:
         for (const auto& r : rows)
         {
             const auto range = VersionRange::parse(r.range);
+
             REQUIRE_MESSAGE(range, r.range);
             REQUIRE_MESSAGE(range->contains(*Version::parse(r.version)) == r.inside, r.range);
         }

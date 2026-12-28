@@ -8,6 +8,7 @@ namespace updraft::win9x
 Api::Api()
 {
     const char* dll = "advapi32.dll";
+
     m_ok = SystemDll::find(open, dll, "RegOpenKeyExA") && SystemDll::find(create, dll, "RegCreateKeyExA") &&
            SystemDll::find(close, dll, "RegCloseKey") && SystemDll::find(query, dll, "RegQueryValueExA") &&
            SystemDll::find(set, dll, "RegSetValueExA") && SystemDll::find(deleteValue, dll, "RegDeleteValueA") &&

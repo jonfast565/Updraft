@@ -2,7 +2,7 @@
 // | File:        Plain.h                                                                             |
 // | Description: An approved value, part by part.                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/MachineSettingsDesk.h"
@@ -29,6 +29,7 @@ private:
     static bool looksOther(const QString& s)
     {
         bool number = false;
+
         s.toDouble(&number);
         return number || s.contains(QStringLiteral("⟨U+")) || s == MachineSettingsDesk::tr("On") ||
                s == MachineSettingsDesk::tr("Off") || s == MachineSettingsDesk::tr("nothing");

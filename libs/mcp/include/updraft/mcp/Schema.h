@@ -3,7 +3,7 @@
 // | Description: What a value has to look like: told to clients as JSON Schema, and checked here by  |
 // |              the same description.                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -39,6 +39,7 @@ public:
     {
         Schema schema = *this;
         schema.m_needed = true;
+
         return schema;
     }
 
@@ -46,6 +47,7 @@ public:
     {
         Schema schema = *this;
         schema.m_null = true;
+
         return schema;
     }
 

@@ -64,6 +64,7 @@ namespace
 ::updraft::base::Json json(const std::string& text)
 {
     const auto parsed = Lang::parse(text);
+
     return parsed.rules.size() == 1 ? toQ(parsed.rules.front())
                                     : ::updraft::test::JsonOps::object(
                                           {
@@ -77,6 +78,7 @@ namespace
 Diag firstError(const std::string& text)
 {
     const auto parsed = Lang::parse(text);
+
     return parsed.errors.empty() ? Diag{ -1, 0, 0, 0, "no error" } : parsed.errors.front();
 }
 
@@ -122,11 +124,14 @@ public:
         const ::updraft::base::Json currentJson =
             json("rule r: disk.free > 1 GB and agent.version >= 1.0.0 or not os.kernel exists");
         const ::updraft::base::Json any = currentJson["expr"]["any"];
+
         UPDRAFT_COMPARE(any.size(), 2);
         UPDRAFT_COMPARE(any[0]["all"].size(), 2); // and binds tighter than or
         REQUIRE(any[1].contains("not"));
+
         const ::updraft::base::Json otherJson =
             json("rule r: disk.free > 1 GB and (agent.version >= 1.0.0 or os.kernel exists)");
+
         REQUIRE(otherJson["expr"]["all"][1].contains("any"));
     }
 
@@ -401,6 +406,7 @@ public:
         for (const Case& c : cases)
         {
             const Diag diag = firstError(c.text);
+
             REQUIRE_MESSAGE(diag.offset >= 0, ("no error for: " + c.text).c_str());
             REQUIRE_MESSAGE(::updraft::base::Text::contains(diag.message, c.needle),
                             (c.text + " -> " + diag.message).c_str());
@@ -422,6 +428,7 @@ public:
     {
         const auto parsed = Lang::parse(
             "rule a: disk.free > 1 GB\nrule b: disk.fre > 1 GB\nrule c: nope.x == 1\nrule d: disk.free > 2 GB");
+
         REQUIRE(!parsed.ok());
         REQUIRE(parsed.rules.empty());            // one bad rule withholds the file
         UPDRAFT_COMPARE(parsed.errors.size(), 2); // but the parser carries on to report the next one
@@ -436,6 +443,7 @@ public:
         REQUIRE(
             !Lang::parse(std::string("rule r: ") + std::string(100, '(') + "disk.free > 1 GB" + std::string(100, ')'))
                  .ok());
+
         std::string many = "rule r: disk.free > 1 GB";
 
         for (int i = 0; i < 40; ++i)
@@ -444,6 +452,7 @@ public:
         }
 
         UPDRAFT_COMPARE(firstError(many).message, std::string("rule has too many conditions"));
+
         std::string rules;
 
         for (int i = 0; i < 201; ++i)
@@ -474,11 +483,16 @@ public:
         for (const std::string& t : texts)
         {
             const auto first = Lang::parse(t);
+
             REQUIRE_MESSAGE(first.ok(),
                             (t + ": " + (first.errors.empty() ? std::string() : first.errors.front().message)).c_str());
+
             const std::string printed = Lang::print(first.rules);
+
             UPDRAFT_COMPARE(::updraft::base::Text::trimmed(printed), t); // canonical text prints as itself
+
             const auto again = Lang::parse(printed);
+
             REQUIRE(again.ok());
             UPDRAFT_COMPARE(toQ(again.rules.front()), toQ(first.rules.front()));
         }
@@ -489,16 +503,23 @@ public:
             fromQ(::updraft::test::JsonOps::object(
                       { { "id", "f" }, { "title", "F" }, { "fact", "disk.free_gb" }, { "op", "ge" }, { "value", 10 } }),
                   &why);
+
         REQUIRE_MESSAGE(form, (why).c_str());
+
         const auto back = Lang::parse(*Lang::printRule(*form));
+
         REQUIRE(back.ok());
         UPDRAFT_COMPARE(toQ(back.rules.front())["value"].asNumber(), 10.0);
+
         // a rule about a fact the language has no name for stays JSON-only
         const auto odd = fromQ(::updraft::test::JsonOps::object(
             { { "id", "o" }, { "title", "O" }, { "fact", "custom.thing" }, { "op", "eq" }, { "value", "x" } }));
+
         REQUIRE(odd);
         REQUIRE(!Lang::printRule(*odd));
+
         std::vector<std::string> skipped;
+
         Lang::print({ *odd }, &skipped);
         UPDRAFT_COMPARE(skipped, std::vector<std::string>{ "o" });
     }
@@ -555,7 +576,9 @@ public:
             }
 
             ++accepted;
+
             const auto again = Lang::parse(Lang::print(parsed.rules));
+
             REQUIRE_MESSAGE(again.ok(), (text).c_str());
             UPDRAFT_COMPARE(again.rules.size(), parsed.rules.size());
 
@@ -573,6 +596,7 @@ public:
         const auto rule = [](const std::string& text)
         {
             const auto parsed = Lang::parse(text);
+
             assert(parsed.ok());
             return parsed.rules.front();
         };
@@ -618,8 +642,10 @@ public:
         UPDRAFT_COMPARE(
             RuleEngine::evaluate(rule("rule r for group \"lab\": disk.free >= 1 GB"), F(facts), { "office" }).verdict,
             Verdict::NotApplicable);
+
         const Finding finding =
             RuleEngine::evaluate(rule("rule r: disk.free >= 10 GB and agent.version >= 9.0.0"), F(facts), {});
+
         REQUIRE((::updraft::base::Text::contains(finding.evidence, "disk.free_gb = 3") &&
                  ::updraft::base::Text::contains(finding.evidence, "agent.version = 1.4.0")));
     }
@@ -630,6 +656,7 @@ public:
         const auto verdict = [](const std::string& condition, const ::updraft::test::JsonMap& facts)
         {
             const auto parsed = Lang::parse("rule r: " + condition);
+
             REQUIRE_MESSAGE(parsed.ok(), condition.c_str());
             return RuleEngine::evaluate(parsed.rules.front(), F(facts), {}).verdict;
         };
@@ -730,8 +757,11 @@ public:
             { "op", "eq" },
             { "value", "unknown" }
         }));
+
         REQUIRE(form);
+
         const Finding finding = RuleEngine::evaluate(*form, F(unknown), {});
+
         UPDRAFT_COMPARE(finding.verdict, Verdict::Unknown);
         UPDRAFT_COMPARE(finding.evidence, std::string("security.firewall = unknown (permission)"));
         REQUIRE(!Lang::printRule(*form)); // the text form has no such answer
@@ -741,13 +771,18 @@ public:
     void exampleSecurityRules()
     {
         ::updraft::test::File file(std::string(EXAMPLE_RULES_PATH));
+
         REQUIRE(file.open(::updraft::test::File::ReadOnly));
+
         const auto parsed = Lang::parse(std::string(file.readAll()));
+
         REQUIRE_MESSAGE(parsed.ok(), (parsed.errors.empty() ? "" : parsed.errors.front().message.c_str()));
         UPDRAFT_COMPARE(parsed.rules.size(), 8);
+
         const auto count = [&](const ::updraft::test::JsonMap& facts, Verdict v)
         {
             const auto all = RuleEngine::evaluateAll(parsed.rules, F(facts), {});
+
             const auto hasVerdict = [&](const Finding& f)
             {
                 return f.verdict == v;
@@ -873,6 +908,7 @@ public:
     {
         const ::updraft::base::Json leaf =
             ::updraft::test::JsonOps::object({ { "fact", "disk.free_gb" }, { "op", "ge" }, { "value", 1 } });
+
         REQUIRE(fromQ(::updraft::test::JsonOps::object(
             {
                 { "id", "t" },
@@ -915,6 +951,7 @@ public:
             }))); // leaf checked too
         REQUIRE(!fromQ(::updraft::test::JsonOps::object(
             { { "id", "t" }, { "title", "T" }, { "fact", "os.version" }, { "op", "contains" }, { "value", "" } })));
+
         ::updraft::base::Json deep = leaf;
 
         for (int i = 0; i < 12; ++i)
@@ -931,21 +968,28 @@ public:
     {
         const std::string text = std::string("rule a \"Über 😀 café\": dsk.free >= 1 GB");
         const Diag diag = firstError(text);
+
         UPDRAFT_COMPARE(::updraft::test::TextOps::mid16(text, diag.offset, diag.length), std::string("dsk.free"));
         UPDRAFT_COMPARE(diag.line, 1);
         UPDRAFT_COMPARE(diag.column, 24); // UTF-16 units, as the editor counts them: the emoji is two
+
         const auto tokens = Lang::tokenize(text);
+
         REQUIRE(tokens.size() > 3);
         UPDRAFT_COMPARE(::updraft::test::TextOps::mid16(text, tokens[2].offset, tokens[2].length),
                         std::string("\"Über 😀 café\""));
         UPDRAFT_COMPARE(tokens[2].text, std::string("Über 😀 café"));
+
         const std::string partial = std::string("rule a \"Ü😀\": disk.fr");
         const Compl complete = Lang::complete(partial);
+
         UPDRAFT_COMPARE(complete.prefixLength, 7);
         UPDRAFT_COMPARE(::updraft::base::Text::rightUtf16(partial, std::size_t(complete.prefixLength)),
                         std::string("disk.fr"));
         REQUIRE((std::ranges::find(complete.items, "disk.free") != complete.items.end()));
+
         const std::string second = std::string("rule a \"é\": disk.free >= 1 GB\nrule b \"😀\": x");
+
         UPDRAFT_COMPARE(firstError(second).line, 2);
         UPDRAFT_COMPARE(firstError(second).column, 14);
     }
@@ -956,12 +1000,15 @@ public:
     {
         const std::string digit = std::string("rule a: reports.queued >= \u0663");
         const auto parsed = Lang::parse(digit);
+
         UPDRAFT_COMPARE(parsed.errors.size(), 1);
         UPDRAFT_COMPARE(
             ::updraft::test::TextOps::mid16(digit, parsed.errors.front().offset, parsed.errors.front().length),
             std::string("\u0663"));
+
         const std::string emoji = std::string("rule a: 😀");
         const auto otherParsed = Lang::parse(emoji);
+
         UPDRAFT_COMPARE(otherParsed.errors.size(), 1);
         UPDRAFT_COMPARE(::updraft::test::TextOps::mid16(emoji, otherParsed.errors.front().offset,
                                                         otherParsed.errors.front().length),
@@ -1018,9 +1065,12 @@ public:
     {
         const auto parsed =
             updraft::fleet::RuleLanguage::parse("rule r: disk.free < 10 GB and os.reboot_pending == \"yes\"");
+
         REQUIRE(parsed.errors.empty());
+
         const auto otherCondition =
             updraft::fleet::RuleLanguage::parseCondition("  disk.free < 10 GB and os.reboot_pending == \"yes\"  ");
+
         REQUIRE_MESSAGE(otherCondition.ok(), otherCondition.problem().c_str());
         UPDRAFT_COMPARE(otherCondition.expr.dump(), parsed.rules.at(0).expr.dump());
         REQUIRE(updraft::fleet::RuleLanguage::parseCondition("disk.free < 10 GB").expr.isObject()); // a single leaf
@@ -1032,11 +1082,13 @@ public:
              })
         {
             const auto condition = updraft::fleet::RuleLanguage::parseCondition(bad);
+
             REQUIRE_MESSAGE((!condition.ok() && condition.expr.isNull()), bad);
             REQUIRE_MESSAGE(condition.problem().starts_with("column "), condition.problem().c_str());
         }
 
         REQUIRE(!updraft::fleet::RuleLanguage::parseCondition(std::string(3000, ' ')).ok());
+
         const auto at = [](const std::string& text)
         {
             return updraft::fleet::RuleCompletion::inCondition(text).items;
@@ -1050,8 +1102,11 @@ public:
     void referenceDocIsGeneratedFromTheSchema()
     {
         ::updraft::test::File f(std::string(RULE_DOC_PATH));
+
         REQUIRE_MESSAGE(f.open(::updraft::test::File::ReadOnly), "docs/rule-language.md is missing");
+
         const std::string doc = std::string(f.readAll());
+
         REQUIRE_MESSAGE(::updraft::base::Text::contains(doc, Lang::markdown()),
                         "docs/rule-language.md is out of date: regenerate its reference table from Lang::markdown()");
 
@@ -1069,6 +1124,7 @@ private:
         const auto parsed = Lang::parse(::updraft::base::Text::qtArg(
             ::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("rule r: %1 %2 %3"), path), op),
             value));
+
         UPDRAFT_COMPARE(parsed.ok(), Lang::allows(type, op));
 
         if (!parsed.ok())

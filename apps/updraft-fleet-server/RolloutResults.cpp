@@ -14,6 +14,7 @@ Json RolloutResults::header(TimePoint now) const
     const auto last = m_db.scalar("SELECT COALESCE(MAX(id), 0) FROM reports");
     const std::int64_t mark = last && std::holds_alternative<std::int64_t>(*last) ? std::get<std::int64_t>(*last) : 0;
     Json json;
+
     return json.set("now", Time::toIso(now)).set("mark", mark);
 }
 

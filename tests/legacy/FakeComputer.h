@@ -3,7 +3,7 @@
 // | Description: A pretend old computer in a folder, with a registry and shortcuts, whose power can  |
 // |              go off mid-change.                                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "FakeRegistry.h"
@@ -43,7 +43,9 @@ public:
     bool removeFolder(const std::string& p) override
     {
         change();
+
         std::error_code ec;
+
         return std::filesystem::is_empty(p, ec) && std::filesystem::remove(p, ec);
     }
 

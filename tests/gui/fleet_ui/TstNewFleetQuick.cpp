@@ -21,6 +21,7 @@ struct TstNewFleetQuick
     void fromNothingToAFleet()
     {
         NewFleetQuickWorld world;
+
         UPDRAFT_TRY(world.item("emptySecond"), 5000);
         world.look("new-fleet-0-signed-out");
         world.click("emptySecond");
@@ -55,6 +56,7 @@ struct TstNewFleetQuick
     {
         NewFleetQuickWorld world;
         world.server->refuses = "launchd did not take it.";
+
         world.click("emptySecond");
         world.fillIn();
         world.click("yes");
@@ -71,7 +73,9 @@ struct TstNewFleetQuick
     {
         NewFleetQuickWorld world;
         test::TestFleet old;
+
         test::ThisComputer::know(old);
+
         const auto make = [&world]
         {
             return std::make_unique<NewFleet>(NewFleet::Place

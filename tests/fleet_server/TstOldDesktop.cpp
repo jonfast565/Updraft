@@ -87,6 +87,7 @@ class TstOldDesktop
             currentCommand.desktop.relay = relayUrl;
             currentCommand.desktop.minutes = 30;
             currentCommand.desktop.scope = scope;
+
             return currentCommand;
         }
 
@@ -98,17 +99,20 @@ class TstOldDesktop
             const Command command = desktop(scope, options.keys.publicKey);
             const std::string id = send(command);
             const auto answer = post("/admin/desk/ticket", Json().set("session", command.desktop.session));
+
             REQUIRE_MESSAGE(answer.status == 200, answer.text);
             options.session = command.desktop.session;
             options.machineId = machine;
             options.expectedKey = expectedKey;
             options.codecs = codecs;
             options.lighter = lighter;
+
             desk_net::RelayLink::Options otherOptions;
             otherOptions.url = "ws://127.0.0.1:" + std::to_string(s->server().port());
             otherOptions.session = command.desktop.session;
             otherOptions.role = desk_net::RelayLink::Role::Viewer;
             otherOptions.ticket = answer.body["ticket"].asString();
+
             v = std::make_unique<ViewerSession>(std::make_unique<desk_net::RelayLink>(otherOptions), options, events());
             v->start();
             return id;
@@ -117,6 +121,7 @@ class TstOldDesktop
         ViewerSession::Events events()
         {
             ViewerSession::Events currentEvents;
+
             currentEvents.answered = [this](const std::string&, const std::string& c, bool k)
             {
                 const auto key = [&]
@@ -186,6 +191,7 @@ class TstOldDesktop
         bool until(F f)
         {
             std::unique_lock guard(lock);
+
             return changed.wait_for(guard, std::chrono::seconds(15), f);
         }
 
@@ -196,6 +202,7 @@ class TstOldDesktop
         {
             {
                 const std::lock_guard guard(lock);
+
                 f();
             }
 
@@ -246,6 +253,7 @@ class TstOldDesktop
         bool shows(int x, int y)
         {
             const std::uint32_t want = screen.pixel(x, y);
+
             const auto done = [&]
             {
                 if (!shown.image)
@@ -254,6 +262,7 @@ class TstOldDesktop
                 }
 
                 const auto* p = shown.image->pixels() + y * shown.image->stride() + x * 4;
+
                 return (std::uint32_t(p[2]) << 16 | std::uint32_t(p[1]) << 8 | p[0]) == want;
             };
 
@@ -292,6 +301,7 @@ class TstOldDesktop
         bool step(const std::string& line)
         {
             const auto parts = Text::split(line, ' ');
+
             const auto one = [&](std::size_t i)
             {
                 return i < parts.size() ? std::atof(parts[i].c_str()) : 0;
@@ -372,6 +382,7 @@ class TstOldDesktop
         void lighter()
         {
             m_console.lighter = true;
+
             m_console.pointer = [this](const std::string& what)
             {
                 say("pointer " + what);
@@ -386,6 +397,7 @@ class TstOldDesktop
             }
 
             m_console.joined();
+
             const auto key = [&]
             {
                 m_console.shown = {};
@@ -401,6 +413,7 @@ class TstOldDesktop
         {
             const std::lock_guard guard(m_console.lock);
             const auto& image = m_console.shown.image;
+
             return image ? InputEvent::move(0, x / (image->width() - 1), y / (image->height() - 1))
                          : InputEvent::move(0, 0, 0);
         }
@@ -436,6 +449,7 @@ class TstOldDesktop
         {
             const std::lock_guard guard(m_console.lock);
             const auto image = m_console.shown.image;
+
             say("code " + m_console.code + (m_console.known ? " known" : "") + " ended '" + m_console.ended +
                 "' notices " + Text::join(m_console.notices, ","));
 
@@ -446,6 +460,7 @@ class TstOldDesktop
 
             say(desk::Codecs::name(m_console.shown.codec) +
                 (m_console.welcome && m_console.welcome->pointerApart ? ", pointer apart" : ""));
+
             std::string ppm = "P6 " + std::to_string(image->width()) + " " + std::to_string(image->height()) + " 255\n";
 
             for (int y = 0; y < image->height(); ++y)
@@ -453,6 +468,7 @@ class TstOldDesktop
                 for (int x = 0; x < image->width(); ++x)
                 {
                     const auto* p = image->pixels() + y * image->stride() + x * 4;
+
                     ppm += { char(p[2]), char(p[1]), char(p[0]) };
                 }
             }
@@ -472,14 +488,18 @@ public:
     void aWholeSession()
     {
         Bench bench;
+
         bench.pc.line.clear();
+
         const std::string id = bench.view(DesktopGrant::Scope::Control);
+
         bench.check();
         REQUIRE_MESSAGE(bench.shows(199, 129), bench.ended);
         REQUIRE((bench.known && bench.v->trusted()));
 
         {
             const std::scoped_lock guard(bench.lock, bench.screen.lock);
+
             UPDRAFT_COMPARE(bench.screen.banner.code, bench.code); // the same six digits on both screens
             UPDRAFT_COMPARE(bench.screen.asked.at(0),
                             std::string(bench.screen.banner.who + " wants to see and control this screen"));
@@ -496,22 +516,29 @@ public:
         bench.v->send(InputEvent::press(fleet::MouseButton::Left, false));
         bench.v->send(InputEvent::type("the door code is 4711"));
         bench.v->send(InputEvent::key(4, true));
+
         const auto hasInputs = [&]
         {
             return bench.screen.inputs().size() == 5;
         };
 
         REQUIRE(Bench::soon(hasInputs));
+
         const auto in = bench.screen.inputs();
+
         REQUIRE((in[0].kind == InputEvent::Kind::Move && in[3].text == "the door code is 4711" && in[4].usage == 4));
 
         bench.v->end();
+
         const std::string last = bench.wait();
+
         REQUIRE_MESSAGE(Text::contains(last, "desktop by Kim: applied (ended-by-viewer)"), last);
         REQUIRE((bench.screen.holdsNothing() && !bench.screen.visible));
         UPDRAFT_COMPARE(bench.result(id), std::string("applied ended-by-viewer"));
+
         const Json page = bench.read(id, bench.kim);
         const std::string said = Bench::text(page);
+
         REQUIRE_MESSAGE((Text::contains(said, "the viewer ended it") &&
                          Text::contains(said, "typed 21 characters, 1 key press, 1 click")),
                         said);
@@ -525,6 +552,7 @@ public:
 
         // The next one, and the person ends it.
         const std::string next = bench.view(DesktopGrant::Scope::View);
+
         const auto key = [&]
         {
             bench.shown = {};
@@ -534,8 +562,11 @@ public:
         bench.set(key);
         bench.check();
         REQUIRE_MESSAGE(bench.shows(100, 100), bench.ended);
+
         const std::size_t before = bench.screen.inputs().size();
+
         bench.v->send(InputEvent::key(5, true));
+
         const auto done = [&]
         {
             return !bench.notices.empty();
@@ -547,6 +578,7 @@ public:
 
         {
             const std::lock_guard guard(bench.screen.lock);
+
             bench.screen.endUsed = true;
         }
 
@@ -574,6 +606,7 @@ public:
             }
 
             const std::string id = bench.send(bench.desktop(scope, Crypto::randomBytes(32)));
+
             bench.pc.run();
             REQUIRE((!bench.screen.visible && bench.screen.reads == 0));
             return bench.result(id) + (bench.screen.asked.empty() ? "" : ", asked");
@@ -582,32 +615,38 @@ public:
         const auto see = DesktopGrant::Scope::View;
         const auto control = DesktopGrant::Scope::Control;
         using Answer = legacy::Screen::Answer;
+
         UPDRAFT_COMPARE(asks(Json::Object{}, see), std::string("refused desktop-off"));
         UPDRAFT_COMPARE(asks(on(false), control), std::string("refused control-off"));
+
         const auto denyAsking = [](Bench& b)
         {
             b.screen.answer = Answer::Denied;
         };
 
         UPDRAFT_COMPARE(asks(on(true), see, denyAsking), std::string("refused denied, asked"));
+
         const auto staySilent = [](Bench& b)
         {
             b.screen.answer = Answer::Silent;
         };
 
         UPDRAFT_COMPARE(asks(on(true), control, staySilent), std::string("refused no-answer, asked"));
+
         const auto lockScreen = [](Bench& b)
         {
             b.screen.trouble = "locked";
         };
 
         UPDRAFT_COMPARE(asks(on(true), see, lockScreen), std::string("refused locked"));
+
         const auto refuseControl = [](Bench& b)
         {
             b.screen.noControl = "control-unsupported";
         };
 
         UPDRAFT_COMPARE(asks(on(true), control, refuseControl), std::string("refused control-unsupported"));
+
         const auto hideScreen = [](Bench& b)
         {
             b.pc.m.shown = nullptr;
@@ -620,11 +659,13 @@ public:
     void aRepeatedCommandGetsNoKey()
     {
         Bench bench(on(true, false));
+
         bench.view(DesktopGrant::Scope::View);
         bench.check();
         REQUIRE_MESSAGE(bench.shows(10, 10), bench.ended);
         bench.v->end();
         bench.wait();
+
         const Json envelopes = Json(Json::Array
         {
             *Json::parse(fleet::CommandSigner::sign(
@@ -633,18 +674,24 @@ public:
         std::string why;
         const legacy::Paths paths = bench.pc.m.paths();
         const auto config = legacy::Config::fromJson(bench.pc.config(), paths, &why);
+
         REQUIRE_MESSAGE(config, why);
+
         auto state = *legacy::State::fromJson(bench.pc.state().dump(), &why);
         const Trust trust = bench.now();
+
         const auto save = [](std::string*)
         {
             return true;
         };
 
         legacy::Commands commands(bench.pc.m, *config, state, trust, bench.machine, bench.pc.folder, save);
+
         commands.take(envelopes);
         REQUIRE(commands.waiting());
+
         int asked = 0;
+
         const auto run = [&]
         {
             const auto countAsked = [&](const Command&, const fleet::ApprovedBy&, std::string*)
@@ -669,10 +716,13 @@ public:
 
         // Nor when somebody forgot to write it down: no serial, no key.
         state.commands.used.clear();
+
         legacy::Desk again(bench.pc.m, config->desktop, state, bench.machine);
         const auto verified = fleet::CommandVerifier::verify(envelopes[std::size_t(0)].dump(), trust,
                                                              { bench.machine, {}, bench.pc.m.now(), {}, {} });
+
         REQUIRE(verified.command);
+
         const auto prompt = [](const std::string&, const Json&, int*, Json*) -> std::string
         {
             REQUIRE(false);
@@ -680,11 +730,14 @@ public:
         };
 
         const auto end = again.run(*verified.command, verified.approvedBy, "ticket", prompt);
+
         UPDRAFT_COMPARE(end.code, std::string("serial"));
 
         // And a computer whose signatures take so long that the viewer would give up says so before it asks anybody.
         state.commands.used[verified.command->account] = verified.command->serial;
+
         const std::size_t before = bench.screen.asked.size();
+
         const auto neverAsked = [](const std::string&, const Json&, int*, Json*) -> std::string
         {
             REQUIRE(false);
@@ -693,6 +746,7 @@ public:
 
         const auto slow = legacy::Desk(bench.pc.m, config->desktop, state, bench.machine, 13)
                               .run(*verified.command, verified.approvedBy, "ticket", neverAsked);
+
         REQUIRE((slow.outcome == "refused" && slow.code == "view-unsupported" &&
                  slow.detail.find("13 seconds") != std::string::npos));
         UPDRAFT_COMPARE(bench.screen.asked.size(), before);
@@ -721,6 +775,7 @@ public:
                                 .set("report", Json().set("url", server).set("commands", true))
                                 .set("enrol_code", console.OldBench::code())
                                 .set("desktop", on(true, ask != nullptr));
+
         REQUIRE((base::Fs::writeFileAtomic(at + "/config.jsn", config.dump()) &&
                  base::Fs::writeFileAtomic(at + "/steps", "") &&
                  base::Fs::writeFileAtomic(at + "/port", std::to_string(console.s->server().oldClientsPort()))));
@@ -745,6 +800,7 @@ public:
         const std::string server = "http://127.0.0.1:" + port;
         console.relayUrl = "ws://127.0.0.1:" + port;
         const auto code = *EnrolCode::from(Crypto::randomBytes(EnrolCode::kHalf), console.sam);
+
         REQUIRE(
             console
                 .post("/admin/enrolment/codes", Json()
@@ -752,6 +808,7 @@ public:
                                                     .set("uses", 5)
                                                     .set("until", Time::toIso(Time::now() + std::chrono::hours(24))))
                 .status == 200);
+
         const Json config =
             Json()
                 .set("root_certificate", Crypto::toBase64(console.fleet.root.front().der()))
@@ -763,6 +820,7 @@ public:
                 .set("enrol_code", code.text())
                 .set("report", Json().set("url", server + "/v1/report").set("commands", true).set("live", true))
                 .set("desktop", on(true).set("unattended", true));
+
         REQUIRE((base::Fs::writeFileAtomic(at + "/agent.json", config.dump()) &&
                  base::Fs::writeFileAtomic(at + "/steps", "") && base::Fs::writeFileAtomic(at + "/port", port)));
         Trial(console, at + "/steps", at).run();
@@ -775,8 +833,10 @@ public:
         Bench bench(on(true, false));
         bench.codecs = { desk::Codec::Tiles };
         const std::string id = bench.view(DesktopGrant::Scope::View);
+
         bench.check();
         bench.wait();
+
         const auto done = [&]
         {
             return !bench.ended.empty();
@@ -787,6 +847,7 @@ public:
 
         bench.codecs.clear();
         bench.expectedKey.clear();
+
         const auto key = [&]
         {
             bench.ended.clear();
@@ -800,6 +861,7 @@ public:
         bench.v->send(InputEvent::key(4, true));
         bench.v->confirm();
         bench.v->send(InputEvent::key(5, true));
+
         const auto hasInput = [&]
         {
             return !bench.screen.inputs().empty();
@@ -825,6 +887,7 @@ public:
                                 32);
         std::int64_t counter =
             std::chrono::duration_cast<std::chrono::milliseconds>(Time::now().time_since_epoch()).count() + 60000;
+
         const auto ask = [&](const std::string& secret, const std::string& path, const Json& body)
         {
             MachineProof proof;
@@ -837,6 +900,7 @@ public:
             std::string why;
             const auto answer = SealedPost::openAnswer(
                 test::Fetch::run("POST", bench.url() + "/v1/old", {}, sent->text).body, sent->answerKey, &why);
+
             REQUIRE_MESSAGE(answer, why);
             REQUIRE(answer->run.empty());
             return answer->status;
@@ -846,6 +910,7 @@ public:
         const std::string session = command.desktop.session;
         const std::string path = "/v1/desk/" + session + "/agent";
         const std::string link(32, 'a');
+
         const auto body = [&](const std::string& ticket)
         {
             return Json()
@@ -857,7 +922,9 @@ public:
 
         UPDRAFT_COMPARE(ask(key, path, body("x")), 401);
         bench.send(command);
+
         const std::string ticket = bench.s->server().desk().machineTicket(session);
+
         UPDRAFT_COMPARE(ask(key, path, body("x")), 401);
         UPDRAFT_COMPARE(ask(key, "/v1/desk/" + session + "/viewer", body(ticket)), 404);
         UPDRAFT_COMPARE(ask(key, "/v1/desk/" + DesktopGrant::newSession() + "/agent", body(ticket)), 401);

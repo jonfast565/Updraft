@@ -60,7 +60,9 @@ void RpmFiles::add(const FileEntry& f, std::uint32_t ino)
 
     dirIdx.push_back(std::uint32_t(at - dirnames.begin()));
     basenames.push_back(bn);
+
     const std::uint32_t mode = (f.dir ? 040000u : 0100000u) | std::uint32_t(f.mode);
+
     modes.push_back(std::uint16_t(mode));
     sizes.push_back(f.dir ? 0u : std::uint32_t(f.data.size()));
     digests.push_back(f.dir ? std::string() : base::Crypto::sha256Hex(f.data));

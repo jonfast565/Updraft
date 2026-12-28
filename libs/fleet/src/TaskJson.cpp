@@ -23,6 +23,7 @@ base::Json TaskJson::write(const ScheduledTask& t)
                           .set("cosign", t.needsTwo)
                           .set("issued", base::Time::toIso(t.issued))
                           .set("paused", t.paused);
+
     json.set("script", Script::toJson(t.script)).set("schedule", TaskSchedule::toJson(t.schedule));
 
     if (t.last)

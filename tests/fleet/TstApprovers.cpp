@@ -51,6 +51,7 @@ public:
             }
 
             const Rights::Entry* entry = Rights::find(commandAction);
+
             CHECK_MESSAGE(entry, name);
             UPDRAFT_COMPARE(Rights::of(commandAction), "command:" + name);
 
@@ -88,10 +89,12 @@ public:
     {
         using fleet::ApprovalMode;
         test::TestFleet testFleet;
+
         testFleet.person("alex", { "command:desktop", "command:run-script", "command:terminal", "release" });
         testFleet.service("berlin", { "policy", "settings", "software" });
         testFleet.service("builds", { "release" });
         testFleet.automation("bot", { "command:check-now" }, { "0011223344556677" });
+
         const auto to = [&](ApprovalMode::Kind k)
         {
             const auto result = ApprovalMode::change(k, testFleet.file);
@@ -103,7 +106,9 @@ public:
 
             testFleet.file.twoPersonActions = result.needsTwo;
             UPDRAFT_COMPARE(testFleet.file.problem(), std::string()); // one that agents would take
+
             const auto again = ApprovalMode::change(k, testFleet.file);
+
             REQUIRE((again.may.empty() && again.needsTwo == testFleet.file.twoPersonActions));
         };
 
@@ -134,6 +139,7 @@ public:
     void aRightIsForOneAction()
     {
         const People people;
+
         const auto may = [&](const Operator& o, CommandAction a)
         {
             return Rights::may(*people.trust.file()->find(o.id()), a);
@@ -142,6 +148,7 @@ public:
         REQUIRE((may(people.alex, CommandAction::Job) && !may(people.sam, CommandAction::Job)));
         REQUIRE((Rights::needsTwo(people.trust, CommandAction::RunScript) &&
                  !Rights::needsTwo(people.trust, CommandAction::Install)));
+
         const auto problem = [&](const Operator& o, CommandAction a, bool needsTwo)
         {
             return Rights::approvalProblem(people.trust, a, o.fingerprint(), needsTwo);
@@ -221,6 +228,7 @@ public:
         const Approver alex{ "alex", "Alex from IT", fp };
         const Approver sam{ "sam", "", fp };
         const Approver bare{ "", "", "0123456789abcdef" + std::string(48, 'f') };
+
         UPDRAFT_COMPARE((ApprovedBy{ { alex } }.describe()), std::string("Alex from IT"));
         UPDRAFT_COMPARE((ApprovedBy{ { alex, sam } }.describe()), std::string("Alex from IT and sam"));
         UPDRAFT_COMPARE((ApprovedBy{ { alex, sam, bare } }.describe()),
@@ -233,6 +241,7 @@ public:
         const People people;
         const auto two =
             people.verify(Operators::envelope(Operators::script(5, People::kMe), { &people.sam, &people.alex }));
+
         REQUIRE_MESSAGE(two.command, two.error);
         UPDRAFT_COMPARE(two.approvedBy.describe(),
                         std::string("Alex from IT and Sam")); // the trust file's order, not the envelope's
@@ -241,6 +250,7 @@ public:
         Command one = Operators::script(6, People::kMe);
         one.action = CommandAction::CheckNow;
         const auto single = people.verify(Operators::sign(one, people.kim));
+
         REQUIRE_MESSAGE(single.command, single.error);
         UPDRAFT_COMPARE(single.approvedBy.describe(), std::string("Kim"));
         UPDRAFT_COMPARE(single.command->account, people.kim.id());
@@ -252,12 +262,15 @@ public:
         Command command = Operators::script(5, People::kMe);
         command.account = people.alex.id();
         const std::string good = Operators::envelope(command, { &people.alex, &people.sam });
+
         UPDRAFT_COMPARE(people.code(good), std::string("accepted"));
         UPDRAFT_COMPARE(people.code(Operators::envelope(command, { &people.sam, &people.alex })),
                         std::string("accepted")); // order means nothing
+
         const auto edit = [&](const std::function<void(CommandEnvelope&)>& change)
         {
             CommandEnvelope envelope = *CommandEnvelope::parse(good);
+
             change(envelope);
             return people.code(envelope.dump());
         };
@@ -272,6 +285,7 @@ public:
         UPDRAFT_COMPARE(people.code(Operators::stripped(good, 0)), std::string("cosign-missing"));
         UPDRAFT_COMPARE(people.code(Operators::stripped(good, 1)),
                         std::string("bad-signature")); // it is Alex's command, and Alex's signature is gone
+
         // one key twice: the same signature copied, under its own or the other's name
         const auto copyFirstSignature = [](CommandEnvelope& e)
         {
@@ -279,12 +293,14 @@ public:
         };
 
         UPDRAFT_COMPARE(edit(copyFirstSignature), std::string("malformed command envelope"));
+
         const auto copySignatureBytes = [](CommandEnvelope& e)
         {
             e.signatures[1].signature = e.signatures[0].signature;
         };
 
         UPDRAFT_COMPARE(edit(copySignatureBytes), std::string("cosign-missing"));
+
         // swapped: each signature under the other's name
         const auto swapSignatureBytes = [](CommandEnvelope& e)
         {
@@ -292,6 +308,7 @@ public:
         };
 
         UPDRAFT_COMPARE(edit(swapSignatureBytes), std::string("bad-signature"));
+
         // keys that are not in the list, or may not sign this
         UPDRAFT_COMPARE(people.code(Operators::envelope(command, { &people.alex, &people.stranger })),
                         std::string("cosign-missing"));
@@ -303,25 +320,32 @@ public:
             std::string("not-allowed"));
         UPDRAFT_COMPARE(people.code(Operators::envelope(command, { &people.sam, &people.lee })),
                         std::string("bad-signature")); // in the name of somebody who did not sign
+
         // junk beside two good signatures changes nothing
         UPDRAFT_COMPARE(
             people.code(Operators::envelope(command, { &people.stranger, &people.alex, &people.kim, &people.sam })),
             std::string("accepted"));
+
         // a changed payload: both signatures fail, and nothing in it is believed
         const auto changed = [&]
         {
             CommandEnvelope envelope = *CommandEnvelope::parse(good);
+
             envelope.payload.replace(envelope.payload.find("echo hi"), 7, "echo no");
             return people.verify(envelope.dump());
         }();
+
         UPDRAFT_COMPARE(changed.code, std::string("bad-signature"));
         UPDRAFT_COMPARE(changed.refusedId, std::string());
+
         // the second person signed something else
         CommandEnvelope other = *CommandEnvelope::parse(good);
         other.signatures[1] = CommandEnvelope::parse(
                                   Operators::envelope(Operators::script(5, People::kMe, "echo bye\n"), { &people.sam }))
                                   ->signatures[0];
+
         UPDRAFT_COMPARE(people.code(other.dump()), std::string("cosign-missing"));
+
         // two signatures put around a command made for one
         UPDRAFT_COMPARE(
             people.code(Operators::envelopeOf(CommandCodec::encode(command), { &people.alex, &people.sam })),
@@ -335,21 +359,27 @@ public:
         const People people;
         test::TestFleet fleet = Operators::fleet({ &people.alex, &people.sam }, { "run-script" });
         Operator second("", {});
+
         fleet.certify(people.alex.id(), 90 * test::TestFleet::kDay, second.pair);
+
         const Trust trust = fleet.trust();
         Command command = Operators::script(5, People::kMe);
         command.account = people.alex.id();
+
         const auto code = [&](const std::vector<const Operator*>& by)
         {
             const auto verified = CommandVerifier::verify(Operators::envelope(command, by), trust, people.ctx);
+
             return verified.command ? "accepted" : verified.code;
         };
 
         UPDRAFT_COMPARE(code({ &people.alex, &second }), std::string("cosign-missing"));
         UPDRAFT_COMPARE(code({ &second, &people.sam }), std::string("accepted"));
         UPDRAFT_COMPARE(code({ &people.alex, &people.sam }), std::string("accepted"));
+
         Command two = command;
         two.needsTwo = true;
+
         REQUIRE(CommandSigner::sign(two, people.alex.pair.secretKey).empty());
         REQUIRE(
             !CommandVerifier::verify(Operators::envelope(command, { &people.alex, &people.sam }), Trust(), people.ctx)
@@ -365,11 +395,14 @@ public:
         fleet.account(people.sam.id()).allMachines = false;
         fleet.account(people.sam.id()).machines = { "ffffffffffffffff" };
         Command command = Operators::script(5, People::kMe);
+
         UPDRAFT_COMPARE(CommandVerifier::verify(Operators::sign(command, people.sam), fleet.trust(), people.ctx).code,
                         std::string("not-allowed"));
         REQUIRE(CommandVerifier::verify(Operators::sign(command, people.alex), fleet.trust(), people.ctx).command);
+
         Account server = *people.trust.file()->find(people.alex.id());
         server.kind = Account::Kind::Service;
+
         REQUIRE(!Rights::may(server, CommandAction::RunScript));
     }
 
@@ -379,6 +412,7 @@ public:
         People people;
         test::TestFleet fleet = Operators::fleet({ &people.alex, &people.sam });
         const std::string bot = fleet.automation("bot", { "command:run-script", "command:install" }, { People::kMe });
+
         const auto verify = [&](Command c, const char* account = "bot")
         {
             c.account = account;
@@ -386,18 +420,22 @@ public:
         };
 
         const Command script = Operators::script(5, People::kMe);
+
         UPDRAFT_COMPARE(verify(script).code, std::string("automation-off"));
         REQUIRE((verify(script).spent && !verify(script).command));
         REQUIRE(CommandVerifier::verify(Operators::sign(script, people.alex), fleet.trust(), people.ctx)
                     .command); // people are not asked about it
         people.ctx.automation = true;
+
         const auto good = verify(script);
+
         REQUIRE_MESSAGE(good.command, good.error);
         UPDRAFT_COMPARE(good.approvedBy.approvers.size(), std::size_t(1));
 
         Command command = script;
         command.schedule = TaskSchedule{};
         const auto& found = *fleet.file.find("bot");
+
         REQUIRE((!Rights::may(found, command) && Rights::may(found, script))); // nothing that goes on running
         command = script;
         command.needsTwo = true;
@@ -431,27 +469,34 @@ public:
         account.may = bot.rights();
         account.allMachines = false;
         account.machines = { People::kMe };
+
         fleet.file.accounts.push_back(account);
         fleet.certify(account.id, Account::lasts(account.kind), bot.pair);
         UPDRAFT_COMPARE(fleet.file.problem(), std::string());
+
         const Command command = Operators::script(5, People::kMe);
         const std::string two = Operators::envelope(command, { &people.alex, &bot });
+
         UPDRAFT_COMPARE(CommandVerifier::verify(two, fleet.trust(), people.ctx).code, std::string("cosign-missing"));
         UPDRAFT_COMPARE(
             CommandVerifier::verify(Operators::envelope(command, { &bot, &people.alex }), fleet.trust(), people.ctx)
                 .command.has_value(),
             false);
+
         Command alone = command;
         alone.account = bot.id();
+
         UPDRAFT_COMPARE(
             CommandVerifier::verify(CommandSigner::sign(alone, bot.pair.secretKey), fleet.trust(), people.ctx).code,
             std::string("cosign-missing"));
 
         fleet.file.twoPersonActions.clear();
+
         Command mine = command;
         mine.account = people.alex.id();
         const auto verified = CommandVerifier::verify(
             Operators::envelopeOf(CommandCodec::encode(mine), { &people.alex, &bot }), fleet.trust(), people.ctx);
+
         REQUIRE_MESSAGE(verified.command, verified.error);
         UPDRAFT_COMPARE(verified.approvedBy.approvers.size(),
                         std::size_t(1)); // whoever is named here can read the answer
@@ -468,6 +513,7 @@ public:
         const People people;
         const Json good =
             *Json::parse(Operators::envelope(Operators::script(5, People::kMe), { &people.alex, &people.sam }));
+
         const auto parses = [](const Json& j)
         {
             return CommandEnvelope::parse(j.dump()).has_value();
@@ -475,7 +521,9 @@ public:
 
         REQUIRE(parses(good));
         UPDRAFT_COMPARE(CommandEnvelope::parse(good.dump())->dump(), good.dump());
+
         const Json sig = good["signatures"][0];
+
         REQUIRE(!parses(Json(good).set("signature", sig["signature"])));
         REQUIRE(!parses(Json(good).set("extra", 1)));
 
@@ -503,6 +551,7 @@ public:
         single.version = "1.0.0";
         const std::string later = Operators::sign(single, people.alex);
         people.ctx.serials[people.alex.id()] = 100; // later single commands ran during the wait
+
         UPDRAFT_COMPARE(people.code(waiting), std::string("accepted"));
         UPDRAFT_COMPARE(people.code(later), std::string("command serial already seen"));
         UPDRAFT_COMPARE(people.code(Operators::sign(single, people.sam)),
@@ -513,9 +562,11 @@ public:
         UPDRAFT_COMPARE(people.code(Operators::envelope(both, { &people.alex, &people.lee })),
                         std::string("command serial already seen")); // another pair, same command
         UPDRAFT_COMPARE(people.code(later), std::string("accepted"));
+
         // one key cannot use up the serials
         Command far = Operators::script(std::int64_t(1) << 53, People::kMe);
         far.action = CommandAction::CheckNow;
+
         UPDRAFT_COMPARE(people.code(Operators::sign(far, people.kim)), std::string("serial-ahead"));
     }
 
@@ -524,10 +575,13 @@ public:
         People people;
         const std::string both = Operators::envelope(Operators::script(5, People::kMe), { &people.alex, &people.sam });
         people.ctx.now += std::chrono::hours(2);
+
         UPDRAFT_COMPARE(people.code(both), std::string("command expired"));
         people.ctx.now = base::Time::now();
         people.ctx.machineId = "ffffffffffffffff";
+
         const auto verified = people.verify(both);
+
         REQUIRE((verified.notForThisMachine && !verified.command && verified.code.empty()));
         REQUIRE(people.verify(Operators::envelope(Operators::script(5, People::kMe), { &people.alex }))
                     .notForThisMachine); // someone else's refusal is not ours to report
@@ -550,12 +604,15 @@ public:
         };
 
         command.hostGroups = { "lab" };
+
         std::string why;
         const auto review =
             CommandReview::open(Operators::envelope(command, { &people.alex }), people.trust, base::Time::now(), &why);
+
         REQUIRE_MESSAGE(review, why);
         REQUIRE((review->first() == CommandReview::First::Verified));
         UPDRAFT_COMPARE(review->firstText(), std::string("Alex from IT"));
+
         std::map<std::string, std::string> facts;
 
         for (const auto& f : review->facts())
@@ -581,9 +638,12 @@ public:
         const std::string first = Operators::envelope(Operators::script(5, People::kMe), { &people.alex });
         const auto review = CommandReview::open(first, people.trust, now, nullptr);
         const auto ok = review->approve(people.sam.pair.secretKey, now);
+
         REQUIRE_MESSAGE(!ok.body.empty(), ok.error);
+
         const Json body = *Json::parse(ok.body);
         CommandEnvelope envelope = *CommandEnvelope::parse(first);
+
         envelope.signatures.push_back(
             { body["key"].asString(), *base::Crypto::fromBase64(body["signature"].asString(), 64) });
         UPDRAFT_COMPARE(people.code(envelope.dump()), std::string("accepted"));
@@ -599,30 +659,39 @@ public:
         const People people;
         const auto now = base::Time::now();
         const Command command = Operators::script(5, People::kMe);
+
         const auto problem = [&](const std::string& env)
         {
             const auto review = CommandReview::open(env, people.trust, now, nullptr);
+
             return review ? review->problem(now) : "unreadable";
         };
 
         const auto unknown =
             CommandReview::open(Operators::envelope(command, { &people.stranger }), people.trust, now, nullptr);
+
         REQUIRE(unknown->firstText().starts_with("unknown key " + people.stranger.fingerprint().substr(0, 16)));
         REQUIRE(has(unknown->problem(now), "Nobody in the trust file"));
         REQUIRE(unknown->approve(people.sam.pair.secretKey, now).body.empty());
+
         CommandEnvelope forged = *CommandEnvelope::parse(Operators::envelope(command, { &people.stranger }));
         forged.signatures[0].key = people.alex.fingerprint();
+
         REQUIRE(has(problem(forged.dump()), "not genuine"));
         REQUIRE(has(problem(Operators::envelope(command, { &people.kim })), "may not approve"));
+
         // a field the codec reads past must not slip by the second person
         Command two = command;
         two.needsTwo = true;
         two.account = people.alex.id();
         const std::string hidden = Json::parse(CommandCodec::encode(two))->set("note", "x").dump();
+
         REQUIRE(has(problem(Operators::envelopeOf(hidden, { &people.alex })), "cannot show"));
         UPDRAFT_COMPARE(problem(Operators::sign(command, people.alex)), std::string("unreadable"));
+
         Command one = command;
         one.account = people.alex.id();
+
         UPDRAFT_COMPARE(problem(Operators::envelopeOf(CommandCodec::encode(one), { &people.alex })),
                         std::string("unreadable"));
     }
@@ -633,6 +702,7 @@ public:
         Json list = Json::Array{};
         Command other = Operators::script(6, "ffffffffffffffff");
         Command group = Operators::script(8, People::kMe);
+
         group.machines.clear();
         group.hostGroups = { "lab" };
 
@@ -642,9 +712,11 @@ public:
         }
 
         list.push(Json().set("envelope", "junk"));
+
         int unreadable = 0;
         const auto all = CommandReview::openAll(Json().set("pending", std::move(list)), people.trust, base::Time::now(),
                                                 &unreadable);
+
         UPDRAFT_COMPARE(all.size(), std::size_t(4));
         UPDRAFT_COMPARE(unreadable, 1);
         UPDRAFT_COMPARE(all[0].command().id, std::string("cmd-5")); // oldest first
@@ -660,6 +732,7 @@ public:
         everyone.all = true;
         auto found = CommandBuilder::byTwoPeople(
             CommandBuilder::build(CommandAction::CheckNow, "", "", everyone, false, base::Time::now(), 0));
+
         REQUIRE_MESSAGE(found.command, found.error);
         found.command->account = "alex";
         REQUIRE(found.command->needsTwo);
@@ -687,8 +760,10 @@ public:
         };
 
         test::TestFleet fleet = Operators::fleet({ &usual, &admin });
+
         fleet.account(admin.id()).may.push_back(Right::kUnlimitedTime);
         UPDRAFT_COMPARE(fleet.file.problem(), std::string());
+
         const Trust trust = fleet.trust();
 
         const CommandContext ctx
@@ -701,9 +776,11 @@ public:
         };
 
         std::int64_t serial = 20;
+
         const auto code = [&](Command c, const Operator& by)
         {
             const auto verified = CommandVerifier::verify(Operators::sign(std::move(c), by), trust, ctx);
+
             return verified.command ? std::string("accepted") : verified.code;
         };
 
@@ -713,6 +790,7 @@ public:
             command.script = {};
             command.action = CommandAction::LocalAccount;
             command.localAccount = { AccountChange::Op::Admin, "anna", minutes };
+
             return command;
         };
 

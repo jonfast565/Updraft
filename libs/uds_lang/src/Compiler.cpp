@@ -95,6 +95,7 @@ CompileResult Compiler::run()
     }
 
     finish();
+
     CompileResult result;
     result.diagnostics = diags;
 
@@ -216,6 +217,7 @@ void Compiler::closeBlock(const Line* l)
     if (!frames.empty())
     {
         const Frame& frame = frames.back();
+
         diag(lines.empty() ? Line{} : (l ? *l : lines.back()), 1,
              T::fmt("unclosed ${%1} (opened at line %2)",
              {
@@ -330,6 +332,7 @@ void Compiler::checkRequiredSection(const RequirementIR& r)
     }
 
     prog.minFormat = std::max(prog.minFormat, 5);
+
     const auto matches = [&](const SectionIR& s)
     {
         return T::ieq(s.id, r.section);
@@ -347,6 +350,7 @@ void Compiler::checkRequiredSection(const RequirementIR& r)
 void Compiler::checkSectionUndo(const SectionUndoUse& u)
 {
     const std::string id = u.name.substr(3);
+
     const auto matches = [&](const SectionIR& s)
     {
         return T::ieq(s.id, id) || (s.id.empty() && T::ieq(s.name, id));
@@ -553,6 +557,7 @@ bool Compiler::requiredBytes(const Line& l, const std::vector<std::string>& pos,
     const std::string unit = T::upper(unitAt == std::string::npos ? std::string() : one.substr(unitAt));
     const double mult = unit == "TB" ? 1e12 : unit == "GB" ? 1e9 : unit == "MB" ? 1e6 : unit == "KB" ? 1e3 : 1;
     const double bytes = std::strtod(number.c_str(), nullptr) * mult; // saturates, as the conversion did on arm64
+
     r->args =
     {
         T::num(bytes >= 9223372036854775808.0 ? std::numeric_limits<std::int64_t>::max()
@@ -649,6 +654,7 @@ bool Compiler::requiresCommand(const Line& l, const Words&, const std::vector<st
     }
 
     const std::size_t ge = pos[0].find(">=");
+
     r->args = { pos[0].substr(0, ge) };
 
     if (ge != std::string::npos && ge + 2 < pos[0].size())
@@ -841,6 +847,7 @@ bool Compiler::allowedUrl(const std::string& text)
     }
 
     const bool local = url->host() == "localhost" || url->host() == "127.0.0.1";
+
     return url->scheme() == "https" || (url->scheme() == "http" && local);
 }
 
@@ -868,6 +875,7 @@ bool Compiler::deactivateAuto(const Line& l, const std::string& activateUrl, Act
     }
 
     const std::string head = text.substr(0, text.size() - tail.size());
+
     a->deactivateUrl =
         head + url->path().substr(0, url->path().size() - 8) + "deactivate" + tail.substr(url->path().size());
     return true;
@@ -963,6 +971,7 @@ void Compiler::checkValidator(const ValidatorUse& use)
     const std::string where = forbidden->file >= 0 && forbidden->file < int(prog.sources.size())
                                   ? T::fileName(prog.sources[std::size_t(forbidden->file)])
                                   : std::string();
+
     // the line number goes in as Qt's chained arg() put it: into the lowest %N left, which a name may hold
     fail(T::qtArg(
         T::fmt("page '%1': validate function '%2' uses %3 (%4:%5); validate functions may only read and compare",
@@ -977,6 +986,7 @@ const Instr* Compiler::firstForbidden(int function) const
     while (!todo.empty())
     {
         const int last = todo.back();
+
         todo.pop_back();
 
         if (const Instr* found = firstForbidden(prog.functions[std::size_t(last)].code, &seen, &todo))
@@ -1021,6 +1031,7 @@ bool Compiler::onlyReads(const Instr& in)
     }
 
     const OpSpec* spec = OpTable::find(in.op);
+
     return spec && !spec->mutating;
 }
 
@@ -1103,6 +1114,7 @@ std::string Compiler::platformSuffix(std::string* cmd)
         }
 
         suffixOs = os;
+
         *cmd = base::Text::fromUtf16(wide.substr(0, wide.size() - suf.size()));
     }
 
@@ -1851,6 +1863,7 @@ bool Compiler::fieldFlags(const Line& l, const Words& t, FieldIR* field, Words* 
         else if (flag == "/options" && hasValue)
         {
             const Word& word = t[++i];
+
             ok = checkString(l, word, word.text);
             field->options = T::splitNonEmpty(word.text, '|');
         }
@@ -1916,6 +1929,7 @@ void Compiler::beginSection(const Line& l, const Words& t)
     }
 
     curSection = SectionIR();
+
     std::vector<std::string> positional;
 
     for (std::size_t i = 1; i < t.size(); ++i)
@@ -2052,6 +2066,7 @@ bool Compiler::flagWord(const std::string& s, std::string* name, std::optional<s
 
     *name = base::Text::lower(s.substr(1, i - 1));
     *value = i < s.size() ? std::optional<std::string>(s.substr(i + 1)) : std::nullopt;
+
     return true;
 }
 
@@ -2370,6 +2385,7 @@ void Compiler::compileFileOp(const Line& l, const Words& toks, bool dead)
     if (const auto found = parsed.flags.find("oname"); found != parsed.flags.end())
     {
         bool ok = false;
+
         req.oname = cleanRel(found->second.empty() ? std::string() : found->second[0], &ok);
 
         if (!ok)
@@ -2786,6 +2802,7 @@ void Compiler::beginIf(const Line& l, const Words& toks)
     frame.kind = Frame::If;
     frame.parentLive = live();
     frame.line = l.line;
+
     decide(frame, cond, l);
     frames.push_back(frame);
 }
@@ -2800,6 +2817,7 @@ void Compiler::elseIf(const Line& l, const Words& toks)
 
     const auto cond = parseCond(l, toks, 1);
     Frame& frame = frames.back();
+
     closeBranch(frame);
     frame.live = false;
     decide(frame, cond, l);
@@ -2814,6 +2832,7 @@ void Compiler::elseBranch(const Line& l)
     }
 
     Frame& frame = frames.back();
+
     closeBranch(frame);
     frame.seenElse = true;
     frame.live = frame.parentLive && !frame.chainTaken;
@@ -2843,6 +2862,7 @@ void Compiler::endBlock(const Line& l, Frame::Kind kind)
     }
 
     const Frame frame = frames.back();
+
     frames.pop_back();
 
     if (kind == Frame::If)
@@ -2869,6 +2889,7 @@ void Compiler::endBlock(const Line& l, Frame::Kind kind)
     {
         Instr inc = instr("IntOp");
         inc.args = { frame.var, "$" + frame.var, "+", "1" };
+
         emit(inc, l);
     }
 
@@ -2893,6 +2914,7 @@ void Compiler::beginWhile(const Line& l, const Words& toks)
     frame.parentLive = live();
     frame.line = l.line;
     frame.loopTop = ip();
+
     decide(frame, cond, l);
     frames.push_back(frame);
 }
@@ -2935,8 +2957,10 @@ void Compiler::beginForEach(const Line& l, const Words& toks)
     }
 
     frame.var = T::upper(toks[1].text.substr(1));
+
     Instr init = instr("StrCpy");
     init.args = { frame.var, toks[2].text };
+
     emit(init, l);
     frame.loopTop = ip();
     frame.jf = emit(
@@ -2967,6 +2991,7 @@ CompileResult compileSource(const std::string& name, std::string_view source, co
     po.readFile = options.readFile;
     Compiler compiler(options, Preprocessor::run(name, source, po));
     CompileResult result = compiler.run();
+
     tap.record(name, source, given, result);
     return result;
 }
@@ -2982,6 +3007,7 @@ CompileResult compileFile(const std::string& path, const CompileOptions& o)
         diagnostic.file = path;
         diagnostic.line = 1;
         diagnostic.message = "cannot read script (missing or larger than 4 MiB)";
+
         result.diagnostics.push_back(diagnostic);
         return result;
     }

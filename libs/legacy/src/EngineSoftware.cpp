@@ -24,6 +24,7 @@ using base::Version;
 bool Engine::managed(const std::string& id) const
 {
     const Product* product = m_config.product(id);
+
     return product && !product->chosen;
 }
 
@@ -153,12 +154,16 @@ void Engine::followAssigned()
 {
     const auto items = assigned();
     AssignedRecord record = AssignedRecord::parse(m_state.assigned);
+
     record.keepOnly(items);
+
     std::string why;
+
     const auto keep = [&]
     {
         State next = m_state;
         next.assigned = record.dump();
+
         return next.assigned == m_state.assigned || save(std::move(next), &why);
     };
 
@@ -210,6 +215,7 @@ void Engine::putAssigned(const std::string& id)
     }
 
     const Offer offer = m_offers[id];
+
     m_automatic = true;
 
     if (offer.kind == Offer::Kind::Ready && !offer.attended())
@@ -312,6 +318,7 @@ SoftwareOffer::Facts Engine::offerFacts(const std::string& id, std::string* vers
     }
 
     const auto next = Version::parse(*version);
+
     facts.newer = facts.target.empty() && state.installed && next && *state.installed < *next;
     return facts;
 }
@@ -365,6 +372,7 @@ std::string Engine::targetOf(const std::string& id, const Grant& grant, std::str
     }
 
     *version = resolution.target->toString();
+
     return PolicyTarget::of(*m_policy, ctx, resolution).waitsUntil(m_host.now()) ? "not-yet" : "";
 }
 
@@ -415,7 +423,9 @@ SoftwareStatus Engine::softwareOf(const std::string& id) const
     }
 
     status.installed = facts.installed;
+
     const SoftwareOffer offer(facts);
+
     status.state = offer.state();
     status.install = offer.install();
     status.remove = offer.remove(true);
@@ -475,6 +485,7 @@ bool Engine::get(const std::string& id, std::string* why)
     if (!status.install.empty())
     {
         *why = SoftwareOffer::text(status.install);
+
         return false;
     }
 
@@ -504,6 +515,7 @@ bool Engine::ask(const std::string& id, const std::string& note, std::string* wh
     if (!plain || !no.empty())
     {
         *why = SoftwareOffer::text(plain ? no : "note");
+
         return false;
     }
 
@@ -516,6 +528,7 @@ bool Engine::ask(const std::string& id, const std::string& note, std::string* wh
 
     State next = m_state;
     next.asked[id] = m_host.now();
+
     next.report(json.dump());
     return save(std::move(next), why);
 }
@@ -529,12 +542,14 @@ std::string Engine::removalRefusal(const std::string& id, const ProductState& p)
     }
 
     const auto spec = installerOf(p);
+
     return spec && uninstallerRefusal(*spec).empty() ? "" : "by-hand";
 }
 
 std::optional<InstallerSpec> Engine::installerOf(const ProductState& p)
 {
     const auto parsed = Json::parse(p.installer);
+
     return parsed ? InstallerSpec::fromJson(*parsed) : std::nullopt;
 }
 
@@ -545,6 +560,7 @@ bool Engine::remove(const std::string& id, std::string* why)
     if (!no.empty())
     {
         *why = SoftwareOffer::text(no);
+
         return false;
     }
 
@@ -585,6 +601,7 @@ bool Engine::takeAway(const std::string& id, std::string* why)
     }
 
     const ProductState state = m_state.products[id];
+
     m_host.working("Removing " + id + " " + state.installed->toString());
 
     if (!state.installer.empty())
@@ -669,6 +686,7 @@ void Engine::tellRemoval(const Product& product, const Version& version, bool ok
                     .set("agent", Engine::version().toString())
                     .set("product", product.name)
                     .set("from", version.toString());
+
     json.set("version", version.toString())
         .set("channel", product.channel)
         .set("kind", "uninstall")
@@ -697,6 +715,7 @@ void Engine::settleRemoval(const Product& product, const std::string& trouble)
     }
 
     const std::string end = !package ? "it may be half removed" : trouble.empty() ? "it was put back" : trouble;
+
     notRemoved(product, "Removing it was interrupted: " + end, &why);
 }
 
@@ -736,6 +755,7 @@ Json Engine::softwareReport() const
         }
 
         const std::string why = record.why(id, item);
+
         missing.set(id, Json()
                             .set("number", item.number)
                             .set("why", why.empty() && m_policy ? assignedWhy(id)

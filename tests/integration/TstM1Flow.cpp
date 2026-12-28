@@ -39,12 +39,16 @@ public:
     void signedManifestToVerifiedPackage()
     {
         FakeGitHub gh;
+
         REQUIRE(gh.start());
+
         ::updraft::test::TempDir dir;
 
         const auto keys = ::updraft::base::Crypto::generateKeyPair();
         std::string pkg(2 * 1024 * 1024, '\0');
+
         ::updraft::test::Random(7).fillRange(reinterpret_cast<std::uint32_t*>(pkg.data()), std::ssize(pkg) / 4);
+
         const std::string platform = ::updraft::base::Platform::currentPlatformId();
         const std::string assetName = "acme-1.4.2-" + platform + ".upkg";
         const std::string manifest = ::updraft::base::Text::qtArg(
@@ -55,6 +59,7 @@ public:
                                                                         { platform, assetName }),
                                          std::to_string(pkg.size())),
             ::updraft::base::Crypto::sha256Hex(pkg));
+
         gh.addAsset("acme", "app", "v1.4.2", assetName, pkg);
         gh.addAsset("acme", "app", "v1.4.2", "manifest.json", manifest);
         gh.addAsset("acme", "app", "v1.4.2", "manifest.json.sig",
@@ -63,7 +68,9 @@ public:
         GitHubConfig cfg;
         cfg.apiBase = gh.baseUrl().toString();
         cfg.token = "tok";
+
         TestLoop::install();
+
         io::CurlHttpClient http(TestLoop::loop());
         GitHubClient client(cfg, http);
         const RepoRef repo{ "acme", "app" };
@@ -74,22 +81,28 @@ public:
         };
 
         auto rel = await<base::Result<Release>>(start);
+
         REQUIRE((rel && rel->ok()));
+
         const ReleaseAsset* mAsset = (*rel)->asset("manifest.json");
         const ReleaseAsset* sAsset = (*rel)->asset("manifest.json.sig");
+
         REQUIRE((mAsset && sAsset));
+
         const auto fetchManifest = [&](auto cb)
         {
             client.fetchAsset(*mAsset, cb);
         };
 
         auto mBytes = await<base::Result<std::string>>(fetchManifest);
+
         const auto fetchSignature = [&](auto cb)
         {
             client.fetchAsset(*sAsset, cb);
         };
 
         auto sBytes = await<base::Result<std::string>>(fetchSignature);
+
         REQUIRE((mBytes && mBytes->ok() && sBytes && sBytes->ok()));
 
         // Wrong key must be rejected before parsing.
@@ -101,18 +114,25 @@ public:
 
         std::string err;
         const auto readManifest = Manifest::fromJson(std::string_view(**mBytes), &err);
+
         REQUIRE_MESSAGE(readManifest, err.c_str());
+
         const Artifact* art = readManifest->artifactFor(platform);
+
         REQUIRE(art);
+
         const ReleaseAsset* pkgAsset = (*rel)->asset(art->asset);
+
         REQUIRE(pkgAsset);
         UPDRAFT_COMPARE(pkgAsset->size, art->size);
 
         // Download: dropped once, then the "daemon" restarts mid-download.
         StateDb db;
+
         REQUIRE(db.open(dir.filePath("state.db")));
         gh.dropDlAfter = 512 * 1024;
         gh.dropDlTimes = 2;
+
         DownloadRequest dr;
         dr.request = client.assetDownloadRequest(pkgAsset->apiUrl);
         dr.destPath = dir.filePath("cache/" + art->asset);
@@ -126,8 +146,11 @@ public:
             DownloadManager::Options options;
             options.baseRetryDelayMs = 10;
             options.maxAttempts = 2; // first drop -> retry with Range, second drop -> give up
+
             first.setOptions(options);
+
             ::updraft::test::Spy failed(&first, &TestDownloads::failed);
+
             id = first.enqueue(dr);
             REQUIRE(failed.wait(15000));
         }
@@ -137,22 +160,28 @@ public:
         TestDownloads second(&db);
         DownloadManager::Options options;
         options.baseRetryDelayMs = 10;
+
         second.setOptions(options);
+
         const auto requestFactory = [&client](const std::string& u)
         {
             return client.assetDownloadRequest(u);
         };
 
         second.setRequestFactory(requestFactory);
+
         ::updraft::test::Spy done(&second, &TestDownloads::finished);
+
         REQUIRE(second.resume(id));
         REQUIRE(done.wait(15000));
 
         ::updraft::test::File f(dr.destPath);
+
         REQUIRE(f.open(::updraft::test::File::ReadOnly));
         UPDRAFT_COMPARE(::updraft::base::Crypto::sha256Hex(f.readAll()), art->sha256);
 
         const auto dls = gh.requestsMatching("/dl/" + std::to_string(pkgAsset->id));
+
         UPDRAFT_COMPARE(dls.size(), 3);
         UPDRAFT_COMPARE(::updraft::test::MapOps::value(dls[1].headers, "range"), std::string("bytes=524288-"));
         UPDRAFT_COMPARE(::updraft::test::MapOps::value(dls[2].headers, "range"), std::string("bytes=1048576-"));

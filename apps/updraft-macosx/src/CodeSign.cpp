@@ -24,6 +24,7 @@ bool atLeast(int major, int minor) // Darwin's version: 11 is Mac OS X 10.7
     utsname otherUtsname;
     int a = 0;
     int b = 0;
+
     return uname(&otherUtsname) == 0 && std::sscanf(otherUtsname.release, "%d.%d", &a, &b) == 2 &&
            (a > major || (a == major && b >= minor));
 }
@@ -60,6 +61,7 @@ std::string CodeSign::package(const std::string& file, const std::string& team)
         kPatience);
     std::string why;
     const std::string answer = legacy::Files::read(host, said, 64 * 1024, &why).value_or("");
+
     host.remove(said);
 
     if (result.end != legacy::RunResult::End::Exited)
@@ -78,6 +80,7 @@ std::string CodeSign::package(const std::string& file, const std::string& team)
     const std::size_t at = chain == std::string::npos ? chain : answer.find("1. ", chain);
     const std::size_t end = answer.find('\n', at);
     const std::string name = at == std::string::npos ? std::string() : answer.substr(at + 3, end - at - 3);
+
     return name.starts_with("Developer ID Installer: ") && name.ends_with(" (" + team + ")")
                ? std::string()
                : "It is signed by " + (name.empty() ? "somebody unknown" : name) + ", not by team " + team;

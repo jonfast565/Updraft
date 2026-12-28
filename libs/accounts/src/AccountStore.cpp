@@ -136,6 +136,7 @@ Account AccountStore::read(const Row& r)
     account.operatorKey = r.text(12);
     account.created = r.integer(13);
     account.lastSignIn = r.integer(14);
+
     return account;
 }
 
@@ -157,6 +158,7 @@ std::vector<Account> AccountStore::all() const
 std::optional<Account> AccountStore::one(const std::string& where, const Params& p) const
 {
     const auto row = m_db.queryRow("SELECT " + kAccountCols + " FROM auth_accounts WHERE " + where, p);
+
     return row ? std::optional(read(*row)) : std::nullopt;
 }
 
@@ -221,6 +223,7 @@ bool AccountStore::useStep(const std::string& id, std::int64_t step) const
 std::int64_t AccountStore::lastStep(const std::string& id) const
 {
     const auto row = m_db.queryRow("SELECT totp_step FROM auth_accounts WHERE id = ?", { id });
+
     return row ? row->integer(0) : INT64_MAX;
 }
 
@@ -247,13 +250,16 @@ bool AccountStore::useRecoveryCode(const std::string& account, const std::string
 int AccountStore::recoveryCodesLeft(const std::string& account) const
 {
     const auto row = m_db.queryRow("SELECT COUNT(*) FROM auth_recovery_codes WHERE account = ?", { account });
+
     return row ? int(row->integer(0)) : 0;
 }
 
 std::string AccountStore::addDevice(const std::string& account, std::int64_t now) const
 {
     const std::string token = newToken();
+
     m_db.execute("DELETE FROM auth_devices WHERE last_used < ?", { now - kDeviceLife });
+
     // the ten used last stay
     m_db.execute("DELETE FROM auth_devices WHERE account = ? AND token_hash NOT IN "
                  "(SELECT token_hash FROM auth_devices WHERE account = ? ORDER BY last_used DESC, token_hash LIMIT 9)",
@@ -273,6 +279,7 @@ std::string AccountStore::deviceOf(const std::string& account, const std::string
     const std::string hash = hashOf(token);
     const auto row =
         m_db.queryRow("SELECT last_used FROM auth_devices WHERE token_hash = ? AND account = ?", { hash, account });
+
     return row && row->integer(0) >= now - kDeviceLife ? hash : std::string();
 }
 
@@ -290,18 +297,21 @@ Session AccountStore::readSession(const Row& r)
     session.lastUsed = r.integer(8);
     session.expires = r.integer(9);
     session.renewBy = r.integer(10);
+
     return session;
 }
 
 std::string AccountStore::addSession(Session s, const std::string& token) const
 {
     s.id = newId();
+
     const bool ok =
         m_db.execute("INSERT INTO auth_sessions(" + kSessionCols + ", token_hash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                      {
                          s.id, s.account, s.method, s.address, s.client, s.amr, s.refresh, s.created, s.lastUsed,
                          s.expires, s.renewBy, hashOf(token)
                      });
+
     return ok ? s.id : std::string();
 }
 
@@ -314,6 +324,7 @@ std::optional<Session> AccountStore::sessionByToken(const std::string& token) co
 
     const auto row =
         m_db.queryRow("SELECT " + kSessionCols + " FROM auth_sessions WHERE token_hash = ?", { hashOf(token) });
+
     return row ? std::optional(readSession(*row)) : std::nullopt;
 }
 

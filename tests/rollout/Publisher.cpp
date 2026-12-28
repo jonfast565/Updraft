@@ -28,6 +28,7 @@ PolicyFile Publisher::policy(const std::string& version, int pct,
                              const std::vector<std::pair<std::string, std::string>>& pins) const
 {
     PolicyEditor editor = PolicyEditor::empty();
+
     REQUIRE(editor.promote("acme-app", "stable", version, pct).empty());
 
     for (const auto& [key, v] : pins)
@@ -36,6 +37,7 @@ PolicyFile Publisher::policy(const std::string& version, int pct,
     }
 
     const auto result = editor.finish(keys.secretKey, nullptr);
+
     REQUIRE(result);
     return { result->json, result->signature };
 }

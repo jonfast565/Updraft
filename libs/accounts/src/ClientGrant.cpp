@@ -8,6 +8,7 @@ namespace updraft::accounts
 const std::set<KeyScope>& ClientGrant::offered()
 {
     static const std::set<KeyScope> all = { KeyScope::Read, KeyScope::Private, KeyScope::Change, KeyScope::Sign };
+
     return all;
 }
 

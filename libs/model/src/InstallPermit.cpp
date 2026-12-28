@@ -50,6 +50,7 @@ std::optional<InstallPermit::No> InstallPermit::refusal(const Facts& f)
     }
 
     const std::string why = vendor ? vendorRefusal(f) : std::string();
+
     return why.empty() ? std::nullopt : std::optional<No>(No
     {
         why

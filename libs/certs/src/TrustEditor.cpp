@@ -59,12 +59,14 @@ Account* TrustEditor::find(const std::string& id)
     };
 
     const auto it = std::ranges::find_if(m_file.accounts, hasId);
+
     return it == m_file.accounts.end() ? nullptr : &*it;
 }
 
 std::string TrustEditor::change(TrustFile next)
 {
     TrustFile checked = next;
+
     ++checked.serial; // as finish() will number it: a new file has none yet
 
     if (std::string bad = checked.problem(); !bad.empty())
@@ -79,6 +81,7 @@ std::string TrustEditor::change(TrustFile next)
 std::string TrustEditor::certify(Account* a, const Request& request, Issuer::Validity v)
 {
     const bool service = a->kind == Account::Kind::Service;
+
     // Only a fleet server vouches for machines: a build or activation service has no reason to.
     const bool server = service && !a->allows(Right::kRelease) && !a->allows(Right::kActivation);
     std::string why;
@@ -124,6 +127,7 @@ std::string TrustEditor::add(const Request& request, const Entry& who, Issuer::V
     }
 
     TrustFile next = m_file;
+
     next.accounts.push_back(std::move(account));
     return change(std::move(next));
 }
@@ -138,6 +142,7 @@ std::string TrustEditor::renew(const Request& request, Issuer::Validity v)
     }
 
     Account account = *there;
+
     const auto matches = [&](const AccountCertificate& c)
     {
         return c.until <= v.from;
@@ -157,6 +162,7 @@ std::string TrustEditor::renew(const Request& request, Issuer::Validity v)
     }
 
     TrustFile next = m_file;
+
     const auto hasId = [&](const Account& x)
     {
         return x.id == account.id;
@@ -268,6 +274,7 @@ std::string TrustEditor::revoke(const std::string& id)
     }
 
     TrustFile next = m_file;
+
     const auto hasId = [&](const Account& a)
     {
         return a.id == id;
@@ -325,6 +332,7 @@ std::string TrustEditor::twoPeople(std::vector<std::string> actions)
 {
     TrustFile next = m_file;
     next.twoPersonActions = std::move(actions);
+
     return change(std::move(next));
 }
 
@@ -454,6 +462,7 @@ std::string TrustEditor::changeRoot(Issuer next, RootChain* chain)
 std::optional<TrustEditor::Signed> TrustEditor::finish(base::TimePoint now, std::string* why)
 {
     TrustFile next = m_file;
+
     ++next.serial;
     next.issued = std::chrono::floor<std::chrono::seconds>(now) - kClockLeeway;
 

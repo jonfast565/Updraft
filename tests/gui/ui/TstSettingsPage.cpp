@@ -41,10 +41,13 @@ public:
     {
         const std::string name = named("a");
         Bench bench({ QString::fromStdString(name) });
+
         UPDRAFT_COMPARE(int(bench.desk()->state()), int(SettingsDesk::Off));
         bench.look("30-settings-off");
+
         SettingsPageAgent agent(
             name, "user", R"(,"github_token":"very-secret","proxy":"http://kim:hidden-word@proxy.example.org:8080")");
+
         bench.desk()->start();
         UPDRAFT_TRY(bench.desk()->state() == SettingsDesk::Filled, 5000);
         REQUIRE(bench.desk()->rows()->count() > 100);
@@ -52,6 +55,7 @@ public:
         for (const QVariantMap& r : bench.desk()->rows()->rows())
         {
             const std::string path = r["key"].toString().toStdString();
+
             REQUIRE_MESSAGE((!r["group"].toString().isEmpty() && !r["text"].toString().isEmpty() &&
                              !r["value"].toString().isEmpty()),
                             path);
@@ -92,6 +96,7 @@ public:
         const std::string name = named("b");
         SettingsPageAgent agent(name, "user");
         Bench bench({ QString::fromStdString(name) });
+
         bench.desk()->start();
         UPDRAFT_TRY(bench.desk()->state() == SettingsDesk::Filled, 5000);
         bench.desk()->setSearch("scripts");
@@ -152,6 +157,7 @@ public:
             name, "system",
             R"(,"report":{"url":"https://fleet.example.org/v1/report"},"system":{"apply":"keep","firewall":"on","services":{"web":{"system":"linux","service":"nginx","state":"running"},"mail":{"system":"linux","service":"postfix","state":"off"}}})");
         Bench bench({ QString::fromStdString(name) });
+
         bench.desk()->start();
         UPDRAFT_TRY(bench.from("system.firewall") == "This computer", 5000);
         agent.system(
@@ -173,8 +179,11 @@ public:
     {
         const std::string name = named("c");
         SettingsPageAgent agent(name, "system", R"(,"report":{"url":"https://fleet.example.org/v1/report"})");
+
         agent.fleet(R"({"keep_packages":9,"defer_on_metered":false})");
+
         Bench bench({ QString::fromStdString(name) });
+
         bench.desk()->start();
         UPDRAFT_TRY(bench.from("keep_packages") == "Fleet", 5000);
         bench.desk()->choose("keep_packages");
@@ -224,6 +233,7 @@ public:
         const std::string name = named("d");
         SettingsPageAgent agent(name, "system");
         Bench bench({ QString::fromStdString(name) });
+
         bench.desk()->start();
         UPDRAFT_TRY(bench.desk()->state() == SettingsDesk::Filled, 5000);
         bench.desk()->set("wake.send", true);
@@ -241,6 +251,7 @@ public:
         SettingsPageAgent agent(all, "system", R"(,"keep_packages":4)");
         SettingsPageAgent settingsPageAgent(mine, "user", R"(,"keep_packages":6)");
         Bench bench({ QString::fromStdString(all), QString::fromStdString(mine) });
+
         bench.desk()->start();
         UPDRAFT_TRY((bench.desk()->agents() == QStringList{ "Everybody here", "Only me" } &&
                      bench.desk()->state() == SettingsDesk::Filled),
@@ -272,6 +283,7 @@ public:
         };
 
         bool open = false;
+
         const auto run = [&](const AgentHelper::Job& job)
         {
             jobs.push_back(job);
@@ -289,6 +301,7 @@ public:
         };
 
         int byItself = 0;
+
         const auto onAsksNow = [&]
         {
             ++byItself;
@@ -340,11 +353,13 @@ public:
             EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf), base::Crypto::generateKeyPair().secretKey)
                 ->text();
         const std::string file = dir.filePath("agent.json").toStdString();
+
         REQUIRE(Fs::writeFileAtomic(
             file, SettingsPageAgent::json(R"({"root_certificate":")" UPDRAFT_TEST_ROOT
                                           R"(","report":{"url":"https://fleet.example.org/v1/report"}})")
                       .set("enrol_code", code)
                       .dump()));
+
         std::vector<AgentHelper::Job> jobs;
 
         AgentHelper::Result result
@@ -361,6 +376,7 @@ public:
         };
 
         form.setPick(pick);
+
         const auto run = [&](const AgentHelper::Job& j)
         {
             jobs.push_back(j);
@@ -391,6 +407,7 @@ public:
         }
 
         int joined = 0;
+
         const auto onJoined = [&]
         {
             ++joined;
@@ -400,7 +417,9 @@ public:
         result = { true, false, 0, "" };
         form.send();
         UPDRAFT_TRY(joined == 1, 5000);
+
         Bench bench({}); // and its sheet
+
         const auto pickFile = [&]
         {
             return QString::fromStdString(file);

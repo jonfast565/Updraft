@@ -56,12 +56,14 @@ std::vector<const fleet::FileRef*> BootServer::profileFiles(const NetbootConfig&
 std::string BootServer::agentExtension(const fleet::BootProfile& p)
 {
     const std::string& name = p.agent.name;
+
     return name.substr(name.find_last_of('.') + 1);
 }
 
 bool BootServer::hashMatches(const std::string& path, const std::string& sha256)
 {
     const auto digest = base::Sha256::file(path);
+
     return digest && base::Crypto::toHex(*digest) == sha256;
 }
 
@@ -75,6 +77,7 @@ BootServer::BootServer(io::Scheduler& scheduler, NetbootConfig config, Options o
       m_retry(scheduler)
 {
     m_retry.setRepeating(true);
+
     const auto callback = [this]
     {
         retry();
@@ -82,6 +85,7 @@ BootServer::BootServer(io::Scheduler& scheduler, NetbootConfig config, Options o
 
     m_retry.setCallback(callback);
     m_ticker.setRepeating(true);
+
     const auto onTick = [this]
     {
         if (m_chunks)
@@ -91,6 +95,7 @@ BootServer::BootServer(io::Scheduler& scheduler, NetbootConfig config, Options o
     };
 
     m_ticker.setCallback(onTick);
+
     const auto onLeaseExpired = [this]
     {
         onExpired();
@@ -102,6 +107,7 @@ BootServer::BootServer(io::Scheduler& scheduler, NetbootConfig config, Options o
 BootServer::~BootServer()
 {
     *m_alive = false;
+
     m_link.reset();
     m_http.reset();
     m_dnsmasq.reset();
@@ -120,6 +126,7 @@ std::uint16_t BootServer::port() const
 bool BootServer::fail(const std::string& code, const std::string& detail)
 {
     const bool news = m_problem != code || m_detail != detail; // the same again at each try would fill the log
+
     m_problem = code;
     m_detail = detail;
 
@@ -184,7 +191,9 @@ std::string BootServer::startWithHelper()
 
     m_problem = "boot-helper";
     m_detail = "the boot helper has not answered yet";
+
     HelperLink::Events events;
+
     events.network = [this](const boot_net::BootNetwork& n)
     {
         return takeNetwork(n);
@@ -250,6 +259,7 @@ bool BootServer::setUp()
 {
     const bool dhcp = m_config.runsDnsmasq() && m_opt.runDnsmasq;
     const bool serving = m_http != nullptr;
+
     m_dnsmasq = makeRunner();
 
     if (checkHost() && passed(m_dnsmasq->prepare(hosts())) && (serving || startHttp()) &&
@@ -295,6 +305,7 @@ std::unique_ptr<boot_net::DnsmasqRunner> BootServer::makeRunner()
     };
 
     boot_net::DnsmasqRunner::Events events;
+
     events.lease = [this, post](const boot_net::DhcpLease& l)
     {
         auto path = [this, l]
@@ -371,6 +382,7 @@ bool BootServer::startHttp()
     http::HttpServer::Options ho;
     ho.bindAddress = m_config.address;
     ho.port = std::uint16_t(m_config.httpPort);
+
     auto onRequest = [this, alive = m_alive](const ResponderPtr& r, const Request& q)
     {
         auto path = [this, alive, r, q]
@@ -385,6 +397,7 @@ bool BootServer::startHttp()
     };
 
     m_http = std::make_unique<http::HttpServer>(ho, std::move(onRequest));
+
     std::string err;
 
     if (m_http->start(&err))
@@ -468,6 +481,7 @@ void BootServer::begin(NetbootPlan plan, bool resumed)
     m_chunkOptions = std::make_unique<ScriptRunner::Options>();
     m_chunkOptions->maxOutput = m_opt.maxOutput;
     m_chunkOptions->lastSeq = m_plan->seq;
+
     m_chunkOptions->onChunk = [this, id = m_plan->commandId](ScriptChunk c)
     {
         if (m_plan && m_plan->commandId == id)
@@ -511,6 +525,7 @@ void BootServer::begin(NetbootPlan plan, bool resumed)
 
     line(std::string(resumed ? "resumed after a restart: " : "") + std::to_string(n) +
          " machine(s) to install: " + names + "; checking their files");
+
     const auto left = m_plan->expires - base::Time::now();
 
     if (left <= std::chrono::seconds(0))
@@ -526,6 +541,7 @@ std::vector<std::pair<std::string, fleet::FileRef>> BootServer::filesToCheck() c
 {
     std::vector<std::pair<std::string, fleet::FileRef>> files;
     std::set<std::string> seen;
+
     const auto addOnce = [&files, &seen](const std::string& host, const fleet::FileRef& file)
     {
         if (seen.insert(file.name + file.sha256).second)
@@ -593,6 +609,7 @@ void BootServer::onVerified(std::uint64_t generation, std::string failure)
     }
 
     m_plan->verified = true;
+
     std::size_t waiting = 0;
 
     for (std::size_t i = 0; i < m_plan->steps.size(); ++i)
@@ -646,6 +663,7 @@ void BootServer::finishPlan(const std::string& outcome, const std::string& code,
     }
 
     const std::string id = m_plan->commandId;
+
     m_chunks->finish();
     m_ticker.stop();
     m_expiry.stop();
@@ -663,6 +681,7 @@ void BootServer::finishPlan(const std::string& outcome, const std::string& code,
 void BootServer::route(const ResponderPtr& r, const Request& q)
 {
     const std::string& path = q.path;
+
     const auto segment = [&](std::string_view prefix)
     {
         return path.substr(prefix.size());
@@ -750,6 +769,7 @@ bool BootServer::fileAllowed(const std::string& name) const
     const auto matches = [&](const fleet::BootProfile& p)
     {
         const auto files = profileFiles(m_config, p);
+
         const auto isTaken = [&](const fleet::FileRef* f)
         {
             return f->name == name && f != &p.agent;
@@ -897,6 +917,7 @@ void BootServer::advance(int index, Step step, const std::string& text)
 std::string BootServer::who(int index) const
 {
     const fleet::BootProfile& profile = m_plan->netboot.profiles[std::size_t(index)];
+
     return m_config.reportClients ? profile.hostname + " (" + profile.mac + ")" : profile.hostname;
 }
 

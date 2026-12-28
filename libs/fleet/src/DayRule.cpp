@@ -134,7 +134,9 @@ std::vector<DayRule::Day> DayRule::daysOf(const MonthDays& picked, const Part& p
 std::vector<DayRule::Day> DayRule::days(const Part& part, Day start, Day from, Day to) const
 {
     const MonthDays picked(part, start);
+
     from = std::max(from, start);
+
     std::vector<Day> out;
 
     if (to < from)
@@ -158,6 +160,7 @@ std::vector<DayRule::Day> DayRule::days(const Part& part, Day start, Day from, D
         }
 
         const std::vector<Day> all = daysOf(picked, part, month);
+
         std::copy_if(all.begin(), all.end(), std::back_inserter(out), isAskedFor);
     }
 

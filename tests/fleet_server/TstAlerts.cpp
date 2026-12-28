@@ -76,9 +76,13 @@ public:
 
         settings.webhook = { true, "https://hook.example.com/x", "0123456789abcdef", false };
         REQUIRE_MESSAGE(settings.problem().empty(), settings.problem().c_str());
+
         std::string why;
+
         REQUIRE(AlertSettings::read(settings.toJson(true), &why) == settings);
+
         const std::string shown = settings.toJson(false).dump();
+
         REQUIRE((!Text::contains(shown, "PASSWORD") && !Text::contains(shown, "0123456789abcdef") &&
                  Text::contains(shown, "password_set")));
 
@@ -97,14 +101,18 @@ public:
         const auto again = [&](const std::function<void(AlertSettings&)>& change)
         {
             AlertSettings next = *AlertSettings::read(settings.toJson(false), &why);
+
             change(next);
             next.keepSecrets(settings);
             return next;
         };
 
         const auto command = [](AlertSettings&) {};
+
         UPDRAFT_COMPARE(again(command).mail.password, std::string("PASSWORD-1"));
+
         const auto changeNothing = [](AlertSettings&) {};
+
         UPDRAFT_COMPARE(again(changeNothing).webhook.secret, std::string("0123456789abcdef"));
 
         const auto changeServer = [](AlertSettings& n)
@@ -131,6 +139,7 @@ public:
              std::vector<std::function<void(AlertSettings&)>>{ changeServer, changePort, changeUser, changeSecurity })
         {
             const AlertSettings next = again(change);
+
             REQUIRE(next.mail.password.empty());
             REQUIRE(Text::contains(next.problem(), "password"));
         }
@@ -140,6 +149,7 @@ public:
     {
         using F = AlertSettings::Field;
         AlertSettings settings;
+
         UPDRAFT_COMPARE(settings.problem(), std::string()); // nothing on, nothing wrong
         settings.contact = { true, 1, "Not a tag" };
         settings.quiet = { true, "7:00", "24:00" };
@@ -236,7 +246,9 @@ public:
             bench.report(Store::kMachine, "Low", 4);
             bench.pass(1);
             UPDRAFT_COMPARE(bench.raised().size(), std::size_t(1));
+
             std::string why;
+
             REQUIRE(
                 ExceptionStore(*bench.s.db)
                     .save({ "disk", Store::kMachine, "allowed", "2027-01-24", "alice", "2026-12-21T12:00:00Z" }, &why));
@@ -264,7 +276,9 @@ public:
         bench.report(Store::kMachine, "Low", 4);
         bench.pass(1);
         UPDRAFT_COMPARE(bench.raised().size(), std::size_t(1));
+
         std::string why;
+
         REQUIRE(bench.s.machines->setRules(Json(Json::Array{}), &why));
         bench.pass(1);
         REQUIRE(bench.raised().empty());
@@ -284,6 +298,7 @@ public:
     {
         AlertsBench bench;
         bench.set.contact = { true, 10, "" };
+
         bench.apply();
         bench.report(Store::kMachine, "Fast", 40, 60);
         bench.report(Store::kOther, "Slow", 40, 60);
@@ -310,6 +325,7 @@ public:
     {
         AlertsBench bench;
         bench.set.contact = { true, 10, "" };
+
         bench.apply();
         bench.report(Store::kMachine, "Fast", 40, 60);
         bench.report(Store::kOther, "Gone", 40, 60);
@@ -333,11 +349,14 @@ public:
     {
         AlertsBench bench;
         bench.set.contact = { true, 10, "server" };
+
         bench.apply();
         bench.report(Store::kMachine, "Laptop", 40, 5);
         bench.report(Store::kOther, "Server", 40, 5);
+
         std::string why;
         const auto tags = MachineAbout::Change::parse(Json().set("tags", Json::Array{ "server" }), &why);
+
         REQUIRE(MachineAbout(*bench.s.db).change({ Store::kOther }, *tags, {}, "alice", bench.now, &why));
         bench.pass(20);
         UPDRAFT_COMPARE(bench.raised().size(), std::size_t(1));
@@ -364,7 +383,9 @@ public:
         bench.passAndSend(1);
         UPDRAFT_COMPARE(bench.sink.mails().size(), std::size_t(1));
         UPDRAFT_COMPARE(bench.sink.mails()[0].subject(), std::string("Updraft: 2 new alerts"));
+
         const std::string text = bench.sink.mails()[0].text();
+
         REQUIRE_MESSAGE((Text::contains(text, "Low\xc3\xbc: Room on the disk") &&
                          Text::contains(text, "Lower: Room on the disk") && Text::contains(text, "Open now: 2")),
                         text.c_str());
@@ -374,6 +395,7 @@ public:
         bench.passAndSend(1);
         UPDRAFT_COMPARE(bench.sink.mails().size(), std::size_t(2));
         UPDRAFT_COMPARE(bench.sink.mails()[1].subject(), std::string("Updraft: Over: Lower: Room on the disk"));
+
         // a machine that comes and goes makes one mail in five minutes, not five
         const std::size_t before = bench.sink.mails().size();
 
@@ -431,10 +453,12 @@ public:
         };
 
         bench.mailOn();
+
         const auto clock = [&](int ahead)
         {
             const auto utc = base::LocalTime::fromUtc(bench.now + minutes(ahead));
             char out[8];
+
             std::snprintf(out, sizeof out, "%02d:%02d", utc.hour, utc.minute);
             return std::string(out);
         };
@@ -515,6 +539,7 @@ public:
     {
         const test::TempDir dir;
         test::TestFleet fleet;
+
         const auto publish = [&]
         {
             REQUIRE((base::Fs::writeFileAtomic(dir.filePath("trust.json"), fleet.json()) &&
@@ -523,13 +548,18 @@ public:
 
         fleet.file.serial = 7;
         publish();
+
         UpdateFolder::Options options;
         options.folder = dir.path();
         UpdateFolder updates;
         std::string why;
+
         REQUIRE_MESSAGE(updates.start(options, {}, &why), why);
+
         const Store store("sqlite::memory:");
+
         REQUIRE(TrustWatch::createTables(*store.db));
+
         const auto says = [&](const std::string& m, std::int64_t serial, base::TimePoint at, const char* problem = "")
         {
             Json json =
@@ -544,6 +574,7 @@ public:
         };
 
         TrustWatch watch(*store.db, updates);
+
         const auto keys = [&](base::TimePoint now)
         {
             std::string all;
@@ -559,6 +590,7 @@ public:
         const std::string one = Store::kMachine;
         const std::string two = Store::kOther;
         const std::string behind = "trust:behind@" + one.substr(0, 4) + " ";
+
         says(one, 6, store.now);
         says(two, 7, store.now);
         UPDRAFT_COMPARE(keys(store.now), std::string());                          // it had no time yet
@@ -603,6 +635,7 @@ public:
                 one("d", "D", currentOne(9)), one("e", "E", currentOne(11, "refused"))
             }),
             12);
+
         REQUIRE((reach.all == 5 && reach.have == 1 && reach.silent == 1 && reach.late.size() == 3));
         UPDRAFT_COMPARE(reach.text(), std::string("3 of 5 machines are behind"));
         UPDRAFT_COMPARE(reach.late[0].name + " " + reach.late[0].text(), std::string("E refuses a newer one than 11"));
@@ -618,13 +651,16 @@ public:
     {
         test::TempDir dir;
         test::AccountsServer server(dir.filePath("fleet.sqlite"));
+
         server.start();
         server.add("alice", accounts::Role::Admin);
         server.add("oscar", accounts::Role::Operator);
         server.add("vera", accounts::Role::Viewer);
+
         const std::string alice = server.token("alice");
         const std::string oscar = server.token("oscar");
         const std::string vera = server.token("vera");
+
         UPDRAFT_COMPARE(server.call("GET", "/admin/alerts", vera).status, 200);
         UPDRAFT_COMPARE(
             server.call("POST", "/admin/alerts/acknowledge", vera, Json().set("alerts", Json::Array{ 1 })).status, 403);
@@ -661,20 +697,27 @@ public:
 
         const auto tried = server.call("POST", "/admin/alerts/test", alice,
                                        Json().set("by", "mail").set("settings", want.toJson(true)));
+
         REQUIRE_MESSAGE(tried.status == 200, tried.text.c_str());
         UPDRAFT_COMPARE(sink.mails()[0].subject(), std::string("Updraft: Test"));
         sink.set(MailSink::Mood::RefusesReceivers);
+
         const auto refused = server.call("POST", "/admin/alerts/test", alice,
                                          Json().set("by", "mail").set("settings", want.toJson(true)));
+
         REQUIRE_MESSAGE((refused.status == 502 && Text::contains(refused.text, "550")), refused.text.c_str());
 
         want.mail.user = "ann";
         UPDRAFT_COMPARE(server.call("PUT", "/admin/alerts/settings", alice, want.toJson(true)).status,
                         400); // no password
         want.mail.password = "SECRET-PASSWORD";
+
         const auto saved = server.call("PUT", "/admin/alerts/settings", alice, want.toJson(true));
+
         REQUIRE_MESSAGE(saved.status == 200, saved.text.c_str());
+
         const auto shown = server.call("GET", "/admin/alerts/settings", alice);
+
         REQUIRE((shown.body["settings"]["mail"]["password_set"].asBool() &&
                  !Text::contains(shown.text + saved.text, "SECRET")));
         REQUIRE(!Text::contains(server.call("GET", "/admin/audit", alice).text, "SECRET"));
@@ -706,13 +749,16 @@ public:
         UPDRAFT_COMPARE(
             server.call("POST", "/admin/alerts/silence", oscar, Json().set("tag", "lab").set("until", "")).status, 200);
         UPDRAFT_COMPARE(server.call("GET", "/admin/alerts", vera).body["silences"].size(), std::size_t(0));
+
         const auto ctl = [&](std::vector<std::string> args)
         {
             args.insert(args.begin(),
             {
                 "fleet", "alerts", "--server", server.base(), "--token-file", ::updraft::test::tokenFile(oscar)
             });
+
             test::Process process;
+
             process.start(UPDRAFTCTL_EXE, args);
             REQUIRE(process.waitForFinished(60000));
             return std::pair(process.exitCode(), process.readAllStandardOutput() + process.readAllStandardError());
@@ -729,13 +775,16 @@ public:
                                   }))
                             .status,
                         200);
+
         const auto tickAlerts = [&]
         {
             server.server().alerts().tick(base::Time::now());
         };
 
         server.server().exclusively(tickAlerts);
+
         const auto listed = ctl({});
+
         REQUIRE_MESSAGE((listed.first == 0 && Text::contains(listed.second, "Low: Room on the disk")),
                         listed.second.c_str());
         UPDRAFT_COMPARE(ctl({ "--acknowledge", "x" }).first, 2);

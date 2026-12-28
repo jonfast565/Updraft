@@ -17,7 +17,9 @@ SendWorld::SendWorld(int machines, const std::vector<std::string>& needsTwo)
     : fleet(test::Operators::fleet({ &alex, &sam }, needsTwo))
 {
     keys::KeyRing::use(std::make_unique<keys::KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
+
     QString err;
+
     REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
     report(kLab, "windows-x64", "Lab host", "1.0.0", R"({"collect.lists":"nginx"})");
     report(kLobby, "macos-arm64", "Lobby", "2.0.0", "{}");

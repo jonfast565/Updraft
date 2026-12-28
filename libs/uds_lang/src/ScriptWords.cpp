@@ -273,6 +273,7 @@ const Words& ScriptWords::firstArgument(std::string_view command)
     };
 
     const auto it = table.find(ScriptText::lower(command));
+
     return it == table.end() ? none : it->second;
 }
 

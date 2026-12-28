@@ -20,7 +20,9 @@ using namespace updraft::fleet_ui;
 ProvisioningWorld::ProvisioningWorld()
 {
     keys::KeyRing::use(std::make_unique<keys::KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
+
     QString err;
+
     REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
     report(
         kHost, "Lab host",
@@ -33,7 +35,9 @@ ProvisioningWorld::ProvisioningWorld()
 VmListForm* ProvisioningWorld::vms()
 {
     desk.begin({ fleet::CommandAction::Vm, {}, {}, std::nullopt, {} });
+
     auto* form = desk.formOf<VmListForm>();
+
     form->set("op", "start");
     UPDRAFT_TRY(!form->offers().value("name").toStringList().isEmpty(),
                 10000); // what the machines report comes a moment later
@@ -50,8 +54,10 @@ fleet::Command ProvisioningWorld::sent()
     UPDRAFT_COMPARE(desk.whyNot(), QString());
     desk.next();
     UPDRAFT_COMPARE(desk.problem(), QString());
+
     base::Json reply;
     const std::string poll = R"({"reports":[],"machine":")" + kHost.toStdString() + R"(","after":{}})";
+
     const auto arrived = [&]
     {
         reply = *base::Json::parse(test::Fetch::run("POST", base().toStdString() + "/v1/report", "", poll).body);
@@ -59,10 +65,12 @@ fleet::Command ProvisioningWorld::sent()
     };
 
     UPDRAFT_TRY(arrived(), 10000);
+
     const base::Json& envelope = reply["commands"].array().back();
     const auto verified =
         fleet::CommandVerifier::verify(envelope.isString() ? envelope.asString() : envelope.dump(), alex.fleet.trust(),
                                        { kHost.toStdString(), {}, base::Time::now(), {} });
+
     REQUIRE(verified.command);
     return *verified.command;
 }

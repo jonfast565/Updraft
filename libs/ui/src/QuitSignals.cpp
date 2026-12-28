@@ -20,6 +20,7 @@ int s_pipe[2] = { -1, -1 };
 void onSignal(int)
 {
     const char c = 1;
+
     (void)!::write(s_pipe[1], &c, 1);
 } // all a signal handler may do
 
@@ -41,9 +42,11 @@ QuitSignals::QuitSignals(QObject* parent)
     }
 
     auto* qSocketNotifier = new QSocketNotifier(s_pipe[0], QSocketNotifier::Read, this);
+
     const auto onActivated = [this]
     {
         char c;
+
         (void)!::read(s_pipe[0], &c, 1);
         emit quitRequested();
     };

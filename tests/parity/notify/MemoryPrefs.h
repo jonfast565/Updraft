@@ -3,7 +3,7 @@
 // | Description: Notification preferences kept in a map, for the comparison tests of the             |
 // |              notification gate.                                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/notify/Preferences.h"
@@ -24,6 +24,7 @@ public:
     bool value(const std::string& key, bool fallback) const override
     {
         const auto it = values.find(key);
+
         return it == values.end() ? fallback : it->second;
     }
 

@@ -15,6 +15,7 @@ constexpr const char* kChosen = "chosen";
 Json Chosen::toJson(const Entry& e)
 {
     Json json;
+
     json.set("by", byName(e.by)).set("name", e.name).set("since", base::Time::toIso(e.since));
 
     if (e.product.repo.isValid())
@@ -71,6 +72,7 @@ bool Chosen::load(std::string* err)
     if (!parsed || !parsed->isObject())
     {
         *err = "the record of chosen software is damaged";
+
         return false;
     }
 
@@ -81,6 +83,7 @@ bool Chosen::load(std::string* err)
         if (!content)
         {
             *err = "the record of chosen software is damaged";
+
             return false;
         }
 
@@ -111,6 +114,7 @@ void Chosen::save()
 const Chosen::Entry* Chosen::find(const std::string& id) const
 {
     const auto it = m_entries.find(id);
+
     return it == m_entries.end() ? nullptr : it->second.get();
 }
 

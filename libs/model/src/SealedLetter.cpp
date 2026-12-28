@@ -84,6 +84,7 @@ std::size_t SealedLetter::readers(std::string_view letter)
     }
 
     const std::size_t n = (std::size_t(std::uint8_t(letter[2])) << 8) | std::uint8_t(letter[3]);
+
     return n <= kMaxReaders && letter.size() >= overhead(n) ? n : 0;
 }
 

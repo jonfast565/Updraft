@@ -14,6 +14,7 @@ bool TimedBox::closed(const std::string& title, const std::string& text, int sec
 {
     s_late = false;
     s_title = title;
+
     const UINT_PTR timer = SetTimer(nullptr, 0, UINT(seconds) * 1000, &TimedBox::late); // the box's own loop calls it
 
     if (!timer)
@@ -23,6 +24,7 @@ bool TimedBox::closed(const std::string& title, const std::string& text, int sec
 
     const int said =
         MessageBoxA(nullptr, text.c_str(), title.c_str(), MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST);
+
     KillTimer(nullptr, timer);
     return said == IDOK && !s_late;
 }

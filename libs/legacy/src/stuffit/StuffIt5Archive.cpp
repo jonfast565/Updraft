@@ -10,6 +10,7 @@ std::string StuffIt5Archive::read(Header* header)
 {
     constexpr std::size_t kFixed = 48;
     std::string text;
+
     header->at = m_next > at() ? m_next : at();
 
     if ((m_next != 0 && m_next < at()) || !skipTo(header->at) || !take(kFixed, &text) ||
@@ -19,6 +20,7 @@ std::string StuffIt5Archive::read(Header* header)
     }
 
     m_version = int(number(text, 4, 1));
+
     const std::size_t size = number(text, 6, 2);
     const std::size_t secret = number(text, 47, 1);
     const std::size_t name = number(text, 30, 2);
@@ -85,6 +87,7 @@ std::string StuffIt5Archive::file(const std::string& h, PackedFile* f)
     entry.creator = number(more, 8, 4);
     entry.finderFlags = std::uint16_t(number(more, 12, 2));
     entry.dataSize = number(h, 34, 4);
+
     f->data = { 0, number(h, 38, 4), std::uint16_t(number(h, 42, 2)) };
 
     if (!method(number(h, 46, 1), &f->data.method))

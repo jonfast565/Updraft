@@ -71,6 +71,7 @@ std::shared_ptr<HttpCall> QtHttpClient::send(HttpRequest request, Handlers handl
     };
 
     std::erase_if(m_calls, matches);
+
     const QNetworkRequest networkRequest = toQt(request);
     QNetworkReply* reply = request.method == "GET" && request.body.empty()
                                ? m_nam->get(networkRequest)
@@ -82,6 +83,7 @@ std::shared_ptr<HttpCall> QtHttpClient::send(HttpRequest request, Handlers handl
     }
 
     auto ex = std::make_shared<Exchange>(reply, std::move(handlers));
+
     // the reply's connections keep the exchange alive until it finishes or is aborted
     auto onMetaDataChanged = [ex]
     {
@@ -89,12 +91,14 @@ std::shared_ptr<HttpCall> QtHttpClient::send(HttpRequest request, Handlers handl
     };
 
     QObject::connect(reply, &QNetworkReply::metaDataChanged, reply, std::move(onMetaDataChanged));
+
     auto onReadyRead = [ex]
     {
         ex->onReadyRead();
     };
 
     QObject::connect(reply, &QNetworkReply::readyRead, reply, std::move(onReadyRead));
+
     auto onFinished = [ex]
     {
         ex->onFinished();

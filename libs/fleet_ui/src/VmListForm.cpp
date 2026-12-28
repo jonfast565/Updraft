@@ -167,6 +167,7 @@ VmEntry VmListForm::entryOf(const Draft& d)
     {
         bool ok = false;
         const int n = text.toInt(&ok);
+
         return ok ? n : -1;
     };
 
@@ -732,7 +733,9 @@ QString VmListForm::sentence() const
     for (const VmEntry& e : currentVms.vms)
     {
         ++counts[int(e.op)];
+
         const QString what = e.snapshot.empty() ? QString() : QStringLiteral(" (%1)").arg(q(e.snapshot));
+
         each << QStringLiteral("%1: %2").arg(opName(e.op), q(e.name) + what) +
                     (e.op == Op::Create ? tr(" on %1").arg(hypervisorName(e.hypervisor)) : QString());
     }
@@ -771,6 +774,7 @@ QString VmListForm::lossOf(const VmEntry& e)
 QString VmListForm::loss() const
 {
     const bool named = m_all.current() && check(m_all.at()).empty();
+
     return named ? lossOf(entryOf(*m_all.current())) : QString();
 }
 
@@ -799,6 +803,7 @@ QStringList VmListForm::losses() const
     }
 
     out.clear();
+
     const auto sum = [&](Op op, const QString& text)
     {
         if (const QStringList all = named.value(int(op)); !all.isEmpty())

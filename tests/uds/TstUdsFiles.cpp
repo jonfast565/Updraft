@@ -31,6 +31,7 @@ int toMode(::updraft::test::File::Permissions p)
 int modeOf(const std::string& path)
 {
     const ::updraft::test::FileInfo fi(path);
+
     return fi.exists() ? toMode(fi.permissions()) : -1;
 }
 
@@ -38,6 +39,7 @@ bool isInside(const std::string& child, const std::string& root)
 {
     const std::string canonicalFilePath = ::updraft::test::FileInfo(child).canonicalFilePath();
     const std::string text = ::updraft::test::FileInfo(root).canonicalFilePath();
+
     return !canonicalFilePath.empty() && !text.empty() && canonicalFilePath.starts_with(text + '/');
 }
 
@@ -54,6 +56,7 @@ std::vector<std::string> missingDirs(const std::string& dir)
     while (!cur.empty() && !::updraft::test::FileInfo::exists(cur))
     {
         chain.insert(chain.begin(), cur);
+
         const std::string parent = ::updraft::test::FileInfo(cur).path();
 
         if (parent == cur)
@@ -157,6 +160,7 @@ std::string readLink(const std::string& path)
 #ifndef _WIN32
     std::string buf(4096, '\0');
     const ssize_t n = ::readlink(::updraft::test::File::encodeName(path).c_str(), buf.data(), size_t(buf.size()));
+
     return n > 0 ? ::updraft::test::File::decodeName(buf.substr(0, int(n))) : std::string();
 #else
     return ::updraft::test::FileInfo(path).symLinkTarget();
@@ -190,6 +194,7 @@ bool readFileLimited(const std::string& path, std::int64_t maxBytes, std::string
     }
 
     *out = f.readAll();
+
     return true;
 }
 
@@ -212,6 +217,7 @@ public:
             UPDRAFT_COMPARE(Files::modeOf(twins.b(p)), reference::modeOf(twins.a(p)));
             UPDRAFT_COMPARE(Files::existsAny(twins.b(p)), reference::existsAny(twins.a(p)));
             UPDRAFT_COMPARE(Files::readLink(twins.b(p)), reference::readLink(twins.a(p)));
+
             std::vector<std::string> rel;
 
             for (const std::string& m : Files::missingDirs(twins.b(p)))
@@ -236,6 +242,7 @@ public:
             for (std::int64_t cap : { std::int64_t(1), std::int64_t(1000) })
             {
                 const bool qr = reference::readFileLimited(twins.a(p), cap, &qd, &qe);
+
                 UPDRAFT_COMPARE(Files::readFileLimited(twins.b(p), cap, &sd, &se), qr);
 
                 if (qr)

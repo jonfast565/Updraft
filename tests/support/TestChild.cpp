@@ -176,6 +176,7 @@ int TestChild::env()
         }
 
         const std::u8string u8string = std::filesystem::path(p).u8string();
+
         lines.emplace_back(u8string.begin(), u8string.end());
     }
 

@@ -45,6 +45,7 @@ void KeyCheck::start()
                    .arg(QString::fromStdString(ActivationClient::maskKey(m_session.activationKey())),
                         QUrl(QString::fromStdString(m_session.activation().url)).host()));
     emit changed();
+
     const auto err = [this](const ActivationOutcome& o)
     {
         answered(o);
@@ -69,6 +70,7 @@ void KeyCheck::answered(const ActivationOutcome& o)
     }
 
     const bool online = o.status == ActivationOutcome::Approved;
+
     m_log->add(online ? QStringLiteral("Activation: approved")
                       : QStringLiteral("Activation: server unreachable; continuing without activation"));
     m_status = !online ? QObject::tr("The activation server could not be reached; setup continues without activation.")

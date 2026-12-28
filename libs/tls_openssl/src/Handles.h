@@ -3,7 +3,7 @@
 // | Description: Owning handles for the OpenSSL objects the adapter makes: freed with the right      |
 // |              call, never by hand.                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <openssl/bio.h>
@@ -44,6 +44,7 @@ public:
     static std::string lastError(const char* fallback)
     {
         const unsigned long result = ERR_get_error();
+
         ERR_clear_error();
 
         if (!result)
@@ -52,6 +53,7 @@ public:
         }
 
         char buf[256];
+
         ERR_error_string_n(result, buf, sizeof buf);
         return buf;
     }

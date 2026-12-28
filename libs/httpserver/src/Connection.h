@@ -2,7 +2,7 @@
 // | File:        Connection.h                                                                        |
 // | Description: One request and its answer, or a stream or a WebSocket in place of the answer.      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Answering.h"
@@ -64,7 +64,9 @@ public:
     {
         m_seat = std::move(seat);
         m_stalled = o.stalled;
+
         const Handle handle(gate, this->weak_from_this(), m_shared);
+
         m_handler = [this, h](const ResponderPtr& r, const Request& q)
         {
             m_upgrade = Responder::isUpgrade(q);
@@ -187,6 +189,7 @@ public:
     {
         {
             const std::lock_guard guard(m_shared->lock);
+
             std::move(m_shared->fresh.begin(), m_shared->fresh.end(), std::back_inserter(m_out));
             m_shared->fresh.clear();
         }
@@ -246,10 +249,13 @@ public:
         }
 
         const auto keep = this->shared_from_this();
+
         m_shared->open = false;
         m_timer.cancel();
+
         boost::system::error_code ignored;
         tcp::socket& s = m_ws ? beast::get_lowest_layer(*m_ws).socket() : beast::get_lowest_layer(m_stream).socket();
+
         s.close(ignored);
         m_seat.reset();
         m_intake.reset(); // its responder points back here
@@ -277,6 +283,7 @@ private:
     void limit(std::chrono::seconds time)
     {
         m_timer.expires_after(time);
+
         auto dropOnTimeout = [weak = this->weak_from_this()](boost::system::error_code e)
         {
             if (const auto self = weak.lock(); self && !e)
@@ -298,6 +305,7 @@ private:
         }
 
         m_reading = true;
+
         const auto seen = [this](boost::system::error_code e, std::size_t n)
         {
             m_reading = false;
@@ -349,6 +357,7 @@ private:
     void writePiece()
     {
         limit(m_stalled);
+
         // each part that goes out buys more time: a slow client is served, one that takes nothing is not
         const auto onward = [this](boost::system::error_code e, std::size_t n)
         {
@@ -373,6 +382,7 @@ private:
             }
 
             m_piece.resize(std::size_t(std::min(m_rest, kPiece)));
+
             const long n = m_body.read(m_piece.data(), m_piece.size());
 
             if (n <= 0)
@@ -429,6 +439,7 @@ private:
         }
 
         boost::system::error_code ignored;
+
         beast::get_lowest_layer(m_stream).socket().shutdown(tcp::socket::shutdown_send, ignored);
 
         if (!m_reading)
@@ -515,6 +526,7 @@ private:
         }
 
         m_receiving = true;
+
         const auto seen = [this](boost::system::error_code e, std::size_t)
         {
             m_receiving = false;

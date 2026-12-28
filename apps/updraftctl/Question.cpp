@@ -11,7 +11,9 @@ using updraft::base::Text;
 bool Question::yes(const std::string& question)
 {
     std::cerr << question << " Type yes to go on: " << std::flush;
+
     std::string answer;
+
     return std::getline(std::cin, answer) && Text::lower(Text::trimmed(answer)) == "yes";
 }
 

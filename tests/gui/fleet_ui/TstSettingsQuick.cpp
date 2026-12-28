@@ -46,7 +46,9 @@ QString everyText(const QObject* desk)
     for (int i = 0; i < desk->metaObject()->propertyCount(); ++i)
     {
         const QVariant content = desk->metaObject()->property(i).read(desk);
+
         out += content.toString() + u'\n' + content.toStringList().join(u'\n') + u'\n';
+
         const auto* rows = qobject_cast<RowsModel*>(content.value<QObject*>());
 
         if (!rows)
@@ -75,6 +77,7 @@ public:
     void itWorksSignedOut()
     {
         SettingsQuickWorld world;
+
         REQUIRE((QuickLook::item(world.w(), "sections") && !QuickLook::item(world.w(), "elsewhere")));
         UPDRAFT_COMPARE(world.desk()->sections()->count(), int(kSections.size()));
         UPDRAFT_COMPARE(world.desk()->address(), QString("None yet"));
@@ -99,6 +102,7 @@ public:
     void theServerSaysHowItIs()
     {
         SettingsQuickWorld world;
+
         world.connect();
         UPDRAFT_COMPARE(world.desk()->address(), world.client.server().toString());
         UPDRAFT_TRY_COMPARE(world.desk()->sections()->rows()[0].value("line").toString(), QString("127.0.0.1"), 5000);
@@ -117,11 +121,15 @@ public:
     void theFleetIsChosenOnce()
     {
         SettingsQuickWorld world;
+
         world.connect();
         world.open("fleet");
+
         FleetDesk* desk = world.desk()->trust();
+
         REQUIRE((desk->words().startsWith("No root certificate") && !desk->known() && desk->accounts()->count() == 0));
         world.look("settings-fleet-none");
+
         const auto pick = [&]
         {
             return world.key("not-a-certificate.pem", world.alex.pair.secretKey);
@@ -152,7 +160,9 @@ public:
                         QString::fromStdString(KeyFingerprint::of(world.fleet.root.front().key())));
         REQUIRE(QuickLook::text(world.w(), "rootSaid").contains("Compare the fingerprint"));
         UPDRAFT_TRY_COMPARE(desk->accounts()->count(), 1, 10000);
+
         const QVariantMap alex = desk->accounts()->rows().first();
+
         UPDRAFT_COMPARE(alex.value("name").toString(), QString("Alex from IT"));
         REQUIRE(alex.value("about").toString().startsWith("Person, until "));
         UPDRAFT_COMPARE(alex.value("may").toString(), QString("every command"));
@@ -161,14 +171,17 @@ public:
 
         // a newer one is taken over by itself; what another root signed never is
         const test::Operator sam("Sam", { "install" });
+
         world.fleet.enter(sam.id(), Account::Kind::Person, sam.rights(), "Sam", sam.pair);
         ++world.fleet.file.serial;
         world.publish(world.fleet);
         world.client.refresh();
         UPDRAFT_TRY_COMPARE(desk->accounts()->count(), 2, 10000);
         UPDRAFT_COMPARE(desk->accounts()->rows()[1].value("may").toString(), QString("install"));
+
         test::TestFleet rival = test::Operators::fleet({ &sam });
         rival.file.serial = 9;
+
         REQUIRE(KnownFleet::shared().take(rival.json(), rival.sig(), &world.why) == Trust::Taken::Refused);
 
         // another fleet: only after a question that shows both fingerprints, with Cancel as the default
@@ -180,7 +193,9 @@ public:
         desk->setPick(pickRival);
         REQUIRE(QuickLook::click(world.w(), "chooseRoot"));
         UPDRAFT_TRY_COMPARE(world.focused(), QString("no"), 5000);
+
         SureDesk* sure = world.made->desk()->sure();
+
         UPDRAFT_COMPARE(sure->title(), QString("Change the fleet?"));
         UPDRAFT_COMPARE(sure->verb(), QString("Change"));
         REQUIRE(sure->words().startsWith(
@@ -210,9 +225,12 @@ public:
         fleet_ui::FleetTrust trust(&client);
         FleetDesk desk(&trust, &client);
         Answers answers;
+
         desk.setAsk(answers.ask());
+
         test::TestFleet second = test::Operators::fleet({});
         test::TestFleet third = test::Operators::fleet({});
+
         const auto pick = [&]
         {
             return computer.root("one.pem", computer.fleet);
@@ -221,6 +239,7 @@ public:
         desk.setPick(pick);
         desk.choose();
         UPDRAFT_COMPARE(desk.words(), QString("No trust file yet. It comes from the server once you are connected."));
+
         const auto pickThird = [&]
         {
             return computer.root("three.pem", third);
@@ -236,6 +255,7 @@ public:
         UPDRAFT_COMPARE(KnownFleet::shared().root()->der(), second.root.front().der());
         answers.yes();
         UPDRAFT_COMPARE(KnownFleet::shared().root()->der(), third.root.front().der());
+
         const auto pickThirdAgain = [&]
         {
             return computer.root("three.pem", third);
@@ -251,11 +271,14 @@ public:
         Computer computer;
         const auto now = base::Time::now();
         test::TestFleet old = test::Operators::fleet({ &computer.alex }, {}, now - std::chrono::hours(24 * 100));
+
         test::ThisComputer::know(old);
+
         QtFleetClient client;
         fleet_ui::FleetTrust trust(&client);
         FleetDesk desk(&trust, &client);
         const QVariantMap alex = desk.accounts()->rows().first();
+
         REQUIRE(alex.value("about").toString().startsWith("Person, ended "));
         UPDRAFT_COMPARE(alex.value("tone").toInt(), int(ui_style::Tone::Danger));
     }
@@ -263,17 +286,21 @@ public:
     void keysAreSavedAndRemoved()
     {
         SettingsQuickWorld world;
+
         test::ThisComputer::know(world.fleet);
         world.core.fleetTrust()->refresh();
         world.open("keys");
+
         SavedKeysDesk* desk = world.desk()->keys();
         const auto other = Crypto::generateKeyPair();
+
         const auto brief = [](const std::string& pub)
         {
             return QString::fromStdString(KeyFingerprint::shortForm(KeyFingerprint::of(pub)));
         };
 
         REQUIRE((QuickLook::item(world.w(), "noKeys") && QuickLook::enabled(world.w(), "addKey")));
+
         const auto pick = [&]
         {
             return world.key("me.key", world.alex.pair.secretKey);
@@ -295,7 +322,9 @@ public:
         desk->setPick(pickOtherKey);
         REQUIRE(QuickLook::click(world.w(), "addKey"));
         UPDRAFT_TRY_COMPARE(world.focused(), QString("no"), 5000);
+
         SureDesk* sure = world.made->desk()->sure();
+
         UPDRAFT_COMPARE(sure->title(), QString("Replace the key?"));
         REQUIRE(sure->words().startsWith("Machines refuse what the new key approves until it has a certificate."));
         REQUIRE((sure->words().contains(FleetDesk::printed(world.alex.pair.publicKey)) &&
@@ -323,6 +352,7 @@ public:
         REQUIRE(QuickLook::text(world.w(), "keysSaid").contains("Can't read"));
 
         const QString off = "remove-" + brief(other.publicKey);
+
         REQUIRE(QuickLook::click(world.w(), off));
         UPDRAFT_TRY_COMPARE(world.focused(), QString("no"), 5000);
         UPDRAFT_COMPARE(sure->title(), QString("Remove the key?"));
@@ -346,12 +376,17 @@ public:
     void theFileIsLookedAtAgainAfterTheQuestion()
     {
         Computer computer;
+
         REQUIRE(KeyRing::shared().add(computer.alex.pair.secretKey, &computer.why));
+
         SavedKeysDesk desk;
         Answers answers;
+
         desk.setAsk(answers.ask());
+
         const auto shown = Crypto::generateKeyPair();
         const auto swapped = Crypto::generateKeyPair();
+
         const auto pick = [&]
         {
             return computer.key("new.key", shown.secretKey);
@@ -365,6 +400,7 @@ public:
         REQUIRE(desk.said().contains("another key in it now"));
         UPDRAFT_COMPARE(KeyRing::shared().approver()->publicKey, computer.alex.pair.publicKey);
         UPDRAFT_COMPARE(desk.rows()->count(), 1);
+
         const auto pickSameKey = [&]
         {
             return computer.key("me.key", computer.alex.pair.secretKey);
@@ -379,8 +415,11 @@ public:
     {
         Computer computer;
         SavedKeysDesk desk;
+
         UPDRAFT_COMPARE(desk.whyNotAdd(), QString());
+
         bool picked = false;
+
         const auto pick = [&]
         {
             picked = true;
@@ -408,14 +447,19 @@ public:
     void aNewKeyApprovesOnceItHasItsCertificate()
     {
         SettingsQuickWorld world;
+
         test::ThisComputer::know(world.fleet);
         world.core.fleetTrust()->refresh();
         REQUIRE(KeyRing::shared().add(world.alex.pair.secretKey, &world.why));
+
         const auto next = Crypto::generateKeyPair();
+
         REQUIRE(KeyRing::shared().addNext(next.secretKey, &world.why));
         world.connect();
         world.open("keys"); // looks again at what is saved
+
         SavedKeysDesk* desk = world.desk()->keys();
+
         UPDRAFT_COMPARE(desk->rows()->rows()[0].value("name").toString(), QString("Alex from IT"));
         UPDRAFT_COMPARE(desk->rows()->rows()[1].value("name").toString(), QString("No account yet"));
         UPDRAFT_COMPARE(desk->rows()->rows()[1].value("how").toString(), QString("Next"));
@@ -437,6 +481,7 @@ public:
         Computer computer;
         PublishingForm form;
         using F = PublishingForm;
+
         form.setKind(F::GitHub);
         UPDRAFT_COMPARE(form.problems().join(QString()), QString()); // nothing was typed yet
         UPDRAFT_COMPARE(form.whyNot(), QString("Give the repository as owner/repo."));
@@ -476,6 +521,7 @@ public:
         form.setFolder("/srv/www");
         form.setFolder("");
         UPDRAFT_COMPARE(form.problems()[F::FolderField], QString("Choose the folder."));
+
         const auto pick = [](const QString&)
         {
             return QString("/srv/site");
@@ -494,17 +540,23 @@ public:
     void policiesGoToAFolder()
     {
         SettingsQuickWorld world;
+
         world.open("publishing");
+
         PublishingForm* form = world.desk()->publishing();
+
         UPDRAFT_COMPARE(form->now(), QString("By hand"));
         REQUIRE(QuickLook::click(world.w(), "publishSave")); // it confirms that as well
         UPDRAFT_COMPARE(form->said(), QString("Saved. You publish approved policies yourself."));
+
         const QString site = world.dir.filePath("site");
+
         REQUIRE(QDir().mkpath(site));
         form->setKind(PublishingForm::Folder);
         QuickLook::settle();
         REQUIRE((!QuickLook::enabled(world.w(), "publishSave") &&
                  QuickLook::text(world.w(), "publishWhy") == "Choose the folder."));
+
         const auto pick = [&](const QString&)
         {
             return site;
@@ -521,12 +573,14 @@ public:
 
         {
             Publishing later;
+
             later.setSettings(&world.settings);
             UPDRAFT_COMPARE(later.name(), site);
         }
 
         auto empty = publish::PolicyEditor::empty();
         const auto result = empty.finish(world.alex.pair.secretKey, nullptr);
+
         REQUIRE((publish::PolicyFile{ result->json, result->signature }.write((site + "/channels.json").toStdString(),
                                                                               nullptr)));
         REQUIRE(QuickLook::click(world.w(), "publishSave")); // checks again
@@ -551,23 +605,31 @@ public:
     {
         SettingsQuickWorld world;
         test::FakeGitHub hub;
+
         REQUIRE(hub.start());
+
         QStringList heard;
+
         const auto onNotice = [&](const QString& t)
         {
             heard << t;
         };
 
         QObject::connect(&world.core, &ConsoleCore::notice, world.w(), onNotice);
+
         const auto onLogged = [&](const QString& t)
         {
             heard << t;
         };
 
         QObject::connect(&world.core, &ConsoleCore::logged, world.w(), onLogged);
+
         const QString token = "ghp_verySecret1";
+
         world.open("publishing");
+
         PublishingForm* form = world.desk()->publishing();
+
         form->setKind(PublishingForm::GitHub);
         QuickLook::settle();
         world.look("settings-publishing-github");
@@ -578,6 +640,7 @@ public:
         world.type("publish4", QString::fromStdString(hub.baseUrl().toString()));
         REQUIRE(!QuickLook::item(world.w(), "revealToken")); // there is nothing to show
         world.type("publishToken", token);
+
         const auto shown = [&]
         {
             return QuickLook::item(world.w(), "publishToken")->property("displayText").toString();
@@ -611,7 +674,9 @@ public:
         UPDRAFT_COMPARE(form->tokenHint(), QString("Saved on this computer"));
         world.look("settings-publishing-saved");
         world.settings.sync();
+
         const std::string kept = base::Fs::readFile(world.path("s.ini"), 1 << 20).value_or("");
+
         REQUIRE((kept.find("ghp_") == std::string::npos && kept.find("acme") != std::string::npos));
         REQUIRE((!everyText(form).contains("ghp_") && !everyText(world.desk()).contains("ghp_") &&
                  !heard.join(u' ').contains("ghp_")));
@@ -624,6 +689,7 @@ public:
     void alertsNeedAPerson()
     {
         SettingsQuickWorld world;
+
         world.open("alerts");
         UPDRAFT_COMPARE(QuickLook::text(world.w(), "alertsWords"), QString("Sign in to the fleet server first."));
         world.connect();
@@ -634,11 +700,16 @@ public:
     void aSwitchAppliesAtOnce()
     {
         SettingsQuickWorld world;
+
         world.open("notifications");
+
         NoticesDesk* desk = world.desk()->notices();
+
         UPDRAFT_COMPARE(desk->kinds()->count(), int(FleetEvents::categories().size()));
+
         const QString kind = FleetEvents::categories().first().id;
         const QString name = "notify:" + kind;
+
         REQUIRE(QuickLook::click(world.w(), name));
         REQUIRE(!world.notifier.enabled(kind));
         REQUIRE(QuickLook::text(world.w(), "noticesSaid").startsWith("Saved. Off: "));
@@ -660,6 +731,7 @@ public:
     void lighterSessionsAreOffUntilTurnedOn()
     {
         SettingsQuickWorld world;
+
         world.open("screens");
         REQUIRE((!world.desk()->lighterSessions() &&
                  !QuickLook::item(world.w(), "lighterSessions")->property("checked").toBool()));
@@ -675,6 +747,7 @@ public:
     void colorsAreChangedInTheirSheet()
     {
         SettingsQuickWorld world;
+
         world.open("colors");
         UPDRAFT_COMPARE(int(fleet_ui::SettingsDesk::colors().size()), 4);
         REQUIRE(fleet_ui::SettingsDesk::colors().first().toMap().value("value").toString().endsWith("standard"));
@@ -692,11 +765,14 @@ public:
     void allOfItByKeyboard()
     {
         SettingsQuickWorld world;
+
         REQUIRE(KeyRing::shared().add(world.alex.pair.secretKey, &world.why));
         QuickLook::item(world.w(), "sections")->forceActiveFocus(Qt::TabFocusReason);
         QTest::keyClick(world.w(), Qt::Key_Down);
         UPDRAFT_COMPARE(world.desk()->chosen(), QString("fleet"));
+
         int picks = 0;
+
         const auto pick = [&]
         {
             ++picks;
@@ -768,6 +844,7 @@ public:
         const std::string build = world.fleet.service("build", { "release" }, "Build system");
         const std::string server =
             world.fleet.service("server", { "policy", "settings", "software" }, "Fleet server in Berlin");
+
         test::ThisComputer::know(world.fleet);
         world.core.fleetTrust()->refresh();
         REQUIRE((KeyRing::shared().add(build, &world.why) && KeyRing::shared().add(server, &world.why) &&
@@ -785,8 +862,11 @@ public:
         const auto inside = [&](const QString& name)
         {
             const QQuickItem* item = QuickLook::item(world.w(), name);
+
             REQUIRE_MESSAGE(item, qPrintable(name));
+
             const QRectF at = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+
             REQUIRE_MESSAGE((at.width() > 10 && QRectF(QPointF(), world.w()->size()).contains(at)), qPrintable(name));
         };
 
@@ -806,6 +886,7 @@ public:
         for (const QVariantMap& r : world.desk()->keys()->rows()->rows())
         {
             const QString name = "remove-" + r.value("brief").toString();
+
             world.tabTo(name);
             inside(name);
         }

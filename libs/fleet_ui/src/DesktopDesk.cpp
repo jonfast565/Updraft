@@ -105,6 +105,7 @@ QString DesktopDesk::liveHint(bool capturing) const
 fleet::BuiltCommand DesktopDesk::command(const fleet::SessionGrant& common, std::int64_t lastSerial)
 {
     DesktopGrant grant;
+
     static_cast<fleet::SessionGrant&>(grant) = common;
     grant.scope = m_askControl ? DesktopGrant::Scope::Control : DesktopGrant::Scope::View;
     m_canControl = m_askControl;
@@ -116,6 +117,7 @@ desk::ViewerSession::Events DesktopDesk::events()
 {
     const int turn = this->turn();
     desk::ViewerSession::Events events;
+
     events.answered = [this, turn](const std::string& key, const std::string& code, bool known)
     {
         auto when = [this, key, code, known]
@@ -219,6 +221,7 @@ void DesktopDesk::connectTo(std::unique_ptr<sealed::Link> link, const fleet::Ses
     options.keys = std::move(keys);
     options.expectedKey = knownKey;
     options.lighter = m_lighter = settings()->value(kLighter, false).toBool();
+
     m_welcomed = false;
     m_held.reset();
     m_code.clear();
@@ -313,7 +316,9 @@ void DesktopDesk::onWelcome(const desk::Messages::Welcome& w)
     m_pane.setDisplay(w.display,
                       std::size_t(w.display) < w.displays.size() ? w.displays[std::size_t(w.display)].width : 0);
     m_pane.setPointerApart(w.pointerApart);
+
     const bool first = !m_live;
+
     showLive(true);
     showHint();
 
@@ -341,6 +346,7 @@ void DesktopDesk::onPicture(const desk::ViewerSession::Shown& s)
     {
         const std::lock_guard lock(m_pictureLock);
         const bool waiting = m_newest != nullptr;
+
         m_newest = s.image;
         m_codec = s.codec;
 
@@ -364,6 +370,7 @@ void DesktopDesk::showPicture()
 
     {
         const std::lock_guard lock(m_pictureLock);
+
         image = std::exchange(m_newest, nullptr);
     }
 
@@ -385,6 +392,7 @@ void DesktopDesk::showStats()
 
     {
         const std::lock_guard lock(m_pictureLock);
+
         codec = m_codec;
     }
 
@@ -585,6 +593,7 @@ void DesktopDesk::stopRecording()
 {
     const auto result = m_recorder->finish(
         tr("Recorded %1").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd hh:mm"))).toStdString());
+
     m_recorder.reset();
 
     if (!result)
@@ -639,6 +648,7 @@ void DesktopDesk::onMacro(const desk::Messages::MacroState& s)
     }
 
     const QString how = s.reason == "done" ? tr("It finished.") : reason(QString::fromStdString(s.reason));
+
     say(tr("%1 of %2 steps. %3").arg(s.steps).arg(s.of).arg(how));
 }
 
@@ -663,6 +673,7 @@ void DesktopDesk::send()
 
     const QString summary =
         tr("Plays “%1” on %2, without a session: %3.").arg(clean(macro->name), m_name, m_macro.length());
+
     auto done = [this, self = QPointer(this)](bool, const QString& message)
     {
         if (self)

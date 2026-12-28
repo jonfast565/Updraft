@@ -55,9 +55,13 @@ public:
     void timesParseAsQtParsedThem()
     {
         UPDRAFT_FETCH(QString, text);
+
         const QDateTime qt = QDateTime::fromString(text, Qt::ISODate);
+
         REQUIRE(qt.isValid());
+
         const auto ours = StoredValues::time(text.toStdString());
+
         REQUIRE(ours);
         UPDRAFT_COMPARE(msOf(*ours), qt.toMSecsSinceEpoch());
     }
@@ -68,9 +72,12 @@ public:
         const base::TimePoint time = base::Time::now();
         const base::TimePoint secs = std::chrono::floor<std::chrono::seconds>(time);
         const QDateTime back = QDateTime::fromString(QString::fromStdString(StoredValues::timeText(time)), Qt::ISODate);
+
         UPDRAFT_COMPARE(back.toMSecsSinceEpoch(), msOf(secs));
+
         const QString localText = QDateTime::currentDateTime().toString(Qt::ISODate);
         const auto parsed = StoredValues::time(localText.toStdString());
+
         REQUIRE(parsed);
         UPDRAFT_COMPARE(QDateTime::fromString(QString::fromStdString(StoredValues::timeText(*parsed)), Qt::ISODate),
                         QDateTime::fromString(localText, Qt::ISODate));
@@ -88,8 +95,11 @@ public:
         {
             const QString qt = QDateTime::fromMSecsSinceEpoch(ms).toString(Qt::ISODate);
             const std::string ours = StoredValues::localTimeText(base::TimePoint(std::chrono::milliseconds(ms)));
+
             UPDRAFT_COMPARE(QString::fromStdString(ours), qt);
+
             const QDateTime back = QDateTime::fromString(QString::fromStdString(ours), Qt::ISODate);
+
             UPDRAFT_COMPARE(back.timeSpec(), Qt::LocalTime);
             UPDRAFT_COMPARE(back.toMSecsSinceEpoch(), ms / 1000 * 1000);
         }
@@ -145,6 +155,7 @@ public:
 
         const QByteArray stored = QJsonDocument(old).toJson(QJsonDocument::Compact);
         agent::PendingRelease release = agent::PendingRelease::parse(stored.toStdString());
+
         UPDRAFT_COMPARE(release.version(), std::string("2.0.0"));
         REQUIRE(release.flag("approved"));
         UPDRAFT_COMPARE(release.time("installAt").value().time_since_epoch().count(),
@@ -152,7 +163,9 @@ public:
         UPDRAFT_COMPARE(release.member("external")["size"].asNumber(), 1234567.0);
         UPDRAFT_COMPARE(QJsonDocument::fromJson(QByteArray::fromStdString(release.stored())).object(), old);
         release.setTime("launchedAt", base::Time::now()).erase("when");
+
         const QJsonObject back = QJsonDocument::fromJson(QByteArray::fromStdString(release.stored())).object();
+
         REQUIRE((back.contains("future") && !back.contains("when")));
         UPDRAFT_COMPARE(QDateTime::fromString(back.value("launchedAt").toString(), Qt::ISODate).timeSpec(),
                         Qt::LocalTime);
@@ -175,6 +188,7 @@ public:
              })
         {
             const base::TimePoint time(std::chrono::milliseconds(d.toMSecsSinceEpoch()));
+
             UPDRAFT_COMPARE(QString::fromStdString(updraft::base::LocalTime::text(time)),
                             d.toString("yyyy-MM-dd HH:mm"));
             UPDRAFT_COMPARE(msOf(StoredValues::addLocalYears(time, 1)), d.addYears(1).toMSecsSinceEpoch());

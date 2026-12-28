@@ -48,6 +48,7 @@ Record record(const std::string& json)
 {
     std::string why;
     const auto parsedRecord = Record::parse(json, &why);
+
     REQUIRE_MESSAGE(parsedRecord, why);
     return parsedRecord->at(0);
 }
@@ -88,6 +89,7 @@ Json machine(const std::string& version, const std::string& os = "Debian GNU/Lin
              const std::string& manager = "apt")
 {
     Json json;
+
     json.set("os.version", os).set("os.package_manager", manager);
 
     if (!version.empty())
@@ -101,11 +103,16 @@ Json machine(const std::string& version, const std::string& os = "Debian GNU/Lin
 Verdict judge(const std::string& text, const Json& facts)
 {
     const auto parsed = fleet::RuleLanguage::parse(text);
+
     REQUIRE_MESSAGE(parsed.ok(), (parsed.ok() ? std::string() : parsed.errors[0].message + "\n" + text));
+
     const std::string printed = fleet::RuleLanguage::print(parsed.rules);
     const auto again = fleet::RuleLanguage::parse(printed);
+
     REQUIRE_MESSAGE(again.ok(), printed);
+
     const Verdict verdict = fleet::RuleEngine::evaluate(parsed.rules.at(0), facts, {}).verdict;
+
     REQUIRE((verdict == fleet::RuleEngine::evaluate(again.rules.at(0), facts, {}).verdict));
     return verdict;
 }
@@ -124,6 +131,7 @@ public:
                 for (std::size_t j = 0; j < list.size(); ++j)
                 {
                     const auto order = PackageVersion::compare(scheme, list[i], list[j]);
+
                     REQUIRE_MESSAGE(order, (list[i] + " " + list[j]));
                     REQUIRE_MESSAGE((*order < 0) == (i < j), (list[i] + " " + list[j]));
                     REQUIRE_MESSAGE((*order == 0) == (i == j), (list[i] + " " + list[j]));
@@ -181,10 +189,13 @@ public:
 
         const std::string text = osvJson("A-1", R"({"introduced":"0"},{"fixed":"3.0.15-1"})");
         const std::string currentOsvJson = osvJson("B-1", R"({"introduced":"3.0.10-1"},{"fixed":"3.0.16-1"})");
+
         UPDRAFT_COMPARE(spans(made({ text, currentOsvJson }).affected()), std::string("(..3.0.16-1)"));
         UPDRAFT_COMPARE(spans(made({ text, currentOsvJson }).safe()), std::string("[3.0.16-1..)"));
+
         const std::string later =
             osvJson("C-1", R"({"fixed":"3.5.2-1"},{"introduced":"3.5.0-1"})"); // events in any order
+
         UPDRAFT_COMPARE(spans(made({ text, later }).safe()), std::string("[3.0.15-1..3.5.0-1) [3.5.2-1..)"));
         UPDRAFT_COMPARE(spans(made({ osvJson("D-1", R"({"introduced":"1-1"},{"last_affected":"2-1"})") }).safe()),
                         std::string("(..1-1) (2-1..)"));
@@ -194,6 +205,7 @@ public:
             spans(made({ osvJson("E-2", R"({"introduced":"0"},{"fixed":"3-1"},{"limit":"2-1"},{"limit":"*"})") })
                       .affected()),
             std::string("(..3-1)"));
+
         // a listed version outside the range counts as well
         UPDRAFT_COMPARE(
             spans(made({ osvJson("F-1", R"({"introduced":"0"},{"fixed":"2-1"})", R"(,"versions":["1-1","5-1"])") })
@@ -205,6 +217,7 @@ public:
         const std::string git =
             osvJson("I-1", R"({"introduced":"0"},{"fixed":"abc"})", {}, "Debian:13", "openssl", "GIT");
         const Exposure exposure = made({ text, open, odd, git });
+
         UPDRAFT_COMPARE(exposure.covered(), (std::vector<std::string>{ "A-1" }));
         UPDRAFT_COMPARE(exposure.unfixed(), (std::vector<std::string>{ "G-1" }));
         UPDRAFT_COMPARE(exposure.unreadable(), (std::vector<std::string>{ "H-1", "I-1" }));
@@ -216,7 +229,9 @@ public:
         })
                      .named());
         REQUIRE(made({ osvJson("L-1", R"({"introduced":"0"})", {}, "Debian") }).named()); // every release
+
         std::string withdrawn = text;
+
         withdrawn.insert(1, R"("withdrawn":"2026-12-02T00:00:00Z",)");
         REQUIRE(!made({ withdrawn }).named());
     }
@@ -229,6 +244,7 @@ public:
                 record(osvJson("DSA-1", R"({"introduced":"0"},{"fixed":"3.5.1-1+deb13u1"})")),
                 record(osvJson("CVE-2", R"({"introduced":"0"})"))
             });
+
         REQUIRE_MESSAGE(rule.ok(), rule.problem);
         REQUIRE(base::Text::contains(rule.text, "1 with a fix: DSA-1"));
         REQUIRE(base::Text::contains(rule.text, "not checked: CVE-2"));
@@ -241,7 +257,9 @@ public:
         REQUIRE((judge(rule.text, machine("")) == Verdict::Unknown)); // the owner doesn't list it
         REQUIRE((judge(rule.text, machine("9.9|9.9")) == Verdict::Unknown));
         REQUIRE((judge(rule.text, machine("9.9-1", "Debian GNU/Linux 13 (trixie)", "brew")) == Verdict::Unknown));
+
         Json json = machine("");
+
         REQUIRE((judge(rule.text, json.set("package.libssl3t64.state", "absent")) == Verdict::Pass));
         REQUIRE((judge(rule.text, json.set("package.libssl3t64.state", "unknown")) == Verdict::Unknown));
         REQUIRE(
@@ -256,8 +274,10 @@ public:
                  Verdict::Pass));
         REQUIRE(!fleet::RuleLanguage::parse("rule r: package.x.version >= 1.0.0").ok());
         REQUIRE(!fleet::RuleLanguage::parse("rule r: package.x.version >= \"1 0\"").ok());
+
         auto all = openssl();
         all.withUnfixed = true;
+
         REQUIRE((judge(VulnRule::make(all, { record(osvJson("CVE-2", R"({"introduced":"0"})")) }).text,
                        machine("99-1")) == Verdict::Fail));
     }
@@ -278,7 +298,9 @@ public:
                 record(osvJson("GHSA-1", R"({"introduced":"1.0.0"},{"fixed":"1.10.2"})", {}, "npm",
                                "@acme/app", "SEMVER"))
             });
+
         REQUIRE_MESSAGE(rule.ok(), rule.problem);
+
         const auto with = [&](const std::string& v)
         {
             return judge(rule.text, Json().set("product.acme-app.installed", v));
@@ -298,13 +320,17 @@ public:
         }
 
         UPDRAFT_COMPARE(VulnRule::idFor(openssl()), std::string("vuln-libssl3t64-debian_13"));
+
         auto currentOpenssl = openssl();
         auto otherOpenssl = openssl();
         currentOpenssl.name = "libstdc++6";
         otherOpenssl.name = "libstdc__6";
+
         REQUIRE(VulnRule::idFor(currentOpenssl) != VulnRule::idFor(otherOpenssl));
         REQUIRE(VulnRule::idFor(currentOpenssl).size() <= 40);
+
         const std::vector<Record> one{ record(osvJson("A-1", R"({"introduced":"0"},{"fixed":"1-1"})")) };
+
         currentOpenssl = openssl();
         currentOpenssl.package = "libssl3t64"; // the installed package's name, which the records do not use
         REQUIRE(base::Text::contains(VulnRule::make(currentOpenssl, one).problem, "no record names"));
@@ -329,7 +355,9 @@ public:
             {"package":{"name":"openssl","ecosystem":"Ubuntu:22.04:LTS"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"3.0.2-0ubuntu1.18"}]}],"versions":["1.1.1l-1ubuntu1","3.0.0-1ubuntu1"],"ecosystem_specific":{"binaries":[]}},
             {"package":{"name":"openssl","ecosystem":"Ubuntu:Pro:FIPS-preview:22.04:LTS"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"}]}],"versions":["3.0.2-0ubuntu1.10+Fips1"]}]})";
         const auto rule = VulnRule::make({ "AlmaLinux:9", "openssl-libs", "openssl-libs" }, { record(alma) });
+
         REQUIRE_MESSAGE(rule.ok(), rule.problem);
+
         const auto on =
             [](const std::string& os, const std::string& manager, const std::string& name, const std::string& v)
         {
@@ -343,7 +371,9 @@ public:
                  Verdict::Fail));
         REQUIRE((judge(rule.text, on("AlmaLinux 9.4 (Seafoam Ocelot)", "dnf", "openssl-libs", "1:3.0.7-28.el9_4")) ==
                  Verdict::Pass));
+
         const auto otherRule = VulnRule::make({ "Ubuntu:22.04:LTS", "openssl", "libssl3" }, { record(ubuntu) });
+
         REQUIRE_MESSAGE(otherRule.ok(), otherRule.problem);
         REQUIRE(otherRule.note.empty()); // Ubuntu Pro's own packages are another ecosystem
         REQUIRE(
@@ -355,6 +385,7 @@ public:
     void recordsOfTheWrongShape()
     {
         std::string why;
+
         const auto refused = [&](const std::string& s)
         {
             return !Record::parse(s, &why);
@@ -379,15 +410,19 @@ public:
         const std::string root = dir.path();
         const std::string data = root + "/osv";
         const std::string rules = root + "/vuln.rules";
+
         REQUIRE(base::Fs::makeDirs(data));
         REQUIRE(base::Fs::writeFileAtomic(data + "/DSA-1.json",
                                           osvJson("DSA-1", R"({"introduced":"0"},{"fixed":"3.5.1-1"})")));
         REQUIRE(base::Fs::writeFileAtomic(data + "/other.json", "not for us, and not even JSON"));
+
         const auto ctl = [&](std::vector<std::string> a)
         {
             test::Process process;
+
             a.insert(a.begin(), { "fleet", "rules" });
             process.start(UPDRAFTCTL_EXE, a);
+
             const auto done = [&]
             {
                 return process.state() == test::Process::NotRunning;
@@ -401,6 +436,7 @@ public:
 
         const auto [made, text, notes] =
             ctl({ "from-osv", data, "--ecosystem", "Debian:13", "--package", "openssl=libssl3t64" });
+
         REQUIRE_MESSAGE(made == 0, notes);
         REQUIRE(base::Text::contains(text, "rule vuln-libssl3t64-debian_13"));
         REQUIRE(base::Fs::writeFileAtomic(rules, text));
@@ -414,8 +450,11 @@ public:
         so.adminToken = "admin";
         FleetServer server(so);
         std::string err;
+
         REQUIRE_MESSAGE(FleetServerTest::start(server, &err), err);
+
         const std::string base = "http://127.0.0.1:" + std::to_string(server.port());
+
         const auto api = [&](const char* method, const std::string& path, const Json& body)
         {
             return test::Fetch::run(method, base + path, "admin", body.isNull() ? std::string() : body.dump());
@@ -424,6 +463,7 @@ public:
         const std::string script = "echo one\r\n\techo \xc3\xa9\n";
         const Json fix = Json().set("interpreter", "bash").set("script", script);
         Json list = Json::Array();
+
         list.push(Json()
                       .set("id", "mine")
                       .set("title", "Mine")
@@ -439,22 +479,32 @@ public:
                       .set("value", 5)
                       .set("fix", fix));
         UPDRAFT_COMPARE(api("PUT", "/admin/rules", Json().set("rules", list)).status, 200);
+
         const auto [sent, said, wrong] =
             ctl({ "put", rules, "--server", base, "--token-file", ::updraft::test::tokenFile("admin") });
+
         REQUIRE_MESSAGE(sent == 0, wrong);
         REQUIRE(base::Text::contains(said, "0 rule(s) added, 1 replaced; the server has 2"));
+
         const Json now = *Json::parse(api("GET", "/admin/rules", {}).body);
+
         UPDRAFT_COMPARE(now["rules"][0]["fix"]["script"].asString(), script);
         UPDRAFT_COMPARE(now["rules"][1]["fix"]["script"].asString(), script);
         REQUIRE(base::Text::contains(now["rules"][1]["title"].asString(), "no vulnerability that has a fix"));
+
         // a machine with a package whose name has a plus is not turned away
         const Json facts = machine("3.5.0-1").set("package.libstdc++6.version", "14.2.0-19");
         Json reports = Json::Array();
+
         reports.push(Json().set("type", "telemetry").set("machine", "0123456789abcdef").set("facts", facts));
+
         const std::string report = Json().set("machine", "0123456789abcdef").set("reports", reports).dump();
+
         INFO(report);
         UPDRAFT_COMPARE(test::Fetch::run("POST", base + "/v1/report", "", report).status, 200);
+
         const Json parsed = *Json::parse(api("GET", "/admin/compliance", {}).body);
+
         INFO(parsed.dump());
         UPDRAFT_COMPARE(parsed["rules"][1]["fail"].asInt(), std::int64_t(1));
         UPDRAFT_COMPARE(std::get<0>(ctl(

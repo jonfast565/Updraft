@@ -49,6 +49,7 @@ class TstLegacySettings
         {
             Cli cli(m, u.state());
             const int code = cli.run(args);
+
             why = cli.error();
             ini = cli.view().ini();
             book.read(read(OwnFile::kShown));
@@ -59,7 +60,9 @@ class TstLegacySettings
         int hand(const char* verb, const std::string& text)
         {
             u.put(file(OwnFile::kChanges), text);
+
             const int code = run({ verb, file(OwnFile::kChanges), Crypto::sha256Hex(text) });
+
             book.ended(code, ini);
             book.read(read(OwnFile::kShown));
             return code;
@@ -71,8 +74,11 @@ class TstLegacySettings
         {
             legacy::StateFile file(m, u.state());
             auto loaded = file.load(&why);
+
             REQUIRE(loaded);
+
             SettingsKeeper keeper;
+
             keeper.offer({ SettingsSchema::Part::Everyday, 1, "m", {}, made });
             loaded->settings = keeper.dump();
             REQUIRE(file.save(*loaded, &why));
@@ -122,10 +128,13 @@ public:
     void theWindowSeesWhatTheClientShows()
     {
         Computer computer;
+
         computer.settings.set("proxy", "http://kim:hidden-word@proxy.example.org:8080");
         computer.put();
         REQUIRE(computer.run({ "check" }) == Cli::Ok);
+
         const std::string shown = computer.read(OwnFile::kShown);
+
         REQUIRE((!Text::contains(shown, "hidden-word") && !Text::contains(computer.ini, "hidden-word")));
         REQUIRE((computer.book.lines().size() > 25 && computer.book.views().size() > 8));
 
@@ -133,7 +142,9 @@ public:
         {
             // each opens, and is left as it was
             computer.book.choose(i);
+
             const auto line = computer.line();
+
             REQUIRE_MESSAGE((!line.value.empty() && !line.from.empty() && !Text::contains(line.name, ": :")),
                             line.name);
             REQUIRE((computer.book.buttons().size() <= SettingsBook::kMostButtons &&
@@ -164,6 +175,7 @@ public:
     void changesAreSavedTogether()
     {
         Computer computer;
+
         computer.put();
         computer.run({ "check" });
         REQUIRE((computer.choose("Updates: Install") && computer.book.field().control == Control::Choice &&
@@ -179,7 +191,9 @@ public:
         computer.book.press(Do::Done);
         REQUIRE((computer.book.first() && computer.book.waiting() == 3));
         REQUIRE(computer.choose("Where updates come from: Address"));
+
         const std::string source = computer.book.field().text;
+
         computer.book.type("nonsense");
         REQUIRE((computer.book.wrong() && !computer.offers(Do::Save) && computer.book.waiting() == 3));
         computer.book.type("gopher://10.0.0.2/1/updates");
@@ -200,14 +214,18 @@ public:
     void whatCanBeChosenIsTaken()
     {
         Computer computer;
+
         computer.settings.set("report", Json().set("url", "http://192.0.2.1:8446"));
         computer.put();
         computer.run({ "status" });
+
         const Json rows = Json::parse(computer.read(OwnFile::kShown)).value_or(Json())["settings"]["rows"];
         std::string refused;
+
         const auto tries = [&](const std::string& path, const Json& v)
         {
             Json with = computer.settings;
+
             SettingsSchema::set(&with, path, v);
 
             if (std::string why; !legacy::CentralSettings::alone(with, computer.m, &why))
@@ -263,6 +281,7 @@ public:
     void listsWithPartsOpenInPlace()
     {
         Computer computer;
+
         computer.put();
         computer.run({ "check" });
         REQUIRE((computer.choose("Updates: Products") || computer.choose("Products: Products") ||
@@ -299,6 +318,7 @@ public:
     void aPasswordIsNeverShown()
     {
         Computer computer;
+
         computer.settings.set("proxy", "http://kim:hidden-word@proxy.example.org:8080");
         computer.put();
         computer.run({ "check" });
@@ -323,9 +343,11 @@ public:
     void theFleetsValueIsKeptAndGivenBack()
     {
         Computer computer;
+
         computer.m.onConnect = [](const std::string&, int, std::string* w)
         {
             *w = "no network";
+
             return nullptr;
         };
 
@@ -356,12 +378,17 @@ public:
     void onlyWhatTheWindowMadeIsTaken()
     {
         Computer computer;
+
         computer.put();
         computer.run({ "check" });
+
         const std::string before = computer.read("config.jsn");
+
         REQUIRE(computer.choose("Scripts: Allowed"));
         computer.book.check(true);
+
         const std::string changes = computer.book.changes();
+
         computer.u.put(computer.file("x"), changes + " ");
         REQUIRE((computer.run({ "settings", computer.file("x"), Crypto::sha256Hex(changes) }) == Cli::NotSaved &&
                  Text::contains(computer.why, "not the ones")));
@@ -380,21 +407,26 @@ public:
     void aComputerJoinsAnotherFleet()
     {
         Computer computer;
+
         computer.settings.set("undo_window_hours", 7);
         computer.put();
         computer.run({ "check" });
         computer.fleet(*Json::parse(R"({"install_mode":"auto"})"));
+
         const auto version = [&computer]
         {
             std::string why;
+
             return legacy::StateFile(computer.m, computer.u.state()).load(&why);
         };
 
         REQUIRE(!version()->trust.empty());
+
         UpdateFolder other;
         const std::string code =
             EnrolCode::from(Crypto::randomBytes(EnrolCode::kHalf), Crypto::generateKeyPair().secretKey)->text();
         Json file = other.settings();
+
         file.set("enrol_code", code)
             .set("undo_window_hours", 1)
             .set("report", Json().set("url", "http://192.0.2.1:8446").set("commands", true));
@@ -402,19 +434,25 @@ public:
         REQUIRE(Text::contains(
             computer.book.joining(Json(file).set("report", Json().set("url", "https://f.example.org")).dump()).problem,
             "Old system"));
+
         const auto joining = computer.book.joining(file.dump());
+
         REQUIRE(
             (joining.problem.empty() &&
              Text::contains(joining.question, Crypto::sha256Hex(other.fleet.root.front().der()).substr(0, 4) + " ")));
+
         computer.m.onConnect = [](const std::string&, int, std::string* w)
         {
             *w = "no network";
+
             return nullptr;
         };
 
         REQUIRE(computer.hand("join", file.dump()) != Cli::NotSaved);
         REQUIRE(computer.book.about() == "Saved."); // though nobody answers there
+
         const Json now = computer.own();
+
         REQUIRE((now["root_certificate"] == file["root_certificate"] && now["enrol_code"] == Json(code) &&
                  now["source"] == file["source"]));
         REQUIRE((now["undo_window_hours"] == Json(7) &&

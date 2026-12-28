@@ -31,6 +31,7 @@ ResultsBoard::ResultsBoard(QObject* parent)
     m_soon.setSingleShot(true);
     m_soon.setInterval(150);
     connect(&m_soon, &QTimer::timeout, this, &ResultsBoard::work);
+
     m_askPath = [](QString* filter)
     {
         return QFileDialog::getSaveFileName(nullptr, tr("Save results (readable only by you: output can hold secrets)"),
@@ -136,6 +137,7 @@ int ResultsBoard::outcome() const
 void ResultsBoard::setOutcome(int i)
 {
     const auto& all = Row::states();
+
     m_filter.state = i > 0 && i <= int(all.size()) ? int(all[std::size_t(i - 1)]) : -1;
     again();
 }
@@ -185,6 +187,7 @@ void ResultsBoard::work()
     }
 
     m_working = true;
+
     auto err = [this, report = m_incoming, texts = m_texts, filter = m_filter](const std::atomic<bool>& cancelled)
     {
         const auto answer = ResultsRead::answer(report, *texts, filter, cancelled);
@@ -436,6 +439,7 @@ void ResultsBoard::readGroup()
 {
     const Group* group = chosenGroup();
     const QString keep = m_groupMachines.value(m_groupMachine);
+
     m_groupMachines.clear();
     m_groupText.clear();
 
@@ -450,7 +454,9 @@ void ResultsBoard::readGroup()
     }
 
     m_groupMachine = int(qMax(qsizetype(0), m_groupMachines.indexOf(keep)));
+
     const Row& row = m_report.rows[group->rows[std::size_t(m_groupMachine)]];
+
     m_groupText = m_compare && canCompare()
                       ? ResultsRead::difference(m_report, m_answer.groups.front(), row, m_texts.get())
                       : ResultsRead::outputOf(row, m_texts.get());
@@ -603,6 +609,7 @@ bool ResultsBoard::before(const QString& a, const QString& b)
     bool bn = false;
     const double x = a.toDouble(&an);
     const double y = b.toDouble(&bn);
+
     return an && bn ? x < y : an != bn ? an : a.localeAwareCompare(b) < 0;
 }
 
@@ -646,6 +653,7 @@ QList<QVariantMap> ResultsBoard::Table::sorted() const
 void ResultsBoard::Table::measure(const QStringList& header)
 {
     constexpr qsizetype kWidest = 40;
+
     columns.clear();
 
     for (qsizetype c = 0; c < header.size(); ++c)
@@ -703,6 +711,7 @@ ResultFile::Options ResultsBoard::options() const
     options.grouped = m_tab != Machines;
     options.ignore = m_filter.ignore;
     options.which = m_answer.which;
+
     return options;
 }
 
@@ -745,10 +754,12 @@ void ResultsBoard::saveTo(const QString& path, ResultFile::Format format)
 
     ResultFile::Options currentOptions = options();
     currentOptions.format = format;
+
     auto err = [this, report = m_report, texts = m_texts, currentOptions, path](const std::atomic<bool>&)
     {
         bool ok = false;
         const QString message = ResultsRead::save(path, report, *texts, currentOptions, &ok);
+
         auto cancelled = [this, ok, message]
         {
             say(message, ok ? Tone::Success : Tone::Danger);

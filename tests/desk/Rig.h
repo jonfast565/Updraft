@@ -3,7 +3,7 @@
 // | Description: A remote desktop session end to end: pretend screen, relay, host and viewer,        |
 // |              recording what both sides saw and said.                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/RelayVia.h"
@@ -82,9 +82,11 @@ public:
     bool startRelay(RelayServer::Options o = {}, std::string* err = nullptr)
     {
         std::string why;
+
         o.agentKey = "report";
         o.viewerKey = "admin";
         relay = std::make_unique<RelayServer>(o);
+
         const bool ok = relay->start(err ? err : &why);
 
         if (ok)
@@ -106,6 +108,7 @@ public:
         options.role = agent ? RelayLink::Role::Agent : RelayLink::Role::Viewer;
         options.ticket =
             agent ? fleet::RelayTicket::agent("report", session) : fleet::RelayTicket::viewer("admin", session);
+
         return options;
     }
 
@@ -124,7 +127,9 @@ public:
         host.session = session;
         host.viewerKey = viewer.keys.publicKey;
         host.machineId = machineId;
+
         HostSession::Events events;
+
         events.live = [this]
         {
             const auto key = [&]
@@ -164,7 +169,9 @@ public:
     {
         viewer.session = session;
         viewer.machineId = machineId;
+
         ViewerSession::Events events;
+
         events.answered = [this](const std::string& key, const std::string& c, bool k)
         {
             const auto keepKey = [&]
@@ -272,6 +279,7 @@ public:
     bool waitFor(F f, int ms = 8000)
     {
         std::unique_lock guard(lock);
+
         return m_changed.wait_for(guard, std::chrono::milliseconds(ms), f);
     }
 
@@ -301,6 +309,7 @@ private:
     {
         {
             const std::lock_guard guard(lock);
+
             f();
         }
 

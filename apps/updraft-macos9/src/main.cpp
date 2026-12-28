@@ -28,8 +28,10 @@ int main()
     Application::start();
     legacy::NoRandom::install();
     macos9::Mac9Host::useLocalTime();
+
     macos9::Mac9Host host;
     legacy::Cli cli(host, macos9::Mac9Host::programFolder());
+
     Application(host, cli).run();
     return 0;
 }

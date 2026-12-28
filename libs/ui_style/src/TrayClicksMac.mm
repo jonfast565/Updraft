@@ -2,7 +2,7 @@
 
 #include "Guard.h"
 
-#include <AppKit/AppKit.h>
+#import <AppKit/AppKit.h>
 #include <objc/runtime.h>
 
 namespace updraft::ui_style

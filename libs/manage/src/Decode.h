@@ -3,7 +3,7 @@
 // | Description: Reads management messages from bytes, checking every size and refusing control      |
 // |              characters.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/manage/Limits.h"
@@ -42,6 +42,7 @@ private:
     std::string text(std::size_t most)
     {
         std::string currentText = m_r.text(most);
+
         m_r.check(Limits::cut(currentText, most) == currentText);
         return currentText;
     }
@@ -64,7 +65,9 @@ private:
     std::vector<T> rows()
     {
         const std::size_t n = m_r.num<std::uint16_t>();
+
         m_r.check(n <= M::kRows);
+
         std::vector<T> out;
 
         for (std::size_t i = 0; i < n && m_r.more(); ++i)
@@ -110,6 +113,7 @@ private:
         currentWelcome.seconds = id();
         currentWelcome.control = m_r.flag();
         currentWelcome.system = text(Limits::kCode);
+
         return currentWelcome;
     }
 
@@ -125,6 +129,7 @@ private:
         currentLines.id = id();
         currentLines.left = id();
         currentLines.items = rows<LogLine>();
+
         return currentLines;
     }
 

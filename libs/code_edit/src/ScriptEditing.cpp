@@ -24,6 +24,7 @@ void ScriptEditing::forLines(const QTextCursor& chosen, const std::function<void
     for (QTextBlock b = first; b.isValid(); b = b.next())
     {
         QTextCursor cursor(b);
+
         change(cursor);
 
         if (b == last)
@@ -95,6 +96,7 @@ void ScriptEditing::toggleComment(const QTextCursor& chosen, const CodeLanguage*
 
     bool all = true;
     bool any = false;
+
     const auto starts = [&mark](const QString& t)
     {
         return t.trimmed().startsWith(mark, Qt::CaseInsensitive);
@@ -142,6 +144,7 @@ void ScriptEditing::toggleComment(const QTextCursor& chosen, const CodeLanguage*
         }
 
         const bool space = text.mid(at + mark.size(), 1) == QLatin1String(" ");
+
         c.movePosition(QTextCursor::Right, QTextCursor::KeepAnchor, int(mark.size()) + (space ? 1 : 0));
         c.removeSelectedText();
     };
@@ -170,12 +173,14 @@ QChar ScriptEditing::partner(QChar c, int* direction)
     if (const qsizetype i = open.indexOf(c); i >= 0)
     {
         *direction = 1;
+
         return close[i];
     }
 
     if (const qsizetype i = close.indexOf(c); i >= 0)
     {
         *direction = -1;
+
         return open[i];
     }
 
@@ -186,6 +191,7 @@ bool ScriptEditing::isCode(const QTextBlock& line, int column)
 {
     const auto* data = static_cast<ScriptLineData*>(line.userData());
     const ScriptToken token = data ? data->at(column) : ScriptToken::Plain;
+
     return token != ScriptToken::String && token != ScriptToken::Comment;
 }
 
@@ -286,6 +292,7 @@ QTextCursor ScriptEditing::find(const QTextDocument& doc, QTextCursor from, cons
     }
 
     const QTextCursor hit = doc.find(what, from, flags);
+
     return hit.isNull() ? doc.find(what, backwards ? doc.characterCount() - 1 : 0, flags) : hit;
 }
 
@@ -307,6 +314,7 @@ int ScriptEditing::replaceAll(QTextCursor edit, const QString& what, const QStri
     int n = 0;
     const auto flags = matchCase ? QTextDocument::FindCaseSensitively : QTextDocument::FindFlags();
     const QTextDocument* doc = edit.document();
+
     edit.beginEditBlock(); // one step to undo
 
     for (QTextCursor c = doc->find(what, 0, flags); !what.isEmpty() && !c.isNull(); c = doc->find(what, c, flags))

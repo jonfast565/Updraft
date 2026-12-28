@@ -21,6 +21,7 @@ using base::Text;
 std::vector<Token> RuleLanguage::tokenize(std::string_view text, std::vector<Diagnostic>* errors)
 {
     const std::u16string wide = Text::toUtf16(text);
+
     return Lexer(wide, errors).run();
 }
 
@@ -39,6 +40,7 @@ RuleLanguage::Result RuleLanguage::parse(std::string_view text)
     const std::vector<Token> tokens = Lexer(wide, &res.errors).run();
     Parser parser(wide, tokens, &res.errors);
     std::vector<ComplianceRule> rules = parser.file();
+
     const auto byOffset = [](const Diagnostic& a, const Diagnostic& b)
     {
         return a.offset < b.offset;
@@ -79,6 +81,7 @@ RuleLanguage::Search RuleLanguage::parseCondition(std::string_view text)
 
     const std::vector<Token> tokens = Lexer(wide, &res.errors).run();
     auto node = Parser(wide, tokens, &res.errors).search();
+
     const auto byOffset = [](const Diagnostic& a, const Diagnostic& b)
     {
         return a.offset < b.offset;

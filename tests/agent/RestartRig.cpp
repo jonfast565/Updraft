@@ -12,6 +12,7 @@ using namespace updraft::agent;
 void RestartRig::again()
 {
     RestartKeeper::Host host;
+
     host.now = [this]
     {
         return now;

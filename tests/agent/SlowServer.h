@@ -2,7 +2,7 @@
 // | File:        SlowServer.h                                                                        |
 // | Description: Answers the fleet server's address when the test says so, and nothing else at all.  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Fs.h"
@@ -42,6 +42,7 @@ public:
     void answer()
     {
         const Handlers handlers = open.back();
+
         handlers.onResponse({ 200, {}, {} });
         handlers.onData("{}");
         handlers.onDone(nullptr);

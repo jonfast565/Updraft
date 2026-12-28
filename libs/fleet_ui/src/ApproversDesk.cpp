@@ -34,6 +34,7 @@ constexpr std::size_t kMostLate = 50; // shown; the figure says how many there a
 QString pick(bool save)
 {
     const QString filter = QStringLiteral("Updraft (*.json)");
+
     return save ? QFileDialog::getSaveFileName(nullptr, ApproversDesk::tr("Save requests"),
                                                QStringLiteral("requests.json"), filter)
                 : QFileDialog::getOpenFileName(nullptr, ApproversDesk::tr("Open answer"), {}, filter);
@@ -60,6 +61,7 @@ ApproversDesk::ApproversDesk(ConsoleCore* core, QObject* parent)
     connect(&m_work, &ApprovalsDesk::said, core, &ConsoleCore::showNotice);
     connect(&m_work, &ApprovalsDesk::trustTaken, core->fleetTrust(), &FleetTrust::refresh);
     connect(core->fleetTrust(), &FleetTrust::changed, this, &ApproversDesk::show);
+
     const auto onMachinesChanged = [this]
     {
         if (m_work.round())
@@ -142,6 +144,7 @@ void ApproversDesk::show()
 {
     check();
     measure();
+
     QList<QVariantMap> rows;
 
     if (m_work.round())
@@ -367,6 +370,7 @@ std::optional<Account> ApproversDesk::chosenAccount() const
     }
 
     const Account* account = m_work.file()->find(m_chosen.section(u':', 1).toStdString());
+
     return account ? std::optional(*account) : std::nullopt;
 }
 
@@ -374,6 +378,7 @@ void ApproversDesk::look()
 {
     m_request = chosenRequest();
     m_account = chosenAccount();
+
     const bool trust = m_chosen == kTrust && m_work.file();
 
     if (!m_request && !m_account && !trust && m_work.round())
@@ -473,6 +478,7 @@ void ApproversDesk::putReach()
     }
 
     put(facts);
+
     QList<QVariantMap> rows;
 
     for (const auto& l : m_reach.late)
@@ -598,12 +604,14 @@ QString ApproversDesk::about() const
 
     const QString state = ApproverChange::stateOf(*m_account, Time::now());
     const QString kind = ApproverChange::kindName(m_account->kind);
+
     return state.isEmpty() ? kind : tr("%1 · %2").arg(kind, state);
 }
 
 int ApproversDesk::aboutTone() const
 {
     const int row = m_list.rowOf(m_chosen);
+
     return row < 0 ? int(Tone::Neutral) : m_list.rows()[row].value("tone").toInt();
 }
 
@@ -657,6 +665,7 @@ QString ApproversDesk::whyNot() const
 QString ApproversDesk::listedKey(const QJsonObject& account) const
 {
     const std::string key = account.value(u"fingerprint").toString().toStdString();
+
     return m_doubt.isEmpty() && m_work.file() && m_work.file()->holder(key) ? ApproverChange::fingerprint(key)
                                                                             : QString();
 }
@@ -798,6 +807,7 @@ void ApproversDesk::grant()
 
     const TrustFile file = m_work.file().value_or(TrustFile());
     const Account* there = file.find(m_request->account());
+
     offerMachines();
 
     if (!there)
@@ -912,6 +922,7 @@ QString ApproversDesk::newNameProblem() const
     }
 
     const auto& gone = m_work.file()->revoked;
+
     return std::ranges::find(gone, id) == gone.end() ? QString() : tr("That name was revoked and is never used again.");
 }
 
@@ -923,6 +934,7 @@ void ApproversDesk::replaceServer()
     }
 
     const std::string name = m_newName.trimmed().toStdString();
+
     m_forAutomation ? m_work.replaceAutomation(name) : m_work.replaceServer(name);
 }
 
@@ -938,6 +950,7 @@ void ApproversDesk::saveRequests()
     std::string why;
     const bool ok = base::Fs::writeFileAtomic(file.toStdString(), m_work.round()->toJson().dump() + "\n",
                                               base::Fs::Access::KeepOrShared, &why);
+
     m_core->showNotice(ok ? tr("Saved. On the computer with the root: updraftctl cert renew --round FILE --out ANSWER")
                           : ServerReason::text(400, q(why)),
                        ok ? Tone::Success : Tone::Danger);

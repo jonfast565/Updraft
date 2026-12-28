@@ -11,6 +11,7 @@ ScriptRunner::Options InstallLogStream::optionsFor(std::size_t maxOutput,
     ScriptRunner::Options options;
     options.maxOutput = maxOutput;
     options.onChunk = onChunk;
+
     return options;
 }
 
@@ -21,6 +22,7 @@ InstallLogStream::InstallLogStream(Job job, std::size_t maxOutput, Sink sink)
                            [this](ScriptChunk c)
                            {
                                base::Json json;
+
                                json.set("type", "command_output")
                                    .set("machine", m_job.machine)
                                    .set("command", m_job.log)
@@ -40,6 +42,7 @@ std::string InstallLogStream::newLogId()
 base::Json InstallLogStream::record(const std::string& state) const
 {
     base::Json json;
+
     json.set("type", "install_log")
         .set("machine", m_job.machine)
         .set("log", m_job.log)

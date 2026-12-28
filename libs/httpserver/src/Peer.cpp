@@ -75,11 +75,13 @@ std::optional<Peer> Peer::of(const std::string& address)
     if (result.is_v4())
     {
         unsigned char b[4];
+
         std::ranges::copy(result.to_v4().to_bytes(), b);
         return v4(b);
     }
 
     unsigned char b[16];
+
     std::ranges::copy(result.to_v6().to_bytes(), b);
     return v6(b);
 }

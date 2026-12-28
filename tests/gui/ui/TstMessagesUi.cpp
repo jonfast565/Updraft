@@ -17,6 +17,7 @@ public:
     void anOrdinaryOneIsANotificationAndStaysToBeRead()
     {
         Rig rig;
+
         REQUIRE(!rig.messages->menuAction()->isVisible());
         rig.send("cmd-1", "Printer moved", "It is on the 2nd floor now.");
         UPDRAFT_TRY(rig.sink.titles.size() == 1, 5000);
@@ -39,6 +40,7 @@ public:
     void mutedOnesWaitAndUrgentOnesDoNot()
     {
         Rig rig;
+
         rig.notifier->setMuted(true);
         rig.send("cmd-1", "Lunch", "At noon");
         UPDRAFT_TRY(rig.messages->menuAction()->isVisible(), 5000);
@@ -56,7 +58,9 @@ public:
         REQUIRE(QuickLook::click(rig.messages->notice()->window(), "close"));
         UPDRAFT_TRY(rig.messages->notice() && rig.messages->notice()->headline() == "<b>Fire drill</b>", 5000);
         QuickLook::settle();
+
         const QQuickItem* title = QuickLook::item(rig.messages->notice()->window(), "headline");
+
         REQUIRE(title);
         UPDRAFT_COMPARE(title->property("text").toString(), QString("<b>Fire drill</b>")); // as text
         REQUIRE(QuickLook::click(rig.messages->notice()->window(), "close"));
@@ -69,9 +73,11 @@ public:
     void oneThatRanOutBeforeAnybodySawItGoes()
     {
         Rig rig;
+
         rig.notifier->setMuted(true);
         rig.send("cmd-1", "Lunch", "At noon");
         UPDRAFT_TRY(rig.messages->menuAction()->isVisible(), 5000);
+
         const auto clock = []
         {
             return base::Time::now() + std::chrono::hours(2);

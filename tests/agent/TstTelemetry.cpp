@@ -50,17 +50,21 @@ public:
             { "proc/cpuinfo", "processor : 0\n" }
         });
         auto root = GuestProbe::fromRoot(fusion->path());
+
         UPDRAFT_COMPARE(root.hypervisor, std::string("vmware"));
         UPDRAFT_COMPARE(root.guestTools, std::string("running"));
+
         const auto utm = tree(
         {
             { "sys/class/dmi/id/sys_vendor", "QEMU\n" },
             { "sys/class/dmi/id/product_name", "QEMU Virtual Machine\n" },
             { "proc/1/comm", "systemd\n" }
         });
+
         root = GuestProbe::fromRoot(utm->path());
         UPDRAFT_COMPARE(root.hypervisor, std::string("qemu"));
         UPDRAFT_COMPARE(root.guestTools, std::string("absent"));
+
         // a physical x86 machine: no hypervisor flag
         const auto metal = tree(
         {
@@ -68,16 +72,22 @@ public:
             { "proc/cpuinfo", flags },
             { "proc/1/comm", "init\n" }
         });
+
         root = GuestProbe::fromRoot(metal->path());
         UPDRAFT_COMPARE(root.hypervisor, std::string("none"));
         UPDRAFT_COMPARE(root.guestTools, std::string("absent"));
+
         // a hypervisor it does not know, and an arm64 machine whose DMI says nothing: unknown, never none
         const auto other = tree(
             { { "sys/class/dmi/id/sys_vendor", "innotek GmbH\n" }, { "proc/cpuinfo", "flags : fpu hypervisor\n" } });
+
         UPDRAFT_COMPARE(GuestProbe::fromRoot(other->path()).hypervisor, std::string("unknown"));
         UPDRAFT_COMPARE(GuestProbe::fromRoot(other->path()).guestTools, std::string("unknown"));
+
         const auto arm = tree({ { "proc/cpuinfo", "processor : 0\nFeatures : fp asimd\n" } });
+
         UPDRAFT_COMPARE(GuestProbe::fromRoot(arm->path()).hypervisor, std::string("unknown"));
+
 #ifndef _WIN32 // Linux names these folders with colons
         // VirtualBox on Arm: no DMI, but its own PCI device; an Intel one alone says nothing, and DMI comes first
         const std::string pci = "sys/bus/pci/devices/0000:00:0";
@@ -88,12 +98,17 @@ public:
             { "proc/cpuinfo", "Features : fp\n" },
             { "proc/9/comm", "VBoxService\n" }
         });
+
         root = GuestProbe::fromRoot(vbox->path());
         UPDRAFT_COMPARE(root.hypervisor, std::string("virtualbox"));
         UPDRAFT_COMPARE(root.guestTools, std::string("running"));
+
         const auto intel = tree({ { pci + "1.0/vendor", "0x8086\n" }, { "proc/cpuinfo", "Features : fp\n" } });
+
         UPDRAFT_COMPARE(GuestProbe::fromRoot(intel->path()).hypervisor, std::string("unknown"));
+
         const auto both = tree({ { "sys/class/dmi/id/sys_vendor", "QEMU\n" }, { pci + "4.0/vendor", "0x80ee\n" } });
+
         UPDRAFT_COMPARE(GuestProbe::fromRoot(both->path()).hypervisor, std::string("qemu"));
         UPDRAFT_COMPARE(GuestProbe::fromDmi("Apple Inc.", "Apple Virtualization Generic Platform"),
                         std::string("apple"));
@@ -106,8 +121,10 @@ public:
         UPDRAFT_COMPARE(GuestProbe::windowsService("vmware"), std::string("VMTools"));
         UPDRAFT_COMPARE(GuestProbe::windowsService("qemu"), std::string("QEMU-GA"));
         UPDRAFT_COMPARE(GuestProbe::windowsService("apple"), std::string()); // no service known: the fact stays unknown
+
         // this machine reports both facts, whatever they are
         const auto here = GuestProbe::probe();
+
         REQUIRE(!here.hypervisor.empty());
         REQUIRE(!here.guestTools.empty());
 #endif
@@ -122,6 +139,7 @@ public:
             return [files](const std::string& p)
             {
                 const auto it = files.find(p);
+
                 return it == files.end() ? std::string() : it->second;
             };
         };
@@ -175,10 +193,13 @@ public:
     {
         using base::SystemStats;
         const auto procStat = SystemStats::parseProcStat("cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 1 2 3 4\n");
+
         REQUIRE(procStat.valid);
         UPDRAFT_COMPARE(procStat.total, std::uint64_t(1000));
         UPDRAFT_COMPARE(procStat.busy, std::uint64_t(150)); // idle and iowait are not busy
+
         const auto otherProcStat = SystemStats::parseProcStat("cpu  200 0 100 900 50 0 0 0\n");
+
         UPDRAFT_COMPARE(SystemStats::cpuPercent(procStat, otherProcStat), 60.0); // 150 busy of 250 more ticks
         UPDRAFT_COMPARE(SystemStats::cpuPercent(otherProcStat, procStat), -1.0); // time does not run backwards
         UPDRAFT_COMPARE(SystemStats::cpuPercent(procStat, procStat), -1.0);
@@ -189,6 +210,7 @@ public:
 
         const auto mem =
             SystemStats::parseMeminfo("MemTotal:       16384000 kB\nMemFree: 100 kB\nMemAvailable:    4096000 kB\n");
+
         REQUIRE(mem.valid());
         UPDRAFT_COMPARE(mem.totalBytes, std::int64_t(16384000) * 1024);
         UPDRAFT_COMPARE(mem.usedBytes, std::int64_t(12288000) * 1024);
@@ -206,13 +228,18 @@ public:
     {
         using base::SystemStats;
         const auto mem = SystemStats::memory();
+
         REQUIRE(mem.valid());
+
         const ::updraft::test::TempDir dir;
         const auto disk =
             SystemStats::disk(dir.filePath("not/made/yet")); // the volume of the nearest folder that exists
+
         REQUIRE(disk.valid());
         REQUIRE(disk.totalBytes >= base::Fs::freeBytes(dir.path()));
+
         const auto cpu = SystemStats::cpuTimes();
+
         REQUIRE(cpu.valid);
         REQUIRE(cpu.busy <= cpu.total);
     }
@@ -227,6 +254,7 @@ public:
         TelemetryCollector::Inputs in;
         in.cpuPercent = 37.5;
         const base::Json facts = TelemetryCollector::collect(cfg, in)["facts"];
+
         UPDRAFT_COMPARE(facts["cpu.percent"].asNumber(), 37.5);
         REQUIRE(facts["memory.total_gb"].asNumber() > 0);
         REQUIRE(facts["memory.used_gb"].asNumber() <= facts["memory.total_gb"].asNumber());
@@ -247,6 +275,7 @@ public:
         TelemetryCollector::Inputs in;
         in.packages = { "updraft-no-such-package", std::string(90, 'x') };
         const base::Json facts = TelemetryCollector::collect(cfg, in)["facts"];
+
         REQUIRE(!facts.contains("package.updraft-no-such-package.version"));
 
         for (const auto& [key, v] : facts.object())
@@ -295,7 +324,9 @@ public:
 
         REQUIRE(!TelemetryCollector::collect(cfg, in)["facts"].contains("vms.count"));
         cfg.vms.enabled = true;
+
         base::Json facts = TelemetryCollector::collect(cfg, in)["facts"];
+
         UPDRAFT_COMPARE(facts["vms.count"].asNumber(), 2.0);
         UPDRAFT_COMPARE(facts["vm.lab01"].asString(), std::string("suspended"));
         UPDRAFT_COMPARE(facts["vm.lab02"].asString(), std::string("unknown"));
@@ -351,7 +382,9 @@ public:
         REQUIRE(!TelemetryCollector::collect(cfg, in)["facts"].contains(
             "vms.others.fusion")); // only with the owner's switch
         cfg.vms.copyAny = true;
+
         const base::Json others = TelemetryCollector::collect(cfg, in)["facts"];
+
         UPDRAFT_COMPARE(others["vms.others.fusion"].asString(), "Windows 11/" + std::string(106, 'x'));
         UPDRAFT_COMPARE(others["vms.others.fusion.2"].asString(), std::string("last"));
         REQUIRE((!others.contains("vms.others.utm") && !others.contains("vms.others.fusion.3")));
@@ -366,14 +399,17 @@ public:
         };
 
         const base::Json longFirst = TelemetryCollector::collect(cfg, in)["facts"];
+
         UPDRAFT_COMPARE(longFirst["vms.others.fusion"].asString(), std::string(120, 'z'));
         UPDRAFT_COMPARE(longFirst["vms.others.fusion.2"].asString(), std::string("last"));
         cfg.vms.copyAny = false;
         REQUIRE(!base::Text::contains(facts.dump(), "/v/base"));
         REQUIRE(!base::Text::contains(facts.dump(), "/v/lab01")); // never the path or the hypervisor's id
+
         // snapshots: how many, and the ones this agent took; not known, unsupported and off are said, not guessed
         UPDRAFT_COMPARE(facts["vmsnaps.lab01"].asString(), std::string("unknown"));
         UPDRAFT_COMPARE(facts["vmsnaps.lab02"].asString(), std::string("unsupported"));
+
         const std::string longest(32, 's');
 
         in.vms[0].snapshots =
@@ -393,6 +429,7 @@ public:
         cfg.vms.maxSnapshots = 0;
         UPDRAFT_COMPARE(TelemetryCollector::collect(cfg, in)["facts"]["vmsnaps.lab01"].asString(), std::string("off"));
         cfg.vms.maxSnapshots = 3;
+
         // many long names stay within the server's limits (60 facts, 80 characters a name, 120 a value)
         in.vms.clear();
 
@@ -420,6 +457,7 @@ public:
 
         facts = TelemetryCollector::collect(cfg, in)["facts"];
         REQUIRE(facts.size() <= 60);
+
         std::size_t listed = 0;
 
         for (const auto& [key, value] : facts.object())
@@ -451,6 +489,7 @@ public:
         command.action = fleet::CommandAction::Install;
         command.product = "other";
         command.version = "2.0.0";
+
         UPDRAFT_COMPARE(CommandExecutor(target).run(command).code, std::string("no-product"));
         command.product = "app";
         target.deferral = "outside the maintenance window";
@@ -460,7 +499,9 @@ public:
         UPDRAFT_COMPARE(CommandExecutor(target).run(command).outcome, std::string("applied"));
         target.ok = false;
         command.action = fleet::CommandAction::Rollback;
+
         const auto result = CommandExecutor(target).run(command);
+
         UPDRAFT_COMPARE(result.outcome + " " + result.code, std::string("failed rollback"));
         command.action = fleet::CommandAction::Pause;
         CommandExecutor(target).run(command);

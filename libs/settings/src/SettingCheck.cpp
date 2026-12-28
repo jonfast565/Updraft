@@ -80,6 +80,7 @@ std::string SettingCheck::api(const std::string& t)
 {
     const auto url = Url::parse(t);
     const bool here = url && (url->host() == "127.0.0.1" || url->host() == "localhost");
+
     return url && url->userInfo().empty() && (url->scheme() == "https" || here) ? "" : "An https address.";
 }
 
@@ -166,12 +167,14 @@ std::string SettingCheck::moment(const std::string& t)
 std::string SettingCheck::address(const std::string& t)
 {
     bool any = false;
+
     return (Numeric::four(t, &any) || Numeric::six(t, &any)) && !any ? "" : "One IP address of that machine.";
 }
 
 std::string SettingCheck::ipv4(const std::string& t)
 {
     bool any = false;
+
     return Numeric::four(t, &any) ? "" : "An address like 192.168.1.10.";
 }
 
@@ -181,6 +184,7 @@ std::string SettingCheck::peer(const std::string& t)
     const bool plain = url && (url->scheme() == "http" || url->scheme() == "https") && !url->host().empty() &&
                        url->userInfo().empty() && (url->path().empty() || url->path() == "/") && !url->hasQuery() &&
                        !url->hasFragment() && url->port() != 0;
+
     return plain ? "" : "An address like http://10.0.0.5:8071.";
 }
 
@@ -206,6 +210,7 @@ std::string SettingCheck::source(const std::string& t)
     }
 
     const bool here = url && url->scheme() == "http" && (url->host() == "127.0.0.1" || url->host() == "localhost");
+
     return url && (url->scheme() == "https" || url->scheme() == "file" || here) && !url->hasQuery() &&
                    !url->hasFragment()
                ? ""
@@ -372,6 +377,7 @@ std::string SettingCheck::text(const std::string& path, const std::string& one, 
     };
 
     const auto it = rules.find(path);
+
     return it == rules.end() ? std::string() : it->second(one);
 }
 
@@ -396,6 +402,7 @@ std::string SettingCheck::value(const std::string& path, const Json& v, Settings
 std::vector<std::string> SettingCheck::known(const SettingsSchema::Entry& e)
 {
     const std::string path = e.path;
+
     return path == "vms.hypervisors"        ? fleet::Vms::hypervisors()
            : path == "scripts.interpreters" ? fleet::ScriptLanguages::ids()
                                             : e.choices;
@@ -502,6 +509,7 @@ std::string SettingCheck::hint(const std::string& path, SettingsFor whom)
     };
 
     const auto it = hints.find(path);
+
     return it == hints.end() ? std::string() : it->second;
 }
 

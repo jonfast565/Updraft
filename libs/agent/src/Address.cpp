@@ -28,12 +28,14 @@ bool Address::single(const std::string& s)
     }
 
     const auto* b = reinterpret_cast<const unsigned char*>(&six);
+
     const auto matches = [](unsigned char c)
     {
         return c == 0;
     };
 
     const bool any = std::all_of(b, b + 16, matches);
+
     const auto cmp = [](unsigned char c)
     {
         return c == 0;
@@ -46,6 +48,7 @@ bool Address::single(const std::string& s)
 
     const bool mappedAny =
         std::all_of(b, b + 10, cmp) && b[10] == 0xff && b[11] == 0xff && std::all_of(b + 12, b + 16, isZero);
+
     return !any && !mappedAny;
 }
 

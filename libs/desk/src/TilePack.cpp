@@ -45,6 +45,7 @@ void each(std::size_t pieces, F piece)
 std::size_t TilePack::piecesFor(std::size_t tiles)
 {
     const std::size_t cores = std::max(1u, std::thread::hardware_concurrency());
+
     return std::clamp<std::size_t>(tiles / kTilesPerPiece, 1, std::min(TilePack::kMaxPieces, cores));
 }
 
@@ -54,6 +55,7 @@ void TilePack::take(const Image& now, const Rect& t, Picture* last, std::uint8_t
     for (int y = t.y; y < t.y + t.height; ++y)
     {
         const std::uint8_t* from = now.pixels() + std::ptrdiff_t(y) * now.stride() + t.x * 4;
+
         std::memcpy(last->data() + std::ptrdiff_t(y) * last->stride() + t.x * 4, from, std::size_t(t.width) * 4);
 
         std::uint8_t b = 0;
@@ -99,24 +101,29 @@ bool TilePack::pack(const Image& now, Picture* last, const std::vector<std::uint
 
     const std::size_t n = piecesFor(tiles.size());
     std::string packed[kMaxPieces];
+
     const auto packPiece = [&](std::size_t i)
     {
         const std::size_t from = tiles.size() * i / n;
         const std::size_t to = tiles.size() * (i + 1) / n;
         Ctx& context = m_pieces[i];
+
         context.raw.resize(grid.bytes(tiles, from, to));
 
         auto* out = reinterpret_cast<std::uint8_t*>(context.raw.data());
         for (std::size_t t = from; t < to; ++t)
         {
             const Rect rect = grid.tile(tiles[t]);
+
             take(now, rect, last, out);
             out += std::size_t(rect.width) * std::size_t(rect.height) * 3;
         }
 
         packed[i].resize(ZSTD_compressBound(context.raw.size()));
+
         const std::size_t size = ZSTD_compressCCtx(context.c.get(), packed[i].data(), packed[i].size(),
                                                    context.raw.data(), context.raw.size(), 1);
+
         packed[i].resize(ZSTD_isError(size) ? 0 : size);
     };
 
@@ -151,6 +158,7 @@ bool TilePack::pack(const Image& now, Picture* last, const std::vector<std::uint
 bool TilePack::open(std::string_view s, const TileGrid& g, bool all)
 {
     m_tiles.clear();
+
     std::uint32_t count = 0;
     std::uint32_t pieces = 0;
 
@@ -206,7 +214,9 @@ bool TilePack::open(std::string_view s, const TileGrid& g, bool all)
     }
 
     m_count = pieces;
+
     bool good[kMaxPieces] = {};
+
     const auto from = [&](std::size_t i)
     {
         const std::size_t want = g.bytes(m_tiles, m_tiles.size() * i / m_count, m_tiles.size() * (i + 1) / m_count);
@@ -222,6 +232,7 @@ bool TilePack::open(std::string_view s, const TileGrid& g, bool all)
     };
 
     each(m_count, from);
+
     const auto matches = [](bool ok)
     {
         return ok;
@@ -238,6 +249,7 @@ void TilePack::put(const TileGrid& g, Picture* to)
         for (std::size_t t = m_tiles.size() * i / m_count; t < m_tiles.size() * (i + 1) / m_count; ++t)
         {
             const Rect rect = g.tile(m_tiles[t]);
+
             give(to, rect, from);
             from += std::size_t(rect.width) * std::size_t(rect.height) * 3;
         }

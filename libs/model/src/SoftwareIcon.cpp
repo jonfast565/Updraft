@@ -85,6 +85,7 @@ SoftwareIcon::Pixel SoftwareIcon::at(std::string_view plain, int side, int x, in
 
     const std::size_t from =
         (side == kSmall ? std::size_t(4) * kLarge * kLarge : 0) + std::size_t(4) * std::size_t(y * side + x);
+
     const auto one = [&](std::size_t i)
     {
         return static_cast<std::uint8_t>(plain[from + i]);

@@ -53,12 +53,14 @@ public:
         UPDRAFT_COMPARE(WakeLine::urlFor("https://f.example.com/fleet/v1/report"),
                         std::string("https://f.example.com/fleet/v1/live"));
         UPDRAFT_COMPARE(WakeLine::urlFor("https://f.example.com/r"), std::string());
+
         const auto config = [](const std::string& report)
         {
             std::string why;
             const auto readConfig = AgentConfig::fromJson(
                 R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","report":{)" + report + "}}",
                 &why);
+
             return readConfig ? std::string(readConfig->report.live ? "live" : "off") : why;
         };
 
@@ -81,6 +83,7 @@ public:
                                       R"(","report":{"url":"https://f.example.com/v1/report","commands":true,"live":)" +
                                           live + "}}",
                                       &why);
+
             return config ? std::to_string(config->report.live) + std::to_string(config->report.liveTransports.size())
                           : why;
         };
@@ -95,6 +98,7 @@ public:
     void aWakeMakesOneReport()
     {
         WakeAgent agent;
+
         agent.line->start();
         UPDRAFT_COMPARE(agent.asked(), std::size_t(1));
         UPDRAFT_COMPARE(agent.http->asked[0].header("Authorization"),
@@ -124,6 +128,7 @@ public:
     void aFailedReportIsRepeated()
     {
         WakeAgent agent;
+
         agent.line->start();
         agent.tell();
         agent.run(20);
@@ -136,6 +141,7 @@ public:
     void wordOfUpdatesAsksForACheck()
     {
         WakeAgent agent;
+
         agent.line->start();
         agent.tell("updates");
         agent.run(20);
@@ -157,6 +163,7 @@ public:
     void aWakeWithNothingNewBacksOff()
     {
         WakeAgent agent;
+
         agent.line->start();
 
         const auto until = std::chrono::steady_clock::now() + milliseconds(1200);
@@ -186,19 +193,28 @@ public:
     {
         WakeServer server;
         auto mine = server.wait(WakeServer::asks(kMachine));
+
         REQUIRE(!ready(mine, 0));
         server.push(WakeServer::command(5, kOther));
         REQUIRE(!ready(mine, 300));
+
         const auto began = std::chrono::steady_clock::now();
+
         server.push(WakeServer::command(6, kMachine));
         REQUIRE(ready(mine, 3000));
         REQUIRE(std::chrono::steady_clock::now() - began < std::chrono::seconds(2));
+
         const auto otherMine = mine.get();
+
         REQUIRE_MESSAGE(saysWake(otherMine), otherMine.body);
         REQUIRE(!base::Text::contains(otherMine.body, "cmd-6")); // it says nothing about the command
-        auto late = server.wait(WakeServer::asks(kMachine));     // queued before it asked
+
+        auto late = server.wait(WakeServer::asks(kMachine)); // queued before it asked
+
         REQUIRE((ready(late, 3000) && saysWake(late.get())));
+
         auto seen = server.wait(WakeServer::asks(kMachine, Json().set(server.key.id(), 6)), 1000);
+
         REQUIRE(!ready(seen, 300));
         UPDRAFT_COMPARE(seen.get().status, 0); // held until the client gave up
     }
@@ -207,6 +223,7 @@ public:
     void theServerTellsWhomAnUpdateConcerns()
     {
         test::TempDir dir;
+
         const auto publish = [&](int serial, const char* acme, const char* other)
         {
             REQUIRE(base::Fs::writeFileAtomic(
@@ -215,6 +232,7 @@ public:
         };
 
         publish(1, "1.0", "1.0");
+
         WakeServer server(dir.path());
 
         for (const auto& [machine, product] : { std::pair{ kMachine, "acme" }, { kOther, "other" } })
@@ -226,6 +244,7 @@ public:
                     .set("platform", "x")
                     .set("agent", "1.0.0")
                     .set("products", Json::Array{ Json().set("product", product).set("installed", "1.0.0") });
+
             UPDRAFT_COMPARE(test::Fetch::run("POST", server.url() + "/v1/report", "",
                                              Json().set("reports", Json::Array{ state }).dump())
                                 .status,
@@ -246,18 +265,25 @@ public:
 
         auto mine = server.wait(asks(kMachine, 1));
         auto other = server.wait(asks(kOther, 1), 2500);
+
         REQUIRE((!ready(mine, 300) && !ready(other, 0)));
         publish(2, "2.0", "1.0");
         server.server.lookForUpdates();
         REQUIRE(ready(mine, 3000));
+
         const std::string mark = told(mine.get());
+
         UPDRAFT_COMPARE(mark, std::string("p2c"));
         REQUIRE(!ready(other, 300));
+
         // told already; has it already
         auto again = server.wait(asks(kMachine, 1, mark), 1000);
         auto done = server.wait(asks(kOther, 2), 1000);
+
         REQUIRE((!ready(again, 300) && !ready(done, 0)));
+
         auto unknown = server.wait(asks(kMachine, 0)); // nobody knows what that one said
+
         REQUIRE((ready(unknown, 3000) && told(unknown.get()) == mark));
     }
 
@@ -267,8 +293,11 @@ public:
         WakeServer server;
         const std::string envelope = server.push(WakeServer::command(5, kMachine));
         Json refused = Json::Array{};
+
         refused.push(base::Crypto::sha256Hex(Json::parse(envelope)->dump()));
+
         auto result = server.wait(WakeServer::asks(kMachine).set("refused", refused), 1000);
+
         REQUIRE(!ready(result, 300));
         (void)result.get();
     }
@@ -276,12 +305,14 @@ public:
     void wrongRequestsAreRefused()
     {
         WakeServer server;
+
         const auto post = [&](const std::string& token, const std::string& body)
         {
             return test::Fetch::run("POST", server.url() + "/v1/live", token, body).status;
         };
 
         UPDRAFT_COMPARE(post("nope", WakeServer::asks(kMachine).dump()), 401);
+
         // a line is for the machine that signed for it
         UPDRAFT_COMPARE(post("Updraft-Machine junk", WakeServer::asks(kMachine).dump()), 401);
         UPDRAFT_COMPARE(post("", "junk"), 400);
@@ -295,6 +326,7 @@ public:
         WakeServer server;
         auto first = server.wait(WakeServer::asks(kMachine));
         auto second = server.wait(WakeServer::asks(kMachine));
+
         REQUIRE(ready(first, 3000));
         REQUIRE(!saysWake(first.get()));
         server.push(WakeServer::command(5, kMachine));
@@ -306,6 +338,7 @@ public:
         auto server = std::make_unique<WakeServer>();
         auto result = server->wait(WakeServer::asks(kMachine));
         const auto began = std::chrono::steady_clock::now();
+
         server.reset();
         REQUIRE(ready(result, 3000));
         UPDRAFT_COMPARE(result.get().status, 0);
@@ -326,21 +359,29 @@ public:
     void anAgentHearsOfCommandsAtOnce()
     {
         UPDRAFT_FETCH(int, transport);
+
         WakeServer server;
         Fixture fixture;
+
         REQUIRE(fixture.init());
+
         std::string why;
+
         fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
         fixture.setPolicy(1, "1.0.0");
+
         AgentConfig cfg = fixture.config();
         cfg.checkIntervalMinutes = 240;
         cfg.report.url = server.url() + "/v1/report";
+
         ::updraft::test::TestMachines::letIn(server.server, cfg.stateDir);
         cfg.report.state = false;
         cfg.report.commands = cfg.report.live = true;
         cfg.report.liveTransports = { live::Transport(transport) };
+
         const std::string me = agenttest::Fixture::machineHash(cfg);
         TestEngine engine(cfg);
+
         REQUIRE_MESSAGE(engine.start(&why), why);
         REQUIRE(runUntilIdle(engine));
         test::Wait::wait(500);
@@ -348,6 +389,7 @@ public:
         for (int serial = 5; serial < 8; ++serial)
         {
             const auto began = std::chrono::steady_clock::now();
+
             server.push(WakeServer::command(serial, me), fixture.publisher);
             UPDRAFT_TRY_COMPARE(fixture.lastSerial(engine.db()), std::int64_t(serial), 4000);
             REQUIRE(std::chrono::steady_clock::now() - began < std::chrono::seconds(3));
@@ -360,9 +402,12 @@ public:
     void anAgentHearsOfUpdatesAtOnce()
     {
         UPDRAFT_FETCH(int, transport);
+
         Fixture fixture;
+
         REQUIRE(fixture.init());
         fixture.staticRoot = fixture.root + "/www";
+
         std::string why;
 
         for (const char* v : { "1.0.0", "2.0.0" })
@@ -371,6 +416,7 @@ public:
         }
 
         fixture.setPolicy(1, "1.0.0");
+
         WakeServer server(fixture.staticRoot);
         AgentConfig cfg = fixture.config();
         cfg.checkIntervalMinutes = 240;
@@ -379,11 +425,14 @@ public:
         cfg.products[0].repo = {};
         cfg.source.url = server.url() + "/updates";
         cfg.report.url = server.url() + "/v1/report";
+
         ::updraft::test::TestMachines::letIn(server.server, cfg.stateDir);
         cfg.report.commands = cfg.report.live = true;
         cfg.report.liveTransports = { live::Transport(transport) };
+
         TestEngine engine(cfg);
         int checks = 0;
+
         const auto countChecks = [&](const std::string& name, const Json&)
         {
             checks += name == "checkStarted";
@@ -394,7 +443,9 @@ public:
         REQUIRE(runUntilIdle(engine));
         UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
         test::Wait::wait(700);
+
         const int before = checks;
+
         fixture.setPolicy(2, "2.0.0");
         server.server.lookForUpdates();
         UPDRAFT_TRY_COMPARE(fixture.installed(engine.db()), std::string("2.0.0"), 8000);

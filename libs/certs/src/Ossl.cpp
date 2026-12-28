@@ -28,6 +28,7 @@ Handles::Key Ossl::secretKey(std::string_view secret)
     }
 
     Handles::Key key(EVP_PKEY_new_raw_private_key(EVP_PKEY_ED25519, nullptr, u(secret), 32));
+
     return key && rawPublicKey(key.get()) == secret.substr(32) ? std::move(key) : nullptr;
 }
 
@@ -87,6 +88,7 @@ std::optional<std::string> Ossl::commonName(const X509_NAME* name)
     }
 
     std::string out(reinterpret_cast<char*>(text), std::size_t(n));
+
     OPENSSL_free(text);
     return out.empty() || out.find('\0') != std::string::npos ? std::nullopt : std::optional(std::move(out));
 }
@@ -116,6 +118,7 @@ std::optional<base::TimePoint> Ossl::time(const ASN1_TIME* t)
     }
 
     char iso[40];
+
     std::snprintf(iso, sizeof iso, "%04d-%02d-%02dT%02d:%02d:%02dZ", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
                   tm.tm_hour, tm.tm_min, tm.tm_sec);
     return base::Time::parseIso(iso);
@@ -132,6 +135,7 @@ std::string Ossl::pem(const char* type, std::string_view der)
 
     char* data = nullptr;
     const long n = BIO_get_mem_data(out.get(), &data);
+
     return std::string(data, std::size_t(n));
 }
 
@@ -153,6 +157,7 @@ std::optional<std::string> Ossl::fromPem(const char* type, std::string_view pem)
         }
 
         const bool good = blocks == 0 && std::string_view(name) == type && !*header;
+
         out = good ? std::optional(std::string(reinterpret_cast<char*>(data), std::size_t(n))) : std::nullopt;
         OPENSSL_free(name);
         OPENSSL_free(header);

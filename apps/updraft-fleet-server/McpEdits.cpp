@@ -91,6 +91,7 @@ McpEdits::Outcome McpEdits::put(const Kind& k, const Json& a, const Work& w, con
         };
 
         const auto it = std::ranges::find_if(*list, matches);
+
         it == list->end() ? list->push_back(entry) : void(*it = entry);
         return std::string();
     };
@@ -144,6 +145,7 @@ McpEdits::Outcome McpEdits::setRule(const Json& a, const Work& w)
     }
 
     Json rule = RuleParser::toJson(parsed.rules[0]);
+
     const auto edit = [&](Json::Array* list)
     {
         const auto matches = [&](const Json& o)
@@ -298,6 +300,7 @@ Json McpEdits::proposal(const std::string& action, const Json& a)
         for (const Json& name : a["names"].array())
         {
             Json one = Json().set("op", a["op"]).set("name", name);
+
             vms.push(a.contains("snapshot") ? one.set("snapshot", a["snapshot"]) : one);
         }
 
@@ -314,6 +317,7 @@ Json McpEdits::proposal(const std::string& action, const Json& a)
     }
 
     Json sent = Json().set("command", std::move(command)).set("reason", a["reason"]);
+
     return a.contains("valid_minutes") ? sent.set("valid_minutes", a["valid_minutes"]) : sent;
 }
 
@@ -410,12 +414,14 @@ McpEdits::Outcome McpEdits::changePolicy(const Json& a, const Work& w)
 McpEdits::Outcome McpEdits::changeCatalog(const Json& a, const Work& w)
 {
     const auto& all = a["changes"].array();
+
     const auto matches = [](const Json& c)
     {
         return c["do"].asString() == "grant";
     };
 
     const bool grants = std::ranges::any_of(all, matches);
+
     return grants ? Outcome::failed("A person approves a grant, in the console.") : sign("/admin/catalog", a, w);
 }
 

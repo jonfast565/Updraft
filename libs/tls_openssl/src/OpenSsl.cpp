@@ -19,6 +19,7 @@ ssl_ctx_st* OpenSsl::serverContext(const std::string& certFile, const std::strin
     if (!readable(certFile) || !readable(keyFile))
     {
         *err = "cannot read the TLS certificate or key";
+
         return nullptr;
     }
 
@@ -27,15 +28,19 @@ ssl_ctx_st* OpenSsl::serverContext(const std::string& certFile, const std::strin
     if (!ctx)
     {
         *err = Handles::lastError("cannot create a TLS context");
+
         return nullptr;
     }
 
     SSL_CTX_set_min_proto_version(ctx.get(), TLS1_2_VERSION);
     SSL_CTX_set_options(ctx.get(), SSL_OP_NO_COMPRESSION | SSL_OP_NO_RENEGOTIATION | SSL_OP_CIPHER_SERVER_PREFERENCE);
+
     const auto refuse = [err](std::string text)
     {
         ERR_clear_error();
+
         *err = std::move(text);
+
         return static_cast<ssl_ctx_st*>(nullptr);
     };
 
@@ -65,6 +70,7 @@ bool OpenSsl::writeSelfSigned(const std::string& certFile, const std::string& ke
     if (!key || !cert)
     {
         *err = Handles::lastError("cannot make a key");
+
         return false;
     }
 
@@ -73,11 +79,15 @@ bool OpenSsl::writeSelfSigned(const std::string& certFile, const std::string& ke
     X509_gmtime_adj(X509_getm_notBefore(cert.get()), -3600);
     X509_gmtime_adj(X509_getm_notAfter(cert.get()), 30L * 24 * 3600);
     X509_set_pubkey(cert.get(), key.get());
+
     X509_NAME* name = X509_get_subject_name(cert.get());
+
     X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char*>("localhost"), -1, -1,
                                0);
     X509_set_issuer_name(cert.get(), name);
+
     X509V3_CTX v3;
+
     X509V3_set_ctx_nodb(&v3);
     X509V3_set_ctx(&v3, cert.get(), cert.get(), nullptr, nullptr, 0);
 
@@ -88,6 +98,7 @@ bool OpenSsl::writeSelfSigned(const std::string& certFile, const std::string& ke
         !X509_sign(cert.get(), key.get(), EVP_sha256()))
     {
         *err = Handles::lastError("cannot sign the certificate");
+
         return false;
     }
 
@@ -97,6 +108,7 @@ bool OpenSsl::writeSelfSigned(const std::string& certFile, const std::string& ke
         !PEM_write_bio_PrivateKey(currentBio.get(), key.get(), nullptr, nullptr, 0, nullptr, nullptr))
     {
         *err = Handles::lastError("cannot write the certificate or key");
+
         return false;
     }
 

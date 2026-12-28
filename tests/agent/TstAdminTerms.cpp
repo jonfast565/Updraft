@@ -24,6 +24,7 @@ public:
     {
         AdminTermsBench bench;
         std::string before;
+
         bench.pc.asks = [&]
         {
             if (before.empty())
@@ -45,7 +46,9 @@ public:
         bench.pass(minutes(1));
         bench.look();
         REQUIRE((bench.pc.admin("anna") == Is::No && !bench.terms->any()));
+
         const auto all = bench.terms->all();
+
         REQUIRE((all.size() == 1 && all[0].state == State::Ended && all[0].end == "time" && all[0].added.empty()));
         REQUIRE(AdminTerm::read(all[0].toJson()) == all[0]);
         bench.start();
@@ -55,6 +58,7 @@ public:
     void whoHasTheRightsAlreadyKeepsThem()
     {
         AdminTermsBench bench;
+
         UPDRAFT_COMPARE(bench.give("admin", 60), std::string("applied unchanged"));
         REQUIRE((!bench.terms->any() && bench.saved.empty() && bench.pc.did.empty()));
         bench.pc.put("odd", Is::Yes, Is::Unknown);
@@ -69,6 +73,7 @@ public:
     void theClockAndRestartsGainNothing()
     {
         AdminTermsBench bench;
+
         bench.give("anna", 60);
         bench.pass(minutes(30));
         bench.look();
@@ -102,6 +107,7 @@ public:
         {
             AdminTermsBench bench;
             std::string half;
+
             bench.pc.asks = [&]
             {
                 if (half.empty())
@@ -124,6 +130,7 @@ public:
     void whatCanNotBeTakenBackIsTriedAgainAndSaid()
     {
         AdminTermsBench bench;
+
         bench.give("anna", 60);
         bench.pc.put("admin", Is::No, Is::Yes); // anna locked everybody else out
         bench.pass(minutes(60));
@@ -131,7 +138,9 @@ public:
         REQUIRE((bench.pc.admin("anna") == Is::Yes && bench.terms->of("anna")->state == State::Kept &&
                  bench.terms->of("anna")->trouble == "last-admin"));
         REQUIRE(Text::contains(bench.history.back(), "could not be taken back (last-admin)"));
+
         const std::size_t said = bench.history.size();
+
         bench.pass(minutes(2));
         bench.look();
         UPDRAFT_COMPARE(bench.history.size(), said); // once is enough
@@ -153,6 +162,7 @@ public:
     void whereNobodyAdministeredNobodyDoesAfterwards()
     {
         AdminTermsBench bench;
+
         bench.pc.put("admin", Is::No, Is::Yes);
         bench.give("anna", 15);
         bench.pass(minutes(15));
@@ -163,12 +173,15 @@ public:
     void newAdministratorsAreNamed()
     {
         AdminTermsBench bench;
+
         bench.give("anna", 60);
         bench.pc.put("sly", Is::Yes, Is::Yes);                                    // made with anna's rights
         UPDRAFT_COMPARE(bench.change(Op::Admin, "bob"), std::string("applied ")); // and one the fleet made
         bench.pass(minutes(60));
         bench.look();
+
         const auto one = bench.terms->all()[0];
+
         REQUIRE((one.added == std::vector<std::string>{ "sly" } &&
                  Text::contains(bench.history.back(), "new administrators since then: sly")));
     }
@@ -176,6 +189,7 @@ public:
     void commandsMeanwhile()
     {
         AdminTermsBench bench;
+
         bench.give("anna", 60);
         UPDRAFT_COMPARE(bench.change(Op::Admin, "anna"), std::string("applied unchanged")); // for good now
         bench.pass(hours(2));
@@ -197,6 +211,7 @@ public:
 
         {
             const std::lock_guard guard(bench.pc.lock);
+
             bench.pc.all.erase("bob");
         }
 
@@ -209,6 +224,7 @@ public:
     {
         fleet::Command command;
         command.action = fleet::CommandAction::LocalAccount;
+
         const auto longer = [&](Op op, std::optional<int> m)
         {
             command.localAccount = { op, "anna", m };
@@ -222,8 +238,10 @@ public:
         REQUIRE(!command.unusuallyLong());
         command.terminal.minutes = 481;
         REQUIRE(command.unusuallyLong());
+
         fleet::AccountChange out;
         std::string why;
+
         const auto takes = [&](const char* json)
         {
             return fleet::AccountChange::read(*Json::parse(json), &out, &why);

@@ -2,7 +2,7 @@
 // | File:        Ear.h                                                                               |
 // | Description: Everybody else: what still arrives at a device.                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <cerrno>
@@ -33,6 +33,7 @@ public:
     int heard() // events since the last call
     {
         std::this_thread::sleep_for(std::chrono::milliseconds(30));
+
         input_event e[64];
         int n = 0;
 

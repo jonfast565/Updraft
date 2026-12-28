@@ -46,7 +46,9 @@ std::string OwnSession::replace(const Spec& s)
 
 #ifdef __APPLE__
     constexpr int kTries = 40; // launchd refuses while the one before is still ending
+
     run({ "bootout", domain() + "/" + ServerUnit::kLaunchd });
+
     std::string why;
 
     for (int i = 0; i < kTries; ++i)
@@ -62,6 +64,7 @@ std::string OwnSession::replace(const Spec& s)
     return why;
 #else
     const std::string why = run({ "--user", "daemon-reload" });
+
     return why.empty() ? run({ "--user", "restart", ServerUnit::kSystemd }) : why;
 #endif
 }
@@ -118,6 +121,7 @@ std::string OwnSession::write(const Spec& s)
 
     const bool written = base::Fs::makeDirs(base::Fs::utf8(base::Fs::path(file()).parent_path()), &why) &&
                          base::Fs::writeFileAtomic(file(), text, base::Fs::Access::KeepOrShared, &why);
+
     return written ? std::string() : why;
 }
 
@@ -138,6 +142,7 @@ std::string OwnSession::run(const std::vector<std::string>& args)
     }
 
     const std::string said = base::Text::trimmed(result.output);
+
     return said.empty() ? (result.error.empty() ? "The system did not start it." : result.error) : said;
 }
 

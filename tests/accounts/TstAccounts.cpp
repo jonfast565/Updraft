@@ -181,18 +181,23 @@ public:
     {
         const std::string key = Secret::deriveKey("token", "a");
         const std::string sealed = Secret::seal("refresh", key, "account");
+
         REQUIRE(Secret::open(sealed, key, "account") == std::string("refresh"));
         REQUIRE(!Secret::open(sealed, key, "other"));
         REQUIRE(!Secret::open(sealed, Secret::deriveKey("token", "b"), "account"));
+
         std::string bent = sealed;
         bent.back() = char(bent.back() ^ 1);
+
         REQUIRE(!Secret::open(bent, key, "account"));
         REQUIRE(!Secret::open("short", key, "account"));
         REQUIRE(Secret::equal("abc", "abc"));
         REQUIRE(!Secret::equal("abc", "abd"));
         REQUIRE(!Secret::equal("abc", "ab"));
+
         const PasswordHash::Cost cheap = PasswordHash::cheapest();
         const std::string hash = PasswordHash::make("a password", cheap);
+
         REQUIRE(hash.starts_with("$argon2id$"));
         REQUIRE(PasswordHash::matches(hash, "a password"));
         REQUIRE(!PasswordHash::matches(hash, "another"));
@@ -250,6 +255,7 @@ public:
     void limitsRefillAndStayBounded()
     {
         std::chrono::milliseconds now{ 0 };
+
         const auto clock = [&]
         {
             return now;
@@ -288,12 +294,14 @@ public:
     void guessingIsSlowAndTheOwnerStillGetsIn()
     {
         std::chrono::milliseconds now{ 0 };
+
         const auto clock = [&]
         {
             return now;
         };
 
         SignInGuard guard(clock);
+
         // one address: soon refused, and for every name
         int through = 0;
 
@@ -305,6 +313,7 @@ public:
         UPDRAFT_COMPARE(through, 20);
         REQUIRE(!guard.password({ "other", "203.0.113.1", {} }).allowed);
         REQUIRE(guard.password({ "owner", "198.51.100.7", {} }).allowed); // the owner elsewhere
+
         // a crowd: the account's allowance runs out, each address then has three of its own
         through = 0;
 
@@ -319,9 +328,11 @@ public:
         REQUIRE(through <= 30 + 20 * 3);
         REQUIRE(
             guard.password({ "owner", "192.0.2.9", {} }).allowed); // the owner, from an address that did not take part
+
         // the owner behind the attacker's own address, on a device that signed in before
         REQUIRE(!guard.password({ "owner", "203.0.113.1", {} }).allowed);
         REQUIRE(guard.password({ "owner", "203.0.113.1", "device" }).allowed);
+
         // six-digit codes have a tighter allowance of their own
         through = 0;
 
@@ -332,6 +343,7 @@ public:
 
         UPDRAFT_COMPARE(through, 10);
         REQUIRE(guard.code({ "id", "203.0.113.1", "device" }).allowed);
+
         // a very large crowd, or one customer's /48 with a new /64 each time, gets no further than a fixed number an
         // hour
         through = 0;
@@ -366,10 +378,17 @@ public:
 
         {
             std::unique_lock uniqueLock(hold);
-            WorkQueue queue({ .threads = 1, .queued = 3, .perKey = 2 });
+            WorkQueue queue(
+            {
+                .threads = 1,
+                .queued = 3,
+                .perKey = 2
+            });
+
             const auto job = [&]
             {
                 std::lock_guard guard(hold);
+
                 ++ran;
             };
 
@@ -377,6 +396,7 @@ public:
             REQUIRE(queue.post({ "a" }, job));
             REQUIRE(!queue.post({ "a" }, job)); // one address, two at most
             REQUIRE(queue.post({ "b" }, job));
+
             int more = 0;
 
             for (int i = 0; i < 10; ++i)
@@ -397,12 +417,21 @@ public:
         std::mutex hold;
         std::vector<std::string> order;
         std::unique_lock uniqueLock(hold);
-        WorkQueue queue({ .threads = 1, .queued = 8, .perKey = 4, .perSite = 3, .reserved = 3 });
+        WorkQueue queue(
+        {
+            .threads = 1,
+            .queued = 8,
+            .perKey = 4,
+            .perSite = 3,
+            .reserved = 3
+        });
+
         const auto job = [&](const std::string& who)
         {
             return [&, who]
             {
                 std::lock_guard guard(hold);
+
                 order.push_back(who);
             };
         };
@@ -429,10 +458,13 @@ public:
             [&]
             {
                 std::lock_guard guard(hold);
+
                 return int(order.size()) == site + strangers + 1;
             }(),
             5000);
+
         const auto at = std::ranges::find(order, "owner") - order.begin();
+
         REQUIRE(at <= 1); // ahead of everyone who was only waiting
     }
 
@@ -474,14 +506,19 @@ public:
     void peersAreReadFromTheSocketAddress()
     {
         using http::Peer;
+
         REQUIRE(Peer::v4({ 127, 0, 0, 1 }).loopback);
         REQUIRE(!Peer::v4({ 10, 0, 0, 1 }).loopback);
+
         const Peer mapped = Peer::v6({ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 127, 0, 0, 1 });
+
         REQUIRE(mapped.loopback);
         UPDRAFT_COMPARE(mapped.address, std::string("127.0.0.1"));
         REQUIRE(Peer::v6({ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 }).loopback);
+
         const Peer peer = Peer::v6({ 0x20, 1, 0xd, 0xb8, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 9 });
         const Peer otherPeer = Peer::v6({ 0x20, 1, 0xd, 0xb8, 0, 1, 0, 2, 0xff, 0, 0, 0, 0, 0, 0, 1 });
+
         REQUIRE(!peer.loopback);
         UPDRAFT_COMPARE(peer.network, std::string("2001:0db8:0001:0002::/64"));
         UPDRAFT_COMPARE(peer.site, std::string("2001:0db8:0001::/48"));
@@ -510,6 +547,7 @@ public:
         }
 
         const auto wrongMethod = EndpointTable::find("DELETE", "/admin/rules");
+
         REQUIRE((!wrongMethod.endpoint && wrongMethod.pathKnown));
         REQUIRE(!EndpointTable::find("get", "/admin/rules").endpoint);
     }
@@ -524,6 +562,7 @@ public:
         for (const ServerWord::Line& l : ServerWord::all())
         {
             const std::string at = std::string(l.method) + " " + std::string(l.pattern);
+
             REQUIRE_MESSAGE(seen.insert(at).second, at);
             REQUIRE_MESSAGE(l.guard.size() > 20, at);
             REQUIRE_MESSAGE(!(l.method == "GET" && l.proof == Proof::Receipt),
@@ -548,9 +587,12 @@ public:
     {
         AccountStore store(d);
         std::string err;
+
         REQUIRE_MESSAGE(store.createTables(&err), err.c_str());
         REQUIRE(store.createTables(&err)); // again: nothing to do
+
         std::vector<AccountEvent> events;
+
         const auto sink = [&](const AccountEvent& e)
         {
             events.push_back(e);
@@ -567,6 +609,7 @@ public:
         std::string first;
         std::string second;
         std::string viewer;
+
         REQUIRE(!admin.setSettings({ { "shared_token", false } }, me).empty()); // nobody could get in
         REQUIRE(admin.sharedTokenOn());
         REQUIRE(admin.create({ "viewer", "", "hash", Role::Viewer, false }, me, &viewer).empty());
@@ -591,9 +634,12 @@ public:
         REQUIRE(!admin.ssoOnly());
         REQUIRE(admin.startSecondFactor(first, "secret").empty());
         REQUIRE(!store.byId(first)->secondFactor()); // started is not confirmed
+
         const auto codes = AccountAdmin::freshRecoveryCodes();
+
         REQUIRE(admin.confirmSecondFactor(first, codes, "", me).empty());
         REQUIRE(!admin.startSecondFactor(first, "another").empty());
+
         // company sign-in only needs an admin with a password, and then keeps one
         REQUIRE(admin.setSettings({ { "sso_only", true } }, me).empty());
         REQUIRE(admin.setEnabled(second, false, me).empty());
@@ -601,8 +647,10 @@ public:
         REQUIRE(!admin.setSettings({ { "nope", true } }, me).empty());
         REQUIRE(!admin.setSettings({ { "sso_only", false }, { "nope", true } }, me).empty()); // all or none
         REQUIRE(admin.ssoOnly());
+
         // recovery codes: stored as hashes, each works once
         UPDRAFT_COMPARE(store.recoveryCodesLeft(first), 10);
+
         const std::string plain = AccountAdmin::plainRecoveryCode(codes[3]);
 
         const auto hashes = d.query("SELECT code_hash FROM auth_recovery_codes");
@@ -615,20 +663,25 @@ public:
         REQUIRE(store.useRecoveryCode(first, plain));
         REQUIRE(!store.useRecoveryCode(first, plain));
         UPDRAFT_COMPARE(store.recoveryCodesLeft(first), 9);
+
         // an authenticator step works once
         REQUIRE(store.useStep(first, 60'000'000'000)); // 64 bits, on PostgreSQL too
         REQUIRE(!store.useStep(first, 60'000'000'000));
         REQUIRE(!store.useStep(first, 59'999'999'999));
+
         // linking moves an identity; it never happens by itself
         Account company;
         company.id = AccountStore::newId();
         company.name = "company-first";
         company.issuer = "https://idp.example";
         company.subject = "s1";
+
         REQUIRE(store.add(company));
+
         Account copy = company;
         copy.id = AccountStore::newId();
         copy.name = "copy";
+
         REQUIRE(!store.add(copy)); // one account per identity
         REQUIRE(!admin.link(company.id, company.id, me).empty());
         REQUIRE(!admin.link(first, viewer, me).empty());
@@ -657,6 +710,7 @@ public:
         };
 
         const std::string sid = store.addSession(session, token);
+
         UPDRAFT_COMPARE(store.sessionByToken(token)->id, sid);
         UPDRAFT_COMPARE(store.sessionByToken(token)->expires, std::int64_t(5'000'000'000));
         REQUIRE(!store.sessionByToken(sid));
@@ -672,9 +726,12 @@ public:
 
         UPDRAFT_COMPARE(d.queryRow("SELECT COUNT(*) FROM auth_devices WHERE account = ?", { first })->integer(0),
                         std::int64_t(10));
+
         const std::string device = store.addDevice(first, 200);
+
         REQUIRE(!store.deviceOf(first, device, 200).empty());
         REQUIRE(store.deviceOf(viewer, device, 200).empty());
+
         // a role from a newer build opens nothing
         d.execute("UPDATE auth_accounts SET role = 'owner' WHERE id = ?", { second });
         REQUIRE(!store.byId(second)->enabled);
@@ -686,6 +743,7 @@ public:
     {
         std::string err;
         const auto database = db::Database::open("sqlite::memory:", &err);
+
         REQUIRE(database);
         adminRulesOn(*database);
     }
@@ -704,8 +762,10 @@ public:
         }
 
         db::PostgresDriver::install();
+
         std::string err;
         const auto database = db::Database::open(url, &err);
+
         REQUIRE_MESSAGE(database, err.c_str());
 
         for (const char* t :

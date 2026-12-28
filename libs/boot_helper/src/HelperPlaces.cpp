@@ -20,6 +20,7 @@ HelperPlaces HelperPlaces::ofSystem()
     places.serviceFile = "/etc/systemd/system/updraft-boot-helper.service";
 #endif
     places.socket = ipc::Client::bootHelperName();
+
     return places;
 }
 

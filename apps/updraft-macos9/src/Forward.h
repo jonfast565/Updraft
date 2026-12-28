@@ -2,7 +2,7 @@
 // | File:        Forward.h                                                                           |
 // | Description: Reads a file from front to back, keeping count.                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Stream.h"
@@ -38,6 +38,7 @@ public:
     {
         std::string text(count, '\0');
         const std::ptrdiff_t n = m_in ? m_in->read(text.data(), count) : -1;
+
         text.resize(std::size_t(std::max<std::ptrdiff_t>(n, 0)));
         m_at = std::int64_t(text.size());
         return text;

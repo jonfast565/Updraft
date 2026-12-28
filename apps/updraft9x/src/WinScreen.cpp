@@ -80,6 +80,7 @@ bool WinScreen::seenByNobody()
     const auto station = SystemDll::find<Station>(kUser, "GetProcessWindowStation");
     const auto ask = SystemDll::find<Information>(kUser, "GetUserObjectInformationA");
     USEROBJECTFLAGS f = {};
+
     return station && ask && ask(station(), UOI_FLAGS, &f, sizeof f, nullptr) && !(f.dwFlags & WSF_VISIBLE);
 }
 
@@ -97,6 +98,7 @@ bool WinScreen::readable()
     }
 
     const HGDIOBJ before = SelectObject(dc, two);
+
     PatBlt(dc, 0, 0, 1, 1, BLACKNESS);
     PatBlt(dc, 1, 0, 1, 1, WHITENESS);
 
@@ -106,6 +108,7 @@ bool WinScreen::readable()
     }
 
     const bool same = GetPixel(dc, 0, 0) == GetPixel(dc, 1, 0);
+
     SelectObject(dc, before);
     DeleteObject(two);
     DeleteDC(dc);
@@ -119,6 +122,7 @@ bool WinScreen::hiddenByDos()
 {
     char kind[8] = {};
     const HWND active = NtSystem::win31() ? GetForegroundWindow() : nullptr;
+
     return active && GetClassNameA(active, kind, sizeof kind) && lstrcmpiA(kind, "tty") == 0 &&
            (IsIconic(active) || !IsWindowVisible(active));
 }
@@ -158,8 +162,10 @@ void WinScreen::wholePixels()
     static const bool done = []
     {
         const auto tell = SystemDll::find<BOOL WINAPI()>(kUser, "SetProcessDPIAware");
+
         return tell && tell();
     }();
+
     static_cast<void>(done);
 }
 
@@ -201,6 +207,7 @@ std::uint64_t WinScreen::milliseconds() const
     const DWORD now = GetTickCount();
     all += DWORD(now - last);
     last = now;
+
     return all;
 }
 
@@ -266,6 +273,7 @@ WinScreen::Header WinScreen::header(int rows) const
     header.head.biHeight = rows;
     header.head.biPlanes = 1;
     header.head.biBitCount = m_shape.layout == Layout::Bits1 ? 1 : m_shape.layout == Layout::Bits4 ? 4 : 24;
+
     return header;
 }
 
@@ -281,6 +289,7 @@ std::vector<std::uint32_t> WinScreen::palette(HDC screen) const
     if (m_shape.layout == Layout::Bits8)
     {
         PALETTEENTRY e[256] = {};
+
         GetSystemPaletteEntries(screen, 0, 256, e);
 
         for (const PALETTEENTRY& c : e)
@@ -293,6 +302,7 @@ std::vector<std::uint32_t> WinScreen::palette(HDC screen) const
 
     Header currentHeader = header(stripRows()); // Windows writes them beside the pixels
     std::vector<std::uint8_t> row(std::size_t(m_shape.width + 31) / 8 * 4);
+
     GetDIBits(screen, m_strip, 0, 1, row.data(), reinterpret_cast<BITMAPINFO*>(&currentHeader), DIB_RGB_COLORS);
 
     for (int i = 0; i < 1 << currentHeader.head.biBitCount; ++i)
@@ -314,6 +324,7 @@ const std::uint8_t* WinScreen::rows(int from, int count, int* stride)
     }
 
     *stride = this->stride();
+
     m_rows.resize(std::size_t(*stride) * std::size_t(count));
 
     for (int done = 0, n = 0; done < count; done += n)
@@ -340,6 +351,7 @@ int WinScreen::stripRows() const
 {
     constexpr int kSegment = 0xFFFF;
     const int row = m_shape.layout == Layout::Bgr24 ? 4 * m_shape.width : stride(); // as Windows may keep it
+
     return NtSystem::version() > 0 ? kMostRows : std::clamp(kSegment / std::max(1, row), 1, kMostRows);
 }
 
@@ -364,6 +376,7 @@ bool WinScreen::read(int count, std::uint8_t* to)
     const int stride = this->stride();
 
     const LONG size = LONG(stride) * count;
+
     // With 256 colors the numbers are wanted as they are; GetDIBits would look for the nearest color of another
     // palette.
     if (m_shape.layout == Layout::Bits8)

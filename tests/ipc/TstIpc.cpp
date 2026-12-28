@@ -15,6 +15,7 @@ public:
     {
         const auto req =
             ipc::Protocol::parseRequest(ipc::Protocol::request(7, "status", Json::parse(R"({"a":1})").value()));
+
         REQUIRE(req);
         UPDRAFT_COMPARE(req->method, std::string("status"));
         UPDRAFT_COMPARE(req->id->asInt(), 7);
@@ -41,12 +42,15 @@ public:
     {
         ipc::LineSplitter splitter;
         std::vector<std::string> lines;
+
         REQUIRE(splitter.feed("a\nb", &lines));
         UPDRAFT_COMPARE(lines, (std::vector<std::string>{ "a" }));
         REQUIRE(splitter.feed("c\n\n", &lines));
         UPDRAFT_COMPARE(lines, (std::vector<std::string>{ "a", "bc", "" }));
         REQUIRE(!splitter.feed(std::string(ipc::kMaxLine + 1, 'x'), &lines));
+
         ipc::LineSplitter lineSplitter;
+
         REQUIRE(!lineSplitter.feed(std::string(ipc::kMaxLine + 1, 'x') + "\n", &lines));
     }
 };

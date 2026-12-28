@@ -85,6 +85,7 @@ bool TrustFileReader::time(const base::Json& v, const std::string& what, base::T
     }
 
     *out = *iso;
+
     return true;
 }
 

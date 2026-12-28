@@ -47,6 +47,7 @@ VmEntry createEntry(const std::string& name, const std::string& hv = "fusion",
     entry.network = "lab";
     entry.boot = "disk";
     entry.spec = fleet::VmSpec{};
+
     return entry;
 }
 
@@ -55,6 +56,7 @@ VmEntry named(VmEntry::Op op, const std::string& name)
     VmEntry entry;
     entry.op = op;
     entry.name = name;
+
     return entry;
 }
 
@@ -62,6 +64,7 @@ VmEntry shot(VmEntry::Op op, const std::string& name, const std::string& snapsho
 {
     VmEntry entry = named(op, name);
     entry.snapshot = snapshot;
+
     return entry;
 }
 
@@ -71,6 +74,7 @@ base::Process::Outcome ok(std::string out = {})
     outcome.started = true;
     outcome.exitCode = 0;
     outcome.output = std::move(out);
+
     return outcome;
 }
 
@@ -86,10 +90,12 @@ public:
         {
             Vms vms;
             const auto parsed = base::Json::parse(json);
+
             return parsed && Vms::read(*parsed, &vms, why);
         };
 
         std::string why;
+
         REQUIRE_MESSAGE(
             read(
                 R"([{"op":"create","name":"lab01","hypervisor":"fusion","spec":{"arch":"arm64","cpus":2,"memory_mib":2048,"disk_gib":20},)"
@@ -344,6 +350,7 @@ public:
         };
 
         const auto back = fleet::CommandCodec::decode(fleet::CommandCodec::encode(command), &why);
+
         REQUIRE_MESSAGE(back, why);
         UPDRAFT_COMPARE(fleet::CommandCodec::encode(*back), fleet::CommandCodec::encode(command));
         UPDRAFT_COMPARE(back->vms.vms[0].spec->memoryMib, 2048);
@@ -355,15 +362,20 @@ public:
     {
         AgentConfig::Vms off = VmsRig::gate();
         off.enabled = false;
+
         UPDRAFT_COMPARE(VmsRig(off).runner->refusal({ { createEntry("a") } }), std::string("vms-off"));
         UPDRAFT_COMPARE(VmsRig(VmsRig::gate(), false).runner->refusal({ { createEntry("a") } }),
                         std::string("needs-user"));
+
         AgentConfig::Vms fusionOnly = VmsRig::gate();
         fusionOnly.hypervisors = { "fusion" };
+
         UPDRAFT_COMPARE(VmsRig(fusionOnly).runner->refusal({ { createEntry("a", "utm", "52:54:00:00:00:01") } }),
                         std::string("hypervisor-off"));
+
         VmsRig rig;
         auto entry = createEntry("a");
+
         entry.spec.reset();
         entry.templateName = "ubuntu-base";
         UPDRAFT_COMPARE(rig.runner->refusal({ { entry } }), std::string("template"));
@@ -402,6 +414,7 @@ public:
         vms.pictures = true;
         VmsRig rig(vms, false, R"([{"name":"old","hypervisor":"fusion","id":"id-old"}])");
         const VmEntry good = createEntry("lab01", "proxmox", "bc:24:11:00:00:01");
+
         UPDRAFT_COMPARE(rig.runner->refusal({ { createEntry("a") } }), std::string("needs-user"));
         UPDRAFT_COMPARE(rig.runner->refusal({ { good, createEntry("a", "utm", "52:54:00:00:00:01") } }),
                         std::string("needs-user"));
@@ -415,6 +428,7 @@ public:
         }
 
         VmRunner::Picture job;
+
         UPDRAFT_COMPARE(rig.runner->picture("old", &job), std::string("needs-user"));
         UPDRAFT_COMPARE(rig.runner->refusal({ { named(VmEntry::Op::Delete, "someone-elses") } }),
                         std::string("not-ours"));
@@ -434,9 +448,11 @@ public:
     void anyVmIsCopiedOnlyWhereAllowed()
     {
         VmEntry entry = createEntry("lab01");
+
         entry.spec.reset();
         entry.fromVm = "Windows 11";
         UPDRAFT_COMPARE(VmsRig().runner->refusal({ { entry } }), std::string("copy-off"));
+
         AgentConfig::Vms vms = VmsRig::gate();
         vms.copyAny = true;
         VmsRig rig(vms);
@@ -481,6 +497,7 @@ public:
             }
         };
         int n = 0;
+
         const auto code = [&](const std::string& name)
         {
             entry.fromVm = name;
@@ -504,8 +521,10 @@ public:
         rig.runner->look(); // one at a time
         UPDRAFT_TRY(rig.runner->others().size() == 1, 5000);
         UPDRAFT_COMPARE(rig.runner->others().at("fusion").size(), std::size_t(6));
+
         VmsRig off;
         off.fusion->there = rig.fusion->there;
+
         off.runner->look();
         test::TestLoop::runFor(std::chrono::milliseconds(50));
         REQUIRE(off.runner->others().empty());
@@ -515,8 +534,11 @@ public:
     void anImageBecomesADisk()
     {
         test::TempDir files;
+
         REQUIRE(base::Fs::writeFileAtomic(files.path() + "/user-data", "#cloud-config\n"));
+
         AgentConfig::Vms vms = VmsRig::gate();
+
         vms.hypervisors.push_back("proxmox");
         vms.maxVms = 9;
         vms.networks["lab"].proxmox = "vmbr0";
@@ -541,6 +563,7 @@ public:
         host->state = VmPower::Stopped;
         VmsRig rig(vms, true, {}, host);
         VmEntry entry = createEntry("lab01");
+
         const auto why = [&](const std::string& image, const std::string& hypervisor)
         {
             entry.image = image;
@@ -556,23 +579,30 @@ public:
         UPDRAFT_COMPARE(why("debian-13", "fusion"), std::string());
 
         rig.fusion->format = "vmdk";
+
         const auto done = rig.run("c1", { entry });
+
         UPDRAFT_COMPARE(done[0] + done[2], std::string("applied"));
+
         const VmCreate made = rig.fusion->made.front();
+
         REQUIRE((made.disk == rig.dir.path() + "/lab01-disk.vmdk" && made.bootDisk.empty() && made.image.empty()));
         REQUIRE(!base::Fs::existsAny(made.disk));
         REQUIRE(base::Text::contains(rig.output["c1"], "20 GiB, from debian-13"));
 #ifdef _WIN32
         return; // nothing there makes a seed disk (BootDisk)
 #endif
+
         // What cloud-init set up gets a seed disk with its own name when it is copied, and so does a copy of the copy.
         entry.name = "lab05";
         entry.image = "seeded";
         entry.mac = "00:50:56:00:00:15";
         UPDRAFT_COMPARE(rig.run("s1", { entry })[0], std::string("applied"));
+
         VmEntry copy = copyEntry("lab06", "lab05", "00:50:56:00:00:16");
         VmEntry again = copyEntry("lab07", "lab06", "00:50:56:00:00:17");
         VmEntry plain = copyEntry("lab08", "lab01", "00:50:56:00:00:18");
+
         UPDRAFT_TRY(rig.runner->owned().size() == 2, 5000);
 
         for (const VmEntry& one : { copy, again, plain })
@@ -608,6 +638,7 @@ public:
     {
         VmsRig rig;
         auto result = rig.run("c1", { createEntry("lab01"), createEntry("lab02", "utm", "52:54:00:00:00:02") });
+
         UPDRAFT_COMPARE(result[0], std::string("applied"));
         UPDRAFT_COMPARE(rig.fusion->calls, (std::vector<std::string>{ "create lab01", "start id-lab01" }));
         UPDRAFT_COMPARE(rig.utm->calls, (std::vector<std::string>{ "create lab02", "start id-lab02" }));
@@ -625,12 +656,15 @@ public:
         UPDRAFT_COMPARE(result[0], std::string("applied"));
         UPDRAFT_COMPARE(rig.fusion->calls.back(), std::string("delete id-lab01"));
         UPDRAFT_TRY(rig.runner->owned().size() == 1, 5000);
+
         // after a restart the saved record still says which VMs are its own
         VmsRig again(VmsRig::gate(), true, rig.registry);
+
         UPDRAFT_COMPARE(again.runner->owned().size(), std::size_t(1));
         UPDRAFT_COMPARE(again.runner->refusal({ { named(VmEntry::Op::Delete, "lab02") } }), std::string());
         UPDRAFT_COMPARE(again.runner->refusal({ { named(VmEntry::Op::Delete, "lab01") } }), std::string("not-ours"));
         UPDRAFT_COMPARE(rig.running, std::string()); // marked while c2 ran, cleared when it ended
+
         // a command cut off by a restart ends as failed (interrupted), once
         again.runner->resume("c3");
         UPDRAFT_COMPARE(
@@ -651,8 +685,11 @@ public:
     void suspendsAndResumesItsOwn()
     {
         VmsRig rig;
+
         rig.run("c1", { createEntry("lab01") });
+
         auto result = rig.run("c2", { named(VmEntry::Op::Suspend, "lab01") });
+
         UPDRAFT_COMPARE(result[0], std::string("applied"));
         UPDRAFT_COMPARE(rig.fusion->calls.back(), std::string("suspend id-lab01"));
         UPDRAFT_TRY(rig.runner->owned().size() == 1 && rig.runner->owned()[0].lastOp == "suspended", 5000);
@@ -668,11 +705,14 @@ public:
         REQUIRE(base::Text::contains(rig.registry, R"("last":"resumed")"));
         UPDRAFT_COMPARE(rig.runner->refusal({ { named(VmEntry::Op::Suspend, "someone-elses") } }),
                         std::string("not-ours"));
+
         // a saved record with an unknown or missing last action reads back as not known
         const auto back = VmRunner::registryFrom(
             R"([{"name":"a","hypervisor":"utm","id":"X","last":"exploded"},{"name":"b","hypervisor":"utm","id":"Y"}])");
+
         REQUIRE(back.size() == 2);
         REQUIRE((back[0].lastOp.empty() && back[1].lastOp.empty()));
+
         // a vm command never stops or pauses part-way: the runner says it runs, so the agent refuses (see tst_agent)
         REQUIRE(!rig.runner->runs("c4"));
     }
@@ -684,6 +724,7 @@ public:
         VmsRig rig;
         rig.fusion->mac = "00:50:56:3f:00:01";
         auto result = rig.run("c1", { createEntry("lab01"), createEntry("lab02", "fusion", "00:50:56:00:00:02") });
+
         UPDRAFT_COMPARE(result[0], std::string("failed"));
         UPDRAFT_COMPARE(result[1], std::string("mac"));
         UPDRAFT_COMPARE(result[2], std::string("fusion gave it 00:50:56:3f:00:01, not 00:50:56:00:12:34"));
@@ -699,6 +740,7 @@ public:
                              const std::string& mac = "00:50:56:00:00:21")
     {
         VmEntry entry = createEntry(name, "fusion", mac);
+
         entry.spec.reset();
         entry.copyOf = of;
         return entry;
@@ -711,6 +753,7 @@ public:
             Vms all = Vms::copies("lab01", h, { "lab02", "lab03", "lab04" }, "lab", false);
             Vms back;
             std::string why;
+
             REQUIRE_MESSAGE(Vms::read(Vms::toJson(all), &back, &why),
                             (h + ": " + why)); // two of the same MAC would be refused
 
@@ -734,6 +777,7 @@ public:
         const std::string saved =
             R"([{"name":"lab01","hypervisor":"fusion","id":"F1","last":"stopped","boot_disk":true},{"name":"lab02","hypervisor":"utm","id":"U1"}])";
         VmsRig rig(VmsRig::gate(), true, saved, host);
+
         UPDRAFT_COMPARE(rig.runner->refusal({ { copyEntry("lab03", "nobody") } }), std::string("no-source"));
         UPDRAFT_COMPARE(rig.runner->refusal({ { copyEntry("lab03", "lab02") } }), std::string("source-hypervisor"));
         UPDRAFT_COMPARE(rig.runner->refusal({ { copyEntry("lab02", "lab01") } }), std::string("exists"));
@@ -761,6 +805,7 @@ public:
     {
         const auto host = std::make_shared<SnapshotHost>();
         VmsRig rig(VmsRig::gate(), true, owned(), host);
+
         UPDRAFT_COMPARE(rig.run("c1", { copyEntry("lab03", "lab01") })[1], std::string("source-on"));
         UPDRAFT_COMPARE(rig.run("c2", { named(VmEntry::Op::Stop, "lab01"), copyEntry("lab03", "lab01") })[0],
                         std::string("applied"));
@@ -812,9 +857,12 @@ public:
         {
             const auto host = std::make_shared<SnapshotHost>();
             host->state = VmPower::Stopped;
+
             setUp(*host);
+
             VmsRig rig(VmsRig::gate(), true, owned(), host);
             const auto result = rig.run("c1", { copyEntry("lab03", "lab01") });
+
             REQUIRE_MESSAGE(result[1] == code, (code + ": " + result[1] + " " + result[2]));
             REQUIRE_MESSAGE(host->calls.empty(), code);
             REQUIRE(!fleet::Vms::copyReason(code).empty());
@@ -830,12 +878,14 @@ public:
             const auto host = std::make_shared<SnapshotHost>();
             host->state = VmPower::Stopped;
             host->mac = "00:50:56:00:00:99";
+
             return host;
         };
 
         {
             const auto host = make();
             VmsRig rig(VmsRig::gate(), true, owned(), host);
+
             UPDRAFT_COMPARE(rig.run("c1", { copyEntry("lab03", "lab01") })[1], std::string("mac"));
             UPDRAFT_COMPARE(host->calls.back(), std::string("delete id-lab03"));
             UPDRAFT_COMPARE(rig.runner->owned().size(), std::size_t(2));
@@ -845,6 +895,7 @@ public:
             const auto host = make();
             host->removeError = "it is locked";
             VmsRig rig(VmsRig::gate(), true, owned(), host);
+
             REQUIRE(base::Text::contains(rig.run("c1", { copyEntry("lab03", "lab01") })[2],
                                          "what was copied is still there: it is locked"));
             UPDRAFT_TRY(rig.runner->owned().size() == 3, 5000);
@@ -853,6 +904,7 @@ public:
         const auto host = make();
         host->unfinished = true;
         VmsRig rig(VmsRig::gate(), true, owned(), host);
+
         rig.run("c1", { copyEntry("lab03", "lab01") });
         UPDRAFT_COMPARE(host->calls, (std::vector<std::string>{ "create lab03" }));
         UPDRAFT_TRY(rig.runner->owned().size() == 3, 5000);
@@ -865,16 +917,20 @@ public:
         std::vector<std::vector<std::string>> calls;
         const std::string from = FusionHost::vmxPath(dir.path(), "lab01");
         const std::string to = FusionHost::vmxPath(dir.path(), "lab02");
+
         const auto folder = [](const std::string& vmx)
         {
             return base::Fs::utf8(base::Fs::path(vmx).parent_path());
         };
 
         REQUIRE(base::Fs::makeDirs(folder(from)));
+
         int code = 0;
+
         const auto exec = [&](const std::string&, const std::vector<std::string>& a)
         {
             calls.push_back(a);
+
             base::Process::Outcome outcome = ok();
 
             if (a.size() > 2 && a[2] == "clone")
@@ -913,7 +969,9 @@ public:
         };
 
         order.sourceId = from;
+
         const VmCreated made = host.create(order);
+
         REQUIRE_MESSAGE(made.code.empty(), made.error);
         UPDRAFT_COMPARE(calls[0],
                         (std::vector<std::string>{ "-T", "fusion", "clone", from, to, "full", "-cloneName=lab02" }));
@@ -922,14 +980,18 @@ public:
         REQUIRE((!base::Fs::existsAny(folder(to) + "/updraft-boot-cl1.vmdk") &&
                  !base::Fs::existsAny(folder(to) + "/updraft-boot-cl1-flat.vmdk")));
         REQUIRE(base::Fs::existsAny(folder(to) + "/lab01-cl1.vmdk"));
+
         // one that failed can be tried again, and says no path
         REQUIRE(base::Fs::removeTree(folder(to)));
         code = 255;
+
         const VmCreated failed = host.create(order);
+
         REQUIRE((failed.id.empty() && !base::Fs::existsAny(folder(to))));
         REQUIRE_MESSAGE(!base::Text::contains(failed.error, dir.path()), failed.error);
 
         constexpr std::int64_t gib = SnapshotHost::kGib;
+
         UPDRAFT_COMPARE(
             FusionHost::capacityFrom("x\nRW 8388608 SPARSE \"a-s001.vmdk\"\nRW 8388608 SPARSE \"a-s002.vmdk\"\n"),
             8 * gib);
@@ -946,7 +1008,9 @@ public:
         REQUIRE(base::Fs::writeFileAtomic(from, "nvme0:0.fileName = \"lab01.vmdk\"\n"));
         REQUIRE(base::Fs::writeFileAtomic(folder(from) + "/lab01.vmdk",
                                           std::string(512, 'K') + "\nRW 8388608 SPARSE \"lab01.vmdk\"\n"));
+
         const VmSource size = host.source(from);
+
         UPDRAFT_COMPARE(size.diskBytes, 4 * gib);
         REQUIRE((size.copyBytes > 0 && size.freeBytes > 0));
     }
@@ -955,6 +1019,7 @@ public:
     {
         std::vector<std::string> args;
         base::Process::Outcome next = ok("A1B2-C4 52:54:00:00:00:22\n");
+
         const auto exec = [&](const std::string&, const std::vector<std::string>& a)
         {
             args = a;
@@ -1045,6 +1110,7 @@ public:
 
         VmRunner::Host otherHost;
         std::string code;
+
         otherHost.result = [&](const std::string&, const std::string&, const std::string& c, const std::string&)
         {
             code = c;
@@ -1054,6 +1120,7 @@ public:
                         R"([{"name":"lab01","hypervisor":"utm","id":"U1","last":"suspended"}])");
         VmEntry entry = copyEntry("lab03", "lab01", "52:54:00:00:00:22");
         entry.hypervisor = "utm";
+
         REQUIRE(runner.start("c1", { { entry } }));
         UPDRAFT_TRY(!code.empty(), 5000);
         UPDRAFT_COMPARE(code, std::string("source-on"));
@@ -1066,9 +1133,11 @@ public:
         test::TempDir dir;
         std::vector<std::vector<std::string>> calls;
         const std::string vmx = FusionHost::vmxPath(dir.path(), "lab01");
+
         const auto exec = [&](const std::string& program, const std::vector<std::string>& args)
         {
             std::vector<std::string> call = { program };
+
             call.insert(call.end(), args.begin(), args.end());
             calls.push_back(call);
 
@@ -1091,6 +1160,7 @@ public:
 
         FusionHost host("/f/vmcli", "/f/vmrun", exec);
         const std::string boot = dir.filePath("boot.img");
+
         base::Fs::writeFileAtomic(boot, std::string(4096, 'x'));
 
         VmCreate order
@@ -1106,10 +1176,13 @@ public:
         };
 
         const VmCreated made = host.create(order);
+
         REQUIRE_MESSAGE(made.code.empty(), made.error);
         UPDRAFT_COMPARE(made.id, vmx);
         UPDRAFT_COMPARE(made.mac, std::string("00:50:56:00:12:34"));
+
         using V = std::vector<std::string>;
+
         UPDRAFT_COMPARE(calls[0], (V
         {
             "/f/vmcli", "VM", "Create", "-n", "lab01", "-d", base::Fs::utf8(base::Fs::path(vmx).parent_path()), "-c",
@@ -1120,6 +1193,7 @@ public:
             "/f/vmcli", vmx, "Disk", "Create", "-f", base::Fs::utf8(base::Fs::path(vmx).parent_path() / "lab01.vmdk"),
             "-a", "lsilogic", "-s", "20GB", "-t", "0"
         }));
+
         std::vector<std::string> entries;
 
         for (std::size_t i = 2; i < calls.size(); ++i)
@@ -1136,9 +1210,11 @@ public:
                             "ethernet0.address=00:50:56:00:12:34", "sata0.present=TRUE", "sata0:0.present=TRUE",
                             "sata0:0.fileName=updraft-boot.vmdk"
                         }));
+
         const std::string descriptor =
             base::Fs::readFile(base::Fs::utf8(base::Fs::path(vmx).parent_path() / "updraft-boot.vmdk"), 4096)
                 .value_or("");
+
         REQUIRE(base::Text::contains(descriptor, "RW 8 FLAT \"updraft-boot.img\" 0\n"));
         REQUIRE(base::Text::contains(descriptor, "createType=\"monolithicFlat\""));
         UPDRAFT_COMPARE(host.create(order).code, std::string("exists")); // never over a VM that is already there
@@ -1156,7 +1232,9 @@ public:
             { "/f/vmrun", "-T", "fusion", "stop", vmx, "hard" },
             { "/f/vmrun", "-T", "fusion", "deleteVM", vmx }
         }));
+
         auto entry = createEntry("lab02");
+
         entry.spec.reset();
         entry.templateName = "debian-base";
         calls.clear();
@@ -1168,6 +1246,7 @@ public:
         }));
         UPDRAFT_COMPARE(FusionHost::guestType({ "amd64", 1, 512, 4, "rhel" }), std::string("rhel9-64"));
         UPDRAFT_COMPARE(FusionHost::guestType({ "arm64", 4, 4096, 64, "windows" }), std::string("arm-windows11-64"));
+
         auto win = createEntry("win01");
         win.spec = fleet::VmSpec{ "arm64", 4, 4096, 64, "windows" };
         std::vector<std::string> winEntries;
@@ -1191,6 +1270,7 @@ public:
     {
         std::vector<std::string> args;
         base::Process::Outcome next = ok("A1B2-C3 52:54:00:00:00:02\n");
+
         const auto exec = [&](const std::string& program, const std::vector<std::string>& a)
         {
             UPDRAFT_COMPARE(program, std::string("/usr/bin/osascript"));
@@ -1202,9 +1282,12 @@ public:
         auto entry = createEntry("lab02", "utm", "52:54:00:00:00:02");
         entry.spec->memoryMib = 4096;
         const VmCreated made = host.create({ entry, "/d", {}, "/d/lab02-boot.img", { "", "bridged:en0" } });
+
         UPDRAFT_COMPARE(made.id, std::string("A1B2-C3"));
         UPDRAFT_COMPARE(made.mac, std::string("52:54:00:00:00:02"));
+
         const std::vector<std::string> values(args.end() - 11, args.end());
+
         UPDRAFT_COMPARE(values, (std::vector<std::string>
         {
             "lab02", "aarch64", "4096", "2", "20480", "bridged", "en0", "52:54:00:00:00:02", "/d/lab02-boot.img",
@@ -1225,7 +1308,9 @@ public:
                                      "virtio-ramfb")); // a VM made by script has no display otherwise
         next.exitCode = 1;
         next.errorOutput = "execution error: Not authorized to send Apple events to UTM. (-1743)";
+
         const VmCreated denied = host.create({ entry, "/d", {}, {}, { "", "shared" } });
+
         UPDRAFT_COMPARE(denied.code, std::string("automation"));
         REQUIRE(!host.start("A1B2-C3").empty());
         next = ok();
@@ -1267,12 +1352,16 @@ public:
         }
 
         REQUIRE(!UtmHost({}).snapshotsUnsupported().empty());
+
         AgentConfig::Vms off = VmsRig::gate();
         off.maxSnapshots = 0;
+
         UPDRAFT_COMPARE(VmsRig(off, true, owned(), host).runner->refusal({ { shot(Op::Revert, "lab01", "s1") } }),
                         std::string("snapshots-off"));
+
         AgentConfig::Vms utmOnly = VmsRig::gate();
         utmOnly.hypervisors = { "utm" };
+
         UPDRAFT_COMPARE(VmsRig(utmOnly, true, owned(), host).runner->refusal({ { shot(Op::Snapshot, "lab01", "s1") } }),
                         std::string("hypervisor-off"));
         REQUIRE(host->calls.empty());
@@ -1286,10 +1375,12 @@ public:
         const auto host = std::make_shared<SnapshotHost>();
         host->names = { "by hand; rm -rf" }; // someone's own: counted, never named
         VmsRig rig(VmsRig::gate(), true, owned(), host);
+
         REQUIRE(!rig.runner->owned()[0].snapshots); // a record from before: not known
         UPDRAFT_COMPARE(rig.run("c1", { shot(Op::Snapshot, "lab01", "s1") })[0], std::string("applied"));
         UPDRAFT_COMPARE(rig.output["c1"],
                         std::string("lab01: snapshot s1 taken (with its memory, 2.00 GiB); the VM is running\n"));
+
         const auto vm = [&]
         {
             const auto hasName = [](const OwnedVm& v)
@@ -1321,19 +1412,23 @@ public:
         REQUIRE(base::Text::contains(rig.output["c3"], "snapshot s1 deleted, 1 other(s) kept"));
         UPDRAFT_COMPARE(vm().snapshots->total, 1);
         REQUIRE(vm().snapshots->taken.empty());
+
         // a VM that is off has no memory to save, and no .vmem is not taken for one
         host->state = VmPower::Stopped;
         rig.run("c4", { shot(Op::Snapshot, "lab01", "s2") });
         REQUIRE(base::Text::contains(rig.output["c4"], "disk only, the VM was off"));
+
         // the record survives a restart
         VmsRig again(VmsRig::gate(), true, rig.registry, host);
         const auto& back = again.runner->owned();
+
         const auto matches = [](const OwnedVm& v)
         {
             return v.name == "lab01";
         };
 
         const auto it = std::ranges::find_if(back, matches);
+
         REQUIRE((it != back.end() && it->snapshots && it->snapshots->taken.size() == 1 &&
                  it->snapshots->taken[0].memory == VmSnapshot::Memory::Without));
     }
@@ -1510,11 +1605,14 @@ public:
         {
             const auto host = std::make_shared<SnapshotHost>();
             AgentConfig::Vms config = VmsRig::gate();
+
             c.setUp(*host, config);
+
             VmsRig rig(config, true, owned(R"({"total":1,"taken":[{"name":"s9","time":"2026-12-21T10:00:00Z"}]})"),
                        host);
             const auto result = rig.run("c1", { named(VmEntry::Op::Stop, "lab02"), shot(c.op, "lab01", "s1") });
             const std::string got = c.what + ": " + result[1] + " " + result[2];
+
             REQUIRE_MESSAGE(result[1] == c.code, got);
             REQUIRE_MESSAGE(host->calls.empty(), c.what);
             REQUIRE_MESSAGE(rig.utm->calls.empty(), c.what); // the entry before it did not run either
@@ -1528,10 +1626,12 @@ public:
     void snapshotFailuresSayWhatWasLeft()
     {
         using Op = VmEntry::Op;
+
         const auto run = [](const std::shared_ptr<SnapshotHost>& host, Op op, OwnedVm* after)
         {
             VmsRig rig(VmsRig::gate(), true, owned(), host);
             const auto result = rig.run("c1", { shot(op, "lab01", "s1") });
+
             UPDRAFT_COMPARE(result[0] + " " + result[1], std::string("failed tool"));
             REQUIRE(base::Text::contains(rig.output["c1"],
                                          result[2])); // the reason reaches the server, not only the agent's log
@@ -1556,6 +1656,7 @@ public:
         auto host = std::make_shared<SnapshotHost>();
         host->takeError = "vmrun snapshot: timed out";
         std::string said = run(host, Op::Snapshot, &after);
+
         has(said, "timed out; the VM is now running, and no snapshot s1 is listed, perhaps not whole");
         UPDRAFT_COMPARE(after.lastOp, std::string("started"));
         host = std::make_shared<SnapshotHost>();
@@ -1595,16 +1696,20 @@ public:
         test::TempDir dir;
         const std::string vmx = FusionHost::vmxPath(dir.path(), "lab01");
         const std::string bundle = base::Fs::utf8(base::Fs::path(vmx).parent_path());
+
         base::Fs::makeDirs(bundle);
         base::Fs::writeFileAtomic(vmx, "memsize = \"2048\"\ncheckpoint.vmState = \"\"\n");
+
         std::vector<V> calls;
         std::vector<V> slow;
         base::Process::Outcome next = ok();
+
         const auto into = [&](std::vector<V>& list)
         {
             return [&](const std::string& program, const V& args)
             {
                 V call = { program };
+
                 call.insert(call.end(), args.begin(), args.end());
                 list.push_back(call);
                 return next;
@@ -1612,6 +1717,7 @@ public:
         };
 
         FusionHost host("/f/vmcli", "/f/vmrun", into(calls), into(slow));
+
         REQUIRE(host.takeSnapshot(vmx, "s1").empty());
         REQUIRE(host.revertTo(vmx, "s1").empty());
         REQUIRE(host.deleteSnapshot(vmx, "s1").empty());
@@ -1641,7 +1747,9 @@ public:
         next.exitCode = 255;
         next.output = "Error: Cannot open VM: " + vmx + ", it is in use\n";
         REQUIRE(host.power(vmx) == VmPower::Unknown);
+
         std::string why;
+
         REQUIRE(!host.snapshots(vmx, &why));
         UPDRAFT_COMPARE(why,
                         std::string("vmrun listSnapshots: exit 255 (Error: Cannot open VM: the VM, it is in use)"));
@@ -1659,7 +1767,9 @@ public:
         put("updraft-boot-000001.vmdk", 40);
         put("lab01-Snapshot1.vmem", 5000);
         put("lab01-Snapshot1.vmsn", 50);
+
         const auto space = host.space(vmx);
+
         REQUIRE(space);
         UPDRAFT_COMPARE(space->snapshotBytes, std::int64_t(5390));
         UPDRAFT_COMPARE(space->largestDelta, std::int64_t(300));
@@ -1680,6 +1790,7 @@ public:
         const auto one = [](const std::string& text)
         {
             const auto countedLines = FusionHost::countedLines(text, "Total snapshots");
+
             return countedLines ? int(countedLines->size()) : -1;
         };
 
@@ -1740,10 +1851,12 @@ public:
         command.action = fleet::CommandAction::Vm;
         command.vms.vms = { named(VmEntry::Op::Start, "nobody") };
         const auto refused = ex.run(command);
+
         UPDRAFT_COMPARE(refused.code, std::string("not-ours"));
         command.vms.vms = { createEntry("lab09") };
         UPDRAFT_COMPARE(ex.run(command).code, std::string("started"));
         UPDRAFT_TRY(rig.results.contains("c-x"), 20000);
+
         std::string err;
         const auto cfg = AgentConfig::fromJson(
             R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT
@@ -1751,6 +1864,7 @@ public:
             R"("vms":{"enabled":true,"hypervisors":["fusion","utm"],"templates":{"debian-base":"/v/b.vmx"},)"
             R"("networks":{"lab":{"fusion":"vmnet1","utm":"bridged:en0"}},"max_vms":4,"max_snapshots":5}})",
             &err);
+
         REQUIRE_MESSAGE(cfg, err);
         UPDRAFT_COMPARE(cfg->vms.dir, std::string("/s/vms"));
         UPDRAFT_COMPARE(cfg->vms.networks.at("lab").utm, std::string("bridged:en0"));

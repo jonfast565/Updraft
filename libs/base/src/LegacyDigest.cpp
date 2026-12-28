@@ -110,6 +110,7 @@ void LegacyDigest::addMd5Block(const std::string& text, std::size_t block, std::
     {
         const std::uint32_t sum =
             wordA + md5Mix(i, wordB, wordC, wordD) + kSines[std::size_t(i)] + words[md5WordIndex(i)];
+
         wordA = wordD;
         wordD = wordC;
         wordC = wordB;
@@ -206,6 +207,7 @@ void LegacyDigest::addSha1Block(const std::string& text, std::size_t block, std:
     for (int i = 0; i < 80; ++i)
     {
         const std::uint32_t sum = rotl(wordA, 5) + sha1Mix(i, wordB, wordC, wordD) + wordE + words[i];
+
         wordE = wordD;
         wordD = wordC;
         wordC = rotl(wordB, 30);

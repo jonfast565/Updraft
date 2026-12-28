@@ -35,6 +35,7 @@ Picture::Between Picture::fallsAt(int i, int count, int sourceCount)
     const std::int64_t most =
         std::max<std::int64_t>(0, (std::int64_t(2 * i + 1) * sourceCount * 256 / (2 * count)) - 128);
     const int at = std::min(int(most >> 8), sourceCount - 1);
+
     return { at, std::min(at + 1, sourceCount - 1), std::uint32_t(most & 255) };
 }
 
@@ -50,6 +51,7 @@ void Picture::scaleRow(const Image& from, const Between& row, const std::vector<
         {
             const std::uint32_t top = upper[column.at * 4 + k] * (256 - part) + upper[column.next * 4 + k] * part;
             const std::uint32_t low = lower[column.at * 4 + k] * (256 - part) + lower[column.next * 4 + k] * part;
+
             *to++ = std::uint8_t((top * (256 - lowerPart) + low * lowerPart) >> 16);
         }
     }

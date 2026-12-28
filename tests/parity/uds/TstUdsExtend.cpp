@@ -67,8 +67,11 @@ public:
         };
 
         const QByteArray want = QJsonDocument(qt).toJson(QJsonDocument::Compact);
+
         UPDRAFT_COMPARE(QByteArray::fromStdString(base::Json(mine).dump()), want);
+
         const auto back = base::Json::parse(want.toStdString());
+
         REQUIRE(back);
         UPDRAFT_COMPARE(back->array(), mine);
     }

@@ -71,6 +71,7 @@ std::string SealedOutput::seal(const Place& at, std::string_view stream, std::st
     }
 
     content.append(data);
+
     const std::string where = about(at);
     const std::string signature = sign(where + content);
 
@@ -81,6 +82,7 @@ std::string SealedOutput::seal(const Place& at, std::string_view stream, std::st
 
     const std::string text = signature + content;
     const std::string letter = SealedLetter::seal(readers, where, text, seed(where, text));
+
     return letter.empty() ? letter : Crypto::toBase64(letter);
 }
 

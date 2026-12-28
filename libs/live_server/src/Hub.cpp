@@ -91,11 +91,13 @@ Hub::~Hub()
 {
     {
         const std::lock_guard guard(d->lock);
+
         d->stopping = true;
     }
 
     d->wake.notify_all();
     d->thread.join();
+
     const std::lock_guard guard(d->lock);
 
     for (auto& [id, line] : d->lines)
@@ -171,6 +173,7 @@ void Hub::Impl::acceptSocket(const http::ResponderPtr& s, const http::Request& r
     const std::uint64_t id = next++;
     http::WebSocket::Events events;
     const auto self = shared_from_this();
+
     events.message = [self, id](const http::WebSocket::Message& m)
     {
         self->hello(id, *m);
@@ -322,6 +325,7 @@ void Hub::update(const std::string& kind, const std::string& key, const Json& fi
 std::size_t Hub::count(const std::string& kind) const
 {
     const std::lock_guard guard(d->lock);
+
     const auto matches = [&](const auto& l)
     {
         return l.second.who.kind == kind && l.second.hello;
@@ -334,6 +338,7 @@ std::optional<Transport> Hub::transportOf(const std::string& kind, const std::st
 {
     const std::lock_guard guard(d->lock);
     const auto it = d->byKey.find({ kind, key });
+
     return it == d->byKey.end() ? std::nullopt : std::optional(d->lines.at(it->second).transport);
 }
 
@@ -478,6 +483,7 @@ void Hub::Impl::tell(std::uint64_t id, int nth)
     }
 
     take(line, id, now->key);
+
     News news;
     news.offers = opt.offers;
 
@@ -521,6 +527,7 @@ void Hub::Impl::take(HubLine& l, std::uint64_t id, const std::string& key)
     }
 
     l.key = key;
+
     auto& holder = byKey[{ l.who.kind, key }];
     const std::uint64_t before = std::exchange(holder, id);
     const auto old = lines.find(before);

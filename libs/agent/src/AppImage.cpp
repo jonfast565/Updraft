@@ -38,6 +38,7 @@ ExternalResult AppImage::failed(std::string why)
 {
     ExternalResult result;
     result.error = std::move(why);
+
     return result;
 }
 
@@ -94,6 +95,7 @@ ExternalResult AppImage::install()
     }
 
     const ExternalResult result = why.empty() ? place() : failed(why);
+
     Fs::removeTree(m_area + "/new");
     return result;
 }
@@ -153,6 +155,7 @@ std::string AppImage::verify() const
     }
 
     const std::string why = CodeSign::byTeam(m_staged, m_spec.signer->teamId);
+
     return about(why.empty() ? CodeSign::notarized(m_staged) : why);
 }
 
@@ -160,6 +163,7 @@ std::string AppImage::verify() const
 bool AppImage::tidy(const std::string& tree)
 {
     constexpr gid_t kAdmin = 80;
+
     const auto one = [](const std::string& path)
     {
         struct stat info;
@@ -222,10 +226,12 @@ ExternalResult AppImage::place()
     }
 
     say(m_name + " is in " + m_host.apps.folder);
+
     ExternalResult result;
     result.application = to;
     result.identifier = identifier(to);
     result.ok = true;
+
     return result;
 }
 
@@ -359,6 +365,7 @@ ExternalResult AppImage::Placed::away() const
 bool AppImage::Placed::back() const
 {
     const std::string there = area + "/removed/" + nameOf(application);
+
     return Fs::existsAny(there) && !Fs::existsAny(application) && std::rename(there.c_str(), application.c_str()) == 0;
 }
 
@@ -372,6 +379,7 @@ base::Process::Options AppImage::limits() const
     base::Process::Options options;
     options.timeoutMs = m_spec.timeoutMinutes * 60 * 1000;
     options.maxOutput = ExternalInstaller::kMaxCapture;
+
     options.cancelled = [this]
     {
         return m_host.cancel && m_host.cancel->load();
@@ -385,6 +393,7 @@ base::Process::Options AppImage::limits() const
 std::string AppImage::identifier(const std::string& app)
 {
     const auto about = mac_apps::AppBundle::read(app);
+
     return about ? about->identifier : std::string();
 }
 

@@ -43,6 +43,7 @@ SystemPart::Seen WindowsFirewall::look(const SystemItem&)
     }
 
     const std::string cut = cutOff();
+
     return { cut.empty() ? SystemState{ Is::Differs, "" } : SystemState{ Is::Failed, cut }, now };
 }
 
@@ -97,6 +98,7 @@ std::string WindowsFirewall::cutOff() const
     }
 
     const int profiles = m_api.current();
+
     const auto letsIn = [&](const Listener& l)
     {
         return lets(*rules, l, profiles);
@@ -108,6 +110,7 @@ std::string WindowsFirewall::cutOff() const
 SystemPart::Done WindowsFirewall::apply(const SystemItem&, const Json&)
 {
     const std::string why = m_api.set({ true, true, true });
+
     return { why.empty(), why };
 }
 
@@ -126,6 +129,7 @@ SystemPart::Done WindowsFirewall::restore(const SystemItem&, const Json& before)
     }
 
     const std::string why = m_api.set(was);
+
     return { why.empty(), why };
 }
 

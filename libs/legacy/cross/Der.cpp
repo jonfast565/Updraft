@@ -12,6 +12,7 @@ std::string_view Der::whole(int tag)
 {
     const std::string_view before = m_left;
     const std::string_view inner = take(tag);
+
     return m_bad ? std::string_view() : before.substr(0, std::size_t(inner.data() + inner.size() - before.data()));
 }
 
@@ -34,6 +35,7 @@ std::string_view Der::take(int tag)
     }
 
     const std::string_view inner(reinterpret_cast<const char*>(p), length);
+
     m_left = m_left.substr(std::size_t(inner.data() - m_left.data()) + length);
     return inner;
 }

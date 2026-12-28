@@ -40,6 +40,7 @@ FleetServer::~FleetServer()
 
     {
         const std::lock_guard lock(m_lock);
+
         m_stopping = true; // workers and the housekeeper may still be at their last step
     }
 
@@ -72,12 +73,14 @@ FleetServer::~FleetServer()
 std::vector<std::string> FleetServer::receivedBodies() const
 {
     std::lock_guard lock(m_bodiesLock);
+
     return m_bodies;
 }
 
 void FleetServer::clearReceivedBodies()
 {
     std::lock_guard lock(m_bodiesLock);
+
     m_bodies.clear();
 }
 
@@ -101,6 +104,7 @@ std::string FleetServer::sqliteFile(const Options& o)
     }
 
     const std::string path = url.substr(7);
+
     return path.rfind("//", 0) == 0 ? path.substr(2) : path;
 }
 
@@ -169,6 +173,7 @@ void FleetServer::startExport()
     }
 
     m_export = std::make_unique<AuditExport>(m_opt.auditExport);
+
     const auto sink = [this](const updraft::fleet::AuditEntry& entry)
     {
         m_export->offer(entry);
@@ -200,6 +205,7 @@ bool FleetServer::startApprovers(std::string* err)
     const auto pushEnvelope = [this](const std::string& envelope, updraft::base::TimePoint now)
     {
         std::string id;
+
         return push(envelope, {}, now, &id);
     };
 
@@ -321,6 +327,7 @@ bool FleetServer::startListening(std::string* err)
     }
 
     m_news->look();
+
     const auto onMachineAnswer = [this](const Request& request)
     {
         return answerMachine(request);
@@ -437,6 +444,7 @@ bool FleetServer::openDatabase(std::string* err)
     }
 
     Retention::prepareStorage(*m_db);
+
     const std::string file = sqliteFile(m_opt);
 
     if (file.empty())
@@ -463,6 +471,7 @@ void FleetServer::makeCare()
     };
 
     m_care = std::make_unique<FleetCare>(*m_db, *m_machines, *m_audit, onCareChanged, m_opt.retention.changesDays);
+
     const auto onHelpChanged = [this]
     {
         m_live->helpChanged();
@@ -474,6 +483,7 @@ void FleetServer::makeCare()
 void FleetServer::makeAlerts()
 {
     m_trustWatch = std::make_unique<TrustWatch>(*m_db, m_updates);
+
     const auto isConnected = [this](const std::string& machine)
     {
         return m_live && !m_live->transportOf(machine).empty();
@@ -517,12 +527,14 @@ void FleetServer::makeAlerts()
 void FleetServer::exclusively(const std::function<void()>& f)
 {
     std::lock_guard lock(m_lock);
+
     f();
 }
 
 Json FleetServer::message(bool ok, const std::string& text)
 {
     Json json;
+
     json.set("message", text).set("ok", ok);
     return json;
 }
@@ -532,6 +544,7 @@ void FleetServer::handle(const ResponderPtr& s, const Request& r)
     if (r.path == "/health")
     {
         Json json;
+
         s->sendJson(200, json.set("ok", true));
         return;
     }
@@ -587,6 +600,7 @@ void FleetServer::handle(const ResponderPtr& s, const Request& r)
 void FleetServer::handleCaller(const ResponderPtr& s, const Request& r, const Caller& caller)
 {
     m_audit->setActor(caller.kind == Caller::Kind::Nobody ? std::string() : caller.label());
+
     const bool goesOn = m_accounts->admit(s, r, caller);
 
     if (goesOn)
@@ -689,6 +703,7 @@ bool FleetServer::handleMachine(const ResponderPtr& s, const Request& r)
 ServerApprover::Answer FleetServer::answerMachine(const Request& r)
 {
     const auto now = Time::now();
+
     const auto body = [&r]
     {
         return HttpServer::parseObject(r.body).value_or(Json());
@@ -889,6 +904,7 @@ void FleetServer::makeMcpDoor()
     const auto updateFile = [this](const std::string& name)
     {
         const auto file = m_updates.find("/updates/" + name);
+
         return file ? updraft::base::Fs::readFile(*file, 16 << 20) : std::nullopt;
     };
 
@@ -950,6 +966,7 @@ bool FleetServer::handleSigning(const ResponderPtr& s, const Request& r, const C
     else if (r.path == "/admin/catalog")
     {
         const std::string missing = m_repository->missingIcon(body["changes"]);
+
         answer = missing.empty() ? m_approver->changeCatalog(body, caller.label(), now)
                                  : ServerApprover::Answer{ 400, message(false, missing) };
 
@@ -987,6 +1004,7 @@ bool FleetServer::handleSigning(const ResponderPtr& s, const Request& r, const C
 void FleetServer::lookForUpdates()
 {
     const std::lock_guard guard(m_lock);
+
     tellOfUpdates();
 }
 
@@ -1175,7 +1193,9 @@ void FleetServer::handleAudit(const ResponderPtr& s, const Request& r)
     }
 
     page->keptDays = m_opt.retention.auditDays.value_or(0);
+
     Json out = page->toJson();
+
     s->sendJson(200, out.set("ok", true));
 }
 
@@ -1211,10 +1231,12 @@ ServerApprover::Answer FleetServer::takeReport(const Request& r, const std::stri
     if (m_opt.keepBodies)
     {
         std::lock_guard lock(m_bodiesLock);
+
         m_bodies.push_back(r.body);
     }
 
     Json answer = takeReports(machine, *object).set("ok", true);
+
     m_alerts->heard(machine, Time::now());
 
     if (!r.client.loopback)
@@ -1242,6 +1264,7 @@ Json FleetServer::takeReports(const std::string& machine, const Json& sent)
 
     int late = 0; // about something the sweep removed: accepted, so the agent stops sending it, and not stored
     const Json current = m_removed->withoutLate(reports, &late);
+
     answer.set("accepted", m_reports->store(current, Time::now()) + late);
 
     if (sent["machine"].asString() == machine)
@@ -1286,6 +1309,7 @@ void FleetServer::answerFor(const std::string& machine, const Json& sent, Json* 
                               ? Json(Json::Array{})
                               : m_commands->deliverable(machine, groups, CommandQueue::Seen::of(sent), Time::now());
     Json tickets = ticketsFor(commands);
+
     answer->set("commands", commands).set("advice", m_machines->advice(machine, Time::now()).toJson());
 
     if (sent["help_seen"].isString())
@@ -1330,6 +1354,7 @@ int FleetServer::staleDays(const std::string& text)
     }
 
     const bool ok = end != begin && end && *end == '\0' && result >= INT32_MIN && result <= INT32_MAX;
+
     return ok ? int(result) : 7;
 }
 
@@ -1371,6 +1396,7 @@ std::optional<bool> FleetServer::handleAdminPart(const ResponderPtr& responder, 
     {
         // for the consoles, which check it against the root they were given
         const Json trust = m_updates.trustAfter(request.query.value("seen"));
+
         responder->sendJson(200, trust.isNull() ? Json(Json::Object{}) : Json().set("trust", trust));
         return true;
     }
@@ -1433,6 +1459,7 @@ bool FleetServer::changeRules(const ResponderPtr& responder, const Request& requ
     if (!object || !(*object)["rules"].isArray() || !m_machines->setRules((*object)["rules"], &why))
     {
         const std::string reason = why.empty() ? "expected {\"rules\":[...]}" : why;
+
         m_audit->rulesRefused(reason, Time::now());
         responder->sendJson(400, message(false, reason));
         return false;
@@ -1508,6 +1535,7 @@ bool FleetServer::handleSearch(const ResponderPtr& s, const Request& r) const
     }
 
     const Json found = m_machines->matching(search.expr, Time::now());
+
     s->sendJson(200, withLines(found).set("undetermined", found["undetermined"]).set("where", where).set("ok", true));
     return true;
 }
@@ -1555,6 +1583,7 @@ Json FleetServer::adminView(const Request& r, const Caller& caller, bool* found)
     const std::string metric = r.query.value("history");
     Json out = metric.empty() ? m_machines->machine(id, now) : m_machines->history(id, metric);
     *found = !out.isNull();
+
     return out;
 }
 
@@ -1567,6 +1596,7 @@ bool FleetServer::handleDesk(const ResponderPtr& s, const Request& r)
     }
 
     Json out = m_desk.describe(port());
+
     s->sendJson(200, out.set("ok", true));
     return true;
 }
@@ -1589,6 +1619,7 @@ bool FleetServer::handleJobs(const ResponderPtr& s, const Request& r)
     }
 
     Json out = m_commands->jobs(machine);
+
     m_removed->annotateJobs(&out);
     s->sendJson(200, out.set("ok", true));
     return true;
@@ -1638,6 +1669,7 @@ bool FleetServer::handleRollout(const ResponderPtr& s, const Request& r)
     const RolloutResults results(*m_db);
     Json out =
         product.empty() ? results.commands(ids, Time::now()) : results.version(product, version, after, Time::now());
+
     s->sendJson(200, out.set("ok", true));
     return true;
 }
@@ -1794,6 +1826,7 @@ bool FleetServer::handlePending(const ResponderPtr& s, const Request& r)
     if (!one && r.method == "GET")
     {
         Json out = m_pending->list(now);
+
         s->sendJson(200, out.set("ok", true));
         return true;
     }
@@ -1857,6 +1890,7 @@ bool FleetServer::handleDrafts(const ResponderPtr& s, const Request& r, const Ca
     if (r.method == "GET")
     {
         const auto out = id.empty() ? std::optional<Json>(m_drafts->list(now)) : m_drafts->state(id, now);
+
         s->sendJson(out ? 200 : 404, out ? Json(*out).set("ok", true) : message(false, "no such draft"));
         return true;
     }
@@ -1909,6 +1943,7 @@ bool FleetServer::handleCommands(const ResponderPtr& s, const Request& r, const 
     if (r.method == "GET")
     {
         Json out = m_commands->list(now);
+
         m_automation->mark(&out, by.readsScripts());
 
         if (RetentionPolicy::limited(m_opt.retention.commandsDays))
@@ -1944,6 +1979,7 @@ std::string FleetServer::push(const std::string& envelope, const DeskRelay::Hold
                               updraft::base::TimePoint now, std::string* id)
 {
     std::string why;
+
     // The relay must have room before a machine can be told to come to it, and gives a place only to a queued command.
     // Requests are handled one at a time, so nothing comes between.
     const auto queue = CommandQueue::open(envelope, &why);
@@ -2026,6 +2062,7 @@ bool FleetServer::handleAutomation(const ResponderPtr& s, const Request& r, cons
                    : verb == "stop"   ? m_automation->stop(by.label(), now)
                    : verb == "resume" ? m_automation->resume(now)
                                       : m_automation->replace(body["replace"].asString(), now);
+
     s->sendJson(a.status, a.body);
     m_live->changed({ "automation", "commands" });
     return true;

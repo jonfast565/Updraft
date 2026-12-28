@@ -76,6 +76,7 @@ std::string Undo::apply(const Action& action)
     bool handled = false;
     const std::string result =
         applyPlatformUndo(action, &handled); // reg_value / reg_tree / service_remove / os_cmd / ls_default
+
     return handled ? result : "unknown undo action '" + text + "'";
 }
 

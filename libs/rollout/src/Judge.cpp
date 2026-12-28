@@ -99,6 +99,7 @@ bool Judge::tripped(const Plan& p, int ring, const RingState& s)
 std::string Judge::haltText(const Plan& p, int ring, const RingState& s)
 {
     const int rate = int((std::int64_t(s.failed) * 100 + s.answers() / 2) / s.answers());
+
     return p.ringName(ring) + ": " + std::to_string(s.failed) + " of the " + std::to_string(s.answers()) +
            " machines that answered failed (" + std::to_string(rate) + "%); the guard rail allows " +
            std::to_string(p.rings[std::size_t(ring)].guard.maxFailurePercent) + "%.";
@@ -188,6 +189,7 @@ void Judge::judgeCurrent(const Plan& p, const Observation& o, Verdict* v)
 Verdict Judge::evaluate(const Plan& p, const Observation& o)
 {
     Verdict verdict;
+
     verdict.rings.resize(p.rings.size());
     verdict.current = int(p.approvedRings.size()) - 1;
     verdict.next = p.approvedRings.size() < p.rings.size() ? verdict.current + 1 : -1;
@@ -298,6 +300,7 @@ void Judge::forgetSends(Plan* p, const std::vector<std::string>& commands, base:
 
     ApprovedRing& last = p->approvedRings.back();
     const int ring = int(p->approvedRings.size()) - 1;
+
     const auto matches = [&](const Send& s)
     {
         return std::ranges::find(commands, s.command) != commands.end();
@@ -319,6 +322,7 @@ void Judge::forgetSends(Plan* p, const std::vector<std::string>& commands, base:
     }
 
     const bool overHalt = last.override && last.override->phase == "halted";
+
     p->approvedRings.pop_back();
 
     if (overHalt)
@@ -339,6 +343,7 @@ bool Judge::forgetRing(Plan* p, std::int64_t policySerial, base::TimePoint now)
 
     const int ring = int(p->approvedRings.size()) - 1;
     const bool overHalt = p->approvedRings.back().override && p->approvedRings.back().override->phase == "halted";
+
     p->note(now, p->ringName(ring) + " was not published: somebody else changed the policy first.");
     p->approvedRings.pop_back();
     p->finished.reset();

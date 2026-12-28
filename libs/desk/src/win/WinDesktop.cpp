@@ -42,6 +42,7 @@ SessionState WinDesktop::sessionState()
     const bool known = info->Level == 1;
     const LONG flags = known ? info->Data.WTSInfoExLevel1.SessionFlags : WTS_SESSIONSTATE_UNKNOWN;
     const WTS_CONNECTSTATE_CLASS state = known ? info->Data.WTSInfoExLevel1.SessionState : WTSDown;
+
     WTSFreeMemory(info);
 
     if (m_everywhere)
@@ -74,6 +75,7 @@ bool WinDesktop::open(Scope scope, std::string* err)
     if (Output::all().empty())
     {
         *err = "this session has no screen that can be shared";
+
         return false;
     }
 
@@ -93,6 +95,7 @@ std::vector<Display> WinDesktop::displays()
     for (const Output& o : Output::all())
     {
         const RECT& rect = o.desc.DesktopCoordinates;
+
         out.push_back(
             { "Display " + std::to_string(out.size() + 1), o.width(), o.height(), rect.left == 0 && rect.top == 0 });
     }
@@ -107,10 +110,12 @@ bool WinDesktop::startCapture(int display, int maxFps, FrameSink sink, std::stri
     if (!m_open || display < 0 || std::size_t(display) >= Output::all().size())
     {
         *err = "no such display";
+
         return false;
     }
 
     m_capturing = true;
+
     auto work = [this, display, maxFps, sink = std::move(sink), apart = PointerTeller(m_pointerSink)]() mutable
     {
         capture(display, maxFps, sink, apart);
@@ -127,6 +132,7 @@ bool WinDesktop::inject(const InputEvent& e, std::string* err)
     if (!m_open)
     {
         *err = "the desktop is not open";
+
         return false;
     }
 
@@ -135,6 +141,7 @@ bool WinDesktop::inject(const InputEvent& e, std::string* err)
     if (in.empty())
     {
         *err = "this key or display does not exist here";
+
         return false;
     }
 
@@ -146,6 +153,7 @@ bool WinDesktop::inject(const InputEvent& e, std::string* err)
     if (SendInput(UINT(in.size()), in.data(), sizeof(INPUT)) != in.size())
     {
         *err = "Windows refused the input (a window with administrator rights may be in front)";
+
         return false;
     }
 
@@ -165,6 +173,7 @@ void WinDesktop::releaseAll()
     const auto version = [this](const InputEvent& e)
     {
         std::vector<INPUT> in = inputs(e);
+
         return in.empty() || SendInput(UINT(in.size()), in.data(), sizeof(INPUT)) == in.size();
     };
 
@@ -179,6 +188,7 @@ void WinDesktop::wake() const
     }
 
     INPUT nudge[] = { mouse(MOUSEEVENTF_MOVE, 1, 0), mouse(MOUSEEVENTF_MOVE, -1, 0) };
+
     SendInput(2, nudge, sizeof(INPUT));
 }
 
@@ -192,6 +202,7 @@ bool WinDesktop::ordinaryDesktop()
     }
 
     const std::wstring name = InputDesktop::nameOf(inputDesktop);
+
     CloseDesktop(inputDesktop);
     return _wcsicmp(name.c_str(), L"Default") == 0;
 }
@@ -241,6 +252,7 @@ void WinDesktop::capture(int display, int maxFps, const FrameSink& sink, Pointer
     auto begunAt = lostAt;
     Clock::time_point last{};
     bool any = false;
+
     SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED); // until this thread ends
 
     while (m_capturing)
@@ -265,6 +277,7 @@ void WinDesktop::capture(int display, int maxFps, const FrameSink& sink, Pointer
 
         Frame frame;
         const auto got = dup->next(&frame, 100, apart);
+
         lostAt = Clock::now();
 
         if (got == Duplication::Got::Lost)
@@ -299,6 +312,7 @@ bool WinDesktop::duplicate(int display, std::optional<Duplication>* dup) const
     }
 
     const auto all = Output::all();
+
     dup->emplace();
 
     if (std::size_t(display) < all.size() && (*dup)->begin(all[std::size_t(display)]))
@@ -316,6 +330,7 @@ void WinDesktop::ended(const std::string& reason)
 
     {
         const std::lock_guard lock(m_lock);
+
         f = m_ended;
     }
 
@@ -333,6 +348,7 @@ INPUT WinDesktop::mouse(DWORD flags, LONG x, LONG y, LONG data)
     i.mi.dy = y;
     i.mi.mouseData = DWORD(data);
     i.mi.dwFlags = flags;
+
     return i;
 }
 
@@ -343,6 +359,7 @@ INPUT WinDesktop::key(WORD vk, WORD scan, DWORD flags)
     i.ki.wVk = vk;
     i.ki.wScan = scan;
     i.ki.dwFlags = flags;
+
     return i;
 }
 

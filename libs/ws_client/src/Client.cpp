@@ -26,6 +26,7 @@ namespace
 std::unique_ptr<asio::ssl::context> tlsFor(const Client::Options& o, const std::string& host)
 {
     auto ctx = std::make_unique<asio::ssl::context>(asio::ssl::context::tls_client);
+
     SSL_CTX_set_min_proto_version(ctx->native_handle(), TLS1_2_VERSION);
     ctx->set_verify_mode(asio::ssl::verify_peer);
 
@@ -35,6 +36,7 @@ std::unique_ptr<asio::ssl::context> tlsFor(const Client::Options& o, const std::
     }
 
     error_code error;
+
     ctx->load_verify_file(o.caFile, error);
     ctx->set_verify_callback(asio::ssl::host_name_verification(host));
     return error ? nullptr : std::move(ctx);
@@ -56,6 +58,7 @@ Client::Client(Options o)
         if (auto ctx = tlsFor(o, target->host))
         {
             auto& ref = *ctx;
+
             d = std::make_unique<Socket<asio::ssl::stream<beast::tcp_stream>>>(std::move(o), *target, std::move(ctx),
                                                                                ref);
         }

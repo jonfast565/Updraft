@@ -51,9 +51,14 @@ TEST_CASE("fuzz: form")
     {
         const std::string text = mutate(rng, kForm);
         const FormSource source(text);
+
         check(text, source.addPage("New"));
         source.programName();
-        check(text, source.addRequirement({ .kind = "memory", .values = { "1GB" } }));
+        check(text, source.addRequirement(
+        {
+            .kind = "memory",
+            .values = { "1GB" }
+        }));
 
         for (int r = 0; r < int(source.requirements().size()); ++r)
         {
@@ -71,6 +76,7 @@ TEST_CASE("fuzz: form")
             {
                 uds::FieldIR to = source.pages()[std::size_t(p)].fields[std::size_t(n)].ir;
                 to.var = "RENAMED";
+
                 check(text, source.change(p, n, to));
                 check(text, source.move(p, n, 1));
                 check(text, source.removeField(p, n));
@@ -87,6 +93,7 @@ TEST_CASE("fuzz: completion")
         const std::u16string wide = base::Text::toUtf16(mutate(rng, kForm));
         const std::size_t at = rng.bounded(std::uint32_t(wide.size() + 1));
         const auto one = uds::Completion::at(wide, at);
+
         REQUIRE(one.length >= 0);
         REQUIRE(std::size_t(one.length) <= at);
     }

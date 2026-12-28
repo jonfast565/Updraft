@@ -2,7 +2,7 @@
 // | File:        Stream.h                                                                            |
 // | Description: The surfaces for pictures of one size.                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../H264Headers.h"
@@ -76,6 +76,7 @@ private:
     {
         VAImage image{};
         image.image_id = VA_INVALID_ID;
+
         return image;
     }();
     int m_turn = 0;

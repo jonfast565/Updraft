@@ -116,6 +116,7 @@ public:
         ScriptWorld world;
         ScriptEditorDesk* desk = opened(world);
         ScriptSource* source = desk->source();
+
         UPDRAFT_COMPARE(source->interpreter(), QString("bash"));
 
         for (const QByteArray& b :
@@ -137,6 +138,7 @@ public:
         };
 
         const QByteArray bytes = "\xEF\xBB\xBFWrite-Output 1\r\nWrite-Output \xC2\xA0 2";
+
         REQUIRE(updraft::test::writeFile(in("a.ps1"), bytes));
         UPDRAFT_COMPARE(source->openFile(in("a.ps1"), source->interpreter()), QString());
         UPDRAFT_COMPARE(source->interpreter(), QString("powershell"));
@@ -180,6 +182,7 @@ public:
     {
         QTemporaryDir kept;
         QString store;
+
         const auto drafts = [&store]
         {
             return QDir(store).entryList({ "*.draft" });
@@ -187,14 +190,19 @@ public:
 
         {
             ScriptWorld world;
+
             store = world.dir.filePath("drafts");
+
             ScriptEditorDesk* desk = opened(world);
             ScriptSource* source = desk->source();
             QQuickWindow* in = window(world);
+
             source->newScript("python3");
             typed(world, QString::fromUtf8("token = 'abc'\xC2\xA0\n\xC2\xA0"));
             UPDRAFT_TRY_COMPARE(drafts().size(), qsizetype(1), 10000);
+
             const QString draft = store + "/" + drafts().first();
+
 #ifndef Q_OS_WIN
             UPDRAFT_COMPARE(int(QFile::permissions(draft) & 0x0077), 0); // the owner's alone
 #endif
@@ -212,6 +220,7 @@ public:
             {
                 // another console leaves a draft alone whose editor is open
                 ScriptDrafts other(store);
+
                 REQUIRE(!other.recover().has_value());
             }
 
@@ -226,10 +235,12 @@ public:
             UPDRAFT_TRY(open(in, "unsavedSheet"), 5000);
             REQUIRE(QuickLook::click(in, "yes"));
             REQUIRE((in->isVisible() && source->modified()));
+
             // another script from the console gets a tab of its own
             world.core.scriptDesk()->openText({ "sh", "echo other\n", "From elsewhere.", {} });
             UPDRAFT_COMPARE(world.made->editor()->tabs()->rowCount(), 2);
             REQUIRE((editor(world)->source()->body() == "echo other\n" && source->body().startsWith("token")));
+
             // the crash: the draft is left behind by an editor that is gone
             REQUIRE(QFile::copy(draft, kept.filePath("kept")));
             in->close();
@@ -241,11 +252,14 @@ public:
         }
 
         ScriptWorld world;
+
         store = world.dir.filePath("drafts");
         REQUIRE(QDir().mkpath(store));
         REQUIRE(QFile::copy(kept.filePath("kept"), store + "/dead.draft"));
         REQUIRE(QFile::copy(kept.filePath("kept"), store + "/dead2.draft"));
+
         ScriptSource* source = opened(world)->source();
+
         UPDRAFT_COMPARE(world.made->editor()->tabs()->rowCount(), 2); // each has its tab, and there is no empty one
         world.made->editor()->tabs()->close(1);
         world.made->editor()->desk()->source()->answer(ScriptSource::Discard);
@@ -268,7 +282,9 @@ public:
         ScriptWorld world;
         ScriptEditorDesk* desk = opened(world, { ScriptWorld::kMac, ScriptWorld::kPc });
         ScriptSource* source = desk->source();
+
         source->openText("zsh", "#!/bin/bash\r\npassword=hunter22\r\n", {});
+
         const auto has = [desk](const QString& text)
         {
             for (const QVariantMap& r : desk->warnings()->rows())
@@ -288,6 +304,7 @@ public:
         REQUIRE(has("CRLF"));
         UPDRAFT_COMPARE(desk->tabs().first(), QString("Warnings (4)"));
         UPDRAFT_COMPARE(desk->whyNotRun(), QString()); // advice only
+
         QString second;
 
         for (const QVariantMap& r : desk->warnings()->rows())
@@ -301,6 +318,7 @@ public:
         UPDRAFT_TRY(QuickLook::item(window(world), second), 5000);
         REQUIRE(QuickLook::click(window(world), second));
         UPDRAFT_COMPARE(source->document()->line(), 2);
+
         const auto full = [&](const QByteArray& body)
         {
             source->openText("sh", body, {});
@@ -329,14 +347,18 @@ public:
         REQUIRE(!QuickLook::enabled(window(world), "run"));
         world.type(window(world), "editorLimit", "10");
         desk->checks()->add();
+
         const QString first = desk->checks()->rows()->rows()[0]["key"].toString();
+
         desk->checks()->setValue(first, "zero");
         UPDRAFT_COMPARE(desk->checks()->rows()->rows()[0]["problem"].toString(),
                         QString("An exit code is a whole number."));
         world.look(window(world), "editor-2-problems");
         desk->checks()->setValue(first, "0");
         desk->checks()->add();
+
         const QString other = desk->checks()->rows()->rows()[1]["key"].toString();
+
         desk->checks()->setKind(other, 3);
         desk->checks()->setValue(other, "bin/test");
         REQUIRE(desk->whyNotRun().contains("whole path"));
@@ -345,8 +367,10 @@ public:
         REQUIRE(desk->whyNotRun().contains("has this name"));
         desk->checks()->setName(other, "up");
         UPDRAFT_COMPARE(desk->whyNotRun(), QString());
+
         QString why;
         const auto answer = desk->request(&why);
+
         REQUIRE(answer);
         UPDRAFT_COMPARE(answer->script.args, (std::vector<std::string>{ "--role", "two words" }));
         UPDRAFT_COMPARE(answer->script.timeoutSec, 600);
@@ -371,6 +395,7 @@ public:
         }
 
         QElapsedTimer timer;
+
         timer.start();
         source->openText("bash", body, {});
 
@@ -390,6 +415,7 @@ public:
         ScriptWorld world;
         ScriptEditorDesk* desk = opened(world);
         QQuickWindow* in = window(world);
+
         world.look(in, "editor-0-empty");
         desk->source()->openText(
             "bash", kClean,
@@ -409,7 +435,9 @@ public:
         UPDRAFT_COMPARE(desk->whyNotRun(), QString());
         desk->source()->document()->goToLine(7);
         world.look(in, "editor-1-script");
+
         QObject* finder = QuickLook::item(in, "script");
+
         REQUIRE(finder);
         REQUIRE(QuickLook::click(in, "editMenu"));
         UPDRAFT_TRY(QuickLook::item(in, "menuFind"), 5000);
@@ -447,10 +475,12 @@ public:
         const auto in = quick_style::Engine::shared().window(
             "Updraft.Fleet", "EditorMain",
             { { "docs", QVariant::fromValue(&docs) }, { "fleet", QVariant::fromValue(world.desk()) } });
+
         in->show();
         in->requestActivate();
         UPDRAFT_TRY(in->isActive(), 5000);
         docs.desk()->source()->openText("sh", "echo dir dir\n", {});
+
         // with the text a keyboard sends along: none, or a control character on Linux
         const auto press = [&in](Qt::Key key, Qt::KeyboardModifiers with, const QString& text = {})
         {
@@ -492,7 +522,9 @@ public:
 
         press(Qt::Key_F, Qt::ControlModifier | Qt::AltModifier);
         UPDRAFT_TRY(shown("replaceAll"), 5000);
+
         int asked = 0;
+
         const auto ask = [&asked](const QString&)
         {
             ++asked;
@@ -523,9 +555,11 @@ public:
         one.name = "<b>fix</b>.ps1";
         one.target.machines = { ScriptWorld::kMac };
         std::optional<ScriptDesk::Confirmation> got;
+
         const auto ask = [&](const ScriptRunRequest& q, const QJsonArray& machines)
         {
             got.reset();
+
             const auto peer = [&got](const ScriptDesk::Confirmation& c)
             {
                 got = c;
@@ -596,6 +630,7 @@ public:
         ScriptRunRequest all = one;
         all.target = {};
         all.target.all = true;
+
         ask(all, many);
         UPDRAFT_TRY(open(world.w(), "runSheet"), 5000);
         REQUIRE(review->counts());
@@ -632,6 +667,7 @@ public:
     {
         ScriptWorld world;
         PrivateScripts* scripts = world.core.privateScripts();
+
         const auto say = [scripts](certs::EnrolledMachine::Standing pc)
         {
             PrivateScripts::Machines all;
@@ -643,6 +679,7 @@ public:
                 machine.key = base::Crypto::generateKeyPair().publicKey;
                 machine.access = "open";
                 machine.standing = id == std::string(ScriptWorld::kPc) ? pc : certs::EnrolledMachine::Standing::Vouched;
+
                 all.push_back(machine);
             }
 
@@ -651,6 +688,7 @@ public:
 
         using Standing = certs::EnrolledMachine::Standing;
         ScriptEditorDesk* desk = opened(world);
+
         desk->source()->openText("sh", "echo hello\n", {});
         desk->target()->setKind(TargetModel::Everyone);
         test::Wait::wait(300); // the list it asked for when it opened
@@ -660,7 +698,9 @@ public:
         REQUIRE(QuickLook::click(window(world), "run"));
         UPDRAFT_TRY(open(window(world), "runSheet"), 5000); // in the window that is used, and only there
         REQUIRE(!open(world.w(), "runSheet"));
+
         RunReview* review = world.desk()->review();
+
         UPDRAFT_TRY(review->missed().isEmpty(), 10000); // it asked the server again, which knows better than this test
         say(Standing::Open);
         world.type(window(world), "runCounted", "2");
@@ -700,6 +740,7 @@ public:
         ScriptWorld world;
         std::optional<rollout::Plan> staged;
         std::function<void()> saved;
+
         const auto stage = [&](const rollout::Plan& p, std::function<void()> then)
         {
             staged = p;
@@ -707,7 +748,9 @@ public:
         };
 
         world.core.setStage(stage);
+
         ScriptEditorDesk* desk = opened(world);
+
         desk->source()->openText("bash", "echo \xC2\xA0 1", {});
         desk->setArguments("a \"b c\"");
         desk->checks()->setText("ok exit-code 0");
@@ -741,6 +784,7 @@ public:
     {
         ScriptWorld world;
         ScriptEditorDesk* desk = opened(world, { ScriptWorld::kMac });
+
         // the arguments and checks of a script the server holds are shown, not hidden
         fleet::Script script;
 
@@ -769,8 +813,10 @@ public:
         UPDRAFT_COMPARE(desk->target()->target().machines, std::vector<std::string>{ ScriptWorld::kPc });
         UPDRAFT_COMPARE(desk->reach(), QString::fromUtf8("0 machines will run it · 1 can't run sh and will refuse")
                                            .replace("sh", desk->source()->languages()[desk->source()->language()]));
+
         fleet_client::Session viewer;
         viewer.role = "viewer";
+
         world.core.session()->gate()->setSession(viewer);
         emit desk->changed();
         REQUIRE(!desk->whyNotRun().isEmpty());
@@ -803,16 +849,20 @@ public:
         fixture.publisher = world.me.who;
         fixture.fleet = world.me.fleet;
         std::string why;
+
         REQUIRE(fixture.init());
         world.me.saveKey();
         fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
         fixture.setPolicy(1, "1.0.0");
+
         AgentConfig cfg = fixture.config();
         cfg.report.url = world.base().toStdString() + "/v1/report";
         cfg.report.telemetry = true;
         cfg.report.commands = true;
         cfg.scripts.enabled = true;
+
         test::TestMachines::letIn(world.server, cfg.stateDir);
+
         const std::string os = base::Platform::osName(base::Platform::currentOs());
 
         for (const Probe& p : kProbes)
@@ -824,9 +874,12 @@ public:
         }
 
         TestEngine agent(cfg);
+
         REQUIRE_MESSAGE(agent.start(&why), why);
         REQUIRE(runUntilIdle(agent));
+
         QTimer asks; // the agent asks for commands at each check
+
         const auto onTimeout = [&agent]
         {
             agent.checkNow();
@@ -834,7 +887,9 @@ public:
 
         QObject::connect(&asks, &QTimer::timeout, &asks, onTimeout);
         asks.start(250);
+
         QString me;
+
         UPDRAFT_TRY((test::Refresher::again(world.client),
                      [&]
                      {
@@ -857,9 +912,11 @@ public:
         ScriptEditorDesk* scriptEditorDesk = opened(world, { me });
         QQuickWindow* in = window(world);
         ScriptDesk* desk = world.core.scriptDesk();
+
         const auto go = [&](const QByteArray& body)
         {
             const QString before = desk->lastCommand();
+
             REQUIRE(QuickLook::click(in, "run"));
             UPDRAFT_TRY(open(in, "runSheet"), 5000);
             UPDRAFT_COMPARE(world.desk()->review()->fingerprint(), ScriptText::fingerprint(body));
@@ -895,11 +952,14 @@ public:
             const QByteArray body = QByteArray(p.body) +
                                     QByteArray::fromStdString(fleet::ScriptLanguages::find(p.id)->lineComment) +
                                     " tab\t nbsp\xC2\xA0 caf\xC3\xA9 \xF0\x9F\x98\x80 no newline  ";
+
             UPDRAFT_COMPARE(scriptEditorDesk->source()->openText(p.id, body, {}), QString());
             go(body);
             finished();
+
             const QByteArray file =
                 QByteArray::fromStdString(fleet::ScriptLanguages::fileBytes(p.id, body.toStdString()));
+
             UPDRAFT_TRY_COMPARE(printed(), ScriptText::fingerprint(file), 20000);
             ++ran;
         }
@@ -915,6 +975,7 @@ public:
             // CRLF is kept too
             const QByteArray body =
                 "import hashlib\r\nprint(hashlib.sha256(open(__file__, 'rb').read()).hexdigest())\r\n";
+
             scriptEditorDesk->source()->openText("python3", body, {});
             go(body);
             finished();
@@ -923,12 +984,15 @@ public:
 
         // again on the same machine: the same script does not ask, a changed one does
         const QByteArray quick = "echo the-secret-word\n";
+
         scriptEditorDesk->source()->openText("sh", quick, {});
         go(quick);
         finished();
         scriptEditorDesk->source()->openText("sh", quick, {});
         UPDRAFT_TRY(!scriptEditorDesk->againAsks(), 10000);
+
         QString before = desk->lastCommand();
+
         REQUIRE(QuickLook::click(in, "runAgain"));
         REQUIRE(!open(in, "runSheet"));
         UPDRAFT_TRY(desk->lastCommand() != before, 20000);
@@ -946,14 +1010,19 @@ public:
         UPDRAFT_TRY(open(in, "runSheet"), 5000);
         REQUIRE(QuickLook::click(in, "yes"));
         UPDRAFT_TRY(desk->lastCommand() != before, 20000);
+
         // and Stop ends it: its own signed command, asked for in this window
         UPDRAFT_TRY(printed().contains("changed"), 20000);
         UPDRAFT_TRY(QuickLook::enabled(in, "stop"), 20000);
+
         // another tab sends one meanwhile: Stop and Run again are still about what each tab ran itself
         EditorTabs* tabs = world.made->editor()->tabs();
         const QString running = scriptEditorDesk->live()->command();
+
         tabs->startNew();
+
         ScriptEditorDesk* second = editor(world);
+
         REQUIRE((second != scriptEditorDesk && !second->ran() && !second->whyNotAgain().isEmpty() &&
                  !second->whyNotStopAll().isEmpty()));
         second->source()->openText("sh", "echo second\n", {});
@@ -974,6 +1043,7 @@ public:
 
         // the history has the same text, and opens it here with its label
         ScriptsDesk* past = world.desk()->scripts();
+
         world.desk()->setPlace(ConsoleDesk::Scripts);
         UPDRAFT_TRY(!past->script().isEmpty(), 20000);
         past->choose(running + "/" + me); // the newest may be the other tab's

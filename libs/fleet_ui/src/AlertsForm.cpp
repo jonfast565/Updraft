@@ -104,6 +104,7 @@ void AlertsForm::take(const QJsonObject& answer)
 {
     std::string why;
     const auto read = AlertSettings::read(QtJson::fromQt(answer[u"settings"]), &why);
+
     m_ready = read.has_value();
     m_problem = read ? QString() : q(why);
 
@@ -124,6 +125,7 @@ void AlertsForm::fill()
     m_now = m_saved;
     m_touched.clear();
     m_minutes.clear();
+
     QStringList to;
 
     for (const std::string& a : m_now.mail.to)
@@ -163,6 +165,7 @@ int AlertsForm::minutesOf(const QString& text)
 {
     bool ok = false;
     const int n = text.trimmed().toInt(&ok);
+
     return ok ? n : -1;
 }
 
@@ -170,6 +173,7 @@ int AlertsForm::minutesOf(const QString& text)
 void AlertsForm::showRules()
 {
     QList<QVariantMap> rows;
+
     const auto add = [&](const QString& id, const QString& title)
     {
         const auto hasRule = [&](const AlertSettings::Rule& r)
@@ -211,6 +215,7 @@ void AlertsForm::showRules()
     {
         const QString id = r[u"id"].toString();
         const QString title = r[u"title"].toString();
+
         there << id;
         add(id, title.isEmpty() ? id : title);
     }
@@ -247,6 +252,7 @@ void AlertsForm::flip(bool* what, bool on)
     }
 
     *what = on;
+
     edit();
 }
 
@@ -352,6 +358,7 @@ QStringList AlertsForm::problems() const
 void AlertsForm::tick(const QString& rule)
 {
     const std::string id = rule.toStdString();
+
     const auto hasRule = [&](const AlertSettings::Rule& r)
     {
         return r.rule == id;
@@ -365,6 +372,7 @@ void AlertsForm::tick(const QString& rule)
         };
 
         const auto before = std::ranges::find_if(m_saved.rules, matches);
+
         m_now.rules.push_back(before == m_saved.rules.end() ? AlertSettings::Rule{ id, 0 } : *before);
     }
 
@@ -399,6 +407,7 @@ QString AlertsForm::contactHint() const
 
     const int minutes = std::max(most, m_now.contact.minutes);
     const QString span = minutes < 120 ? tr("%1 minutes").arg(minutes) : tr("%1 hours").arg((minutes + 59) / 60);
+
     return live == 0 ? tr("No machine has a live line: it takes up to %1.").arg(span)
                      : tr("%1 machines have no live line: for them it takes up to %2.").arg(others).arg(span);
 }
@@ -424,6 +433,7 @@ AlertsForm::AlertSettings AlertsForm::with(const QString& password, const QStrin
     settings.mail.password = password.toStdString();
     settings.mail.passwordSet = passwordSet();
     settings.webhook.secret = secret.trimmed().toStdString();
+
     return settings;
 }
 
@@ -476,6 +486,7 @@ QString AlertsForm::whyNotTest(bool hook, const QString& password, const QString
     AlertSettings settings = with(password, secret);
     settings.contact = {};
     settings.quiet = {};
+
     settings.rules.clear();
     settings.mail.on = !hook;
     settings.webhook.on = hook;
@@ -491,7 +502,9 @@ void AlertsForm::save(const QString& password, const QString& secret)
 
     m_busy = true;
     say({}, Tone::Neutral);
+
     const std::string body = with(password, secret).toJson(true).dump();
+
     auto done = [this, self = QPointer(this)](int status, const QJsonObject& answer)
     {
         if (!self)
@@ -524,6 +537,7 @@ void AlertsForm::test(bool hook, const QString& password, const QString& secret)
 
     m_busy = true;
     say(tr("Sending a test."), Tone::Neutral);
+
     AlertSettings settings = with(password, secret);
 
     if (hook)
@@ -538,8 +552,10 @@ void AlertsForm::test(bool hook, const QString& password, const QString& secret)
     settings.contact = {};
     settings.quiet = {};
     settings.rules.clear();
+
     const std::string body =
         base::Json().set("by", hook ? "webhook" : "mail").set("settings", settings.toJson(true)).dump();
+
     auto done = [this, self = QPointer(this), hook](int status, const QJsonObject& answer)
     {
         if (!self)

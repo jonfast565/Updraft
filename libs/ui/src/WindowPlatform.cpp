@@ -21,6 +21,7 @@ QByteArray WindowPlatform::of(const QByteArray& wayland, const QByteArray& x11, 
 void WindowPlatform::choose()
 {
     const QByteArray platform = of(qgetenv("WAYLAND_DISPLAY"), qgetenv("DISPLAY"), qgetenv(kPlatform));
+
     ours = !platform.isEmpty();
 
     if (ours)

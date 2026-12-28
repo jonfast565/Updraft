@@ -28,6 +28,7 @@ Task<int> sum(Scheduler& s, std::string* trace)
 {
     const int currentSleepThen = co_await sleepThen(s, 20ms, 1, trace);
     const int otherSleepThen = co_await sleepThen(s, 5ms, 2, trace);
+
     co_return currentSleepThen + otherSleepThen;
 }
 
@@ -58,6 +59,7 @@ Task<std::string> get(FakeHttp& http, Scheduler& s, std::string url, bool* after
     request.url = std::move(url);
     FetchResult res = co_await Fetch(http, s, request, cap);
     *after = true;
+
     co_return res.ok() ? std::to_string(res.response.status) + ":" + res.body : "error:" + res.error->message;
 }
 
@@ -71,13 +73,16 @@ public:
         EventLoop loop;
         std::string trace;
         Task<int> task = sum(loop, &trace);
+
         REQUIRE(!task.done()); // lazy: nothing runs before start()
+
         const auto err = [&]
         {
             loop.stop();
         };
 
         task.start(err);
+
         const auto callback = [&]
         {
             loop.stop();
@@ -94,6 +99,7 @@ public:
     {
         EventLoop loop;
         Task<std::string> task = catches(loop);
+
         const auto err = [&]
         {
             loop.stop();
@@ -102,7 +108,9 @@ public:
         task.start(err);
         loop.run();
         UPDRAFT_COMPARE(task.result(), std::string("caught boom"));
+
         Task<void> bare = throwsAfter(loop);
+
         const auto stopLoop = [&]
         {
             loop.stop();
@@ -120,6 +128,7 @@ public:
         EventLoop loop;
         std::string trace;
         Timer once(loop);
+
         const auto callback = [&]
         {
             trace += "o";
@@ -128,7 +137,9 @@ public:
         once.setCallback(callback);
         once.start(50ms);
         once.start(5ms); // restarted: fires once, at the new time
+
         auto dropped = std::make_unique<Timer>(loop);
+
         const auto traceDropped = [&]
         {
             trace += "x";
@@ -137,7 +148,9 @@ public:
         dropped->setCallback(traceDropped);
         dropped->start(5ms);
         dropped.reset(); // destroyed while armed: never fires
+
         Timer stopped(loop);
+
         const auto traceStopped = [&]
         {
             trace += "s";
@@ -147,9 +160,12 @@ public:
         stopped.start(5ms);
         stopped.stop();
         REQUIRE(!stopped.isActive());
+
         Timer repeat(loop);
         int n = 0;
+
         repeat.setRepeating(true);
+
         const auto traceRepeat = [&]
         {
             trace += "r";
@@ -162,6 +178,7 @@ public:
 
         repeat.setCallback(traceRepeat);
         repeat.start(2ms);
+
         const auto stopLoop = [&]
         {
             loop.stop();
@@ -180,13 +197,16 @@ public:
         EventLoop loop;
         std::string trace;
         auto t = std::make_unique<Task<int>>(sum(loop, &trace));
+
         t->start();
+
         const auto callback = [&]
         {
             t.reset();
         };
 
         loop.after(2ms, callback);
+
         const auto stopLoop = [&]
         {
             loop.stop();
@@ -204,6 +224,7 @@ public:
         std::string trace;
         auto t = std::make_unique<Task<int>>(sleepThen(loop, 1ms, 7, &trace));
         int value = 0;
+
         const auto err = [&]
         {
             value = t->result();
@@ -223,6 +244,7 @@ public:
         FakeHttp http;
         bool after = false;
         Task<std::string> task = get(http, loop, "https://example.com/a", &after);
+
         const auto err = [&]
         {
             loop.stop();
@@ -242,6 +264,7 @@ public:
         FakeHttp http;
         bool after = false;
         Task<std::string> task = get(http, loop, "https://example.com/big", &after, 4);
+
         const auto err = [&]
         {
             loop.stop();
@@ -259,8 +282,11 @@ public:
         FakeHttp http;
         bool after = false;
         auto text = std::make_unique<Task<std::string>>(get(http, loop, "https://example.com/slow", &after));
+
         text->start();
+
         const auto call = http.last;
+
         text.reset();
         REQUIRE(call->aborted);
         REQUIRE(!after);
@@ -273,9 +299,11 @@ public:
         FakeHttp http;
         bool after = false;
         auto text = std::make_unique<Task<std::string>>(get(http, loop, "https://example.com/x", &after));
+
         text->start();
         http.complete("late");
         text.reset();
+
         const auto callback = [&]
         {
             loop.stop();

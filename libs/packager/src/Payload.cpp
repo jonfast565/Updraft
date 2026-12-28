@@ -36,6 +36,7 @@ std::string Payload::gather(const Finding& found, const std::string& folder, std
 std::string Payload::copy(const std::string& from, const std::string& to)
 {
     std::error_code ec;
+
     fs::copy_file(Fs::path(from), Fs::path(to), ec);
     return ec ? "cannot copy " + Fs::utf8(Fs::path(from).filename()) + ": " + ec.message() : std::string();
 }

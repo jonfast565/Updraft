@@ -3,7 +3,7 @@
 // | Description: The state of one script run as it executes: variables, install log, current error   |
 // |              and step counts.                                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Flow.h"
@@ -69,6 +69,7 @@ public:
     void init(const std::string& mode)
     {
         const SystemContext& context = opt.system;
+
         auto put = [&](const char* k, const std::string& v)
         {
             vars[k] = base::Fs::cleanPath(Strings::normalizePath(v));
@@ -81,11 +82,13 @@ public:
         put("APPDATA", context.appData);
         put("LOCALAPPDATA", context.localAppData);
         put("DESKTOP", context.desktop);
+
         // all users' Start Menu when the installer runs elevated (a per-user one would only show for the admin account)
         put("SMPROGRAMS", prog.execLevel == "admin" && !context.commonStartMenuPrograms.empty()
                               ? context.commonStartMenuPrograms
                               : context.startMenuPrograms);
         put("PROGRAMDATA", context.programData);
+
         // the standard place for applications, by who installs: the same script works on every OS
         put("APPDIR",
             prog.execLevel == "admin" && !context.appDirAdmin.empty() ? context.appDirAdmin : context.appDirUser);
@@ -141,10 +144,12 @@ public:
         if (dir.empty())
         {
             *err = "no installation directory (script has no InstallDir)";
+
             return false;
         }
 
         const std::string clean = base::Fs::cleanPath(Strings::normalizePath(dir));
+
         vars["INSTDIR"] = clean;
         vars["OUTDIR"] = clean;
         return true;
@@ -184,6 +189,7 @@ public:
     std::optional<std::string> expand(const std::string& s, std::string* err, bool command = false)
     {
         std::string why;
+
         const auto lookup = [this](const std::string& n) -> std::optional<std::string>
         {
             const auto it = vars.find(n);
@@ -228,6 +234,7 @@ public:
     bool fromAnswers(const std::string& raw) const
     {
         bool any = false;
+
         const auto each = [&](const std::string& n)
         {
             any = any || answers.contains(n);
@@ -247,6 +254,7 @@ public:
         }
 
         const std::string path = env.path(value);
+
         const auto below = [&](const std::string& folder)
         {
             return !folder.empty() && folder != "/" && path.starts_with(folder + "/");
@@ -279,6 +287,7 @@ public:
     {
         std::string out;
         bool stopped = false;
+
         // the value of each variable is taken as it comes; text after the first answer is left out
         const auto lookup = [&](const std::string& n) -> std::optional<std::string>
         {
@@ -350,6 +359,7 @@ public:
         if (kind == "not")
         {
             const auto holds = eval(condition["c"], err);
+
             return holds ? std::optional<bool>(!*holds) : std::nullopt;
         }
 
@@ -369,6 +379,7 @@ public:
         }
 
         *err = "unknown condition kind '" + kind + "'";
+
         return std::nullopt;
     }
 
@@ -379,6 +390,7 @@ public:
         event.line = in.line;
         event.kind = kind;
         event.op = in.op;
+
         return event;
     }
 
@@ -438,6 +450,7 @@ public:
         }
 
         const int idx = opCounter++;
+
         env.opIndex = idx;
         progress(idx, std::max(opEstimate, idx + 1), in.op + (args.a.empty() ? std::string() : ' ' + args.a.front()));
 
@@ -461,6 +474,7 @@ public:
         }
 
         const Flow flow = settle(in, args, outcome);
+
         return flow == Flow::Next ? injectedFault(in, idx) : flow;
     }
 
@@ -495,6 +509,7 @@ public:
         }
 
         const Flow flow = runCode(prog.functions[i].code, 0);
+
         return flow == Flow::Return ? Flow::Next : flow;
     }
 
@@ -505,6 +520,7 @@ public:
         using base::Text;
         std::string qtArg = Text::qtArg("%1:%2: %3 failed (ignored): %4", sourceName(in.file));
         qtArg = Text::qtArg(qtArg, std::to_string(in.line));
+
         return Text::qtArg(Text::qtArg(qtArg, in.op), why);
     }
 
@@ -574,6 +590,7 @@ private:
         }
 
         *err = "unknown predicate " + name;
+
         return std::nullopt;
     }
 
@@ -659,6 +676,7 @@ private:
             }
 
             std::string err;
+
             // on a Mac a file type is given an application's path, not a command
             const bool command = spec.isCommand(i) && !in.flags.contains("words") &&
                                  !(in.op == "RegisterFileAssoc" && env.os == "macos");
@@ -688,6 +706,7 @@ private:
             TraceEvent event = traceBase(in, "op");
             event.args = args.a;
             event.dryRun = true;
+
             host.trace(event);
         }
 
@@ -712,6 +731,7 @@ private:
         }
 
         const OpOutcome outcome = impl(env, args);
+
         learn(in, spec);
 
         if (tracing)
@@ -773,6 +793,7 @@ private:
         if (in.op == "__jmp")
         {
             *pc = in.target;
+
             return Flow::Next;
         }
 
@@ -794,6 +815,7 @@ private:
         if (in.op == "Abort")
         {
             const auto message = in.args.empty() ? std::nullopt : expand(in.args[0], nullptr);
+
             setError(in, message.value_or("aborted by script"));
             return Flow::Fail;
         }
@@ -801,13 +823,16 @@ private:
         if (in.op == "Call")
         {
             const Flow flow = call(in, depth);
+
             *pc += flow == Flow::Next ? 1 : 0;
             return flow;
         }
 
         jump = -1;
+
         const Flow flow = executeOp(in);
         *pc = jump >= 0 ? jump : *pc + 1;
+
         return flow;
     }
 
@@ -828,10 +853,12 @@ private:
             TraceEvent event = traceBase(in, "if");
             event.op = "If";
             event.ok = *holds;
+
             host.trace(event);
         }
 
         *pc = *holds ? *pc + 1 : in.target;
+
         return Flow::Next;
     }
 
@@ -850,6 +877,7 @@ private:
         }
 
         const Flow flow = runCode(prog.functions[in.target].code, depth + 1);
+
         return flow == Flow::Return ? Flow::Next : flow;
     }
 };

@@ -7,6 +7,7 @@
 FakeBrew::FakeBrew()
 {
     const std::string text = dirs().front();
+
     tool("brew", "echo \"$@\" >> " + text +
                      "/log\n"
                      "for a; do name=$a; done\n"

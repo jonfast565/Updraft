@@ -36,12 +36,15 @@ public:
                 ->set("base", OwnSettings::version(own))
                 .dump();
         std::string why;
+
         REQUIRE_MESSAGE(SettingsEdit::parse(seed, &why), why);
+
         int written = 0;
 
         for (int i = 0; i < kTextIters; ++i)
         {
             why.clear();
+
             const auto edit = SettingsEdit::parse(mutate(rng, seed), &why);
 
             if (!edit)
@@ -51,6 +54,7 @@ public:
             }
 
             REQUIRE(SettingsEdit::parse(edit->dump(), &why)->dump() == edit->dump());
+
             const auto isAccepted = [](const Json&, std::string*)
             {
                 return true;
@@ -65,7 +69,9 @@ public:
             }
 
             ++written;
+
             const auto now = Json::parse(*text);
+
             REQUIRE(now);
             REQUIRE(((*now)["keep"] == own["keep"] && (*now)["report"] == own["report"] &&
                      (*now)["state_dir"] == own["state_dir"]));
@@ -105,11 +111,15 @@ public:
         test::Random rng(0x5E74);
         const std::string seed =
             R"({"at":"2026-12-26T10:00:00Z","states":{"firewall":{"state":"in-place"},"service:web":{"state":"failed","why":"no-service"},"file:motd":{"state":"differs"}},"events":[{"id":"file:motd","what":"put-back"},{"id":"registry:a","what":"undone","why":"x"}]})";
+
         REQUIRE(SystemReport::read(*Json::parse(seed)));
+
         const Json said = SystemReport::toJson(
             { { "firewall", { SystemState::Is::Failed, "cannot open '/etc/secret': C:\\a no-rule: sshd (22/tcp)" } } });
+
         UPDRAFT_COMPARE(said["firewall"]["why"].asString(),
                         std::string("cannot open ... ... no-rule: sshd (22/tcp)")); // no paths
+
         int taken = 0;
 
         for (int i = 0; i < kTextIters; ++i)
@@ -139,6 +149,7 @@ public:
             }
 
             const auto again = SystemReport::read(report->toJson());
+
             REQUIRE((again && again->toJson().dump() == report->toJson().dump()));
             report->facts();
         }
@@ -155,7 +166,9 @@ public:
             "files":{"motd":{"system":"windows","path":"C:\\a\\b.ini","text":"x\n","readers":"admins","restart":"a"}},"registry":{"t":{"key":"SOFTWARE\\Example","name":"D","type":"dword","value":"1"}},
             "preferences":{"w":{"file":"com.example.w","key":"S","type":"yesno","value":"yes"}}})";
         std::string why;
+
         REQUIRE_MESSAGE(SystemItems::parse(*Json::parse(seed), &why), why);
+
         int read = 0;
 
         for (int i = 0; i < kTextIters; ++i)
@@ -168,6 +181,7 @@ public:
             }
 
             why.clear();
+
             const auto items = SystemItems::parse(*parsed, &why);
 
             if (!items)
@@ -202,14 +216,18 @@ public:
         SystemRecord record;
         SystemItem item;
         item.name = "firewall";
+
         record.begin(item, false, 1000);
         record.mayPutBack("firewall", 1001);
+
         const std::string seed = record.dump();
+
         REQUIRE(!seed.empty());
 
         for (int i = 0; i < kTextIters; ++i)
         {
             const std::string once = SystemRecord::parse(mutate(rng, seed)).dump();
+
             REQUIRE(SystemRecord::parse(once).dump() == once);
         }
     }
@@ -218,6 +236,7 @@ private:
     static void fillForm(test::Random& rng, const SettingEditor::Entry& entry, const Json& value)
     {
         SettingEditor form(entry, LocalSettings::shown(entry.path, value));
+
         form.add();
 
         for (const auto& field : form.fields())
@@ -231,6 +250,7 @@ private:
         if (!made.isNull())
         {
             std::string why;
+
             LocalSettings::stored(entry.path, made, value, &why);
         }
     }

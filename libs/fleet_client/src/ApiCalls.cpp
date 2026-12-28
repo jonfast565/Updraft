@@ -36,6 +36,7 @@ std::string ApiCalls::checkServer(const std::string& base)
 Json ApiCalls::objectOf(const std::string& body)
 {
     auto parsed = Json::parse(body);
+
     return parsed && parsed->isObject() ? std::move(*parsed) : Json::Object();
 }
 
@@ -70,6 +71,7 @@ io::HttpRequest ApiCalls::requestFor(const Call& call, const std::string& url)
 io::HttpClient::Handlers ApiCalls::collecting(const std::shared_ptr<State>& state)
 {
     io::HttpClient::Handlers handlers;
+
     handlers.onResponse = [state](const io::HttpResponse& response)
     {
         state->status = response.status;
@@ -109,6 +111,7 @@ void ApiCalls::send(const Call& request, Done done)
 
     auto state = std::make_shared<State>();
     io::HttpClient::Handlers handlers = collecting(state);
+
     handlers.onDone = [this, state, done = std::move(done), alive = std::weak_ptr<bool>(m_alive)](const base::Error*)
     {
         if (alive.expired())
@@ -126,6 +129,7 @@ void ApiCalls::send(const Call& request, Done done)
     };
 
     auto call = m_http.send(requestFor(request, url->toString()), std::move(handlers));
+
     state->call = call;
 
     if (call && !state->done)

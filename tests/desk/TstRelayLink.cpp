@@ -41,27 +41,32 @@ class TstRelayLink
         std::string word() const
         {
             const std::lock_guard guard(lock);
+
             return over;
         }
 
         std::size_t count() const
         {
             const std::lock_guard guard(lock);
+
             return got.size();
         }
 
         int opens() const
         {
             const std::lock_guard guard(lock);
+
             return opened;
         }
 
         void open()
         {
             sealed::Link::Events events;
+
             events.opened = [this]
             {
                 const std::lock_guard guard(lock);
+
                 ++opened;
             };
 
@@ -73,12 +78,14 @@ class TstRelayLink
                 }
 
                 const std::lock_guard guard(lock);
+
                 got.push_back(std::move(m));
             };
 
             events.closed = [this](const std::string& why)
             {
                 const std::lock_guard guard(lock);
+
                 over = why;
             };
 
@@ -99,7 +106,9 @@ class TstRelayLink
             o.agentKey = "report";
             o.viewerKey = "viewer";
             relay = std::make_unique<RelayServer>(o);
+
             std::string why;
+
             REQUIRE_MESSAGE(relay->start(&why), why);
             REQUIRE(relay->allow(session, base::Time::now() + 5min));
             proxy = std::make_unique<BadProxy>(relay->port());
@@ -121,6 +130,7 @@ class TstRelayLink
                 isAgent ? fleet::RelayTicket::agent("report", session) : fleet::RelayTicket::viewer("viewer", session);
             currentOptions.transports = std::move(via);
             currentOptions.greeting = 700ms;
+
             return currentOptions;
         }
 
@@ -157,9 +167,12 @@ class TstRelayLink
         };
 
         const bool all = test::Wait::until(done, 20000);
+
         REQUIRE_MESSAGE(all, from.count(), " of ", count, " ", from.word(), " ", to.word());
         std::this_thread::sleep_for(100ms);
+
         const std::scoped_lock guard(from.lock, to.lock);
+
         UPDRAFT_COMPARE(int(to.got.size()), count);
         UPDRAFT_COMPARE(int(from.got.size()), count);
 
@@ -194,12 +207,15 @@ public:
     {
         UPDRAFT_FETCH(int, machine);
         UPDRAFT_FETCH(int, console);
+
         Lab lab;
+
         lab.start(lab.agent, { Transport(machine) });
         lab.start(lab.viewer, { Transport(console) });
         exchange(lab.viewer, lab.agent, 200);
         REQUIRE(lab.agent.link->transport() == Transport(machine));
         REQUIRE(lab.viewer.link->transport() == Transport(console));
+
         // what was said last before one side leaves still arrives, and then the end
         lab.agent.echo = false;
 
@@ -209,6 +225,7 @@ public:
         }
 
         lab.agent.link->close();
+
         const auto done = [&]
         {
             return !lab.viewer.word().empty();
@@ -218,6 +235,7 @@ public:
         UPDRAFT_COMPARE(lab.viewer.word(), std::string("disconnected"));
         UPDRAFT_COMPARE(lab.viewer.count(), std::size_t(240));
         UPDRAFT_COMPARE(lab.viewer.got.back(), std::string("last 39"));
+
         const auto hasNoSession = [&]
         {
             return lab.relay->sessions() == 0;
@@ -233,9 +251,12 @@ public:
     {
         UPDRAFT_FETCH(int, machine);
         UPDRAFT_FETCH(int, console);
+
         Lab lab;
+
         lab.start(lab.agent, { Transport(machine) });
         lab.start(lab.viewer, { Transport(console) });
+
         constexpr std::size_t count = 3 * live::Parcel::kMaxMessages;
 
         for (std::size_t n = 0; n < count; ++n)
@@ -249,6 +270,7 @@ public:
         };
 
         REQUIRE_MESSAGE(test::Wait::until(done, 15000), lab.viewer.count(), " ", lab.viewer.word());
+
         const std::lock_guard guard(lab.viewer.lock);
 
         for (std::size_t n = 0; n < count; ++n)
@@ -271,8 +293,10 @@ public:
     {
         UPDRAFT_FETCH(int, mode);
         UPDRAFT_FETCH(int, ends);
+
         Lab lab;
         lab.proxy->mode = BadProxy::Mode(mode);
+
         lab.start(lab.viewer, {}, false);
 
         for (int n = 0; n < 20; ++n)
@@ -281,6 +305,7 @@ public:
         }
 
         lab.start(lab.agent);
+
         const auto done = [&]
         {
             return lab.agent.count() == 20;
@@ -296,13 +321,16 @@ public:
         REQUIRE(lab.agent.link->transport() == Transport(ends));
         UPDRAFT_COMPARE(lab.agent.opens(), 1);
         REQUIRE(lab.viewer.link->transport() == Transport::WebSocket);
+
         // the next session does not try again what did not work a moment ago
         const int before = lab.proxy->upgrades;
         End again;
         const std::string next = lab.session = fleet::DesktopGrant::newSession();
+
         REQUIRE(lab.relay->allow(next, base::Time::now() + 1min));
         again.link = std::make_unique<RelayLink>(lab.options(true, {}, true));
         again.open();
+
         const auto hasOpened = [&]
         {
             return again.opens() == 1;
@@ -325,6 +353,7 @@ public:
     {
         UPDRAFT_FETCH(int, mode);
         UPDRAFT_FETCH(int, via);
+
         const bool cuts = BadProxy::Mode(mode) == BadProxy::Mode::CutStreams;
         Lab lab;
 
@@ -335,6 +364,7 @@ public:
 
         lab.start(lab.agent, { Transport(via) });
         lab.start(lab.viewer, { Transport(via) });
+
         const auto done = [&]
         {
             return lab.agent.opens() && lab.viewer.opens();
@@ -343,7 +373,9 @@ public:
         REQUIRE(test::Wait::until(done, 5000));
         lab.proxy->mode = BadProxy::Mode(mode);
         exchange(lab.viewer, lab.agent, cuts ? 1000 : 150);
+
         const int spoiled = cuts ? lab.proxy->streams - 2 : int(lab.proxy->lost);
+
         REQUIRE_MESSAGE(spoiled >= 2, spoiled);
     }
 
@@ -352,6 +384,7 @@ public:
         RelayServer::Options options;
         options.offers = { Transport::Poll };
         Lab lab(options);
+
         lab.start(lab.agent);
         lab.start(lab.viewer);
         exchange(lab.agent, lab.viewer, 50);
@@ -364,10 +397,12 @@ public:
         RelayServer::Options options;
         options.silence = 2s;
         Lab lab(options);
+
         lab.start(lab.agent, { Transport::Poll });
         lab.start(lab.viewer, {}, false);
         exchange(lab.viewer, lab.agent, 5);
         lab.proxy->mode = BadProxy::Mode::Dead;
+
         const auto done = [&]
         {
             return !lab.viewer.word().empty();
@@ -383,7 +418,9 @@ public:
         {
             End end;
             end.link = std::make_unique<RelayLink>(std::move(o));
+
             end.open();
+
             const auto done = [&]
             {
                 return end.opens() || !end.word().empty();
@@ -396,7 +433,9 @@ public:
         for (const auto t : live::Transports::all())
         {
             Lab lab;
+
             lab.start(lab.viewer, {}, false);
+
             const auto done = [&]
             {
                 return lab.viewer.opens() == 1;
@@ -404,12 +443,16 @@ public:
 
             REQUIRE(test::Wait::until(done));
             UPDRAFT_COMPARE(tried(lab.options(false, { t }, false)), std::string("taken"));
+
             auto wrong = lab.options(true, { t }, false);
             wrong.ticket = "guessed";
+
             UPDRAFT_COMPARE(tried(wrong), std::string("refused"));
+
             auto unknown = lab.options(true, { t }, false);
             unknown.session = fleet::DesktopGrant::newSession();
             unknown.ticket = fleet::RelayTicket::agent("report", unknown.session);
+
             UPDRAFT_COMPARE(tried(unknown), std::string("refused"));
         }
     }
@@ -425,24 +468,29 @@ public:
         ws::Client agent(old);
         std::mutex lock;
         std::vector<std::string> got;
+
         const auto keepMessage = [&](std::string m)
         {
             const std::lock_guard guard(lock);
+
             got.push_back(std::move(m));
         };
 
         agent.open({ {}, keepMessage, {} });
         lab.start(lab.viewer, {}, false);
         lab.viewer.link->send("hello");
+
         const auto done = [&]
         {
             const std::lock_guard guard(lock);
+
             return !got.empty();
         };
 
         REQUIRE(test::Wait::until(done));
         UPDRAFT_COMPARE(got.at(0), std::string("hello")); // and no empty first word
         agent.send("hello yourself");
+
         const auto hasMessage = [&]
         {
             return lab.viewer.count() == 1;
@@ -452,6 +500,7 @@ public:
         agent.close();
 
         std::mutex placing; // an event may come before upgrade() has returned: it waits for the socket
+
         const auto answerAsBefore = [&placing](const http::ResponderPtr& s, const http::Request& r)
         {
             // a relay that knows nothing of it
@@ -470,6 +519,7 @@ public:
                                      [socket, &placing](const http::WebSocket::Message& m)
                                      {
                                          const std::lock_guard guard(placing);
+
                                          (*socket)->send(m);
                                          return true;
                                      },
@@ -480,13 +530,17 @@ public:
 
         http::HttpServer before({}, answerAsBefore);
         std::string why;
+
         REQUIRE_MESSAGE(before.start(&why), why);
+
         auto options = lab.options(false, {}, false);
         options.url = "ws://127.0.0.1:" + std::to_string(before.port());
         End end;
         end.link = std::make_unique<RelayLink>(options);
+
         end.open();
         end.link->send("echo");
+
         const auto hasEarlyMessage = [&]
         {
             return end.count() == 1;
@@ -506,12 +560,14 @@ public:
         options.binary = true;
         std::atomic<bool> open{ false };
         ws::Client gone(options);
+
         const auto onOpen = [&]
         {
             open = true;
         };
 
         gone.open({ onOpen, {}, {} });
+
         const auto done = [&]
         {
             return open.load();
@@ -526,11 +582,14 @@ public:
 
         std::this_thread::sleep_for(200ms);
         gone.close();
+
         const auto joins = [&]
         {
             End end;
             end.link = std::make_unique<RelayLink>(lab.options(false, {}, false));
+
             end.open();
+
             const auto hasOpenedOrEnded = [&]
             {
                 return end.opens() || !end.word().empty();
@@ -548,14 +607,17 @@ public:
     {
         Lab lab;
         const std::string link(32, 'a');
+
         const auto post = [&](const char* body)
         {
             test::TcpSocket socket;
+
             socket.connectToHost(std::string("127.0.0.1"), lab.relay->port());
             REQUIRE(socket.waitForConnected());
             socket.write("POST /v1/desk/" + lab.session + "/viewer HTTP/1.1\r\nHost: h\r\nAuthorization: Bearer " +
                          fleet::RelayTicket::viewer("viewer", lab.session) + "\r\nX-Updraft-Link: " + link +
                          "\r\nContent-Length: " + std::to_string(std::string(body).size()) + "\r\n\r\n" + body);
+
             std::string got;
 
             while (got.find("\r\n\r\n") == std::string::npos && socket.waitForReadyRead(3000))
@@ -570,6 +632,7 @@ public:
         UPDRAFT_COMPARE(post(R"({"from":0,"ack":0,"m":[],"over":"bye"})"), std::string("HTTP/1.1 200"));
         UPDRAFT_COMPARE(post(R"({"from":0,"ack":0})"), std::string("HTTP/1.1 404"));
         lab.start(lab.viewer, {}, false);
+
         const auto done = [&]
         {
             return lab.viewer.opens() || !lab.viewer.word().empty();
@@ -595,11 +658,15 @@ public:
                 lab.start(lab.agent, { t });
                 lab.agent.link->send(std::string(300000, 'x')); // for nobody
                 std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+
                 const auto began = std::chrono::steady_clock::now();
+
                 lab.agent.link.reset();
+
                 const auto took =
                     std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began)
                         .count();
+
                 REQUIRE_MESSAGE(took < 2500, live::Transports::name(t), " ", ms, ": ", took);
             }
         }

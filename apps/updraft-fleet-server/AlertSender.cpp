@@ -14,6 +14,7 @@ AlertSender::~AlertSender()
 {
     {
         std::lock_guard lock(m_lock);
+
         m_stop = true;
     }
 
@@ -28,6 +29,7 @@ AlertSender::~AlertSender()
 bool AlertSender::stopping()
 {
     std::lock_guard lock(m_lock);
+
     return m_stop;
 }
 
@@ -65,6 +67,7 @@ void AlertSender::run()
 
         {
             std::unique_lock lock(m_lock);
+
             const auto rule = [this]
             {
                 return m_stop || !m_jobs.empty();
@@ -106,6 +109,7 @@ std::string AlertSender::deliver(const Job& j)
     const Security how = otherMail.security == "tls"    ? Security::Tls
                          : otherMail.security == "none" ? Security::None
                                                         : Security::StartTls;
+
     const auto body = [this]
     {
         return stopping();
@@ -142,6 +146,7 @@ std::string AlertSender::post(const Job& j)
     options.secret = j.to.webhook.secret;
     options.attempts = 1;
     options.timeout = std::min<std::chrono::milliseconds>(m_opt.timeout, options.timeout);
+
     options.dropped = [&](const std::string& reason)
     {
         why = reason;
@@ -156,6 +161,7 @@ std::string AlertSender::post(const Job& j)
 
     Webhook hook(loop, http, std::move(options));
     io::Timer look(loop); // whether the server ends
+
     const auto check = [&]
     {
         if (stopping())

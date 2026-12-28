@@ -32,6 +32,7 @@ std::string FileVersion::of(const std::string& file)
     }
 
     const auto* info = static_cast<const VS_FIXEDFILEINFO*>(found);
+
     return std::to_string(HIWORD(info->dwFileVersionMS)) + "." + std::to_string(LOWORD(info->dwFileVersionMS)) + "." +
            std::to_string(HIWORD(info->dwFileVersionLS));
 }

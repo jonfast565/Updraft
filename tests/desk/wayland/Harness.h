@@ -3,7 +3,7 @@
 // | Description: Wayland: drives a desktop backend by text commands and prints what happened, for    |
 // |              trying it on a real session.                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/Desktop.h"
@@ -40,12 +40,14 @@ private:
     {
         std::string err;
         const bool ok = m_desk->inject(e, &err);
+
         say(ok, err);
     }
 
     void facts(std::istringstream&)
     {
         const Permissions permissions = m_desk->permissions();
+
         say(true, m_desk->backend() + " | view: " + (permissions.view.empty() ? "yes" : permissions.view) +
                       " | control: " + (permissions.control.empty() ? "yes" : permissions.control) +
                       " | session: " + SessionStates::name(m_desk->sessionState()));
@@ -91,6 +93,7 @@ private:
         double x = 0;
         double y = 0;
         in >> display >> x >> y;
+
         put(InputEvent::move(display, x, y));
     }
 
@@ -103,6 +106,7 @@ private:
         double right = 0;
         double down = 0;
         in >> right >> down;
+
         put(InputEvent::scroll(right, down));
     }
 
@@ -117,6 +121,7 @@ private:
     void ended(std::istringstream&)
     {
         const std::lock_guard guard(m_lock);
+
         say(true, std::to_string(m_ends) + " " + m_why);
         m_ends = 0;
         m_why.clear();

@@ -32,6 +32,7 @@ ProgramGroup::ProgramGroup()
     }
 
     const HSZ manager = name(m_dde, "PROGMAN", CP_WINANSI);
+
     m_talk = connect(m_dde, manager, manager, nullptr);
     drop(m_dde, manager);
 }
@@ -57,6 +58,7 @@ bool ProgramGroup::tell(const std::string& command) const
     constexpr DWORD kPatience = 10000;
     const auto say = of<decltype(::DdeClientTransaction)>("DdeClientTransaction");
     std::string text = command;
+
     return m_talk && say &&
            say(reinterpret_cast<LPBYTE>(text.data()), DWORD(text.size() + 1), m_talk, nullptr, 0, XTYP_EXECUTE,
                kPatience, nullptr) != nullptr;
@@ -66,6 +68,7 @@ bool ProgramGroup::tell(const std::string& command) const
 std::string ProgramGroup::startGroup()
 {
     char name[80];
+
     GetPrivateProfileStringA("Settings", "Startup", "", name, sizeof name, "progman.ini");
     return *name ? name : "StartUp";
 }
@@ -79,6 +82,7 @@ std::string ProgramGroup::make(const std::string& folder, bool starts)
 {
     const ProgramGroup manager;
     const std::string window = folder + "\\UPDRAFT.EXE";
+
     const auto item = [&](const std::string& line, const std::string& name)
     {
         manager.tell("[ReplaceItem(\"" + name + "\")]"); // refused when there is none yet
@@ -95,12 +99,14 @@ std::string ProgramGroup::make(const std::string& folder, bool starts)
 
     const bool made = manager.tell("[CreateGroup(\"Updraft\")]") && manager.tell("[ShowGroup(\"Updraft\",1)]") &&
                       item(window, "Updraft") && item(folder + "\\UNINST.EXE", "Uninstall Updraft");
+
     return made ? "" : "The Program Manager doesn't answer.";
 }
 
 void ProgramGroup::remove()
 {
     const ProgramGroup manager;
+
     manager.leaveStart();
     manager.tell("[DeleteGroup(\"Updraft\")]");
 }

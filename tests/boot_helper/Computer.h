@@ -2,7 +2,7 @@
 // | File:        Computer.h                                                                          |
 // | Description: A computer to install on.                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../boot_net/MacProgram.h"
@@ -36,6 +36,7 @@ struct Computer : MacProgram
     std::string install()
     {
         std::string why;
+
         return HelperSetup(s).install(r, &why) ? std::string() : why;
     }
 

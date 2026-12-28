@@ -16,6 +16,7 @@ NewFleetQuickWorld::NewFleetQuickWorld()
 {
     keys::KeyRing::use(std::make_unique<keys::KeyRing>(store, std::string()));
     core.session()->setStore(&sessions);
+
     const auto open = [](const QUrl&)
     {
         return false;
@@ -23,6 +24,7 @@ NewFleetQuickWorld::NewFleetQuickWorld()
 
     core.session()->setBrowser(open);
     made = std::make_unique<FleetWindow>(&core);
+
     const auto make = [this]
     {
         return std::make_unique<fleet_setup::NewFleet>(
@@ -38,6 +40,7 @@ NewFleetQuickWorld::NewFleetQuickWorld()
     };
 
     desk()->setMake(make);
+
     const auto pick = [this](const QString&, bool)
     {
         return picked;
@@ -70,7 +73,9 @@ void NewFleetQuickWorld::secondFactor() const
     type("myPassword", kPassword);
     click("yes");
     UPDRAFT_TRY(me()->step() == MyAccountDesk::FactorKey, 10000);
+
     const std::string secret = base::Base32::decode(me()->key().toStdString()).value();
+
     type("myCode",
          QString::fromStdString(base::Totp::code(
              secret,

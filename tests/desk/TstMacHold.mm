@@ -14,7 +14,9 @@ public:
     static A ask(LocalHold& h, CGEventRef e, bool hand = true)
     {
         CGEventSetIntegerValueField(e, kCGEventSourceUnixProcessID, hand ? 0 : 4711);
+
         const A answer = MacEvents::ask(h, CGEventGetType(e), e);
+
         CFRelease(e);
         return answer;
     }
@@ -24,6 +26,7 @@ public:
     static CGEventRef shift(CGKeyCode code, CGEventFlags flags)
     {
         CGEventRef event = CGEventCreateKeyboardEvent(nullptr, code, true);
+
         CGEventSetType(event, kCGEventFlagsChanged);
         CGEventSetFlags(event, flags);
         return event;
@@ -37,6 +40,7 @@ public:
     void onlyAHandsEventsAreHeld()
     {
         LocalHold hold;
+
         REQUIRE((ask(hold, key(kVK_ANSI_A, true)) == A::Passes && ask(hold, mouse(kCGEventMouseMoved)) == A::Passes));
         REQUIRE(ask(hold, shift(kVK_RightShift, kCGEventFlagMaskShift | 0x4)) == A::Passes); // down when it begins
         hold.set(true);

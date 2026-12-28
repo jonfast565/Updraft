@@ -11,6 +11,7 @@ int Reader::small()
     for (int shift = 0; shift < 21; shift += 7)
     {
         const auto number = num<std::uint8_t>();
+
         n |= std::uint32_t(number & 0x7F) << shift;
         check(number != 0 || shift == 0); // one way to write each number
 

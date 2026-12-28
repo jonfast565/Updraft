@@ -208,6 +208,7 @@ MacroForm::MacroForm(QObject* parent)
           [](bool save, const QString& name)
           {
               const QString kinds = tr("Macros (*.json)");
+
               return save ? QFileDialog::getSaveFileName(nullptr, tr("Save the macro"), name, kinds)
                           : QFileDialog::getOpenFileName(nullptr, tr("Macro file"), {}, kinds);
           }),
@@ -320,6 +321,7 @@ QString MacroForm::length() const
     }
 
     const QString steps = m_steps.size() == 1 ? tr("one step") : tr("%1 steps").arg(m_steps.size());
+
     return displayProblem().isEmpty() && repeatProblem().isEmpty()
                ? tr("%1, %2 seconds").arg(steps).arg(double(built().durationMs()) / 1000, 0, 'f', 1)
                : steps;
@@ -329,6 +331,7 @@ QString MacroForm::length() const
 QString MacroForm::numberProblem(Number rule, double scale)
 {
     const Macro::Range range = Macro::range(rule);
+
     return tr("%1 to %2.").arg(plain(range.low * scale), plain(range.high * scale));
 }
 
@@ -336,15 +339,18 @@ std::optional<double> MacroForm::number(const QString& text, Number rule, double
 {
     bool ok = false;
     const double v = QString(text).replace(QLatin1Char(','), QLatin1Char('.')).trimmed().toDouble(&ok) / scale;
+
     return ok && Macro::range(rule).holds(v) ? std::optional(v) : std::nullopt;
 }
 
 bool MacroForm::numbersHold(const Step& s)
 {
     const auto& fields = fieldsOf(s.step.kind);
+
     const auto matches = [&](const Field& f)
     {
         const auto constFind = s.typed.constFind(QLatin1String(f.name));
+
         return constFind == s.typed.constEnd() || number(*constFind, f.rule, f.scale);
     };
 
@@ -404,6 +410,7 @@ QString MacroForm::judge(const std::optional<Macro::Fault>& held) const
 
     std::string why; // the last word: what is played is what a machine reads
     Macro back;
+
     return Macro::read(Macro::toJson(built()), &back, &why) ? QString()
                                                             : capital(QString::fromStdString(why)) + QLatin1Char('.');
 }
@@ -476,6 +483,7 @@ int MacroForm::at() const
     };
 
     const auto it = std::ranges::find_if(m_steps, hasKey);
+
     return m_chosen.isEmpty() || it == m_steps.end() ? -1 : int(it - m_steps.begin());
 }
 
@@ -543,6 +551,7 @@ void MacroForm::setNumber(const QString& field, const QString& text)
     }
 
     const auto& fields = fieldsOf(step->step.kind);
+
     const auto matches = [&](const Field& x)
     {
         return field == QLatin1String(x.name);
@@ -612,6 +621,7 @@ int MacroForm::keyAt() const
 {
     const auto all = Keys::all();
     const auto it = now() ? std::ranges::find(all, now()->step.keys.key) : all.end();
+
     return it == all.end() ? -1 : int(it - all.begin());
 }
 
@@ -626,6 +636,7 @@ void MacroForm::setKey(int index)
 
     KeyCombo& combo = now()->step.keys;
     combo.key = all[std::size_t(index)];
+
     std::erase(combo.modifiers, combo.key);
     edited();
 }
@@ -714,6 +725,7 @@ QString MacroForm::keyProblem() const
     const int row = step ? m_rows.rowOf(step->key) : -1;
     const bool keyed =
         step && (step->step.kind == Kind::Key || step->step.kind == Kind::Press || step->step.kind == Kind::Release);
+
     return keyed && row >= 0 ? m_rows.rows()[row].value(QStringLiteral("problem")).toString() : QString();
 }
 
@@ -786,6 +798,7 @@ void MacroForm::add(int kind)
 
     const auto where = at() < 0 ? m_steps.end() : m_steps.begin() + at() + 1;
     const QString key = QString::number(++m_nextKey);
+
     m_steps.insert(where, { key, step, {} });
     setChosen(key);
 }
@@ -815,6 +828,7 @@ void MacroForm::move(int by)
     }
 
     Step step = std::move(m_steps[std::size_t(from)]);
+
     m_steps.erase(m_steps.begin() + from);
     m_steps.insert(m_steps.begin() + to, std::move(step));
     edited();
@@ -856,6 +870,7 @@ void MacroForm::save()
     const bool ok =
         base::Fs::writeFileAtomic(path.toStdString(), Macro::pretty(*currentMacro), base::Fs::Access::Private,
                                   &why); // what was typed is in it
+
     m_problem = ok ? QString() : tr("Couldn't save it: %1.").arg(QString::fromStdString(why));
     emit changed();
 }

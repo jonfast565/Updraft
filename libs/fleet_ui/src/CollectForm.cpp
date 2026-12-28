@@ -47,6 +47,7 @@ fleet::Collect CollectForm::collect() const
     fleet::Collect collect;
     collect.names = QtText::toStd(m_lists.chosen());
     collect.vms = QtText::toStd(m_vms.chosen());
+
     return collect;
 }
 
@@ -84,6 +85,7 @@ QString CollectForm::refusal(const QJsonObject& machine) const
     }
 
     const QStringList has = PushPlanner::factWords(QJsonArray{ machine }, QStringLiteral("collect.lists"));
+
     const auto room = [&](const QString& name)
     {
         return said.toString().size() + name.size() + 1 <= 120;

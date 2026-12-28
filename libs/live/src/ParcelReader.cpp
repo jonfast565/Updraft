@@ -22,6 +22,7 @@ bool ParcelReader::number(const base::Json& v, std::uint64_t* out)
     }
 
     *out = std::uint64_t(*v.integer());
+
     return *out < (std::uint64_t(1) << 53);
 }
 
@@ -67,6 +68,7 @@ bool ParcelReader::word(const base::Json& v, std::string* out)
     }
 
     *out = v.asString();
+
     const auto matches = [](char c)
     {
         return (c >= 'a' && c <= 'z') || c == '-';

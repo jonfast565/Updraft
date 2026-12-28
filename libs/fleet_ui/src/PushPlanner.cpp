@@ -58,11 +58,13 @@ QString PushPlanner::installedOf(const QJsonObject& m, const QString& product, b
         if (v.toObject().value(u"product").toString() == product)
         {
             *runs = true;
+
             return v.toObject().value(u"installed").toString();
         }
     }
 
     *runs = false;
+
     return {};
 }
 
@@ -90,6 +92,7 @@ PushPlan PushPlanner::plan(const QJsonArray& machines, CommandAction action, con
         }
 
         const QString presence = machine.value(u"presence").toString();
+
         (presence == u"Offline" || presence == u"NeverSeen" ? out.waiting : out.receive).append(id);
     }
 
@@ -130,6 +133,7 @@ QStringList PushPlanner::groups(const QJsonArray& machines)
     }
 
     QStringList texts(all.begin(), all.end());
+
     texts.sort();
     return texts;
 }
@@ -147,6 +151,7 @@ QStringList PushPlanner::products(const QJsonArray& machines)
     }
 
     QStringList texts(all.begin(), all.end());
+
     texts.sort();
     return texts;
 }
@@ -166,7 +171,9 @@ QStringList PushPlanner::factWords(const QJsonArray& machines, const QString& ke
 
     all.remove(QStringLiteral("none"));
     all.remove(QStringLiteral("all"));
+
     QStringList texts(all.begin(), all.end());
+
     texts.sort();
     return texts;
 }
@@ -185,6 +192,7 @@ QStringList PushPlanner::factKeys(const QJsonArray& machines, const QString& pre
     }
 
     QStringList texts(all.begin(), all.end());
+
     texts.sort();
     return texts;
 }
@@ -249,12 +257,15 @@ QStringList PushPlanner::versions(const QJsonArray& machines, const QString& pro
     }
 
     all.remove(QString());
+
     QStringList texts(all.begin(), all.end());
+
     const auto isBefore = [](const QString& a, const QString& b)
     {
         // newest first
         const auto first = base::Version::parse(a.toStdString());
         const auto second = base::Version::parse(b.toStdString());
+
         return first && second ? *second < *first : a > b;
     };
 
@@ -282,6 +293,7 @@ std::optional<std::vector<fleet::ScriptCheck>> PushPlanner::parseChecks(const QS
         if (!kind)
         {
             *why = QStringLiteral("Check %1 needs a name, a known kind and a value.").arg(n);
+
             return std::nullopt;
         }
 
@@ -335,6 +347,7 @@ std::vector<fleet::PackageRef> PushPlanner::packageRefs(const QString& text)
     for (const QString& word : text.split(QLatin1Char(' '), Qt::SkipEmptyParts))
     {
         const qsizetype eq = word.indexOf(QLatin1Char('='));
+
         out.push_back(
         {
             word.left(eq < 0 ? word.size() : eq).toStdString(), eq < 0 ? std::string() : word.mid(eq + 1).toStdString()

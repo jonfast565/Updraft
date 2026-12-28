@@ -25,6 +25,7 @@ QByteArray LaunchdPlist::build(const QString& label, const QStringList& argv,
 {
     QByteArray out;
     QXmlStreamWriter writer(&out);
+
     writer.setAutoFormatting(true);
     writer.writeStartDocument();
     writer.writeDTD(QStringLiteral(

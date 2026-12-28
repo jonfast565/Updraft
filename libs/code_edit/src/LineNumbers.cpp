@@ -32,18 +32,21 @@ void LineNumbers::setScript(ScriptDocument* s)
     }
 
     m_script = s;
+
     const auto onMoved = [this]
     {
         update();
     };
 
     connect(s, &ScriptDocument::moved, this, onMoved);
+
     const auto onLinesChanged = [this]
     {
         update();
     };
 
     connect(s, &ScriptDocument::linesChanged, this, onLinesChanged);
+
     const auto onProblemsChanged = [this]
     {
         update();
@@ -85,6 +88,7 @@ void LineNumbers::paint(QPainter* p)
     }
 
     p->setFont(m_font);
+
     const int now = m_script->line() - 1;
     QSet<int> wrong;
 

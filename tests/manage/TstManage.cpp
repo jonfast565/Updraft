@@ -15,6 +15,7 @@ public:
     void whatIsLongComesWhole()
     {
         Rig rig;
+
         rig.world.services.clear();
 
         for (int i = 0; i < 1500; ++i)
@@ -31,6 +32,7 @@ public:
         rig.v->list(What::Services);
         rig.v->list(What::Processes);
         rig.v->list(What::Sources);
+
         const auto done = [&]
         {
             return !rig.sources.empty();
@@ -40,7 +42,9 @@ public:
                         rig.said()); // answered in turn
         UPDRAFT_COMPARE(rig.services->size(), std::size_t(1500));
         UPDRAFT_COMPARE(rig.services->back().name, std::string("unit-1499.service"));
+
         const std::string& title = rig.services->front().title;
+
         REQUIRE((title.find('\x1b') == std::string::npos && title.find('\n') == std::string::npos &&
                  Text::sanitizeUtf8(title) == title));
         REQUIRE((rig.processes->items.size() == 2 && rig.processes->ms > 0 && rig.processes->cores >= 1));
@@ -51,6 +55,7 @@ public:
     void onlyWhatIsAllowedIsDone()
     {
         Rig rig;
+
         REQUIRE_MESSAGE(rig.open(), rig.said());
         UPDRAFT_COMPARE(rig.answer(rig.v->act(ServiceOp::Stop, "ssh.service")), std::string());
         UPDRAFT_COMPARE(rig.answer(rig.v->act(ServiceOp::Stop, "updraftd.service")), std::string("own-service"));
@@ -60,11 +65,14 @@ public:
         UPDRAFT_COMPARE(rig.answer(rig.v->endProcess(1, 7, true)), std::string("system-process"));
         UPDRAFT_COMPARE(rig.answer(rig.v->endProcess(42, 1000, true)), std::string());
         UPDRAFT_COMPARE(rig.world.told, (std::vector<std::string>{ "Stop ssh.service", "kill 42/1000" }));
+
         const std::string record = Text::join(rig.acted, "\n");
+
         REQUIRE_MESSAGE(Text::contains(record, "Kill process 42 (worker)"), record);
         REQUIRE(
             (Text::contains(record, "Stop updraftd.service: own-service") && !Text::contains(record, "secretword")));
         rig.v->end();
+
         const auto done = [&]
         {
             return rig.summary.has_value();
@@ -78,12 +86,14 @@ public:
     {
         Rig rig;
         rig.host.control = false;
+
         REQUIRE_MESSAGE(rig.open(), rig.said());
         REQUIRE(!rig.welcome->control);
         UPDRAFT_COMPARE(rig.answer(rig.v->act(ServiceOp::Stop, "ssh.service")), std::string("view-only"));
         UPDRAFT_COMPARE(rig.answer(rig.v->endProcess(42, 1000, false)), std::string("view-only"));
         REQUIRE((rig.world.told.empty() && rig.acted.size() == 2)); // that it was tried is in the record
         rig.v->list(What::Services);
+
         const auto done = [&]
         {
             return rig.services.has_value();
@@ -135,8 +145,11 @@ public:
         };
 
         REQUIRE_MESSAGE(rig.open(), rig.said());
+
         const auto first = rig.v->readLog({ 60, LogLevel::Info, "sshd", "failed", 200, true });
+
         UPDRAFT_COMPARE(rig.answer(first), std::string());
+
         const auto done = [&]
         {
             return rig.lines.size() == 2;
@@ -144,8 +157,11 @@ public:
 
         REQUIRE(rig.waitFor(done));
         REQUIRE((rig.lines[0].ms == 1 && rig.lines[1].ms == 4));
+
         const auto second = rig.v->readLog({ 60, LogLevel::Debug, {}, {}, 200, false }); // in place of the first
+
         UPDRAFT_COMPARE(rig.answer(second), std::string());
+
         const auto hasFiveLines = [&]
         {
             return rig.lines.size() == 5;
@@ -182,7 +198,9 @@ public:
         };
 
         REQUIRE_MESSAGE(rig.open(), rig.said());
+
         const auto id = rig.v->readLog({ 60, LogLevel::Info, {}, {}, 200, true });
+
         const auto done = [&]
         {
             return rig.searched.size() >= 2;
@@ -194,6 +212,7 @@ public:
 
         {
             const std::lock_guard guard(rig.lock);
+
             REQUIRE((rig.done.empty() && rig.lines.empty() && rig.searched.size() < 10));
             REQUIRE((rig.searched[0].id == id && rig.searched[0].share >= 249 && rig.searched[0].share <= 260 &&
                      rig.searched[1].ms < rig.searched[0].ms));
@@ -201,6 +220,7 @@ public:
 
         rig.v->finishLog(id);
         UPDRAFT_COMPARE(rig.answer(id), std::string(Machine::kEarly));
+
         const auto hasTwoLines = [&]
         {
             return rig.lines.size() == 2;
@@ -217,8 +237,10 @@ public:
         Rig rig;
         rig.world.flood = true;
         rig.consume = false;
+
         REQUIRE_MESSAGE(rig.open(), rig.said());
         rig.v->readLog({ 60, LogLevel::Info, {}, {}, 200, true });
+
         const auto done = [&]
         {
             return rig.lines.size() > 200;
@@ -232,15 +254,18 @@ public:
         }
 
         REQUIRE(rig.world.flooded >= 20000);
+
         std::size_t held = 0;
 
         {
             const std::lock_guard guard(rig.lock);
+
             held = rig.lines.size();
         }
 
         REQUIRE_MESSAGE(held * 1000 < Messages::kWindow + 2 * Messages::kPart, held);
         rig.v->list(What::Services); // the rest still answers
+
         const auto hasServices = [&]
         {
             return rig.services.has_value();
@@ -249,6 +274,7 @@ public:
         REQUIRE_MESSAGE(rig.waitFor(hasServices), rig.said());
         rig.consume = true;
         rig.v->consumed(Messages::kWindow * 2);
+
         const auto hasLeftOut = [&]
         {
             return rig.left > 1000;
@@ -257,6 +283,7 @@ public:
         REQUIRE_MESSAGE(rig.waitFor(hasLeftOut), rig.said());
         rig.v->stopLog();
         rig.v->end();
+
         const auto hasSummary = [&]
         {
             return rig.summary.has_value();
@@ -271,8 +298,10 @@ public:
         Rig rig;
         rig.host.limits.quietEnd = rig.viewer.quietEnd = std::chrono::milliseconds(2500);
         rig.world.slowMs = 5000;
+
         REQUIRE_MESSAGE(rig.open(), rig.said());
         rig.v->list(What::Services);
+
         const auto done = [&]
         {
             return rig.services.has_value();
@@ -285,11 +314,14 @@ public:
     {
         Rig rig;
         rig.world.slowMs = 60000;
+
         REQUIRE_MESSAGE(rig.open(), rig.said());
         rig.v->readLog({ 60, LogLevel::Info, {}, {}, 200, true });
         rig.v->list(What::Services);
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
         const auto began = std::chrono::steady_clock::now();
+
         rig.h.reset();
         REQUIRE(std::chrono::steady_clock::now() - began < std::chrono::seconds(5));
     }
@@ -303,8 +335,10 @@ public:
         {
             Rig rig;
             rig.approvedFor = use;
+
             rig.startHost();
             rig.startViewer();
+
             const auto done = [&]
             {
                 return !rig.viewerEnded.empty();

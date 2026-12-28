@@ -24,6 +24,7 @@ base::CommandLine Program::commandLine()
 {
     base::CommandLine line("updraft-boot-helper",
                            "Lets an agent that is not root start other computers over the network. Setup needs sudo.");
+
     line.sayVersion();
     line.positionals(1, 1, "install | status | uninstall | run");
     line.add({ "interface", "name", "the network's interface, such as en0", "" })
@@ -95,14 +96,17 @@ int Program::install(const base::CommandLine& c)
     const auto port = [&]
     {
         std::int64_t n = 0;
+
         return base::Text::toInt64(c.value("http-port"), &n) ? n : 0;
     }();
     request.network = Json::Object();
+
     request.network.set("interface", c.value("interface"))
         .set("address", c.value("address"))
         .set("netmask", c.value("netmask"))
         .set("dhcp", c.value("dhcp"))
         .set("http_port", port);
+
     Json range = Json::Array{};
     Json dns = Json::Array{};
 
@@ -135,11 +139,13 @@ int Program::install(const base::CommandLine& c)
     }
 
     const char* sudoer = std::getenv("SUDO_USER");
+
     request.user = c.isSet("user") ? c.value("user") : sudoer ? sudoer : "";
     request.iPxeBios = c.value("bios");
     request.iPxeEfi = c.value("efi");
     request.iPxeArm64 = c.value("arm64");
     request.dnsmasq = c.value("dnsmasq");
+
     HelperSetup::System system = HelperSetup::System::real();
 
     if (c.isSet("yes"))
@@ -151,12 +157,14 @@ int Program::install(const base::CommandLine& c)
     }
 
     std::string why;
+
     return HelperSetup(std::move(system)).install(request, &why) ? 0 : fail(why);
 }
 
 int Program::uninstall(const base::CommandLine&)
 {
     std::string why;
+
     return HelperSetup(HelperSetup::System::real()).uninstall(&why) ? 0 : fail(why);
 }
 
@@ -168,6 +176,7 @@ int Program::status(const base::CommandLine&)
 int Program::run(const base::CommandLine&)
 {
     std::signal(SIGPIPE, SIG_IGN);
+
     std::string why;
     BootHelper::Options options;
     options.places = HelperPlaces::ofSystem();
@@ -179,7 +188,9 @@ int Program::run(const base::CommandLine&)
     }
 
     options.config = *config;
+
     io::EventLoop loop;
+
     watchSignals(loop);
     keepLogSmall(loop);
 
@@ -201,6 +212,7 @@ int Program::run(const base::CommandLine&)
 void Program::keepLogSmall(io::EventLoop& loop)
 {
     base::ServiceLog::keepSmall();
+
     const auto callback = [&loop]
     {
         keepLogSmall(loop);

@@ -14,6 +14,7 @@ using namespace updraft;
 void Peer::answer(const Conn& c, const updraft::test::TestHttpServer::Request& q)
 {
     m_asked.push_back(q);
+
     const auto send = [&](int status, const std::string& headers, std::size_t length, std::string_view body, bool close)
     {
         c->write(updraft::test::TestHttpServer::statusLine(status) + headers +
@@ -53,6 +54,7 @@ void Peer::drip(const Conn& c, std::size_t at)
     }
 
     c->write(std::string_view(m_bytes).substr(at, 1));
+
     auto dripOn = [this, weak = std::weak_ptr(c), at]
     {
         if (const auto conn = weak.lock())

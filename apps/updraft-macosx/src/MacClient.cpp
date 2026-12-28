@@ -20,6 +20,7 @@ int MacClient::run(const Words& words)
     }
 
     umask(022); // everyone may read what the window shows
+
     const std::string folder = macosx::MacOSXHost::programFolder();
 
     if (const std::string why = macosx::MacOSXHost::distrust(folder); !why.empty())
@@ -61,7 +62,9 @@ int MacClient::work(const Words& words, const std::string& folder)
     macosx::MacOSXHost host;
     legacy::Cli cli(host, folder);
     const int code = cli.run(words);
+
     std::fputs(cli.output().c_str(), stdout);
+
     std::string why;
 
     if (code == legacy::Cli::Usage || legacy::Files::write(host, folder + "/status.ini", cli.view().ini(), &why))

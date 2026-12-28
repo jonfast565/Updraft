@@ -30,6 +30,7 @@ void StayOnTop::front(QWindow* w)
 bool StayOnTop::isEverywhere(QWindow* w)
 {
     const SystemWindow window(w);
+
     return !window ||
            (window->Feel() == B_FLOATING_ALL_WINDOW_FEEL && window->Workspaces() == uint32(B_ALL_WORKSPACES));
 }

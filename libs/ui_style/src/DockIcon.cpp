@@ -51,6 +51,7 @@ bool DockIcon::eventFilter(QObject* watched, QEvent* event)
 void DockIcon::decide()
 {
     m_deciding = false;
+
     const bool wanted = windowOpen();
 
     if (wanted == m_shown)
@@ -67,6 +68,7 @@ void DockIcon::decide()
     }
 
     ProcessSerialNumber self = { 0, kCurrentProcess };
+
     TransformProcessType(&self,
                          wanted ? kProcessTransformToForegroundApplication : kProcessTransformToUIElementApplication);
 #endif

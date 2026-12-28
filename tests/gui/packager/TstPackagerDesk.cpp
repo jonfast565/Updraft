@@ -24,8 +24,11 @@ public:
     void aFileFillsItselfIn()
     {
         PackagerDeskBench bench;
+
         bench.open(bench.put("notes.exe", ProgramSamples::windows(0x8664, 2, { "Acme Notes", "2.1.0", "Acme Ltd" })));
+
         auto* recipe = bench.recipe;
+
         UPDRAFT_COMPARE(bench.desk.what(), QString("Windows program"));
         UPDRAFT_COMPARE(bench.desk.about(), QString("notes.exe · Acme Ltd"));
         UPDRAFT_COMPARE(recipe->name() + '|' + recipe->product() + '|' + recipe->version(),
@@ -50,8 +53,11 @@ public:
     void anInstallerNobodyKnowsNeedsAPerson()
     {
         PackagerDeskBench bench;
+
         bench.open(bench.installer());
+
         auto* recipe = bench.recipe;
+
         REQUIRE((recipe->takesAttended() && recipe->attended() && recipe->takesArguments() &&
                  recipe->ways().size() == 2 && !recipe->takesFolder()));
         REQUIRE(bench.desk.notes().contains("grant"));
@@ -66,8 +72,11 @@ public:
     void everyFieldIsCheckedAsItIsTyped()
     {
         PackagerDeskBench bench;
+
         bench.open(bench.script("tidy.sh"));
+
         auto* recipe = bench.recipe;
+
         const auto at = [recipe](RecipeModel::Field f)
         {
             return recipe->problems()[f];
@@ -101,6 +110,7 @@ public:
         UPDRAFT_COMPARE(bench.desk.whyNot(), QString());
 
         auto* output = bench.output;
+
         output->setFolder("out");
         REQUIRE((!output->folderProblem().isEmpty() && bench.desk.whyNot().contains(output->folderProblem())));
         output->setFolder(bench.dir.filePath("tidy.sh"));
@@ -128,13 +138,16 @@ public:
     void aPackageIsMadeAndReplacedOnlyWhenAsked()
     {
         PackagerDeskBench bench;
+
         bench.open(bench.script(PackagerBench::kOurs));
         REQUIRE(bench.here());
         UPDRAFT_COMPARE(bench.recipe->hints()[RecipeModel::Version], QString("From its name"));
         UPDRAFT_COMPARE(bench.desk.verb(), QString("Make package"));
         REQUIRE(bench.desk.destination().startsWith("Saves in "));
         bench.make();
+
         const QString file = bench.package("tidy-up-1.2.0");
+
         REQUIRE_MESSAGE(QFileInfo::exists(file), qPrintable(bench.desk.message()));
         REQUIRE((bench.desk.message().endsWith("is ready.") && bench.tone() == int(Tone::Success) &&
                  bench.desk.canShow() && !bench.desk.canRollOut()));
@@ -142,7 +155,9 @@ public:
         UPDRAFT_COMPARE(bench.shown.value(0).toLocalFile(), bench.dir.filePath("out"));
 
         REQUIRE(writeFile(file, "mine"));
+
         QSignalSpy asked(&bench.desk, &PackagerDesk::asked);
+
         bench.make(false);
         UPDRAFT_COMPARE(readAll(file), QByteArray("mine"));
         UPDRAFT_COMPARE(asked.size(), 1);
@@ -157,12 +172,15 @@ public:
     void whatIsMadeSuitsItsSystem()
     {
         PackagerDeskBench bench;
+
         bench.open(bench.script(PackagerBench::kOurs));
         REQUIRE(bench.here());
         bench.make();
         UPDRAFT_COMPARE(readAll(bench.package("tidy-up-1.2.0")).first(4), QByteArray("\x28\xb5\x2f\xfd", 4));
         bench.open(bench.put("tidy 1.0.bat", "@echo off\r\n"));
+
         const QStringList systems = bench.recipe->systems();
+
         bench.recipe->setSystem("windows9x-x86");
         REQUIRE_MESSAGE(bench.recipe->recipe().platform == "windows9x-x86", qPrintable(systems.join(", ")));
         bench.make();
@@ -176,6 +194,7 @@ public:
     {
         PackagerDeskBench bench;
         auto* recipe = bench.recipe;
+
         const auto change = [recipe]
         {
             recipe->setProduct("acme-thing");
@@ -185,7 +204,9 @@ public:
 
         bench.open(bench.installer("3.0", "Thing Ltd"));
         UPDRAFT_COMPARE(recipe->lastTime(), QString());
+
         const QString suggested = recipe->product();
+
         change();
         bench.desk.startOver(); // nothing was made of it: nothing is kept
         bench.open(bench.installer("3.0", "Thing Ltd"));
@@ -212,8 +233,11 @@ public:
     void aReleaseIsSignedWithAKeyThatIsNotKept()
     {
         PackagerDeskBench bench;
+
         bench.open(bench.script());
+
         auto* output = bench.output;
+
         output->setRelease(true);
         UPDRAFT_COMPARE(bench.desk.verb(), QString("Make release"));
         REQUIRE(!bench.desk.whyNot().isEmpty());
@@ -226,8 +250,10 @@ public:
         REQUIRE(!QFileInfo::exists(bench.dir.filePath("updates/tidy")));
         output->key()->choose();
         UPDRAFT_COMPARE(bench.asked, (QStringList{ "Update folder", "Approval key file", "Approval key file" }));
+
         const QString file = bench.dir.filePath("release.key");
         const QString secret = QString::fromUtf8(readAll(file));
+
         REQUIRE(writeFile(file, "changed since")); // read again when it signs: nothing is started
         bench.desk.make();
         REQUIRE((!bench.desk.busy() && bench.tone() == int(Tone::Danger) && !bench.desk.message().isEmpty()));
@@ -238,10 +264,13 @@ public:
         bench.make();
         REQUIRE_MESSAGE(bench.desk.message().contains("is approved"), qPrintable(bench.desk.message()));
         bench.settings.sync();
+
         const QByteArray kept = readAll(bench.settings.fileName());
+
         REQUIRE((kept.contains("release.key") && !kept.contains(secret.toUtf8())));
 
         PackagerDesk again;
+
         again.setSettings(&bench.settings);
         REQUIRE((again.output()->release() && again.output()->key()->key().path() == file.toStdString()));
     }
@@ -254,6 +283,7 @@ public:
         };
 
         PackagerDeskBench bench;
+
         keys::KeyRing::use(std::make_unique<keys::KeyRing>(std::make_shared<Lasting>(), std::string()));
         bench.open(bench.script());
         bench.output->setRelease(true);
@@ -271,8 +301,10 @@ public:
     void aReleaseGoesToGitHub()
     {
         test::FakeGitHub gh;
+
         REQUIRE(gh.start());
         gh.requiredToken = "ghp_madeUp";
+
         std::string api = gh.baseUrl().toString();
 
         while (api.ends_with('/'))
@@ -281,10 +313,13 @@ public:
         }
 
         PackagerDeskBench bench;
+
         bench.desk.setGitHub(api);
         bench.desk.offerRollouts();
         bench.open(bench.script());
+
         auto* output = bench.output;
+
         output->setRelease(true);
         output->setPlace(OutputModel::GitHub);
         output->key()->use(bench.keyFile());
@@ -301,16 +336,21 @@ public:
         bench.make();
         REQUIRE_MESSAGE(bench.desk.message().endsWith("is approved and on GitHub."), qPrintable(bench.desk.message()));
         REQUIRE((output->token().isEmpty() && output->tokenSaved()));
+
         const auto names = gh.assetNames("acme", "tidy", "v1.0.0");
+
         UPDRAFT_COMPARE(names.size(), std::size_t(3));
         REQUIRE((names[0].starts_with("tidy-1.0.0-") && names[1] == "manifest.json" &&
                  names[2] == "manifest.json.sig")); // the manifest after its files
         bench.settings.sync();
+
         const QByteArray kept = readAll(bench.settings.fileName());
+
         REQUIRE((kept.contains("acme/tidy") && !kept.contains("ghp_madeUp")));
         UPDRAFT_COMPARE(keys::KeyRing::shared().githubToken(api), std::string("ghp_madeUp"));
 
         QSignalSpy wanted(&bench.desk, &PackagerDesk::rolloutRequested);
+
         REQUIRE((bench.desk.canRollOut() && !bench.desk.canShow())); // a stand-in has no page
         bench.recipe->setVersion("1.0.1");                           // the rollout is of what was made
         bench.desk.rollOut();
@@ -325,8 +365,11 @@ public:
     void aFleetServerIsNamedAndItsTokenForgotten()
     {
         PackagerDeskBench bench;
+
         bench.open(bench.script());
+
         auto* output = bench.output;
+
         output->setRelease(true);
         output->setPlace(OutputModel::FleetServer);
         output->key()->use(bench.keyFile());
@@ -357,9 +400,13 @@ public:
         REQUIRE(!bench.desk.busy());
         output->remember(bench.settings);
         bench.settings.sync();
+
         const QByteArray kept = readAll(bench.settings.fileName());
+
         REQUIRE((kept.contains("fleet.example.com") && !kept.contains("made-up-token")));
+
         OutputModel next;
+
         next.restore(bench.settings);
         REQUIRE((next.onServer() && next.server() == "https://fleet.example.com/" && next.session().isEmpty()));
     }
@@ -367,6 +414,7 @@ public:
     void whatCannotBePackagedSaysWhy()
     {
         PackagerDeskBench bench;
+
         bench.open(bench.put("nothing.txt", ""));
         REQUIRE_MESSAGE((bench.desk.message().startsWith("nothing.txt can't be packaged: ") &&
                          bench.desk.message().contains("empty")),
@@ -382,6 +430,7 @@ public:
     void startingOverClearsWhatsNew()
     {
         PackagerDeskBench bench;
+
         bench.open(bench.script());
         bench.output->setRelease(true);
         bench.output->setNotes("Tidier.");
@@ -395,20 +444,27 @@ public:
     void aFolderIsDropped()
     {
         PackagerDeskBench bench;
+
         bench.put("Kit 1.0/install.sh", PackagerBench::kScript);
         bench.put("Kit 1.0/data.txt", "x");
         REQUIRE((!bench.desk.takes({}) && !bench.desk.takes({ QUrl("https://example.org/a.zip") })));
         bench.desk.drop({ QUrl("https://example.org/a.zip") });
         REQUIRE(!bench.desk.busy());
+
         const QUrl kit = QUrl::fromLocalFile(bench.dir.filePath("Kit 1.0") + '/');
+
         REQUIRE(bench.desk.takes({ kit }));
+
         QSignalSpy looked(&bench.desk, &PackagerDesk::looked);
+
         bench.desk.drop({ kit });
         REQUIRE(!bench.desk.takes({ kit })); // one at a time
         REQUIRE(looked.wait(20000));
         REQUIRE(bench.desk.about().startsWith("Kit 1.0"));
         UPDRAFT_COMPARE(bench.desk.message(), QString());
+
         auto* recipe = bench.recipe;
+
         REQUIRE(
             (recipe->takesStart() && recipe->starts()[recipe->start()] == "install.sh" && recipe->takesArguments()));
         recipe->setStart(0);
@@ -421,6 +477,7 @@ public:
         const QUrl first = QUrl::fromLocalFile(bench.script("one 1.0.sh"));
         const QUrl second = QUrl::fromLocalFile(bench.script("two 1.0.sh"));
         QSignalSpy looked(&bench.desk, &PackagerDesk::looked);
+
         bench.desk.drop({ first, second });
         REQUIRE(looked.wait(20000));
         UPDRAFT_COMPARE(bench.recipe->product(), QString("one"));
@@ -441,8 +498,10 @@ public:
 
         bench.put("Kit 1.0/noise.bin", noise);
         bench.open(bench.dir.filePath("Kit 1.0"));
+
         QSignalSpy finished(&bench.desk, &PackagerDesk::finished);
         QString during; // the step that first said how far it is
+
         // Stopped from the signal: on a busy computer all of the work can be over before a test that polls looks again
         const auto stopOnce = [&]
         {
@@ -463,8 +522,10 @@ public:
         UPDRAFT_COMPARE(during, QString("Compressing"));
         REQUIRE((bench.desk.progress() < 0 && bench.desk.step().isEmpty()));
         REQUIRE(bench.desk.stage() == PackagerDesk::Filling);
+
         // stopped, or it was too late for that and what is there is said
         const bool nothing = QDir(bench.dir.filePath("out")).isEmpty(QDir::Files);
+
         REQUIRE_MESSAGE(bench.desk.message().isEmpty() == nothing, qPrintable(bench.desk.message()));
         bench.make(); // and it can be started again
         REQUIRE(bench.desk.message().endsWith("is ready."));
@@ -474,11 +535,13 @@ public:
     {
         int done = 0;
         std::atomic<bool> stopped{ false };
+
         const auto untilCancelled = [&](BackgroundJob* j)
         {
             return [&, j]
             {
                 QElapsedTimer timer;
+
                 timer.start();
 
                 while (!j->cancelled() && timer.elapsed() < 20000)
@@ -487,6 +550,7 @@ public:
                 }
 
                 stopped = j->cancelled();
+
                 const auto countDone = [&]
                 {
                     ++done;
@@ -499,7 +563,9 @@ public:
         {
             BackgroundJob job;
             QSignalSpy finished(&job, &BackgroundJob::finished);
+
             REQUIRE(job.start(untilCancelled(&job)));
+
             const auto err = []
             {
                 return std::function<void()>();
@@ -516,10 +582,12 @@ public:
         REQUIRE(stopped);
         QCoreApplication::processEvents();
         UPDRAFT_COMPARE(done, 0);
+
         BackgroundJob upload; // past the point of no return: it is finished, and said
         QSignalSpy committed(&upload, &BackgroundJob::committed);
         QSignalSpy finished(&upload, &BackgroundJob::finished);
         std::atomic<bool> go{ false };
+
         const auto waitForGo = [&]
         {
             REQUIRE(upload.commit());
@@ -543,6 +611,7 @@ public:
         go = true;
         REQUIRE(finished.wait(20000));
         UPDRAFT_COMPARE(done, 1);
+
         // cancelled, but what it makes was there before it looked
         const auto makeAnyway = [&]
         {
@@ -552,6 +621,7 @@ public:
             }
 
             upload.keep();
+
             const auto countKept = [&]
             {
                 ++done;

@@ -67,6 +67,7 @@ void Engine::addHealth(Facts* out) const
     for (const Host::Volume& v : m_host.volumes())
     {
         char size[64];
+
         std::snprintf(size, sizeof size, ", %.2f of %.2f GB used", v.usedGb, v.totalGb);
         out->push_back({ "Disk", reportedName(v.shown, m_host.charset()) + size });
     }
@@ -87,6 +88,7 @@ void Engine::addHelp(Facts* out) const
     }
 
     constexpr std::size_t kShown = 5;
+
     const auto word = [](const std::string& state)
     {
         return state.empty() ? "waits to be sent" : state == "taken" ? "somebody looks at it" : state;
@@ -106,6 +108,7 @@ bool Engine::askForHelp(const std::string& subject, const std::string& note, std
     const auto fail = [why](const std::string& m)
     {
         *why = m;
+
         return false;
     };
 
@@ -115,6 +118,7 @@ bool Engine::askForHelp(const std::string& subject, const std::string& note, std
     }
 
     const auto since = m_host.now() - std::chrono::hours(24);
+
     const auto byAt = [&](const State::Help& h)
     {
         return h.at > since;
@@ -152,6 +156,7 @@ bool Engine::askForHelp(const std::string& subject, const std::string& note, std
     }
 
     State next = m_state;
+
     next.help.push_back({ request.id, m_host.now(), request.subject, {} });
 
     if (next.help.size() > State::kMaxHelp)

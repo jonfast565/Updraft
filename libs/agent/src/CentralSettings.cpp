@@ -64,6 +64,7 @@ std::optional<AgentConfig> CentralSettings::read(const std::string& configFile, 
     if (!text)
     {
         *err = "cannot read " + configFile + ": " + why;
+
         return std::nullopt;
     }
 
@@ -72,6 +73,7 @@ std::optional<AgentConfig> CentralSettings::read(const std::string& configFile, 
     if (!own)
     {
         *err = configFile + ": " + why;
+
         return std::nullopt;
     }
 
@@ -84,6 +86,7 @@ std::optional<AgentConfig> CentralSettings::read(const std::string& configFile, 
     }
 
     MachineCopy::settle(&*own, starting, log, hardware); // first: a copy does not take over the original's settings
+
     const std::string file = fileOf(*own);
 
     if (!Fs::existsAny(file))
@@ -135,7 +138,9 @@ CentralSettings::CentralSettings(const AgentConfig& c, Log log)
     }
 
     m_own = Json::parse(c.own).value_or(Json());
+
     std::string checked;
+
     m_locks = SettingsKeeper::locksOf(m_own, &checked);
     m_keeper = kept(m_file);
 }
@@ -159,6 +164,7 @@ bool CentralSettings::take(const Json& files, const Trust& trust, const std::str
     }
 
     const SettingsKeeper before = m_keeper;
+
     const auto works = [this](const SettingsKeeper& with, std::string* why)
     {
         return AgentConfig::fromJson(with.over(m_own).dump(), why).has_value();
@@ -183,6 +189,7 @@ bool CentralSettings::take(const Json& files, const Trust& trust, const std::str
 bool CentralSettings::denied(const std::string& package) const
 {
     const auto all = m_keeper.denied();
+
     return std::ranges::find(all, package) != all.end();
 }
 

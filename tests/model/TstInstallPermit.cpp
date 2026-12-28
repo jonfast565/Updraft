@@ -53,6 +53,7 @@ class TstInstallPermit
         }
 
         const auto no = InstallPermit::refusal(facts);
+
         return no ? (no->settings ? "settings: " : "") + no->why : "";
     }
 
@@ -71,6 +72,7 @@ public:
         CHECK(contains(why(package(), {}), "Not allowed for this computer: it was withdrawn"));
         CHECK(contains(why(package(), TestCatalogue::system({ { "apt", "fix" } })), "system package"));
         CHECK_EQ(why(package(), {}, notNeeded), "");
+
         const auto change = [](auto& f)
         {
             f.vendors = false;
@@ -82,13 +84,16 @@ public:
     void vendorsInstallers()
     {
         const Grant grant = TestCatalogue::vendor({ "acme.example" }, { "ACME" });
+
         CHECK_EQ(why(vendors(), grant), "");
+
         const auto change = [](auto& f)
         {
             f.vendors = false;
         };
 
         CHECK(contains(why(vendors(), grant, change), "settings: "));
+
         // it needs one also where a package would not
         const auto setNotNeeded = [](auto& f)
         {
@@ -111,8 +116,10 @@ public:
         };
 
         const Artifact there = vendors("https://acme.example/fix.exe", "ACME");
+
         CHECK_EQ(why(there, {}, free), "");
         CHECK_EQ(why(there, TestCatalogue::release(), free), "");
+
         const auto change = [&](auto& f)
         {
             free(f);
@@ -120,6 +127,7 @@ public:
         };
 
         CHECK_EQ(why(vendors(), {}, change), "");
+
         const auto withdraw = [&](auto& f)
         {
             free(f);
@@ -127,6 +135,7 @@ public:
         };
 
         CHECK(contains(why(there, {}, withdraw), "it was withdrawn"));
+
         const auto turnVendorsOff = [&](auto& f)
         {
             free(f);
@@ -134,6 +143,7 @@ public:
         };
 
         CHECK(contains(why(there, {}, turnVendorsOff), "settings: "));
+
         const auto dropServer = [&](auto& f)
         {
             free(f);
@@ -141,6 +151,7 @@ public:
         };
 
         CHECK(contains(why(there, {}, dropServer), "cannot be read"));
+
         const auto setOptional = [](auto& f)
         {
             f.optional = true;
@@ -178,21 +189,26 @@ public:
     void licencesAndServers()
     {
         const Grant grant = TestCatalogue::vendor({ "acme.example" }, { "ACME" });
+
         CHECK_EQ(why(vendors({}, "ACME"), grant), "");
         CHECK(contains(why(vendors({}, "Other"), grant), "does not accept the licence Other"));
+
         const auto change = [](auto& f)
         {
             f.accepted = { "Other" };
         };
 
         CHECK_EQ(why(vendors({}, "Other"), grant, change), "");
+
         const Artifact there = vendors("https://acme.example/fix.exe");
+
         const auto setNamedServer = [](auto& f)
         {
             f.server = "acme.example";
         };
 
         CHECK_EQ(why(there, grant, setNamedServer), "");
+
         const auto setForeignServer = [](auto& f)
         {
             f.server = "evil.example";
@@ -205,6 +221,7 @@ public:
     void undoing()
     {
         const base::TimePoint now = *base::Time::parseIso("2026-12-24T12:00:00Z");
+
         const auto one = [](const char* text)
         {
             return *Version::parse(text);
@@ -226,49 +243,58 @@ public:
         };
 
         const auto why = [](auto&) {};
+
         CHECK_EQ(undo(why), "");
+
         const auto setJustInTime = [&](auto& f)
         {
             f.installed = now - std::chrono::hours(72) + std::chrono::seconds(1);
         };
 
         CHECK_EQ(undo(setJustInTime), "");
+
         const auto setTooLate = [&](auto& f)
         {
             f.installed = now - std::chrono::hours(72);
         };
 
         CHECK(contains(undo(setTooLate), "more than 72 hours ago"));
+
         const auto setOneHour = [&](auto& f)
         {
             f.hours = 1;
         };
 
         CHECK(contains(undo(setOneHour), "more than 1 hours ago"));
+
         const auto setNoHours = [](auto& f)
         {
             f.hours = 0;
         };
 
         CHECK(contains(undo(setNoHours), "turned off"));
+
         const auto setOtherTarget = [&](auto& f)
         {
             f.to = one("0.9.0");
         };
 
         CHECK(contains(undo(setOtherTarget), "not the version installed before"));
+
         const auto dropPrevious = [](auto& f)
         {
             f.previous.reset();
         };
 
         CHECK(contains(undo(dropPrevious), "not the version installed before"));
+
         const auto forbidGoingBack = [](auto& f)
         {
             f.allowed = false;
         };
 
         CHECK(contains(undo(forbidGoingBack), "does not allow going back from 2.0.0"));
+
         // unknown is never yes
         const auto dropInstalledTime = [](auto& f)
         {
@@ -276,6 +302,7 @@ public:
         };
 
         CHECK(contains(undo(dropInstalledTime), "is not known"));
+
         const auto setFutureTime = [&](auto& f)
         {
             f.installed = now + std::chrono::hours(1);

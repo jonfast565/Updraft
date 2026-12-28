@@ -20,6 +20,7 @@ bool HuffmanTree::read(PackedFork& in)
     while (!open.empty())
     {
         const Open at = open.back();
+
         open.pop_back();
 
         if (!in.ok() || at.length > kDeepest || ++m_nodes > kMostNodes)

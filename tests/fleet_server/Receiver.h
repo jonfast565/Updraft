@@ -3,7 +3,7 @@
 // | Description: A webhook receiver: answers with the next status of its script (the last one        |
 // |              repeats) and keeps what it was sent.                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/TestHttpServer.h"
@@ -28,6 +28,7 @@ public:
               [this](const std::shared_ptr<test::TestHttpServer::Connection>& c, const test::TestHttpServer::Request& r)
               {
                   m_got.push_back(r);
+
                   const int status = m_statuses[std::min(m_got.size(), m_statuses.size()) - 1];
 
                   if (status == 0)
@@ -49,6 +50,7 @@ public:
     std::vector<test::TestHttpServer::Request> got()
     {
         std::lock_guard lock(m_server.mutex());
+
         return m_got;
     }
 

@@ -12,18 +12,21 @@ std::string Uninstaller::self()
 {
     char path[MAX_PATH];
     const DWORD n = GetModuleFileNameA(nullptr, path, sizeof path);
+
     return std::string(path, n);
 }
 
 bool Uninstaller::isIt()
 {
     const std::string path = self();
+
     return lstrcmpiA(path.substr(path.rfind('\\') + 1).c_str(), "UNINST.EXE") == 0;
 }
 
 std::string Uninstaller::folderFrom(const std::string& line)
 {
     const std::size_t at = line.find(kFrom);
+
     return at == std::string::npos ? std::string() : line.substr(at + std::string(kFrom).size());
 }
 

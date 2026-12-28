@@ -32,6 +32,7 @@ ShmImage::ShmImage(const X& x, int width, int height)
     : m_x(x)
 {
     const int screen = DefaultScreen(x.d);
+
     m_image = XShmCreateImage(x.d, DefaultVisual(x.d, screen), unsigned(DefaultDepth(x.d, screen)), ZPixmap, nullptr,
                               &m_info, unsigned(width), unsigned(height));
 
@@ -59,7 +60,9 @@ ShmImage::ShmImage(const X& x, int width, int height)
     {
         m_info.shmaddr = m_image->data = static_cast<char*>(at);
         m_info.readOnly = False;
+
         const int before = Errors::count();
+
         m_attached = XShmAttach(x.d, &m_info) != 0;
         XSync(x.d, False);
         m_attached = m_attached && Errors::count() == before;

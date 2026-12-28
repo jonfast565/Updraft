@@ -14,6 +14,7 @@ std::string SetupQuestion::ask(const std::string& type, const std::string& text,
 {
     const auto pending = std::make_shared<std::promise<std::string>>();
     auto answer = pending->get_future();
+
     auto askQuestion = [this, pending, t = QString::fromStdString(type), words = QString::fromStdString(text),
                         sd = QString::fromStdString(standard)]
     {
@@ -143,6 +144,7 @@ void SetupQuestion::show(const QString& type, const QString& text, const QString
 void SetupQuestion::settle(const QString& id)
 {
     const Pending pending = std::exchange(m_pending, nullptr);
+
     pending->set_value(id.toStdString());
     emit changed();
 }

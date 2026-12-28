@@ -23,8 +23,11 @@ int main(int argc, char** argv)
 #endif
 
     const quick_style::Graphics graphics(argc, argv, { "--show" }); // before everything it would have to wait for
+
     ui::WindowPlatform::choose();
+
     QApplication app(argc, argv);
+
     ui::WindowPlatform::chosen();
     return AgentApp(app).run();
 }

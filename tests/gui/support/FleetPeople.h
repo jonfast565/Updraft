@@ -3,7 +3,7 @@
 // | Description: The console window on a real server with an admin, an operator and a viewer, used   |
 // |              with clicks and keys.                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The console's Qt Quick window against a real in-process fleet server with accounts: alice (admin), oscar (operator)
@@ -44,6 +44,7 @@ struct FleetPeople
         s.add("oscar", accounts::Role::Operator);
         s.add("vera", accounts::Role::Viewer);
         core.session()->setStore(&store);
+
         const auto open = [](const QUrl&)
         {
             return false;
@@ -69,6 +70,7 @@ struct FleetPeople
     void type(const QString& field, const QString& text) const
     {
         QQuickItem* item = QuickLook::item(w(), field);
+
         REQUIRE_MESSAGE(item, qPrintable(field));
         item->forceActiveFocus();
         QTest::keyClick(w(), Qt::Key_A, Qt::ControlModifier);
@@ -105,6 +107,7 @@ struct FleetPeople
     void enterTwice(const QString& user)
     {
         const std::string secret = s.enrol(s.token(user.toStdString()));
+
         core.session()->askToSignIn(url());
         UPDRAFT_TRY(QuickLook::item(w(), "password"), 5000);
         Wait::wait(60);

@@ -23,17 +23,21 @@ long MacSystem::version()
 #ifdef UPDRAFT_TEST_SYSTEM6 // to try on a newer Mac what is done on System 6
     return 0x0608;
 #endif
+
     static const long found = []
     {
         std::int32_t v = 0;
+
         return Gestalt('sysv', &v) == noErr ? long(v) : 0x0604L;
     }();
+
     return found;
 }
 
 bool MacSystem::has(OSType what)
 {
     std::int32_t v = 0;
+
     return Gestalt(what, &v) == noErr && v != 0;
 }
 
@@ -42,23 +46,28 @@ bool MacSystem::color()
 #ifdef UPDRAFT_TEST_SYSTEM6
     return false;
 #endif
+
     static const bool there = []
     {
         std::int32_t v = 0;
+
         return Gestalt('qd  ', &v) == noErr && v >= 0x100;
     }();
+
     return there;
 }
 
 bool MacSystem::codeCache()
 {
     std::int32_t processor = 0; // 1 is the 68000, 3 the 68020
+
     return Gestalt('proc', &processor) == noErr && processor >= 3;
 }
 
 bool MacSystem::systemFolder(short* volume, long* id)
 {
     HParamBlockRec pb;
+
     std::memset(&pb, 0, sizeof pb);
 
     if (PBHGetVInfoSync(&pb) != noErr)
@@ -75,6 +84,7 @@ bool MacSystem::systemFolder(short* volume, long* id)
 
     *volume = pb.volumeParam.ioVRefNum;
     *id = pb.volumeParam.ioVFndrInfo[0];
+
     return *id != 0;
 }
 
@@ -92,6 +102,7 @@ bool MacSystem::atTop(const char* name, short* volume, long* id, short disk)
 
     FSSpec spec;
     Str255 text;
+
     MacFile::pstring(name, text);
 
     if (const OSErr error = Hfs::spec(*volume, MacFolders::kTopFolder, text, &spec); error == fnfErr)
@@ -104,6 +115,7 @@ bool MacSystem::atTop(const char* name, short* volume, long* id, short disk)
     }
 
     CInfoPBRec pb;
+
     std::memset(&pb, 0, sizeof pb);
     pb.dirInfo.ioNamePtr = spec.name;
     pb.dirInfo.ioVRefNum = spec.vRefNum;
@@ -115,6 +127,7 @@ bool MacSystem::atTop(const char* name, short* volume, long* id, short disk)
     }
 
     *id = pb.dirInfo.ioDrDirID;
+
     return true;
 }
 
@@ -126,6 +139,7 @@ bool MacSystem::folder(OSType type, short* volume, long* id, short disk)
     {
         *volume = v;
         *id = found;
+
         return true;
     }
 

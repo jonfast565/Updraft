@@ -2,7 +2,7 @@
 // | File:        Printer.h                                                                           |
 // | Description: The class Printer                                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Text.h"
@@ -31,6 +31,7 @@ public:
     static std::string plain(double d)
     {
         char buf[32];
+
         std::snprintf(buf, sizeof buf, "%.12g", d);
         return buf;
     }

@@ -1,6 +1,6 @@
 #include "Question.h"
 
-#include "MainView.h"
+#import "MainView.h"
 #include "updraft/base/Time.h"
 
 using updraft::legacy::Contents;
@@ -16,6 +16,7 @@ using updraft::legacy::Contents;
 + (BOOL)confirm:(const Contents::Question&)question
 {
     NSAlert* alert = [[[NSAlert alloc] init] autorelease];
+
     [alert setMessageText:[MainView string:question.title]];
     [alert setInformativeText:[MainView string:question.text]];
     [[alert addButtonWithTitle:[MainView string:question.button]] setKeyEquivalent:@""];
@@ -31,12 +32,14 @@ using updraft::legacy::Contents;
     }
 
     Question* one = [[[Question alloc] initFor:question about:action] autorelease];
+
     return [one run];
 }
 
 - (NSTextField*)label:(NSRect)frame text:(NSString*)text in:(NSView*)view
 {
     NSTextField* field = [[[NSTextField alloc] initWithFrame:frame] autorelease];
+
     [field setStringValue:text];
     [field setEditable:NO];
     [field setBordered:NO];
@@ -48,6 +51,7 @@ using updraft::legacy::Contents;
 - (NSButton*)button:(NSRect)frame title:(NSString*)title key:(NSString*)key action:(SEL)action in:(NSView*)view
 {
     NSButton* one = [[[NSButton alloc] initWithFrame:frame] autorelease];
+
     [one setBezelStyle:NSRoundedBezelStyle];
     [one setTitle:title];
     [one setKeyEquivalent:key];
@@ -67,7 +71,9 @@ using updraft::legacy::Contents;
                                            backing:NSBackingStoreBuffered
                                              defer:YES];
     [m_panel setTitle:[MainView string:question.title]];
+
     NSView* view = [m_panel contentView];
+
     [self label:NSMakeRect(17, 111, 386, 40) text:[MainView string:question.text] in:view];
     m_line = [[[NSTextField alloc] initWithFrame:NSMakeRect(20, 80, 380, 22)] autorelease];
     [m_line setStringValue:[MainView string:question.answer]];
@@ -107,6 +113,7 @@ using updraft::legacy::Contents;
 {
     const std::string why =
         Contents::problem(m_action, [[self typed] UTF8String], updraft::base::Time::now(), m_needed);
+
     [m_problem setStringValue:[MainView string:why]];
     [m_yes setEnabled:why.empty()];
 }
@@ -132,8 +139,10 @@ using updraft::legacy::Contents;
 - (NSString*)run
 {
     [m_panel center];
+
     const BOOL yes = [NSApp runModalForWindow:m_panel] == 1;
     NSString* answer = [[[self typed] retain] autorelease];
+
     [m_panel orderOut:nil];
     return yes ? answer : nil;
 }

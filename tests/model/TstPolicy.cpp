@@ -104,13 +104,18 @@ public:
     void parse()
     {
         const Policy currentPolicy = policy();
+
         UPDRAFT_COMPARE(currentPolicy.serial, std::int64_t(42));
+
         const auto& pp = currentPolicy.products.at("acme-app");
+
         UPDRAFT_COMPARE(pp.channels.size(), size_t(5));
         REQUIRE(pp.isRecalled(V("1.4.0")));
         UPDRAFT_COMPARE(pp.channels.begin()->second.forceAfterHours, -1); // not set: never forced
+
         const auto forced =
             P(R"({"serial":1,"products":{"a":{"channels":{"s":{"version":"1.0.0","force_after_hours":48}}}}})");
+
         REQUIRE(forced);
         UPDRAFT_COMPARE(forced->products.at("a").channels.at("s").forceAfterHours, 48);
     }
@@ -119,14 +124,19 @@ public:
     {
         const auto p = P(
             R"({"serial":1,"format":2,"products":{"a":{"channels":{"s":{"version":"2.0.0","install_at":"2026-12-20T02:00:00Z","predownload":true,"next":"2.1.0"}},"schedules":{"host-group:lab":{"days":["sat"],"at":"03:00"}}}}})");
+
         REQUIRE(p);
+
         const ChannelTarget& target = p->products.at("a").channels.at("s");
+
         UPDRAFT_COMPARE(*target.installAt, *base::Time::parseIso("2026-12-20T02:00:00Z"));
         REQUIRE(target.predownload);
         UPDRAFT_COMPARE(target.next->toString(), std::string("2.1.0"));
         REQUIRE(p->products.at("a").schedules.at("host-group:lab").slot.enabled);
+
         // a policy written for a newer agent is refused, not half-understood
         std::string why;
+
         REQUIRE(!P(R"({"serial":1,"format":3,"products":{}})", &why));
         REQUIRE_MESSAGE(::updraft::base::Text::contains(why, "newer version"), (why).c_str());
         REQUIRE(P(R"({"serial":1,"products":{}})")->format == 1); // no key = format 1
@@ -141,6 +151,7 @@ public:
     void installScheduleAllowsAndFindsTheNextMoment()
     {
         using updraft::base::TimePoint;
+
         const auto one = [](const ::updraft::test::DateTime& t)
         {
             return ::updraft::test::DateTime::toStd(t);
@@ -163,9 +174,11 @@ public:
         };
 
         std::string why;
+
         // absolute: not before; local time without an offset, a real instant with one
         const auto abs = InstallSchedule::fromJson(
             currentOne(::updraft::test::JsonOps::object({ { "install_at", "2026-12-20T02:00:00Z" } })), &why);
+
         REQUIRE_MESSAGE(abs, why.c_str());
         REQUIRE(!abs->allows(at(19, 23, 59)));
         REQUIRE(abs->allows(at(20, 2, 0)));
@@ -176,6 +189,7 @@ public:
         UPDRAFT_COMPARE(*InstallSchedule::parseTime("2026-12-20 02:00:30+01:00"),
                         at(20, 1, 0) + std::chrono::seconds(30));
         REQUIRE(!InstallSchedule::parseTime("20 December"));
+
         // weekly slot: Saturday 03:00 for 90 minutes (2026-12-19 is a Saturday)
         const auto slot = InstallSchedule::fromJson(
             currentOne(::updraft::test::JsonOps::object(
@@ -185,12 +199,14 @@ public:
                 { "duration_minutes", 90 }
             })),
             &why);
+
         REQUIRE_MESSAGE(slot, why.c_str());
         REQUIRE(slot->slot.enabled);
         REQUIRE(slot->allows(local(19, 3, 30)));
         REQUIRE(!slot->allows(local(19, 4, 30)));
         UPDRAFT_COMPARE(slot->nextAllowed(local(19, 4, 30)), local(26, 3, 0));
         UPDRAFT_COMPARE(slot->nextAllowed(local(14, 9, 0)), local(19, 3, 0));
+
         // both given: both must hold
         const auto both = InstallSchedule::fromJson(
             currentOne(::updraft::test::JsonOps::object(
@@ -200,6 +216,7 @@ public:
                 { "at", "03:00" }
             })),
             &why);
+
         UPDRAFT_COMPARE(both->nextAllowed(local(14, 9, 0)), local(26, 3, 0));
         REQUIRE(!InstallSchedule::fromJson(currentOne(::updraft::test::JsonOps::object()), &why));
         REQUIRE(!InstallSchedule::fromJson(
@@ -294,7 +311,9 @@ public:
         UPDRAFT_FETCH(ResolveContext, c);
         UPDRAFT_FETCH(int, action);
         UPDRAFT_FETCH(std::string, target);
+
         const Resolution resolution = policy().resolve(c);
+
         REQUIRE_MESSAGE(
             int(resolution.action) == action,
             (::updraft::base::Text::qtArg(::updraft::base::Text::qtArg(std::string("action %1, reason: %2"),
@@ -307,6 +326,7 @@ public:
     void rolloutBucketIsStableAndSpread()
     {
         UPDRAFT_COMPARE(Rollout::bucket("m1", "app", "1.0.0"), Rollout::bucket("m1", "app", "1.0.0"));
+
         // Fixed value (SHA-256 of "machine-a:acme-app:1.4.2", first 4 bytes BE, mod 100) guards
         // against algorithm changes that would reshuffle every fleet, and proves cross-OS determinism.
         UPDRAFT_COMPARE(Rollout::bucket("machine-a", "acme-app", "1.4.2"), 83);
@@ -316,6 +336,7 @@ public:
         for (int i = 0; i < 5000; ++i)
         {
             const int bucket = Rollout::bucket(std::to_string(i), "app", "1.0.0");
+
             REQUIRE((bucket >= 0 && bucket < 100));
             ++counts[bucket / 10];
         }
@@ -342,6 +363,7 @@ public:
             context.installed = V("1.0.0");
             const auto resolved = policy.resolve(context);
             const bool inBucket = Rollout::bucket(context.machineId, "p", "2.0.0") < 30;
+
             UPDRAFT_COMPARE(resolved.action == Action::Upgrade, inBucket);
             upgraded += inBucket;
         }
@@ -363,6 +385,7 @@ public:
             context.machineId = std::to_string(i);
             context.installed = V("1.5.0");
             const auto resolved = policy.resolve(context);
+
             UPDRAFT_COMPARE(int(resolved.action), int(Action::Downgrade));
             UPDRAFT_COMPARE(resolved.target->toString(), std::string("1.4.2"));
         }
@@ -377,10 +400,13 @@ public:
             R"({"serial":3,"packages":{"vm-tools":{"channels":{"stable":"latest","lts":"2:12.5.0-1~deb13u1"},)"
             R"("pins":{"machine:m1":"2:12.4.0-1","host-group:lab":"12.3.0-2"},"platform_overrides":{"linux-arm64":{"stable":"2:12.5.0-1"}}}}})",
             &why);
+
         REQUIRE_MESSAGE(p, why);
+
         ResolveContext ctx;
         ctx.product = "vm-tools";
         ctx.platform = "linux-x64";
+
         UPDRAFT_COMPARE(p->packageTarget(ctx).version, std::string("latest"));
         ctx.channel = "lts";
         UPDRAFT_COMPARE(p->packageTarget(ctx).version, std::string("2:12.5.0-1~deb13u1"));
@@ -444,8 +470,11 @@ public:
         const auto p = P(
             R"({"serial":1,"format":2,"products":{"app":{"channels":{"stable":{"version":"2.0.0","install_at":"2026-12-20T02:00:00Z","force_after_hours":48}},
             "schedules":{"host-group:lab":{"install_at":"2026-12-22T02:00:00Z"}},"pins":{"machine:m2":"1.0.0"}}}})");
+
         REQUIRE(p);
+
         const base::TimePoint day = *base::Time::parseIso("2026-12-19T02:00:00Z");
+
         const auto wait = [&](const std::string& machine, std::vector<std::string> groups, PolicyTarget* t)
         {
             const ResolveContext ctx
@@ -459,10 +488,12 @@ public:
             };
 
             *t = PolicyTarget::of(*p, ctx, p->resolve(ctx));
+
             return t->waitsUntil(day);
         };
 
         PolicyTarget target;
+
         REQUIRE(wait("m1", {}, &target) == day + std::chrono::hours(24));
         REQUIRE((target.forceAfterHours == 48 && target.floor == day + std::chrono::hours(24)));
         REQUIRE(!target.waitsUntil(day + std::chrono::hours(24)));

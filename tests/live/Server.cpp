@@ -14,6 +14,7 @@ using namespace updraft::live;
 void Server::start(std::uint16_t port)
 {
     Hub::Hooks hooks;
+
     hooks.now = [this](const Hub::Who&, const Hello& hello) -> std::optional<Hub::Now>
     {
         const std::lock_guard guard(m_lock);
@@ -38,15 +39,19 @@ void Server::start(std::uint16_t port)
     };
 
     hub = std::make_unique<Hub>(m_options, std::move(hooks));
+
     http::HttpServer::Options options;
     options.port = port;
+
     const auto onRequest = [this](const http::ResponderPtr& s, const http::Request& r)
     {
         handle(s, r);
     };
 
     m_http = std::make_unique<http::HttpServer>(options, onRequest);
+
     std::string err;
+
     REQUIRE_MESSAGE(m_http->start(&err), err);
 }
 
@@ -54,6 +59,7 @@ void Server::set(const std::string& topic, const std::string& version)
 {
     {
         const std::lock_guard guard(m_lock);
+
         m_versions[topic] = version;
     }
 

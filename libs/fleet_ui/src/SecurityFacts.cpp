@@ -118,6 +118,7 @@ QString SecurityFacts::unknownText(const QString& reason)
     };
 
     const auto it = words.constFind(reason);
+
     return it == words.constEnd() ? QStringLiteral("Unknown") : QStringLiteral("Unknown (%1)").arg(*it);
 }
 
@@ -238,6 +239,7 @@ QString SecurityFacts::describe(const QString& fact, const QJsonObject& facts)
     }
 
     const auto it = words.constFind(value.toString());
+
     return it == words.constEnd() ? unknownText(facts.value(fact + QStringLiteral(".reason")).toString()) : *it;
 }
 
@@ -255,6 +257,7 @@ bool SecurityFacts::applies(const QString& fact, bool macOnly, const QJsonObject
     }
 
     const QString platform = facts.value(u"platform").toString();
+
     return !macOnly || platform.isEmpty() || platform.startsWith(u"macos");
 }
 

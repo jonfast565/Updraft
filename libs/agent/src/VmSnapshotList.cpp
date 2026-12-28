@@ -67,6 +67,7 @@ Json VmSnapshotList::toJson(const VmSnapshotList& list)
     for (const VmSnapshot& snapshot : list.taken)
     {
         Json json;
+
         json.set("name", snapshot.name).set("time", snapshot.time);
 
         if (snapshot.bytes >= 0)
@@ -83,6 +84,7 @@ Json VmSnapshotList::toJson(const VmSnapshotList& list)
     }
 
     Json out;
+
     return out.set("total", list.total).set("taken", std::move(taken));
 }
 

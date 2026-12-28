@@ -18,6 +18,7 @@ ExternalInstaller::Host Place::host()
 {
     ExternalInstaller::Host host;
     host.apps = { root + "/Applications", root + "/area", true };
+
     host.line = [this](const std::string& l)
     {
         lines.push_back(l);
@@ -41,6 +42,7 @@ ExternalResult Place::install(const std::string& image, const std::string& team)
     }
 
     const std::string bytes = readAll(image);
+
     return ExternalInstaller::run(spec, image, ::updraft::base::Crypto::sha256Hex(bytes), std::ssize(bytes), "macos",
                                   host());
 }

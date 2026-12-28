@@ -28,10 +28,12 @@ WakeAgent::WakeAgent()
 
     settings.retry = std::chrono::milliseconds(40);
     settings.longestRetry = std::chrono::milliseconds(400);
+
     const auto seenSerial = [this]
     {
         base::Json::Object object;
         object["after"] = std::int64_t(serial);
+
         return object;
     };
 

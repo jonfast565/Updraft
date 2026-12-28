@@ -51,6 +51,7 @@ void AlertDesk::tick(TimePoint now)
     for (Alert& a : m_store.open())
     {
         const Key key{ a.rule, a.machine };
+
         m_open.emplace(key, std::move(a));
     }
 
@@ -116,6 +117,7 @@ AlertDesk::TimePoint AlertDesk::lastHeard(const MachineStore::Contact& c) const
 int AlertDesk::silentMinutes(const MachineStore::Contact& c) const
 {
     const int chosen = m_settings.contact.minutes;
+
     return m_live.contains(c.id)
                ? chosen
                : std::max(chosen, kMissedChecks * (c.intervalMinutes > 0 ? c.intervalMinutes : kUnknownInterval));
@@ -131,6 +133,7 @@ void AlertDesk::judgeContact(TimePoint now)
     }
 
     const auto watched = watchedContacts();
+
     const auto isUnwatched = [&](const Alert& alert)
     {
         return alert.rule.empty() && !watched.contains(alert.machine);
@@ -154,6 +157,7 @@ void AlertDesk::noteLine(const MachineStore::Contact& contact, TimePoint now)
     }
 
     const auto stood = m_lines.find(contact.id);
+
     // it reports, but its line did not come back: it is asked by its checks from now on
     const auto told = m_heard.find(contact.id);
     const bool without = !line && told != m_heard.end() &&
@@ -214,6 +218,7 @@ void AlertDesk::judgeSilence(const MachineStore::Contact& contact, TimePoint now
         alert.since =
             Time::toIso(last + std::chrono::milliseconds(999)); // whole seconds in the text: not before it was heard
         alert.raised = Time::toIso(now);
+
         m_news = m_store.add(alert) || m_news;
     }
 }
@@ -226,6 +231,7 @@ int AlertDesk::waitFor(const std::string& rule) const
     };
 
     const auto it = std::ranges::find_if(m_settings.rules, hasRule);
+
     return it == m_settings.rules.end() ? -1 : it->minutes;
 }
 
@@ -310,6 +316,7 @@ std::string AlertDesk::eventTitle(const std::string& rule)
 
     const auto colon = rule.find(':');
     const auto it = colon == std::string::npos ? kinds.end() : kinds.find(rule.substr(0, colon));
+
     return it == kinds.end() ? std::string() : it->second;
 }
 
@@ -332,6 +339,7 @@ std::map<AlertDesk::Key, AlertDesk::Event> AlertDesk::wantedEvents() const
         if (wanted(event.key.substr(0, event.key.find(':'))))
         {
             const Key key{ event.key, event.machine };
+
             wantedOnes.emplace(key, std::move(event));
         }
     }
@@ -342,6 +350,7 @@ std::map<AlertDesk::Key, AlertDesk::Event> AlertDesk::wantedEvents() const
 void AlertDesk::judgeEvents(TimePoint now)
 {
     const std::map<Key, Event> there = wantedEvents();
+
     const auto isGone = [&](const Alert& alert)
     {
         return !eventTitle(alert.rule).empty() && !there.contains({ alert.rule, alert.machine });
@@ -362,6 +371,7 @@ void AlertDesk::judgeEvents(TimePoint now)
         alert.since = event.since;
         alert.raised = Time::toIso(now);
         alert.evidence = updraft::fleet::AuditEntry::clean(event.evidence, 200);
+
         m_news = m_store.add(alert) || m_news;
     }
 }
@@ -428,6 +438,7 @@ void AlertDesk::takeResults(TimePoint now)
 
     {
         std::lock_guard lock(m_resultLock);
+
         results.swap(m_results);
     }
 
@@ -500,6 +511,7 @@ void AlertDesk::tell(int which, TimePoint now)
     std::vector<Alert> news = m_store.untold(receiver.name);
     std::vector<Alert> quiet;
     const auto hushed = silenced(now);
+
     const auto matches = [&](const Alert& a)
     {
         if (!hushed.contains(a.machine))
@@ -528,6 +540,7 @@ void AlertDesk::tell(int which, TimePoint now)
     }
 
     const auto open = m_store.open();
+
     const auto isRaised = [](const Alert& a)
     {
         return !a.raised.empty();
@@ -550,6 +563,7 @@ void AlertDesk::tell(int which, TimePoint now)
     job.done = [this, which](const std::string& why)
     {
         std::lock_guard lock(m_resultLock);
+
         m_results.push_back({ which, why });
     };
 
@@ -595,6 +609,7 @@ std::vector<AlertMessage::Line> AlertDesk::lines(const std::vector<Alert>& alert
                                   : !eventTitle(a.rule).empty() ? eventTitle(a.rule)
                                   : rule == rules.end()         ? a.rule
                                                                 : rule->second;
+
         out.push_back(
             {
                 a, updraft::fleet::AuditEntry::clean(title, 200),
@@ -680,13 +695,16 @@ void AlertDesk::list(const ResponderPtr& s, const Request&, const std::string&)
 {
     const TimePoint now = Time::now();
     std::vector<Alert> open = m_store.open();
+
     const auto matches = [](const Alert& a)
     {
         return a.raised.empty();
     };
 
     std::erase_if(open, matches);
+
     const auto total = std::int64_t(open.size());
+
     std::ranges::reverse(open); // the newest first
 
     if (open.size() > kMostListed)
@@ -730,10 +748,12 @@ void AlertDesk::list(const ResponderPtr& s, const Request&, const std::string&)
     for (const auto& one : m_store.silences(now))
     {
         Json json = Json().set("until", one.until).set("by", one.by);
+
         silences.push(std::move(one.tag.empty() ? json.set("machine", one.machine) : json.set("tag", one.tag)));
     }
 
     const bool stuck = !m_receivers[0].trouble.empty() || !m_receivers[1].trouble.empty();
+
     answer(s, Json()
                   .set("alerts", std::move(all))
                   .set("total", total)
@@ -835,6 +855,7 @@ AlertDesk::Json AlertDesk::reach() const
     for (const auto& c : m_contacts)
     {
         const bool on = m_live.contains(c.id) || m_around.onLine(c.id);
+
         ++(on ? live : others);
 
         if (!on)

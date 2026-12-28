@@ -2,7 +2,7 @@
 // | File:        Doc.h                                                                               |
 // | Description: Small reads and edits on the policy document.                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -38,6 +38,7 @@ public:
     {
         Obj channels = base::Json(product)["channels"].object();
         channels[name] = base::Json(std::move(c));
+
         product["channels"] = base::Json(std::move(channels));
     }
 

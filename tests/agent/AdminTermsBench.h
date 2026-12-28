@@ -3,7 +3,7 @@
 // | Description: A test setup for timed administrator rights, with a made-up computer and a clock    |
 // |              and boot mark to move.                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "FakeComputer.h"
@@ -37,6 +37,7 @@ struct AdminTermsBench
     std::string change(Op op, const std::string& who)
     {
         const std::string id = "c" + std::to_string(results.size());
+
         terms->change(id, { op, who, op == Op::Admin ? std::optional<int>(0) : std::nullopt });
         UPDRAFT_TRY(results.contains(id), 10000);
         return results[id];

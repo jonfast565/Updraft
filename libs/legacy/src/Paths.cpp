@@ -77,6 +77,7 @@ std::string Paths::folderOf(std::string_view path) const
     }
 
     const bool top = m_style == Style::Windows ? cut == 2 : m_style == Style::Posix && cut == 0;
+
     return std::string(path.substr(0, top ? cut + 1 : cut));
 }
 
@@ -84,6 +85,7 @@ bool Paths::pattern(std::string_view path) const
 {
     const std::string folder = folderOf(path);
     const std::string name = nameOf(path);
+
     const auto good = [this](char c)
     {
         return static_cast<unsigned char>(c) >= 0x20 && c != 0x7f &&
@@ -108,6 +110,7 @@ bool Paths::within(std::string_view folder, std::string_view other) const
 {
     const std::string lower = Text::lower(join(folder, ""));
     const std::string text = Text::lower(join(other, ""));
+
     return lower.compare(0, text.size(), text) == 0;
 }
 
@@ -122,6 +125,7 @@ bool Paths::deviceName(std::string_view name)
     }
 
     const bool port = stem.size() == 4 && (stem.compare(0, 3, "com") == 0 || stem.compare(0, 3, "lpt") == 0);
+
     return port && stem[3] >= '0' && stem[3] <= '9';
 }
 
@@ -145,6 +149,7 @@ bool Paths::validName(std::string_view name)
 std::string Paths::extension(std::string_view name)
 {
     const std::size_t dot = name.rfind('.');
+
     return dot == std::string_view::npos || dot == 0 ? std::string() : Text::lower(name.substr(dot));
 }
 
@@ -153,6 +158,7 @@ std::optional<std::string> Paths::fromFileUrl(std::string_view text, std::string
     const auto fail = [why](const char* m)
     {
         *why = m;
+
         return std::nullopt;
     };
 

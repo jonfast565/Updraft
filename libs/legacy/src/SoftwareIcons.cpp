@@ -151,6 +151,7 @@ void draw(const Drawn& d, int side, std::string* out)
             const bool inside = row >= 0 && row < Drawn::kGlyph && column >= 0 && column < Drawn::kGlyph;
             const bool dark = x == 0 || y == 0 || x == side - 1 || y == side - 1 ||
                               (inside && d.rows[std::size_t(row)][std::size_t(column)] == '#');
+
             out->append(dark ? std::string_view(ink, 4) : std::string_view("\xff\xff\xff\xff", 4));
         }
     }
@@ -229,6 +230,7 @@ bool SoftwareIcons::fetchOne(const std::string& hash)
     }
 
     std::string why;
+
     m_host.remove(path(hash));
     return Files::write(m_host, path(hash), bytes, &why);
 }
@@ -261,6 +263,7 @@ std::string SoftwareIcons::marked(std::string picture, SoftwareOffer::Mark mark)
         for (int x = from - 1; x < side; ++x)
         {
             const bool dark = y >= from && x >= from && it->rows[std::size_t(y - from)][std::size_t(x - from)] == '#';
+
             picture.replace(std::size_t(4 * (y * side + x)), 4,
                             dark ? std::string_view(ink, 4) : std::string_view("\xff\xff\xff\xff", 4));
         }
@@ -279,12 +282,14 @@ void SoftwareIcons::nearest(int (&rgb)[3], Colours colours)
     if (colours == Colours::BlackAndWhite)
     {
         const int all = (3 * rgb[0] + 6 * rgb[1] + rgb[2]) / 10 < 128 ? 0 : 255;
+
         rgb[0] = rgb[1] = rgb[2] = all;
         return;
     }
 
     int best[3] = {};
     int least = -1;
+
     const auto offer = [&](int r, int g, int b)
     {
         const int away = (rgb[0] - r) * (rgb[0] - r) + (rgb[1] - g) * (rgb[1] - g) + (rgb[2] - b) * (rgb[2] - b);
@@ -317,6 +322,7 @@ std::string SoftwareIcons::on(const std::string& picture, int side, SoftwareIcon
 {
     std::string out;
     std::vector<int> off(std::size_t(3 * (side + 2) * 2));
+
     const auto at = [&](int row, int x)
     {
         return &off[std::size_t(3 * ((side + 2) * row + x + 1))];
@@ -359,6 +365,7 @@ void SoftwareIcons::dot(SoftwareIcon::Pixel pixel, SoftwareIcon::Pixel paper, Co
         // with so few colours, less of it is calmer
         const int all = wanted[c] - got[c];
         const int error = colours == Colours::Sixteen ? all * 3 / 4 : all;
+
         here[c + 3] += 7 * error;
         under[c - 3] += 3 * error;
         under[c] += 5 * error;
@@ -377,6 +384,7 @@ std::string SoftwareIcons::drawn(const std::string& category)
     const auto it = std::find_if(std::begin(kDrawn), std::end(kDrawn), hasCategory);
     const Drawn& drawn = it == std::end(kDrawn) ? kDrawn[0] : *it;
     std::string out;
+
     out.reserve(SoftwareIcon::kPlainBytes);
     draw(drawn, SoftwareIcon::kLarge, &out);
     draw(drawn, SoftwareIcon::kSmall, &out);

@@ -31,6 +31,7 @@ std::filesystem::path native(const std::string& utf8)
 std::string octal(unsigned mode)
 {
     char buf[16];
+
     std::snprintf(buf, sizeof buf, "%o", mode);
     return buf;
 }
@@ -113,6 +114,7 @@ bool TrustedPath::isTrusted(const std::string& path, std::string* why)
 bool TrustedPath::isOwnedByUs(const std::string& path)
 {
     struct stat st{};
+
     return ::lstat(path.c_str(), &st) == 0 && !S_ISLNK(st.st_mode) && (st.st_uid == ::geteuid() || st.st_uid == 0);
 }
 
@@ -168,6 +170,7 @@ bool TrustedPath::shareReadOnly(const std::string& path, std::string* why)
 bool TrustedPath::isPrivate(const std::string& path)
 {
     struct stat st{};
+
     return ::lstat(path.c_str(), &st) == 0 && (st.st_mode & 077) == 0;
 }
 
@@ -187,9 +190,12 @@ PSID currentUserSid(std::unique_ptr<BYTE[]>& buf)
     }
 
     DWORD len = 0;
+
     GetTokenInformation(tok, TokenUser, nullptr, 0, &len);
     buf = std::make_unique<BYTE[]>(len);
+
     const BOOL ok = GetTokenInformation(tok, TokenUser, buf.get(), len, &len);
+
     CloseHandle(tok);
     return ok ? reinterpret_cast<TOKEN_USER*>(buf.get())->User.Sid : nullptr;
 }
@@ -208,6 +214,7 @@ bool trustedOwner(PSID owner)
 {
     std::unique_ptr<BYTE[]> ub;
     const PSID me = currentUserSid(ub);
+
     return wellKnown(owner, WinLocalSystemSid) || wellKnown(owner, WinBuiltinAdministratorsSid) ||
            (me && EqualSid(owner, me));
 }

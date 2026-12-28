@@ -3,7 +3,7 @@
 // | Description: A fleet server that calls a script automatic and hands out output that no machine   |
 // |              wrote.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A fleet server that says a script was automatic and hands out output that no machine wrote, or that it opened itself:
@@ -69,6 +69,7 @@ public:
         command.account = account;
         command.issued = fleet.start + std::chrono::minutes(1);
         command.expires = command.issued + std::chrono::hours(1);
+
         return command;
     }
 
@@ -82,6 +83,7 @@ public:
         fleet::Command command = script("alex");
         command.action = fleet::CommandAction::CheckNow;
         command.script = {};
+
         return fleet::CommandSigner::sign(command, alex);
     }
 
@@ -93,6 +95,7 @@ public:
     {
         const std::string path = target.substr(0, target.find('?'));
         const std::string command = std::string("/admin/commands/") + kId;
+
         ++asked[path];
 
         if (path == "/admin/machines")
@@ -127,6 +130,7 @@ public:
         if (path == std::string("/admin/automation/runs/") + kId + "/output")
         {
             Json json = output(clear());
+
             return sealed.empty() ? json : json.set("sealed", sealed);
         }
 
@@ -141,6 +145,7 @@ public:
         {
             const Json json = answer(r.target);
             const std::string body = json.isNull() ? R"({"ok":false,"message":"no such thing"})" : json.dump();
+
             c->write(TestHttpServer::statusLine(json.isNull() ? 404 : 200) +
                      "Content-Type: application/json\r\nConnection: close\r\nContent-Length: " +
                      std::to_string(body.size()) + "\r\n\r\n" + body);
@@ -149,7 +154,9 @@ public:
 
         m_http = std::make_unique<TestHttpServer>(answerRequest);
         REQUIRE(m_http->start());
+
         std::string base = m_http->baseUrl();
+
         base.pop_back();
         return base;
     }

@@ -49,7 +49,9 @@ void MacPointer::look()
     }
 
     const CGPoint at = CGEventGetLocation(now);
+
     CFRelease(now);
+
     const CGRect rect = CGDisplayBounds(m_display);
 
     if (rect.size.width < 1 || rect.size.height < 1)
@@ -59,6 +61,7 @@ void MacPointer::look()
 
     const int x = int((at.x - rect.origin.x) * m_width / rect.size.width);
     const int y = int((at.y - rect.origin.y) * m_height / rect.size.height);
+
     m_teller.tell(CGRectContainsPoint(rect, at), x, y, m_width, m_height, m_ticks++ % 4 == 0 ? shape() : nullptr);
 }
 
@@ -79,11 +82,14 @@ std::shared_ptr<const Pointer::Look> MacPointer::shape()
     }
 
     auto drawn = std::make_shared<Picture>(w, h);
+
     std::memset(drawn->data(), 0, std::size_t(h) * std::size_t(drawn->stride()));
+
     CGColorSpaceRef colors = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     CGContextRef onto = CGBitmapContextCreate(
         drawn->data(), std::size_t(w), std::size_t(h), 8, std::size_t(drawn->stride()), colors,
         std::uint32_t(kCGImageAlphaPremultipliedFirst) | std::uint32_t(kCGBitmapByteOrder32Little));
+
     CGColorSpaceRelease(colors);
 
     if (!onto)

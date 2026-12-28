@@ -22,6 +22,7 @@ public:
     void whereTheyAre()
     {
         OwnPartsMachine machine(OwnParts::kConsole);
+
         const auto where = [&](const char* id)
         {
             return OwnParts::place(*OwnParts::find(id), machine.cfg);
@@ -45,15 +46,19 @@ public:
     {
         OwnPartsMachine machine(OwnParts::kConsole);
         machine.cfg.platform = "windows-x64";
+
         const auto where = [&](const char* id)
         {
             return OwnParts::place(*OwnParts::find(id), machine.cfg);
         };
 
         CHECK(!where(OwnParts::kWindow)); // it comes with the agent
+
         std::string why;
         const auto registry = updraft::uds::Registry::open(machine.cfg.system.sysRoot, &why);
+
         REQUIRE_MESSAGE(registry, why);
+
         const auto say = [&](const char* key, const std::string& value)
         {
             REQUIRE(registry->set("HKLM\\Software\\Updraft Fleet", key, { "sz", value }, &why));
@@ -73,6 +78,7 @@ public:
     void oneThatIsHereIsKeptUpToDate()
     {
         OwnPartsMachine machine(OwnParts::kConsole);
+
         machine.byHand("1.0.0");
         machine.release("2.0.0");
         machine.f.setPolicy(1, "2.0.0");
@@ -89,13 +95,17 @@ public:
     void oneThatIsNotHereStaysAway()
     {
         OwnPartsMachine machine(OwnParts::kConsole);
+
         machine.release("2.0.0");
         machine.f.setPolicy(1, "2.0.0");
         machine.f.offer(machine.id(), Fixture::release());
         machine.start();
         CHECK(!fs::exists(machine.dir()));
+
         std::string why;
+
         REQUIRE_MESSAGE(machine.e->install(machine.id(), "2.0.0", &why), why); // somebody chose it
+
         const auto done = [&]
         {
             return !machine.e->busy();
@@ -110,12 +120,15 @@ public:
     {
         OwnPartsMachine machine(OwnParts::kConsole);
         const std::string desktop = machine.cfg.system.sysRoot + "/usr/share/xsessions";
+
         updraft::base::Fs::removeTree(desktop);
         machine.release("2.0.0");
         machine.f.setPolicy(1, "2.0.0");
         machine.f.offer(machine.id(), Fixture::release());
         machine.start();
+
         std::string why;
+
         CHECK(!machine.e->install(machine.id(), "2.0.0", &why));
         CHECK_MESSAGE(updraft::base::Text::contains(why, "no-desktop"), why);
         REQUIRE(runUntilIdle(*machine.e));
@@ -145,6 +158,7 @@ public:
         {
             const std::string source = UPDRAFT_SOURCE_DIR;
             const std::string need = ConsoleNeeds::kWindows;
+
             CHECK(
                 updraft::base::Text::contains(readAll(source + "/installer/updraft-fleet.uds.in"), "windows>=" + need));
             CHECK(updraft::base::Text::contains(readAll(source + "/installer/updraft.wxs"),
@@ -157,7 +171,9 @@ public:
         OwnPartsMachine machine(OwnParts::kConsole);
         std::string why;
         const auto registry = updraft::uds::Registry::open(machine.cfg.system.sysRoot, &why);
+
         REQUIRE_MESSAGE(registry, why);
+
         const auto say = [&](const char* name, const char* value)
         {
             REQUIRE(
@@ -175,6 +191,7 @@ public:
     void theOwnersNo()
     {
         OwnPartsMachine machine(OwnParts::kConsole);
+
         machine.byHand("1.0.0");
         machine.release("2.0.0");
         machine.f.setPolicy(1, "2.0.0");
@@ -187,6 +204,7 @@ public:
     void anOpenOneWaits()
     {
         OwnPartsMachine machine(OwnParts::kConsole);
+
         machine.byHand("1.0.0");
         machine.release("2.0.0");
         machine.f.setPolicy(1, "2.0.0");
@@ -194,6 +212,7 @@ public:
 
         {
             const OwnPartsRunning open(machine.program(), false);
+
             UPDRAFT_TRY(OpenPrograms::under(machine.dir()), 5000);
             machine.start();
             CHECK_EQ(machine.held(), "in-use");
@@ -209,6 +228,7 @@ public:
     void theWindowComesBack()
     {
         OwnPartsMachine machine(OwnParts::kWindow);
+
         machine.byHand("1.0.0");
         machine.release("2.0.0");
         machine.f.setPolicy(1, "2.0.0");
@@ -216,6 +236,7 @@ public:
 
         {
             const OwnPartsRunning open(machine.program(), false);
+
             UPDRAFT_TRY(OpenPrograms::under(machine.dir()), 5000);
             machine.start();
             CHECK_EQ(machine.held(), "in-use");
@@ -230,12 +251,15 @@ public:
     void aServerThatDoesNotStayUpGoesBack()
     {
         OwnPartsMachine machine(OwnParts::kServer);
+
         machine.byHand("1.0.0");
         machine.release("1.0.0");
         machine.release("2.0.0");
         machine.release("3.0.0", "0"); // ends as soon as it is started
         machine.f.offer(machine.id(), Fixture::release());
+
         const OwnPartsRunning service(machine.program(), true);
+
         UPDRAFT_TRY(OpenPrograms::under(machine.dir()), 5000);
         machine.f.setPolicy(1, "2.0.0");
         machine.start();
@@ -254,6 +278,7 @@ public:
     void aServerThatDidNotRun()
     {
         OwnPartsMachine machine(OwnParts::kServer);
+
         machine.byHand("1.0.0");
         machine.release("2.0.0", "0");
         machine.f.setPolicy(1, "2.0.0");
@@ -269,6 +294,7 @@ public:
     {
 #ifdef __linux__
         updraft::test::TempDir d;
+
         REQUIRE(writeFile(d.path() + "/window/bin/updraft", "x"));
         fs::create_directories(d.path() + "/bin");
         CHECK_EQ(SessionApp::program(d.path() + "/bin"), Fs::cleanPath(d.path() + "/window/bin/updraft"));

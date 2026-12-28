@@ -32,6 +32,7 @@ std::string PackageSignature::verify(std::string_view sigFile, std::string_view 
     const auto parsed = Json::parse(proof->text);
     const bool same = parsed && (*parsed)["sha256"].asString() == base::Text::lower(sha256Hex) &&
                       (*parsed)["size"].integer().value_or(-1) == size;
+
     return same ? std::string() : "the signature is for a different package";
 }
 

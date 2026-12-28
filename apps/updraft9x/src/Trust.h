@@ -3,7 +3,7 @@
 // | Description: Windows 2000 and later: the calls that check a file's code signature and name who   |
 // |              it is from.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "NtFeatures.h"
@@ -23,6 +23,7 @@ struct Trust
     {
         static Trust trust;
         static const bool there = UPDRAFT_NT_SIGNERS && NtSystem::version() >= 5 && trust.load();
+
         return there ? &trust : nullptr;
     }
 

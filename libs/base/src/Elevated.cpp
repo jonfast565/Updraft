@@ -36,6 +36,7 @@ Elevated::Result Elevated::helper(const std::string& program, const std::vector<
     out.exitCode = outcome.exitCode;
     out.output = outcome.output;
     out.why = out.ran ? "" : outcome.error;
+
     return out;
 }
 
@@ -67,7 +68,9 @@ Elevated::Result Elevated::run(const std::string& program, const std::vector<std
     }
 
     WaitForSingleObject(sei.hProcess, INFINITE);
+
     DWORD code = 1;
+
     GetExitCodeProcess(sei.hProcess, &code);
     CloseHandle(sei.hProcess);
     result.ran = true;
@@ -103,6 +106,7 @@ Elevated::Result Elevated::run(const std::string& program, const std::vector<std
                              " with administrator privileges"
                },
                false);
+
     // Its words are in the person's language; the number is not.
     result.denied = result.exitCode != 0 &&
                     (Text::contains(result.output, "(-128)") || Text::contains(result.output, "User canceled"));
@@ -129,6 +133,7 @@ Elevated::Result Elevated::run(const std::string& program, const std::vector<std
     }
 
     std::vector<std::string> full{ program };
+
     full.insert(full.end(), args.begin(), args.end());
     result = helper(pkexec, full, forward);
     result.denied = result.exitCode == 126 || result.exitCode == 127;

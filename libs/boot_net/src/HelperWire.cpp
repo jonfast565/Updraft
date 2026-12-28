@@ -28,6 +28,7 @@ Json HelperWire::hosts(const std::vector<BootHost>& hosts)
     for (const BootHost& h : hosts)
     {
         Json one = Json::Object();
+
         list.push(one.set("mac", h.mac).set("hostname", h.hostname));
     }
 
@@ -74,12 +75,14 @@ bool HelperWire::readHosts(const Json& params, std::vector<BootHost>* out, std::
     }
 
     *out = std::move(all);
+
     return true;
 }
 
 Json HelperWire::network(const BootNetwork& n)
 {
     Json object = Json::Object();
+
     return object.set("protocol", kProtocol).set("network", n.toJson());
 }
 
@@ -102,6 +105,7 @@ bool HelperWire::readNetwork(const Json& answer, BootNetwork* out, std::string* 
 Json HelperWire::lease(const DhcpLease& l)
 {
     Json object = Json::Object();
+
     return object.set("mac", l.mac).set("address", l.address);
 }
 

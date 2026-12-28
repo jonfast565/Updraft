@@ -825,12 +825,14 @@ std::span<const ServerWord::Line> ServerWord::others()
 const ServerWord::Line* ServerWord::find(std::string_view method, std::string_view pattern)
 {
     const auto lines = all();
+
     const auto matches = [&](const Line& l)
     {
         return l.method == method && l.pattern == pattern;
     };
 
     const auto it = std::ranges::find_if(lines, matches);
+
     return it == lines.end() ? nullptr : &*it;
 }
 

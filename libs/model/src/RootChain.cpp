@@ -28,6 +28,7 @@ std::optional<RootChain::Step> RootChain::read(const Json& j, std::string* why)
     const auto fail = [why](const char* text)
     {
         *why = text;
+
         return std::nullopt;
     };
 
@@ -43,6 +44,7 @@ std::optional<RootChain::Step> RootChain::read(const Json& j, std::string* why)
 
     step.signedBytes = *bytes;
     step.signatures = std::move(signatures->list);
+
     const auto parsed = Json::parse(step.signedBytes);
 
     if (!parsed || !parsed->isObject() || parsed->size() != 3 || (*parsed)["format"].integer() != 1)
@@ -105,6 +107,7 @@ std::string RootChain::problem() const
 std::optional<RootChain> RootChain::parse(std::string_view text, std::string* why)
 {
     std::string reason;
+
     const auto fail = [&](const std::string& about)
     {
         if (why)
@@ -228,6 +231,7 @@ std::string RootChain::add(std::string_view oldSecret, std::string_view newCerti
     }
 
     RootChain next = *this;
+
     next.m_steps.push_back(std::move(step));
 
     if (std::string bad = next.problem(); !bad.empty())
@@ -236,12 +240,14 @@ std::string RootChain::add(std::string_view oldSecret, std::string_view newCerti
     }
 
     *this = std::move(next);
+
     return {};
 }
 
 std::string RootChain::beside(const std::string& policyPath)
 {
     const std::size_t slash = policyPath.rfind('/');
+
     return (slash == std::string::npos ? std::string() : policyPath.substr(0, slash + 1)) + kName;
 }
 

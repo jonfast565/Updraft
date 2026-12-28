@@ -67,6 +67,7 @@ DownloadManager::DownloadManager(io::HttpClient& http, io::Scheduler& scheduler,
     {
         io::HttpRequest request;
         request.url = u;
+
         return request;
     };
 }
@@ -89,12 +90,14 @@ DownloadManager::~DownloadManager()
 DownloadManager::Task* DownloadManager::task(int id)
 {
     auto it = m_tasks.find(id);
+
     return it == m_tasks.end() ? nullptr : it->second.get();
 }
 
 DownloadManager::State DownloadManager::state(int id) const
 {
     auto it = m_tasks.find(id);
+
     return it == m_tasks.end() ? State::Failed : it->second->state;
 }
 
@@ -106,6 +109,7 @@ void DownloadManager::schedulePump()
     }
 
     m_pumpPosted = true;
+
     auto path = [this, alive = std::weak_ptr<bool>(m_alive)]
     {
         if (alive.expired())
@@ -143,6 +147,7 @@ int DownloadManager::enqueue(const DownloadRequest& req)
     task->id = id;
     task->req = req;
     task->req.expectedSha256 = sha;
+
     m_tasks[id] = std::move(task);
     m_queue.push_back(id);
     schedulePump();
@@ -189,6 +194,7 @@ bool DownloadManager::resume(int id)
     task->req.destPath = rec->dest;
     task->req.expectedSize = rec->size;
     task->req.expectedSha256 = rec->sha256;
+
     m_tasks[id] = std::move(task);
     m_queue.push_back(id);
     schedulePump();
@@ -250,6 +256,7 @@ void DownloadManager::pump()
     while (active < m_options.maxConcurrent && !m_queue.empty())
     {
         Task* currentTask = task(m_queue.front());
+
         m_queue.pop_front();
 
         if (!currentTask || currentTask->state != State::Queued)
@@ -272,6 +279,7 @@ bool DownloadManager::openPart(Task& t, bool truncate)
     Fs::makeDirs(Fs::utf8(Fs::path(Fs::absolutePath(t.req.destPath)).parent_path()));
     t.hash = std::make_unique<base::Sha256>();
     t.received = 0;
+
     const fs::path path = Fs::path(t.partPath());
 
     std::error_code ec;
@@ -293,6 +301,7 @@ bool DownloadManager::openPart(Task& t, bool truncate)
     while (t.part.read(buf.data(), std::streamsize(buf.size())) || t.part.gcount() > 0)
     {
         const auto n = static_cast<std::size_t>(t.part.gcount());
+
         t.hash->add(std::string_view(buf.data(), n));
         t.received += std::int64_t(n);
     }
@@ -355,6 +364,7 @@ void DownloadManager::armThrottle(Task& t)
     }
 
     const int id = t.id;
+
     auto callback = [this, id]
     {
         Task* tt = task(id);
@@ -390,17 +400,21 @@ void DownloadManager::startRequest(Task& t, const io::HttpRequest& request, int 
 
     t.bodyAccepted = false;
     t.response = {};
+
     const int id = t.id;
     const int gen = ++t.generation;
+
     auto live = [this, id, gen]() -> Task*
     {
         Task* tt = task(id);
+
         return tt && tt->generation == gen && tt->call ? tt : nullptr;
     };
 
     armThrottle(t);
 
     io::HttpClient::Handlers handlers;
+
     handlers.onResponse = [this, live](const io::HttpResponse& r)
     {
         if (Task* tt = live())
@@ -444,6 +458,7 @@ void DownloadManager::startRequest(Task& t, const io::HttpRequest& request, int 
 void DownloadManager::redirect(Task& t, const io::HttpRequest& req, int hopsLeft)
 {
     t.call.reset();
+
     const int status = t.response.status;
 
     if (!t.req.redirects)
@@ -462,6 +477,7 @@ void DownloadManager::redirect(Task& t, const io::HttpRequest& req, int hopsLeft
     {
         const auto url = base::Url::parse(checked.target);
         const std::string host = url ? url->host() : std::string();
+
         const auto matches = [&](const std::string& a)
         {
             return Text::equalsIgnoreCase(a, host);
@@ -545,6 +561,7 @@ bool DownloadManager::acceptFull(Task& t)
 
     std::int64_t len = -1;
     const bool ok = Text::toInt64(Text::trimmed(t.response.header("Content-Length")), &len);
+
     t.total = ok && len >= 0 ? len : t.req.expectedSize;
     return true;
 }
@@ -750,6 +767,7 @@ void DownloadManager::onBadStatus(Task& download, int status)
 void DownloadManager::completeOrFail(Task& t)
 {
     t.part.flush();
+
     std::error_code ec;
 
     if (t.req.expectedSize >= 0 && t.received != t.req.expectedSize)
@@ -777,6 +795,7 @@ void DownloadManager::completeOrFail(Task& t)
     }
 
     const std::string digest = base::Crypto::toHex(t.hash->finish());
+
     t.hash = std::make_unique<base::Sha256>();
 
     if (!t.req.expectedSha256.empty() && digest != t.req.expectedSha256)
@@ -837,6 +856,7 @@ std::int64_t DownloadManager::retryDelayMs(int attempts) const
     const int exp = std::min(attempts - 1, 16);
     const std::int64_t delay =
         std::min<std::int64_t>(std::int64_t(m_options.baseRetryDelayMs) << exp, m_options.maxRetryDelayMs);
+
     return delay + std::uniform_int_distribution<std::int64_t>(0, delay / 4)(rng); // jitter
 }
 
@@ -861,6 +881,7 @@ void DownloadManager::retryOrFail(Task& t, const Error& e)
     }
 
     const int id = t.id;
+
     auto callback = [this, id]
     {
         Task* tt = task(id);
@@ -943,6 +964,7 @@ void DownloadManager::emitProgress(Task& t, bool force)
     if (elapsed >= 500)
     {
         const double inst = double(t.rateBytes) * 1000.0 / double(elapsed);
+
         t.rate = t.rate <= 0 ? inst : 0.7 * t.rate + 0.3 * inst;
         t.rateBytes = 0;
         t.rateAt = Clock::now();

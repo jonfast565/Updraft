@@ -44,6 +44,7 @@ Process MacProcess::from(const kinfo_proc& k)
     if (proc_pidpath(k.kp_proc.p_pid, path, sizeof path) > 0)
     {
         const std::string_view whole = path;
+
         process.name = whole.substr(whole.rfind('/') + 1);
     }
 
@@ -53,9 +54,11 @@ Process MacProcess::from(const kinfo_proc& k)
         static const mach_timebase_info_data_t base = []
         {
             mach_timebase_info_data_t b;
+
             mach_timebase_info(&b);
             return b;
         }();
+
         process.cpuMs = std::uint64_t(double(t.pti_total_user + t.pti_total_system) * base.numer / base.denom / 1e6);
         process.memory = t.pti_resident_size;
     }
@@ -75,8 +78,10 @@ std::string MacProcess::arguments(int pid)
     }
 
     int count = 0;
+
     std::copy_n(raw.data(), sizeof count, reinterpret_cast<char*>(&count));
     raw.resize(size);
+
     std::size_t from = raw.find('\0', sizeof count);
 
     if (from != std::string::npos)

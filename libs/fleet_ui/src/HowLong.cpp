@@ -59,6 +59,7 @@ void HowLong::setMinutes(const QString& text)
 void HowLong::set(int minutes)
 {
     const auto it = std::ranges::find(m_usual, minutes);
+
     m_minutes = minutes > 0 ? QString::number(minutes) : QString();
     m_chosen = minutes == 0 && m_ends == Ends::OrNever ? int(m_usual.size()) + 1 : int(it - m_usual.begin());
     emit changed();
@@ -78,6 +79,7 @@ std::optional<int> HowLong::value() const
 
     bool ok = false;
     const qint64 n = m_minutes.trimmed().toLongLong(&ok);
+
     return ok && AccountChange::validMinutes(n) ? std::optional(int(n)) : std::nullopt;
 }
 
@@ -89,6 +91,7 @@ QString HowLong::problem() const
 QString HowLong::hint() const
 {
     const auto currentValue = value();
+
     return currentValue && (*currentValue == 0 || *currentValue > AccountChange::kUsualMinutes) &&
                    m_ends == Ends::OrNever
                ? tr("Your account needs the right “unlimited-time” for this.")

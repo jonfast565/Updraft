@@ -21,15 +21,20 @@ std::string LibvirtXml::domain(const VmCreate& c, const Vm& vm)
     const bool windows = spec.guest == "windows";
     pugi::xml_document doc;
     pugi::xml_node node = W::with(doc, "domain", { { "type", vm.kvm ? "kvm" : "qemu" } });
+
     W::with(node, "name", {}, c.entry.name);
     W::with(node, "uuid", {}, vm.uuid);
     W::with(node, "memory", { { "unit", "MiB" } }, std::to_string(spec.memoryMib));
     W::with(node, "vcpu", {}, std::to_string(spec.cpus));
+
     // iPXE and wimboot are not signed for Secure Boot
     pugi::xml_node os = W::with(node, "os", { { "firmware", "efi" } });
+
     W::with(os, "type", { { "arch", arm ? "aarch64" : "x86_64" }, { "machine", arm ? "virt" : "q35" } }, "hvm");
     W::with(W::with(os, "firmware"), "feature", { { "enabled", "no" }, { "name", "secure-boot" } });
+
     pugi::xml_node features = W::with(node, "features");
+
     W::with(features, "acpi");
 
     if (!arm)
@@ -38,9 +43,12 @@ std::string LibvirtXml::domain(const VmCreate& c, const Vm& vm)
     }
 
     W::with(node, "cpu", { { "mode", vm.kvm ? "host-passthrough" : "maximum" } });
+
     pugi::xml_node devices = W::with(node, "devices");
+
     // Windows has no virtio driver of its own
     const char* bus = windows ? "sata" : "virtio";
+
     W::disk(devices, vm.disk, "qcow2", windows ? "sda" : "vda", bus, "1");
 
     if (!vm.bootDisk.empty())
@@ -54,6 +62,7 @@ std::string LibvirtXml::domain(const VmCreate& c, const Vm& vm)
     W::with(W::with(devices, "channel", { { "type", "unix" } }), "target",
             { { "type", "virtio" }, { "name", "org.qemu.guest_agent.0" } });
     W::with(W::with(devices, "rng", { { "model", "virtio" } }), "backend", { { "model", "random" } }, "/dev/urandom");
+
     // Setup and pictures need a screen. A socket only this user can open: a VNC port has no password.
     W::with(W::with(devices, "graphics", { { "type", "vnc" } }), "listen", { { "type", "socket" } });
     W::with(W::with(devices, "video"), "model", { { "type", windows ? "vga" : "virtio" } });
@@ -97,6 +106,7 @@ std::vector<std::string> LibvirtXml::files(const std::string& xml)
 bool LibvirtXml::isBootDisk(const std::string& file)
 {
     const auto path = Fs::path(file);
+
     return Fs::utf8(path.filename()) == "boot.qcow2" && Fs::existsAny(Fs::utf8(path.parent_path() / VmFolder::kMark));
 }
 
@@ -188,6 +198,7 @@ std::string LibvirtXml::clone(const std::string& templateXml, const VmCreate& c,
     W::with(node, "name", {}, c.entry.name);
     W::with(node, "uuid", {}, vm.uuid);
     node.child("os").remove_child("nvram"); // the template's own boot variables: libvirt makes new ones
+
     std::string target = "vda";
     std::string bus = "virtio";
     const std::string card =
@@ -196,6 +207,7 @@ std::string LibvirtXml::clone(const std::string& templateXml, const VmCreate& c,
     for (pugi::xml_node n = devices.first_child(), next; n; n = next)
     {
         next = n.next_sibling();
+
         const std::string kind = n.name();
 
         if (kind == "interface" || (kind == "disk" && !W::isHardDisk(n)))
@@ -281,6 +293,7 @@ LibvirtXml::Variables LibvirtXml::variables(const std::string& xml)
     }
 
     const pugi::xml_node vars = doc.child("domain").child("os").child("nvram");
+
     return { vars.attribute("template").as_string(), vars.attribute("templateFormat").as_string("raw") };
 }
 
@@ -295,6 +308,7 @@ std::int64_t LibvirtXml::memoryBytes(const std::string& xml)
 
     const pugi::xml_node memory = doc.child("domain").child("memory");
     const std::string unit = memory.attribute("unit").as_string("KiB");
+
     return memory.text().as_llong() * (unit == "MiB"   ? 1024 * 1024
                                        : unit == "GiB" ? 1024 * 1024 * 1024
                                        : unit == "KiB" ? 1024

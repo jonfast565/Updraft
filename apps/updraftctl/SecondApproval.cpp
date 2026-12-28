@@ -35,6 +35,7 @@ std::string SecondApproval::pushProblem(const updraft::Trust& trust, CommandActi
 {
     const std::string why = Rights::approvalProblem(
         trust, action, KeyFingerprint::of(CommandSigner::publicKeyOf(secretKey)), needsTwo, longer);
+
     return why.ends_with("needs two approvals.") ? why + " Add --two-people to leave it waiting for the second person."
                                                  : why;
 }
@@ -134,6 +135,7 @@ int SecondApproval::pending() const
     for (const CommandReview& r : *list)
     {
         const std::string problem = r.problem(Time::now());
+
         std::cout << r.command().id << "  " << CommandCodec::actionName(r.command().action) << "  "
                   << CommandReview::targetsText(r.command()) << "  approved first by " << r.firstText() << "  until "
                   << Time::toIso(r.command().expires) << "\n";
@@ -188,7 +190,9 @@ bool SecondApproval::confirmed(const std::string& question) const
     }
 
     std::cout << question << " Type yes to go on: " << std::flush;
+
     std::string answer;
+
     return std::getline(std::cin, answer) && Text::lower(Text::trimmed(answer)) == "yes";
 }
 

@@ -105,6 +105,7 @@ bool MachineFilterModel::filterAcceptsRow(int row, const QModelIndex& parent) co
                   id = first.data(MachinesModel::IdRole).toString(),
                   seen = first.data(MachinesModel::LastSeenText).toString();
     const QStringList words = m_text.split(u' ', Qt::SkipEmptyParts); // each somewhere, as in "Send to"
+
     const auto cmp = [&](const QString& w)
     {
         return all.contains(w) || id.startsWith(w) || seen.contains(w, Qt::CaseInsensitive);

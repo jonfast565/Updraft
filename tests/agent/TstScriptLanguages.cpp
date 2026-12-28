@@ -29,6 +29,7 @@ ScriptLanguagesRun run(const Script& s)
     ScriptLanguagesRun scriptLanguagesRun;
     ScriptRunner::Options options;
     options.os = kOs;
+
     options.onChunk = [&scriptLanguagesRun](ScriptChunk c)
     {
         (c.stream == "out" ? scriptLanguagesRun.out : scriptLanguagesRun.err) += c.data;
@@ -101,6 +102,7 @@ fleet::Command scriptCommand(std::int64_t serial, const std::string& machine, co
     command.machines = { machine };
     command.script.interpreter = interpreter;
     command.script.body = body;
+
     return command;
 }
 
@@ -132,6 +134,7 @@ public:
             const ScriptLanguagesRun result = run(script);
             const std::string wanted = base::Crypto::toHex(ScriptLanguages::fileBytes(p.id, script.body)) +
                                        "\n[two words]\n[$(x);]\n[caf\xC3\xA9]\n";
+
             REQUIRE_MESSAGE(result.result.started, p.id);
             REQUIRE_MESSAGE(result.result.exitCode == 0, (std::string(p.id) + ": " + result.err));
             REQUIRE_MESSAGE(base::Text::replaceAll(result.out, "\r\n", "\n") == wanted,
@@ -177,6 +180,7 @@ public:
             }
 
             const ScriptLanguagesRun result = run(script);
+
             REQUIRE_MESSAGE(result.result.exitCode == 0, (t.interpreter + " " + t.name + ": " + result.err));
             REQUIRE_MESSAGE(!result.out.empty(), (t.interpreter + " " + t.name));
         }
@@ -199,12 +203,16 @@ public:
     void theEngineRefusesBeforeAnythingRuns()
     {
         LooseRelay relay;
+
         REQUIRE(relay.start());
+
         Fixture fixture;
         std::string why;
+
         REQUIRE(fixture.init());
         fixture.publish("1.0.0", fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why));
         fixture.setPolicy(1, "1.0.0");
+
         AgentConfig cfg = fixture.config();
         cfg.report.url = relay.url();
         cfg.report.commands = true;
@@ -213,11 +221,14 @@ public:
         const std::string me = machineHash(cfg);
         const std::string mark = fixture.root + "/ran";
         const auto key = base::Crypto::generateKeyPair();
+
         ::updraft::test::Joined::in(cfg.stateDir, me, key);
+
         const auto offer = [&](std::int64_t serial, const std::string& interpreter)
         {
             fleet::Command command = scriptCommand(serial, me, interpreter, "touch '" + mark + "'\n");
             command.account = fixture.publisher.id();
+
             relay.offer(fixture.sign(
                 ::updraft::test::SealedScripts::of(command, { { me, key.publicKey } }, fixture.keys.secretKey)));
         };
@@ -227,10 +238,14 @@ public:
         offer(11, "lua");
         offer(12, "perl");
         offer(13, cfg.scripts.interpreters[1]);
+
         TestEngine engine(cfg);
+
         REQUIRE_MESSAGE(engine.start(&why), why);
+
         const std::string absent = ScriptLanguages::find(cfg.scripts.interpreters[1])->missingCode;
         auto last = std::chrono::steady_clock::now() - std::chrono::seconds(1);
+
         const auto done = [&]
         {
             // each check asks the relay for commands
@@ -244,8 +259,11 @@ public:
         };
 
         const bool answered = ::updraft::test::Wait::waitFor(done, 20000);
+
         REQUIRE_MESSAGE(answered, relay.received());
+
         const std::string all = relay.received();
+
         const auto resultOf = [&](const std::string& id)
         {
             for (const std::string& body : base::Text::split(all, '\n'))
@@ -275,6 +293,7 @@ public:
                         std::string("refused interpreter")); // a new language is never allowed silently
         UPDRAFT_COMPARE(resultOf("cmd-13"), "refused " + absent);
         REQUIRE(!base::Fs::existsAny(mark));
+
         bool logged = false;
 
         for (const base::Json& h : engine.history(100))
@@ -302,6 +321,7 @@ public:
         const auto verified =
             fleet::CommandVerifier::verify(test::Operators::sign(scriptCommand(5, ctx.machineId, "lua", "x"), somebody),
                                            test::Operators::trust({ &somebody }), ctx);
+
         REQUIRE(!verified.command);
         REQUIRE(!verified.notForThisMachine);
         UPDRAFT_COMPARE(verified.error, std::string("unknown script interpreter"));

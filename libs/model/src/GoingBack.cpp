@@ -16,6 +16,7 @@ std::optional<bool> older(const std::string& a, const std::string& b)
 {
     const auto version = Version::parse(a);
     const auto parsedVersion = Version::parse(b);
+
     return version && parsedVersion ? std::optional(*version < *parsedVersion) : std::nullopt;
 }
 
@@ -29,6 +30,7 @@ GoingBack::GoingBack(const Trust& trust, const Policy& policy, std::string_view 
       m_now(now)
 {
     const Account* account = trust.file() ? trust.file()->find(signer) : nullptr;
+
     m_byPerson = account && account->kind == Account::Kind::Person;
 }
 
@@ -43,6 +45,7 @@ bool GoingBack::meantForIt(const ResolveContext& ctx, const std::string& to) con
     ResolveContext own = ctx;
     own.hostGroups = *ctx.ownGroups;
     const Resolution resolution = m_policy.resolve(own);
+
     return m_policy.packageTarget(own).version == to ||
            (resolution.target && resolution.action != Resolution::Action::Blocked &&
             resolution.target->toString() == to);

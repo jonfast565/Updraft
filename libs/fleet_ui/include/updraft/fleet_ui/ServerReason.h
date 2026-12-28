@@ -2,7 +2,7 @@
 // | File:        ServerReason.h                                                                      |
 // | Description: Why the server refused something, or words for when it gave no reason.              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <QString>
@@ -29,6 +29,7 @@ public:
 
         QString currentText = message.isEmpty() ? QStringLiteral("The server refused it (%1).").arg(status) : message;
         currentText[0] = currentText[0].toUpper();
+
         return currentText.endsWith(u'.') ? currentText : currentText + u'.';
     }
 };

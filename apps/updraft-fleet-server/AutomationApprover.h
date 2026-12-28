@@ -3,7 +3,7 @@
 // | Description: Commands that no person approves, for AI clients that an admin's access key lets do |
 // |              so (KeyScope::Run).                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "CommandQueue.h"
@@ -94,6 +94,7 @@ private:
     std::optional<updraft::Account> account() const
     {
         const auto* currentAccount = m_key.account();
+
         return currentAccount ? std::optional(*currentAccount) : std::nullopt;
     }
 

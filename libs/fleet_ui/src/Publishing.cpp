@@ -34,8 +34,10 @@ Publishing::Publishing(QObject* parent)
 void Publishing::setSettings(QSettings* settings)
 {
     m_settings = settings;
+
     const auto parsed = base::Json::parse(settings->value(kSetting).toString().toStdString());
     const auto destination = parsed ? Destination::fromJson(*parsed) : std::nullopt;
+
     m_to = destination.value_or(Destination{});
     m_to.server = m_server.toStdString();
     m_chosen = destination.has_value();
@@ -96,6 +98,7 @@ QString Publishing::workingCopy() const
     }
 
     QString id = QString::fromStdString(m_to.repo + "@" + m_to.branch + "/" + m_to.path);
+
     return m_copies + u'/' + id.replace(u'/', u'_');
 }
 
@@ -160,6 +163,7 @@ void Publishing::lookAtTrust()
         const bool newer =
             there && !there->json.empty() &&
             keys::KnownFleet::shared().take(there->json, there->signature, &why, there->roots) == Trust::Taken::Changed;
+
         auto tellTrust = [this, newer]
         {
             if (newer)
@@ -177,7 +181,9 @@ void Publishing::lookAtTrust()
 void Publishing::prepare(const QString& file, Then then)
 {
     const bool copy = QFileInfo(file) == QFileInfo(workingCopy()) && m_to.kind != Kind::Folder;
+
     lookAtTrust();
+
     auto work = [file = file.toStdString(), copy](const PolicyPublisher& p) -> std::string
     {
         bool changed = false;
@@ -197,6 +203,7 @@ void Publishing::prepare(const QString& file, Then then)
 
         std::string why;
         const auto local = PolicyFile::read(file, &why);
+
         return local ? p.check(*local) : why;
     };
 
@@ -206,9 +213,11 @@ void Publishing::prepare(const QString& file, Then then)
 void Publishing::bringUpToDate(Then then)
 {
     lookAtTrust();
+
     auto work = [file = workingCopy().toStdString()](const PolicyPublisher& p)
     {
         bool changed = false;
+
         return p.bringUpToDate(file, &changed);
     };
 

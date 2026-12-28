@@ -3,7 +3,7 @@
 // | Description: The console's core without a window, on a real server, noting what it asks, says    |
 // |              and notifies.                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../../apps/updraft-fleet-server/FleetServer.h"
@@ -47,6 +47,7 @@ struct ConsoleCoreWorld
     void publish(const test::TestFleet& f) const
     {
         const std::string at = dir.filePath("updates/trust.json").toStdString();
+
         REQUIRE((base::Fs::writeFileAtomic(at, f.json()) && base::Fs::writeFileAtomic(at + ".sig", f.sig())));
     }
 
@@ -70,6 +71,7 @@ struct ConsoleCoreWorld
     {
         std::string err;
         const auto db = db::Database::open("sqlite://" + file(), &err);
+
         REQUIRE_MESSAGE(db, err);
         REQUIRE(db->execute("UPDATE machine_telemetry SET received = ? WHERE machine = ?",
                             { base::Time::toIso(base::Time::now() - std::chrono::days(30)), id }));
@@ -85,6 +87,7 @@ struct ConsoleCoreWorld
     void report(const std::string& entry) const
     {
         const auto result = test::Fetch::run("POST", base() + "/v1/report", "", R"({"reports":[)" + entry + "]}");
+
         REQUIRE_MESSAGE((result.status == 200 && (*base::Json::parse(result.body))["accepted"].asInt() == 1),
                         result.body);
     }

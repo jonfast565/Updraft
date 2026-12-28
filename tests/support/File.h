@@ -2,7 +2,7 @@
 // | File:        File.h                                                                              |
 // | Description: Reads and writes files through an interface like QFile.                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Path.h"
@@ -190,6 +190,7 @@ public:
     static bool exists(std::string_view path)
     {
         std::error_code ec;
+
         return std::filesystem::exists(Path::of(path), ec);
     }
 
@@ -199,6 +200,7 @@ public:
     {
         std::error_code ec;
         const auto result = std::filesystem::file_size(Path::of(path), ec);
+
         return ec ? 0 : std::int64_t(result);
     }
 
@@ -211,6 +213,7 @@ public:
     static bool remove(std::string_view path)
     {
         std::error_code ec;
+
         return std::filesystem::is_directory(std::filesystem::symlink_status(Path::of(path), ec))
                    ? false
                    : std::filesystem::remove(Path::of(path), ec);
@@ -259,6 +262,7 @@ public:
     static bool link(std::string_view target, std::string_view linkName)
     {
         std::error_code ec;
+
         std::filesystem::create_symlink(Path::of(target), Path::of(linkName), ec);
         return !ec;
     }
@@ -270,6 +274,7 @@ public:
     static bool resize(std::string_view path, std::int64_t n)
     {
         std::error_code ec;
+
         std::filesystem::resize_file(Path::of(path), std::uintmax_t(n), ec);
         return !ec;
     }
@@ -295,6 +300,7 @@ public:
         // as QFileInfo gives it: absolute (a relative target is taken from the link's folder) and cleaned
         const auto abs =
             result.is_absolute() ? result : std::filesystem::absolute(Path::of(path), ec).parent_path() / result;
+
         return Path::text(abs.lexically_normal());
     }
 

@@ -113,6 +113,7 @@ std::vector<std::string> ServiceUnit::stopCommand(Scope scope)
 {
 #if defined(__APPLE__)
     const std::string domain = scope == Scope::System ? std::string("system") : "gui/" + std::to_string(::getuid());
+
     return { "/bin/launchctl", "bootout", domain + '/' + launchdLabel(scope) };
 #elif defined(__linux__)
     if (scope == Scope::System)
@@ -134,6 +135,7 @@ std::vector<std::string> ServiceUnit::defaultRestartCommand(Scope scope)
     return { "sc.exe", "start", "UpdraftAgent" };
 #elif defined(__APPLE__)
     const std::string domain = scope == Scope::System ? std::string("system") : "gui/" + std::to_string(::getuid());
+
     return { "/bin/launchctl", "kickstart", "-k", domain + '/' + launchdLabel(scope) };
 #elif defined(__HAIKU__)
     (void)scope;

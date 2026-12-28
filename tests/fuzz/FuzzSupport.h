@@ -3,7 +3,7 @@
 // | Description: Random mutations of an input, and the sample documents the fuzz tests of the        |
 // |              parsers start from.                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/Random.h"
@@ -60,6 +60,7 @@ inline std::string mutate(::updraft::test::Random& rng, std::string in)
         case 5:
         {
             const int len = int(1 + rng.bounded(std::min<std::uint32_t>(32, std::uint32_t(std::ssize(in) - pos))));
+
             in.insert(pos, ::updraft::test::TextOps::mid(in, pos, len));
             break;
         } // duplicate a chunk

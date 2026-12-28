@@ -30,6 +30,7 @@ bool Mac9Computer::about(const std::string& path, CInfoPBRec* out, FSSpec* spec)
     out->hFileInfo.ioNamePtr = spec->name;
     out->hFileInfo.ioVRefNum = spec->vRefNum;
     out->hFileInfo.ioDirID = spec->parID;
+
     return PBGetCatInfoSync(out) == noErr;
 }
 
@@ -93,6 +94,7 @@ std::int64_t Mac9Computer::freeBytes(const std::string& path) const
 
     HParamBlockRec pb = {};
     pb.volumeParam.ioVRefNum = spec.vRefNum;
+
     return PBHGetVInfoSync(&pb) == noErr ? std::int64_t(pb.volumeParam.ioVFrBlk) * pb.volumeParam.ioVAlBlkSiz
                                          : -1; // at most 2 GB, as it is told to old programs
 }
@@ -102,6 +104,7 @@ std::map<std::string, std::string> Mac9Computer::places(bool) const
     const auto folder = [](OSType type)
     {
         MacFolder at;
+
         return MacSystem::folder(type, &at.volume, &at.id) ? at.path() : std::string();
     };
 
@@ -164,6 +167,7 @@ std::map<std::string, std::string> Mac9Computer::places(bool) const
 std::string Mac9Computer::systemVersion() const // 0x0922
 {
     const long version = MacSystem::version();
+
     return std::to_string((version >> 12 & 15) * 10 + (version >> 8 & 15)) + "." + std::to_string(version >> 4 & 15) +
            "." + std::to_string(version & 15);
 }
@@ -189,6 +193,7 @@ bool Mac9Computer::wrapped(const std::string& file)
     const auto in = MacFile::open(spec, MacFile::Fork::Data, false);
     std::string head(legacy::MacBinary::kHeader, '\0');
     std::string why;
+
     return in && in->read(head.data(), head.size()) == std::ptrdiff_t(head.size()) &&
            legacy::MacBinary::parse(head, MacFile::dataSize(spec), &why);
 }
@@ -196,6 +201,7 @@ bool Mac9Computer::wrapped(const std::string& file)
 std::string Mac9Computer::nameFor(const std::string& file, const std::string& name) const
 {
     const bool ends = name.size() > 4 && base::Text::lower(name.substr(name.size() - 4)) == ".bin";
+
     return ends && wrapped(file) ? name.substr(0, name.size() - 4) : name;
 }
 
@@ -313,6 +319,7 @@ std::string Mac9Computer::aliasTo(const FSSpec& where, FSSpec* alias, const CInf
     }
 
     FSpCreateResFile(alias, creator, kind == 'APPL' ? kToApplication : kind, 0);
+
     const short file = FSpOpenResFile(alias, fsRdWrPerm);
 
     if (file == -1)
@@ -321,8 +328,11 @@ std::string Mac9Computer::aliasTo(const FSSpec& where, FSSpec* alias, const CInf
     }
 
     AddResource(reinterpret_cast<Handle>(record), kAlias, 0, alias->name); // from here on the file owns it
+
     const bool added = ResError() == noErr;
+
     CloseResFile(file);
+
     FInfo info = {};
 
     if (!added || FSpGetFInfo(alias, &info) != noErr)

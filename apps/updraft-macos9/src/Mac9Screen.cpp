@@ -44,6 +44,7 @@ legacy::Screen::Answer Mac9Screen::ask(const Question& q)
 {
     const Nudge nudge;
     const InFront front(onEvent);
+
     return macos9::Question::allow(q.who + " wants to " + q.what + ".", q.seconds);
 }
 
@@ -53,6 +54,7 @@ bool Mac9Screen::tell(const legacy::Host::Notice& n)
     constexpr std::size_t kRoom = 240;
     const Nudge nudge;
     const InFront front(onEvent);
+
     const auto shown = [](const std::string& s)
     {
         return base::Text::replaceAll(legacy::Charset::display(s, legacy::Charset::Name::MacRoman), "\n", "\r");
@@ -101,6 +103,7 @@ void Mac9Screen::hide()
 void Mac9Screen::idle(int milliseconds)
 {
     EventRecord event;
+
     MacInput::alive();
 
     if (WaitNextEvent(everyEvent, &event, std::max(1, milliseconds * 60 / 1000), nullptr) && !m_banner.takes(event) &&
@@ -185,6 +188,7 @@ legacy::Screen::Shape Mac9Screen::shape()
 void Mac9Screen::readPalette(PixMapHandle map)
 {
     const ColorTable& colors = **(**map).pmTable;
+
     m_shape.palette.assign(std::size_t(1) << (**map).pixelSize, 0);
 
     constexpr unsigned kOfADevice = 0x8000; // then the place in the table is the number
@@ -213,6 +217,7 @@ void Mac9Screen::findBlackAndWhite()
     };
 
     const auto [darkest, lightest] = std::minmax_element(m_shape.palette.begin(), m_shape.palette.end(), isBefore);
+
     m_black = unsigned(darkest - m_shape.palette.begin());
     m_white = unsigned(lightest - m_shape.palette.begin());
 }
@@ -226,8 +231,11 @@ const std::uint8_t* Mac9Screen::rows(int from, int count, int* stride)
                      : m_shape.layout == Layout::Xrgb32 ? 32
                                                         : 16;
     *stride = (m_shape.width * bits + 31) / 32 * 4;
+
     m_rows.resize(std::size_t(*stride * count));
+
     const Rect strip = { short(from), 0, short(from + count), short(m_shape.width) };
+
     copy(strip, *stride);
     drawPointer(strip, *stride);
     return m_rows.data();
@@ -240,19 +248,25 @@ void Mac9Screen::copy(const Rect& strip, int stride)
     if (!MacSystem::color())
     {
         BitMap to = { reinterpret_cast<Ptr>(m_rows.data()), short(stride), strip };
+
         return CopyBits(&qd.screenBits, &to, &strip, &strip, srcCopy, nullptr);
     }
 
     const GDHandle before = GetGDevice();
     const GDHandle screen = GetMainDevice();
+
     SetGDevice(screen);
+
     const PixMapHandle from = (**screen).gdPMap;
     const SignedByte state = HGetState(Handle(from));
+
     HLock(Handle(from));
+
     PixMap to = **from; // the same depth and colors, so nothing is converted
     to.baseAddr = reinterpret_cast<Ptr>(m_rows.data());
     to.rowBytes = short(stride | 0x8000);
     to.bounds = strip;
+
     CopyBits(reinterpret_cast<BitMap*>(*from), reinterpret_cast<BitMap*>(&to), &strip, &strip, srcCopy, nullptr);
     HSetState(Handle(from), state);
     SetGDevice(before);

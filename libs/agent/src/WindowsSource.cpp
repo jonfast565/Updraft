@@ -10,6 +10,7 @@ namespace updraft::agent
 bool WindowsSource::cmdSafe(std::string_view text)
 {
     constexpr std::string_view banned = "\"'%^&|<>!` ";
+
     const auto matches = [&](char c)
     {
         return c > 0x20 && c < 0x7f && banned.find(c) == std::string_view::npos;
@@ -27,6 +28,7 @@ bool WindowsSource::validShare(std::string_view unc)
     }
 
     unc.remove_prefix(2);
+
     const std::size_t slash = unc.find('\\');
 
     if (slash == std::string_view::npos || slash == 0)
@@ -36,6 +38,7 @@ bool WindowsSource::validShare(std::string_view unc)
 
     const std::string_view host = unc.substr(0, slash);
     const std::string_view name = unc.substr(slash + 1);
+
     const auto hostChar = [](char c)
     {
         return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '.';

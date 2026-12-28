@@ -11,7 +11,9 @@ void SortingQuickWorld::go()
     machine(kDesk, "Desk", 400);
     machine(kLobby, "Lobby", 3);
     enterTwice("alice");
+
     const std::string token = client.token();
+
     put("/admin/machine-categories", "categories",
         json(
             R"([{"id":"role","name":"Role","values":[{"id":"kiosk","name":"Kiosk"},{"id":"desk","name":"Front desk"}]},{"id":"site","name":"Site","values":[{"id":"berlin","name":"Berlin"}]},{"id":"department","name":"Department","values":[]}])"),
@@ -20,8 +22,10 @@ void SortingQuickWorld::go()
         json(
             R"([{"id":"full","name":"Low on space","where":"disk.free < 10 GB # soon full"},{"id":"roomy","name":"Roomy","where":"disk.free > 100 GB"}])"),
         token);
+
     const auto answer = s.call("POST", "/admin/machine-categories/values", token,
                                json(R"({"machines":["0123456789abcdef","fedcba9876543210"],"set":{"role":"kiosk"}})"));
+
     REQUIRE_MESSAGE(answer.status == 200, answer.text);
     desk()->setPlace(ConsoleDesk::Machines);
     sorting()->load();

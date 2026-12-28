@@ -101,6 +101,7 @@ SignInGuard::Ticket SignInGuard::code(const Who& who)
 {
     Ticket ticket;
     ticket.allowed = take(&ticket, who.device.empty() ? "code " + who.account : "device code " + who.device, kCode);
+
     return ticket;
 }
 

@@ -25,6 +25,7 @@ public:
     {
         MachineCopyMachine machine;
         const std::string was = machine.start(kOne).machineId;
+
         UPDRAFT_COMPARE(was, Platform::machineId());
         REQUIRE(Fs::writeFileAtomic(machine.state + MachineIdentity::kFile, "{}"));
         REQUIRE(Fs::writeFileAtomic(machine.state + CentralSettings::kFile, "{}"));
@@ -33,8 +34,11 @@ public:
         REQUIRE(Fs::existsAny(machine.state + MachineIdentity::kFile));
 
         const std::string looked = machine.start(kTwo, false).machineId; // only looking changes nothing
+
         REQUIRE(Fs::existsAny(machine.state + MachineIdentity::kFile));
+
         const std::string is = machine.start(kTwo).machineId;
+
         REQUIRE(is != was);
         UPDRAFT_COMPARE(looked, is);
         UPDRAFT_COMPARE(is.size(), std::size_t(32));
@@ -44,6 +48,7 @@ public:
         REQUIRE((MachineCopy::isCopy(machine.state) && MachineCopy::hasOldWork(machine.state)));
 
         const auto said = machine.said.size();
+
         REQUIRE(Fs::writeFileAtomic(machine.state + MachineIdentity::kFile, "{}")); // it joined
         UPDRAFT_COMPARE(machine.start(kTwo).machineId, is);
         UPDRAFT_COMPARE(machine.start({}).machineId, is); // not known this time
@@ -60,6 +65,7 @@ public:
     {
 #ifndef _WIN32
         namespace fs = std::filesystem;
+
         const auto open = [](MachineCopyMachine& m)
         {
             fs::permissions(Fs::path(m.file), fs::perms(0644));
@@ -88,6 +94,7 @@ public:
 
         UPDRAFT_COMPARE(mode(none), 0644);
         UPDRAFT_COMPARE(mode(some), 0600);
+
         const auto matches = [](const std::string& s)
         {
             return Text::contains(s, "github_token");
@@ -101,12 +108,16 @@ public:
     void theOriginalsWorkIsDropped()
     {
         agenttest::Fixture fixture;
+
         REQUIRE(fixture.init());
+
         const AgentConfig cfg = fixture.config();
         std::string why;
+
         const auto life = [&](const std::function<void(AgentEngine&)>& then)
         {
             agenttest::TestEngine engine(cfg);
+
             REQUIRE_MESSAGE(engine.start(&why), why);
             then(engine);
         };
@@ -125,9 +136,11 @@ public:
         };
 
         life(checkNothingCopied);
+
         const std::string seen = [&]
         {
             std::string text;
+
             const auto keepAccepted = [&](AgentEngine& e)
             {
                 text = e.db().setting("policy.accepted");
@@ -136,9 +149,11 @@ public:
             life(keepAccepted);
             return text;
         }();
+
         REQUIRE(
             Fs::writeFileAtomic(cfg.stateDir + MachineCopy::kFile,
                                 R"({"format":1,"hardware":"a","machine":"b","from":"c","copy":true,"old_work":true})"));
+
         const auto checkNothingKept = [&](AgentEngine& e)
         {
             for (const char* key : { "restart.plan", "scripts.tasks", "fetch.queue" })
@@ -162,6 +177,7 @@ public:
     {
         MachineCopyMachine machine;
         const std::string was = machine.start({}).machineId; // physical, or it may not look
+
         REQUIRE(!Fs::existsAny(machine.state + MachineCopy::kFile));
         UPDRAFT_COMPARE(machine.start(kOne).machineId, was); // seen for the first time
         UPDRAFT_COMPARE(machine.start({}).machineId, was);
@@ -173,10 +189,15 @@ public:
     void anOwnersNameWins()
     {
         MachineCopyMachine machine(R"(,"machine_id":"front-desk")");
+
         UPDRAFT_COMPARE(machine.start(kOne).machineId, std::string("front-desk"));
+
         const std::string copy = machine.start(kTwo).machineId;
+
         REQUIRE(copy != "front-desk"); // the copied file names the original
+
         const std::string text = Fs::readFile(machine.file, 1 << 20).value();
+
         REQUIRE(Fs::writeFileAtomic(machine.file, Text::replaceAll(text, "front-desk", "back-desk")));
         UPDRAFT_COMPARE(machine.start(kTwo).machineId, std::string("back-desk"));
     }
@@ -199,6 +220,7 @@ public:
         const std::string vendor = "sys/class/dmi/id/sys_vendor";
         const std::string uuid = "sys/class/dmi/id/product_uuid";
         const std::string id = "564d5b1a-0c3e-9b1f-1d2c-3a4b5c6d7e8f\n";
+
         UPDRAFT_COMPARE(MachineCopy::fromRoot(tree({ { vendor, "VMware, Inc.\n" }, { uuid, id } })->path()), kOne);
         UPDRAFT_COMPARE(
             MachineCopy::fromRoot(
@@ -230,6 +252,7 @@ public:
         const std::string id = "0123456789abcdef";
         const std::string system = std::string("\x01\x1b\x01\0\x01\x02\x03\x04", 8) + id + std::string("\x06\0\0", 3) +
                                    std::string("A\0\0", 3);
+
         UPDRAFT_COMPARE(MachineCopy::fromSmbios(bios + system), base::Crypto::toHex(id));
 
         for (std::size_t n = 0; n < bios.size() + 24; ++n)
@@ -251,6 +274,7 @@ public:
             }
 
             const std::string got = MachineCopy::fromSmbios(junk);
+
             REQUIRE((got.empty() || got.size() == 32));
         }
     }

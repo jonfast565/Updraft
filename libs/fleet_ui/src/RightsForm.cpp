@@ -156,6 +156,7 @@ void RightsForm::open()
 {
     m_label.clear();
     m_place = 0;
+
     QJsonArray all = m_known; // with those it has and the server doesn't list: nothing is approved or dropped unseen
 
     for (const std::string& id : m_account.machines)
@@ -233,6 +234,7 @@ void RightsForm::setPlace(int at)
 QString RightsForm::takes() const
 {
     const Account* account = replaced();
+
     return account ? tr("It gets the rights of %1: %2.")
                          .arg(q(account->name()), account->may.empty() ? tr("nothing") : FleetTrust::mayText(*account))
                    : QString();
@@ -287,6 +289,7 @@ QString RightsForm::doubt() const
     const QString vouches =
         doubts.size() > 1 ? doubts.first() + u' ' + tr("And %1 more.").arg(doubts.size() - 1) : doubts.join(QString());
     QStringList all{ reachesFurther(), vouches };
+
     all.removeAll(QString());
     return all.join(u' ');
 }
@@ -318,12 +321,14 @@ QString RightsForm::labelProblem() const
     }
 
     const std::string folded = ApproverLabel::folded(label);
+
     const auto matches = [&](const Account& a)
     {
         return ApproverLabel::folded(a.name()) == folded;
     };
 
     const auto same = std::ranges::find_if(m_file.accounts, matches);
+
     return same == m_file.accounts.end() ? QString() : tr("It looks the same as the name of another account.");
 }
 
@@ -337,6 +342,7 @@ QString RightsForm::rightsProblem() const
     const std::string why = m_kind == Account::Kind::Service  ? Right::serviceProblem(may())
                             : m_kind == Account::Kind::Person ? Right::personProblem(may())
                                                               : Right::automationProblem(may());
+
     return why.empty() ? QString() : ServerReason::text(400, q(why));
 }
 
@@ -385,6 +391,7 @@ void RightsForm::toggle(const QString& right)
 std::vector<std::string> RightsForm::may() const
 {
     auto out = m_may;
+
     std::ranges::sort(out);
     return out;
 }

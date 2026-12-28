@@ -148,5 +148,6 @@ std::optional<std::string> ProxmoxSetupServer::setUp(const std::string& config, 
     };
 
     ProxmoxSetup setup(o, exec, keepLine);
+
     return setup.run(config, why);
 }

@@ -3,7 +3,7 @@
 // | Description: Turns preprocessed script lines into a program, collecting errors and bounding size |
 // |              and nesting.                                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Cond.h"
@@ -203,6 +203,7 @@ private:
         Instr currentInstr;
         currentInstr.op = name;
         currentInstr.target = target;
+
         return currentInstr;
     }
 
@@ -458,6 +459,7 @@ private:
     {
         Instr jf = instr("__jf");
         jf.data = std::move(cond);
+
         return jf;
     }
 

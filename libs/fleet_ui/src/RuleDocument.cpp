@@ -19,7 +19,9 @@ void RuleDocument::setArea(QQuickItem* area)
     }
 
     m_area = area;
+
     auto* held = area->property("textDocument").value<QQuickTextDocument*>();
+
     m_doc = held ? held->textDocument() : nullptr;
 
     if (!m_doc)
@@ -59,6 +61,7 @@ int RuleDocument::cursor() const
 fleet::Completion RuleDocument::completion(int position) const
 {
     const std::string before = m_doc->toPlainText().left(position).toStdString();
+
     return m_onlyCondition ? fleet::RuleCompletion::inCondition(before) : fleet::RuleCompletion::at(before);
 }
 
@@ -77,6 +80,7 @@ void RuleDocument::typed(int position, int, int added)
     }
 
     const auto found = completion(position + 1);
+
     offer(found.prefixLength > 0 ? QtText::fromStd(found.items) : QStringList());
 }
 
@@ -88,6 +92,7 @@ void RuleDocument::follow()
     }
 
     const auto found = completion(cursor());
+
     offer(found.prefixLength > 0 ? QtText::fromStd(found.items) : QStringList());
 }
 
@@ -154,6 +159,7 @@ void RuleDocument::take(const QString& word)
 {
     const int at = cursor();
     const int typed = completion(at).prefixLength;
+
     dismiss();
 
     if (word.isEmpty())
@@ -162,6 +168,7 @@ void RuleDocument::take(const QString& word)
     }
 
     QTextCursor textCursor(m_doc);
+
     textCursor.setPosition(at - typed);
     textCursor.setPosition(at, QTextCursor::KeepAnchor);
     textCursor.insertText(word);

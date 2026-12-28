@@ -21,6 +21,7 @@ ActivityLog::ActivityLog(const setup::SetupSession& session, QObject* parent)
     pickPath = [this]
     {
         const QString name = QString::fromStdString(m_session.program().product) + QStringLiteral("-setup.log");
+
         return QFileDialog::getSaveFileName(nullptr, QObject::tr("Save log"), QDir::home().filePath(name),
                                             QObject::tr("Log files (*.log *.txt)"));
     };
@@ -39,6 +40,7 @@ QVariant ActivityLog::data(const QModelIndex& index, int role) const
     }
 
     const QString& line = m_lines[index.row()];
+
     return role == LineRole || role == Qt::DisplayRole ? QVariant(line)
            : role == ToneRole                          ? QVariant(toneOf(line))
                                                        : QVariant();

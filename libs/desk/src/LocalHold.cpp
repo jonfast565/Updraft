@@ -31,12 +31,14 @@ void LocalHold::set(bool on, Clock::time_point now)
 bool LocalHold::on(Clock::time_point now) const
 {
     const std::lock_guard lock(m_lock);
+
     return held(now);
 }
 
 Clock::time_point LocalHold::since() const
 {
     const std::lock_guard lock(m_lock);
+
     return m_since;
 }
 

@@ -2,7 +2,7 @@
 // | File:        FakeValues.h                                                                        |
 // | Description: A flat registry in memory in which every key exists.                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Registry.h"
@@ -25,6 +25,7 @@ public:
     std::optional<legacy::RegValue> read(const std::string& k, const std::string& n) const override
     {
         const auto found = all.find(k + "|" + n);
+
         return found == all.end() ? std::nullopt : std::optional(found->second);
     }
 

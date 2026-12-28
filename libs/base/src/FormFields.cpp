@@ -32,12 +32,14 @@ bool FormFields::decode(std::string_view raw, std::string* out)
     }
 
     *out = Url::percentDecode(spaced);
+
     const auto matches = [](unsigned char c)
     {
         return c < 0x20 || c == 0x7f;
     };
 
     const bool shown = std::none_of(out->begin(), out->end(), matches);
+
     return shown && Text::sanitizeUtf8(*out) == *out;
 }
 
@@ -59,6 +61,7 @@ std::optional<FormFields> FormFields::parse(std::string_view raw, std::string* w
     {
         const std::size_t end = std::min(raw.find('&'), raw.size());
         const std::string_view item = raw.substr(0, end);
+
         raw.remove_prefix(std::min(raw.size(), end + 1));
 
         if (item.empty())
@@ -92,6 +95,7 @@ std::optional<FormFields> FormFields::parse(std::string_view raw, std::string* w
 std::string FormFields::value(const std::string& name) const
 {
     const auto it = m_fields.find(name);
+
     return it == m_fields.end() ? std::string() : it->second;
 }
 

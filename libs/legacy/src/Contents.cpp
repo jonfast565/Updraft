@@ -14,6 +14,7 @@ namespace updraft::legacy
 const char* Contents::name(Tab tab)
 {
     static constexpr const char* kNames[kTabs] = { "Updates", "Get Software", "History", "This Computer", "Programs" };
+
     return kNames[int(tab)];
 }
 
@@ -59,6 +60,7 @@ const std::vector<Contents::Column>& Contents::columns(Tab tab)
 void Contents::show(View view)
 {
     const std::string before = selected();
+
     m_view = std::move(view);
     m_shelf.fill(std::move(m_view.packages));
     m_view.packages.clear();
@@ -69,12 +71,14 @@ void Contents::show(View view)
 void Contents::reselect(const std::string& name)
 {
     const auto shown = products();
+
     const auto hasName = [&](const View::Software* s)
     {
         return s->name == name;
     };
 
     const auto same = std::find_if(shown.begin(), shown.end(), hasName);
+
     m_row = same == shown.end() ? 0 : int(same - shown.begin());
 }
 
@@ -182,6 +186,7 @@ std::vector<Contents::Row> Contents::rows(Tab tab) const
     for (int i = 0; tab == Tab::Software && i < m_shelf.count(); ++i)
     {
         const View::Package& package = m_shelf.at(i);
+
         out.push_back(
         {
             package.name, shown(package.version), package.category, package.publisher,
@@ -249,6 +254,7 @@ void Contents::look(Programs& programs)
 std::string Contents::endButton() const
 {
     const Program* program = m_running.chosen();
+
     return program && program->service ? "Restart..." : m_running.forces() ? "Force..." : "End...";
 }
 
@@ -330,6 +336,7 @@ Contents::Detail Contents::detail(Tab tab) const
     }
 
     const View::Software* software = product();
+
     return software ? Detail{ software->state.tone, software->title, software->text, software->notes }
                     : Detail
                     {
@@ -548,6 +555,7 @@ Contents::Task Contents::task(Action action, const std::string& answer) const
 {
     const std::string name = selected();
     std::string time = answer;
+
     std::replace(time.begin(), time.end(), ' ', 'T'); // one word on a command line
 
     switch (action)
@@ -608,6 +616,7 @@ std::optional<Contents::Question> Contents::question(Action action, base::TimePo
     }
 
     const View::Software* software = product();
+
     return software && action < Action::Get ? productQuestion(action, *software, now) : std::nullopt;
 }
 
@@ -814,6 +823,7 @@ const View::Event* Contents::event(int row) const
 std::string Contents::copied(int row) const
 {
     const View::Event* currentEvent = event(row);
+
     return currentEvent ? currentEvent->when + "  " + currentEvent->product + " " + currentEvent->version + "  " +
                               currentEvent->result.text + (currentEvent->note.empty() ? "" : "  " + currentEvent->note)
                         : std::string();
@@ -822,6 +832,7 @@ std::string Contents::copied(int row) const
 const View::Software* Contents::product() const
 {
     const auto shown = products();
+
     return m_row < int(shown.size()) ? shown[std::size_t(m_row)] : nullptr;
 }
 

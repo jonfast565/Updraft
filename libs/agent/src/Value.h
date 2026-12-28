@@ -3,7 +3,7 @@
 // | Description: Reads with the defaults the config format always had: a value of another type       |
 // |              counts as absent.                                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -28,6 +28,7 @@ public:
     static int whole(const base::Json& v, int def)
     {
         const auto number = v.integer();
+
         return number && *number >= std::numeric_limits<int>::min() && *number <= std::numeric_limits<int>::max()
                    ? int(*number)
                    : def;

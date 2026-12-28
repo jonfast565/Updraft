@@ -19,6 +19,7 @@ template <class T>
 T basic(DBusMessageIter* it)
 {
     T v{};
+
     dbus_message_iter_get_basic(it, &v);
     return v;
 }
@@ -40,8 +41,11 @@ Json arrayAt(DBusMessageIter* it, std::vector<Fd>* fds)
         }
 
         DBusMessageIter pair;
+
         dbus_message_iter_recurse(&iter, &pair);
+
         const Json key = valueAt(&pair, fds);
+
         dbus_message_iter_next(&pair);
 
         if (key.isString())
@@ -101,6 +105,7 @@ Json valueAt(DBusMessageIter* it, std::vector<Fd>* fds)
     case DBUS_TYPE_VARIANT:
     {
         DBusMessageIter inner;
+
         dbus_message_iter_recurse(it, &inner);
         return valueAt(&inner, fds);
     }

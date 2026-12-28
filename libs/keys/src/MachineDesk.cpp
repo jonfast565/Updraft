@@ -29,6 +29,7 @@ std::optional<MachineDesk::Me> MachineDesk::me(std::string_view right, TimePoint
     if (!active)
     {
         *why = "there is no personal key on this computer";
+
         return std::nullopt;
     }
 
@@ -43,6 +44,7 @@ std::optional<MachineDesk::Me> MachineDesk::me(std::string_view right, TimePoint
     if (!account || !key.ok())
     {
         *why = key.ok() ? "this key has no account" : key.error;
+
         return std::nullopt;
     }
 
@@ -110,6 +112,7 @@ Json MachineDesk::settingsFile(const Certificate& root, const std::string& serve
     Json source =
         old ? Json().set("url", server + "/updates") : Json().set("kind", "https").set("url", server + "/updates/");
     Json report = Json().set("url", old ? server : server + "/v1/report");
+
     report.set("commands", true)
         .set("identify",
              true); // as `updraftd enrol` does: a machine that joins takes approved commands and says its name
@@ -157,6 +160,7 @@ std::optional<Json> MachineDesk::vouch(const EnrolledMachine& m, const std::stri
     const auto mine = me(Right::kEnrol, now, why);
     const std::string text =
         mine ? MachineVouch::make(m.machine, m.key, name, mine->certificate, mine->secret, now) : std::string();
+
     return text.empty() ? std::nullopt : std::optional(Json().set("vouch", text));
 }
 
@@ -221,6 +225,7 @@ std::string MachineDesk::list(const std::vector<std::string>& machines, const Na
 
         const std::string name = names ? names(m) : std::string();
         const std::string id = m.substr(0, 8);
+
         said.push_back(name.empty() || m.starts_with(name) ? id : name + " (" + id + ")");
     }
 
@@ -295,6 +300,7 @@ std::vector<std::string> MachineDesk::rest(const std::vector<Waiting>& all, cons
         parts.insert(w.file.part);
 
         const auto& entries = SettingsSchema::entries();
+
         const auto matches = [&](const auto& e)
         {
             return e.part == w.file.part && !SettingsSchema::at(w.file.settings, e.path).isNull();
@@ -355,6 +361,7 @@ std::optional<Json> MachineDesk::approve(const std::vector<Waiting>& all, TimePo
         {
             *why = "the server gave the settings of " + change.file.machine.substr(0, 8) +
                    " a number far ahead of the clock; nothing was approved";
+
             return std::nullopt;
         }
     }

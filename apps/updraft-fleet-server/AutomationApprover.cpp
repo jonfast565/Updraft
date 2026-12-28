@@ -95,6 +95,7 @@ bool AutomationApprover::start(const Options& o, const Options& approver, const 
             "CREATE TABLE IF NOT EXISTS automation_stopped (id INTEGER PRIMARY KEY, who TEXT NOT NULL, at TEXT NOT NULL)"))
     {
         *err = "the database refused a table";
+
         return false;
     }
 
@@ -145,6 +146,7 @@ std::string AutomationApprover::whyNot(TimePoint now) const
     }
 
     const auto key = m_key.active();
+
     return m_trust.now().approvalProblem(me->may.front(), key->publicKey, now);
 }
 
@@ -206,6 +208,7 @@ AutomationApprover::Answer AutomationApprover::replace(const std::string& newId,
 std::int64_t AutomationApprover::lastHour(TimePoint now) const
 {
     const auto row = m_db.queryRow("SELECT COUNT(*) FROM automatic_commands WHERE made > ?", { seconds(now) - 3600 });
+
     return row ? row->integer(0) : kPerHour;
 }
 
@@ -213,6 +216,7 @@ std::int64_t AutomationApprover::lastHour(TimePoint now) const
 std::optional<EnrolledMachine> AutomationApprover::machine(const std::string& id) const
 {
     const auto entry = m_around.enrolled(id);
+
     return entry ? EnrolledMachine::read(*entry, m_trust.now(), m_trust.roots(), {}) : std::nullopt;
 }
 
@@ -261,6 +265,7 @@ std::string AutomationApprover::refusal(const Command& c, TimePoint now) const
     }
 
     const std::string why = m_trust.now().approvalProblem(Rights::of(c.action), m_key.active()->publicKey, now);
+
     return why.empty() ? why : "Automation may not approve that: " + why + "." + kDraft;
 }
 
@@ -507,6 +512,7 @@ AutomationApprover::Answer AutomationApprover::run(const Json& body, const std::
 std::optional<bool> AutomationApprover::stopped() const
 {
     const auto rows = m_db.query("SELECT id FROM automation_stopped");
+
     return rows ? std::optional(!rows->empty()) : std::nullopt;
 }
 
@@ -523,6 +529,7 @@ AutomationApprover::Answer AutomationApprover::stop(const std::string& who, Time
     const bool ended = m_db.execute(
         "UPDATE commands SET expires = ? WHERE expires > ? AND id IN (SELECT command FROM automatic_commands)",
         { Time::toIso(now), Time::toIso(now) });
+
     m_audit.changed("automation-stopped", {}, Json(Json::Object{}), now);
 
     if (!ended)
@@ -564,6 +571,7 @@ std::optional<Json> AutomationApprover::output(const std::string& command, const
     }
 
     const auto currentMachine = machine(id);
+
     const auto machineKeys = [&](const std::string&)
     {
         return currentMachine ? currentMachine->keys : std::vector<std::string>();
@@ -615,6 +623,7 @@ std::optional<Json> AutomationApprover::output(const std::string& command, const
 
     const std::string& how =
         (*out)["sealed"].asString(); // "opened" with the server's key, not with that of whoever asks
+
     out->set("note", PageReader::text(how == PageReader::noteName(PageReader::Note::Opened)
                                           ? PageReader::noteName(PageReader::Note::Server)
                                           : how));

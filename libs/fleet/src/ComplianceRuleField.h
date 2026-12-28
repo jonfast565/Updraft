@@ -2,7 +2,7 @@
 // | File:        ComplianceRuleField.h                                                               |
 // | Description: Whole-string character rules (a trailing newline never slips through).              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <algorithm>
@@ -42,6 +42,7 @@ private:
     static bool allowed(char c, bool lowerOnly)
     {
         const bool upper = c >= 'A' && c <= 'Z';
+
         return (c >= 'a' && c <= 'z') || (upper && !lowerOnly) || (c >= '0' && c <= '9') || c == '.' || c == '_' ||
                c == '-';
     }

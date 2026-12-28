@@ -2,7 +2,7 @@
 // | File:        Socket.h                                                                            |
 // | Description: A socket that never blocks for longer than it should.                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Stream.h"
@@ -43,9 +43,12 @@ private:
     bool ready(bool writing) const
     {
         fd_set set;
+
         FD_ZERO(&set);
         FD_SET(m_s, &set);
+
         timeval limit = { m_patience, 0 };
+
         return select(m_s + 1, writing ? nullptr : &set, writing ? &set : nullptr, nullptr, &limit) > 0;
     }
 

@@ -53,6 +53,7 @@ bool HaikuDesktop::open(Scope scope, std::string* err)
     if (!BScreen().IsValid())
     {
         *err = "the screen cannot be read";
+
         return false;
     }
 
@@ -73,6 +74,7 @@ std::vector<Display> HaikuDesktop::displays()
     }
 
     const BRect rect = BScreen().Frame();
+
     return { { "Screen", rect.IntegerWidth() + 1, rect.IntegerHeight() + 1, true } };
 }
 
@@ -83,10 +85,12 @@ bool HaikuDesktop::startCapture(int display, int maxFps, FrameSink sink, std::st
     if (display != 0)
     {
         *err = "no such display";
+
         return false;
     }
 
     m_capturing = true;
+
     auto work = [this, maxFps, sink = std::move(sink)]
     {
         if (!grab(maxFps, sink) && m_ended)
@@ -136,9 +140,11 @@ bool HaikuDesktop::inject(const InputEvent& e, std::string* err)
 void HaikuDesktop::releaseAll()
 {
     const std::lock_guard lock(m_lock);
+
     const auto version = [](const InputEvent& e)
     {
         InputPost inputPost;
+
         return !post(e, &inputPost) || RemoteDevice::send(inputPost);
     };
 
@@ -176,9 +182,11 @@ bool HaikuDesktop::grab(int fps, const FrameSink& sink)
         }
 
         before.assign(bits, bits + size);
+
         Frame otherFrame;
         otherFrame.captured = Clock::now();
         auto picture = std::make_shared<Picture>(frame.IntegerWidth() + 1, frame.IntegerHeight() + 1);
+
         Pixels::copy(bits, bitmap.BytesPerRow(), picture.get(), { 0, 0, picture->width(), picture->height() });
         otherFrame.image = std::move(picture);
         sink(std::move(otherFrame));
@@ -221,6 +229,7 @@ bool HaikuDesktop::post(const InputEvent& e, InputPost* p)
     case InputEvent::Kind::Key:
     {
         const auto key = KeyMap::haikuKey(e.usage);
+
         p->kind = InputPost::Key;
         p->key = key.value_or(0);
         p->locks = modifiers() & (B_CAPS_LOCK | B_NUM_LOCK | B_SCROLL_LOCK);
@@ -255,6 +264,7 @@ bool HaikuDesktop::type(const std::string& text)
         const std::size_t n = std::min<std::size_t>(c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4, text.size() - i);
         InputPost post;
         post.kind = InputPost::Text;
+
         std::memcpy(post.text, text.data() + i, n);
 
         if (c == '\r')

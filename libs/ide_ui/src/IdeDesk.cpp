@@ -92,6 +92,7 @@ IdeDesk::IdeDesk(QSettings* settings, QObject* parent)
     connect(&m_pages, &PagesDesk::lineWanted, &m_text, &IdeText::moveTo);
     connect(&m_needs, &NeedsForm::edited, this, &IdeDesk::apply);
     connect(&m_needs, &NeedsForm::lineWanted, &m_text, &IdeText::moveTo);
+
     const auto onCommitted = [this]
     {
         m_stoppable = false;
@@ -99,6 +100,7 @@ IdeDesk::IdeDesk(QSettings* settings, QObject* parent)
     };
 
     connect(&m_job, &ui_style::BackgroundJob::committed, this, onCommitted);
+
     const auto onFinished = [this]
     {
         emit progressChanged();
@@ -147,6 +149,7 @@ void IdeDesk::start()
 {
     ScriptText::Loaded loaded;
     loaded.text = QString::fromLatin1(kTemplate);
+
     setContent(loaded, {});
 }
 
@@ -174,6 +177,7 @@ QString IdeDesk::load(const QString& path)
 bool IdeDesk::outdated() const
 {
     QFile file(m_path);
+
     return !modified() && file.open(QIODevice::ReadOnly) && file.read(ScriptText::kMaxOpen + 1) != bytes();
 }
 
@@ -191,8 +195,10 @@ bool IdeDesk::save()
 bool IdeDesk::saveAs()
 {
     commit();
+
     const QString path =
         m_ask(FileAsk::For::Save, tr("Save script"), m_path.isEmpty() ? QStringLiteral("installer.uds") : m_path);
+
     return !path.isEmpty() && saveTo(path);
 }
 
@@ -327,6 +333,7 @@ QString IdeDesk::lineProblem(const QString& line) const
     bool ok = false;
     const int n = line.trimmed().toInt(&ok);
     const int last = m_text.document().blockCount();
+
     return line.trimmed().isEmpty() || (ok && n >= 1 && n <= last) ? QString() : tr("A number from 1 to %1").arg(last);
 }
 
@@ -428,7 +435,9 @@ ScriptBuild::Script IdeDesk::script() const
 void IdeDesk::check()
 {
     m_soon.stop();
+
     const QString now = m_text.text();
+
     m_pages.setScript(now);
     m_needs.setScript(now);
     showDiagnostics(ScriptBuild::check(script()));
@@ -440,6 +449,7 @@ void IdeDesk::showDiagnostics(const std::vector<uds::Diagnostic>& found)
     const std::string own = script().name;
     QList<code_edit::ScriptDocument::Problem> marks;
     int errors = 0;
+
     m_problems.clear();
     m_errors.clear();
 
@@ -447,6 +457,7 @@ void IdeDesk::showDiagnostics(const std::vector<uds::Diagnostic>& found)
     {
         const bool error = d.severity == uds::Diagnostic::Severity::Error;
         const bool here = d.file == own;
+
         errors += error;
 
         if (error)
@@ -527,6 +538,7 @@ void IdeDesk::preview()
     commit();
     emit previewEnding();
     m_preview.reset();
+
     auto preview = std::make_unique<Preview>();
     const std::string file = preview->folder.path() + "/preview.upkg";
 
@@ -543,6 +555,7 @@ void IdeDesk::preview()
     options.sandbox = preview->folder.path() + "/computer";
     options.dryRun = true;
     std::error_code ec;
+
     std::filesystem::create_directories(base::Fs::path(options.sandbox), ec);
     preview->session = std::make_unique<setup::SetupSession>(options);
 
@@ -579,6 +592,7 @@ QString IdeDesk::payload() const
     }
 
     const QString beside = QFileInfo(m_path).path() + QStringLiteral("/payload");
+
     return QFileInfo(beside).isDir() ? beside : QString();
 }
 
@@ -592,6 +606,7 @@ void IdeDesk::remember(const QString& payload)
     }
 
     QVariantMap all = m_settings->value(QStringLiteral("ide/payload")).toMap();
+
     all.insert(m_path, payload);
     m_settings->setValue(QStringLiteral("ide/payload"), all);
 }
@@ -614,6 +629,7 @@ void IdeDesk::askBuild()
 
     const QString folder = m_settings ? m_settings->value(QStringLiteral("ide/output")).toString() : QString();
     const QString platform = m_settings ? m_settings->value(QStringLiteral("ide/platform")).toString() : QString();
+
     m_form.begin(script(), platform.isEmpty() ? q(base::Platform::currentPlatformId()) : platform,
                  folder.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::DownloadLocation) : folder);
     emit buildAsked();
@@ -646,11 +662,13 @@ void IdeDesk::build(bool replace)
     m_progress = -1;
     m_stoppable = true;
     m_ended = false;
+
     auto err = [this, s = m_form.script(), platform = m_form.platformId().toStdString(), file, replace]
     {
         int percent = -1;
         ScriptBuild::Host host;
         host.replace = replace;
+
         host.commit = [this]
         {
             return m_job.commit();
@@ -675,6 +693,7 @@ void IdeDesk::build(bool replace)
         };
 
         const auto made = ScriptBuild::package(s, platform, file.toStdString(), host);
+
         auto finishRun = [this, made, file]
         {
             finish(made, file);

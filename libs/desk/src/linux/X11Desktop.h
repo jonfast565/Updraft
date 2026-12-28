@@ -2,7 +2,7 @@
 // | File:        X11Desktop.h                                                                        |
 // | Description: Linux: captures and steers the screen of an X11 session.                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "LinuxSession.h"
@@ -62,6 +62,7 @@ public:
 #ifdef UPDRAFT_DESK_XI
         currentPermissions.localInput = m_tells;
 #endif
+
         return currentPermissions;
     }
 
@@ -102,6 +103,7 @@ public:
     void onEnded(EndedFn f) override
     {
         const std::lock_guard lock(m_endedLock);
+
         m_ended = std::move(f);
     }
 

@@ -3,7 +3,7 @@
 // | Description: A folder of approved releases, policy and trust file that old clients can be        |
 // |              updated from.                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/TempDir.h"
@@ -89,6 +89,7 @@ public:
         }
 
         base::Json json = extra.isObject() ? extra : base::Json(base::Json::Object{});
+
         json.set("serial", serial).set("products", base::Json().set("fix", std::move(product)));
         sign(DocumentKind::Policy, root() + "/channels.json", json.dump());
     }
@@ -105,6 +106,7 @@ public:
         const std::string bytes = "@echo off\r\nrem " + version + "\r\n";
         base::Json artifact;
         base::Json manifest;
+
         artifact.set("platform", "windows9x-x86")
             .set("asset", file)
             .set("size", std::int64_t(bytes.size()))
@@ -125,6 +127,7 @@ public:
     base::Json settings() const
     {
         base::Json json;
+
         json.set("root_certificate", base::Crypto::toBase64(fleet.root.front().der()))
             .set("source", base::Json().set("url", "file://" + root()));
         json.set("products", base::Json(base::Json::Array{ base::Json().set("name", "fix") }));
@@ -155,6 +158,7 @@ public:
     void publishCatalogue()
     {
         const auto [text, sig] = software.next(secret(), fleet.start);
+
         put(root() + "/catalog.json", text);
         put(root() + "/catalog.json.sig", sig);
     }
@@ -168,6 +172,7 @@ public:
     {
         std::string why;
         const auto config = legacy::Config::fromJson(c.dump(), legacy::Paths(legacy::Paths::Style::Posix), &why);
+
         REQUIRE_MESSAGE(config, why);
         return *config;
     }
@@ -179,6 +184,7 @@ private:
     std::string whole(const std::string& name) const
     {
         const std::string path = m_dir.filePath(name);
+
         return path.size() > 2 && path[1] == ':' ? path.substr(2) : path;
     }
 

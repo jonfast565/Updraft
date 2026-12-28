@@ -3,7 +3,7 @@
 // | Description: How the script compiler reads, compares and changes the case of text, the same on   |
 // |              every system.                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Text rules of the uds compiler: how it reads, compares, cases and formats script text. They are the rules Qt's
@@ -70,6 +70,7 @@ public:
     static std::string fmt(std::string_view format, std::initializer_list<std::string_view> args)
     {
         std::string out;
+
         out.reserve(format.size() + 32);
 
         for (std::size_t i = 0; i < format.size(); ++i)
@@ -106,6 +107,7 @@ public:
     static std::string fileName(std::string_view path)
     {
         const std::size_t rfind = path.rfind('/');
+
         return std::string(rfind == std::string_view::npos ? path : path.substr(rfind + 1));
     }
 
@@ -113,6 +115,7 @@ public:
     {
         const std::string text = fileName(path);
         const std::size_t rfind = text.rfind('.');
+
         return rfind == std::string::npos ? std::string() : text.substr(rfind + 1);
     }
 };

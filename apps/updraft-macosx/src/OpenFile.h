@@ -2,7 +2,7 @@
 // | File:        OpenFile.h                                                                          |
 // | Description: On old Mac OS X, an open file descriptor read or written as a stream.               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Stream.h"
@@ -40,6 +40,7 @@ public:
     bool finish() override
     {
         const int fd = m_fd;
+
         m_fd = -1;
         return close(fd) == 0;
     }

@@ -25,6 +25,7 @@ std::optional<Artifact> Manifest::parseArtifact(const Json& a, std::string* erro
     if (a.contains("installer"))
     {
         std::string why;
+
         art.installer = InstallerSpec::fromJson(a["installer"], &why);
 
         if (!art.installer)
@@ -165,6 +166,7 @@ std::optional<Manifest> Manifest::fromJson(std::string_view json, std::string* e
     }
 
     manifest.notesMarkdown = root["notes_md"].asString();
+
     const auto range = base::VersionRange::parse(root["upgrade_from"].asString());
 
     if (!range)

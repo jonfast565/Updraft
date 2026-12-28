@@ -75,6 +75,7 @@ void MachineDetail::show(const QJsonObject& listed)
     }
 
     const bool rushing = m_came.isValid() && m_came.elapsed() < kPassingMs; // through the list with the arrow keys
+
     m_came.start();
 
     if (rushing)
@@ -120,6 +121,7 @@ QString MachineDetail::titleOf(const QString& rule) const
 void MachineDetail::ask()
 {
     const QString id = machine();
+
     const auto onMachine = [this, self = QPointer(this), id](const QJsonObject& d)
     {
         if (self && id == machine())
@@ -536,6 +538,7 @@ QString MachineDetail::lastSeen() const
 int MachineDetail::failing() const
 {
     const auto& rows = m_findings.rows();
+
     const auto matches = [](const QVariantMap& r)
     {
         return r["tone"].toInt() == int(Tone::Danger);

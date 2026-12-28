@@ -42,6 +42,7 @@ ProgramsDesk::ProgramsDesk(PortalLink* link, QObject* parent)
     m_again.setInterval(3000);
     connect(&m_again, &QTimer::timeout, this, &ProgramsDesk::look);
     connect(link, &PortalLink::changed, this, &ProgramsDesk::connected);
+
     const auto onHappened = [this](const QString& event)
     {
         if (event == u"servicesChanged" && m_shown)
@@ -121,6 +122,7 @@ void ProgramsDesk::look()
     auto err = [self = QPointer(this), list = m_source.list]
     {
         auto all = list();
+
         auto takePrograms = [self, all = std::move(all)]() mutable
         {
             if (self)
@@ -153,6 +155,7 @@ void ProgramsDesk::take(std::vector<Process> all)
         const auto was = before.find({ p.pid, p.started });
         const bool known = span > 0 && was != before.end() && p.cpuMs >= was->second;
         const double load = known ? double(p.cpuMs - was->second) * 100 / span : -1;
+
         m_all.push_back({ std::move(p), load });
     }
 
@@ -164,7 +167,9 @@ void ProgramsDesk::take(std::vector<Process> all)
 void ProgramsDesk::order()
 {
     QCollator words;
+
     words.setCaseSensitivity(Qt::CaseInsensitive);
+
     const QString want = m_search.trimmed();
     std::vector<const Row*> some;
 
@@ -192,6 +197,7 @@ void ProgramsDesk::order()
     };
 
     std::ranges::stable_sort(some, isBefore);
+
     QList<QVariantMap> rows;
 
     for (const Row* r : some)
@@ -281,12 +287,14 @@ const ProgramsDesk::Row* ProgramsDesk::one() const
     };
 
     const auto it = std::ranges::find_if(m_all, matches);
+
     return it == m_all.end() ? nullptr : &*it;
 }
 
 QString ProgramsDesk::whyNot() const
 {
     const Row* row = one();
+
     return row ? reasonText(QString::fromStdString(row->process.fixed)) : tr("Choose a program first.");
 }
 
@@ -392,10 +400,13 @@ void ProgramsDesk::confirm()
 void ProgramsDesk::end(const Process& p, bool force)
 {
     const QString name = clean(p.name);
+
     say(tr("Ending %1").arg(name), int(Tone::Accent));
+
     auto err = [self = QPointer(this), name, end = m_source.end, pid = p.pid, started = p.started, force]
     {
         const QString code = QString::fromStdString(end(pid, started, force));
+
         auto showEnded = [self, name, code]
         {
             if (!self)
@@ -462,6 +473,7 @@ ProgramsDesk::Said ProgramsDesk::stateWords(const std::string& state, bool isKno
     };
 
     const auto it = states.find(state);
+
     return it != states.end() ? it->second : Said{ isKnown ? tr("Unknown") : tr("Looking"), Tone::Neutral };
 }
 
@@ -474,6 +486,7 @@ ProgramsDesk::Said ProgramsDesk::standingOf(const Json& service) const
 
     const Said now = stateWords(service["state"].asString(), m_services["known"].asBool());
     const QString why = reasonText(QString::fromStdString(service["result"].asString()));
+
     return why.isEmpty() ? now : Said{ tr("%1. Not restarted: %2").arg(now.text, why), Tone::Danger };
 }
 
@@ -497,6 +510,7 @@ QVariantMap ProgramsDesk::serviceRow(const Json& service, bool isBusy) const
 QVariantList ProgramsDesk::services() const
 {
     const auto& all = m_services["services"].array();
+
     const auto isDoing = [](const Json& service)
     {
         return service["doing"].asBool();

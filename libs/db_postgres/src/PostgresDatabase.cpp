@@ -66,6 +66,7 @@ Blob fromHex(const char* s)
     for (const char* p = s + 2; p[0] && p[1]; p += 2)
     {
         const char pair[3] = { p[0], p[1], 0 };
+
         blob.push_back(static_cast<std::uint8_t>(std::strtoul(pair, nullptr, 16)));
     }
 
@@ -176,6 +177,7 @@ std::optional<Rows> PostgresDatabase::run(std::string_view sql, const Params& pa
     }
 
     m_changes = std::strtoll(PQcmdTuples(res.r), nullptr, 10);
+
     auto names = std::make_shared<std::vector<std::string>>();
 
     for (int c = 0; c < PQnfields(res.r); ++c)

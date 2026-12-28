@@ -23,6 +23,7 @@ public:
         const auto said = [](auto change)
         {
             AgentRig rig;
+
             change(rig);
             return rig.begin();
         };
@@ -33,6 +34,7 @@ public:
         };
 
         UPDRAFT_COMPARE(said(text), std::string("manage-off"));
+
         const auto lockControl = [](AgentRig& r)
         {
             r.config.control = false;
@@ -40,18 +42,21 @@ public:
 
         UPDRAFT_COMPARE(said(lockControl),
                         std::string("manage-control-off")); // never quietly less
+
         const auto dropControl = [](AgentRig& r)
         {
             r.config.control = r.control = false;
         };
 
         UPDRAFT_COMPARE(said(dropControl), std::string());
+
         const auto needTwo = [](AgentRig& r)
         {
             r.twoPeople = true;
         };
 
         UPDRAFT_COMPARE(said(needTwo), std::string("cosign"));
+
         const auto needTwoWithoutControl = [](AgentRig& r)
         {
             r.twoPeople = true;
@@ -59,6 +64,7 @@ public:
         };
 
         UPDRAFT_COMPARE(said(needTwoWithoutControl), std::string());
+
         const auto setReportUrl = [](AgentRig& r)
         {
             r.reportUrl = "https://fleet.example.com/";
@@ -84,6 +90,7 @@ public:
         UPDRAFT_COMPARE(rig.begin(), std::string());
         UPDRAFT_COMPARE(rig.broker->start(rig.command(), AgentRig::kJon), std::string("busy"));
         rig.startViewer();
+
         const auto done = [&]
         {
             return rig.welcome.has_value();
@@ -95,6 +102,7 @@ public:
         UPDRAFT_COMPARE(rig.answer(rig.v->act(ServiceOp::Restart, "ssh.service")), std::string());
         UPDRAFT_COMPARE(rig.answer(rig.v->endProcess(42, 1000, false)), std::string());
         rig.v->end();
+
         const auto hasEnded = [&]
         {
             return !rig.broker->active();
@@ -125,11 +133,14 @@ public:
         const std::string good = fleet::CommandCodec::encode(rig.command());
         std::string why;
         const auto back = fleet::CommandCodec::decode(good, &why);
+
         REQUIRE_MESSAGE(back, why);
         REQUIRE((back->manage.control && back->sessionGrant() == &back->manage));
+
         const auto refused = [&](auto change, const std::string& words)
         {
             Json parsed = *Json::parse(good);
+
             change(parsed);
             REQUIRE(!fleet::CommandCodec::decode(parsed.dump(), &why));
             REQUIRE_MESSAGE(Text::contains(why, words), why);
@@ -141,34 +152,41 @@ public:
         };
 
         refused(archive, "exactly one machine");
+
         const auto askForAll = [](Json& j)
         {
             j.set("all", true);
         };
 
         refused(askForAll, "exactly one machine");
+
         const auto setTerminalAction = [](Json& j)
         {
             j.set("action", "terminal");
         };
 
         refused(setTerminalAction, "terminal needs its grant");
+
         const auto setCheckAction = [](Json& j)
         {
             j.set("action", "check-now");
         };
 
         refused(setCheckAction, "belongs to the manage action");
+
         const auto setScopeAll = [](Json& j)
         {
             Json manage = j["manage"];
+
             j.set("manage", manage.set("scope", "all"));
         };
 
         refused(setScopeAll, "manage.scope");
+
         const auto addShell = [](Json& j)
         {
             Json manage = j["manage"];
+
             j.set("manage", manage.set("shell", "sh"));
         };
 
@@ -190,6 +208,7 @@ public:
 
         const auto none = read("{}");
         const auto on = read(R"({"enabled":true,"max_minutes":5})");
+
         REQUIRE((none && !none->manage.enabled && !none->manage.control && none->manage.maxMinutes == 60));
         REQUIRE((on && on->manage.enabled && !on->manage.control && on->manage.maxMinutes == 5));
         REQUIRE((!read(R"({"max_minutes":0})") && !read(R"({"max_minutes":99999999})")));

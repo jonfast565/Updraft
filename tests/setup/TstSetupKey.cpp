@@ -32,20 +32,25 @@ const std::string kRootSecret =
 test::TestFleet::KeyPair rootKey()
 {
     const std::string secret = base::Crypto::fromBase64(kRootSecret, base::Crypto::kSecretKeyBytes).value_or("");
+
     return { secret.substr(32), secret };
 }
 
 std::string sha(const std::string& path, std::int64_t* size)
 {
     ::updraft::test::File f(path);
+
     f.open(::updraft::test::File::ReadOnly);
+
     *size = f.size();
+
     return std::string(::updraft::base::Crypto::toHex(::updraft::base::Crypto::sha256(f.readAll())));
 }
 
 bool put(const std::string& path, const std::string& data)
 {
     ::updraft::test::File f(path);
+
     return f.open(::updraft::test::File::WriteOnly | ::updraft::test::File::Truncate) &&
            f.write(data) == std::ssize(data);
 }
@@ -63,8 +68,10 @@ class TstSetupKey
     std::string load(SetupOptions o)
     {
         o.sandbox = root + "/sb";
+
         SetupSession session(o);
         std::string err;
+
         return session.load(&err) ? "ok:" + session.packageTrust() : err;
     }
 
@@ -73,7 +80,9 @@ public:
     {
         root = m_dir.path();
         upkg = root + "/hello.upkg";
+
         std::string why;
+
         REQUIRE_MESSAGE(buildHelloPackage(upkg, &why), (why).c_str());
         hash = sha(upkg, &size);
         UPDRAFT_COMPARE(Trust::rootKeyInText(SetupOptions::builtInRoot()), rootKey().publicKey);
@@ -83,14 +92,17 @@ public:
     {
         SetupOptions options;
         options.package = upkg;
+
         const auto refused = [&](const std::string& part)
         {
             const std::string said = load(options);
+
             REQUIRE_MESSAGE(base::Text::contains(said, part), said);
         };
 
         ::updraft::test::File::remove(upkg + ".sig");
         refused("not approved");
+
         // a --sha256 from the command line is no substitute for a signature
         options.expectedSha256 = hash;
         refused("not approved");
@@ -100,6 +112,7 @@ public:
         test::TestFleet stranger;
         const std::string pat = fleet.person("pat", { Right::kRelease }, "Pat");
         const std::string sam = fleet.person("sam", { Right::kGrant }, "Sam");
+
         const auto put = [&](const std::string& sig)
         {
             REQUIRE(::put(upkg + ".sig", sig));
@@ -112,6 +125,7 @@ public:
         const std::string theirs = stranger.person("pat", { Right::kRelease });
         const std::string named = m_dir.path() + "/other.pem";
         const std::string mine = m_dir.path() + "/mine.pem";
+
         REQUIRE(::put(named, stranger.root.front().pem()));
         REQUIRE(::put(mine, fleet.root.front().pem()));
         options.root = named;
@@ -131,6 +145,7 @@ public:
         refused("Sam may not approve this for every machine");
         put(pkg::PackageSignature::sign(std::string(64, '0'), size, pat, fleet.carried()));
         refused("different package");
+
         // the same statement signed as anything else is not a package signature
         put(CarriedProof::make(DocumentKind::Release, base::Json().set("sha256", hash).set("size", size).dump(), pat,
                                fleet.carried()));
@@ -149,6 +164,7 @@ public:
         const std::string text = base::Json().set("sha256", hash).set("size", size).dump();
         SetupOptions options;
         options.package = upkg;
+
         REQUIRE(put(upkg + ".sig", CarriedProof::make(DocumentKind::Package, text, pat, fleet.carried(),
                                                       then + std::chrono::hours(24))));
         UPDRAFT_COMPARE(load(options), std::string("ok:signature"));
@@ -163,7 +179,9 @@ public:
         REQUIRE(put(upkg + ".sig", CarriedProof::make(DocumentKind::Package, text, pat, fleet.carried(),
                                                       then + std::chrono::hours(24))));
         UPDRAFT_COMPARE(load(options), std::string("ok:signature"));
+
         auto lost = fleet.carried();
+
         lost.roots.clear();
         REQUIRE(put(upkg + ".sig",
                     CarriedProof::make(DocumentKind::Package, text, pat, lost, then + std::chrono::hours(24))));
@@ -174,6 +192,7 @@ public:
     {
         SetupOptions options;
         options.package = upkg;
+
         ::updraft::test::File::remove(upkg + ".sig");
         options.trustedSha256 = hash; // the agent: hash from a signed manifest
         UPDRAFT_COMPARE(load(options), std::string("ok:manifest"));

@@ -54,6 +54,7 @@ QMap<QString, QByteArray> snapshot(const QString& dir)
     while (it.hasNext())
     {
         const QString next = it.next();
+
         m.insert(next.mid(dir.size()), readAll(next).replace(world, "<WORLD>"));
     }
 
@@ -191,6 +192,7 @@ SectionEnd
         }
 
         QDir().mkpath(currentWorld.swap);
+
         SwapPlan plan;
         plan.product = "agent";
         plan.package = updraft::test::u8(pkg);
@@ -234,19 +236,27 @@ public:
                    {});
         broken = build("2.0.0", { { "app.txt", "two" } }, "  Abort \"broken build\"", "-broken");
         REQUIRE((!v1.isEmpty() && !v2.isEmpty() && !broken.isEmpty()));
+
         // reference trees
         const World currentWorld = world("ref-old", v1, true);
+
         m_old = snapshot(currentWorld.sys);
+
         setup::SetupOptions so;
         so.package = updraft::test::u8(v2);
         so.instDir = updraft::test::u8(currentWorld.inst);
         so.silent = true;
         so.systemOverride = currentWorld.ctx;
         setup::SetupSession session(so);
+
         session.setMode("upgrade", "1.0.0");
+
         std::string err;
+
         REQUIRE(session.load(&err));
+
         const auto r2 = session.install(nullptr);
+
         REQUIRE_MESSAGE(r2.ok, qPrintable(updraft::test::q(r2.error)));
         m_new = snapshot(currentWorld.sys);
         REQUIRE(m_old != m_new);
@@ -310,11 +320,13 @@ public:
             }
 
             const InstallLog back = InstallLogEntry::fromJsonArray(QtJson::fromQt(qt));
+
             UPDRAFT_COMPARE(qsizetype(back.size()), qt.size());
 
             for (qsizetype i = 0; i < qt.size(); ++i)
             {
                 const reference::Entry entry = reference::fromJson(qt[i].toObject());
+
                 UPDRAFT_COMPARE(QString::fromStdString(back[size_t(i)].kind), entry.kind);
                 UPDRAFT_COMPARE(QString::fromStdString(back[size_t(i)].target), entry.target);
                 UPDRAFT_COMPARE(QString::fromStdString(back[size_t(i)].meta), entry.meta);
@@ -326,13 +338,16 @@ public:
     void fileJournalReadsTheQtFormat()
     {
         const QString path = root + "/qt.jsonl";
+
         REQUIRE(updraft::test::writeFile(
             path,
             "{\"args\":\"[\\\"/opt/a b\\\"]\",\"op\":\"File\",\"seq\":1,\"status\":\"pending\",\"t\":\"e\",\"undo\":\"[{\\\"k\\\":\\\"rm\\\"}]\"}\n"
             "{\"seq\":1,\"status\":\"done\",\"t\":\"s\"}\n"
             "\n"
             "{\"args\":\"[]\",\"op\":\"Exec\",\"seq\":2,\"status\":\"irreversible\",\"t\":\"e\",\"undo\":\"[]\"}\n"));
+
         const auto loaded = FileJournalSink(updraft::test::u8(path)).load();
+
         UPDRAFT_COMPARE(loaded.size(), std::size_t(2));
         UPDRAFT_COMPARE(loaded[0].seq, 1);
         UPDRAFT_COMPARE(loaded[0].op, std::string("File"));
@@ -340,12 +355,18 @@ public:
         UPDRAFT_COMPARE(loaded[0].undoJson, std::string("[{\"k\":\"rm\"}]"));
         UPDRAFT_COMPARE(loaded[0].status, std::string("done"));
         UPDRAFT_COMPARE(loaded[1].status, std::string("irreversible"));
+
         // and what it writes now, Qt's JSON reader still takes
         FileJournalSink sink(updraft::test::u8(root + "/new.jsonl"));
+
         REQUIRE(sink.append({ 0, 3, "Délete", "[\"x\"]", "[]", "pending" }));
+
         QFile file(root + "/new.jsonl");
+
         REQUIRE(file.open(QIODevice::ReadOnly));
+
         const QJsonObject document = QJsonDocument::fromJson(file.readLine()).object();
+
         UPDRAFT_COMPARE(document.value("op").toString(), QStringLiteral("Délete"));
         UPDRAFT_COMPARE(document.value("seq").toInt(), 3);
         UPDRAFT_COMPARE(document.value("t").toString(), QStringLiteral("e"));

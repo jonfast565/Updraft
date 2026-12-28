@@ -160,6 +160,7 @@ void SetupWizard::add(SetupPage* page)
 {
     m_pages << page;
     connect(page, &SetupPage::changed, this, &SetupWizard::changed);
+
     auto onLeft = [this, page]
     {
         if (page == this->page())

@@ -34,8 +34,11 @@ void KeepUpdatedCommand::with(OwnSetup::Place place, const Job& job)
 {
     io::EventLoop loop;
     io::CurlHttpClient http(loop);
+
     http.setProxyResolver(&io::SystemProxy::forUrl);
+
     OwnSetup setup(std::move(place), http);
+
     const auto begin = [&]
     {
         const auto done = [&]
@@ -53,6 +56,7 @@ void KeepUpdatedCommand::with(OwnSetup::Place place, const Job& job)
 int KeepUpdatedCommand::look(Scope scope)
 {
     Json said;
+
     const auto ask = [&said](OwnSetup& setup, const std::function<void()>& done)
     {
         said.set("why", setup.whyNot());
@@ -81,6 +85,7 @@ bool KeepUpdatedCommand::readToken(const std::string& file, const std::string& s
                                    std::string* why)
 {
     const auto text = base::Fs::readFile(file, kMaxRequest, why);
+
     base::Fs::remove(file);
 
     if (!text)
@@ -93,16 +98,19 @@ bool KeepUpdatedCommand::readToken(const std::string& file, const std::string& s
     if (!request || !(*request)["token"].isString())
     {
         *why = "the request is not the one that was made in the window";
+
         return false;
     }
 
     *token = (*request)["token"].asString();
+
     return true;
 }
 
 int KeepUpdatedCommand::turnOn(Scope scope, const std::string& token)
 {
     int code = 1;
+
     const auto begin = [&](OwnSetup& setup, const std::function<void()>& done)
     {
         const auto checked = [&setup, &code, scope, done](const std::string& why)

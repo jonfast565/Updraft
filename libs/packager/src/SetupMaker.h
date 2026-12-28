@@ -2,7 +2,7 @@
 // | File:        SetupMaker.h                                                                        |
 // | Description: Setup programs that are not called one.                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Fs.h"
@@ -20,6 +20,7 @@ struct SetupMaker
     static bool soundsLikeSetup(const std::string& file)
     {
         const std::string lower = base::Text::lower(nameOf(file));
+
         return base::Text::contains(lower, "setup") || base::Text::contains(lower, "install");
     }
 

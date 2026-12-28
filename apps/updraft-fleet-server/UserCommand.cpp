@@ -31,6 +31,7 @@ const char* const kUsage =
 CommandLine UserCommand::commandLine()
 {
     CommandLine line("updraftfleetd user", "Accounts of the fleet server, managed on the machine it runs on");
+
     line.add({ "config", "file", "The server's settings file", "" })
         .add({ "data", "file", "The server's SQLite file", "" })
         .add({ "db-url", "url", "The server's database url", "" })
@@ -52,6 +53,7 @@ std::optional<std::string> UserCommand::databaseUrl(const CommandLine& c, std::s
         if (!updraft::base::Fs::existsAny(c.value("config")))
         {
             *why = "there is no " + c.value("config");
+
             return std::nullopt;
         }
 
@@ -76,12 +78,14 @@ std::optional<std::string> UserCommand::databaseUrl(const CommandLine& c, std::s
     if (options.dbUrl.empty() && file.empty())
     {
         *why = "say which server: --config FILE, --data FILE or --db-url URL (a server without one keeps no accounts)";
+
         return std::nullopt;
     }
 
     if (!file.empty() && !updraft::base::Fs::existsAny(file))
     {
         *why = "there is no database " + file + "; start the server once first";
+
         return std::nullopt;
     }
 
@@ -133,6 +137,7 @@ int UserCommand::run(const std::vector<std::string>& args)
     FleetTrust trust; // no command is recorded here
     AuditLog audit(*db, trust);
     const bool recorded = audit.createTables(&why);
+
     const auto token = [&](const updraft::accounts::AccountEvent& e)
     {
         EventLog::write(e);
@@ -144,6 +149,7 @@ int UserCommand::run(const std::vector<std::string>& args)
     };
 
     Admin admin(store, token);
+
     return act(line, store, admin);
 }
 
@@ -184,6 +190,7 @@ std::map<std::string, UserCommand::OnAccount> UserCommand::accountVerbs(Admin& a
             {
             std::string why;
             const auto hash = newPasswordHash(account.name, &why);
+
             return hash ? admin.setPassword(account.id, *hash, false, by) : why;
             }
         }
@@ -212,6 +219,7 @@ int UserCommand::act(const CommandLine& line, AccountStore& store, Admin& admin)
     else if (const auto it = onAccount.find(verb); it != onAccount.end() && !what.empty())
     {
         const auto found = store.byName(AccountRules::userName(what));
+
         problem = found ? it->second(*found) : "there is no account '" + what + "'";
 
         if (problem.empty())
@@ -300,6 +308,7 @@ std::string UserCommand::list(const AccountStore& store)
         const std::string last =
             a.lastSignIn ? updraft::base::Time::toIso(updraft::base::TimePoint(std::chrono::seconds(a.lastSignIn)))
                          : "never";
+
         std::cout << a.name << "  " << Roles::name(a.role) << (a.enabled ? "" : "  disabled")
                   << (a.secondFactor() ? "  2fa" : "") << (a.issuer.empty() ? "" : "  company") << "  last sign-in "
                   << last << (a.displayName.empty() ? "" : "  " + a.displayName) << "\n";

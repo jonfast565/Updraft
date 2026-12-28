@@ -54,6 +54,7 @@ FleetClient::FleetClient(io::Scheduler& scheduler, io::HttpClient& http)
     for (std::size_t i = 0; i < lists().size(); ++i)
     {
         m_paces.push_back(std::make_unique<Pace>(scheduler));
+
         auto callback = [this, i]
         {
             fetch(i);
@@ -63,6 +64,7 @@ FleetClient::FleetClient(io::Scheduler& scheduler, io::HttpClient& http)
     }
 
     m_timer.setRepeating(true);
+
     const auto onRefreshDue = [this]
     {
         refresh();
@@ -136,6 +138,7 @@ void FleetClient::stopPolling()
     }
 
     const bool was = live();
+
     m_line.reset();
 
     if (was && m_listener.liveChanged)
@@ -171,6 +174,7 @@ void FleetClient::openLine()
     }; // an open console is not a person using it
 
     live::Line::Hooks hooks;
+
     hooks.news = [this](const live::Topics& t, live::Line::Ms)
     {
         heard(t);
@@ -231,6 +235,7 @@ std::vector<std::string> FleetClient::topics() const
 FleetClient::WatchId FleetClient::watch(std::vector<std::string> topics, std::function<void()> changed)
 {
     const WatchId id = m_nextWatch++;
+
     m_watches[id] = { std::move(topics), std::move(changed) };
 
     if (m_line)
@@ -285,6 +290,7 @@ void FleetClient::heard(const live::Topics& changed)
         }
 
         const auto otherChanged = it->second.changed;
+
         otherChanged();
     }
 }
@@ -383,7 +389,9 @@ void FleetClient::send(const std::string& method, const std::string& path, const
 {
     const bool unattended = background && !(m_lastInput && Clock::now() - *m_lastInput < std::chrono::seconds(60));
     const bool replaces = replacesSession(path);
+
     m_replacing->open += replaces ? 1 : 0;
+
     auto onAnswer =
         [this, token = m_token, replaces, replacing = m_replacing, done = std::move(done)](int status, const Json& b)
     {
@@ -433,6 +441,7 @@ void FleetClient::answered(int status, const Json& body, bool replaces)
 void FleetClient::renew()
 {
     m_renewing = true;
+
     const auto onRenewed = [this, token = m_token](int status, const Json& b)
     {
         if (token != m_token)
@@ -449,7 +458,9 @@ void FleetClient::renew()
 void FleetClient::renewed(int status, const Json& b)
 {
     m_renewing = false;
+
     const auto left = b["renew_in"].integer();
+
     // no answer from the provider: try again soon; the session may still have some time left
     m_renewAt =
         Clock::now() + (status == 200 && left ? std::chrono::seconds(*left * 8 / 10) : std::chrono::seconds(20));
@@ -465,6 +476,7 @@ void FleetClient::renewed(int status, const Json& b)
     }
 
     const auto held = std::move(m_held);
+
     m_held.clear();
 
     for (const auto& send : held)
@@ -487,10 +499,12 @@ void FleetClient::refused(const Json& body)
     }
 
     stopPolling();
+
     const std::string why = body["message"].asString();
     const bool told = why.starts_with("Your "); // the server's own words about a company sign-in
     const std::string text = told ? why : "Your session has ended. Sign in again.";
     const bool first = m_connected || m_problem != text;
+
     setConnected(false, text);
 
     if (first && m_listener.sessionEnded)
@@ -502,10 +516,12 @@ void FleetClient::refused(const Json& body)
 void FleetClient::fetch(std::size_t list)
 {
     Pace& pace = *m_paces[list];
+
     pace.soon.stop();
     pace.inFlight = true;
     pace.again = false;
     pace.asked = Clock::now();
+
     auto done = [this, list, token = m_token](int status, const Json& body)
     {
         fetched(list, token == m_token ? status : 0, body);
@@ -531,6 +547,7 @@ void FleetClient::fetched(std::size_t list, int status, const Json& body)
     }
 
     const List& otherList = lists()[list];
+
     this->*otherList.into = !otherList.key                  ? body
                             : body[otherList.key].isArray() ? body[otherList.key]
                                                             : Json::Array(); // a list, as Qt's toArray() read it

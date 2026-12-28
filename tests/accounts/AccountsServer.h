@@ -3,7 +3,7 @@
 // | Description: An in-process fleet server with accounts for the tests, with cheap password hashes  |
 // |              and a clock they move.                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The fleet server with accounts, for the suites: in process on an ephemeral loopback port, the cheapest password
@@ -50,8 +50,10 @@ public:
         m_options.adminToken = "shared";
         m_options.dataFile = dataFile;
         m_options.dbUrl = dbUrl;
+
         auto& otherAccounts = m_options.accounts;
         otherAccounts.passwordCost = base::PasswordHash::cheapest();
+
         otherAccounts.now = [this]
         {
             return clock.load();
@@ -65,6 +67,7 @@ public:
         otherAccounts.events = [this](const accounts::AccountEvent& e)
         {
             std::lock_guard guard(m_eventsLock);
+
             m_events.push_back(e);
         };
     }
@@ -79,13 +82,16 @@ public:
             const auto ignoreRequest = [](const http::ResponderPtr&, const http::Request&) {};
             http::HttpServer probe({}, ignoreRequest);
             std::string none;
+
             REQUIRE(probe.start(&none));
             m_options.http.port = probe.port();
             sso->publicUrl = "http://127.0.0.1:" + std::to_string(probe.port());
         }
 
         m_server = std::make_unique<FleetServer>(m_options);
+
         std::string why;
+
         REQUIRE_MESSAGE(m_server->start(&why), why.c_str());
         updraft::test::TestMachines::of(*m_server);
     }
@@ -141,10 +147,12 @@ public:
     {
         std::string secret;
         std::int64_t last = 0;
+
         const auto readSecret = [&]
         {
             const auto& store = m_server->accounts().store();
             const auto found = store.byName(user);
+
             REQUIRE((found && found->secondFactor()));
             secret = found->totpSecret;
             last = store.lastStep(found->id);
@@ -158,6 +166,7 @@ public:
     Answer once(const std::string& method, const std::string& path, const std::string& token, const Json& body)
     {
         const auto result = Fetch::run(method, base() + path, token, method == "GET" ? std::string() : body.dump());
+
         return { result.status, Json::parse(result.body).value_or(Json()), result.body };
     }
 
@@ -165,6 +174,7 @@ public:
     {
         std::string id;
         std::string why;
+
         const auto addAccount = [&]
         {
             const auto now = [this]
@@ -173,6 +183,7 @@ public:
             };
 
             accounts::AccountAdmin admin(m_server->accounts().store(), {}, now);
+
             why = admin.create(
                 { name, "", base::PasswordHash::make(kPassword, base::PasswordHash::cheapest()), role, mustChange },
                 { "test", "" }, &id);
@@ -186,6 +197,7 @@ public:
     std::string admin(const std::function<std::string(accounts::AccountAdmin&)>& f)
     {
         std::string why;
+
         const auto changeAccounts = [&]
         {
             const auto now = [this]
@@ -194,6 +206,7 @@ public:
             };
 
             accounts::AccountAdmin accountAdmin(m_server->accounts().store(), {}, now);
+
             why = f(accountAdmin);
         };
 
@@ -204,6 +217,7 @@ public:
     Answer signIn(const std::string& user, const std::string& password = kPassword, const std::string& device = {})
     {
         Json json;
+
         json.set("user", user).set("password", password).set("client", "tests");
 
         if (!device.empty())
@@ -217,6 +231,7 @@ public:
     std::string token(const std::string& user)
     {
         Answer answer = signIn(user);
+
         REQUIRE_MESSAGE(answer.status == 200, answer.text.c_str());
 
         if (answer.body["code_required"].asBool())
@@ -233,9 +248,12 @@ public:
     std::string enrol(const std::string& token, std::vector<std::string>* recovery = nullptr)
     {
         const Answer begun = call("POST", "/admin/session/two-factor", token, Json().set("password", kPassword));
+
         REQUIRE_MESSAGE(begun.status == 200, begun.text.c_str());
+
         const std::string secret = base::Base32::decode(begun.body["secret"].asString()).value();
         const Answer on = call("POST", "/admin/session/two-factor/confirm", token, Json().set("code", code(secret)));
+
         REQUIRE_MESSAGE(on.status == 200, on.text.c_str());
 
         if (recovery)
@@ -257,6 +275,7 @@ public:
     std::vector<accounts::AccountEvent> events() const
     {
         std::lock_guard guard(m_eventsLock);
+
         return m_events;
     }
 

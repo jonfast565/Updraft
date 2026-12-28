@@ -71,6 +71,7 @@ bool Http206::digits(std::string_view& s, std::string* out)
     }
 
     *out = std::string(s.substr(0, n));
+
     s.remove_prefix(n);
     return true;
 }
@@ -91,6 +92,7 @@ std::optional<Http206::Range> Http206::rangeAt(std::string_view s)
     }
 
     s.remove_prefix(sp);
+
     std::string text;
     std::string otherText;
     std::string nextText;
@@ -108,6 +110,7 @@ std::optional<Http206::Range> Http206::rangeAt(std::string_view s)
     }
 
     s.remove_prefix(1);
+
     Range range;
 
     if (!base::Text::toInt64(text, &range.first))

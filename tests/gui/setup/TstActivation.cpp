@@ -92,7 +92,9 @@ public:
     {
         REQUIRE(m_dir.isValid());
         root = QFileInfo(m_dir.path()).canonicalFilePath();
+
         QString why;
+
         REQUIRE_MESSAGE(srv.start(root, &why), qPrintable(why));
     }
 
@@ -104,6 +106,7 @@ public:
     {
         const QString base =
             "Var K\nVar E\nPage custom \"lic\"\n  Field text K \"Key\"\n  Field check C \"c\"\nPageEnd\nVar C\n";
+
         auto diag = [&](const QString& line)
         {
             return compileDiagnostics((base + line + "\n").toUtf8());
@@ -143,19 +146,24 @@ public:
 
         // each product id gives a different machine id: three "computers" for a two-seat key
         ActivationOutcome outcome = ActivationClient::run(request(kGoodKey, "licensed"));
+
         UPDRAFT_COMPARE(outcome.status, ActivationOutcome::Approved);
         UPDRAFT_COMPARE(outcome.values["EDITION"], std::string("pro"));
         UPDRAFT_COMPARE(ActivationClient::run(request(kGoodKey, "licensed")).status,
                         ActivationOutcome::Approved); // same computer again: no new seat
         UPDRAFT_COMPARE(ActivationClient::run(request(kGoodKey, "licensed-2")).status, ActivationOutcome::Approved);
+
         const ActivationOutcome third = ActivationClient::run(request(kGoodKey, "licensed-3"));
+
         UPDRAFT_COMPARE(third.status, ActivationOutcome::Refused);
         REQUIRE_MESSAGE(Text::contains(third.message, "All 2 activations"), third.message.c_str());
 
         const auto acts = srv.admin("GET", "/admin/activations/" + kGoodKey);
+
         UPDRAFT_COMPARE(acts.second.value("activations").toArray().size(), 2);
         UPDRAFT_COMPARE(acts.second.value("activations").toArray().at(0).toObject().value("machine").toString(),
                         q(ActivationClient::machineIdFor("licensed")));
+
         // freeing a seat lets the third computer in
         UPDRAFT_COMPARE(srv.admin("DELETE", "/admin/activations/" + kGoodKey + "/" +
                                                 q(ActivationClient::machineIdFor("licensed-2")))
@@ -165,7 +173,9 @@ public:
 
         // revoked, expired, unknown, bound to another product
         UPDRAFT_COMPARE(srv.admin("POST", "/admin/keys/" + kGoodKey + "/revoke").first, 200);
+
         const ActivationOutcome revoked = ActivationClient::run(request(kGoodKey));
+
         UPDRAFT_COMPARE(revoked.status, ActivationOutcome::Refused);
         REQUIRE(Text::contains(revoked.message, "revoked"));
         REQUIRE(srv.addKey({ { "key", "OLD0-0000-0000-0000" }, { "expires", "2020-01-31" } }));
@@ -235,7 +245,9 @@ public:
         for (const Case& c : cases)
         {
             REQUIRE(srv.fault(c.mode, c.ms, 1));
+
             const ActivationOutcome outcome = ActivationClient::run(request(kGoodKey));
+
             REQUIRE_MESSAGE(outcome.status == c.expect, qPrintable(c.mode + ": " + q(outcome.message)));
             REQUIRE_MESSAGE(Text::contains(outcome.message, c.text.toStdString()),
                             qPrintable(c.mode + ": " + q(outcome.message)));
@@ -244,30 +256,39 @@ public:
 
         // after the faults: fine again, signed and checked
         UPDRAFT_COMPARE(ActivationClient::run(request(kGoodKey)).status, ActivationOutcome::Approved);
+
         // without a root certificate a broken answer is still refused
         REQUIRE(srv.fault("garbage", 0, 1));
         REQUIRE(
             Text::contains(ActivationClient::run(request(kGoodKey, "licensed", false)).message, "could not be read"));
+
         // and an installer without one accepts the unsigned "badsig" answer (nothing to check it against)
         REQUIRE(srv.fault("badsig", 0, 1));
         UPDRAFT_COMPARE(ActivationClient::run(request(kGoodKey, "licensed", false)).status,
                         ActivationOutcome::Approved);
+
         // signed by someone else: refused
         ActivationClient::Request wrongKey = request(kGoodKey);
         wrongKey.rootKey = updraft::base::Crypto::generateKeyPair().publicKey;
+
         UPDRAFT_COMPARE(ActivationClient::run(wrongKey).status, ActivationOutcome::Untrusted);
+
         // only https, except on this computer
         ActivationClient::Request plain = request(kGoodKey);
         plain.url = "http://licensing.example.com/v1/activate";
+
         REQUIRE(Text::contains(ActivationClient::run(plain).message, "https"));
     }
 
     void silentInstallActivatesFirst()
     {
         REQUIRE(srv.addKey({ { "key", kGoodKey }, { "edition", "pro" }, { "seats", 5 } }));
+
         const QString pkg = root + "/licensed.upkg";
         std::string err;
+
         REQUIRE_MESSAGE(srv.package(licensedScript(srv.url()), pkg, &err), err.c_str());
+
         auto run = [&](const QString& name, const QStringList& args, bool* activationFailed = nullptr)
         {
             const QString sb = root + "/" + name;
@@ -301,8 +322,10 @@ public:
         // approved: the server's edition reaches the script; --set cannot pose as the server
         UPDRAFT_COMPARE(run("s-ok", { "--set", "LICENSE_KEY=" + kGoodKey, "--set", "EDITION=enterprise" }),
                         QStringLiteral("ok:pro online"));
+
         // the key never reaches the log, even where the script prints it
         const QString log = QString::fromUtf8(updraft::test::readAll(root + "/s-ok.log"));
+
         REQUIRE_MESSAGE(!log.contains(kGoodKey), qPrintable(log));
         REQUIRE_MESSAGE((log.contains("Registered to ACME…9ABC") && log.contains("Activation: approved")),
                         qPrintable(log));
@@ -328,6 +351,7 @@ public:
         // refused: nothing is installed, and the caller can tell (exit code)
         bool failed = false;
         const QString bad = run("s-bad", { "--set", "LICENSE_KEY=WRONG-0000-0000-0000" }, &failed);
+
         REQUIRE_MESSAGE((bad.contains("license activation failed") && bad.contains("not valid")), qPrintable(bad));
         REQUIRE(failed);
         REQUIRE(!QFileInfo::exists(root + "/s-bad/inst"));
@@ -335,9 +359,12 @@ public:
         // unreachable: refused by default ...
         REQUIRE(srv.fault("drop"));
         REQUIRE(run("s-down", { "--set", "LICENSE_KEY=" + kGoodKey }).contains("reach"));
+
         // ... or installed without activation where the script allows it
         const QString pkg2 = root + "/licensed-offline.upkg";
+
         REQUIRE_MESSAGE(srv.package(licensedScript(srv.url(), "/offline allow"), pkg2, &err), err.c_str());
+
         const QString sb = root + "/s-offline";
         SetupSession session(SetupOptions::parse(updraft::test::u8(
             QStringList
@@ -345,8 +372,11 @@ public:
                 "--package", pkg2, "--root", srv.root, "--sandbox", sb, "--dir", sb + "/inst", "/S", "--set",
                 "LICENSE_KEY=" + kGoodKey, "--set", "EDITION=enterprise"
             })));
+
         REQUIRE(session.load(&err));
+
         const auto result = session.install(nullptr);
+
         REQUIRE_MESSAGE(result.ok, qPrintable(updraft::test::q(result.error)));
         UPDRAFT_COMPARE(QString::fromUtf8(updraft::test::readAll(sb + "/inst/edition.txt")),
                         QStringLiteral(" offline")); // no edition without the server
@@ -356,9 +386,12 @@ public:
     void uninstallFreesTheSeat()
     {
         REQUIRE(srv.addKey({ { "key", kGoodKey }, { "edition", "pro" }, { "seats", 1 } }));
+
         const QString pkg = root + "/licensed-deact.upkg";
         std::string err;
+
         REQUIRE_MESSAGE(srv.package(licensedScript(srv.url(), "/deactivate auto"), pkg, &err), err.c_str());
+
         auto install = [&](const QString& sb)
         {
             SetupSession session(SetupOptions::parse(
@@ -375,6 +408,7 @@ public:
             }
 
             const auto result = session.install(nullptr);
+
             return result.ok ? QString() : updraft::test::q(result.error);
         };
 
@@ -391,6 +425,7 @@ public:
 
             const auto result = session.uninstall(nullptr);
             *warnings = updraft::test::q(result.warnings);
+
             return result.ok ? QString() : updraft::test::q(result.error);
         };
 
@@ -400,20 +435,26 @@ public:
         };
 
         const QString sb = root + "/deact";
+
         UPDRAFT_COMPARE(install(sb), QString());
         UPDRAFT_COMPARE(seats(), 1);
+
         // the record identifies the key by its hash only
         const QByteArray rec = updraft::test::readAll(sb + "/inst/.updraft/activation.json");
+
         REQUIRE_MESSAGE((rec.contains(QByteArray::fromStdString(ActivationClient::keyHash(kGoodKey.toStdString()))) &&
                          !rec.contains(kGoodKey.toUtf8())),
                         rec.constData());
+
         QStringList warnings;
+
         UPDRAFT_COMPARE(uninstall(sb, &warnings), QString());
         REQUIRE_MESSAGE(!warnings.join('\n').contains("seat"), qPrintable(warnings.join('\n')));
         UPDRAFT_COMPARE(seats(), 0);
 
         // server down during uninstall: removed anyway, with a warning; the seat stays taken
         const QString sb2 = root + "/deact2";
+
         UPDRAFT_COMPARE(install(sb2), QString());
         REQUIRE(srv.fault("drop"));
         UPDRAFT_COMPARE(uninstall(sb2, &warnings), QString());
@@ -430,10 +471,14 @@ public:
         UPDRAFT_SKIP("updraft-setup is not built");
 #else
         REQUIRE(srv.addKey({ { "key", kGoodKey }, { "edition", "pro" } }));
+
         const QString pkg = root + "/licensed-exe.upkg";
         std::string err;
+
         REQUIRE_MESSAGE(srv.package(licensedScript(srv.url()), pkg, &err), err.c_str());
+
         QProcess process;
+
         process.start(UPDRAFT_SETUP_EXE,
                       {
                           "--package", pkg, "--root", srv.root, "--sandbox", root + "/exe", "--dir", root + "/exe/inst",
@@ -441,7 +486,9 @@ public:
                       });
         REQUIRE(process.waitForFinished(60000));
         UPDRAFT_COMPARE(process.exitCode(), 5);
+
         const QString out = QString::fromUtf8(process.readAllStandardError() + process.readAllStandardOutput());
+
         REQUIRE_MESSAGE((out.contains("not valid") && !out.contains("WRONG-0000-0000-0000")), qPrintable(out));
         process.start(UPDRAFT_SETUP_EXE,
                       {
@@ -449,7 +496,9 @@ public:
                           root + "/exe2/inst", "/S", "--verbose", "--set", "LICENSE_KEY=" + kGoodKey
                       });
         REQUIRE(process.waitForFinished(60000));
+
         const QString out2 = QString::fromUtf8(process.readAllStandardError() + process.readAllStandardOutput());
+
         REQUIRE_MESSAGE(process.exitCode() == 0, qPrintable(out2));
         REQUIRE_MESSAGE(!out2.contains(kGoodKey), qPrintable(out2));
 #endif
@@ -458,9 +507,12 @@ public:
     void wizardChecksTheKeyOnItsPage()
     {
         REQUIRE(srv.addKey({ { "key", kGoodKey }, { "edition", "pro" } }));
+
         const QString pkg = root + "/licensed-wiz.upkg";
         std::string err;
+
         REQUIRE_MESSAGE(srv.package(licensedScript(srv.url()), pkg, &err), err.c_str());
+
         SetupOptions options;
         options.package = updraft::test::u8(pkg);
         options.root = updraft::test::u8(srv.root);
@@ -468,11 +520,16 @@ public:
         options.instDir = updraft::test::u8(root + "/wiz/inst");
         options.silent = true; // message boxes would block
         SetupSession session(options);
+
         REQUIRE_MESSAGE(session.load(&err), err.c_str());
+
         SetupLook look(session);
+
         look.next();
         UPDRAFT_COMPARE(look.title(), QStringLiteral("License"));
+
         auto* page = look->current<ScriptPage>();
+
         REQUIRE(page);
 
         // a key the server refuses: the page stays, with the server's reason
@@ -503,7 +560,9 @@ public:
         REQUIRE_MESSAGE(look->result().ok, qPrintable(look.error()));
         UPDRAFT_COMPARE(QString::fromUtf8(updraft::test::readAll(root + "/wiz/inst/edition.txt")),
                         QStringLiteral("pro online"));
+
         const QString log = look->log()->lines().join('\n');
+
         REQUIRE_MESSAGE((log.contains("Activation: approved") && !log.contains(kGoodKey)), qPrintable(log));
     }
 };

@@ -71,6 +71,7 @@ bool MachineIdentity::load(std::string* why)
     }
 
     const Json parsed = Json::parse(*text).value_or(Json());
+
     Secret::wipe(*text);
 
     if (parsed["format"].integer() != 1)
@@ -140,12 +141,14 @@ std::string MachineIdentity::authorization(const std::string& method, const std:
     proof.run = m_run;
     const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(Time::now().time_since_epoch()).count();
     proof.counter = m_counter = std::max<std::int64_t>(m_counter + 1, now);
+
     return proof.header({ method, parsedUrl->path(), body }, m_realm, m_key);
 }
 
 std::string MachineIdentity::sign(DocumentKind kind, std::string_view text) const
 {
     const auto signature = Signature::make(kind, text, m_key);
+
     return signature ? signature->signature : std::string();
 }
 

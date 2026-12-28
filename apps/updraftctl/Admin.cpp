@@ -39,6 +39,7 @@ std::string Admin::queryText(const std::map<std::string, std::string>& query)
 updraft::base::Json Admin::parsed(const std::string& text, bool raw)
 {
     updraft::base::Json json = updraft::base::Json::parse(text).value_or(updraft::base::Json());
+
     return raw ? json : updraft::fleet_client::ServerText::clean(json); // it goes to a terminal
 }
 
@@ -49,6 +50,7 @@ updraft::io::HttpRequest Admin::request(const std::string& method, const std::st
     req.method = method;
     req.url = url;
     req.body = body;
+
     req.setHeader("Authorization", "Bearer " + m_token); // redirects are not followed: the token stays here
 
     if (!body.empty())
@@ -73,6 +75,7 @@ std::string Admin::errorOf(const HttpSync::Reply& reply, const updraft::base::Js
                                            updraft::fleet_client::ServerText::line(json["message"].asString()))
             : reply.error;
     const bool wantsCode = reply.status == 403 && json["confirm"].asBool();
+
     return wantsCode ? text + " Run it in a terminal, or sign in again first (updraftctl fleet login)." : text;
 }
 
@@ -84,6 +87,7 @@ std::optional<updraft::base::Json> Admin::call(const std::string& method, const 
     if (!url || (url->scheme() != "https" && url->scheme() != "http"))
     {
         *error = "--server must be an http(s) URL";
+
         return std::nullopt;
     }
 
@@ -111,6 +115,7 @@ std::optional<updraft::base::Json> Admin::call(const std::string& method, const 
     if (reply.status != 200 || !reply.error.empty())
     {
         *error = errorOf(reply, json);
+
         return std::nullopt;
     }
 
@@ -135,9 +140,11 @@ bool Admin::confirm(const std::string& base) const
         req.method = "POST";
         req.url = base + "/admin/session/confirm";
         req.body = updraft::base::Json().set("code", *code).dump();
+
         req.setHeader("Authorization", "Bearer " + m_token);
         req.setHeader("Content-Type", "application/json");
         req.timeoutMs = 30000;
+
         const HttpSync::Reply reply = HttpSync::run(std::move(req));
 
         if (reply.status == 200)
@@ -163,6 +170,7 @@ bool Admin::renew(const std::string& base) const
     updraft::io::HttpRequest req;
     req.method = "POST";
     req.url = base + "/admin/session/renew";
+
     req.setHeader("Authorization", "Bearer " + m_token);
     req.timeoutMs = 30000;
     return HttpSync::run(std::move(req)).status == 200;

@@ -2,7 +2,7 @@
 // | File:        Linux.h                                                                             |
 // | Description: A Linux of files.                                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/TempDir.h"
@@ -30,6 +30,7 @@ struct Linux
         outcome.started = true;
         outcome.exitCode = exitCode;
         outcome.output = std::move(text);
+
         return outcome;
     }
 
@@ -53,6 +54,7 @@ struct Linux
     {
         std::string currentText = text(path);
         const auto found = currentText.find(a);
+
         REQUIRE_MESSAGE(found != std::string::npos, a << " in " << currentText);
         put(path, currentText.replace(found, a.size(), b));
     }
@@ -67,6 +69,7 @@ struct Linux
     {
         LinuxAccounts accounts = system(own);
         const auto carryOut = AccountSystem::carryOut(accounts, { op, name });
+
         return carryOut.outcome + (carryOut.code.empty() ? "" : " " + carryOut.code);
     }
 };

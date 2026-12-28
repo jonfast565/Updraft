@@ -41,11 +41,14 @@ io::HttpRequest ReportOutbox::request(base::Json::Array reports) const
     io::HttpRequest req;
     req.method = "POST";
     req.url = m_settings.url;
+
     req.setHeader("Content-Type", "application/json");
     req.setHeader("User-Agent", m_settings.userAgent);
     req.timeoutMs = kTimeoutMs;
     req.newConnection = m_newConnections;
+
     base::Json body = base::Json::Object{};
+
     body.set("reports", std::move(reports));
 
     if (m_hooks.fields)
@@ -85,7 +88,9 @@ void ReportOutbox::flush()
     for (const auto& [id, text] : batch)
     {
         ids.push_back(id);
+
         const auto record = base::Json::parse(text);
+
         reports.push_back(record && record->isObject() ? *record : base::Json(base::Json::Object{}));
     }
 
@@ -98,10 +103,12 @@ void ReportOutbox::flush()
 
     m_inFlight = true;
     ++m_begun;
+
     // A 2xx status means the server took the reports, even if the answer is then cut short: keep that rule, or the
     // same reports would be sent twice.
     auto reply = std::make_shared<std::pair<int, std::string>>(0, std::string());
     io::HttpClient::Handlers handlers;
+
     handlers.onResponse = [reply](const io::HttpResponse& r)
     {
         reply->first = r.status;
@@ -131,7 +138,9 @@ void ReportOutbox::flushFresh()
 void ReportOutbox::onReply(int status, const std::string& answer, const std::vector<std::int64_t>& ids)
 {
     m_inFlight = false;
+
     const bool taken = status >= 200 && status < 300;
+
     take(status, answer, ids);
 
     if (std::exchange(m_again, false) && taken)
@@ -151,6 +160,7 @@ void ReportOutbox::take(int status, const std::string& answer, const std::vector
     {
         m_retried = false;
         m_store->drop(ids);
+
         const base::Json doc = base::Json::parse(answer).value_or(base::Json());
 
         const base::Json& trust = doc["trust"];

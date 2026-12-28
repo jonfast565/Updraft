@@ -65,6 +65,7 @@ void HostSession::start(Identity identity, std::unique_ptr<Link> link)
 
     {
         const std::lock_guard lock(m_lock);
+
         m_state = State::Opening;
         m_began = Clock::now();
     }
@@ -142,6 +143,7 @@ bool HostSession::prepare()
     }
 
     Link::Events events;
+
     events.opened = [this]
     {
         opened();
@@ -183,6 +185,7 @@ void HostSession::loop()
             }
 
             until = std::min(until, pointerDue());
+
             const auto hasWork = [this]
             {
                 return !m_reason.empty() || m_select || pictureDue(Clock::now()) || pointerDue() <= Clock::now();
@@ -235,6 +238,7 @@ bool HostSession::tick(Clock::time_point now)
     }
 
     m_checked = now;
+
     const bool live = m_state == State::Live;
     const auto quiet = now - m_heard;
     const bool letGo = live && quiet > m_opt.quietRelease && !m_released;
@@ -246,6 +250,7 @@ bool HostSession::tick(Clock::time_point now)
 
     const bool expired = live && now - m_joined > m_opt.longest;
     const bool late = !live && now - m_began > m_opt.joinWithin;
+
     lock.unlock();
 
     // The limits come first: a system prompt that is left open does not make a session longer.
@@ -284,6 +289,7 @@ void HostSession::holdLocal()
 
     {
         const std::lock_guard lock(m_lock);
+
         there = !m_released;
     }
 
@@ -376,11 +382,13 @@ void HostSession::finish()
 
     m_desktop.releaseAll();
     m_desktop.onEnded({});
+
     Summary summary;
     bool live = false;
 
     {
         const std::lock_guard lock(m_lock);
+
         live = m_state == State::Live;
         m_state = State::Ending;
         m_summary.reason = m_reason;
@@ -424,6 +432,7 @@ void HostSession::received(const std::string& message)
 
     {
         const std::lock_guard lock(m_sendLock);
+
         plain = m_secure->channel.open(message);
     }
 
@@ -470,6 +479,7 @@ void HostSession::received(const std::string& message)
 void HostSession::on(const M::Ready& m)
 {
     const auto codecs = m_anyCodec && m.lighter ? Codecs::encoders(true) : m_opt.codecs;
+
     const auto matches = [&](Codec c)
     {
         return std::find(m.codecs.begin(), m.codecs.end(), c) != m.codecs.end();
@@ -484,20 +494,26 @@ void HostSession::on(const M::Ready& m)
 
     {
         const std::lock_guard lock(m_lock);
+
         m_lighter = m.lighter;
+
         const bool keeps = m_lighter && std::find(m.codecs.begin(), m.codecs.end(), Codec::KeptTiles) != m.codecs.end();
+
         m_tiles = keeps ? Codec::KeptTiles : Codec::Tiles;
         m_codec = *common == Codec::Tiles ? m_tiles : *common;
         m_viewerFps = std::min(m.fps, m_opt.maxFps);
         m_state = State::Live;
         m_joined = Clock::now();
+
         const auto displays = m_desktop.displays();
+
         const auto isPrimary = [](const Display& d)
         {
             return d.primary;
         };
 
         const auto primary = std::find_if(displays.begin(), displays.end(), isPrimary);
+
         m_select = primary == displays.end() ? 0 : int(primary - displays.begin());
     }
 
@@ -629,6 +645,7 @@ void HostSession::on(const M::Pace& m)
 
     {
         const std::lock_guard lock(m_lock);
+
         m_viewerFps = std::min(m.fps, m_opt.maxFps);
 
         if (m_pacer)
@@ -643,6 +660,7 @@ void HostSession::on(const M::Pace& m)
 void HostSession::on(const M::NeedKey&)
 {
     const std::lock_guard lock(m_lock);
+
     m_needKey = true;
 }
 
@@ -655,6 +673,7 @@ void HostSession::on(const M::Select& m)
 
     {
         const std::lock_guard lock(m_lock);
+
         m_select = m.display;
     }
 
@@ -698,6 +717,7 @@ void HostSession::on(const M::PlayMacro& m)
     }
 
     m_controls = true;
+
     std::string why;
     auto macro = fleet::Macro::parse(m.json, &why);
 
@@ -710,8 +730,11 @@ void HostSession::on(const M::PlayMacro& m)
     }
 
     stopMacro("replaced"); // joins the thread of the last one
+
     const std::lock_guard lock(m_macroLock);
+
     m_desktop.releaseAll();
+
     const auto tell = [this](const MacroPlayer::Progress& p)
     {
         m_macroPaused = p.running && p.paused; // it waits for the person there, who needs the mouse to go on
@@ -749,6 +772,7 @@ void HostSession::on(const M::PlayMacro& m)
 
         {
             const std::lock_guard counts(m_lock);
+
             m_summary.characters += progress.characters;
             m_summary.keys += progress.keys;
             m_summary.clicks += progress.clicks;
@@ -764,6 +788,7 @@ void HostSession::on(const M::PlayMacro& m)
 void HostSession::stopMacro(const std::string& reason)
 {
     const std::lock_guard lock(m_macroLock);
+
     signalMacro(reason);
 
     if (m_macroThread.joinable())
@@ -772,6 +797,7 @@ void HostSession::stopMacro(const std::string& reason)
     }
 
     const std::lock_guard quick(m_playerLock);
+
     m_player.reset();
 }
 
@@ -880,6 +906,7 @@ void HostSession::pointed(Pointer p)
 void HostSession::steered(double x, double y)
 {
     const std::lock_guard lock(m_lock);
+
     m_pointer.told.x = x;
     m_pointer.told.y = y;
     m_pointer.steered = Clock::now();
@@ -928,6 +955,7 @@ void HostSession::sendPointer(Clock::time_point now)
         }
 
         look = std::exchange(pointing.look, nullptr);
+
         const bool steering = now < pointing.steered + kSteering;
 
         const bool moved =
@@ -994,10 +1022,12 @@ void HostSession::offer(Frame f)
 bool HostSession::capture(int display)
 {
     m_desktop.stopCapture();
+
     int fps = 60;
 
     {
         const std::lock_guard lock(m_lock);
+
         m_display = display;
         m_slot.reset();
         m_needKey = true;
@@ -1020,12 +1050,14 @@ bool HostSession::capture(int display)
     const bool apart = m_lighter && m_desktop.pointerApart(sink);
     {
         const std::lock_guard lock(m_lock);
+
         m_pointer.apart = apart;
     }
 
     m_last.reset();
     m_encoder = Codecs::encoder(m_codec);
     welcome();
+
     const auto sizes = [this]
     {
         std::vector<std::pair<int, int>> v;
@@ -1040,6 +1072,7 @@ bool HostSession::capture(int display)
 
     const auto before = sizes();
     std::string why;
+
     const auto offerFrame = [this](Frame f)
     {
         offer(std::move(f));
@@ -1075,6 +1108,7 @@ void HostSession::welcome()
     {
         const std::lock_guard lock(m_lock);
         const auto left = m_opt.longest - (Clock::now() - m_joined);
+
         welcome.seconds =
             std::uint32_t(std::max<std::int64_t>(0, std::chrono::duration_cast<std::chrono::seconds>(left).count()));
         welcome.display = m_display;
@@ -1097,6 +1131,7 @@ void HostSession::sendPicture(Clock::time_point now)
 
     Frame& frame = due->frame;
     const Pacer::Quality& quality = due->quality;
+
     m_last = frame.image;
 
     if (quality.scale < 1)
@@ -1110,7 +1145,9 @@ void HostSession::sendPicture(Clock::time_point now)
     }
 
     const double pixels = double(frame.image->width()) * frame.image->height() / (1920.0 * 1080);
+
     m_encoder->configure({ int(quality.bitrate * std::clamp(pixels, 0.5, 2.5)), quality.fps });
+
     std::string why;
     const auto encoded = m_encoder->encode(frame, due->key, &why);
 
@@ -1182,6 +1219,7 @@ bool HostSession::usableOrKeyNext()
     }
 
     const std::lock_guard lock(m_lock);
+
     m_needKey = true;
     return false;
 }
@@ -1190,6 +1228,7 @@ void HostSession::shrink(Frame* frame, double scale)
 {
     const int width = std::max(2, int(frame->image->width() * scale) & ~1);
     const int height = std::max(2, int(frame->image->height() * scale) & ~1);
+
     frame->image = Picture::scaled(*frame->image, width, height);
     frame->dirty.clear();
 }
@@ -1197,6 +1236,7 @@ void HostSession::shrink(Frame* frame, double scale)
 void HostSession::goOnWithTiles()
 {
     const std::lock_guard lock(m_lock);
+
     m_codec = m_tiles;
     m_encoder = Codecs::encoder(m_tiles);
     m_pacer = std::make_unique<Pacer>(m_viewerFps, false);
@@ -1214,6 +1254,7 @@ void HostSession::sendPacket(const Packet& p, Clock::time_point captured)
 
     {
         const std::lock_guard lock(m_lock);
+
         m_pacer->sent(frame, Clock::now());
         ++m_summary.frames;
     }

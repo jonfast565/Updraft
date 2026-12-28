@@ -15,6 +15,7 @@ void Encode::put(sealed::ByteWriter& w, const Process& p)
 std::string Encode::operator()(const M::ReadLog& m) const
 {
     const LogFilter& filter = m.filter;
+
     return sealed::ByteWriter(kReadLog)
         .u32(m.id)
         .u32(filter.minutes)

@@ -32,6 +32,7 @@ void ShareBanner::open()
     const short top = short(LMGetMBarHeight() + 22);
     const short left = short(screen.right - kWide - 8);
     const Rect at = { top, left, short(top + kHigh), short(left + kWide) };
+
     m_window = MacSystem::color()
                    ? NewCWindow(nullptr, &at, "\pScreen Sharing", true, kFixedWindow, WindowPtr(-1), false, 0)
                    : NewWindow(nullptr, &at, "\pScreen Sharing", true, kFixedWindow, WindowPtr(-1), false, 0);
@@ -42,6 +43,7 @@ void ShareBanner::open()
     }
 
     const PortKept kept;
+
     SetPort(m_window);
     m_end = Controls::add(m_window, { platinum::kPushButton }, kEnd, "End", nullptr);
     MacSystem::color() ? OpenCPort(&m_over) : OpenPort(reinterpret_cast<GrafPtr>(&m_over));
@@ -52,6 +54,7 @@ void ShareBanner::open()
 void ShareBanner::show(const legacy::Screen::Banner& banner)
 {
     const bool other = !m_window || !(banner == m_banner);
+
     m_banner = banner;
 
     if (!m_window)
@@ -146,7 +149,9 @@ void ShareBanner::click(const EventRecord& e)
     }
 
     SetPort(m_window);
+
     Point at = e.where;
+
     GlobalToLocal(&at);
 
     if (PtInRect(at, &kEnd) && platinum::HandleControlClick(m_end, at, e.modifiers, nullptr) != 0)
@@ -165,6 +170,7 @@ Rect ShareBanner::button(bool onScreen) const
     }
 
     const PortKept kept;
+
     SetPort(m_window);
 
     Point corner =
@@ -181,8 +187,11 @@ Rect ShareBanner::button(bool onScreen) const
 bool ShareBanner::covered() const
 {
     const RgnHandle all = NewRgn();
+
     RectRgn(all, &m_window->portRect);
+
     const bool whole = EqualRgn(all, m_window->visRgn);
+
     DisposeRgn(all);
     return !whole;
 }
@@ -197,7 +206,9 @@ void ShareBanner::refresh()
     // Where the button is now, for a click that comes while another program has the processor. In the window it is the
     // system's own button.
     const bool under = covered();
+
     MacInput::watch(under ? button(true) : Rect{});
+
     constexpr unsigned long kEvery = 12; // ticks
 
     if (!under && m_isOver)
@@ -219,8 +230,10 @@ void ShareBanner::refresh()
 void ShareBanner::drawOver()
 {
     m_drawnOver = m_isOver = true;
+
     const PortKept kept;
     const Rect end = button(true);
+
     SetPort(reinterpret_cast<GrafPtr>(&m_over));
     SetOrigin(short(kEnd.left - end.left), short(kEnd.top - end.top)); // as in the window
     paint(false);
@@ -237,6 +250,7 @@ void ShareBanner::paint(bool window) const
     }
 
     const Rect all = { 0, 0, kHigh, kWide };
+
     PenNormal();
     Ink::use(Ink::kWhite);
     PaintRect(&all);
@@ -261,6 +275,7 @@ void ShareBanner::lines() const
 {
     const std::string& text = m_banner.code;
     const std::string code = text.size() == 6 ? text.substr(0, 3) + " " + text.substr(3) : text;
+
     Ink::text(m_banner.who + " can " + m_banner.what, 10, 17, kEnd.left - 20, false);
     Ink::text("Code " + code + "     " + std::to_string(m_banner.minutes) + " min left", 10, 33, kEnd.left - 20, false);
 }

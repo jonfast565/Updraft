@@ -2,7 +2,7 @@
 // | File:        GitHub.h                                                                            |
 // | Description: The GitHub options: what the reader and the publisher need.                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
@@ -29,6 +29,7 @@ private:
     static std::string env(const char* name)
     {
         const char* v = std::getenv(name);
+
         return v ? v : "";
     }
 
@@ -48,6 +49,7 @@ public:
         config.apiBase = m_config.apiBase;
         config.token = m_config.token;
         config.userAgent = m_config.userAgent;
+
         return publish::GitHubPublisher(std::move(config));
     }
 

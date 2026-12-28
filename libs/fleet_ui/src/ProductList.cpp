@@ -38,6 +38,7 @@ QList<ProductList::Product> ProductList::of(const QJsonArray& machines)
         Product product = summed(it.value());
         product.name = it.key();
         product.vendorMachines = vendor.value(it.key());
+
         out.append(product);
     }
 

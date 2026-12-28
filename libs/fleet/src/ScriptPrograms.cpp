@@ -53,6 +53,7 @@ std::string ScriptLanguages::systemPath(const std::string& os)
     }
 
     const std::string root = base::Environment::system().value("SystemRoot");
+
     return root + "\\System32;" + root + ";" + root + "\\System32\\Wbem;" + root +
            "\\System32\\WindowsPowerShell\\v1.0";
 }
@@ -82,6 +83,7 @@ std::vector<std::string> ScriptLanguages::folders(const Def& def, const std::str
         }
 
         const bool newest = !p.sub.empty() && p.sub.back() == '*';
+
         out.push_back(newest ? newestFolder(root, p.sub.substr(0, p.sub.size() - 1)) : root + "/" + p.sub);
     }
 
@@ -130,6 +132,7 @@ std::vector<std::string> ScriptLanguages::commandLine(std::string_view id, const
 
     std::vector<std::string> line{ program };
     const Def* definition = find(id);
+
     line.insert(line.end(), definition->before.begin(), definition->before.end());
     line.push_back(file);
     return line;

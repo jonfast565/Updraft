@@ -64,6 +64,7 @@ private:
     {
         std::string held;
         char last = '\n';
+
         const auto send = [&](std::string_view s)
         {
             std::string currentText = m_o.raw ? std::string(s) : PlainText::clean(s);
@@ -79,6 +80,7 @@ private:
         const auto out = [&](std::string_view p)
         {
             held.append(p);
+
             const std::size_t end = held.rfind('\n');
 
             if (end == std::string::npos && held.size() < 1024 * 1024)
@@ -87,6 +89,7 @@ private:
             }
 
             const std::size_t n = end == std::string::npos ? held.size() : end + 1;
+
             send(std::string_view(held).substr(0, n));
             held.erase(0, n);
             return m_ok;
@@ -142,6 +145,7 @@ private:
             for (const std::size_t i : m_which)
             {
                 const Row& row = m_r.rows[i];
+
                 put("\n== " + safe(row.name) + " (" + row.machine.substr(0, 12) + ") == " + safe(row.stateText()) +
                     "\n");
                 output(row);
@@ -184,6 +188,7 @@ private:
         for (const std::size_t i : m_which)
         {
             const Row& row = m_r.rows[i];
+
             const auto number = [](const auto& n)
             {
                 return n ? std::to_string(*n) : std::string();
@@ -219,6 +224,7 @@ private:
         }
 
         const std::string first = m_texts.text(key, 256);
+
         put(csvField(m_o.raw ? first : PlainText::clean(first)).substr(0, 2) == "\"'" ? "\"'" : "\"");
         body(key, true);
         put("\"");
@@ -278,6 +284,7 @@ private:
         }
 
         Json out;
+
         out.set("machines", summary.machines)
             .set("finished", summary.finished)
             .set("outcomes", std::move(outcomes))
@@ -297,11 +304,13 @@ private:
     void json()
     {
         const Summary summary = m_r.summary();
+
         put("{\"format\":\"updraft-results\",\"version\":" + std::to_string(kJsonVersion) + ",\"generated\":" +
             Json(m_o.generated.empty() ? base::Time::toIso(base::Time::now()) : m_o.generated).dump() +
             ",\"title\":" + quoted(m_r.title) + ",\"complete\":" + (summary.complete() ? "true" : "false") +
             ",\"commands\":" + escaped(pushes().dump()) + ",\"rings\":" + escaped(rings().dump()) +
             ",\"summary\":" + escaped(summaryOf(summary).dump()) + ",\"machines\":[");
+
         std::set<std::string> texts;
 
         for (std::size_t n = 0; n < m_which.size(); ++n)
@@ -365,6 +374,7 @@ private:
     static std::string escaped(std::string s)
     {
         std::string out;
+
         out.reserve(s.size());
 
         for (std::size_t i = 0; i < s.size(); ++i)
@@ -380,6 +390,7 @@ private:
             }
 
             char code[8];
+
             std::snprintf(code, sizeof code, "\\u%04x", unsigned(c1 ? n : c));
             out += code;
             i += c1;
@@ -434,13 +445,16 @@ bool ResultFile::save(const std::string& path, const Report& r, const TextStore&
     }
 
     std::ofstream out(base::Fs::path(part), std::ios::binary | std::ios::app);
+
     const auto sink = [&out](std::string_view s)
     {
         return bool(out.write(s.data(), std::streamsize(s.size())));
     };
 
     const bool written = write(r, texts, o, sink);
+
     out.close();
+
     std::error_code ec;
 
     if (written && out)
@@ -454,7 +468,9 @@ bool ResultFile::save(const std::string& path, const Report& r, const TextStore&
     }
 
     base::Fs::remove(part);
+
     *why = ec ? ec.message() : "the file could not be written";
+
     return false;
 }
 
@@ -464,6 +480,7 @@ std::string ResultFile::csvField(std::string_view s)
     const std::size_t at = s.find_first_not_of(' ');
     const bool formula =
         at != std::string_view::npos && std::string_view("=+-@\t\r\n|%").find(s[at]) != std::string_view::npos;
+
     return (formula ? "\"'" : "\"") + Text::replaceAll(s, "\"", "\"\"") + "\"";
 }
 

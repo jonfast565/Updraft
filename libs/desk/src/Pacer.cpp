@@ -73,7 +73,9 @@ double ms(Clock::duration d)
 Pacer::Quality Pacer::quality() const
 {
     static_assert(std::size(kSteps) == kLastStep + 1);
+
     const Step& step = kSteps[m_level];
+
     return { step.bitrate, step.scale, std::min(step.fps, m_maxFps) };
 }
 
@@ -82,6 +84,7 @@ Pacer::Quality Pacer::quality() const
 void Pacer::began(Clock::time_point now)
 {
     const auto every = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / quality().fps));
+
     m_due = std::max(m_due + every, now - every / 2);
 }
 
@@ -111,6 +114,7 @@ void Pacer::acknowledged(std::uint32_t frame, Clock::time_point now)
     }
 
     const double took = ms(now - it->at);
+
     m_waiting.erase(m_waiting.begin(), it + 1);
     measured(took, now);
 }

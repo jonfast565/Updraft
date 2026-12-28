@@ -104,6 +104,7 @@ small{display:block;color:var(--dim);font-size:13px}
 .note{padding:8px 10px;border-left:3px solid var(--warn)}
 .bad{padding:8px 10px;border-left:3px solid var(--bad);color:var(--bad)}
 hr{margin:16px 0;border:0;border-top:1px solid var(--line)})";
+
     return css;
 }
 
@@ -112,6 +113,7 @@ const std::string& OAuthPages::policy()
     static const std::string all = "default-src 'none'; style-src 'sha256-" +
                                    Crypto::toBase64(Crypto::sha256(style())) +
                                    "'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+
     return all;
 }
 
@@ -202,6 +204,7 @@ std::string OAuthPages::consent(const Consent& p)
 
         const std::string name = KeyScopes::name(w.scope);
         const bool always = w.scope == KeyScope::Read;
+
         currentText += "<label class=\"tick\"><input type=\"checkbox\"" +
                        (always ? std::string(" checked disabled") : " name=\"may_" + name + "\" value=\"on\"") +
                        "><span><b>" + w.label + "</b>" + (!always && p.asked.contains(w.scope) ? " (asked for)" : "") +

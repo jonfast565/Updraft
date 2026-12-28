@@ -81,18 +81,21 @@ const std::vector<VmEntry::Op>& Vms::ops()
 
         return out;
     }();
+
     return all;
 }
 
 const std::vector<std::string>& Vms::archs()
 {
     static const std::vector<std::string> all{ "arm64", "amd64" };
+
     return all;
 }
 
 const std::vector<std::string>& Vms::guests()
 {
     static const std::vector<std::string> all{ "debian", "ubuntu", "rhel", "windows", "other" };
+
     return all;
 }
 
@@ -138,6 +141,7 @@ std::vector<std::string> Vms::bootsFor(std::string_view hypervisor, bool fromTem
 {
     const bool diskOnly = hypervisor == "hyperv" || hypervisor == "proxmox" || hypervisor == "tart" ||
                           (hypervisor == "virtualbox" && fromTemplate);
+
     return diskOnly ? std::vector<std::string>{ "disk" } : std::vector<std::string>{ "ipxe-disk", "disk" };
 }
 
@@ -265,6 +269,7 @@ std::string Vms::copyReason(std::string_view code)
     };
 
     const auto it = reasons.find(code);
+
     return it == reasons.end() ? std::string() : it->second;
 }
 
@@ -311,12 +316,14 @@ std::string Vms::snapshotReason(std::string_view code)
     };
 
     const auto it = reasons.find(code);
+
     return it == reasons.end() ? std::string() : it->second;
 }
 
 std::string Vms::reason(std::string_view code)
 {
     const std::string snapshot = snapshotReason(code);
+
     return snapshot.empty() ? copyReason(code) : snapshot;
 }
 
@@ -443,6 +450,7 @@ Json Vms::toJson(const Vms& v)
     for (const VmEntry& e : v.vms)
     {
         Json json;
+
         json.set("op", opName(e.op)).set("name", e.name);
 
         if (usesSnapshot(e.op) || !e.snapshot.empty())
@@ -470,6 +478,7 @@ FieldProblems Vms::check(const Vms& v, std::size_t index)
 {
     const VmEntry& entry = v.vms[index];
     FieldProblems out = check(entry);
+
     const auto twice = [&](std::string VmEntry::* field)
     {
         const auto matches = [&](const VmEntry& o)
@@ -533,6 +542,7 @@ bool Vms::read(const Json& list, Vms* out, std::string* why)
     }
 
     *out = std::move(vms);
+
     return true;
 }
 

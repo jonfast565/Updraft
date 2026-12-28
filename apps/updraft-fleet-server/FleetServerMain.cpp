@@ -25,6 +25,7 @@
 updraft::base::CommandLine FleetServerMain::commandLine()
 {
     updraft::base::CommandLine line("updraftfleetd", "Fleet report server for Updraft agents");
+
     line.sayVersion();
     line.add(
             {
@@ -228,6 +229,7 @@ bool FleetServerMain::readAdminToken(const updraft::base::CommandLine& c, FleetS
     if (!token)
     {
         *err = "--admin-token-file: " + *err;
+
         return false;
     }
 
@@ -248,6 +250,7 @@ bool FleetServerMain::readProxies(const updraft::base::CommandLine& c, FleetServ
     if (!proxies)
     {
         *err = "--trusted-proxies: " + *err;
+
         return false;
     }
 
@@ -265,12 +268,14 @@ bool FleetServerMain::readPorts(const updraft::base::CommandLine& c, FleetServer
     if (c.isSet("desk-port") && !readPort(c.value("desk-port"), &o->desk.port))
     {
         *err = "invalid --desk-port";
+
         return false;
     }
 
     if (c.isSet("old-clients-port") && !readPort(c.value("old-clients-port"), &o->oldClientsPort))
     {
         *err = "invalid --old-clients-port";
+
         return false;
     }
 
@@ -283,12 +288,14 @@ bool FleetServerMain::fitTogether(const updraft::base::CommandLine& c, const Fle
     if (o.http.tlsCert.empty() != o.http.tlsKey.empty())
     {
         *err = "--tls and --tls-key go together";
+
         return false;
     }
 
     if (!o.desk.url.empty() && !o.desk.on && o.desk.port < 0)
     {
         *err = "--desk-url needs --desk";
+
         return false;
     }
 
@@ -298,6 +305,7 @@ bool FleetServerMain::fitTogether(const updraft::base::CommandLine& c, const Fle
     if (wantsUpdates && !servesUpdates)
     {
         *err = "--updates-bind needs --updates-port, --gopher-port or --old-clients-port";
+
         return false;
     }
 
@@ -332,11 +340,13 @@ bool FleetServerMain::updates(const updraft::base::CommandLine& c, UpdateFolder:
         if (c.isSet(name) && !readPort(c.value(name), field))
         {
             *err = std::string("invalid --") + name;
+
             return false;
         }
     }
 
     *err = UpdateFolder::Options::problem(*o);
+
     return err->empty();
 }
 
@@ -350,10 +360,12 @@ bool FleetServerMain::uploads(const updraft::base::CommandLine& c, FleetServer::
     if (c.isSet("updates-limit") && !Repository::Options::limitFrom(c.value("updates-limit"), &o->repository))
     {
         *err = "invalid --updates-limit";
+
         return false;
     }
 
     *err = Repository::Options::problem(o->repository, o->updates.folder, o->rootFile);
+
     return err->empty();
 }
 
@@ -382,6 +394,7 @@ void FleetServerMain::notes(const FleetServer::Options& o, FleetServer& server)
 {
     bool admins = false;
     bool shared = false;
+
     const auto lookAtAccounts = [&]
     {
         for (const auto& a : server.accounts().store().all())
@@ -455,6 +468,7 @@ bool FleetServerMain::readPort(const std::string& text, int* port)
     }
 
     *port = int(n);
+
     return true;
 }
 
@@ -464,6 +478,7 @@ int FleetServerMain::main(int argc, char** argv)
 #ifdef UPDRAFT_HAVE_POSTGRES
     updraft::db::PostgresDriver::install();
 #endif
+
     const auto args = updraft::base::Process::arguments(argc, argv);
 
     if (!args.empty() && args[0] == "setup")
@@ -479,6 +494,7 @@ int FleetServerMain::main(int argc, char** argv)
     FleetServer::Options options;
     bool asService = false;
     const std::optional<int> code = read(argc, argv, &options, &asService);
+
     return code ? *code : serve(options, asService);
 }
 
@@ -507,7 +523,9 @@ std::optional<int> FleetServerMain::read(int argc, char** argv, FleetServer::Opt
     }
 
     options->accounts.events = EventLog::write;
+
     *asService = line.isSet("service");
+
     return std::nullopt;
 }
 

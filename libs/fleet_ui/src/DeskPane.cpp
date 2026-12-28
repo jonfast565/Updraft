@@ -22,6 +22,7 @@ DeskPane::DeskPane(QObject* parent)
 {
     m_answer.setSingleShot(true);
     m_answer.setInterval(1000);
+
     const auto onTimeout = [this]
     {
         m_unanswered = true;
@@ -88,6 +89,7 @@ void DeskPane::setPointerApart(bool apart)
 void DeskPane::setPointerLook(const std::shared_ptr<const desk::Pointer::Look>& look)
 {
     const desk::Image& image = *look->image;
+
     m_theirs.image =
         QImage(image.pixels(), image.width(), image.height(), image.stride(), QImage::Format_ARGB32_Premultiplied)
             .copy();
@@ -100,6 +102,7 @@ void DeskPane::setPointerAt(bool visible, double x, double y)
 {
     constexpr double kSame = 0.002; // positions are rounded on their way
     const QPointF off = QPointF(x, y) - m_theirs.at;
+
     m_theirs.strayed = m_theirs.strayed || std::abs(off.x()) > kSame || std::abs(off.y()) > kSame;
     m_theirs.visible = visible;
     m_theirs.at = { x, y };
@@ -110,6 +113,7 @@ void DeskPane::setPointerAt(bool visible, double x, double y)
 double DeskPane::pointerScale() const
 {
     const int across = m_displayWidth > 0 ? m_displayWidth : m_image.width();
+
     return across > 0 ? std::max(0.5, pictureRect().width() / across) : 1;
 }
 
@@ -123,6 +127,7 @@ void DeskPane::makeCursor()
         const QSize size = (QSizeF(m_theirs.image.size()) * scale * m_ratio).toSize().expandedTo({ 1, 1 });
         QPixmap pixmap =
             QPixmap::fromImage(m_theirs.image.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+
         pixmap.setDevicePixelRatio(m_ratio);
         m_cursor = QCursor(pixmap, int(m_theirs.hot.x() * scale), int(m_theirs.hot.y() * scale));
     }
@@ -144,8 +149,10 @@ void DeskPane::setPicture(const desk::ImagePtr& image)
 {
     m_answer.stop();
     m_unanswered = false;
+
     const QSize before = m_image.size();
     auto* keep = new desk::ImagePtr(image); // the pixels live as long as the QImage that shows them
+
     const auto dropImage = [](void* p)
     {
         delete static_cast<desk::ImagePtr*>(p);
@@ -166,6 +173,7 @@ void DeskPane::setPicture(const desk::ImagePtr& image)
 void DeskPane::setText(const QString& text)
 {
     const bool had = hasPicture();
+
     m_image = {};
     m_text = text;
 
@@ -230,6 +238,7 @@ QRectF DeskPane::pictureRect() const
 void DeskPane::paint(QPainter& p, bool focused, const QColor& ring)
 {
     const QRectF all({}, m_size);
+
     p.fillRect(all, QColor(0x17, 0x1a, 0x1f));
 
     if (m_image.isNull())
@@ -247,6 +256,7 @@ void DeskPane::paint(QPainter& p, bool focused, const QColor& ring)
         const QRectF rectF = pictureRect();
         const double scale = pointerScale();
         const QPointF at(rectF.x() + m_theirs.at.x() * rectF.width(), rectF.y() + m_theirs.at.y() * rectF.height());
+
         p.drawImage(QRectF(at - QPointF(m_theirs.hot) * scale, QSizeF(m_theirs.image.size()) * scale), m_theirs.image);
     }
 
@@ -379,7 +389,9 @@ bool DeskPane::wheel(const QWheelEvent& e)
     }
 
     m_wheel += e.angleDelta();
+
     const QPoint notches(m_wheel.x() / 40, m_wheel.y() / 40); // a notch is 120, and three lines
+
     m_wheel -= notches * 40;
 
     if (!notches.isNull())
@@ -399,6 +411,7 @@ bool DeskPane::givesBack(const QKeyEvent& e)
 #else
     const bool back = (e.modifiers() & all) == all;
 #endif
+
     return back && e.key() == Qt::Key_Escape;
 }
 

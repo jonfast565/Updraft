@@ -62,6 +62,7 @@ const ArchName kArchs[] =
 Json Netboot::fileJson(const FileRef& f)
 {
     Json json;
+
     return json.set("name", f.name).set("sha256", f.sha256);
 }
 
@@ -262,6 +263,7 @@ bool Netboot::validHostname(std::string_view name)
 bool Netboot::validCmdline(std::string_view cmdline)
 {
     constexpr std::string_view banned = "\"'`\\$;|&#";
+
     const auto ok = [&](char c)
     {
         return c >= 0x20 && c <= 0x7e && banned.find(c) == std::string_view::npos;
@@ -277,6 +279,7 @@ Json Netboot::toJson(const Netboot& n)
     for (const BootProfile& p : n.profiles)
     {
         Json json;
+
         json.set("mac", p.mac).set("hostname", p.hostname).set("kind", kindName(p.kind));
 
         if (p.windows())
@@ -384,6 +387,7 @@ FieldProblems Netboot::check(const Netboot& n, std::size_t index)
 {
     const BootProfile& profile = n.profiles[index];
     FieldProblems out = check(profile);
+
     const auto twice = [&](std::string BootProfile::* field)
     {
         const auto matches = [&](const BootProfile& o)
@@ -455,6 +459,7 @@ bool Netboot::read(const Json& profiles, Netboot* out, std::string* why, bool ty
     }
 
     *out = std::move(netboot);
+
     return true;
 }
 

@@ -37,6 +37,7 @@ void AuditExport::start()
         Webhook::Options options = m_opt.webhook;
         options.url = m_opt.webhookUrl;
         options.secret = m_opt.webhookSecret;
+
         options.dropped = [this](const std::string& why)
         {
             lost(why);
@@ -99,6 +100,7 @@ void AuditExport::drain()
 
     {
         std::lock_guard lock(m_lock);
+
         lines.swap(m_inbox);
     }
 
@@ -119,6 +121,7 @@ void AuditExport::drain()
 void AuditExport::lost(const std::string& reason)
 {
     std::lock_guard lock(m_lock);
+
     ++m_dropped;
     m_reason = reason;
 }
@@ -127,5 +130,6 @@ std::int64_t AuditExport::takeDropped(std::string* reason)
 {
     std::lock_guard lock(m_lock);
     *reason = m_reason;
+
     return std::exchange(m_dropped, 0);
 }

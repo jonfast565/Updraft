@@ -3,7 +3,7 @@
 // | Description: Runs the fleet server program from a thread in place of the system service that     |
 // |              setup installs.                                                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Process.h"
@@ -37,11 +37,13 @@ public:
         }
 
         m_stop = false;
+
         auto work = [this, s]
         {
             base::Process::Options options;
             options.timeoutMs = 120000;
             options.discardOutput = true;
+
             options.cancelled = [this]
             {
                 return m_stop.load();
@@ -86,6 +88,7 @@ public:
         socklen_t n = sizeof address;
         const bool ok = ::bind(result, reinterpret_cast<sockaddr*>(&address), n) == 0 &&
                         ::getsockname(result, reinterpret_cast<sockaddr*>(&address), &n) == 0;
+
         ::close(result);
         return ok ? ntohs(address.sin_port) : 0;
     }

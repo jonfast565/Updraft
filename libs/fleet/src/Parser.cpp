@@ -179,6 +179,7 @@ bool Parser::ruleGroup(ComplianceRule* rule)
     }
 
     take();
+
     const Token group = take();
 
     if (group.kind != Token::String || !nameOk(group.text, false))
@@ -257,6 +258,7 @@ Parser::Node Parser::group(const char* key, std::vector<base::Json> kids)
     }
 
     base::Json json;
+
     json.set(key, base::Json(base::Json::Array(std::move(kids))));
     return json;
 }
@@ -310,6 +312,7 @@ Parser::Node Parser::unary(int depth)
     if (atWord("not"))
     {
         take();
+
         auto inner = unary(depth + 1);
 
         if (!inner)
@@ -318,6 +321,7 @@ Parser::Node Parser::unary(int depth)
         }
 
         base::Json json;
+
         json.set("not", std::move(*inner));
         return json;
     }
@@ -325,6 +329,7 @@ Parser::Node Parser::unary(int depth)
     if (peek().kind == Token::LParen)
     {
         take();
+
         auto inner = orExpr(depth + 1);
 
         if (!inner)
@@ -385,6 +390,7 @@ Parser::Node Parser::condition()
     if (!RuleSchema::allows(type, op.text))
     {
         const std::string typeName = RuleSchema::typeName(type);
+
         report(op, "'" + op.text + "' does not apply to " + typeName + " fields; " + typeName + " allows " +
                        base::Text::join(RuleSchema::operatorsFor(type), ", ") + ", exists, missing");
         return std::nullopt;
@@ -530,6 +536,7 @@ std::optional<base::Json> Parser::quantity(const FieldDef& f, const Token& v)
 std::optional<base::Json> Parser::number(const Token& t)
 {
     double d = 0;
+
     std::from_chars(t.text.data(), t.text.data() + t.text.size(), d); // the lexer only makes \d+(\.\d+)?
 
     if (!std::isfinite(d) || d > 1e12)

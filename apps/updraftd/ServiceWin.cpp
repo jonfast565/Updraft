@@ -49,6 +49,7 @@ void restartOnFailure(SC_HANDLE service)
     f.dwResetPeriod = 86400;
     f.cActions = DWORD(std::size(actions));
     f.lpsaActions = actions;
+
     ChangeServiceConfig2W(service, SERVICE_CONFIG_FAILURE_ACTIONS, &f);
 }
 
@@ -78,6 +79,7 @@ std::wstring ServiceWin::wide(const std::string& utf8)
 
     const int n = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), nullptr, 0);
     std::wstring text(size_t(n), L'\0');
+
     MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), text.data(), n);
     return text;
 }
@@ -154,6 +156,7 @@ bool ServiceWin::uninstall(std::string* err)
     }
 
     unregisterTrayApp();
+
     ScHandle handle(OpenServiceW(scm.get(), kName, SERVICE_STOP | SERVICE_QUERY_STATUS | DELETE));
 
     if (!handle)
@@ -185,6 +188,7 @@ std::filesystem::path ServiceWin::startMenuShortcut()
     }
 
     std::filesystem::path text = std::filesystem::path(dir) / L"Updraft.lnk";
+
     CoTaskMemFree(dir);
     return text;
 }
@@ -202,7 +206,9 @@ bool ServiceWin::writeShortcut(const std::filesystem::path& target, const std::f
         link->SetArguments(L"--show");
         link->SetWorkingDirectory(target.parent_path().c_str());
         link->SetDescription(L"Updraft");
+
         IPersistFile* file = nullptr;
+
         ok = SUCCEEDED(link->QueryInterface(IID_PPV_ARGS(&file))) && SUCCEEDED(file->Save(lnk.c_str(), TRUE));
 
         if (file)

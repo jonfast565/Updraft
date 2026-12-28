@@ -158,6 +158,7 @@ ProxySettings SystemProxy::fromDictionary(const void* cfDictionary)
     }
 
     const auto dictionary = static_cast<CFDictionaryRef>(cfDictionary);
+
     settings.http =
         entry(dictionary, kCFNetworkProxiesHTTPEnable, kCFNetworkProxiesHTTPProxy, kCFNetworkProxiesHTTPPort, false);
     settings.https =
@@ -220,12 +221,14 @@ ProxyChoice SystemProxy::runPac(const std::string& pacUrl, const std::string& ur
     }
 
     const CFStringRef mode = CFSTR("updraftPacMode");
+
     CFRunLoopAddSource(CFRunLoopGetCurrent(), source.get(), mode);
 
     const auto end = std::chrono::steady_clock::now() + timeout;
     while (!run.done && std::chrono::steady_clock::now() < end)
     {
         const auto left = std::chrono::duration<double>(end - std::chrono::steady_clock::now()).count();
+
         CFRunLoopRunInMode(mode, std::max(left, 0.0), true);
     }
 
@@ -301,6 +304,7 @@ std::string narrow(const wchar_t* w)
 
     const int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr);
     std::string out(std::size_t(n > 0 ? n : 1), '\0');
+
     WideCharToMultiByte(CP_UTF8, 0, w, -1, out.data(), n, nullptr, nullptr);
     out.resize(std::size_t(n > 0 ? n - 1 : 0));
     return out;
@@ -310,6 +314,7 @@ std::wstring widen(const std::string& s)
 {
     const int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, nullptr, 0);
     std::wstring out(std::size_t(n > 0 ? n : 1), L'\0');
+
     MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, out.data(), n);
     out.resize(std::size_t(n > 0 ? n - 1 : 0));
     return out;
@@ -342,7 +347,9 @@ std::optional<ProxyChoice> autoProxy(const std::string& url, bool autoDetect, co
     }
 
     const int ms = int(SystemProxy::kPacTimeout.count());
+
     WinHttpSetTimeouts(session.h, ms, ms, ms, ms);
+
     const std::wstring wurl = widen(url.substr(0, 2083));
     const std::wstring wpac = widen(pacUrl);
     WINHTTP_AUTOPROXY_OPTIONS opt{};

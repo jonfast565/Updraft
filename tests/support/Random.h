@@ -2,7 +2,7 @@
 // | File:        Random.h                                                                            |
 // | Description: Random numbers from a seed, with the interface of QRandomGenerator.                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <cstdarg>
@@ -20,12 +20,14 @@ public:
     explicit Random(std::uint32_t seed = 1)
     {
         std::seed_seq s{ seed };
+
         m_mt.seed(s);
     }
 
     static Random* global()
     {
         thread_local Random otherRandom(std::random_device{}());
+
         return &otherRandom;
     }
 
@@ -36,6 +38,7 @@ public:
     std::uint64_t generate64()
     {
         const std::uint64_t lo = generate();
+
         return lo | (std::uint64_t(generate()) << 32);
     }
 

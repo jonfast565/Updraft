@@ -3,7 +3,7 @@
 // | Description: The desktop that is on the screen now, for the thread that asks: pictures and input |
 // |              go to the one a thread is on.                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <windows.h>
@@ -30,6 +30,7 @@ public:
     {
         wchar_t name[64] = {};
         DWORD size = 0;
+
         return GetUserObjectInformationW(d, UOI_NAME, name, sizeof name, &size) ? std::wstring(name) : std::wstring();
     }
 

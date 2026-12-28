@@ -3,7 +3,7 @@
 // | Description: Random damage to a QByteArray: flipped, replaced and removed bytes, for comparison  |
 // |              tests.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <QByteArray>
@@ -55,6 +55,7 @@ QByteArray mutate(QRandomGenerator& rng, QByteArray in)
         case 5:
         {
             const int len = int(1 + rng.bounded(std::min<quint32>(32, quint32(in.size() - pos))));
+
             in.insert(pos, in.mid(pos, len));
             break;
         } // duplicate a chunk

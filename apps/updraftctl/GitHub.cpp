@@ -20,14 +20,18 @@ bool GitHub::parse(base::CommandLine& p, const std::vector<std::string>& args, i
     if (!p.parse(args, &why))
     {
         std::cerr << "error: " << why << "\n" << p.helpText();
+
         *code = kUsage;
+
         return false;
     }
 
     if (p.helpRequested())
     {
         std::cout << p.helpText();
+
         *code = kOk;
+
         return false;
     }
 
@@ -56,6 +60,7 @@ base::Result<FetchedFile> GitHub::fetch(const std::string& path, const std::stri
     io::CurlHttpClient http(loop);
     GitHubClient gh(m_config, http);
     std::optional<base::Result<FetchedFile>> res;
+
     const auto callback = [&](base::Result<FetchedFile> r)
     {
         res.emplace(std::move(r));
@@ -80,5 +85,6 @@ publish::PolicyPublisher GitHub::policies(const std::string& path, const std::st
     destination.branch = branch;
     destination.api = m_config.apiBase;
     destination.path = path;
+
     return { destination, m_config.token };
 }

@@ -25,6 +25,7 @@ void NoRandom::fill(void* p, std::size_t n)
 void NoRandom::install()
 {
     static const randombytes_implementation none = { sourceName, word, nullptr, nullptr, fill, nullptr };
+
     randombytes_set_implementation(&none);
 }
 

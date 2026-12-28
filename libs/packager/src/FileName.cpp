@@ -33,21 +33,25 @@ std::string FileName::withoutEndings(std::string name)
     }
 
     const std::string_view ending = std::string_view(name).substr(dot + 1); // "Acme 2.1" has no ending
+
     return std::ranges::any_of(ending, Token::letter) ? name.substr(0, dot) : name;
 }
 
 FileName::Parts FileName::split(const std::string& fileName)
 {
     std::string text = Text::replaceAll(withoutEndings(fileName), "x86_64", "x64");
+
     const auto matches = [](char c)
     {
         return c == '_' || c == '-' || c == '(' || c == ')' || c == '+';
     };
 
     std::ranges::replace_if(text, matches, ' ');
+
     Parts parts;
     std::vector<std::string> name;
     std::vector<std::string> words = Text::split(text, ' ');
+
     std::erase(words, std::string());
 
     bool versionOver = false;
@@ -133,6 +137,7 @@ FileName::Version FileName::version(const std::string& text)
         }
 
         const std::size_t first = std::min(trimmed.find_first_not_of('0', i), end - 1); // 07 is 7
+
         numbers.push_back(trimmed.substr(first, end - first));
         i = end;
 
@@ -152,6 +157,7 @@ FileName::Version FileName::version(const std::string& text)
     }
 
     Version version;
+
     const auto matches = [](const std::string& n)
     {
         return n != "0";
@@ -159,6 +165,7 @@ FileName::Version FileName::version(const std::string& text)
 
     version.cut = numbers.size() > 3 && std::any_of(numbers.begin() + 3, numbers.end(), matches);
     numbers.resize(3, "0");
+
     std::string rest = trimmed.substr(i); // "2.0b1", "2.0-rc1": something before 2.0
 
     if (!rest.empty() && rest.front() == '-')
@@ -169,6 +176,7 @@ FileName::Version FileName::version(const std::string& text)
     const std::string plainText = Text::join(numbers, ".");
     const bool early =
         !rest.empty() && Token::letter(rest.front()) && !version.cut && base::Version::parse(plainText + "-" + rest);
+
     version.text = early ? plainText + "-" + rest : plainText;
 
     if (!base::Version::parse(version.text))

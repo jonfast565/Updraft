@@ -28,6 +28,7 @@ RightsDesk::RightsDesk(PortalLink* link, notify::Notifier* notifier, QObject* pa
       m_notifier(notifier)
 {
     connect(link, &PortalLink::changed, this, &RightsDesk::connected);
+
     const auto onHappened = [this](const QString& event)
     {
         if (event == u"rightsChanged")
@@ -77,9 +78,11 @@ void RightsDesk::take(const Json& now)
 {
     const std::string before = m_now["state"].asString();
     const bool knew = m_now.isObject() && m_now["known"].asBool();
+
     m_now = now;
     m_since.start();
     m_refused = reasonText(now["result"].asString());
+
     const std::string& state = now["state"].asString();
 
     if (state == "running" && before != "running")
@@ -223,8 +226,10 @@ void RightsDesk::begin(bool asking)
     m_asking = asking;
     m_reason.clear();
     m_refused.clear();
+
     const auto all = minutes();
     const auto hour = std::ranges::find(all, 60);
+
     m_length = hour == all.end() ? int(all.size()) - 1 : int(hour - all.begin());
     emit changed();
     emit asked();
@@ -278,7 +283,9 @@ void RightsDesk::send()
     m_sending = true;
     m_refused.clear();
     emit changed();
+
     const Json json = Json().set("minutes", minutes().at(std::size_t(m_length))).set("reason", m_reason.toStdString());
+
     const auto body = [this](const ipc::Reply& r)
     {
         m_sending = false;
@@ -402,6 +409,7 @@ QString RightsDesk::reasonText(const std::string& code)
     }
 
     const auto it = words.find(code);
+
     return it == words.end() ? tr("That did not work.") : it->second;
 }
 

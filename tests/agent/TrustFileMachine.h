@@ -3,7 +3,7 @@
 // | Description: An agent that follows a publisher through changing keys and trust files, as the     |
 // |              trust file tests need it.                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AgentFixture.h"
@@ -28,7 +28,9 @@ struct TrustFileMachine
     {
         engine.reset();
         engine = std::make_unique<TestEngine>(cfg);
+
         std::string err;
+
         REQUIRE_MESSAGE(engine->start(&err), err);
     }
 

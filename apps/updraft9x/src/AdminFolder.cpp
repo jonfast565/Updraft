@@ -30,6 +30,7 @@ std::string AdminFolder::protect(const std::string& folder)
                       give(&all, TRUE, permissions.list(), FALSE) && own(&all, permissions.administrators(), FALSE) &&
                       set(folder.c_str(), DACL_SECURITY_INFORMATION, &all) &&
                       set(folder.c_str(), OWNER_SECURITY_INFORMATION, &all);
+
     return done ? "" : "Windows doesn't let this folder be changed by administrators only.";
 }
 

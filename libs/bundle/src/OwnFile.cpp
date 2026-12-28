@@ -65,6 +65,7 @@ bool OwnFile::under(const std::string& dir, const std::string& never)
     std::error_code ec;
     const fs::path result = fs::weakly_canonical(Fs::path(dir), ec);
     const fs::path text = fs::weakly_canonical(Fs::path(never), ec);
+
     return std::mismatch(text.begin(), text.end(), result.begin(), result.end()).first == text.end();
 }
 
@@ -84,6 +85,7 @@ std::vector<std::string> OwnFile::find(const std::string& pattern, const std::st
     }
 
     std::vector<std::pair<fs::file_time_type, std::string>> found;
+
     const auto take = [&found](const fs::path& p)
     {
         std::error_code ec;
@@ -122,6 +124,7 @@ std::vector<std::string> OwnFile::find(const std::string& pattern, const std::st
     };
 
     std::sort(found.begin(), found.end(), isBefore);
+
     std::vector<std::string> out;
 
     for (auto& f : found)
@@ -136,6 +139,7 @@ std::vector<std::string> OwnFile::find(const std::string& pattern, const std::st
 OwnFile::Tail OwnFile::tail(const std::string& path, std::int64_t max)
 {
     Tail tail;
+
     // shared with whoever is writing the log; the reparse point itself is opened, not what it points at
     const HANDLE handle =
         CreateFileW(Fs::path(path).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
@@ -153,10 +157,13 @@ OwnFile::Tail OwnFile::tail(const std::string& path, std::int64_t max)
     if (plain)
     {
         tail.size = (std::int64_t(i.nFileSizeHigh) << 32) | i.nFileSizeLow;
+
         LARGE_INTEGER at;
         at.QuadPart = std::max<std::int64_t>(0, tail.size - max);
+
         tail.ok = SetFilePointerEx(handle, at, nullptr, FILE_BEGIN);
         tail.data.resize(std::size_t(std::min(tail.size, max)));
+
         std::size_t done = 0;
 
         for (DWORD n = 1; tail.ok && n > 0 && done < tail.data.size(); done += n)
@@ -185,8 +192,11 @@ OwnFile::Tail OwnFile::tail(const std::string& path, std::int64_t max)
     if (::fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_nlink == 1)
     {
         tail.size = st.st_size;
+
         const std::int64_t from = std::max<std::int64_t>(0, tail.size - max);
+
         tail.data.resize(std::size_t(tail.size - from));
+
         std::size_t done = 0;
         ssize_t n = 1;
 

@@ -26,6 +26,7 @@ Diagnostic Lexer::diagnosticAt(const std::u16string& text, int offset, int lengt
     diagnostic.line = int(std::count(begin, end, u'\n')) + 1;
     const auto lastNewline = std::find(std::make_reverse_iterator(end), std::make_reverse_iterator(begin), u'\n');
     diagnostic.column = upto - int(lastNewline.base() - begin) + 1;
+
     return diagnostic;
 }
 

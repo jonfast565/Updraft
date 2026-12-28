@@ -1,6 +1,6 @@
-#include "SettingsPanel.h"
+#import "SettingsPanel.h"
 
-#include "MainView.h"
+#import "MainView.h"
 #include "Question.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
@@ -47,6 +47,7 @@ constexpr double kEdge = 20;
 - (NSTextField*)label:(NSRect)frame small:(BOOL)small in:(NSView*)view
 {
     NSTextField* field = [[[NSTextField alloc] initWithFrame:frame] autorelease];
+
     [field setEditable:NO];
     [field setBordered:NO];
     [field setDrawsBackground:NO];
@@ -63,6 +64,7 @@ constexpr double kEdge = 20;
 - (NSButton*)button:(NSRect)frame does:(SEL)what in:(NSView*)view
 {
     NSButton* one = [[[NSButton alloc] initWithFrame:frame] autorelease];
+
     [one setButtonType:NSMomentaryPushInButton];
     [one setBezelStyle:NSRoundedBezelStyle];
     [one setTarget:self];
@@ -74,6 +76,7 @@ constexpr double kEdge = 20;
 - (NSPopUpButton*)menu:(NSRect)frame does:(SEL)what called:(NSString*)name in:(NSView*)view
 {
     NSPopUpButton* button = [[[NSPopUpButton alloc] initWithFrame:frame pullsDown:NO] autorelease];
+
     [button setTarget:self];
     [button setAction:what];
     [[button cell] accessibilitySetOverrideValue:name forAttribute:NSAccessibilityDescriptionAttribute];
@@ -90,6 +93,7 @@ constexpr double kEdge = 20;
     {
         NSTableColumn* column =
             [[[NSTableColumn alloc] initWithIdentifier:[NSString stringWithFormat:@"%d", n++]] autorelease];
+
         [[column headerCell] setStringValue:title];
         [[column dataCell] setFont:[NSFont systemFontOfSize:[NSFont smallSystemFontSize]]];
         [[column dataCell] setLineBreakMode:NSLineBreakByTruncatingTail];
@@ -106,7 +110,9 @@ constexpr double kEdge = 20;
     [m_table setTarget:self];
     [m_table setDoubleAction:@selector(openOrTick:)];
     [m_table accessibilitySetOverrideValue:@"Settings" forAttribute:NSAccessibilityDescriptionAttribute];
+
     NSScrollView* scroll = [[[NSScrollView alloc] initWithFrame:frame] autorelease];
+
     [scroll setHasVerticalScroller:YES];
     [scroll setBorderType:NSBezelBorder];
     [scroll setDocumentView:m_table];
@@ -126,9 +132,11 @@ constexpr double kEdge = 20;
                                            backing:NSBackingStoreBuffered
                                              defer:NO];
     [m_panel setTitle:@"Preferences"];
+
     NSView* view = [m_panel contentView];
     const double wide = kWidth - 2 * kEdge;
     const double right = kWidth - kEdge - 150;
+
     m_views = [self menu:NSMakeRect(kEdge - 3, 389, 240, 26) does:@selector(view:) called:@"Which settings" in:view];
     m_where = [self label:NSMakeRect(kEdge - 3, 393, wide, 17) small:NO in:view];
     [self addTable:NSMakeRect(kEdge, 192, wide, 190) in:view];
@@ -229,7 +237,9 @@ constexpr double kEdge = 20;
     }
 
     m_book->type([MainView bytes:[[note object] stringValue]]);
+
     *m_lines = m_book->lines();
+
     [m_table reloadData];
     [self showButtons];
 }
@@ -252,6 +262,7 @@ constexpr double kEdge = 20;
     }
 
     NSOpenPanel* panel = [NSOpenPanel openPanel];
+
     [panel setCanChooseFiles:NO];
     [panel setCanChooseDirectories:YES];
 
@@ -267,6 +278,7 @@ constexpr double kEdge = 20;
 - (void)openOrTick:(id)sender
 {
     (void)sender;
+
     const auto field = m_book->field();
 
     if (field.control == Control::Check)
@@ -344,7 +356,9 @@ constexpr double kEdge = 20;
 - (void)chooseFleet:(id)sender
 {
     (void)sender;
+
     NSOpenPanel* panel = [NSOpenPanel openPanel];
+
     [panel setTitle:@"Join a Fleet"];
 
     if ([panel runModal] != NSOKButton)
@@ -367,6 +381,7 @@ constexpr double kEdge = 20;
     }
 
     NSAlert* alert = [[[NSAlert alloc] init] autorelease];
+
     [alert setMessageText:[MainView string:joining.problem]];
     [alert runModal];
 }
@@ -482,6 +497,7 @@ constexpr double kEdge = 20;
 
     const Book::Line& line = (*m_lines)[std::size_t(row)];
     const int n = [[column identifier] intValue];
+
     return [MainView string:n == 0 ? line.name : n == 1 ? line.value : line.from];
 }
 
@@ -521,7 +537,9 @@ constexpr double kEdge = 20;
     }; // of the first list, and of those that open in it
 
     m_filling = YES;
+
     const bool first = m_book->first();
+
     [m_views setHidden:!first];
     [m_where setHidden:first];
     [m_where setStringValue:[MainView string:m_book->title()]];

@@ -9,6 +9,7 @@ using namespace updraft;
 std::string FakeMachine::act(manage::ServiceOp op, const std::string& name)
 {
     static const char* const words[] = { "start", "stop", "restart", "enable", "disable" };
+
     told.push_back(std::string(words[int(op)]) + " " + name);
 
     if (!trouble.empty())

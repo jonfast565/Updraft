@@ -90,6 +90,7 @@ void PendingWatcher::decide(const QString& id, const Outcome& o)
     }
 
     const bool approve = o.decision == Decision::Approve;
+
     post(QStringLiteral("/admin/pending/%1/%2").arg(id, approve ? QStringLiteral("cosign") : QStringLiteral("decline")),
          approve ? o.approval : QByteArray("{}"),
          approve ? QStringLiteral("Approved by two people. Machines pick it up at their next report.")
@@ -109,6 +110,7 @@ void PendingWatcher::post(const QString& path, const QByteArray& body, const QSt
         }
 
         const QString why = answer.value(u"message").toString();
+
         emit notice(status == 0 ? QStringLiteral("Can't reach the fleet server.")
                                 : QStringLiteral("The server refused it: %1").arg(why),
                     Tone::Danger);

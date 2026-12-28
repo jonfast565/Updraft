@@ -2,7 +2,7 @@
 // | File:        Net.h                                                                               |
 // | Description: The few socket calls that differ between POSIX and Winsock.                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <cstdint>
@@ -39,8 +39,10 @@ public:
         static const bool once = []
         {
             WSADATA data;
+
             return WSAStartup(MAKEWORD(2, 2), &data) == 0;
         }();
+
         (void)once;
     }
 
@@ -49,6 +51,7 @@ public:
     static void nonBlocking(Fd fd)
     {
         u_long on = 1;
+
         ioctlsocket(fd, FIONBIO, &on);
     }
 
@@ -57,6 +60,7 @@ public:
     static int poll(Fd fd, short events, int ms)
     {
         WSAPOLLFD p{ fd, events, 0 };
+
         return WSAPoll(&p, 1, ms) > 0 ? p.revents : 0;
     }
 
@@ -78,6 +82,7 @@ public:
     static int poll(Fd fd, short events, int ms)
     {
         pollfd currentPoll{ fd, events, 0 };
+
         return ::poll(&currentPoll, 1, ms) > 0 ? currentPoll.revents : 0;
     }
 
@@ -96,6 +101,7 @@ public:
     static Fd connect(const std::string& host, std::uint16_t port, std::string* error)
     {
         startup();
+
         addrinfo hints{};
         addrinfo* found = nullptr;
         hints.ai_family = AF_UNSPEC;
@@ -104,6 +110,7 @@ public:
         if (getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &found) != 0 || !found)
         {
             *error = "Host not found";
+
             return invalid;
         }
 
@@ -125,11 +132,13 @@ public:
         if (fd == invalid)
         {
             *error = "Connection refused";
+
             return invalid;
         }
 
 #ifdef SO_NOSIGPIPE
         int on = 1;
+
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
 #endif
         nonBlocking(fd);
@@ -142,6 +151,7 @@ public:
         linger otherLinger{};
         otherLinger.l_onoff = 1;
         otherLinger.l_linger = 0;
+
         setsockopt(fd, SOL_SOCKET, SO_LINGER, reinterpret_cast<const char*>(&otherLinger), sizeof otherLinger);
         close(fd);
     }

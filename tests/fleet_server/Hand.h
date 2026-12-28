@@ -2,7 +2,7 @@
 // | File:        Hand.h                                                                              |
 // | Description: A machine that does by hand what the agent does.                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Crypto.h"
@@ -35,6 +35,7 @@ struct Hand
         proof.machine = machine;
         proof.run = run;
         proof.counter = ++counter;
+
         return proof.header({ method, path, body }, realm, key.secretKey);
     }
 };

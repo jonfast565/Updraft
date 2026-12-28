@@ -19,7 +19,9 @@ Socket::~Socket()
     }
 
     order(TCPAbort);
+
     TCPiopb piopb = block(TCPRelease);
+
     PBControlSync(reinterpret_cast<ParmBlkPtr>(&piopb));
 }
 
@@ -28,6 +30,7 @@ bool Socket::open(std::string* why)
     if (OpenDriver("\p.IPP", &m_driver) != noErr)
     {
         *why = "this Mac has no network (see the TCP/IP control panel)";
+
         return false;
     }
 
@@ -38,6 +41,7 @@ bool Socket::open(std::string* why)
     if (finish(piopb) != noErr)
     {
         *why = "no connection is free";
+
         return false;
     }
 
@@ -54,6 +58,7 @@ bool Socket::connect(std::uint32_t address, int port)
     open.validityFlags = timeoutValue | timeoutAction;
     open.remoteHost = address;
     open.remotePort = tcp_port(port);
+
     return finish(piopb) == noErr;
 }
 
@@ -112,6 +117,7 @@ bool Socket::write(const char* from, std::size_t count)
 TCPiopb Socket::block(short what) const
 {
     TCPiopb piopb;
+
     std::memset(&piopb, 0, sizeof piopb);
     piopb.ioCRefNum = m_driver;
     piopb.csCode = what;
@@ -122,6 +128,7 @@ TCPiopb Socket::block(short what) const
 OSErr Socket::finish(TCPiopb& p)
 {
     const volatile OSErr& result = p.ioResult;
+
     p.ioResult = inProgress;
     PBControlAsync(reinterpret_cast<ParmBlkPtr>(&p));
 

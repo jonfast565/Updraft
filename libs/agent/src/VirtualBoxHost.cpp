@@ -75,12 +75,14 @@ const NetworkKind kNetworks[] =
 const NetworkKind* kindOf(std::string_view network)
 {
     const std::string_view word = network.substr(0, network.find(':'));
+
     const auto matches = [&](const NetworkKind& k)
     {
         return word == k.word;
     };
 
     const auto it = std::find_if(std::begin(kNetworks), std::end(kNetworks), matches);
+
     return it == std::end(kNetworks) ? nullptr : &*it;
 }
 
@@ -89,6 +91,7 @@ const NetworkKind* kindOf(std::string_view network)
 std::string VirtualBoxHost::value(const VirtualBoxHost::Info& info, const std::string& key)
 {
     const auto it = info.find(key);
+
     return it == info.end() ? std::string() : it->second;
 }
 
@@ -114,6 +117,7 @@ std::string VirtualBoxHost::token(const std::string& line, std::size_t* at, char
 
         const bool escaped =
             quoted && c == '\\' && *at + 1 < line.size() && (line[*at + 1] == '"' || line[*at + 1] == '\\');
+
         out += escaped ? line[++*at] : c;
     }
 
@@ -193,6 +197,7 @@ VmPower VirtualBoxHost::powerFrom(const std::string& state)
     };
 
     const auto it = known.find(state);
+
     return it == known.end() ? VmPower::Unknown : it->second;
 }
 
@@ -228,6 +233,7 @@ bool VirtualBoxHost::validNetwork(std::string_view network)
     }
 
     const std::string_view name = network.substr(colon + 1); // an interface may be called "en0: Wi-Fi"
+
     const auto matches = [](char c)
     {
         return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
@@ -274,6 +280,7 @@ std::string VirtualBoxHost::call(const Exec& exec, const std::vector<std::string
     }
 
     const std::string said = failure("VBoxManage " + args[0], result);
+
     return folder.empty() ? said : Text::replaceAll(said, folder, "the VM's folder");
 }
 
@@ -341,6 +348,7 @@ std::vector<std::string> VirtualBoxHost::cardArgs(const VmCreate& c)
     const bool arm = c.entry.spec->arch == "arm64";
     const bool windows = c.entry.spec->guest == "windows";
     std::vector<std::string> card = networkArgs(c.network.virtualbox, c.entry.mac);
+
     card.insert(card.end(),
     {
         "--nic-type1", arm && windows              ? "usbnet"
@@ -400,6 +408,7 @@ std::vector<std::string> VirtualBoxHost::hardwareArgs(const VmCreate& c, const s
     }
 
     const std::vector<std::string> card = cardArgs(c);
+
     set.insert(set.end(), card.begin(), card.end());
     return set;
 }
@@ -507,6 +516,7 @@ std::string VirtualBoxHost::fromTemplate(const VmCreate& c, const std::string& u
 
     std::vector<std::string> set{ "modifyvm", uuid };
     const std::vector<std::string> net = networkArgs(c.network.virtualbox, c.entry.mac);
+
     set.insert(set.end(), net.begin(), net.end());
 
     for (int nic = 2; nic <= 8; ++nic)
@@ -537,6 +547,7 @@ std::string VirtualBoxHost::attachBootDisk(const std::string& image, const std::
 {
     const std::string boot = VmFolder::file(folder, "boot.vdi");
     const std::string why = call(m_exec, { "convertfromraw", image, boot, "--format", "VDI" }, folder);
+
     return why.empty() ? call(m_exec,
                               {
                                   "storageattach", uuid, "--storagectl", kController, "--port", "1", "--device", "0",
@@ -563,6 +574,7 @@ std::string VirtualBoxHost::detachBootDisk(const std::string& uuid, const std::s
                                      "--type", "hdd", "--medium", "none"
                                  },
                                  folder);
+
     return why.empty() ? call(m_exec, { "closemedium", "disk", file, "--delete" }, folder) : why;
 }
 
@@ -614,6 +626,7 @@ std::optional<std::vector<VmOther>> VirtualBoxHost::others(std::string* why)
     if (!result.ok())
     {
         *why = failure("VBoxManage list vms", result);
+
         return std::nullopt;
     }
 
@@ -630,6 +643,7 @@ std::optional<std::vector<VmOther>> VirtualBoxHost::others(std::string* why)
         }
 
         const std::string uuid = line.substr(at + 3, line.size() - at - 4);
+
         all.push_back({ line.substr(1, at - 1), uuid, {}, VmPower::Unknown });
     }
 
@@ -690,6 +704,7 @@ VmSource VirtualBoxHost::source(const std::string& uuid)
 VmPower VirtualBoxHost::power(const std::string& uuid)
 {
     const auto now = info(uuid);
+
     return now ? powerFrom(value(*now, "VMState")) : VmPower::Unknown;
 }
 

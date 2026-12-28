@@ -179,7 +179,9 @@ void SignInModel::withPassword(const QString& server, const QString& user, const
     }
 
     setBusy(true);
+
     const std::string who = user.trimmed().toStdString();
+
     m_approving->password(who, password.toStdString(), SavedSession::device(*m_store, m_approving->server(), who),
                           mine(&SignInModel::answered));
 }
@@ -208,6 +210,7 @@ void SignInModel::withCompany(const QString& server)
     }
 
     go(Browser);
+
     const auto openBrowser = [this](const std::string& url)
     {
         return m_browser(QUrl::fromEncoded(QByteArray::fromStdString(url), QUrl::StrictMode));
@@ -255,6 +258,7 @@ void SignInModel::tokenAnswered(const Answer& a)
 
     const QUrl server(QString::fromStdString(m_approving->server()));
     const QByteArray token = QByteArray::fromStdString(a.session.token);
+
     close();
     emit finished();
     emit tokenAccepted(server, token);
@@ -281,8 +285,10 @@ void SignInModel::answered(const Answer& a)
     }
 
     SavedSession::keepDevice(*m_store, m_approving->server(), a.session.user, a.device);
+
     const QUrl server(QString::fromStdString(m_approving->server()));
     const fleet_client::Session session = a.session; // `a` is the caller's, and closing may end it
+
     close();
     emit finished();
     emit signedIn(server, session);

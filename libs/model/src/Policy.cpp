@@ -64,6 +64,7 @@ std::optional<Policy> Policy::failed(std::string* error, const std::string& msg)
 const ProductPolicy* Policy::product(std::string_view name) const
 {
     const auto it = products.find(std::string(name));
+
     return it == products.end() ? nullptr : &it->second;
 }
 
@@ -212,6 +213,7 @@ std::optional<Version> Policy::pinned(const ProductPolicy& policy, const Resolve
     if (const auto found = policy.pins.find("machine:" + ctx.machineId); found != policy.pins.end())
     {
         *reason = "pinned (machine)";
+
         return found->second;
     }
 
@@ -220,6 +222,7 @@ std::optional<Version> Policy::pinned(const ProductPolicy& policy, const Resolve
         if (const auto found = policy.pins.find("host-group:" + group); found != policy.pins.end())
         {
             *reason = "pinned (host-group " + group + ")";
+
             return found->second;
         }
     }
@@ -238,6 +241,7 @@ bool Policy::fromChannel(const ProductPolicy& policy, const ChannelTarget& chann
     {
         *target = channel.version;
         *reason = "channel " + ctx.channel + " lowered below installed version";
+
         return true;
     }
 
@@ -245,6 +249,7 @@ bool Policy::fromChannel(const ProductPolicy& policy, const ChannelTarget& chann
     {
         *target = channel.version;
         *reason = "channel " + ctx.channel;
+
         return true;
     }
 
@@ -252,6 +257,7 @@ bool Policy::fromChannel(const ProductPolicy& policy, const ChannelTarget& chann
     {
         *target = channel.previous;
         *reason = "outside staged rollout; installing previous";
+
         return true;
     }
 
@@ -259,6 +265,7 @@ bool Policy::fromChannel(const ProductPolicy& policy, const ChannelTarget& chann
     {
         *target = channel.previous ? channel.previous : std::optional<Version>(channel.version);
         *reason = "installed version recalled; leaving it regardless of rollout";
+
         return true;
     }
 
@@ -266,11 +273,13 @@ bool Policy::fromChannel(const ProductPolicy& policy, const ChannelTarget& chann
     {
         *target = channel.previous;
         *reason = "outside staged rollout; catching up to previous";
+
         return true;
     }
 
     *reason =
         "outside staged rollout (bucket " + std::to_string(bucket) + " >= " + std::to_string(channel.rolloutPct) + "%)";
+
     return false; // stay where we are
 }
 
@@ -283,12 +292,14 @@ bool Policy::fromPlatformOrChannel(const ProductPolicy& policy, const ChannelTar
     {
         *target = overrides->at(ctx.channel);
         *reason = "platform override";
+
         return true;
     }
 
     if (!channel)
     {
         *reason = "channel '" + ctx.channel + "' not defined";
+
         return false;
     }
 

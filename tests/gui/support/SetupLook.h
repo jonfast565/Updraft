@@ -2,7 +2,7 @@
 // | File:        SetupLook.h                                                                         |
 // | Description: A setup window for a package, driven as a person would by what is on screen.        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A setup window for a package, driven as a person would: by what is on screen, found by objectName.
@@ -51,6 +51,7 @@ public:
         }
 
         const QQuickItem* item = QuickLook::item(window(), name);
+
         return item->property("on").toBool() || item->property("checked").toBool();
     }
 
@@ -70,6 +71,7 @@ public:
     void type(const QString& name, const QString& text)
     {
         QQuickItem* field = QuickLook::item(window(), name);
+
         REQUIRE_MESSAGE(field, qPrintable(name));
         field->forceActiveFocus();
         QMetaObject::invokeMethod(field, "selectAll");
@@ -91,6 +93,7 @@ public:
     QStringList problems()
     {
         QStringList out;
+
         collect(window()->contentItem(), out);
         return out;
     }

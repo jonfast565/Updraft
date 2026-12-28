@@ -52,6 +52,7 @@ VmCreate request(const std::string& dir, const std::string& hypervisor)
     order.network.hyperv = "Lab Switch";
     order.network.tart = "shared";
     order.network.virtualbox = "nat";
+
     return order;
 }
 
@@ -64,6 +65,7 @@ public:
     {
         test::TempDir dir;
         const std::string folder = VmFolder::path(dir.path(), "lab01");
+
         REQUIRE(base::Fs::makeDirs(folder));
         REQUIRE(!VmFolder::remove(folder, "id-1").empty());
         REQUIRE(VmFolder::mark(folder, "id-1"));
@@ -81,12 +83,17 @@ public:
         Libvirt libvirt;
         VmCreate order = request(dir.path(), "libvirt");
         order.bootDisk = dir.path() + "/b.img";
+
         REQUIRE(base::Fs::writeFileAtomic(order.bootDisk, "fat"));
+
         const VmCreated made = libvirt.host.create(order);
+
         REQUIRE_MESSAGE(made.code.empty(), made.error);
         UPDRAFT_COMPARE(made.id.size(), std::size_t(36));
         UPDRAFT_COMPARE(made.mac, order.entry.mac);
+
         const std::string folder = VmFolder::path(dir.path(), "lab01");
+
         REQUIRE(libvirt.called("qemu-img create -q -f qcow2 " + folder + "/disk.qcow2 20G"));
 
         for (const char* part :
@@ -101,10 +108,13 @@ public:
 
         REQUIRE((Text::contains(libvirt.defined, "vnc") &&
                  Text::contains(libvirt.defined, "<listen type=\"socket\" />"))); // for pictures; no port
+
         // a name in use, and a folder that is there, are left alone
         UPDRAFT_COMPARE(libvirt.host.create(order).code, std::string("exists"));
+
         VmCreate taken = order;
         taken.entry.name = "other";
+
         UPDRAFT_COMPARE(libvirt.host.create(taken).code, std::string("exists"));
 
         libvirt.state = "running";
@@ -125,6 +135,7 @@ public:
             Libvirt libvirt;
             libvirt.failing = what;
             const VmCreated made = libvirt.host.create(order);
+
             UPDRAFT_COMPARE(made.code, std::string("tool"));
             REQUIRE_MESSAGE(Text::contains(made.error, "it broke"), made.error);
             REQUIRE(made.id.empty());
@@ -134,6 +145,7 @@ public:
         Libvirt libvirt;
         const VmCreated made = libvirt.host.create(order);
         libvirt.failing = "undefine";
+
         REQUIRE(Text::contains(libvirt.host.remove(made.id), "it broke"));
         REQUIRE(base::Fs::existsAny(VmFolder::path(dir.path(), "lab01"))); // still its VM
 
@@ -153,6 +165,7 @@ public:
         }
 
         libvirt.state = "shut off";
+
         // someone moved the disk elsewhere: that folder is not the agent's
         libvirt.failing.clear();
         libvirt.defined = Text::replaceAll(libvirt.defined, VmFolder::path(dir.path(), "lab01"), dir.path());
@@ -254,6 +267,7 @@ public:
         for (const char* bad : { "", "<", "<domain/>", "<a><b></a>", "error: x" })
         {
             std::string why;
+
             UPDRAFT_COMPARE(LibvirtXml::mac(bad), std::string());
             UPDRAFT_COMPARE(LibvirtXml::disk(bad, &why), std::string());
             REQUIRE(!why.empty());
@@ -265,6 +279,7 @@ public:
         test::TempDir dir;
         Libvirt libvirt;
         VmCreate order = request(dir.path(), "libvirt");
+
         order.entry.spec.reset();
         order.templateRef = "base";
         libvirt.templates["base"] =
@@ -274,7 +289,9 @@ public:
             "<disk type='file' device='cdrom'><source file='/home/me/x.iso'/><target dev='sdb' bus='sata'/></disk>"
             "<interface type='user'><mac address='52:54:00:AA:AA:AA'/><model type='e1000e'/></interface><interface type='user'><mac address='52:54:00:BB:BB:BB'/></interface>"
             "<channel type='unix'><source mode='bind' path='/run/base.sock'/><target type='virtio' name='org.qemu.guest_agent.0'/></channel></devices></domain>";
+
         const VmCreated made = libvirt.host.create(order);
+
         REQUIRE_MESSAGE(made.code.empty(), made.error);
         UPDRAFT_COMPARE(made.mac, order.entry.mac);
         REQUIRE(libvirt.called("qemu-img convert -O qcow2 /home/me/base.qcow2 " + VmFolder::path(dir.path(), "lab01") +
@@ -308,6 +325,7 @@ public:
         const std::string own = VmFolder::path(dir.path(), "first");
         const std::string vars = own + "/nvram.qcow2";
         const std::string boot = own + "/boot.qcow2";
+
         REQUIRE((base::Fs::makeDirs(own) && VmFolder::mark(own, "u-first") && base::Fs::writeFileAtomic(vars, "v")));
         libvirt.templates["u-first"] =
             "<domain type='kvm'><name>first</name><uuid>u-first</uuid><os firmware='efi'><type>hvm</type><nvram format='qcow2'>" +
@@ -318,17 +336,24 @@ public:
             "/disk.qcow2'/><target dev='vda' bus='virtio'/></disk>"
             "<disk type='file' device='disk'><source file='" +
             boot + "'/><target dev='vdb' bus='virtio'/></disk></devices></domain>";
+
         VmCreate order = request(dir.path(), "libvirt");
+
         order.entry.spec.reset();
         order.sourceId = "u-first";
+
         const VmCreated made = libvirt.host.create(order);
+
         REQUIRE_MESSAGE(made.code.empty(), made.error);
+
         const std::string to = VmFolder::path(dir.path(), "lab01");
+
         REQUIRE(libvirt.called("qemu-img convert -O qcow2 " + own + "/disk.qcow2 " + to + "/disk.qcow2"));
         REQUIRE(libvirt.called("qemu-img convert -f qcow2 -O qcow2 " + vars + " " + to + "/nvram.qcow2"));
         REQUIRE_MESSAGE(Text::contains(libvirt.defined, to + "/nvram.qcow2"), libvirt.defined);
         REQUIRE_MESSAGE(Text::contains(libvirt.defined, "dev=\"vda\""), libvirt.defined);
         REQUIRE_MESSAGE(!Text::contains(libvirt.defined, own), libvirt.defined);
+
         // somebody's own disk of that name is not the agent's to leave out
         REQUIRE(base::Fs::removeTree(own));
         order.entry.name = "lab02";
@@ -346,6 +371,7 @@ public:
         {
             HyperV v;
             VmCreate order = request(dir.path(), "hyperv");
+
             order.entry.spec.reset();
             order.sourceId = "6f1c";
             v.out = "id 7a\r\nmac 525400123456\r\n";
@@ -357,11 +383,14 @@ public:
         {
             Tart tart;
             VmCreate order = request({}, "tart");
+
             order.entry.spec.reset();
             tart.vms["first"] = {};
             REQUIRE((base::Fs::makeDirs(tart.folder("first")) && VmFolder::mark(tart.folder("first"), "m1")));
             order.sourceId = "first:m1";
+
             const VmCreated made = tart.host.create(order);
+
             REQUIRE_MESSAGE(made.code.empty(), made.error);
             REQUIRE(tart.called("clone first lab01"));
             order.entry.name = "lab02";
@@ -373,6 +402,7 @@ public:
         VirtualBox box;
         VmCreate order = request(dir.path(), "virtualbox");
         order.entry.name = "box02";
+
         order.entry.spec.reset();
         order.sourceId = "u-first";
 
@@ -389,8 +419,11 @@ public:
         };
 
         box.copied = { "\"SATA-1-0\"", dir.path() + "/box02/boot.vdi" };
+
         const VmCreated made = box.host.create(order);
+
         REQUIRE_MESSAGE(made.code.empty(), made.error);
+
         const auto called = [&](const std::string& start)
         {
             const auto matches = [&](const auto& a)
@@ -411,11 +444,14 @@ public:
         HyperV v;
         v.out = "disk 21474836480\r\nfiles 5000\r\nfree 90000\r\n";
         const VmSource windows = v.host.source("6f1c");
+
         UPDRAFT_COMPARE(windows.diskBytes, std::int64_t(20) << 30);
         REQUIRE((windows.copyBytes == 5000 && windows.freeBytes == 90000));
         v.out = "disk \r\n";
         UPDRAFT_COMPARE(v.host.source("6f1c").diskBytes, std::int64_t(-1));
+
         const std::string said = "UUID: x\nCapacity:       4096 MBytes\nSize on disk:   2 MBytes\n";
+
         UPDRAFT_COMPARE(VirtualBoxHost::mebibytes(said, "Capacity:"), std::int64_t(4096));
         UPDRAFT_COMPARE(VirtualBoxHost::mebibytes(said, "Size on disk:"), std::int64_t(2));
 
@@ -435,6 +471,7 @@ public:
         std::string why;
         std::string said;
         int code = 0;
+
         const VmHost::Exec exec = [&](const std::string&, const std::vector<std::string>&)
         {
             return Libvirt::answer(said, code, code ? "no\n" : "");
@@ -453,22 +490,29 @@ public:
         };
 
         UtmHost utm(exec);
+
         said = "A1-B2 stopped Windows 11\nC3-D4 started x\n\nbroken\n";
         UPDRAFT_COMPARE(show(utm), std::string("Windows 11||A1-B2|1\nx||C3-D4|3\n"));
         REQUIRE(Text::contains(UtmHost::kList, "is not running"));
+
         const auto pause = [](int) {};
         VirtualBoxHost box("/v/VBoxManage", exec, exec, pause);
+
         said = "\"Win \"7\" {x}\" {0c0c0c0c-1111-2222-3333-444444444444}\n<inaccessible>\n";
         UPDRAFT_COMPARE(show(box), std::string("Win \"7\" {x}|0c0c0c0c-1111-2222-3333-444444444444||0\n"));
+
         LibvirtHost virt("/l/virsh", "/l/qemu-img", exec);
+
         said = "lab01\nMy VM\n--all\n\n";
         UPDRAFT_COMPARE(show(virt), std::string("lab01|lab01||0\nMy VM|My VM||0\n"));
+
         const auto run = [&](const std::string&, const HyperVHost::Values&)
         {
             return Libvirt::answer(said, code);
         };
 
         HyperVHost hyperv(run);
+
         said = "vm 1111-2222 Off Windows 11\r\nvm 3333 Saved b\r\nnoise\r\n";
         UPDRAFT_COMPARE(show(hyperv), std::string("Windows 11||1111-2222|1\nb||3333|2\n"));
         code = 1;
@@ -481,6 +525,7 @@ public:
 
         Tart tart;
         tart.vms["mine"] = {};
+
         UPDRAFT_COMPARE(show(tart.host), std::string("mine|mine||1\n"));
 
         test::TempDir home;
@@ -501,7 +546,9 @@ public:
                                           "vmlist1.config = \"" + listed + "\"\nvmlist2.config = \"" + home.path() +
                                               "/gone.vmx\"\nvmlist3.config = \"\"\nvmlist4.config = \"" + vms +
                                               "One.vmwarevm/One.vmx\"\n"));
+
         FusionHost fusion("/f/vmcli", "/f/vmrun", exec, {}, {}, home.path());
+
         UPDRAFT_COMPARE(show(fusion), "Windows 11|" + vms + "One.vmwarevm/One.vmx||0\na|" + listed + "||0\n");
     }
 
@@ -524,10 +571,14 @@ public:
         };
 
         box.copied = { "SharedFolderNameMachineMapping1", "home" };
+
         VmCreate order = request(dir.path(), "virtualbox");
+
         order.entry.spec.reset();
         order.entry.fromVm = order.templateRef = "Windows 11";
+
         const VmCreated made = box.host.create(order);
+
         REQUIRE_MESSAGE(made.code.empty(), made.error);
         UPDRAFT_COMPARE(box.line("sharedfolder"), "sharedfolder remove " + made.id + " --name home");
     }
@@ -540,6 +591,7 @@ public:
         const std::string folder = VmFolder::path(dir.path(), "lab01");
         v.out = "id 6f1c\r\nmac 525400123456\r\n";
         const VmCreated made = v.host.create(order);
+
         REQUIRE_MESSAGE(made.code.empty(), made.error);
         UPDRAFT_COMPARE(made.id, std::string("6f1c"));
         UPDRAFT_COMPARE(made.mac, order.entry.mac);
@@ -557,6 +609,7 @@ public:
         UPDRAFT_COMPARE(v.host.remove("6f1c"), std::string());
         UPDRAFT_COMPARE(v.value("ID"), std::string("6f1c"));
         REQUIRE(!base::Fs::existsAny(folder));
+
         // a VM moved elsewhere keeps its files
         REQUIRE(base::Fs::makeDirs(folder));
         REQUIRE(Text::contains(v.host.remove("6f1c"), "its files stay"));
@@ -569,15 +622,19 @@ public:
         HyperV v;
         const VmCreate order = request(dir.path(), "hyperv");
         v.out = "exists\r\n";
+
         UPDRAFT_COMPARE(v.host.create(order).code, std::string("exists"));
         v.out.clear();
         UPDRAFT_COMPARE(v.host.create(order).code, std::string("tool"));
         v.code = 1;
         REQUIRE(Text::contains(v.host.create(order).error, "no switch"));
         REQUIRE(!base::Fs::existsAny(VmFolder::path(dir.path(), "lab01")));
+
         // half made: it is the agent's, so it can be deleted
         v.out = "id 6f1c\r\n";
+
         const VmCreated half = v.host.create(order);
+
         UPDRAFT_COMPARE(half.code, std::string("tool"));
         UPDRAFT_COMPARE(half.id, std::string("6f1c"));
         REQUIRE(VmFolder::owns(VmFolder::path(dir.path(), "lab01"), "6f1c"));
@@ -621,6 +678,7 @@ public:
 #ifndef _WIN32
         UPDRAFT_SKIP("needs Windows PowerShell");
 #endif
+
         const auto run = HyperVHost::powerShell(HyperVHost::defaultPowerShell());
 
         const std::string parse =
@@ -632,15 +690,19 @@ public:
         })
         {
             const auto result = run(parse, { { "SCRIPT", script } });
+
             REQUIRE_MESSAGE(result.ok(), result.errorOutput);
             REQUIRE_MESSAGE((Text::contains(result.output, "errors 0") && Text::contains(result.output, "tokens True")),
                             result.output);
         }
 
         const std::string value = "a'; $(exit 3) \" & calc `x` %PATH%";
+
         UPDRAFT_COMPARE(Text::trimmed(run("$env:UPDRAFT_VM_V", { { "V", value } }).output), value);
+
         // without the Hyper-V module every op says why
         HyperVHost host(run);
+
         REQUIRE(!host.start("00000000-0000-0000-0000-000000000000").empty());
         REQUIRE((host.power("00000000-0000-0000-0000-000000000000") == VmPower::Unknown));
     }
@@ -650,8 +712,11 @@ public:
         Tart tart;
         VmCreate order = request("/unused", "tart");
         order.bootDisk = tart.home.path() + "/b.img";
+
         REQUIRE(base::Fs::writeFileAtomic(order.bootDisk, "fat"));
+
         const VmCreated made = tart.host.create(order);
+
         REQUIRE_MESSAGE(made.code.empty(), made.error);
         UPDRAFT_COMPARE(made.mac, order.entry.mac);
         REQUIRE(made.id.starts_with("lab01:"));
@@ -701,6 +766,7 @@ public:
     {
         Tart tart;
         const VmCreated made = tart.host.create(request("/unused", "tart"));
+
         REQUIRE(base::Fs::removeTree(tart.folder("lab01")));
         REQUIRE(base::Fs::makeDirs(tart.folder("lab01")));
         tart.calls.clear();
@@ -724,6 +790,7 @@ public:
         tart.vms["busy"] = { "running", "aa:aa:aa:aa:aa:ab" };
         tart.vms["asleep"] = { "suspended", "aa:aa:aa:aa:aa:ac" };
         VmCreate order = request("/unused", "tart");
+
         order.entry.spec.reset();
 
         for (const char* bad : { "busy", "asleep", "ghcr.io/someone/image:latest", "gone" })
@@ -735,11 +802,15 @@ public:
 
         REQUIRE(!tart.called("clone"));
         order.templateRef = "base";
+
         const VmCreated made = tart.host.create(order);
+
         REQUIRE_MESSAGE(made.code.empty(), made.error);
         UPDRAFT_COMPARE(made.mac, order.entry.mac);
         REQUIRE(tart.called("clone base lab01"));
+
         const auto env = TartHost::variables("/h");
+
         const auto matches = [](const auto& e)
         {
             return e.first == "TART_NO_AUTO_PRUNE";
@@ -755,6 +826,7 @@ public:
             Tart tart;
             tart.failing = what;
             const VmCreated made = tart.host.create(request("/unused", "tart"));
+
             UPDRAFT_COMPARE(made.code, std::string("tool"));
             REQUIRE(made.id.empty());
             REQUIRE_MESSAGE((Text::contains(made.error, "broke") && !Text::contains(made.error, tart.home.path())),
@@ -764,6 +836,7 @@ public:
         Tart half; // made, then not set up: it is the agent's, so it can be deleted
         half.failing = "set";
         const VmCreated made = half.host.create(request("/unused", "tart"));
+
         UPDRAFT_COMPARE(made.code, std::string("tool"));
         UPDRAFT_COMPARE(half.host.remove(made.id), std::string());
 
@@ -771,6 +844,7 @@ public:
         const std::string id = tart.host.create(request("/unused", "tart")).id;
         tart.says = "starting\nThe number of VMs exceeds the system limit\n";
         tart.states = { "stopped", "stopped", "running", "running", "stopped" }; // it held the lock, then gave up
+
         REQUIRE_MESSAGE(Text::contains(tart.host.start(id), "exceeds the system limit"), tart.host.start(id));
         tart.states = { "stopped" };
         REQUIRE(!tart.host.start(id).empty());
@@ -792,9 +866,12 @@ public:
         order.bootDisk = dir.path() + "/b.img";
         order.network.virtualbox = "bridged:en0: Wi-Fi";
         const VmCreated made = box.host.create(order);
+
         REQUIRE_MESSAGE(made.code.empty(), made.error);
         UPDRAFT_COMPARE(made.mac, order.entry.mac);
+
         const std::string folder = VmFolder::path(dir.path(), "lab01");
+
         UPDRAFT_COMPARE(box.line("createvm"), "createvm --name lab01 --basefolder " + dir.path() + " --uuid " +
                                                   made.id +
                                                   " --ostype Debian_arm64 --register --platform-architecture arm");
@@ -838,14 +915,18 @@ public:
         const std::string folder = VmFolder::path(dir.path(), "lab01");
         VirtualBox none;
         none.failing = "createvm";
+
         UPDRAFT_COMPARE(none.host.create(order).code, std::string("tool"));
         REQUIRE(!base::Fs::existsAny(folder));
+
         VirtualBox box; // half made: the agent's, so it can be deleted
         box.failing = "storagectl";
         const VmCreated made = box.host.create(order);
+
         UPDRAFT_COMPARE(made.code, std::string("tool"));
         REQUIRE((Text::contains(made.error, "it broke") && !made.id.empty()));
         box.failing.clear();
+
         const auto refused = [&](const std::string& words)
         {
             box.calls.clear();
@@ -871,6 +952,7 @@ public:
         test::TempDir dir;
         VirtualBox box;
         VmCreate order = request(dir.path(), "virtualbox");
+
         order.entry.spec.reset();
         order.templateRef = "base";
         REQUIRE(Text::contains(box.host.create(order).error, "Could not find"));
@@ -894,6 +976,7 @@ public:
         };
 
         const VmCreated made = box.host.create(order);
+
         REQUIRE_MESSAGE(made.code.empty(), made.error);
         UPDRAFT_COMPARE(made.mac, order.entry.mac);
         REQUIRE(Text::contains(box.line("modifyvm"), "--nic2 none"));
@@ -911,8 +994,10 @@ public:
             std::string());
         UPDRAFT_COMPARE(VirtualBoxHost::foreignDisk({ { "SATA-0-0", "/v/lab01/../lab02/d.vdi" } }, "/v/lab01"),
                         std::string("/v/lab01/../lab02/d.vdi"));
+
         const auto info = VirtualBoxHost::infoFrom(
             "name=\"a\"\r\ncpus=2\n\"SATA-0-0\"=\"/v/d.vdi\"\nCfgFile=\"C:\\\\v\\\\a.vbox\"\ndescription=\"x\nVMState=\"running\"\nVMState=\"poweroff\"\nrubbish\n=\"\"\n");
+
         UPDRAFT_COMPARE(info.at("cpus"), std::string("2"));
         UPDRAFT_COMPARE(info.at("SATA-0-0"), std::string("/v/d.vdi"));
         UPDRAFT_COMPARE(info.at("CfgFile"), std::string("C:\\v\\a.vbox"));
@@ -985,9 +1070,12 @@ public:
         VmRunner runner(
             test::TestLoop::loop(), options, {},
             R"([{"name":"lab09","hypervisor":"libvirt","id":"u"},{"name":"lab08","hypervisor":"hyperv","id":"g"},{"name":"lab07","hypervisor":"xen","id":"x"}])");
+
         UPDRAFT_COMPARE(runner.owned().size(), std::size_t(2));
+
         fleet::VmEntry entry = request("/d", "libvirt").entry;
         entry.boot = "disk";
+
         UPDRAFT_COMPARE(runner.refusal({ { entry } }), std::string());
         entry.hypervisor = "hyperv";
         UPDRAFT_COMPARE(runner.refusal({ { entry } }), std::string("network"));
@@ -996,14 +1084,18 @@ public:
         UPDRAFT_COMPARE(runner.refusal({ { entry } }), std::string());
         entry.spec->arch = entry.spec->arch == "arm64" ? "amd64" : "arm64";
         UPDRAFT_COMPARE(runner.refusal({ { entry } }), std::string("arch"));
+
         fleet::VmEntry shot;
         shot.op = fleet::VmEntry::Op::Snapshot;
         shot.name = "lab09";
+
         UPDRAFT_COMPARE(runner.refusal({ { shot } }), std::string());
         options.config.maxSnapshots = 0;
+
         VmRunner none(
             test::TestLoop::loop(), options, {},
             R"([{"name":"lab09","hypervisor":"libvirt","id":"u"},{"name":"lab08","hypervisor":"hyperv","id":"g"}])");
+
         UPDRAFT_COMPARE(none.refusal({ { shot } }), std::string("snapshots-off"));
         shot.name = "lab08";
         shot.snapshot = "s";
@@ -1016,20 +1108,27 @@ public:
         Libvirt libvirt;
         libvirt.uefi = true;
         const VmCreated made = libvirt.host.create(request(dir.path(), "libvirt"));
+
         REQUIRE_MESSAGE(made.code.empty(), made.error);
+
         const std::string vars = VmFolder::file(VmFolder::path(dir.path(), "lab01"), "nvram.qcow2");
+
         REQUIRE(libvirt.called("qemu-img convert -f raw -O qcow2 /fw/VARS.fd " + vars));
         REQUIRE(Text::contains(libvirt.defined, "format=\"qcow2\">" + vars + "</nvram>"));
         UPDRAFT_COMPARE(libvirt.host.snapshotsUnsupported(), std::string());
         UPDRAFT_COMPARE(libvirt.host.takeSnapshot(made.id, "before"), std::string());
         REQUIRE(libvirt.called("snapshot-create-as " + made.id + " --name before --atomic"));
         libvirt.snapshots = "before\nby hand\n\n";
+
         const auto names = libvirt.host.snapshots(made.id, nullptr);
+
         REQUIRE(names);
         UPDRAFT_COMPARE(*names, (std::vector<std::string>{ "before", "by hand" }));
         libvirt.info =
             R"({"actual-size":5000,"snapshots":[{"name":"before","vm-state-size":700},{"name":"by hand","vm-state-size":0}]})";
+
         const auto space = libvirt.host.space(made.id);
+
         REQUIRE((space && space->states && space->freeBytes > 0));
         UPDRAFT_COMPARE(space->states->at("before"), std::int64_t(700));
         UPDRAFT_COMPARE(space->memoryBytes, std::int64_t(2048) << 20);
@@ -1049,7 +1148,9 @@ public:
         REQUIRE(!libvirt.host.revertTo(made.id, "before").empty());
         REQUIRE(!libvirt.called("snapshot-revert"));
         libvirt.failing = "snapshot-list";
+
         std::string why;
+
         REQUIRE((!libvirt.host.snapshots(made.id, &why) && !why.empty()));
     }
 
@@ -1060,6 +1161,7 @@ public:
         Libvirt libvirt;
         libvirt.uefi = libvirt.old = true;
         const VmCreated made = libvirt.host.create(request(dir.path(), "libvirt"));
+
         REQUIRE_MESSAGE(made.code.empty(), made.error);
         REQUIRE(Text::contains(libvirt.defined, "/vars/lab01.fd</nvram>"));
         REQUIRE(!base::Fs::existsAny(VmFolder::file(VmFolder::path(dir.path(), "lab01"), "nvram.qcow2")));
@@ -1076,27 +1178,36 @@ public:
         options.config.hypervisors = { "libvirt" };
         const auto dropHost = [](VmHost*) {};
         options.hosts["libvirt"] = std::shared_ptr<VmHost>(&libvirt.host, dropHost);
+
         const auto answerNothing = [](const std::string&, const std::vector<std::string>&)
         {
             return Libvirt::answer({});
         };
 
         options.hosts["utm"] = std::make_shared<UtmHost>(answerNothing);
+
         const std::string registry =
             R"([{"name":"lab01","hypervisor":"libvirt","id":"u-1"},{"name":"mac01","hypervisor":"utm","id":"u-2"}])";
         VmRunner::Picture job;
+
         UPDRAFT_COMPARE(VmRunner(test::TestLoop::loop(), options, {}, registry).picture("lab01", &job),
                         std::string("pictures-off"));
         options.config.pictures = true;
+
         VmRunner runner(test::TestLoop::loop(), options, {}, registry);
+
         UPDRAFT_COMPARE(runner.picture("other", &job), std::string("not-ours"));
         UPDRAFT_COMPARE(runner.picture("mac01", &job), std::string("hypervisor-off"));
         UPDRAFT_COMPARE(runner.picture("lab01", &job), std::string());
+
         std::string image;
+
         UPDRAFT_COMPARE(job(&image), std::string());
         UPDRAFT_COMPARE(image, libvirt.image);
+
         const std::string call = libvirt.calls.back();
         const std::string file = call.substr(call.find("--file ") + 7);
+
         REQUIRE(!base::Fs::existsAny(base::Fs::utf8(base::Fs::path(file).parent_path()))); // nothing stays
         libvirt.image = "<html>";
         REQUIRE(Text::contains(job(&image), "no picture"));
@@ -1128,8 +1239,11 @@ public:
         order.entry.spec->diskGib = 4;
         order.network.fusion = "hostonly";
         order.bootDisk = dir.path() + "/b.img";
+
         REQUIRE(base::Fs::writeFileAtomic(order.bootDisk, std::string(1 << 20, '\0')));
+
         const VmCreated made = host.create(order);
+
         REQUIRE_MESSAGE(made.code.empty(), made.error);
 
         struct Gone
@@ -1152,17 +1266,25 @@ public:
         UPDRAFT_COMPARE(host.start(made.id), std::string());
         REQUIRE((host.power(made.id) == VmPower::Running));
         std::this_thread::sleep_for(std::chrono::seconds(5));
+
         const std::string picture = dir.path() + "/screen.png";
+
         UPDRAFT_COMPARE(host.picture(made.id, picture), std::string());
         UPDRAFT_COMPARE(VmRunner::pictureType(base::Fs::readFile(picture, VmRunner::kMaxPicture).value_or("")),
                         std::string("png"));
+
         const auto before = host.space(made.id);
+
         UPDRAFT_COMPARE(host.takeSnapshot(made.id, "on"), std::string());
+
         const auto after = host.space(made.id);
+
         REQUIRE((before && after && after->total() > before->total()));
         UPDRAFT_COMPARE(host.snapshots(made.id, nullptr).value_or(std::vector<std::string>{}),
                         (std::vector<std::string>{ "off", "on" }));
+
         const std::string memory = order.entry.name + "-Snapshot2.vmem";
+
         const auto matches = [&](const auto& f)
         {
             return base::Fs::utf8(base::Fs::path(f.first).filename()) == memory && f.second > 0;
@@ -1196,6 +1318,7 @@ public:
     static std::string envValue(const char* variable)
     {
         const char* value = std::getenv(variable);
+
         return value ? value : "";
     }
 
@@ -1203,6 +1326,7 @@ public:
     static void aRealCopy(VmHost& host, const std::string& original, VmCreate c, const std::string& mac, bool starts)
     {
         const VmSource size = host.source(original);
+
         MESSAGE("disk " << size.diskBytes << ", to copy " << size.copyBytes << ", free " << size.freeBytes);
         c.entry.name += "-copy";
         c.entry.mac = mac;
@@ -1210,6 +1334,7 @@ public:
         c.bootDisk.clear();
         c.sourceId = original;
         c.sourceHasBootDisk = true;
+
         const VmCreated made = host.create(c);
 
         struct Gone
@@ -1230,7 +1355,9 @@ public:
         UPDRAFT_COMPARE(made.mac, mac);
         REQUIRE(made.id != original);
         REQUIRE((host.power(made.id) == VmPower::Stopped));
+
         const std::string why = host.start(made.id);
+
         REQUIRE_MESSAGE(why.empty() == starts, why);
 
         if (starts)
@@ -1244,7 +1371,9 @@ public:
         c.sourceId = "not-there";
         REQUIRE(!host.create(c).code.empty());
         c.sourceId = original; // and one that failed is not in the way
+
         const VmCreated again = host.create(c);
+
         gone.id = again.id;
         REQUIRE_MESSAGE(again.code.empty(), again.error);
     }
@@ -1325,20 +1454,25 @@ public:
         UtmHost host(VmHost::processExec(120000));
         VmCreate order = request(dir.path(), "utm");
         order.network.utm = "shared";
+
         aRealLife(host, order, dir.path(), true);
 
         order.entry.name = "updraft-test-drives"; // the copy has the original's disk and not its boot disk
         order.entry.spec->arch = VmRunner::nativeArch();
         order.bootDisk = dir.path() + "/b.img";
+
         const VmCreated first = host.create(order);
         VmCreate copy = order;
         copy.entry.name += "-copy";
         copy.entry.mac = "52:54:00:12:34:59";
+
         copy.entry.spec.reset();
         copy.bootDisk.clear();
         copy.sourceId = first.id;
         copy.sourceHasBootDisk = true;
+
         const VmCreated second = host.create(copy);
+
         const auto drives = [](const std::string& id)
         {
             const auto processExec = VmHost::processExec(60000)(
@@ -1348,6 +1482,7 @@ public:
                     "set cfg to configuration of virtual machine id \"" + id + "\"", "-e", "set all to drives of cfg",
                     "-e", "return count of all", "-e", "end tell"
                 });
+
             return Text::trimmed(processExec.output);
         };
 
@@ -1381,6 +1516,7 @@ public:
         const std::string seed = dir.path() + "/user-data";
         const auto exec = VmHost::processExec(600000, {}, true);
         std::map<std::string, std::function<std::unique_ptr<VmHost>()>> hosts;
+
         hosts["qemu"] = [&]
         {
             return std::make_unique<QemuHost>(QemuHost::defaultFolder(), tool, exec);
@@ -1404,11 +1540,14 @@ public:
         hosts["fusion"] = [&]
         {
             const AgentConfig::Vms vms;
+
             return std::make_unique<FusionHost>(vms.vmcli, vms.vmrun, exec);
         };
 
         REQUIRE(hosts.contains(hypervisor));
+
         const auto host = hosts.at(hypervisor)();
+
         REQUIRE(base::Fs::writeFileAtomic(seed, Text::replaceAll(kSeed, "CALLBACK", envValue("UPDRAFT_VM_CALLBACK"))));
 
         VmCreate order = request(dir.path(), hypervisor);
@@ -1433,10 +1572,13 @@ public:
 
         order.disk = dir.path() + "/image." + host->diskFormat();
         order.bootDisk = dir.path() + "/seed.img";
+
         const auto problem =
             DiskImage(tool, exec).write(envValue("UPDRAFT_VM_IMAGE"), "qcow2", order.disk, host->diskFormat(), 6);
+
         REQUIRE_MESSAGE(problem.code.empty(), problem.detail);
         UPDRAFT_COMPARE(BootDisk::writeSeed(order.bootDisk, order.entry.name, seed), std::string());
+
         const VmCreated made = host->create(order);
 
         struct Gone
@@ -1454,8 +1596,10 @@ public:
         } gone{ *host, made.id }, goneCopy{ *host, {} };
 
         REQUIRE_MESSAGE(made.code.empty(), made.error);
+
         const auto first = called(*host, made.id, tag, order.entry.mac, 1);
         const auto second = called(*host, made.id, tag, order.entry.mac, 2);
+
         UPDRAFT_COMPARE(first.at("name"), order.entry.name);
         UPDRAFT_COMPARE(second.at("uuid"), first.at("uuid")); // what tells a copy stays while a VM is the same
         REQUIRE(std::stoll(first.at("disk")) > (std::int64_t(4) << 30)); // grown from the image's 3 GiB
@@ -1463,15 +1607,19 @@ public:
         VmCreate copy = order;
         copy.entry.name += "c";
         copy.entry.mac = prefix + "2";
+
         copy.entry.spec.reset();
         copy.disk.clear();
         UPDRAFT_COMPARE(BootDisk::writeSeed(copy.bootDisk, copy.entry.name, {}),
                         std::string()); // as the runner does for a copy of a VM cloud-init set up
         copy.sourceId = made.id;
         copy.sourceHasBootDisk = true;
+
         const VmCreated copied = host->create(copy);
+
         goneCopy.id = copied.id;
         REQUIRE_MESSAGE(copied.code.empty(), copied.error);
+
         const auto other = called(*host, copied.id, tag, copy.entry.mac, 1);
 
         if (first.at("uuid") == "none")
@@ -1522,6 +1670,7 @@ runcmd:
                                                      const std::string& mac, int nth)
     {
         UPDRAFT_COMPARE(host.start(id), std::string());
+
         const std::string name = "updraft-" + tag;
         const std::string with = "mac=" + Text::replaceAll(mac, ":", "%3A");
         std::string line;
@@ -1545,6 +1694,7 @@ runcmd:
         MESSAGE(line);
         std::this_thread::sleep_for(std::chrono::seconds(3));
         UPDRAFT_COMPARE(host.stop(id), std::string());
+
         std::map<std::string, std::string> out;
 
         const std::size_t from = line.find('?') + 1;
@@ -1565,24 +1715,33 @@ runcmd:
 
         REQUIRE_MESSAGE(!envValue("UPDRAFT_VM_LOADER").empty(),
                         "Apple's firmware powers off a VM with nothing to boot: see vm_wait_loader.c");
+
         test::TempDir dir; // Tart's folder too, so the owner's VMs are not touched
         const std::string home = dir.path() + "/tart";
         TartHost host(base::Process::findExecutable("tart"), home,
                       VmHost::processExec(120000, {}, false, TartHost::variables(home)), TartHost::processLaunch(home));
+
         aRealLife(host, request(dir.path(), "tart"), dir.path(), false);
 
         VmCreate order = request(dir.path(), "tart"); // a stopped VM is a template
         order.entry.name = "updraft-test-template";
         order.entry.spec->arch = VmRunner::nativeArch();
+
         order.bootDisk.clear();
+
         const VmCreated plain = host.create(order);
+
         REQUIRE_MESSAGE(plain.code.empty(), plain.error);
+
         VmCreate copy = order;
         copy.entry.name = "updraft-test-copy";
         copy.entry.mac = "52:54:00:12:34:57";
+
         copy.entry.spec.reset();
         copy.templateRef = order.entry.name;
+
         const VmCreated copied = host.create(copy);
+
         REQUIRE_MESSAGE(copied.code.empty(), copied.error);
         UPDRAFT_COMPARE(copied.mac, copy.entry.mac);
         REQUIRE(Text::contains(host.start(copied.id), "did not stay running")); // it has nothing to boot
@@ -1600,6 +1759,7 @@ runcmd:
 
         test::TempDir dir;
         VirtualBoxHost host(VirtualBoxHost::defaultTool(), VmHost::processExec(120000, {}, true));
+
         aRealLife(host, request(dir.path(), "virtualbox"), dir.path(), true);
     }
 
@@ -1621,22 +1781,31 @@ runcmd:
         order.entry.spec->diskGib = 4;
         order.network.libvirt = "user";
         order.bootDisk = dir.path() + "/b.img";
+
         REQUIRE(base::Fs::writeFileAtomic(order.bootDisk, std::string(1 << 20, '\0')));
+
         const VmCreated made = host.create(order);
+
         REQUIRE_MESSAGE(made.code.empty(), made.error);
         UPDRAFT_COMPARE(made.mac, order.entry.mac);
         REQUIRE((host.power(made.id) == VmPower::Stopped));
         UPDRAFT_COMPARE(host.takeSnapshot(made.id, "off"), std::string());
         UPDRAFT_COMPARE(host.start(made.id), std::string());
         REQUIRE((host.power(made.id) == VmPower::Running));
+
         const auto before = host.space(made.id);
+
         UPDRAFT_COMPARE(host.takeSnapshot(made.id, "on"), std::string());
+
         const auto after = host.space(made.id);
+
         REQUIRE((before && after && after->states));
         REQUIRE((after->states->at("off") == 0 && after->states->at("on") > 0 && after->total() > before->total()));
         UPDRAFT_COMPARE(host.revertTo(made.id, "on"), std::string());
         REQUIRE((host.power(made.id) == VmPower::Running));
+
         const std::string picture = dir.path() + "/screen";
+
         UPDRAFT_COMPARE(host.picture(made.id, picture), std::string());
         REQUIRE(!VmRunner::pictureType(base::Fs::readFile(picture, VmRunner::kMaxPicture).value_or("")).empty());
         UPDRAFT_COMPARE(host.suspend(made.id), std::string());
@@ -1655,19 +1824,26 @@ runcmd:
         VmCreate copy = order; // from the one just made, and from one without a boot disk
         copy.entry.name += "-copy";
         copy.entry.mac = "52:54:00:12:34:57";
+
         copy.entry.spec.reset();
         copy.templateRef = made.id;
+
         const VmCreated withoutIt = host.create(copy); // the original's boot disk stays behind
+
         REQUIRE_MESSAGE(withoutIt.code.empty(), withoutIt.error);
         UPDRAFT_COMPARE(host.remove(withoutIt.id), std::string());
         order.bootDisk.clear();
         UPDRAFT_COMPARE(host.remove(made.id), std::string());
         REQUIRE(!base::Fs::existsAny(VmFolder::path(dir.path(), order.entry.name)));
+
         const VmCreated plain = host.create(order);
+
         REQUIRE_MESSAGE(plain.code.empty(), plain.error);
         copy.templateRef = plain.id;
         copy.bootDisk.clear();
+
         const VmCreated copied = host.create(copy);
+
         REQUIRE_MESSAGE(copied.code.empty(), copied.error);
         UPDRAFT_COMPARE(copied.mac, copy.entry.mac);
         UPDRAFT_COMPARE(host.start(copied.id), std::string());

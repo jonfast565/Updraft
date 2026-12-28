@@ -52,6 +52,7 @@ std::string Names::key(const mbedtls_x509_name& n)
     }
 
     const std::string text = found;
+
     return text == "ST" ? "S" : text == "emailAddress" ? "E" : text;
 }
 

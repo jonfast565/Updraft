@@ -63,6 +63,7 @@ BootMark BootMark::now()
 BootMark BootMark::now()
 {
     timespec otherTimespec{};
+
     clock_gettime(CLOCK_BOOTTIME, &otherTimespec);
 
     const auto id = base::Fs::readFile("/proc/sys/kernel/random/boot_id", 128);

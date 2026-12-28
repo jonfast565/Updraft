@@ -39,17 +39,21 @@ public:
         const QString right = result.w.dir.filePath("signing.key");
         const QString other = result.w.dir.filePath("other.key");
         const QString none = result.w.dir.filePath("no.key");
+
         saved({});
 
         {
             Colleague colleague(result);
+
             colleague.closed();
             REQUIRE(colleague.page()->sealNote().contains("Only whoever approved the script"));
             ScriptWorld::look(colleague.made->window(), "sealed-0-output");
+
             // not a key at all: it says why
             REQUIRE(colleague.give(colleague.made->window(), "openKey", none)
                         .contains("isn't a base64 Ed25519 secret key"));
             colleague.closed();
+
             // someone else's key: every place says that it does not help
             UPDRAFT_COMPARE(colleague.give(colleague.made->window(), "openKey", other), QString());
             UPDRAFT_TRY(colleague.settled() && colleague.board()->sealNote().contains("no key given here opens it"),
@@ -59,6 +63,7 @@ public:
             UPDRAFT_TRY(QuickLook::text(colleague.made->window(), "outputSeal").contains("No key given here opens it"),
                         5000);
             ScriptWorld::look(colleague.results(), "sealed-1-wrong-key");
+
             // the right one, from the results: all of it opens
             UPDRAFT_COMPARE(colleague.give(colleague.results(), "resultsOpenKey", right), QString());
             colleague.opened();
@@ -70,6 +75,7 @@ public:
         {
             // and from the page
             Colleague colleague(result);
+
             colleague.closed();
             colleague.page()->setTab(ScriptsDesk::Script);
             UPDRAFT_TRY(QuickLook::item(colleague.made->window(), "openScriptKey"), 5000);
@@ -81,6 +87,7 @@ public:
 
         {
             const Colleague colleague(result);
+
             colleague.opened();
             UPDRAFT_COMPARE(colleague.said, QStringList());
         }
@@ -89,6 +96,7 @@ public:
 
         {
             const Colleague colleague(result);
+
             colleague.closed();
         }
 
@@ -100,14 +108,18 @@ public:
     void aMarkIsNotBelieved()
     {
         saved({});
+
         test::MarkedCommand server;
         QtFleetClient client;
         PrivateScripts scripts(&client);
+
         scripts.setTrust(server.fleet.trust());
         REQUIRE(client.setServer(QUrl(QString::fromStdString(server.serve())), "admin").isEmpty());
+
         const auto say = [&](const std::string& envelope, bool ordinary = false)
         {
             const std::lock_guard lock(server.mutex());
+
             server.envelope = envelope;
             server.ordinary = ordinary;
         };
@@ -122,7 +134,9 @@ public:
         for (const bool ordinary : { false, true })
         {
             say(server.byPerson(), ordinary);
+
             OutputFeed feed(&client);
+
             UPDRAFT_COMPARE(shown(feed), QString());
             REQUIRE(!feed.sealNote().contains("Opened"));
         }
@@ -130,13 +144,17 @@ public:
         // Without a mark: it calls the script a job for packages, whose output is clear text.
         {
             const std::lock_guard lock(server.mutex());
+
             server.marked = false;
             server.action = "packages";
         }
 
         PrivateScripts another(&client);
+
         another.setTrust(server.fleet.trust());
+
         OutputFeed feed(&client);
+
         UPDRAFT_COMPARE(shown(feed), QString());
     }
 
@@ -144,16 +162,21 @@ public:
     void whatTheServerOpenedSaysSo()
     {
         saved({});
+
         test::MarkedCommand server;
         server.envelope = server.byAutomation();
         QtFleetClient client;
         PrivateScripts scripts(&client);
+
         REQUIRE(client.setServer(QUrl(QString::fromStdString(server.serve())), "admin").isEmpty());
+
         OutputFeed feed(&client);
         ResultsDesk desk(&client);
         ResultsWindows windows(&client, &desk);
+
         feed.show(server.kId, server.kMachine);
         desk.open({ server.kId });
+
         const auto settled = [&]
         {
             return feed.over() && windows.count() == 1 && windows.board()->report().rows.size() == 1 &&
@@ -175,6 +198,7 @@ public:
         // Clear text of what may be a script, and nothing that shows it.
         {
             const std::lock_guard lock(server.mutex());
+
             server.marked = false;
             server.ordinary = true;
             server.action = "packages";
@@ -183,15 +207,20 @@ public:
 
         QtFleetClient another;
         PrivateScripts others(&another);
+
         others.setTrust(server.fleet.trust());
         REQUIRE(another.setServer(client.server(), "admin").isEmpty());
+
         OutputFeed unproven(&another);
+
         unproven.show(server.kId, server.kMachine);
         UPDRAFT_TRY(unproven.over(), 10000);
         REQUIRE((unproven.text().contains(server.kInvented) && unproven.sealNote().contains("can't be checked")));
         UPDRAFT_COMPARE(unproven.sealTone(), int(ui_style::Tone::Warning));
+
         ResultsDesk doubt(&another);
         ResultsWindows doubts(&another, &doubt);
+
         doubt.open({ server.kId });
         UPDRAFT_TRY(doubts.count() == 1 && doubts.board()->text().contains(server.kInvented) &&
                         !doubts.board()->working(),

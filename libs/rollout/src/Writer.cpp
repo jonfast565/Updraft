@@ -80,6 +80,7 @@ base::Json Writer::ring(const Ring& r)
 base::Json Writer::record(const ApprovedRing& r, bool version)
 {
     base::Json json;
+
     json.set("at", base::Time::toIso(r.at));
 
     if (version)

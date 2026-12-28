@@ -23,8 +23,11 @@ namespace updraft::macos9
 long Mac9Files::secondsFromGmt()
 {
     MapLocation where = {};
+
     ReadLocation(&where);
+
     const long low = where.gmtDelta & 0xffffff; // the top byte is the summer time flag
+
     return low & 0x800000 ? low - 0x1000000 : low;
 }
 
@@ -33,6 +36,7 @@ void Mac9Files::useLocalTime()
     const long east = secondsFromGmt();
     const long size = std::labs(east);
     char zone[24];
+
     std::snprintf(zone, sizeof zone, "MAC%c%ld:%02ld", east > 0 ? '-' : '+', size / 3600,
                   size / 60 % 60); // POSIX counts westwards
     setenv("TZ", zone, 1);
@@ -74,6 +78,7 @@ std::vector<legacy::Host::Listed> Mac9Files::list(const std::string& folder)
 std::string Mac9Files::realPath(const std::string& folder) const
 {
     FSSpec spec;
+
     return MacFile::spec(folder, &spec) == noErr ? MacFile::pathOf(spec) : folder;
 }
 
@@ -98,6 +103,7 @@ std::unique_ptr<legacy::Stream> Mac9Files::open(const std::string& path, bool wr
 const std::string& Mac9Files::programPath()
 {
     static const std::string path = findProgram();
+
     return path;
 }
 

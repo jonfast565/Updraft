@@ -37,6 +37,7 @@ bool hash(const std::string& s)
 MachineRegister::Json MachineRegister::note(const std::string& why, const std::string& code)
 {
     auto o = updraft::base::Json().set("message", why).set("ok", false);
+
     return code.empty() ? o : o.set("code", code);
 }
 
@@ -213,6 +214,7 @@ std::string MachineRegister::offerRun(const std::string& machine)
 bool MachineRegister::isOpen(const std::string& machine) const
 {
     const auto row = m_db.queryRow("SELECT access FROM enrolled_machines WHERE machine = ?", { machine });
+
     return row && row->text(0) == "open";
 }
 
@@ -345,6 +347,7 @@ MachineRegister::Answer MachineRegister::renew(const std::string& machine, const
     }
 
     Json chain = Json::parse(currentRow->chain).value_or(Json(Json::Array{}));
+
     // The present key was never used: the machine stopped on the way, and made another one after the key before it.
     const bool instead = !currentRow->before.empty() && next->follows(currentRow->before);
 
@@ -417,6 +420,7 @@ MachineRegister::Json MachineRegister::shown(const updraft::db::Row& q)
                     .set("code", q.text(4))
                     .set("check", q.text(5))
                     .set("chain", Json::parse(q.text(6)).value_or(Json(Json::Array{})));
+
     json.set("vouch", q.text(7)).set("certificate", q.text(8)).set("enrolled", q.text(9));
     return q.text(10).empty() ? json : json.set("asked", q.text(10));
 }
@@ -425,6 +429,7 @@ std::optional<MachineRegister::Json> MachineRegister::entry(const std::string& m
 {
     const auto row =
         m_db.queryRow(std::string("SELECT ") + kColumns + " FROM enrolled_machines WHERE machine = ?", { machine });
+
     return row ? std::optional(shown(*row)) : std::nullopt;
 }
 
@@ -505,6 +510,7 @@ MachineRegister::Answer MachineRegister::addCode(const Json& body, const std::st
     }
 
     const auto count = m_db.scalar("SELECT COUNT(*) FROM enrol_codes");
+
     m_db.execute("DELETE FROM enrol_codes WHERE until < ?", { Time::toIso(now - std::chrono::hours(90 * 24)) });
 
     if (const auto* number = count ? std::get_if<std::int64_t>(&*count) : nullptr; number && *number >= kMostCodes)

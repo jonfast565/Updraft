@@ -30,6 +30,7 @@ void ViewerLine::close()
 {
     {
         const std::lock_guard lock(m_lock);
+
         m_silent = true;
     }
 
@@ -58,18 +59,21 @@ void ViewerLine::end(const std::string& reason)
 bool ViewerLine::over() const
 {
     const std::lock_guard lock(m_lock);
+
     return !m_reason.empty();
 }
 
 bool ViewerLine::ready() const
 {
     const std::lock_guard lock(m_lock);
+
     return m_ready;
 }
 
 void ViewerLine::run()
 {
     Link::Events events;
+
     events.received = [this](const std::string& m)
     {
         received(m);
@@ -81,6 +85,7 @@ void ViewerLine::run()
     };
 
     m_link->open(std::move(events));
+
     std::unique_lock lock(m_lock);
 
     while (m_reason.empty())
@@ -91,6 +96,7 @@ void ViewerLine::run()
         };
 
         m_wake.wait_for(lock, milliseconds(250), hasEnded);
+
         const auto now = Clock::now();
 
         if (!m_reason.empty() || !m_answered)
@@ -115,6 +121,7 @@ void ViewerLine::run()
     }
 
     const std::string reason = m_reason;
+
     lock.unlock();
 
     if (reason == "ended-by-viewer")
@@ -124,7 +131,9 @@ void ViewerLine::run()
 
     m_link->close();
     lock.lock();
+
     const bool silent = m_silent;
+
     lock.unlock();
 
     if (!silent)
@@ -230,11 +239,13 @@ void ViewerLine::hello(const std::string& message)
 
     {
         const std::lock_guard lock(m_sendLock);
+
         m_secure = std::move(keys);
     }
 
     {
         const std::lock_guard lock(m_lock);
+
         m_answered = true;
         m_heard = Clock::now();
     }

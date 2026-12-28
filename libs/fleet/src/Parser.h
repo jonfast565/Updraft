@@ -2,7 +2,7 @@
 // | File:        Parser.h                                                                            |
 // | Description: The class Parser                                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Lexer.h"
@@ -86,6 +86,7 @@ private:
     static bool isKeyword(const std::string& w)
     {
         const auto keywords = RuleSchema::keywords();
+
         return std::find(keywords.begin(), keywords.end(), w) != keywords.end();
     }
 

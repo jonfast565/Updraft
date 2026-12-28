@@ -69,6 +69,7 @@ bool SetupOptions::resolveRoot(const std::string& builtIn, const std::string& gi
         if (!head)
         {
             *err = "cannot read the root certificate " + given;
+
             return false;
         }
 
@@ -81,22 +82,26 @@ bool SetupOptions::resolveRoot(const std::string& builtIn, const std::string& gi
     if (!builtIn.empty() && mine.empty())
     {
         *err = "the root certificate built into this installer is damaged";
+
         return false;
     }
 
     if (!text.empty() && other.empty())
     {
         *err = "--root is not a root certificate: " + given;
+
         return false;
     }
 
     if (!mine.empty() && !other.empty() && mine != other)
     {
         *err = "this installer only trusts its built-in root certificate; --root names another one";
+
         return false;
     }
 
     *key = mine.empty() ? other : mine;
+
     return true;
 }
 

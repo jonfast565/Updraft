@@ -47,12 +47,14 @@ void HelperLink::setHosts(std::vector<boot_net::BootHost> hosts)
 void HelperLink::connect()
 {
     m_client = std::make_unique<ipc::AsyncClient>(m_reactor);
+
     const auto onClosed = [this]
     {
         failed({ kCode, "the boot helper hung up: it has stopped, or was set up for another account" });
     };
 
     m_client->onClosed(onClosed);
+
     const auto onHelperEvent = [this](const std::string& name, const base::Json& params)
     {
         onEvent(name, params);
@@ -154,6 +156,7 @@ void HelperLink::onEvent(const std::string& name, const base::Json& params)
 void HelperLink::failed(const Problem& problem)
 {
     const bool wasRunning = std::exchange(m_running, false);
+
     m_known = false;
     m_client.reset();
     m_retry.start(wasRunning ? std::min(kSoon, m_every) : m_every);
@@ -170,6 +173,7 @@ Problem HelperLink::problemIn(const base::Json& answer)
 
     const std::string code = answer["problem"].asString();
     const bool known = code == "interface" || code == "dnsmasq" || code == "file" || code == "io";
+
     return { known ? code : kCode, "the boot helper: " + answer["detail"].asString() };
 }
 

@@ -3,7 +3,7 @@
 // | Description: Operators with different rights, one of them a stranger, and the trust that         |
 // |              verifies the commands they approve.                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/Operator.h"
@@ -60,6 +60,7 @@ struct People
     std::string code(const std::string& envelope) const
     {
         const auto verified = verify(envelope);
+
         return verified.command ? "accepted" : verified.code.empty() ? verified.error : verified.code;
     }
 };

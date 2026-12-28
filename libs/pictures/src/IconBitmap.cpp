@@ -22,6 +22,7 @@ std::optional<Picture> IconBitmap::read(std::string_view bytes)
     const std::uint32_t head = reader.u32(0);
     const std::uint32_t wide = reader.u32(4);
     const std::uint32_t high = reader.u32(8) / 2;
+
     bitmap.m_bits = reader.u16(14);
 
     const bool plain = reader.u32(16) == 0;
@@ -92,6 +93,7 @@ bool IconBitmap::readRow(int y, Picture* out, bool* opaque)
         }
 
         *opaque = *opaque || colours[3] != 0;
+
         out->set(x, y, colours[2], colours[1], colours[0], colours[3]);
     }
 
@@ -101,6 +103,7 @@ bool IconBitmap::readRow(int y, Picture* out, bool* opaque)
 std::array<std::uint8_t, 4> IconBitmap::pixel(std::uint64_t row, std::uint64_t x)
 {
     const std::uint64_t line = m_rows + row * m_stride;
+
     const auto from = [this](std::uint64_t at, bool four)
     {
         return std::array<std::uint8_t, 4>
@@ -134,6 +137,7 @@ bool IconBitmap::masked(std::uint64_t row, std::uint64_t x) const
     };
 
     const std::uint32_t bits = reader.u8(m_mask + row * m_maskStride + x / 8);
+
     return reader.ok && (bits >> (7 - x % 8) & 1) != 0;
 }
 

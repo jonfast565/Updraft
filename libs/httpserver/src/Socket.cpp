@@ -20,14 +20,18 @@ void Socket::prepare(int fd)
 {
 #ifdef _WIN32
     u_long nb = 1;
+
     ioctlsocket(SOCKET(fd), FIONBIO, &nb);
+
     // a program started from here would otherwise get the socket too, and keep the port busy after this one stops
     SetHandleInformation(HANDLE(SOCKET(fd)), HANDLE_FLAG_INHERIT, 0);
 #else
     ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) | O_NONBLOCK);
     ::fcntl(fd, F_SETFD, FD_CLOEXEC);
+
 #ifdef SO_NOSIGPIPE
     const int one = 1;
+
     ::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one); // macOS; Linux passes MSG_NOSIGNAL to send()
 #endif
 #endif
@@ -88,11 +92,13 @@ int Socket::listenOn(const std::string& address, std::uint16_t port, std::string
     if (::getaddrinfo(address.c_str(), std::to_string(port).c_str(), &hints, &found) != 0 || !found)
     {
         *err = "not a numeric address to listen on: " + address;
+
         return -1;
     }
 
     const int fd = int(::socket(found->ai_family, found->ai_socktype, found->ai_protocol));
     const int one = 1;
+
 #ifdef _WIN32
     // There SO_REUSEADDR lets another program bind the very same port and take its connections.
     constexpr int option = SO_EXCLUSIVEADDRUSE;
@@ -107,6 +113,7 @@ int Socket::listenOn(const std::string& address, std::uint16_t port, std::string
 
     const bool ok = fd >= 0 && bindTo(fd, *found) && ::listen(fd, 128) == 0;
     const std::string why = ok ? std::string() : lastError(); // before anything else sets another
+
     ::freeaddrinfo(found);
 
     if (ok)
@@ -152,6 +159,7 @@ bool Socket::isV6(int fd)
 {
     sockaddr_storage a{};
     socklen_t len = sizeof a;
+
     return ::getsockname(fd, reinterpret_cast<sockaddr*>(&a), &len) == 0 && a.ss_family == AF_INET6;
 }
 
@@ -159,6 +167,7 @@ Peer Socket::peerOf(int fd)
 {
     sockaddr_storage a{};
     socklen_t len = sizeof a;
+
     return ::getpeername(fd, reinterpret_cast<sockaddr*>(&a), &len) == 0 ? peerOf(a) : Peer{};
 }
 

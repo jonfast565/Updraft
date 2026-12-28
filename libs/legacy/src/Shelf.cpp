@@ -15,6 +15,7 @@ using base::Version;
 const char* Shelf::name(By by)
 {
     static constexpr const char* names[kFilters] = { "Category", "State", "Publisher" };
+
     return names[int(by)];
 }
 
@@ -23,6 +24,7 @@ void Shelf::refill(By by, std::vector<std::string> names)
 {
     Filter& filter = m_filters[int(by)];
     const std::string before = filter.names[std::size_t(filter.chosen)];
+
     const auto isBefore = [](const std::string& a, const std::string& b)
     {
         return Text::lower(a) < Text::lower(b);
@@ -41,12 +43,14 @@ void Shelf::refill(By by, std::vector<std::string> names)
     }
 
     const auto same = std::find(filter.names.begin() + 1, filter.names.end(), before);
+
     filter.chosen = filter.chosen == 0 || same == filter.names.end() ? 0 : int(same - filter.names.begin());
 }
 
 void Shelf::fill(std::vector<Package> packages)
 {
     m_all = std::move(packages);
+
     std::vector<std::string> categories;
     std::vector<std::string> publishers;
 
@@ -65,6 +69,7 @@ void Shelf::filter(By by, int index)
 {
     Filter& filter = m_filters[int(by)];
     filter.chosen = index >= 0 && index < int(filter.names.size()) ? index : 0;
+
     arrange();
 }
 
@@ -213,6 +218,7 @@ void Shelf::arrange()
         const Package& package = m_all[x];
         const Package& one = m_all[y];
         const int c = compare(package, one, m_column);
+
         return c != 0 ? (m_descending ? c > 0 : c < 0) : compare(package, one, Name) < 0;
     };
 
@@ -240,6 +246,7 @@ void Shelf::choose(int row)
 const Shelf::Package* Shelf::chosen() const
 {
     const int i = row();
+
     return i < 0 ? nullptr : &at(i);
 }
 

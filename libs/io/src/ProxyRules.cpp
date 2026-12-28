@@ -208,6 +208,7 @@ bool ProxyRules::isLocal(std::string_view host)
     }
 
     static const std::array<unsigned char, 16> loopback{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 };
+
     return address->bytes == loopback;
 }
 
@@ -218,6 +219,7 @@ bool ProxyRules::wildcardMatch(std::string_view pattern, std::string_view text)
     std::size_t t = 0;
     std::size_t star = std::string_view::npos;
     std::size_t mark = 0;
+
     const auto same = [](char a, char b)
     {
         return Text::lower(std::string_view(&a, 1)) == Text::lower(std::string_view(&b, 1));

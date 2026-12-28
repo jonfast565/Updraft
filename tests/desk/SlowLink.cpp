@@ -16,8 +16,10 @@ void SlowLink::send(std::string message)
 {
     m_counter.bytes += message.size();
     ++m_counter.messages;
+
     const std::lock_guard lock(m_lock);
     const auto now = Clock::now();
+
     m_free = std::max(m_free, now) + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(
                                          m_rate > 0 ? double(message.size()) * 8 / m_rate : 0));
     m_queued += message.size();
@@ -29,6 +31,7 @@ void SlowLink::stop()
 {
     {
         const std::lock_guard lock(m_lock);
+
         m_over = true;
     }
 
@@ -58,6 +61,7 @@ void SlowLink::run()
         }
 
         std::string message = std::move(m_line.front().message);
+
         m_queued -= message.size();
         m_line.pop_front();
         lock.unlock();

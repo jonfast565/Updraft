@@ -73,6 +73,7 @@ QString FleetDesk::printed(std::string_view publicKey)
 void FleetDesk::look()
 {
     m_root = KnownFleet::shared().root();
+
     QList<QVariantMap> rows;
 
     const auto now = base::Time::now();
@@ -119,6 +120,7 @@ QString FleetDesk::until() const
 QString FleetDesk::file() const
 {
     const auto& file = m_trust->trust().file();
+
     return file ? tr("Number %1, made %2").arg(file->serial).arg(day(file->issued)) : QString();
 }
 
@@ -222,7 +224,9 @@ void FleetDesk::use(const Certificate& root)
     }
 
     look();
+
     const bool there = m_root && m_root->der() == root.der();
+
     say(there ? QString() : tr("This fleet has a newer root certificate, which is kept."),
         there ? tr("Compare the fingerprint with whoever set the fleet up.") : QString());
 }

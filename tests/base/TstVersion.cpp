@@ -34,7 +34,9 @@ public:
     {
         UPDRAFT_FETCH(std::string, in);
         UPDRAFT_FETCH(std::string, out);
+
         const auto version = ::updraft::base::Version::parse(in);
+
         REQUIRE(version);
         UPDRAFT_COMPARE(version->toString(), out);
     }
@@ -68,6 +70,7 @@ public:
         {
             const auto version = *::updraft::base::Version::parse(ordered[i]);
             const auto parsedVersion = *::updraft::base::Version::parse(ordered[i + 1]);
+
             REQUIRE_MESSAGE(version < parsedVersion, (ordered[i] + " < " + ordered[i + 1]).c_str());
             REQUIRE(parsedVersion > version);
         }
@@ -109,7 +112,9 @@ public:
         UPDRAFT_FETCH(std::string, range);
         UPDRAFT_FETCH(std::string, version);
         UPDRAFT_FETCH(bool, inside);
+
         const auto parsedRange = ::updraft::base::VersionRange::parse(range);
+
         REQUIRE(parsedRange);
         UPDRAFT_COMPARE(parsedRange->contains(*::updraft::base::Version::parse(version)), inside);
     }
@@ -119,6 +124,7 @@ public:
     void platformId()
     {
         const std::string id = ::updraft::base::Platform::currentPlatformId();
+
         REQUIRE((id.find('-') != std::string::npos));
         REQUIRE(!::updraft::base::Text::contains(id, "unknown"));
         UPDRAFT_COMPARE(::updraft::base::Platform::machineId(), ::updraft::base::Platform::machineId());

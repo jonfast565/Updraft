@@ -17,6 +17,7 @@ void FakeServer::serve(test::FakeMachine& m)
         if (unreachable)
         {
             *why = "nobody answers";
+
             return nullptr;
         }
 

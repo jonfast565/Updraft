@@ -33,6 +33,7 @@ public:
     void accountsAreChosenNotTyped()
     {
         SendWorld world;
+
         const auto accounts = [&](const QString& id, const char* names)
         {
             world.post(R"({"type":"accounts","machine":")" + id.toStdString() + R"(","report":{"accounts":[)" + names +
@@ -40,11 +41,14 @@ public:
         };
 
         const QString first = world.client.machines()[0][u"id"].toString();
+
         accounts(
             first,
             R"({"name":"root","enabled":"yes","admin":"yes","fixed":"system"},{"name":"anna","enabled":"yes","admin":"no"})");
         world.desk.begin({ CommandAction::LocalAccount, {}, {}, std::nullopt, {} });
+
         auto* form = world.desk.formOf<LocalAccountForm>();
+
         UPDRAFT_TRY(form->names().size() == 2, 5000);
         UPDRAFT_COMPARE(
             form->names(),
@@ -87,9 +91,12 @@ public:
     void eachStepSaysWhatItNeeds()
     {
         SendWorld world;
+
         world.desk.begin({});
         UPDRAFT_COMPARE(world.desk.target()->kind(), int(TargetModel::Nobody)); // nobody until one says so
+
         auto* form = world.desk.formOf<ActionForm>();
+
         UPDRAFT_COMPARE(form->product(), QString("acme-app")); // the only one there is
         REQUIRE(world.desk.whyNot().contains("version"));
         form->setVersion("two");
@@ -118,8 +125,11 @@ public:
     void aMessageIsCheckedAndArrives()
     {
         SendWorld world;
+
         world.desk.begin({ CommandAction::Message, {}, {}, std::nullopt, SendWorld::only(SendWorld::kLab) });
+
         auto* form = world.desk.formOf<MessageForm>();
+
         UPDRAFT_COMPARE(form->titleProblem(), QString()); // nothing is typed yet
         REQUIRE(!world.desk.whyNot().isEmpty());
         form->setTitle(QString(81, 'a'));
@@ -142,6 +152,7 @@ public:
         UPDRAFT_TRY_COMPARE(world.client.commands().size(), 1, 10000);
         UPDRAFT_COMPARE(SentCommand::describe(world.client.commands()[0].toObject()),
                         QString("Message: Printer moved"));
+
         const auto named = [](const QString& action)
         {
             return SentCommand::describe({ { "action", action } });
@@ -157,11 +168,14 @@ public:
     {
         using Kind = fleet::TaskSchedule::Kind;
         TimesForm form;
+
         form.begin("clean.sh");
         REQUIRE((!form.on() && form.problem().isEmpty() && !form.schedule()));
         form.setOn(true);
         UPDRAFT_COMPARE(form.problem(), QString());
+
         const auto daily = form.schedule();
+
         REQUIRE((daily && daily->kind == Kind::Daily && daily->atMinute == 180 && daily->windowMinutes == 120 &&
                  daily->days.empty()));
         form.setName(" ");
@@ -187,12 +201,17 @@ public:
         }
 
         const QDate last = QDate::currentDate().addDays(10);
+
         form.setDate(last.toString(Qt::ISODate));
+
         const auto schedule = form.schedule();
+
         REQUIRE(schedule);
         REQUIRE((schedule->atMinute == 22 * 60 + 30 && schedule->days == std::set<int>{ 1 } &&
                  schedule->name == "Clean up"));
+
         TimesForm same; // sent again, it starts from the same
+
         same.begin("other", schedule);
         REQUIRE(same.schedule() == schedule);
         UPDRAFT_COMPARE(same.date(), last.toString(Qt::ISODate));
@@ -208,6 +227,7 @@ public:
     void daysInWordsAreShownAsTheyAreTyped()
     {
         TimesForm form;
+
         form.begin("clean.sh");
         form.setOn(true);
         form.setKind(TimesForm::Words);
@@ -243,11 +263,16 @@ public:
         // a start in the past is kept when it is sent again: the same Fridays
         const QDate today = QDate::currentDate();
         const QDate friday = today.addDays(-21 - (today.dayOfWeek() + 2) % 7);
+
         UPDRAFT_COMPARE(friday.dayOfWeek(), 5);
         form.setFrom(friday.toString(Qt::ISODate));
+
         const auto schedule = form.schedule();
+
         REQUIRE(schedule);
+
         TimesForm same;
+
         same.begin("other", schedule);
         UPDRAFT_COMPARE(same.kind(), int(TimesForm::Words));
         UPDRAFT_COMPARE(same.from(), friday.toString(Qt::ISODate));
@@ -258,10 +283,12 @@ public:
         // the calendar marks those days and no others, and ends where they do
         int marked = 0;
         int turns = 0;
+
         const auto count = [&](const QVariant& month)
         {
             const QVariantMap map = month.toMap();
             const QDate first = QLocale().toDate("1 " + map["name"].toString(), "d MMMM yyyy");
+
             UPDRAFT_COMPARE(map["offset"].toInt(), (first.dayOfWeek() - int(QLocale().firstDayOfWeek()) + 7) % 7);
 
             for (const QVariant& d : map["days"].toList())
@@ -296,6 +323,7 @@ public:
     void itIsApprovedAndArrives()
     {
         SendWorld world;
+
         world.install("2.0.0", SendWorld::only(SendWorld::kLab));
         world.desk.next();
         UPDRAFT_COMPARE(world.desk.step(), int(SendDesk::Review)); // whom it is for was known
@@ -304,7 +332,9 @@ public:
         REQUIRE(!world.desk.whyNot().isEmpty());
         world.desk.key()->use(world.key(world.alex));
         UPDRAFT_COMPARE(world.desk.whyNot(), QString());
+
         bool done = false;
+
         const auto onFinished = [&]
         {
             done = true;
@@ -324,12 +354,14 @@ public:
     void whatIsLostHasToBeAgreedTo()
     {
         SendWorld world;
+
         world.desk.begin({ CommandAction::Restart, {}, {}, std::nullopt, SendWorld::only(SendWorld::kLab) });
         world.desk.next();
         world.desk.key()->use(world.key(world.alex));
         REQUIRE(world.desk.whyNot().contains("lost"));
         world.desk.setUnderstood(true);
         UPDRAFT_COMPARE(world.desk.whyNot(), QString());
+
         // removing: agreed to for these names, asked again for others
         fleet::Packages packages;
         packages.op = fleet::Packages::Op::Remove;
@@ -355,6 +387,7 @@ public:
     void aProductIsRemovedOnlyWhenThatIsAgreedTo()
     {
         SendWorld world;
+
         world.report(SendWorld::kLobby, "macos-arm64", "Lobby", "", "{}"); // it knows the product, and has it no more
         world.client.refresh();
         UPDRAFT_TRY(world.nothingInstalled(SendWorld::kLobby), 10000);
@@ -368,7 +401,9 @@ public:
         });
         UPDRAFT_COMPARE(world.desk.sentence(), QString("Remove acme-app"));
         REQUIRE((world.desk.formOf<ActionForm>()->takesProduct() && !world.desk.formOf<ActionForm>()->takesVersion()));
+
         const QVariantList not_ = world.desk.refusals();
+
         REQUIRE(not_.size() == 1);
         UPDRAFT_COMPARE(not_[0].toMap()["machine"].toString() + ": " + not_[0].toMap()["why"].toString(),
                         QString("Lobby: Not installed"));
@@ -389,6 +424,7 @@ public:
     void aWideReachIsCounted()
     {
         SendWorld world(22);
+
         world.install("3.0.0", { true, {}, {} });
         world.desk.next();
         world.desk.key()->use(world.key(world.alex));
@@ -404,6 +440,7 @@ public:
     void twoSignaturesCanNotBeLeftOut()
     {
         SendWorld world(2, { "install" });
+
         world.install("3.0.0", SendWorld::only(SendWorld::kLab));
         world.desk.next();
         world.desk.setSecond(false);
@@ -413,6 +450,7 @@ public:
         world.desk.next();
         UPDRAFT_TRY_COMPARE(world.count("/admin/pending", "pending"), 1, 10000);
         UPDRAFT_COMPARE(world.sent(), 0);
+
         // a key that may not sign this is refused here, and the sheet stays
         world.desk.begin(
         {
@@ -438,6 +476,7 @@ public:
     {
         SendWorld world;
         TargetModel* model = world.desk.target();
+
         world.install("3.0.0", { false, {}, { SendWorld::kLab.toStdString(), "00000000000000ff" } });
         UPDRAFT_COMPARE(model->ticked(), 1); // one that is gone is left out
         model->setSearch("lobby");
@@ -461,8 +500,11 @@ public:
     void namesAreCheckedAsTheyAreTyped()
     {
         SendWorld world;
+
         world.desk.begin({ CommandAction::Collect, {}, {}, std::nullopt, {} });
+
         auto* collect = world.desk.formOf<CollectForm>();
+
         UPDRAFT_TRY_COMPARE(collect->lists()->rows()->count(), 1, 10000); // offered, from what the lab host reported
         REQUIRE(!collect->lists()->problem("../etc").isEmpty());
         REQUIRE(!collect->lists()->add("nginx ../etc")); // one bad name takes none of them along
@@ -475,7 +517,9 @@ public:
         UPDRAFT_COMPARE(world.desk.refusals()[0].toMap()["why"].toString(), QString("Has no list “mail”"));
 
         world.desk.setAction("packages");
+
         auto* packages = world.desk.formOf<PackagesForm>();
+
         REQUIRE(!packages->names()->problem("-y").isEmpty());
         REQUIRE(packages->names()->add("htop=3.3.0-4"));
         UPDRAFT_COMPARE(packages->problem(), QString());
@@ -491,7 +535,9 @@ public:
         UPDRAFT_COMPARE(world.desk.refusals()[0].toMap()["machine"].toString(),
                         QString("Lobby")); // not a Windows machine
         REQUIRE(packages->cautions().join(' ').contains("Security fixes wait too"));
+
         const auto built = packages->build({ world.desk.target()->target(), QDateTime::currentDateTimeUtc(), 1, 60 });
+
         REQUIRE_MESSAGE(built.command, built.error);
         UPDRAFT_COMPARE(QString::fromStdString(built.command->packages.until),
                         QDate::currentDate().addDays(3).toString(Qt::ISODate));
@@ -504,8 +550,11 @@ public:
     void aDownloadIsKnownByItsLocalCopy()
     {
         SendWorld world;
+
         world.desk.begin({ CommandAction::Fetch, {}, {}, std::nullopt, {} });
+
         auto* form = world.desk.formOf<FetchForm>();
+
         form->setAddress("http://mirror.example.com/a.iso");
         REQUIRE(!form->addressProblem().isEmpty());
         form->setAddress("https://mirror.example.com/a%20b.iso");
@@ -515,7 +564,9 @@ public:
         REQUIRE(!form->shaProblem().isEmpty());
         form->setSize("0");
         REQUIRE(!form->sizeProblem().isEmpty());
+
         const QByteArray content(9 << 20, 'x');
+
         form->readCopy(world.file("copy.iso", content));
         REQUIRE(form->reading());
         REQUIRE(!world.desk.whyNot().isEmpty());

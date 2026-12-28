@@ -2,7 +2,7 @@
 // | File:        WindowsRegistryEnvBackend.h                                                         |
 // | Description: Changes PATH and environment variables where Windows keeps them, in the registry.   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Platform.h"
@@ -30,6 +30,7 @@ private:
     static std::string winPath(const std::string& p)
     {
         std::string clean = base::Fs::cleanPath(Strings::normalizePath(p));
+
         std::replace(clean.begin(), clean.end(), '/', '\\');
         return clean;
     }

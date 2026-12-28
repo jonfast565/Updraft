@@ -14,12 +14,14 @@ using Op = fleet::JobControl::Op;
 bool JobControls::scheduled(const QJsonObject& job)
 {
     const QString code = job.value(u"code").toString();
+
     return job.value(u"outcome").toString() == u"applied" && (code == u"scheduled" || code == u"task-paused");
 }
 
 bool JobControls::standsForRuns(const QJsonObject& job)
 {
     const QString code = job.value(u"code").toString();
+
     return code == u"scheduled" || code.startsWith(u"task-");
 }
 
@@ -171,6 +173,7 @@ QString JobControls::describe(const QJsonObject& job)
     }
 
     QJsonObject object = job; // the rollouts list names the subject by action
+
     object.insert(QStringLiteral("file"), subject);
     object.insert(QStringLiteral("hosts"), subject);
     object.insert(QStringLiteral("product"),

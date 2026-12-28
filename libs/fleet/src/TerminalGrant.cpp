@@ -15,6 +15,7 @@ bool TerminalGrant::read(const Json& o, TerminalGrant* out, std::string* why)
     }
 
     *out = std::move(grant);
+
     return true;
 }
 

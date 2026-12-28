@@ -12,6 +12,7 @@ void FileVersion::look(short volume, long folder)
     WDPBRec pb = {};
     pb.ioVRefNum = volume;
     pb.ioWDDirID = folder;
+
     PBHSetVolSync(&pb);
 }
 
@@ -27,10 +28,13 @@ std::string FileVersion::of(const std::string& path)
 
     const short ours = CurResFile();
     WDPBRec before = {};
+
     PBHGetVolSync(&before);
     look(file.vRefNum, file.parID);
     SetResLoad(false); // none of its code
+
     const short opened = OpenRFPerm(file.name, 0, fsRdPerm);
+
     SetResLoad(true);
     look(before.ioWDVRefNum, before.ioWDDirID);
 
@@ -42,6 +46,7 @@ std::string FileVersion::of(const std::string& path)
 
     constexpr long kText = 6; // after the numbers and the country
     std::string out;
+
     UseResFile(opened);
 
     const Handle about = Get1Resource('vers', 1);

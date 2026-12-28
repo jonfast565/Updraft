@@ -159,6 +159,7 @@ UpdatesModel::Row UpdatesModel::row(const ProductView& p) const
 
     const QString phase = work.value(u"phase").toString();
     const bool runs = work.value(u"state").toString() == u"running";
+
     row.group = Group::Working;
     row.line = runs && !phase.isEmpty() ? WorkWords::phaseName(phase) : WorkWords::stateText(work);
     row.tone = WorkWords::held(work) ? Tone::Warning : Tone::Accent;

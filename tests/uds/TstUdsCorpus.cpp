@@ -53,7 +53,9 @@ public:
         {
             const auto content = base::Fs::readFile((raw + '/' + n), 64 << 20);
             const auto parsed = content ? base::Json::parse(*content, nullptr, po) : std::nullopt;
+
             REQUIRE_MESSAGE(parsed, (n).c_str());
+
             const Json rec = Packer::tokenize(*parsed);
             std::map<std::string, std::string> mine;
 
@@ -100,8 +102,10 @@ public:
     {
         Corpus corpus;
         std::string why;
+
         REQUIRE_MESSAGE(readCorpus(&corpus, &why), (why).c_str());
         REQUIRE(corpus.records.size() > 1000);
+
         Trees trees(corpus);
         int failures = 0;
 

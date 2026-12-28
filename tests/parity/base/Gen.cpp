@@ -36,6 +36,7 @@ updraft::base::XmlElement Gen::tree(int depth)
     for (int i = int(m_rng.bounded(3)); i > 0; --i)
     {
         std::string currentText = name() + std::to_string(i); // attribute names must be unique
+
         element.attributes.emplace_back(currentText, text());
     }
 

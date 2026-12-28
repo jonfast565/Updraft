@@ -3,7 +3,7 @@
 // | Description: A new, empty folder under the system temp folder, removed with everything in it     |
 // |              when this goes away.                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Path.h"
@@ -63,6 +63,7 @@ private:
         }
 
         std::error_code error;
+
         std::filesystem::create_directories(Path::of(Path::dirOf(t)), error);
 
         static const char digits[] = "abcdefghijklmnopqrstuvwxyz0123456789";

@@ -19,6 +19,7 @@ bool Check::pinnedUrl(std::string_view s)
 
     const bool loopback = url->scheme() == "http" && (url->host() == "127.0.0.1" || url->host() == "localhost" ||
                                                       url->host() == "[::1]"); // a local mirror, as with report.url
+
     return (url->scheme() == "https" || loopback) && !url->host().empty() && url->userInfo().empty() &&
            !url->hasFragment();
 }

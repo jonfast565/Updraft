@@ -97,6 +97,7 @@ std::string AccountAdmin::edit(const std::string& id, const By& by, const std::s
                                const std::function<std::string(Account&)>& change, bool endSessions)
 {
     std::string name;
+
     const auto changeAccount = [&]() -> std::string
     {
         auto found = m_store.byId(id);
@@ -347,6 +348,7 @@ std::string AccountAdmin::newRecoveryCodes(const std::string& id, const std::vec
 std::string AccountAdmin::link(const std::string& id, const std::string& from, const By& by)
 {
     std::string fromName;
+
     const auto change = [&](Account& a) -> std::string
     {
         auto other = m_store.byId(from);
@@ -417,6 +419,7 @@ std::string AccountAdmin::setSettings(const std::map<std::string, bool>& values,
     };
 
     std::string detail;
+
     const auto change = [&]() -> std::string
     {
         for (const auto& [name, on] : values)
@@ -466,6 +469,7 @@ std::vector<std::string> AccountAdmin::freshRecoveryCodes()
     for (int i = 0; i < 10; ++i)
     {
         const std::string lower = base::Text::lower(base::Base32::encode(base::Crypto::randomBytes(10)));
+
         out.push_back(lower.substr(0, 4) + "-" + lower.substr(4, 4) + "-" + lower.substr(8, 4) + "-" +
                       lower.substr(12, 4));
     }
@@ -476,6 +480,7 @@ std::vector<std::string> AccountAdmin::freshRecoveryCodes()
 std::string AccountAdmin::plainRecoveryCode(const std::string& typed)
 {
     const auto raw = typed.size() > 40 ? std::nullopt : base::Base32::decode(typed);
+
     return raw && raw->size() == 10 ? base::Text::lower(base::Base32::encode(*raw)) : std::string();
 }
 

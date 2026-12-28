@@ -30,6 +30,7 @@ bool StaticLayout::validSegment(std::string_view s)
     }
 
     const std::size_t units = base::Text::utf16Length(s);
+
     return units > 0 && units <= 200 && base::Text::fromUtf16(base::Text::toUtf16(s)) == s; // valid UTF-8 only
 }
 
@@ -87,6 +88,7 @@ std::string StaticLayout::under(const std::string& base, const std::string& rela
     }
 
     const auto resolved = base::Url::resolve(*root, encoded);
+
     return resolved ? resolved->toString() : std::string();
 }
 
@@ -107,6 +109,7 @@ std::string StaticLayout::indexJson(const std::string& tag,
     }
 
     Json json;
+
     json.set("tag", tag).set("published", base::Time::toIso(base::Time::now())).set("assets", std::move(list));
     return json.dump(4) + "\n";
 }
@@ -161,6 +164,7 @@ bool StaticLayout::writeRelease(const std::string& root, const std::string& prod
     }
 
     std::error_code ec;
+
     // keep what is already published there, replacing assets of the same name
     std::map<std::string, std::int64_t> listed = listedIn(dir);
 
@@ -173,6 +177,7 @@ bool StaticLayout::writeRelease(const std::string& root, const std::string& prod
 
         const auto dest = base::Fs::path(dir + "/" + name);
         const auto tmp = base::Fs::path(dir + "/" + name + ".tmp");
+
         std::filesystem::remove(tmp, ec);
 
         if (take == Take::Copy && !std::filesystem::copy_file(base::Fs::path(source), tmp, ec))
@@ -191,6 +196,7 @@ bool StaticLayout::writeRelease(const std::string& root, const std::string& prod
     }
 
     std::vector<std::pair<std::string, std::int64_t>> assets(listed.begin(), listed.end());
+
     // readable like the assets next to it (a web server serves the folder), replaced in one rename
     if (!base::Fs::writeFileAtomic(dir + "/index.json", indexJson(tag, assets), base::Fs::Access::KeepOrShared))
     {

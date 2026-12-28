@@ -43,6 +43,7 @@ bool CatalogReader::number(const base::Json& v, const std::string& what, std::in
     }
 
     *out = *number;
+
     return true;
 }
 
@@ -56,6 +57,7 @@ bool CatalogReader::time(const base::Json& v, const std::string& what, base::Tim
     }
 
     *out = *iso;
+
     return true;
 }
 
@@ -110,6 +112,7 @@ bool CatalogReader::text(const base::Json& o, const char* key, const std::string
     }
 
     *out = one;
+
     return true;
 }
 
@@ -121,6 +124,7 @@ bool CatalogReader::flag(const base::Json& o, const char* key, const std::string
     }
 
     *out = o[key].asBool(*out);
+
     return true;
 }
 
@@ -184,6 +188,7 @@ bool CatalogReader::release(const base::Json& o, Grant* g)
     }
 
     Grant::Vendor vendor;
+
     const auto licence = [](std::string_view s)
     {
         return !s.empty() && base::Text::utf16Length(s) <= 120 && ApproverLabel::revealed(s) == s &&
@@ -260,6 +265,7 @@ bool CatalogReader::catalog(const base::Json& o, Catalog* c)
     }
 
     c->validDays = int(days.value_or(0));
+
     const auto read = [&](const base::Json& v)
     {
         return category(v, c);

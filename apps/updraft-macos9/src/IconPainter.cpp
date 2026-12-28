@@ -62,6 +62,7 @@ void IconPainter::draw(const legacy::View::Package& package, int side, Point at,
 {
     const std::string picture =
         side == SoftwareIcon::kLarge ? SoftwareIcons::marked(bytes(package), package.mark()) : bytes(package);
+
     colors() ? colored(picture, side, at, paper) : dotted(picture, side, at);
 }
 
@@ -69,15 +70,21 @@ void IconPainter::draw(const legacy::View::Package& package, int side, Point at,
 void IconPainter::copy(BitMap* from, int side, Point at, short mode)
 {
     GrafPtr port = nullptr;
+
     GetPort(&port);
+
     const Rect to = { at.v, at.h, short(at.v + side), short(at.h + side) };
+
     Ink::use(Ink::kBlack);
+
     RGBColor before = {};
 
     if (MacSystem::color())
     {
         GetBackColor(&before);
+
         RGBColor white = Ink::kWhite;
+
         RGBBackColor(&white);
     }
 
@@ -106,6 +113,7 @@ void IconPainter::colored(const std::string& bytes, int side, Point at, RGBColor
     const std::string rgb = SoftwareIcons::on(
         bytes, side, { part(paper.red), part(paper.green), part(paper.blue), 255 }, SoftwareIcons::Colours::All);
     std::string pixels;
+
     pixels.reserve(rgb.size() / 3 * 4);
 
     for (std::size_t i = 0; i + 2 < rgb.size(); i += 3)
@@ -123,6 +131,7 @@ void IconPainter::colored(const std::string& bytes, int side, Point at, RGBColor
     map.cmpCount = 3;
     map.cmpSize = 8;
     map.pmTable = reinterpret_cast<CTabHandle>(table);
+
     copy(reinterpret_cast<BitMap*>(&map), side, at, kDither);
 }
 

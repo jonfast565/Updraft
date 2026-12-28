@@ -152,6 +152,7 @@ public:
             const bool want = reference::validateField(f, value, &qn, &qw);
             const bool got = validateField(f, value.toStdString(), &sn, &sw);
             const QString ctx = QStringLiteral("%1 '%2'").arg(QString::fromStdString(f.kind), value);
+
             REQUIRE_MESSAGE(got == want, qPrintable(ctx));
 
             if (want)

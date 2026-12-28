@@ -55,6 +55,7 @@ std::optional<MachineAbout::Change> MachineAbout::Change::parse(const Json& body
     const auto refuse = [&](const char* reason)
     {
         *why = reason;
+
         return std::nullopt;
     };
 
@@ -102,6 +103,7 @@ std::optional<MachineAbout::Change> MachineAbout::Change::toValues(const Json& s
     const auto refuse = [&](const std::string& reason)
     {
         *why = reason;
+
         return std::nullopt;
     };
 
@@ -209,6 +211,7 @@ bool MachineAbout::apply(const Change& c, const MachineCategories& categories, E
         if (owner && !owner->values.empty())
         {
             *why = "\"" + t + "\" would be a value of " + owner->name + ", which is set as a category";
+
             return false;
         }
     }
@@ -216,6 +219,7 @@ bool MachineAbout::apply(const Change& c, const MachineCategories& categories, E
     if (!c.values && categories.valuesIn(e->tags) != before)
     {
         *why = "a category's value is not removed as a tag";
+
         return false;
     }
 
@@ -225,6 +229,7 @@ bool MachineAbout::apply(const Change& c, const MachineCategories& categories, E
     }
 
     *why = "a machine can have at most " + std::to_string(MachineTags::kMaxTags) + " tags";
+
     return false;
 }
 

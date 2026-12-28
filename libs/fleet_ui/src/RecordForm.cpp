@@ -110,6 +110,7 @@ void RecordForm::refresh()
     for (int i = 0; i < all.size(); ++i)
     {
         auto wrong = faults(i);
+
         const auto matches = [](const Fault& f)
         {
             return !f.missing;
@@ -236,6 +237,7 @@ void RecordForm::openFile(const QString& path)
 {
     const QString why = read(path);
     const QString name = QFileInfo(path).fileName();
+
     say(why.isEmpty() ? tr("Opened %1.").arg(name) : tr("%1 was not opened: %2.").arg(name, why), !why.isEmpty());
     m_undoable = m_undoable || why.isEmpty();
     refresh();
@@ -260,6 +262,7 @@ void RecordForm::saveFile(const QString& path)
     std::string why;
     const bool ok =
         problem().isEmpty() && base::Fs::writeFileAtomic(path.toStdString(), text(), base::Fs::Access::Private, &why);
+
     say(ok ? tr("Saved, readable only by you.")
            : tr("Not saved: %1.").arg(why.empty() ? problem() : QString::fromStdString(why)),
         !ok);

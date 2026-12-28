@@ -27,6 +27,7 @@ RestartNotice::RestartNotice(const client::RestartPlan& plan, QObject* parent)
 void RestartNotice::setPlan(const client::RestartPlan& plan)
 {
     m_plan = plan;
+
     const bool going = plan.phase == Phase::Restarting;
     QStringList lines;
 
@@ -69,6 +70,7 @@ QString RestartNotice::latest() const
 bool RestartNotice::canHour() const
 {
     const QDateTime hour = QDateTime::currentDateTime().addSecs(3600);
+
     return m_plan.postpone && hour > local(m_plan.at) && hour < local(m_plan.latest);
 }
 
@@ -90,6 +92,7 @@ QString RestartNotice::countdown() const
 void RestartNotice::postponeLatest()
 {
     const qint64 secs = QDateTime::currentDateTime().secsTo(local(m_plan.latest));
+
     emit postponeRequested(int(std::clamp<qint64>(secs / 60 + 1, 1, 7 * 24 * 60)));
 }
 

@@ -30,6 +30,7 @@ bool CryptoApi::fill(void* to, DWORD size)
     }
 
     const bool ok = random(p, size, static_cast<BYTE*>(to)) != 0;
+
     release(p, 0);
     return ok;
 }

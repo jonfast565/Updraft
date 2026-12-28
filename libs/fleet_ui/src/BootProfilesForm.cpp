@@ -127,6 +127,7 @@ QString BootProfilesForm::systemName(Profile::Kind k)
     };
 
     const QString name = q(Netboot::kindName(k));
+
     return names.value(name, name);
 }
 
@@ -243,6 +244,7 @@ FileRef* BootProfilesForm::fileOf(Profile& profile, const QString& key)
     if (key.startsWith(u"drivers."))
     {
         const int index = key.section(u'.', 1, 1).toInt();
+
         return index >= 0 && index < int(profile.drivers.size()) ? &profile.drivers[std::size_t(index)] : nullptr;
     }
 
@@ -281,6 +283,7 @@ QString BootProfilesForm::valueOf(int index, const QString& field) const
     }
 
     const FileRef* file = fileOf(profile, field.section(u'.', 0, -2));
+
     return !file ? QStringLiteral("?") : q(field.endsWith(u".name") ? file->name : file->sha256);
 }
 
@@ -331,6 +334,7 @@ QString BootProfilesForm::problemText(const QString& field, const QString& value
 {
     const QString hash =
         field.endsWith(u".sha256") ? LocalCopy::shaProblem(value) : QString(); // it says how many digits there are
+
     return hash.isEmpty() ? RecordForm::problemText(field, value, text) : hash;
 }
 
@@ -509,6 +513,7 @@ void BootProfilesForm::putFiles()
     {
         Profile profile = *chosen;
         const QVariantMap wrong = problems();
+
         const auto row = [&](const QString& key, bool needed, bool driver)
         {
             const FileRef* file = fileOf(profile, key);
@@ -570,6 +575,7 @@ void BootProfilesForm::putFiles()
 void BootProfilesForm::take(const QString& file, const QString& name)
 {
     const QString hash = knownHash(name); // looked up first: afterwards the old file's would count as this one's
+
     set(file + QStringLiteral(".name"), name);
     set(file + QStringLiteral(".sha256"), hash);
 }
@@ -580,9 +586,11 @@ QString BootProfilesForm::knownHash(const QString& name) const
     {
         const Profile& profile = item.entry;
         const auto files = Netboot::files(profile.kind);
+
         const auto isKnown = [&](const auto& slot)
         {
             const FileRef& file = profile.*slot.file;
+
             return q(file.name) == name && !file.sha256.empty();
         };
 
@@ -617,7 +625,9 @@ void BootProfilesForm::removeDriver(const QString& file)
 
     m_copy.stop();
     touched();
+
     auto& all = m_all.current()->drivers;
+
     all.erase(all.begin() + file.section(u'.', 1, 1).toInt());
     refresh();
 }
@@ -640,6 +650,7 @@ void BootProfilesForm::readCopy(const QString& file, const QString& path)
 
     touched();
     m_readingFor = fileLabel(file);
+
     auto out = [this, file, id = m_all.chosen()](const LocalCopy::Identity& i)
     {
         Profile* profile = m_all.find(id);
@@ -745,12 +756,14 @@ const QStringList& BootProfilesForm::examples()
 
         return out;
     }();
+
     return all;
 }
 
 QString BootProfilesForm::whyNoExample() const
 {
     const Profile* profile = m_all.current();
+
     return !profile || profile->config.empty() || examples().contains(q(profile->config))
                ? QString()
                : tr("The answer file is not empty.");

@@ -38,6 +38,7 @@ std::vector<std::string> BlockDevices::list(const std::string& dir) const
 std::string BlockDevices::line(const std::string& file) const
 {
     const auto text = Fs::readFile(m_root + file, 4096);
+
     return text ? base::Text::trimmed(*text) : std::string();
 }
 
@@ -198,6 +199,7 @@ BlockDevices::Luks BlockDevices::luks(const std::string& name, int depth) const
     }
 
     static const char* const kDisks[] = { "sd", "nvme", "vd", "hd", "xvd", "mmcblk" };
+
     const auto matches = [&](const char* p)
     {
         return name.starts_with(p);

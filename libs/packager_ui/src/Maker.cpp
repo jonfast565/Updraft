@@ -82,6 +82,7 @@ std::string Maker::upload(const std::string& folder, const Order& o) const
 
     const auto repo = RepoRef::parse(o.repo);
     const auto done = GitHubPublisher(o.to).publishRelease({ repo.owner, repo.repo }, upload, m_host.work.step);
+
     return done ? std::string() : done.error().message;
 }
 

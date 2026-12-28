@@ -3,7 +3,7 @@
 // | Description: Everything the suites of the agent include, with helpers that run an engine until   |
 // |              it has nothing left to do.                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/FakeGitHub.h"
@@ -38,13 +38,16 @@ namespace agenttest
 inline bool runUntilIdle(AgentEngine& e, int timeoutMs = 30000)
 {
     bool idle = false;
+
     const auto onIdle = [&]
     {
         idle = true;
     };
 
     const int id = e.addIdleListener(onIdle);
+
     e.checkNow();
+
     const auto done = [&]
     {
         return idle;

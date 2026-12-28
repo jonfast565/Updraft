@@ -3,7 +3,7 @@
 // | Description: Mac OS X on PowerPC and Intel: packages through installer, applications from        |
 // |              StuffIt archives and disk images, shell scripts and AppleScripts.                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "MacOSXComputer.h"
@@ -70,6 +70,7 @@ public:
     std::string systemName() const override
     {
         const std::string text = systemVersion();
+
         return text.empty() ? text : "Mac OS X " + text;
     }
 

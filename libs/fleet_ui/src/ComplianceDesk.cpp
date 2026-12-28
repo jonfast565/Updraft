@@ -36,6 +36,7 @@ ComplianceDesk::ComplianceDesk(ConsoleCore* core, QObject* parent)
       m_days({ "name", "value" })
 {
     m_ask = [](const SureQuestion&, const std::function<void()>&) {}; // nobody to ask: nothing is given up
+
     m_askPath = [](File f)
     {
         if (f == ImportFile)
@@ -159,6 +160,7 @@ void ComplianceDesk::showMachines()
             const QJsonObject object = v.toObject();
             const QString id = object.value(u"machine").toString();
             const QString label = object.value(u"label").toString();
+
             there << id;
 
             QVariantMap row
@@ -186,12 +188,14 @@ void ComplianceDesk::showMachines()
     };
 
     const QJsonObject object = result();
+
     const auto all = [](const QJsonObject& o)
     {
         return QVariantMap{ { "line", o.value(u"evidence").toString() }, { "end", QString() } };
     };
 
     fill(&m_failing, object.value(u"failing").toArray(), &m_tickedFailing, all);
+
     const auto showExcepted = [](const QJsonObject& o)
     {
         const QString by = o.value(u"by").toString();
@@ -321,7 +325,9 @@ QString ComplianceDesk::words() const
 QString ComplianceDesk::condition() const
 {
     QJsonObject bare = rule();
+
     bare.remove(u"fix"); // a viewer's copy of it has no text
+
     const auto parsed = RuleParser::fromJson(QtJson::fromQt(bare), nullptr);
 
     if (!parsed)
@@ -330,6 +336,7 @@ QString ComplianceDesk::condition() const
     }
 
     const auto text = fleet::RuleLanguage::printRule(*parsed);
+
     return text ? QString::fromStdString(*text)
                 : tr("It checks a fact the rule language has no name for: %1").arg(bare.value(u"fact").toString());
 }
@@ -398,6 +405,7 @@ QStringList ComplianceDesk::keys(const RowsModel& rows)
 QStringList ComplianceDesk::ticked(const QSet<QString>& set, const RowsModel& rows) const
 {
     QStringList out = keys(rows);
+
     const auto isGone = [&](const QString& id)
     {
         return !set.contains(id);
@@ -538,6 +546,7 @@ void ComplianceDesk::endException()
     }
 
     const QStringList machines = ticked(m_tickedExcepted, m_excepted);
+
     const auto endExceptions = [this, rule = m_chosen, machines]
     {
         m_core->sendEach("DELETE", QStringLiteral("/admin/exceptions/%1/").arg(rule), machines, {},
@@ -578,12 +587,14 @@ void ComplianceDesk::putDays(const QJsonArray& days)
 {
     m_gotDays = true;
     m_points = ChartItem::pointsOf(ComplianceFigures::samples(days));
+
     QList<QVariantMap> rows;
 
     for (const QJsonValue& v : days)
     {
         const QJsonObject object = v.toObject();
         const QString day = object.value(u"day").toString();
+
         rows.prepend(
         {
             { "key", day },
@@ -616,7 +627,9 @@ QString ComplianceDesk::historyWords() const
 void ComplianceDesk::openForm(const QJsonObject& rule)
 {
     m_form.setMachines(m_core->client()->machines());
+
     const bool replace = !rule.isEmpty();
+
     auto now = [this, replace](const QJsonObject& made)
     {
         QString why;
@@ -631,6 +644,7 @@ void ComplianceDesk::openForm(const QJsonObject& rule)
     };
 
     m_form.begin(rule, m_core->rules(), std::move(now));
+
     auto config = [this, self = QPointer(this)](const QJsonArray& machines)
     {
         if (self)
@@ -700,6 +714,7 @@ std::optional<QJsonArray> ComplianceDesk::readRules(const QByteArray& file, QStr
     if (rules->isEmpty())
     {
         *why = tr("There are no rules in it.");
+
         return std::nullopt;
     }
 
@@ -711,6 +726,7 @@ std::optional<QJsonArray> ComplianceDesk::readRules(const QByteArray& file, QStr
         if (ids.contains(id))
         {
             *why = tr("It has two rules with the id %1.").arg(id);
+
             return std::nullopt;
         }
 
@@ -725,6 +741,7 @@ std::optional<QJsonArray> ComplianceDesk::rulesOfJson(const base::Json& json, QS
     if (!json["rules"].isArray())
     {
         *why = tr("There is no list of rules in it.");
+
         return std::nullopt;
     }
 
@@ -740,6 +757,7 @@ std::optional<QJsonArray> ComplianceDesk::rulesOfJson(const base::Json& json, QS
             *why = tr("Rule %1 (%2): %3")
                        .arg(out.size() + 1)
                        .arg(QString::fromStdString(rule["id"].asString()), RuleForm::said(reason));
+
             return std::nullopt;
         }
 
@@ -759,6 +777,7 @@ std::optional<QJsonArray> ComplianceDesk::rulesOfText(const QByteArray& file, QS
                    .arg(parsed.errors.front().line)
                    .arg(parsed.errors.front().column)
                    .arg(QString::fromStdString(parsed.errors.front().message));
+
         return std::nullopt;
     }
 
@@ -779,6 +798,7 @@ QJsonArray ComplianceDesk::merged(const QJsonArray& theirs, const QJsonArray& ou
     for (const QJsonValue& value : ours)
     {
         QJsonObject mine = value.toObject();
+
         const auto matches = [&](const QJsonValue& rule)
         {
             return rule[u"id"] == mine.value(u"id");
@@ -793,7 +813,9 @@ QJsonArray ComplianceDesk::merged(const QJsonArray& theirs, const QJsonArray& ou
         }
 
         keepActions((*at).toObject(), &mine);
+
         *at = mine;
+
         ++*replaced;
     }
 
@@ -846,11 +868,15 @@ void ComplianceDesk::importRules()
     }
 
     int replaced = 0;
+
     merged(m_core->rules(), *rules, &replaced);
+
     const int added = int(rules->size()) - replaced;
+
     const auto addRules = [this, mine = *rules]
     {
         int n = 0;
+
         m_core->saveRules(merged(m_core->rules(), mine, &n)); // onto the rules as they are by now
     };
 

@@ -35,12 +35,21 @@ constexpr RateLimiter::Rule kSiteStarts
 
 SignInMethod::Result SsoSignIn::busy()
 {
-    return { .outcome = SignInMethod::Outcome::Busy, .message = "The server is busy. Try again in a moment." };
+    return
+    {
+        .outcome = SignInMethod::Outcome::Busy,
+        .message = "The server is busy. Try again in a moment."
+    };
 }
 
 SignInMethod::Result SsoSignIn::refused(std::string message, std::string detail)
 {
-    return { .outcome = SignInMethod::Outcome::Refused, .message = std::move(message), .detail = std::move(detail) };
+    return
+    {
+        .outcome = SignInMethod::Outcome::Refused,
+        .message = std::move(message),
+        .detail = std::move(detail)
+    };
 }
 
 SsoSignIn::SsoSignIn(SsoConfig config, OidcProvider::Fetch fetch, AccountStore &store, AccountAdmin &admin, Exclusive exclusive, std::function<std::int64_t()> now,
@@ -81,6 +90,7 @@ std::string SsoSignIn::checkStart(const Json& body, Way way) const
     }
 
     const auto& ports = config().redirectPorts;
+
     return ports.empty() || std::ranges::find(ports, url->port()) != ports.end()
                ? std::string()
                : "that redirect port is not one the owner allows";
@@ -118,6 +128,7 @@ void SsoSignIn::start(Attempt attempt, std::function<void(Started)> done, Way wa
         std::string why;
         const auto url = m_provider.authorizeUrl(
             { state, pending.nonce, pending.challenge, pending.redirect, way == Way::Page }, &why);
+
         const auto startSignIn = [&]
         {
             if (!url)
@@ -172,15 +183,18 @@ void SsoSignIn::verify(Attempt attempt, Done done)
     }
 
     const Pending pending = *waiting;
+
     m_pending.erase(key); // once, whatever comes of it
 
     auto body = [this, pending, code, verifier, done]
     {
         const auto tokens = m_provider.redeem(code, verifier, pending.redirect, pending.nonce);
         bool in = false;
+
         const auto admitPerson = [&]
         {
             const Result result = admit(tokens);
+
             in = result.outcome == Outcome::Ok;
             done(result);
         };
@@ -207,7 +221,8 @@ SignInMethod::Result SsoSignIn::admit(const OidcProvider::Tokens& t)
     {
         return
         {
-            .outcome = Outcome::Unavailable, .message = config().name + " sign-in is not available: " + t.why + ".",
+            .outcome = Outcome::Unavailable,
+            .message = config().name + " sign-in is not available: " + t.why + ".",
             .detail = t.why
         };
     }
@@ -235,6 +250,7 @@ SignInMethod::Result SsoSignIn::admit(const OidcProvider::Tokens& t)
     result.ownSecondFactor = true;
     result.amr = SsoConfig::amrOf(t.claims);
     result.refresh = t.refresh;
+
     return result;
 }
 
@@ -246,7 +262,9 @@ SignInMethod::Result SsoSignIn::provision(const std::string& subject, const Json
     {
         return
         {
-            .outcome = Outcome::Refused, .message = "This account is disabled.", .subject = found->name,
+            .outcome = Outcome::Refused,
+            .message = "This account is disabled.",
+            .subject = found->name,
             .detail = "account is disabled"
         };
     }
@@ -259,8 +277,10 @@ SignInMethod::Result SsoSignIn::provision(const std::string& subject, const Json
         {
             return
             {
-                .outcome = Outcome::Refused, .message = "Your role could not be updated: " + why + ".",
-                .subject = found->name, .detail = "role not updated"
+                .outcome = Outcome::Refused,
+                .message = "Your role could not be updated: " + why + ".",
+                .subject = found->name,
+                .detail = "role not updated"
             };
         }
 
@@ -286,14 +306,21 @@ SignInMethod::Result SsoSignIn::provision(const std::string& subject, const Json
     {
         return
         {
-            .outcome = Outcome::Unavailable, .message = "The account could not be made. Try again.",
+            .outcome = Outcome::Unavailable,
+            .message = "The account could not be made. Try again.",
             .detail = "account not stored"
         };
     }
 
     m_admin.record("account-created", { "company sign-in", "" }, account.name,
                    std::string("role ") + Roles::name(role));
-    return { .outcome = Outcome::Ok, .account = account.id, .subject = account.name };
+
+    return
+    {
+        .outcome = Outcome::Ok,
+        .account = account.id,
+        .subject = account.name
+    };
 }
 
 // A readable user name that nobody has: a label only. The number keeps a newcomer from taking the look of someone else.
@@ -359,6 +386,7 @@ void SsoSignIn::renew(const Session& s, const Account& a, std::string refreshTok
     {
         const auto renewed = m_provider.renew(refreshToken, a.subject);
         bool ended = false;
+
         const auto renewSession = [&]
         {
             if (renewed.kind == Kind::Unavailable)
@@ -366,12 +394,16 @@ void SsoSignIn::renew(const Session& s, const Account& a, std::string refreshTok
                 return done(
                 {
                     .outcome = Outcome::Unavailable,
-                    .message = config().name + " cannot be asked right now: " + renewed.why + ".", .account = a.id,
-                    .subject = a.name, .detail = renewed.why, .refresh = renewed.refresh
+                    .message = config().name + " cannot be asked right now: " + renewed.why + ".",
+                    .account = a.id,
+                    .subject = a.name,
+                    .detail = renewed.why,
+                    .refresh = renewed.refresh
                 });
             }
 
             const std::string why = whyEnded(s, a, renewed);
+
             ended = !why.empty();
 
             if (ended)
@@ -379,14 +411,18 @@ void SsoSignIn::renew(const Session& s, const Account& a, std::string refreshTok
                 return done(
                 {
                     .outcome = Outcome::Refused,
-                    .message = "Your company sign-in has ended: " + why + ". Sign in again.", .account = a.id,
-                    .subject = a.name, .detail = why
+                    .message = "Your company sign-in has ended: " + why + ". Sign in again.",
+                    .account = a.id,
+                    .subject = a.name,
+                    .detail = why
                 });
             }
 
             done(
             {
-                .outcome = Outcome::Ok, .account = a.id, .subject = a.name,
+                .outcome = Outcome::Ok,
+                .account = a.id,
+                .subject = a.name,
                 .amr = SsoConfig::saysHow(renewed.claims) ? SsoConfig::amrOf(renewed.claims) : s.amr,
                 .refresh = renewed.refresh
             });

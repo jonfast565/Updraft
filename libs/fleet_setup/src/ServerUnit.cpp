@@ -35,6 +35,7 @@ std::string ServerUnit::launchd(const ServerService::Spec& s)
 std::string ServerUnit::systemd(const ServerService::Spec& s)
 {
     std::string command;
+
     const auto isControl = [](char c)
     {
         return static_cast<unsigned char>(c) < 0x20;

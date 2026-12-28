@@ -26,6 +26,7 @@ Completion at(const std::string& marked)
 {
     std::u16string wide = updraft::base::Text::toUtf16(marked);
     const std::size_t found = wide.find(u'|');
+
     wide.erase(found, 1);
     return Completion::at(wide, found);
 }
@@ -33,6 +34,7 @@ Completion at(const std::string& marked)
 bool offers(const std::string& marked, const std::string& word)
 {
     const auto one = at(marked);
+
     return std::ranges::find(one.words, word) != one.words.end();
 }
 

@@ -111,6 +111,7 @@ PostureFact PostureParser::fileVault(std::string_view text)
     }
 
     const bool restart = state.starts_with("FileVault is O") && state.ends_with("but needs to be restarted to finish.");
+
     return restart ? PostureFact::unknown("in-progress") : kUnreadable;
 }
 
@@ -252,6 +253,7 @@ std::optional<bool> PostureParser::ufwEnabled(std::string_view conf)
         }
 
         const std::string lower = Text::lower(Text::replaceAll(line.substr(8), "\"", ""));
+
         enabled = lower == "yes" ? std::optional(true) : lower == "no" ? std::optional(false) : std::nullopt;
     }
 
@@ -311,6 +313,7 @@ PostureFact PostureParser::nftRuleset(std::string_view text)
         }
 
         const int before = depth;
+
         depth += int(std::ranges::count(line, '{')) - int(std::ranges::count(line, '}'));
 
         if (depth < 0 || (before == 0 && !line.starts_with("table ")))
@@ -427,6 +430,7 @@ PostureFact PostureParser::dnfCheckUpdate(int exitCode, std::string_view text)
 
         const std::vector<std::string> list = words(line);
         const bool wrapped = line.starts_with(" ") || line.starts_with("\t");
+
         n += !wrapped && (list.size() == 3 || list.size() == 1) && Text::contains(list[0], ".");
     }
 

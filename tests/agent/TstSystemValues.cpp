@@ -34,12 +34,14 @@ SystemItem item(Kind kind, int minutes = 0)
     SystemItem systemItem;
     systemItem.kind = kind;
     systemItem.minutes = minutes;
+
     return systemItem;
 }
 
 std::string is(SystemPart& p, const SystemItem& i)
 {
     const auto state = p.look(i).state;
+
     return std::string(SystemState::word(state.is)) + (state.why.empty() ? "" : " " + state.why);
 }
 
@@ -47,11 +49,15 @@ std::string is(SystemPart& p, const SystemItem& i)
 void thereAndBack(SystemPart& p, const SystemItem& i, const std::string& after = "in-place")
 {
     UPDRAFT_COMPARE(is(p, i), std::string("differs"));
+
     const Json before = p.look(i).now;
     const auto done = p.apply(i, before);
+
     REQUIRE_MESSAGE(done.ok, done.why);
     UPDRAFT_COMPARE(is(p, i), after);
+
     const auto back = p.restore(i, before);
+
     REQUIRE_MESSAGE(back.ok, back.why);
     UPDRAFT_COMPARE(p.look(i).now.dump(), before.dump());
 }
@@ -98,12 +104,16 @@ public:
 
         UPDRAFT_COMPARE(Text::join(words, " "),
                         std::string("dhclient (68/udp) sshd (22/tcp)! sshd (22/tcp)! nginx (80/tcp)"));
+
         const auto two = Listener::fromSs(
             "tcp LISTEN 0 128 *:2222 *:* users:((\"sshd\",pid=7,fd=3),(\"systemd\",pid=1,fd=99))\ntcp LISTEN 0 128 *:2223 *:* users:((\"systemd\",pid=1,fd=98))\n");
+
         REQUIRE((two.size() == 3 && two[0].program == "sshd" && two[1].program == "systemd" &&
                  two[2].needed({}))); // socket-activated, on another port
+
         const auto mac =
             Listener::fromLsof("p1\nclaunchd\nf7\nn*:22\nf8\nn127.0.0.1:631\np500\ncupdraftfleetd\nf5\nn*:8460\n");
+
         REQUIRE(
             (mac.size() == 2 && mac[0].needed({}) && mac[1].needed({}) && mac[1].pid == 500 && mac[1].port == 8460));
 
@@ -192,14 +202,18 @@ public:
 
         SystemValuesFake shut;
         LinuxFirewall no(ufw(shut, "ufw allow 80/tcp\n").host(), {});
+
         UPDRAFT_COMPARE(is(no, item(Kind::Firewall)), std::string("failed no-rule: sshd (22/tcp)"));
         shut.tools.erase("ss -H -l -n -t -u -p");
         UPDRAFT_COMPARE(is(no, item(Kind::Firewall)), std::string("failed listeners-unknown"));
 
         SystemValuesFake fake;
         LinuxFirewall firewall(ufw(fake, "ufw allow 22/tcp\n").host(), {});
+
         UPDRAFT_COMPARE(is(firewall, item(Kind::Firewall)), std::string("differs"));
+
         const Json before = firewall.look(item(Kind::Firewall)).now;
+
         fake.on = { "ufw.service" }; // just installed: it starts with the system, and hasn't yet
         REQUIRE((firewall.apply(item(Kind::Firewall), before).ok && fake.was("ufw --force enable") &&
                  fake.was("systemctl enable --now --no-ask-password ufw.service")));
@@ -211,6 +225,7 @@ public:
     void otherFirewallsOfLinux()
     {
         SystemValuesFake fake;
+
         fake.file("/usr/bin/firewall-offline-cmd").file("/usr/bin/systemctl").file("/usr/sbin/nft");
         fake.tools["nft list ruleset"] = SystemValuesFake::printed("");
         fake.tools["ss -H -l -n -t -u -p"] = SystemValuesFake::printed(kListening);
@@ -218,15 +233,19 @@ public:
             "public\n  target: default\n  icmp-block-inversion: no\n  interfaces: \n  services: cockpit ssh\n  ports: 8443/tcp\n  protocols: \n");
         fake.tools["firewall-offline-cmd --info-service=ssh"] =
             SystemValuesFake::printed("ssh\n  ports: 22/tcp\n  protocols: \n");
+
         LinuxFirewall firewall(fake.host(), {});
+
         thereAndBack(firewall, item(Kind::Firewall));
         fake.tools["firewall-offline-cmd --list-all"] =
             SystemValuesFake::printed("public\n  target: default\n  services: cockpit\n  ports: \n");
         UPDRAFT_COMPARE(is(firewall, item(Kind::Firewall)), std::string("failed no-rule: sshd (22/tcp)"));
         fake.file("/proc/net/ip_tables_names", "filter\n");
         UPDRAFT_COMPARE(is(firewall, item(Kind::Firewall)), std::string("elsewhere own-rules"));
+
         SystemValuesFake bare;
         LinuxFirewall none(bare.host(), {});
+
         UPDRAFT_COMPARE(is(none, item(Kind::Firewall)), std::string("impossible no-firewall"));
     }
 
@@ -241,6 +260,7 @@ public:
         fake.tools["socketfilterfw --setglobalstate on"] =
             SystemValuesFake::printed("Firewall is enabled. (State = 1)\n");
         fake.tools["lsof -nP -iTCP -sTCP:LISTEN -F pcn"] = SystemValuesFake::printed("p1\nclaunchd\nf7\nn*:22\n");
+
         UPDRAFT_COMPARE(is(firewall, item(Kind::Firewall)), std::string("differs"));
         REQUIRE(firewall.apply(item(Kind::Firewall), Json()).ok);
         fake.tools["lsof -nP -iTCP -sTCP:LISTEN -F pcn"] =
@@ -264,6 +284,7 @@ public:
         std::optional<bool> policy;
         std::vector<WindowsFirewall::Rule> rules;
         WindowsFirewall::Api api;
+
         api.profiles = [&]
         {
             return std::optional(on);
@@ -302,6 +323,7 @@ public:
         };
 
         WindowsFirewall firewall(api, {});
+
         const auto now = [&]
         {
             return is(firewall, item(Kind::Firewall));
@@ -334,7 +356,9 @@ public:
         bool off = false;
         WindowsHost host;
         host.registry = uds::Registry::open(dir.path(), &why);
+
         REQUIRE_MESSAGE(host.registry, why);
+
         host.restartDue = [&]
         {
             return due;
@@ -352,24 +376,29 @@ public:
 
         const std::string system = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System";
         const std::string au = "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU";
+
         const auto dword = [](int n)
         {
             return Json().set("type", "dword").set("data", std::to_string(n));
         };
 
         WindowsScreenLock lock(host);
+
         thereAndBack(lock, item(Kind::ScreenLock, 5), "restart");
         due = false;
         host.put(system, "InactivityTimeoutSecs", dword(120));
         UPDRAFT_COMPARE(is(lock, item(Kind::ScreenLock, 5)), std::string("in-place")); // stricter stays
         host.put(system, "InactivityTimeoutSecs", dword(900));
         host.managed = true;
+
         WindowsScreenLock shared(host);
+
         REQUIRE(shared.look(item(Kind::ScreenLock, 5)).managed);
         host.put(system, "InactivityTimeoutSecs", dword(0));
         REQUIRE(!shared.look(item(Kind::ScreenLock, 5)).managed); // which is no limit at all
 
         WindowsUpdates updates(host);
+
         UPDRAFT_COMPARE(is(updates, item(Kind::Updates)), std::string("in-place")); // as Windows does by itself
         host.put(au, "NoAutoUpdate", dword(1));
         host.put(au, "Other", dword(7));
@@ -384,6 +413,7 @@ public:
         systemItem.type = "multi";
         systemItem.text = "a\nb";
         RegistryPart registry(host);
+
         thereAndBack(registry, systemItem);
         REQUIRE(!host.registry->keyExists("HKLM\\SOFTWARE\\Example\\Deep")); // the key went with it
         host.put(systemItem.path, systemItem.key, Json().set("type", "sz").set("data", "a\nb"));
@@ -427,16 +457,20 @@ public:
         SystemValuesFake systemValuesFake;
         systemValuesFake.prefs["com.apple.SoftwareUpdate AutomaticDownload"] = { "boolean", "0" };
         MacUpdates updates(systemValuesFake.host());
+
         thereAndBack(updates, item(Kind::Updates));
         REQUIRE(systemValuesFake.prefs.size() == 1);
 
         {
             // macOS 27 takes this one out again: that is nobody's change
             const Json before = updates.look(item(Kind::Updates)).now;
+
             systemValuesFake.prefs["com.apple.SoftwareUpdate AutomaticCheckEnabled"] = { "boolean", "0" };
             REQUIRE((updates.apply(item(Kind::Updates), updates.look(item(Kind::Updates)).now).ok &&
                      is(updates, item(Kind::Updates)) == "in-place"));
+
             const Json ours = updates.look(item(Kind::Updates)).now;
+
             systemValuesFake.prefs.erase("com.apple.SoftwareUpdate AutomaticCheckEnabled");
             UPDRAFT_COMPARE(is(updates, item(Kind::Updates)), std::string("in-place"));
             REQUIRE((updates.same(updates.look(item(Kind::Updates)).now, ours) && !updates.same(before, ours)));
@@ -465,17 +499,21 @@ public:
     {
         SystemValuesFake none;
         LinuxScreenLock no(none.host());
+
         UPDRAFT_COMPARE(is(no, item(Kind::ScreenLock, 5)), std::string("impossible no-desktop"));
 
         SystemValuesFake fake;
+
         fake.file("/usr/bin/gnome-shell")
             .file("/usr/bin/dconf")
             .file("/usr/bin/plasmashell")
             .file("/etc/xdg/kscreenlockerrc", "# ours\n[Greeter]\nTheme=x\n\n[Daemon][$i]\nTimeout=30\nLockGrace=5\n");
         fake.tools["dconf update"] = SystemValuesFake::printed("");
+
         LinuxScreenLock lock(fake.host());
         const auto currentItem = item(Kind::ScreenLock, 5);
         const Json before = lock.look(currentItem).now;
+
         thereAndBack(lock, currentItem);
         REQUIRE((fake.read("/etc/dconf/profile/user") == "(none)" &&
                  Text::contains(fake.read("/etc/xdg/kscreenlockerrc"), "Timeout=30") && fake.was("dconf update")));
@@ -491,6 +529,7 @@ public:
         UPDRAFT_COMPARE(is(lock, currentItem), std::string("differs"));
 
         SystemValuesFake strict; // an administrator's own rule, stricter than ours
+
         strict.file("/usr/bin/gnome-shell")
             .file("/usr/bin/dconf")
             .file("/etc/dconf/profile/user", "user-db:user\nsystem-db:local\n")
@@ -500,13 +539,18 @@ public:
             .file(
                 "/etc/dconf/db/local.d/locks/all",
                 "/org/gnome/desktop/session/idle-delay\n/org/gnome/desktop/screensaver/lock-enabled\n/org/gnome/desktop/screensaver/lock-delay");
+
         LinuxScreenLock theirs(strict.host());
+
         UPDRAFT_COMPARE(is(theirs, currentItem), std::string("in-place"));
 
         SystemValuesFake usual; // nobody said anything: both lock after 5 minutes, and an hour doesn't make it later
+
         usual.file("/usr/bin/gnome-shell").file("/usr/bin/dconf").file("/usr/bin/plasmashell");
         usual.tools["dconf update"] = SystemValuesFake::printed("");
+
         LinuxScreenLock hour(usual.host());
+
         REQUIRE(hour.apply(item(Kind::ScreenLock, 60), hour.look(item(Kind::ScreenLock, 60)).now).ok);
         REQUIRE((Text::contains(usual.read("/etc/dconf/db/local.d/90-updraft-lock"), "idle-delay=uint32 300\n") &&
                  Text::contains(usual.read("/etc/xdg/kscreenlockerrc"), "Timeout=5\n")));
@@ -516,14 +560,19 @@ public:
     void updatesOfLinux()
     {
         SystemValuesFake deb;
+
         deb.file("/usr/bin/apt-get");
+
         LinuxUpdates updates(deb.host());
+
         UPDRAFT_COMPARE(is(updates, item(Kind::Updates)), std::string("impossible needs-package: unattended-upgrades"));
         deb.file("/usr/bin/unattended-upgrade").on = { "apt-daily.timer" };
         deb.tools["apt-config dump APT::Periodic"] =
             SystemValuesFake::printed("APT::Periodic \"\";\nAPT::Periodic::Update-Package-Lists \"0\";\n");
         UPDRAFT_COMPARE(is(updates, item(Kind::Updates)), std::string("differs"));
+
         const Json before = updates.look(item(Kind::Updates)).now;
+
         REQUIRE(updates.apply(item(Kind::Updates), before).ok);
         deb.tools["apt-config dump APT::Periodic"] =
             SystemValuesFake::printed("APT::Periodic \"\";\n" + deb.read("/etc/apt/apt.conf.d/99updraft-upgrades"));
@@ -533,17 +582,23 @@ public:
                  deb.read("/etc/apt/apt.conf.d/99updraft-upgrades") == "(none)"));
 
         SystemValuesFake rhel;
+
         rhel.file("/usr/bin/dnf").file("/usr/bin/dnf-automatic");
+
         LinuxUpdates four(rhel.host());
+
         thereAndBack(four, item(Kind::Updates));
 
         SystemValuesFake fedora;
+
         fedora.file("/usr/bin/dnf")
             .file("/usr/bin/dnf5")
             .file("/usr/lib/systemd/system/dnf5-automatic.timer")
             .file("/etc/dnf/automatic.conf", "[commands]\n# apply_updates = yes\napply_updates = no\n[email]\nx = y\n");
+
         LinuxUpdates five(fedora.host());
         const Json was = five.look(item(Kind::Updates)).now;
+
         thereAndBack(five, item(Kind::Updates));
         REQUIRE(five.apply(item(Kind::Updates), was).ok);
         UPDRAFT_COMPARE(fedora.read("/etc/dnf/automatic.conf"),
@@ -559,12 +614,14 @@ public:
         host.managed = true;
         host.registry = uds::Registry::open(dir.path() + "", &why);
         const std::string key = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System";
+
         const auto set = [&](int n)
         {
             host.put(key, "InactivityTimeoutSecs", Json().set("type", "dword").set("data", std::to_string(n)));
         };
 
         std::int64_t now = 1000;
+
         const auto pass = [&](int minutes)
         {
             SystemKeeper keeper(SystemRecordFile::at(dir.path() + "/system.json"),
@@ -572,6 +629,7 @@ public:
             SystemKeeper::Wish wish;
             wish.items =
                 *SystemItems::parse(Json().set("apply", "keep").set("screen_lock", std::to_string(minutes)), nullptr);
+
             return std::string(SystemState::word(keeper.pass(wish, now += 1800).states.at("screen_lock").is));
         };
 

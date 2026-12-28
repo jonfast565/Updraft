@@ -16,6 +16,7 @@ bool PrivateBus::start()
 {
     const std::string conf = m_dir.filePath("bus.conf");
     const std::string socket = m_dir.filePath("s");
+
     test::writeFile(
         conf,
         "<!DOCTYPE busconfig PUBLIC \"-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN\" "
@@ -25,6 +26,7 @@ bool PrivateBus::start()
             "<allow eavesdrop=\"true\"/><allow own=\"*\"/></policy></busconfig>");
     m_daemon.start(DBUS_DAEMON, { "--config-file=" + conf, "--nofork", "--nopidfile" });
     address = "unix:path=" + socket;
+
     const auto done = [&]
     {
         return std::filesystem::exists(socket);

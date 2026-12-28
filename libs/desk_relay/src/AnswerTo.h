@@ -2,7 +2,7 @@
 // | File:        AnswerTo.h                                                                          |
 // | Description: The answer to somebody who did not come with an HTTP request of their own.          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/httpserver/Responder.h"
@@ -30,6 +30,7 @@ public:
         const std::size_t code = bytes.find(' ');
         const std::size_t body = bytes.find("\r\n\r\n");
         const bool whole = code != std::string::npos && body != std::string::npos;
+
         tell(whole ? std::atoi(bytes.c_str() + code) : 500, whole ? bytes.substr(body + 4) : std::string());
     }
 

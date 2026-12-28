@@ -15,6 +15,7 @@ using base::Json;
 std::string Journal::path(const char* kind, int n) const
 {
     char name[24];
+
     std::snprintf(name, sizeof name, "%s%06d", kind, n);
     return m_folder + "/" + name;
 }
@@ -41,6 +42,7 @@ bool Journal::begin(std::string* why)
     }
 
     *why = "Cannot use " + m_folder;
+
     return false;
 }
 
@@ -54,6 +56,7 @@ bool Journal::record(Json::Array undo, std::string* why)
     // under another name first: a record is whole or not there
     const std::string to = path("u", m_records);
     const std::string half = m_folder + "/half";
+
     m_ground.remove(half);
 
     if (!m_ground.write(half, Json(std::move(undo)).dump(), why))
@@ -64,6 +67,7 @@ bool Journal::record(Json::Array undo, std::string* why)
     if (!m_ground.rename(half, to))
     {
         *why = "cannot write " + to;
+
         return false;
     }
 
@@ -274,6 +278,7 @@ bool Journal::recover(std::string* trouble)
     }
 
     *trouble = putBack();
+
     return true;
 }
 

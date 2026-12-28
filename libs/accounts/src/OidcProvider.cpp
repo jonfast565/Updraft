@@ -21,12 +21,14 @@ std::string OidcProvider::field(const std::string& name, const std::string& valu
 std::optional<OidcDiscovery> OidcProvider::knownDiscovery() const
 {
     std::lock_guard guard(m_lock);
+
     return m_discovery && m_now() - m_discoveredAt < kFresh ? m_discovery : std::nullopt;
 }
 
 std::optional<KeySet> OidcProvider::knownKeys(std::int64_t maxAge) const
 {
     std::lock_guard guard(m_lock);
+
     return m_keys && m_now() - m_keysAt < maxAge ? m_keys : std::nullopt;
 }
 
@@ -41,17 +43,21 @@ std::optional<OidcDiscovery> OidcProvider::discovery(std::string* why)
 
     io::HttpRequest request;
     request.url = m_config.issuer + (m_config.issuer.ends_with('/') ? "" : "/") + ".well-known/openid-configuration";
+
     request.setHeader("Accept", "application/json");
+
     const auto reply = m_fetch(std::move(request));
 
     if (reply.status != 200)
     {
         *why = "the provider cannot be reached";
+
         return std::nullopt;
     }
 
     auto discovery = OidcDiscovery::parse(reply.body, m_config.issuer, m_config.allowLoopbackHttp, why);
     std::lock_guard guard(m_lock);
+
     m_discovery = discovery;
     m_discoveredAt = m_now();
     return discovery;
@@ -106,7 +112,9 @@ std::optional<KeySet> OidcProvider::fetchKeys(const std::string& url, std::strin
 {
     io::HttpRequest request;
     request.url = url;
+
     request.setHeader("Accept", "application/json");
+
     const auto reply = m_fetch(std::move(request));
     std::string bad;
     auto set = reply.status == 200 ? KeySet::parse(reply.body, &bad) : std::nullopt;
@@ -117,6 +125,7 @@ std::optional<KeySet> OidcProvider::fetchKeys(const std::string& url, std::strin
     }
 
     std::lock_guard guard(m_lock);
+
     m_keys = set;
     m_keysAt = m_now();
     return set;
@@ -168,8 +177,10 @@ io::HttpRequest OidcProvider::post(const OidcDiscovery& d, const std::string& ur
     io::HttpRequest request;
     request.method = "POST";
     request.url = url;
+
     request.setHeader("Content-Type", "application/x-www-form-urlencoded");
     request.setHeader("Accept", "application/json");
+
     const bool header = !m_config.clientSecret.empty() && !d.secretInBody;
 
     if (header)
@@ -239,6 +250,7 @@ OidcProvider::Tokens OidcProvider::exchange(std::string form, const std::optiona
         const std::string& error = (*parsed)["error"].asString();
         const bool person = error == "invalid_grant" || error == "interaction_required" || error == "login_required" ||
                             error == "consent_required" || error == "access_denied";
+
         return person ? Tokens{ Tokens::Kind::Refused, {}, {}, "the provider refused the sign-in" }
                       : Tokens
                       {
@@ -289,6 +301,7 @@ OidcProvider::Tokens OidcProvider::check(const std::string& idToken, const std::
     if (verified.unknownKey)
     {
         bool asked = false;
+
         set = newKeys(&asked, &why);
 
         if (!set)

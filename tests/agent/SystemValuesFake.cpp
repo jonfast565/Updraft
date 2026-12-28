@@ -10,6 +10,7 @@ SystemValuesFake::Outcome SystemValuesFake::run(const std::string& program, cons
 {
     const std::string name = program.substr(program.rfind('/') + 1);
     const std::string line = name + " " + base::Text::join(args, " ");
+
     told.push_back(line);
 
     if (const auto it = tools.find(line); it != tools.end())

@@ -72,10 +72,12 @@ bool SetupSession::load(std::string* err)
     if (!m_work.isValid())
     {
         *err = "cannot create a temporary folder";
+
         return false;
     }
 
     const std::string pkgPath = workFile("package.upkg");
+
     RecordFile::remove(pkgPath);
 
     if (m_loadProgress)
@@ -139,6 +141,7 @@ bool SetupSession::copyToWork(const std::string& pkgPath, std::string* err)
         }
 
         *err = "cannot read " + m_options.package;
+
         return false;
     }
 
@@ -148,6 +151,7 @@ bool SetupSession::copyToWork(const std::string& pkgPath, std::string* err)
         *err = copied.error().kind == base::Error::Kind::NotFound
                    ? "no package given (use --package FILE) and none is embedded in this installer"
                    : copied.error().message;
+
         return false;
     }
 
@@ -161,6 +165,7 @@ bool SetupSession::checkDigest(const std::string& pkgPath, std::string* err)
     if (!RecordFile::stream(pkgPath, {}, &hash, loadStage(0.2, 0.35, "Checking the package")))
     {
         *err = "cannot read " + pkgPath;
+
         return false;
     }
 
@@ -170,6 +175,7 @@ bool SetupSession::checkDigest(const std::string& pkgPath, std::string* err)
     {
         *err =
             "the package's SHA-256 is " + m_packageSha256 + ", expected " + m_options.expectedSha256 + ": refusing it";
+
         return false;
     }
 
@@ -179,6 +185,7 @@ bool SetupSession::checkDigest(const std::string& pkgPath, std::string* err)
 bool SetupSession::unpack(const std::string& pkgPath, std::string* err)
 {
     const auto report = loadStage(0.35, 1.0, "Unpacking");
+
     const auto progress = [&](std::int64_t done, std::int64_t total)
     {
         report(total > 0 ? double(done) / double(total) : 0);
@@ -189,17 +196,20 @@ bool SetupSession::unpack(const std::string& pkgPath, std::string* err)
     if (!contents.ok())
     {
         *err = contents.error().message;
+
         return false;
     }
 
     m_listing = contents->listing;
     m_payloadDir = contents->payloadDir;
+
     std::string perr;
     const auto program = Program::parse(contents->installScript, &perr);
 
     if (!program)
     {
         *err = "install script is invalid: " + perr;
+
         return false;
     }
 
@@ -208,6 +218,7 @@ bool SetupSession::unpack(const std::string& pkgPath, std::string* err)
     if (!m_options.allowForeignTarget && m_program.target != m_listing.info.platform)
     {
         *err = "package is for " + m_listing.info.platform + " but its script targets " + m_program.target;
+
         return false;
     }
 
@@ -243,6 +254,7 @@ bool SetupSession::authenticate(const std::string& pkgPath, std::string* err)
         {
             *err = "the package's SHA-256 is " + m_packageSha256 + ", but the approved manifest says " +
                    m_options.trustedSha256 + ": refusing it";
+
             return false;
         }
 
@@ -266,6 +278,7 @@ bool SetupSession::authenticate(const std::string& pkgPath, std::string* err)
         if (!prefix)
         {
             *err = "the package is not approved (no " + sigPath + "): refusing it";
+
             return false;
         }
 
@@ -278,12 +291,14 @@ bool SetupSession::authenticate(const std::string& pkgPath, std::string* err)
         if (!signature.ok())
         {
             *err = signature.error().message;
+
             return false;
         }
 
         if (signature->empty())
         {
             *err = "this installer's package is not approved: refusing it";
+
             return false;
         }
 
@@ -297,6 +312,7 @@ bool SetupSession::authenticate(const std::string& pkgPath, std::string* err)
     if (!why.empty())
     {
         *err = "package signature: " + why + ": refusing it";
+
         return false;
     }
 
@@ -316,12 +332,14 @@ bool SetupSession::readRecord(const std::string& dir, std::string* programText, 
     {
         *err = "the installation record of " + dir + " can't be trusted as an administrator (" + why +
                "). Uninstall it as the person who installed it, or install it again first";
+
         return false;
     }
 
     if (!content || !otherContent)
     {
         *err = dir + " has no Updraft installation record";
+
         return false;
     }
 
@@ -332,6 +350,7 @@ bool SetupSession::readRecord(const std::string& dir, std::string* programText, 
 
     *programText = *content;
     *logText = *otherContent;
+
     return true;
 }
 
@@ -356,6 +375,7 @@ bool SetupSession::recordIsOf(const std::string& dir, const std::string& program
 
     *err = "the installation record in " + dir + " belongs to another folder: " +
            (state["dir"].asString().empty() ? std::string("unknown") : state["dir"].asString());
+
     return false;
 }
 
@@ -363,6 +383,7 @@ bool SetupSession::loadInstalled(const std::string& dir, std::string* err)
 {
     std::string programText;
     std::string logText;
+
     return readRecord(dir, &programText, &logText, err) &&
            loadRecorded(dir, programText, RecordFile::logFromText(logText), err);
 }
@@ -376,6 +397,7 @@ bool SetupSession::loadRecorded(const std::string& dir, const std::string& progr
     if (!program)
     {
         *err = "installation record is invalid: " + why;
+
         return false;
     }
 
@@ -417,6 +439,7 @@ bool SetupSession::loadForMaintenance(const std::string& dir, Maintenance kind, 
     if (!recorded)
     {
         *err = "installation record is invalid: " + perr;
+
         return false;
     }
 
@@ -424,6 +447,7 @@ bool SetupSession::loadForMaintenance(const std::string& dir, Maintenance kind, 
     {
         *err = clean +
                " was installed by an older setup that did not record its choices; reinstall it to change or repair it";
+
         return false;
     }
 
@@ -442,6 +466,7 @@ bool SetupSession::loadForMaintenance(const std::string& dir, Maintenance kind, 
     if (m_program.product != recorded->product)
     {
         *err = "the package is " + m_program.product + ", but " + clean + " holds " + recorded->product;
+
         return false;
     }
 
@@ -465,6 +490,7 @@ bool SetupSession::useKeptPackage(const std::string& rec, std::string* err)
     if (!RecordFile::isFile(kept))
     {
         *err = "this installation keeps no copy of its package; give the package with --package";
+
         return false;
     }
 
@@ -476,6 +502,7 @@ bool SetupSession::useKeptPackage(const std::string& rec, std::string* err)
 void SetupSession::takeRecorded(const std::string& dir, const std::string& logText, const Json& state)
 {
     const InstallLog recordedLog = RecordFile::logFromText(logText);
+
     m_installedLog.insert(m_installedLog.end(), recordedLog.begin(), recordedLog.end());
     m_installedDir = dir;
     m_options.instDir = dir;
@@ -523,6 +550,7 @@ std::string SetupSession::installDir() const
     }
 
     std::string err;
+
     return Interpreter::defaultInstallDir(m_program, runOptions(nullptr), &err);
 }
 
@@ -553,6 +581,7 @@ std::string SetupSession::payloadFile(const std::string& rel) const
 
     const std::string root = RecordFile::canonical(m_payloadDir);
     const std::string canon = RecordFile::canonical(RecordFile::join(m_payloadDir, rel));
+
     return !root.empty() && canon.starts_with(root + "/") && RecordFile::isFile(canon) ? canon : std::string();
 }
 
@@ -756,6 +785,7 @@ std::vector<RequirementStatus> SetupSession::requirements() const
 std::string SetupSession::activationKey() const
 {
     const auto it = m_options.vars.find(activation().keyVar);
+
     return it == m_options.vars.end() ? std::string() : Text::trimmedUnicode(it->second);
 }
 
@@ -778,6 +808,7 @@ ActivationClient::Request SetupSession::activationRequest() const
     request.rootKey = m_rootKey;
     request.outVars = activationIR.outVars;
     request.timeoutSec = activationIR.timeoutSec;
+
     return request;
 }
 
@@ -789,6 +820,7 @@ bool SetupSession::acceptActivation(const ActivationOutcome& o, std::string* why
     for (const std::string& s : activationIR.outVars)
     {
         const auto it = o.values.find(s);
+
         m_options.vars[s] = it == o.values.end() ? std::string() : it->second;
     }
 
@@ -843,6 +875,7 @@ std::map<std::string, std::string> SetupSession::presetVars() const
     {
         const auto found = defaults.find(name);
         const bool isDefault = found != defaults.end() && found->second == value;
+
         preset[name] = isDefault ? value : Text::replaceAll(value, "$", "$$");
     }
 
@@ -1081,12 +1114,14 @@ void SetupSession::keepEarlierEntries(InstallLog* log) const
     }
 
     merged.insert(merged.end(), log->begin(), log->end());
+
     *log = std::move(merged);
 }
 
 const Program& SetupSession::uninstallProgram() const
 {
     const Program& program = m_uninstallProgram;
+
     return program.name.empty() && program.sections.empty() && program.functions.empty() ? m_program : program;
 }
 
@@ -1103,6 +1138,7 @@ void SetupSession::writeRecord(const RunOptions& options, RunResult& result)
     }
 
     const std::string rec = RecordFile::join(dir, kRecordDir);
+
     // With a journal the record is part of the run: an uncommitted install (updraft-swap) that is rolled back later
     // must get the previous record back too.
     int recordSeq = 0;
@@ -1233,6 +1269,7 @@ Json SetupSession::recordedState(const std::string& dir, const std::string& prog
     }
 
     Json state = Json::Object{};
+
     state.set("sections", sections)
         .set("answers", answers)
         .set("activation", m_activationState)
@@ -1280,6 +1317,7 @@ void SetupSession::recordActivation(const std::string& rec, RunResult* result) c
     }
 
     Json seat = Json::Object{};
+
     seat.set("url", activation().deactivateUrl)
         .set("key_sha256", ActivationClient::keyHash(m_activatedKey))
         .set("product", m_program.product)
@@ -1318,6 +1356,7 @@ void SetupSession::deactivateSeat(Host* host, RunResult* r)
 
     const Json& timeout = json["timeout"];
     const bool whole = timeout.isNumber() && timeout.asNumber() == double(timeout.asInt());
+
     request.timeoutSec = int(std::clamp<std::int64_t>(whole ? timeout.asInt() : 20, 1, 120));
 
     if (request.url.empty() || request.keySha256.empty())
@@ -1377,6 +1416,7 @@ void SetupSession::finishUninstall(Host* host, RunResult* r)
     deactivateSeat(host, r);
     Files::removeTree(RecordFile::join(m_installedDir, kRecordDir), nullptr); // our own record only
     Files::removeEmptyDir(m_installedDir);                                    // only if now empty
+
     const bool later = Fs::existsAny(m_installedDir) && uds::Files::onlyParkedFiles(m_installedDir);
 
     if (later)

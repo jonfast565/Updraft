@@ -34,6 +34,7 @@ int SwapMain::run(const std::vector<std::string>& args)
     }
 
     const SwapState state = SwapRunner(*(folder + 1)).run();
+
     std::cerr << "updraft-swap: " << Phases::name(state.phase)
               << (state.error.empty() ? std::string() : ": " + state.error) << "\n";
     return state.phase == Phase::Committed ? 0 : (state.phase == Phase::RolledBack ? 1 : 3);

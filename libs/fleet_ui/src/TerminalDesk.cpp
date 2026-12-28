@@ -32,6 +32,7 @@ TerminalDesk::TerminalDesk(ConsoleCore* core, const QString& machine, const QStr
     connect(&m_tick, &QTimer::timeout, this, &TerminalDesk::showStats);
     connect(&m_pane, &TerminalPane::typed, this, &TerminalDesk::onTyped);
     connect(&m_pane, &TerminalPane::pasteRequested, this, &TerminalDesk::onPaste);
+
     const auto onResized = [this](int cols, int rows)
     {
         if (m_session)
@@ -41,6 +42,7 @@ TerminalDesk::TerminalDesk(ConsoleCore* core, const QString& machine, const QStr
     };
 
     connect(&m_pane, &TerminalPane::resized, this, onResized);
+
     const auto onTitleChanged = [this](const QString& t)
     {
         m_programsTitle = clean(t.toStdString());
@@ -88,6 +90,7 @@ QString TerminalDesk::liveHint(bool capturing) const
 fleet::BuiltCommand TerminalDesk::command(const fleet::SessionGrant& common, std::int64_t lastSerial)
 {
     fleet::TerminalGrant grant;
+
     static_cast<fleet::SessionGrant&>(grant) = common;
     return fleet::CommandBuilder::buildTerminal(grant, m_machine.toStdString(), base::Time::now(), lastSerial,
                                                 waitMinutes());
@@ -97,6 +100,7 @@ terminal::ViewerSession::Events TerminalDesk::events()
 {
     const int turn = this->turn();
     terminal::ViewerSession::Events events;
+
     events.answered = [this, turn](const std::string& key, const std::string& code, bool known)
     {
         auto when = [this, key, code, known]
@@ -152,6 +156,7 @@ void TerminalDesk::connectTo(std::unique_ptr<sealed::Link> link, const fleet::Se
     m_shell.clear();
     m_programsTitle.clear();
     m_pane.reset();
+
     const QSize grid = m_pane.grid();
     terminal::ViewerSession::Options options;
     options.session = g.session;
@@ -163,6 +168,7 @@ void TerminalDesk::connectTo(std::unique_ptr<sealed::Link> link, const fleet::Se
 
     {
         const std::lock_guard lock(m_outputLock);
+
         m_output.clear();
     }
 
@@ -211,6 +217,7 @@ void TerminalDesk::onOutput(const std::string& data)
     {
         const std::lock_guard lock(m_outputLock);
         const bool waiting = !m_output.empty();
+
         m_output += data;
 
         if (waiting)
@@ -233,6 +240,7 @@ void TerminalDesk::showOutput()
 
     {
         const std::lock_guard lock(m_outputLock);
+
         data = std::exchange(m_output, {});
     }
 
@@ -275,7 +283,9 @@ void TerminalDesk::onPaste(const QString& text)
     }
 
     m_pending = text;
+
     QString first = text.trimmed();
+
     first.replace(QStringLiteral("\r\n"), QStringLiteral("\n"))
         .replace(QLatin1Char('\r'), QLatin1Char('\n'))
         .replace(QLatin1Char('\n'), QStringLiteral(" ⏎ "));
@@ -294,6 +304,7 @@ void TerminalDesk::onPaste(const QString& text)
 void TerminalDesk::answerPaste(bool yes)
 {
     const QString text = std::exchange(m_pending, {});
+
     emit keyboardWanted(); // before the question goes, and its buttons with it
     m_pasteQuestion.clear();
 
@@ -314,6 +325,7 @@ void TerminalDesk::showStats()
 
     const auto left = std::max<std::int64_t>(0, m_ends - QDateTime::currentMSecsSinceEpoch()) / 1000;
     const QString time = left >= 120 ? tr("%1 minutes left").arg(left / 60) : tr("%1 seconds left").arg(left);
+
     m_stats = tr("%1 · %2 ms").arg(time).arg(m_session->roundTripMs(), 0, 'f', 0);
     emit statsChanged();
 }

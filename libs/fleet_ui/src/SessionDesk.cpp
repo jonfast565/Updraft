@@ -163,6 +163,7 @@ void SessionDesk::start()
     m_problem.clear();
     m_asking = true;
     emit changed();
+
     const auto onAnswer = [this, self = QPointer(this), turn = ++m_turn](int status, const QJsonObject& o)
     {
         if (!self || turn != m_turn)
@@ -192,6 +193,7 @@ void SessionDesk::gotRelay(int status, const QJsonObject& o)
     const QString own = QStringLiteral("%1://%2:%3")
                             .arg(o.value(u"scheme").toString(), m_core->client()->server().host())
                             .arg(o.value(u"port").toInt());
+
     recognise((url.isEmpty() ? own : url).toStdString());
 }
 
@@ -265,6 +267,7 @@ void SessionDesk::askFor(const std::string& relay, const std::string& knownKey)
     }
 
     m_command = QString::fromStdString(built.command->id);
+
     auto done = [this, self = QPointer(this), grant, keys, knownKey, turn = m_turn](bool ok, const QString& message)
     {
         if (!self || turn != m_turn)
@@ -278,6 +281,7 @@ void SessionDesk::askFor(const std::string& relay, const std::string& knownKey)
         }
 
         const QByteArray body = QByteArray::fromStdString(base::Json().set("session", grant.session).dump());
+
         auto onTicket = [this, self, grant, keys, knownKey, turn](int status, const QJsonObject& o)
         {
             if (!self || turn != m_turn)
@@ -305,6 +309,7 @@ void SessionDesk::join(const fleet::SessionGrant& g, sealed::Handshake::KeyPair 
                        const std::string& ticket)
 {
     using desk_net::RelayLink;
+
     m_verified = m_verifying = m_asking = false;
     m_inSession = true;
     connectTo(

@@ -18,10 +18,12 @@ public:
     void typesReadsAndExits()
     {
         Rig rig;
+
         REQUIRE_MESSAGE(rig.open(), rig.said());
         UPDRAFT_COMPARE(rig.welcome->account, std::string("tester"));
         REQUIRE(rig.known);
         REQUIRE(rig.v->input("exit 3\r"));
+
         const auto done = [&]
         {
             return rig.summary && !rig.viewerEnded.empty();
@@ -38,8 +40,10 @@ public:
     void nothingRunsBeforeTheMachineIsRecognised()
     {
         Rig rig;
+
         rig.viewer.expectedKey.clear();
         rig.startBoth();
+
         const auto done = [&]
         {
             return rig.answered;
@@ -47,6 +51,7 @@ public:
 
         REQUIRE_MESSAGE(rig.waitFor(done), rig.said());
         REQUIRE((!rig.known && rig.seenKey == rig.machine.publicKey && rig.code.size() == 6));
+
         const auto isLiveOrEnded = [&]
         {
             return rig.live || rig.welcome;
@@ -57,6 +62,7 @@ public:
         rig.v->resize(100, 30);
         rig.v->confirm();
         rig.v->confirm(); // twice is once
+
         const auto hasWelcome = [&]
         {
             return rig.welcome.has_value();
@@ -70,7 +76,9 @@ public:
     {
         Rig changed;
         changed.viewer.expectedKey = base::Crypto::generateKeyPair().publicKey;
+
         changed.startBoth();
+
         const auto done = [&]
         {
             return !changed.viewerEnded.empty();
@@ -78,10 +86,13 @@ public:
 
         REQUIRE(changed.waitFor(done));
         UPDRAFT_COMPARE(changed.viewerEnded, std::string("key-changed"));
+
         // a signature made for screen sharing does not open a terminal
         Rig desk;
         desk.approvedFor = fleet::SessionProof::Use::Desktop;
+
         desk.startBoth();
+
         const auto hasViewerEnded = [&]
         {
             return !desk.viewerEnded.empty();
@@ -89,6 +100,7 @@ public:
 
         REQUIRE(desk.waitFor(hasViewerEnded));
         UPDRAFT_COMPARE(desk.viewerEnded, std::string("not-the-machine"));
+
         const auto hasSummary = [&]
         {
             return desk.summary.has_value();
@@ -103,8 +115,11 @@ public:
         Rig rig;
         rig.viewer.cols = 91;
         rig.viewer.rows = 33;
+
         REQUIRE_MESSAGE(rig.open(), rig.said());
+
         const std::string ask = Shells::kWindows ? "mode con\r" : "stty size\r";
+
         const auto shows = [&](const std::string& cols, const std::string& rows)
         {
             const auto done = [&]
@@ -127,11 +142,14 @@ public:
     void aFloodWaitsAndStops()
     {
         Rig rig;
+
         REQUIRE_MESSAGE(rig.open(), rig.said());
         REQUIRE(rig.v->input(Shells::kWindows
                                  ? "for /l %i in (0,0,1) do @echo yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\r"
                                  : "yes\r"));
+
         const std::uint64_t enough = Shells::kWindows ? 100 * 1024 : 3 * 1024 * 1024;
+
         const auto done = [&]
         {
             return rig.shown > enough;
@@ -140,10 +158,12 @@ public:
         REQUIRE_MESSAGE(rig.waitFor(done, 30000), rig.said());
         rig.consume = false;
         test::Wait::wait(1000);
+
         std::uint64_t held = 0;
 
         {
             const std::lock_guard guard(rig.lock);
+
             held = rig.shown;
         }
 
@@ -152,6 +172,7 @@ public:
         if (!Shells::kWindows)
         {
             const std::lock_guard guard(rig.lock);
+
             UPDRAFT_COMPARE(rig.shown, held);
         } // cmd's loop may be slower than the window
 
@@ -159,16 +180,21 @@ public:
         rig.v->consumed(Messages::kWindow);
         REQUIRE(rig.v->input("\x03"));
         REQUIRE_MESSAGE(rig.answers("calm"), rig.said().substr(0, 200));
+
         std::uint64_t quiet = 0;
+
         test::Wait::wait(300);
 
         {
             const std::lock_guard guard(rig.lock);
+
             quiet = rig.shown;
         }
 
         test::Wait::wait(500);
+
         const std::lock_guard guard(rig.lock);
+
         UPDRAFT_COMPARE(rig.shown, quiet);
     }
 
@@ -176,10 +202,12 @@ public:
     void severalThreadsMaySayWhatWasShown()
     {
         Rig rig;
+
         REQUIRE_MESSAGE(rig.open(), rig.said());
         REQUIRE(rig.v->input(Shells::kWindows
                                  ? "for /l %i in (1,1,400) do @echo yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\r"
                                  : "yes | head -n 200000\r"));
+
         std::vector<std::thread> all;
 
         for (int t = 0; t < 4; ++t)
@@ -211,9 +239,11 @@ public:
         }
 
         Rig rig;
+
         REQUIRE_MESSAGE(rig.open(), rig.said());
         REQUIRE(rig.v->input("stty -echo; cat > pasted; echo sto''red\r"));
         test::Wait::wait(500);
+
         std::string text;
 
         for (int i = 0; text.size() < 600 * 1024; ++i)
@@ -223,6 +253,7 @@ public:
 
         REQUIRE(rig.v->input(text)); // more than twice what may be on its way
         REQUIRE(rig.v->input("\x04"));
+
         const auto done = [&]
         {
             return Text::contains(rig.output, "stored");
@@ -244,20 +275,24 @@ public:
         for (const bool viewer : { true, false })
         {
             Rig rig;
+
             REQUIRE_MESSAGE(rig.open(), rig.said());
             REQUIRE(rig.v->input(
                 "sh -c 'trap \"\" HUP; echo pi''d=$$.; exec sleep 600'\r")); // one that ignores the hang-up
+
             const auto done = [&]
             {
                 return Text::contains(rig.output, "pid=");
             };
 
             REQUIRE_MESSAGE(rig.waitFor(done), rig.said());
+
             std::int64_t pid = 0;
 
             {
                 const std::lock_guard guard(rig.lock);
                 const std::string rest = rig.output.substr(rig.output.rfind("pid=") + 4);
+
                 REQUIRE(Text::toInt64(rest.substr(0, rest.find('.')), &pid));
             }
 
@@ -280,6 +315,7 @@ public:
             REQUIRE_MESSAGE(rig.waitFor(hasSummaryAndEnded), rig.said());
             UPDRAFT_COMPARE(rig.summary->reason, std::string(viewer ? "ended-by-viewer" : "ended-here"));
             UPDRAFT_COMPARE(rig.viewerEnded, rig.summary->reason);
+
             const auto isProgramGone = [&]
             {
                 return !base::Process::isAlive(pid);
@@ -304,9 +340,11 @@ public:
             auto done = std::make_shared<std::promise<void>>();
             auto ended = done->get_future();
             std::unique_ptr<Pty> pty = Pty::start(options, &why);
+
             REQUIRE_MESSAGE(pty, why);
             REQUIRE(pty->write(Shells::kWindows ? "dir C:\\Windows\\System32\r" : "yes | head -200\r"));
             std::this_thread::sleep_for(std::chrono::milliseconds(40 * i));
+
             auto work = [p = std::move(pty), done]() mutable
             {
                 p.reset();
@@ -322,7 +360,9 @@ public:
     {
         Rig time;
         time.host.limits.longest = std::chrono::milliseconds(1500);
+
         REQUIRE_MESSAGE(time.open(), time.said());
+
         const auto done = [&]
         {
             return !time.viewerEnded.empty();
@@ -333,7 +373,9 @@ public:
 
         Rig nobody;
         nobody.host.limits.joinWithin = std::chrono::milliseconds(500);
+
         nobody.startHost();
+
         const auto hasNobodySummary = [&]
         {
             return nobody.summary.has_value();
@@ -343,9 +385,11 @@ public:
         UPDRAFT_COMPARE(nobody.summary->reason, std::string("no-viewer"));
 
         Rig undecided;
+
         undecided.viewer.expectedKey.clear();
         undecided.host.limits.compareWithin = std::chrono::milliseconds(500);
         undecided.startBoth();
+
         const auto hasUndecidedSummary = [&]
         {
             return undecided.summary.has_value();
@@ -356,7 +400,9 @@ public:
 
         Rig broken;
         broken.host.shell.program = broken.home.filePath("no-such-shell");
+
         broken.startBoth();
+
         const auto hasBrokenEnded = [&]
         {
             return !broken.viewerEnded.empty() && broken.summary;
@@ -367,8 +413,10 @@ public:
         REQUIRE(!broken.summary->started);
 
         Rig cut;
+
         REQUIRE_MESSAGE(cut.open(), cut.said());
         cut.relay->end(cut.session);
+
         const auto hasCutEnded = [&]
         {
             return cut.summary && !cut.viewerEnded.empty();
@@ -382,6 +430,7 @@ public:
     {
         std::string why;
         const auto found = Shell::find({}, &why);
+
         REQUIRE_MESSAGE(found, why);
         REQUIRE((base::Fs::isAbsolute(found->program) && !found->account.empty()));
         REQUIRE(!Shell::find(test::TempDir().filePath("none"), &why));
@@ -392,8 +441,10 @@ private:
     void windowsEnding()
     {
         Rig rig;
+
         REQUIRE_MESSAGE(rig.open(), rig.said());
         REQUIRE(rig.v->input("ping -n 600 127.0.0.1\r"));
+
         const auto done = [&]
         {
             return Text::contains(rig.output, "TTL=");
@@ -401,6 +452,7 @@ private:
 
         REQUIRE_MESSAGE(rig.waitFor(done), rig.said());
         rig.v->end();
+
         const auto hasSummary = [&]
         {
             return rig.summary.has_value();

@@ -2,7 +2,7 @@
 // | File:        Form.h                                                                              |
 // | Description: The console's macro form with shorthands to read its steps, fields and problems.    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/MacroForm.h"
@@ -23,6 +23,7 @@ struct Form : fleet_ui::MacroForm
     QString problemOf(const char* field)
     {
         const int row = numbers()->rowOf(QLatin1String(field));
+
         return row < 0 ? QStringLiteral("(no such field)") : numbers()->rows()[row].value("problem").toString();
     }
 

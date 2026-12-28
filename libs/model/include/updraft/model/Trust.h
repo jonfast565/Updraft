@@ -3,7 +3,7 @@
 // | Description: Whether a signature may allow something on this machine: the root it was set up     |
 // |              with, and the newest trust file of that root.                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
@@ -52,6 +52,7 @@ public:
     {
         Trust trust;
         trust.m_file = std::move(file);
+
         return trust;
     }
 

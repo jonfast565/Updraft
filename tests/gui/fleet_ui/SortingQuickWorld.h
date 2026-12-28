@@ -3,7 +3,7 @@
 // | Description: The console's machines page with three machines, categories and smart groups to     |
 // |              sort them by.                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../support/FleetPeople.h"
@@ -32,6 +32,7 @@ struct SortingQuickWorld : test::FleetPeople
     {
         std::string why;
         const auto parsed = base::Json::parse(text, &why);
+
         REQUIRE_MESSAGE(parsed, why);
         return *parsed;
     }
@@ -41,6 +42,7 @@ struct SortingQuickWorld : test::FleetPeople
         const auto answer =
             s.call("PUT", path, token,
                    base::Json().set(name, list).set("revision", s.call("GET", path, token).body["revision"]));
+
         REQUIRE_MESSAGE(answer.status == 200, answer.text);
     }
 

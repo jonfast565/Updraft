@@ -18,17 +18,20 @@ NetbootConfig NetbootRig::lab()
     config.address = "127.0.0.1";
     config.serveAs = "10.0.2.2";
     config.httpPort = 0;
+
     return config;
 }
 
 BootServer& NetbootRig::make(NetbootConfig c)
 {
     c.workDir = state.filePath("netboot");
+
     BootServer::Options options;
     options.scope = base::AppPaths::Scope::User;
     options.downloadsDir = downloads.path();
     options.runDnsmasq = false;
     BootServer::Host host;
+
     host.chunk = [this](const std::string&, const ScriptChunk& ch)
     {
         lines.push_back(ch.data);
@@ -60,6 +63,7 @@ fleet::BootProfile NetbootRig::profile(const std::string& mac, const std::string
     profile.initrd = { "initrd.gz", sha(initrd) };
     profile.config =
         "d-i netcfg/get_hostname string {{hostname}}\nd-i preseed/late_command string wget -q -O- {{done_url}}\n";
+
     return profile;
 }
 

@@ -42,6 +42,7 @@ bool Socket::connect(const addrinfo& to)
 
     int failed = 0;
     socklen_t size = sizeof failed;
+
     return errno == EINPROGRESS && ready(true) && getsockopt(m_s, SOL_SOCKET, SO_ERROR, &failed, &size) == 0 &&
            failed == 0;
 }

@@ -48,6 +48,7 @@ public:
         ui::QtAgentClient tray(
             { QString::fromStdString(rig.dir.filePath("a")) }); // what the tray app at the machine hears
         QSignalSpy told(&tray, &ui::QtAgentClient::sessionNotice);
+
         tray.start();
         UPDRAFT_TRY(tray.connected(), 5000);
         UPDRAFT_COMPARE(QuickLook::unnamed(rig.c->w()), QString());
@@ -85,9 +86,12 @@ public:
     void aMachineNobodyVouchedForIsComparedBeforeTheShellStarts()
     {
         TerminalQuickRig rig(true, false);
+
         REQUIRE(rig.c->click("start"));
         UPDRAFT_TRY(rig.c->shown("verify"), 15000);
+
         const QString print = QString::fromStdString(KeyFingerprint::of(rig.key()));
+
         REQUIRE_MESSAGE(rig.c->text("verifyText").contains(print), qPrintable(rig.c->text("verifyText")));
         REQUIRE(rig.c->text("verifyText").startsWith("Nobody has vouched for this machine."));
         test::Wait::wait(2500); // the machine's answer to the command is in by now
@@ -110,6 +114,7 @@ public:
     void aMachineWithAnotherKeyIsNotAsked()
     {
         TerminalQuickRig rig;
+
         rig.poll.stop();
         test::TestMachines::swapKey(*rig.server, rig.c->machine.toStdString(),
                                     base::Crypto::generateKeyPair().publicKey);
@@ -126,6 +131,7 @@ public:
     void theOwnersNoIsShown()
     {
         TerminalQuickRig rig(false);
+
         REQUIRE(rig.c->click("start"));
         UPDRAFT_TRY(rig.c->problem() == TerminalDesk::reasonText("terminal-off"), 15000);
         REQUIRE(QuickLook::enabled(rig.c->w(), "start"));
@@ -136,8 +142,11 @@ public:
     {
         TerminalQuickRig rig(true, true, false);
         QQuickWindow* window = rig.c->w();
+
         REQUIRE((!QuickLook::enabled(window, "start") && rig.c->text("whyNotStart") == "Choose the approval key."));
+
         const QString file = QString::fromStdString(rig.dir.filePath("publisher.key"));
+
         REQUIRE(base::Fs::writeFileAtomic(file.toStdString(), base::Crypto::toBase64(rig.me.who.pair.secretKey),
                                           base::Fs::Access::Private));
         rig.desk()->key()->use(file);
@@ -166,8 +175,11 @@ public:
     void aKeySavedMeanwhileIsUsed()
     {
         TerminalQuickRig rig(true, true, false);
+
         REQUIRE((!QuickLook::enabled(rig.c->w(), "start") && rig.c->shown("keyName")));
+
         std::string why;
+
         REQUIRE_MESSAGE(keys::KeyRing::shared().add(rig.me.who.pair.secretKey, &why), why);
         rig.c->console->show();
         UPDRAFT_TRY(!rig.c->w()->isActive(), 5000);
@@ -184,6 +196,7 @@ public:
         viewer.user = "vic";
         viewer.role = "viewer";
         fleet_ui::RoleGate* gate = rig.c->core.session()->gate();
+
         gate->setSession(viewer);
         UPDRAFT_COMPARE(rig.desk()->whyNot(), gate->why("operator"));
         rig.desk()->start();
@@ -198,10 +211,13 @@ public:
     void keysReachTheMachineAndComeBack()
     {
         TerminalQuickRig rig;
+
         rig.start();
         rig.type(Shells::kWindows ? "echo rea^dy" : "echo rea''dy");
         REQUIRE(rig.shows("ready")); // a shell that is still starting ends at Ctrl+C
+
         Typed typed(rig);
+
         rig.press(Qt::Key_Tab);
         rig.press(Qt::Key_Escape);
         rig.press(Qt::Key_C, kCtrl);
@@ -225,13 +241,16 @@ public:
         }
 
         TerminalQuickRig rig;
+
         rig.start();
         rig.type("echo one two");
         REQUIRE(rig.shows("one two"));
         rig.pane()->selectAll();
         rig.press(Qt::Key_C, kClipboard);
         REQUIRE(QGuiApplication::clipboard()->text().contains("echo one two"));
+
         Typed typed(rig);
+
         QGuiApplication::clipboard()->setText("harmless");
         rig.press(Qt::Key_V, kClipboard);
         UPDRAFT_COMPARE(typed.bytes, QByteArray("harmless"));
@@ -247,6 +266,7 @@ public:
         rig.press(Qt::Key_V, kClipboard);
         REQUIRE(rig.c->click("pasteAnyway"));
         REQUIRE_MESSAGE(typed.bytes.contains("echo a\rrm nothing\r"), typed.bytes.constData());
+
         // a program that asks for the clipboard, or to set it, gets nowhere
         QGuiApplication::clipboard()->setText("mine");
         rig.pane()->write("\x1b]52;c;ZXZpbA==\x07\x1b]52;c;?\x07");
@@ -257,6 +277,7 @@ public:
     void aProgramsTitleIsOnlyText()
     {
         TerminalQuickRig rig;
+
         rig.start();
         rig.pane()->write("\x1b]0;<b>other</b> \xE2\x80\xAEgnp\x07");
         UPDRAFT_TRY(rig.c->w()->title().contains("other"), 3000);
@@ -273,6 +294,7 @@ public:
         }
 
         TerminalQuickRig rig;
+
         rig.start();
         rig.type("yes flood");
         UPDRAFT_TRY(rig.pane()->screen().firstLine() > 20000, 20000);
@@ -280,7 +302,9 @@ public:
         rig.type("echo ca''lm");
         REQUIRE(rig.shows("calm", 5000));
         rig.pane()->setTop(rig.pane()->maxTop() - 100); // reading back stays where it is while more comes
+
         const auto line = rig.pane()->screen().firstLine() + rig.pane()->top();
+
         rig.pane()->write("more\r\nmore\r\nmore\r\n");
         UPDRAFT_COMPARE(rig.pane()->screen().firstLine() + rig.pane()->top(), line);
     }
@@ -288,9 +312,12 @@ public:
     void aLiveOneIsNotClosedWithoutAQuestion()
     {
         TerminalQuickRig rig;
+
         UPDRAFT_COMPARE(rig.c->sessions()->window(fleet::CommandAction::Desktop, rig.c->machine), nullptr);
         rig.start();
+
         QQuickWindow* window = rig.c->w();
+
         rig.c->open(); // asked for again: the same window
         REQUIRE(rig.c->w() == window);
         REQUIRE(!window->close());
@@ -311,11 +338,14 @@ public:
     void theMachinesPageOpensIt()
     {
         TerminalQuickRig rig;
+
         rig.c->w()->close();
         UPDRAFT_TRY(rig.c->w() == nullptr, 3000);
+
         const std::string report =
             R"({"reports":[{"type":"state","machine":")" + rig.c->machine.toStdString() +
             R"(","platform":"macos-arm64","agent":"1.2.0","products":[{"product":"acme-app","installed":"1.0.0","channel":"stable","install_mode":"auto"}]}]})";
+
         test::TestMachines::report(*rig.server, rig.c->machine.toStdString(), *base::Json::parse(report));
         rig.c->client.refresh();
         UPDRAFT_TRY(!rig.c->client.machines().isEmpty(), 10000);

@@ -45,6 +45,7 @@ class TstOwnSetup
         std::string check(OwnSetup& setup, const std::string& token)
         {
             std::string said = "no answer";
+
             const auto begin = [&]
             {
                 const auto checked = [&](const std::string& why)
@@ -64,6 +65,7 @@ class TstOwnSetup
         bool look(OwnSetup& setup)
         {
             bool is = false;
+
             const auto begin = [&]
             {
                 const auto looked = [&](bool open)
@@ -129,6 +131,7 @@ public:
         using Change = std::function<void(Computer&)>;
 
         const auto none = [](Computer&) {};
+
         const auto otherRoot = [](Computer& c)
         {
             c.f.fleet = Fixture::makeFleet(c.f.publisher);

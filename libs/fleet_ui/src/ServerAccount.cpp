@@ -51,6 +51,7 @@ bool ServerAccount::approves() const
 
     const auto& file = m_trust->trust().file();
     const Account* account = file ? file->find(m_account.toStdString()) : nullptr;
+
     return !account || account->allows(Right::kPolicy);
 }
 

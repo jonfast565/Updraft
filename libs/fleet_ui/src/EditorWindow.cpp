@@ -17,6 +17,7 @@ EditorWindow::EditorWindow(ConsoleDesk* console, QObject* parent)
     };
 
     m_console->core()->scriptDesk()->setEditor(editor);
+
     const auto onForgotten = [this]
     {
         if (m_tabs)
@@ -67,6 +68,7 @@ void EditorWindow::make()
     quick_style::WindowPlace::keep(m_settings, "windows/editor", *m_window);
     m_tabs->recover();
     connect(m_tabs.get(), &EditorTabs::shown, this, &EditorWindow::show);
+
     // the console's questions are asked in the window that is used
     const auto onActiveChanged = [this]
     {
@@ -77,6 +79,7 @@ void EditorWindow::make()
     };
 
     connect(m_window.get(), &QWindow::activeChanged, this, onActiveChanged);
+
     const auto onVisibleChanged = [this](bool on)
     {
         if (!on)

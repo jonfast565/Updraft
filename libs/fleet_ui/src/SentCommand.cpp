@@ -20,6 +20,7 @@ bool SentCommand::tripped(const QJsonObject& c)
 {
     int n = 0;
     const double currentFailureRate = failureRate(c, &n);
+
     return n >= kMinAnswers && currentFailureRate >= kFailureThreshold;
 }
 
@@ -36,12 +37,14 @@ QString SentCommand::describe(const QJsonObject& command)
     if (action == u"run-script")
     {
         const QString subject = command.value(u"subject").toString();
+
         return subject.isEmpty() ? QStringLiteral("Run a script") : QStringLiteral("Scheduled script: %1").arg(subject);
     }
 
     if (action == u"netboot")
     {
         const QString hosts = command.value(u"hosts").toString();
+
         return hosts.isEmpty() ? QStringLiteral("Clear network boot") : QStringLiteral("Network boot %1").arg(hosts);
     }
 
@@ -58,6 +61,7 @@ QString SentCommand::describe(const QJsonObject& command)
     }
 
     const QString text = known->text.arg(command.value(known->field).toString());
+
     return action == u"terminal" || action == u"macro" ? text.trimmed() : text;
 }
 

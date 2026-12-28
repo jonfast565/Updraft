@@ -21,6 +21,7 @@ ScriptPage::ScriptPage(setup::SetupSession& session, const uds::PageIR& page, Ac
     show();
     m_pause.setSingleShot(true);
     m_pause.setInterval(300);
+
     const auto onTimeout = [this]
     {
         if (!busy() && fault().isEmpty())
@@ -40,6 +41,7 @@ ScriptPage::ScriptPage(setup::SetupSession& session, const uds::PageIR& page, Ac
     }
 
     m_key = std::make_unique<KeyCheck>(session, log);
+
     const auto onChanged = [this]
     {
         lock(m_key->running());
@@ -98,6 +100,7 @@ ScriptField* ScriptPage::field(const QString& var) const
 bool ScriptPage::applies(const ScriptField& f) const
 {
     const ScriptField* box = f.dependsOn().isEmpty() ? nullptr : field(f.dependsOn());
+
     return !box || (box->on() && applies(*box));
 }
 
@@ -142,6 +145,7 @@ bool ScriptPage::accepted()
 
     std::string why;
     const bool ok = m_session.checkPage(m_page, &why);
+
     m_problem = ok ? QString() : SetupWords::q(why);
     return ok;
 }
@@ -161,6 +165,7 @@ bool ScriptPage::leave()
     }
 
     const bool ok = fault().isEmpty() && accepted();
+
     emit changed();
 
     if (!ok || !m_key || !m_session.activationPending())

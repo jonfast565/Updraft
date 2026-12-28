@@ -3,7 +3,7 @@
 // | Description: Program files made up byte by byte, with just enough of each for its header to be   |
 // |              read.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Program files made up byte by byte: enough of each for its header to be read.
@@ -50,6 +50,7 @@ public:
     {
         const std::string group = n16(0) + n16(1) + n16(1) + std::string{ char(side), char(side), 0, 0 } + n16(1) +
                                   n16(bits) + n32(std::uint32_t(picture.size())) + n16(7);
+
         const auto folder = [](std::vector<std::pair<std::uint32_t, std::uint32_t>> entries)
         {
             std::string text = std::string(12, '\0') + n16(0) + n16(std::uint16_t(entries.size()));
@@ -68,6 +69,7 @@ public:
         text += n32(kAddress + 160) + n32(std::uint32_t(picture.size())) + std::string(8, '\0');
         text += n32(kAddress + 160 + std::uint32_t(picture.size())) + n32(std::uint32_t(group.size())) +
                 std::string(8, '\0');
+
         return program(0x8664, 2, text + picture + group);
     }
 
@@ -87,6 +89,7 @@ public:
                 optional;
         text += std::string(".rsrc\0\0\0", 8) + n32(std::uint32_t(resources.size())) + n32(kAddress) +
                 n32(std::uint32_t(resources.size())) + n32(kPlace) + std::string(16, '\0');
+
         text.resize(kPlace, '\0');
         return text + resources;
     }
@@ -99,6 +102,7 @@ public:
                            (appImage ? std::string("AI\x02", 3) : std::string(3, '\0')) + std::string(5, '\0');
         text += n16(3) + n16(machine) + n32(1) + std::string(8, '\0') + n32(64) + n32(0) + std::string(8, '\0') +
                 n32(0) + n16(64) + n16(56) + n16(1) + std::string(6, '\0');
+
         return text + n32(program ? 3 : 1) + std::string(52, '\0');
     }
 
@@ -133,6 +137,7 @@ private:
     static std::string versionInfo(const About& about)
     {
         std::string text = n16(0) + n16(52) + n16(0) + wide("VS_VERSION_INFO");
+
         pad(&text);
         text += n32(0xFEEF04BD) + n32(0x10000) + std::string(8, '\0') + n32(0x00050006) + n32(0x00070008) +
                 std::string(28, '\0');

@@ -41,6 +41,7 @@ const std::string kPlan = R"({"name": "Open the licence page", "display": 0, "re
 std::string refusal(const std::string& steps, const std::string& head = R"("name":"m",)")
 {
     std::string why;
+
     REQUIRE_MESSAGE(!Macro::parse("{" + head + "\"steps\":" + steps + "}", &why), steps);
     return why;
 }
@@ -53,6 +54,7 @@ DesktopGrant grant(DesktopGrant::Scope scope = DesktopGrant::Scope::View)
     desktopGrant.minutes = 20;
     desktopGrant.viewerKey = base::Crypto::randomBytes(32);
     desktopGrant.relay = "wss://fleet.example.com:8445";
+
     return desktopGrant;
 }
 
@@ -65,12 +67,15 @@ public:
     {
         std::string why;
         const auto macro = Macro::parse(kPlan, &why);
+
         REQUIRE_MESSAGE(macro, why);
         UPDRAFT_COMPARE(macro->steps.size(), std::size_t(9));
         UPDRAFT_COMPARE(macro->steps[3].keys.text(), std::string("ctrl+shift+p"));
         UPDRAFT_COMPARE(macro->characters(), 7);
         UPDRAFT_COMPARE(macro->durationMs(), std::int64_t(200 + 140 + 500 + 40 + 84 + 30 + 460));
+
         const auto again = Macro::parse(Macro::pretty(*macro), &why);
+
         REQUIRE_MESSAGE(again, why);
         UPDRAFT_COMPARE(Macro::toJson(*again).dump(), Macro::toJson(*macro).dump());
     }
@@ -168,16 +173,19 @@ public:
         for (const auto& [steps, expect] : bad)
         {
             const std::string why = refusal(steps);
+
             REQUIRE_MESSAGE(why.find(expect) != std::string::npos, steps << " -> " << why);
         }
 
         const std::string wait = R"([{"wait":1}])";
+
         REQUIRE(refusal(wait, "").find("name") != std::string::npos);
         REQUIRE(refusal(wait, R"("name":"a\nb",)").find("one line") != std::string::npos);
         REQUIRE(refusal(wait, R"("name":"m","display":16,)").find("display") != std::string::npos);
         REQUIRE(refusal(wait, R"("name":"m","repeat":0,)").find("repeat") != std::string::npos);
         REQUIRE(refusal(wait, R"("name":"m","extra":0,)").find("only name") != std::string::npos);
         REQUIRE(refusal(R"([{"wait":1000}])", R"("name":"m","repeat":1000,)").find("10 minutes") != std::string::npos);
+
         std::string many = "[";
 
         for (int i = 0; i < 2001; ++i)
@@ -192,6 +200,7 @@ public:
     void eachFieldIsCheckedLikeTheWhole()
     {
         using N = Macro::Number;
+
         const auto reads = [](const std::string& steps, const std::string& head = R"("name":"m",)")
         {
             return Macro::parse("{" + head + "\"steps\":" + steps + "}", nullptr).has_value();
@@ -261,16 +270,21 @@ public:
     {
         MacroStep key;
         key.kind = MacroStep::Kind::Key;
+
         REQUIRE(!Macro::stepProblem(key).empty()); // none chosen yet
         key.keys = *KeyCombo::parse("ctrl+s");
         UPDRAFT_COMPARE(Macro::stepProblem(key), std::string());
+
         MacroStep press;
         MacroStep release;
         press.kind = MacroStep::Kind::Press;
         release.kind = MacroStep::Kind::Release;
         press.keys.key = release.keys.key = Keys::kShift;
+
         REQUIRE(!Macro::heldWrongly({ press, key, release }));
+
         const auto open = Macro::heldWrongly({ key, press, key });
+
         REQUIRE(open);
         UPDRAFT_COMPARE(open->step, std::size_t(1));
         REQUIRE(open->why.find("never released") != std::string::npos);
@@ -294,17 +308,21 @@ public:
         const auto now = base::Time::now();
         const std::string machine(64, 'a');
         const auto built = CommandBuilder::buildDesktop(grant(DesktopGrant::Scope::Control), machine, now, 0, 10);
+
         REQUIRE_MESSAGE(built.command, built.error);
+
         std::string why;
         Command approvedBy = *built.command;
         approvedBy.account = "alex";
         const std::string wire = CommandCodec::encode(approvedBy);
         const auto back = CommandCodec::decode(wire, &why);
+
         REQUIRE_MESSAGE(back, why);
         UPDRAFT_COMPARE(back->desktop.viewerKey, built.command->desktop.viewerKey);
         REQUIRE(back->desktop.scope == DesktopGrant::Scope::Control);
 
         Command wide = approvedBy;
+
         wide.machines.push_back(std::string(64, 'b'));
         REQUIRE(!CommandCodec::decode(CommandCodec::encode(wide), &why));
         UPDRAFT_COMPARE(why, std::string("desktop needs exactly one machine"));
@@ -365,9 +383,12 @@ public:
         for (const auto& [key, value] : bad)
         {
             base::Json json = good;
+
             json.set(key, value);
+
             DesktopGrant grant;
             std::string why;
+
             REQUIRE_MESSAGE(!DesktopGrant::read(json, &grant, &why), key);
             REQUIRE(!why.empty());
         }
@@ -381,9 +402,11 @@ public:
         std::string why;
         const auto macro = Macro::parse(kPlan, &why);
         auto built = CommandBuilder::buildMacro(*macro, { true, {}, {} }, base::Time::now(), 0);
+
         REQUIRE_MESSAGE(built.command, built.error);
         REQUIRE(built.command->expires - built.command->issued <=
                 std::chrono::minutes(16)); // it is for what is in front now
+
         const std::string envelope = test::Operators::sign(*built.command, me);
 
         const CommandContext ctx
@@ -396,11 +419,14 @@ public:
         };
 
         const auto verified = CommandVerifier::verify(envelope, test::Operators::trust({ &me }), ctx);
+
         REQUIRE_MESSAGE(verified.command, verified.error);
         UPDRAFT_COMPARE(Macro::toJson(verified.command->macro).dump(), Macro::toJson(*macro).dump());
 
         built.command->account = me.id();
+
         base::Json parsed = *base::Json::parse(CommandCodec::encode(*built.command));
+
         parsed.set("action", "pause");
         REQUIRE(!CommandCodec::decode(parsed.dump(), &why)); // a macro only with its own action
     }
@@ -408,6 +434,7 @@ public:
     void ticketsDifferBySideSessionAndKey()
     {
         const std::string session = DesktopGrant::newSession();
+
         UPDRAFT_COMPARE(RelayTicket::agent("k", session), RelayTicket::agent("k", session));
         REQUIRE(RelayTicket::agent("k", session) != RelayTicket::viewer("k", session));
         REQUIRE(RelayTicket::agent("k", session) != RelayTicket::agent("k2", session));
@@ -422,6 +449,7 @@ public:
         const auto other = base::Crypto::generateKeyPair();
         const std::string text = SessionProof::text("s", "v", "h", "m");
         const std::string signature = Signature::make(DocumentKind::Session, text, me.secretKey)->signature;
+
         REQUIRE(SessionProof::approvedBy(me.publicKey, signature, text));
         REQUIRE(!SessionProof::approvedBy(other.publicKey, signature, text));
 

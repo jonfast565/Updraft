@@ -50,6 +50,7 @@ std::optional<std::vector<OsUpdates::MacItem>> OsUpdates::macList(std::string_vi
         if (!begins)
         {
             const std::size_t version = line.find(", Version:");
+
             items.back().title = line.substr(7, version == std::string::npos ? std::string::npos : version - 7);
             items.back().restart = Text::contains(line, "Action:"); // restart, or one this does not know
             continue;
@@ -242,6 +243,7 @@ std::string OsUpdates::lastLine(std::string_view output)
 {
     const std::string all = Text::trimmed(std::string(output));
     const std::size_t nl = all.find_last_of('\n');
+
     return Text::trimmed(nl == std::string::npos ? all : all.substr(nl + 1));
 }
 
@@ -308,6 +310,7 @@ PostureFact OsUpdates::windowsPaused(std::optional<std::int64_t> status, std::st
 {
     const auto start = base::Time::parseIso(std::string(policyStart) + "T00:00:00Z");
     const auto end = base::Time::parseIso(settingsEnd);
+
     return PostureFact::yesNo(
         (status && *status == 1) ||
         (start && now >= *start && now - *start < std::chrono::hours(24 * UpdateHolds::kPauseDays)) ||

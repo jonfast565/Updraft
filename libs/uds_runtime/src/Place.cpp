@@ -49,9 +49,11 @@ bool Place::guarded()
         BYTE sid[SECURITY_MAX_SID_SIZE];
         DWORD n = sizeof sid;
         BOOL member = FALSE;
+
         return CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, sid, &n) &&
                CheckTokenMembership(nullptr, sid, &member) && member;
     }();
+
     return elevated;
 }
 
@@ -108,6 +110,7 @@ std::string linkText(int folder, const char* name)
 {
     std::string buf(4096, '\0');
     const ssize_t n = ::readlinkat(folder, name, buf.data(), buf.size());
+
     return n > 0 ? buf.substr(0, std::size_t(n)) : std::string();
 }
 
@@ -188,7 +191,9 @@ void Place::enter(int fd)
     }
 
     m_folder = fd;
+
     struct stat st{};
+
     m_open = ::fstat(fd, &st) != 0 || !rootOnly(st);
 }
 
@@ -249,6 +254,7 @@ bool Place::follow(const std::string& part, const struct stat& link, std::deque<
     }
 
     const std::deque<std::string> more = partsOf(to);
+
     parts->insert(parts->begin(), more.begin(), more.end());
 
     if (to.front() == '/')
@@ -262,7 +268,9 @@ bool Place::follow(const std::string& part, const struct stat& link, std::deque<
 bool Place::walk(const std::string& path, Missing folders, LastLink last)
 {
     std::deque<std::string> parts = partsOf(path);
+
     m_name = parts.empty() ? "." : std::string();
+
     const int root = ::open("/", kFolder);
 
     if (root < 0)
@@ -276,6 +284,7 @@ bool Place::walk(const std::string& path, Missing folders, LastLink last)
     while (!parts.empty())
     {
         const std::string part = parts.front();
+
         parts.pop_front();
 
         struct stat st{};
@@ -327,6 +336,7 @@ int Place::openRead() const
 int Place::openFolder(const std::string& path)
 {
     const Place place(path);
+
     return place.ok() ? ::openat(place.folder(), place.name(), kFolder | (guarded() ? O_NOFOLLOW : 0)) : -1;
 }
 

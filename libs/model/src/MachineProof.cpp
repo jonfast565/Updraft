@@ -32,6 +32,7 @@ bool MachineProof::validRun(std::string_view run)
 std::string_view MachineProof::shared(std::string_view path)
 {
     const auto at = path.rfind("/v1/");
+
     return at == std::string_view::npos ? path : path.substr(at);
 }
 
@@ -49,6 +50,7 @@ std::string MachineProof::signedText(const Request& r, std::string_view realm) c
 std::string MachineProof::header(const Request& r, std::string_view realm, std::string_view secretKey) const
 {
     const auto signature = Signature::make(DocumentKind::Proof, signedText(r, realm), secretKey);
+
     return signature ? std::string(kScheme) + machine + '.' + run + '.' + std::to_string(counter) + '.' +
                            Base64Url::encode(signature->signature)
                      : std::string();
@@ -69,6 +71,7 @@ std::optional<MachineProof> MachineProof::parse(std::string_view header)
     }
 
     const std::string& part = parts[2];
+
     const auto matches = [](char c)
     {
         return c >= '0' && c <= '9';

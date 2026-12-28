@@ -2,7 +2,7 @@
 // | File:        FakeComputer.h                                                                      |
 // | Description: A computer with made-up accounts, so that tests touch no real account.              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A computer whose accounts are made up: nothing here touches an account of this one.
@@ -53,6 +53,7 @@ struct FakeComputer
     Is admin(const std::string& name)
     {
         const std::lock_guard guard(lock);
+
         return all[name].admin;
     }
 
@@ -84,6 +85,7 @@ struct FakeComputer
             }
 
             const std::lock_guard guard(m_c.lock);
+
             m_c.did.push_back(fleet::AccountChange::opName(c.op) + ' ' + c.name);
 
             if (!m_c.broken.empty())

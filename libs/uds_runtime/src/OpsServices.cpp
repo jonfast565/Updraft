@@ -81,6 +81,7 @@ OpOutcome windowsServiceUpdate(OpEnv& env, const std::string& name, const std::s
                                const std::string& start, const std::string& desc, const std::string& account)
 {
     const auto words = base::Process::splitCommand(exe);
+
     // versions before this one registered the path without quotes
     const std::string program = words.empty() ? std::string() : Text::lower(words[0]);
     const std::string was = Text::lower(Text::replaceAll(Text::replaceAll(old, "\"", ""), "/", "\\"));
@@ -285,6 +286,7 @@ std::string serviceFile(const OpEnv& env, const OpArgs& a, const std::vector<std
     {
         const bool user = a.flag("user");
         const bool least = !user && Text::lowerUnicode(a.flagValue("account")) == "localservice";
+
         return systemdUnit(command, desc, user, least ? leastRights(name) : std::string());
     }
 
@@ -317,6 +319,7 @@ OpOutcome opServiceInstall(OpEnv& env, const OpArgs& a)
     }
 
     command[0] = env.path(command[0]);
+
     const std::string start = a.flagValue("start").empty() ? "auto" : Text::lowerUnicode(a.flagValue("start"));
 
     if (start != "auto" && start != "manual")
@@ -580,6 +583,7 @@ FirewallRule ruleFromJson(const Json& o)
     const double port = o["port"].asNumber(0); // QJsonValue::toInt: a whole number in range, else 0
     rule.port = port == std::trunc(port) && port >= -2147483648.0 && port <= 2147483647.0 ? int(port) : 0;
     rule.proto = o["proto"].isString() ? o["proto"].asString() : "tcp";
+
     return rule;
 }
 
@@ -606,6 +610,7 @@ bool portOf(const OpArgs& a, int* port)
     }
 
     *port = int(n);
+
     return true;
 }
 
@@ -652,6 +657,7 @@ OpOutcome opFirewallAllow(OpEnv& env, const OpArgs& a)
     };
 
     Json rec = Json::Object{};
+
     rec.set("name", name).set("program", program).set("port", double(port)).set("proto", proto).set("os", env.os);
 
     OpOutcome written = JournaledFile::write(env, "FirewallAllow", firewallFile(env, name), Svc::record(rec), 0644);
@@ -762,6 +768,7 @@ Commands taskActivate(const std::string& os, const std::string& name, bool user,
 
     Commands commands = systemctl(user, { "daemon-reload" });
     const Commands enable = systemctl(user, { "enable", "--now", name + ".timer" });
+
     commands.insert(commands.end(), enable.begin(), enable.end());
     return commands;
 }
@@ -874,6 +881,7 @@ OpOutcome opScheduledTask(OpEnv& env, const OpArgs& a)
     }
 
     Json rec = Json::Object{};
+
     rec.set("name", name)
         .set("command", def.command)
         .set("args", def.args)
@@ -881,6 +889,7 @@ OpOutcome opScheduledTask(OpEnv& env, const OpArgs& a)
         .set("at", def.at)
         .set("user", def.user)
         .set("os", env.os);
+
     OpOutcome written = JournaledFile::write(env, "ScheduledTask", Svc::rulesDir(env) + "/task-" + name + ".json",
                                              Svc::record(rec), 0644);
 
@@ -910,6 +919,7 @@ OpOutcome opScheduledTask(OpEnv& env, const OpArgs& a)
     }
 
     Json meta = Json::Object{};
+
     meta.set("os", env.os).set("user", def.user).set("file", files.service);
     env.logInstall("task", name, meta.dump());
     return {};
@@ -1030,12 +1040,14 @@ void registerServiceOps(OpRegistry& m)
 {
     m.add("serviceinstall", opServiceInstall);
     m.add("serviceremove", opServiceRemove);
+
     const auto cap = [](OpEnv& e, const OpArgs& a)
     {
         return serviceControl(e, a.a[0], a.flag("user"), true);
     };
 
     m.add("servicestart", cap);
+
     const auto stopService = [](OpEnv& e, const OpArgs& a)
     {
         return serviceControl(e, a.a[0], a.flag("user"), false);

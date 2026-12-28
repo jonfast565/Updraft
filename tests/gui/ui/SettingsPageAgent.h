@@ -3,7 +3,7 @@
 // | Description: One agent's settings socket with a real file behind it; its window's changes go     |
 // |              through what updraftd does with them.                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/CentralSettings.h"
@@ -31,6 +31,7 @@ public:
     {
         std::string why;
         const auto parsed = base::Json::parse(text, &why);
+
         REQUIRE_MESSAGE(parsed, why);
         return *parsed;
     }
@@ -45,6 +46,7 @@ public:
     void fleet(const std::string& settings)
     {
         SettingsKeeper keeper;
+
         keeper.offer({ SettingsSchema::Part::Everyday, 1, "m", {}, json(settings) });
         REQUIRE(base::Fs::writeFileAtomic(m_dir.path().toStdString() + agent::CentralSettings::kFile, keeper.dump()));
         load();

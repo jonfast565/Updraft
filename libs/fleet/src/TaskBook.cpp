@@ -118,6 +118,7 @@ const ScheduledTask* TaskBook::find(std::string_view id) const
     };
 
     const auto it = std::find_if(m_tasks.begin(), m_tasks.end(), std::move(hasId));
+
     return it == m_tasks.end() ? nullptr : &*it;
 }
 

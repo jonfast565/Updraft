@@ -41,6 +41,7 @@ std::string Tool::run(const std::string& program, const std::vector<std::string>
     }
 
     const std::string said = Text::trimmedUnicode(Text::sanitizeUtf8(outcome.started ? outcome.output : outcome.error));
+
     return failed + (said.empty() ? std::string() : " (" + Text::rightUtf16(said, 200) + ")");
 }
 

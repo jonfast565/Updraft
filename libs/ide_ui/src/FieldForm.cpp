@@ -51,6 +51,7 @@ void FieldForm::show(const uds::FormSource::Page* page, int field, bool same)
     const QStringList wrong = m_problems;
     const auto* f =
         page && field >= 0 && field < int(page->fields.size()) ? &page->fields[std::size_t(field)] : nullptr;
+
     m_was = f ? f->ir : FieldIR();
     m_editable = f && f->editable;
     m_conditions = QStringList{ tr("Always") };
@@ -108,6 +109,7 @@ void FieldForm::revert()
 QString FieldForm::giveUp()
 {
     leave();
+
     const auto notIsEmpty = [](const QString& p)
     {
         return !p.isEmpty();
@@ -159,6 +161,7 @@ void FieldForm::copy(Slot slot, const FieldIR& from, FieldIR* to) const
 void FieldForm::weigh(Slot slot)
 {
     FieldIR only = m_was;
+
     copy(slot, m_now, &only);
     m_problems[slot] = same(only, m_was) ? QString() : m_judge(only);
 }
@@ -278,6 +281,7 @@ int FieldForm::condition() const
 void FieldForm::choose(const FieldIR& now)
 {
     const FieldIR before = m_now;
+
     m_now = now;
 
     if (!leave())
@@ -313,6 +317,7 @@ void FieldForm::setOn(bool on)
 
     FieldIR now = m_now;
     now.def = on ? "1" : "0";
+
     choose(now);
 }
 
@@ -325,6 +330,7 @@ void FieldForm::setRequired(bool on)
 
     FieldIR now = m_now;
     now.required = on;
+
     choose(now);
 }
 
@@ -337,6 +343,7 @@ void FieldForm::setCondition(int i)
 
     FieldIR now = m_now;
     now.showIf = m_boxes[i].toStdString();
+
     choose(now);
 }
 

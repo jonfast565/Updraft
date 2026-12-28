@@ -10,7 +10,7 @@
 #include <QPixmap>
 #include <QSignalSpy>
 #include <QSystemTrayIcon>
-#include <AppKit/AppKit.h>
+#import <AppKit/AppKit.h>
 #include <QIcon>
 #include <QString>
 
@@ -57,14 +57,21 @@ public:
         }
 
         UPDRAFT_COMPARE(QGuiApplication::platformName(), QString("cocoa"));
+
         QMenu menu;
+
         menu.addAction("One");
+
         QPixmap square(16, 16);
+
         square.fill(Qt::black);
+
         QSystemTrayIcon tray{ QIcon(square) };
         const auto openWindow = [] {};
+
         ui_style::TrayMenu::attach(&tray, &menu, openWindow);
         tray.show();
+
         QSignalSpy clicked(&tray, &QSystemTrayIcon::activated);
 
         nowIs([NSEvent otherEventWithType:NSEventTypeApplicationDefined

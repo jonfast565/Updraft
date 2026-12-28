@@ -9,7 +9,9 @@ int SureDesk::ask(const SureQuestion& question, std::function<void()> yes)
 {
     m_question = question;
     m_yes = std::move(yes);
+
     const int number = ++m_number;
+
     emit asked();
     return number;
 }

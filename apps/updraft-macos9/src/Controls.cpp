@@ -12,7 +12,9 @@ using namespace platinum;
 ControlHandle Controls::add(WindowPtr window, Kind kind, const Rect& place, const char* title, ControlHandle inside)
 {
     Str255 name;
+
     MacFile::pstring(title, name);
+
     const ControlHandle handle = control(window, place, name, kind.value, kind.most, kind.kind, 0);
 
     const FontStyle style =
@@ -48,6 +50,7 @@ void Controls::text(ControlHandle control, const std::string& s)
 void Controls::title(ControlHandle control, const std::string& s)
 {
     Str255 title;
+
     MacFile::pstring(s, title);
     SetControlTitle(control, title);
 }
@@ -55,6 +58,7 @@ void Controls::title(ControlHandle control, const std::string& s)
 void Controls::ring(ControlHandle button, bool there)
 {
     const Boolean is = there;
+
     SetControlData(button, kWholeControl, kDefaultTag, sizeof is, &is);
 }
 
@@ -70,6 +74,7 @@ void Controls::list(MenuHandle menu, const std::vector<std::string>& names, int 
     {
         const short item = short(i + 1);
         Str255 name;
+
         MacFile::pstring(names[i], name);
 
         if (CountMItems(menu) < item)
@@ -85,6 +90,7 @@ void Controls::list(MenuHandle menu, const std::vector<std::string>& names, int 
 void Controls::press(ControlHandle button)
 {
     long ended = 0;
+
     HiliteControl(button, kButtonPart);
     Delay(8, &ended);
     HiliteControl(button, 0);

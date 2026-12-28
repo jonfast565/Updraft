@@ -2,7 +2,7 @@
 // | File:        Broadcaster.h                                                                       |
 // | Description: One UDP socket that may broadcast, sending from one of this machine's addresses.    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #ifdef _WIN32
@@ -29,6 +29,7 @@ public:
     {
         const int on = 1;
         sockaddr_in address = addressOf(from, 0);
+
         m_ok = valid() &&
                ::setsockopt(m_fd, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&on), sizeof on) == 0 &&
                ::bind(m_fd, reinterpret_cast<const sockaddr*>(&address), sizeof address) == 0;
@@ -42,6 +43,7 @@ public:
     bool send(const std::string& packet, const std::string& to, int port) const
     {
         const sockaddr_in address = addressOf(to, port);
+
         return m_ok && ::sendto(m_fd, packet.data(), int(packet.size()), 0, reinterpret_cast<const sockaddr*>(&address),
                                 sizeof address) == long(packet.size());
     }
@@ -61,6 +63,7 @@ private:
         sockaddr_in address{};
         address.sin_family = AF_INET;
         address.sin_port = htons(std::uint16_t(port));
+
         inet_pton(AF_INET, dotted.c_str(), &address.sin_addr);
         return address;
     }

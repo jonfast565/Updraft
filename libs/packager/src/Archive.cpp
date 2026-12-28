@@ -48,6 +48,7 @@ bool Archive::isOne(const std::string& file)
     };
 
     const std::string lower = Text::lower(file);
+
     const auto matches = [&lower](const std::string& e)
     {
         return lower.ends_with(e);
@@ -84,6 +85,7 @@ std::string Archive::unpack(const std::string& file, const std::string& folder, 
     }
 
     const std::string said = Text::trimmedUnicode(Text::sanitizeUtf8(result.output));
+
     return "it cannot be unpacked: it is damaged, or it has a password" +
            (said.empty() ? std::string() : " (" + Text::rightUtf16(said, 160) + ")");
 }
@@ -91,6 +93,7 @@ std::string Archive::unpack(const std::string& file, const std::string& folder, 
 bool Archive::isLitter(const std::string& name)
 {
     static const std::vector<std::string> names = { ".DS_Store", "__MACOSX", "Thumbs.db", "desktop.ini", ".localized" };
+
     return std::ranges::find(names, name) != names.end();
 }
 

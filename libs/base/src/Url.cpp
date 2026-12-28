@@ -41,6 +41,7 @@ std::string Url::percentDecode(std::string_view text)
     };
 
     std::string out;
+
     out.reserve(text.size());
 
     for (std::size_t i = 0; i < text.size(); ++i)
@@ -69,6 +70,7 @@ std::optional<Url> Url::parse(std::string_view text)
     }
 
     url.m_scheme = Chars::lower(text.substr(0, colon));
+
     std::string_view rest = text.substr(colon + 1);
 
     if (!cutTail(&rest, '#', &url.m_hasFragment, &url.m_fragment) ||
@@ -81,8 +83,10 @@ std::optional<Url> Url::parse(std::string_view text)
     {
         url.m_hasAuthority = true;
         rest = rest.substr(2);
+
         const auto slash = rest.find('/');
         const std::string_view authority = rest.substr(0, slash);
+
         rest = slash == std::string_view::npos ? std::string_view() : rest.substr(slash);
 
         if (!url.readAuthority(authority))
@@ -135,6 +139,7 @@ bool Url::cutTail(std::string_view* rest, char mark, bool* found, std::string* t
     *found = true;
     *tail = std::string(rest->substr(at + 1));
     *rest = rest->substr(0, at);
+
     return true;
 }
 
@@ -306,6 +311,7 @@ std::string Url::forCommand(std::string_view text)
     const bool plain =
         text.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.:/-_[]") ==
         std::string_view::npos;
+
     return plain ? std::string(text) : std::string();
 }
 
@@ -317,9 +323,11 @@ bool Url::sameOrigin(const Url& a, const Url& b)
 std::string Url::removeDotSegments(std::string_view in)
 {
     std::string out;
+
     const auto popLast = [&out]
     {
         const std::size_t cut = out.rfind('/');
+
         out.erase(cut == std::string::npos ? 0 : cut);
     };
 
@@ -358,6 +366,7 @@ std::string Url::removeDotSegments(std::string_view in)
         else
         {
             const std::size_t next = in.find('/', 1);
+
             out += in.substr(0, next);
             in.remove_prefix(next == std::string_view::npos ? in.size() : next);
         }
@@ -401,6 +410,7 @@ std::optional<Url> Url::resolve(const Url& base, std::string_view reference)
                 ? "/" + std::string(ref.path)
                 : (slash == std::string::npos ? std::string() : base.m_path.substr(0, slash + 1)) +
                       std::string(ref.path);
+
         path = removeDotSegments(merged);
         hasQuery = ref.hasQuery;
         query = std::string(ref.query);

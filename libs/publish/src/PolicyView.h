@@ -2,7 +2,7 @@
 // | File:        PolicyView.h                                                                        |
 // | Description: What the policy says today about the plan's product and channel.                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/model/ChannelTarget.h"
@@ -34,6 +34,7 @@ public:
     bool pinnedElsewhere(const std::string& group) const
     {
         const base::Version* version = pin(group);
+
         return version && *version != m_want;
     }
 

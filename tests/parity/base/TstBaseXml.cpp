@@ -65,6 +65,7 @@ bool readWithQt(const std::string& doc, XmlElement* out, QString* why)
         else if (reader.isEndElement())
         {
             XmlElement element = std::move(stack.back());
+
             stack.pop_back();
 
             if (!element.children.empty())
@@ -84,6 +85,7 @@ bool readWithQt(const std::string& doc, XmlElement* out, QString* why)
     }
 
     *why = reader.errorString();
+
     return !reader.hasError();
 }
 
@@ -118,11 +120,14 @@ public:
             const XmlElement root = gen.tree(3);
             std::string error;
             const std::string doc = Xml::write(root, &error);
+
             REQUIRE_MESSAGE(!doc.empty(), error.c_str());
             REQUIRE(doc.rfind("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n", 0) == 0);
+
             XmlElement viaQt;
             XmlElement viaPugi;
             QString why;
+
             REQUIRE_MESSAGE(readWithQt(doc, &viaQt, &why), qPrintable(why + "\n" + QString::fromStdString(doc)));
             REQUIRE_MESSAGE(same(root, viaQt), doc.c_str());
             REQUIRE_MESSAGE(Xml::read(doc, &viaPugi, &error), error.c_str());
@@ -148,31 +153,40 @@ public:
             });
         std::string error;
         const std::string xml = plist.toXml(&error);
+
         REQUIRE_MESSAGE(!xml.empty(), error.c_str());
         REQUIRE(
             xml.find(
                 "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">") !=
             std::string::npos);
+
         XmlElement root;
         QString why;
+
         REQUIRE_MESSAGE(readWithQt(xml, &root, &why), qPrintable(why));
         UPDRAFT_COMPARE(root.name, std::string("plist"));
         UPDRAFT_COMPARE(root.children.at(0).children.at(1).text, std::string("com.acme.a & b <x>"));
         UPDRAFT_COMPARE(root.children.at(0).children.at(5).name, std::string("true"));
         REQUIRE((Plist(Plist::Dict{ { "Label", "bad\x01" } }).toXml(&error).empty() && !error.empty()));
+
 #ifdef __APPLE__
         // the program that reads them agrees, and sees the values we put in
         QTemporaryDir dir;
         const QString file = dir.filePath("t.plist");
         QFile otherFile(file);
+
         REQUIRE(otherFile.open(QIODevice::WriteOnly));
         otherFile.write(QByteArray::fromStdString(xml));
         otherFile.close();
+
         QProcess lint;
+
         lint.start("/usr/bin/plutil", { "-lint", file });
         REQUIRE(lint.waitForFinished());
         REQUIRE_MESSAGE(lint.exitCode() == 0, lint.readAllStandardOutput().constData());
+
         QProcess get;
+
         get.start("/usr/bin/plutil", { "-extract", "ProgramArguments.2", "raw", "-o", "-", file });
         REQUIRE(get.waitForFinished());
         UPDRAFT_COMPARE(QString::fromUtf8(get.readAllStandardOutput()).trimmed(),

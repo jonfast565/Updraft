@@ -48,6 +48,7 @@ bool EmbeddedAgent::begin(bool ownFile, const std::string& undone, std::string* 
 
     m_name = cfg->ipcName;
     m_good = cfg->own;
+
     const auto onEngineEvent = [this](const std::string& name, const base::Json& params)
     {
         if (name != "reloadPending")
@@ -71,6 +72,7 @@ bool EmbeddedAgent::begin(bool ownFile, const std::string& undone, std::string* 
 void EmbeddedAgent::again(bool ownFile)
 {
     std::string why;
+
     m_service.reset();
 
     if (begin(ownFile, {}, &why))

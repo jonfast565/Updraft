@@ -50,6 +50,7 @@ bool StatePrep::moveAside(const std::string& path, const std::string& destDir, s
     if (Fs::existsAny(target) || (fs::rename(Fs::path(path), Fs::path(target), ec), ec))
     {
         *err = "cannot move the untrusted " + path + " aside";
+
         return false;
     }
 
@@ -85,6 +86,7 @@ bool StatePrep::quarantineContents(const std::string& dir, std::vector<std::stri
     if (!TrustedPath::makePrivateDir(quarantine, 0700, &why))
     {
         *err = why;
+
         return false;
     }
 
@@ -113,11 +115,13 @@ bool StatePrep::prepareConfig(const std::string& config, const std::string& samp
     if (!Fs::existsAny(config) && !sample.empty())
     {
         std::error_code ec;
+
         fs::copy_file(Fs::path(sample), Fs::path(config), fs::copy_options::none, ec);
 
         if (ec)
         {
             *err = "cannot create " + config + " from " + sample;
+
             return false;
         }
 
@@ -129,6 +133,7 @@ bool StatePrep::prepareConfig(const std::string& config, const std::string& samp
     if (Fs::existsAny(config) && !TrustedPath::isTrusted(config, &why))
     {
         *err = why;
+
         return false;
     }
 
@@ -158,6 +163,7 @@ bool StatePrep::prepare(const std::string& stateDir, const std::string& configIn
     if (!TrustedPath::makePrivateDir(dir, 0700, &why))
     {
         *err = why;
+
         return false;
     }
 

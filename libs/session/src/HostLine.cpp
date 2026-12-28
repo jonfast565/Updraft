@@ -23,6 +23,7 @@ void HostLine::start(Identity identity, std::unique_ptr<Link> link)
     m_identity = std::move(identity);
     m_link = std::move(link);
     m_began = Clock::now();
+
     const auto work = [this]
     {
         run();
@@ -35,6 +36,7 @@ void HostLine::close()
 {
     {
         const std::lock_guard lock(m_lock);
+
         m_silent = true;
     }
 
@@ -66,12 +68,14 @@ void HostLine::end(const std::string& reason)
 bool HostLine::over() const
 {
     const std::lock_guard lock(m_lock);
+
     return !m_reason.empty();
 }
 
 void HostLine::begin()
 {
     const std::lock_guard lock(m_lock);
+
     m_begin = true;
     m_wake.notify_all();
 }
@@ -79,12 +83,14 @@ void HostLine::begin()
 void HostLine::setLive()
 {
     const std::lock_guard lock(m_lock);
+
     m_live = Clock::now();
 }
 
 int HostLine::seconds() const
 {
     const std::lock_guard lock(m_lock);
+
     return m_live == Clock::time_point{}
                ? 0
                : int(std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - m_live).count());
@@ -98,6 +104,7 @@ void HostLine::run()
     }
 
     Link::Events events;
+
     events.opened = [this]
     {
         m_link->send(Handshake::encode({ m_keys.publicKey, m_identity.machineKey, m_identity.signature }));
@@ -188,6 +195,7 @@ void HostLine::finish()
 
     {
         const std::lock_guard lock(m_lock);
+
         reason = m_reason;
         joined = m_joined != Clock::time_point{};
     }

@@ -48,6 +48,7 @@ bool Ini::header(const QString& line, QString* name)
     }
 
     *name = trimmed.mid(1, trimmed.size() - 2).trimmed();
+
     return true;
 }
 
@@ -166,6 +167,7 @@ std::optional<QString> Ini::get(const QString& sec, const QString& key) const
     }
 
     const QString trimmed = lines[k].trimmed();
+
     return trimmed.mid(trimmed.indexOf(u'=') + 1).trimmed();
 }
 

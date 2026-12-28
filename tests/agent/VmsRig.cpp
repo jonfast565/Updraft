@@ -53,6 +53,7 @@ VmsRig::VmsRig(AgentConfig::Vms config, bool user, const std::string& saved, std
     options.config = std::move(config);
     options.config.dir = dir.path();
     options.userScope = user;
+
     options.imageTool = [this](const std::string&, const std::vector<std::string>& a)
     {
         base::Process::Outcome done;
@@ -89,6 +90,7 @@ VmsRig::VmsRig(AgentConfig::Vms config, bool user, const std::string& saved, std
     };
 
     VmRunner::Host host;
+
     host.chunk = [this](const std::string& id, const ScriptChunk& c)
     {
         output[id] += c.data;

@@ -14,7 +14,9 @@ std::vector<std::string_view> AnnexB::units(std::string_view s)
     while (at != std::string_view::npos)
     {
         const std::size_t from = at + 3;
+
         at = s.find(kStart, from);
+
         std::string_view unit = s.substr(from, at == std::string_view::npos ? std::string_view::npos : at - from);
 
         while (!unit.empty() && unit.back() == '\0')

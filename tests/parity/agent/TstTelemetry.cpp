@@ -26,9 +26,12 @@ public:
         UPDRAFT_COMPARE(OsVersion::prettyName(), QSysInfo::prettyProductName().toStdString());
         UPDRAFT_COMPARE(OsVersion::kernelVersion(), QSysInfo::kernelVersion().toStdString());
         UPDRAFT_COMPARE(base::Platform::hostName(), QSysInfo::machineHostName().toStdString());
+
         const QStorageInfo si(QDir::tempPath());
         const double qt = std::round(double(si.bytesAvailable()) / (1024.0 * 1024.0 * 1024.0) * 10.0) / 10.0;
+
         REQUIRE(std::abs(TelemetryCollector::freeGigabytes(QDir::tempPath().toStdString()) - qt) <= 0.2);
+
         // a folder that does not exist yet reads as the drive it would be on
         REQUIRE(std::abs(TelemetryCollector::freeGigabytes((QDir::tempPath() + "/not/yet/there").toStdString()) - qt) <=
                 0.2);
@@ -60,6 +63,7 @@ public:
         };
 
         const base::Json collected = TelemetryCollector::collect(config, in);
+
         UPDRAFT_COMPARE(collected["type"].asString(), std::string("telemetry"));
         UPDRAFT_COMPARE(collected["machine"].asString(), std::string("00ff"));
         UPDRAFT_COMPARE(collected["host_groups"][std::size_t(0)].asString(), std::string("lab"));
@@ -69,7 +73,9 @@ public:
         REQUIRE((!collected.contains("hostname") && !collected.contains("label"))); // no names unless report.identify
         config.report.identify = true;
         config.report.label = "Desk";
+
         const base::Json id = TelemetryCollector::collect(config, in);
+
         UPDRAFT_COMPARE(id["label"].asString(), std::string("Desk"));
         UPDRAFT_COMPARE(id["hostname"].asString(), QSysInfo::machineHostName().left(100).toStdString());
     }

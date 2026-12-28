@@ -49,6 +49,7 @@ SystemPart::Seen MacFirewall::look(const SystemItem&)
     }
 
     const std::string cut = cutOff();
+
     return { cut.empty() ? SystemState{ Is::Differs, "" } : SystemState{ Is::Failed, cut }, now };
 }
 
@@ -65,6 +66,7 @@ std::string MacFirewall::cutOff() const
     }
 
     const bool shut = !Text::contains(Text::lower(*all), "disabled");
+
     const auto lets = [&](const Listener& l)
     {
         if (shut)
@@ -79,6 +81,7 @@ std::string MacFirewall::cutOff() const
 
         const std::string path =
             Text::trimmed(m_host.ask("/bin/ps", { "-p", std::to_string(l.pid), "-o", "comm=" }).value_or(""));
+
         return path.starts_with('/') &&
                Text::contains(m_host.ask(kMac, { "--getappblocked", path }).value_or(""), "permitted");
     };
@@ -89,6 +92,7 @@ std::string MacFirewall::cutOff() const
 SystemPart::Done MacFirewall::setTo(bool on) const
 {
     const std::string why = m_host.tell(kMac, { "--setglobalstate", on ? "on" : "off" });
+
     return { why.empty(), why };
 }
 

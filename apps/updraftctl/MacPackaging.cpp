@@ -75,6 +75,7 @@ bool MacPackaging::isAppBundle(const std::string& app)
 int MacPackaging::app(const std::vector<std::string>& args)
 {
     CommandLine line("updraftctl macapp", "A signable app bundle around the setup wizard");
+
     line.add({ "output", "dir", "Output app bundle (Name.app)", "", { "o" } })
         .add({ "bundle-id", "id", "CFBundleIdentifier (default: the script's MacBundleId)", "" })
         .add({ "stub", "file", "setup wizard executable (default: updraft-setup next to updraftctl)", "" })
@@ -143,6 +144,7 @@ int MacPackaging::app(const std::vector<std::string>& args)
 int MacPackaging::dmg(const std::vector<std::string>& args)
 {
     CommandLine line("updraftctl dmg", "A compressed disk image with the app and an Applications link");
+
     line.add({ "output", "file", "Output disk image", "", { "o" } })
         .add({ "volname", "name", "volume name (default: the app's name)", "" })
         .add({ "sign-cmd", "cmd", "command that signs the image; {file} is its path", "" });
@@ -169,6 +171,7 @@ int MacPackaging::dmg(const std::vector<std::string>& args)
     }
 
     const std::string stage = work.path() + "/stage";
+
     Tools::makeDir(stage);
 
     // ditto keeps the signature, symlinks and extended attributes intact
@@ -178,6 +181,7 @@ int MacPackaging::dmg(const std::vector<std::string>& args)
     }
 
     std::error_code ec;
+
     fs::create_symlink("/Applications", Fs::path(stage + "/Applications"), ec);
 
     if (ec)
@@ -205,6 +209,7 @@ int MacPackaging::dmg(const std::vector<std::string>& args)
 int MacPackaging::pkg(const std::vector<std::string>& args)
 {
     CommandLine line("updraftctl pkg", "An Installer package that runs the app silently after copying it");
+
     line.add({ "output", "file", "Output installer package", "", { "o" } })
         .add({ "identifier", "id", "package identifier (default: the app's bundle id + .pkg)", "" })
         .add({ "set", "assignment", "answer for the silent install, NAME=VALUE (repeatable)", "", {}, true })

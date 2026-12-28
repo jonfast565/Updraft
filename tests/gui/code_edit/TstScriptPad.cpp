@@ -16,6 +16,7 @@ public:
     void wordsAreOfferedWhileTyping()
     {
         Editor editor;
+
         editor.type("al");
         REQUIRE(editor.doc->words().isEmpty()); // only where it is asked for
         editor.doc->setText({});
@@ -47,6 +48,7 @@ public:
     void problemsAreWhereTheyAre()
     {
         Editor editor("one 'two three' four\n  five six  \n");
+
         editor.doc->setProblems(
             { { 1, 5, "a", true }, { 2, 0, "b", false }, { 1, 5, "c", true }, { 9, 1, "gone", true } });
         UPDRAFT_COMPARE(editor.doc->marks().size(), 3);
@@ -56,12 +58,15 @@ public:
         UPDRAFT_COMPARE(editor.doc->problemAt(1), QString());
         editor.type("xx "); // they stay with their text
         UPDRAFT_COMPARE(editor.doc->problemAt(9), QString("a\nc"));
+
         const QRectF at = [&]
         {
             QRectF r;
+
             QMetaObject::invokeMethod(editor.area, "positionToRectangle", qReturnArg(r), 9);
             return r;
         }();
+
         QTest::mouseMove(editor.window.get(), editor.area->mapToScene(at.center()).toPoint());
         UPDRAFT_TRY(QuickLook::item(editor.window.get(), "script")->isVisible() &&
                         editor.window->findChild<QObject*>("problemTip")->property("visible").toBool(),

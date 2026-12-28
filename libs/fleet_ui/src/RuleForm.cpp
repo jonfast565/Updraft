@@ -161,11 +161,15 @@ void RuleForm::begin(const QJsonObject& rule, const QJsonArray& rules, Save save
     {
         // several conditions: only the text can say them
         m_page = m_written = Text;
+
         std::string why;
         QJsonObject bare = rule;
+
         bare.remove(u"fix");
+
         const auto parsed = RuleParser::fromJson(QtJson::fromQt(bare), &why);
         const auto text = parsed ? fleet::RuleLanguage::printRule(*parsed) : std::nullopt;
+
         m_text = text ? QString::fromStdString(*text) : QString();
         judgeText();
 
@@ -251,6 +255,7 @@ void RuleForm::loadFix(const QJsonObject& fix)
 
     const QByteArray script = fix.value(u"script").toString().toUtf8();
     const auto loaded = ScriptText::load(script, ScriptText::Eol::Lf);
+
     m_eol = loaded.eol;
 
     if (parsed && !parsed->packages && loaded.error.isEmpty())
@@ -336,6 +341,7 @@ std::optional<fleet::ResolvedField> RuleForm::field() const
 void RuleForm::offerValues()
 {
     const auto currentField = field();
+
     m_ops.clear();
 
     for (const auto& o : kOps)
@@ -387,18 +393,21 @@ void RuleForm::offerValues()
 bool RuleForm::fixedValues() const
 {
     const auto currentField = field();
+
     return currentField && (currentField->field->type == FieldType::Bool || !currentField->field->choices.empty());
 }
 
 QString RuleForm::unit() const
 {
     const auto currentField = field();
+
     return currentField ? QString::fromStdString(currentField->field->baseUnit) : QString();
 }
 
 QString RuleForm::factAbout() const
 {
     const auto currentField = field();
+
     return currentField ? QString::fromStdString(currentField->field->description) : QString();
 }
 
@@ -519,6 +528,7 @@ QString RuleForm::condition(QJsonObject probe) const
     }
 
     std::string why;
+
     return RuleParser::fromJson(QtJson::fromQt(probe), &why) ? QString() : said(why);
 }
 
@@ -564,6 +574,7 @@ QString RuleForm::valueProblem() const
     const auto currentField = field();
     const auto type = currentField ? currentField->field->type : FieldType::Text;
     bool number = false;
+
     m_value.trimmed().toDouble(&number);
 
     if ((type == FieldType::Number || type == FieldType::Size || type == FieldType::Duration) && !number)
@@ -711,6 +722,7 @@ void RuleForm::judgeText()
     if (!parsed.ok())
     {
         const auto& error = parsed.errors.front();
+
         m_textProblem =
             tr("Line %1, column %2: %3").arg(error.line).arg(error.column).arg(QString::fromStdString(error.message));
 
@@ -794,12 +806,14 @@ QString RuleForm::fixLanguage() const
 bool RuleForm::fixTakesNames() const
 {
     const auto op = fixOp();
+
     return op && fleet::Packages::takesNames(*op);
 }
 
 QString RuleForm::fixHint() const
 {
     const auto op = fixOp();
+
     return op && fixTakesNames() && !fleet::Packages::needsNames(*op) && m_packages.count() == 0
                ? tr("None chosen: every update that waits.")
                : QString();
@@ -902,6 +916,7 @@ QString RuleForm::adviceProblem() const
 QString RuleForm::whyNot() const
 {
     QString why;
+
     return rule(&why) ? QString() : why;
 }
 
@@ -943,6 +958,7 @@ std::optional<QJsonObject> RuleForm::rule(QString* why) const
     const auto no = [why](const QString& reason)
     {
         *why = reason;
+
         return std::nullopt;
     };
 

@@ -66,6 +66,7 @@ std::string ClientGrantStore::add(ClientGrant g) const
     }
 
     g.id = AccountStore::newId();
+
     const bool ok = m_db.execute(
         "INSERT INTO auth_grants(id, account, client, name, back_to, method, amr, scopes, created, last_used, expires, refresh, family_hash, turn_hash) "
         "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'','')",
@@ -73,6 +74,7 @@ std::string ClientGrantStore::add(ClientGrant g) const
             g.id, g.account, g.client, g.name, g.backTo, g.method, g.amr, AccessKey::scopesText(g.scopes), g.created,
             g.lastUsed, g.expires, g.refresh
         });
+
     return ok ? g.id : std::string();
 }
 
@@ -90,6 +92,7 @@ std::string ClientGrantStore::nextTurn(const std::string& refresh)
 {
     std::string family;
     std::string turn;
+
     return split(refresh, &family, &turn) ? kRefresh + family + AccountStore::newToken() : std::string();
 }
 
@@ -104,6 +107,7 @@ bool ClientGrantStore::split(const std::string& refresh, std::string* family, st
 
     *family = refresh.substr(prefix.size(), kToken);
     *turn = refresh.substr(prefix.size() + kToken);
+
     return true;
 }
 
@@ -132,6 +136,7 @@ bool ClientGrantStore::issue(const ClientGrant& g, const std::string& access, st
         m_db.changes() == 1 // the local command may have ended it meanwhile
         && m_db.execute("INSERT INTO auth_grant_tokens(token_hash, grant_id, expires) VALUES (?,?,?)",
                         { AccountStore::hashOf(access), g.id, accessUntil });
+
     return ok && tx.commit();
 }
 
@@ -159,6 +164,7 @@ std::optional<ClientGrant> ClientGrantStore::byAccess(const std::string& token, 
     }
 
     const ClientGrant grant = read(*row);
+
     return grant.over(now) ? std::nullopt : std::optional(grant);
 }
 
@@ -190,6 +196,7 @@ std::optional<ClientGrantStore::Shown> ClientGrantStore::byRefresh(const std::st
 std::optional<ClientGrant> ClientGrantStore::byId(const std::string& id) const
 {
     const auto row = m_db.queryRow("SELECT " + kCols + " FROM auth_grants g WHERE g.id = ?", { id });
+
     return row ? std::optional(read(*row)) : std::nullopt;
 }
 

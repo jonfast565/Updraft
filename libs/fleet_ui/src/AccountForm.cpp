@@ -21,6 +21,7 @@ AccountForm::AccountForm(QtFleetClient* client, QObject* parent)
 const QStringList& AccountForm::roleNames()
 {
     static const QStringList names{ QStringLiteral("viewer"), QStringLiteral("operator"), QStringLiteral("admin") };
+
     return names;
 }
 
@@ -211,6 +212,7 @@ void AccountForm::save()
 
     const QString path =
         fresh() ? QStringLiteral("/admin/accounts") : QStringLiteral("/admin/accounts/%1/password").arg(m_id);
+
     auto done = [this, self = QPointer(this), turn = m_turn,
                  user = m_user.trimmed().toLower()](int status, const QJsonObject& answer)
     {

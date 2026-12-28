@@ -100,6 +100,7 @@ void LoggingHost::write(const std::string& line)
 
     const base::LocalDateTime time = base::LocalTime::fromUtc(base::Time::now());
     char stamp[32];
+
     std::snprintf(stamp, sizeof stamp, "%04d-%02d-%02dT%02d:%02d:%02d", time.year, time.month, time.day, time.hour,
                   time.minute, time.second);
     out << stamp << ' ' << (m_redact ? m_redact(line) : line) << '\n';
@@ -131,6 +132,7 @@ void LoggingHost::progress(int i, int n, const std::string& d)
 std::string LoggingHost::messageBox(const std::string& type, const std::string& text, const std::string& sd)
 {
     const std::string answer = m_inner ? m_inner->messageBox(type, text, sd) : sd;
+
     write("[" + type + "] " + text + " -> " + answer);
     return answer;
 }

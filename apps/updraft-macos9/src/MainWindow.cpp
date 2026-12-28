@@ -57,6 +57,7 @@ WindowPtr newWindow(ControlHandle* root)
 {
     const WindowPtr window = MacSystem::color() ? GetNewCWindow(kWindow, nullptr, WindowPtr(-1))
                                                 : GetNewWindow(kWindow, nullptr, WindowPtr(-1));
+
     SetThemeWindowBackground(window, kDialogBackground, false);
     CreateRootControl(window, root);
     SetPort(window);
@@ -121,6 +122,7 @@ void MainWindow::addTabs()
     for (short i = 0; i < m_contents.tabs(); ++i)
     {
         TabInfo tab = {};
+
         MacFile::pstring(Contents::name(Tab(i)), tab.name);
         SetControlData(m_tabs, short(i + 1), kTabTag, sizeof tab, &tab);
     }
@@ -159,6 +161,7 @@ void MainWindow::arrange()
 {
     const bool seeks = Contents::canSeek(m_tab);
     const bool notes = m_tab == Tab::Updates && !isBrief();
+
     SetControlVisibility(m_group, notes, false);
     SetControlVisibility(m_about, isBrief(), false);
 
@@ -194,6 +197,7 @@ void MainWindow::showList()
     }
 
     const bool choose = m_tab == Tab::Updates ? !m_contents.selected().empty() : m_tab == Tab::History && !rows.empty();
+
     m_list.fill(Contents::columns(m_tab), rows, !choose ? -1 : m_tab == Tab::Updates ? m_contents.row() : 0, choose);
 }
 
@@ -202,11 +206,13 @@ void MainWindow::showDetail()
     if (isBrief())
     {
         const Contents::Detail about = m_contents.detail(m_tab);
+
         Controls::title(m_about, about.title);
         return Controls::text(m_said, about.text);
     }
 
     const Contents::Detail detail = m_contents.detail();
+
     Controls::title(m_group, detail.title);
     Controls::text(m_text, detail.text);
     m_notes.show(base::Text::replaceAll(detail.notes, "\n", "\r"));
@@ -228,6 +234,7 @@ void MainWindow::showState()
     if (isBrief())
     {
         const Contents::Button act = m_contents.mainButton(m_tab);
+
         Controls::title(m_act, base::Text::replaceAll(act.title, "...", "\xC9"));
         SetControlVisibility(m_act, !act.title.empty(), false);
         Controls::enable(m_act, can(act.action));
@@ -334,6 +341,7 @@ void MainWindow::showProgress()
 void MainWindow::working(const std::string& what)
 {
     const std::string said = m_contents.status();
+
     m_contents.bars().working(what);
 
     if (m_contents.status() != said)
@@ -342,6 +350,7 @@ void MainWindow::working(const std::string& what)
     }
 
     GrafPtr before = nullptr;
+
     GetPort(&before);
     SetPort(m_window);
     IdleControls(m_window); // the progress bar moves
@@ -420,6 +429,7 @@ void MainWindow::act(Action action)
     }
 
     const Contents::Task task = m_contents.task(action, answer);
+
     m_contents.busy(task.saying);
     showState();
     redraw();
@@ -449,6 +459,7 @@ void MainWindow::idle()
     }
 
     const Contents::Detail before = m_contents.detail(m_tab);
+
     look();
 
     if (m_contents.rows(m_tab) != m_running)
@@ -557,6 +568,7 @@ void MainWindow::selected(int row)
     }
 
     const bool brief = isBrief();
+
     programs ? m_contents.running().choose(row) : m_contents.select(row);
 
     if (isBrief() != brief)
@@ -572,7 +584,9 @@ void MainWindow::selected(int row)
 void MainWindow::click(const EventRecord& event)
 {
     SetPort(m_window);
+
     Point at = event.where;
+
     GlobalToLocal(&at);
 
     if (m_tab != Tab::Software && m_list.holds(at))

@@ -63,6 +63,7 @@ RunOptions Interpreter::readOnly(const RunOptions& options)
     runOptions.dryRun = true;
     runOptions.host = nullptr;
     runOptions.fault = {};
+
     return runOptions;
 }
 
@@ -170,6 +171,7 @@ RunResult Interpreter::run(const Program& program, const RunOptions& opt)
         {
             RunResult result;
             result.error = "script was compiled for '" + program.target + "' and cannot run on " + hostOsName();
+
             return result;
         }
     }
@@ -198,6 +200,7 @@ RunResult Interpreter::run(const Program& program, const RunOptions& opt)
         machine.opEstimate = std::max(1, est);
 
         FlowChain chain;
+
         chain.step(ensureRequirements(machine)); // nothing is installed when the machine cannot run the program
         chain.step(machine.runCallback(".onInit"));
 
@@ -225,7 +228,9 @@ RunResult Interpreter::run(const Program& program, const RunOptions& opt)
 
             machine.detail("Section: " + sec.name);
             machine.env.currentSection = sectionKey(sec);
+
             const Flow flow = machine.runCode(sec.code, 0);
+
             machine.env.currentSection.clear();
             chain.step(flow == Flow::Return ? Flow::Next : flow);
         }
@@ -251,8 +256,10 @@ Flow replayOne(Machine& m, const Replayer& r, const InstallLogEntry& e, int inde
 {
     m.env.opIndex = m.opCounter++;
     m.progress(index, total, e.kind + ' ' + e.target);
+
     bool crash = false;
     Warnings warnings;
+
     r.fn(m.env, e, warnings, crash);
     m.warnings.insert(m.warnings.end(), warnings.begin(), warnings.end());
 
@@ -275,9 +282,11 @@ Flow replayOne(Machine& m, const Replayer& r, const InstallLogEntry& e, int inde
 Flow replayEntries(Session& s, const InstallLog& entries, int* n, int total)
 {
     Machine& machine = s.machine;
+
     // the op modules register their replayers ("reg", "service", ...) as the shared registry is built: an uninstall in
     // a process that ran no op yet has to build it first
     (void)OpRegistry::shared();
+
     FlowChain chain;
     InstallLog deferred;
 
@@ -348,6 +357,7 @@ RunResult Interpreter::uninstall(const Program& program, const InstallLog& log, 
         machine.opEstimate = std::max<int>(1, int(log.size()));
 
         FlowChain chain;
+
         chain.step(machine.runCallback("un.onInit"));
 
         if (chain.ok())
@@ -372,6 +382,7 @@ RunResult Interpreter::uninstall(const Program& program, const InstallLog& log, 
     };
 
     RunResult result = runSession(program, opt, "uninstall", {}, body);
+
     result.installLog.clear(); // an uninstall leaves nothing installed; ops run by un.* callbacks must not be persisted
     return result;
 }
@@ -381,6 +392,7 @@ void Interpreter::removeSection(Session& session, const SectionIR& section, Inst
 {
     Machine& machine = session.machine;
     const std::string key = sectionKey(section);
+
     machine.detail("Removing section: " + section.name);
 
     if (machine.prog.functionIndex("un." + key) >= 0)
@@ -422,6 +434,7 @@ RunResult Interpreter::modify(const Program& program, const InstallLog& log, con
     opt.selectionGiven = true;
     opt.selectedSections = add; // sectionSelected() for the sections that run
     InstallLog kept;
+
     const auto body = [&](Session& session)
     {
         Machine& machine = session.machine;
@@ -439,6 +452,7 @@ RunResult Interpreter::modify(const Program& program, const InstallLog& log, con
         kept = log;
 
         FlowChain chain;
+
         chain.step(ensureRequirements(machine));
         chain.step(machine.runCallback(".onInit"));
 
@@ -466,7 +480,9 @@ RunResult Interpreter::modify(const Program& program, const InstallLog& log, con
 
             machine.detail("Section: " + section.name);
             machine.env.currentSection = sectionKey(section);
+
             const Flow flow = machine.runCode(section.code, 0);
+
             machine.env.currentSection.clear();
             chain.step(flow == Flow::Return ? Flow::Next : flow);
         }
@@ -484,6 +500,7 @@ RunResult Interpreter::modify(const Program& program, const InstallLog& log, con
     if (result.ok)
     {
         InstallLog merged = kept;
+
         merged.insert(merged.end(), result.installLog.begin(), result.installLog.end());
         result.installLog = merged;
     }

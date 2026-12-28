@@ -3,7 +3,7 @@
 // | Description: Waiting for an async call, reading and writing whole files, and snapshots of folder |
 // |              trees.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Helpers the suites share: waiting for an async API, reading and writing whole files, and a snapshot of a folder
@@ -31,12 +31,14 @@ template <typename T>
 std::optional<T> await(const std::function<void(std::function<void(T)>)>& start, int timeoutMs = 15000)
 {
     std::optional<T> out;
+
     const auto err = [&out](T r)
     {
         out.emplace(std::move(r));
     };
 
     start(err);
+
     const auto done = [&]
     {
         return out.has_value();
@@ -49,6 +51,7 @@ std::optional<T> await(const std::function<void(std::function<void(T)>)>& start,
 inline std::string readAll(const std::string& path)
 {
     File file(path);
+
     return file.open(File::ReadOnly) ? file.readAll() : std::string();
 }
 
@@ -56,6 +59,7 @@ inline std::string readAll(const std::string& path)
 inline bool writeFile(const std::string& path, std::string_view data, File::Permissions perm = 0)
 {
     Dir().mkpath(FileInfo(path).absolutePath());
+
     File file(path);
 
     if (!file.open(File::WriteOnly))
@@ -78,9 +82,11 @@ inline bool writeFile(const std::string& path, std::string_view data, File::Perm
 inline std::map<std::string, std::string> snapshot(const std::string& root)
 {
     std::map<std::string, std::string> s;
+
     auto hex = [](int v)
     {
         char b[16];
+
         std::snprintf(b, sizeof b, "%x", unsigned(v));
         return std::string(b);
     };
@@ -89,6 +95,7 @@ inline std::map<std::string, std::string> snapshot(const std::string& root)
     while (it.hasNext())
     {
         it.next();
+
         const FileInfo fi = it.fileInfo();
         const std::string rel = fi.filePath().substr(root.size());
 

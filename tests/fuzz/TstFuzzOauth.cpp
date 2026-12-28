@@ -24,6 +24,7 @@ public:
             std::string why;
             const std::string text = mutate(rng, "flow=0123456789abcdef&user=pat&password=a+b%20%C3%A9&may_private=on");
             const auto fields = base::FormFields::parse(text, &why);
+
             REQUIRE(bool(fields) == why.empty());
 
             if (!fields)
@@ -34,6 +35,7 @@ public:
             for (const char* n : { "flow", "user", "password" })
             {
                 const std::string value = fields->value(n);
+
                 REQUIRE((base::Text::sanitizeUtf8(value) == value && value.find('\n') == std::string::npos &&
                          value.find('\0') == std::string::npos));
             }
@@ -56,6 +58,7 @@ public:
         for (int i = 0; i < kTextIters; ++i)
         {
             const auto request = AuthorizeRequest::parse(mutate(rng, good), issuer);
+
             REQUIRE(!request.scopes.contains(KeyScope::Run));
 
             if (!request.unusable.empty())
@@ -90,6 +93,7 @@ public:
         {
             std::string why;
             const auto metadata = ClientMetadata::parse(mutate(rng, good), id, &why);
+
             REQUIRE(bool(metadata) == why.empty());
 
             if (!metadata)

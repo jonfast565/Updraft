@@ -40,6 +40,7 @@ bool MacSystem::guarded(const std::string& path) const
 std::string MacSystem::rights(const std::string& path) const
 {
     struct stat info;
+
     return lstat(path.c_str(), &info) == 0
                ? Rights{ unsigned(info.st_mode & 07777), int(info.st_uid), int(info.st_gid) }.text()
                : std::string();
@@ -49,6 +50,7 @@ std::string MacSystem::rights(const std::string& path) const
 bool MacSystem::setRights(const std::string& path, const std::string& rights) const
 {
     const Rights otherRights = Rights::of(rights);
+
     return chown(path.c_str(), uid_t(otherRights.owner), gid_t(otherRights.group)) == 0 &&
            chmod(path.c_str(), mode_t(otherRights.mode)) == 0;
 }

@@ -36,6 +36,7 @@ std::optional<TrustFile> Trust::read(std::string_view json, std::string_view sig
     const auto fail = [why](std::string text)
     {
         *why = std::move(text);
+
         return std::nullopt;
     };
 
@@ -88,6 +89,7 @@ std::optional<TrustFile> Trust::read(std::string_view json, std::string_view sig
 bool Trust::rootSigned(std::string_view json, std::string_view sigFile) const
 {
     const auto signatures = Signatures::parse(sigFile, nullptr);
+
     const auto matches = [&](const Signature& s)
     {
         return s.verify(DocumentKind::Trust, json, m_root);
@@ -142,6 +144,7 @@ bool Trust::follow(std::string_view json, std::string_view sigFile, std::string_
         if (!there.goTo(s->certificate))
         {
             *why = "roots.json names an invalid root";
+
             return false;
         }
 
@@ -151,10 +154,12 @@ bool Trust::follow(std::string_view json, std::string_view sigFile, std::string_
         }
 
         *this = std::move(there);
+
         return true;
     }
 
     *why = "trust.json is not approved by this machine's root, nor by one that followed it";
+
     return false;
 }
 
@@ -181,6 +186,7 @@ std::string Trust::rootKeyInText(std::string_view pem)
     if (const std::size_t at = pem.find(kBegin); at != std::string_view::npos)
     {
         pem.remove_prefix(at + kBegin.size());
+
         const std::size_t end = pem.find(kEnd);
 
         if (end == std::string_view::npos)
@@ -192,6 +198,7 @@ std::string Trust::rootKeyInText(std::string_view pem)
     }
 
     std::string base64(pem);
+
     const auto matches = [](char c)
     {
         return c == '\r' || c == '\n' || c == ' ' || c == '\t';
@@ -232,6 +239,7 @@ void Trust::restore(std::string_view saved)
 
     const auto json = parsed ? Crypto::fromBase64Up((*parsed)["trust"].asString(), TrustFile::kMaxBytes) : std::nullopt;
     std::string why;
+
     m_file = json ? read(*json, (*parsed)["signature"].asString(), &why) : std::nullopt;
 
     if (!m_file)
@@ -268,9 +276,11 @@ std::string Trust::toJson() const
 Trust::Taken Trust::take(std::string_view json, std::string_view sigFile, std::string* why, std::string_view roots)
 {
     why->clear();
+
     const auto refuse = [why](std::string text)
     {
         *why = std::move(text);
+
         return Taken::Refused;
     };
 
@@ -410,6 +420,7 @@ Trust::Verdict Trust::approversOf(DocumentKind kind, std::string_view document,
         {
             // every one is looked at, for `bad`; two certificates of one account are one signer
             const bool isGood = signedWith(certificate, kind, document, signatures, now, &bad);
+
             hasApproved = hasApproved || isGood;
         }
 
@@ -537,6 +548,7 @@ std::string Trust::vouched(DocumentKind kind, std::string_view right, std::strin
     };
 
     const bool able = std::any_of(verdict.approvers.begin(), verdict.approvers.end(), matches);
+
     return able ? std::string()
            : !mayBe(kind, *verdict.approvers.front())
                ? verdict.approvers.front()->name() + " may not approve this: only a person may"
@@ -555,6 +567,7 @@ std::string Trust::serverProblem(std::string_view publicKey, std::string_view ma
     const Account* account = m_file->holder(key);
 
     static const std::vector<std::string> most = { Right::kPolicy, Right::kSettings, Right::kSoftware };
+
     const auto matches = [](const std::string& r)
     {
         return std::find(most.begin(), most.end(), r) != most.end();
@@ -578,6 +591,7 @@ std::string Trust::serverProblem(std::string_view publicKey, std::string_view ma
     };
 
     const bool valid = std::any_of(account->certificates.begin(), account->certificates.end(), isKeyInForce);
+
     return valid ? std::string() : account->name() + "'s certificate has ended or is not valid yet";
 }
 
@@ -607,6 +621,7 @@ std::string Trust::approvalProblem(std::string_view right, std::string_view publ
     };
 
     const bool valid = std::any_of(account->certificates.begin(), account->certificates.end(), isKeyInForce);
+
     return valid ? std::string() : account->name() + "'s certificate has ended or is not valid yet";
 }
 

@@ -8,6 +8,7 @@ namespace updraft::agent
 ProxmoxApi::Answer Exchange::run(io::HttpRequest request)
 {
     io::HttpClient::Handlers handlers;
+
     handlers.onResponse = [this](const io::HttpResponse& head)
     {
         m_status = head.status;

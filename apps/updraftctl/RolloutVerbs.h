@@ -3,7 +3,7 @@
 // | Description: The updraftctl commands for staged rollouts: plans, their progress, halting and     |
 // |              recalling a version.                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "PackagesOption.h"
@@ -107,6 +107,7 @@ private:
     std::optional<Trust> trustFor(const rollout::Plan& p, std::string* why) const
     {
         const bool local = p.version && base::Fs::existsAny(TrustFile::beside(p.version->policyFile));
+
         return TrustOption::find(
             m_p, local ? TrustOption::beside(p.version->policyFile) : TrustOption::fromServer(p.server), why);
     }

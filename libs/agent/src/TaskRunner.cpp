@@ -12,6 +12,7 @@ TaskRunner::TaskRunner(io::Scheduler& scheduler, std::string machine, Host host)
       m_timer(scheduler)
 {
     m_timer.setRepeating(true);
+
     const auto callback = [this]
     {
         look();
@@ -121,6 +122,7 @@ void TaskRunner::run(const ScheduledTask& task)
     command.action = fleet::CommandAction::RunScript;
     command.script = task.script;
     command.id = m_book.begin(task.id, *task.due(now));
+
     store();
 
     if (!why.empty())

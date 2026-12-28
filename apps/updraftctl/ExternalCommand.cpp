@@ -31,6 +31,7 @@ constexpr std::int64_t kMaxDownload = 8LL << 30;
 std::string ExternalCommand::absolute(const std::string& path)
 {
     std::error_code ec;
+
     return base::Fs::utf8(std::filesystem::absolute(base::Fs::path(path), ec).lexically_normal());
 }
 
@@ -45,9 +46,11 @@ std::optional<Measured> ExternalCommand::measureUrl(const std::string& url, std:
     req.url = url;
     HttpSync::Options options;
     options.followRedirects = true; // vendor links usually redirect to a CDN; never to plain http
+
     options.onHead = [&](const io::HttpResponse& r)
     {
         const std::string trimmed = base::Text::trimmed(r.header("Content-Length"));
+
         total = !trimmed.empty() && trimmed.find_first_not_of("0123456789") == std::string::npos
                     ? std::atoll(trimmed.c_str())
                     : -1;
@@ -64,23 +67,27 @@ std::optional<Measured> ExternalCommand::measureUrl(const std::string& url, std:
     };
 
     const HttpSync::Reply reply = HttpSync::run(std::move(req), options);
+
     std::cerr << "\n";
 
     if (tooBig)
     {
         *why = "the download is larger than 8 GiB";
+
         return std::nullopt;
     }
 
     if (!reply.error.empty())
     {
         *why = reply.error;
+
         return std::nullopt;
     }
 
     if (reply.status != 200)
     {
         *why = "HTTP " + std::to_string(reply.status);
+
         return std::nullopt;
     }
 
@@ -103,6 +110,7 @@ std::optional<Json> ExternalCommand::codes(const std::vector<std::string>& value
         if (c < 0 || c > 65535)
         {
             *why = "'" + v + "' is not an exit code";
+
             return std::nullopt;
         }
 
@@ -127,6 +135,7 @@ Json ExternalCommand::strings(const std::vector<std::string>& values)
 base::CommandLine ExternalCommand::options()
 {
     base::CommandLine line("updraftctl external", "Vendor installers as release artifacts");
+
     line.add({ "url", "url", "Pinned vendor download (https); the file is measured once, not stored", "" })
         .add({ "sha256", "hex", "With --url: the SHA-256 you already know (otherwise it is measured)", "" })
         .add({ "size", "n", "With --url: the size in bytes", "" })
@@ -172,6 +181,7 @@ std::optional<Json> ExternalCommand::installerOf(const base::CommandLine& p, con
                                                  std::string* why)
 {
     Json inst;
+
     inst.set("type", typeName);
 
     if (p.isSet("arg"))
@@ -250,12 +260,14 @@ std::optional<Json> ExternalCommand::installerOf(const base::CommandLine& p, con
 bool ExternalCommand::measure(publish::ExternalInput* input, std::string* why)
 {
     std::cerr << "measuring " << input->url << " (once, at publish time)…\n";
+
     std::string problem;
     const auto measured = measureUrl(input->url, &problem);
 
     if (!measured)
     {
         *why = input->url + ": " + problem;
+
         return false;
     }
 
@@ -271,6 +283,7 @@ std::optional<publish::ExternalInput> ExternalCommand::read(const std::string& p
     if (!text)
     {
         *why = "cannot read " + path;
+
         return std::nullopt;
     }
 
@@ -280,6 +293,7 @@ std::optional<publish::ExternalInput> ExternalCommand::read(const std::string& p
     if (!doc || !doc->isObject())
     {
         *why = path + ": not a JSON object: " + (problem.empty() ? "not an object" : problem);
+
         return std::nullopt;
     }
 
@@ -289,6 +303,7 @@ std::optional<publish::ExternalInput> ExternalCommand::read(const std::string& p
     if (!installer)
     {
         *why = path + ": " + installerProblem;
+
         return std::nullopt;
     }
 
@@ -365,7 +380,9 @@ std::optional<std::string> ExternalCommand::typeNameOf(const base::CommandLine& 
     if (file.empty())
     {
         std::cerr << "error: --type is needed with --url (nothing local to look at)\n";
+
         *code = kUsage;
+
         return std::nullopt;
     }
 
@@ -375,7 +392,9 @@ std::optional<std::string> ExternalCommand::typeNameOf(const base::CommandLine& 
     if (!type)
     {
         std::cerr << "error: " << why << "\n";
+
         *code = kFail;
+
         return std::nullopt;
     }
 
@@ -385,6 +404,7 @@ std::optional<std::string> ExternalCommand::typeNameOf(const base::CommandLine& 
 Json ExternalCommand::description(const base::CommandLine& line, const std::string& file, const Json& installer)
 {
     Json spec;
+
     spec.set("platform", line.value("platform")).set("installer", installer);
 
     if (!file.empty())
@@ -412,6 +432,7 @@ Json ExternalCommand::description(const base::CommandLine& line, const std::stri
 bool ExternalCommand::write(const Json& spec, const std::string& output)
 {
     std::ofstream out(base::Fs::path(output + ".tmp"), std::ios::binary | std::ios::trunc);
+
     out << spec.dump(4) << "\n";
 
     if (!out.flush())
@@ -420,7 +441,9 @@ bool ExternalCommand::write(const Json& spec, const std::string& output)
     }
 
     out.close();
+
     std::error_code ec;
+
     std::filesystem::rename(base::Fs::path(output + ".tmp"), base::Fs::path(output), ec);
     return !ec;
 }

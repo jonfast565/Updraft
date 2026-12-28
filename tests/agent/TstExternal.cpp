@@ -67,6 +67,7 @@ ExternalScript makeScript(const std::string& dir, const std::string& name, const
     const std::string bytes = updraft::test::readAll(script.path);
     script.sha = ::updraft::base::Crypto::sha256Hex(bytes);
     script.size = std::ssize(bytes);
+
     return script;
 }
 
@@ -96,6 +97,7 @@ std::string externalManifest(const std::string& version, const ExternalScript& s
             { "released", "2026-12-01T10:00:00Z" },
             { "artifacts", ::updraft::test::JsonOps::array({ art }) }
         });
+
     return ::updraft::base::Json(m).dump();
 }
 
@@ -109,17 +111,23 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
+
         ::updraft::test::TempDir d;
         const std::atomic<bool> noCancel{ false };
         ExternalInstaller::Host host;
         host.cancel = &noCancel;
         const ExternalScript ok = makeScript(d.path(), "ok.sh", "exit 0");
+
         REQUIRE(ExternalInstaller::run(customSpec(), ok.path, ok.sha, ok.size, "macos", host).ok);
+
         const ExternalScript reboot = makeScript(d.path(), "reboot.sh", "exit 7");
         const auto rr = ExternalInstaller::run(customSpec(), reboot.path, reboot.sha, reboot.size, "macos", host);
+
         REQUIRE((rr.ok && rr.rebootRequired));
+
         const ExternalScript bad = makeScript(d.path(), "bad.sh", "echo boom; exit 1");
         const auto br = ExternalInstaller::run(customSpec(), bad.path, bad.sha, bad.size, "macos", host);
+
         REQUIRE(!br.ok);
         REQUIRE_MESSAGE((Text::contains(br.error, "code 1") && Text::contains(br.error, "boom")), br.error.c_str());
     }
@@ -129,13 +137,17 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
+
         ::updraft::test::TempDir d;
         const ExternalScript script = makeScript(d.path(), "i.sh", "touch " + d.path() + "/ran");
         ::updraft::test::File f(script.path);
+
         REQUIRE(f.open(::updraft::test::File::Append));
         f.write("# tampered\n");
         f.close();
+
         const auto result = ExternalInstaller::run(customSpec(), script.path, script.sha, script.size, "macos", {});
+
         REQUIRE(!result.ok);
         REQUIRE(Text::contains(result.error, "no longer matches"));
         REQUIRE(!::updraft::test::File::exists(d.path() + "/ran"));
@@ -146,12 +158,14 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
+
         ::updraft::test::TempDir d;
         const std::string marker = d.path() + "/pwned";
         const ExternalScript script =
             makeScript(d.path(), "i.sh", "test \"$1\" = '$(touch " + marker + ");`id`;x' || exit 3");
         const auto result = ExternalInstaller::run(customSpec({ "$(touch " + marker + ");`id`;x" }), script.path,
                                                    script.sha, script.size, "macos", {});
+
         REQUIRE_MESSAGE(result.ok, result.error.c_str());
         REQUIRE(!::updraft::test::File::exists(marker));
     }
@@ -163,8 +177,10 @@ public:
         spec.root = "/opt/qt";
         std::string why;
         const auto command = ExternalInstaller::command(spec, "/c/qt.run", "linux", &why);
+
         REQUIRE_MESSAGE(command, why.c_str());
         UPDRAFT_COMPARE(command->program, std::string("/c/qt.run"));
+
         const auto has = [&](const char* a)
         {
             return std::ranges::find(command->args, a) != command->args.end();
@@ -174,8 +190,10 @@ public:
         REQUIRE(command->args.size() >= 2);
         UPDRAFT_COMPARE(std::vector<std::string>(command->args.end() - 2, command->args.end()),
                         std::vector<std::string>({ "--root", "/opt/qt" }));
+
         InstallerSpec msi;
         msi.type = InstallerSpec::Type::Msi;
+
         REQUIRE(!ExternalInstaller::command(msi, "/x.msi", "macos", &why));
         REQUIRE(Text::contains(why, "windows"));
     }
@@ -185,11 +203,13 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
+
         ::updraft::test::TempDir d;
         const ExternalScript script = makeScript(d.path(), "slow.sh", "sleep 30");
         std::atomic<bool> cancel{ false };
         ExternalInstaller::Host host;
         host.cancel = &cancel;
+
         const auto work = [&]
         {
             std::this_thread::sleep_for(std::chrono::milliseconds(400));
@@ -198,6 +218,7 @@ public:
 
         std::thread thread(work);
         const auto result = ExternalInstaller::run(customSpec(), script.path, script.sha, script.size, "macos", host);
+
         thread.join();
         REQUIRE(!result.ok);
         REQUIRE_MESSAGE(Text::contains(result.error, "cancelled"), result.error.c_str());
@@ -209,9 +230,11 @@ public:
 #ifndef __APPLE__
         UPDRAFT_SKIP("macOS packages");
 #endif
+
         ::updraft::test::TempDir d;
         const std::string file = d.path() + "/vendor-1.0.0-macos-arm64.upkg";
         const std::string built = d.path() + "/built.pkg";
+
         ::updraft::test::Dir().mkpath(d.path() + "/root");
         REQUIRE(base::Process::run("/usr/bin/pkgbuild",
         {
@@ -219,14 +242,18 @@ public:
         })
                     .ok());
         std::filesystem::rename(built, file);
+
         const std::string bytes = updraft::test::readAll(file);
         InstallerSpec spec;
         spec.type = InstallerSpec::Type::Pkg;
         spec.args = { "-pkginfo", "-pkg", "{file}" }; // only reads it: installing needs root
         const auto result = ExternalInstaller::run(spec, file, ::updraft::base::Crypto::sha256Hex(bytes),
                                                    std::ssize(bytes), "macos", {});
+
         REQUIRE_MESSAGE(result.ok, result.error.c_str());
+
         std::string why;
+
         REQUIRE(!ExternalInstaller::verifySigner({ {}, "ABCDE12345" }, file, "macos", &why));
         REQUIRE_MESSAGE(Text::contains(why, "not validly signed"), why.c_str());
     }
@@ -236,6 +263,7 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
+
         ::updraft::test::TempDir d;
         const ExternalScript script = makeScript(d.path(), "i.sh", "touch " + d.path() + "/ran");
         InstallerSpec spec = customSpec();
@@ -250,6 +278,7 @@ public:
         {
             // macOS can check, but this script is not signed
             const auto result = ExternalInstaller::run(spec, script.path, script.sha, script.size, os, {});
+
             REQUIRE_MESSAGE(!result.ok, os);
         }
 
@@ -266,6 +295,7 @@ public:
     void windowsSignersAreChecked()
     {
         std::string why;
+
         REQUIRE(!ExternalInstaller::verifySigner({ "", "ABCDE12345" }, "x.exe", "windows", &why));
         REQUIRE(::updraft::base::Text::contains(why, "subject"));
 #ifndef _WIN32
@@ -280,12 +310,14 @@ public:
         }
 
         ::updraft::test::TempDir d;
+
         const auto check = [&](const std::string& file, const std::string& subject)
         {
             return ExternalInstaller::verifySigner({ subject, "" }, file, "windows", &why);
         };
 
         const bool ok = check(edge, "Microsoft Corporation");
+
         MESSAGE("signature check: " << (ok ? std::string("passed") : why));
         REQUIRE((ok || ::updraft::base::Text::contains(why, "could not be checked"))); // no way to the CA from here
 
@@ -303,8 +335,11 @@ public:
         const std::string changed = d.path() + "/changed.exe";
         const std::string plain = d.path() + "/plain.exe";
         std::error_code ec;
+
         std::filesystem::copy_file(::updraft::base::Fs::path(edge), ::updraft::base::Fs::path(changed), ec);
+
         std::fstream io(::updraft::base::Fs::path(changed), std::ios::in | std::ios::out | std::ios::binary);
+
         io.seekp(8192);
         io.write("changed!", 8);
         io.close();
@@ -319,7 +354,9 @@ public:
     {
         ::updraft::test::Env::set("DYLD_INSERT_LIBRARIES", "/tmp/evil.dylib");
         ::updraft::test::Env::set("LD_PRELOAD", "/tmp/evil.so");
+
         const base::Environment env = ExternalInstaller::cleanEnvironment("macos");
+
         REQUIRE((!env.contains("DYLD_INSERT_LIBRARIES") && !env.contains("LD_PRELOAD")));
         REQUIRE(env.contains("PATH"));
         ::updraft::test::Env::unset("DYLD_INSERT_LIBRARIES");
@@ -333,8 +370,10 @@ public:
         UPDRAFT_SKIP("POSIX env");
 #endif
         ::updraft::test::Env::set("LD_PRELOAD", "e");
+
         std::vector<std::string> lines;
         ExternalInstaller::Host host;
+
         host.line = [&](const std::string& l)
         {
             lines.push_back(l);
@@ -342,6 +381,7 @@ public:
 
         InstallerSpec spec = customSpec();
         const auto result = ExternalInstaller::execute({ "/usr/bin/env", {} }, spec, "macos", host);
+
         ::updraft::test::Env::unset("LD_PRELOAD");
         REQUIRE_MESSAGE(result.ok, result.error.c_str());
         std::ranges::sort(lines);
@@ -353,10 +393,14 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
+
         Fixture f;
+
         REQUIRE(f.init());
+
         const ExternalScript script = makeScript(f.root, "setup.sh", "touch " + f.root + "/ran; exit 0");
         const std::string text = externalManifest("1.0.0", script, {}, "setup.sh");
+
         f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(script.path));
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", text);
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig",
@@ -372,6 +416,7 @@ public:
 
             {
                 std::string err;
+
                 REQUIRE_MESSAGE(engine.start(&err), err.c_str());
             }
 
@@ -388,6 +433,7 @@ public:
 
             {
                 std::string err;
+
                 REQUIRE_MESSAGE(engine.start(&err), err.c_str());
             }
 
@@ -404,6 +450,7 @@ public:
 
             {
                 std::string err;
+
                 REQUIRE_MESSAGE(engine.start(&err), err.c_str());
             }
 
@@ -412,10 +459,12 @@ public:
         }
 
         config.externalInstallers.enabled = true;
+
         TestEngine engine(config);
 
         {
             std::string err;
+
             REQUIRE_MESSAGE(engine.start(&err), err.c_str());
         }
 
@@ -431,12 +480,16 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
+
         Fixture f;
+
         REQUIRE(f.init());
+
         const auto publish = [](Fixture& x)
         {
             const ExternalScript script = makeScript(x.root, "setup.sh", "touch " + x.root + "/ran; exit 0");
             const std::string text = externalManifest("1.0.0", script, {}, "setup.sh");
+
             x.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(script.path));
             x.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", text);
             x.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig",
@@ -446,10 +499,12 @@ public:
 
         publish(f);
         f.setPolicy(1, "1.0.0");
+
         AgentConfig config = f.config();
         config.externalInstallers.withoutGrant = true;
         Grant gone;
         gone.kind = Grant::Kind::Withdrawn;
+
         f.offer("acme-app", gone);
 
         {
@@ -457,6 +512,7 @@ public:
 
             {
                 std::string err;
+
                 REQUIRE_MESSAGE(engine.start(&err), err.c_str());
             }
 
@@ -465,15 +521,18 @@ public:
         }
 
         Fixture other;
+
         REQUIRE(other.init());
         publish(other);
         other.setPolicy(1, "1.0.0");
         config = other.config();
         config.externalInstallers.withoutGrant = true;
+
         TestEngine engine(config);
 
         {
             std::string err;
+
             REQUIRE_MESSAGE(engine.start(&err), err.c_str());
         }
 
@@ -487,15 +546,23 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
+
         Fixture f;
+
         REQUIRE(f.init());
+
         const ExternalScript script = makeScript(f.root + "/", "vendor.sh", "exit 0");
+
         ::updraft::test::Dir().mkpath(f.root + "/vendor");
         REQUIRE(::updraft::test::File::copy(script.path, f.root + "/vendor/vendor.sh"));
+
         test::StaticHost vendor(f.root + "/vendor");
+
         REQUIRE(vendor.start());
+
         const std::string url = vendor.baseUrl().toString() + "vendor.sh";
         const std::string text = externalManifest("1.0.0", script, url, {});
+
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", text);
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig",
                       std::string(Signatures::file(DocumentKind::Release, std::string_view(text),
@@ -503,6 +570,7 @@ public:
         f.setPolicy(1, "1.0.0");
 
         AgentConfig config = f.config();
+
         f.allowVendor();
 
         {
@@ -511,6 +579,7 @@ public:
 
             {
                 std::string err;
+
                 REQUIRE_MESSAGE(engine.start(&err), err.c_str());
             }
 
@@ -519,10 +588,12 @@ public:
         }
 
         f.allowVendor({ "127.0.0.1" });
+
         TestEngine engine(config);
 
         {
             std::string err;
+
             REQUIRE_MESSAGE(engine.start(&err), err.c_str());
         }
 
@@ -542,12 +613,16 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
+
         Fixture f;
+
         REQUIRE(f.init());
+
         const ExternalScript script = makeScript(f.root, "setup.sh", "touch " + f.root + "/ran");
         ::updraft::base::Json o = ::updraft::test::JsonOps::parse(externalManifest("1.0.0", script, {}, "setup.sh"));
         ::updraft::base::Json arts = o["artifacts"];
         ::updraft::base::Json art = arts[0], inst = art["installer"];
+
         inst.set("license", ::updraft::test::JsonOps::object(
         {
             { "name", "LGPL-3.0" },
@@ -556,14 +631,18 @@ public:
         }));
         art.set("installer", inst);
         o.set("artifacts", ::updraft::test::JsonOps::array({ art }));
+
         const std::string text = ::updraft::base::Json(o).dump();
+
         f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(script.path));
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", text);
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig",
                       std::string(Signatures::file(DocumentKind::Release, std::string_view(text),
                                                    std::string_view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
+
         AgentConfig config = f.config();
+
         f.allowVendor();
 
         {
@@ -571,6 +650,7 @@ public:
 
             {
                 std::string err;
+
                 REQUIRE_MESSAGE(engine.start(&err), err.c_str());
             }
 
@@ -584,6 +664,7 @@ public:
 
             {
                 std::string err;
+
                 REQUIRE_MESSAGE(engine.start(&err), err.c_str());
             }
 
@@ -591,7 +672,9 @@ public:
             REQUIRE(runUntilIdle(engine));
             REQUIRE(!::updraft::test::File::exists(f.root + "/ran"));
             engine.acceptLicense("acme-app", "LGPL-3.0");
+
             std::string ierr;
+
             REQUIRE_MESSAGE(engine.install("acme-app", "1.0.0", &ierr),
                             ierr.c_str()); // what a signed install command does
             UPDRAFT_TRY(::updraft::test::File::exists(f.root + "/ran"), 5000);
@@ -600,10 +683,12 @@ public:
 
         f.allowVendor({}, { "LGPL-3.0" });
         config.stateDir = (f.root + "/state2"); // a machine that has not installed it yet
+
         TestEngine engine(config);
 
         {
             std::string err;
+
             REQUIRE_MESSAGE(engine.start(&err), err.c_str());
         }
 
@@ -616,35 +701,47 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
+
         Fixture f;
+
         REQUIRE(f.init());
+
         const ExternalScript script = makeScript(f.root, "setup.sh", "touch " + f.root + "/ran");
         ::updraft::base::Json o = ::updraft::test::JsonOps::parse(externalManifest("1.0.0", script, {}, "setup.sh"));
         ::updraft::base::Json art = o["artifacts"][0], inst = art["installer"];
+
         inst.set("attended", true);
         art.set("installer", inst);
         o.set("artifacts", ::updraft::test::JsonOps::array({ art }));
+
         const std::string text = ::updraft::base::Json(o).dump();
+
         f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(script.path));
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", text);
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig",
                       std::string(Signatures::file(DocumentKind::Release, std::string_view(text),
                                                    std::string_view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
+
         AgentConfig config = f.config();
+
         f.allowVendor();
+
         TestEngine engine(config);
 
         {
             std::string err;
+
             REQUIRE_MESSAGE(engine.start(&err), err.c_str());
         }
 
         EventSpy ev(engine);
+
         REQUIRE(runUntilIdle(engine));
         REQUIRE(!::updraft::test::File::exists(f.root + "/ran"));
         REQUIRE(f.installed(engine.db()).empty());
         REQUIRE(runUntilIdle(engine)); // a later check neither re-downloads nor announces it again
+
         int ready = 0;
 
         for (const auto& a : ev)
@@ -653,7 +750,9 @@ public:
         }
 
         UPDRAFT_COMPARE(ready, 1);
+
         std::string err;
+
         REQUIRE(!engine.launchInstaller("acme-app", "9.9.9", &err));
         REQUIRE_MESSAGE(engine.launchInstaller("acme-app", "1.0.0", &err), err.c_str());
         UPDRAFT_TRY(::updraft::test::File::exists(f.root + "/ran"), 5000);
@@ -666,18 +765,23 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
+
         Fixture f;
+
         REQUIRE(f.init());
+
         AgentConfig config = f.config();
         config.scope = Scope::System;
         TestEngine engine(config);
 
         {
             std::string err;
+
             REQUIRE_MESSAGE(engine.start(&err), err.c_str());
         }
 
         std::string err;
+
         REQUIRE(!engine.launchInstaller("acme-app", {}, &err));
     }
 
@@ -686,8 +790,11 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
+
         Fixture f;
+
         REQUIRE(f.init());
+
         const std::string log = f.root + "/log";
 
         const ExternalScript un = makeScript(f.root, "uninstall.sh", "echo uninstall >> " + log);
@@ -697,10 +804,13 @@ public:
             ::updraft::base::Json o =
                 ::updraft::test::JsonOps::parse(externalManifest(v, script, {}, "setup-" + v + ".sh"));
             ::updraft::base::Json art = o["artifacts"][0], inst = art["installer"];
+
             inst.set("uninstall", ::updraft::test::JsonOps::object({ { "program", un.path } }));
             art.set("installer", inst);
             o.set("artifacts", ::updraft::test::JsonOps::array({ art }));
+
             const std::string text = ::updraft::base::Json(o).dump();
+
             f.gh.addAsset("acme", "app", "v" + v, "setup-" + v + ".sh", updraft::test::readAll(script.path));
             f.gh.addAsset("acme", "app", "v" + v, "manifest.json", text);
             f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig",
@@ -709,11 +819,14 @@ public:
         }
 
         AgentConfig config = f.config();
+
         f.allowVendor();
+
         TestEngine engine(config);
 
         {
             std::string err;
+
             REQUIRE_MESSAGE(engine.start(&err), err.c_str());
         }
 
@@ -722,7 +835,9 @@ public:
         f.setPolicy(2, "2.0.0");
         REQUIRE(runUntilIdle(engine));
         UPDRAFT_COMPARE(f.installed(engine.db()), std::string("2.0.0"));
+
         std::string err;
+
         REQUIRE_MESSAGE(engine.rollback("acme-app", {}, &err), err.c_str());
         UPDRAFT_TRY_COMPARE(f.installed(engine.db()), std::string("1.0.0"), 20000);
         UPDRAFT_COMPARE(updraft::test::readAll(log),
@@ -734,13 +849,16 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
+
         Fixture f;
+
         REQUIRE(f.init());
 
         for (const std::string v : { "1.0.0", "2.0.0" })
         {
             const ExternalScript script = makeScript(f.root, "setup-" + v + ".sh", "exit 0");
             const std::string text = externalManifest(v, script, {}, "setup-" + v + ".sh");
+
             f.gh.addAsset("acme", "app", "v" + v, "setup-" + v + ".sh", updraft::test::readAll(script.path));
             f.gh.addAsset("acme", "app", "v" + v, "manifest.json", text);
             f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig",
@@ -749,11 +867,14 @@ public:
         }
 
         AgentConfig config = f.config();
+
         f.allowVendor();
+
         TestEngine engine(config);
 
         {
             std::string err;
+
             REQUIRE_MESSAGE(engine.start(&err), err.c_str());
         }
 
@@ -761,7 +882,9 @@ public:
         REQUIRE(runUntilIdle(engine));
         f.setPolicy(2, "2.0.0");
         REQUIRE(runUntilIdle(engine));
+
         std::string err;
+
         REQUIRE(!engine.rollback("acme-app", {}, &err));
         REQUIRE_MESSAGE(updraft::base::Text::contains(err, "no way to uninstall"), err.c_str());
         UPDRAFT_COMPARE(f.installed(engine.db()), std::string("2.0.0"));
@@ -772,8 +895,11 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
+
         Fixture f;
+
         REQUIRE(f.init());
+
         const std::string log = f.root + "/log";
 
         const ExternalScript un = makeScript(f.root, "uninstall.sh", "exit 9");
@@ -783,10 +909,13 @@ public:
             ::updraft::base::Json o =
                 ::updraft::test::JsonOps::parse(externalManifest(v, script, {}, "setup-" + v + ".sh"));
             ::updraft::base::Json art = o["artifacts"][0], inst = art["installer"];
+
             inst.set("uninstall", ::updraft::test::JsonOps::object({ { "program", un.path } }));
             art.set("installer", inst);
             o.set("artifacts", ::updraft::test::JsonOps::array({ art }));
+
             const std::string text = ::updraft::base::Json(o).dump();
+
             f.gh.addAsset("acme", "app", "v" + v, "setup-" + v + ".sh", updraft::test::readAll(script.path));
             f.gh.addAsset("acme", "app", "v" + v, "manifest.json", text);
             f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig",
@@ -795,11 +924,14 @@ public:
         }
 
         AgentConfig config = f.config();
+
         f.allowVendor();
+
         TestEngine engine(config);
 
         {
             std::string err;
+
             REQUIRE_MESSAGE(engine.start(&err), err.c_str());
         }
 
@@ -807,7 +939,9 @@ public:
         REQUIRE(runUntilIdle(engine));
         f.setPolicy(2, "2.0.0");
         REQUIRE(runUntilIdle(engine));
+
         std::string err;
+
         REQUIRE_MESSAGE(engine.rollback("acme-app", {}, &err), err.c_str());
         REQUIRE(runUntilIdle(engine));
         UPDRAFT_COMPARE(f.installed(engine.db()), std::string("2.0.0"));
@@ -821,22 +955,30 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
 #endif
+
         Fixture f;
+
         REQUIRE(f.init());
+
         const ExternalScript script = makeScript(f.root, "setup.sh", "exit 5");
         const std::string text = externalManifest("1.0.0", script, {}, "setup.sh");
+
         f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(script.path));
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", text);
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig",
                       std::string(Signatures::file(DocumentKind::Release, std::string_view(text),
                                                    std::string_view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
+
         AgentConfig config = f.config();
+
         f.allowVendor();
+
         TestEngine engine(config);
 
         {
             std::string err;
+
             REQUIRE_MESSAGE(engine.start(&err), err.c_str());
         }
 

@@ -153,6 +153,7 @@ Completion RuleCompletion::complete(std::string_view before, bool conditionOnly)
     }
 
     std::vector<Token> tokens = RuleLanguage::tokenize(Text::fromUtf16(std::u16string_view(text).substr(0, i)));
+
     const auto hasKind = [](const Token& t)
     {
         return t.kind == Token::Comment;
@@ -161,6 +162,7 @@ Completion RuleCompletion::complete(std::string_view before, bool conditionOnly)
     tokens.erase(std::remove_if(tokens.begin(), tokens.end(), hasKind), tokens.end());
 
     const State state = conditionOnly ? Walker::inCondition(tokens) : Walker::stateAfter(tokens);
+
     // Operators are symbols: they are only offered at the start of one, not while typing a word.
     for (const std::string& item : candidates(state, prefix))
     {

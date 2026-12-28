@@ -100,6 +100,7 @@ std::string BootDisk::writeSeed(const std::string& path, const std::string& vmNa
     }
 
     std::error_code ec;
+
     fs::permissions(Fs::path(path), fs::perms::owner_read | fs::perms::owner_write, ec);
     return ec ? "cannot protect the seed disk" : "";
 #endif
@@ -116,6 +117,7 @@ std::string BootDisk::stage(const std::string& dir, fleet::BootProfile::Arch arc
     }
 
     std::error_code ec;
+
     fs::copy_file(Fs::path(ipxeEfi), Fs::path(dir + "/EFI/BOOT/" + loaderName(arch)), ec);
 
     if (ec)
@@ -137,9 +139,12 @@ std::string BootDisk::makeImage(const std::string& dir, const std::string& path,
     base::Process::Options options;
     options.timeoutMs = 60000;
     options.mergeStderr = true;
+
     Fs::remove(path);
+
 #ifdef __APPLE__
     const std::string base = path + ".building";
+
     Fs::remove(base + ".cdr");
 
     const auto otherResult = base::Process::run("/usr/bin/hdiutil",
@@ -154,6 +159,7 @@ std::string BootDisk::makeImage(const std::string& dir, const std::string& path,
     }
 
     std::error_code ec;
+
     fs::rename(Fs::path(base + ".cdr"), Fs::path(path), ec);
     return ec ? "cannot move the boot disk into place: " + ec.message() : std::string();
 #else

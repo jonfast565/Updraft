@@ -2,7 +2,7 @@
 // | File:        Tools.h                                                                             |
 // | Description: Small path and process helpers shared by the three commands.                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "PackageScript.h"
@@ -47,18 +47,21 @@ public:
     static bool isFile(const std::string& path)
     {
         std::error_code ec;
+
         return fs::is_regular_file(base::Fs::path(path), ec);
     }
 
     static bool isDir(const std::string& path)
     {
         std::error_code ec;
+
         return fs::is_directory(base::Fs::path(path), ec);
     }
 
     static bool exists(const std::string& path)
     {
         std::error_code ec;
+
         return fs::exists(base::Fs::path(path), ec);
     }
 
@@ -69,12 +72,14 @@ public:
     static bool copy(const std::string& from, const std::string& to)
     {
         std::error_code ec;
+
         return fs::copy_file(base::Fs::path(from), base::Fs::path(to), fs::copy_options::none, ec) && !ec;
     }
 
     static bool setMode(const std::string& path, fs::perms mode)
     {
         std::error_code ec;
+
         fs::permissions(base::Fs::path(path), mode, fs::perm_options::replace, ec);
         return !ec;
     }

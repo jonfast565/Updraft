@@ -21,6 +21,7 @@ int AgentsErrand::run(int argc, char** argv)
 
     void* login = ::dlopen("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login", RTLD_LAZY);
     const auto lock = login ? reinterpret_cast<int (*)()>(::dlsym(login, "SACLockScreenImmediate")) : nullptr;
+
     return lock ? lock() : 1;
 }
 

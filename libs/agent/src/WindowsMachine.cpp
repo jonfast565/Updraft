@@ -47,6 +47,7 @@ WindowsMachine::Found<WindowsMachine::Service> WindowsMachine::services()
     DWORD needed = 0;
     DWORD count = 0;
     DWORD from = 0;
+
     EnumServicesStatusExW(all.get(), SC_ENUM_PROCESS_INFO, SERVICE_WIN32, SERVICE_STATE_ALL, nullptr, 0, &needed,
                           &count, &from, nullptr);
     room.resize(needed + 64 * 1024);
@@ -121,6 +122,7 @@ std::string WindowsMachine::log(const manage::LogFilter& filter, const Sink& sin
 
         auto& last = newest[event->channel];
         last = std::max(last, event->record);
+
         sink.reached(event->line.ms);
 
         if (!filter.matches(event->line))
@@ -158,6 +160,7 @@ std::string WindowsMachine::follow(const manage::LogFilter& filter, const Sink& 
     while (filter.follow && !sink.stopped())
     {
         m_tools.pause(std::chrono::seconds(1));
+
         const EventHandle fresh(query(filter, 60 * 1000, false));
 
         if (!fresh)
@@ -166,6 +169,7 @@ std::string WindowsMachine::follow(const manage::LogFilter& filter, const Sink& 
         }
 
         const auto before = newest;
+
         const auto passEvent = [&](EVT_HANDLE handle)
         {
             auto event = events.read(handle);
@@ -214,6 +218,7 @@ WindowsMachine::Seen WindowsMachine::look(const std::string& name)
 
     Service found = one(all, text.c_str(), {}, now);
     const std::string run = std::to_string(found.pid);
+
     return { std::move(found), run };
 }
 
@@ -234,6 +239,7 @@ base::Process::Outcome WindowsMachine::tell(ServiceOp op, const std::string& id)
     if (op == ServiceOp::Enable || op == ServiceOp::Disable)
     {
         const DWORD start = op == ServiceOp::Enable ? SERVICE_AUTO_START : SERVICE_DEMAND_START;
+
         return outcome(ChangeServiceConfigW(handle.get(), SERVICE_NO_CHANGE, start, SERVICE_NO_CHANGE, nullptr, nullptr,
                                             nullptr, nullptr, nullptr, nullptr, nullptr)
                            ? 0
@@ -263,6 +269,7 @@ base::Process::Outcome WindowsMachine::tell(ServiceOp op, const std::string& id)
     }
 
     const DWORD e = StartServiceW(handle.get(), 0, nullptr) ? 0 : GetLastError();
+
     return outcome(e == ERROR_SERVICE_ALREADY_RUNNING ? 0 : e);
 }
 

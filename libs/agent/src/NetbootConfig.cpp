@@ -26,6 +26,7 @@ bool NetbootConfig::read(const Json& o, const std::string& stateDir, NetbootConf
     {
         // nothing else matters while it is off, but nothing else is taken either
         *out = config;
+
         return true;
     }
 
@@ -40,6 +41,7 @@ bool NetbootConfig::read(const Json& o, const std::string& stateDir, NetbootConf
     }
 
     *out = config;
+
     return true;
 }
 

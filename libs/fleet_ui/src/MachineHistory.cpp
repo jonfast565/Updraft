@@ -17,6 +17,7 @@ MachineHistory::MachineHistory(QtFleetClient* client, QObject* parent)
       m_rows({ "name", "text", "time" })
 {
     m_timer.setInterval(kPollMs);
+
     const auto onTimeout = [this]
     {
         ask(0);
@@ -59,6 +60,7 @@ void MachineHistory::ask(qint64 before)
 {
     const QString path = QStringLiteral("/admin/changes?machine=%1").arg(m_machine) +
                          (before > 0 ? QStringLiteral("&before=%1").arg(before) : QString());
+
     auto done = [this, self = QPointer(this), machine = m_machine, before](int status, const QJsonObject& body)
     {
         if (!self || machine != m_machine)

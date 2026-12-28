@@ -23,6 +23,7 @@ constexpr DWORD kLongestValue = 1024 * 1024;
 unsigned long WinRegistry::more() const
 {
     constexpr DWORD kWhole = 0x0100; // KEY_WOW64_64KEY: Windows before XP does not know it
+
     return m_whole && NtSystem::on64Bit() ? kWhole : 0;
 }
 
@@ -58,6 +59,7 @@ std::optional<RegValue> WinRegistry::read(const std::string& path, const std::st
 bool WinRegistry::write(const std::string& path, const std::string& name, const RegValue& v)
 {
     const Key key(path, Key::Use::Make, more());
+
     return key && Api::get().set(key, name.c_str(), 0, v.type, reinterpret_cast<const BYTE*>(v.bytes.data()),
                                  DWORD(v.bytes.size())) == ERROR_SUCCESS;
 }
@@ -65,6 +67,7 @@ bool WinRegistry::write(const std::string& path, const std::string& name, const 
 bool WinRegistry::remove(const std::string& path, const std::string& name)
 {
     const Key key(path, Key::Use::Change, more());
+
     return key && Api::get().deleteValue(key, name.c_str()) == ERROR_SUCCESS;
 }
 
@@ -89,6 +92,7 @@ bool WinRegistry::removeKey(const std::string& path)
     }
 
     const Key above(path.substr(0, cut), Key::Use::Change, more());
+
     return above && Api::get().deleteKey(above, path.substr(cut + 1).c_str()) == ERROR_SUCCESS;
 }
 

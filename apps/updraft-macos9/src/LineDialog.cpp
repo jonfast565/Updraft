@@ -13,6 +13,7 @@ LineDialog::LineDialog(const legacy::Contents::Question& q, bool lines)
     : m_dialog(GetNewDialog(lines ? 131 : 129, nullptr, WindowPtr(-1)))
 {
     Str255 title;
+
     MacFile::pstring(q.button, title);
     SetControlTitle(ControlHandle(item(kYes)), title);
     set(kText, q.text);

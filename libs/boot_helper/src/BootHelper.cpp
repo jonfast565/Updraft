@@ -16,6 +16,7 @@ using ipc::Reply;
 Json BootHelper::worded(const Problem& p)
 {
     Json object = Json::Object();
+
     return p ? object.set("problem", p.code).set("detail", p.detail) : object;
 }
 
@@ -43,12 +44,14 @@ BootHelper::BootHelper(io::Reactor& reactor, Options options, Log log)
 
     // Nobody but the config's account can reach the socket, and who connects is asked of the system once more.
     m_server.setOwner(m_o.config.uid);
+
     auto admission = [uid = m_o.config.uid](const ipc::Peer& p)
     {
         return p.known && p.uid == uid ? std::string() : std::string("not this account's");
     };
 
     m_server.setAdmission(std::move(admission), 1, 1);
+
     const auto gone = [this]
     {
         end("its agent is gone");
@@ -136,6 +139,7 @@ Problem BootHelper::begin(const std::vector<boot_net::BootHost>& hosts)
     }
 
     ++m_run;
+
     // No program is named here: a named one would run even when other people can change it.
     m_runner = std::make_unique<boot_net::DnsmasqRunner>(
         boot_net::DnsmasqRunner::Options
@@ -149,7 +153,9 @@ Problem BootHelper::begin(const std::vector<boot_net::BootHost>& hosts)
             m_o.settle
         },
         events());
+
     const Problem problem = m_runner->prepare(hosts);
+
     return problem ? problem : m_runner->run();
 }
 
@@ -170,6 +176,7 @@ boot_net::DnsmasqRunner::Events BootHelper::events()
     };
 
     boot_net::DnsmasqRunner::Events events;
+
     events.lease = [this, post](const boot_net::DhcpLease& l)
     {
         auto path = [this, l]

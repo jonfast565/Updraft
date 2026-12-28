@@ -50,6 +50,7 @@ EvdevHold::Kind EvdevHold::look(int fd)
 bool EvdevHold::anyDown(int fd)
 {
     Bits down;
+
     return ::ioctl(fd, EVIOCGKEY(sizeof down.words), down.words) >= 0 && down.any();
 }
 
@@ -60,6 +61,7 @@ LocalInput EvdevHold::hold(bool on)
     if (on && !m_thread.joinable())
     {
         m_on = true;
+
         const auto work = [this]
         {
             run();
@@ -134,6 +136,7 @@ void EvdevHold::readAll()
 bool EvdevHold::grab()
 {
     namespace fs = std::filesystem;
+
     std::map<std::string, Device> found;
     bool keyboard = false;
     bool down = false;

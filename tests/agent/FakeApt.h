@@ -2,7 +2,7 @@
 // | File:        FakeApt.h                                                                           |
 // | Description: A folder of fake tools.                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/TempDir.h"
@@ -24,6 +24,7 @@ public:
     FakeApt()
     {
         const std::string text = m_dir.path();
+
         tool(
             "apt-get",
             "echo \"$@\" >> " + text +
@@ -71,6 +72,7 @@ public:
     void tool(const std::string& name, const std::string& body) const
     {
         const std::string path = m_dir.filePath(name);
+
         base::Fs::writeFileAtomic(path, "#!/bin/sh\n" + body);
         std::filesystem::permissions(base::Fs::path(path), std::filesystem::perms::owner_all);
     }

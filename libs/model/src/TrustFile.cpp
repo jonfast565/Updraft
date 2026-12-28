@@ -41,6 +41,7 @@ std::string TrustFile::rightsProblem(const Account& a)
     };
 
     const bool tooLong = std::any_of(a.certificates.begin(), a.certificates.end(), matches);
+
     return tooLong ? "a certificate of automation lasts at most 30 days" : Right::automationProblem(a.may);
 }
 
@@ -138,6 +139,7 @@ Json TrustFile::accountJson(const Account& a)
                     .set("kind", Account::kindName(a.kind))
                     .set("may", strings(a.may))
                     .set("certificates", std::move(certificates));
+
     json.set("machines", a.allMachines ? Json("all") : strings(a.machines));
     return a.label.empty() ? json : json.set("label", a.label);
 }
@@ -231,6 +233,7 @@ std::string TrustFile::dump() const
 std::string TrustFile::problem() const
 {
     std::string why;
+
     return parse(dump(), &why) ? std::string() : why;
 }
 
@@ -284,6 +287,7 @@ std::vector<std::string> TrustFile::warnings(base::TimePoint now) const
 std::string TrustFile::beside(const std::string& policyPath)
 {
     const std::size_t slash = policyPath.rfind('/');
+
     return (slash == std::string::npos ? std::string() : policyPath.substr(0, slash + 1)) + kName;
 }
 
@@ -295,6 +299,7 @@ const Account* TrustFile::find(std::string_view id) const
     };
 
     const auto it = std::find_if(accounts.begin(), accounts.end(), hasId);
+
     return it == accounts.end() ? nullptr : &*it;
 }
 

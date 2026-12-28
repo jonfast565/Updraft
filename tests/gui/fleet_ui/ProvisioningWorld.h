@@ -3,7 +3,7 @@
 // | Description: The forms that send network boot profiles and virtual machine lists, on a real      |
 // |              server with a person's key.                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../../apps/updraft-fleet-server/FleetServer.h"
@@ -36,6 +36,7 @@ struct ProvisioningWorld
         {
             FleetServer::Options options;
             options.adminToken = "admin";
+
             alex.serve(dir.path().toStdString(), &options);
             return options;
         }()
@@ -59,12 +60,14 @@ struct ProvisioningWorld
         const std::string body = R"({"reports":[{"type":"telemetry","machine":")" + id.toStdString() +
                                  R"(","platform":"linux-x64","agent":"1.2.0","label":")" + name + R"(","facts":)" +
                                  facts + "}]}";
+
         UPDRAFT_COMPARE(test::Fetch::run("POST", base().toStdString() + "/v1/report", "", body).status, 200);
     }
 
     QString file(const QString& name, const QByteArray& text) const
     {
         QFile currentFile(dir.filePath(name));
+
         REQUIRE(currentFile.open(QIODevice::WriteOnly));
         currentFile.write(text);
         return currentFile.fileName();
@@ -73,6 +76,7 @@ struct ProvisioningWorld
     static std::string content(const QString& path)
     {
         QFile file(path);
+
         REQUIRE(file.open(QIODevice::ReadOnly));
         return file.readAll().toStdString();
     }

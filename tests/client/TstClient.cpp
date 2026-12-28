@@ -27,6 +27,7 @@ public:
     void trayStateTable()
     {
         const Json none = Json::Array();
+
         UPDRAFT_COMPARE(TrayText::stateFor(false, Json::Object(), none), TrayState::Offline);
         UPDRAFT_COMPARE(TrayText::stateFor(true, parse(R"({"state":"idle"})"), none), TrayState::Idle);
         UPDRAFT_COMPARE(TrayText::stateFor(true, parse(R"({"state":"working"})"), none), TrayState::Working);
@@ -42,6 +43,7 @@ public:
         UPDRAFT_COMPARE(
             TrayText::stateFor(true, parse(R"({"state":"idle"})"), parse(R"([{"action":"none","pending":{}}])")),
             TrayState::UpdateAvailable);
+
         // an active job outranks "update available"
         UPDRAFT_COMPARE(TrayText::stateFor(true, parse(R"({"state":"working"})"), parse(R"([{"action":"upgrade"}])")),
                         TrayState::Working);
@@ -63,14 +65,18 @@ public:
     {
         UPDRAFT_COMPARE(TrayText::tooltip(TrayState::Idle, parse(R"({"nothingPublished":true})"), Json::Object()),
                         std::string("Updraft: nothing published yet"));
+
         const Json dl = parse(
             R"({"kind":"update","product":"acme","version":"2.0.0","progress":0.25,"phase":"download","rate":1048576.0,"eta":30.0})");
+
         UPDRAFT_COMPARE(
             TrayText::tooltip(TrayState::Working, Json::Object(), dl),
             std::string(
                 "Updraft: update acme 2.0.0 (25%) · 1.00 MiB/s · download ETA 30 s")); // no whole-job estimate yet
+
         const Json withTime = parse(
             R"({"kind":"update","product":"acme","version":"2.0.0","progress":0.5,"phase":"install","elapsed":14.0,"remaining":75.0})");
+
         UPDRAFT_COMPARE(TrayText::tooltip(TrayState::Working, Json::Object(), withTime),
                         std::string("Updraft: update acme 2.0.0 (50%) · about 1:15 left"));
         UPDRAFT_COMPARE(TrayText::progressTimeText(withTime), std::string("0:14 elapsed · about 1:15 left"));
@@ -91,9 +97,12 @@ public:
     void offlineClientReportsFailuresInsteadOfCrashing()
     {
         AgentClient client(test::TestLoop::loop(), { "updraft-no-such-socket" });
+
         client.setRetry(std::chrono::milliseconds(50));
+
         int failed = 0;
         AgentClient::Listener listener;
+
         listener.requestFailed = [&](const std::string&, const std::string&)
         {
             ++failed;
@@ -117,6 +126,7 @@ public:
         std::unique_ptr<ipc::Server> server;
         int lastJob = 0;
         std::int64_t asked = 0;
+
         const auto listen = [&]
         {
             const auto answerCall = [&](const std::string& m, const Json& p)
@@ -156,18 +166,24 @@ public:
             };
 
             server = std::make_unique<ipc::Server>(test::TestLoop::loop(), answerCall);
+
             std::string err;
+
             REQUIRE_MESSAGE(server->listen(name, false, &err), err.c_str());
         };
 
         listen();
+
         AgentClient client(test::TestLoop::loop(), { name });
+
         client.setRetry(std::chrono::milliseconds(50));
+
         int connections = 0;
         int finished = 0;
         int products = 0;
         std::vector<std::string> failures;
         AgentClient::Listener listener;
+
         listener.connectionChanged = [&](bool on)
         {
             connections += on ? 1 : -1;
@@ -214,6 +230,7 @@ public:
         UPDRAFT_TRY(asked == 1000, 5000);
 
         const int before = products;
+
         server.reset();
         UPDRAFT_TRY(!client.connected() && connections == 0, 5000);
         REQUIRE((client.products().size() == 0 && client.jobs().size() == 0 &&
@@ -228,15 +245,19 @@ public:
     void listenerMayDestroyTheClient()
     {
         const std::string name = "updraft-tst-client-d-" + std::to_string(::getpid());
+
         const auto handler = [](const std::string&, const Json&)
         {
             return ipc::Reply::ok();
         };
 
         ipc::Server server(test::TestLoop::loop(), handler);
+
         REQUIRE(server.listen(name, false, nullptr));
+
         auto client = std::make_unique<AgentClient>(test::TestLoop::loop(), std::vector<std::string>{ name });
         AgentClient::Listener listener;
+
         listener.connectionChanged = [&](bool)
         {
             client.reset();

@@ -3,7 +3,7 @@
 // | Description: What a script operation works with: options, program, journal, variables, install   |
 // |              log and warnings.                                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/uds/Host.h"
@@ -59,6 +59,7 @@ public:
     std::string var(const std::string& upper) const
     {
         const auto it = vars.find(upper);
+
         return it == vars.end() ? std::string() : it->second;
     }
 

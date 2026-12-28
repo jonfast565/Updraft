@@ -21,6 +21,7 @@ constexpr const char* kApp = "Updraft";
 std::string env(const char* name, const std::string& fallback = {})
 {
     const char* v = std::getenv(name);
+
     return v && *v ? std::string(v) : fallback;
 }
 
@@ -51,6 +52,7 @@ std::string home()
 std::string xdg(const char* name, const std::string& fallback)
 {
     const std::string text = env(name);
+
     return !text.empty() && text.front() == '/' ? text : fallback;
 }
 #endif
@@ -199,6 +201,7 @@ std::string AppPaths::ipcSocketName(Scope scope)
     {
         const std::string run = "/run/user/" + std::to_string(::getuid());
         std::error_code ec;
+
         rt = std::filesystem::is_directory(run, ec) ? run : userBase();
     }
 

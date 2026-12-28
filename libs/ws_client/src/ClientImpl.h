@@ -3,7 +3,7 @@
 // | Description: The connection without its stream's type: a thread, its loop, and what is waiting   |
 // |              to be sent.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ws_client/Client.h"
@@ -34,6 +34,7 @@ public:
     void open(Events events)
     {
         m_events = std::move(events);
+
         const auto work = [this]
         {
             connect();
@@ -50,6 +51,7 @@ public:
     {
         {
             const std::lock_guard lock(m_lock);
+
             m_queued += message.size();
             m_new.push_back(std::move(message));
         }
@@ -82,10 +84,12 @@ public:
     void close()
     {
         m_silent = true;
+
         const auto body = [this]
         {
             m_closing = true;
             m_limit.expires_after(std::chrono::seconds(1)); // for what is queued and the goodbye
+
             const auto stopOnTimeout = [this](boost::system::error_code e)
             {
                 if (!e)

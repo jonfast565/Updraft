@@ -628,6 +628,7 @@ const std::map<std::string, Named>& names()
 SettingWords::Words SettingWords::of(const std::string& path)
 {
     const auto it = names().find(path);
+
     return it == names().end() ? Words{} : Words{ it->second.section, it->second.name };
 }
 
@@ -714,6 +715,7 @@ std::string SettingWords::choice(const std::string& path, const std::string& val
     }
 
     const auto word = it->second.find(value);
+
     return word == it->second.end() ? value : word->second;
 }
 
@@ -778,6 +780,7 @@ std::string SettingWords::line(const Entry& e, const Json& shown)
     }
 
     const SettingShape* shape = SettingShape::of(e.path);
+
     return shape ? shape->summary(shown) : value(e, shown);
 }
 

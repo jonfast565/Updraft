@@ -108,6 +108,7 @@ public:
         const Json own = json(
             R"({"root_certificate":"R","scripts":{"enabled":false,"interpreters":["sh"]},"terminal":{"enabled":false,"shell":"/bin/zsh"}})");
         const Json fleet = json(R"({"scripts":{"enabled":true},"terminal":{"enabled":true},"keep_packages":5})");
+
         UPDRAFT_COMPARE(
             SettingsSchema::overlay(own, fleet).dump(),
             json(
@@ -131,6 +132,7 @@ public:
         }
 
         Json currentJson = json(R"({"report":{"wake":{"network":"a"}}})");
+
         SettingsSchema::set(&currentJson, "report.wake.network", Json());
         UPDRAFT_COMPARE(currentJson.dump(), std::string("{}")); // no empty shells
     }
@@ -147,10 +149,12 @@ public:
         fleet.account("branch").machines = { kOther };
         const Json shell = json(R"({"terminal":{"shell":"/bin/sh"}})");
         const Json on = json(R"({"terminal":{"enabled":true}})");
+
         const auto opened = [&](const SettingsFile& s, const std::string& key, const std::string& machine = kMachine)
         {
             const std::string text = s.dump();
             std::string why;
+
             return SettingsFile::open(text, Signatures::file(DocumentKind::Settings, text, key), fleet.trust(), machine,
                                       Time::now(), &why)
                        ? std::string()
@@ -164,8 +168,10 @@ public:
         REQUIRE(!opened(file(1, on), sam).empty());
         REQUIRE(!opened(file(1, on), local).empty());          // that server is for other machines
         REQUIRE(!opened(file(1, on), server, kOther).empty()); // another machine's
+
         const std::string text = file(1, on).dump();
         std::string why;
+
         REQUIRE(!SettingsFile::open(text, Signatures::file(DocumentKind::Policy, text, server), fleet.trust(), kMachine,
                                     Time::now(), &why)); // a signature for something else
         REQUIRE(!SettingsFile::open(text + " ", Signatures::file(DocumentKind::Settings, text, server), fleet.trust(),
@@ -180,19 +186,23 @@ public:
         TestFleet fleet;
         const std::string server = fleet.service("server", { "settings", "software" });
         const std::string alex = fleet.person("alex", { "protected-settings" });
+
         const auto approvedBy = [](const SettingsFile& s, const std::string& key)
         {
             const std::string text = s.dump();
+
             return Json().set("file", text).set("signature", Signatures::file(DocumentKind::Settings, text, key));
         };
 
         SettingsKeeper keeper;
         std::string bad;
+
         const auto take = [&](Json::Array files)
         {
             const auto now = [&](const SettingsKeeper& with, std::string* why)
             {
                 *why = "no such shell";
+
                 return bad.empty() || !Text::contains(with.over(Json(Json::Object{})).dump(), bad);
             };
 
@@ -200,19 +210,26 @@ public:
         };
 
         const Json on = approvedBy(file(1, json(R"({"terminal":{"enabled":true}})")), server);
+
         REQUIRE(!take({}).restart);
         bad = "/bin/none";
+
         const auto taken =
             take({ on, approvedBy(file(4, json(R"({"terminal":{"shell":"/bin/none"}})"), Part::Protected), alex) });
+
         REQUIRE((taken.restart && taken.trouble.size() == 1)); // one is good, whatever the other is
         UPDRAFT_COMPARE(keeper.serial(Part::Everyday), std::int64_t(1));
         UPDRAFT_COMPARE(keeper.serial(Part::Protected), std::int64_t(0));
         UPDRAFT_COMPARE(keeper.seen({})["refused"]["protected"]["why"].asString(), std::string("no such shell"));
+
         const std::string before = keeper.dump();
+
         REQUIRE((!take({ on }).restart && keeper.dump() == before)); // the same again
         REQUIRE(take({ approvedBy(file(9, json(R"({"terminal":{"enabled":false}})")), alex) }).trouble.size() ==
                 1); // alex may sign the other part
+
         const Json newer = approvedBy(file(9, json(R"({"terminal":{"enabled":false}})")), server);
+
         REQUIRE(take({ newer, newer, newer, newer }).trouble.size() == 1); // more than there are parts
         UPDRAFT_COMPARE(keeper.dump(), before);
         bad = "assigned";
@@ -225,6 +242,7 @@ public:
     {
         std::string why;
         const auto parsed = SettingsFile::parse(file(7, json(R"({"scripts":{"enabled":true}})")).dump(), &why);
+
         REQUIRE_MESSAGE(parsed, why);
         UPDRAFT_COMPARE(parsed->serial, std::int64_t(7));
         UPDRAFT_COMPARE(parsed->settings.dump(), std::string(R"({"scripts":{"enabled":true}})"));
@@ -247,6 +265,7 @@ public:
     void newOnesAreOnTrial()
     {
         const Json own = json(R"({"check_interval_minutes":240})");
+
         const auto interval = [&](const SettingsKeeper& k)
         {
             return k.over(own)["check_interval_minutes"].asInt();
@@ -258,6 +277,7 @@ public:
         };
 
         SettingsKeeper keeper;
+
         UPDRAFT_COMPARE(interval(keeper), std::int64_t(240));
         REQUIRE(keeper.offer(file(1, every(10))));
         REQUIRE(!keeper.offer(file(1, every(11)))); // each serial once
@@ -294,7 +314,9 @@ public:
         UPDRAFT_COMPARE(interval(keeper), std::int64_t(30));
 
         keeper.refuse(file(4, every(5)), "no");
+
         const Json seen = SettingsKeeper::parse(keeper.dump()).seen({ "scripts" });
+
         UPDRAFT_COMPARE(seen["everyday"].asInt(), std::int64_t(3));
         UPDRAFT_COMPARE(seen["refused"]["everyday"]["serial"].asInt(), std::int64_t(4));
         UPDRAFT_COMPARE(seen["locks"][0].asString(), std::string("scripts"));
@@ -309,6 +331,7 @@ public:
         const Json what = json(
             R"({"assigned":{"fix":{"number":7,"required":true},"tool":{"number":8,"required":false}},"declined":["cow"]})");
         std::string why;
+
         UPDRAFT_COMPARE(SettingsSchema::problem(what, Part::Software), std::string());
         REQUIRE((!SettingsSchema::problem(what, Part::Everyday).empty() &&
                  !SettingsSchema::problem(json(R"({"keep_packages":3})"), Part::Software).empty()));
@@ -329,6 +352,7 @@ public:
         const std::string sets = fleet.service("sets", { "settings" });
         const std::string puts = fleet.service("puts", { "software" });
         const std::string text = file(1, what, Part::Software).dump();
+
         const auto opens = [&](const std::string& key)
         {
             return SettingsFile::open(text, Signatures::file(DocumentKind::Settings, text, key), fleet.trust(),
@@ -340,13 +364,16 @@ public:
 
         const Json own = json(R"({"check_interval_minutes":240})");
         SettingsKeeper keeper;
+
         REQUIRE(keeper.offer(file(1, json(R"({"check_interval_minutes":10})"))));
         REQUIRE(keeper.offer(file(5, what, Part::Software)));
         REQUIRE(!keeper.offer(file(5, what, Part::Software)));
         keeper = SettingsKeeper::parse(keeper.dump());
         REQUIRE(keeper.undo("late")); // the other settings go back: this stays
         UPDRAFT_COMPARE(keeper.over(own).dump(), own.dump());
+
         const auto items = keeper.assigned({});
+
         REQUIRE((items.size() == 2 && items.at("fix") == AssignedSoftware::Item{ 7, true } &&
                  items.at("tool") == AssignedSoftware::Item{ 8, false }));
         REQUIRE((keeper.assigned({ "assigned" }).empty() &&
@@ -377,6 +404,7 @@ public:
 
         auto now = std::chrono::floor<std::chrono::seconds>(Time::now());
         AssignedRecord record;
+
         UPDRAFT_COMPARE(record.dump(), std::string());
 
         for (int i = 0; i < AssignedRecord::kTries; ++i)

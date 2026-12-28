@@ -26,6 +26,7 @@ PackagerApp::PackagerApp(QApplication& app)
 int PackagerApp::run()
 {
     QCommandLineParser parser;
+
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addPositionalArgument("file", "File or folder to package", "[file]");
@@ -34,8 +35,10 @@ int PackagerApp::run()
     quick_style::Theme::instance()->keepIn(quick_style::Theme::sharedSettings());
     keys::KeyRing::useSystem();
     keys::KnownFleet::useSystem();
+
     QSettings settings;
     packager_ui::PackagerWindow window(&settings);
+
     QObject::connect(&window, &packager_ui::PackagerWindow::quitRequested, &m_app, &QApplication::quit);
     window.show();
 

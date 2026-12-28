@@ -36,7 +36,9 @@ int AgentApp::run()
     }
 
     quick_style::Theme::instance()->keepIn(quick_style::Theme::sharedSettings());
+
     AgentScreens screens(m_app, *m_instance, agents(), m_embedded.get());
+
     screens.start(m_parser.isSet("show"));
     return QApplication::exec();
 }
@@ -58,6 +60,7 @@ void AgentApp::readOptions()
 bool AgentApp::startEmbedded()
 {
     m_embedded = std::make_unique<EmbeddedAgent>(m_reactor, m_parser.value("config").toStdString());
+
     std::string why;
 
     if (m_embedded->start(&why))

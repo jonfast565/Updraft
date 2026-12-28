@@ -1047,6 +1047,7 @@ std::vector<std::string> SettingValues::paths(const Json& own)
 Json SettingValues::at(const AgentConfig& config, const std::string& path)
 {
     const auto it = table().find(path);
+
     return it == table().end() ? Json() : it->second(config);
 }
 

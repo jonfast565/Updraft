@@ -3,7 +3,7 @@
 // | Description: Windows: one service opened by name, to ask its state, start or stop it and wait    |
 // |              for that.                                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "WinServicesCalls.h"
@@ -38,6 +38,7 @@ public:
     DWORD state() const
     {
         SERVICE_STATUS s = {};
+
         return m_c->ask(m_service, &s) ? s.dwCurrentState : 0;
     }
 

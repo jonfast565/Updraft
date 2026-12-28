@@ -3,7 +3,7 @@
 // | Description: Windows NT: the calls to query, reconfigure, start and stop services, looked up at  |
 // |              run time.                                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "NtSystem.h"
@@ -19,6 +19,7 @@ struct WinSystemCalls
     {
         static WinSystemCalls calls;
         static const bool there = NtSystem::version() > 0 && calls.load();
+
         return there ? &calls : nullptr;
     }
 

@@ -29,6 +29,7 @@ std::string ExampleNames::forArch(const std::string& text, bool arm, bool fileNa
     }
 
     const std::size_t dash = text.find_last_of('-');
+
     return dash == std::string::npos ? text + "-arm64" : text.substr(0, dash) + "-arm64" + text.substr(dash);
 }
 
@@ -37,16 +38,19 @@ std::string ExampleNames::forArch(const std::string& text, bool arm, bool fileNa
 Json ExampleNames::windowsProfile(bool arm, BootProfile::Hypervisor hv)
 {
     const std::string fill(64, '0');
+
     const auto file = [&](const std::string& name)
     {
         return Json().set("name", forArch(name, arm, true)).set("sha256", fill);
     };
 
     Json json;
+
     json.set("kind", "windows")
         .set("bcd", file("win11-24h2-amd64-bcd"))
         .set("boot_sdi", file("win11-24h2-amd64-boot.sdi"))
         .set("boot_wim", file("win11-24h2-amd64-boot.wim"));
+
     std::vector<std::string> drivers;
 
     if (hv == BootProfile::Hypervisor::Qemu)

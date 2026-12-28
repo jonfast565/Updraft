@@ -47,6 +47,7 @@ int main(int argc, char** argv)
     std::vector<double> latency;
     std::atomic<bool> measuring{ false };
     std::mutex lock;
+
     rig.onPicture = [&](const ViewerSession::Shown& s)
     {
         if (!measuring)
@@ -56,11 +57,13 @@ int main(int argc, char** argv)
 
         const auto now = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now().time_since_epoch()).count();
         const std::lock_guard guard(lock);
+
         latency.push_back(double(now - std::int64_t(s.captured)) / 1000);
     };
 
     const auto wait =
         std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double, std::milli>(wanted.wait));
+
     rig.startHost(
         std::make_unique<SlowLink>(std::make_unique<RelayLink>(rig.link(true)), down, wanted.mbit * 1e6, wait));
     rig.startViewer(
@@ -77,10 +80,13 @@ int main(int argc, char** argv)
     }
 
     std::this_thread::sleep_for(std::chrono::milliseconds(1500)); // the first picture is not what is measured
+
     const std::uint64_t down0 = down.bytes;
     const std::uint64_t up0 = up.bytes;
     const std::uint64_t messages0 = up.messages;
+
     measuring = true;
+
     const auto start = Clock::now();
 
     for (int i = 0; Clock::now() - start < std::chrono::seconds(wanted.seconds); ++i)
@@ -94,14 +100,18 @@ int main(int argc, char** argv)
     }
 
     measuring = false;
+
     const double took = std::chrono::duration<double>(Clock::now() - start).count();
+
     const auto rate = [took](std::uint64_t bytes)
     {
         return double(bytes) * 8 / 1000 / took;
     };
 
     const std::lock_guard guard(lock);
+
     std::ranges::sort(latency);
+
     const auto at = [&](double p)
     {
         return latency.empty() ? 0.0 : latency[std::min(latency.size() - 1, std::size_t(p * double(latency.size())))];

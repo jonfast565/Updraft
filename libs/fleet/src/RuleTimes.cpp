@@ -50,6 +50,7 @@ RuleTimes RuleTimes::make(std::string_view rule, Day start, TimePoint issued, Ti
     for (const DayRule::Part& p : read.parts())
     {
         Part& mine = times.m_parts.emplace_back();
+
         mine.minutes.assign(p.times.begin(), p.times.end());
 
         for (const Day d : read.days(p, start, approvedOn - std::chrono::days(1), last))
@@ -193,6 +194,7 @@ std::string RuleTimes::writeDay(Day day)
 RuleTimes::Day RuleTimes::dayOf(TimePoint t)
 {
     const LocalDateTime time = LocalTime::fromUtc(t);
+
     return sys_days(year(time.year) / month(unsigned(time.month)) / day(unsigned(time.day)));
 }
 

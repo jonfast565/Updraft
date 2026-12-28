@@ -3,7 +3,7 @@
 // | Description: The fleet server's stores on one database, SQLite in memory or PostgreSQL, on a     |
 // |              fixed clock.                                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../apps/updraft-fleet-server/AlertStore.h"
@@ -50,6 +50,7 @@ struct Store
     static std::vector<std::string> urls()
     {
         std::vector<std::string> out{ "sqlite::memory:" };
+
 #ifdef UPDRAFT_HAVE_POSTGRES
         db::PostgresDriver::install();
 
@@ -65,6 +66,7 @@ struct Store
     explicit Store(const std::string& url, RetentionPolicy policy = {}, FleetTrust* known = nullptr)
     {
         std::string err;
+
         db = db::Database::open(url, &err);
         REQUIRE_MESSAGE(db, err.c_str());
 
@@ -103,6 +105,7 @@ struct Store
     void limit(const RetentionPolicy& policy)
     {
         std::string err;
+
         removed = std::make_unique<RemovedData>(*db, policy);
         retention = std::make_unique<Retention>(*db, policy);
         REQUIRE_MESSAGE(retention->createTables(&err), err.c_str());
@@ -144,6 +147,7 @@ struct Store
     {
         std::string id;
         const std::string why = queue->enqueue(SealedScripts::sign(c, Operator("", {})), sent, &id);
+
         REQUIRE_MESSAGE(why.empty(), why.c_str());
     }
 
@@ -161,6 +165,7 @@ struct Store
                 const std::string& machine = kMachine) const
     {
         base::Json json;
+
         json.set("type", "command_result")
             .set("machine", machine)
             .set("command", id)
@@ -179,6 +184,7 @@ struct Store
                 const std::string& machine = kMachine) const
     {
         base::Json json;
+
         report(json.set("type", "command_output")
                    .set("machine", machine)
                    .set("command", id)
@@ -191,6 +197,7 @@ struct Store
     void install(const std::string& log, const std::string& state, int days) const
     {
         base::Json json;
+
         report(json.set("type", "install_log")
                    .set("machine", kMachine)
                    .set("log", log)
@@ -204,6 +211,7 @@ struct Store
     void job(const std::string& machine, const std::string& version, const std::string& outcome, int days) const
     {
         base::Json json;
+
         report(json.set("machine", machine)
                    .set("product", "acme")
                    .set("version", version)
@@ -217,6 +225,7 @@ struct Store
     std::int64_t count(const std::string& sql, const db::Params& p = {}) const
     {
         const auto row = db->queryRow(sql, p);
+
         REQUIRE_MESSAGE(row, db->lastError().c_str());
         return row->integer(0);
     }

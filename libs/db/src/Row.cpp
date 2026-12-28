@@ -74,6 +74,7 @@ Blob Row::blob(std::size_t i) const
     }
 
     const std::string currentText = text(i);
+
     return Blob(currentText.begin(), currentText.end());
 }
 

@@ -3,7 +3,7 @@
 // | Description: The entries of a list that is being filled in, one of them chosen, and the list as  |
 // |              it was before something was taken away.                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <optional>
@@ -47,6 +47,7 @@ public:
     Entry* find(int id)
     {
         const int i = indexOf(id);
+
         return i < 0 ? nullptr : &m_items[i].entry;
     }
 
@@ -55,6 +56,7 @@ public:
     const Entry* current() const
     {
         const int i = at();
+
         return i < 0 ? nullptr : &m_items[i].entry;
     }
 

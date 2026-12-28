@@ -63,6 +63,7 @@ struct LoginCommand::Client
     SignIn::Answer wait(const std::function<void(SignIn::Done)>& start)
     {
         SignIn::Answer answer;
+
         const auto err = [&](const SignIn::Answer& a)
         {
             answer = a;
@@ -77,10 +78,13 @@ struct LoginCommand::Client
     int call(const std::string& method, const std::string& path, const std::string& token, const Json& body, Json* out)
     {
         int status = 0;
+
         const auto onAnswer = [&](int s, const Json& b)
         {
             status = s;
+
             *out = ServerText::clean(b);
+
             loop.stop();
         };
 
@@ -93,6 +97,7 @@ struct LoginCommand::Client
 bool LoginCommand::browse(const std::string& url)
 {
     std::string why;
+
 #if defined(__APPLE__)
     return updraft::base::Process::startDetached("/usr/bin/open", { url }, {}, &why);
 #elif defined(_WIN32)
@@ -105,6 +110,7 @@ bool LoginCommand::browse(const std::string& url)
 std::string LoginCommand::savedToken(const std::string& server)
 {
     const auto store = updraft::secret_store::SecretStore::system();
+
     return SavedSession::token(*store, server).value_or(std::string());
 }
 
@@ -112,6 +118,7 @@ int LoginCommand::run(const std::vector<std::string>& args)
 {
     using updraft::base::SecretPrompt;
     const auto store = updraft::secret_store::SecretStore::system();
+
     return run(args,
     {
         *store, SecretPrompt::read, SecretPrompt::readNew, browse, std::cout, std::cerr, FleetProfile::file()
@@ -121,6 +128,7 @@ int LoginCommand::run(const std::vector<std::string>& args)
 int LoginCommand::run(const std::vector<std::string>& args, const World& world)
 {
     CommandLine line("updraftctl fleet", "Signing in to a fleet server");
+
     line.add({ "server", "url", "Fleet server base URL (updraftfleetd)", "" })
         .add({ "user", "name", "login: your user name", "" })
         .add({ "sso", "", "login: sign in through your company, in the browser", "" })
@@ -141,6 +149,7 @@ int LoginCommand::run(const std::vector<std::string>& args, const World& world)
     }
 
     FleetProfile::fill(&line);
+
     const std::string verb = line.positional()[0];
 
     if (!line.isSet("server") || !owns(verb) || (line.isSet("sso") && line.isSet("user")))
@@ -173,6 +182,7 @@ int LoginCommand::run(const std::vector<std::string>& args, const World& world)
 SignIn::Options LoginCommand::optionsOf(Client& client)
 {
     SignIn::Options options;
+
     const auto take = [&](const SignIn::Options& offered)
     {
         options = offered;
@@ -232,6 +242,7 @@ int LoginCommand::loginWithCompany(Client& client, const SignIn::Options& option
     };
 
     const auto result = client.wait(start);
+
     return result.kind == Kind::SignedIn ? keep(client, result.session) : client.fail(result.message);
 }
 
@@ -301,7 +312,9 @@ int LoginCommand::login(Client& client, const std::string& user, bool sso)
 int LoginCommand::choosePassword(Client& c, Session session, const std::string& current)
 {
     std::string why;
+
     c.world.err << "Your password was set by an admin. Choose your own (at least 12 characters).\n";
+
     const auto fresh = c.world.newSecret("New password", &why);
 
     if (!fresh)
@@ -327,6 +340,7 @@ int LoginCommand::keep(Client& c, const Session& session)
     if (!SavedSession::keep(c.world.store, c.server, session.token))
     {
         Json ignored;
+
         c.call("DELETE", "/admin/session", session.token, Json::Object(), &ignored); // nobody could use it again
         return c.fail("the session could not be kept in " + c.world.store.describe());
     }
@@ -355,6 +369,7 @@ int LoginCommand::logout(Client& c)
 
     Json answer;
     const int status = c.call("DELETE", "/admin/session", *token, Json::Object(), &answer);
+
     SavedSession::forget(c.world.store, c.server);
     FleetProfile::forget(c.world.profile, c.server);
 
@@ -410,6 +425,7 @@ int LoginCommand::whoami(Client& c, bool json)
     }
 
     const Session session = Session::read(answer);
+
     c.world.out << session.label() << ", " << session.role << " on " << c.server
                 << (session.method == "sso" ? " (company sign-in)"
                     : session.secondFactor  ? " (password and code)"

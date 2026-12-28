@@ -46,6 +46,7 @@ bool TartHost::validNetwork(std::string_view network)
     }
 
     const std::string_view name = network.substr(8);
+
     // "list" makes Tart print the interfaces instead of running the VM
     const auto matches = [](char c)
     {
@@ -83,6 +84,7 @@ TartHost::Launch TartHost::processLaunch(const std::string& home)
         }
 
         std::string why;
+
         return base::Process::startDetached(program, args, {}, env, log, &why) ? std::string() : why;
     };
 }
@@ -90,6 +92,7 @@ TartHost::Launch TartHost::processLaunch(const std::string& home)
 int TartHost::diskGb(int gib)
 {
     constexpr std::int64_t kGb = 1000 * 1000 * 1000;
+
     return int((std::int64_t(gib) * 1024 * 1024 * 1024 + kGb - 1) / kGb);
 }
 
@@ -140,7 +143,9 @@ std::string TartHost::ownedName(const std::string& id) const
 std::string TartHost::withoutPaths(std::string said) const
 {
     said = Text::replaceAll(said, m_home, "Tart's folder");
+
     const std::string home = base::Platform::homeDir();
+
     return home.size() > 1 ? Text::replaceAll(said, home, "~") : said;
 }
 
@@ -157,6 +162,7 @@ std::optional<std::vector<TartHost::Machine>> TartHost::list(std::string* why)
     if (!doc || !doc->isArray())
     {
         *why = result.ok() ? "tart list: its answer could not be read" : failed("tart list", result);
+
         return std::nullopt;
     }
 
@@ -202,6 +208,7 @@ std::string TartHost::sourceProblem(const VmCreate& c, const std::vector<Machine
     }
 
     const std::string original = sourceName(c);
+
     const auto hasName = [&](const Machine& m)
     {
         return m.name == original;
@@ -275,6 +282,7 @@ VmCreated TartHost::create(const VmCreate& c)
     }
 
     const auto made = get(name);
+
     return { id, made ? made->mac : std::string(), {}, {} };
 }
 
@@ -303,6 +311,7 @@ std::string TartHost::configure(const VmCreate& c, const std::string& name)
     if (!c.bootDisk.empty())
     {
         std::error_code ec;
+
         std::filesystem::copy_file(Fs::path(c.bootDisk), Fs::path(folder(name)) / kBootImage, ec);
 
         if (ec)
@@ -312,6 +321,7 @@ std::string TartHost::configure(const VmCreate& c, const std::string& name)
     }
 
     Json settings;
+
     settings.set("network", c.network.tart).set("mac", c.entry.mac).set("boot_disk", !c.bootDisk.empty());
     return Fs::writeFileAtomic(VmFolder::file(folder(name), kSettings), settings.dump())
                ? ""
@@ -377,6 +387,7 @@ std::string TartHost::waitUntilRunning(const std::string& name, const Settings& 
     for (int polls = 0; polls < kStartPolls && steady < kSteadyPolls; ++polls)
     {
         m_pause(kPollMs);
+
         const auto now = get(name);
         const bool running = now && now->state == "running";
 
@@ -400,6 +411,7 @@ std::string TartHost::waitUntilRunning(const std::string& name, const Settings& 
 
     const std::string said = Text::trimmed(Fs::readPrefix(log, 1 << 16).value_or(""));
     const std::string last = said.substr(said.find_last_of('\n') + 1);
+
     return "tart run: the VM did not stay running" +
            (last.empty() ? "" : " (" + Text::leftUtf16(withoutPaths(last), 300) + ")");
 }
@@ -414,6 +426,7 @@ std::string TartHost::stop(const std::string& id)
     }
 
     const auto result = m_exec(m_tart, { "stop", name });
+
     return result.ok() ? std::string() : failed("tart stop", result);
 }
 
@@ -449,6 +462,7 @@ std::string TartHost::remove(const std::string& id)
     }
 
     const auto result = m_exec(m_tart, { "delete", name }); // its folder goes with it
+
     return result.ok() ? std::string() : failed("tart delete", result);
 }
 
@@ -457,6 +471,7 @@ std::string TartHost::remove(const std::string& id)
 VmSource TartHost::source(const std::string& id)
 {
     const std::string name = ownedName(id);
+
     return name.empty() ? VmSource{} : sizeOf(name);
 }
 
@@ -475,6 +490,7 @@ VmSource TartHost::sizeOf(const std::string& name)
     const std::string size = (*doc)["Size"].asString(); // "3.214"; counted up to the next whole one
     std::int64_t whole = 0;
     const bool said = Text::toInt64(size.substr(0, size.find('.')), &whole) && whole >= 0 && whole < 1000000;
+
     return { disk > 0 && disk < 1000000 ? disk * gb : -1, said ? (whole + 1) * gb : -1, Fs::freeBytes(folder(name)) };
 }
 

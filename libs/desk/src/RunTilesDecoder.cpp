@@ -29,6 +29,7 @@ ImagePtr RunTilesDecoder::decode(const Packet& p, std::string* err)
     const auto refuse = [&](const char* why)
     {
         *err = why;
+
         return nullptr;
     };
 

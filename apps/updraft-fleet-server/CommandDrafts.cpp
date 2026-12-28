@@ -39,6 +39,7 @@ void CommandDrafts::age(TimePoint now) const
 std::string CommandDrafts::add(const Json& body, const std::string& by, TimePoint now, std::string* id) const
 {
     age(now);
+
     const auto count = m_db.queryRow("SELECT COUNT(*) FROM command_drafts WHERE state = 'waiting'");
 
     if (!count)
@@ -86,12 +87,14 @@ std::string CommandDrafts::add(const Json& body, const std::string& by, TimePoin
     }
 
     *id = name;
+
     return {};
 }
 
 Json CommandDrafts::list(TimePoint now) const
 {
     age(now);
+
     Json out = Json::Array{};
 
     const auto rows = m_db.query(
@@ -113,6 +116,7 @@ Json CommandDrafts::list(TimePoint now) const
 std::optional<Json> CommandDrafts::state(const std::string& id, TimePoint now) const
 {
     age(now);
+
     const auto row = m_db.queryRow("SELECT state, command, until FROM command_drafts WHERE id = ?", { id });
 
     if (!row)

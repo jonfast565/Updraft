@@ -64,6 +64,7 @@ std::string macText(const unsigned char* b)
 std::string dotted(const in_addr& a)
 {
     char text[INET_ADDRSTRLEN] = {};
+
     return inet_ntop(AF_INET, &a, text, sizeof text) ? text : std::string();
 }
 
@@ -77,13 +78,16 @@ std::vector<NetworkCard> NetworkCard::usable(std::vector<NetworkCard> cards)
     };
 
     std::erase_if(cards, matches);
+
     std::set<std::string> seen; // a bridge or a team of cards can share one
+
     const auto has = [&](const NetworkCard& c)
     {
         return !seen.insert(c.mac).second;
     };
 
     std::erase_if(cards, has);
+
     // when there are too many to report, the ones in use now, and then the first built in (en0 before en9), are kept
     const auto isBefore = [](const NetworkCard& a, const NetworkCard& b)
     {
@@ -148,6 +152,7 @@ std::vector<NetworkCard> NetworkCard::all()
         }
 
         in_addr address = reinterpret_cast<const sockaddr_in*>(unicast->Address.lpSockaddr)->sin_addr;
+
         card.address = dotted(address);
 
         const unsigned bits = std::min<unsigned>(unicast->OnLinkPrefixLength, 32);
@@ -183,6 +188,7 @@ bool isCard(const std::string& name)
     return name.starts_with("/dev/net/");
 #else
     std::error_code ec;
+
     return std::filesystem::exists("/sys/class/net/" + name + "/device", ec);
 #endif
 }
@@ -233,6 +239,7 @@ std::map<std::string, std::string> hardwareAddresses()
 std::string macOf(const sockaddr* a)
 {
     const auto* link = reinterpret_cast<const sockaddr_dl*>(a);
+
     return a->sa_family == AF_LINK && link->sdl_alen == 6 ? macText(LLADDR(link)) : std::string();
 }
 
@@ -241,6 +248,7 @@ std::string macOf(const sockaddr* a)
 std::string macOf(const sockaddr* a)
 {
     const auto* ll = reinterpret_cast<const sockaddr_ll*>(a);
+
     return a->sa_family == AF_PACKET && ll->sll_halen == 6 ? macText(ll->sll_addr) : std::string();
 }
 

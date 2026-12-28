@@ -50,6 +50,7 @@ bool KmsDesktop::open(Scope scope, std::string* err)
     if (!m_screen)
     {
         *err = m_why;
+
         return false;
     }
 
@@ -67,7 +68,9 @@ void KmsDesktop::close()
     m_hold.stop();
     stopCapture();
     releaseAll();
+
     const std::lock_guard lock(m_lock);
+
     m_input.close();
     m_open = false;
 }
@@ -76,6 +79,7 @@ std::vector<Display> KmsDesktop::displays()
 {
     const std::lock_guard lock(m_look);
     auto all = m_screen ? m_screen->displays() : std::vector<Display>{};
+
     m_sizes.clear();
 
     for (const Display& d : all)
@@ -93,10 +97,12 @@ bool KmsDesktop::startCapture(int display, int maxFps, FrameSink sink, std::stri
     if (!m_open || display < 0 || std::size_t(display) >= displays().size())
     {
         *err = "no such display";
+
         return false;
     }
 
     m_capturing = true;
+
     auto work = [this, display, fps = std::min(maxFps, kMostFps), sink = std::move(sink),
                  apart = ApartPointer(m_pointerSink)]() mutable
     {
@@ -114,6 +120,7 @@ bool KmsDesktop::inject(const InputEvent& e, std::string* err)
     if (!m_input.isOpen())
     {
         *err = "the desktop is not open";
+
         return false;
     }
 
@@ -122,6 +129,7 @@ bool KmsDesktop::inject(const InputEvent& e, std::string* err)
     if (e.kind == InputEvent::Kind::Move)
     {
         const std::lock_guard look(m_look);
+
         std::tie(at.x, at.y) = UinputDevice::place(m_sizes, e);
         m_put = { e.display, e.x, e.y, Clock::now() };
     }
@@ -155,6 +163,7 @@ void KmsDesktop::outWanted()
 
     {
         const std::lock_guard lock(m_lock);
+
         f = m_ended;
     }
 
@@ -185,7 +194,9 @@ void KmsDesktop::capture(int display, int fps, const FrameSink& sink, ApartPoint
     while (screen && m_capturing)
     {
         const auto began = Clock::now();
+
         why.clear();
+
         KmsScreen::Pointer pointer;
         auto now = screen->grab(display, &why, apart ? &pointer : nullptr);
 
@@ -221,6 +232,7 @@ void KmsDesktop::capture(int display, int fps, const FrameSink& sink, ApartPoint
 
     {
         const std::lock_guard lock(m_lock);
+
         f = m_ended;
     }
 

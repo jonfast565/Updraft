@@ -20,6 +20,7 @@ namespace updraft::agent
 bool ConsoleUser::is(const ipc::Peer& peer)
 {
     const DWORD active = WTSGetActiveConsoleSessionId();
+
     return peer.known && active != 0xFFFFFFFF && peer.session == std::int64_t(active);
 }
 
@@ -42,6 +43,7 @@ bool ConsoleUser::nobody()
     }
 
     const bool none = !name || *name == L'\0';
+
     WTSFreeMemory(name);
     return none;
 }
@@ -52,12 +54,14 @@ bool ConsoleUser::nobody()
 bool ConsoleUser::is(const ipc::Peer& peer)
 {
     struct stat st{};
+
     return peer.known && ::stat("/dev/console", &st) == 0 && st.st_uid != 0 && std::int64_t(st.st_uid) == peer.uid;
 }
 
 bool ConsoleUser::nobody()
 {
     struct stat st{};
+
     return ::stat("/dev/console", &st) == 0 && st.st_uid == 0;
 }
 

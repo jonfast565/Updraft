@@ -3,7 +3,7 @@
 // | Description: How something found is packaged, filled in as far as it can be: what of it counts   |
 // |              for that kind of file, and what is wrong with each field as it stands.              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <QString>
@@ -156,6 +156,7 @@ private:
         }
 
         *field = value;
+
         refresh();
     }
 

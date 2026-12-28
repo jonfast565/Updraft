@@ -37,6 +37,7 @@ std::string buildDeb(const Spec& s, std::string* why)
     std::string text;
     const std::string deb = LinuxPackage::buildDeb(s, &text);
     *why = text;
+
     return deb;
 }
 
@@ -45,6 +46,7 @@ std::string buildRpm(const Spec& s, std::string* why)
     std::string text;
     const std::string rpm = LinuxPackage::buildRpm(s, &text);
     *why = text;
+
     return rpm;
 }
 
@@ -71,6 +73,7 @@ std::string bytes(const std::string& s)
 std::string elf(std::uint16_t machine)
 {
     std::string text(64, '\0');
+
     text.replace(0, 4,
                  "\x7f"
                  "ELF");
@@ -95,12 +98,14 @@ Spec sample()
     spec.sets = { "EDITION=pro", "NAME=O'Brien" };
     spec.sections = "MAIN,DOCS";
     spec.instDir = "/opt/acme-tool";
+
     return spec;
 }
 
 bool writeFile(const std::string& path, const std::string& d, bool exec = false)
 {
     ::updraft::test::Dir().mkpath(::updraft::test::FileInfo(path).absolutePath());
+
     ::updraft::test::File f(path);
 
     if (!f.open(::updraft::test::File::WriteOnly) || f.write(d) != std::ssize(d))
@@ -126,6 +131,7 @@ int runSh(const std::string& script, const std::vector<std::string>& args, const
 {
     ::updraft::test::Process p;
     ::updraft::base::Environment env = ::updraft::base::Environment::system();
+
     env.insert("UPDRAFT_PKG_ROOT", root);
     p.setProcessEnvironment(env);
     p.setProcessChannelMode(::updraft::test::Process::MergedChannels);
@@ -145,6 +151,7 @@ bool readAr(const std::string& b, std::vector<ArMember>* out, std::string* why)
     if (!b.starts_with("!<arch>\n"))
     {
         *why = "no ar magic";
+
         return false;
     }
 
@@ -154,6 +161,7 @@ bool readAr(const std::string& b, std::vector<ArMember>* out, std::string* why)
         if (pos + 60 > std::ssize(b) || ::updraft::test::TextOps::mid(b, pos + 58, 2) != "`\n")
         {
             *why = "bad member header at " + std::to_string(pos);
+
             return false;
         }
 
@@ -165,6 +173,7 @@ bool readAr(const std::string& b, std::vector<ArMember>* out, std::string* why)
         if (!ok || pos + 60 + size > std::ssize(b))
         {
             *why = "bad size";
+
             return false;
         }
 
@@ -199,6 +208,7 @@ bool readTar(const std::string& t, std::map<std::string, std::string>* files, st
 
         const int size = ::updraft::test::TextOps::toInt(
             ::updraft::base::Text::trimmed(::updraft::test::TextOps::mid(part, 124, 12)), nullptr, 8);
+
         (*files)[name] = ::updraft::test::TextOps::mid(t, pos + 512, size);
 
         if (modes)
@@ -224,6 +234,7 @@ bool readHdr(const std::string& b, int pos, int region, Hdr* h, std::string* why
     if (::updraft::test::TextOps::mid(b, pos, 8) != std::string("\x8e\xad\xe8\x01\0\0\0\0", 8))
     {
         *why = "bad header magic";
+
         return false;
     }
 
@@ -235,6 +246,7 @@ bool readHdr(const std::string& b, int pos, int region, Hdr* h, std::string* why
     if (store + dl > std::ssize(b))
     {
         *why = "header overruns the file";
+
         return false;
     }
 
@@ -251,12 +263,14 @@ bool readHdr(const std::string& b, int pos, int region, Hdr* h, std::string* why
             if (tag != region || type != 7 || cnt != 16)
             {
                 *why = "no region entry";
+
                 return false;
             }
 
             if (int(u32(b, store + off)) != region || int(u32(b, store + off + 8)) != -(n * 16))
             {
                 *why = "bad region trailer";
+
                 return false;
             }
 
@@ -266,6 +280,7 @@ bool readHdr(const std::string& b, int pos, int region, Hdr* h, std::string* why
         if (off < 0 || off > dl)
         {
             *why = ::updraft::base::Text::qtArg(std::string("entry %1 offset out of range"), std::to_string(tag));
+
             return false;
         }
 
@@ -285,6 +300,7 @@ std::vector<std::string> strs(const Ent& e)
     for (int i = 0; i < e.count; ++i)
     {
         const int z = static_cast<std::int64_t>(e.data.find('\0', p));
+
         ::updraft::test::ListOps::append(list, { std::string(::updraft::test::TextOps::mid(e.data, p, z - p)) });
         p = z + 1;
     }
@@ -323,8 +339,10 @@ public:
         UPDRAFT_COMPARE(debianName("a"), std::string("a-app"));
         UPDRAFT_COMPARE(debianName("Notes+Pro 2"), std::string("notes+pro-2"));
         UPDRAFT_COMPARE(setupDirFor("Acme_Tool"), std::string("/usr/lib/updraft/setup/acme-tool"));
+
         const std::string joined =
             updraft::base::Text::join(LinuxPackage::silentSetupArguments({ "A=b c", "N=O'Brien" }, "MAIN,DOCS"), " ");
+
         UPDRAFT_COMPARE(joined, std::string("/S --set 'A=b c' --set 'N=O'\\''Brien' --sections 'MAIN,DOCS'"));
     }
 
@@ -333,8 +351,11 @@ public:
         const Spec spec = sample();
         std::string why;
         const std::string deb = buildDeb(spec, &why);
+
         REQUIRE_MESSAGE(!deb.empty(), (why).c_str());
+
         std::vector<ArMember> members;
+
         REQUIRE_MESSAGE(readAr(deb, &members, &why), (why).c_str());
         UPDRAFT_COMPARE(members.size(), 3);
         UPDRAFT_COMPARE(members[0].name,
@@ -346,9 +367,12 @@ public:
         std::map<std::string, std::string> ctl;
         std::map<std::string, std::string> data;
         std::map<std::string, int> ctlModes;
+
         REQUIRE(readTar(members[1].data, &ctl, &ctlModes));
         REQUIRE(readTar(members[2].data, &data, nullptr));
+
         const std::string control = std::string(ctl["./control"]);
+
         REQUIRE_MESSAGE((::updraft::base::Text::contains(control, "Package: acme-tool\n") &&
                          ::updraft::base::Text::contains(control, "Version: 1.2.0~beta.1\n") &&
                          ::updraft::base::Text::contains(control, "Architecture: amd64\n") &&
@@ -357,7 +381,9 @@ public:
                         (control).c_str());
         UPDRAFT_COMPARE(ctlModes["./postinst"], 0755);
         UPDRAFT_COMPARE(ctlModes["./prerm"], 0755);
+
         const std::string dir = "./usr/lib/updraft/setup/acme-tool/";
+
         UPDRAFT_COMPARE(data[dir + "setup.upkg"], bytes(spec.upkg));
         UPDRAFT_COMPARE(data[dir + "updraft-setup"], bytes(spec.stub));
         REQUIRE(data.contains("./usr/lib/updraft/setup/"));
@@ -368,6 +394,7 @@ public:
             const std::string line =
                 std::string(::updraft::base::Crypto::toHex(::updraft::base::LegacyDigest::md5(data[dir + name]))) +
                 "  usr/lib/updraft/setup/acme-tool/" + name;
+
             REQUIRE_MESSAGE(::updraft::base::Text::contains(std::string(ctl["./md5sums"]), line), (line).c_str());
         }
 
@@ -380,17 +407,24 @@ public:
         const Spec spec = sample();
         std::string why;
         std::vector<ArMember> members;
+
         REQUIRE(readAr(buildDeb(spec, &why), &members, &why));
+
         std::map<std::string, std::string> ctl;
+
         REQUIRE(readTar(members[1].data, &ctl, nullptr));
+
         ::updraft::test::TempDir root;
         const std::string setupDir = root.path() + "/usr/lib/updraft/setup/acme-tool";
+
         REQUIRE(writeFile(setupDir + "/updraft-setup", kFakeSetup, true));
         REQUIRE(writeFile(root.path() + "/postinst", ctl["./postinst"]));
         REQUIRE(writeFile(root.path() + "/prerm", ctl["./prerm"]));
+
         auto calls = [&]
         {
             ::updraft::test::File f(root.path() + "/calls.log");
+
             return f.open(::updraft::test::File::ReadOnly) ? std::string(f.readAll()) : std::string();
         };
 
@@ -415,6 +449,7 @@ public:
 
         UPDRAFT_COMPARE(runSh(root.path() + "/prerm", { "remove" }, root.path()), 0);
         REQUIRE_MESSAGE(::updraft::base::Text::contains(calls(), "--uninstall /opt/acme-tool /S"), (calls()).c_str());
+
         // postinst ignores everything but configure (e.g. abort-upgrade)
         ::updraft::test::File::remove(root.path() + "/calls.log");
         UPDRAFT_COMPARE(runSh(root.path() + "/postinst", { "abort-upgrade" }, root.path()), 0);
@@ -428,6 +463,7 @@ public:
         spec.agentConfig = kAgentJson2;
         std::string why;
         const std::string rpm = buildRpm(spec, &why);
+
         REQUIRE_MESSAGE(!rpm.empty(), (why).c_str());
         UPDRAFT_COMPARE(u32(rpm, 0), std::uint32_t(0xedabeedb));
         UPDRAFT_COMPARE(::updraft::test::TextOps::mid(rpm, 4, 2), std::string("\x03\x00", 2));
@@ -437,9 +473,13 @@ public:
 
         Hdr sig;
         Hdr main;
+
         REQUIRE_MESSAGE(readHdr(rpm, 96, 62, &sig, &why), (why).c_str());
+
         const int mainPos = (sig.end + 7) / 8 * 8; // the signature header is padded to 8 bytes
+
         REQUIRE_MESSAGE(readHdr(rpm, mainPos, 63, &main, &why), (why).c_str());
+
         std::string payload = ::updraft::test::TextOps::mid(rpm, main.end);
 
         // the signature header's digests really cover this header and payload
@@ -462,8 +502,10 @@ public:
                         std::string(::updraft::base::Crypto::toHex(
                             ::updraft::base::Crypto::sha256(payload)))); // the payload digest rpm insists on
         UPDRAFT_COMPARE(::updraft::test::ListOps::value(ints(main.e[5093]), 0), 8u);
+
         // unwrap the gzip: stored deflate blocks, then crc32 and size
         REQUIRE(payload.starts_with(std::string("\x1f\x8b\x08", 3)));
+
         std::string raw;
 
         {
@@ -473,7 +515,9 @@ public:
             {
                 last = payload[q] & 1;
                 UPDRAFT_COMPARE(int(payload[q] & 6), 0); // stored block
+
                 const int n = std::uint8_t(payload[q + 1]) | (std::uint8_t(payload[q + 2]) << 8);
+
                 raw += ::updraft::test::TextOps::mid(payload, q + 5, n);
                 q += 5 + n;
             }
@@ -501,6 +545,7 @@ public:
         }
 
         const std::string base = "/usr/lib/updraft/setup/acme-tool";
+
         UPDRAFT_COMPARE(paths, (std::vector<std::string>
         {
             base, base + "/agent.json", base + "/setup.upkg", base + "/updraft-setup"
@@ -513,6 +558,7 @@ public:
         for (;; ++i)
         {
             REQUIRE_MESSAGE(::updraft::test::TextOps::mid(payload, pos, 6) == "070701", "cpio newc magic");
+
             const std::uint32_t size = ::updraft::test::TextOps::toUInt(
                 ::updraft::test::TextOps::mid(payload, pos + 6 + 6 * 8, 8), nullptr, 16);
             const std::uint32_t nameSize = ::updraft::test::TextOps::toUInt(
@@ -552,10 +598,14 @@ public:
         const std::string rpm = buildRpm(spec, &why);
         Hdr sig;
         Hdr main;
+
         REQUIRE(readHdr(rpm, 96, 62, &sig, &why));
         REQUIRE_MESSAGE(readHdr(rpm, (sig.end + 7) / 8 * 8, 63, &main, &why), (why).c_str());
+
         const Ent& modes = main.e[1030];
+
         UPDRAFT_COMPARE(modes.type, 3);
+
         const auto mode = [&](int i)
         {
             return (std::uint16_t(std::uint8_t(modes.data[i * 2])) << 8) |
@@ -565,7 +615,9 @@ public:
         UPDRAFT_COMPARE(int(mode(0)), 040755);  // the product's own folder
         UPDRAFT_COMPARE(int(mode(1)), 0100644); // setup.upkg
         UPDRAFT_COMPARE(int(mode(2)), 0100755); // updraft-setup
+
         const std::vector<std::string> req = strs(main.e[1049]);
+
         REQUIRE(((std::ranges::find(req, "rpmlib(PayloadFilesHavePrefix)") != req.end()) &&
                  (std::ranges::find(req, "rpmlib(FileDigests)") != req.end()) &&
                  (std::ranges::find(req, "/bin/sh") != req.end())));
@@ -582,17 +634,22 @@ public:
         const std::string rpm = buildRpm(spec, &why);
         Hdr sig;
         Hdr main;
+
         REQUIRE(readHdr(rpm, 96, 62, &sig, &why));
         REQUIRE(readHdr(rpm, (sig.end + 7) / 8 * 8, 63, &main, &why));
+
         ::updraft::test::TempDir root;
         const std::string setupDir = root.path() + "/usr/lib/updraft/setup/acme-tool";
+
         REQUIRE(writeFile(setupDir + "/updraft-setup", kFakeSetup, true));
         REQUIRE(writeFile(setupDir + "/agent.json", "{\"a\":1}"));
         REQUIRE(writeFile(root.path() + "/post", str(main.e[1024])));
         REQUIRE(writeFile(root.path() + "/preun", str(main.e[1025])));
+
         auto calls = [&]
         {
             ::updraft::test::File f(root.path() + "/calls.log");
+
             return f.open(::updraft::test::File::ReadOnly) ? std::string(f.readAll()) : std::string();
         };
 
@@ -605,7 +662,9 @@ public:
         UPDRAFT_COMPARE(::updraft::test::File(root.path() + "/etc/updraft/agent.json").size(), std::int64_t(7));
         REQUIRE(writeFile(root.path() + "/etc/updraft/agent.json", "{\"mine\":true}")); // an admin's own config
         UPDRAFT_COMPARE(runSh(root.path() + "/post", { "2" }, root.path()), 0);
+
         ::updraft::test::File f(root.path() + "/etc/updraft/agent.json");
+
         REQUIRE(f.open(::updraft::test::File::ReadOnly));
         UPDRAFT_COMPARE(f.readAll(), std::string("{\"mine\":true}"));
         ::updraft::test::File::remove(root.path() + "/calls.log");
@@ -620,22 +679,28 @@ public:
     void commandChecksStubArchitectureAndPackageTarget()
     {
         ::updraft::test::TempDir d;
+
         REQUIRE(writeFile(d.path() + "/payload/a.txt", "hi"));
         REQUIRE(writeFile(
             d.path() + "/t.uds",
             "Product \"acme-tool\"\nName \"Acme Tool\"\nVersion 1.2.0-beta.1\nRequestExecutionLevel admin\n"
             "InstallDir \"$APPDIR/acme-tool\"\nSection \"m\" MAIN /required\n  File \"a.txt\"\nSectionEnd\n"));
+
         auto ctl = [&](const std::vector<std::string>& a, std::string* text)
         {
             ::updraft::test::Process p;
+
             p.setProcessChannelMode(::updraft::test::Process::MergedChannels);
             p.start(UPDRAFTCTL_EXE, a);
             p.waitForFinished(30000);
+
             *text = std::string(p.readAll());
+
             return p.exitCode();
         };
 
         std::string text;
+
         UPDRAFT_COMPARE(ctl(
         {
             "package", d.path() + "/t.uds", "--payload", d.path() + "/payload", "-p", "linux-x64", "-o",
@@ -697,13 +762,17 @@ public:
                             &text),
                         0);
         REQUIRE_MESSAGE(::updraft::base::Text::contains(text, "acme-tool 1.2.0~beta.1, amd64"), (text).c_str());
+
         std::vector<ArMember> members;
         std::string why;
         ::updraft::test::File deb(d.path() + "/a.deb");
+
         REQUIRE(deb.open(::updraft::test::File::ReadOnly));
         REQUIRE(readAr(deb.readAll(), &members, &why));
+
         std::map<std::string, std::string> data;
         std::map<std::string, std::string> ctlFiles;
+
         REQUIRE(readTar(members[2].data, &data, nullptr));
         REQUIRE(readTar(members[1].data, &ctlFiles, nullptr));
         REQUIRE(data.contains("./usr/lib/updraft/setup/acme-tool/agent.json"));
@@ -715,6 +784,7 @@ public:
             ctl({ "rpm", d.path() + "/arm.upkg", "-o", d.path() + "/a.rpm", "--stub", d.path() + "/setup-arm" }, &text),
             0);
         REQUIRE_MESSAGE(::updraft::base::Text::contains(text, "aarch64"), (text).c_str());
+
         // wrong stub for the architecture, a macOS program, a package for another OS, mismatched --arch, a bad agent
         // config
         REQUIRE(ctl({ "deb", d.path() + "/lin.upkg", "-o", d.path() + "/b.deb", "--stub", d.path() + "/setup-arm" },
@@ -752,6 +822,7 @@ public:
     void withoutAnInstallFolderNothingIsUninstalled()
     {
         Spec spec = sample();
+
         spec.instDir.clear();
         UPDRAFT_COMPARE(LinuxPackage::preRemoveBody(spec), std::string(":\n"));
     }

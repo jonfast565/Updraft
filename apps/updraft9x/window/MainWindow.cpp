@@ -77,6 +77,7 @@ std::string MainWindow::programFolder()
 {
     char path[MAX_PATH];
     const std::string text(path, GetModuleFileNameA(nullptr, path, sizeof path));
+
     return text.substr(0, text.rfind('\\'));
 }
 
@@ -119,6 +120,7 @@ int MainWindow::run(HINSTANCE program, int show, bool inTray)
     }
 
     controls();
+
     MainWindow window(programFolder());
 
     if (!window.create(program))
@@ -134,6 +136,7 @@ int MainWindow::run(HINSTANCE program, int show, bool inTray)
     SetTimer(window.m_window, kHourly, kHour, nullptr);
     window.m_quiet = true;
     window.start(Action::Check);
+
     const HACCEL keys = LoadAcceleratorsA(program, MAKEINTRESOURCEA(IDA_KEYS));
     MSG message;
 
@@ -161,6 +164,7 @@ bool MainWindow::create(HINSTANCE program)
     c.hCursor = LoadCursorA(nullptr, reinterpret_cast<LPCSTR>(IDC_ARROW));
     c.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
     c.lpszClassName = kClass;
+
     return RegisterClassA(&c) && CreateDialogParamA(program, Look::dialog(IDD_MAIN), nullptr, &MainWindow::received,
                                                     reinterpret_cast<LPARAM>(this));
 }
@@ -241,6 +245,7 @@ bool MainWindow::handle(UINT message, WPARAM w, LPARAM l)
 RECT MainWindow::place(int id) const
 {
     RECT rect;
+
     GetWindowRect(item(id), &rect);
     MapWindowPoints(nullptr, m_window, reinterpret_cast<POINT*>(&rect), 2);
     return rect;
@@ -272,6 +277,7 @@ void MainWindow::setUp()
     }
 
     const HMENU help = GetSubMenu(GetMenu(m_window), GetMenuItemCount(GetMenu(m_window)) - 1);
+
     m_subjects = GetSubMenu(help, 0);
     DeleteMenu(m_subjects, 0, MF_BYPOSITION);
 
@@ -308,6 +314,7 @@ void MainWindow::close()
 void MainWindow::trayMenu()
 {
     POINT at;
+
     GetCursorPos(&at);
     SetForegroundWindow(m_window); // else the menu stays when the person clicks elsewhere
     TrackPopupMenu(m_trayMenu, TPM_RIGHTBUTTON, at.x, at.y, 0, m_window, nullptr);
@@ -317,6 +324,7 @@ void MainWindow::trayMenu()
 void MainWindow::showFilter(Contents::Filter filter)
 {
     m_contents.filter(filter);
+
     const auto mark = SystemDll::find<decltype(::CheckMenuRadioItem)>("user32.dll", "CheckMenuRadioItem");
 
     if (mark)
@@ -361,7 +369,9 @@ void MainWindow::copy()
     static_cast<char*>(GlobalLock(block))[text.size()] = 0;
     GlobalUnlock(block);
     GlobalUnlock(block);
+
     const bool given = OpenClipboard(m_window) && EmptyClipboard() && SetClipboardData(CF_TEXT, block);
+
     CloseClipboard();
 
     if (!given)
@@ -559,6 +569,7 @@ void MainWindow::seek()
     }
 
     char text[64];
+
     m_contents.seek(m_tab, std::string(text, GetDlgItemTextA(m_window, IDC_SEEK, text, sizeof text)));
 
     if (m_tab == Tab::Software)
@@ -593,9 +604,13 @@ void MainWindow::setEnter()
 void MainWindow::openTab(int tab)
 {
     m_tab = Tab(tab);
+
     const HWND before = GetFocus(); // hidden, it would lose the focus to any button
+
     PageRow::show(m_window, tab);
+
     const bool seeks = Contents::canSeek(m_tab);
+
     m_filling = true;
     arrange();
     addColumns();
@@ -649,6 +664,7 @@ void MainWindow::arrange()
     const bool updates = m_tab == Tab::Updates;
     const bool box = updates || m_tab == Tab::Programs || (m_tab == Tab::Computer && (!plain || !said.text.empty()));
     const bool picture = box && (updates || !plain);
+
     show(IDC_DETAIL, box);
     show(IDC_TEXT, box);
     show(IDC_TONE, picture);
@@ -673,6 +689,7 @@ void MainWindow::arrange()
     const int below = updates && m_contents.hasNotes() ? int(all.bottom - place(IDC_NOTES).top) + gap : 2 * gap;
     const int top = int(all.bottom) - below - inside - int(words.top - all.top);
     const int down = top - int(all.top);
+
     put(IDC_DETAIL, { all.left, top, all.right, all.bottom });
     put(IDC_TEXT, { words.left, words.top + down, words.right, words.top + down + inside });
 
@@ -683,6 +700,7 @@ void MainWindow::arrange()
 
     const int aside = box ? 0 : int(all.right - act.right);
     const int lower = box ? down : int(all.bottom - act.bottom);
+
     put(IDC_ACT, { act.left + aside, act.top + lower, act.right + aside, act.bottom + lower });
 
     const bool button = m_tab == Tab::Computer && !m_contents.mainButton(m_tab).title.empty();
@@ -708,6 +726,7 @@ int MainWindow::needed(const std::string& text, long width) const
     const HWND field = item(IDC_TEXT);
     const HDC on = GetDC(field);
     const HGDIOBJ before = SelectObject(on, reinterpret_cast<HGDIOBJ>(send(IDC_TEXT, WM_GETFONT)));
+
     DrawTextA(on, text.c_str(), -1, &rect, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
     SelectObject(on, before);
     ReleaseDC(field, on);
@@ -751,6 +770,7 @@ void MainWindow::endProgram()
 
     const HCURSOR before =
         SetCursor(LoadCursorA(nullptr, reinterpret_cast<LPCSTR>(IDC_WAIT))); // a service takes a while
+
     m_contents.endProgram(m_programs);
     SetCursor(before);
     showDetail();
@@ -762,6 +782,7 @@ void MainWindow::subjects()
 {
     const RECT at = place(IDC_ACT);
     POINT corner = { at.left, at.bottom };
+
     ClientToScreen(m_window, &corner);
     TrackPopupMenu(m_subjects, TPM_LEFTALIGN, corner.x, corner.y, 0, m_window, nullptr);
 }
@@ -775,6 +796,7 @@ void MainWindow::askForHelp(int subject)
 void MainWindow::text(int id, const std::string& text) const
 {
     std::string now(text.size() + 2, 0);
+
     now.resize(std::size_t(GetDlgItemTextA(m_window, id, now.data(), int(now.size()))));
 
     if (now != text)
@@ -799,6 +821,7 @@ void MainWindow::addColumns()
         column.mask = LVCF_TEXT | LVCF_SUBITEM;
         column.pszText = const_cast<char*>(c.title);
         column.iSubItem = n;
+
         send(IDC_LIST, LVM_INSERTCOLUMNA, WPARAM(n++), reinterpret_cast<LPARAM>(&column));
     }
 }
@@ -811,6 +834,7 @@ void MainWindow::addRows()
     }
 
     std::vector<Contents::Row> rows = m_contents.rows(m_tab);
+
     m_filling = true;
 
     if (m_tab == Tab::Programs && changeRows(rows))
@@ -830,6 +854,7 @@ void MainWindow::addRows()
     ListLook::columns(item(IDC_LIST), percents);
     send(IDC_LIST, WM_SETREDRAW, FALSE);
     send(IDC_LIST, LVM_DELETEALLITEMS);
+
     int n = 0;
 
     for (const Contents::Row& row : rows)
@@ -919,6 +944,7 @@ void MainWindow::showDetail()
     }
 
     const Contents::Detail detail = m_contents.detail(m_tab == Tab::Software ? Tab::Updates : m_tab);
+
     text(IDC_DETAIL, base::Text::replaceAll(detail.title, "&", "&&"));
     text(IDC_TEXT, detail.text);
     SetDlgItemTextA(m_window, IDC_NOTES, base::Text::replaceAll(detail.notes, "\n", "\r\n").c_str());
@@ -935,6 +961,7 @@ void MainWindow::showState()
 
     const std::string status = m_contents.status();
     const std::string place = m_contents.place();
+
     text(IDC_STATUS, status);
     text(IDC_PLACE, place);
     show(IDC_PLACE, !m_contents.isBusy()); // the bars lie there
@@ -1044,6 +1071,7 @@ void MainWindow::showProgress()
     if (m_contents.readProgress(m_client.file("progress.ini")))
     {
         const std::string status = m_contents.status();
+
         text(IDC_STATUS, status);
         m_tray.say(status);
     }
@@ -1085,6 +1113,7 @@ void MainWindow::watch()
     }
 
     m_quiet = false;
+
     const int ready = m_contents.ready();
 
     if (ready > m_ready && !IsWindowVisible(m_window))

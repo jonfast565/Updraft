@@ -3,7 +3,7 @@
 // | Description: Windows NT: the calls to create, run and remove a service, looked up while the      |
 // |              program runs.                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "NtFeatures.h"
@@ -18,6 +18,7 @@ struct Services
     {
         static Services services;
         static const bool there = UPDRAFT_NT_SERVICE && NtSystem::version() > 0 && services.load();
+
         return there ? &services : nullptr;
     }
 

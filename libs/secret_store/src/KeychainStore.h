@@ -2,7 +2,7 @@
 // | File:        KeychainStore.h                                                                     |
 // | Description: On a Mac, keeps secrets in the Keychain.                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Release.h"
@@ -35,6 +35,7 @@ public:
     bool remove(const std::string& name) override
     {
         const OSStatus status = SecItemDelete(query(name).get());
+
         return status == errSecSuccess || status == errSecItemNotFound;
     }
 

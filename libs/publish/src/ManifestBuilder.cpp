@@ -96,6 +96,7 @@ std::string ManifestBuilder::addFile(const std::string& platform, const std::str
     }
 
     Json json;
+
     json.set("platform", platform).set("asset", name).set("size", measured->size).set("sha256", measured->sha256);
 
     if (m_in.requiresReboot)
@@ -126,6 +127,7 @@ std::string ManifestBuilder::addExternal(const ExternalInput& e)
     }
 
     Json json;
+
     json.set("platform", e.platform).set("installer", e.installer.toJson());
 
     if (!e.url.empty())
@@ -192,11 +194,14 @@ std::string ManifestBuilder::addDelta(const std::string& fromVersion, const std:
         }
 
         Json entry;
+
         entry.set("version", fromVersion)
             .set("asset", name)
             .set("size", measured->size)
             .set("sha256", measured->sha256);
+
         Json list = a["delta_from"].isArray() ? a["delta_from"] : Json(Json::Array());
+
         list.push(std::move(entry));
         a.set("delta_from", std::move(list));
         m_out.deltaNames.push_back(name);
@@ -209,6 +214,7 @@ std::string ManifestBuilder::addDelta(const std::string& fromVersion, const std:
 Json ManifestBuilder::document() const
 {
     Json json;
+
     json.set("product", m_out.product).set("version", m_out.version);
     json.set("released", m_in.released.empty() ? base::Time::toIso(base::Time::now()) : m_in.released);
     json.set("artifacts", m_artifacts)
@@ -247,6 +253,7 @@ base::Result<BuiltManifest> ManifestBuilder::build(const ManifestInput& in, std:
     ManifestBuilder builder(in);
     builder.m_out.product = in.product;
     builder.m_out.version = in.version;
+
     const auto refuse = [&builder](const std::string& why)
     {
         return base::Error

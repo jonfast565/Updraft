@@ -2,7 +2,7 @@
 // | File:        VmRules.h                                                                           |
 // | Description: The class VmRules                                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Text.h"
@@ -36,6 +36,7 @@ public:
     static bool numberTo(const std::string& t, int most)
     {
         std::int64_t n = 0;
+
         return !t.empty() && t.size() <= 4 && base::Text::toInt64(t, &n) && n >= 0 && n <= most && t[0] != '+' &&
                t[0] != '-';
     }
@@ -73,6 +74,7 @@ public:
     {
         const std::size_t colon = t.find(':');
         const std::string tag = colon == std::string::npos ? "1" : t.substr(colon + 1);
+
         return word(t.substr(0, colon), 15) && tag[0] != '0' && numberTo(tag, 4094);
     }
 

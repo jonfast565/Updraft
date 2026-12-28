@@ -230,6 +230,7 @@ SettingsKeeper::Taken SettingsKeeper::take(const Json& files, const Trust& trust
         }
 
         *this = std::move(with);
+
         taken.restart = taken.restart || !software;
     }
 
@@ -256,6 +257,7 @@ void SettingsKeeper::reached()
     m_trial = false;
     m_starts = 0;
     m_before.clear();
+
     const auto matches = [this](const auto& r)
     {
         return serial(r.first) >= r.second.serial;
@@ -292,6 +294,7 @@ bool SettingsKeeper::undo(const std::string& why)
 std::int64_t SettingsKeeper::serial(Part part) const
 {
     const auto it = m_now.find(part);
+
     return it == m_now.end() ? 0 : it->second.serial;
 }
 

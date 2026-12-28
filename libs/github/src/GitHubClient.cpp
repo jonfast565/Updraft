@@ -192,6 +192,7 @@ void GitHubClient::releaseByTag(const RepoRef& repo, const std::string& tag,
     const std::string url =
         GitHubApi::url(m_config, GitHubApi::repoPath(repo) + "/releases/tags/" + GitHubApi::encode(tag));
     const auto cached = m_etagCache.find(url);
+
     auto takeRelease = [this, url, cb = std::move(cb)](base::Result<Answer> r)
     {
         if (!r)

@@ -2,7 +2,7 @@
 // | File:        Ground.h                                                                            |
 // | Description: The bare file system of an old Mac, with links told apart and no shortcuts.         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Computer.h"
@@ -25,6 +25,7 @@ public:
     {
         std::error_code ec;
         const auto result = std::filesystem::symlink_status(p, ec);
+
         return std::filesystem::is_symlink(result)     ? Kind::Link
                : std::filesystem::is_directory(result) ? Kind::Folder
                : std::filesystem::exists(result)       ? Kind::File

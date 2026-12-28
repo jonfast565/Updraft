@@ -2,7 +2,7 @@
 // | File:        Api.h                                                                               |
 // | Description: A running server with an admin token, and updraftctl to talk to it.                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../apps/updraft-fleet-server/FleetServer.h"
@@ -37,6 +37,7 @@ struct Api
     void report(const base::Json& entry) const
     {
         const auto answer = call("POST", "/v1/report", base::Json().set("reports", base::Json::Array{ entry }).dump());
+
         REQUIRE_MESSAGE(answer.status == 200, answer.body.c_str());
     }
 

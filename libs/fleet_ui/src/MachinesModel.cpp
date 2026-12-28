@@ -179,6 +179,7 @@ QString MachinesModel::relativeTime(const QDateTime& when, const QDateTime& now)
 QString MachinesModel::seenAt(const QJsonObject& m)
 {
     const QDateTime when = QDateTime::fromString(m.value(u"last_seen").toString(), Qt::ISODate).toLocalTime();
+
     return when.isValid() ? QLocale().toString(when, QStringLiteral("MMM d, yyyy, HH:mm:ss")) : QString();
 }
 
@@ -190,6 +191,7 @@ QString MachinesModel::softwareText(const QJsonObject& m)
     {
         const QJsonObject object = p.toObject();
         const QString value = object.value(u"installed").toString();
+
         parts << (value.isEmpty() ? object.value(u"product").toString()
                                   : QStringLiteral("%1 %2").arg(object.value(u"product").toString(), value));
     }
@@ -286,6 +288,7 @@ QString MachinesModel::display(const QJsonObject& m, int column) const
     case Tags:
     {
         const QStringList texts = m.value(u"tags").toVariant().toStringList();
+
         return (m_tagNames ? m_tagNames(texts) : texts).join(QStringLiteral(", "));
     }
     case Software:
@@ -441,6 +444,7 @@ QStringList MachinesModel::tagsOf(const QJsonArray& machines)
     }
 
     QStringList out(seen.begin(), seen.end());
+
     out.sort();
     return out;
 }

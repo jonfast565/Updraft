@@ -3,7 +3,7 @@
 // | Description: Process runs for the script: where they start, how long they may take, and how      |
 // |              their results read.                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Process.h"
@@ -27,6 +27,7 @@ public:
     static std::string workDir(const OpEnv& env)
     {
         const std::string outDir = env.outDir();
+
         return !outDir.empty() && Files::isDir(outDir) ? outDir : std::string();
     }
 
@@ -44,6 +45,7 @@ public:
     static std::int64_t timeoutOf(const OpArgs& a)
     {
         std::int64_t t = 0;
+
         return base::Text::toInt64(a.flagValue("timeout"), &t) && t > 0 ? t : kDefaultTimeoutMs;
     }
 

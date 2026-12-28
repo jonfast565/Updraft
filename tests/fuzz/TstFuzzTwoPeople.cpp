@@ -48,6 +48,7 @@ public:
         };
 
         REQUIRE(fleet::CommandVerifier::verify(good, keys, ctx).command);
+
         int refused = 0;
 
         for (int i = 0; i < kTextIters; ++i)
@@ -129,6 +130,7 @@ public:
             }
 
             const auto verified = fleet::CommandVerifier::verify(envelope.dump(), keys, ctx);
+
             UPDRAFT_COMPARE(verified.command.has_value(),
                             good.size() >= 2 && good.contains(&alex)); // it is in Alex's name
 
@@ -154,10 +156,12 @@ public:
         const Operator sam("Sam", { "run-script" });
         const Operator kim("", { "check-now" });
         test::TestFleet testFleet = Operators::fleet({ &alex, &sam, &kim }, { "run-script" });
+
         testFleet.service("server", { "policy", "software" });
         testFleet.automation("bot", { "command:run-script", "command:install" }, { kMe });
         testFleet.file.keptReleases = { std::string(64, 'a') };
         testFleet.file.revoked = { "gone" };
+
         const std::string seed = testFleet.json();
         int accepted = 0;
 
@@ -262,6 +266,7 @@ public:
             }
 
             const auto answer = review->approve(sam.pair.secretKey, base::Time::now());
+
             UPDRAFT_COMPARE(answer.body.empty(), !answer.error.empty());
 
             if (!answer.body.empty())
@@ -287,6 +292,7 @@ public:
         {
             const std::string text = mutate(rng, seed);
             const std::string seen = fleet::ApproverLabel::revealed(text);
+
             UPDRAFT_COMPARE(fleet::ApproverLabel::revealed(seen), seen);
 
             if (!fleet::ApproverLabel::valid(text))

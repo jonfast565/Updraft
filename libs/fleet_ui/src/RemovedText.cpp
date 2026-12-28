@@ -11,6 +11,7 @@ namespace updraft::fleet_ui
 QString RemovedText::note(const QJsonObject& answer, const QString& what)
 {
     const auto removed = fleet::Removed::fromJson(QtJson::fromQt(answer.value(u"removed")));
+
     return removed ? QStringLiteral("%1 was %2.").arg(what, QString::fromStdString(removed->text())) : QString();
 }
 
@@ -29,6 +30,7 @@ QString RemovedText::size(const QJsonObject& entry)
 QString RemovedText::kept(const QJsonObject& answer, const QString& what)
 {
     const qint64 days = answer.value(u"kept_days").toInteger();
+
     return days > 0 ? QStringLiteral("%1 are removed after %2.")
                           .arg(what, QString::fromStdString(fleet::Removed::days(days)))
                     : QString();

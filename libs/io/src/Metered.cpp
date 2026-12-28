@@ -53,6 +53,7 @@ Metered::State Metered::fromNetworkManager(unsigned v)
 Metered::State Metered::state()
 {
     static PathMonitor monitor;
+
     return monitor.state();
 }
 
@@ -103,6 +104,7 @@ Metered::State Metered::state()
     const int result =
         sd_bus_get_property_trivial(bus, "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager",
                                     "org.freedesktop.NetworkManager", "Metered", &err, 'u', &v);
+
     sd_bus_error_free(&err);
     sd_bus_unref(bus);
     return result < 0 ? State::Unknown : fromNetworkManager(v);

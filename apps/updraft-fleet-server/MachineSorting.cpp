@@ -43,12 +43,14 @@ MachineSorting::Kept MachineSorting::kept(updraft::db::Database& db, const std::
 {
     const auto row = db.queryRow("SELECT list FROM machine_sorting WHERE name = ?", { name });
     const std::string text = row ? row->text(0) : std::string();
+
     return { Json::parse(text).value_or(Json()), Crypto::sha256Hex(text).substr(0, 16) };
 }
 
 MachineCategories MachineSorting::categories(updraft::db::Database& db)
 {
     const Kept currentKept = kept(db, kCategories);
+
     return currentKept.list.isNull()
                ? MachineCategories::starting()
                : MachineCategories::parse(currentKept.list, nullptr).value_or(MachineCategories());
@@ -92,6 +94,7 @@ MachineSorting::Answer MachineSorting::save(const std::string& name, const Json&
     const bool ok = m_db.execute(
         "INSERT INTO machine_sorting(name, list, who, changed) VALUES (?,?,?,?) ON CONFLICT(name) DO UPDATE SET list = excluded.list, who = excluded.who, changed = excluded.changed",
         { name, list.dump(), who, Time::toIso(now) });
+
     return ok ? Answer{ 200, Json().set("revision", kept(m_db, name).revision).set("ok", true) }
               : refuse(500, m_db.lastError());
 }

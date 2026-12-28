@@ -85,6 +85,7 @@ std::string Def(const std::string& v, const std::string& def)
 std::string dump(const AgentConfig& c)
 {
     std::ostringstream out;
+
     out << "scope=" << (c.scope == Scope::User ? "user" : "system") << "\n";
     out << "stateDir=" << Def(S(c.stateDir), base::AppPaths::stateDir(c.scope)) << "\n";
     out << "policyRepo=" << c.policyRepo.toString() << " path=" << S(c.policyPath) << " ref=" << S(c.policyRef) << "\n";
@@ -494,6 +495,7 @@ std::string result(const std::string& json)
     if constexpr (requires(std::string* e) { C::fromJson(std::string(), e); })
     {
         std::string qerr;
+
         c = C::fromJson(json, &qerr);
         err = qerr;
     }
@@ -554,6 +556,7 @@ public:
                                                    R"(","report":{"url":"https://f.example.com")" +
                                                        extra + "}}",
                                                    &why);
+
             REQUIRE_MESSAGE(cfg, why.c_str());
             return cfg->report.posture;
         };
@@ -574,6 +577,7 @@ public:
                                                    R"(","report":{"url":"https://f.example.com")" +
                                                        extra + "}}",
                                                    &why);
+
             REQUIRE_MESSAGE(cfg, why.c_str());
             return cfg->report.details;
         };
@@ -593,6 +597,7 @@ public:
         }
 
         ::updraft::test::File f(std::string(UPDRAFT_SOURCE_DIR "/tests/agent/data/agent_config.golden"));
+
         REQUIRE(f.open(::updraft::test::File::ReadOnly));
 
         // A platform named in a file reads as the default on a machine that is one.
@@ -606,7 +611,9 @@ public:
 
         const auto want = sections(golden);
         const auto got = sections(all());
+
         UPDRAFT_COMPARE(got.size(), want.size());
+
         std::string diff;
 
         for (const auto& [name, text] : want)
@@ -635,6 +642,7 @@ public:
 
         std::string err;
         auto content = read("", &err);
+
         REQUIRE(content);
         REQUIRE((content->osPackages.enabled && content->osPackages.remove && !content->osPackages.upgrade &&
                  content->externalInstallers.enabled && content->portal.enabled));
@@ -645,7 +653,9 @@ public:
         REQUIRE(!content->osPackages.remove);
         REQUIRE(read(R"(,"os_packages":{"enabled":true,"upgrade":true})", &err)->osPackages.upgrade);
         REQUIRE(!content->osUpdates.enabled); // package updates are no yes to the system's own
+
         const auto up = read(R"(,"os_updates":{"enabled":true,"timeout_minutes":30})", &err);
+
         REQUIRE_MESSAGE(up, err);
         REQUIRE((up->osUpdates.enabled && up->osUpdates.timeoutMinutes == 30));
         UPDRAFT_COMPARE(content->osPackages.manager, std::string("auto"));
@@ -676,6 +686,7 @@ public:
 
         // a package product: kept apart from the release products, and only while the owner has packages on
         const std::string gateOn = R"(,"os_packages":{"enabled":true})";
+
         content = read(
             gateOn +
                 R"(,"products":[{"name":"vm-tools","package":{"name":"open-vm-tools"},"health_check":["/usr/bin/vmware-toolbox-cmd","-v"]}])",
@@ -718,6 +729,7 @@ public:
     {
         const std::string machine = base::AppPaths::configFile(base::AppPaths::Scope::System);
         const std::string own = base::AppPaths::configFile(base::AppPaths::Scope::User);
+
 #if defined(__APPLE__)
         CHECK(machine == "/Library/Application Support/Updraft/agent.json");
 #elif defined(__linux__)

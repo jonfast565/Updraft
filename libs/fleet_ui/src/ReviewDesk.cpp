@@ -22,6 +22,7 @@ ReviewDesk::ReviewDesk(ConsoleCore* core, QObject* parent)
     };
 
     core->pending()->setAsk(askReview);
+
     const auto onChanged = [this]
     {
         m_problem.clear();
@@ -37,6 +38,7 @@ void ReviewDesk::facts(const CommandReview& review, RowsModel* into, bool withTe
 {
     QList<QVariantMap> rows;
     const auto texts = review.texts();
+
     const auto below = [&texts](const std::string& name)
     {
         const auto hasName = [&](const CommandReview::Fact& t)
@@ -124,6 +126,7 @@ QString ReviewDesk::first() const
     }
 
     const QString who = QString::fromStdString(m_review->firstText());
+
     return genuine() ? tr("Approved first by %1. The approval is genuine.").arg(who)
                      : tr("Approved first by %1. %2").arg(who, m_trouble);
 }

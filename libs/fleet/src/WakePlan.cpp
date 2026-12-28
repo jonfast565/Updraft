@@ -32,6 +32,7 @@ bool WakePlan::read(const Json& answer, WakePlan* out)
     }
 
     *out = std::move(plan);
+
     return true;
 }
 
@@ -39,6 +40,7 @@ void WakePlan::add(const Json& m)
 {
     const std::string& id = m["id"].asString();
     const std::string& network = m["network"].asString();
+
     const auto miss = [&](const std::string& why)
     {
         missing.push_back({ id, nameOf(m), why });

@@ -32,10 +32,13 @@ Request::Request(const WinHttp& w, const legacy::Address& file, const std::optio
     }
 
     const int ms = patience * 1000;
+
     w.setTimeouts(m_request, ms, ms, ms, ms);
+
     // The computer says nothing about itself: no Windows logon, no cookies; and no detours.
     DWORD off = WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_REDIRECTS;
     DWORD high = WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH;
+
     m_safe = w.setOption(m_request, WINHTTP_OPTION_DISABLE_FEATURE, &off, sizeof off) &&
              w.setOption(m_request, WINHTTP_OPTION_AUTOLOGON_POLICY, &high, sizeof high);
     modernTls();
@@ -47,6 +50,7 @@ bool Request::ask(std::string* why)
     if (!m_request || !m_safe)
     {
         *why = "Windows could not ask for it";
+
         return false;
     }
 
@@ -78,6 +82,7 @@ bool Request::ask(std::string* why)
            : code / 100 == 3
                ? "it sends the client elsewhere (" + std::to_string(code) + "): put the final address in source.url"
                : "it answered " + std::to_string(code);
+
     return false;
 }
 
@@ -85,6 +90,7 @@ std::int64_t Request::length() const
 {
     wchar_t text[24] = {};
     DWORD size = sizeof text - sizeof text[0];
+
     return m_w.headers(m_request, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX, text, &size,
                        WINHTTP_NO_HEADER_INDEX)
                ? wcstoll(text, nullptr, 10)
@@ -135,6 +141,7 @@ void Request::chooseProxy()
     if (m_own)
     {
         std::wstring name = Wide::of(m_own->text());
+
         return use({ WINHTTP_ACCESS_TYPE_NAMED_PROXY, name.data(), nullptr });
     }
 
@@ -213,6 +220,7 @@ bool Request::once(std::string* why) const
            : lastError == ERROR_WINHTTP_TIMEOUT
                ? "no answer"
                : "the connection failed (Windows error " + std::to_string(lastError) + ")";
+
     return false;
 }
 

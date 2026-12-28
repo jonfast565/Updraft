@@ -15,6 +15,7 @@ std::optional<std::string> SavedSession::readToken(secret_store::SecretStore& st
                                                    const std::string& at)
 {
     auto nullopt = at.empty() ? std::nullopt : store.get(kind + at);
+
     return nullopt && !nullopt->empty() && nullopt->find_first_of("\r\n") == std::string::npos ? nullopt : std::nullopt;
 }
 
@@ -36,6 +37,7 @@ void SavedSession::forgetShared(secret_store::SecretStore& store, const std::str
 bool SavedSession::keepShared(secret_store::SecretStore& store, const std::string& server, const std::string& token)
 {
     const std::string at = origin(server);
+
     return !at.empty() &&
            (sharedToken(store, server) == token || store.keep("admin token " + at, token, "Updraft Fleet admin token"));
 }
@@ -43,6 +45,7 @@ bool SavedSession::keepShared(secret_store::SecretStore& store, const std::strin
 bool SavedSession::keep(secret_store::SecretStore& store, const std::string& server, const std::string& token)
 {
     const std::string at = origin(server);
+
     return !at.empty() && store.set("session " + at, token);
 }
 

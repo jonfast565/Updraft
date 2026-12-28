@@ -20,6 +20,7 @@ using namespace updraft::fleet_ui;
 SettingsQuickWorld::SettingsQuickWorld()
 {
     core.session()->setStore(&sessions);
+
     const auto open = [](const QUrl&)
     {
         return false;
@@ -50,10 +51,13 @@ void SettingsQuickWorld::connect()
     options.adminToken = "admin";
     options.rootFile = root("server-root.pem", fleet).toStdString();
     options.updates.folder = path("updates");
+
     REQUIRE(QDir().mkpath(dir.filePath("updates")));
     publish(fleet);
     server = std::make_unique<FleetServer>(options);
+
     QString err;
+
     REQUIRE_MESSAGE(FleetServerTest::start(*server, &err), qPrintable(err));
     REQUIRE(core.connectWithToken(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server->port())), "admin").isEmpty());
     UPDRAFT_TRY(client.connected(), 10000);
@@ -62,6 +66,7 @@ void SettingsQuickWorld::connect()
 void SettingsQuickWorld::type(const QString& field, const QString& text) const
 {
     QQuickItem* item = test::QuickLook::item(w(), field);
+
     REQUIRE_MESSAGE(item, qPrintable(field));
     item->forceActiveFocus();
     QTest::keyClick(w(), Qt::Key_A, Qt::ControlModifier);

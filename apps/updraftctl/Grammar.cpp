@@ -21,10 +21,14 @@ std::string Grammar::vscode()
     }
 
     std::ranges::sort(ops);
+
     std::vector<std::string> kw = uds::OpTable::controlKeywords();
+
     kw.insert(kw.end(), { "field", "pageend", "langstring" });
     std::ranges::sort(kw);
+
     base::Json json;
+
     json.set("$schema", "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json")
         .set("name", "UDS")
         .set("scopeName", "source.uds")
@@ -87,5 +91,6 @@ base::Json Grammar::repository()
     const base::Json inside = base::Json().set(
         "patterns",
         base::Json::Array{ rule("constant.character.escape.uds", "\\$(?:\\$|\\\\[\"'`nrt])"), include("#variables") });
+
     return base::Json().set("variables", vars).set("inside", inside);
 }

@@ -42,6 +42,7 @@ const CommandLine::Option* CommandLine::find(std::string_view name) const
     };
 
     const auto it = std::find_if(m_options.begin(), m_options.end(), hasName);
+
     return it == m_options.end() ? nullptr : &*it;
 }
 
@@ -79,6 +80,7 @@ std::string CommandLine::value(std::string_view name) const
     }
 
     const Option* option = find(name);
+
     return option ? option->defaultValue : std::string();
 }
 
@@ -117,6 +119,7 @@ bool CommandLine::give(const Option& o, const std::string& shown, std::string va
     if (isSet(o.name) && !o.repeatable)
     {
         *err = shown + " given twice";
+
         return false;
     }
 
@@ -134,6 +137,7 @@ bool CommandLine::takeLong(std::string_view arg, std::size_t* i, const std::vect
     if (!option)
     {
         *err = "unknown option --" + name;
+
         return false;
     }
 
@@ -142,6 +146,7 @@ bool CommandLine::takeLong(std::string_view arg, std::size_t* i, const std::vect
         if (eq != std::string_view::npos)
         {
             *err = "--" + name + " takes no value";
+
             return false;
         }
 
@@ -156,6 +161,7 @@ bool CommandLine::takeLong(std::string_view arg, std::size_t* i, const std::vect
     if (*i + 1 >= args.size())
     {
         *err = "--" + name + " needs a value (" + option->valueName + ")";
+
         return false;
     }
 
@@ -173,6 +179,7 @@ bool CommandLine::takeShort(std::string_view arg, std::size_t* i, const std::vec
     if (!option)
     {
         *err = "unknown option " + shown;
+
         return false;
     }
 
@@ -181,6 +188,7 @@ bool CommandLine::takeShort(std::string_view arg, std::size_t* i, const std::vec
         if (arg.size() > 2)
         {
             *err = shown + " takes no value";
+
             return false;
         }
 
@@ -195,6 +203,7 @@ bool CommandLine::takeShort(std::string_view arg, std::size_t* i, const std::vec
     if (*i + 1 >= args.size())
     {
         *err = shown + " needs a value (" + option->valueName + ")";
+
         return false;
     }
 
@@ -250,6 +259,7 @@ bool CommandLine::parse(const std::vector<std::string>& args, std::string* err)
     if (m_positional.size() > m_maxPos && m_maxPos == 0)
     {
         *err = "unexpected argument " + m_positional.front();
+
         return false;
     }
 
@@ -259,6 +269,7 @@ bool CommandLine::parse(const std::vector<std::string>& args, std::string* err)
                (m_minPos == m_maxPos ? std::to_string(m_minPos)
                                      : std::to_string(m_minPos) + ".." + std::to_string(m_maxPos)) +
                " argument(s), got " + std::to_string(m_positional.size());
+
         return false;
     }
 
@@ -288,6 +299,7 @@ std::string CommandLine::helpText() const
 {
     std::string out = "Usage: " + m_program + " [options]" + (m_syntax.empty() ? "" : " " + m_syntax) + "\n" +
                       m_description + "\n\nOptions:\n";
+
     const auto left = [](const Option& o)
     {
         std::string text;
@@ -317,6 +329,7 @@ std::string CommandLine::helpText() const
     for (const Option& o : m_options)
     {
         const std::string part = left(o);
+
         out += "  " + part + std::string(width + 4 - part.size(), ' ') + o.help + "\n";
     }
 
@@ -326,6 +339,7 @@ std::string CommandLine::helpText() const
 bool CommandLine::confirmed(const std::string& question)
 {
     std::cout << question << " [y/N] " << std::flush;
+
     std::string answer;
 
     if (!std::getline(std::cin, answer))

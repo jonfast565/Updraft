@@ -2,7 +2,7 @@
 // | File:        Gen.h                                                                               |
 // | Description: Random text, names and XML trees from a seed, for comparing base with Qt.           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/XmlElement.h"
@@ -25,6 +25,7 @@ public:
     std::string name()
     {
         static const char* names[] = { "a", "key", "string", "dict", "x-y", "n.1", "_u" };
+
         return names[m_rng.bounded(int(std::size(names)))];
     }
 

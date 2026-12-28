@@ -42,6 +42,7 @@ void put(List& all, One one)
 bool couldBe(std::int64_t number, base::TimePoint now)
 {
     constexpr std::chrono::hours kAhead{ 24 };
+
     return number <= std::chrono::duration_cast<std::chrono::seconds>((now + kAhead).time_since_epoch()).count();
 }
 
@@ -148,6 +149,7 @@ std::string CatalogEditor::grant(const std::string& text, const std::string& sig
     }
 
     Catalog next = m_catalog;
+
     put(next.packages, std::move(package));
     return take(std::move(next));
 }
@@ -218,6 +220,7 @@ std::string CatalogEditor::remove(const std::string& package)
     }
 
     Catalog next = m_catalog;
+
     const auto hasId = [&](const Catalog::Package& p)
     {
         return p.id == package;
@@ -236,6 +239,7 @@ std::string CatalogEditor::remove(const std::string& package)
 std::string CatalogEditor::setCategory(const Catalog::Category& c)
 {
     Catalog next = m_catalog;
+
     put(next.categories, c);
     return take(std::move(next));
 }
@@ -248,6 +252,7 @@ std::string CatalogEditor::removeCategory(const std::string& id)
     }
 
     Catalog next = m_catalog;
+
     const auto hasId = [&](const Catalog::Category& c)
     {
         return c.id == id;
@@ -260,6 +265,7 @@ std::string CatalogEditor::removeCategory(const std::string& id)
 std::string CatalogEditor::setCollection(const Catalog::Collection& c)
 {
     Catalog next = m_catalog;
+
     put(next.collections, c);
     return take(std::move(next));
 }
@@ -303,6 +309,7 @@ std::int64_t CatalogEditor::nextNumber(const std::string& package, base::TimePoi
     const auto* found = m_catalog.find(package);
     const auto before = found ? Grant::parse(found->grant, nullptr) : std::nullopt;
     const std::int64_t clock = std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count();
+
     return std::max(clock, before && couldBe(before->number, now) ? before->number + 1 : 1);
 }
 
@@ -310,6 +317,7 @@ std::optional<CatalogEditor::Signed> CatalogEditor::finish(std::string_view secr
                                                            base::TimePoint now)
 {
     Catalog next = m_catalog;
+
     ++next.serial;
     next.issued = seconds(now);
 
@@ -335,6 +343,7 @@ std::optional<CatalogEditor::Signed> CatalogEditor::finish(std::string_view secr
     if (s.signature.empty())
     {
         *why = "that is no key to approve with";
+
         return std::nullopt;
     }
 

@@ -26,7 +26,9 @@ void TrustWatch::look(TimePoint now)
 
     m_seen = Trust::seenAs(trustAfter["file"].asString(), trustAfter["signature"].asString(),
                            trustAfter["roots"].asString());
+
     const auto file = TrustFile::parse(trustAfter["file"].asString(), nullptr);
+
     m_serial = file ? file->serial : -1;
 
     if (!file)
@@ -36,13 +38,16 @@ void TrustWatch::look(TimePoint now)
 
     m_db.execute("INSERT INTO trust_published(serial, seen) VALUES (?,?) ON CONFLICT(serial) DO NOTHING",
                  { m_serial, Time::toIso(now) });
+
     const auto row = m_db.query("SELECT seen FROM trust_published WHERE serial = ?", { m_serial });
+
     m_since = row && !row->empty() ? row->front().text(0) : Time::toIso(now);
 }
 
 std::vector<AlertDesk::Event> TrustWatch::events(TimePoint now)
 {
     look(now);
+
     std::vector<AlertDesk::Event> out;
 
     if (m_serial < 0)

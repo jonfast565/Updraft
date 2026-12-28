@@ -103,6 +103,7 @@ Duplication::Got Duplication::next(Frame* out, UINT waitMs, PointerTeller& apart
     }
 
     const bool all = m_first || (screen && dirty.empty());
+
     m_first = false;
     out->image = composed(m_pointerShown && !apart);
     out->captured = captured;
@@ -178,6 +179,7 @@ bool Duplication::copy(IDXGIResource* resource, const std::vector<Rect>& dirty)
     }
 
     D3D11_TEXTURE2D_DESC d{};
+
     texture->GetDesc(&d);
 
     if (!m_staging)
@@ -195,6 +197,7 @@ bool Duplication::copy(IDXGIResource* resource, const std::vector<Rect>& dirty)
     }
 
     m_context->CopyResource(m_staging.Get(), texture.Get());
+
     D3D11_MAPPED_SUBRESOURCE map{};
 
     if (FAILED(m_context->Map(m_staging.Get(), 0, D3D11_MAP_READ, 0, &map)))
@@ -301,6 +304,7 @@ void Duplication::readPointer(const DXGI_OUTDUPL_FRAME_INFO& info)
         for (int x = 0; x < shape.width; ++x)
         {
             const std::size_t i = std::size_t(y) * std::size_t(shape.width) + std::size_t(x);
+
             readPixel(bytes, s, x, y, &shape.argb[i], &shape.invert[i]);
         }
     }
@@ -329,6 +333,7 @@ void Duplication::colourPixel(const std::vector<std::uint8_t>& b, const DXGI_OUT
                               int y, std::uint32_t* argb, std::uint8_t* invert)
 {
     std::uint32_t c = 0;
+
     std::memcpy(&c, b.data() + std::size_t(y) * s.Pitch + std::size_t(x) * 4, 4);
 
     if (s.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MASKED_COLOR)
@@ -337,10 +342,12 @@ void Duplication::colourPixel(const std::vector<std::uint8_t>& b, const DXGI_OUT
         const bool x_or = (c >> 24) != 0;
         *invert = x_or && (c & 0xFFFFFF) != 0;
         *argb = x_or ? 0 : c | 0xFF000000u;
+
         return;
     }
 
     const std::uint32_t a = c >> 24;
+
     const auto pre = [&](int shift)
     {
         return (((c >> shift) & 255) * a / 255) << shift;

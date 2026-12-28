@@ -10,6 +10,7 @@ namespace updraft::uds
 std::vector<OpSpec> OpTable::build()
 {
     std::vector<OpSpec> specs;
+
     auto add = [&](OpSpec s)
     {
         specs.push_back(std::move(s));
@@ -171,6 +172,7 @@ const std::set<std::string, std::less<>>& OpTable::controls()
 const std::vector<OpSpec>& OpTable::all()
 {
     static const std::vector<OpSpec> built = build();
+
     return built;
 }
 
@@ -188,6 +190,7 @@ const OpSpec* OpTable::find(std::string_view name)
         return r;
     }();
     const auto it = m.find(lower(name));
+
     return it == m.end() ? nullptr : it->second;
 }
 

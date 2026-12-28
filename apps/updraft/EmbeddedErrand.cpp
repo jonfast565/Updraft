@@ -21,6 +21,7 @@ int EmbeddedErrand::run(int argc, char** argv)
     }
 
     base::CommandLine line("updraft", "Changes the settings of the agent inside the window");
+
     line.positionals(1, 1, "settings-apply")
         .add({ "config", "file", "The settings file" })
         .add({ "changes", "file", "What to change" })

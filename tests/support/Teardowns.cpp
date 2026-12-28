@@ -9,6 +9,7 @@ namespace updraft::test
 std::vector<std::function<void()>>& Teardowns::teardowns()
 {
     static std::vector<std::function<void()>> v;
+
     return v;
 }
 
@@ -24,6 +25,7 @@ void Teardowns::run()
     {
         // last made, first torn down
         auto moved = std::move(currentTeardowns.back());
+
         currentTeardowns.pop_back();
         moved();
     }

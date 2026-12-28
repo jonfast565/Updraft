@@ -25,12 +25,14 @@ using SendAll = UINT WINAPI(UINT, INPUT*, int);
 MouseEvent* mouseEvent()
 {
     static MouseEvent* const event = SystemDll::find<MouseEvent>("user32.dll", "mouse_event");
+
     return event;
 }
 
 KeyEvent* keyEvent()
 {
     static KeyEvent* const event = SystemDll::find<KeyEvent>("user32.dll", "keybd_event");
+
     return event;
 }
 
@@ -81,6 +83,7 @@ bool WinInput::press(BYTE key, bool down, BYTE scan, bool extended) const
 bool WinInput::inject(const InputEvent& e, int width, int height)
 {
     using Kind = InputEvent::Kind;
+
     const auto place = [](double part, int all)
     {
         return LONG((std::floor(part * (all - 1) + 0.5) + 0.5) * 65536 / all);
@@ -220,6 +223,7 @@ BYTE WinInput::keyOf(unsigned scan)
     }
 
     const BYTE digit = isOn(VK_NUMLOCK) ? padKeyOf(scan) : BYTE(0);
+
     return digit ? digit : BYTE(MapVirtualKeyA(scan, 1));
 }
 

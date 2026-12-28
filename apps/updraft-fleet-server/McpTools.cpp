@@ -94,6 +94,7 @@ S McpTools::target()
 
     S currentPart =
         part("Which machines: {\"all\": true}, or those in any of these lists, and never those in `except`.");
+
     currentPart.add("all", S::flag("All machines")).add("except", part("Never these"));
     return currentPart.needed();
 }
@@ -210,6 +211,7 @@ McpTools::Outcome McpTools::Reply::outcome() const
     }
 
     const std::string& said = body["message"].asString();
+
     return Outcome::failed(said.empty() ? "The server refused this (" + std::to_string(status) + ")." : said);
 }
 
@@ -508,6 +510,7 @@ std::vector<McpTools::Entry> McpTools::made()
 
     const std::string_view post = "POST";
     const std::string_view drafts = "/admin/drafts";
+
     entries.push_back(entry(
         K::Changes, "draft_script", "Draft a script",
         "Proposes a script for machines. A person reads it, approves it and sends it, or denies it. What it prints can be read only by that person; you see how it ended.",
@@ -596,6 +599,7 @@ std::vector<McpTools::Entry> McpTools::made()
     // commands without a person: signed here by automation, on the machines it was granted for
 
     const std::string_view run = "/admin/automation/run";
+
     entries.push_back(entry(
         K::Reads, "get_automation", "Automation",
         "Whether commands can run without a person approving them: which actions and machines, how many in an hour, and whether somebody stopped it.",
@@ -794,6 +798,7 @@ std::vector<McpTools::Entry> McpTools::made()
 const std::vector<McpTools::Entry>& McpTools::all()
 {
     static const std::vector<Entry> table = made();
+
     return table;
 }
 
@@ -1084,18 +1089,21 @@ const McpTools::Entry* McpTools::find(std::string_view name)
     };
 
     const auto it = std::find_if(all().begin(), all().end(), matches);
+
     return it == all().end() ? nullptr : &*it;
 }
 
 const updraft::accounts::Endpoint* McpTools::endpoint(const Entry& e)
 {
     const auto& table = updraft::accounts::EndpointTable::all();
+
     const auto matches = [&](const auto& one)
     {
         return one.method == e.method && one.pattern == e.pattern;
     };
 
     const auto it = std::ranges::find_if(table, matches);
+
     return it == table.end() ? nullptr : &*it;
 }
 
@@ -1154,6 +1162,7 @@ std::optional<McpTools::Request> McpTools::request(const Entry& entry, const Jso
         if (param.place == Place::Path && !pathPart(argument.asString()))
         {
             *why = param.name + " is not valid";
+
             return std::nullopt;
         }
 
@@ -1184,5 +1193,6 @@ std::optional<McpTools::Request> McpTools::request(const Entry& entry, const Jso
 
     Request request = plain(entry.method, path, entry.method == "GET" || entry.method == "DELETE" ? Json() : sent);
     request.query = updraft::http::Query::parse(query);
+
     return request;
 }

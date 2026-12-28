@@ -14,6 +14,7 @@ namespace updraft::base
 std::optional<Json> Parser::run(std::string* err)
 {
     skipSpace();
+
     auto currentValue = value(0);
 
     if (currentValue)
@@ -105,6 +106,7 @@ std::optional<Json> Parser::value(int depth)
 std::optional<Json> Parser::number()
 {
     const std::size_t start = m_i;
+
     eat('-');
 
     if (eat('0'))
@@ -175,6 +177,7 @@ bool Parser::hex4(unsigned* out)
     for (int k = 0; k < 4; ++k)
     {
         const char c = m_s[m_i + k];
+
         v <<= 4;
 
         if (c >= '0' && c <= '9')
@@ -196,7 +199,9 @@ bool Parser::hex4(unsigned* out)
     }
 
     m_i += 4;
+
     *out = v;
+
     return true;
 }
 
@@ -424,7 +429,9 @@ std::optional<Json> Parser::array(int depth)
     }
 
     ++m_i;
+
     Json::Array items;
+
     skipSpace();
 
     if (eat(']'))
@@ -435,6 +442,7 @@ std::optional<Json> Parser::array(int depth)
     for (;;)
     {
         skipSpace();
+
         auto currentValue = value(depth + 1);
 
         if (!currentValue)
@@ -465,7 +473,9 @@ std::optional<Json> Parser::object(int depth)
     }
 
     ++m_i;
+
     Json::Object members;
+
     skipSpace();
 
     if (eat('}'))
@@ -497,6 +507,7 @@ std::optional<Json> Parser::object(int depth)
         }
 
         skipSpace();
+
         auto currentValue = value(depth + 1);
 
         if (!currentValue)

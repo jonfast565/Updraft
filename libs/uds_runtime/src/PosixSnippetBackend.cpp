@@ -25,6 +25,7 @@ bool PosixSnippetBackend::changePath(OpEnv& env, const std::string& how, const s
     if (dir.empty() || dir.find('\n') != std::string::npos)
     {
         *err = "invalid PATH entry '" + dirIn + "'";
+
         return false;
     }
 
@@ -69,6 +70,7 @@ bool PosixSnippetBackend::changeVar(OpEnv& env, bool set, const std::string& sco
     if (!validVarName(name) || name == "PATH")
     {
         *err = "invalid variable name '" + name + "' (use EnvPath* for PATH)";
+
         return false;
     }
 

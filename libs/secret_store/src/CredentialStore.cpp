@@ -20,6 +20,7 @@ CredentialStore::Answer CredentialStore::read(const std::string& name)
     }
 
     std::string out(reinterpret_cast<const char*>(c->CredentialBlob), c->CredentialBlobSize);
+
     CredFree(c);
     return { std::move(out) };
 }
@@ -44,6 +45,7 @@ bool CredentialStore::keep(const std::string& name, const std::string& secret, c
     c.CredentialBlob = reinterpret_cast<LPBYTE>(blob.data());
     c.CredentialBlobSize = DWORD(blob.size());
     c.Persist = CRED_PERSIST_LOCAL_MACHINE; // not roamed
+
     return CredWriteW(&c, 0) != 0;
 }
 

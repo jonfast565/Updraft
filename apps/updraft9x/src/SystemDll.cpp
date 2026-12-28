@@ -11,6 +11,7 @@ namespace updraft::win9x
 HMODULE SystemDll::load(const char* dll)
 {
     const std::string path = NtSystem::systemFile(dll);
+
     return path.empty() ? nullptr : LoadLibraryA(path.c_str());
 }
 

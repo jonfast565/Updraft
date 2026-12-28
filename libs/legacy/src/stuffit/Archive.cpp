@@ -13,6 +13,7 @@ std::unique_ptr<Archive> Archive::open(Stream& from, std::string* why)
 {
     std::string start(ClassicArchive::kStart, '\0');
     std::size_t have = 0;
+
     const auto fill = [&](std::size_t size)
     {
         start.resize(size);
@@ -33,6 +34,7 @@ std::unique_ptr<Archive> Archive::open(Stream& from, std::string* why)
     if (start.substr(0, 8) == "StuffIt!")
     {
         *why = "StuffIt X archives (.sitx) are not supported";
+
         return nullptr;
     }
 
@@ -42,6 +44,7 @@ std::unique_ptr<Archive> Archive::open(Stream& from, std::string* why)
     }
 
     *why = "Not a StuffIt archive";
+
     return nullptr;
 }
 
@@ -50,6 +53,7 @@ std::optional<PackedFile> Archive::next(std::string* why)
     const auto fail = [why](const char* what)
     {
         *why = what;
+
         return std::nullopt;
     };
 
@@ -130,6 +134,7 @@ bool Archive::take(std::size_t count, std::string* bytes)
     }
 
     const std::size_t before = bytes->size();
+
     bytes->resize(before + count);
 
     for (std::size_t have = 0; have < count;)
@@ -177,6 +182,7 @@ std::uint32_t Archive::number(std::string_view s, std::size_t at, int bytes)
 bool Archive::method(unsigned raw, int* method)
 {
     *method = int(raw & 15);
+
     return !(raw & 0x10);
 }
 

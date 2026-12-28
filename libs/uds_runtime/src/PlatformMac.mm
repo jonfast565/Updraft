@@ -25,6 +25,7 @@ std::string utf8(NSString* s)
 UTType* typeFor(const std::string& ext)
 {
     const std::string bare = !ext.empty() && ext.front() == '.' ? ext.substr(1) : ext;
+
     // A type declared by an installed app, else a dynamic type for the extension (enough to record a default).
     return [UTType typeWithFilenameExtension:ns(bare)];
 }
@@ -35,6 +36,7 @@ bool LaunchServices::nativeRegister(const std::string& appPath, std::string* err
 {
     static const std::string lsregister =
         "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
+
     return SystemCommand::run(lsregister, { "-f", appPath }, err);
 }
 
@@ -72,6 +74,7 @@ bool LaunchServices::withoutAnswer(const std::string& ext, const std::string& bu
     if (pending)
     {
         *pending = true;
+
         return true;
     }
 
@@ -120,6 +123,7 @@ bool LaunchServices::nativeSetDefault(const std::string& ext, const std::string&
         __block bool finished = false;
         __block NSString* failure = nil;
         dispatch_semaphore_t done = dispatch_semaphore_create(0);
+
         [[NSWorkspace sharedWorkspace] setDefaultApplicationAtURL:app
                                                 toOpenContentType:type
                                                 completionHandler:^(NSError* e) {

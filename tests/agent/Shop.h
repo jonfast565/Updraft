@@ -31,6 +31,7 @@ struct Shop
     {
         std::string why;
         const auto package = f.makePackage(version, { { "app.txt", text } }, &why);
+
         REQUIRE_MESSAGE(!package.pkg.empty(), why);
         f.publish(version, package);
     }

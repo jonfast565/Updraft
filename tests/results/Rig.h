@@ -3,7 +3,7 @@
 // | Description: A fleet server in process with reporting machines, for running updraftctl against   |
 // |              their results.                                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../apps/updraft-fleet-server/FleetServer.h"
@@ -67,6 +67,7 @@ public:
     std::string onlyCommand() const // the newest one the server has
     {
         const auto result = test::Fetch::run("GET", url() + "/admin/commands", "admin");
+
         return (*base::Json::parse(result.body))["commands"][0]["id"].asString();
     }
 };

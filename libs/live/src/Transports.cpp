@@ -8,6 +8,7 @@ namespace updraft::live
 const std::vector<Transport>& Transports::all()
 {
     static const std::vector<Transport> transports = { Transport::WebSocket, Transport::Events, Transport::Poll };
+
     return transports;
 }
 

@@ -139,7 +139,9 @@ McpTools::Outcome McpDoor::run(const Protocol::Call& call, const Request& outer,
     if (entry->run)
     {
         Caller all = c; // of the person, not of the key; their role still decides
+
         all.key.scopes.insert({ KeyScope::Read, KeyScope::Private });
+
         const auto askFor = [&](const Request& q)
         {
             return ask(q, outer, c);
@@ -156,6 +158,7 @@ McpTools::Outcome McpDoor::run(const Protocol::Call& call, const Request& outer,
     {
         std::string why;
         const auto request = McpTools::request(*entry, call.arguments, &why);
+
         outcome = request ? ask(*request, outer, c).outcome() : McpTools::Outcome::failed(why);
     }
 
@@ -172,8 +175,11 @@ McpTools::Reply McpDoor::ask(Request inner, const Request& outer, const Caller& 
     inner.peer = outer.peer;
     inner.client = outer.client;
     inner.openBefore = outer.openBefore;
+
     const auto sink = std::make_shared<McpDoorSink>();
+
     m_around.handle(std::make_shared<Responder>(sink), inner, c);
+
     const auto head = sink->out.find("\r\n\r\n");
     std::int64_t status = 0;
 
@@ -183,5 +189,6 @@ McpTools::Reply McpDoor::ask(Request inner, const Request& outer, const Caller& 
     }
 
     const auto body = updraft::http::HttpServer::parseObject(std::string_view(sink->out).substr(head + 4));
+
     return { int(status), body.value_or(Json(Json::Object{})) };
 }

@@ -10,6 +10,7 @@ ScriptText::Loaded ScriptText::load(const QByteArray& file, Eol whenNoLines)
 {
     Loaded loaded;
     loaded.eol = whenNoLines;
+
     const auto refuse = [&loaded](const QString& why)
     {
         loaded.error = why;
@@ -27,6 +28,7 @@ ScriptText::Loaded ScriptText::load(const QByteArray& file, Eol whenNoLines)
     }
 
     loaded.bom = file.startsWith("\xEF\xBB\xBF");
+
     const QByteArray body = loaded.bom ? file.mid(3) : file;
     QStringDecoder decoder(QStringDecoder::Utf8,
                            QStringDecoder::Flag::Stateless | QStringDecoder::Flag::ConvertInitialBom);
@@ -55,9 +57,11 @@ ScriptText::Loaded ScriptText::load(const QByteArray& file, Eol whenNoLines)
     }
 
     loaded.text = text;
+
     // the few characters a text document keeps for itself would come back as something else
     const QTextDocument doc(text);
     QByteArray plain = body;
+
     plain.replace("\r\n", "\n").replace('\r', '\n');
 
     if (bytes(doc, Eol::Lf) != plain)
@@ -72,6 +76,7 @@ ScriptText::Loaded ScriptText::load(const QByteArray& file, Eol whenNoLines)
 QByteArray ScriptText::bytes(const QTextDocument& doc, Eol eol)
 {
     QString raw = doc.toRawText();
+
     raw.replace(QChar::ParagraphSeparator, eol == Eol::Crlf ? QStringLiteral("\r\n") : QStringLiteral("\n"));
     return raw.toUtf8();
 }

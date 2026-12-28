@@ -65,6 +65,7 @@ bool CodeReader::ready(int set, Codes* codes)
     const auto build = [](const std::uint8_t* row, int count, PrefixCode* code)
     {
         const std::vector<std::int8_t> lengths(row, row + count);
+
         return code->build(lengths.data(), count);
     };
 

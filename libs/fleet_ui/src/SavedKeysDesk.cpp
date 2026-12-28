@@ -36,6 +36,7 @@ QString SavedKeysDesk::age(const std::string& added)
     }
 
     const auto days = std::chrono::duration_cast<std::chrono::days>(base::Time::now() - *then).count();
+
     return days < 1    ? SavedKeysDesk::tr("Saved today")
            : days == 1 ? SavedKeysDesk::tr("Saved yesterday")
                        : SavedKeysDesk::tr("Saved %1 days ago").arg(days);
@@ -44,6 +45,7 @@ QString SavedKeysDesk::age(const std::string& added)
 QString SavedKeysDesk::holderOf(const std::string& publicKey)
 {
     const auto who = keys::KnownFleet::shared().holder(publicKey);
+
     return who ? q(who->name()) : QString();
 }
 
@@ -135,6 +137,7 @@ QString SavedKeysDesk::inUse() const
     }
 
     const QString who = holderOf(approver->publicKey);
+
     return who.isEmpty() ? tr("No certificate yet") : who;
 }
 
@@ -169,6 +172,7 @@ void SavedKeysDesk::add()
     }
 
     say({});
+
     const std::string pub = ApprovalKey::publicKeyOf(key.key);
     const auto now = KeyRing::shared().approver();
 
@@ -219,8 +223,10 @@ void SavedKeysDesk::save(const QString& file, const std::string& publicKey)
     }
 
     refresh();
+
     const QString brief = q(KeyFingerprint::shortForm(KeyFingerprint::of(publicKey)));
     const bool counts = !holderOf(publicKey).isEmpty();
+
     say(counts ? tr("Saved. %1 approves from now on.").arg(brief)
                : tr("Saved. Machines refuse what %1 approves until it has a certificate.").arg(brief),
         counts ? Tone::Success : Tone::Warning);
@@ -255,7 +261,9 @@ void SavedKeysDesk::remove(const QString& key)
     }
 
     say({});
+
     const QString who = holderOf(pub);
+
     auto dropKey = [this, pub]
     {
         drop(pub);

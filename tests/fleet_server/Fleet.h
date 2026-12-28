@@ -3,7 +3,7 @@
 // | Description: A server store filled with 1000 machines and their rules and commands, for timing   |
 // |              what the console asks for.                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Store.h"
@@ -23,6 +23,7 @@ struct Fleet : test::Store
     static std::string id(int n)
     {
         char s[33];
+
         std::snprintf(s, sizeof s, "%032x", n + 1);
         return s;
     }

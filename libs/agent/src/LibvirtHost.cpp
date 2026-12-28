@@ -46,6 +46,7 @@ bool LibvirtHost::validNetwork(std::string_view n)
     }
 
     n.remove_prefix(7);
+
     const auto matches = [](char c)
     {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' ||
@@ -94,6 +95,7 @@ std::string LibvirtHost::cloneDisk(const VmCreate& c, const std::string& disk, s
     }
 
     const auto result = m_slow(m_qemuImg, { "convert", "-O", "qcow2", from, disk });
+
     return result.ok() ? std::string() : failure("qemu-img convert", result);
 }
 
@@ -125,6 +127,7 @@ std::string LibvirtHost::copyVariables(const std::string& templateXml, const std
     }
 
     *xml = LibvirtXml::withOwnVariables(*xml, file);
+
     return {};
 }
 
@@ -135,6 +138,7 @@ std::optional<std::vector<VmOther>> LibvirtHost::others(std::string* why)
     if (!result.ok())
     {
         *why = failure("virsh list", result);
+
         return std::nullopt;
     }
 
@@ -210,7 +214,9 @@ std::string LibvirtHost::makeDisks(const VmCreate& c, const std::string& folder,
         "domcapabilities", "--virttype", "kvm", "--arch", c.entry.spec->arch == "arm64" ? "aarch64" : "x86_64"
     })
                  .ok();
+
     *xml = LibvirtXml::domain(c, vm);
+
     return {};
 }
 
@@ -226,6 +232,7 @@ VmCreated LibvirtHost::create(const VmCreate& c)
     }
 
     const auto names = Text::split(all.output, '\n');
+
     const auto matches = [&](const std::string& n)
     {
         return Text::trimmed(n) == name;
@@ -277,6 +284,7 @@ VmCreated LibvirtHost::create(const VmCreate& c)
     }
 
     snapshotVariables(uuid, folder);
+
     const auto made = virsh({ "dumpxml", "--inactive", uuid });
 
     if (!made.ok())
@@ -290,6 +298,7 @@ VmCreated LibvirtHost::create(const VmCreate& c)
 std::string LibvirtHost::simple(const std::string& verb, const std::string& uuid)
 {
     const auto result = virsh({ verb, uuid });
+
     return result.ok() ? std::string() : failure("virsh " + verb, result);
 }
 
@@ -384,6 +393,7 @@ VmPower LibvirtHost::power(const std::string& uuid)
         }
 
         const std::string saved = Text::trimmed(line.substr(13));
+
         return saved == "yes" ? VmPower::Suspended : saved == "no" ? VmPower::Stopped : VmPower::Unknown;
     }
 
@@ -430,6 +440,7 @@ void LibvirtHost::snapshotVariables(const std::string& uuid, const std::string& 
                          virsh({ "define", description }).ok();
     const auto now = virsh({ "dumpxml", "--inactive", uuid });
     const auto stores = LibvirtXml::stores(now.ok() ? now.output : std::string());
+
     const auto matches = [&](const LibvirtXml::Store& s)
     {
         return s.file == file && s.format == "qcow2";
@@ -488,6 +499,7 @@ std::optional<VmSpace> LibvirtHost::space(const std::string& uuid)
 
     VmSpace out;
     out.memoryBytes = LibvirtXml::memoryBytes(xml.output);
+
     out.states.emplace();
 
     for (const LibvirtXml::Store& s : stores)
@@ -513,6 +525,7 @@ std::optional<VmSpace> LibvirtHost::space(const std::string& uuid)
             const std::int64_t state = std::max<std::int64_t>(0, snap["vm-state-size"].integer().value_or(0));
             std::int64_t& known = (*out.states)[snap["name"].asString()];
             known = std::max(known, state);
+
             out.snapshotBytes += state;
         }
     }
@@ -571,6 +584,7 @@ std::string LibvirtHost::takeSnapshot(const std::string& uuid, const std::string
     }
 
     const auto result = m_slow(m_virsh, { "-q", "-c", kUri, "snapshot-create-as", uuid, "--name", name, "--atomic" });
+
     return result.ok() ? std::string() : failure("virsh snapshot-create-as", result);
 }
 
@@ -586,18 +600,21 @@ std::string LibvirtHost::revertTo(const std::string& uuid, const std::string& na
     }
 
     const auto result = m_slow(m_virsh, { "-q", "-c", kUri, "snapshot-revert", uuid, name });
+
     return result.ok() ? std::string() : failure("virsh snapshot-revert", result);
 }
 
 std::string LibvirtHost::deleteSnapshot(const std::string& uuid, const std::string& name)
 {
     const auto result = m_slow(m_virsh, { "-q", "-c", kUri, "snapshot-delete", uuid, name });
+
     return result.ok() ? std::string() : failure("virsh snapshot-delete", result);
 }
 
 std::string LibvirtHost::picture(const std::string& uuid, const std::string& file)
 {
     const auto result = virsh({ "screenshot", uuid, "--file", file });
+
     return result.ok() ? std::string() : failure("virsh screenshot", result);
 }
 

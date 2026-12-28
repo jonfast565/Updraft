@@ -62,6 +62,7 @@ std::string JwsKey::derSignature(std::string_view raw)
     unsigned char* out = nullptr;
     const int n = i2d_ECDSA_SIG(sig.get(), &out);
     std::string der = n > 0 ? std::string(reinterpret_cast<char*>(out), std::size_t(n)) : std::string();
+
     OPENSSL_free(out);
     return der;
 }
@@ -83,6 +84,7 @@ std::optional<JwsKey> JwsKey::build(Algorithm a, const char* type, void* params,
     }
 
     auto impl = std::make_shared<Impl>();
+
     impl->key.reset(raw);
 
     KeyCtx check(EVP_PKEY_CTX_new_from_pkey(nullptr, raw, nullptr));
@@ -123,6 +125,7 @@ std::optional<JwsKey> JwsKey::rsa(std::string_view modulus, std::string_view exp
     }
 
     const Params params(OSSL_PARAM_BLD_to_param(builder.get()));
+
     return build(Algorithm::Rs256, "RSA", params.get(), why);
 }
 
@@ -143,6 +146,7 @@ std::optional<JwsKey> JwsKey::p256(std::string_view x, std::string_view y, std::
     }
 
     const Params params(OSSL_PARAM_BLD_to_param(builder.get()));
+
     return build(Algorithm::Es256, "EC", params.get(), why);
 }
 
@@ -153,6 +157,7 @@ bool JwsKey::verify(std::string_view message, std::string_view signature) const
     const bool ok = !der.empty() && ctx &&
                     EVP_DigestVerifyInit(ctx.get(), nullptr, EVP_sha256(), nullptr, m->key.get()) == 1 &&
                     EVP_DigestVerify(ctx.get(), u(der), der.size(), u(message), message.size()) == 1;
+
     ERR_clear_error();
     return ok;
 }

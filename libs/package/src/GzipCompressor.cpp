@@ -20,6 +20,7 @@ GzipCompressor::GzipCompressor(int level)
     : d(std::make_unique<Impl>())
 {
     constexpr int kUnknownSystem = 255;
+
     d->head.os = kUnknownSystem;
     d->ready = deflateInit2(&d->z, level < 1 || level > 9 ? 9 : level, Z_DEFLATED, 16 + MAX_WBITS, 9,
                             Z_DEFAULT_STRATEGY) == Z_OK &&
@@ -42,6 +43,7 @@ bool GzipCompressor::step(std::string_view data, bool end, const Sink& sink)
     {
         d->z.next_out = reinterpret_cast<Bytef*>(d->out.data());
         d->z.avail_out = uInt(d->out.size());
+
         const int currentDeflate = deflate(&d->z, end ? Z_FINISH : Z_NO_FLUSH);
 
         const std::size_t n = d->out.size() - d->z.avail_out;

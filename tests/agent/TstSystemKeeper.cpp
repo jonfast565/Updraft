@@ -56,6 +56,7 @@ public:
     {
         SystemKeeperBench bench;
         bench.c.has["/etc/motd"] = "old";
+
         UPDRAFT_COMPARE(bench.is(bench.pass(motd("new")), "file:motd"), std::string("in-place"));
         UPDRAFT_COMPARE(bench.changes(), std::string("file:motd set"));
         bench.pass(motd("new"));
@@ -77,11 +78,13 @@ public:
     {
         SystemKeeperBench bench;
         bench.c.has["/etc/motd"] = "old";
+
         bench.pass(motd("new"));
         bench.c.has["/etc/motd"] = "by hand";
         bench.pass(kNothing);
         UPDRAFT_COMPARE(bench.c.has["/etc/motd"], std::string("by hand"));
         REQUIRE(bench.said.empty());
+
         // it was as wished before anybody asked: nothing was changed, so nothing is taken back
         bench.pass(motd("by hand"));
         bench.pass(kNothing);
@@ -91,6 +94,7 @@ public:
     void watchingAndOffChangeNothing()
     {
         SystemKeeperBench bench;
+
         UPDRAFT_COMPARE(bench.is(bench.pass(motd("new", "/etc/motd", "motd", "watch")), "file:motd"),
                         std::string("differs"));
         REQUIRE((bench.c.changes == 0 && !Fs::existsAny(bench.file())));
@@ -108,10 +112,13 @@ public:
     {
         SystemKeeperBench bench;
         bench.c.has["/a"] = "old a";
+
         bench.pass(motd("new", "/a"));
         bench.pass(motd("new", "/b")); // the same name for another file
         REQUIRE((bench.c.has["/a"] == "old a" && bench.c.has["/b"] == "new"));
+
         const int changes = bench.c.changes;
+
         bench.pass(motd("new", "/b", "other")); // another name for the same file
         UPDRAFT_COMPARE(bench.c.changes, changes);
         bench.pass(kNothing);
@@ -166,6 +173,7 @@ public:
     {
         SystemKeeperBench bench;
         bench.c.has["/etc/motd"] = "old";
+
         bench.pass(motd("new"));
         bench.locked = SystemKeeper::locked({ "system.files" });
         REQUIRE((bench.locked == std::set<Kind>{ Kind::File } && SystemKeeper::locked({ "system" }).size() == 7));
@@ -176,6 +184,7 @@ public:
     void itDoesNotFightForEver()
     {
         SystemKeeperBench bench;
+
         bench.pass(motd("new"));
 
         for (int i = 0; i < SystemRecord::kFights; ++i)
@@ -198,6 +207,7 @@ public:
         SystemKeeperBench bench;
         bench.c.trouble = "disk full";
         auto s = bench.pass(motd("new"));
+
         REQUIRE((s["file:motd"].is == Is::Failed && s["file:motd"].why == "disk full"));
         bench.c.trouble.clear();
         UPDRAFT_COMPARE(bench.is(bench.pass(motd("new")), "file:motd"), std::string("failed")); // not every half hour
@@ -215,6 +225,7 @@ public:
         SystemKeeperBench bench;
         bench.c.has["/etc/motd"] = "old";
         std::string then;
+
         bench.c.beforeChange = [&]
         {
             then = SlowServer::read(bench.file());
@@ -240,11 +251,15 @@ public:
 
         SystemKeeperBench full; // where nothing can be written nothing is changed
         full.folder = "/a-file";
+
         REQUIRE(Fs::writeFileAtomic(full.dir.path() + full.folder, "no folder"));
+
         auto pass = full.pass(motd("new"));
+
         REQUIRE_MESSAGE((pass["file:motd"].why == "not-written-down" && full.c.changes == 0), pass["file:motd"].why);
 
         SystemKeeperBench damaged; // nor where the record can't be read
+
         REQUIRE(Fs::makeDirs(damaged.file()));
         pass = damaged.pass(motd("new"));
         REQUIRE_MESSAGE((pass["file:motd"].why == "record-damaged" && damaged.c.changes == 0), pass["file:motd"].why);
@@ -269,7 +284,9 @@ public:
 
         bench.pass(motd("new", "/etc/a"));
         bench.c.trouble = "disk full";
+
         const auto out = bench.pass(motd("new", "/etc/b"));
+
         REQUIRE((bench.is(out, "file:motd") == "failed" && out.at("file:motd").why == "other-first" &&
                  bench.c.has["/etc/b"] == "b before"));
         bench.c.trouble.clear();
@@ -289,15 +306,19 @@ public:
     {
         SystemKeeperBench bench;
         bench.c.has["/etc/motd"] = "old";
+
         bench.pass(motd("new"));
+
         const std::string good = SlowServer::read(bench.file());
 
         for (const std::string& bad :
              { std::string("{"), good.substr(0, good.size() / 2), std::string(R"({"entries":{"file:motd":5}})") })
         {
             REQUIRE(Fs::writeFileAtomic(bench.file(), bad));
+
             const int changes = bench.c.changes;
             const auto out = bench.pass(motd("newer"));
+
             REQUIRE((bench.is(out, "file:motd") == "unknown" && bench.c.changes == changes &&
                      SlowServer::read(bench.file()) == bad));
             REQUIRE((SystemKeeper::confirm(SystemRecordFile::at(bench.file())) &&
@@ -314,6 +335,7 @@ public:
     {
         SystemKeeperBench bench;
         bench.c.has["/etc/motd"] = "old";
+
         bench.pass(motd("new"), true);
         bench.c.blind = true;
         bench.pass(kNothing);
@@ -366,6 +388,7 @@ public:
 
         SystemKeeperBench bench; // confirmed: a later one can't be passed off as a failure
         bench.c.has["firewall"] = "off";
+
         bench.pass(second, true);
         REQUIRE(SystemKeeper::confirm(SystemRecordFile::at(bench.file())));
         bench.pass(kNothing);
@@ -376,6 +399,7 @@ public:
     {
         Rack rack;
         ServicePart part(rack.services());
+
         const auto is = [&](const std::string& name, bool running)
         {
             return std::string(SystemState::word(part.look(TablePart::service(name, running)).state.is));
@@ -384,7 +408,9 @@ public:
         REQUIRE((is("nginx", true) == "in-place" && is("nginx.service", false) == "differs" &&
                  is("cups", false) == "in-place" && is("dbus", false) == "impossible"));
         REQUIRE((is("none", false) == "in-place" && is("none", true) == "impossible"));
+
         const Json before = part.look(TablePart::service("nginx", false)).now;
+
         REQUIRE(part.apply(TablePart::service("nginx", false), before).ok);
         UPDRAFT_COMPARE(Text::join(rack.told, "; "), std::string("disable nginx.service; stop nginx.service"));
         UPDRAFT_COMPARE(is("nginx", false), std::string("in-place"));
@@ -392,7 +418,9 @@ public:
         REQUIRE(part.restore(TablePart::service("nginx", false), before).ok);
         UPDRAFT_COMPARE(Text::join(rack.told, "; "), std::string("enable nginx.service; start nginx.service"));
         rack.all[0].state = ServiceState::Busy;
+
         ServicePart later(rack.services());
+
         UPDRAFT_COMPARE(std::string(SystemState::word(later.look(TablePart::service("nginx", true)).state.is)),
                         std::string("unknown"));
     }
@@ -404,6 +432,7 @@ public:
         const std::string root = Fs::utf8(std::filesystem::weakly_canonical(Fs::path(dir.path())));
         const std::string store = root + "/kept";
         const std::string path = root + "/etc/app.conf";
+
         const auto part = [&]
         {
             return FilePart(store, { root + "/own", root + "/agent.json" }, rack.services());
@@ -415,6 +444,7 @@ public:
         item.text = "new\n";
         item.service = "nginx";
         FilePart filePart = part();
+
         REQUIRE((filePart.look(item).state.is == Is::Differs && filePart.look(item).now.isNull()));
         REQUIRE(filePart.apply(item, Json()).ok); // with its folder
         REQUIRE((SlowServer::read(path) == "new\n" && rack.told.back() == "restart nginx.service"));
@@ -422,13 +452,17 @@ public:
         REQUIRE(!Fs::existsAny(path));
 
         REQUIRE(Fs::writeFileAtomic(path, "old", Fs::Access::Private));
+
         const Json before = filePart.look(item).now;
+
         REQUIRE((filePart.keep(item, before).ok && filePart.apply(item, before).ok));
 #ifndef _WIN32
         UPDRAFT_COMPARE(uds::Files::modeOf(path), 0600); // it keeps its rights
         item.readers = SystemItem::Readers::Everyone;
         REQUIRE(filePart.look(item).state.is == Is::Differs);
+
         const auto restarts = rack.told.size();
+
         REQUIRE((filePart.apply(item, filePart.look(item).now).ok &&
                  rack.told.size() == restarts)); // nothing in it changed
         UPDRAFT_COMPARE(uds::Files::modeOf(path), 0644);
@@ -444,7 +478,9 @@ public:
 
         rack.trouble = "did-not-stay"; // the service doesn't like the file
         REQUIRE(filePart.keep(item, before).ok);
+
         const auto done = filePart.apply(item, before);
+
         REQUIRE((!done.ok && done.why == "restart: did-not-stay" && SlowServer::read(path) == "old"));
     }
 
@@ -454,12 +490,14 @@ public:
         Rack rack;
         const std::string root = Fs::utf8(std::filesystem::weakly_canonical(Fs::path(dir.path())));
         FilePart part(root + "/kept", { root + "/own", root + "/agent.json" }, rack.services());
+
         const auto why = [&](const std::string& path)
         {
             SystemItem item;
             item.kind = Kind::File;
             item.path = root + path;
             const auto state = part.look(item).state;
+
             return std::string(SystemState::word(state.is)) + " " + state.why;
         };
 
@@ -491,15 +529,20 @@ public:
         const std::string state = dir.path() + "/state";
         const std::string config = dir.path() + "/agent.json";
         const std::string machine = MachineKey::idFor(Trust::rootKeyIn(UPDRAFT_TEST_ROOT), "desk");
+
         test::Joined::in(state, machine, base::Crypto::generateKeyPair());
+
         const Json own =
             SystemKeeperBench::json(
                 R"({"scope":"user","root_certificate":")" UPDRAFT_TEST_ROOT
                 R"(","source":{"kind":"https","url":"https://none.example/"},"products":[],"report":{"url":"https://fleet.example/v1/report"}})")
                 .set("state_dir", state)
                 .set("machine_id", "desk");
+
         REQUIRE(Fs::writeFileAtomic(config, own.dump(), Fs::Access::Private));
+
         SettingsKeeper keeper;
+
         REQUIRE(keeper.offer(
             {
                 SettingsSchema::Part::Protected,
@@ -510,9 +553,11 @@ public:
                     R"({"system":{"apply":"keep","files":{"motd":{"system":"linux","path":"/etc/motd","text":"new"}}}})")
             }));
         REQUIRE(Fs::writeFileAtomic(state + CentralSettings::kFile, keeper.dump(), Fs::Access::Private));
+
         std::string why;
         const auto ignoreLine = [](const std::string&, const std::string&) {};
         const auto settings = CentralSettings::load(config, &why, ignoreLine);
+
         REQUIRE_MESSAGE((settings && settings->systemItems.apply == SystemItems::Apply::Keep), why);
 
         io::EventLoop loop;
@@ -525,8 +570,10 @@ public:
             loop,
             {}
         });
+
         engine.setSettingsInterval(
             std::chrono::milliseconds(400)); // which asks the server as long as the settings are on trial
+
         const auto make = [&](const auto& cancelled)
         {
             while (!go && !cancelled())
@@ -539,6 +586,7 @@ public:
         };
 
         engine.setSystemKeeper(make);
+
         const auto run = [&](const std::function<bool()>& until)
         {
             for (int i = 0; i < 500 && !until(); ++i)
@@ -568,6 +616,7 @@ public:
         };
 
         REQUIRE(engine.start(&why));
+
         const auto args = [&]
         {
             return http.asked.size() == 1;
@@ -576,6 +625,7 @@ public:
         REQUIRE(run(args));
         REQUIRE(http.asked[0].newConnection);
         go = true;
+
         const auto isFileKept = [&]
         {
             return computer.has["/etc/motd"] == "new" &&
@@ -583,6 +633,7 @@ public:
         };
 
         REQUIRE(run(isFileKept));
+
         auto isPassOver = [n = 0]() mutable
         {
             return ++n > 10;
@@ -591,20 +642,24 @@ public:
         run(std::move(isPassOver)); // the pass is over
         http.answer();              // to the one from before
         REQUIRE((onTrial() && toUndo()));
+
         const auto hasAskedAgain = [&]
         {
             return http.asked.size() == 2;
         };
 
         REQUIRE(run(hasAskedAgain)); // asked at once
+
         const Json sent =
             SystemKeeperBench::json(http.asked[1].body); // and told how it stands, without what is in the file
+
         const auto matches = [](const Json& r)
         {
             return r["type"].asString() == "system";
         };
 
         const auto it = std::find_if(sent["reports"].array().begin(), sent["reports"].array().end(), matches);
+
         REQUIRE(it != sent["reports"].array().end());
         UPDRAFT_COMPARE((*it)["report"]["states"].dump(), std::string(R"({"file:motd":{"state":"in-place"}})"));
         REQUIRE(!Text::contains(it->dump(), "/etc/motd"));

@@ -25,6 +25,7 @@ const T* withId(const std::vector<T>& all, std::string_view id)
     };
 
     const auto it = std::find_if(all.begin(), all.end(), hasId);
+
     return it == all.end() ? nullptr : &*it;
 }
 
@@ -235,18 +236,21 @@ MachineCategories MachineCategories::starting()
 const MachineCategories::Category* MachineCategories::owner(std::string_view tag) const
 {
     const auto dot = tag.find('.');
+
     return dot == std::string_view::npos ? nullptr : withId(m_all, tag.substr(0, dot));
 }
 
 const MachineCategories::Value* MachineCategories::value(std::string_view tag) const
 {
     const Category* category = owner(tag);
+
     return category ? withId(category->values, tag.substr(category->id.size() + 1)) : nullptr;
 }
 
 std::string MachineCategories::label(std::string_view tag) const
 {
     const Value* currentValue = value(tag);
+
     return currentValue ? owner(tag)->name + ": " + currentValue->name : std::string(tag);
 }
 

@@ -2,7 +2,7 @@
 // | File:        TrustCheck.h                                                                        |
 // | Description: One WinVerifyTrust call and the state it keeps, closed with this object.            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #ifdef _WIN32
@@ -41,6 +41,7 @@ public:
         CRYPT_PROVIDER_DATA* data = WTHelperProvDataFromStateData(m_data.hWVTStateData);
         CRYPT_PROVIDER_SGNR* first = data ? WTHelperGetProvSignerFromChain(data, 0, FALSE, 0) : nullptr;
         CRYPT_PROVIDER_CERT* cert = first ? WTHelperGetProvCertFromChain(first, 0) : nullptr;
+
         return cert ? cert->pCert : nullptr;
     }
 

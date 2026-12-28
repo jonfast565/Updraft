@@ -20,6 +20,7 @@ SystemRunner::SystemRunner(io::Scheduler& scheduler, SystemKeeper::Wish wish, Ma
           {
               SystemKeeper::Wish now = m_wish;
               now.onTrial = m_onTrial;
+
               return make(cancelled).pass(
                   now, std::chrono::duration_cast<std::chrono::seconds>(base::Time::now().time_since_epoch()).count());
           })

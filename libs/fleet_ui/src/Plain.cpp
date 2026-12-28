@@ -19,6 +19,7 @@ QString Plain::text(const std::string& s)
     }
 
     const bool bare = !out.isEmpty() && out == out.trimmed() && !looksOther(out);
+
     return bare ? out : u'“' + out + u'”';
 }
 
@@ -75,6 +76,7 @@ bool Plain::hidden(char32_t c)
     }
 
     const auto kind = QChar::category(c);
+
     return kind == QChar::Other_Control || kind == QChar::Other_Format || kind == QChar::Other_PrivateUse ||
            kind == QChar::Other_NotAssigned || QChar::isSpace(c) || kind == QChar::Mark_NonSpacing ||
            kind == QChar::Mark_Enclosing;

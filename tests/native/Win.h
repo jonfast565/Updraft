@@ -2,7 +2,7 @@
 // | File:        Win.h                                                                               |
 // | Description: The Windows APIs the suite reads back through, on UTF-8 strings.                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <cstring>
@@ -37,6 +37,7 @@ public:
         wchar_t buf[1024];
         DWORD size = 1024;
         const HRESULT hr = AssocQueryStringW(ASSOCF_NONE, what, wide(ext).c_str(), L"open", buf, &size);
+
         return SUCCEEDED(hr) ? utf8(buf) : std::string();
     }
 

@@ -12,6 +12,7 @@ bool RelayServer::start(std::string* err)
     if (m_opt.agentKey.empty() || m_opt.viewerKey.empty())
     {
         *err = "the relay needs a key for each side";
+
         return false;
     }
 
@@ -40,6 +41,7 @@ bool RelayServer::start(std::string* err)
     }
 
     *err = "the desktop relay: " + *err;
+
     m_http.reset();
     return false;
 }

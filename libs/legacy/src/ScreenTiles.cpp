@@ -34,6 +34,7 @@ int ScreenTiles::bitsOf(Layout l)
 bool ScreenTiles::look()
 {
     Screen::Shape now = m_screen.shape();
+
     now.palette.resize(256);
 
     if (now == m_shape && !m_sums.empty())
@@ -49,7 +50,9 @@ std::string ScreenTiles::key()
 {
     m_sums.assign(std::size_t(across()) * std::size_t(down()), 0);
     m_next = 0;
+
     std::string out;
+
     out.reserve(m_sums.size() * 9);
 
     for (std::size_t i = 0; i < m_sums.size(); ++i)
@@ -65,6 +68,7 @@ std::uint64_t ScreenTiles::sum(const std::uint8_t* rows, int stride, std::size_t
 {
     std::uint32_t a = 0x811C9DC5u;
     std::uint32_t b = 0x9E3779B9u;
+
     const auto take = [&a, &b](std::uint32_t word)
     {
         a = (a ^ word) * 0x01000193u;
@@ -89,6 +93,7 @@ std::uint64_t ScreenTiles::sum(const std::uint8_t* rows, int stride, std::size_t
     }
 
     const std::uint64_t both = std::uint64_t(a) << 32 | b;
+
     return both ? both : 1;
 }
 
@@ -122,6 +127,7 @@ void ScreenTiles::colours(const std::uint8_t* row, int width, std::uint32_t* out
         if (m_shape.layout == Layout::Rgb555Big)
         {
             const std::uint32_t v = std::uint32_t(row[2 * x]) << 8 | row[2 * x + 1];
+
             out[x] = wide(v >> 10 & 31) << 16 | wide(v >> 5 & 31) << 8 | wide(v & 31);
         }
         else if (m_shape.layout == Layout::Bgr24)

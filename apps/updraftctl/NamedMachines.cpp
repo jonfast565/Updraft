@@ -26,6 +26,7 @@ NamedMachines NamedMachines::read(const base::CommandLine& p, const SealedComman
     }
 
     auto enrolled = SealedCommand::enrolled(p, server, &why);
+
     machines.m_known = enrolled.has_value();
 
     if (enrolled)
@@ -39,6 +40,7 @@ NamedMachines NamedMachines::read(const base::CommandLine& p, const SealedComman
 std::string NamedMachines::name(const std::string& id) const
 {
     const auto it = m_names.find(id);
+
     return it == m_names.end() ? std::string() : it->second;
 }
 
@@ -60,6 +62,7 @@ std::string NamedMachines::doubtThat(const std::string& id, const std::string& t
     };
 
     const auto it = std::ranges::find_if(m_enrolled, hasMachine);
+
     return it != m_enrolled.end() && it->believed() && it->called(typed)
                ? std::string()
                : "nobody vouched for this name: the fleet server says so";
@@ -71,6 +74,7 @@ void NamedMachines::show(const std::vector<std::string>& ids) const
     {
         const std::string called = name(id);
         const std::string why = doubt(id);
+
         std::cerr << "  " << ApproverLabel::revealed(id) << "  "
                   << (called.empty() ? "-" : ApproverLabel::revealed(called)) << (why.empty() ? "" : "  (" + why + ")")
                   << "\n";

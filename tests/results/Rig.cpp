@@ -24,8 +24,11 @@ void Rig::start()
     options.http.port = port;
     options.adminToken = "admin";
     options.dataFile = dir.path() + "/fleet.sqlite";
+
     server = std::make_unique<FleetServer>(options);
+
     std::string why;
+
     REQUIRE_MESSAGE(server->start(&why), why);
     updraft::test::TestMachines::of(*server);
     port = server->port();
@@ -34,9 +37,12 @@ void Rig::start()
 void Rig::report(const base::Json& entry) const
 {
     base::Json list = base::Json::Array{};
+
     list.push(entry);
+
     const auto result =
         test::Fetch::run("POST", url() + "/v1/report", "", base::Json().set("reports", std::move(list)).dump());
+
     REQUIRE_MESSAGE(result.status == 200, result.body);
     REQUIRE_MESSAGE((*base::Json::parse(result.body))["accepted"].asInt() == 1, result.body);
 }
@@ -89,6 +95,7 @@ std::string Rig::send(fleet::CommandAction action, const std::string& product, c
 
     const auto result =
         test::Fetch::run("POST", url() + "/admin/commands", "admin", test::SealedScripts::sign(command, pat));
+
     REQUIRE_MESSAGE(result.status == 200, result.body);
 
     if (!command.allMachines)
@@ -161,8 +168,11 @@ std::vector<std::string> Rig::args(std::vector<std::string> a) const
 Output Rig::ctl(std::vector<std::string> a) const
 {
     test::Process process;
+
     process.setProcessEnvironment(env);
+
     const test::Answered::Call call = test::Answered::yes(UPDRAFTCTL_EXE, args(std::move(a)));
+
     process.start(call.program, call.args);
     REQUIRE(process.waitForFinished(60000));
 

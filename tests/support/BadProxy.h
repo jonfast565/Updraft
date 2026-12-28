@@ -3,7 +3,7 @@
 // | Description: A proxy between client and server that passes bytes on and spoils them as it is     |
 // |              told.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A stand-in for what sits between a client and a server: passes bytes on, and spoils them as it is told.
@@ -47,14 +47,17 @@ public:
     {
         Net::startup();
         m_listen = ::socket(AF_INET, SOCK_STREAM, 0);
+
         sockaddr_in address{};
         address.sin_family = AF_INET;
         address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         socklen_t n = sizeof address;
+
         REQUIRE(::bind(m_listen, reinterpret_cast<sockaddr*>(&address), sizeof address) == 0);
         REQUIRE(::listen(m_listen, 64) == 0);
         REQUIRE(::getsockname(m_listen, reinterpret_cast<sockaddr*>(&address), &n) == 0);
         m_port = ntohs(address.sin_port);
+
         const auto work = [this]
         {
             accept();
@@ -103,6 +106,7 @@ private:
             }
 
             Net::nonBlocking(accepted);
+
             auto serveClient = [this, accepted]
             {
                 serve(accepted);
@@ -187,6 +191,7 @@ private:
         }
 
         const bool lose = otherMode == Mode::LoseAnswers && kind == Kind::Plain && nth % 3 == 0;
+
         lost += lose;
 
         if (all(server, head))

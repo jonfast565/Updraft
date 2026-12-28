@@ -62,6 +62,7 @@ std::optional<Error> Builder::file(const std::string& name, const Item& it)
     for (std::int64_t left = it.size; left > 0;)
     {
         f.read(m_buf.data(), std::streamsize(std::min<std::int64_t>(std::int64_t(m_buf.size()), left)));
+
         const std::int64_t n = f.gcount();
 
         if (n <= 0)

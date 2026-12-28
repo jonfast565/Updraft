@@ -2,7 +2,7 @@
 // | File:        Make.h                                                                              |
 // | Description: Short ways to write the rings and plans of rollouts in tests.                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/CommandAction.h"
@@ -47,6 +47,7 @@ public:
         plan.server = "http://127.0.0.1:1";
         plan.created = kT0;
         plan.rings = std::move(rings);
+
         return plan;
     }
 
@@ -54,6 +55,7 @@ public:
     {
         Plan plan = base(std::move(rings));
         plan.version = VersionChange{ "acme-app", "2.1.0", "stable", "/srv/channels.json" };
+
         return plan;
     }
 
@@ -86,12 +88,14 @@ public:
         approvedRing.at = at;
         approvedRing.mark = mark;
         approvedRing.policySerial = mark + 1;
+
         return approvedRing;
     }
 
     static std::string id(int n)
     {
         const std::string hex = std::to_string(n);
+
         return std::string(16 - hex.size(), '0') + hex;
     }
 
@@ -111,6 +115,7 @@ public:
         currentMachine.offline = offline;
         currentMachine.groups = std::move(groups);
         currentMachine.products["acme-app"] = { installed, "stable" };
+
         return currentMachine;
     }
 

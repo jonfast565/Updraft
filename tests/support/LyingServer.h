@@ -3,7 +3,7 @@
 // | Description: Stands before a real fleet server and changes its answers, as whoever has taken it  |
 // |              would.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // In front of a real fleet server: passes every request on and changes what comes back, as somebody would who has taken
@@ -55,6 +55,7 @@ public:
     std::string base() const
     {
         const std::string url = m_server.baseUrl();
+
         return url.substr(0, url.size() - 1);
     }
 
@@ -82,6 +83,7 @@ public:
     void honest()
     {
         std::lock_guard lock(m_server.mutex());
+
         m_lies.clear();
     }
 
@@ -89,6 +91,7 @@ public:
     int asked(const std::string& path, const std::string& method = "GET")
     {
         std::lock_guard lock(m_server.mutex());
+
         return m_asked[method + " " + path];
     }
 
@@ -114,7 +117,9 @@ private:
     {
         const std::string path = r.target.substr(0, r.target.find('?'));
         const std::string what = r.method + " " + path;
+
         ++m_asked[what];
+
         Fetch::Answer currentAnswer;
         currentAnswer.status =
             404; // no live channel: a stream would keep everybody else waiting, and clients do without

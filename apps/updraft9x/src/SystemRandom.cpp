@@ -32,6 +32,7 @@ void SystemRandom::gather(legacy::RandomPool& random)
     DWORD free = 0;
     DWORD all = 0;
     memory.dwLength = sizeof memory;
+
     GetCursorPos(&mouse);
     GlobalMemoryStatus(&memory);
     GetSystemTime(&now);
@@ -59,6 +60,7 @@ std::uint64_t SystemRandom::clock()
         unsigned b = 0;
         unsigned c = 0;
         unsigned d = 0;
+
         return __get_cpuid(1, &a, &b, &c, &d) && (d & 0x10); // the counter; not on a 486
     }();
     if (cycles)
@@ -67,6 +69,7 @@ std::uint64_t SystemRandom::clock()
     }
 
     LARGE_INTEGER t = {};
+
     QueryPerformanceCounter(&t);
     return std::uint64_t(t.QuadPart);
 }

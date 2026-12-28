@@ -3,7 +3,7 @@
 // | Description: Drives the old Mac OS X client's window step by step and draws pictures of it for   |
 // |              tests.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../window/Controller.h"
@@ -36,6 +36,7 @@ private:
     void row(int number)
     {
         updraft::legacy::Contents* contents = [m_controller contents];
+
         [m_view defaultButton] == [[m_view shelf] firstButton] ? contents->choose(number) : contents->select(number);
         [m_view showAll];
     }

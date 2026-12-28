@@ -55,6 +55,7 @@ QList<CheckKinds::Kind> CheckKinds::kinds()
 QString CheckKinds::written(const QString& kind, const QString& value)
 {
     const bool plain = kind == u"program" || value.contains(u'"') || !value.contains(u' ');
+
     return plain ? value : u'"' + value + u'"';
 }
 
@@ -62,6 +63,7 @@ QString CheckKinds::shown(const QString& kind, const QString& value)
 {
     const bool quoted = kind != u"program" && value.size() > 2 && value.startsWith(u'"') && value.endsWith(u'"') &&
                         value.count(u'"') == 2;
+
     return quoted ? value.mid(1, value.size() - 2) : value;
 }
 

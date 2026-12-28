@@ -30,6 +30,7 @@ CatalogDesk::CatalogDesk(ConsoleCore* core, QObject* parent)
     connect(core->client(), &QtFleetClient::machinesChanged, this, &CatalogDesk::refresh);
     connect(&m_shelf, &SoftwareShelf::currentChanged, this, &CatalogDesk::changed);
     connect(m_store->pictures(), &quick_style::PictureShelf::came, this, &CatalogDesk::changed);
+
     const auto onFinished = [this](const QString& id)
     {
         m_shelf.clearFilters(); // so that it is seen
@@ -43,6 +44,7 @@ CatalogDesk::CatalogDesk(ConsoleCore* core, QObject* parent)
 QString CatalogDesk::machinesText(const ProductList::Product& p)
 {
     const QString machines = p.machines == 1 ? tr("1 machine") : tr("%1 machines").arg(p.machines);
+
     return p.behind > 0 ? tr("%1 of %2 behind").arg(p.behind).arg(p.machines) : machines;
 }
 
@@ -52,6 +54,7 @@ CatalogDesk::Item CatalogDesk::item(const QString& product, const ProductList::P
     item.id = item.name = product;
     item.installed = on && on->machines > 0;
     item.version = m_store->versionOf(product.toStdString());
+
     const auto say = [&](Standing s, const QString& line, Tone tone)
     {
         item.standing = s;
@@ -106,6 +109,7 @@ CatalogDesk::Item CatalogDesk::item(const QString& product, const ProductList::P
 void CatalogDesk::refresh()
 {
     m_products = ProductList::of(m_core->client()->machines());
+
     const auto& catalog = m_store->catalog();
     QList<SoftwareShelf::Group> categories;
     QList<SoftwareShelf::Group> collections;
@@ -150,6 +154,7 @@ void CatalogDesk::refresh()
             };
 
             const auto it = std::find_if(m_products.cbegin(), m_products.cend(), std::move(hasName));
+
             all << item(q(p.id), it == m_products.cend() ? nullptr : &*it);
         }
 
@@ -162,12 +167,14 @@ void CatalogDesk::refresh()
 CatalogDesk::Item CatalogDesk::one() const
 {
     const Item* item = m_shelf.item(chosen());
+
     return item ? *item : Item();
 }
 
 QString CatalogDesk::description() const
 {
     const auto* currentPackage = package();
+
     return currentPackage ? q(currentPackage->description) : QString();
 }
 
@@ -181,6 +188,7 @@ QVariantList CatalogDesk::facts() const
     }
 
     QVariantList out;
+
     const auto fact = [&](const QString& label, const QString& value)
     {
         addFact(&out, label, value);
@@ -232,6 +240,7 @@ void CatalogDesk::addFact(QVariantList* out, const QString& label, const QString
 QVariantList CatalogDesk::grantFacts(const Grant& grant)
 {
     QVariantList out;
+
     const auto fact = [&](const QString& label, const QString& value)
     {
         addFact(&out, label, value);
@@ -308,6 +317,7 @@ std::string CatalogDesk::systemName() const
     }
 
     const std::string& name = grant->names.begin()->second;
+
     const auto matches = [&](const auto& n)
     {
         return n.second == name;
@@ -367,6 +377,7 @@ void CatalogDesk::withdraw()
     }
 
     CatalogStore::Edit edit;
+
     edit.grant.emplace();
     edit.grant->package = package()->id;
 
@@ -389,6 +400,7 @@ void CatalogDesk::remove()
     const auto removePackage = [this, id = package()->id, name = name()]
     {
         CatalogStore::Edit edit;
+
         edit.changes.add(Json().set("do", "remove").set("package", id));
 
         edit.question =

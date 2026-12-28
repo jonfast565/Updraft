@@ -52,6 +52,7 @@ SessionState SeatState::state()
     }
 
     m_asked = now;
+
     const std::string id = session(base::Fs::readFile("/run/systemd/seats/seat0", 64 * 1024).value_or(std::string()));
 
     if (id.empty())
@@ -64,6 +65,7 @@ SessionState SeatState::state()
     options.maxOutput = 4096;
     const auto result =
         base::Process::run("loginctl", { "show-session", id, "-p", "Class", "-p", "LockedHint" }, options);
+
     return m_state = judge(result.ok() ? result.output : std::string());
 }
 

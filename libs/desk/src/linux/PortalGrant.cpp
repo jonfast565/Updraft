@@ -14,6 +14,7 @@ std::optional<PortalGrant> PortalGrant::read(const Json& results, std::string* w
     const auto fail = [why](const char* text)
     {
         *why = text;
+
         return std::nullopt;
     };
 
@@ -37,6 +38,7 @@ std::optional<PortalGrant> PortalGrant::read(const Json& results, std::string* w
 
         PortalStream out;
         out.node = std::uint32_t(*node);
+
         const auto pair = [&json](const char* key, double* a, double* b)
         {
             if (!json.contains(key))
@@ -47,6 +49,7 @@ std::optional<PortalGrant> PortalGrant::read(const Json& results, std::string* w
             const Json& one = json[key];
             *a = one[std::size_t(0)].asNumber();
             *b = one[std::size_t(1)].asNumber();
+
             return one.isArray() && one.size() == 2 && one[std::size_t(0)].isNumber() && one[std::size_t(1)].isNumber();
         };
 

@@ -97,6 +97,7 @@ std::optional<int> SetupMain::answered() const
     {
         std::string why;
         const auto code = CarriedWizard(m_options).run(m_args, &why);
+
         return code ? code : why.empty() ? refuseWizard() : fail(why, Failed);
     }
 #endif
@@ -109,6 +110,7 @@ int SetupMain::refuseWizard()
 {
     const std::string why = "This installer has no wizard. Run it from a command prompt as Administrator with /S, for "
                             "example: setup.exe /S. To deploy with Group Policy or Intune, use the .msi.";
+
 #ifdef _WIN32
     NoWizardNotice::show(why);
 #endif
@@ -163,6 +165,7 @@ void SetupMain::showPreparing()
     if (m_options.silent)
     {
         m_loading = std::make_unique<base::ConsoleProgress>();
+
         const auto showLoading = [this](double done, const std::string& stage)
         {
             m_loading->update(done, stage);
@@ -174,6 +177,7 @@ void SetupMain::showPreparing()
 
 #ifndef UPDRAFT_SETUP_CLI_ONLY
     m_preparing = std::make_unique<setup_ui::Preparing>();
+
     const auto showLoading = [this](double done, const std::string& stage)
     {
         m_preparing->update(done, QString::fromStdString(stage));
@@ -214,6 +218,7 @@ std::optional<int> SetupMain::loadInstalled()
     }
 
     std::string why;
+
     return m_session->loadInstalled(m_options.uninstallDir, &why) ? std::nullopt : std::optional(fail(why, Failed));
 }
 
@@ -276,6 +281,7 @@ std::optional<int> SetupMain::elevated()
 int SetupMain::runSilently()
 {
     base::ConsoleProgress bar;
+
     const auto redactLine = [this](const std::string& line)
     {
         return m_session->redact(line);
@@ -342,6 +348,7 @@ int SetupMain::runWizard()
                                              : isModifying()     ? Mode::Modify
                                              : isRepairing()     ? Mode::Repair
                                                                  : Mode::Install);
+
     window.show();
     QGuiApplication::setQuitOnLastWindowClosed(true);
     m_app->exec();

@@ -54,6 +54,7 @@ bool Script::read(const Json& o, Script* out, std::string* why)
     }
 
     *out = std::move(script);
+
     return true;
 }
 

@@ -33,6 +33,7 @@ std::string Win9xHost::machineName() const
 {
     char name[MAX_COMPUTERNAME_LENGTH + 1];
     DWORD n = sizeof name;
+
     return GetComputerNameA(name, &n) ? std::string(name, n) : std::string();
 }
 
@@ -130,6 +131,7 @@ std::string Win9xHost::programFolder()
     char path[MAX_PATH];
     const DWORD n = GetModuleFileNameA(nullptr, path, sizeof path);
     const std::string text(path, n);
+
     return text.substr(0, text.rfind('\\'));
 }
 
@@ -144,6 +146,7 @@ bool Win9xHost::cameByMsi() const
 {
     const auto by =
         NtSystem::version() >= 5 ? WinRegistry().read("HKLM\\Software\\Updraft", "InstalledBy") : std::nullopt;
+
     return by && by->shown() == "msi";
 }
 
@@ -241,6 +244,7 @@ std::unique_ptr<legacy::Stream> Win9xHost::openLog(const std::string& path)
 std::string Win9xHost::realPath(const std::string& folder) const
 {
     const std::string shortPath = Win::shortPath(folder);
+
     return shortPath.empty() ? folder : shortPath;
 }
 
@@ -261,6 +265,7 @@ std::string Win9xHost::systemVersion() const
     const DWORD version = GetVersion();
     const bool nt = !(version & 0x80000000);
     const std::string number = std::to_string(version & 0xff) + "." + std::to_string(version >> 8 & 0xff);
+
     return nt ? number + "." + std::to_string(version >> 16) : number;
 }
 
@@ -410,6 +415,7 @@ RunResult Win9xHost::runInstalled(const RunRequest& request)
     }
 
     const RunResult result = run(request);
+
     return result.end == RunResult::End::Unknown ? RunResult{ result.end, -1, "Windows cannot tell how it ended" }
                                                  : result;
 }
@@ -434,6 +440,7 @@ std::string Win9xHost::signerProblem(const std::string& file, const InstallerSpe
 {
     constexpr int kVista = 6;
     const bool ours = legacy::Paths::extension(file) == ".exe" && !(NtSigner::there() && NtSystem::version() >= kVista);
+
     return ours ? legacy::Authenticode(*this, programFolder()).problem(file, signer.subject)
                 : NtSigner::problem(file, signer.subject);
 }
@@ -523,6 +530,7 @@ std::string Win9xHost::commandCom()
     {
         // DOS says where it is
         const DWORD n = GetEnvironmentVariableA("COMSPEC", path, sizeof path);
+
         return n > 0 && n < sizeof path ? std::string(path, n) : "C:\\COMMAND.COM";
     }
 
@@ -555,6 +563,7 @@ RunResult Win9xHost::runScript(const RunRequest& request)
 
     std::string why;
     Win9xHost host;
+
     std::remove(result.c_str());
 
     if (Files::exists(host, result) || !Files::write(host, wrapper, text, &why))
@@ -591,6 +600,7 @@ RunResult Win9xHost::runScript(const RunRequest& request)
 
     const auto bytes = Files::read(host, result, 64, &why);
     const auto code = bytes ? BatchWrapper::exitCode(*bytes) : std::nullopt;
+
     std::remove(result.c_str());
     std::remove(wrapper.c_str());
     std::remove(outer.c_str());

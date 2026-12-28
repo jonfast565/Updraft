@@ -24,6 +24,7 @@ using keys::KnownFleet;
 std::string TrustOption::env(const char* name)
 {
     const char* v = std::getenv(name);
+
     return v ? v : "";
 }
 
@@ -112,6 +113,7 @@ TrustOption::Fetch TrustOption::fromServer(const std::string& server)
             if (reply.status != 200 || !reply.error.empty())
             {
                 *why = "the fleet server hands out no trust file";
+
                 return std::nullopt;
             }
 
@@ -135,10 +137,12 @@ std::shared_ptr<KnownFleet> TrustOption::fleetOf(const std::string& rootAt, std:
     if (!root)
     {
         *why = "the root certificate " + rootAt + ": " + *why;
+
         return nullptr;
     }
 
     const auto once = std::make_shared<KnownFleet>(std::string());
+
     once->setRoot(*root, why);
     return once;
 }
@@ -152,6 +156,7 @@ bool TrustOption::take(KnownFleet* fleet, const std::optional<Files>& found, boo
     if (bad && (chosen || !fleet->trust().file()))
     {
         *why = "the trust file is refused: " + refused;
+
         return false;
     }
 
@@ -193,6 +198,7 @@ std::shared_ptr<KnownFleet> TrustOption::fleet(const CommandLine& line, const Fe
     if (const std::string bad = fleet.problem(); !bad.empty())
     {
         *why = bad;
+
         return nullptr;
     }
 
@@ -200,6 +206,7 @@ std::shared_ptr<KnownFleet> TrustOption::fleet(const CommandLine& line, const Fe
     {
         *why =
             "this computer does not know your fleet's root certificate. Say which once: updraftctl fleet trust ROOT.pem, or give --root FILE";
+
         return nullptr;
     }
 
@@ -209,6 +216,7 @@ std::shared_ptr<KnownFleet> TrustOption::fleet(const CommandLine& line, const Fe
     if (!trustAt.empty() && !found)
     {
         *why = "the trust file " + trustAt + ": " + missing;
+
         return nullptr;
     }
 
@@ -220,6 +228,7 @@ std::shared_ptr<KnownFleet> TrustOption::fleet(const CommandLine& line, const Fe
     if (!fleet.trust().file())
     {
         *why = "there is no trust file (" + (missing.empty() ? std::string("give --trust FILE") : missing) + ")";
+
         return nullptr;
     }
 
@@ -240,6 +249,7 @@ std::shared_ptr<KnownFleet> TrustOption::fleet(const CommandLine& line, const Fe
 std::optional<Trust> TrustOption::find(const CommandLine& p, const Fetch& fetch, std::string* why)
 {
     const auto known = TrustOption::fleet(p, fetch, why);
+
     return known ? std::optional(known->trust()) : std::nullopt;
 }
 

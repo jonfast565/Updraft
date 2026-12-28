@@ -41,6 +41,7 @@ std::string SetupSystem::programFolder()
     char path[MAX_PATH];
     const DWORD n = GetModuleFileNameA(nullptr, path, sizeof path);
     const std::string text(path, n);
+
     return text.substr(0, text.rfind('\\'));
 }
 
@@ -63,6 +64,7 @@ std::string SetupSystem::folder() const
     }
 
     char windows[MAX_PATH] = "C:\\";
+
     GetWindowsDirectoryA(windows, sizeof windows);
     return NtSystem::shell95() ? WinComputer().places(true)["PROGRAMFILES"] + "\\Updraft"
                                : std::string(windows, 2) + "\\UPDRAFT";
@@ -80,6 +82,7 @@ std::string SetupSystem::badName(const std::string& name)
     const std::string ending = dot == std::string::npos ? std::string() : name.substr(dot + 1);
     const bool fits = first.size() <= 8 && ending.size() <= 3 && name.find(' ') == std::string::npos &&
                       ending.find('.') == std::string::npos;
+
     return fits || !NtSystem::win31() ? "" : "Names have at most 8 letters here.";
 }
 
@@ -161,6 +164,7 @@ std::vector<std::string> SetupSystem::sections(bool starts) const
 std::string SetupSystem::stop(const std::string& folder)
 {
     constexpr int kPatience = 5;
+
     m_window = std::make_unique<OpenWindow>(folder);
 
     if (!m_window->closed())
@@ -220,7 +224,9 @@ bool SetupSystem::run(const std::string& program, const std::string& arguments, 
     }
 
     CloseHandle(made.hThread);
+
     const bool ended = NtSystem::ended(made.hProcess, kPatience) && GetExitCodeProcess(made.hProcess, code);
+
     CloseHandle(made.hProcess);
     return ended;
 }
@@ -228,6 +234,7 @@ bool SetupSystem::run(const std::string& program, const std::string& arguments, 
 std::string SetupSystem::proof(const std::string& folder, const std::string& version)
 {
     unsigned long code = 1;
+
     return run(folder + "\\" + client(), "is-version " + version, &code) && code == 0
                ? ""
                : "Updraft doesn't run on this Windows.";
@@ -239,6 +246,7 @@ std::string SetupSystem::settle(const std::string& folder, bool starts)
     {
         // with another shell than the Program Manager there may be nobody to make it
         const std::string why = ProgramGroup::make(folder, starts && NtSystem::version() == 0);
+
         m_advice = why.empty() ? "" : why + "\nThere are no icons: open " + folder + "\\UPDRAFT.EXE.";
 
         WriteProfileStringA(kProfile, "Folder", folder.c_str());
@@ -256,6 +264,7 @@ std::string SetupSystem::settle(const std::string& folder, bool starts)
 
     // made by the client: Windows starts whichever program asks for it
     unsigned long code = 1;
+
     return run(folder + "\\" + client(), "service-install", &code) && code == 0 ? "" : "Windows made no service.";
 }
 
@@ -283,6 +292,7 @@ bool SetupSystem::open(const std::string& folder)
 bool SetupSystem::read(const std::string& file)
 {
     char windows[MAX_PATH] = "";
+
     GetWindowsDirectoryA(windows, sizeof windows);
     return start("\"" + std::string(windows) + "\\NOTEPAD.EXE\" " + file, windows);
 }

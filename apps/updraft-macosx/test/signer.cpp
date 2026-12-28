@@ -33,6 +33,7 @@ int main(int argc, char** argv)
     }
 
     const std::string why = legacy::Authenticode(host, argv[3]).problem(argv[1], argv[2]);
+
     std::puts(why.empty() ? "good" : why.c_str());
     return why.empty() ? 0 : 1;
 }

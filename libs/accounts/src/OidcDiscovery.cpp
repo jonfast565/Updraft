@@ -33,6 +33,7 @@ std::optional<OidcDiscovery> OidcDiscovery::parse(std::string_view json, const s
     const auto refuse = [why](const char* text)
     {
         *why = text;
+
         return std::nullopt;
     };
 

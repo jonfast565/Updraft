@@ -25,6 +25,7 @@ std::string DiskImage::formatOf(const std::string& file)
     const std::size_t dot = file.find_last_of("./\\");
     const std::string end =
         dot == std::string::npos || file[dot] != '.' ? std::string() : Text::lower(file.substr(dot + 1));
+
     return knownFormat(end) ? end : std::string();
 }
 
@@ -102,6 +103,7 @@ std::string DiskImage::read(const std::string& json, const std::string& file, co
     }
 
     constexpr std::int64_t most = std::int64_t(1) << 50;
+
     out->disk = (*parsed)["virtual-size"].integer().value_or(0);
     out->file = (*parsed)["actual-size"].integer().value_or(0);
     return out->disk > 0 && out->disk <= most && out->file >= 0 && out->file <= most

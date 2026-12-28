@@ -11,6 +11,7 @@ using std::chrono::milliseconds;
 std::string WakeLine::urlFor(const std::string& reportUrl)
 {
     const std::string end = "/v1/report";
+
     return reportUrl.ends_with(end) ? reportUrl.substr(0, reportUrl.size() - end.size()) + "/v1/live" : std::string();
 }
 
@@ -29,6 +30,7 @@ WakeLine::WakeLine(io::Scheduler& scheduler, std::unique_ptr<io::HttpClient> htt
                  options.transports = m_settings.transports;
                  options.retry = m_settings.retry;
                  options.longestRetry = m_settings.longestRetry;
+
                  return options;
              }(),
              {
@@ -43,6 +45,7 @@ WakeLine::WakeLine(io::Scheduler& scheduler, std::unique_ptr<io::HttpClient> htt
              })
 {
     m_line.watch({ "commands", "settings", "help", "trust", "updates" });
+
     const auto callback = [this]
     {
         m_waking = true;
@@ -110,6 +113,7 @@ void WakeLine::wakeLater()
 {
     const double wait = std::min(double(m_settings.retry.count()) * double(1 << std::min(m_failures++, 12)),
                                  double(m_settings.longestRetry.count()));
+
     m_notBefore =
         Clock::now() + milliseconds(std::int64_t(wait * std::uniform_real_distribution<double>(0.5, 1.5)(m_random)));
 }

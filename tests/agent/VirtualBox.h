@@ -2,7 +2,7 @@
 // | File:        VirtualBox.h                                                                        |
 // | Description: VBoxManage: keeps the VMs it was told to make, by UUID.                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/VirtualBoxHost.h"
@@ -42,6 +42,7 @@ struct VirtualBox
     static std::string after(const std::vector<std::string>& a, const std::string& option)
     {
         const auto it = std::ranges::find(a, option);
+
         return it == a.end() || it + 1 == a.end() ? std::string() : *(it + 1);
     }
 

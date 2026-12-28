@@ -19,6 +19,7 @@ std::string Writer::begin(const legacy::StuffIt::Entry& e)
     }
 
     m_folders.resize(e.path.size());
+
     const MacFolder in = m_folders.back();
 
     if (in.item(e.path.back(), &m_file) != fnfErr)
@@ -48,6 +49,7 @@ bool Writer::describe(const legacy::StuffIt::Entry& e)
     constexpr unsigned short kOnDesk = 0x0001;
     constexpr unsigned short kPlaced = 0x0100;
     CInfoPBRec pb = {};
+
     const auto here = [&]
     {
         pb.hFileInfo.ioNamePtr = m_file.name;

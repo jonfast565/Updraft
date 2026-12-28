@@ -29,10 +29,13 @@ void PackagerUiBench::tabTo(const QString& name) const
     }
 
     UPDRAFT_COMPARE(focused(), name);
+
     const QQuickItem* at = w->activeFocusItem(); // and it is in sight
+
     const auto inSight = [this, at]
     {
         const QRectF where = at->mapRectToScene(QRectF(0, 0, at->width(), at->height()));
+
         return where.top() >= 0 && where.bottom() <= w->height();
     };
 
@@ -50,6 +53,7 @@ void PackagerUiBench::look(const QString& name) const
     }
 
     const QSize was = w->size();
+
     w->resize(w->minimumSize());
     test::Wait::wait(100);
     test::QuickLook::snapBoth(w, name + "-small");

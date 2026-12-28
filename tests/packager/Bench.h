@@ -3,7 +3,7 @@
 // | Description: A temporary folder and release key in which packager tests make files and look at   |
 // |              them.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/MacMaker.h"
@@ -38,6 +38,7 @@ struct Bench
     packager::Finding look(const std::string& path)
     {
         auto currentLook = packager::Recognizer().look(path, &why);
+
         REQUIRE_MESSAGE(currentLook, path << ": " << why);
         return *currentLook;
     }
@@ -53,6 +54,7 @@ struct Bench
     static std::string unsignedApp(const std::string& folder)
     {
         const std::string app = test::MacMaker::app(folder, "Demo", "org.example.demo", "1", false);
+
         REQUIRE(base::Process::run("/usr/bin/codesign", { "--remove-signature", app + "/Contents/MacOS/Demo" }).ok());
         return app;
     }

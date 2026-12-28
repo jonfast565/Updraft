@@ -40,6 +40,7 @@ NtJob::~NtJob()
 bool NtJob::add(HANDLE process) const
 {
     const auto assign = NtCalls::find<AssignJob>(NtCalls::kKernel, "AssignProcessToJobObject");
+
     return m_job && assign && assign(m_job, process);
 }
 

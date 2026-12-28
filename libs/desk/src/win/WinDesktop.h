@@ -3,7 +3,7 @@
 // | Description: Windows: captures the screen and puts in input, for one person's session or for     |
 // |              whatever is on the screen.                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../PointerTeller.h"
@@ -104,6 +104,7 @@ public:
     void onEnded(EndedFn f) override
     {
         const std::lock_guard lock(m_lock);
+
         m_ended = std::move(f);
     }
 

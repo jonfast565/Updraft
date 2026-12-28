@@ -31,6 +31,7 @@ OSErr MacFile::spec(const std::string& path, FSSpec* out)
     }
 
     Str255 name;
+
     pstring(path.find(':') == std::string::npos ? path + ":" : path,
             name); // a disk: without a colon the system looks in the current folder
     return Hfs::spec(0, 0, name, out);
@@ -67,6 +68,7 @@ bool MacFile::isFolder(const std::string& path)
     pb.hFileInfo.ioNamePtr = fsSpec.name;
     pb.hFileInfo.ioVRefNum = fsSpec.vRefNum;
     pb.hFileInfo.ioDirID = fsSpec.parID;
+
     return PBGetCatInfoSync(&pb) == noErr && (pb.hFileInfo.ioFlAttrib & 0x10);
 }
 
@@ -77,6 +79,7 @@ std::int64_t MacFile::dataSize(const FSSpec& where)
     pb.hFileInfo.ioNamePtr = spec.name;
     pb.hFileInfo.ioVRefNum = spec.vRefNum;
     pb.hFileInfo.ioDirID = spec.parID;
+
     return PBGetCatInfoSync(&pb) == noErr && !(pb.hFileInfo.ioFlAttrib & 0x10) ? pb.hFileInfo.ioFlLgLen : -1;
 }
 
@@ -95,12 +98,14 @@ bool MacFile::makeFolder(const std::string& path)
     const std::size_t cut = path.rfind(':');
     FSSpec fsSpec;
     long made;
+
     return makeFolder(path.substr(0, cut)) && spec(path, &fsSpec) == fnfErr && Hfs::makeFolder(fsSpec, &made) == noErr;
 }
 
 bool MacFile::remove(const std::string& path)
 {
     FSSpec fsSpec;
+
     return spec(path, &fsSpec) == noErr && Hfs::remove(fsSpec) == noErr;
 }
 
@@ -113,6 +118,7 @@ bool MacFile::rename(const std::string& from, const std::string& to) // within o
 
     FSSpec fsSpec;
     Str255 name;
+
     pstring(to.substr(to.rfind(':') + 1), name);
     return spec(from, &fsSpec) == noErr && Hfs::rename(fsSpec, name) == noErr &&
            FlushVol(nullptr, fsSpec.vRefNum) == noErr;
@@ -125,6 +131,7 @@ bool MacFile::folderId(const std::string& path, long* id)
     if (path.find(':') == std::string::npos)
     {
         *id = kRootFolder;
+
         return true;
     }
 
@@ -144,6 +151,7 @@ bool MacFile::folderId(const std::string& path, long* id)
     }
 
     *id = pb.dirInfo.ioDrDirID;
+
     return true;
 }
 

@@ -13,6 +13,7 @@ using App = QCoreApplication;
 int main(int argc, char** argv)
 {
     App app(argc, argv);
+
     updraft::test::QtPump::install();
     return updraft::test::Main::run(argc, argv);
 }

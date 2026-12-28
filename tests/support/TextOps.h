@@ -3,7 +3,7 @@
 // | Description: String operations that stay lenient as Qt's are: empty when out of range, 0 for a   |
 // |              bad number.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // String operations the suites use whose standard spelling would change behaviour: out-of-range positions give an
@@ -57,6 +57,7 @@ public:
     static std::int64_t toInt(std::string_view s, bool* ok = nullptr, int base = 10)
     {
         s = s.substr(0, s.find('\0'));
+
         std::int64_t v = 0;
         const bool good = base::Text::toInt64(base::Text::trimmed(s), &v, base);
 
@@ -225,6 +226,7 @@ public:
     static std::string number(double v)
     {
         char buf[64];
+
         std::snprintf(buf, sizeof buf, "%g", v);
         return buf;
     }
@@ -237,6 +239,7 @@ public:
         for (std::size_t at = 0;;)
         {
             const auto next = sep.empty() ? std::string_view::npos : s.find(sep, at);
+
             list.push_back(s.substr(at, next == std::string_view::npos ? std::string_view::npos : next - at));
 
             if (next == std::string_view::npos)
@@ -362,6 +365,7 @@ public:
 
         std::ranges::sort(order);
         order.erase(std::unique(order.begin(), order.end()), order.end());
+
         std::string out;
         std::size_t from = 0;
 

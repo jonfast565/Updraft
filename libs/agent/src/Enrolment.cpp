@@ -47,6 +47,7 @@ bool Enrolment::read(const std::string& file, const std::string& sha256, Request
     const auto fail = [why](const std::string& reason)
     {
         *why = reason;
+
         return false;
     };
 
@@ -93,6 +94,7 @@ std::optional<Json> Enrolment::ownFile(const Request& request, std::string* why)
         if (!parsed || !parsed->isObject())
         {
             *why = request.config + ": " + (why->empty() ? "it is not an object" : *why);
+
             return std::nullopt;
         }
 
@@ -102,10 +104,12 @@ std::optional<Json> Enrolment::ownFile(const Request& request, std::string* why)
     if (request.server.empty() || (request.rootFile.empty() && request.root.empty()))
     {
         *why = "there is no " + request.config + " yet: give --server and --root";
+
         return std::nullopt;
     }
 
     Json object = Json::Object{};
+
     object.set("scope", request.scope == Scope::User ? "user" : "system").set("products", Json::Array{});
     return object;
 }
@@ -124,6 +128,7 @@ bool Enrolment::setRoot(const Request& request, Json* object, std::string* why)
     if (!root)
     {
         *why = (request.root.empty() ? request.rootFile : "the root certificate") + ": " + *why;
+
         return false;
     }
 
@@ -138,6 +143,7 @@ bool Enrolment::setRoot(const Request& request, Json* object, std::string* why)
     {
         *why = "this machine belongs to a fleet with another root certificate: remove " + request.config +
                " and its state first";
+
         return false;
     }
 
@@ -155,6 +161,7 @@ void Enrolment::setServer(const std::string& server, Json* object)
     const std::string url = reportUrl(server);
     Json report = (*object)["report"].isObject() ? (*object)["report"]
                                                  : Json().set("commands", true).set("live", true).set("identify", true);
+
     object->set("report", report.set("url", url));
 
     if (!object->contains("source") && !object->contains("policy_repo"))
@@ -171,6 +178,7 @@ std::optional<AgentConfig> Enrolment::prepare(const Request& request, std::strin
     const auto fail = [why](const std::string& reason)
     {
         *why = reason;
+
         return std::nullopt;
     };
 
@@ -189,6 +197,7 @@ std::optional<AgentConfig> Enrolment::prepare(const Request& request, std::strin
     }
 
     setServer(request.server, &*object);
+
     const std::string text = object->dump(2) + "\n";
     auto config = AgentConfig::fromJson(text, why);
 
@@ -215,6 +224,7 @@ std::optional<AgentConfig> Enrolment::prepare(const Request& request, std::strin
     }
 
     const auto body = [](const std::string&, const std::string&) {};
+
     MachineCopy::settle(&*config, true, body, MachineCopy::hardware());
     return config;
 }
@@ -235,9 +245,11 @@ void Enrolment::join(const AgentConfig& config, const std::string& code, std::un
         nullptr
     });
     std::string why;
+
     run->identity.load(&why); // a damaged one is replaced: the machine is joining anyway
     run->joining =
         std::make_unique<Joining>(run->identity, std::move(http), config.report.url, config.github.userAgent);
+
     auto onJoined = [run, dir = config.stateDir, file = config.enrolCode.empty() ? std::string() : config.file,
                      done = std::move(done)](const Joining::Result& r)
     {

@@ -191,6 +191,7 @@ void Evidence::versionReach(const Plan& plan, const Inventory& inventory, Observ
     for (int i = 0; i < last; ++i)
     {
         const std::size_t ring = std::size_t(i);
+
         earlier += reach[ring];
         observation->reach[ring] = plan.rings[ring].target.groups.empty() ? -1 : reach[ring];
     }

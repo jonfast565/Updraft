@@ -51,6 +51,7 @@ std::optional<ProxySpec> ProxySpec::parse(const std::string& url, std::string* e
 
     const std::string& info = parsedUrl->userInfo();
     const std::size_t colon = info.find(':');
+
     spec.user = base::Url::percentDecode(info.substr(0, colon));
 
     if (colon != std::string::npos)

@@ -120,6 +120,7 @@ bool MacOSXComputer::administrator() const
 std::optional<std::string> MacOSXComputer::variable(const std::string& name) const
 {
     const char* v = getenv(name.c_str());
+
     return v ? std::optional<std::string>(v) : std::nullopt;
 }
 
@@ -149,6 +150,7 @@ std::string MacOSXComputer::find(const std::string& program) const
 int MacOSXComputer::mode(const std::string& path) const
 {
     struct stat info;
+
     return stat(path.c_str(), &info) == 0 ? int(info.st_mode & 07777) : -1;
 }
 
@@ -161,6 +163,7 @@ std::string MacOSXComputer::linkTarget(const std::string& path) const
 {
     char target[PATH_MAX];
     const ssize_t n = readlink(path.c_str(), target, sizeof target);
+
     return n > 0 ? std::string(target, std::size_t(n)) : std::string();
 }
 
@@ -224,6 +227,7 @@ std::string MacOSXComputer::makeShortcut(const legacy::Shortcut& s)
     }
 
     text += " \"$@\"\n";
+
     std::FILE* file = std::fopen(s.path.c_str(), "wb");
 
     if (!file)
@@ -232,6 +236,7 @@ std::string MacOSXComputer::makeShortcut(const legacy::Shortcut& s)
     }
 
     const bool whole = std::fwrite(text.data(), 1, text.size(), file) == text.size();
+
     return std::fclose(file) == 0 && whole && setMode(s.path, 0755) ? std::string() : failed;
 }
 

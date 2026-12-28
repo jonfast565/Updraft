@@ -24,6 +24,7 @@ QString Approvals::waitsAs(const QString& account) const
 void Approvals::approve(const char* file)
 {
     UPDRAFT_TRY(test::QuickLook::item(w(), "rootSummary"), 5000);
+
     auto pick = [path = QString::fromStdString(at(file))]
     {
         return path;

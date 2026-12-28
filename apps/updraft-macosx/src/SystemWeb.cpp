@@ -16,10 +16,12 @@ std::unique_ptr<legacy::Stream> SystemWeb::fetch(const legacy::Address& file, co
     {
         // it would be told to the server too
         *why = "a proxy with a password cannot be used for https on this Mac";
+
         return nullptr;
     }
 
     auto otherAnswer = std::make_unique<Answer>(file, own, patience);
+
     return otherAnswer->ask(answer, why) ? std::move(otherAnswer) : nullptr;
 }
 

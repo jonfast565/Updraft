@@ -28,6 +28,7 @@ using Clock = std::chrono::steady_clock;
 int Client::remaining(Clock::time_point end)
 {
     const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(end - Clock::now()).count();
+
     return left > 0 ? int(left) : 0;
 }
 
@@ -78,6 +79,7 @@ public:
     bool write(std::string_view data)
     {
         DWORD n = 0;
+
         return WriteFile(m_h, data.data(), DWORD(data.size()), &n, nullptr) && n == data.size();
     }
 
@@ -163,6 +165,7 @@ public:
 
         addr.sun_family = AF_UNIX;
         std::memcpy(addr.sun_path, path.c_str(), path.size() + 1);
+
         const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
 
         if (fd < 0)
@@ -171,9 +174,12 @@ public:
         }
 
         auto ch = std::make_unique<Channel>(fd);
+
         ::fcntl(fd, F_SETFD, FD_CLOEXEC);
+
 #ifdef SO_NOSIGPIPE
         const int one = 1;
+
         ::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
 #endif
 

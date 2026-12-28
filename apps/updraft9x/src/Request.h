@@ -2,7 +2,7 @@
 // | File:        Request.h                                                                           |
 // | Description: One question to a server, up to its answer.                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "NtWebHandle.h"
@@ -36,6 +36,7 @@ public:
     std::ptrdiff_t read(char* to, std::size_t max) const
     {
         DWORD n = 0;
+
         return m_w.read(m_request, to, DWORD(std::min<std::size_t>(max, 16 * 1024)), &n) ? std::ptrdiff_t(n) : -1;
     }
 
@@ -56,6 +57,7 @@ private:
     {
         DWORD code = 0;
         DWORD size = sizeof code;
+
         m_w.headers(m_request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
                     &code, &size, WINHTTP_NO_HEADER_INDEX);
         return code;

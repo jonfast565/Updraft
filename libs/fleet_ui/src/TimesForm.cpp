@@ -100,6 +100,7 @@ int indexOf(const Span (&all)[N], int minutes)
     };
 
     const auto it = std::find_if(std::begin(all), std::end(all), matches);
+
     return it == std::end(all) ? int(N) - 1 : int(it - std::begin(all));
 }
 
@@ -136,23 +137,30 @@ QTime TimesForm::timeOf(const QString& text)
 void TimesForm::begin(const QString& name, const std::optional<TaskSchedule>& as)
 {
     const TaskSchedule schedule = as.value_or(TaskSchedule{});
+
     m_on = as.has_value();
     m_name = as ? QString::fromStdString(schedule.name) : name.left(int(TaskSchedule::kMaxName));
     m_kind = int(schedule.kind);
     m_days = schedule.days;
+
     const bool once = schedule.kind == TaskSchedule::Kind::Once;
+
     m_time = QTime(0, 0)
                  .addSecs(60 * (once ? schedule.date.minuteOfDay() : schedule.atMinute))
                  .toString(QStringLiteral("HH:mm"));
+
     const base::LocalDateTime last =
         base::LocalTime::addDays(base::LocalTime::fromUtc(schedule.until), -1); // `until` is the first moment after it
     const QDate day = !as    ? QDate::currentDate().addDays(kLastsDays)
                       : once ? QDate(schedule.date.year, schedule.date.month, schedule.date.day)
                              : QDate(last.year, last.month, last.day);
+
     m_date = day.toString(Qt::ISODate);
     m_interval = as ? indexOf(kIntervals, schedule.everyMinutes) : kHourly;
     m_wait = as ? indexOf(kWaits, schedule.windowMinutes) : kTwoHours;
+
     const bool words = schedule.kind == TaskSchedule::Kind::Rule;
+
     m_rule = words ? QString::fromStdString(schedule.rule.text()) : tr("every weekday at 09:00");
     m_from = words ? QString::fromStdString(RuleTimes::writeDay(schedule.rule.start()))
                    : QDate::currentDate().toString(Qt::ISODate); // sent again, every other week keeps its rhythm
@@ -169,6 +177,7 @@ void TimesForm::put(T* field, const T& value)
     }
 
     *field = value;
+
     look();
 }
 
@@ -468,6 +477,7 @@ QDateTime TimesForm::shown(base::TimePoint at)
 void TimesForm::workOut(const TaskSchedule& times)
 {
     const auto now = base::Time::now();
+
     m_ruleProblem = QString::fromStdString(times.rule.problem());
 
     if (!m_ruleProblem.isEmpty())
@@ -505,6 +515,7 @@ void TimesForm::addDay(const TaskSchedule& times, RuleTimes::Day day, base::Time
 QDate TimesForm::firstMonth() const
 {
     const QDate first = m_runs.isEmpty() ? QDate::currentDate() : m_runs.firstKey();
+
     return QDate(first.year(), first.month(), 1);
 }
 

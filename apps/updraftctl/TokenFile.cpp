@@ -5,12 +5,14 @@
 std::map<std::string, std::string>& TokenFile::all()
 {
     static std::map<std::string, std::string> tokens;
+
     return tokens;
 }
 
 std::string TokenFile::text(const std::string& path)
 {
     const auto it = all().find(path);
+
     return it == all().end() ? std::string() : it->second;
 }
 
@@ -37,6 +39,7 @@ bool TokenFile::loadAt(const std::vector<std::string>& args, std::size_t index, 
         if (!token)
         {
             *why = name + " " + path + ": " + *why;
+
             return false;
         }
 

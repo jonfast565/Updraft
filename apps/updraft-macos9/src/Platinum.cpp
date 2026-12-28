@@ -18,6 +18,7 @@ ControlHandle control(WindowPtr window, const Rect& place, const unsigned char* 
                       short kind, long reference)
 {
     Rect rect = place;
+
     return appearance() ? NewControl(window, &rect, title, true, value, 0, most, kind, reference)
                         : Classic::make(window, place, title, value, most, kind, reference);
 }

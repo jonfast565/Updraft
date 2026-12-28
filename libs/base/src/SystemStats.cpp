@@ -43,6 +43,7 @@ double SystemStats::gigabytes(std::int64_t bytes, int decimals)
     }
 
     const double scale = std::pow(10.0, decimals);
+
     return std::round(double(bytes) / kGiB * scale) / scale;
 }
 
@@ -55,6 +56,7 @@ double SystemStats::cpuPercent(const CpuTimes& before, const CpuTimes& after)
 
     const double busy = double(after.busy - before.busy);
     const double total = double(after.total - before.total);
+
     return std::round(std::min(100.0, busy / total * 100.0) * 10.0) / 10.0;
 }
 
@@ -133,6 +135,7 @@ bool SystemStats::field(std::string_view line, std::string_view key, std::uint64
     }
 
     *kib = std::uint64_t(n);
+
     return true;
 }
 
@@ -293,6 +296,7 @@ SystemStats::Space SystemStats::memory()
     // what Activity Monitor calls memory used: app memory (without what can be purged), wired and compressed
     const std::int64_t pages = std::int64_t(vm.internal_page_count) - std::int64_t(vm.purgeable_count) +
                                std::int64_t(vm.wire_count) + std::int64_t(vm.compressor_page_count);
+
     space.totalBytes = total;
     space.usedBytes = std::clamp<std::int64_t>(pages * std::int64_t(sysconf(_SC_PAGESIZE)), 0, total);
 #elif defined(__HAIKU__)

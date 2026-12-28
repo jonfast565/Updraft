@@ -48,6 +48,7 @@ bool Value::name(const std::string& s, std::size_t max, std::string_view allowed
     const auto matches = [&](char ch)
     {
         const auto c = static_cast<unsigned char>(ch);
+
         return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
                allowed.find(ch) != std::string_view::npos;
     };

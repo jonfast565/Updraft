@@ -13,6 +13,7 @@ SessionQuickWorld::SessionQuickWorld(const std::function<void(test::AccountsServ
     : test::FleetPeople(setUp)
 {
     core.session()->setStore(&kept);
+
     const auto onNotice = [this](const QString& text)
     {
         said << text;
@@ -49,6 +50,7 @@ void SessionQuickWorld::browse(const std::string& url)
     io::EventLoop loop;
     io::CurlHttpClient http(loop);
     io::HttpClient::Handlers handlers;
+
     handlers.onResponse = [&](const io::HttpResponse& r)
     {
         to = r.header("Location");
@@ -63,6 +65,7 @@ void SessionQuickWorld::browse(const std::string& url)
     io::HttpRequest request;
     request.url = url;
     const auto call = http.send(request, std::move(handlers));
+
     loop.run();
     test::Fetch::run("GET", to, "");
 }
@@ -82,6 +85,7 @@ void SessionQuickWorld::end(const std::string& user)
     const auto endSessions = [&]
     {
         auto& store = s.server().accounts().store();
+
         store.endSessions(store.byName(user)->id);
     };
 

@@ -23,6 +23,7 @@ Observation seen(base::TimePoint now, std::vector<int> reach = { 10 })
     Observation observation;
     observation.now = now;
     observation.reach = std::move(reach);
+
     return observation;
 }
 
@@ -46,6 +47,7 @@ public:
     void aNewPlanIsReadyForItsFirstRingOnly()
     {
         const Verdict verdict = Judge::evaluate(Make::version(), seen(kT0, {}));
+
         REQUIRE(verdict.phase == Phase::Ready);
         UPDRAFT_COMPARE(verdict.next, 0);
         REQUIRE(verdict.canApprove());
@@ -58,8 +60,11 @@ public:
     {
         const Plan plan = started();
         Observation observation = seen(kT0 + hours(100));
+
         Make::answers(&observation, 0, Outcome::Failed, 2, kT0 + hours(1));
+
         Verdict verdict = Judge::evaluate(plan, observation);
+
         REQUIRE(verdict.phase == Phase::Waiting); // however long ago it was signed
         REQUIRE(!verdict.canApprove());
         REQUIRE(verdict.canOverride());
@@ -75,10 +80,13 @@ public:
     {
         const Plan plan = started();
         Observation observation = seen(kT0 + hours(100));
+
         Make::answers(&observation, 0, Outcome::Healthy, 2, kT0 + hours(1));
         Make::answers(&observation, 0, Outcome::Waiting, 5, kT0 + hours(1));
         Make::answers(&observation, 0, Outcome::Refused, 1, kT0 + hours(1));
+
         const Verdict verdict = Judge::evaluate(plan, observation);
+
         REQUIRE(verdict.phase == Phase::Waiting);
         UPDRAFT_COMPARE(verdict.rings[0].healthy, 2);
         UPDRAFT_COMPARE(verdict.rings[0].refused, 1);
@@ -89,17 +97,22 @@ public:
     {
         const Plan plan = started(); // at most 20%
         Observation observation = seen(kT0 + hours(2));
+
         Make::answers(&observation, 0, Outcome::Healthy, 8, kT0 + hours(1));
         Make::answers(&observation, 0, Outcome::Failed, 2, kT0 + hours(1));
         REQUIRE(Judge::evaluate(plan, observation).phase == Phase::Soaking); // exactly 20%
         Make::answers(&observation, 0, Outcome::Failed, 1, kT0 + hours(1));
+
         const Verdict verdict = Judge::evaluate(plan, observation);
+
         REQUIRE(verdict.phase == Phase::Halted);
         UPDRAFT_COMPARE(verdict.haltedRing, 0);
         REQUIRE(verdict.reason.find("3 of the 11 machines that answered failed (27%); the guard rail allows 20%") !=
                 std::string::npos);
+
         Plan strict = plan;
         strict.rings[0].guard.maxFailurePercent = 0;
+
         observation.answers.resize(9); // 8 healthy, 1 failed
         REQUIRE(Judge::evaluate(strict, observation).phase == Phase::Halted);
     }
@@ -109,10 +122,13 @@ public:
     {
         const Plan plan = started();
         Observation observation = seen(kT0 + hours(7));
+
         Make::answers(&observation, 0, Outcome::Healthy, 2, kT0 + hours(1));
         Make::answers(&observation, 0, Outcome::Healthy, 1, kT0 + hours(5));
         Make::answers(&observation, 0, Outcome::Healthy, 4, kT0 + hours(6)); // later ones don't start it again
+
         Verdict verdict = Judge::evaluate(plan, observation);
+
         REQUIRE(verdict.phase == Phase::Soaking);
         REQUIRE(verdict.left == hours(2));
         observation.now = kT0 + hours(9) - std::chrono::seconds(1);
@@ -128,6 +144,7 @@ public:
     {
         const Plan plan = started();
         Observation observation = seen(kT0 + hours(4) + minutes(55));
+
         Make::answers(&observation, 0, Outcome::Healthy, 4, kT0 + hours(1));
         REQUIRE(Judge::evaluate(plan, observation).phase == Phase::Soaking);
         observation.answers[0].outcome = observation.answers[1].outcome = Outcome::Failed; // two went back after all
@@ -140,10 +157,13 @@ public:
     {
         const Plan plan = started(2);
         Observation observation = seen(kT0 + hours(11), { -1, 1000 });
+
         Make::answers(&observation, 0, Outcome::Healthy, 6, kT0 + hours(1));
         Make::answers(&observation, 0, Outcome::Failed, 4, kT0 + hours(10) + minutes(30));
         Make::answers(&observation, 1, Outcome::Healthy, 900, kT0 + hours(10) + minutes(40));
+
         const Verdict verdict = Judge::evaluate(plan, observation);
+
         REQUIRE(verdict.phase == Phase::Halted);
         UPDRAFT_COMPARE(verdict.haltedRing, 0);
         REQUIRE(!verdict.canApprove());
@@ -154,8 +174,11 @@ public:
     {
         const Plan plan = started();
         Observation observation = seen(kT0 - hours(24 * 365));
+
         Make::answers(&observation, 0, Outcome::Healthy, 5, kT0 + hours(1));
+
         Verdict verdict = Judge::evaluate(plan, observation);
+
         REQUIRE(verdict.phase == Phase::Soaking);
         REQUIRE(verdict.left == hours(4));
 
@@ -174,12 +197,15 @@ public:
     {
         const Plan plan = started();
         Observation observation = seen(kT0 + hours(6));
+
         Make::answers(&observation, 0, Outcome::Healthy, 3, kT0 + hours(1));
         REQUIRE(Judge::evaluate(plan, observation).phase == Phase::Ready);
         observation.answers[2].outcome = Outcome::Waiting; // went offline
         REQUIRE(Judge::evaluate(plan, observation).phase == Phase::Waiting);
         observation.answers.pop_back(); // gone from the fleet
+
         const Verdict verdict = Judge::evaluate(plan, observation);
+
         REQUIRE(verdict.phase == Phase::Waiting);
         UPDRAFT_COMPARE(verdict.rings[0].waiting, 8);
     }
@@ -189,20 +215,27 @@ public:
     {
         Plan plan = started();
         Observation observation = seen(kT0 + hours(2));
+
         Make::answers(&observation, 0, Outcome::Healthy, 2, kT0 + hours(1));
         Make::answers(&observation, 0, Outcome::Failed, 2, kT0 + hours(1));
         REQUIRE(Judge::record(&plan, observation));
         REQUIRE(plan.halt);
         UPDRAFT_COMPARE(plan.events.size(), std::size_t(1));
+
         const std::string reason = plan.halt->reason;
+
         Make::answers(&observation, 0, Outcome::Healthy, 200, kT0 + hours(2));
         observation.now = kT0 + hours(100);
+
         Verdict verdict = Judge::evaluate(plan, observation);
+
         REQUIRE(verdict.phase == Phase::Halted);
         REQUIRE(!verdict.newHalt);
         UPDRAFT_COMPARE(verdict.reason, reason);
-        REQUIRE(!Judge::record(&plan, observation));                  // nothing new to write
+        REQUIRE(!Judge::record(&plan, observation)); // nothing new to write
+
         const auto back = PlanCodec::decode(PlanCodec::encode(plan)); // nor does closing the console
+
         REQUIRE(back);
         REQUIRE(Judge::evaluate(*back, observation).phase == Phase::Halted);
     }
@@ -211,17 +244,24 @@ public:
     {
         Plan plan = started();
         Observation observation = seen(kT0 + hours(2));
+
         Make::answers(&observation, 0, Outcome::Healthy, 2, kT0 + hours(1));
         Make::answers(&observation, 0, Outcome::Failed, 2, kT0 + hours(1));
+
         const Verdict halted = Judge::evaluate(plan, observation);
+
         UPDRAFT_COMPARE(halted.failures(), (std::vector<int>{ 2 }));
+
         ApprovedRing next = Make::record(kT0 + hours(2), 100);
         next.override = Override{ "known bad disks", "halted", halted.failures() };
+
         plan.approvedRings.push_back(next);
         observation.reach = { -1, 40 };
         REQUIRE(Judge::evaluate(plan, observation).phase == Phase::Waiting);
         Make::answers(&observation, 0, Outcome::Failed, 1, kT0 + hours(3));
+
         const Verdict verdict = Judge::evaluate(plan, observation);
+
         REQUIRE(verdict.phase == Phase::Halted);
         UPDRAFT_COMPARE(verdict.haltedRing, 0);
     }
@@ -230,12 +270,17 @@ public:
     {
         Plan plan = started(3);
         Observation observation = seen(kT0 + hours(21), { -1, -1, 10 });
+
         REQUIRE(Judge::evaluate(plan, observation).phase == Phase::Waiting);
         Make::answers(&observation, 2, Outcome::Healthy, 5, kT0 + hours(20) + minutes(10));
         REQUIRE(Judge::evaluate(plan, observation).phase == Phase::Soaking);
+
         Observation bad = observation;
+
         Make::answers(&bad, 2, Outcome::Failed, 5, kT0 + hours(21));
+
         const Verdict halted = Judge::evaluate(plan, bad);
+
         REQUIRE(halted.phase == Phase::Halted);
         REQUIRE(!halted.canOverride()); // there is no further ring to go on to
         REQUIRE(Judge::haltNote(plan).find("nothing left to stop") != std::string::npos);
@@ -268,14 +313,17 @@ public:
         };
 
         plan.approvedRings.push_back(ring);
+
         Observation observation = seen(kT0 + minutes(5), { 2 });
         observation.known = { "cmd-a" };
+
         REQUIRE(Judge::record(&plan, observation));
         REQUIRE(plan.approvedRings[0].sends[0].confirmed);
         UPDRAFT_COMPARE(plan.approvedRings[0].sends.size(), std::size_t(2)); // it may still be on its way
         observation.now = kT0 + minutes(11);
         REQUIRE(Judge::record(&plan, observation));
         UPDRAFT_COMPARE(plan.addressed(), (std::vector<std::string>{ Make::id(1) }));
+
         // all of a ring lost: it is unsigned again, and a halt it had overridden is back
         Plan otherPlan = plan;
         ApprovedRing second;
@@ -310,8 +358,11 @@ public:
         Plan plan = Make::script();
         ApprovedRing ring;
         ring.at = kT0;
+
         plan.approvedRings.push_back(ring);
+
         const Verdict verdict = Judge::evaluate(plan, seen(kT0 + hours(99), { 0 }));
+
         REQUIRE(verdict.phase == Phase::Waiting);
         REQUIRE(verdict.canOverride());
         REQUIRE(verdict.reason.find("nothing to judge") != std::string::npos);
@@ -327,12 +378,14 @@ public:
         {
             const auto now = Members::through(plan, i, inv);
             const std::set<std::string> set(now.begin(), now.end());
+
             REQUIRE(std::includes(set.begin(), set.end(), before.begin(), before.end()));
             before = set;
         }
 
         UPDRAFT_COMPARE(before.size(), std::size_t(500));
         UPDRAFT_COMPARE(Members::through(plan, 0, inv).size(), std::size_t(50));
+
         // asked again, and with other machines around: the same choice
         Inventory more = inv;
 
@@ -379,7 +432,9 @@ public:
         }
 
         UPDRAFT_COMPARE(all.size(), std::size_t(400));
+
         Inventory joined = inv;
+
         joined.machines.push_back(Make::machine("ffffffffffffffff"));
         UPDRAFT_COMPARE(Members::added(plan, 2, joined), (std::vector<std::string>{ "ffffffffffffffff" }));
     }
@@ -392,6 +447,7 @@ public:
             const auto readPolicy = Policy::fromJson(
                 R"({"serial":1,"products":{"acme-app":{"channels":{"stable":{"version":"2.1.0","previous":"2.0.0","rollout_pct":)" +
                 pct + "}}" + pins + "}}}");
+
             REQUIRE(readPolicy);
             return *readPolicy;
         };
@@ -437,11 +493,14 @@ public:
         const auto lab = Members::reachOf(plan, 0, inv);
         const auto five = Members::reachOf(plan, 1, inv);
         const auto rest = Members::reachThrough(plan, 2, inv);
+
         UPDRAFT_COMPARE(lab.text(), std::string("20"));
         UPDRAFT_COMPARE(five.text(), std::string("about 9")); // 5% of the other 180
         UPDRAFT_COMPARE(rest.text(), std::string("200"));
         REQUIRE(Members::warnings(plan, inv).empty());
+
         const auto few = Members::warnings(Make::version(), Make::fleet(10));
+
         REQUIRE(few.size() == 2); // 5% and 25% of ten machines
         REQUIRE(few[0].find("Ring 1") != std::string::npos);
     }
@@ -472,7 +531,9 @@ public:
             {"machine":"held","first":17,"outcome":"awaiting-approval","code":"","at":"2026-12-20T11:00:00Z"},
             {"machine":"odd","first":18,"outcome":"exploded","code":"","at":"2026-12-20T11:00:00Z"}]})");
         const auto evidence = Evidence::read(plan, *reply, inv);
+
         REQUIRE(evidence);
+
         std::map<std::string, Answer> by;
 
         for (const Answer& a : evidence->answers)
@@ -493,6 +554,7 @@ public:
         REQUIRE(by["back"].outcome == Outcome::Failed);
         UPDRAFT_COMPARE(evidence->already, 1);   // "silent" has it and never said how
         UPDRAFT_COMPARE(evidence->reach[0], -1); // who was in an earlier percentage, nobody can say
+
         Plan byGroup = plan;
         byGroup.rings[0] = Make::groups({ "lab" });
 
@@ -515,7 +577,9 @@ public:
                 .rings[0]
                 .waiting,
             1); // "old", by name
+
         std::string why;
+
         REQUIRE(!Evidence::read(plan, *base::Json::parse(R"({"message":"not found","ok":false})"), inv, &why));
         REQUIRE(!why.empty());
     }
@@ -536,6 +600,7 @@ public:
         };
 
         plan.approvedRings.push_back(ring);
+
         Inventory inv;
 
         for (const char* m : { "m1", "m2", "m3", "m4", "m5", "other" })
@@ -550,8 +615,11 @@ public:
             {"machine":"m4","command":"cmd-a","outcome":"failed","code":"exit","final":true,"at":"2026-12-20T11:00:00Z"},
             {"machine":"other","command":"cmd-a","outcome":"applied","code":"","final":true,"at":"2026-12-20T11:00:00Z"}]})");
         const auto evidence = Evidence::read(plan, *reply, inv);
+
         REQUIRE(evidence);
+
         const RingState state = Judge::evaluate(plan, *evidence).rings[0];
+
         UPDRAFT_COMPARE(state.healthy, 1); // m1; "other" was never named by this ring
         UPDRAFT_COMPARE(state.failed, 1);
         UPDRAFT_COMPARE(state.refused, 1);
@@ -573,7 +641,9 @@ public:
 
         plan.halt = Halt{ kT0, 1, "Ring 2 failed" };
         plan.note(kT0, "Approved");
+
         Plan script = Make::script({ Make::groups({ "lab", "qa" }, 0, 0, 1), Make::ring(100) });
+
         script.approvedRings.push_back({ kT0, 0, 0, { { "cmd-1", { "aa", "bb" }, true } }, std::nullopt });
 
         for (const Plan& p : { Make::version(), Make::script(), plan, script })
@@ -581,6 +651,7 @@ public:
             const std::string text = PlanCodec::encode(p);
             std::string why;
             const auto back = PlanCodec::decode(text, &why);
+
             REQUIRE_MESSAGE(back, why.c_str());
             UPDRAFT_COMPARE(PlanCodec::encode(*back), text);
         }
@@ -695,6 +766,7 @@ public:
             std::string text = good;
             std::string why;
             const std::size_t at = text.find(c.from);
+
             REQUIRE_MESSAGE(at != std::string::npos, c.from);
             text.replace(at, std::string(c.from).size(), c.to);
             REQUIRE_MESSAGE(!PlanCodec::decode(text, &why), c.to);
@@ -710,8 +782,10 @@ public:
 
         // an install command is not something to stage: the next policy check would undo it
         std::string install = PlanCodec::encode(Make::script());
+
         install.replace(install.find("run-script"), 10, "install");
         REQUIRE(!PlanCodec::decode(install, &why));
+
         // one machine in two commands would run the script twice
         Plan twice = Make::script();
 
@@ -733,6 +807,7 @@ public:
     void ringsFromTheCommandLine()
     {
         const auto ring = PlanCodec::ringFromText("5%,soak=4h,max-failures=10%,min-results=7");
+
         REQUIRE(ring);
         UPDRAFT_COMPARE(ring->target.percent, 5);
         UPDRAFT_COMPARE(ring->soakMinutes, 240);

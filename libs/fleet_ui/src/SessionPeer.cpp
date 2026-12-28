@@ -50,6 +50,7 @@ void SessionPeer::read(const QJsonObject& enrolment, const Known& then)
 {
     const auto all =
         keys::MachineDesk(keys::KeyRing::shared(), keys::KnownFleet::shared()).read(QtJson::fromQt(enrolment));
+
     auto hasMachine = [id = m_machine.toStdString()](const certs::EnrolledMachine& m)
     {
         return m.machine == id;
@@ -84,12 +85,14 @@ void SessionPeer::read(const QJsonObject& enrolment, const Known& then)
 QString SessionPeer::shown(const QString& machine, const QString& name)
 {
     const std::string plain = MachineName::plain(name.toStdString());
+
     return QString::fromStdString(plain.empty() ? MachineName::unnamed(machine.toStdString()) : plain);
 }
 
 std::string SessionPeer::reported() const
 {
     std::string name = m_name.toStdString();
+
     return name == MachineName::unnamed(m_machine.toStdString()) ? std::string() : name;
 }
 
@@ -127,6 +130,7 @@ void SessionPeer::vouch()
     if (body)
     {
         const auto done = [](int, const QJsonObject&) {};
+
         m_client->request("POST", QStringLiteral("/admin/machines/%1/vouch").arg(m_machine),
                           QByteArray::fromStdString(body->dump()), done);
     }

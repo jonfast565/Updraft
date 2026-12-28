@@ -81,6 +81,7 @@ public:
     {
         std::string err;
         const auto parsed = parseM(manifestJson(artifact("windows-x64") + "," + artifact("macos-arm64")), &err);
+
         REQUIRE_MESSAGE(parsed, (err).c_str());
         UPDRAFT_COMPARE(parsed->product, std::string("acme-app"));
         UPDRAFT_COMPARE(parsed->version.toString(), std::string("1.4.2"));
@@ -98,6 +99,7 @@ public:
     {
         std::string err;
         const auto hosted = parseM(external(q("'asset':'qt-setup.exe'"), q("{'type':'inno'}")), &err);
+
         REQUIRE_MESSAGE(hosted, (err).c_str());
         REQUIRE(hosted->artifacts[0].external());
         UPDRAFT_COMPARE(hosted->artifacts[0].installer->type, InstallerSpec::Type::Inno);
@@ -108,12 +110,14 @@ public:
             external(q("'url':'https://download.qt.io/official_releases/online_installers/qt-online-installer.exe'"),
                      q("{'type':'qtifw','args':['--accept-licenses','--root','{root}'],'root':'C:/Qt'}")),
             &err);
+
         REQUIRE_MESSAGE(pinned, (err).c_str());
         REQUIRE(pinned->artifacts[0].asset.empty());
         UPDRAFT_COMPARE(pinned->artifacts[0].installer->args,
                         (std::vector<std::string>{ "--accept-licenses", "--root", "{root}" }));
 
         const auto msi = parseM(external(q("'asset':'a.msi'"), q("{'type':'msi'}")), &err);
+
         UPDRAFT_COMPARE(msi->artifacts[0].installer->rebootCodes,
                         (std::vector<int>{ 3010, 1641 })); // msiexec's own restart codes
     }
@@ -231,6 +235,7 @@ public:
         for (const auto& [fields, installer] : bad)
         {
             std::string err;
+
             REQUIRE_MESSAGE(!parseM(external(fields, installer), &err), (fields + " " + installer).c_str());
             REQUIRE(!err.empty());
         }
@@ -258,10 +263,15 @@ public:
             dmg("macos-arm64",
                 "{'type':'dmg','timeout_min':10,'signer':{'team_id':'ABCDE12345'},'license':{'name':'GPL-2.0'}}"),
             &err);
+
         REQUIRE_MESSAGE(parsed, err.c_str());
+
         const InstallerSpec& spec = *parsed->artifacts[0].installer;
+
         UPDRAFT_COMPARE(spec.type, InstallerSpec::Type::Dmg);
+
         const auto again = InstallerSpec::fromJson(spec.toJson(), &err);
+
         REQUIRE_MESSAGE(again, err.c_str());
         UPDRAFT_COMPARE(again->toJson(), spec.toJson());
 
@@ -289,8 +299,11 @@ public:
                 "{'type':'qtifw','args':['--root','{root}'],'success_codes':[0,1],'reboot_codes':[3010],'timeout_min':240,"
                 "            'root':'/opt/Qt','uninstall':{'program':'{root}/MaintenanceTool','args':['purge','-c']},'signer':{'subject':'The Qt Company Ltd.','team_id':'X1'},'license':{'name':'LGPL-3.0','text_url':'https://www.gnu.org/licenses/lgpl-3.0.txt'}}")),
             &err);
+
         REQUIRE_MESSAGE(spec, err.c_str());
+
         const auto again = InstallerSpec::fromJson(spec->toJson(), &err);
+
         REQUIRE_MESSAGE(again, err.c_str());
         UPDRAFT_COMPARE(again->toJson(), spec->toJson());
         UPDRAFT_COMPARE(again->signer->teamId, std::string("X1"));
@@ -303,12 +316,15 @@ public:
     {
         const std::string minimal = minimalManifest();
         const auto parsed = parseM(minimal);
+
         REQUIRE(parsed);
         REQUIRE_MESSAGE(!parsed->downgradeAllowed, "a manifest that says nothing does not allow manual downgrades");
         REQUIRE_MESSAGE(parsed->undoAllowed, "a manifest that says nothing may be undone within the agent's window");
+
         std::string noUndo = minimal;
         noUndo = ::updraft::base::Text::replaceAll(noUndo, "{", "{\"undo_allowed\":false,");
         const auto otherParsed = parseM(noUndo);
+
         REQUIRE(otherParsed);
         REQUIRE(!otherParsed->undoAllowed);
     }
@@ -339,7 +355,9 @@ public:
     void refuses()
     {
         UPDRAFT_FETCH(std::string, json);
+
         std::string err;
+
         REQUIRE(!parseM(json, &err));
         REQUIRE(!err.empty());
     }

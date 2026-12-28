@@ -23,6 +23,7 @@ RightsOf::RightsOf(std::int64_t uid)
     }
 
     const gid_t gid = otherPasswd->pw_gid;
+
     m_changed = true;
     m_ok = ::setgroups(1, &gid) == 0 && ::setegid(gid) == 0 && ::seteuid(uid_t(uid)) == 0;
 }

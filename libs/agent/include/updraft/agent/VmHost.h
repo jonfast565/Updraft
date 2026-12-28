@@ -2,7 +2,7 @@
 // | File:        VmHost.h                                                                            |
 // | Description: The one interface to the hypervisors that virtual machine commands drive.           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
@@ -61,6 +61,7 @@ public:
     virtual std::optional<std::vector<VmOther>> others(std::string* why)
     {
         *why = "this hypervisor does not list its VMs";
+
         return std::nullopt;
     }
 

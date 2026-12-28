@@ -48,9 +48,12 @@ void ShelfView::setUp(HWND window)
 
     // Not every Windows can set how far apart icons are; the message then answers 0.
     RECT inside;
+
     GetClientRect(list(), &inside);
+
     const int room = int(inside.right) - GetSystemMetrics(SM_CXVSCROLL);
     const int spacing = room / (room / kLeastSpacing > 0 ? room / kLeastSpacing : 1);
+
     m_wide = send(IDC_SHELF, LVM_SETICONSPACING, 0, MAKELONG(spacing, kHighSpacing)) != 0
                  ? spacing
                  : GetSystemMetrics(SM_CXICONSPACING);
@@ -64,7 +67,9 @@ void ShelfView::setUp(HWND window)
 
     send(IDC_SHELF, LVM_SETIMAGELIST, LVSIL_NORMAL, reinterpret_cast<LPARAM>(m_large));
     send(IDC_SHELF, LVM_SETIMAGELIST, LVSIL_SMALL, reinterpret_cast<LPARAM>(m_small));
+
     char view[8];
+
     GetPrivateProfileStringA("Window", "Software", "icons", view, sizeof view, m_settings.c_str());
     m_contents.shelf().icons(std::string(view) != "list");
     setIcons(m_contents.shelf().icons());
@@ -127,8 +132,10 @@ void ShelfView::setIcons(bool icons)
     CheckRadioButton(m_window, IDC_ICONS, IDC_AS_LIST, icons ? IDC_ICONS : IDC_AS_LIST);
     m_filling = true;
     send(IDC_SHELF, LVM_DELETEALLITEMS);
+
     STYLESTRUCT style = { DWORD(GetWindowLongA(list(), GWL_STYLE)), 0 };
     style.styleNew = (style.styleOld & ~DWORD(LVS_TYPEMASK)) | (icons ? LVS_ICON : LVS_REPORT);
+
     SetWindowLongA(list(), GWL_STYLE, long(style.styleNew));
     send(IDC_SHELF, WM_STYLECHANGED, WPARAM(GWL_STYLE),
          reinterpret_cast<LPARAM>(&style)); // Windows tells that only to programs made for 4.0
@@ -150,6 +157,7 @@ void ShelfView::addColumns()
         column.mask = LVCF_TEXT | LVCF_SUBITEM;
         column.pszText = const_cast<char*>(c.title);
         column.iSubItem = n;
+
         send(IDC_SHELF, LVM_INSERTCOLUMNA, WPARAM(n++), reinterpret_cast<LPARAM>(&column));
     }
 }
@@ -157,7 +165,9 @@ void ShelfView::addColumns()
 void ShelfView::fill()
 {
     const Shelf& shelf = m_contents.shelf();
+
     m_filling = true;
+
     std::vector<int> percents;
 
     if (!shelf.icons())
@@ -171,6 +181,7 @@ void ShelfView::fill()
     ListLook::columns(list(), percents);
     send(IDC_SHELF, WM_SETREDRAW, FALSE);
     send(IDC_SHELF, LVM_DELETEALLITEMS);
+
     int n = 0;
 
     for (const Contents::Row& row : m_contents.rows(Contents::Tab::Software))
@@ -217,6 +228,7 @@ void ShelfView::addRow(int number, const Contents::Row& row)
     for (const std::string& text : row)
     {
         const std::string shown = shelf.icons() ? label(package) : text;
+
         cell.mask = cell.iSubItem == 0 ? LVIF_TEXT | LVIF_IMAGE : LVIF_TEXT;
         cell.pszText = const_cast<char*>(shown.c_str());
         send(IDC_SHELF, cell.iSubItem == 0 ? LVM_INSERTITEMA : LVM_SETITEMA, 0, reinterpret_cast<LPARAM>(&cell));
@@ -234,9 +246,11 @@ std::string ShelfView::label(const legacy::View::Package& p) const
 {
     const HDC on = GetDC(list());
     const HGDIOBJ before = SelectObject(on, reinterpret_cast<HGDIOBJ>(send(IDC_SHELF, WM_GETFONT)));
+
     const auto fits = [&](const std::string& s)
     {
         SIZE size = {};
+
         GetTextExtentPointA(on, s.data(), int(s.size()), &size);
         return size.cx <= m_wide - 10;
     };
@@ -274,6 +288,7 @@ int ShelfView::picture(const legacy::View::Package& p)
     const std::string bytes = SoftwareIcons::picture(kept, p.icon, p.top);
     const auto count = SystemDll::find<decltype(::ImageList_GetImageCount)>("comctl32.dll", "ImageList_GetImageCount");
     const int number = m_large && count ? count(m_large) : 0;
+
     addPicture(SoftwareIcons::marked(bytes, p.mark()));
     return m_pictures[bytes == kept ? own : plain] = number;
 }
@@ -330,6 +345,7 @@ void ShelfView::showChosen()
 {
     const Contents::Detail detail = m_contents.detail(Contents::Tab::Software);
     const Contents::Button first = m_contents.mainButton(Contents::Tab::Software);
+
     SetDlgItemTextA(m_window, IDC_ABOUT, base::Text::replaceAll(detail.title, "&", "&&").c_str());
     SetDlgItemTextA(m_window, IDC_PACKAGE, detail.text.c_str());
     SetDlgItemTextA(m_window, IDC_FIRST,
@@ -460,6 +476,7 @@ bool ShelfView::notified(const NMHDR& what)
     }
 
     ListLook::notified(what);
+
     const auto& row = reinterpret_cast<const NMLISTVIEW&>(what);
 
     if (what.code == LVN_COLUMNCLICK)

@@ -13,6 +13,7 @@ RunProgress::RunProgress(SetupRun* run, const QString& product, QObject* parent)
     m_tick.setInterval(1000);
     connect(&m_tick, &QTimer::timeout, this, &RunProgress::changed);
     connect(run, &SetupRun::changed, this, &RunProgress::begin);
+
     const auto onPackages = [this](int count)
     {
         m_packages = count;
@@ -20,6 +21,7 @@ RunProgress::RunProgress(SetupRun* run, const QString& product, QObject* parent)
     };
 
     connect(run, &SetupRun::packages, this, onPackages);
+
     const auto onPrerequisite = [this](const QString& what)
     {
         if (!m_prerequisite.isEmpty())
@@ -32,6 +34,7 @@ RunProgress::RunProgress(SetupRun* run, const QString& product, QObject* parent)
     };
 
     connect(run, &SetupRun::prerequisite, this, onPrerequisite);
+
     const auto onStep = [this](int index, int count, const QString& what)
     {
         m_started = true;
@@ -42,6 +45,7 @@ RunProgress::RunProgress(SetupRun* run, const QString& product, QObject* parent)
     };
 
     connect(run, &SetupRun::step, this, onStep);
+
     const auto onStepProgress = [this](qint64 done, qint64 total, const QString& item)
     {
         m_op.step(done, total, item.toStdString());
@@ -50,6 +54,7 @@ RunProgress::RunProgress(SetupRun* run, const QString& product, QObject* parent)
     };
 
     connect(run, &SetupRun::stepProgress, this, onStepProgress);
+
     const auto onEnded = [this](bool ok)
     {
         if (ok)

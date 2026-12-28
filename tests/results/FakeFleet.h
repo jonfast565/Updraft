@@ -2,7 +2,7 @@
 // | File:        FakeFleet.h                                                                         |
 // | Description: A fleet server's answers without a server: machines, commands and their results.    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A fleet server's answers without a server: machines, commands and their results, handed to a results::Collector.
@@ -65,6 +65,7 @@ public:
     static std::string id(int n)
     {
         char b[20];
+
         std::snprintf(b, sizeof b, "%016x", unsigned(n) + 0xa0000000u);
         return b;
     }
@@ -79,6 +80,7 @@ public:
         for (int i = 0; i < n; ++i)
         {
             char b[16];
+
             std::snprintf(b, sizeof b, "web%03d", i + 1);
             machines.push_back({ id(i), b, "Online", {}, {}, {} });
         }
@@ -95,6 +97,7 @@ public:
               int seconds = 5)
     {
         Result result;
+
         result.fields.set("outcome", exitCode == 0 ? "applied" : "failed")
             .set("code", exitCode == 0 ? "" : "exit")
             .set("final", true)
@@ -113,6 +116,7 @@ public:
     void state(const std::string& cmd, int n, const std::string& outcome, const std::string& code, bool final)
     {
         Result result;
+
         result.fields.set("outcome", outcome)
             .set("code", code)
             .set("final", final)
@@ -126,6 +130,7 @@ public:
         {
             ++requests;
             mostOpen = std::max(mostOpen, ++open);
+
             auto answerLater = [this, path, done = std::move(done)]
             {
                 --open;
@@ -142,6 +147,7 @@ public:
                 else
                 {
                     const Json json = answer(path);
+
                     done(json.isNull() ? 404 : 200, json);
                 }
             };
@@ -156,6 +162,7 @@ public:
         while (!m_waiting.empty())
         {
             const auto moved = std::move(m_waiting.front());
+
             m_waiting.pop_front();
             moved();
         }
@@ -234,6 +241,7 @@ private:
         for (const auto& [m, r] : c.results)
         {
             Json fields = r.fields;
+
             fields.set("machine", m);
 
             if (!fields.contains("output_bytes"))
@@ -245,6 +253,7 @@ private:
         }
 
         Json out;
+
         return out.set("machines", std::move(list))
             .set("action", c.action)
             .set("subject", c.subject)
@@ -260,6 +269,7 @@ private:
         const auto value = [&](const std::string& k)
         {
             const std::size_t at = rest.find(k + "=") + k.size() + 1;
+
             return rest.substr(at, rest.find('&', at) - at);
         };
 
@@ -291,6 +301,7 @@ private:
         }
 
         Json out;
+
         return out.set("chunks", std::move(chunks))
             .set("next", std::int64_t(page + 1))
             .set("more", more)

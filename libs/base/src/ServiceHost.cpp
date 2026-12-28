@@ -16,7 +16,9 @@ namespace updraft::base
 bool ServiceHost::begin(std::function<void()> stop, std::string* err)
 {
     Scm::s_stop = std::move(stop);
+
     auto result = Scm::s_started.get_future();
+
     const auto work = []
     {
         wchar_t empty[] = L"";

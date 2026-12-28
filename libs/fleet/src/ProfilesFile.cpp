@@ -289,12 +289,14 @@ ProfilesFile::Example ProfilesFile::example(std::string_view kind, std::string_v
 
     const bool arm = arch == "arm64";
     const std::string fill(64, '0');
+
     const auto file = [&](const char* name)
     {
         return Json().set("name", ExampleNames::forArch(name, arm, true)).set("sha256", fill);
     };
 
     Json json;
+
     // VMware takes static MACs only in 00:50:56:00:00:00-3f:ff:ff
     json.set("mac", *hv == BootProfile::Hypervisor::Vmware ? "00:50:56:00:12:34" : "52:54:00:12:34:56")
         .set("hostname", "lab01");
@@ -321,7 +323,9 @@ ProfilesFile::Example ProfilesFile::example(std::string_view kind, std::string_v
     }
 
     json.set("config", std::string("@") + found->configName);
+
     Json doc;
+
     doc.set("profiles", Json::Array{ std::move(json) });
     return { doc.dump(2) + "\n", found->configName, ExampleNames::forArch(found->config, arm, false) };
 }
@@ -337,6 +341,7 @@ ProfilesFile::Example ProfilesFile::windowsExample(std::string_view arch, std::s
 
     const bool arm = arch == "arm64";
     Json windowsProfile = ExampleNames::windowsProfile(arm, *hv);
+
     windowsProfile.set("mac", *hv == BootProfile::Hypervisor::Vmware ? "00:50:56:00:12:34" : "52:54:00:12:34:56")
         .set("hostname", "lab01");
 
@@ -351,10 +356,14 @@ ProfilesFile::Example ProfilesFile::windowsExample(std::string_view arch, std::s
     }
 
     windowsProfile.set("config", "@lab01.autounattend.xml");
+
     Json doc;
+
     doc.set("profiles", Json::Array{ std::move(windowsProfile) });
+
     const std::string config =
         arm ? std::string(kWindowsConfig) : base::Text::replaceAll(kWindowsConfig, "\"arm64\"", "\"amd64\"");
+
     return { doc.dump(2) + "\n", "lab01.autounattend.xml", config };
 }
 
@@ -371,6 +380,7 @@ bool ProfilesFile::refuse(std::string* why, std::string text)
 std::string ProfilesFile::folderOf(const std::string& path)
 {
     const std::size_t slash = path.find_last_of("/\\");
+
     return slash == std::string::npos ? "." : path.substr(0, slash);
 }
 

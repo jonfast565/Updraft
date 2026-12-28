@@ -58,6 +58,7 @@ void Writer::number(double d)
 
     char buf[40];
     const bool whole = d == std::floor(d) && std::fabs(d) < 1e15;
+
     m_out.append(buf, whole ? std::to_chars(buf, buf + sizeof buf, static_cast<std::int64_t>(d)).ptr
                             : Decimal::write(d, buf, buf + sizeof buf));
 }
@@ -104,6 +105,7 @@ void Writer::string(const std::string& s)
         }
 
         char escaped[8];
+
         std::snprintf(escaped, sizeof escaped, "\\u%04x", c);
         m_out += escaped;
     }

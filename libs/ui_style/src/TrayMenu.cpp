@@ -31,6 +31,7 @@ void TrayMenu::attach(QSystemTrayIcon* tray, QMenu* menu, std::function<void()> 
 #ifdef Q_OS_MACOS
     TrayClicksMac::guard();
 #endif
+
     auto onActivated = [menu, open = std::move(openWindow)](QSystemTrayIcon::ActivationReason r)
     {
         const Answer currentAnswer = answer(r, qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY")

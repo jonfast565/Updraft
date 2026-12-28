@@ -206,6 +206,7 @@ AgentEngine::WorkAnswer AgentEngine::controlRef(Op op, const WorkRef& w, std::op
     const std::string how = !answer.refusal.empty() ? "refused (" + answer.refusal + ")"
                             : answer.pending        ? "asked; it takes effect at its next safe point"
                                                     : "done";
+
     record(answer.refusal.empty() ? "info" : "warn", {}, fleet::JobControl::opName(op) + " " + what + ": " + how);
 
     if (!answer.refusal.empty() || kind == WorkKind::Task)
@@ -220,6 +221,7 @@ AgentEngine::WorkAnswer AgentEngine::controlRef(Op op, const WorkRef& w, std::op
     }
 
     const base::TimePoint cap = m_now() + std::chrono::hours(kMaxPauseHours);
+
     m_pauseUntil[leaseKey(w)] = until ? std::min(*until, cap) : cap;
 
     if (!m_pauseTimer.isActive())
@@ -247,7 +249,9 @@ void AgentEngine::expirePauses()
     for (const std::string& key : due)
     {
         m_pauseUntil.erase(key);
+
         const WorkRef work = key.starts_with("job:") ? WorkRef{ {}, std::atoi(key.c_str() + 4) } : WorkRef{ key, 0 };
+
         record("info", {}, "the pause of " + key + " reached its time limit; it goes on");
         controlRef(Op::Resume, work, {});
     }
@@ -269,6 +273,7 @@ void AgentEngine::reportPaused(const std::string& commandId, bool paused, const 
     }
 
     queueCommandResult(commandId, "applied", paused ? "paused" : goingCode);
+
     const auto path = [this]
     {
         flushReports();
@@ -535,6 +540,7 @@ AgentEngine::Spec* AgentEngine::queuedSpec(const std::string& commandId)
     };
 
     const auto it = std::ranges::find_if(m_queue, hasLogId);
+
     return it == m_queue.end() ? nullptr : &*it;
 }
 
@@ -547,6 +553,7 @@ AgentEngine::WorkAnswer AgentEngine::queuedInstallStop(const WorkRef& w)
 
     std::erase_if(m_queue, hasLogId);
     queueCommandResult(w.command, "failed", "cancelled");
+
     const auto path = [this]
     {
         flushReports();
@@ -675,6 +682,7 @@ base::Json AgentEngine::installWork(const Job& j) const
     const bool held = j.holding || j.downloadPaused;
     const bool pausable = !j.pause && !j.downloadPaused && (j.phase == "download" || (j.phase == "install" && safe));
     base::Json json;
+
     json.set("command", j.spec.logId)
         .set("job", j.id)
         .set("kind", "install")
@@ -692,6 +700,7 @@ base::Json AgentEngine::installWork(const Job& j) const
 base::Json AgentEngine::work() const
 {
     base::Json list = base::Json::Array{};
+
     const auto entry = [](const std::string& id, const char* kind, bool paused, const char* waiting, bool pausable)
     {
         return base::Json()

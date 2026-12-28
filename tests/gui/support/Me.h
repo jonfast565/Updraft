@@ -3,7 +3,7 @@
 // | Description: The person at the console: an account that may approve every command, with its      |
 // |              fleet known on this computer.                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The person at the console: an account that may sign every command, known on this computer. Keys as Qt code takes
@@ -41,6 +41,7 @@ struct Me
     void saveKey() const
     {
         std::string why;
+
         keys::KeyRing::use(
             std::make_unique<keys::KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
         REQUIRE_MESSAGE(keys::KeyRing::shared().add(who.pair.secretKey, &why), why);
@@ -54,6 +55,7 @@ struct Me
     void serve(const std::string& folder, Options* o) const
     {
         base::Environment none;
+
         fleet.tell(folder, &none);
         o->rootFile = folder + "/root.pem";
         o->updates.folder = folder;

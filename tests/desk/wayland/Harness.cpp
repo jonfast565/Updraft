@@ -23,6 +23,7 @@ Harness::Harness(std::unique_ptr<Desktop> desk)
     const auto reason = [this](const std::string& why)
     {
         const std::lock_guard guard(m_lock);
+
         ++m_ends;
         m_why = why;
     };
@@ -133,9 +134,11 @@ void Harness::open(std::istringstream& in)
     }
 
     m_result.clear();
+
     auto work = [this, scope]
     {
         std::string err;
+
         m_ok = m_desk->open(scope == "control" ? Scope::Control : Scope::View, &err);
         m_result = err;
     };
@@ -165,18 +168,21 @@ void Harness::start(std::istringstream& in)
 
     {
         const std::lock_guard guard(m_lock);
+
         m_last.reset();
     }
 
     const auto sink = [this](Frame f)
     {
         const std::lock_guard guard(m_lock);
+
         m_dirty += f.dirty.empty() ? 0 : 1;
         m_last = std::move(f.image);
         ++m_frames;
     };
 
     const bool ok = m_desk->startCapture(display, fps, sink, &err);
+
     say(ok, err);
 }
 
@@ -187,10 +193,13 @@ void Harness::frames(std::istringstream& in)
     const int from = m_frames;
     const int dirty = m_dirty;
     const auto now = Clock::now();
+
     std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+
     const double took = std::chrono::duration<double>(Clock::now() - now).count();
     const int n = m_frames - from;
     std::ostringstream out;
+
     out << n << " " << n / took << " " << m_dirty - dirty;
     say(true, out.str());
 }
@@ -211,6 +220,7 @@ void Harness::pixel(std::istringstream& in)
     const int py = std::min(int(y * m_last->height()), m_last->height() - 1);
     const auto* p = m_last->pixels() + std::ptrdiff_t(py) * m_last->stride() + px * 4;
     std::ostringstream out;
+
     out << int(p[2]) << " " << int(p[1]) << " " << int(p[0]) << " " << m_last->width() << " " << m_last->height();
     say(true, out.str());
 }
@@ -235,6 +245,7 @@ void Harness::save(std::istringstream& in)
         {
             const auto* p = m_last->pixels() + std::ptrdiff_t(y) * m_last->stride() + x * 4;
             const unsigned char rgb[] = { p[2], p[1], p[0] };
+
             std::fwrite(rgb, 1, 3, otherFile);
         }
     }
@@ -287,11 +298,13 @@ void Harness::type(std::istringstream& in)
 {
     std::string text;
     std::string out;
+
     std::getline(in >> std::ws, text);
 
     for (std::size_t i = 0; i < text.size(); ++i)
     {
         const bool escape = text[i] == '\\' && i + 1 < text.size() && (text[i + 1] == 'n' || text[i + 1] == 't');
+
         out += escape ? (text[++i] == 'n' ? '\n' : '\t') : text[i];
     }
 

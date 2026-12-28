@@ -32,6 +32,7 @@ bool WakeStore::store(const Json& o, const std::string& now) const
     Wake wake;
 
     std::string why;
+
     // a machine that only wakes others may have no card of its own to name
     const bool none = o["macs"].isArray() && o["macs"].size() == 0;
     if (!Wake::validNetwork(network) || !o["send"].isBool() ||
@@ -72,6 +73,7 @@ WakeStore::Json WakeStore::plan(const std::vector<std::string>& ids, const Json&
     const auto entries = all();
     std::map<std::string, const Json*> byId;
     std::map<std::string, Json> senders; // network -> the first machine there that is online and may send
+
     const auto named = [](const Json& machine)
     {
         return Json()
@@ -102,6 +104,7 @@ WakeStore::Json WakeStore::plan(const std::vector<std::string>& ids, const Json&
         }
 
         Json json = named(*machine->second);
+
         json.set("presence", (*machine->second)["presence"]);
 
         if (const auto entry = entries.find(id); entry != entries.end())

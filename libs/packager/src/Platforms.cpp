@@ -31,6 +31,7 @@ std::vector<std::string> Platforms::of(const std::vector<std::string>& systems)
     }
 
     const std::string here = base::Platform::currentPlatformId();
+
     const auto matches = [&here](const std::string& id)
     {
         return id == here;
@@ -113,6 +114,7 @@ std::string Platforms::title(const std::string& id)
     };
 
     const auto it = titles.find(id);
+
     return it == titles.end() ? id : it->second;
 }
 

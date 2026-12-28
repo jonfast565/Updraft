@@ -51,6 +51,7 @@ std::optional<SealedPost::Sent> SealedPost::seal(const Request& r, std::string_v
 std::optional<SealedPost::Envelope> SealedPost::parse(std::string_view text, std::string* why)
 {
     const auto o = text.size() <= kMaxBytes ? Json::parse(text) : std::nullopt;
+
     const auto field = [&](const char* name, std::size_t size)
     {
         return o ? Crypto::fromBase64((*o)[name].asString(), size).value_or("") : std::string();
@@ -69,6 +70,7 @@ std::optional<SealedPost::Envelope> SealedPost::parse(std::string_view text, std
     }
 
     *why = "not a sealed request";
+
     return std::nullopt;
 }
 
@@ -100,6 +102,7 @@ std::string SealedPost::answer(const Answer& a, std::string_view answerKey)
                                   .set("random", Crypto::toBase64(a.random))
                                   .set("run", a.run)
                                   .dump();
+
     return Json().set("format", 1).set("box", Crypto::toBase64(Crypto::lock(plain, answerKey))).dump();
 }
 
@@ -109,6 +112,7 @@ std::optional<SealedPost::Answer> SealedPost::openAnswer(std::string_view text, 
     const auto fail = [why](const char* what)
     {
         *why = what;
+
         return std::nullopt;
     };
 

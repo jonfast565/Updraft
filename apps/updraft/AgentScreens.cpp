@@ -36,6 +36,7 @@ AgentScreens::AgentScreens(QApplication& app, ui::SingleInstance& instance, cons
     m_window.desk()->software()->keepIn(quick_style::Theme::sharedSettings());
     m_tray.insertUnderStatus(m_restarts.menuAction());
     m_tray.insertUnderStatus(m_messages.menuAction());
+
     const auto showWindow = [this]
     {
         m_window.show();
@@ -73,15 +74,18 @@ void AgentScreens::showInTray()
     };
 
     QObject::connect(m_window.desk(), &ui::AgentDesk::changed, &m_tray, showPortal);
+
     const auto showHelp = [this]
     {
         m_tray.setHelp(m_window.desk()->help()->offered());
     };
 
     QObject::connect(m_window.desk()->help(), &ui::HelpDesk::changed, &m_tray, showHelp);
+
     const auto showRights = [this]
     {
         const ui::RightsDesk* rights = m_window.desk()->rights();
+
         m_tray.setRights(rights->running() ? rights->line() : QString());
     };
 
@@ -94,6 +98,7 @@ void AgentScreens::openFromTray()
     open(&ui::TrayController::historyRequested, ui::AgentDesk::History);
     open(&ui::TrayController::computerRequested, ui::AgentDesk::Computer);
     open(&ui::TrayController::settingsRequested, ui::AgentDesk::Settings);
+
     const auto beginHelp = [this]
     {
         m_window.showPlace(ui::AgentDesk::Computer);
@@ -108,6 +113,7 @@ void AgentScreens::openFromTray()
     QObject::connect(&m_tray, &ui::TrayController::notificationSettingsRequested, &m_window,
                      &ui::AgentWindow::showNotifications);
     QObject::connect(&m_instance, &ui::SingleInstance::showRequested, &m_window, &ui::AgentWindow::show);
+
     const auto showWindow = [this]
     {
         m_window.show();
@@ -133,6 +139,7 @@ void AgentScreens::quitWithApp()
     QObject::connect(&m_window, &ui::AgentWindow::closed, &m_life, &ui::AppLife::check);
     QObject::connect(&m_life, &ui::AppLife::quit, &m_app, &QApplication::quit);
     QObject::connect(&m_makesRoom, &ui::MakesRoom::quit, &m_app, &QApplication::quit);
+
     const auto onStartAgain = [this]
     {
         startAgain();
@@ -169,9 +176,11 @@ ui::MakesRoom::Facts AgentScreens::room() const
 
 #ifdef _WIN32
     const QDateTime made = QFileInfo(facts.program).lastModified();
+
     facts.replaced = [made, program = facts.program]
     {
         const QFileInfo now(program);
+
         return now.exists() && now.lastModified() != made;
     };
 #endif

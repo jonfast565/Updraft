@@ -30,6 +30,7 @@ public:
     void runsAndCollectsOutput()
     {
         const auto result = Process::run(child(), { "out:out\\n", "err:err\\n", "exit:3" });
+
         REQUIRE_MESSAGE(result.started, result.error.c_str());
         UPDRAFT_COMPARE(result.exitCode, 3);
         REQUIRE(!result.ok());
@@ -40,13 +41,17 @@ public:
     {
 #ifdef _WIN32
         const auto r = Process::run("cmd", { "/d", "/c", "echo hi" }); // cmd.exe, found on PATH by its bare name
+
         REQUIRE_MESSAGE(r.ok(), r.error.c_str());
         UPDRAFT_COMPARE(r.output, std::string("hi\r\n"));
+
         const std::string cmd = Process::findExecutable("cmd");
+
         REQUIRE_MESSAGE(::updraft::base::Text::lower(cmd).ends_with("/cmd.exe"), cmd);
         UPDRAFT_COMPARE(Process::findExecutable(child().substr(0, child().size() - 4)), child()); // without ".exe"
 #else
         const auto r = Process::run("sh", { "-c", "printf hi" });
+
         REQUIRE_MESSAGE(r.ok(), r.error.c_str());
         UPDRAFT_COMPARE(r.output, std::string("hi"));
         REQUIRE(!Process::findExecutable("sh").empty());
@@ -55,8 +60,10 @@ public:
         REQUIRE(!Process::run("updraft-no-such-tool-here", {}).started);
         REQUIRE(Process::findExecutable("updraft-no-such-tool-here").empty());
         UPDRAFT_COMPARE(Process::findExecutable(child()), child());
+
         ::updraft::test::TempDir dir;
         const std::string notes = dir.filePath("notes.txt"); // a file, but not a program
+
         REQUIRE(updraft::base::Fs::writeFileAtomic(notes, "text", updraft::base::Fs::Access::KeepOrShared));
         REQUIRE(Process::findExecutable(notes).empty());
     }
@@ -65,6 +72,7 @@ public:
     {
         std::int64_t pid = 0;
         Process::Options options;
+
         options.onStarted = [&](std::int64_t p)
         {
             pid = p;
@@ -83,16 +91,20 @@ public:
         options.mergeStderr = false;
         options.captureStderr = true;
         const auto result = Process::run(child(), { "out:out", "err:err", "exit:2" }, options);
+
         UPDRAFT_COMPARE(result.exitCode, 2);
         UPDRAFT_COMPARE(result.output, std::string("out"));
         UPDRAFT_COMPARE(result.errorOutput, std::string("err"));
+
         std::string seen;
+
         options.onErrorOutput = [&](std::string_view piece)
         {
             seen.append(piece);
         };
 
         const auto streamed = Process::run(child(), { "err:a", "err:b" }, options);
+
         REQUIRE(streamed.started);
         UPDRAFT_COMPARE(seen, std::string("ab"));
         REQUIRE(streamed.errorOutput.empty()); // a sink takes it instead
@@ -101,6 +113,7 @@ public:
     void environmentRemovesAVariable()
     {
         updraft::base::Environment env;
+
         env.insert("UPDRAFT_A", "1");
         env.insert("UPDRAFT_B", "2");
         env.remove("UPDRAFT_A");
@@ -114,6 +127,7 @@ public:
     void largeOutputDoesNotDeadlock()
     {
         const auto result = Process::run(child(), { "zeros:1048576" });
+
         REQUIRE_MESSAGE(result.ok(), result.error.c_str());
         UPDRAFT_COMPARE(result.output.size(), std::size_t(1048576));
     }
@@ -121,6 +135,7 @@ public:
     void stdinIsEmpty()
     {
         const auto result = Process::run(child(), { "cat" });
+
         REQUIRE(result.ok());
         REQUIRE(result.output.empty());
     }
@@ -130,11 +145,16 @@ public:
         Process::Options options;
         options.timeoutMs = 300;
         ::updraft::test::ElapsedTimer t;
+
         t.start();
+
         const auto result = Process::run(child(), { "sleep:30000" }, options);
+
         REQUIRE(result.timedOut);
         REQUIRE(t.elapsed() < 5000);
+
         const auto otherResult = Process::run(child(), { "crash" });
+
         REQUIRE(otherResult.crashed);
         REQUIRE(!otherResult.ok());
     }
@@ -144,6 +164,7 @@ public:
         Process::Options quiet;
         quiet.discardOutput = true;
         const auto otherResult = Process::run(child(), { "out:out\\n", "err:err\\n", "exit:3" }, quiet);
+
         REQUIRE(otherResult.started);
         UPDRAFT_COMPARE(otherResult.exitCode, 3);
         REQUIRE(otherResult.output.empty());
@@ -154,12 +175,14 @@ public:
             Process::Options options;
             options.discardOutput = discard;
             const auto start = std::chrono::steady_clock::now();
+
             options.cancelled = [&]
             {
                 return std::chrono::steady_clock::now() - start > std::chrono::milliseconds(150);
             };
 
             const auto result = Process::run(child(), { "sleep:20000" }, options);
+
             REQUIRE(result.started);
             REQUIRE(result.cancelled);
             REQUIRE(!result.ok());
@@ -176,21 +199,27 @@ public:
         options.mergeStderr = false;
         options.discardStderr = true;
         const auto result = Process::run(child(), { "pwd", "err:hidden\\n" }, options);
+
         REQUIRE(result.ok());
         UPDRAFT_COMPARE(result.output, canonicalFilePath + "\n");
+
         Process::Options cap;
         cap.maxOutput = 1000;
         const auto big = Process::run(child(), { "flood" }, cap);
+
         REQUIRE(big.outputTooLarge);
         REQUIRE(!big.crashed);
         REQUIRE(!big.ok());
+
         // a detached child runs on after the call returns, in the folder it was given
         std::string err;
+
         REQUIRE(Process::startDetached(child(), { "sleep:200", "cwdto:marker" }, canonicalFilePath, &err));
         UPDRAFT_TRY(::updraft::test::File::exists(dir.filePath("marker")), 5000);
         UPDRAFT_TRY(updraft::base::Fs::readFile(dir.filePath("marker"), 4096).value_or("") == canonicalFilePath, 5000);
         REQUIRE(!Process::startDetached("/no/such/program", {}, "", &err));
         REQUIRE(!err.empty());
+
 #ifndef _WIN32
         // ...in a session of its own (like QProcess::startDetached), so it outlives this process's group: the swap
         // helper must survive the service manager stopping the agent
@@ -198,19 +227,25 @@ public:
                                        canonicalFilePath, &err));
         UPDRAFT_TRY(::updraft::test::File(dir.filePath("self")).size() > 0, 5000);
         UPDRAFT_TRY(::updraft::test::File(dir.filePath("group")).size() > 0, 5000);
+
         const auto read = [&](const char* n)
         {
             ::updraft::test::File f(dir.filePath(n));
+
             f.open(::updraft::test::File::ReadOnly);
             return ::updraft::test::TextOps::toInt(::updraft::base::Text::trimmed(f.readAll()));
         };
 
         UPDRAFT_COMPARE(read("group"), read("self")); // a session leader leads its own group
         REQUIRE(read("group") != std::int64_t(::getpgrp()));
+
         // ...and with a log of its own: both kinds of output, the variables it was given, a file only the owner reads
         updraft::base::Environment env = updraft::base::Environment::system();
+
         env.insert("UPDRAFT_TEST_WORD", "hello");
+
         const std::string log = dir.filePath("log");
+
         REQUIRE(Process::startDetached("/bin/sh", { "-c", "echo $UPDRAFT_TEST_WORD; echo oops >&2" }, canonicalFilePath,
                                        env, log, &err));
         UPDRAFT_TRY(updraft::base::Fs::readFile(log, 4096).value_or("") == "hello\noops\n", 5000);
@@ -234,6 +269,7 @@ public:
         o.captureStderr = true;
         const auto begun = std::chrono::steady_clock::now();
         const auto result = Process::run("/bin/sh", { "-c", "sleep 5 & echo started; echo note >&2" }, o);
+
         REQUIRE(result.ok());
         UPDRAFT_COMPARE(result.output, std::string("started\n"));
         UPDRAFT_COMPARE(result.errorOutput, std::string("note\n"));
@@ -250,6 +286,7 @@ public:
         std::atomic<bool> leave{ false };
         Process::Options options;
         options.workingDir = dir.path();
+
         options.leave = [&]
         {
             return leave.load();
@@ -264,6 +301,7 @@ public:
         std::thread soon(work);
         const auto begun = std::chrono::steady_clock::now();
         const auto result = Process::run("/bin/sh", { "-c", "sleep 2; echo printed; echo done > finished" }, options);
+
         soon.join();
         REQUIRE(!result.ok());
         UPDRAFT_COMPARE(result.error, std::string("left running"));
@@ -276,18 +314,22 @@ public:
     void environmentAndStreamedOutput()
     {
         updraft::base::Environment env;
+
         env.insert("ONLY", "this");
         env.insert("EMPTY", "");
         UPDRAFT_COMPARE(env.entries(), std::vector<std::string>({ "EMPTY=", "ONLY=this" }));
+
         Process::Options options;
         options.environment = env;
         std::string streamed;
+
         options.onOutput = [&](std::string_view b)
         {
             streamed.append(b);
         };
 
         const auto result = Process::run(child(), { "env" }, options);
+
         REQUIRE(result.ok());
         REQUIRE(result.output.empty());
         UPDRAFT_COMPARE(streamed, std::string("EMPTY=\nONLY=this\n"));
@@ -303,12 +345,14 @@ public:
     {
         Process::Options options;
         const auto start = std::chrono::steady_clock::now();
+
         options.cancelled = [&]
         {
             return std::chrono::steady_clock::now() - start > std::chrono::milliseconds(200);
         };
 
         const auto result = Process::run(child(), { "sleep:30000" }, options);
+
         REQUIRE(result.cancelled);
         REQUIRE(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
     }
@@ -329,6 +373,7 @@ public:
         steady_clock::time_point stoppedAt;
         steady_clock::time_point wentAt;
         std::vector<steady_clock::time_point> printed;
+
         options.onOutput = [&](std::string_view)
         {
             printed.push_back(steady_clock::now());
@@ -337,6 +382,7 @@ public:
         options.cancelled = [&]
         {
             const auto t = steady_clock::now() - start;
+
             pause = t > milliseconds(400) && t < milliseconds(2400);
             return false;
         };
@@ -355,6 +401,7 @@ public:
         // the loop runs in a subshell, so only stopping the whole group silences it
         const auto result = Process::run(
             "/bin/sh", { "-c", "(i=0; while [ $i -lt 15 ]; do echo $i; i=$((i+1)); sleep 0.1; done) & wait" }, options);
+
         REQUIRE_MESSAGE(result.ok(), result.error.c_str());
         UPDRAFT_COMPARE(changes, (std::vector<bool>{ true, false }));
         REQUIRE(steady_clock::now() - start >
@@ -376,6 +423,7 @@ public:
         Process::Options options;
         options.processGroup = true;
         const auto start = std::chrono::steady_clock::now();
+
         options.cancelled = [&]
         {
             return updraft::base::Fs::existsAny(pidFile) &&
@@ -383,8 +431,11 @@ public:
         };
 
         const auto result = Process::run("/bin/sh", { "-c", "sleep 30 & echo $! > \"$0\"; wait", pidFile }, options);
+
         REQUIRE(result.cancelled);
+
         const std::int64_t left = std::stoll(updraft::base::Fs::readFile(pidFile, 64).value_or("0"));
+
         REQUIRE(left > 0);
 
         for (int i = 0; i < 100 && Process::isAlive(left); ++i)
@@ -403,6 +454,7 @@ public:
         options.processGroup = true;
         options.timeoutMs = 60000;
         const auto start = std::chrono::steady_clock::now();
+
         options.paused = [&]
         {
             return std::chrono::steady_clock::now() - start > std::chrono::milliseconds(100);
@@ -414,6 +466,7 @@ public:
         };
 
         const auto result = Process::run(child(), { "sleep:30000" }, options);
+
         REQUIRE(result.cancelled);
         REQUIRE(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
     }
@@ -426,9 +479,11 @@ public:
         options.timeoutMs = 20000;
         const auto start = std::chrono::steady_clock::now();
         std::vector<bool> changes;
+
         options.paused = [&]
         {
             const auto t = std::chrono::steady_clock::now() - start;
+
             return t > std::chrono::milliseconds(100) && t < std::chrono::milliseconds(700);
         };
 
@@ -438,6 +493,7 @@ public:
         };
 
         const auto result = Process::run(child(), { "sleep:900", "out:done\\n" }, options);
+
         REQUIRE(Process::canPause());
         REQUIRE_MESSAGE(result.ok(), result.error.c_str());
         UPDRAFT_COMPARE(result.output, std::string("done\n"));
@@ -448,18 +504,22 @@ public:
     {
         REQUIRE(Process::executablePath().starts_with(Process::executableDir() + "/"));
         REQUIRE(Process::executablePath().find("tst_base_process") != std::string::npos);
+
 #ifndef _WIN32 // Windows reads its own UTF-16 command line instead
         char a0[] = "prog";
         char a1[] = "--dir";
         char a2[] = "/opt/My App";
         char* argv[] = { a0, a1, a2, nullptr };
+
         UPDRAFT_COMPARE(Process::arguments(3, argv), (std::vector<std::string>{ "--dir", "/opt/My App" }));
         REQUIRE(Process::arguments(0, argv).empty());
 #endif
+
         // forwarded output reaches the parent's stdout, so nothing is collected
         Process::Options o;
         o.forwardOutput = true;
         const Process::Outcome outcome = Process::run(child(), { "out:forwarded\\n", "exit:3" }, o);
+
         REQUIRE((outcome.started && outcome.output.empty()));
         UPDRAFT_COMPARE(outcome.exitCode, 3);
     }

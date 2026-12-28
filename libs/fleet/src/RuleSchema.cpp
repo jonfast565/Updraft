@@ -613,6 +613,7 @@ std::string RuleSchema::nearest(std::string_view word, const std::vector<std::st
 std::string RuleSchema::suggest(std::string_view word, const std::vector<std::string>& choices)
 {
     const std::string text = nearest(word, choices);
+
     return text.empty() ? "; choices are " + Text::join(choices, ", ") : "; did you mean '" + text + "'?";
 }
 
@@ -653,6 +654,7 @@ std::vector<std::string> RuleSchema::operatorsFor(FieldType t)
 bool RuleSchema::allows(FieldType t, std::string_view op)
 {
     const auto ops = operatorsFor(t);
+
     return std::find(ops.begin(), ops.end(), op) != ops.end();
 }
 
@@ -851,6 +853,7 @@ bool RuleSchema::saysUnknown(std::string_view factKey, const base::Json& fact)
     }
 
     const std::vector<std::string>& choices = nullopt->field->choices;
+
     return !fact.isString() || std::find(choices.begin(), choices.end(), fact.asString()) == choices.end();
 }
 
@@ -881,6 +884,7 @@ std::string RuleSchema::markdown()
         for (const FieldDef& f : o.fields)
         {
             const std::string path = o.keyed ? o.name + ".<name>." + f.name : o.name + "." + f.name;
+
             md += "| `" + path + "` | " + f.description + " | " + typeName(f.type) +
                   (f.choices.empty() ? std::string() : " (`\"" + Text::join(f.choices, "\"`, `\"") + "\"`)") +
                   (f.baseUnit.empty() ? std::string() : " (reported in " + f.baseUnit + ")") + " | `" +

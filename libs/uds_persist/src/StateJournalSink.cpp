@@ -21,6 +21,7 @@ RollbackReport recoverJob(StateDb* db, int jobId, const std::string& backupDir)
 {
     StateJournalSink sink(db, jobId);
     Journal journal(sink, backupDir);
+
     return journal.rollback();
 }
 

@@ -3,7 +3,7 @@
 // | Description: Reads the bytes of a screen sharing message, with bounds on small numbers and       |
 // |              scroll distances.                                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/sealed/ByteReader.h"
@@ -25,6 +25,7 @@ public:
     double lines()
     {
         const auto result = std::int32_t(num<std::uint32_t>());
+
         check(result >= -256000 && result <= 256000);
         return result / 256.0;
     }

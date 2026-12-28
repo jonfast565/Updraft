@@ -134,6 +134,7 @@ bool Completion::escaped(View s, std::size_t at)
 Completion Completion::at(View script, std::size_t position)
 {
     position = std::min(position, script.size());
+
     const std::size_t newline = position == 0 ? View::npos : script.rfind(u'\n', position - 1);
     const std::size_t start = newline == View::npos ? 0 : newline + 1;
     const View before = script.substr(start, position - start);
@@ -155,6 +156,7 @@ Completion Completion::at(View script, std::size_t position)
     }
 
     const auto reference = Completion::reference(before, at, next, outline);
+
     return reference ? *reference : word(before, outline);
 }
 
@@ -165,6 +167,7 @@ std::optional<Completion> Completion::reference(View before, std::size_t at, cha
     if (at >= 2 && before[at - 1] == u'{' && before[at - 2] == u'$' && !escaped(before, at - 2))
     {
         Words words = outline.defines;
+
         words.insert(words.end(), { "OS", "ARCH" });
         add(&words, ScriptWords::predicates());
 
@@ -180,6 +183,7 @@ std::optional<Completion> Completion::reference(View before, std::size_t at, cha
     if ((at >= 1 && before[at - 1] == u'$' && !escaped(before, at - 1)) || parenthesis)
     {
         Words words = ScriptWords::builtinVariables();
+
         add(&words, outline.variables);
         return result(typed, words, parenthesis && next != u')' ? ")" : "");
     }
@@ -211,6 +215,7 @@ Completion Completion::word(View before, const Outline& outline)
     if (word.starts_with(u'/'))
     {
         Words flags = ScriptWords::flags(command);
+
         const auto matches = [&](const std::string& f)
         {
             const auto files = [&](const auto& t)
@@ -226,6 +231,7 @@ Completion Completion::word(View before, const Outline& outline)
     }
 
     const Words words = arguments(outline, command, T::lower(base::Text::fromUtf16(tokens[index - 1].text)), index);
+
     return words.empty() && fresh ? result(word, ScriptWords::flags(command)) : result(word, words);
 }
 

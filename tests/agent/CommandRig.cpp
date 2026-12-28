@@ -31,6 +31,7 @@ FleetServer::Options CommandRig::serverOptions(std::uint16_t port)
     options.http.maxRequest = 256 * 1024;
     options.adminToken = "admin";
     options.keepBodies = true;
+
     return options;
 }
 
@@ -44,6 +45,7 @@ updraft::fleet::Command CommandRig::approvedFor(std::int64_t serial, const std::
     command.expires = command.issued + std::chrono::hours(1);
     command.action = action;
     command.machines = { machine };
+
     return command;
 }
 
@@ -83,12 +85,14 @@ std::string CommandRig::send(updraft::fleet::Command c)
 
     const auto answer =
         Http::request("POST", base->resolved(::updraft::test::Url("/admin/commands")), "admin", f.sign(c));
+
     return answer.status == 200 ? c.id : std::string();
 }
 
 bool CommandRig::until(AgentEngine& e, const std::function<bool()>& done, int ms)
 {
     auto last = std::chrono::steady_clock::now() - std::chrono::seconds(1);
+
     const auto isDoneOrChecks = [&]
     {
         if (std::chrono::steady_clock::now() - last > std::chrono::milliseconds(200))

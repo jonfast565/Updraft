@@ -32,6 +32,7 @@ public:
     {
 #ifdef __APPLE__
         LinuxSession s;
+
         REQUIRE(s.state() == SessionState::Unknown);
         REQUIRE(s.state() == SessionState::Unknown);
 #else

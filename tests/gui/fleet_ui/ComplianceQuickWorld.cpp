@@ -27,6 +27,7 @@ void ComplianceQuickWorld::page(int i) const
 {
     auto* all = test::QuickLook::item(w(), "rulePages");
     QQuickItem* one = nullptr;
+
     REQUIRE(all);
 
     for (QQuickItem* row : all->childItems())

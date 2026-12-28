@@ -20,6 +20,7 @@ std::string SmartGroups::whereProblem(std::string_view where)
     }
 
     const auto search = RuleLanguage::parseCondition(where);
+
     return search.ok() ? std::string() : search.problem();
 }
 
@@ -125,6 +126,7 @@ const SmartGroups::Group* SmartGroups::find(std::string_view id) const
     };
 
     const auto it = std::find_if(m_all.begin(), m_all.end(), hasId);
+
     return it == m_all.end() ? nullptr : &*it;
 }
 

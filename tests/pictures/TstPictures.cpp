@@ -32,6 +32,7 @@ class TstPictures
     static std::string big32(std::uint32_t n)
     {
         std::string text = n32(n);
+
         return { text[3], text[2], text[1], text[0] };
     }
 
@@ -98,6 +99,7 @@ class TstPictures
         {
             // the upper half shows, the lower is masked out
             std::string row(std::size_t((p.width() + 31) / 32 * 4), y < p.height() / 2 ? '\xff' : '\0');
+
             out += row;
         }
 
@@ -137,13 +139,17 @@ public:
         const Picture picture = sample(64);
         std::string why;
         const auto back = Picture::fromPng(picture.toPng(), &why);
+
         REQUIRE_MESSAGE(back, why);
         CHECK(back->pixels() == picture.pixels());
+
         const Picture small = picture.square(16);
+
         CHECK_EQ(small.width(), 16);
         CHECK_EQ(int(small.at(0, 0, 0)), 255);
         CHECK_EQ(int(small.at(15, 0, 1)), 255);
         CHECK_EQ(int(small.at(15, 15, 3)), 128);
+
         Picture wide(40, 20);
 
         for (int y = 0; y < 20; ++y)
@@ -155,10 +161,13 @@ public:
         }
 
         const Picture square = wide.square(32); // in the middle, nothing above it
+
         CHECK_EQ(int(square.at(16, 0, 3)), 0);
         CHECK_EQ(int(square.at(16, 16, 2)), 30);
+
         // what can't be seen colours no edge
         Picture hidden(2, 2);
+
         hidden.set(0, 0, 200, 0, 0, 255);
         hidden.set(1, 0, 0, 0, 250, 0);
         CHECK_EQ(int(hidden.square(1).at(0, 0, 0)), 200);
@@ -170,6 +179,7 @@ public:
         for (const int side : { 8, 20, 64, 1000 })
         {
             const IconFiles files = IconFiles::of(sample(side));
+
             CHECK_EQ(SoftwareIcon::problem(files.png, false), "");
             CHECK_EQ(SoftwareIcon::problem(files.plain, true), "");
             CHECK(SoftwareIcon::is(files.png, files.pngHash(), false));
@@ -196,6 +206,7 @@ public:
         {
             const auto left = SoftwareIcon::at(plain, side, 0, 0);
             const auto right = SoftwareIcon::at(plain, side, side - 1, side - 1);
+
             CHECK_EQ(int(left.red), 255);
             CHECK_EQ(int(right.green), 255);
             CHECK_EQ(int(right.opacity), 128);
@@ -208,6 +219,7 @@ public:
     void whatIsNoIcon()
     {
         const std::string good = sample(64).toPng();
+
         CHECK_EQ(SoftwareIcon::problem(good, false), "");
         CHECK(!SoftwareIcon::problem(sample(8).toPng(), false).empty());
         CHECK(!SoftwareIcon::problem(sample(600).toPng(), false).empty());
@@ -215,7 +227,9 @@ public:
         CHECK(!SoftwareIcon::problem(good.substr(0, good.size() - 1), false).empty());
         CHECK(!SoftwareIcon::problem("<svg/>", false).empty());
         CHECK(!SoftwareIcon::problem(std::string(SoftwareIcon::kPlainBytes + 1, 'x'), true).empty());
+
         const std::string hash(64, 'a');
+
         CHECK(SoftwareIcon::isPlace(hash + ".png"));
         CHECK(SoftwareIcon::isPlace(hash + ".raw"));
 
@@ -230,6 +244,7 @@ public:
 
         // a frame that promises more than anybody has memory for
         std::string huge = good;
+
         huge.replace(16, 8, std::string("\x7f\xff\xff\xff\x7f\xff\xff\xff", 8));
         CHECK(!Picture::fromPng(huge, nullptr));
     }
@@ -244,6 +259,7 @@ public:
              { icns({ small, large }), ico({ small, large }), ico({ bitmap(sample(16), 32), bitmap(sample(64), 32) }) })
         {
             const auto largest = IconSheet::largest(file, &why);
+
             REQUIRE_MESSAGE(largest, why);
             CHECK_EQ(largest->width(), 64);
             CHECK(largest->pixels() == sample(64).pixels());
@@ -253,6 +269,7 @@ public:
         {
             // these show by their mask
             const auto windowsEntry = IconSheet::windowsEntry(one);
+
             REQUIRE(windowsEntry);
             CHECK_EQ(int(windowsEntry->at(0, 0, 0)), 255);
             CHECK_EQ(int(windowsEntry->at(31, 0, 1)), 255);
@@ -268,6 +285,7 @@ public:
     void programsAndApplications()
     {
         test::TempDir dir;
+
         const auto keep = [&](const std::string& name, const std::string& bytes)
         {
             REQUIRE(base::Fs::writeFileAtomic(dir.path() + "/" + name, bytes));
@@ -280,6 +298,7 @@ public:
         {
             const auto otherPicture =
                 AppPicture::of(keep("notes.exe", ProgramSamples::withIcon(picture, 48, 32)), &why);
+
             REQUIRE_MESSAGE(otherPicture, why);
             CHECK(otherPicture->pixels() == sample(48).pixels());
         }
@@ -291,10 +310,13 @@ public:
         CHECK(AppPicture::of(keep("one.png", sample(40).toPng()), &why));
         CHECK(IconFiles::ofFile(dir.path() + "/one.png", &why));
         CHECK(!IconFiles::ofFile(dir.path() + "/notes.txt", &why));
+
 #ifdef __APPLE__
         const std::string app = dir.path() + "/Notes.app";
+
         REQUIRE(base::Fs::makeDirs(app + "/Contents/Resources"));
         REQUIRE(base::Fs::writeFileAtomic(app + "/Contents/Resources/Notes.icns", icns({ sample(128).toPng() })));
+
         const auto plist = [&](const std::string& icon)
         {
             REQUIRE(base::Fs::writeFileAtomic(
@@ -306,7 +328,9 @@ public:
         for (const char* name : { "Notes", "Notes.icns" })
         {
             plist(name);
+
             const auto picture = AppPicture::of(app, &why);
+
             REQUIRE_MESSAGE(picture, why);
             CHECK_EQ(picture->width(), 128);
         }
@@ -318,6 +342,7 @@ public:
         if (std::filesystem::exists("/System/Applications/TextEdit.app"))
         {
             const auto picture = AppPicture::of("/System/Applications/TextEdit.app", &why);
+
             REQUIRE_MESSAGE(picture, why);
             CHECK(picture->width() >= 128);
         }

@@ -13,6 +13,7 @@ void RandomPool::add(const void* data, std::size_t size)
     crypto_generichash_state hash;
     Key next;
     const std::uint64_t length = size;
+
     crypto_generichash_init(&hash, m_key.data(), m_key.size(), next.size());
     crypto_generichash_update(&hash, reinterpret_cast<const unsigned char*>(&length), sizeof length);
 
@@ -39,7 +40,9 @@ void RandomPool::trust(const void* data, std::size_t size)
 void RandomPool::timing(std::uint64_t ticks)
 {
     add(&ticks, sizeof ticks);
+
     const std::uint64_t step = ticks - m_last;
+
     m_last = ticks;
 
     if (std::find(m_steps.begin(), m_steps.end(), step) != m_steps.end())
@@ -82,9 +85,12 @@ bool RandomPool::fill(void* to, std::size_t size)
     {
         // each block of numbers replaces the key it came from: what was handed out cannot be worked out later
         unsigned char block[32 + 256];
+
         crypto_stream_chacha20(block, sizeof block, kNonce, m_key.data());
         std::memcpy(m_key.data(), block, m_key.size());
+
         const std::size_t n = std::min<std::size_t>(size, 256);
+
         std::memcpy(out, block + 32, n);
         sodium_memzero(block, sizeof block);
         out += n;

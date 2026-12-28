@@ -12,6 +12,7 @@ ScrollBar::ScrollBar(WindowPtr window, ControlHandle inside, std::function<void(
 {
     const Rect rect = { 0, 0, 100, kWidth };
     const unsigned char none[] = { 0 };
+
     m_bar = platinum::control(window, rect, none, 0, 0, kLiveScrollBar, long(this));
     EmbedControl(m_bar, inside);
 }
@@ -63,6 +64,7 @@ void ScrollBar::follow(ControlHandle bar, short part)
 void ScrollBar::click(Point at, short modifiers)
 {
     static const ControlActionUPP action = NewControlActionUPP(&ScrollBar::pressed);
+
     HandleControlClick(m_bar, at, modifiers, action);
 }
 

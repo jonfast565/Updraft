@@ -21,6 +21,7 @@ class TstMcp
     {
         std::string why;
         const auto parsed = Json::parse(text, &why);
+
         REQUIRE_MESSAGE(parsed, (why + text));
         return *parsed;
     }
@@ -35,6 +36,7 @@ class TstMcp
         };
 
         tool.takes.add("name", Schema::text("Who", 10).needed()).add("times", Schema::whole("", 1, 3));
+
         std::vector<Tool> all{ tool };
 
         for (int i = 0; i < more; ++i)
@@ -86,6 +88,7 @@ class TstMcp
         const auto sigFile = [&](const std::string& n)
         {
             const auto it = h.find(n);
+
             return it == h.end() ? std::string() : it->second;
         };
 
@@ -95,6 +98,7 @@ class TstMcp
     static Protocol::Answer answer(const Json& m, const Headers& h, const std::vector<Tool>& all = tools())
     {
         const auto taken = take(m.dump(), h, all);
+
         REQUIRE(taken.answer);
         return *taken.answer;
     }
@@ -106,8 +110,11 @@ public:
     {
         const Json currentModern = modern("server/discover");
         const auto currentAnswer = answer(currentModern, headersOf(currentModern));
+
         UPDRAFT_COMPARE(currentAnswer.status, 200);
+
         const Json& result = currentAnswer.body["result"];
+
         UPDRAFT_COMPARE(result["supportedVersions"][0].asString(), std::string("2026-07-28"));
         REQUIRE((result["capabilities"]["tools"].isObject() && result["instructions"].asString() == "Be kind." &&
                  result["resultType"].asString() == "complete" && result["cacheScope"].asString() == "private"));
@@ -115,12 +122,17 @@ public:
 
         const Json call = modern("tools/call", Json().set("name", "greet").set("arguments", Json().set("name", "Ada")));
         const auto taken = take(call.dump(), headersOf(call));
+
         REQUIRE((taken.call && taken.call->tool == "greet" && taken.call->arguments["name"].asString() == "Ada"));
+
         const Json done = taken.call->answer({ Json().set("said", "hello"), {} }).body["result"];
+
         REQUIRE((!done["isError"].asBool() && done["structuredContent"]["said"].asString() == "hello" &&
                  done["resultType"].asString() == "complete"));
         UPDRAFT_COMPARE(done["content"][0]["text"].asString(), std::string(R"({"said":"hello"})"));
+
         const Json failed = taken.call->answer(Outcome::failed("no")).body["result"];
+
         REQUIRE((failed["isError"].asBool() && !failed.contains("structuredContent") &&
                  failed["content"][0]["text"].asString() == "no"));
 
@@ -128,6 +140,7 @@ public:
         {
             const Json json = modern(gone);
             const auto no = answer(json, headersOf(json));
+
             REQUIRE((no.status == 404 && code(no) == Protocol::kNoMethod));
         }
     }
@@ -144,6 +157,7 @@ public:
                 Headers headers = headersOf(call);
                 headers[one] = instead;
                 const auto currentAnswer = answer(call, headers);
+
                 REQUIRE_MESSAGE((currentAnswer.status == 400 && code(currentAnswer) == Protocol::kHeaderMismatch &&
                                  currentAnswer.body["id"].asInt() == 1),
                                 one);
@@ -152,14 +166,18 @@ public:
 
         Headers coded = headersOf(call);
         coded["mcp-name"] = "=?base64?" + base::Crypto::toBase64("greet") + "?=";
+
         REQUIRE(take(call.dump(), coded).call);
 
         const Json future = modern("tools/list", Json::Object{}, "2030-01-01");
         const auto no = answer(future, headersOf(future));
+
         REQUIRE((no.status == 400 && code(no) == Protocol::kUnsupported &&
                  no.body["error"]["data"]["requested"].asString() == "2030-01-01" &&
                  no.body["error"]["data"]["supported"].size() == 3));
+
         Json bare = modern("tools/list");
+
         bare.set("params", Json().set("_meta", Json().set(std::string(kMeta) + "protocolVersion", Protocol::kNewest)));
         UPDRAFT_COMPARE(code(answer(bare, headersOf(bare))), std::int64_t(Protocol::kParams));
     }
@@ -176,6 +194,7 @@ public:
         {
             const auto currentAnswer = answer(
                 older("initialize", Json().set("protocolVersion", asked).set("capabilities", Json::Object{})), {});
+
             UPDRAFT_COMPARE(currentAnswer.body["result"]["protocolVersion"].asString(), given);
             REQUIRE((currentAnswer.body["id"].asString() == "a" &&
                      currentAnswer.body["result"]["serverInfo"]["name"].asString() == "test" &&
@@ -183,6 +202,7 @@ public:
         }
 
         const auto told = answer(json(R"({"jsonrpc":"2.0","method":"notifications/initialized"})"), {});
+
         REQUIRE((told.status == 202 && told.body.isNull()));
 
         const Headers headers
@@ -194,11 +214,15 @@ public:
         };
 
         REQUIRE(answer(older("ping"), headers).body["result"].isObject());
+
         const Json listed = answer(older("tools/list"), headers).body["result"];
+
         REQUIRE((listed["tools"].size() == 1 && !listed.contains("ttlMs") && !listed.contains("_meta")));
+
         const auto taken =
             take(older("tools/call", Json().set("name", "greet").set("arguments", Json().set("name", "Ada"))).dump(),
                  headers);
+
         REQUIRE(taken.call);
         REQUIRE(!taken.call->answer({}).body["result"].contains("resultType"));
         UPDRAFT_COMPARE(code(answer(older("nope"), headers)), std::int64_t(Protocol::kNoMethod));
@@ -221,6 +245,7 @@ public:
              })
         {
             const auto taken = take(bad, {});
+
             REQUIRE_MESSAGE((taken.answer && taken.answer->status == 400 && taken.answer->body.contains("error")), bad);
         }
 
@@ -251,6 +276,7 @@ public:
                 { "list", Schema::list("", Schema::object("", { { "id", Schema::whole("", 1, 2).needed() } }), 2) },
                 { "open", Schema::open("") }
             });
+
         const auto why = [&](const char* text)
         {
             return schema.problem(json(text));
@@ -285,6 +311,7 @@ public:
         }
 
         const Json told = schema.toJson();
+
         REQUIRE((told["additionalProperties"] == Json(false) && told["required"][0].asString() == "text" &&
                  told["properties"]["kind"]["type"].isArray() &&
                  told["properties"]["list"]["items"]["required"].size() == 1));
@@ -294,6 +321,7 @@ public:
         const Json wrong =
             modern("tools/call", Json().set("name", "greet").set("arguments", Json().set("name", "much too long")));
         const Json other = modern("tools/call", Json().set("name", "nope"));
+
         REQUIRE(answer(wrong, headersOf(wrong)).body["result"]["isError"].asBool());
         UPDRAFT_COMPARE(code(answer(other, headersOf(other))), std::int64_t(Protocol::kParams));
     }
@@ -319,7 +347,9 @@ public:
         } while (!cursor.empty());
 
         REQUIRE((seen.size() == all.size() && seen.back() == "tool_149"));
+
         const Json bad = modern("tools/list", Json().set("cursor", "nope"));
+
         UPDRAFT_COMPARE(code(answer(bad, headersOf(bad), all)), std::int64_t(Protocol::kParams));
     }
 };

@@ -40,6 +40,7 @@ bool ActivationClient::allowedUrl(const std::string& text)
     }
 
     const bool local = url->host() == "localhost" || url->host() == "127.0.0.1";
+
     return url->scheme() == "https" || (url->scheme() == "http" && local);
 }
 
@@ -85,6 +86,7 @@ ActivationOutcome ActivationClient::outcome(ActivationOutcome::Status st, const 
     ActivationOutcome outcome;
     outcome.status = st;
     outcome.message = message;
+
     return outcome;
 }
 
@@ -93,6 +95,7 @@ std::string ActivationClient::numberText(double d)
 {
     char buf[64];
     const auto result = std::to_chars(buf, buf + sizeof buf, d, std::chars_format::general, 6);
+
     return std::string(buf, result.ptr);
 }
 
@@ -133,6 +136,7 @@ std::string ActivationClient::maskKey(const std::string& key)
 std::string ActivationClient::requestBody(const Request& r, const std::string& nonce)
 {
     Json body = Json::Object{};
+
     body.set("product", r.product).set("machine_id", machineIdFor(r.product)).set("nonce", nonce);
 
     if (r.deactivate)
@@ -164,15 +168,19 @@ void ActivationClient::start(const Request& r, std::function<void(const Activati
     }
 
     m_nonce = Crypto::toHex(Crypto::randomBytes(16));
+
     io::HttpRequest req;
     req.method = "POST";
     req.url = base::Url::parse(r.url)->toString();
+
     req.setHeader("Content-Type", "application/json");
     req.setHeader("User-Agent", "updraft-setup");
     req.timeoutMs = r.timeoutSec * 1000;
     req.body = requestBody(r, m_nonce); // never followed elsewhere: the backends do not redirect
     m_answer = Answer{};
+
     io::HttpClient::Handlers handlers;
+
     handlers.onResponse = [this](const io::HttpResponse& resp)
     {
         m_answer.head = resp;
@@ -189,6 +197,7 @@ void ActivationClient::start(const Request& r, std::function<void(const Activati
     handlers.onDone = [this](const base::Error* e)
     {
         const auto call = std::move(m_call);
+
         finish(evaluate(e, call && call->timedOut()));
     };
 
@@ -303,6 +312,7 @@ ActivationOutcome ActivationClient::evaluateBody(const Request& r, const std::st
 void ActivationClient::finish(const ActivationOutcome& o)
 {
     auto done = std::move(m_done);
+
     m_done = nullptr;
 
     if (done)
@@ -318,6 +328,7 @@ ActivationOutcome ActivationClient::run(const Request& r)
     ActivationClient client(http);
     ActivationOutcome result;
     bool finished = false;
+
     const auto done = [&](const ActivationOutcome& o)
     {
         result = o;

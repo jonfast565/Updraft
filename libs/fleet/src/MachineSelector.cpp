@@ -106,18 +106,21 @@ bool MachineSelector::readPart(const Json& o, MachineSelector::Part* out, std::s
         if (found == std::end(kLists))
         {
             *why = "'" + Text::leftUtf16(key, 40) + "' does not choose machines";
+
             return false;
         }
 
         if (!value.isArray() || value.size() > found->most)
         {
             *why = std::string(found->key) + " must be a list of at most " + std::to_string(found->most);
+
             return false;
         }
 
         if (!readEntries(value, found->valid, &(out->*(found->list))))
         {
             *why = std::string(found->key) + " has an entry that can't be one";
+
             return false;
         }
     }
@@ -179,6 +182,7 @@ std::optional<MachineSelector> MachineSelector::parse(const Json& given, std::st
     if (!given.isObject())
     {
         *why = "expected which machines";
+
         return std::nullopt;
     }
 
@@ -198,6 +202,7 @@ std::optional<MachineSelector> MachineSelector::parse(const Json& given, std::st
         if (!given["all"].isBool() || !given["all"].asBool())
         {
             *why = "\"all\" must be true, if set";
+
             return std::nullopt;
         }
 
@@ -209,6 +214,7 @@ std::optional<MachineSelector> MachineSelector::parse(const Json& given, std::st
         if (!given["except"].isObject())
         {
             *why = "\"except\" holds lists of machines";
+
             return std::nullopt;
         }
 
@@ -226,12 +232,14 @@ std::optional<MachineSelector> MachineSelector::parse(const Json& given, std::st
     if (selector.include.empty())
     {
         *why = "Say which machines.";
+
         return std::nullopt;
     }
 
     if (selector.include.all && partJson(selector.include).size() > 1)
     {
         *why = "all machines, or some: not both";
+
         return std::nullopt;
     }
 

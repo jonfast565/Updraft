@@ -16,6 +16,7 @@ using namespace updraft;
 Rig::Rig()
 {
     std::string err;
+
     config = agent::AgentConfig::fromJson(
         R"({"scope":"user","policy_repo":"a/b","github_api":"http://127.0.0.1:1","machine_id":"m1","platform":"macos-arm64","root_certificate":")" UPDRAFT_TEST_ROOT
         R"(","state_dir":")" +

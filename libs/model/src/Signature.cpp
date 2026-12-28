@@ -98,6 +98,7 @@ std::string Signature::signedBytes(DocumentKind kind, std::string_view document)
 {
     std::string text = "updraft-" + Signature::kindName(kind) + "-v1\n";
     text += document;
+
     return text;
 }
 
@@ -109,6 +110,7 @@ std::string Signature::kindName(DocumentKind kind)
     };
 
     const auto it = std::find_if(std::begin(kKinds), std::end(kKinds), std::move(hasKind));
+
     return it == std::end(kKinds) ? std::string() : it->name;
 }
 
@@ -121,6 +123,7 @@ std::optional<Signature> Signature::make(DocumentKind kind, std::string_view doc
 
     const std::string_view publicKey = secretKey.substr(secretKey.size() - Crypto::kPublicKeyBytes);
     const Signature signature{ KeyFingerprint::of(publicKey), Crypto::sign(signedBytes(kind, document), secretKey) };
+
     // a damaged key can hold a public half that is not the secret half's: its signatures would name the wrong key
     return signature.verify(kind, document, publicKey) ? std::optional(signature) : std::nullopt;
 }

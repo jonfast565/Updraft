@@ -3,7 +3,7 @@
 // | Description: Include paths as QDir/QFileInfo treated them: '/' separated, cleaned, canonical     |
 // |              when they exist.                                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Fs.h"
@@ -29,6 +29,7 @@ public:
     {
         std::error_code ec;
         const auto currentCanonical = std::filesystem::canonical(base::Fs::path(path), ec);
+
         return ec ? std::string() : base::Fs::utf8(currentCanonical.generic_u8string()); // '/' on Windows too
     }
 };

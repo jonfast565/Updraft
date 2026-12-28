@@ -35,6 +35,7 @@ OpOutcome writeReg(OpEnv& env, const OpArgs& a, const std::string& type)
     }
 
     OpOutcome out;
+
     return Reg::put(env, "WriteReg", key, a.a[2], { type, number ? a.a[3] : Reg::nativeInstDir(env, a.a[3]) }, &out)
                ? OpOutcome{}
                : out;
@@ -59,6 +60,7 @@ OpOutcome opReadRegStr(OpEnv& env, const OpArgs& a)
 
     RegValue value;
     const bool found = reg.get(key, a.a[3], &value);
+
     env.setVar(a.a[0], found ? Text::readUtf8(value.data) : std::string());
     env.setVar("LASTERROR", found ? "0" : "1");
     return {};
@@ -227,18 +229,21 @@ void registerRegistryOps(OpRegistry& m)
     };
 
     m.add("writeregstr", cap);
+
     const auto writeExpanded = [](OpEnv& e, const OpArgs& a)
     {
         return writeReg(e, a, "expand");
     };
 
     m.add("writeregexpandstr", writeExpanded);
+
     const auto writeDword = [](OpEnv& e, const OpArgs& a)
     {
         return writeReg(e, a, "dword");
     };
 
     m.add("writeregdword", writeDword);
+
     const auto writeQword = [](OpEnv& e, const OpArgs& a)
     {
         return writeReg(e, a, "qword");

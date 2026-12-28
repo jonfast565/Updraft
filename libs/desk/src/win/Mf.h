@@ -2,7 +2,7 @@
 // | File:        Mf.h                                                                                |
 // | Description: Windows: what the H.264 encoder and decoder share of Media Foundation.              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Com.h"
@@ -26,6 +26,7 @@ public:
     static bool ready()
     {
         static const bool ok = Com::ready() && SUCCEEDED(MFStartup(MF_VERSION, MFSTARTUP_LITE));
+
         return ok;
     }
 
@@ -74,6 +75,7 @@ public:
         if (!(info.dwFlags & MFT_OUTPUT_STREAM_PROVIDES_SAMPLES))
         {
             const auto fill = [](BYTE*) {};
+
             mine = sample(info.cbSize, 0, fill);
 
             ComPtr<IMFMediaBuffer> empty; // the decoder fails on a buffer that is said to hold something
@@ -84,7 +86,9 @@ public:
         }
 
         out.pSample = mine.Get();
+
         DWORD status = 0;
+
         outputStreamInfo = t->ProcessOutput(0, 1, &out, &status);
 
         if (out.pEvents)
@@ -106,6 +110,7 @@ public:
         ComPtr<IMFMediaBuffer> buffer;
         BYTE* bytes = nullptr;
         DWORD size = 0;
+
         outputStreamInfo = out.pSample->ConvertToContiguousBuffer(&buffer);
 
         if (SUCCEEDED(outputStreamInfo))

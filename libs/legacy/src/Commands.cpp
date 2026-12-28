@@ -80,6 +80,7 @@ bool Commands::takeOne(const std::string& envelope)
     State::Commands& mine = m_state.commands;
     const auto open = mine.open;
     bool saved = true;
+
     const auto save = [&](const fleet::Command& command, bool runs)
     {
         std::string why;
@@ -136,6 +137,7 @@ void Commands::interrupted(const std::string& version)
     {
         const bool itself = id == mine.replacing;
         const bool there = itself && version == mine.replacingWith;
+
         m_state.report(Json()
                            .set("type", "command_result")
                            .set("machine", m_machine)
@@ -156,6 +158,7 @@ void Commands::run(const Updates& updates)
     for (Waiting& w : std::exchange(m_waiting, {}))
     {
         m_seq = 0;
+
         Json result;
         const Outcome outcome = obey(w, updates, &result);
 
@@ -164,7 +167,9 @@ void Commands::run(const Updates& updates)
             // this client is being replaced: the next one tells
             m_state.commands.replacing = w.command.id;
             m_state.commands.replacingWith = outcome.code;
+
             std::string why;
+
             m_save(&why);
             continue;
         }
@@ -194,7 +199,9 @@ void Commands::finish(const Waiting& w, const Outcome& o, Json result)
     m_state.commands.last = Engine::when(m_host.now()) + ", " + action + " by " + w.by.describe() + ": " + o.outcome +
                             (o.code.empty() ? "" : " (" + o.code + ")");
     std::erase(m_state.commands.open, w.command.id);
+
     std::string why;
+
     m_save(&why); // if not, it is reported as interrupted: less than is known, but nothing false
 }
 
@@ -231,6 +238,7 @@ Commands::Outcome Commands::obey(Waiting& w, const Updates& updates, Json* resul
     {
         std::string said;
         const Outcome outcome = updates.desktop(w.command, w.by, &said);
+
         put(w, "out", said + "\n");
         return outcome;
     }
@@ -243,10 +251,12 @@ Commands::Outcome Commands::obey(Waiting& w, const Updates& updates, Json* resul
 std::string Commands::open(fleet::Command* c) const
 {
     const State::Member& me = m_state.member;
+
     const auto openOwn = [this, &me](std::string_view about, std::string_view letter)
     {
         auto now = SealedLetter::open(me.key, about, letter);
         const bool older = !now.mine && !me.before.empty() && MachineKey::beforeOpens(me.made, m_host.now());
+
         return older ? SealedLetter::open(me.before, about, letter) : now;
     };
 
@@ -294,6 +304,7 @@ std::string Commands::scriptRefusal(const fleet::Script& s, std::string* file) c
     }
 
     *file = m_host.paths().join(m_host.paths().join(m_folder, "work"), "script" + extension);
+
     return {};
 }
 
@@ -323,7 +334,9 @@ Commands::Outcome Commands::script(const Waiting& waiting, Json* result)
     }
 
     const std::string said = m_host.paths().join(m_host.paths().join(m_folder, "work"), "output.txt");
+
     m_host.working("Running a script by " + waiting.by.describe());
+
     const RunResult ran = runScript(script, file, said);
 
     std::int64_t count = 0;
@@ -351,6 +364,7 @@ Commands::Outcome Commands::script(const Waiting& waiting, Json* result)
     bool pass = true;
     Json checks = checked(script, ran, text, &pass);
     const Outcome outcome = outcomeOf(ran, pass);
+
     put(waiting, SealedOutput::kEnd,
         Json()
             .set("outcome", outcome.outcome)
@@ -371,6 +385,7 @@ RunResult Commands::runScript(const fleet::Script& script, const std::string& fi
     const std::string work = m_host.paths().join(m_folder, "work");
     const std::string bytes = fileBytes(script.interpreter, script.body);
     std::string why;
+
     m_host.remove(said);
     m_host.remove(file);
 
@@ -400,6 +415,7 @@ Json Commands::checked(const fleet::Script& script, const RunResult& ran, const 
 {
     const bool ended = ran.end == RunResult::End::Exited;
     Json checks = Json::Array{};
+
     const auto exists = [this](const std::string& path)
     {
         return Files::exists(m_host, path);
@@ -408,7 +424,9 @@ Json Commands::checked(const fleet::Script& script, const RunResult& ran, const 
     for (const ScriptCheck& check : script.checks)
     {
         const bool holds = check.holds(ended, ran.exitCode, text, exists).value_or(false);
+
         checks.push(Json().set("name", check.name).set("pass", holds));
+
         *pass = *pass && holds;
     }
 
@@ -438,7 +456,9 @@ Commands::Outcome Commands::outcomeOf(const RunResult& ran, bool pass)
 bool Commands::keepTasks()
 {
     m_state.tasks = m_tasks.dump();
+
     std::string why;
+
     return m_save(&why);
 }
 
@@ -568,10 +588,12 @@ void Commands::runTask(const fleet::ScheduledTask& task)
     }
 
     m_seq = 0;
+
     Json result;
     const Outcome outcome = !m_config.report.commands    ? Outcome{ "refused", "commands-off" }
                             : standing == Standing::Wait ? Outcome{ "refused", "certificate-ended" }
                                                          : script(run, &result);
+
     finish(run, outcome, std::move(result));
 }
 
@@ -619,7 +641,9 @@ void Commands::tellPeople()
 
         std::erase_if(m_state.messages, hasId);
         tell(m.id, seen ? Outcome{ "applied", "shown" } : Outcome{ "failed", "not-shown" });
+
         std::string why;
+
         m_save(&why);
     }
 }
@@ -634,6 +658,7 @@ Commands::Outcome Commands::collect(const Waiting& w)
     }
 
     m_host.working("Collecting files for " + w.by.describe());
+
     const auto made = collector.make(w.command.collect, w.command.id, m_machine);
 
     if (!made.code.empty())
@@ -642,9 +667,11 @@ Commands::Outcome Commands::collect(const Waiting& w)
     }
 
     const std::string& key = m_state.member.key;
+
     const auto sign = [&key](std::string_view text)
     {
         const auto signature = Signature::make(DocumentKind::Output, text, key);
+
         return signature ? signature->signature : std::string();
     };
 
@@ -681,9 +708,11 @@ Commands::Outcome Commands::collect(const Waiting& w)
 void Commands::put(const Waiting& w, std::string_view stream, std::string_view text)
 {
     const std::string& key = m_state.member.key;
+
     const auto sign = [&key](std::string_view t)
     {
         const auto signature = Signature::make(DocumentKind::Output, t, key);
+
         return signature ? signature->signature : std::string();
     };
 

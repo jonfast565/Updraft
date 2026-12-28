@@ -62,6 +62,7 @@ std::string pushed(const AuditEntry& e)
     }
 
     action += " to " + targets(detail["targets"]) + ", serial " + std::to_string(detail["serial"].asInt());
+
     std::vector<std::string> shown;
 
     for (const Json& k : detail["keys"].array())
@@ -94,17 +95,20 @@ std::string rules(const AuditEntry& e)
 
         const auto shown = std::int64_t(one["ids"].size());
         const auto all = one["count"].asInt();
+
         parts.push_back(std::string(k) + " " + names(one["ids"]) +
                         (all > shown ? " and " + std::to_string(all - shown) + " more" : ""));
     }
 
     const std::string total = count(e.detail["rules"].asInt(), "rule") + " now";
+
     return parts.empty() ? "nothing changed, " + total : Text::join(parts, "; ") + "; " + total;
 }
 
 std::string readOf(const AuditEntry& e)
 {
     const std::string& machine = e.detail["machine"].asString();
+
     return machine.empty() ? std::string() : "machine " + machine.substr(0, 12);
 }
 
@@ -230,6 +234,7 @@ std::string sweep(const AuditEntry& e)
 std::string lost(const AuditEntry& e)
 {
     const std::int64_t n = e.detail["dropped"].asInt();
+
     return std::to_string(n) + (n == 1 ? " entry" : " entries") + " not delivered: " + reason(e);
 }
 
@@ -237,6 +242,7 @@ std::string account(const AuditEntry& e)
 {
     const std::string& who = e.detail["account"].asString();
     const std::string& note = e.detail["note"].asString();
+
     return who + (who.empty() || note.empty() ? "" : ": ") + note;
 }
 
@@ -249,6 +255,7 @@ std::string drafted(const AuditEntry& e)
 {
     const std::string& action = e.detail["action"].asString();
     const std::string& command = e.detail["command"].asString();
+
     return e.subject + (action.empty() ? "" : ": " + action) + (command.empty() ? "" : ", sent as " + command);
 }
 
@@ -281,6 +288,7 @@ std::string tagged(const AuditEntry& e)
 std::string excepted(const AuditEntry& e)
 {
     const std::string& until = e.detail["until"].asString();
+
     return "machine " + e.detail["machine"].asString().substr(0, 12) + (until.empty() ? "" : ", until " + until) +
            (reason(e).empty() ? "" : ": " + reason(e));
 }
@@ -304,6 +312,7 @@ std::string listed(const AuditEntry& e)
 std::string key(const AuditEntry& e)
 {
     const std::string& whole = e.detail["key"].asString();
+
     return "key ending in " + whole.substr(whole.size() - std::min<std::size_t>(whole.size(), 6));
 }
 
@@ -326,6 +335,7 @@ std::string machineOf(const AuditEntry& e)
 std::string codeOf(const AuditEntry& e)
 {
     const Json& detail = e.detail;
+
     return "code " + e.subject +
            (detail.contains("uses")
                 ? ", " + count(detail["uses"].asInt(), "machine") + ", until " + detail["until"].asString()
@@ -340,6 +350,7 @@ std::string settingsOf(const AuditEntry& e)
     }
 
     const std::string& name = e.detail["name"].asString();
+
     return (e.subject == "fleet" ? "all machines" : e.subject + " " + name.substr(0, 40)) + ": " +
            names(e.detail["settings"]);
 }
@@ -405,6 +416,7 @@ std::string acknowledged(const AuditEntry& e)
 std::string hushed(const AuditEntry& e)
 {
     const std::string& until = e.detail["until"].asString();
+
     return e.subject + (until.empty() ? ", no longer" : ", until " + until);
 }
 
@@ -785,6 +797,7 @@ const EventText* known(const std::string& event)
     };
 
     const auto it = std::find_if(std::begin(kEvents), std::end(kEvents), matches);
+
     return it == std::end(kEvents) ? nullptr : it;
 }
 
@@ -859,6 +872,7 @@ std::string AuditEntry::clean(std::string_view s, std::size_t max)
 Json AuditEntry::toJson() const
 {
     Json json;
+
     return json.set("id", id)
         .set("ts", ts)
         .set("event", event)
@@ -914,6 +928,7 @@ std::optional<AuditEntry> AuditEntry::fromJson(const Json& j, std::string* why)
 std::string AuditEntry::title() const
 {
     const EventText* text = known(event);
+
     return text ? text->title : event;
 }
 
@@ -928,6 +943,7 @@ std::string AuditEntry::details() const
 
     const std::string text = eventText->details(*this);
     const std::string& by = detail["by"].asString();
+
     return by.empty() || by == detail["account"].asString() ? text : text + (text.empty() ? "by " : ", by ") + by;
 }
 

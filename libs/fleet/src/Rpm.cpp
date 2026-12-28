@@ -65,6 +65,7 @@ std::string_view Rpm::word(std::string_view* s)
     }
 
     const std::string_view part = s->substr(0, n);
+
     s->remove_prefix(n);
     return part;
 }

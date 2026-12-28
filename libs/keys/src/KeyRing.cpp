@@ -34,6 +34,7 @@ std::unique_ptr<KeyRing>& KeyRing::current()
 {
     static std::unique_ptr<KeyRing> ring =
         std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string());
+
     return ring;
 }
 
@@ -75,6 +76,7 @@ void KeyRing::useSystem()
     std::shared_ptr<secret_store::SecretStore> store = secret_store::SecretStore::system();
     const std::string file =
         store->persistent() ? systemFile() : std::string(); // a list of keys that are gone tomorrow helps nobody
+
     use(std::make_unique<KeyRing>(std::move(store), file));
 }
 
@@ -113,6 +115,7 @@ std::optional<KeyRing::Index> KeyRing::parseIndex(const std::string& text, std::
     if (text.empty())
     {
         *reason = "it is empty";
+
         return std::nullopt;
     }
 
@@ -121,6 +124,7 @@ std::optional<KeyRing::Index> KeyRing::parseIndex(const std::string& text, std::
     if (!parsed || !(*parsed)["keys"].isArray())
     {
         *reason = "not a list of keys";
+
         return std::nullopt;
     }
 
@@ -133,6 +137,7 @@ std::optional<KeyRing::Index> KeyRing::parseIndex(const std::string& text, std::
         if (!key)
         {
             *reason = "an entry is damaged";
+
             return std::nullopt;
         }
 
@@ -151,6 +156,7 @@ std::optional<KeyRing::Index> KeyRing::parseIndex(const std::string& text, std::
         if (!pub)
         {
             *reason = "an entry is damaged";
+
             return std::nullopt;
         }
 
@@ -224,12 +230,14 @@ bool KeyRing::writeIndex(const Index& index, std::string* why)
     }
 
     *why = "The list of saved keys can't be written: " + reason;
+
     return false;
 }
 
 std::vector<SavedKey> KeyRing::all(std::string* problem) const
 {
     const std::lock_guard lock(m_mutex);
+
     return readIndex(problem).value_or(Index()).keys;
 }
 
@@ -281,6 +289,7 @@ KeyRing::Loaded KeyRing::load(const SavedKey& k)
     }
 
     auto key = ApprovalKey::parse(*answer.secret);
+
     base::Secret::wipe(*answer.secret);
 
     if (!key.ok() || ApprovalKey::publicKeyOf(key.key) != k.publicKey)
@@ -303,6 +312,7 @@ KeyRing::Loaded KeyRing::approvalKey()
     }
 
     const auto currentApprover = approver();
+
     return currentApprover ? load(*currentApprover) : Loaded{ {}, "No approval key is saved on this computer." };
 }
 
@@ -334,12 +344,14 @@ std::string KeyRing::problem() const
     const std::lock_guard lock(m_mutex);
     const auto currentApprover = approver();
     const auto it = currentApprover ? m_failed.find(currentApprover->publicKey) : m_failed.end();
+
     return it == m_failed.end() ? std::string() : it->second.error;
 }
 
 void KeyRing::askAgain()
 {
     const std::lock_guard lock(m_mutex);
+
     m_failed.clear();
 }
 
@@ -353,6 +365,7 @@ bool KeyRing::add(const std::string& key, std::string* why)
     if (pub.empty())
     {
         *why = "That isn't an Ed25519 secret key.";
+
         return false;
     }
 
@@ -371,6 +384,7 @@ bool KeyRing::add(const std::string& key, std::string* why)
     }
 
     std::string added = base::Time::toIso(base::Time::now());
+
     const auto matches = [&](const SavedKey& k)
     {
         if (k.publicKey != pub)
@@ -412,6 +426,7 @@ bool KeyRing::store(const std::string& key, std::string* why)
     }
 
     *why = "The key could not be saved in " + m_store->describe() + ".";
+
     return false;
 }
 
@@ -442,6 +457,7 @@ bool KeyRing::addNext(const std::string& key, std::string* why)
     if (pub.empty())
     {
         *why = "That isn't an Ed25519 secret key.";
+
         return false;
     }
 
@@ -453,6 +469,7 @@ bool KeyRing::addNext(const std::string& key, std::string* why)
     if (std::ranges::any_of(index->keys, matches))
     {
         *why = "There is a next key already.";
+
         return false;
     }
 
@@ -492,6 +509,7 @@ bool KeyRing::activateNext(std::string* why)
     if (next == index->keys.end())
     {
         *why = "There is no next key.";
+
         return false;
     }
 
@@ -585,6 +603,7 @@ bool KeyRing::remove(const std::string& publicKey, std::string* why)
     }
 
     std::vector<SavedKey>& keys = index->keys;
+
     const auto hasPublicKey = [&](const SavedKey& k)
     {
         return k.publicKey == publicKey;
@@ -593,12 +612,14 @@ bool KeyRing::remove(const std::string& publicKey, std::string* why)
     if (std::erase_if(keys, hasPublicKey) == 0)
     {
         *why = "That key is not saved here.";
+
         return false;
     }
 
     if (!m_store->remove(entry(publicKey)))
     {
         *why = "The key could not be removed from " + m_store->describe() + ".";
+
         return false;
     } // still listed, so it can be tried again
 
@@ -620,12 +641,14 @@ bool KeyRing::remove(const std::string& publicKey, std::string* why)
 std::vector<std::string> KeyRing::githubApis() const
 {
     const std::lock_guard lock(m_mutex);
+
     return readIndex(nullptr).value_or(Index()).github;
 }
 
 bool KeyRing::hasGithubToken(const std::string& api) const
 {
     const auto apis = githubApis();
+
     return std::ranges::find(apis, api) != apis.end();
 }
 
@@ -644,6 +667,7 @@ std::string KeyRing::githubToken(const std::string& api)
     }
 
     const auto answer = m_store->read(githubEntry(api));
+
     return answer.secret ? m_tokens[api] = *answer.secret : std::string();
 }
 
@@ -665,6 +689,7 @@ bool KeyRing::saveGithubToken(const std::string& api, const std::string& token, 
     if (!isToken(token))
     {
         *why = "That isn't a token.";
+
         return false;
     }
 
@@ -678,6 +703,7 @@ bool KeyRing::saveGithubToken(const std::string& api, const std::string& token, 
     if (!m_store->keep(githubEntry(api), token, "Updraft GitHub token"))
     {
         *why = "The token could not be saved in " + m_store->describe() + ".";
+
         return false;
     }
 
@@ -708,6 +734,7 @@ bool KeyRing::removeGithubToken(const std::string& api, std::string* why)
     if (!m_store->remove(githubEntry(api)))
     {
         *why = "The token could not be removed from " + m_store->describe() + ".";
+
         return false;
     }
 
@@ -719,6 +746,7 @@ bool KeyRing::removeGithubToken(const std::string& api, std::string* why)
 bool KeyRing::holds(const std::string& fingerprint) const
 {
     const auto keys = all();
+
     const auto matches = [&](const SavedKey& k)
     {
         return k.state != State::Retired && KeyFingerprint::of(k.publicKey) == fingerprint;
@@ -731,12 +759,14 @@ bool KeyRing::hasRootKey(const std::string& publicKey) const
 {
     const std::lock_guard lock(m_mutex);
     const auto root = savedRoot();
+
     return root && root->publicKey == publicKey && (!root->copied || root->left.count() > 0);
 }
 
 std::optional<base::TimePoint> KeyRing::rootSince(const Index& index) const
 {
     const auto saved = base::Time::parseIso(index.rootSaved);
+
     return saved && *saved <= m_clock() + std::chrono::hours(24) ? saved : std::nullopt;
 }
 
@@ -773,6 +803,7 @@ std::optional<KeyRing::SavedRoot> KeyRing::rootOf(const Index& index) const
 std::optional<KeyRing::SavedRoot> KeyRing::savedRoot() const
 {
     const std::lock_guard lock(m_mutex);
+
     return rootOf(readIndex(nullptr).value_or(Index()));
 }
 
@@ -794,6 +825,7 @@ KeyRing::Loaded KeyRing::rootKey(const std::string& publicKey)
     }
 
     auto key = ApprovalKey::parse(*answer.secret);
+
     base::Secret::wipe(*answer.secret);
 
     if (!key.ok() || ApprovalKey::publicKeyOf(key.key) != publicKey)
@@ -812,6 +844,7 @@ bool KeyRing::saveRootKey(const std::string& key, bool copied, std::string* why)
     if (pub.empty())
     {
         *why = "That isn't an Ed25519 secret key.";
+
         return false;
     }
 
@@ -830,6 +863,7 @@ bool KeyRing::saveRootKey(const std::string& key, bool copied, std::string* why)
     if (!m_store->keep(rootEntry(pub), Crypto::toBase64(key), "Updraft root key"))
     {
         *why = "The key could not be saved in " + m_store->describe() + ".";
+
         return false;
     }
 
@@ -864,6 +898,7 @@ std::string KeyRing::copyRootTo(const std::string& file)
 
     std::string text = Crypto::toBase64(key.key) + "\n";
     const bool written = Fs::writeFileAtomic(file, text, Fs::Access::Private, &why);
+
     base::Secret::wipe(text);
     base::Secret::wipe(key.key);
 
@@ -874,6 +909,7 @@ std::string KeyRing::copyRootTo(const std::string& file)
 
     auto back = ApprovalKey::load(KeyRef::file(file));
     const bool same = back.ok() && ApprovalKey::publicKeyOf(back.key) == index->root;
+
     base::Secret::wipe(back.key);
 
     if (!same)
@@ -894,6 +930,7 @@ bool KeyRing::forgetOldRoot(std::string* why)
 {
     const std::lock_guard lock(m_mutex);
     const auto root = savedRoot();
+
     return !root || !root->copied || root->left.count() > 0 || removeRootKey(why);
 }
 
@@ -910,12 +947,14 @@ bool KeyRing::removeRootKey(std::string* why, bool theOnlyCopy)
     if (!theOnlyCopy && !rootOf(*index)->copied)
     {
         *why = "This may be the only copy of the root key. Save another first, on the Overview page.";
+
         return false;
     }
 
     if (!m_store->remove(rootEntry(index->root)))
     {
         *why = "The key could not be removed from " + m_store->describe() + ".";
+
         return false;
     }
 

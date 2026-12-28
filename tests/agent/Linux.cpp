@@ -61,6 +61,7 @@ Linux::Outcome Linux::run(const std::string& tool, const std::vector<std::string
     {
         std::string who2 = args[1];
         const bool two = base::Text::contains(text("/etc/group"), "sudo:x:27:anna,bob");
+
         REQUIRE(two);
         swap("/etc/group", "sudo:x:27:anna,bob", who2 == "anna" ? "sudo:x:27:bob" : "sudo:x:27:anna");
     }

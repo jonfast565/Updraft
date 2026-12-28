@@ -61,6 +61,7 @@ PackageForm::PackageForm(ConsoleCore* core, CatalogStore* store, QObject* parent
           [](const QString& w)
           {
               std::string why;
+
               Catalog::parse(
                   Json()
                       .set("format", 1)
@@ -83,6 +84,7 @@ PackageForm::PackageForm(ConsoleCore* core, CatalogStore* store, QObject* parent
 void PackageForm::begin(const QString& id, bool existing)
 {
     const auto* there = m_store->catalog().find(id.toStdString());
+
     m_existing = existing && there;
     m_page = About;
     m_icon.reset();
@@ -90,9 +92,11 @@ void PackageForm::begin(const QString& id, bool existing)
     m_pictureProblem.clear();
     m_grantBefore.clear();
     offer();
+
     Catalog::Package fresh;
     fresh.id = id.toStdString();
     fresh.name = fresh.id;
+
     fill(m_existing ? *there : fresh);
     m_before = m_existing ? fields() : Json();
     m_refused.clear();
@@ -105,6 +109,7 @@ void PackageForm::begin(const QString& id, bool existing)
 void PackageForm::offer()
 {
     m_ids.clear();
+
     const auto& machines = m_core->client()->machines();
 
     for (const auto& p : ProductList::of(machines))
@@ -136,6 +141,7 @@ void PackageForm::offer()
     platforms.sort();
     m_audience.offer(audience);
     m_platforms.offer(platforms);
+
     auto config = [this, self = QPointer(this)](const QJsonArray& all)
     {
         if (!self)
@@ -251,6 +257,7 @@ QStringList PackageForm::categories() const
     for (const auto& c : m_store->catalog().categories)
     {
         const auto* parent = c.parent.empty() ? nullptr : m_store->catalog().category(c.parent);
+
         out << (parent ? q(parent->name) + QStringLiteral(": ") : QString()) + q(c.name);
     }
 
@@ -260,18 +267,21 @@ QStringList PackageForm::categories() const
 int PackageForm::category() const
 {
     const auto& all = m_store->catalog().categories;
+
     auto hasId = [id = text("category").toStdString()](const auto& c)
     {
         return c.id == id;
     };
 
     const auto it = std::ranges::find_if(all, std::move(hasId));
+
     return it == all.end() ? 0 : int(it - all.begin()) + 1;
 }
 
 void PackageForm::setCategory(int at)
 {
     const auto& all = m_store->catalog().categories;
+
     set(QStringLiteral("category"), at > 0 && at <= int(all.size()) ? q(all[std::size_t(at) - 1].id) : QString());
 }
 
@@ -283,6 +293,7 @@ QStringList PackageForm::managers() const
 Json PackageForm::fields() const
 {
     Json object = Json::Object{};
+
     const auto put = [&](const char* name, const QString& s)
     {
         object.set(name, s.isEmpty() ? Json() : Json(s.toStdString()));
@@ -398,6 +409,7 @@ QString PackageForm::judged(const char* field) const
 
     std::string why;
     const Json package = Json().set("id", "x").set("name", "x").set(field, value);
+
     Catalog::parse(Json()
                        .set("format", 1)
                        .set("serial", 1)
@@ -456,6 +468,7 @@ QString PackageForm::grantJudged(const QString& field) const
     }
 
     std::string why;
+
     return Grant::parse(one.dump(), &why) ? QString() : RuleForm::said(why);
 }
 
@@ -479,6 +492,7 @@ QString PackageForm::idProblem() const
 QVariantMap PackageForm::problems() const
 {
     QVariantMap out;
+
     const auto put = [&](const QString& field, const QString& why)
     {
         if (!why.isEmpty())
@@ -570,6 +584,7 @@ QString PackageForm::whyNot() const
     if (const QVariantMap wrong = problems(); !wrong.isEmpty())
     {
         const QString field = wrong.firstKey();
+
         const auto matches = [&](const char* f)
         {
             return field == QLatin1String(f);
@@ -578,6 +593,7 @@ QString PackageForm::whyNot() const
         const bool about =
             field == u"id" || field == u"tags" || std::any_of(std::begin(kTexts), std::end(kTexts), matches);
         const bool who = field == u"audience" || field == u"platforms";
+
         return (about ? m_page == About
                 : who ? m_page == Who
                       : m_page == Source)
@@ -612,6 +628,7 @@ void PackageForm::takePicture(const QString& path)
 {
     std::string why;
     const auto found = packager::AppPicture::of(path.toStdString(), &why);
+
     m_pictureProblem = found ? QString() : RuleForm::said(why);
 
     if (found)

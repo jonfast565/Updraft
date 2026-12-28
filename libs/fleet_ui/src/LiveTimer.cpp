@@ -12,6 +12,7 @@ LiveTimer::LiveTimer(QtFleetClient* client, QObject* parent)
     m_timer.setSingleShot(true);
     m_soon.setSingleShot(true);
     connect(&m_timer, &QTimer::timeout, this, &LiveTimer::tick);
+
     const auto onTimeout = [this]
     {
         --m_owed;
@@ -19,6 +20,7 @@ LiveTimer::LiveTimer(QtFleetClient* client, QObject* parent)
     };
 
     connect(&m_soon, &QTimer::timeout, this, onTimeout);
+
     const auto onLiveChanged = [this]
     {
         if (m_on)
@@ -127,6 +129,7 @@ void LiveTimer::arm()
     const qint64 apart =
         std::max<qint64>(m_owed > 1 ? kApartMs : kSecondMs,
                          std::min<qint64>(20 * m_took, kMostMs)); // a twentieth of the time at most, as FleetClient
+
     m_soon.start(int(std::max<qint64>(0, apart - m_last.elapsed())));
 }
 

@@ -88,6 +88,7 @@ void ChecksModel::add()
     for (int n = int(m_rows.size()) + 1; name.isEmpty(); ++n)
     {
         const QString free = QStringLiteral("check-%1").arg(n);
+
         const auto hasName = [&](const Row& r)
         {
             return r.name == free;

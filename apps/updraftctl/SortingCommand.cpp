@@ -39,6 +39,7 @@ const char* const kText =
 CommandLine SortingCommand::options()
 {
     CommandLine line("updraftctl fleet", "Categories of machines, and smart groups");
+
     line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {
@@ -79,6 +80,7 @@ Json SortingCommand::named(const Json& list, const std::string& id, const std::f
     }
 
     Json fresh = Json().set("id", id);
+
     change(&fresh);
     return out.push(std::move(fresh)), out;
 }
@@ -149,6 +151,7 @@ int SortingCommand::run(const std::vector<std::string>& args)
     }
 
     const SortingCommand command(line);
+
     return line.positional()[0] == "category" ? command.category() : command.smartGroup();
 }
 
@@ -156,6 +159,7 @@ std::optional<Json> SortingCommand::call(const std::string& method, const std::s
                                          std::string* why) const
 {
     const std::string server = m_p.value("server");
+
     return FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("token-file")), method, path,
                               body.isNull() ? std::string() : body.dump(), why);
 }
@@ -250,6 +254,7 @@ int SortingCommand::showCategories() const
         for (const Json& v : c["values"].array())
         {
             const std::string tag = c["id"].asString() + "." + v["id"].asString();
+
             std::cout << "  " << tag << "   " << v["name"].asString() << "   " << (*answer)["machines"][tag].asInt()
                       << "\n";
         }
@@ -272,6 +277,7 @@ int SortingCommand::saveCategory(const std::string& id, const std::string& value
     }
 
     const Json name = m_p.value("name");
+
     const auto changeCategory = [&](Json* list) -> std::string
     {
         if (!value.empty() && !has(*list, id))
@@ -297,6 +303,7 @@ int SortingCommand::saveCategory(const std::string& id, const std::string& value
         };
 
         *list = named(*list, id, change);
+
         return {};
     };
 
@@ -456,6 +463,7 @@ int SortingCommand::saveGroup(const std::string& id) const
         };
 
         *list = named(*list, id, change);
+
         return {};
     };
 
@@ -472,6 +480,7 @@ int SortingCommand::removeGroup(const std::string& id) const
         }
 
         *list = without(*list, id);
+
         return {};
     };
 

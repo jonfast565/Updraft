@@ -19,6 +19,7 @@ Handles::Cert decode(std::string_view der)
 {
     const auto* p = reinterpret_cast<const unsigned char*>(der.data());
     Handles::Cert cert(d2i_X509(nullptr, &p, long(der.size())));
+
     ERR_clear_error();
     return cert && p == reinterpret_cast<const unsigned char*>(der.data()) + der.size()
                ? std::move(cert)
@@ -29,6 +30,7 @@ std::string oidText(const ASN1_OBJECT* o)
 {
     char text[128];
     const int n = OBJ_obj2txt(text, sizeof text, o, 1);
+
     return n > 0 && n < int(sizeof text) ? std::string(text, std::size_t(n)) : std::string();
 }
 
@@ -159,6 +161,7 @@ std::optional<Certificate> Certificate::parse(std::string_view der, std::string*
     }
 
     const auto kind = kindOf(cert.get());
+
     certificate.m_ca = flags & EXFLAG_CA;
 
     if (!kind || !issuingFits(cert.get(), *kind, certificate.m_ca))
@@ -197,6 +200,7 @@ std::optional<Certificate> Certificate::parseRoot(std::string_view pem, std::str
 std::optional<Certificate> Certificate::parseRootText(std::string_view base64, std::string* why)
 {
     const auto der = base::Crypto::fromBase64Up(base64, kMaxDer);
+
     return asRoot(parse(der.value_or(std::string()), why), why);
 }
 
@@ -246,6 +250,7 @@ bool Certificate::issuedBy(const Certificate& issuer) const
     }
 
     const bool good = X509_verify(cert.get(), X509_get0_pubkey(by.get())) == 1;
+
     ERR_clear_error();
     return good;
 }
@@ -296,6 +301,7 @@ Trust Certificate::trustIn(const Certificate& root)
     const auto under = [](std::string_view der)
     {
         const auto next = asRoot(parse(der, nullptr), nullptr);
+
         return next ? checkedBy(*next) : Trust::CertificateCheck();
     };
 

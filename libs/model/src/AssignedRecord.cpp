@@ -62,6 +62,7 @@ void AssignedRecord::keepOnly(const AssignedSoftware::Items& items)
 AssignedRecord::Entry AssignedRecord::of(const std::string& package, const Item& item) const
 {
     const auto it = m_entries.find(package);
+
     return it != m_entries.end() && it->second.number == item.number ? it->second : Entry{ item.number };
 }
 
@@ -69,12 +70,14 @@ bool AssignedRecord::due(const std::string& package, const Item& item, base::Tim
 {
     const Entry entry = of(package, item);
     const bool rests = entry.tries > 0 && now >= entry.last && now - entry.last < kApart;
+
     return !rests && why(package, item).empty();
 }
 
 void AssignedRecord::trying(const std::string& package, const Item& item, base::TimePoint now)
 {
     Entry entry = of(package, item);
+
     ++entry.tries;
     entry.last = now;
     m_entries[package] = entry;

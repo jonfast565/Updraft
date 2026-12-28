@@ -3,7 +3,7 @@
 // | Description: An IPC client that calls a method and waits for the reply, keeping the events that  |
 // |              came.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ipc/AsyncClient.h"
@@ -49,12 +49,14 @@ public:
         }
 
         auto out = std::make_shared<std::optional<ipc::Reply>>(); // outlives a call that times out
+
         auto body = [out](ipc::Reply r)
         {
             *out = std::move(r);
         };
 
         m_client.call(method, object, std::move(body));
+
         const auto done = [&]
         {
             return out->has_value();

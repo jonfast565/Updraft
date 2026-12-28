@@ -2,7 +2,7 @@
 // | File:        EchoOff.h                                                                           |
 // | Description: The terminal's echo off for as long as this lives.                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #ifdef _WIN32
@@ -49,6 +49,7 @@ private:
 
         termios quiet = m_old;
         quiet.c_lflag &= ~tcflag_t(ECHO);
+
         m_ok = tcsetattr(STDIN_FILENO, TCSAFLUSH, &quiet) == 0;
     }
 

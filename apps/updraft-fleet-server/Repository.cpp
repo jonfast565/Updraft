@@ -57,6 +57,7 @@ bool Repository::older(const files::path& p, std::chrono::hours than)
 {
     std::error_code ec;
     const auto at = files::last_write_time(p, ec);
+
     return !ec && files::file_time_type::clock::now() - at > than;
 }
 
@@ -176,6 +177,7 @@ std::int64_t Repository::bytesIn(const std::string& folder)
 Repository::Json Repository::policy() const
 {
     const auto text = Fs::readFile(m_folder + "/channels.json", 8 * 1024 * 1024);
+
     return text ? Json::parse(*text).value_or(Json()) : Json();
 }
 
@@ -517,6 +519,7 @@ std::optional<Repository::Answer> Repository::joinExisting(Upload* upload, std::
     }
 
     const auto all = *sizes;
+
     const auto isThere = [&](const auto& file)
     {
         // its files are there and stay
@@ -547,6 +550,7 @@ Repository::Json Repository::progress(const Upload& upload) const
     for (const auto& [name, sha256] : upload.files)
     {
         const File& file = m_files.at(sha256);
+
         list.push(Json()
                       .set("name", name)
                       .set("sha256", sha256)
@@ -587,6 +591,7 @@ Repository::Answer Repository::begin(const Json& body, TimePoint now)
     }
 
     forgetAllBut(id, upload);
+
     Upload& mine = m_uploads.insert_or_assign(id, std::move(upload))
                        .first->second; // the release may have got files since this was begun
     mine.touched = now;
@@ -594,6 +599,7 @@ Repository::Answer Repository::begin(const Json& body, TimePoint now)
     const auto isReady = [this](const auto& file)
     {
         const auto it = m_files.find(file.second);
+
         return it != m_files.end() && it->second.ready;
     };
 
@@ -615,6 +621,7 @@ std::string Repository::append(File* f, const std::string& path, std::string_vie
     }
 
     std::ofstream out(Fs::path(path), std::ios::binary | std::ios::app);
+
     out.write(bytes.data(), std::streamsize(bytes.size()));
     out.close();
 
@@ -637,12 +644,14 @@ std::string Repository::append(File* f, const std::string& path, std::string_vie
 void Repository::check(File* f, const std::string& path)
 {
     std::ifstream in(Fs::path(path), std::ios::binary);
+
     in.seekg(std::streamoff(f->checked));
 
     std::string piece(1 << 20, '\0');
     for (std::int64_t left = std::min(kCheckAtOnce, f->have - f->checked); left > 0 && in;)
     {
         in.read(piece.data(), std::streamsize(std::min<std::int64_t>(left, std::int64_t(piece.size()))));
+
         const std::int64_t got = in.gcount();
 
         if (got <= 0)
@@ -683,7 +692,9 @@ Repository::Answer Repository::take(const std::string& id, const std::string& n,
     }
 
     File& file = found->second;
+
     it->second.touched = now;
+
     const auto state = [&file](int status, bool ok)
     {
         return Answer
@@ -701,6 +712,7 @@ Repository::Answer Repository::take(const std::string& id, const std::string& n,
     if (from != file.have)
     {
         Answer answer = state(409, false);
+
         answer.body.set("message", "wrong upload offset");
         return answer;
     }
@@ -769,6 +781,7 @@ void Repository::forgetAllBut(const std::string& id, const Upload& now)
 void Repository::forget(const std::string& id)
 {
     const Upload gone = std::move(m_uploads.at(id));
+
     m_uploads.erase(id);
 
     for (const auto& [name, sha256] : gone.files)
@@ -877,6 +890,7 @@ Repository::Answer Repository::icons(const Json& body, TimePoint now)
 bool Repository::lacksIcon(const Json& change, bool plain) const
 {
     const std::string hash = change["fields"][plain ? "icon_plain" : "icon"].asString();
+
     return change["do"].asString() == "describe" && updraft::KeyFingerprint::valid(hash) &&
            !Fs::existsAny(m_folder + "/" + SoftwareIcon::place(hash, plain));
 }
@@ -902,6 +916,7 @@ void Repository::tick(TimePoint now)
     }
 
     m_swept = now;
+
     std::vector<std::string> old;
 
     for (const auto& [id, u] : m_uploads)

@@ -64,6 +64,7 @@ static void refusals(LPARAM own)
 {
     POINT before;
     POINT after;
+
     GetCursorPos(&before);
     check("nothing before it was told for whom",
           say(INPUT16_MOUSE, 0x8001, 0) == 0 && say(INPUT16_KEY, VK_SHIFT, 0x2a) == 0);
@@ -90,6 +91,7 @@ static void corners(void)
     const int bottom = GetSystemMetrics(SM_CYSCREEN) - 1;
     POINT point;
     POINT otherPoint;
+
     check("the mouse moves", say(INPUT16_MOUSE, 0x8001, 0) == 1);
     pump(200);
     GetCursorPos(&point);

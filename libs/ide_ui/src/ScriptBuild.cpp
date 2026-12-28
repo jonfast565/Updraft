@@ -38,6 +38,7 @@ std::vector<uds::Diagnostic> ScriptBuild::check(const Script& s)
 std::string ScriptBuild::fileName(const Script& s, const std::string& platform)
 {
     const auto compiled = uds::compileSource(s.name, s.text, options(s, platform));
+
     return compiled.ok() ? compiled.program->product + "-" + compiled.program->version + "-" + platform + ".upkg"
                          : std::string();
 }
@@ -57,6 +58,7 @@ ScriptBuild::Made ScriptBuild::package(const Script& s, const std::string& platf
     }
 
     const auto compiled = uds::compileSource(s.name, s.text, compileOptions);
+
     made.diagnostics = compiled.diagnostics;
 
     if (!compiled.ok())
@@ -80,6 +82,7 @@ ScriptBuild::Made ScriptBuild::package(const Script& s, const std::string& platf
     }
 
     const std::string unfinished = file + ".part";
+
     made.error = write(*compiled.program, s.payload, unfinished, host).error;
 
     if (made.ok() && host.commit && !host.commit())
@@ -115,6 +118,7 @@ ScriptBuild::Made ScriptBuild::preview(const Script& s, const std::string& file)
 
     compiled.program->requirements.clear();
     compiled.program->activation = {};
+
     const base::ScratchDir shown;
 
     if (!s.payload.empty())

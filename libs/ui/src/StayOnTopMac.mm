@@ -52,6 +52,7 @@ void StayOnTop::front(QWindow* w)
 bool StayOnTop::isEverywhere(QWindow* w)
 {
     NSWindow* window = windowOf(w);
+
     return !window || (window.collectionBehavior & kWanted) == kWanted;
 }
 

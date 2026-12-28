@@ -136,6 +136,7 @@ int Version::compareIdentifiers(const std::string& a, const std::string& b)
     }
 
     const int order = a.compare(b); // ASCII order
+
     return order == 0 ? 0 : (order < 0 ? -1 : 1);
 }
 

@@ -45,6 +45,7 @@ public:
                        })
         {
             std::string err;
+
             REQUIRE_MESSAGE(m_server.listen(m_name, false, &err), err);
 
             if (people)
@@ -106,6 +107,7 @@ public:
         ui::QtAgentClient agent({ service.name() });
         ui::TrayController tray(&agent, &settings);
         ui::AgentWindow win(&agent, tray.notifier());
+
         win.show();
         QuickLook::snapBoth(win.window(), "0-not-running");
         agent.start();
@@ -128,6 +130,7 @@ public:
     void anyColourCanBeRead()
     {
         using quick_style::Palette;
+
         UPDRAFT_COMPARE(Palette(false).selected, QColor(0xe8effc)); // nothing chosen: as designed
         UPDRAFT_COMPARE(Palette(true).ground, QColor(0x111826));
 
@@ -160,6 +163,7 @@ public:
                 for (const QColor& gray : { main, QColor(), QColor(0x5c5c5c) })
                 {
                     const Palette palette(dark, main, gray);
+
                     least = std::min(least, leastContrast(palette));
                     edge = std::min(
                     {
@@ -183,19 +187,25 @@ public:
         using quick_style::Theme;
         const QString file = m_dir.filePath("look.ini");
         Theme* theme = Theme::instance();
+
         theme->force(false);
         theme->keepIn(std::make_unique<QSettings>(file, QSettings::IniFormat));
+
         Agent service;
         QSettings settings(m_dir.filePath("c.ini"), QSettings::IniFormat);
         ui::QtAgentClient agent({ service.name() });
         ui::TrayController tray(&agent, &settings);
         ui::AgentWindow win(&agent, tray.notifier());
+
         win.show();
         agent.start();
         UPDRAFT_TRY(win.desk()->updates()->rowCount() == 4, 5000);
+
         QQuickWindow* window = win.window();
+
         win.showPlace(ui::AgentDesk::Computer);
         QuickLook::settle();
+
         const auto fact = [&](const QString& value)
         {
             for (const QVariant& f : win.desk()->facts())
@@ -212,6 +222,7 @@ public:
         UPDRAFT_TRY((fact("C02XY1234") && fact("aa:bb:cc:dd:ee:ff")), 5000);
         QuickLook::settle();
         QuickLook::snapBoth(window, "16-this-computer");
+
         const auto open = [&]
         {
             REQUIRE(QuickLook::click(window, "colorsOpen"));
@@ -253,7 +264,9 @@ public:
         UPDRAFT_COMPARE(theme->accent(), QColor(0xbda4ff));
         UPDRAFT_COMPARE(theme->muted(), QColor(0xb4b4b4));
         theme->force(false);
+
         QSettings other(file, QSettings::IniFormat); // as the console does
+
         UPDRAFT_COMPARE(other.value("dark/gray").toString(), QString("#b4b4b4"));
         other.setValue("light/main", "#0b7285");
         other.setValue("light/gray", "red; not a color");
@@ -286,10 +299,13 @@ public:
         ui::QtAgentClient agent({ service.name() });
         ui::TrayController tray(&agent, &settings);
         ui::AgentWindow win(&agent, tray.notifier());
+
         win.show();
         agent.start();
         win.desk()->software()->start();
+
         ui::HealthDesk* health = win.desk()->health();
+
         UPDRAFT_TRY(health->offered(), 5000);
         win.showPlace(ui::AgentDesk::Computer);
         UPDRAFT_TRY((health->shown() && health->looking() && QuickLook::item(win.window(), "healthWaiting")), 5000);
@@ -307,7 +323,9 @@ public:
         QuickLook::settle();
         UPDRAFT_COMPARE(QuickLook::unnamed(win.window()), QString());
         QuickLook::snapBoth(win.window(), "22-health-needs");
+
         std::string& said = service.answers["health"]; // markup from outside stays the characters it is
+
         said.replace(said.find("turn on FileVault"), 17, "turn on <b>FileVault</b>");
         service.people().broadcast("healthChanged", base::Json::Object{});
         UPDRAFT_TRY(health->advice()[0].toMap()["text"].toString().contains("<b>FileVault</b>"), 5000);
@@ -328,19 +346,24 @@ public:
         ui::QtAgentClient agent({ service.name() });
         ui::TrayController tray(&agent, &settings);
         ui::AgentWindow win(&agent, tray.notifier());
+
         win.show();
         agent.start();
         UPDRAFT_TRY(win.desk()->updates()->rowCount() == 4, 5000);
         win.showPlace(ui::AgentDesk::Computer);
         QuickLook::settle();
         REQUIRE(!QuickLook::item(win.window(), "schedules")); // no heading for what there is none of
+
         const QDateTime soon = QDateTime::currentDateTime().addDays(1);
+
         service.answers["schedules"] = R"({"schedules":[{"id":"cmd-1","name":"Clean <b>up</b>","next":")" +
                                        soon.toUTC().toString(Qt::ISODate).toStdString() +
                                        R"("},{"id":"cmd-2","name":"Monthly report"}]})";
         service.server().broadcast("schedulesChanged", base::Json(base::Json::Object{}));
         UPDRAFT_TRY(QuickLook::item(win.window(), "schedules"), 5000);
+
         const auto& rows = win.desk()->scripts()->rows()->rows();
+
         UPDRAFT_COMPARE(rows[0]["name"].toString(), QString("Clean <b>up</b>"));
         UPDRAFT_COMPARE(rows[0]["next"].toString(), "Next: " + ui::Moments::ahead(soon));
         UPDRAFT_COMPARE(rows[1]["next"].toString(), QString("Paused"));
@@ -359,6 +382,7 @@ public:
         ui::QtAgentClient agent({ service.name() });
         ui::TrayController tray(&agent, &settings);
         ui::AgentWindow win(&agent, tray.notifier());
+
         win.show();
         QuickLook::settle();
 
@@ -372,6 +396,7 @@ public:
         for (const int place : places)
         {
             const QQuickItem* item = QuickLook::item(win.window(), "place" + QString::number(place));
+
             REQUIRE(item);
             REQUIRE(item->y() > last);
             last = item->y();
@@ -419,12 +444,14 @@ public:
             one.name = names[i];
             one.memory = (40 + (i * 7919) % 900) << 20;
             one.fixed = i == 7 ? "own-process" : i == 8 ? "session-process" : "";
+
             all.push_back(one);
         }
 
         std::mutex lock;
         QStringList ended;
         std::string answer = "busy";
+
         const auto readPrograms = [&]
         {
             const std::lock_guard guard(lock);
@@ -440,6 +467,7 @@ public:
         const auto endProgram = [&](std::uint64_t pid, std::uint64_t, bool force)
         {
             const std::lock_guard guard(lock);
+
             ended << (force ? "kill " : "end ") + QString::number(pid);
 
             if (answer.empty())
@@ -457,12 +485,15 @@ public:
 
         desk->setSource({ readPrograms, endProgram, true });
         win.show();
+
         QQuickWindow* window = win.window();
+
         agent.start();
         win.desk()->software()->start();
         UPDRAFT_TRY(desk->offered(), 5000);
         win.showPlace(ui::AgentDesk::Programs);
         UPDRAFT_TRY((desk->state() == ui::ProgramsDesk::Filled && desk->services().size() == 2), 5000);
+
         const auto first = [&]
         {
             return desk->rows()->rows()[0]["name"].toString();
@@ -474,6 +505,7 @@ public:
         };
 
         const auto biggest = std::ranges::max_element(all, byMemory);
+
         UPDRAFT_COMPARE(first(), QString::fromStdString(biggest->name));
         REQUIRE(!QuickLook::enabled(window, "programEnd"));
         desk->choose("107/5");
@@ -497,6 +529,7 @@ public:
 
         {
             const std::lock_guard guard(lock);
+
             answer.clear();
         }
 
@@ -539,6 +572,7 @@ public:
         ui::QtAgentClient agent({ service.name() });
         ui::TrayController tray(&agent, &settings);
         ui::AgentWindow win(&agent, tray.notifier());
+
         win.show();
         agent.start();
         UPDRAFT_TRY(win.desk()->updates()->rowCount() == 4, 5000);
@@ -556,7 +590,9 @@ public:
             QuickLook::item(win.window(), name)->forceActiveFocus(Qt::TabFocusReason);
             QTest::keyClick(win.window(), Qt::Key_Return);
             updraft::test::Wait::wait(300);
+
             const QQuickItem* opened = QuickLook::item(win.window(), sheet);
+
             REQUIRE_MESSAGE((opened && opened->isVisible()), sheet);
             QTest::keyClick(win.window(), Qt::Key_Escape);
             updraft::test::Wait::wait(300);
@@ -574,6 +610,7 @@ public:
         }
 
         const QQuickItem* title = QuickLook::item(win.window(), "name");
+
         REQUIRE(!title->property("truncated").toBool());
         QuickLook::snapBoth(win.window(), "17-smallest-ready");
         win.desk()->updates()->select(ui::UpdatesModel::productKey("Beta Tools"));
@@ -600,6 +637,7 @@ public:
         }
 
         const QRectF toScene = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+
         return toScene.left() >= 0 && toScene.right() <= w->width() && toScene.top() < w->height();
     }
 
@@ -614,8 +652,10 @@ public:
         }
 
         QDir().mkpath(dir);
+
         Agent service;
         std::string& status = service.answers["status"];
+
         const auto become = [&status](const std::string& from, const std::string& to)
         {
             status.replace(status.find(from), from.size(), to);
@@ -623,15 +663,19 @@ public:
 
         become("working", "idle");
         service.answers["work"] = R"({"work":[]})";
+
         QSettings settings(m_dir.filePath("f.ini"), QSettings::IniFormat);
         ui::QtAgentClient agent({ service.name() });
         ui::TrayController tray(&agent, &settings);
         ui::AgentWindow win(&agent, tray.notifier());
+
         win.show();
         agent.start();
         UPDRAFT_TRY(win.desk()->updates()->rowCount() == 4, 5000);
         quick_style::Theme::instance()->force(false);
+
         int frame = 0;
+
         const auto shoot = [&](int frames)
         {
             for (int i = 0; i < frames; ++i)
@@ -645,6 +689,7 @@ public:
         {
             base::Json parsed = *base::Json::parse(
                 R"({"job":8,"product":"Acme App","kind":"update","version":"2.0.0","phase":"install","opCount":5,"elapsed":3})");
+
             service.server().broadcast("jobProgress", parsed.set("progress", done)
                                                           .set("opIndex", op)
                                                           .set("remaining", 12.0 * (1 - done))
@@ -663,10 +708,12 @@ public:
         }
 
         become("working", "idle");
+
         std::string& products = service.answers["listProducts"];
         products =
             R"({"products":[{"name":"Acme App","installed":"2.0.0","previous":"1.0.0","channel":"stable","action":"none","target":"2.0.0","repairable":true},
             {"name":"Print Agent","installed":"3.4.1","channel":"stable","action":"none","target":"3.4.1"},{"name":"Field Notes","installed":"5.0.2","channel":"stable","action":"none","target":"5.0.2"}]})";
+
         service.answers["work"] = R"({"work":[]})";
         service.server().broadcast(
             "jobFinished",
@@ -689,8 +736,11 @@ public:
         ui::TrayController tray(&agent, &settings);
         ui::AgentWindow win(&agent, tray.notifier());
         ui::HelpDesk* help = win.desk()->help();
+
         win.show();
+
         QQuickWindow* window = win.window();
+
         agent.start();
         REQUIRE(!QuickLook::item(window, "helpAsk"));
         win.desk()->software()->start();
@@ -703,7 +753,9 @@ public:
         help->setSubject(5);
         UPDRAFT_COMPARE(help->whyNotSend(), QString("Say what it is about."));
         help->setSubject(1);
+
         QQuickItem* note = QuickLook::item(window, "helpNote");
+
         REQUIRE(note);
         note->setProperty("text", QString(1001, 'x'));
         REQUIRE((!help->noteProblem().isEmpty() && !QuickLook::enabled(window, "yes")));
@@ -763,8 +815,11 @@ public:
         ui::AgentWindow win(&agent, &notifier);
         const QStringList& told = sink.keys;
         ui::RightsDesk* rights = win.desk()->rights();
+
         win.show();
+
         QQuickWindow* window = win.window();
+
         agent.start();
         win.desk()->software()->start();
         win.showPlace(ui::AgentDesk::Computer);

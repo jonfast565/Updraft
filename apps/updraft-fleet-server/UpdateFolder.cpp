@@ -32,6 +32,7 @@ bool UpdateFolder::start(const Options& o, const HttpServer::Options& http, std:
     if (const std::string why = Options::problem(o); !why.empty())
     {
         *err = why;
+
         return false;
     }
 
@@ -48,6 +49,7 @@ bool UpdateFolder::start(const Options& o, const HttpServer::Options& http, std:
     if (ec || !std::filesystem::is_directory(root, ec))
     {
         *err = "there is no update folder " + o.folder;
+
         return false;
     }
 
@@ -59,6 +61,7 @@ bool UpdateFolder::start(const Options& o, const HttpServer::Options& http, std:
         plain.bindAddress = m_bind;
         plain.port = std::uint16_t(o.httpPort);
         plain.maxRequest = 16 * 1024;
+
         const auto onRequest = [this](const auto& s, const auto& r)
         {
             if (!serve(s, r))
@@ -83,6 +86,7 @@ bool UpdateFolder::start(const Options& o, const HttpServer::Options& http, std:
     GopherServer::Options options;
     options.bindAddress = m_bind;
     options.port = std::uint16_t(o.gopherPort);
+
     const auto findFile = [this](const std::string& selector)
     {
         return find(selector);
@@ -130,6 +134,7 @@ bool UpdateFolder::plainName(std::string_view name)
     };
 
     const bool safe = std::ranges::none_of(name, matches);
+
     return safe && !name.empty() && name.front() != '.' && name.back() != '.' &&
            name.back() != ' '; // Windows would leave out the last
 }
@@ -137,6 +142,7 @@ bool UpdateFolder::plainName(std::string_view name)
 bool UpdateFolder::isAsset(std::string_view name)
 {
     const std::string low = Text::lower(std::string(name));
+
     return plainName(name) && !low.ends_with(".key") && !low.ends_with(".pem") && !low.ends_with(".tmp");
 }
 
@@ -158,6 +164,7 @@ bool UpdateFolder::isUpdate(const std::vector<std::string>& parts)
     }
 
     const std::string low = Text::lower(parts.back());
+
     return low.ends_with(".json") || low.ends_with(".json.sig");
 }
 
@@ -169,6 +176,7 @@ std::optional<std::string> UpdateFolder::find(std::string_view place) const
     }
 
     const std::vector<std::string> parts = Text::split(place.substr(kPlace.size()), '/');
+
     const auto matches = [](const std::string& p)
     {
         return plainName(p);
@@ -201,6 +209,7 @@ std::optional<UpdateFolder::TrustFiles> UpdateFolder::trustFiles() const
     const auto read = [this](const std::string& name, std::int64_t most)
     {
         const auto file = find(std::string(kPlace) + name);
+
         return file ? Fs::readFile(*file, most) : std::nullopt;
     };
 
@@ -224,6 +233,7 @@ std::optional<UpdateFolder::TrustFiles> UpdateFolder::trustFiles() const
 std::string UpdateFolder::trustMark() const
 {
     const auto currentTrustFiles = trustFiles();
+
     return currentTrustFiles
                ? updraft::Trust::seenAs(currentTrustFiles->json, currentTrustFiles->sig, currentTrustFiles->roots)
                : std::string();
@@ -241,5 +251,6 @@ updraft::base::Json UpdateFolder::trustAfter(std::string_view seen) const
 
     updraft::base::Json out =
         updraft::base::Json().set("file", currentTrustFiles->json).set("signature", currentTrustFiles->sig);
+
     return currentTrustFiles->roots.empty() ? out : out.set("roots", currentTrustFiles->roots);
 }

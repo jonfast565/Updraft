@@ -29,7 +29,9 @@ void ListPane::place(const Rect& frame)
 
     m_frame = frame;
     m_bar.place(frame);
+
     const int at = m_bar.value();
+
     m_bar.range(int(m_rows.size()), visible());
     m_bar.scrollTo(m_chosen < 0 ? at : std::clamp(at, std::max(0, m_chosen - visible() + 1), m_chosen));
 }
@@ -88,8 +90,10 @@ void ListPane::drawHeadings(bool active) const
     for (const legacy::Contents::Column& c : m_columns)
     {
         share += c.percent;
+
         const int right = m_frame.left + 1 + width * share / 100;
         const Rect heading = { short(m_frame.top + 1), short(left), short(m_frame.top + kRow), short(right) };
+
         DrawThemeButton(&heading, kBevelButton, &look, nullptr, nullptr, nullptr, 0);
         Ink::text(c.title, left + 6, m_frame.top + kRow - 5, right - left - 10);
         left = right;
@@ -107,6 +111,7 @@ void ListPane::drawRow(int index) const
     };
 
     const bool chosen = index == m_chosen;
+
     Ink::use(Ink::paper(chosen));
     PaintRect(&line);
 
@@ -146,8 +151,11 @@ void ListPane::drawRows() const
     };
 
     RgnHandle before = NewRgn();
+
     GetClip(before);
+
     Rect clip = rest;
+
     ClipRect(&clip);
 
     for (int i = m_bar.value(); i <= m_bar.value() + visible(); ++i)

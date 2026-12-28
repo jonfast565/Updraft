@@ -22,9 +22,11 @@ std::string Time::toIso(TimePoint t, bool withMillis)
     const year_month_day ymd{ day };
     const hh_mm_ss hms{ t - day };
     char buf[40];
+
     std::snprintf(buf, sizeof buf, "%04d-%02u-%02uT%02d:%02d:%02d", int(ymd.year()), unsigned(ymd.month()),
                   unsigned(ymd.day()), int(hms.hours().count()), int(hms.minutes().count()),
                   int(hms.seconds().count()));
+
     std::string text = buf;
 
     if (withMillis)
@@ -133,6 +135,7 @@ std::optional<minutes> Time::readOffset(std::string_view zone)
     }
 
     const minutes offset = hours(hour) + minutes(minute);
+
     return zone[0] == '-' ? -offset : offset;
 }
 

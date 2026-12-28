@@ -80,8 +80,10 @@ void Collector::next()
     while (m_inFlight < kParallel && !m_tasks.empty())
     {
         Task task = std::move(m_tasks.front());
+
         m_tasks.pop_front();
         ++m_inFlight;
+
         auto takeAnswer = [this, alive, done = std::move(task.done)](int status, const Json& body)
         {
             if (alive.expired())
@@ -124,6 +126,7 @@ void Collector::next()
     }
 
     const auto then = std::move(m_then);
+
     m_then = nullptr;
     then();
 }
@@ -150,6 +153,7 @@ void Collector::poll()
     m_sources = {};
     m_sources.plan = m_request.plan;
     m_sources.commands.reserve(m_request.commands.size());
+
     const auto done = [this](int status, const Json& b)
     {
         if (status == 200)
@@ -163,6 +167,7 @@ void Collector::poll()
     };
 
     ask("/admin/machines", done);
+
     const auto onCommands = [this](int status, const Json& b)
     {
         if (status == 200)
@@ -193,6 +198,7 @@ void Collector::poll()
     for (std::size_t i = 0; i < m_request.commands.size(); ++i)
     {
         m_sources.commands.emplace_back(m_request.commands[i], Json());
+
         auto onMachines = [this, i](int status, const Json& b)
         {
             if (status == 200)
@@ -280,6 +286,7 @@ void Collector::outcomes()
     }
 
     m_sources = {};
+
     const bool wanted = !m_failed && !m_refused && m_request.output;
 
     if (wanted)
@@ -433,6 +440,7 @@ void Collector::outputs()
 
         const bool automatic = known != m_automatic.end() && known->second;
         auto fetch = std::make_shared<Fetch>(i, keyOf(row), outputPath(row, automatic), *m_texts);
+
         page(fetch);
     }
 }
@@ -441,6 +449,7 @@ void Collector::outputs()
 void Collector::findLog(std::size_t row)
 {
     const std::string machine = m_report.rows[row].machine;
+
     auto takeAnswer = [this, row, machine](int status, const Json& b)
     {
         takeInstalls(row, machine, status, b);
@@ -468,6 +477,7 @@ void Collector::takeInstalls(std::size_t row, const std::string& machine, int st
         one.log = l["log"].asString();
         one.stored = l["output_bytes"].asInt(0);
         one.text = Row::Text::Fetching;
+
         m_wanted[row] = l["truncated"].asBool(false) ? Row::Text::Truncated : Row::Text::Complete;
         page(std::make_shared<Fetch>(
             row, keyOf(one),
@@ -623,6 +633,7 @@ void Collector::openAgain()
     };
 
     std::erase_if(m_automatic, matches);
+
     const auto has = [](const auto& g)
     {
         return g.second.text == Row::Text::Sealed || g.second.text == Row::Text::Unchecked ||
@@ -635,6 +646,7 @@ void Collector::openAgain()
 void Collector::finished(const std::shared_ptr<Fetch>& f, bool ok, bool truncated, bool removed)
 {
     Row& row = m_report.rows[f->row];
+
     ok = ok && f->out.finish(&row.out) && f->err.finish(&row.err);
 
     if (!ok)
@@ -647,10 +659,12 @@ void Collector::finished(const std::shared_ptr<Fetch>& f, bool ok, bool truncate
     } // the next round tries again
 
     row.text = m_wanted[f->row];
+
     const bool nothing = row.out.empty() && row.err.empty();
     const bool byServer = f->sealed.starts_with("server");
     const bool doubt = f->sealed == "unproven" || f->sealed == "forged" ||
                        f->sealed == "unchecked"; // whatever else the server says of it
+
     row.part = doubt && f->sealed != "forged" && (removed || truncated);
 
     if (doubt)

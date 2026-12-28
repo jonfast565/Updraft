@@ -21,6 +21,7 @@ AlertStore::AlertSettings AlertStore::settings() const
     const auto row = m_db.queryRow("SELECT settings FROM alert_settings WHERE id = 1");
     const auto parsed = row ? Json::parse(row->text(0)) : std::nullopt;
     std::string why;
+
     return parsed ? AlertSettings::read(*parsed, &why).value_or(AlertSettings{}) : AlertSettings{};
 }
 
@@ -53,6 +54,7 @@ std::vector<AlertStore::Alert> AlertStore::read(const std::string& where) const
         alert.ended = q.text(9);
         alert.mail = Told(q.integer(10));
         alert.webhook = Told(q.integer(11));
+
         out.push_back(std::move(alert));
     }
 
@@ -67,6 +69,7 @@ std::vector<AlertStore::Alert> AlertStore::open() const
 std::vector<AlertStore::Alert> AlertStore::untold(const char* receiver) const
 {
     const std::string text = receiver;
+
     return read("(ended = '' AND raised <> '' AND " + text + " = 0) OR (ended <> '' AND " + text + " < 2)");
 }
 

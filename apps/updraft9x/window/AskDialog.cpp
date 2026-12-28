@@ -20,6 +20,7 @@ bool AskDialog::ask(HWND owner, HINSTANCE program, Action action, const legacy::
     }
 
     *answer = dialog.m_answer;
+
     return true;
 }
 
@@ -86,9 +87,11 @@ bool AskDialog::setUp()
 void AskDialog::fit() const
 {
     const HWND text = GetDlgItem(m_window, IDC_QUESTION);
+
     const auto at = [this](int id)
     {
         RECT rect;
+
         GetWindowRect(GetDlgItem(m_window, id), &rect);
         MapWindowPoints(nullptr, m_window, reinterpret_cast<POINT*>(&rect), 2);
         return rect;
@@ -98,12 +101,15 @@ void AskDialog::fit() const
     RECT needed = { 0, 0, question.right - question.left, 0 };
     const HDC dc = GetDC(text);
     const HGDIOBJ before = SelectObject(dc, reinterpret_cast<HGDIOBJ>(SendMessageA(text, WM_GETFONT, 0, 0)));
+
     DrawTextA(dc, m_question.text.c_str(), -1, &needed, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
     SelectObject(dc, before);
     ReleaseDC(text, dc);
+
     const int up = question.bottom - question.top - needed.bottom;
     const int upButtons =
         up + (m_question.line ? 0 : at(IDOK).top - at(IDC_ANSWER).top - (at(IDC_ANSWER).top - question.bottom) * 2);
+
     MoveWindow(text, question.left, question.top,
                needed.right > question.right - question.left ? needed.right : question.right - question.left,
                needed.bottom, FALSE);
@@ -111,16 +117,20 @@ void AskDialog::fit() const
     for (const int id : { IDC_ANSWER, IDC_PROBLEM, IDOK, IDCANCEL })
     {
         const RECT rect = at(id);
+
         MoveWindow(GetDlgItem(m_window, id), rect.left, rect.top - (id == IDOK || id == IDCANCEL ? upButtons : up),
                    rect.right - rect.left, rect.bottom - rect.top, FALSE);
     }
 
     RECT all;
     RECT owner;
+
     GetWindowRect(m_window, &all);
     GetWindowRect(GetParent(m_window), &owner);
+
     const int wide = all.right - all.left;
     const int high = all.bottom - all.top - upButtons;
+
     MoveWindow(m_window, (owner.left + owner.right - wide) / 2, (owner.top + owner.bottom - high) / 2, wide, high,
                FALSE);
 }
@@ -128,6 +138,7 @@ void AskDialog::fit() const
 std::string AskDialog::typed() const
 {
     char text[legacy::Contents::kMaxNote + 8];
+
     return base::Text::trimmed(std::string(text, GetDlgItemTextA(m_window, IDC_ANSWER, text, sizeof text)));
 }
 
@@ -139,6 +150,7 @@ std::string AskDialog::check() const
     }
 
     const std::string why = legacy::Contents::problem(m_action, typed(), base::Time::now(), m_question.needed);
+
     SetDlgItemTextA(m_window, IDC_PROBLEM, why.c_str());
     EnableWindow(GetDlgItem(m_window, IDOK), why.empty());
     return why;

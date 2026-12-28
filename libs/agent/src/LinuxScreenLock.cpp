@@ -27,6 +27,7 @@ constexpr const char* kSaver = "org/gnome/desktop/screensaver";
 std::int64_t numberAtEnd(const std::string& text) // "uint32 300"
 {
     std::int64_t n = 0;
+
     return Text::toInt64(text.substr(text.rfind(' ') + 1), &n) ? n : 0;
 }
 
@@ -100,13 +101,16 @@ int LinuxScreenLock::kdeMinutes(int minutes) const
 {
     std::string why;
     auto all = IniText::read(m_host.text(kKde, &why).asString());
+
     const auto value = [&all](const char* key)
     {
         const std::string firm = all[kKdeGroup][key];
+
         return firm.empty() ? all["Daemon"][key] : firm;
     };
 
     const std::int64_t now = value("Timeout").empty() ? kUsual : numberAtEnd(value("Timeout"));
+
     return value("Autolock") == "false" || now <= 0 ? minutes : int(std::min<std::int64_t>(minutes, now));
 }
 
@@ -135,6 +139,7 @@ bool LinuxScreenLock::gnomeLocks(int seconds) const
 
     const std::int64_t idle = numberAtEnd(all[kSession]["idle-delay"]);
     const std::int64_t delay = numberAtEnd(all[kSaver]["lock-delay"]);
+
     return why.empty() && idle > 0 && idle + delay <= seconds && all[kSaver]["lock-enabled"] == "true" &&
            locked(kSession, "idle-delay") && locked(kSaver, "lock-enabled") && locked(kSaver, "lock-delay");
 }
@@ -144,6 +149,7 @@ bool LinuxScreenLock::kdeLocks(int minutes) const
     std::string why;
     auto all = IniText::read(m_host.text(kKde, &why).asString());
     const std::int64_t after = numberAtEnd(all[kKdeGroup]["Timeout"]);
+
     return why.empty() && all[kKdeGroup]["Autolock"] == "true" && after > 0 && after <= minutes;
 }
 
@@ -163,6 +169,7 @@ SystemPart::Seen LinuxScreenLock::look(const SystemItem& i)
     }
 
     const bool locks = (!gnome() || gnomeLocks(i.minutes * 60)) && (!kde() || kdeLocks(i.minutes));
+
     return { { locks ? Is::InPlace : Is::Differs, "" }, now };
 }
 
@@ -193,6 +200,7 @@ SystemPart::Done LinuxScreenLock::apply(const SystemItem& i, const Json& now)
     if (kde() && !kdeLocks(i.minutes))
     {
         const std::string text = IniText::with(now["files"][kKde].asString(), kKdeGroup, "Autolock", "true");
+
         files[kKde] = IniText::with(text, kKdeGroup, "Timeout", std::to_string(kdeMinutes(i.minutes)));
     }
 

@@ -21,6 +21,7 @@ int Wire::open(const std::string& path)
 {
     sockaddr_un to{};
     to.sun_family = AF_UNIX;
+
     std::memcpy(to.sun_path, path.c_str(), path.size() + 1);
     m_fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
 
@@ -30,8 +31,10 @@ int Wire::open(const std::string& path)
     }
 
     ::fcntl(m_fd, F_SETFD, FD_CLOEXEC);
+
 #ifdef SO_NOSIGPIPE
     const int one = 1;
+
     ::setsockopt(m_fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
 #endif
 
@@ -84,6 +87,7 @@ bool Wire::line(std::string* out)
         if (const std::size_t end = m_in.find('\n'); end != std::string::npos)
         {
             *out = m_in.substr(0, end);
+
             m_in.erase(0, end + 1);
             return true;
         }

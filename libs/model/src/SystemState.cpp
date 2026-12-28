@@ -44,6 +44,7 @@ std::optional<SystemState::Is> SystemState::of(std::string_view word)
     };
 
     const auto it = std::find_if(kStates.begin(), kStates.end(), std::move(matches));
+
     return it == kStates.end() ? std::nullopt : std::optional(it->first);
 }
 

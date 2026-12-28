@@ -60,6 +60,7 @@ bool ProxmoxSetup::guestPort(const std::string& name)
 std::string ProxmoxSetup::failure(const std::string& what, const base::Process::Outcome& o)
 {
     const std::string said = Text::trimmed(o.errorOutput.empty() ? o.output : o.errorOutput);
+
     return what + ": " +
            (!o.error.empty() ? o.error
             : said.empty()   ? "failed"
@@ -153,6 +154,7 @@ std::string ProxmoxSetup::stanza(const std::string& bridge, const Subnet& net, c
     }
 
     const std::string rule = " POSTROUTING -s '" + net.text + "' -o " + natOut + " -j MASQUERADE\n";
+
     return out + "\tpost-up   echo 1 > /proc/sys/net/ipv4/ip_forward\n\tpost-up   iptables -t nat -A" + rule +
            "\tpost-down iptables -t nat -D" + rule;
 }
@@ -164,6 +166,7 @@ std::optional<std::string> ProxmoxSetup::run(const std::string& config, std::str
     if (!parsed || !parsed->isObject())
     {
         *why = "the agent's config is not a JSON object";
+
         return std::nullopt;
     }
 
@@ -246,6 +249,7 @@ std::string ProxmoxSetup::checkOptions()
 std::string ProxmoxSetup::checkServer()
 {
     std::error_code ec;
+
     m_node = Fs::utf8(fs::read_symlink(Fs::path(m_opt.pveDir + "/local"), ec).filename());
 
     if (ec || !ProxmoxApi::validId(m_node))
@@ -262,6 +266,7 @@ std::string ProxmoxSetup::checkServer()
 
     m_url = m_opt.url.empty() ? "https://localhost:8006" : m_opt.url;
     m_caFile = ownCertificate ? "" : m_opt.pveDir + "/pve-root-ca.pem";
+
     const auto storage = m_exec("pvesm", { "status", "--storage", m_opt.storage, "--content", "images" });
 
     if (!storage.ok())
@@ -411,6 +416,7 @@ std::string ProxmoxSetup::checkNetboot()
     }
 
     const std::string state = m_config["state_dir"].isString() ? m_config["state_dir"].asString() : "/var/lib/updraft";
+
     m_downloads =
         m_config["downloads"]["dir"].isString() ? m_config["downloads"]["dir"].asString() : state + "/downloads";
     findLoaders();
@@ -457,6 +463,7 @@ void ProxmoxSetup::findLoaders()
          })
     {
         const std::string from = m_opt.loaders + "/" + known.file;
+
         const auto hasKey = [&](const Loader& loader)
         {
             return loader.key == known.key;
@@ -509,13 +516,16 @@ bool ProxmoxSetup::lists(const std::vector<std::string>& args, const char* key, 
                          std::string* why) const
 {
     std::vector<std::string> all = args;
+
     all.insert(all.end(), { "--output-format", "json" });
+
     const auto result = m_exec("pveum", all);
     const auto list = result.ok() ? Json::parse(result.output) : std::nullopt;
 
     if (!list || !list->isArray())
     {
         *why = failure("pveum " + args[0] + " list", result);
+
         return false;
     }
 
@@ -563,6 +573,7 @@ std::string ProxmoxSetup::makeBridge()
 
     m_log("add " + m_opt.bridge + " (" + m_net->own + ", no physical port" +
           (m_opt.natOut.empty() ? "" : ", NAT out through " + m_opt.natOut) + ") to " + m_opt.interfaces);
+
     std::string why;
 
     if (!m_opt.dryRun &&
@@ -678,6 +689,7 @@ std::string ProxmoxSetup::makeToken(std::string* token)
 
     const auto made = Json::parse(out);
     *token = made ? (*made)["full-tokenid"].asString() + "=" + (*made)["value"].asString() : "";
+
     return ProxmoxApi::validToken(*token)
                ? ""
                : "Proxmox made a token but did not show it as expected; run this again with --new-token";
@@ -688,6 +700,7 @@ Json ProxmoxSetup::merged(const std::string& token) const
     Json out = m_config;
     Json vms = m_config["vms"];
     Json server;
+
     server.set("url", m_url)
         .set("node", m_node)
         .set("storage", m_opt.storage)
@@ -713,6 +726,7 @@ Json ProxmoxSetup::merged(const std::string& token) const
 
     Json networks = vms["networks"];
     Json network = networks[m_opt.network];
+
     networks.set(m_opt.network, network.set("proxmox", m_opt.bridge));
     out.set("vms", vms.set("enabled", true).set("hypervisors", on).set("networks", networks).set("proxmox", server));
 

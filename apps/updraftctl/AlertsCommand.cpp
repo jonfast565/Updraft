@@ -81,6 +81,7 @@ void AlertsCommand::printAll(const Json& all)
 CommandLine AlertsCommand::options()
 {
     CommandLine line("updraftctl fleet alerts", "The open alerts of the fleet server, the newest first");
+
     line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
             {

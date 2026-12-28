@@ -3,7 +3,7 @@
 // | Description: A server with accounts on which machines join with codes and then send requests     |
 // |              proven by their own keys.                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../accounts/AccountsServer.h"
@@ -31,6 +31,7 @@ struct MachineRegisterBench
     auto reg(F f)
     {
         decltype(f(std::declval<MachineRegister&>())) r{};
+
         const auto useRegister = [&]
         {
             r = f(test::TestMachines::registerOf(s.server()));
@@ -52,6 +53,7 @@ struct MachineRegisterBench
     test::AccountsServer::Answer send(Hand* m, const std::string& path, const base::Json& body)
     {
         const std::string text = body.dump();
+
         return post(path, text, m->header(path, text));
     }
 

@@ -60,7 +60,9 @@ public:
     {
         m_n->setMuted(true);
         REQUIRE(!m_n->notify(note("a", "1"), kT0));
+
         Notifier again(&m_sink, m_settings.get());
+
         again.addCategory({ "a", "A", "", true });
         REQUIRE(again.muted()); // persisted in the settings
         again.setMuted(false);
@@ -96,6 +98,7 @@ public:
     void clicksComeBackWithTheirAction()
     {
         QSignalSpy spy(m_n.get(), &Notifier::clicked);
+
         emit m_sink.clicked("page:machines");
         UPDRAFT_COMPARE(spy.size(), 1);
         UPDRAFT_COMPARE(spy.first().first().toString(), QString("page:machines"));

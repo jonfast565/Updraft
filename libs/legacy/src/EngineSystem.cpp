@@ -28,6 +28,7 @@ SystemKeeper Engine::systemKeeper()
             State next = m_state;
             next.kept = text;
             std::string why;
+
             return save(std::move(next), &why);
         }
     };
@@ -84,8 +85,11 @@ void Engine::forgetSystem()
     }
 
     State next = m_state;
+
     next.system.clear();
+
     std::string why;
+
     save(std::move(next), &why);
 }
 
@@ -114,6 +118,7 @@ void Engine::noteSystem(const SystemKeeper::Outcome& out)
     State next = m_state;
     next.system = now.states.empty() && now.events.empty() ? std::string() : now.toJson().dump();
     std::string why;
+
     save(std::move(next), &why);
 }
 
@@ -132,6 +137,7 @@ void Engine::addEvents(const SystemKeeper::Outcome& out, SystemReport* report)
 void Engine::systemTold()
 {
     std::string why;
+
     const auto keptText = [this]
     {
         return m_state.kept;
@@ -141,10 +147,12 @@ void Engine::systemTold()
     {
         State next = m_state;
         next.kept = text;
+
         return save(std::move(next), &why);
     };
 
     SystemKeeper::confirm({ keptText, keepText });
+
     auto told = SystemReport::read(Json::parse(m_state.system).value_or(Json()));
 
     if (!told || told->events.empty())
@@ -153,8 +161,10 @@ void Engine::systemTold()
     }
 
     told->events.clear();
+
     State next = m_state;
     next.system = told->toJson().dump();
+
     save(std::move(next), &why);
 }
 

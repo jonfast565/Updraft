@@ -78,6 +78,7 @@ void ApproveDesk::approve()
     }
 
     const auto answer = std::exchange(m_answer, {}); // it may ask the next question itself
+
     emit finished();
     answer({ key, m_reason.trimmed() });
 }

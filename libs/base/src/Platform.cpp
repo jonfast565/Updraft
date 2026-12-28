@@ -112,6 +112,7 @@ std::string machineGuid()
     }
 
     std::u16string text(reinterpret_cast<const char16_t*>(buf));
+
     return Text::fromUtf16(text);
 }
 #endif
@@ -137,6 +138,7 @@ Arch Platform::currentArch()
 {
 #if defined(_WIN32)
     SYSTEM_INFO si{};
+
     GetNativeSystemInfo(&si);
 
     switch (si.wProcessorArchitecture)
@@ -226,6 +228,7 @@ std::string Platform::rawMachineId()
     return platformUuid();
 #elif defined(__linux__)
     const std::string dbus = firstLine("/var/lib/dbus/machine-id");
+
     return dbus.empty() ? firstLine("/etc/machine-id") : dbus;
 #elif defined(_WIN32)
     return machineGuid();
@@ -240,6 +243,7 @@ std::string Platform::rootCertificates()
 {
 #ifdef __HAIKU__
     constexpr std::int64_t kMost = 8 * 1024 * 1024;
+
     return Fs::readFile("/boot/system/data/ssl/CARootCertificates.pem", kMost).value_or("") + "\n" +
            Fs::readFile(kOwnRoots, kMost).value_or("");
 #else
@@ -303,6 +307,7 @@ std::string Platform::withoutTrailingSlash(std::string p)
 std::string Platform::envValue(const char* name)
 {
     const char* v = std::getenv(name);
+
     return v ? std::string(v) : std::string();
 }
 
@@ -326,6 +331,7 @@ std::string Platform::homeDir()
 #else
     const char* none = "/";
 #endif
+
     return h.empty() ? none : withoutTrailingSlash(h);
 #endif
 }
@@ -335,6 +341,7 @@ std::string Platform::tempDir()
 #ifdef _WIN32
     std::error_code ec;
     const auto t = std::filesystem::temp_directory_path(ec); // GetTempPath2W / GetTempPathW
+
     return ec ? std::string("C:/Windows/Temp") : withoutTrailingSlash(Text::replaceAll(Fs::utf8(t), "\\", "/"));
 #else
     std::string t = envValue("TMPDIR");
@@ -359,6 +366,7 @@ std::string Platform::tempDir()
     if (t[0] != '/')
     {
         std::error_code ec;
+
         t = Fs::utf8(std::filesystem::absolute(Fs::path(t), ec));
     }
 
@@ -431,6 +439,7 @@ bool Platform::envVar(const std::string& name, std::string* value)
 
     *value = v;
 #endif
+
     return true;
 }
 

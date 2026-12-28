@@ -39,6 +39,7 @@ class TstRealSystem
             base::Process::Options options;
             options.timeoutMs = timeoutMs;
             options.captureStderr = true;
+
             return base::Process::run("/bin/sh", { "-c", line }, options);
         }
 
@@ -50,6 +51,7 @@ class TstRealSystem
                                          .set("hash", code.hash())
                                          .set("uses", 1)
                                          .set("until", base::Time::toIso(base::Time::now() + std::chrono::hours(24))));
+
             REQUIRE_MESSAGE(answer.status == 200, answer.text);
             return code.text();
         }
@@ -78,6 +80,7 @@ class TstRealSystem
                     .set("state_dir", "/var/lib/realtrial/state")
                     .set("report", Json().set("url", url + "/v1/report").set("telemetry", true).set("commands", true))
                     .set("enrol_code", newCode());
+
             const auto put = [](const std::string& text, const std::string& file)
             {
                 return "echo " + base::Crypto::toBase64(text) + " | base64 -d | sudo tee " + file + " >/dev/null; ";
@@ -88,8 +91,10 @@ class TstRealSystem
                put("[Service]\nExecStart=/usr/bin/python3 /var/lib/realtrial/way.py\n[Install]\nWantedBy=multi-user.target\n",
                    "/etc/systemd/system/trialway.service") +
                "sudo systemctl daemon-reload; sudo systemctl enable trialway; sudo systemctl restart trialway; sleep 1");
+
             const std::string loop =
                 "while [ ! -e /var/lib/realtrial/stop ]; do $HOME/b/apps/updraftd/updraftd --foreground --config /var/lib/realtrial/agent.json; sleep 1; done";
+
             auto work = [ssh = ssh, port, loop]
             {
                 return run(ssh + " -R " + port + ":127.0.0.1:" + port + " 'sudo sh -c \"" + loop + "\" 2>&1'", 600000);
@@ -138,9 +143,11 @@ public:
 
         Machine machine(how);
         const std::string file = "cat /etc/realtrial.txt";
+
         machine.set(json(
             R"j({"system.apply":"keep","system.files":{"motd":{"system":"linux","path":"/etc/realtrial.txt","text":"new\n"}}})j"));
         machine.join();
+
         const auto isWaiting = [&]
         {
             return machine.waits();
@@ -151,6 +158,7 @@ public:
             (machine.sh("sudo touch /var/lib/realtrial/stop; sudo pkill -x updraftd") + machine.agent.get().output));
         machine.sign();
         machine.machine = machine.OldBench::machine().machine;
+
         const auto inPlace = [&]
         {
             return Text::contains(machine.how("file:motd"), "in-place");
@@ -158,6 +166,7 @@ public:
 
         CHECK_MESSAGE(machine.comes(inPlace, 60), machine.how("file:motd"));
         UPDRAFT_COMPARE(machine.sh(file), std::string("new"));
+
         const auto isTrialOver = [&]
         {
             return !machine.settings(machine.machine)["seen"]["trial"].asBool();
@@ -167,12 +176,14 @@ public:
 
         machine.sh("echo by hand | sudo tee /etc/realtrial.txt");
         machine.again();
+
         const auto isFileNew = [&]
         {
             return machine.sh(file) == "new";
         };
 
         CHECK(machine.comes(isFileNew, 30));
+
         const auto isPutBack = [&]
         {
             return Text::contains(machine.changes(), "put-back");
@@ -184,6 +195,7 @@ public:
         // help.
         machine.set(json(
             R"j({"system.files":{"motd":{"system":"linux","path":"/etc/realtrial.txt","text":"cut off\n"}},"system.services":{"way":{"system":"linux","service":"trialway","state":"off"}}})j"));
+
         const auto isWaitingAgain = [&]
         {
             return machine.waits();
@@ -194,18 +206,21 @@ public:
                          machine.settings(machine.machine).dump()));
         machine.sign();
         machine.again();
+
         const auto isServiceStopped = [&]
         {
             return machine.sh("systemctl is-active trialway") == "inactive";
         };
 
         CHECK(machine.comes(isServiceStopped, 60));
+
         const auto isFileCutOff = [&]
         {
             return machine.sh(file) == "cut off";
         };
 
         CHECK(machine.comes(isFileCutOff, 20));
+
         // Three starts without the server end the trial. The same settings get a second one, and are then refused for
         // good.
         const auto refused = [&]
@@ -220,24 +235,28 @@ public:
         }
 
         CHECK(refused());
+
         const auto isServiceBack = [&]
         {
             return machine.sh("systemctl is-active trialway") == "active";
         };
 
         CHECK(machine.comes(isServiceBack, 10));
+
         const auto isFileNewAgain = [&]
         {
             return machine.sh(file) == "new";
         };
 
         CHECK(machine.comes(isFileNewAgain, 30));
+
         const auto isUndone = [&]
         {
             return Text::contains(machine.changes(), "undone");
         };
 
         CHECK_MESSAGE(machine.comes(isUndone, 60), machine.changes());
+
         const auto told = [&]
         {
             return machine.settings(machine.machine)["seen"]["refused"]["protected"]["final"].asBool();

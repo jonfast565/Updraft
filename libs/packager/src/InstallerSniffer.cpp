@@ -20,6 +20,7 @@ std::optional<Type> InstallerSniffer::typeOf(const std::string& file, const std:
     if (!head)
     {
         *why = "cannot read " + file;
+
         return std::nullopt;
     }
 
@@ -61,6 +62,7 @@ std::optional<Type> InstallerSniffer::typeOf(const std::string& file, const std:
 
     *why =
         "cannot tell what kind of installer " + name + " is; say --type (msi, nsis, inno, pkg, dmg, qtifw or custom)";
+
     return std::nullopt;
 }
 
@@ -76,18 +78,21 @@ std::optional<Type> InstallerSniffer::ofDiskImage(const std::string& file, const
     if (!platform.starts_with("macos-"))
     {
         *why = ".dmg files can be published for macos-arm64, macos-x64, macosx-ppc and macosx-x86 only";
+
         return std::nullopt;
     }
 
     if (mac_apps::DiskImage::encrypted(file))
     {
         *why = "the disk image is encrypted, and nobody will be there to give the password";
+
         return std::nullopt;
     }
 
     if (!mac_apps::DiskImage::looksLikeOne(file))
     {
         *why = Fs::utf8(Fs::path(file).filename()) + " does not look like a disk image; say --type dmg if it is one";
+
         return std::nullopt;
     }
 
@@ -102,6 +107,7 @@ std::optional<Type> InstallerSniffer::ofOldArchive(const std::string& platform, 
     }
 
     *why = ".sit files can be published for macos9-ppc, macos9-m68k, macosx-ppc and macosx-x86 only";
+
     return std::nullopt;
 }
 

@@ -67,6 +67,7 @@ bool versionCompare(const QVariant& fact, const QVariant& want, Pred pred)
 {
     const auto version = QtVersion::parse(fact.toString());
     const auto parsedVersion = QtVersion::parse(want.toString());
+
     return version && parsedVersion && pred(QtVersion::compare(*version, *parsedVersion));
 }
 
@@ -390,6 +391,7 @@ public:
             const auto [ov, oe] = old::evaluate({ "f", op, QVariant("1") }, {});
             const fleet::Finding nf =
                 fleet::RuleEngine::evaluateCondition({ "f", op, base::Json("1") }, base::Json(base::Json::Object{}));
+
             UPDRAFT_COMPARE(int(nf.verdict), int(ov));
             UPDRAFT_COMPARE(QString::fromStdString(nf.evidence), oe);
         }
@@ -419,8 +421,11 @@ private:
             };
 
             base::Json facts;
+
             facts.set("f", stdValue(fact));
+
             const fleet::Finding finding = fleet::RuleEngine::evaluateCondition(condition, facts);
+
             ++*checked;
 
             if (qtVerdict == finding.verdict && qtEvidence == QString::fromStdString(finding.evidence))

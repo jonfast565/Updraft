@@ -17,8 +17,10 @@ const Api& Api::get()
             reinterpret_cast<Resize>(reinterpret_cast<void*>(GetProcAddress(moduleHandleW, "ResizePseudoConsole")));
         otherApi.close =
             reinterpret_cast<Close>(reinterpret_cast<void*>(GetProcAddress(moduleHandleW, "ClosePseudoConsole")));
+
         return otherApi;
     }();
+
     return api;
 }
 

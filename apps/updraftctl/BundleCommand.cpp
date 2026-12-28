@@ -72,6 +72,7 @@ std::optional<std::string> BundleCommand::pieces(const std::string& command, con
         }
 
         *why = "the machine has not finished sending them";
+
         return std::nullopt;
     }
 }

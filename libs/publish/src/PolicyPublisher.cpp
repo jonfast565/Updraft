@@ -41,18 +41,21 @@ GitHubPublisher PolicyPublisher::github(const Destination& d, const std::string&
     config.apiBase = d.api;
     config.token = token;
     config.timeoutMs = kTimeoutMs;
+
     return GitHubPublisher(std::move(config));
 }
 
 GitHubPublisher::Repo PolicyPublisher::repoOf(const Destination& d)
 {
     const std::size_t slash = d.repo.find('/');
+
     return { d.repo.substr(0, slash), d.repo.substr(slash + 1) };
 }
 
 std::int64_t PolicyPublisher::serial(const PolicyFile& p)
 {
     const auto parsed = Json::parse(p.json);
+
     return parsed ? (*parsed)["serial"].asInt() : 0;
 }
 
@@ -93,6 +96,7 @@ base::Result<PolicyFile> PolicyPublisher::read(const std::string& path) const
 
         std::string why;
         const auto content = PolicyFile::read(file, &why);
+
         return content ? base::Result<PolicyFile>(*content)
                        : base::Result<PolicyFile>(base::Error
                        {
@@ -105,6 +109,7 @@ base::Result<PolicyFile> PolicyPublisher::read(const std::string& path) const
     {
         const auto json = fetch(path);
         const auto signature = fetch(path + ".sig");
+
         return !json        ? base::Result<PolicyFile>(json.error())
                : !signature ? base::Result<PolicyFile>(signature.error())
                             : base::Result<PolicyFile>(PolicyFile{ *json, *signature });
@@ -197,6 +202,7 @@ std::string PolicyPublisher::write(const std::string& path, const PolicyFile& p,
     if (m_to.kind == Kind::Folder)
     {
         std::string why;
+
         return p.write(m_to.folder + "/" + path, &why) ? std::string() : why;
     }
 
@@ -301,6 +307,7 @@ base::Result<std::string> PolicyPublisher::icon(const std::string& hash) const
     }
 
     const std::string catalog = Catalog::beside(m_to.path);
+
     return readOne(catalog.substr(0, catalog.size() - std::string_view(Catalog::kName).size()) +
                    SoftwareIcon::place(hash, false));
 }
@@ -389,6 +396,7 @@ base::Result<std::string> PolicyPublisher::fetch(const std::string& path) const
     std::string body;
     std::string problem;
     io::HttpClient::Handlers handlers;
+
     handlers.onResponse = [&](const io::HttpResponse& r)
     {
         status = r.status;
@@ -412,6 +420,7 @@ base::Result<std::string> PolicyPublisher::fetch(const std::string& path) const
     };
 
     const auto call = client.send(std::move(req), std::move(handlers));
+
     loop.run();
 
     if (status == 404)
@@ -442,6 +451,7 @@ base::Result<std::string> PolicyPublisher::readOne(const std::string& path) cons
     if (m_to.kind == Kind::GitHub)
     {
         const auto bytes = github(m_to, m_token).readFile(repoOf(m_to), path, m_to.branch);
+
         return bytes ? base::Result<std::string>(bytes->value_or(std::string()))
                      : base::Result<std::string>(bytes.error());
     }
@@ -455,6 +465,7 @@ base::Result<std::string> PolicyPublisher::readOne(const std::string& path) cons
 
     std::string why;
     const auto bytes = Fs::readFile(file, RootChain::kMaxBytes, &why);
+
     return bytes ? base::Result<std::string>(*bytes)
                  : base::Result<std::string>(base::Error
                  {
@@ -480,6 +491,7 @@ std::string PolicyPublisher::writeOne(const std::string& path, const std::string
     }
 
     const auto file = github(m_to, m_token).putFile(repoOf(m_to), path, m_to.branch, bytes, message);
+
     return file ? std::string() : file.error().message;
 }
 
@@ -577,6 +589,7 @@ std::string PolicyPublisher::bringUpToDate(const std::string& file, bool* change
     }
 
     *changed = true;
+
     return Fs::makeDirs(Fs::utf8(Fs::path(file).parent_path()), &why) && there->write(file, &why) ? std::string() : why;
 }
 

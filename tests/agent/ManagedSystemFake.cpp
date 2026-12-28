@@ -14,6 +14,7 @@ using namespace updraft::agent;
 ManagedSystemFake::Outcome ManagedSystemFake::answer(const std::string& program, const std::vector<std::string>& args)
 {
     const std::string line = program.substr(program.rfind('/') + 1) + ' ' + base::Text::join(args, " ");
+
     asked.push_back(line);
 
     for (auto& [begins, all] : answers)
@@ -39,6 +40,7 @@ ManagedSystemFake::Outcome ManagedSystemFake::answer(const std::string& program,
 SystemTools ManagedSystemFake::tools()
 {
     SystemTools tools;
+
     tools.run = [this](const std::string& p, const std::vector<std::string>& a)
     {
         return answer(p, a);
@@ -68,6 +70,7 @@ SystemTools ManagedSystemFake::tools()
     };
 
     tools.pause = [](std::chrono::milliseconds) {};
+
     tools.processes = [this]
     {
         return processes;

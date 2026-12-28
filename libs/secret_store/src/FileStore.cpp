@@ -24,6 +24,7 @@ std::unique_ptr<FileStore> FileStore::open(const std::string& folder, std::strin
     const auto fail = [why](std::string text)
     {
         *why = std::move(text);
+
         return nullptr;
     };
 
@@ -108,6 +109,7 @@ SecretStore::Answer FileStore::read(const std::string& name)
     }
 
     const auto it = all->find(name);
+
     return { it == all->end() ? std::nullopt : std::optional(it->second), false };
 }
 
@@ -129,6 +131,7 @@ bool FileStore::remove(const std::string& name)
 {
     const std::lock_guard lock(m_mutex);
     auto all = load();
+
     return all && (all->erase(name) == 0 || save(*all));
 }
 

@@ -22,13 +22,16 @@ constexpr std::string_view kMagic = "UDSK\x01"; // and the protocol's version
 bool Handshake::sodiumReady()
 {
     static const bool ok = sodium_init() >= 0;
+
     return ok;
 }
 
 Handshake::KeyPair Handshake::KeyPair::make()
 {
     sodiumReady();
+
     KeyPair pair{ std::string(crypto_kx_PUBLICKEYBYTES, '\0'), std::string(crypto_kx_SECRETKEYBYTES, '\0') };
+
     crypto_kx_keypair(ChannelBytes::u(pair.publicKey), ChannelBytes::u(pair.secretKey));
     return pair;
 }
@@ -46,6 +49,7 @@ Handshake::KeyPair Handshake::KeyPair::of(std::string secretKey)
     }
 
     KeyPair pair{ std::string(crypto_kx_PUBLICKEYBYTES, '\0'), std::move(secretKey) };
+
     return crypto_scalarmult_base(ChannelBytes::u(pair.publicKey), ChannelBytes::u(pair.secretKey)) == 0 ? pair
                                                                                                          : KeyPair{};
 }
@@ -112,8 +116,10 @@ Handshake::Keys Handshake::derive(std::string send, std::string receive, bool ho
     const std::string& toHost = host ? receive : send;
     std::string digest(crypto_generichash_BYTES, '\0');
     const std::string input = "updraft-desk-code-v1" + context + toHost;
+
     crypto_generichash(ChannelBytes::u(digest), digest.size(), ChannelBytes::u(input), input.size(),
                        ChannelBytes::u(toViewer), toViewer.size());
+
     std::uint64_t n = 0;
 
     for (int i = 0; i < 8; ++i)
@@ -122,6 +128,7 @@ Handshake::Keys Handshake::derive(std::string send, std::string receive, bool ho
     }
 
     char code[8];
+
     std::snprintf(code, sizeof code, "%06u", unsigned(n % 1000000));
 
     return Keys

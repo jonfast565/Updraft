@@ -33,6 +33,7 @@ constexpr const char* kProperties =
 std::int64_t SystemdMachine::number(std::string_view s, std::int64_t otherwise)
 {
     std::int64_t n = 0;
+
     return Text::toInt64(s, &n) ? n : otherwise;
 }
 
@@ -99,6 +100,7 @@ manage::ServiceState SystemdMachine::stateOf(const std::string& active, const st
 
     const auto it = kStates.find(active);
     const ServiceState state = it == kStates.end() ? Service().state : it->second;
+
     return state == ServiceState::Running && sub == "exited" ? ServiceState::Finished : state;
 }
 
@@ -121,6 +123,7 @@ manage::AtStart SystemdMachine::atStartOf(const std::string& unitFile)
     };
 
     const auto it = kStarts.find(unitFile);
+
     return it == kStarts.end() ? AtStart::Fixed : it->second;
 }
 
@@ -129,6 +132,7 @@ SystemdMachine::Seen SystemdMachine::seen(const Properties& properties) const
     const auto of = [&properties](const char* key)
     {
         const auto it = properties.find(key);
+
         return it == properties.end() ? std::string() : it->second;
     };
 
@@ -172,10 +176,13 @@ SystemdMachine::Seen SystemdMachine::seen(const Properties& properties) const
 std::vector<SystemdMachine::Seen> SystemdMachine::show(const std::vector<std::string>& names)
 {
     std::vector<std::string> args{ "show", kProperties, "--" };
+
     args.insert(args.end(), names.begin(), names.end());
+
     const auto result = m_tools.run(kSystemctl, args);
     std::vector<Seen> out;
     Properties properties;
+
     const auto close = [&]
     {
         if (Seen currentSeen = seen(properties); !currentSeen.service.name.empty())
@@ -211,9 +218,11 @@ manage::Machine::Found<manage::Service> SystemdMachine::services()
     }
 
     std::set<std::string> names;
+
     const auto gather = [&](std::vector<std::string> args)
     {
         args.insert(args.end(), { "--type=service", "--no-legend", "--no-pager", "--plain" });
+
         const auto result = m_tools.run(kSystemctl, args);
 
         for (const std::string& line : Text::split(result.output, '\n'))
@@ -234,6 +243,7 @@ manage::Machine::Found<manage::Service> SystemdMachine::services()
     }
 
     gather({ "list-units", "--all" });
+
     std::map<std::string, Service> found; // by their own names: an alias is the same service
 
     const std::vector<std::string> all(names.begin(), names.end());
@@ -265,12 +275,14 @@ SystemdMachine::Seen SystemdMachine::look(const std::string& name)
     }
 
     auto all = show({ name });
+
     return all.size() == 1 ? std::move(all.front()) : Seen{};
 }
 
 base::Process::Outcome SystemdMachine::tell(ServiceOp op, const std::string& id)
 {
     static constexpr const char* kVerbs[] = { "start", "stop", "restart", "enable", "disable" };
+
     return m_tools.run(kSystemctl, { kVerbs[std::size_t(op)], "--no-block", "--no-ask-password", "--", id });
 }
 
@@ -339,6 +351,7 @@ std::optional<SystemdMachine::Entry> SystemdMachine::entry(std::string_view json
     }
 
     const std::int64_t level = number((*parsed)["PRIORITY"].asString(), 6);
+
     entry.line.level = level <= 3   ? LogLevel::Error
                        : level == 4 ? LogLevel::Warning
                        : level <= 6 ? LogLevel::Info
@@ -402,6 +415,7 @@ std::string SystemdMachine::log(const LogFilter& filter, const Sink& sink)
 
     std::string newest;
     const auto until = std::chrono::steady_clock::now() + kPastTime;
+
     const auto enough = [&]
     {
         return sink.stopped() || sink.enough() || past.cut || std::chrono::steady_clock::now() > until;
@@ -464,6 +478,7 @@ std::string SystemdMachine::follow(const LogFilter& filter, const Sink& sink, co
     const std::string start = newest.empty() ? "--since=@" + std::to_string(from) : "--after-cursor=" + newest;
     const auto live = m_tools.stream(kJournalctl, journalArgs(filter.level, { "-f", "--no-tail", start }), passEntry,
                                      sink.flush, sink.stopped);
+
     return sink.stopped() ? "" : live.ok() ? "log-ended" : reason(live);
 }
 

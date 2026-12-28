@@ -24,6 +24,7 @@ bool Recipients::targeted(const fleet::CommandTarget& t, const Json& m)
     }
 
     const auto& groups = m["host_groups"].array();
+
     const auto matches = [&](const Json& g)
     {
         return has(t.groups, g.asString());
@@ -35,6 +36,7 @@ bool Recipients::targeted(const fleet::CommandTarget& t, const Json& m)
 std::string Recipients::nameOf(const Json& m)
 {
     const std::string name = MachineName::reported(m);
+
     return name.empty() ? MachineName::unnamed(m["id"].asString()) : name;
 }
 
@@ -74,6 +76,7 @@ Recipients Recipients::of(const Json& machines, const fleet::CommandTarget& targ
         }
 
         const std::string& id = m["id"].asString();
+
         std::erase(missing, id);
 
         const auto hasMachine = [&](const EnrolledMachine& e)
@@ -116,6 +119,7 @@ std::string Recipients::someOf(const std::vector<std::string>& names)
 {
     const std::vector<std::string> shown(names.begin(),
                                          names.begin() + std::ptrdiff_t(std::min<std::size_t>(names.size(), 5)));
+
     return base::Text::join(shown, ", ") + (names.size() > shown.size()
                                                 ? " and " + std::to_string(names.size() - shown.size()) + " more"
                                                 : std::string());

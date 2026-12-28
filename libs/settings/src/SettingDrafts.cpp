@@ -11,6 +11,7 @@ namespace updraft::settings
 void SettingDrafts::rows(std::optional<SettingRows> rows)
 {
     m_rows = std::move(rows);
+
     std::vector<std::string> paths;
 
     for (const auto& [path, d] : m_drafts)
@@ -95,6 +96,7 @@ void SettingDrafts::set(const std::string& path, const Json& value)
     Draft& draft = m_drafts[path];
     draft.own = Do::Set;
     draft.value = value;
+
     tidy(path);
 }
 
@@ -103,6 +105,7 @@ void SettingDrafts::clear(const std::string& path)
     Draft& draft = m_drafts[path];
     draft.own = Do::Clear;
     draft.value = {};
+
     tidy(path);
 }
 

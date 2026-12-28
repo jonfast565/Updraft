@@ -24,8 +24,11 @@ Fleet::Fleet(const Publisher& pub)
     FleetServer::Options options;
     options.http.port = 0;
     options.adminToken = "admin";
+
     m_server = std::make_unique<FleetServer>(options);
+
     std::string why;
+
     REQUIRE_MESSAGE(m_server->start(&why), why.c_str());
     updraft::test::TestMachines::of(*m_server);
 }
@@ -35,6 +38,7 @@ void Fleet::add(int count, const std::vector<std::string>& groups)
     for (int i = 0; i < count; ++i)
     {
         const std::string raw = "raw-" + std::to_string(m_machines.size());
+
         m_machines.push_back({ raw, base::Crypto::sha256Hex(raw).substr(0, 32), "2.0.0", groups, {} });
         state(m_machines.back());
         test::Vouching::by(m_pub.fleet, m_pub.pat, *m_server, m_machines.back().hash);
@@ -45,7 +49,9 @@ int Fleet::pollPolicy(const std::string& file, const std::string& outcome)
 {
     const std::string json = *base::Fs::readFile(file, 1 << 20);
     const std::string sig = *base::Fs::readFile(file + ".sig", 4096);
+
     REQUIRE(m_pub.trust.verifyPolicy(json, sig, "0", base::Time::now()).empty());
+
     const auto policy = Policy::fromJson(json);
     int installed = 0;
 
@@ -106,12 +112,15 @@ std::vector<std::string> Fleet::pollCommands(const std::string& outcome)
         {
             const auto verified = fleet::CommandVerifier::verify(
                 envelope.dump(), m_pub.trust, { m.hash, m.groups, base::Time::now(), m.serials, {} });
+
             REQUIRE_MESSAGE(verified.command, verified.error.c_str());
             m.serials[verified.command->account] = verified.command->serial;
             REQUIRE(!verified.command->inClear());
+
             std::string why;
             const auto script = sealed_script::ScriptSealer::open(
                 *verified.command, test::TestMachines::secretOf(*m_server, m.hash), &why);
+
             REQUIRE_MESSAGE(script, why);
             UPDRAFT_COMPARE(script->body, std::string("echo hi\n"));
             ran.push_back(m.hash);
@@ -137,12 +146,16 @@ std::pair<int, std::string> Fleet::ctl(std::vector<std::string> args, const std:
 {
     args.insert(args.begin(), { "fleet", "rollout" });
     args.insert(args.end(), { "--dir", dir, "--token-file", ::updraft::test::tokenFile("admin") });
+
     test::Process process;
     base::Environment env = base::Environment::system();
+
     m_pub.fleet.tell(dir.substr(0, dir.rfind('/')), &env);
     process.setProcessEnvironment(env);
+
     const test::Answered::Call call =
         yes ? test::Answered::yes(UPDRAFTCTL_EXE, args) : test::Answered::Call{ UPDRAFTCTL_EXE, args };
+
     process.start(call.program, call.args);
     REQUIRE(process.waitForFinished(60000));
     return { process.exitCode(), std::string(process.readAllStandardOutput() + process.readAllStandardError()) };

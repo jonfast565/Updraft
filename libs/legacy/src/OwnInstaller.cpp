@@ -22,6 +22,7 @@ std::string OwnInstaller::platform(const Host& host)
 std::string OwnInstaller::file(const Version& version) const
 {
     const Paths paths = m_host.paths();
+
     return paths.join(paths.join(m_folder, "msi"), version.toString() + ".msi");
 }
 

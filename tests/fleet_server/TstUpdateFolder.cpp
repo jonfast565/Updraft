@@ -45,7 +45,9 @@ class TstUpdateFolder
         void start()
         {
             server = std::make_unique<FleetServer>(options);
+
             std::string why;
+
             REQUIRE_MESSAGE(server->start(&why), why);
         }
 
@@ -57,6 +59,7 @@ class TstUpdateFolder
     static std::string ask(std::uint16_t port, const std::string& request)
     {
         TcpSocket socket;
+
         socket.connectToHost(std::string("127.0.0.1"), port);
 
         if (!socket.waitForConnected(5000))
@@ -65,6 +68,7 @@ class TstUpdateFolder
         }
 
         socket.write(request);
+
         std::string answer;
 
         while (socket.waitForReadyRead(5000))
@@ -93,6 +97,7 @@ public:
     void oldSystemsInstallFromIt()
     {
         Fleet fleet;
+
         fleet.start();
 
         const auto& updates = fleet.server->updates();
@@ -103,6 +108,7 @@ public:
              })
         {
             FakeMachine machine;
+
             machine.onConnect = [](const std::string& server, int port,
                                    std::string* why) -> std::unique_ptr<legacy::Stream>
             {
@@ -113,13 +119,17 @@ public:
                 }
 
                 *why = "nobody answers";
+
                 return nullptr;
             };
 
             Json settings = fleet.u.settings();
+
             settings.set("source", Json().set("url", url));
+
             legacy::Engine engine(machine, fleet.u.config(settings), fleet.u.state());
             std::string why;
+
             REQUIRE_MESSAGE(engine.open(&why), why);
             REQUIRE_MESSAGE(engine.check(&why), (url + ": " + why));
             REQUIRE_MESSAGE(engine.install("fix", &why), (url + ": " + why));
@@ -140,12 +150,16 @@ public:
 
         Published::put(fleet.u.releaseFolder("1.0.0") + "/every byte.bin", all);
         fleet.start();
+
         const auto& updates = fleet.server->updates();
+
         REQUIRE(body(get(updates.httpPort(), "/updates/releases/fix/v1.0.0/every%20byte.bin")) == all);
         REQUIRE(ask(updates.gopherPort(), "/updates/releases/fix/v1.0.0/every byte.bin\r\n") == all);
         REQUIRE(ask(updates.gopherPort(), "/updates/releases/fix/v1.0.0/every byte.bin\t+\r\n") ==
                 all); // what gopher+ clients send
+
         const std::string head = get(updates.httpPort(), "/updates/releases/fix/v1.0.0/every%20byte.bin", "HEAD");
+
         REQUIRE(Text::contains(head, "Content-Length: 300000\r\n"));
         REQUIRE(body(head).empty());
     }
@@ -168,11 +182,15 @@ public:
         }
 
         const std::string outside = Fs::utf8(Fs::path(root).parent_path()) + "/outside.json";
+
         Published::put(outside, "secret");
+
         std::error_code ec;
+
         std::filesystem::create_symlink(Fs::path(outside), Fs::path(root + "/link.json"), ec);
         std::filesystem::create_directory(Fs::path(root + "/folder.json"), ec);
         fleet.start();
+
         const auto& updates = fleet.server->updates();
 
         for (const std::string& path :
@@ -220,8 +238,10 @@ public:
         for (const std::string& path : refused)
         {
             REQUIRE_MESSAGE(!updates.find(path), path);
+
             const std::string gopher = ask(updates.gopherPort(), path + "\r\n");
             const std::string http = get(updates.httpPort(), updraft::base::Url::percentEncode(path, true));
+
             REQUIRE_MESSAGE(starts(gopher, "3"), path);
             REQUIRE_MESSAGE(!Text::contains(gopher + http, "secret"), path);
             REQUIRE_MESSAGE(!starts(http, "HTTP/1.1 200"), path);
@@ -233,7 +253,9 @@ public:
     void handsOutTheTrustFile()
     {
         Fleet fleet;
+
         fleet.start();
+
         const auto trust = [&](const std::string& seen, const std::string& token = "ADMIN")
         {
             return ask(fleet.server->port(),
@@ -241,18 +263,24 @@ public:
         };
 
         REQUIRE(!Text::contains(trust("", "wrong"), "accounts"));
+
         const auto first = Json::parse(body(trust("")));
+
         REQUIRE(first);
         UPDRAFT_COMPARE((*first)["trust"]["file"].asString(), fleet.u.fleet.json());
+
         updraft::Trust mine(fleet.u.fleet.root.front().key(),
                             updraft::certs::Certificate::checkedBy(fleet.u.fleet.root.front()));
         std::string why;
+
         REQUIRE_MESSAGE(mine.take((*first)["trust"]["file"].asString(), (*first)["trust"]["signature"].asString(),
                                   &why) == updraft::Trust::Taken::Changed,
                         why);
 
         const std::string seen = updraft::Trust::seenAs(fleet.u.fleet.json(), fleet.u.fleet.sig(), {});
+
         REQUIRE((*Json::parse(body(trust(seen))))["trust"].isNull());
+
         const auto args = [](updraft::test::TestFleet& t)
         {
             t.file.twoPersonActions = { "run-script" };
@@ -269,6 +297,7 @@ public:
     void anyRequestLeadsToAnUpdateOrNowhere()
     {
         Fleet fleet;
+
         Published::put(fleet.u.root() + "/publisher.key", "secret");
         Published::put(fleet.u.releaseFolder("1.0.0") + "/release.key", "secret");
         fleet.start();
@@ -307,6 +336,7 @@ public:
             }
 
             ++found;
+
             const auto matches = [&](const std::string& a)
             {
                 return Text::lower(a) == Text::lower(*file);
@@ -322,7 +352,9 @@ public:
     void thePortsOfTheirOwnHaveNothingElse()
     {
         Fleet fleet;
+
         fleet.start();
+
         const std::uint16_t port = fleet.server->updates().httpPort();
 
         for (const char* path : { "/health", "/admin/fleet", "/v1/report", "/metrics", "/" })
@@ -344,12 +376,14 @@ public:
     {
         Fleet fleet;
         fleet.options.updates = {};
+
         fleet.start();
         REQUIRE(!fleet.server->updates().on());
         UPDRAFT_COMPARE(int(fleet.server->updates().httpPort()) + fleet.server->updates().gopherPort(), 0);
         REQUIRE(starts(get(fleet.server->port(), "/updates/channels.json"), "HTTP/1.1 404"));
 
         std::string why;
+
         fleet.options.updates.folder = "/no/such/folder";
         REQUIRE(!FleetServer(fleet.options).start(&why));
         REQUIRE(Text::contains(why, "/no/such/folder"));
@@ -362,6 +396,7 @@ public:
     {
         FleetServer::Options options;
         std::string why;
+
         REQUIRE_MESSAGE(ServerConfig::parse(
                             R"({"updates":"updates","updates_port":8080,"gopher_port":70,"updates_bind":"192.0.2.1"})",
                             "/srv/fleet", &options, &why),
@@ -378,6 +413,7 @@ public:
         })
         {
             FleetServer::Options fresh;
+
             REQUIRE_MESSAGE(!ServerConfig::parse(bad, "/srv/fleet", &fresh, &why), bad);
         }
     }
@@ -390,6 +426,7 @@ public:
         options.maxPerAddress = 3;
         options.patience = std::chrono::milliseconds(300);
         int asked = 0;
+
         const auto find = [&](const std::string&)
         {
             ++asked;
@@ -398,11 +435,13 @@ public:
 
         GopherServer server(options, find);
         std::string why;
+
         REQUIRE_MESSAGE(server.start(&why), why);
         UPDRAFT_COMPARE(ask(server.port(), std::string(5000, 'a')), std::string());
         UPDRAFT_COMPARE(asked, 0);
 
         const auto began = std::chrono::steady_clock::now();
+
         UPDRAFT_COMPARE(ask(server.port(), "/upd"), std::string());
         REQUIRE(std::chrono::steady_clock::now() - began < std::chrono::seconds(4));
 
@@ -421,6 +460,7 @@ public:
         UPDRAFT_COMPARE(asked, 1);
 
         GopherServer second({ "127.0.0.1", server.port() }, {});
+
         REQUIRE(!second.start(&why));
         REQUIRE(Text::contains(why, "cannot listen on"));
         REQUIRE(!GopherServer({ "localhost", 0 }, {}).start(&why));
@@ -438,6 +478,7 @@ public:
 
             GopherServer server({ "127.0.0.1", 0 }, find);
             std::string why;
+
             REQUIRE_MESSAGE(server.start(&why), why);
             socket.connectToHost(std::string("127.0.0.1"), server.port());
             REQUIRE(socket.waitForConnected(5000));

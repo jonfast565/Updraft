@@ -2,7 +2,7 @@
 // | File:        MoveFinderRow.h                                                                     |
 // | Description: One row of pixels as the search for moved areas reads it: colour only, never zero.  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/Image.h"
@@ -20,6 +20,7 @@ struct MoveFinderRow
     std::uint64_t operator[](int x) const
     {
         std::uint32_t c;
+
         std::memcpy(&c, at + std::ptrdiff_t(x) * 4, 4);
         return (c & 0xFFFFFF) + 1;
     }

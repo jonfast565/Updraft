@@ -47,7 +47,9 @@ void ListLook::clicked(HWND list)
 {
     const DWORD at = GetMessagePos();
     POINT point = { short(LOWORD(at)), short(HIWORD(at)) };
+
     ScreenToClient(list, &point);
+
     const int first = int(ask(list, LVM_GETTOPINDEX));
     RECT top = { LVIR_BOUNDS, 0, 0, 0 };
 
@@ -66,12 +68,14 @@ void ListLook::clicked(HWND list)
 
     LVITEMA chosen = {};
     chosen.state = chosen.stateMask = LVIS_SELECTED | LVIS_FOCUSED;
+
     ask(list, LVM_SETITEMSTATE, WPARAM(row), reinterpret_cast<LPARAM>(&chosen));
 }
 
 void ListLook::columns(HWND list, const std::vector<int>& percents)
 {
     RECT all;
+
     GetWindowRect(list, &all);
 
     const int width = int(all.right - all.left) - 2 * GetSystemMetrics(SM_CXEDGE) - GetSystemMetrics(SM_CXVSCROLL);
@@ -84,7 +88,9 @@ void ListLook::columns(HWND list, const std::vector<int>& percents)
 void ListLook::stretch(HWND list, int count)
 {
     RECT inside;
+
     GetClientRect(list, &inside);
+
     int left = int(inside.right);
 
     for (int i = 0; i + 1 < count; ++i)

@@ -3,7 +3,7 @@
 // | Description: Reads the members of one object and remembers the first that is not as it should    |
 // |              be, or is not known.                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -37,7 +37,9 @@ public:
     const base::Json* take(const char* key)
     {
         m_known.insert(key);
+
         const base::Json& one = m_j[key];
+
         return m_j.isObject() && !one.isNull() ? &one : nullptr;
     }
 

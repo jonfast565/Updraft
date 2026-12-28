@@ -94,6 +94,7 @@ std::string LinuxPackage::debianName(const std::string& product)
         const char lower = char(std::tolower(character));
         const bool isAllowed = (lower >= 'a' && lower <= 'z') || (lower >= '0' && lower <= '9') || lower == '+' ||
                                lower == '.' || lower == '-';
+
         text += isAllowed ? lower : '-';
     }
 
@@ -241,6 +242,7 @@ bool LinuxPackage::tarOf(const std::vector<FileEntry>& files, const std::string&
                          std::string* error)
 {
     std::string buf;
+
     const auto sink = [&](const char* d, std::int64_t n)
     {
         buf.append(d, std::size_t(n));
@@ -280,10 +282,12 @@ bool LinuxPackage::tarOf(const std::vector<FileEntry>& files, const std::string&
     if (!writer.finish())
     {
         *error = "write failed";
+
         return false;
     }
 
     *tar = std::move(buf);
+
     return true;
 }
 
@@ -306,6 +310,7 @@ std::vector<FileEntry> LinuxPackage::controlFiles(const Spec& s, const std::vect
                                 "\nInstalled-Size: " + std::to_string((bytes + 1023) / 1024) +
                                 "\nSection: misc\nPriority: optional\nDescription: " + s.description + "\n";
     const std::string shebang = "#!/bin/sh\nset -e\n";
+
     // dpkg runs prerm with "remove" for a real removal and "upgrade" while replacing the package: only the first
     // removes the product
     const std::string postinst = shebang + "case \"$1\" in\nconfigure)\n" + postInstallBody(s) + ";;\nesac\nexit 0\n";
@@ -388,6 +393,7 @@ std::string LinuxPackage::gzipStored(const std::string& data)
     do
     {
         const std::size_t n = std::min<std::size_t>(65535, data.size() - pos);
+
         out += char(pos + n >= data.size() ? 1 : 0);
         out += le(std::uint32_t(n), 2) + le(~std::uint32_t(n) & 0xFFFF, 2);
         out.append(data, pos, n);
@@ -402,6 +408,7 @@ void LinuxPackage::addAbout(RpmHeader* header, const Spec& spec, std::uint32_t s
     RpmHeader& rpmHeader = *header;
     const std::string name = debianName(spec.product);
     const std::string version = nativeVersion(spec.version);
+
     rpmHeader.string(1000, name);
     rpmHeader.string(1001, version);
     rpmHeader.string(1002, "1");
@@ -420,6 +427,7 @@ void LinuxPackage::addScripts(RpmHeader* header, const Spec& spec)
 {
     RpmHeader& rpmHeader = *header;
     const std::string post = "#!/bin/sh\nset -e\n" + postInstallBody(spec);
+
     // $1 is the number of installed versions after this transaction: 0 only when the last one is being removed
     const std::string preun = "#!/bin/sh\nif [ \"$1\" -eq 0 ]; then\n" + preRemoveBody(spec) + "fi\nexit 0\n";
 
@@ -432,6 +440,7 @@ void LinuxPackage::addScripts(RpmHeader* header, const Spec& spec)
 void LinuxPackage::addFiles(RpmHeader* header, const RpmFiles& files)
 {
     RpmHeader& rpmHeader = *header;
+
     rpmHeader.int32(1028, files.sizes);
     rpmHeader.int16(1030, files.modes);
     rpmHeader.int16(1033, files.rdevs);
@@ -453,10 +462,12 @@ void LinuxPackage::addFiles(RpmHeader* header, const RpmFiles& files)
 void LinuxPackage::addPayload(RpmHeader* header, const std::string& payload)
 {
     RpmHeader& rpmHeader = *header;
+
     rpmHeader.string(1124, "cpio");
     rpmHeader.string(1125, "gzip");
     rpmHeader.string(1126, "9");
     rpmHeader.int32(5011, { 8u }); // file digests are SHA-256
+
     // modern rpm refuses a package with no payload digest ("no digest"): SHA-256 of the payload as stored
     rpmHeader.strings(5092, { Crypto::sha256Hex(payload) });
     rpmHeader.int32(5093, { 8u });
@@ -465,6 +476,7 @@ void LinuxPackage::addPayload(RpmHeader* header, const std::string& payload)
 void LinuxPackage::addRelations(RpmHeader* header, const std::string& name, const std::string& version)
 {
     RpmHeader& rpmHeader = *header;
+
     rpmHeader.strings(1047, { name });
     rpmHeader.int32(1112, { 8u });
     rpmHeader.strings(1113, { version + "-1" });
@@ -478,11 +490,13 @@ std::string LinuxPackage::rpmSignature(const std::string& header, const std::str
                                        std::uint32_t unpackedSize)
 {
     RpmHeader signature;
+
     signature.string(269, Crypto::toHex(LegacyDigest::sha1(header)));
     signature.string(273, Crypto::sha256Hex(header));
     signature.int32(1000, { std::uint32_t(header.size() + payload.size()) });
     signature.bin(1004, LegacyDigest::md5(header + payload));
     signature.int32(1007, { unpackedSize });
+
     std::string blob = signature.build(62);
 
     while (blob.size() % 8)
@@ -496,6 +510,7 @@ std::string LinuxPackage::rpmSignature(const std::string& header, const std::str
 std::string LinuxPackage::rpmLead(const std::string& package, const std::string& arch)
 {
     std::string lead;
+
     RpmHeader::be32(lead, 0xedabeedb);
     lead += char(3);
     lead += char(0);
@@ -524,16 +539,19 @@ std::string LinuxPackage::buildRpm(const Spec& spec, std::string*)
     }
 
     files.payload += RpmFiles::cpioEntry(0, 0, "TRAILER!!!", {});
+
     const auto uncompressedPayload =
         std::uint32_t(files.payload.size()); // the signature header's payload size is the uncompressed one
     const std::string payload = gzipStored(files.payload);
 
     RpmHeader rpmHeader;
+
     addAbout(&rpmHeader, spec, std::uint32_t(files.total));
     addScripts(&rpmHeader, spec);
     addFiles(&rpmHeader, files);
     addPayload(&rpmHeader, payload);
     addRelations(&rpmHeader, name, version);
+
     const std::string header = rpmHeader.build(63);
 
     return rpmLead(name + '-' + version + "-1", spec.arch) + rpmSignature(header, payload, uncompressedPayload) +

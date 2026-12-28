@@ -34,6 +34,7 @@ void ProgressFile::progress(int percent)
 void ProgressFile::write()
 {
     std::string ignored;
+
     m_when = m_host.uptimeSeconds();
     m_written = Files::write(m_host, m_path, m_bars.ini(), &ignored) || m_written;
 }

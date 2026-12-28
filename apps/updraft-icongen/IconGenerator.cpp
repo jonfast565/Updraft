@@ -44,14 +44,18 @@ IconGenerator::Mark IconGenerator::takeMark(QStringList* args)
     const bool fleet = args->removeAll(QStringLiteral("--fleet")) > 0;
     const bool packager = args->removeAll(QStringLiteral("--packager")) > 0;
     const bool ide = args->removeAll(QStringLiteral("--ide")) > 0;
+
     return ide ? &ideMark : packager ? &packagerMark : fleet ? &fleetMark : &brandMark;
 }
 
 bool IconGenerator::writePreview(const QString& file)
 {
     QImage sheet(1100, 420, QImage::Format_ARGB32);
+
     sheet.fill(Qt::transparent);
+
     QPainter painter(&sheet);
+
     painter.fillRect(0, 0, 550, 420, QColor(0xf5, 0xf5, 0xf7));
     painter.fillRect(550, 0, 550, 420, QColor(0x1e, 0x1e, 0x20));
     drawPreviewHalf(&painter, 0, QColor(0x1f, 0x29, 0x37));
@@ -66,6 +70,7 @@ void IconGenerator::drawPreviewHalf(QPainter* painter, int left, const QColor& i
     {
         const int x = left + 20 + (glyph % 8) * 64;
         const int y = 20 + (glyph / 8) * 64;
+
         painter->drawPixmap(x, y, glyphPixmap(Glyph(glyph), 32, ink));
         painter->drawPixmap(x + 38, y + 8, glyphPixmap(Glyph(glyph), 16, ink));
     }
@@ -90,9 +95,12 @@ QImage IconGenerator::render(int size, qreal scale, bool margin) const
 {
     const int pixels = int(size * scale);
     QImage image(pixels, pixels, QImage::Format_ARGB32);
+
     image.fill(Qt::transparent);
+
     const int tile = margin && size >= 128 ? int(pixels * 824.0 / 1024.0) : pixels;
     QPainter painter(&image);
+
     painter.drawPixmap((pixels - tile) / 2, (pixels - tile) / 2, m_mark(tile, 1.0));
     return image;
 }

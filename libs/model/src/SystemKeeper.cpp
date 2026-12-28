@@ -71,6 +71,7 @@ std::set<SystemKeeper::Kind> SystemKeeper::locked(const std::vector<std::string>
 SystemPart* SystemKeeper::part(Kind kind) const
 {
     const auto it = m_parts.find(kind);
+
     return it == m_parts.end() ? nullptr : it->second.get();
 }
 
@@ -128,6 +129,7 @@ SystemKeeper::Outcome SystemKeeper::pass(const Wish& wish, std::int64_t now)
 {
     m_out = {};
     m_now = now;
+
     const bool known = load();
 
     if (known && !wish.onTrial)
@@ -245,6 +247,7 @@ void SystemKeeper::undoTrialOf(const std::string& id, const Entry& entry)
     if (systemPart && (entry.ours.isNull() ? inPlace(seen.state) : systemPart->same(seen.now, entry.ours)))
     {
         const auto done = systemPart->restore(*item, entry.trial["there"]);
+
         m_out.changes.push_back({ id, done.ok ? "undone" : "failed", done.why });
 
         if (!done.ok)
@@ -506,6 +509,7 @@ SystemState SystemKeeper::change(const SystemItem& item, const SystemPart::Seen&
 {
     const std::string id = item.id();
     SystemPart* systemPart = part(item.kind);
+
     const auto failed = [&](const std::string& why)
     {
         m_out.changes.push_back({ id, "failed", why });
@@ -547,6 +551,7 @@ SystemState SystemKeeper::change(const SystemItem& item, const SystemPart::Seen&
 
     const auto done = systemPart->apply(item, seen.now);
     const auto after = systemPart->look(item);
+
     entry.ours = after.now;
     entry.set = done.ok && inPlace(after.state);
 
@@ -568,6 +573,7 @@ SystemState SystemKeeper::change(const SystemItem& item, const SystemPart::Seen&
     }
 
     const SystemState now = entry.state;
+
     save();
     return now;
 }

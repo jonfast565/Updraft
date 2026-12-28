@@ -40,6 +40,7 @@ PolicyPublisher TrustDesk::folder() const
     Destination to;
     to.kind = Destination::Kind::Folder;
     to.folder = m_updates;
+
     return PolicyPublisher(to, {});
 }
 
@@ -162,6 +163,7 @@ TrustDesk::Answer TrustDesk::ask(const Json& body, const std::string& who, TimeP
     const auto count = [this](const char* sql, const updraft::db::Params& p)
     {
         const auto rows = m_db.query(sql, p);
+
         return rows && !rows->empty() ? (*rows)[0].integer(0) : kInAll;
     };
 

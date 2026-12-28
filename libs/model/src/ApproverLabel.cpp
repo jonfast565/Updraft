@@ -20,6 +20,7 @@ std::u32string ApproverLabel::codePoints(std::string_view utf8)
     {
         const char32_t c = units[i];
         const bool pair = c >= 0xD800 && c < 0xDC00 && i + 1 < units.size();
+
         out.push_back(pair ? 0x10000 + ((c - 0xD800) << 10) + (char32_t(units[++i]) - 0xDC00) : c);
     }
 
@@ -34,6 +35,7 @@ std::string ApproverLabel::utf8Of(char32_t c)
     }
 
     const char16_t pair[] = { char16_t(0xD800 + ((c - 0x10000) >> 10)), char16_t(0xDC00 + ((c - 0x10000) & 0x3FF)) };
+
     return Text::fromUtf16(std::u16string_view(pair, 2));
 }
 
@@ -159,6 +161,7 @@ bool ApproverLabel::valid(std::string_view label)
     }
 
     const std::u32string points = codePoints(label);
+
     const auto matches = [](char32_t c)
     {
         return misleading(c) || c == 0xFFFD;
@@ -205,6 +208,7 @@ std::string ApproverLabel::revealed(std::string_view text)
         }
 
         char code[16];
+
         std::snprintf(code, sizeof code, "<U+%04X>", unsigned(c));
         out += code;
     }

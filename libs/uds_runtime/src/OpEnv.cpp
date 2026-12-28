@@ -39,11 +39,13 @@ bool OpEnv::insideInstDir(const std::string& p) const
     const auto plain = [this](const std::string& s)
     {
         const std::string clean = Fs::cleanPath(Strings::normalizePath(s));
+
         return os == "windows" ? base::Text::lower(clean) : clean;
     };
 
     const std::string inst = plain(var("INSTDIR"));
     const std::string path = plain(p);
+
     return !inst.empty() && (path == inst || path.starts_with(inst + '/'));
 }
 
@@ -78,6 +80,7 @@ std::string OpEnv::path(const std::string& p) const
     std::string normalizePath = Strings::normalizePath(p);
 
     const std::u16string wide = base::Text::toUtf16(normalizePath);
+
     // absolute as QFileInfo judged it ('/' or a ":" resource path), or a drive letter
     const bool absolute =
         normalizePath.starts_with('/') || normalizePath.starts_with(':') || (wide.size() > 1 && wide[1] == u':');
@@ -131,6 +134,7 @@ OpOutcome OpEnv::abortOutcome() const
     outcome.ok = false;
     outcome.crash = crashed;
     outcome.error = crashed ? std::string("injected crash") : journalError;
+
     return outcome;
 }
 
@@ -179,18 +183,22 @@ bool OpEnv::beginWrite(const std::string& op, const std::vector<std::string>& ar
     Undo::List undo;
     std::vector<std::string> created;
     std::string err;
+
     addDirUndo(Files::folderOf(path), &undo, &created);
+
     *existed = Files::existsAny(path);
 
     if (!protectFile(path, &undo, &err))
     {
         *out = OpOutcome::fail(err);
+
         return false;
     }
 
     if (!record(op, args, undo))
     {
         *out = abortOutcome();
+
         return false;
     }
 

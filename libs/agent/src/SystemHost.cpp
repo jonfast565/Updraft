@@ -30,6 +30,7 @@ bool SystemHost::has(const std::string& path) const
 std::optional<std::string> SystemHost::ask(const std::string& program, const Args& args) const
 {
     const auto result = m_exec(program, args);
+
     return result.ok() ? std::optional(result.output) : std::nullopt;
 }
 
@@ -43,6 +44,7 @@ std::string SystemHost::tell(const std::string& program, const Args& args) const
     }
 
     const std::string said = Text::trimmed(Text::sanitizeUtf8(result.output));
+
     return !result.started   ? "no-tool"
            : result.timedOut ? "timeout"
            : said.empty()    ? "failed"
@@ -101,6 +103,7 @@ std::vector<std::string> SystemHost::list(const std::string& folder) const
     }
 
     auto names = Files::list(m_root + folder, &ok);
+
     const auto matches = [&](const std::string& n)
     {
         return Files::isDir(m_root + folder + "/" + n);
@@ -114,6 +117,7 @@ std::vector<std::string> SystemHost::list(const std::string& folder) const
 bool SystemHost::unitOn(const std::string& unit) const
 {
     const auto said = ask(kSystemctl, { "is-enabled", unit });
+
     return said && Text::trimmed(*said) == "enabled";
 }
 

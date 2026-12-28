@@ -49,6 +49,7 @@ std::string Removal::text() const
     }
 
     const bool left = !m_all && m_host.computer()->kind(m_folder) != Computer::Kind::None;
+
     return std::string("Updraft is gone.") + (left ? " Its settings and history are in " + m_folder : std::string()) +
            (m_restart ? "\n\nRestart the computer to finish." : "");
 }
@@ -135,6 +136,7 @@ std::vector<Setup::Order> Removal::orders() const
     }
 
     names.emplace_back(Installation::kProduct);
+
     std::vector<Setup::Order> out;
 
     for (const std::string& name : names)
@@ -148,6 +150,7 @@ std::vector<Setup::Order> Removal::orders() const
 std::string Removal::work()
 {
     m_host.working("Removing");
+
     Setup setup(m_host, m_folder);
 
     if (const std::string why = setup.removeAll(orders(), &m_restart); !why.empty())

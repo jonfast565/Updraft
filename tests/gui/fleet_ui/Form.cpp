@@ -18,6 +18,7 @@ Form::Form(const QJsonObject& rule, const QJsonArray& rules)
         QJsonDocument::fromJson(
             R"([{"host_groups":["lab"],"facts":{"disk.free_gb":4,"os.version":"macOS 27.2"},"products":[{"product":"acme-app","installed":"1.0.0"}]}])")
             .array());
+
     const auto now = [this](const QJsonObject& r)
     {
         saved = r;

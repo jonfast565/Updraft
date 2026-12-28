@@ -23,6 +23,7 @@ const QString kKind = QStringLiteral("root-key");
 std::string RootKeyForm::rootKeyId()
 {
     const auto root = keys::KnownFleet::shared().root();
+
     return root ? root->key() : std::string();
 }
 
@@ -119,6 +120,7 @@ void RootKeyForm::use(const QString& file)
 void RootKeyForm::forget()
 {
     std::string why;
+
     KeyRing::shared().removeRootKey(&why);
     emit ringChanged();
     say(QString::fromStdString(why));
@@ -130,11 +132,13 @@ std::string RootKeyForm::load(std::string* why) const
     {
         const auto rootKey = KeyRing::shared().rootKey(rootKeyId());
         *why = rootKey.error;
+
         return rootKey.ok() ? rootKey.key : std::string();
     }
 
     const auto key = keys::ApprovalKey::load(keys::KeyRef::file(m_file.toStdString()));
     *why = key.error;
+
     return key.ok() ? key.key : std::string();
 }
 

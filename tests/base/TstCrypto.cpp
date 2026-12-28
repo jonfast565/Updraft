@@ -13,10 +13,13 @@ public:
     void signVerifyRoundTrip()
     {
         const auto kp = ::updraft::base::Crypto::generateKeyPair();
+
         UPDRAFT_COMPARE(kp.publicKey.size(), 32);
         UPDRAFT_COMPARE(kp.secretKey.size(), 64);
+
         const std::string msg = "hello updraft";
         const std::string sig = ::updraft::base::Crypto::sign(msg, kp.secretKey);
+
         UPDRAFT_COMPARE(sig.size(), 64);
         REQUIRE(::updraft::base::Crypto::verify(msg, sig, kp.publicKey));
     }
@@ -31,6 +34,7 @@ public:
     {
         const auto kp = base::Crypto::generateKeyPair();
         const std::string doc = R"({ "serial": 1,  "products": {} })";
+
         REQUIRE(genuine(kp, doc, Signatures::file(DocumentKind::Policy, doc, kp.secretKey)));
     }
 
@@ -40,6 +44,7 @@ public:
         std::string doc = R"({"serial": 1, "products": {}})";
         const std::string sig = Signatures::file(DocumentKind::Policy, doc, kp.secretKey);
         doc[12] = '2';
+
         REQUIRE(!genuine(kp, doc, sig));
     }
 
@@ -48,6 +53,7 @@ public:
         // Re-serializing JSON must not be "close enough": signatures cover raw bytes.
         const auto kp = base::Crypto::generateKeyPair();
         const std::string sig = Signatures::file(DocumentKind::Policy, R"({"serial": 1})", kp.secretKey);
+
         REQUIRE(!genuine(kp, R"({"serial":1})", sig));
     }
 
@@ -55,6 +61,7 @@ public:
     {
         const auto kp = base::Crypto::generateKeyPair();
         const std::string sig = Signatures::file(DocumentKind::Policy, "{}", kp.secretKey);
+
         REQUIRE((genuine(kp, "{}", sig) && !genuine(base::Crypto::generateKeyPair(), "{}", sig)));
 
         for (const DocumentKind other :

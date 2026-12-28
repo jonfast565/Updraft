@@ -52,24 +52,28 @@ bool X11Desktop::usable(std::string* why)
     if (!x)
     {
         *why = "unsupported: the X server cannot be reached";
+
         return false;
     }
 
     if (!XShmQueryExtension(x.d) || !XFixesQueryExtension(x.d, &a, &b))
     {
         *why = "unsupported: the X server lacks MIT-SHM or XFixes";
+
         return false;
     }
 
     if (XQueryExtension(x.d, "XWAYLAND", &a, &b, &c))
     {
         *why = "unsupported: this is XWayland, not the desktop";
+
         return false;
     }
 
     if (!XTestQueryExtension(x.d, &a, &b, &c, &d))
     {
         *why = "unsupported: the X server lacks XTest";
+
         return false;
     }
 
@@ -88,7 +92,9 @@ bool X11Desktop::open(Scope scope, std::string* err)
     if (!*m_x)
     {
         m_x.reset();
+
         *err = "the X server cannot be reached";
+
         return false;
     }
 
@@ -110,7 +116,9 @@ void X11Desktop::close()
 #ifdef UPDRAFT_DESK_XI
     m_local.stop();
 #endif
+
     const std::lock_guard lock(m_lock);
+
     m_x.reset();
 }
 
@@ -133,6 +141,7 @@ std::vector<desk::Display> X11Desktop::displays()
 bool X11Desktop::startCapture(int display, int maxFps, FrameSink sink, std::string* err)
 {
     stopCapture();
+
     std::vector<X11DesktopMonitor> all;
 
     {
@@ -147,6 +156,7 @@ bool X11Desktop::startCapture(int display, int maxFps, FrameSink sink, std::stri
     if (display < 0 || std::size_t(display) >= all.size())
     {
         *err = "no such display";
+
         return false;
     }
 
@@ -155,10 +165,12 @@ bool X11Desktop::startCapture(int display, int maxFps, FrameSink sink, std::stri
     if (!grabber->ready())
     {
         *err = "the X server does not share its screen's memory";
+
         return false;
     }
 
     m_capturing = true;
+
     auto work = [this, grabber]
     {
         if (!grabber->run(m_capturing))
@@ -178,6 +190,7 @@ bool X11Desktop::inject(const InputEvent& e, std::string* err)
     if (!m_x)
     {
         *err = "the desktop is not open";
+
         return false;
     }
 
@@ -216,6 +229,7 @@ void X11Desktop::ended(const std::string& reason)
 
     {
         const std::lock_guard lock(m_endedLock);
+
         f = m_ended;
     }
 
@@ -237,16 +251,19 @@ bool X11Desktop::post(const InputEvent& e, std::string* err)
         if (e.display < 0 || std::size_t(e.display) >= all.size())
         {
             *err = "no such display";
+
             return false;
         }
 
         const X11DesktopMonitor& monitor = all[std::size_t(e.display)];
+
         return XTestFakeMotionEvent(d, -1, monitor.x + int(std::lround(e.x * (monitor.width - 1))),
                                     monitor.y + int(std::lround(e.y * (monitor.height - 1))), 0) != 0;
     }
     case InputEvent::Kind::Button:
     {
         static constexpr unsigned numbers[] = { 1, 3, 2, 8, 9 };
+
         return XTestFakeButtonEvent(d, numbers[int(e.button)], e.down, 0) != 0;
     }
     case InputEvent::Kind::Scroll:
@@ -260,6 +277,7 @@ bool X11Desktop::post(const InputEvent& e, std::string* err)
         if (!code)
         {
             *err = "this key does not exist here";
+
             return false;
         }
 
@@ -287,9 +305,12 @@ std::optional<X11Desktop::Stroke> X11Desktop::strokeFor(char32_t c)
     const KeySym want = c == '\n' ? XK_Return : c == '\t' ? XK_Tab : c < 0x100 ? KeySym(c) : KeySym(0x01000000 | c);
     ::Display* d = m_x->d;
     XkbStateRec state{};
+
     XkbGetState(d, XkbUseCoreKbd, &state);
+
     int lo = 0;
     int hi = 0;
+
     XDisplayKeycodes(d, &lo, &hi);
 
     for (int level = 0; level < 4; ++level)
@@ -331,6 +352,7 @@ bool X11Desktop::type(const std::string& utf8, std::string* err)
         if (!stroke)
         {
             *err = "the keyboard layout here has no key for a character of this text";
+
             return false;
         }
 
@@ -345,6 +367,7 @@ bool X11Desktop::type(const std::string& utf8, std::string* err)
         if (s.altGr && altGr == 0)
         {
             *err = "the keyboard layout here has no AltGr key";
+
             return false;
         }
 

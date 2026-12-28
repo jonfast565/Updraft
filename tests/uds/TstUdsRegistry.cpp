@@ -28,13 +28,18 @@ public:
         })
         {
             ::updraft::test::File f(dir.filePath("registry.json"));
+
             REQUIRE(f.open(::updraft::test::File::WriteOnly | ::updraft::test::File::Truncate));
             f.write(bad);
             f.close();
+
             std::string err;
+
             REQUIRE(!Registry::open(dir.path(), &err));
             REQUIRE(!err.empty());
+
             ::updraft::test::File check(dir.filePath("registry.json"));
+
             REQUIRE(check.open(::updraft::test::File::ReadOnly));
             UPDRAFT_COMPARE(check.readAll(), bad); // left as it was
         }
@@ -55,6 +60,7 @@ public:
         };
 
         RegTree back;
+
         REQUIRE(Registry::treeFromJson(Registry::treeUndo("/r", tree)["tree"], &back));
         REQUIRE(back == tree);
         REQUIRE(!Registry::treeFromJson(updraft::base::Json("x"), &back));

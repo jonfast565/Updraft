@@ -15,6 +15,7 @@ results::Collector::Get AdminLoop::get()
         request.method = "GET";
         request.url = m_server + path;
         request.timeoutMs = 30000;
+
         request.setHeader("Authorization", "Bearer " + m_token); // redirects are not followed: the token stays here
 
         struct State
@@ -26,6 +27,7 @@ results::Collector::Get AdminLoop::get()
 
         auto st = std::make_shared<State>();
         io::HttpClient::Handlers handlers;
+
         handlers.onResponse = [st](const io::HttpResponse& resp)
         {
             st->status = resp.status;
@@ -54,6 +56,7 @@ results::Collector::Get AdminLoop::get()
         };
 
         const auto call = m_client.send(request, std::move(handlers));
+
         st->call = call;
         m_calls.insert(call);
     };

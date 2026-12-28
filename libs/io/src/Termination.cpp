@@ -25,6 +25,7 @@ BOOL WINAPI onConsole(DWORD event)
 {
     {
         std::lock_guard guard(g_lock);
+
         g_signal = int(event) + 1;
     }
 
@@ -47,6 +48,7 @@ void Termination::request()
 int Termination::wait()
 {
     std::unique_lock guard(g_lock);
+
     const auto rule = []
     {
         return g_signal != 0;
@@ -62,6 +64,7 @@ namespace
 sigset_t stopSignals()
 {
     sigset_t s;
+
     sigemptyset(&s);
     sigaddset(&s, SIGINT);
     sigaddset(&s, SIGTERM);
@@ -73,6 +76,7 @@ sigset_t stopSignals()
 void Termination::block()
 {
     const sigset_t sigsetT = stopSignals();
+
     pthread_sigmask(SIG_BLOCK, &sigsetT, nullptr); // inherited by every thread started after this
 }
 

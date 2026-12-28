@@ -68,6 +68,7 @@ std::optional<MaintenanceWindow> InstallSchedule::slotFromJson(const base::Json&
     }
 
     base::Json json;
+
     json.set("start", Clock::hhMm(*at)).set("end", Clock::hhMm((*at + minutes) % 1440));
 
     if (o.contains("days"))

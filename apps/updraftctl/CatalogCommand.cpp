@@ -23,6 +23,7 @@ using publish::Destination;
 CommandLine CatalogCommand::options()
 {
     CommandLine line("updraftctl catalog", "The software a fleet offers: catalog.json beside channels.json");
+
     line.add({ "server", "url", "This fleet server approves and publishes, for an admin who is signed in", "" })
         .add(
         {

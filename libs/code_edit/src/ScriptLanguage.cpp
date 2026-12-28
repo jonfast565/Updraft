@@ -24,6 +24,7 @@ std::vector<ScriptSpan> ScriptLanguage::line(std::u16string_view text, fleet::Sc
 QString ScriptLanguage::lineComment() const
 {
     const auto* language = fleet::ScriptLanguages::find(m_id.toStdString());
+
     return language ? QString::fromStdString(language->lineComment) : QString();
 }
 

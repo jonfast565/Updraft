@@ -44,6 +44,7 @@ bool MachO::nameIn(std::string_view command, std::string* out)
     }
 
     *out = std::string(rest.substr(0, end));
+
     return true;
 }
 
@@ -119,6 +120,7 @@ bool MachO::readFat(std::string_view program, bool wide, std::vector<std::string
 bool MachO::systems(const std::string& library)
 {
     const bool there = library.starts_with("/usr/lib/") || library.starts_with("/System/Library/");
+
     return there && library.find("/../") == std::string::npos;
 }
 
@@ -147,6 +149,7 @@ std::string MachO::foreign(std::string_view program)
     }
 
     const auto bad = std::ranges::find_if_not(*all, systems);
+
     return bad == all->end() ? std::string() : "it loads " + *bad + ", which is not the system's";
 }
 

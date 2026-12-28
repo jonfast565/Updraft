@@ -25,12 +25,14 @@ base::Process::Options PackageJob::quiet()
 #ifndef _WIN32
     options.workingDir = "/";
 #endif
+
     return options;
 }
 
 base::Environment PackageJob::macEnvironment()
 {
     base::Environment env; // plain English output, which is what is read
+
     env.insert("PATH", "/usr/bin:/bin:/usr/sbin:/sbin");
     env.insert("LC_ALL", "C");
     return env;
@@ -61,6 +63,7 @@ PackageJob::Step PackageJob::execute(const std::string& program, const std::vect
     options.workingDir = "/"; // dnf and zypper take a name ending .rpm as a file: never one in the agent's folder
 #endif
     options.environment = env;
+
     options.cancelled = [&]
     {
         out->tick();
@@ -174,6 +177,7 @@ PackageJob::Result PackageJob::run(const fleet::Packages& asked, const Options& 
 
     OutputChunker out(options.output);
     Versions before;
+
     perform(asked, options, &out, &result, &before);
 
     if (result.outcome != "applied")
@@ -332,6 +336,7 @@ std::optional<std::vector<OsUpdates::MacItem>> PackageJob::macWaiting(const std:
                                                                       OutputChunker* out, Result* r)
 {
     out->add("out", shown({ "softwareupdate", "--list" }));
+
     const Step step = execute(program, { "--list" }, macEnvironment(), o, out);
 
     if (failed(step, o.kind, r))
@@ -488,6 +493,7 @@ std::optional<std::string> PackageJob::windowsSays(const char* script, std::map<
     }
 
     base::Environment env = base::Environment::system();
+
     values.try_emplace("POLICY", OsUpdates::kWindowsPolicy);
 
     for (const auto& [name, value] : values)
@@ -565,7 +571,9 @@ void PackageJob::updateWindows(const fleet::Packages& packages, const Options& o
 
     auto values = options.windows;
     values["ONLY"] = Text::join(only, ";");
+
     out->add("out", "Windows Update: looking for updates\n");
+
     const auto said = windowsSays(OsUpdates::kWindowsInstall, values, options, out, result);
 
     if (!said)
@@ -635,6 +643,7 @@ void PackageJob::holdOnWindows(const fleet::Packages& p, const Options& o, Outpu
     }
 
     const bool all = p.op == fleet::Packages::Op::HoldUpdates && p.packages.empty();
+
     r->detail = "held " + std::to_string(windowsHolds->held) + ", not offered yet " +
                 std::to_string(windowsHolds->waiting) + ", pause: " + windowsHolds->pause;
 
@@ -696,6 +705,7 @@ void PackageJob::healthCheck(const Options& o, OutputChunker* out, Result* r)
     base::Process::Options options;
     options.timeoutMs = o.healthCheckTimeoutMs;
     options.discardOutput = true;
+
     options.cancelled = [&]
     {
         return o.cancel && o.cancel->load();
@@ -713,7 +723,9 @@ void PackageJob::healthCheck(const Options& o, OutputChunker* out, Result* r)
                             : result.timedOut ? std::string("timed out")
                             : result.crashed  ? std::string("crashed")
                                               : "exit " + std::to_string(result.exitCode);
+
     out->add("err", "health check failed: " + why + "\n");
+
     *r = { "failed", "health", "health check failed (" + why + ")", r->versions, r->seq };
 }
 
@@ -724,6 +736,7 @@ void PackageJob::verify(const fleet::Packages& p, const Options& o, Result* r)
     for (const fleet::PackageRef& ref : p.packages)
     {
         const auto currentInstalled = installed(o.kind, ref.name, o.dirs);
+
         r->versions[ref.name] = currentInstalled.value_or("unknown");
 
         if (!currentInstalled)
@@ -796,6 +809,7 @@ std::optional<bool> PackageJob::older(PackageManager::Kind kind, const std::stri
     if (argv.empty())
     {
         const auto order = PackageManager::compareNumbers(a, b);
+
         return order ? std::optional(*order < 0) : std::nullopt;
     }
 

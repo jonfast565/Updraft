@@ -3,7 +3,7 @@
 // | Description: On a classic Mac, an open file fork read or written as a stream, flushed to the     |
 // |              disk when finished.                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Stream.h"
@@ -35,18 +35,21 @@ public:
     {
         long n = long(max);
         const OSErr error = FSRead(m_ref, &n, to);
+
         return error == noErr || error == eofErr ? n : -1;
     }
 
     bool write(const char* from, std::size_t count) override
     {
         long n = long(count);
+
         return FSWrite(m_ref, &n, from) == noErr && n == long(count);
     }
 
     bool finish() override
     {
         const bool closed = FSClose(m_ref) == noErr;
+
         m_ref = 0;
         return closed && (!m_writing || FlushVol(nullptr, m_volume) == noErr);
     }

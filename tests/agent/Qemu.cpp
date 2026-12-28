@@ -44,12 +44,14 @@ VmCreate Qemu::request(const std::string& name) const
     order.entry.spec = fleet::VmSpec{};
     order.dir = dir.path();
     order.network.qemu = "user";
+
     return order;
 }
 
 base::Process::Outcome Qemu::copy(const std::vector<std::string>& a)
 {
     copies.push_back(a);
+
     base::Process::Outcome outcome;
     outcome.started = true;
     outcome.exitCode = failing == a[0] ? 1 : 0;

@@ -26,6 +26,7 @@ base::Process::Outcome VirtualBox::run(const std::vector<std::string>& a)
     if (a[0] == "createvm" || a[0] == "clonevm")
     {
         const std::string folder = after(a, "--basefolder") + "/" + after(a, "--name");
+
         REQUIRE(base::Fs::makeDirs(folder));
 
         vms[after(a, "--uuid")] =

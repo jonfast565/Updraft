@@ -38,11 +38,16 @@ RolloutsQuickWorld::RolloutsQuickWorld(bool knows)
     }
 
     QString err;
+
     REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
     REQUIRE(base::Fs::writeFileAtomic(path("publisher.key"), base::Crypto::toBase64(pair.secretKey)));
+
     publish::PolicyEditor editor = publish::PolicyEditor::empty();
+
     REQUIRE(editor.promote("acme-app", "stable", "2.0.0").empty());
+
     const auto result = editor.finish(pair.secretKey, nullptr);
+
     REQUIRE((publish::PolicyFile{ result->json, result->signature }.write(path("channels.json"), nullptr)));
 
     for (int i = 0; i < 8; ++i)
@@ -93,6 +98,7 @@ void RolloutsQuickWorld::approveFirst() const
 void RolloutsQuickWorld::type(const QString& field, const QString& text) const
 {
     QQuickItem* item = test::QuickLook::item(w(), field);
+
     REQUIRE_MESSAGE(item, qPrintable(field));
     item->forceActiveFocus();
     QTest::keyClick(w(), Qt::Key_A, Qt::ControlModifier);
@@ -113,6 +119,7 @@ fleet::Command RolloutsQuickWorld::command(fleet::CommandAction a, const std::st
     command.script = {};
     command.product = product;
     command.version = version;
+
     command.machines.clear();
     command.allMachines = true;
     return command;

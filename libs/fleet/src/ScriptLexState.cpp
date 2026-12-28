@@ -6,6 +6,7 @@ namespace updraft::fleet
 std::uint32_t ScriptLexState::hash() const
 {
     std::uint32_t h = 2166136261u;
+
     const auto mix = [&h](std::uint32_t v)
     {
         h = (h ^ v) * 16777619u;

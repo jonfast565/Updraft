@@ -46,7 +46,9 @@ std::string textProgressBar(double f, int width)
 {
     f = std::isfinite(f) ? std::clamp(f, 0.0, 1.0) : 0.0;
     width = std::max(1, width);
+
     const int filled = int(std::floor(f * width));
+
     return ::updraft::base::Text::qtArg(
         ::updraft::test::TextOps::args(std::string("[%1%2] %3%"),
                                        { std::string(filled, '#'), std::string(width - filled, '.') }),
@@ -101,10 +103,14 @@ public:
     {
         ::updraft::test::Env::set("COLUMNS", "60");
         now = 0;
+
         ::updraft::base::ConsoleProgress p(::updraft::base::ConsoleProgress::Mode::Off, clock());
         const std::string stage = std::string("Εγκατάσταση 😀 πακέτου με πολύ μακρύ όνομα που δεν χωράει");
+
         p.update(0.5, stage);
+
         const std::string lastText = p.lastText();
+
         ::updraft::test::Env::unset("COLUMNS"); // before the checks, so a failure here does not narrow the later cases
         UPDRAFT_COMPARE(::updraft::base::Text::utf16Length(lastText), std::size_t(59));
         REQUIRE(lastText.ends_with("…"));
@@ -114,7 +120,9 @@ public:
     void neverGoesBackwards()
     {
         now = 0;
+
         ::updraft::base::ProgressClock c(clock());
+
         UPDRAFT_COMPARE(c.update(0.4), 0.4);
         UPDRAFT_COMPARE(c.update(0.2), 0.4);
         UPDRAFT_COMPARE(c.update(7.0), 1.0);
@@ -124,7 +132,9 @@ public:
     void timeLeftOnlyOnceThereIsSomethingToGoOn()
     {
         now = 0;
+
         ::updraft::base::ProgressClock c(clock());
+
         now = 500;
         c.update(0.5); // fast, but too early to say
         UPDRAFT_COMPARE(c.remainingSeconds(), -1.0);
@@ -152,7 +162,9 @@ public:
     void burstsDoNotJumpAndStallsGrow()
     {
         now = 0;
+
         ::updraft::base::ProgressClock c(clock());
+
         now = 10000;
         c.update(0.5); // 20 s in all: 10 s left
         UPDRAFT_COMPARE(c.remainingSeconds(), 10.0);
@@ -167,7 +179,9 @@ public:
     void seedFromEarlierRuns()
     {
         now = 0;
+
         ::updraft::base::ProgressClock c(clock());
+
         c.seedTotalSeconds(120);
         now = 1000;
         UPDRAFT_COMPARE(c.remainingSeconds(), 119.0); // no progress yet: the seed alone
@@ -181,7 +195,9 @@ public:
     void almostDoneOnlyNearTheEnd()
     {
         now = 0;
+
         ::updraft::base::ProgressClock c(clock());
+
         c.seedTotalSeconds(2); // earlier runs were quick
         now = 1500;
         c.update(0.6);
@@ -194,7 +210,9 @@ public:
     void throttle()
     {
         now = 0;
+
         base::ProgressThrottle progressThrottle(200, clock());
+
         REQUIRE(progressThrottle.due()); // the first one always
         now = 100;
         REQUIRE(!progressThrottle.due());
@@ -208,11 +226,15 @@ public:
     void consoleBar()
     {
         now = 0;
+
         ::updraft::base::ConsoleProgress off(::updraft::base::ConsoleProgress::Mode::Off, clock());
+
         off.update(0.5, "Installing");
         REQUIRE(off.lastText().starts_with("[############............]  50%  0:00 elapsed  Installing"));
         now = 0;
+
         ::updraft::base::ConsoleProgress c(::updraft::base::ConsoleProgress::Mode::Off, clock());
+
         now = 20000;
         c.update(0.25, "Copying files");
         UPDRAFT_COMPARE(c.lastText(),

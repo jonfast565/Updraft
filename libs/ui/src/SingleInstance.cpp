@@ -25,12 +25,14 @@ QString SingleInstance::defaultName()
     }
 
     const QByteArray hash = QCryptographicHash::hash(user.toUtf8(), QCryptographicHash::Sha256).toHex().left(16);
+
     return QCoreApplication::applicationName().toLower() + "-ui-" + QString::fromLatin1(hash);
 }
 
 bool SingleInstance::claim()
 {
     QLocalSocket probe;
+
     probe.connectToServer(m_name);
 
     if (probe.waitForConnected(kConnectMs))

@@ -28,6 +28,7 @@ void Desk::start(const BackgroundFact<updraft::DiskReport>::Collect& disks)
     }
 
     std::string why;
+
     REQUIRE_MESSAGE(svc->start(&why), why);
     REQUIRE(svc->portalEndpoint());
     c = std::make_unique<updraft::test::IpcSession>(updraft::test::TestLoop::loop());
@@ -37,6 +38,7 @@ void Desk::start(const BackgroundFact<updraft::DiskReport>::Collect& disks)
 updraft::DiskReport Desk::twoDisks()
 {
     updraft::DiskReport report;
+
     report.add("/", true, 100, 95);
 
     report.disks =
@@ -56,6 +58,7 @@ updraft::DiskReport Desk::twoDisks()
 updraft::base::Json Desk::known()
 {
     updraft::base::Json json;
+
     const auto done = [&]
     {
         json = health();

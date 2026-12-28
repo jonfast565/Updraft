@@ -11,6 +11,7 @@ Make::Part Make::text(const std::string& key, const char* label, Check check, co
     part.hint = hint;
     part.check = std::move(check);
     part.needed = needed;
+
     return part;
 }
 

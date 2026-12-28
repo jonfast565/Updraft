@@ -81,10 +81,12 @@ void OutputFeed::poll()
 void OutputFeed::fetch()
 {
     m_inFlight = true;
+
     const QString path =
         QStringLiteral("%1?machine=%2&after=%3")
             .arg(QString::fromStdString(PageReader::outputPath(m_command.toStdString(), m_automatic)), m_machine)
             .arg(m_after);
+
     auto done = [this, self = QPointer(this), generation = m_generation](int status, const QJsonObject& body)
     {
         if (!self || generation != m_generation)
@@ -106,7 +108,9 @@ void OutputFeed::fetch()
         }
 
         m_final = status == 403; // the role may not read this
+
         const QString message = body.value(u"message").toString();
+
         m_problem = !message.isEmpty() ? message
                     : status == 0      ? tr("The fleet server can't be reached.")
                                        : tr("The output can't be loaded.");
@@ -121,6 +125,7 @@ void OutputFeed::fetch()
 void OutputFeed::askWhoApproved()
 {
     m_inFlight = true;
+
     auto done = [this, self = QPointer(this), generation = m_generation](int status, const QJsonObject& body)
     {
         if (!self || generation != m_generation)
@@ -148,6 +153,7 @@ void OutputFeed::askWhoApproved()
 void OutputFeed::take(const QJsonObject& page)
 {
     m_problem.clear();
+
     const QJsonArray chunks = page.value(u"chunks").toArray();
 
     for (const QJsonValue& c : chunks)

@@ -27,6 +27,7 @@ std::optional<Messages::PointerLook> PointerPack::pack(const Pointer::Look& look
         // somebody likes it very large
         const int w = std::max(1, image->width() * kSide / side);
         const int h = std::max(1, image->height() * kSide / side);
+
         hotX = hotX * w / image->width();
         hotY = hotY * h / image->height();
         image = Picture::scaled(*image, w, h);
@@ -112,6 +113,7 @@ std::shared_ptr<const Pointer::Look> PointerPack::look(const PointerShape& s, in
         for (int x = 0; x < s.width; ++x)
         {
             const std::uint32_t colour = colourAt(s, x, y);
+
             std::memcpy(image->data() + std::ptrdiff_t(y) * image->stride() + x * 4, &colour, 4);
         }
     }
@@ -145,6 +147,7 @@ std::uint32_t PointerPack::colourAt(const PointerShape& s, int x, int y)
     }
 
     const bool beside = inverts(s, x - 1, y) || inverts(s, x + 1, y) || inverts(s, x, y - 1) || inverts(s, x, y + 1);
+
     return beside ? 0xFFFFFFFFu : 0;
 }
 

@@ -27,7 +27,9 @@ std::map<std::string, std::string> Common::defines(const std::vector<std::string
         if (d.empty() || eq == 0)
         {
             std::cerr << "error: bad -D '" << d << "' (use NAME=VALUE)\n";
+
             *ok = false;
+
             continue;
         }
 
@@ -50,7 +52,9 @@ bool Common::compileOptions(const Cli& c, uds::CompileOptions* o)
 
     o->target = *target;
     o->payloadDir = c.value("payload");
+
     bool ok = true;
+
     o->defines = defines(c.values("define"), &ok);
     return ok;
 }

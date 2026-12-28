@@ -33,6 +33,7 @@ std::string MsiSteps::in(Host& host, const std::string& folder, const std::strin
 
     std::string why;
     const auto text = Files::read(host, config, settings::SettingsEdit::kMaxBytes, &why);
+
     return text ? OwnFile::join(host, folder, config, base::Crypto::sha256Hex(*text)) : why;
 }
 

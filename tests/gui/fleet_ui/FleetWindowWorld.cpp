@@ -26,6 +26,7 @@ FleetWindowWorld::FleetWindowWorld(bool machines)
     }
 
     core.session()->setStore(&store);
+
     const auto open = [](const QUrl&)
     {
         return false;
@@ -40,6 +41,7 @@ FleetWindowWorld::FleetWindowWorld(bool machines)
 void FleetWindowWorld::type(const QString& field, const QString& text) const
 {
     QQuickItem* item = test::QuickLook::item(w(), field);
+
     REQUIRE_MESSAGE(item, qPrintable(field));
     item->forceActiveFocus();
     QTest::keyClick(w(), Qt::Key_A, Qt::ControlModifier);

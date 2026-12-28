@@ -3,7 +3,7 @@
 // | Description: Silent runs: details on stdout as before, plus a progress bar on stderr when it is  |
 // |              a terminal.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/ConsoleProgress.h"
@@ -47,6 +47,7 @@ struct PrintHost : uds::Host
     void show()
     {
         const std::string item = p.item();
+
         bar.update(p.fraction(), verb + ": step " + std::to_string(p.index() + 1) + " of " + std::to_string(p.count()) +
                                      (item.empty() ? std::string() : " · " + item));
     }

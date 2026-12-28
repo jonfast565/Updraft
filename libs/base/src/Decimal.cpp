@@ -16,6 +16,7 @@ bool Decimal::read(const char* from, const char* to, double* d)
 {
 #ifdef UPDRAFT_OLD_CHARCONV
     *d = std::strtod(std::string(from, to).c_str(), nullptr); // the parser has checked the form
+
     const auto matches = [](char c)
     {
         return c == 'e' || c == 'E';
@@ -27,6 +28,7 @@ bool Decimal::read(const char* from, const char* to, double* d)
     };
 
     const bool zero = std::all_of(from, std::find_if(from, to, matches), cmp);
+
     return std::isfinite(*d) && (*d != 0 || zero);
 #else
     return std::from_chars(from, to, *d).ec == std::errc() && std::isfinite(*d);

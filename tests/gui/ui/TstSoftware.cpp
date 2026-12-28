@@ -35,6 +35,7 @@ public:
             for (int x = 0; x < size; ++x)
             {
                 const bool mark = std::abs(x - y) < size / 10 || std::abs(size - 1 - x - y) < size / 10;
+
                 currentPicture.set(x, y, std::uint8_t(mark ? 255 : red), std::uint8_t(mark ? 255 : green),
                                    std::uint8_t(mark ? 255 : blue), 255);
             }
@@ -80,6 +81,7 @@ public:
         void listen()
         {
             std::string err;
+
             REQUIRE_MESSAGE(m_server.listen(ipc::Client::portalName(m_name), false, &err), err);
         }
 
@@ -110,6 +112,7 @@ public:
                             .set("category", category)
                             .set("version", version)
                             .set("summary", summary);
+
             json.set("state", "available")
                 .set("installed", "")
                 .set("install", "")
@@ -121,6 +124,7 @@ public:
             if (!png.empty())
             {
                 const std::string hash = base::Crypto::sha256Hex(png);
+
                 json.set("icon", hash);
                 icons[hash] = png;
             }
@@ -153,6 +157,7 @@ public:
             if (m == "portalPackage")
             {
                 Json one = at(id);
+
                 return ipc::Reply::ok(
                     one.set("description",
                             "It opens pages.\n\n- Blocks **trackers**\n- Syncs between computers\n\n<b>no markup</b>")
@@ -265,6 +270,7 @@ public:
         {
             software->setRetryMs(50);
             software->keepIn(view());
+
             const auto onChanged = [this]
             {
                 tray.setPortal(win.desk()->managed(), software->offered());
@@ -302,6 +308,7 @@ public:
         bool click(const QString& name) const
         {
             const bool ok = QuickLook::click(w, name);
+
             test::Wait::wait(60);
             return ok;
         }
@@ -313,7 +320,9 @@ public:
         bool answer(bool yes) const
         {
             test::Wait::wait(250);
+
             const bool ok = click(yes ? "yes" : "no");
+
             test::Wait::wait(250);
             return ok;
         }
@@ -334,9 +343,13 @@ public:
     void bothViews()
     {
         Portal portal;
+
         portal.listen();
+
         Desk desk(portal.name());
+
         desk.open();
+
         // only the portal answers: the window opens here, and says who has the updates
         UPDRAFT_COMPARE(desk.win.desk()->place(), int(ui::AgentDesk::Software));
         UPDRAFT_COMPARE(desk.win.desk()->state(), QString("Managed updates"));
@@ -357,15 +370,18 @@ public:
         }
 
         UPDRAFT_TRY(!desk.shelf->data(desk.shelf->index(0), SoftwareShelf::PictureRole).value<QImage>().isNull(), 5000);
+
         // how each stands: a mark, nothing, or words
         const auto marked = [&](int row, bool quiet, int badge)
         {
             const QModelIndex at = desk.shelf->index(row);
+
             return desk.shelf->data(at, SoftwareShelf::QuietRole).toBool() == quiet &&
                    desk.shelf->data(at, SoftwareShelf::BadgeRole).toInt() == badge;
         };
 
         using Mark = quick_style::IconItem;
+
         REQUIRE((marked(0, true, Mark::None) && marked(1, true, Mark::Lock) &&
                  marked(2, true, Mark::Tick)));                                  // Blender, Figma, Firefox
         REQUIRE((marked(4, false, Mark::None) && marked(6, false, Mark::None))); // not available yet, an update
@@ -400,12 +416,18 @@ public:
     void byKeyboard()
     {
         Portal portal;
+
         portal.listen();
+
         Desk desk(portal.name());
+
         desk.open();
+
         QQuickItem* grid = QuickLook::item(desk.w, "software");
+
         REQUIRE(grid);
         grid->forceActiveFocus(Qt::TabFocusReason);
+
         const auto press = [&](int key)
         {
             QTest::keyClick(desk.w, Qt::Key(key));
@@ -414,6 +436,7 @@ public:
         };
 
         const int across = grid->property("across").toInt();
+
         REQUIRE(across > 2);
         UPDRAFT_COMPARE(press(Qt::Key_Right), QString("blender"));
         UPDRAFT_COMPARE(press(Qt::Key_Right), QString("figma"));
@@ -449,8 +472,11 @@ public:
     {
         Portal portal;
         portal.each = 3; // it comes in parts
+
         portal.listen();
+
         Desk desk(portal.name());
+
         desk.open();
         UPDRAFT_COMPARE(desk.shelf->total(), 8);
         UPDRAFT_COMPARE(desk.shelf->filters(), (QStringList
@@ -464,6 +490,7 @@ public:
         desk.shelf->setWanted(int(SoftwareOffer::Wanted::Installed));
         UPDRAFT_COMPARE(desk.names(), (QStringList{ "Firefox", "Slack" }));
         UPDRAFT_COMPARE(desk.text("softwareFilters"), QString("Filters (1)"));
+
         // they go together, and with the words
         desk.shelf->setPublisher(int(desk.shelf->publishers().indexOf(desk.shelf->item("slack")->publisher)));
         UPDRAFT_COMPARE(desk.names(), QStringList{ "Slack" });
@@ -497,6 +524,7 @@ public:
         QuickLook::snapBoth(desk.w, "36-software-nothing-found");
         REQUIRE(desk.click("emptyAction"));
         UPDRAFT_COMPARE(desk.shelf->rowCount(), 8);
+
         // a change keeps what is looked for
         desk.shelf->setWanted(int(SoftwareOffer::Wanted::Installed));
         portal.at("figma").set("state", "installed").set("installed", "1");
@@ -507,8 +535,11 @@ public:
     void installing()
     {
         Portal portal;
+
         portal.listen();
+
         Desk desk(portal.name());
+
         desk.open();
         REQUIRE(desk.click("package:vscode"));
         UPDRAFT_COMPARE(desk.text("packageName"), QString("Visual Studio Code"));
@@ -540,13 +571,16 @@ public:
         REQUIRE(desk.click("back"));
         REQUIRE(desk.click("package:firefox"));
         REQUIRE((!desk.shown("get") && desk.shown("removePackage")));
+
         QString opened;
+
         const auto body = [&opened](const QUrl& u)
         {
             opened = u.toString();
         };
 
         const auto was = std::exchange(quick_style::ReleaseNotes::opener(), body);
+
         REQUIRE(desk.click("website"));
         quick_style::ReleaseNotes::opener() = was;
         UPDRAFT_COMPARE(opened, QString("https://www.example.org/firefox"));
@@ -561,8 +595,11 @@ public:
     void asking()
     {
         Portal portal;
+
         portal.listen();
+
         Desk desk(portal.name());
+
         desk.open();
         REQUIRE(desk.click("package:figma"));
         UPDRAFT_COMPARE(desk.text("get"), QString("Ask for it…"));
@@ -588,8 +625,11 @@ public:
     void aCollection()
     {
         Portal portal;
+
         portal.listen();
+
         Desk desk(portal.name());
+
         desk.open();
         REQUIRE(!desk.shown("all"));
         desk.shelf->setFilterKey("collection:new");
@@ -617,10 +657,13 @@ public:
         const std::string tall = std::string(pictures::Picture(64, 300).toPng());
         portal.icons[hash] = portal.icons[portal.at("figma")["icon"].asString()];
         portal.icons[base::Crypto::sha256Hex(tall)] = tall;
+
         portal.at("blender").set("icon", base::Crypto::sha256Hex(tall));
         portal.at("vscode").set("name", "<b>Visual</b> <img src='https://example.org/x.png'>");
         portal.problem = "the state database is locked";
+
         Desk desk(portal.name());
+
         REQUIRE((!desk.software->offered() && !desk.tray.softwareAction()->isVisible()));
         desk.win.showPlace(ui::AgentDesk::Software);
         test::Wait::wait(100);
@@ -634,6 +677,7 @@ public:
         portal.problem.clear();
         REQUIRE(desk.click("emptyAction"));
         UPDRAFT_TRY(desk.shelf->state() == SoftwareShelf::Shown, 5000);
+
         const auto image = [&](const char* id)
         {
             return desk.shelf->data(desk.shelf->index(desk.shelf->rowOf(id)), SoftwareShelf::PictureRole)
@@ -660,12 +704,16 @@ public:
     void smallest()
     {
         Portal portal;
+
         portal.at("vscode").set("name", "Acme Workstation Companion for Field Engineers");
         portal.listen();
+
         Desk desk(portal.name());
+
         desk.open();
         desk.w->resize(desk.w->minimumSize());
         test::Wait::wait(200);
+
         const auto inside = [&](const char* name)
         {
             const QQuickItem* item = QuickLook::item(desk.w, name);
@@ -676,6 +724,7 @@ public:
             }
 
             const QRectF toScene = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+
             return toScene.left() >= 0 && toScene.right() <= desk.w->width();
         };
 

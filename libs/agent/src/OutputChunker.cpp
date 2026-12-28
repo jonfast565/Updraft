@@ -27,13 +27,16 @@ std::size_t OutputChunker::completeUtf8(std::string_view s)
 
     const unsigned char lead = static_cast<unsigned char>(s[i - 1]);
     const std::size_t need = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1;
+
     return need > back + 1 ? i - 1 : s.size();
 }
 
 void OutputChunker::add(std::string_view stream, std::string_view data)
 {
     const std::int64_t room = std::max<std::int64_t>(0, std::int64_t(m_o.maxOutput) - m_bytes);
+
     m_bytes += std::int64_t(data.size());
+
     const std::string_view kept = data.substr(0, std::size_t(std::min<std::int64_t>(room, std::int64_t(data.size()))));
 
     if (kept.empty())
@@ -91,6 +94,7 @@ void OutputChunker::flush()
     }
 
     ScriptChunk chunk{ ++m_seq, m_stream, base::Text::sanitizeUtf8(std::string_view(m_pending).substr(0, n)) };
+
     m_pending.erase(0, n);
 
     if (m_o.onChunk)

@@ -38,6 +38,7 @@ std::string MachineVouch::make(const std::string& machine, std::string_view key,
     }
 
     Signatures list;
+
     list.list.push_back(*signature);
     return Json()
         .set("format", 1)
@@ -103,6 +104,7 @@ std::optional<MachineVouch> MachineVouch::parse(std::string_view text, std::stri
     vouch.m_key = *key;
     vouch.m_name = (*inner)["name"].asString();
     vouch.m_made = *made;
+
     return vouch;
 }
 
@@ -135,6 +137,7 @@ std::string MachineVouch::problem(const Trust& trust, const std::vector<Certific
     }
 
     const auto& accounts = trust.file()->accounts;
+
     const auto hasId = [this](const Account& one)
     {
         return one.id == by();

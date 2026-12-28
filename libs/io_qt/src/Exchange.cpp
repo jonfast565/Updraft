@@ -79,6 +79,7 @@ std::string Exchange::read(std::size_t maxBytes)
     }
 
     const QByteArray content = m_reply->read(qint64(maxBytes));
+
     return content.toStdString();
 }
 
@@ -114,6 +115,7 @@ void Exchange::onFinished()
     }
 
     QNetworkReply* reply = m_reply;
+
     reply->deleteLater();
 
     if (m_cancelled)
@@ -126,6 +128,7 @@ void Exchange::onFinished()
     }
 
     const HttpResponse response = responseOf(reply);
+
     m_timedOut =
         reply->error() == QNetworkReply::TimeoutError || reply->error() == QNetworkReply::OperationCanceledError;
 

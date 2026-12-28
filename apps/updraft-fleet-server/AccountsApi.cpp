@@ -56,6 +56,7 @@ std::string AccountsApi::iso(std::int64_t seconds)
 std::string AccountsApi::bearer(const updraft::http::Request& r)
 {
     const std::string header = r.header("authorization");
+
     return header.starts_with("Bearer ") ? header.substr(7) : std::string();
 }
 
@@ -271,12 +272,14 @@ void AccountsApi::settle(const ResponderPtr& s, const std::string& why, Json bod
 std::string AccountsApi::idIn(const Request& r, std::size_t segment)
 {
     const auto parts = Text::split(r.path, '/');
+
     return segment < parts.size() ? parts[segment] : std::string();
 }
 
 std::string AccountsApi::clientLabel(const Json& body)
 {
     const std::string& client = body["client"].asString();
+
     return AccountRules::checkDisplayName(client).empty() ? client : std::string();
 }
 
@@ -345,6 +348,7 @@ MayApprove AccountsApi::mayApprove(const Caller& c) const
     }
 
     const auto no = unsure(c);
+
     return no ? MayApprove{ false, no->message, no->extra } : MayApprove{ true, {} };
 }
 
@@ -409,6 +413,7 @@ bool AccountsApi::sure(const ResponderPtr& s, const Caller& c) const
 void AccountsApi::confirmedNow(const std::string& session)
 {
     const std::int64_t now = m_opt.now();
+
     auto matches = [now](const auto& e)
     {
         return now - e.second >= kFresh;
@@ -492,6 +497,7 @@ Caller AccountsApi::program(const Request& r) const
     caller.account = *account;
     caller.key = *key;
     caller.owes = owedBy(*account);
+
     return caller;
 }
 
@@ -519,6 +525,7 @@ bool AccountsApi::stillAllowed(Role role, const std::string& account, const std:
 
         // a company sign-in is confirmed again by the console's next request, so a little late is not yet gone
         const bool confirmed = s.renewBy == 0 || now < s.renewBy + kRenewalGrace;
+
         return now < s.expires && now < s.lastUsed + m_opt.idleSeconds && confirmed &&
                ((s.method == "password" && passwordAllowed(*found) && owedBy(*found).empty()) ||
                 (s.method == "sso" && m_sso != nullptr)); // a code step opens nothing
@@ -612,6 +619,7 @@ std::string AccountsApi::programProblem(const Endpoint& e, const Caller& c)
     const Role role = e.access == Access::Viewer     ? Role::Viewer
                       : e.access == Access::Operator ? Role::Operator
                                                      : Role::Admin;
+
     return Roles::covers(c.role(), role)
                ? std::string()
                : std::string("This needs the ") + Roles::name(role) + " role; the owner of this " + what + " is " +
@@ -744,6 +752,7 @@ bool AccountsApi::allowed(const ResponderPtr& responder, const Request& request,
 void AccountsApi::signInOptions(const ResponderPtr& s, const Request&, const Caller&)
 {
     Json out;
+
     out.set("password", true).set("sso_only", m_admin.ssoOnly()).set("sso", Json());
 
     if (m_sso)
@@ -787,7 +796,12 @@ void AccountsApi::ssoStart(const ResponderPtr& s, const Request& r, const Caller
     {
         if (st.outcome != Outcome::Ok)
         {
-            return failed(s, { .outcome = st.outcome, .message = st.message, .wait = std::chrono::seconds(15) });
+            return failed(s,
+            {
+                .outcome = st.outcome,
+                .message = st.message,
+                .wait = std::chrono::seconds(15)
+            });
         }
 
         done(s, Json().set("url", st.url).set("state", st.state));
@@ -809,7 +823,9 @@ void AccountsApi::signInWith(SignInMethod& method, const ResponderPtr& s, const 
 void AccountsApi::failed(const ResponderPtr& s, const SignInMethod::Result& result)
 {
     Json body;
+
     body.set("ok", false).set("message", result.message);
+
     updraft::http::Headers headers;
 
     if (result.outcome == Outcome::TooMany)
@@ -821,6 +837,7 @@ void AccountsApi::failed(const ResponderPtr& s, const SignInMethod::Result& resu
                        : result.outcome == Outcome::TooMany  ? 429
                        : result.outcome == Outcome::Refused  ? 401
                                                              : 503;
+
     s->sendJson(status, body, headers);
 }
 
@@ -904,12 +921,14 @@ void AccountsApi::challenge(const Account& a, const SignInMethod::Result& result
                             const Request& r)
 {
     const std::int64_t now = m_opt.now();
+
     auto matches = [now](const auto& c)
     {
         return c.second.until <= now;
     };
 
     std::erase_if(m_challenges, std::move(matches));
+
     std::map<std::string, std::size_t> each;
 
     for (const auto& [key, c] : m_challenges)
@@ -937,10 +956,15 @@ void AccountsApi::challenge(const Account& a, const SignInMethod::Result& result
     }
 
     m_store.dropExpired(now, now - m_opt.idleSeconds);
+
     const std::string token = AccountStore::newToken();
     const std::string row = m_store.addSession(
     {
-        .account = a.id, .method = "code", .address = r.client.address, .created = now, .lastUsed = now,
+        .account = a.id,
+        .method = "code",
+        .address = r.client.address,
+        .created = now,
+        .lastUsed = now,
         .expires = now + kChallengeLife
     },
                                                token);
@@ -966,6 +990,7 @@ std::string AccountsApi::useCode(const Account& a, const std::string& typed, con
     if (!ticket.allowed)
     {
         *detail = "too many codes";
+
         return "Too many wrong codes. Wait " + std::to_string(ticket.wait.count() / 60 + 1) + " min and try again.";
     }
 
@@ -988,6 +1013,7 @@ std::string AccountsApi::useCode(const Account& a, const std::string& typed, con
     if (!ok && recoveryToo)
     {
         const std::string plain = AccountAdmin::plainRecoveryCode(typed);
+
         ok = !plain.empty() && m_store.useRecoveryCode(a.id, plain);
 
         if (ok)
@@ -999,6 +1025,7 @@ std::string AccountsApi::useCode(const Account& a, const std::string& typed, con
     if (!ok)
     {
         *detail = "wrong code";
+
         return "That code is wrong, or was used already.";
     }
 
@@ -1031,6 +1058,7 @@ void AccountsApi::signInCode(const ResponderPtr& s, const Request& r, const Call
     if (!why.empty())
     {
         refusedTry("", account->name, "password: " + detail, r);
+
         const bool last = ++it->second.tries >= 5;
 
         if (last)
@@ -1047,10 +1075,16 @@ void AccountsApi::signInCode(const ResponderPtr& s, const Request& r, const Call
     }
 
     const Challenge challenge = it->second;
+
     m_store.endSession(account->id, challenge.row);
     m_challenges.erase(it);
     openSession(*account, "password",
-                { .account = account->id, .detail = detail, .device = challenge.device, .confirmed = true },
+                {
+                    .account = account->id,
+                    .detail = detail,
+                    .device = challenge.device,
+                    .confirmed = true
+                },
                 challenge.client, s, r);
 }
 
@@ -1059,7 +1093,9 @@ void AccountsApi::openSession(const Account& a, const std::string& method, const
 {
     const std::int64_t now = m_opt.now();
     const std::int64_t span = m_sso ? m_sso->config().sessionMinutes * 60 : 0;
+
     m_store.dropExpired(now, now - m_opt.idleSeconds);
+
     const std::string token = AccountStore::newToken();
 
     Session session
@@ -1101,7 +1137,9 @@ void AccountsApi::openSession(const Account& a, const std::string& method, const
     m_admin.record("sign-in", { a.name, r.client.address }, a.name,
                    method + (result.detail.empty() ? "" : ", " + result.detail) +
                        (result.amr.empty() ? "" : " (" + result.amr + ")"));
+
     Json out = describe(personFor(token));
+
     out.set("token", token);
 
     if (method == "password" && result.device.empty())
@@ -1124,7 +1162,11 @@ void AccountsApi::replaceSession(const Caller& before, const std::string& detail
 
     if (before.session.method == "password")
     {
-        return openSession(account, "password", { .detail = detail, .device = "kept" }, before.session.client, s, r);
+        return openSession(account, "password",
+        {
+            .detail = detail,
+            .device = "kept"
+        }, before.session.client, s, r);
     }
 
     // A company session stays one: the provider goes on being asked, with the refresh token sealed under the new token.
@@ -1153,6 +1195,7 @@ void AccountsApi::replaceSession(const Caller& before, const std::string& detail
     }
 
     Json out = describe(personFor(token));
+
     done(s, out.set("token", token));
 }
 
@@ -1171,6 +1214,7 @@ Json AccountsApi::describe(const Caller& c) const
 
     const Account& account = c.account;
     const std::int64_t now = m_opt.now();
+
     json.set("shared", false)
         .set("user", account.name)
         .set("display_name", account.displayName)
@@ -1211,6 +1255,7 @@ void AccountsApi::signOut(const ResponderPtr& s, const Request& r, const Caller&
 
     closeSession(bearer(r), r.client.network);
     m_admin.record("sign-out", by(r, c), c.account.name, c.session.method);
+
     Json out;
 
     const std::string url = c.session.method == "sso" && m_sso ? m_sso->signOutUrl() : std::string();
@@ -1225,6 +1270,7 @@ void AccountsApi::signOut(const ResponderPtr& s, const Request& r, const Caller&
 std::string AccountsApi::providerToken(const Session& session, const std::string& token)
 {
     const auto sealed = updraft::base::Crypto::fromBase64Up(session.refresh, 32 * 1024);
+
     return sealed ? Secret::open(*sealed, Secret::deriveKey(token, kRefreshPurpose), session.account)
                         .value_or(std::string())
                   : std::string();
@@ -1531,6 +1577,7 @@ bool AccountsApi::endClient(const std::string& id, const Request& r, const Calle
     }
 
     const auto owner = m_store.byId(found->account);
+
     m_admin.record("client-ended", by(r, c), owner ? owner->name : std::string(), found->name);
     return true;
 }
@@ -1660,6 +1707,7 @@ void AccountsApi::endAccessKey(const ResponderPtr& s, const Request& r, const Ca
     }
 
     const auto owner = m_store.byId(found->account);
+
     m_admin.record("access-key-ended", by(r, c), owner ? owner->name : std::string(), found->name);
     done(s);
 }
@@ -1753,6 +1801,7 @@ void AccountsApi::confirmSecondFactor(const ResponderPtr& s, const Request& r, c
     }
 
     confirmedNow(c.session.id);
+
     Json list = Json::Array{};
 
     for (const std::string& code : codes)
@@ -1881,6 +1930,7 @@ void AccountsApi::endOwnSession(const ResponderPtr& s, const Request& r, const C
 Json AccountsApi::accountJson(const Account& a)
 {
     Json json;
+
     return json.set("id", a.id)
         .set("user", a.name)
         .set("display_name", a.displayName)
@@ -1954,6 +2004,7 @@ void AccountsApi::createAccount(const ResponderPtr& s, const Request& r, const C
 
         const std::string why =
             m_admin.create({ user, body["display_name"].asString(), hash, *role, true }, by(r, c), &id);
+
         settle(s, why, Json().set("id", id));
     };
 
@@ -1967,6 +2018,7 @@ void AccountsApi::createAccount(const ResponderPtr& s, const Request& r, const C
 bool AccountsApi::stillAdmin(const Request& r) const
 {
     const Caller caller = whoIs(r);
+
     return caller.kind == Caller::Kind::Person && caller.owes.empty() && caller.role() == Role::Admin;
 }
 
@@ -2122,6 +2174,7 @@ void AccountsApi::endAccountSession(const ResponderPtr& s, const Request& r, con
 void AccountsApi::settings(const ResponderPtr& s, const Request&, const Caller&)
 {
     Json json;
+
     json.set("shared_token", m_admin.sharedTokenOn() && !m_opt.adminToken.empty())
         .set("shared_token_configured", !m_opt.adminToken.empty())
         .set("sso_only", m_admin.ssoOnly())
@@ -2152,6 +2205,7 @@ bool AccountsApi::loosens(const std::map<std::string, bool>& settings) const
     const auto to = [&](const std::string& name, bool open, bool now)
     {
         const auto at = settings.find(name);
+
         return at != settings.end() && at->second == open && now != open;
     };
 

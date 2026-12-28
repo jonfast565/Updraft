@@ -41,6 +41,7 @@ public:
             if (r.path == "/slow.pac")
             {
                 std::lock_guard guard(m_lock);
+
                 return m_held.push_back(s);
             }
 
@@ -48,7 +49,9 @@ public:
         };
 
         m_server = std::make_unique<http::HttpServer>(http::HttpServer::Options{}, answerRequest);
+
         std::string err;
+
         REQUIRE_MESSAGE(m_server->start(&err), err.c_str());
     }
 
@@ -58,6 +61,7 @@ public:
     {
         ProxySettings settings;
         settings.exceptions = { "*.local", "169.254/16" };
+
         REQUIRE(ProxyRules::excluded(settings, "printer.local"));
         REQUIRE(ProxyRules::excluded(settings, "169.254.10.20"));
         REQUIRE(!ProxyRules::excluded(settings, "example.com"));

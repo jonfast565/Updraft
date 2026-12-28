@@ -19,9 +19,11 @@ void BackgroundJob::cancel()
 void BackgroundJob::start(Job job)
 {
     cancel();
+
     auto work = [this, job = std::move(job), generation = m_generation]
     {
         Finish finish = job(m_cancelled);
+
         // cancel() joins this thread, so the object outlives this call; a cancelled answer is dropped by its generation
         auto finishIfCurrent = [this, generation, finish = std::move(finish)]
         {

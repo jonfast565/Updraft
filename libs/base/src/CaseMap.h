@@ -2,7 +2,7 @@
 // | File:        CaseMap.h                                                                           |
 // | Description: Case mapping and folding of one code point as Qt gives it.                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "CaseException.h"
@@ -624,6 +624,7 @@ private:
         };
 
         const auto it = std::lower_bound(std::begin(table), std::end(table), c, isBefore);
+
         return it != std::end(table) && it->c == c ? it : nullptr;
     }
 

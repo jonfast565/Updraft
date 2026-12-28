@@ -114,9 +114,11 @@ bool BundlePack::write(const std::vector<Entry>& entries, const std::string& com
     };
 
     pkg::TarWriter tar(sink);
+
     const auto add = [&tar](const std::string& path, const std::string& data)
     {
         std::string why;
+
         return tar.beginFile(path, std::int64_t(data.size()), 0600, &why) &&
                tar.writeData(data.data(), std::int64_t(data.size())) && tar.endFile();
     };

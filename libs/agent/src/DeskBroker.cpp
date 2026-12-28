@@ -41,6 +41,7 @@ DeskBroker::DeskBroker(io::Scheduler& scheduler, Options options, Host host)
       m_timer(scheduler)
 {
     m_timer.setRepeating(true);
+
     const auto callback = [this]
     {
         tick();
@@ -70,6 +71,7 @@ std::string DeskBroker::start(const fleet::Command& c, const std::string& envelo
     }
 
     const int asked = c.action == fleet::CommandAction::Macro ? m_opt.config.maxMinutes : c.desktop.minutes;
+
     offer.minutes = std::min(asked, m_opt.config.maxMinutes);
     offer.stageAt = m_host.clock();
     m_offer = std::move(offer);
@@ -94,6 +96,7 @@ std::string DeskBroker::open(Offer* o)
     }
 
     const std::string failed = helper ? m_host.openHelper(o->pass) : m_host.openApp();
+
     o->stage = Stage::Opening;
 
     if (failed.empty())
@@ -180,6 +183,7 @@ std::string DeskBroker::trayRefusal(const fleet::Command& c) const
     }
 
     const bool control = macro || c.desktop.scope == fleet::DesktopGrant::Scope::Control;
+
     return control && !m_tray.control.empty() ? lacks(m_tray.control, "control-unsupported") : "";
 }
 
@@ -200,6 +204,7 @@ bool DeskBroker::relayIsOurs(const std::string& relay) const
 {
     const auto url = base::Url::parse(relay);
     const auto parsedUrl = base::Url::parse(m_opt.reportUrl);
+
     return url && parsedUrl && !parsedUrl->host().empty() && url->host() == parsedUrl->host();
 }
 
@@ -290,6 +295,7 @@ void DeskBroker::tick()
 void DeskBroker::finish(const std::string& outcome, const std::string& code, const std::string& detail)
 {
     const Offer offer = *m_offer;
+
     m_offer.reset();
     m_timer.stop();
 
@@ -355,6 +361,7 @@ Reply DeskBroker::handle(const std::string& method, const Json& params)
     };
 
     const auto it = table.find(method);
+
     return it == table.end() ? Reply::fail("unknown method '" + method + "'") : (this->*it->second)(params);
 }
 
@@ -386,6 +393,7 @@ Json DeskBroker::offerJson() const
 Json DeskBroker::sharingJson() const
 {
     const Offer& offer = *m_offer;
+
     return Json()
         .set("who", offer.who())
         .set("control", offer.command.desktop.scope == fleet::DesktopGrant::Scope::Control)
@@ -493,6 +501,7 @@ Reply DeskBroker::answer(const Json& p)
     if (!p["allow"].asBool(false))
     {
         const bool silent = p["why"].asString() == "no-answer";
+
         finish("refused", silent ? "no-answer" : "denied",
                silent ? "nobody answered" : "it was refused at this machine");
         return Reply::ok();

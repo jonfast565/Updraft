@@ -113,6 +113,7 @@ std::string AccountSystem::toolProblem(const base::Process::Outcome& o)
     }
 
     const std::string said = base::Text::lower(o.output);
+
     return base::Text::contains(said, "permission denied") || base::Text::contains(said, "not permitted") ? "permission"
                                                                                                           : "failed";
 }
@@ -127,6 +128,7 @@ std::unique_ptr<AccountSystem> AccountSystem::host(const Cancelled& cancelled)
     {
         lastlogx found{};
         const bool any = getlastlogxbyname(name.c_str(), &found) && found.ll_tv.tv_sec > 0;
+
         return any ? base::Time::toIso(base::TimePoint(std::chrono::seconds(found.ll_tv.tv_sec))) : std::string();
     };
 

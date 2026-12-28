@@ -49,6 +49,7 @@ void SetupWork::note(const std::string& line)
 std::string SetupWork::fileLine() const
 {
     const std::size_t cut = m_path.find_last_of("/\\:");
+
     return m_path.empty() ? std::string() : "File: " + m_path.substr(cut == std::string::npos ? 0 : cut + 1);
 }
 
@@ -60,6 +61,7 @@ std::string SetupWork::allLine() const
 std::string SetupWork::folder(Host& host, const InstallerSystem& system)
 {
     const std::string own = system.logFolder();
+
     return own.empty() ? host.computer()->places(true)["TEMP"] : own;
 }
 
@@ -87,6 +89,7 @@ std::string SetupWork::write(Host& host, const std::string& folder) const
     const std::string path = host.paths().join(folder, kFile);
     const auto out = host.open(path, true);
     const std::string text = Charset::fromUtf8(this->text(end), host.charset());
+
     return out && out->write(text.data(), text.size()) && out->finish() ? path : std::string();
 }
 

@@ -32,6 +32,7 @@ bool TarWriter::encodeName(const std::string& full, std::string* name, std::stri
     if (full.size() <= 100)
     {
         *name = full;
+
         prefix->clear();
         return true;
     }
@@ -49,6 +50,7 @@ bool TarWriter::encodeName(const std::string& full, std::string* name, std::stri
         {
             *name = nm;
             *prefix = pre;
+
             return true;
         }
     }
@@ -101,6 +103,7 @@ bool TarWriter::addEntry(const TarEntry& e, std::string* err)
     }
 
     char h[TarFormat::kBlock];
+
     fillHeader(h, e, size, name, prefix);
 
     const auto failed = [err]
@@ -137,6 +140,7 @@ bool TarWriter::addEntry(const TarEntry& e, std::string* err)
 
     const int pad = int((TarFormat::kBlock - size % TarFormat::kBlock) % TarFormat::kBlock);
     static const char zeros[TarFormat::kBlock] = { 0 };
+
     return pad == 0 || put(zeros, pad) || failed();
 }
 
@@ -176,6 +180,7 @@ bool TarWriter::endFile()
 
     const int pad = int((TarFormat::kBlock - m_total % TarFormat::kBlock) % TarFormat::kBlock);
     static const char zeros[TarFormat::kBlock] = { 0 };
+
     m_total = 0;
     return pad == 0 || put(zeros, pad);
 }
@@ -183,6 +188,7 @@ bool TarWriter::endFile()
 bool TarWriter::finish()
 {
     static const char zeros[TarFormat::kBlock * 2] = { 0 };
+
     return put(zeros, sizeof zeros);
 }
 

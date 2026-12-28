@@ -3,7 +3,7 @@
 // | Description: Looking up values with a default, and listing keys and values of maps, as QMap      |
 // |              does.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <vector>
@@ -18,6 +18,7 @@ public:
     static typename M::mapped_type value(const M& m, const K& k, const typename M::mapped_type& def = {})
     {
         const auto it = m.find(k);
+
         return it == m.end() ? def : it->second;
     }
 

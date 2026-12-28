@@ -20,6 +20,7 @@ PreprocessResult Preprocessor::run(const std::string& mainName, std::string_view
 {
     PreprocessResult result;
     Processor processor(opts, result);
+
     processor.run(mainName, mainSource);
     return result;
 }

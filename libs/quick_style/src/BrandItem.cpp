@@ -11,6 +11,7 @@ namespace updraft::quick_style
 void BrandItem::paint(QPainter* p)
 {
     const qreal side = std::min(width(), height());
+
     p->fillRect(QRectF(0, 0, side, side), QColor(m_fleet ? 0x047857 : 0x2356d8));
     p->setRenderHint(QPainter::Antialiasing);
     p->scale(side / 24, side / 24);

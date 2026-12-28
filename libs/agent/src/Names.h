@@ -2,7 +2,7 @@
 // | File:        Names.h                                                                             |
 // | Description: Windows: takes the common name or whole subject out of a certificate.               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #ifdef _WIN32
@@ -40,6 +40,7 @@ private:
         }
 
         std::wstring currentText(n, L'\0');
+
         get(currentText.data(), n);
         currentText.resize(n - 1);
         return utf8(currentText);

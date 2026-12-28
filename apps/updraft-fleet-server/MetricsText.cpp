@@ -19,6 +19,7 @@ void MetricsText::sample(const Labels& labels, double value)
     }
 
     char number[40];
+
     std::snprintf(number, sizeof number, "%.0f", value); // everything here is a whole number
     m_text += (labels.empty() ? " " : "} ") + std::string(number) + "\n";
 }

@@ -10,8 +10,11 @@ TrustFileServer::TrustFileServer()
     FleetServer::Options options;
     options.adminToken = "admin";
     options.updates.folder = updates.path();
+
     server = std::make_unique<FleetServer>(options);
+
     std::string err;
+
     REQUIRE_MESSAGE(FleetServerTest::start(*server, &err), err);
 }
 

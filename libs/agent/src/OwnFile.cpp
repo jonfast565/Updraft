@@ -87,6 +87,7 @@ std::string OwnFile::change(const std::string& file, const Edit& edit, bool writ
             : base::AppPaths::stateDir(own["scope"].asString() == "user" ? Scope::User : Scope::System);
     const auto fleet =
         SettingsKeeper::parse(Fs::readFile(state + CentralSettings::kFile, CentralSettings::kMaxOwn).value_or(""));
+
     const auto isValidFile = [](const Json& c, std::string* w)
     {
         return AgentConfig::fromJson(c.dump(), w).has_value();
@@ -153,6 +154,7 @@ bool OwnFile::tell(const std::string& configFile)
     const Scope scope = own["scope"].asString() == "user" ? Scope::User : Scope::System;
     ipc::Client client;
     std::string why;
+
     return client.connect(own["ipc_name"].isString() ? own["ipc_name"].asString()
                                                      : base::AppPaths::ipcSocketName(scope),
                           3000, &why) &&

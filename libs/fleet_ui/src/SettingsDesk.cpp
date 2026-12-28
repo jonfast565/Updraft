@@ -18,12 +18,14 @@ SettingsDesk::SettingsDesk(ConsoleCore* core, QObject* parent)
       m_sections({ "text", "line", "tone" })
 {
     using C = QtFleetClient;
+
     connect(&m_trust, &FleetDesk::changed, this, &SettingsDesk::look);
     connect(&m_keys, &SavedKeysDesk::changed, this, &SettingsDesk::look);
     connect(&m_publishing, &PublishingForm::changed, this, &SettingsDesk::look);
     connect(&m_notices, &NoticesDesk::changed, this, &SettingsDesk::look);
     connect(&m_alerts, &AlertsForm::changed, this, &SettingsDesk::look);
     connect(core->session(), &SessionController::forgotten, &m_alerts, &AlertsForm::empty);
+
     const auto onConnectionChanged = [this](bool on)
     {
         if (on && m_shown)
@@ -69,6 +71,7 @@ void SettingsDesk::setShown(bool on)
 QString SettingsDesk::address() const
 {
     const QUrl url = m_core->client()->server();
+
     return url.isEmpty() ? tr("None yet") : url.toString(QUrl::RemoveUserInfo);
 }
 
@@ -125,13 +128,16 @@ void SettingsDesk::setLighterSessions(bool on)
 void SettingsDesk::look()
 {
     QList<QVariantMap> rows;
+
     const auto row = [&](const char* key, const QString& text, const QString& line, Tone tone = Tone::Neutral)
     {
         rows << section(key, text, line, tone);
     };
 
     const auto* client = m_core->client();
+
     m_publishing.setServer(client->server().toString(QUrl::RemoveUserInfo));
+
     bool own = false;
 
     for (int i = 0; i < Theme::Slots; ++i)
@@ -176,6 +182,7 @@ QVariantMap SettingsDesk::section(const char* key, const QString& text, const QS
 QString SettingsDesk::title() const
 {
     const int row = m_sections.rowOf(m_chosen);
+
     return row < 0 ? QString() : m_sections.rows()[row].value(QStringLiteral("text")).toString();
 }
 

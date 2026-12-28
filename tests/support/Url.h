@@ -2,7 +2,7 @@
 // | File:        Url.h                                                                               |
 // | Description: Takes apart and builds addresses through an interface like QUrl.                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Redirect.h"
@@ -54,6 +54,7 @@ public:
     static Url fromLocalFile(std::string_view path)
     {
         const std::string text = (path.empty() || path.front() == '/') ? std::string(path) : "/" + std::string(path);
+
         return Url("file://" + base::Url::percentEncode(text, true));
     }
 
@@ -87,6 +88,7 @@ public:
     std::string fileName() const
     {
         const std::string text = path();
+
         return text.substr(text.rfind('/') + 1);
     }
 
@@ -106,6 +108,7 @@ public:
         }
 
         const auto currentResolved = base::Url::resolve(*m_url, reference.m_text);
+
         return currentResolved ? Url(currentResolved->toString()) : Url();
     }
 
@@ -166,6 +169,7 @@ private:
         if (!m_url)
         {
             *this = Url(path + (withQuery ? "?" + query : std::string()));
+
             return;
         }
 

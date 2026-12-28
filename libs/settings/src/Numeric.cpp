@@ -12,6 +12,7 @@ bool Numeric::four(const std::string& t, bool* any)
 {
     const auto parts = base::Text::split(t, '.');
     *any = t == "0.0.0.0";
+
     const auto matches = [](const std::string& p)
     {
         return !p.empty() && p.size() <= 3 && std::all_of(p.begin(), p.end(), digit) &&
@@ -47,6 +48,7 @@ bool Numeric::six(const std::string& t, bool* any)
 
     head.resize(8 - tail.size());
     head.insert(head.end(), tail.begin(), tail.end());
+
     const auto matches = [](int g)
     {
         return g == 0;
@@ -54,6 +56,7 @@ bool Numeric::six(const std::string& t, bool* any)
 
     const bool nothing = std::all_of(head.begin(), head.begin() + 5, matches) && head[6] == 0 && head[7] == 0;
     *any = nothing && (head[5] == 0 || head[5] == 0xffff);
+
     return true;
 }
 
@@ -73,6 +76,7 @@ bool Numeric::groups(const std::string& t, std::vector<int>* out)
         if (i + 1 == parts.size() && four(part, &ignored))
         {
             const auto otherParts = base::Text::split(part, '.');
+
             out->push_back(std::stoi(otherParts[0]) * 256 + std::stoi(otherParts[1]));
             out->push_back(std::stoi(otherParts[2]) * 256 + std::stoi(otherParts[3]));
             continue;

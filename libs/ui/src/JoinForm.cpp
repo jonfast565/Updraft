@@ -67,6 +67,7 @@ void JoinForm::put(QString* field, const QString& text)
     }
 
     *field = text;
+
     m_refused.clear();
     emit changed();
 }
@@ -97,6 +98,7 @@ QString JoinForm::serverProblem() const
     }
 
     const auto url = base::Url::parse(m_server.trimmed().toStdString());
+
     return url && !url->host().empty() && url->userInfo().empty() && (url->scheme() == "https" || here(*url))
                ? QString()
                : tr("An https address, such as https://fleet.example.com.");
@@ -105,6 +107,7 @@ QString JoinForm::serverProblem() const
 QString JoinForm::codeProblem() const
 {
     std::string why;
+
     return m_code.trimmed().isEmpty() || EnrolCode::parse(m_code.trimmed().toStdString(), &why)
                ? QString()
                : tr("That is no whole code.");
@@ -121,6 +124,7 @@ void JoinForm::choose()
 
     std::string why;
     const auto text = base::Fs::readFile(file.toStdString(), kMaxFile, &why);
+
     m_refused.clear();
     m_compared = false;
     m_pem.clear();
@@ -145,6 +149,7 @@ void JoinForm::take(const std::string& text)
     const bool settings = file && file->isObject();
     const auto root = settings ? Certificate::parseRootText((*file)["root_certificate"].asString(), &why)
                                : Certificate::parseRoot(text, &why);
+
     m_rootProblem = root ? QString() : tr("There is no root certificate in that file.");
 
     if (!root)
@@ -153,6 +158,7 @@ void JoinForm::take(const std::string& text)
     }
 
     m_pem = root->pem();
+
     const QString print = QString::fromStdString(base::Crypto::sha256Hex(root->der()));
     QStringList groups;
 
@@ -254,6 +260,7 @@ void JoinForm::send()
     m_busy = true;
     m_refused.clear();
     emit changed();
+
     auto err = [self = QPointer(this)](const AgentHelper::Result& r)
     {
         if (!self)

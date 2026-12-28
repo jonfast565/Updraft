@@ -38,6 +38,7 @@ constexpr std::size_t kMaxBytes = 8 * 1024 * 1024;
 std::string corpusDir()
 {
     const char* d = std::getenv("UPDRAFT_UDS_CORPUS");
+
     return d ? d : "";
 }
 
@@ -85,6 +86,7 @@ bool snapshot(const std::string& dir, Json* out)
     for (const fs::path& p : all)
     {
         Json object = Json::Object();
+
         object.set("path", Fs::utf8(p.lexically_relative(Fs::path(dir))));
 
         const auto st = fs::symlink_status(p, ec);
@@ -122,6 +124,7 @@ std::string canonical(const std::string& p)
 {
     std::error_code ec;
     const fs::path path = p.empty() ? fs::path() : fs::canonical(Fs::path(p), ec);
+
     return ec ? std::string() : Fs::utf8(path.generic_u8string()); // '/' on Windows too
 }
 
@@ -172,6 +175,7 @@ void CorpusRecorder::record(const Compile& c)
     }
 
     Json rec = Json::Object();
+
     rec.set("name", c.name)
         .set("source", blob(c.source))
         .set("target", c.target)
@@ -186,7 +190,9 @@ void CorpusRecorder::record(const Compile& c)
         .set("payloadTree", std::move(pay))
         .set("diagnostics", std::move(diags))
         .set("program", c.programJson ? Json(*c.programJson) : Json());
+
     const std::string bytes = rec.dump();
+
     Fs::writeFileAtomic(corpusDir() + "/" + base::Crypto::sha256Hex(bytes).substr(0, 24) + ".json", bytes,
                         Fs::Access::KeepOrShared);
 }

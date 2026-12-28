@@ -24,6 +24,7 @@ SectionsPage::SectionsPage(setup::SetupSession& session, const SetupWords& says,
                              : s.required   ? QObject::tr("Always installed")
                              : modify && on ? QObject::tr("Installed")
                                             : QString();
+
         m_choices << new SectionChoice(key, SetupWords::script(session, s.name), note, s.required || !why.isEmpty(), on,
                                        this);
     }

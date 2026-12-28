@@ -33,6 +33,7 @@ double TelemetryCollector::freeGigabytes(const std::string& dir)
 Json TelemetryCollector::facts(const AgentConfig& config, const Inputs& in)
 {
     Json json;
+
     json.set("agent.version", in.agentVersion)
         .set("agent.uptime_s", double(in.uptimeSeconds))
         .set("agent.check_interval_min", config.checkIntervalMinutes)
@@ -46,7 +47,9 @@ Json TelemetryCollector::facts(const AgentConfig& config, const Inputs& in)
     }
 
     loadFacts(config, in, &json);
+
     const GuestProbe::Facts guest = GuestProbe::probe();
+
     json.set("machine.hypervisor", guest.hypervisor).set("machine.guest_tools", guest.guestTools);
     packageFacts(config, in, &json);
 
@@ -109,6 +112,7 @@ void TelemetryCollector::packageFacts(const AgentConfig& config, const Inputs& i
     }
 
     const auto kind = PackageManager::detect(config.osPackages.manager);
+
     f->set("os.package_manager", kind ? PackageManager::name(*kind) : "none");
 
     if (!kind)
@@ -241,6 +245,7 @@ std::vector<std::string> TelemetryCollector::nameTexts(const std::vector<std::st
 std::string TelemetryCollector::snapshotText(const VmSnapshot& s)
 {
     using Memory = VmSnapshot::Memory;
+
     return (s.time.empty() ? "?" : s.time) + " " + (s.bytes < 0 ? "?" : std::to_string(s.bytes)) + " " +
            (s.memory == Memory::With      ? "with"
             : s.memory == Memory::Without ? "without"
@@ -256,6 +261,7 @@ void TelemetryCollector::snapshotFacts(const AgentConfig& config, const Inputs& 
     for (std::size_t i = 0; i < in.vms.size() && i < kMaxVmFacts && f->size() < kServerMaxFacts; ++i)
     {
         const OwnedVm& one = in.vms[i];
+
         f->set("vmsnaps." + one.name, one.hypervisor != "fusion" && one.hypervisor != "libvirt" ? "unsupported"
                                       : config.vms.maxSnapshots == 0                            ? "off"
                                       : one.snapshots ? std::to_string(one.snapshots->total)
@@ -292,6 +298,7 @@ Json TelemetryCollector::collect(const AgentConfig& config, const Inputs& in)
     }
 
     Json otherJson;
+
     otherJson.set("type", "telemetry")
         .set("machine", in.machineHash)
         .set("platform", config.platform)

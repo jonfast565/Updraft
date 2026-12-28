@@ -135,6 +135,7 @@ SettingsDesk::Plan SettingsDesk::plan(const std::string& only) const
 std::vector<std::string> SettingsDesk::Plan::categoriesOf(const std::string& machine) const
 {
     const auto it = categories.find(machine);
+
     return it == categories.end() ? std::vector<std::string>() : it->second;
 }
 
@@ -273,6 +274,7 @@ std::string SettingsDesk::placeProblem(const std::string& scope, const std::stri
     const bool named = scope == "group"     ? FleetFields::name(name, 40)
                        : scope == "machine" ? FleetFields::machineId(name)
                                             : scope == "fleet" && name.empty();
+
     return named ? ""
                  : "expected {\"scope\": \"fleet\", \"category\", \"group\" or \"machine\", \"name\", \"set\": {...}}";
 }
@@ -326,6 +328,7 @@ SettingsDesk::Answer SettingsDesk::change(const Json& body, const std::string& w
     }
 
     const auto all = layers();
+
     const auto isSame = [&](const Layer& layer)
     {
         return layer.scope == scope && layer.name == name;
@@ -504,6 +507,7 @@ SettingsFile SettingsDesk::fresh(const std::string& machine, Part part, const Js
                                  const std::optional<File>& held, TimePoint now)
 {
     const std::int64_t seconds = std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count();
+
     return { part, std::max(seconds, held ? held->serial + 1 : 1), machine, now, settings };
 }
 
@@ -535,6 +539,7 @@ Json SettingsDesk::forMachine(const std::string& machine, const std::vector<std:
     m_db.execute(
         "INSERT INTO settings_seen(machine, host_groups, seen) VALUES (?,?,?) ON CONFLICT(machine) DO UPDATE SET host_groups = excluded.host_groups, seen = excluded.seen",
         { machine, words(groups).dump(), seen.dump() });
+
     const Plan all = plan(machine);
     Json out = Json::Array{};
 
@@ -674,6 +679,7 @@ SettingsDesk::Answer SettingsDesk::machine(const std::string& id) const
 Json SettingsDesk::systemOf(const std::string& machine) const
 {
     const auto all = SystemStore(m_db).all(machine);
+
     return all.empty() ? Json() : updraft::SystemReport::toJson(all.begin()->second.states);
 }
 
@@ -747,6 +753,7 @@ SettingsDesk::Answer SettingsDesk::takeApproved(const Json& body, const std::str
 
         const auto currentKnown = known(parsed->machine);
         const auto held = file(parsed->machine, parsed->part);
+
         // Only what somebody asked for here: a signature for anything else is of no use to this server.
         if (!currentKnown ||
             parsed->settings.dump() != all.wanted(parsed->machine, currentKnown->groups, parsed->part).dump() ||

@@ -35,6 +35,7 @@ SortingDesk::SortingDesk(ConsoleCore* core, CatalogStore* store, QObject* parent
     connect(core->sorting(), &FleetSorting::changed, this, &SortingDesk::refresh);
     connect(core->client(), &QtFleetClient::machinesChanged, this, &SortingDesk::show);
     connect(core->session(), &SessionController::changed, this, &SortingDesk::changed);
+
     const auto onFinished = [this](const QString& key)
     {
         m_chosen = key; // the list has it with the next answer
@@ -305,10 +306,13 @@ bool SortingDesk::showCategory()
     }
 
     m_name = q(category->name);
+
     const QList<QVariantMap> rows = valueRows(*category);
+
     m_nothing = rows.isEmpty() ? tr("It has no values yet.") : QString();
     m_holds.put(rows);
     m_holdsTitle = tr("Values");
+
     int waiting = 0;
 
     for (auto it = m_core->sorting()->loose().cbegin(); it != m_core->sorting()->loose().cend(); ++it)
@@ -334,6 +338,7 @@ QList<QVariantMap> SortingDesk::valueRows(const fleet::MachineCategories::Catego
     {
         const QString tag = q(category.tag(value));
         const int count = m_core->sorting()->machines(tag);
+
         with += count;
 
         rows << QVariantMap
@@ -401,6 +406,7 @@ QString SortingDesk::kindText() const
 int SortingDesk::placeOf() const
 {
     const auto& all = m_core->sorting()->categories().all();
+
     auto hasId = [of = id().toStdString()](const auto& c)
     {
         return c.id == of;
@@ -425,6 +431,7 @@ QString SortingDesk::whyNotRemove() const
     if (kind() == SortingForm::Software)
     {
         const auto& all = m_store->catalog().categories;
+
         const auto hasParent = [&](const auto& c)
         {
             return c.parent == of;
@@ -436,6 +443,7 @@ QString SortingDesk::whyNotRemove() const
         }
 
         const int n = int(packagesIn(of).size());
+
         return n == 0 ? QString() : n == 1 ? tr("1 package is in it.") : tr("%1 packages are in it.").arg(n);
     }
 
@@ -552,10 +560,12 @@ void SortingDesk::remove()
             const bool sorts = kind == SortingForm::Machines;
             const Json all = sorts ? m_core->sorting()->categories().toJson() : m_core->sorting()->groups().toJson();
             const Json rest = without(all, of);
+
             return sorts ? m_core->sorting()->saveCategories(rest, done) : m_core->sorting()->saveGroups(rest, done);
         }
 
         CatalogStore::Edit edit;
+
         edit.changes.add(
             Json().set("do", kind == SortingForm::Software ? "remove-category" : "remove-collection").set("id", of));
 
@@ -597,6 +607,7 @@ void SortingDesk::move(int by)
 
     const Json now = m_core->sorting()->categories().toJson();
     Json::Array all = now.array();
+
     std::swap(all[std::size_t(placeOf())], all[std::size_t(placeOf() + (by < 0 ? -1 : 1))]);
     m_core->sorting()->saveCategories(Json(std::move(all)), said(tr("Moved.")));
 }

@@ -30,6 +30,7 @@ base::Process::Outcome answer(std::string out, int code = 0, std::string err = {
     outcome.exitCode = code;
     outcome.output = std::move(out);
     outcome.errorOutput = std::move(err);
+
     return outcome;
 }
 
@@ -53,6 +54,7 @@ VmCreate request(const std::string& dir)
     order.dir = dir;
     order.disk = dir + "/lab01-disk";
     order.network = { "nat", "shared", "user", "Lab", "shared", "nat", "vmbr0" };
+
     REQUIRE(Fs::writeFileAtomic(order.disk, "the disk"));
     return order;
 }
@@ -65,12 +67,16 @@ public:
     void onlyAnImageByItself()
     {
         DiskImage::Size size;
+
         UPDRAFT_COMPARE(DiskImage::read(info(), "/i/d.qcow2", "qcow2", &size), std::string());
         UPDRAFT_COMPARE(size.disk, std::int64_t(3221225472));
+
         const std::string elsewhere = "another file";
+
         const auto refused = [&](const std::string& json, const std::string& why)
         {
             const std::string got = DiskImage::read(json, "/i/d.qcow2", "qcow2", &size);
+
             REQUIRE_MESSAGE(Text::contains(got, why), got);
         };
 
@@ -122,6 +128,7 @@ public:
         const std::string file = "/i/d.qcow2";
         std::vector<std::string> calls;
         std::string failing;
+
         const auto exec = [&](const std::string& program, const std::vector<std::string>& a)
         {
             UPDRAFT_COMPARE(program, std::string("/q/qemu-img"));
@@ -141,6 +148,7 @@ public:
         };
 
         const DiskImage image("/q/qemu-img", exec);
+
         UPDRAFT_COMPARE(image.write(file, "qcow2", target, "vmdk", 20).detail, std::string());
         REQUIRE((calls == std::vector<std::string>
         {
@@ -151,17 +159,21 @@ public:
         UPDRAFT_COMPARE(image.write("/i/e.qcow2", "qcow2", target, "vmdk", 20).code,
                         std::string("image-file")); // qemu-img speaks of another
         failing = "convert";
+
         const auto written = image.write(file, "qcow2", target, "vmdk", 20);
+
         UPDRAFT_COMPARE(written.code, std::string("tool"));
         REQUIRE_MESSAGE((!Text::contains(written.detail, dir.path()) && !Text::contains(written.detail, "/i/")),
                         written.detail);
         REQUIRE(!Fs::existsAny(target));
+
         const auto runNothing = [](const std::string&, const std::vector<std::string>&)
         {
             return base::Process::Outcome{};
         };
 
         const DiskImage none("/q/none", runNothing);
+
         REQUIRE(Text::contains(none.write(file, "qcow2", target, "vmdk", 20).detail, "vms.qemu_img"));
     }
 
@@ -179,6 +191,7 @@ public:
 
         test::TempDir dir;
         const auto exec = VmHost::processExec(60000, {}, true);
+
         const auto at = [&](const std::string& name)
         {
             return dir.path() + "/" + name;
@@ -187,11 +200,14 @@ public:
         const auto make = [&](std::vector<std::string> a)
         {
             a.insert(a.begin(), { "create", "-q", "-f" });
+
             const auto result = exec(tool, a);
+
             REQUIRE_MESSAGE(result.ok(), (result.output + result.errorOutput));
         };
 
         make({ "raw", at("a.raw"), "8M" });
+
         const DiskImage image(tool, exec);
 
         for (const std::string format : { "qcow2", "raw", "vmdk", "vhdx" })
@@ -201,6 +217,7 @@ public:
             for (const std::string to : { "qcow2", "vmdk", "vdi" })
             {
                 const auto written = image.write(at("a." + format), format, at("out." + to), to, 1);
+
                 REQUIRE_MESSAGE(written.code.empty(), (format + " to " + to + ": " + written.detail));
                 REQUIRE(Text::contains(exec(tool, { "info", "--output=json", at("out." + to) }).output,
                                        "\"virtual-size\": 1073741824"));
@@ -215,6 +232,7 @@ public:
         for (const std::string name : { "backed.qcow2", "outside.qcow2", "flat.vmdk", "child.vmdk" })
         {
             const auto written = image.write(at(name), DiskImage::formatOf(name), at("out.x"), "qcow2", 1);
+
             REQUIRE_MESSAGE((written.code == "image-file" && Text::contains(written.detail, "another file")),
                             (name + ": " + written.detail));
         }
@@ -239,6 +257,7 @@ public:
             test::TempDir dir;
             const VmCreate order = request(dir.path());
             std::vector<std::vector<std::string>> calls;
+
             const VmHost::Exec exec = [&](const std::string&, const std::vector<std::string>& a)
             {
                 calls.push_back(a);
@@ -267,7 +286,9 @@ public:
             if (which == "virtualbox")
             {
                 REQUIRE(Fs::makeDirs(dir.path() + "/none"));
+
                 const auto runNothing = [](int) {};
+
                 host = std::make_unique<VirtualBoxHost>("/v/VBoxManage", exec, exec, runNothing);
             }
 
@@ -294,10 +315,13 @@ public:
 
         test::TempDir dir;
         VmCreate order = request(dir.path());
+
         UPDRAFT_COMPARE(UtmHost::createValues(order).back(), order.disk);
         order.disk.clear();
         order.image = "/i/w.vhdx";
+
         std::map<std::string, std::string> sent;
+
         const auto run = [&](const std::string&, const HyperVHost::Values& v)
         {
             sent.insert(v.begin(), v.end());
@@ -305,6 +329,7 @@ public:
         };
 
         HyperVHost hyperv(run);
+
         (void)hyperv.create(order);
         UPDRAFT_COMPARE(Fs::path(sent["IMAGE"]).filename().string(), std::string("w.vhdx"));
         REQUIRE((hyperv.diskFormat().empty() && Text::contains(HyperVHost::kCreate, "$image.ParentPath")));
@@ -317,6 +342,7 @@ public:
         test::TempDir dir;
         const std::string seed = dir.path() + "/user-data";
         const std::string disk = dir.path() + "/seed.img";
+
         REQUIRE(!BootDisk::writeSeed(disk, "lab01", seed).empty());
         REQUIRE(Fs::writeFileAtomic(seed, ""));
         REQUIRE(!BootDisk::writeSeed(disk, "lab01", seed).empty());
@@ -340,6 +366,7 @@ public:
         }
 
         const auto mode = std::filesystem::status(Fs::path(disk)).permissions();
+
         REQUIRE((mode & (std::filesystem::perms::group_all | std::filesystem::perms::others_all)) ==
                 std::filesystem::perms::none);
     }

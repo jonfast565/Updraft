@@ -3,7 +3,7 @@
 // | Description: Haiku: keeps which keys are held and works out what a key writes with the person's  |
 // |              own layout.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <OS.h>
@@ -40,6 +40,7 @@ public:
     void set(int key, bool down)
     {
         const std::uint8_t bit = std::uint8_t(1 << (7 - (key & 7)));
+
         m_states[key >> 3] = std::uint8_t(down ? m_states[key >> 3] | bit : m_states[key >> 3] & ~bit);
     }
 
@@ -60,6 +61,7 @@ public:
     static std::string textAt(const char* texts, std::int32_t at)
     {
         const int length = at >= 0 && texts ? std::uint8_t(texts[at]) : 0;
+
         return length > 0 && length <= 8 ? std::string(texts + at + 1, std::size_t(length)) : std::string();
     }
 

@@ -51,12 +51,14 @@ const OwnParts::Part* OwnParts::find(std::string_view id)
     };
 
     const auto it = std::ranges::find_if(all(), matches);
+
     return it == all().end() ? nullptr : &*it;
 }
 
 std::optional<OwnParts::Place> OwnParts::place(const Part& part, const AgentConfig& c)
 {
     const std::string_view id = part.id;
+
     return id == kWindow ? window(c) : id == kConsole ? console(c) : server(c);
 }
 
@@ -85,6 +87,7 @@ std::optional<OwnParts::Place> OwnParts::console(const AgentConfig& c)
     if (on(c, "macos"))
     {
         const std::string own = system ? c.system.appDirAdmin : c.system.appDirUser;
+
         return onMac({ own, system ? c.system.appDirUser : c.system.appDirAdmin }, "Updraft Fleet.app",
                      "com.updraft.fleet");
     }
@@ -176,6 +179,7 @@ std::optional<OwnParts::Place> OwnParts::registered(const AgentConfig& c, const 
     const auto value = [&](const char* key)
     {
         uds::RegValue regValue;
+
         return registry->get("HKLM\\Software\\" + name, key, &regValue) ? regValue.data : std::string();
     };
 
@@ -198,6 +202,7 @@ std::optional<OwnParts::Place> OwnParts::registered(const AgentConfig& c, const 
 std::string OwnParts::valid(const std::string& version)
 {
     const auto parsedVersion = base::Version::parse(base::Text::trimmed(version));
+
     return parsedVersion ? parsedVersion->toString() : std::string();
 }
 

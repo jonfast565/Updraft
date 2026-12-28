@@ -102,6 +102,7 @@ bool FleetCare::handle(const ResponderPtr& s, const Request& r, const By& who) c
 std::string FleetCare::machineIn(const std::string& path)
 {
     const auto parts = Text::split(path, '/'); // "", admin, machines, <id>, ...
+
     return parts.size() > 3 ? parts[3] : std::string();
 }
 
@@ -163,6 +164,7 @@ bool FleetCare::steered(const std::string& machine) const
     const auto tags = MachineAbout(m_db).all(machine)[machine].tags;
     const auto categories = MachineSorting::categories(m_db);
     const auto steering = Assignments::steering(m_db, MachineSorting::groups(m_db)).tags;
+
     const auto matches = [&](const std::string& t)
     {
         return steering.contains(t) || categories.value(t) != nullptr;

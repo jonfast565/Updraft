@@ -33,17 +33,22 @@ void Shop::ownPackage()
 {
     ownAgent();
     cfg.ownUpdate.installer = MSI_STAND_IN;
+
     const std::string target = f.instDir() + "/version";
     const std::string kept = f.root + "/cached.msi";
+
     REQUIRE((writeFile(target, "1") && writeFile(kept, target + "\n1\n0\n")));
+
     std::string why;
     const auto registry = updraft::uds::Registry::open(cfg.system.sysRoot, &why);
+
     REQUIRE_MESSAGE(registry, why);
     REQUIRE(registry->set("HKLM\\Software\\Updraft", "InstalledBy", { "sz", "msi" }, &why));
     REQUIRE(registry->set("HKLM\\Software\\Updraft", "LocalPackage", { "sz", kept }, &why));
     REQUIRE(registry->set("HKLM\\Software\\Updraft", "PackageName", { "sz", "updraft-1.msi" }, &why));
 
     const std::string package = target + "\n2\n0\n";
+
     const auto artifact = [](const std::string& platform, const std::string& asset, const std::string& bytes)
     {
         return updraft::base::Json()
@@ -63,6 +68,7 @@ void Shop::ownPackage()
                                          artifact(cfg.platform + "-msi", "Updraft.msi", package)
                                      }))
                                      .dump();
+
     f.gh.addAsset("acme", "app", "v9.0.0", "Updraft.msi", package);
     f.gh.addAsset("acme", "app", "v9.0.0", "Updraft.upkg", "for the others");
     f.gh.addAsset("acme", "app", "v9.0.0", "updraft.manifest.json", manifest);
@@ -75,9 +81,12 @@ void Shop::ownPackage()
 void Shop::desktop() const
 {
     const std::string windows = "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
+
     fs::create_directories(cfg.system.sysRoot + "/usr/share/xsessions");
+
     std::string why;
     const auto registry = updraft::uds::Registry::open(cfg.system.sysRoot, &why);
+
     REQUIRE_MESSAGE(registry, why);
     REQUIRE(registry->set(windows, "CurrentBuildNumber", { "sz", "26100" }, &why));
     REQUIRE(registry->set(windows, "InstallationType", { "sz", "Client" }, &why));
@@ -92,6 +101,7 @@ void Shop::assign(const std::string& assigned, const std::string& denied)
                   .set("root_certificate", updraft::base::Crypto::toBase64(cfg.rootCertificate))
                   .set("products", updraft::base::Json::Array{})
                   .dump();
+
     const std::string machine = Fixture::machineHash(cfg);
     const updraft::base::Json what = updraft::base::Json()
                                          .set("assigned", *updraft::base::Json::parse(assigned))
@@ -101,7 +111,9 @@ void Shop::assign(const std::string& assigned, const std::string& denied)
     std::string why;
     std::string said;
     updraft::Trust trust = updraft::certs::Certificate::trustIn(f.fleet.root.front());
+
     REQUIRE_MESSAGE(trust.take(f.fleet.json(), f.fleet.sig(), &why, ""), why);
+
     const auto log = [&](const std::string&, const std::string& m)
     {
         said += m;
@@ -112,6 +124,7 @@ void Shop::assign(const std::string& assigned, const std::string& denied)
         updraft::base::Json()
             .set("file", text)
             .set("signature", Signatures::file(DocumentKind::Settings, text, f.keys.secretKey));
+
     CHECK_FALSE(settings.take(updraft::base::Json(updraft::base::Json::Array{ file }), trust, machine,
                               updraft::base::Time::now())); // it counts at once: no restart
     REQUIRE_MESSAGE(settings.serial(updraft::SettingsSchema::Part::Software) == serial, said);
@@ -128,6 +141,7 @@ TestEngine& Shop::start()
     }
 
     std::string why;
+
     REQUIRE_MESSAGE(e->start(&why), why);
     REQUIRE(runUntilIdle(*e));
     return *e;

@@ -20,6 +20,7 @@ FleetWindow::FleetWindow(ConsoleCore* core, QObject* parent)
     connect(&m_desk, &ConsoleDesk::windowWanted, this, &FleetWindow::show);
     connect(&m_desk, &ConsoleDesk::ideWanted, this, &FleetWindow::openIde);
     connect(core->session(), &SessionController::forgotten, &m_results, &ResultsWindows::closeAll);
+
     const auto onActiveChanged = [this]
     {
         if (m_window->isActive())
@@ -29,6 +30,7 @@ FleetWindow::FleetWindow(ConsoleCore* core, QObject* parent)
     };
 
     connect(m_window.get(), &QWindow::activeChanged, this, onActiveChanged);
+
     const auto onAsked = [this]
     {
         if (m_desk.inEditor())

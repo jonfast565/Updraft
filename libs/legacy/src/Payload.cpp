@@ -35,11 +35,13 @@ const Payload::Item* Payload::pick(const std::vector<Item>& items, std::string* 
         if (count > 1)
         {
             *why = look.many;
+
             return nullptr;
         }
     }
 
     *why = "It holds no application";
+
     return nullptr;
 }
 

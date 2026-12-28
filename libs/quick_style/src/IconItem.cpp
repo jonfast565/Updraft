@@ -46,6 +46,7 @@ void IconItem::paint(QPainter* p)
 
     const int side = int(std::min(width(), height()));
     const qreal dpr = p->device()->devicePixelRatioF() * p->transform().m11();
+
     p->drawPixmap(QRectF(0, 0, side, side), ui_style::glyphPixmap(ui_style::Glyph(m_name), side, m_color, dpr),
                   QRectF(0, 0, side * dpr, side * dpr));
 }

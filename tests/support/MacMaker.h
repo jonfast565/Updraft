@@ -3,7 +3,7 @@
 // | Description: Small Mac applications, and disk images of them, made with the system's own tools   |
 // |              and signed without a certificate.                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Fs.h"
@@ -38,9 +38,12 @@ public:
     {
         const std::string path = folder + "/" + name + ".app";
         const std::string program = path + "/Contents/MacOS/" + name;
+
         base::Fs::makeDirs(path + "/Contents/MacOS");
         base::Fs::makeDirs(path + "/Contents/Resources");
+
         std::error_code ec;
+
         std::filesystem::copy_file("/bin/sleep", program, std::filesystem::copy_options::overwrite_existing, ec);
         writeFile(path + "/Contents/Resources/version", version);
         writeFile(path + "/Contents/Info.plist",
@@ -59,6 +62,7 @@ public:
     std::string folder(const std::string& name) const
     {
         const std::string text = m_root + "/src-" + name;
+
         base::Fs::makeDirs(text);
         return text;
     }
@@ -70,6 +74,7 @@ public:
         const std::string blank = m_root + "/" + name + "-blank.dmg";
         const std::string disk = m_root + "/" + name + "-disk";
         const char* hdiutil = "/usr/bin/hdiutil";
+
         base::Fs::makeDirs(disk);
 
         if (!tool(hdiutil,
@@ -84,6 +89,7 @@ public:
         const bool copied = tool("/usr/bin/ditto", { folder(name), disk });
         const bool closed =
             tool(hdiutil, { "detach", "-quiet", disk }) || tool(hdiutil, { "detach", "-quiet", "-force", disk });
+
         return copied && closed && tool(hdiutil, { "convert", "-quiet", "-ov", "-format", "UDZO", "-o", out, blank })
                    ? out
                    : std::string();
@@ -93,9 +99,12 @@ public:
     std::string demo(const std::string& version) const
     {
         const std::string text = folder("demo-" + version);
+
         app(text, "Demo", "org.example.demo", version);
         writeFile(text + "/Read Me.txt", "Drag Demo to Applications.");
+
         std::error_code ec;
+
         std::filesystem::create_symlink("/Applications", text + "/Applications", ec);
         return image("demo-" + version);
     }

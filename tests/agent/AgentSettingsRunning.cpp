@@ -35,10 +35,12 @@ AgentSettingsRunning::AgentSettingsRunning(const std::string& more)
             .set("proxy", "none")
             .dump(2),
         base::Fs::Access::Private));
+
     const auto work = [this]
     {
         base::Process::Options options;
         options.timeoutMs = 60000;
+
         options.cancelled = [this]
         {
             return over.load();
@@ -48,6 +50,7 @@ AgentSettingsRunning::AgentSettingsRunning(const std::string& more)
     };
 
     thread = std::thread(work);
+
     const auto good = [](const base::Json&)
     {
         return true;
@@ -67,6 +70,7 @@ bool AgentSettingsRunning::answers(const std::function<bool(const base::Json&)>&
         if (client.connect(pipe + socket, 1000, &why))
         {
             const auto answer = client.call(method);
+
             last = answer.result;
 
             if (!answer.failed() && good(answer.result))
@@ -89,7 +93,9 @@ SettingRows AgentSettingsRunning::rows()
     };
 
     REQUIRE(answers(good));
+
     const auto rows = SettingRows::fromJson(last["settings"]);
+
     REQUIRE(rows);
     return *rows;
 }

@@ -32,13 +32,17 @@ public:
             for (RetentionPolicy p : { RetentionPolicy{}, limits(0, 0, 0, 0, 0) })
             {
                 p.changesDays = p.helpDays = 0; // they have a limit of their own: tst_changes, tst_help
+
                 Store store(url, p);
+
                 fill(store);
                 store.script("unanswered", 3, 90);
                 store.script("unfinished", 4, 90);
                 store.result("unfinished", "applied", "started", false, 90);
                 store.output("unfinished", 1, "x", 90);
+
                 const auto before = everything(store);
+
                 UPDRAFT_COMPARE(store.sweep(), 1);
                 REQUIRE(everything(store) == before);
                 REQUIRE(!store.retention->counts().any());
@@ -51,6 +55,7 @@ public:
         for (const std::string& url : Store::urls())
         {
             Store store(url, limits(30, 60, 40, 50));
+
             fill(store);
             store.audit->read("script-read", "old", {}, store.daysAgo(51));
             store.audit->read("script-read", "young", {}, store.daysAgo(49));
@@ -61,7 +66,9 @@ public:
             UPDRAFT_COMPARE(store.rows("install_logs"), std::int64_t(0));
             UPDRAFT_COMPARE(store.rows("server_audit"), std::int64_t(1));
             UPDRAFT_COMPARE(store.rows("reports"), std::int64_t(1)); // the newest one of its machine
+
             const Retention::Counts& counts = store.retention->counts();
+
             UPDRAFT_COMPARE(counts.outputs, std::int64_t(2));
             UPDRAFT_COMPARE(counts.outputBytes, std::int64_t(6));
             UPDRAFT_COMPARE(counts.commands, std::int64_t(1));
@@ -80,12 +87,14 @@ public:
         {
             Store store(url, limits(30, {}, 30));
             fleet::Command command = Store::command("task", 1, CommandAction::RunScript, store.daysAgo(90));
+
             command.schedule.emplace();
             command.schedule->name = "Clean up";
             command.schedule->kind = fleet::TaskSchedule::Kind::Every;
             command.schedule->until = store.daysAgo(-5);
             store.push(command, store.daysAgo(90));
             store.result("task", "applied", "scheduled", true, 90);
+
             const std::string old = fleet::TaskRun::id("task", store.daysAgo(60));
             const std::string young = fleet::TaskRun::id("task", store.daysAgo(2));
 
@@ -118,6 +127,7 @@ public:
         for (const std::string& url : Store::urls())
         {
             Store store(url, limits(30, {}, 30));
+
             store.script("late", 1, 90);
             store.output("late", 1, "one", 80);
             store.output("late", 2, "two", 29);
@@ -136,6 +146,7 @@ public:
         {
             Store store(url, limits(30, 30, 30));
             const auto month = std::chrono::hours(24 * 30);
+
             store.push(Store::command("not-expired", 1, CommandAction::CheckNow, store.daysAgo(29), month),
                        store.daysAgo(29));
             store.push(Store::command("expired-lately", 2, CommandAction::CheckNow, store.daysAgo(45), month),
@@ -170,8 +181,11 @@ public:
         for (const std::string& url : Store::urls())
         {
             Store store(url, limits({}, {}, 30));
+
             store.script("never-answered", 1, 90); // names one machine
+
             fleet::Command everyone = Store::command("everyone-silent", 2, CommandAction::CheckNow, store.daysAgo(90));
+
             everyone.machines.clear();
             everyone.allMachines = true;
             store.push(everyone, store.daysAgo(90));
@@ -191,6 +205,7 @@ public:
             store.script("newest", 8, 1);
             store.sweep();
             UPDRAFT_COMPARE(store.rows("commands"), std::int64_t(1)); // so they no longer count towards the 500
+
             const auto text = [&](const char* id)
             {
                 return store.removed->find(RemovedData::Kind::Command, id, {})->text();
@@ -216,6 +231,7 @@ public:
         for (const std::string& url : Store::urls())
         {
             Store store(url, limits({}, {}, {}, {}, 1));
+
             unfinished(store, 90);
             store.output("nobodys-yet", 1, "new", 0);
             store.sweep();
@@ -237,8 +253,11 @@ public:
         for (const std::string& url : Store::urls())
         {
             Store store(url, limits(10));
+
             unfinished(store, 90);
+
             const auto month = std::chrono::hours(24 * 30);
+
             store.push(Store::command("valid", 10, CommandAction::RunScript, store.daysAgo(20), month),
                        store.daysAgo(20)); // silent, but not expired
             store.result("valid", "applied", "started", false, 20);
@@ -259,7 +278,9 @@ public:
             }
 
             REQUIRE(store.has("running")); // only the text: commands have their own limit
+
             Json page = *store.queue->output("running", Store::kMachine, 0);
+
             REQUIRE(!page["final"].asBool());
             store.removed->annotateOutput("running", Store::kMachine, &page);
             REQUIRE(page["final"].asBool()); // nobody should wait for the rest
@@ -274,10 +295,12 @@ public:
         for (const std::string& url : Store::urls())
         {
             Store store(url, limits(1, 30, 30));
+
             store.script("paused", 1, 3);
             store.output("paused", 1, "before the pause", 3);
             store.result("paused", "applied", "paused", false, 2);
             store.script("newest", 2, 1);
+
             const auto at = [&](std::chrono::hours after)
             {
                 const auto t = store.daysAgo(2) + after;
@@ -304,6 +327,7 @@ public:
         for (const std::string& url : Store::urls())
         {
             Store store(url, limits(0, 10, 10));
+
             fill(store);
             store.sweep();
             REQUIRE(store.has("old"));
@@ -326,17 +350,23 @@ public:
             store.job(Store::kMachine, "2.0.0", "failed", 80);
             store.job(Store::kMachine, "2.0.1", "failed", 79);
             store.job(Store::kOther, "1.0.0", "failed", 100);
+
             Json state;
+
             state.set("type", "state")
                 .set("machine", Store::kMachine)
                 .set("products", Json::Array{ Json().set("product", "acme").set("installed", "1.0.4") });
             store.report(state, 100);
+
             Json telemetry;
+
             telemetry.set("type", "telemetry")
                 .set("machine", Store::kMachine)
                 .set("facts", Json().set("disk.free_gb", 5));
             store.report(telemetry, 100);
+
             std::string why;
+
             REQUIRE(store.machines->setRules(Json(Json::Array
             {
                 Json()
@@ -371,6 +401,7 @@ public:
             for (int i = 1; i <= 5; ++i)
             {
                 const std::string id = "job" + std::to_string(i);
+
                 store.script(id, i, 10 - i);
                 store.output(id, 1, std::string(1000, 'x'), 10 - i);
                 store.result(id, "applied", "", true, 10 - i);
@@ -394,6 +425,7 @@ public:
             }
 
             const auto why = store.removed->find(RemovedData::Kind::Output, "job1", Store::kMachine);
+
             REQUIRE(why);
             UPDRAFT_COMPARE(why->text(), std::string("removed to keep stored output under 2.44 KiB"));
             store.sweep();
@@ -407,7 +439,9 @@ public:
         for (const std::string& url : Store::urls())
         {
             Store store(url, limits({}, {}, {}, {}, 1));
+
             fill(store);
+
             const auto kept = [&]
             {
                 return std::vector
@@ -418,10 +452,13 @@ public:
             };
 
             const auto before = kept();
+
             store.sweep();
             UPDRAFT_COMPARE(store.rows("command_output"), std::int64_t(0));
             REQUIRE(kept() == before);
+
             const Json machines = *store.queue->machines("old");
+
             UPDRAFT_COMPARE(machines["machines"][0]["outcome"].asString(), std::string("applied"));
             REQUIRE(machines["machines"][0]["final"].asBool());
             REQUIRE(!store.removed->commandAnswer("old")); // the command itself was not removed
@@ -434,15 +471,19 @@ public:
         for (const std::string& url : Store::urls())
         {
             Store store(url, limits(30, {}, 60));
+
             fill(store);
             store.sweep();
             REQUIRE(!store.has("old"));
+
             const auto gone = store.removed->commandAnswer("old");
+
             REQUIRE(gone);
             UPDRAFT_COMPARE((*gone)["removed"]["at"].asString(), base::Time::toIso(store.now));
             UPDRAFT_COMPARE((*gone)["removed"]["days"].asInt(), std::int64_t(60));
             REQUIRE((*gone)["machines"].isArray()); // what an older client reads is there, and empty
             REQUIRE(!store.removed->commandAnswer("never-was"));
+
             const auto later = [&](int days)
             {
                 const auto t = store.now + std::chrono::days(days);
@@ -463,6 +504,7 @@ public:
         for (const std::string& url : Store::urls())
         {
             Store store(url, limits(30, 30, 30, 30));
+
             store.script("big", 1, 90);
             store.result("big", "applied", "", true, 90);
             store.script("newest", 2, 1);
@@ -495,8 +537,10 @@ public:
             {
                 more = store.retention->step(store.now);
                 REQUIRE(++steps < 1000);
+
                 const std::int64_t c = store.rows("command_output");
                 const std::int64_t rows = store.rows("reports");
+
                 REQUIRE(chunks - c <= Retention::kOutputRows);
                 REQUIRE(reports - rows <= Retention::kRows);
 
@@ -523,6 +567,7 @@ public:
         for (const std::string& url : Store::urls())
         {
             Store store(url, limits(30, {}, 30));
+
             store.output("stray", 1, "x", 20);
             store.result("stray", "applied", "", true, 20);
             store.sweep();
@@ -550,6 +595,7 @@ public:
             Store store("sqlite://" + path);
             store.now = base::Time::now();
             const auto command = Store::command("gone", 1, CommandAction::RunScript, store.daysAgo(90));
+
             envelope = test::Operators::sign(command, test::Operator("", {}));
             store.push(command, store.daysAgo(90));
             store.result("gone", "applied", "started", false, 90);
@@ -567,10 +613,13 @@ public:
 
         {
             FleetServer server(options);
+
             REQUIRE_MESSAGE(server.start(&err), err.c_str());
             updraft::test::TestMachines::of(server);
+
             const std::string base = "http://127.0.0.1:" + std::to_string(server.port());
             const std::string text = "\"machine\":\"" + Store::kMachine + "\"";
+
             const auto get = [&](const std::string& p)
             {
                 return Json::parse(test::Fetch::run("GET", base + p, "admin").body).value_or(Json());
@@ -578,6 +627,7 @@ public:
 
             UPDRAFT_TRY(base::Text::contains(test::Fetch::run("GET", base + "/admin/audit", "admin").body, "\"sweep\""),
                         10000);
+
             const std::string body =
                 "{" + text + ",\"reports\":[{\"type\":\"command_result\"," + text +
                 R"(,"command":"gone","outcome":"applied","code":"","final":true},)" + "{\"type\":\"command_output\"," +
@@ -586,8 +636,11 @@ public:
                 "{\"type\":\"install_log\"," + text +
                 R"(,"log":"gone-install","product":"acme","version":"1.2.3","kind":"install","state":"succeeded"}]})";
             const auto result = test::Fetch::run("POST", base + "/v1/report", {}, body);
+
             UPDRAFT_COMPARE(result.status, 200); // any 2xx empties the agent's outbox of these
+
             const Json answer = Json::parse(result.body).value_or(Json());
+
             UPDRAFT_COMPARE(answer["accepted"].asInt(), std::int64_t(4));
             UPDRAFT_COMPARE(answer["commands"].size(), std::size_t(0));
             UPDRAFT_COMPARE(get("/admin/commands/gone/machines")["removed"]["unfinished"].asInt(), std::int64_t(1));
@@ -598,6 +651,7 @@ public:
         }
 
         const auto db = db::Database::open("sqlite://" + path, &err);
+
         REQUIRE(db);
 
         for (const char* sql :
@@ -638,6 +692,7 @@ public:
         {
             const std::string machine = Store::kMachine + std::to_string(i % 1000),
                               log = i < 49900 ? "cmd-" + std::to_string(1 + i / 100) : "log-" + std::to_string(i);
+
             REQUIRE(store.db->execute(
                 "INSERT INTO install_logs(machine, log, product, version, kind, state, started, updated) VALUES (?,?,'acme','1.0.0','install','succeeded',?,?)",
                 { machine, log, old, old }));
@@ -658,8 +713,11 @@ public:
         }
 
         REQUIRE(tx.commit());
+
         const auto start = std::chrono::steady_clock::now();
+
         store.limit(limits(30, 30, 30, 30, 1024 * 1024));
+
         const auto ms = [](auto from)
         {
             return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
@@ -674,6 +732,7 @@ public:
              })
         {
             const auto plan = store.db->queryRow(std::string("EXPLAIN QUERY PLAN ") + sql);
+
             REQUIRE(plan);
             REQUIRE_MESSAGE(base::Text::contains(plan->text(3), "COVERING INDEX idx_output_size"),
                             plan->text(3).c_str());
@@ -684,6 +743,7 @@ public:
         for (bool more = true; more;)
         {
             const auto from = std::chrono::steady_clock::now();
+
             more = store.retention->step(store.now);
             steps.push_back(ms(from));
         }
@@ -698,6 +758,7 @@ public:
     void aDatabaseErrorEndsTheSweepAndIsNamed()
     {
         Store store("sqlite::memory:", limits({}, 30));
+
         REQUIRE(store.db->execute("DROP TABLE reports"));
 
         int steps = 0;
@@ -719,6 +780,7 @@ public:
         {
             std::string err;
             const auto db = db::Database::open("sqlite://" + old, &err);
+
             REQUIRE(db);
             REQUIRE(db->execute("CREATE TABLE keep (v TEXT)"));
             Retention::prepareStorage(*db);
@@ -726,6 +788,7 @@ public:
         }
 
         Store store("sqlite://" + path, limits(30));
+
         UPDRAFT_COMPARE(store.count("PRAGMA auto_vacuum"), std::int64_t(2));
         store.script("big", 1, 90);
         store.result("big", "applied", "", true, 90);
@@ -736,9 +799,13 @@ public:
         }
 
         REQUIRE(store.db->query("PRAGMA wal_checkpoint(TRUNCATE)"));
+
         const auto full = std::filesystem::file_size(path);
+
         REQUIRE(full > 3 * 1024 * 1024);
+
         const int steps = store.sweep();
+
         REQUIRE(steps >= 9 + 3); // nine kinds of work, and the pages go back in batches too
         REQUIRE(store.db->query("PRAGMA wal_checkpoint(TRUNCATE)"));
         REQUIRE(std::filesystem::file_size(path) < full / 2);
@@ -755,6 +822,7 @@ public:
         {
             Store store("sqlite://" + path);
             store.now = base::Time::now(); // the server sweeps by the real clock
+
             store.script("gone", 1, 90);
             store.result("gone", "applied", "", true, 90);
             store.script("text-gone", 2, 35);
@@ -772,17 +840,22 @@ public:
         options.retention = limits(30, 60, 60);
         FleetServer server(options);
         std::string err;
+
         REQUIRE_MESSAGE(server.start(&err), err.c_str());
         updraft::test::TestMachines::of(server);
+
         const std::string base = "http://127.0.0.1:" + std::to_string(server.port());
+
         const auto get = [&](const std::string& p, int status = 200)
         {
             const auto result = test::Fetch::run("GET", base + p, "admin");
+
             REQUIRE_MESSAGE(result.status == status, (p + " " + result.body).c_str());
             return Json::parse(result.body).value_or(Json());
         };
 
         const std::string otherText = "?machine=" + Store::kMachine;
+
         // the sweep at start runs beside the first requests
         UPDRAFT_TRY(base::Text::contains(test::Fetch::run("GET", base + "/admin/audit", "admin").body, "\"sweep\""),
                     10000);
@@ -790,22 +863,28 @@ public:
         for (const char* what : { "output", "machines", "script" })
         {
             const Json answer = get("/admin/commands/gone/" + std::string(what) + otherText);
+
             UPDRAFT_COMPARE(fleet::Removed::fromJson(answer["removed"])->text(), std::string("removed after 60 days"));
             REQUIRE(answer["final"].asBool());
         }
 
         const Json text = get("/admin/commands/text-gone/output" + otherText);
+
         UPDRAFT_COMPARE(text["removed"]["days"].asInt(), std::int64_t(30));
         REQUIRE(text["final"].asBool());
         UPDRAFT_COMPARE(text["chunks"].size(), std::size_t(0));
         UPDRAFT_COMPARE(get("/admin/commands/text-gone/machines")["machines"][0]["output_removed"]["reason"].asString(),
                         std::string("age"));
         UPDRAFT_COMPARE(get("/admin/commands")["kept_days"].asInt(), std::int64_t(60));
+
         const Json jobs = get("/admin/jobs");
+
         UPDRAFT_COMPARE(jobs["kept_days"].asInt(), std::int64_t(60));
         UPDRAFT_COMPARE(jobs["jobs"][0]["command"].asString(), std::string("text-gone"));
         UPDRAFT_COMPARE(jobs["jobs"][0]["output_removed"]["days"].asInt(), std::int64_t(30));
+
         const std::string installs = "/admin/machines/" + Store::kMachine + "/installs";
+
         UPDRAFT_COMPARE(get(installs)["installs"][0]["output_removed"]["days"].asInt(), std::int64_t(30));
         UPDRAFT_COMPARE(get(installs)["kept_days"].asInt(), std::int64_t(60));
         UPDRAFT_COMPARE(get(installs + "/log1/output")["removed"]["days"].asInt(), std::int64_t(30));
@@ -821,14 +900,18 @@ public:
         const auto read = [](std::vector<std::string> args, FleetServer::Options* o)
         {
             base::CommandLine line("server", "test");
+
             HousekeepingOptions::add(line);
+
             std::string err;
+
             REQUIRE_MESSAGE(line.parse(args, &err), err.c_str());
             HousekeepingOptions::read(line, o, &err);
             return err;
         };
 
         FleetServer::Options none;
+
         UPDRAFT_COMPARE(read({}, &none), std::string());
         UPDRAFT_COMPARE(none.retention.changesDays, 400); // these two have a limit of their own
         UPDRAFT_COMPARE(none.retention.helpDays, 90);
@@ -846,6 +929,7 @@ public:
         }
 
         FleetServer::Options forever;
+
         UPDRAFT_COMPARE(
             read(
             {
@@ -858,6 +942,7 @@ public:
         UPDRAFT_COMPARE(HousekeepingOptions::note(forever.retention), std::string()); // the owner has said so
 
         FleetServer::Options some;
+
         UPDRAFT_COMPARE(read({ "--keep-output-days", "30", "--max-output-mib", "4096" }, &some), std::string());
         UPDRAFT_COMPARE(*some.retention.outputDays, 30);
         UPDRAFT_COMPARE(*some.retention.outputCapBytes, std::int64_t(4096) * 1024 * 1024);
@@ -868,6 +953,7 @@ public:
         {
             FleetServer::Options options;
             std::string err;
+
             REQUIRE_MESSAGE(!HousekeepingOptions::set("keep-output-days", bad, &options, &err), bad);
             REQUIRE(base::Text::contains(err, "--keep-output-days"));
             REQUIRE(!options.retention.outputDays);
@@ -897,10 +983,12 @@ public:
         {
             FleetServer::Options options;
             std::string why;
+
             REQUIRE_MESSAGE(HousekeepingOptions::set(name, "1", &options, &why), why.c_str()); // no rollout reads these
         }
 
         std::string err;
+
         REQUIRE(!HousekeepingOptions::set("keep-everything", "1", &none, &err));
     }
 

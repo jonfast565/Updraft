@@ -41,6 +41,7 @@ ScriptEditorDesk::ScriptEditorDesk(ConsoleCore* core, const QString& draftsDir, 
     m_soon.setSingleShot(true);
     m_soon.setInterval(200);
     connect(&m_soon, &QTimer::timeout, this, &ScriptEditorDesk::work);
+
     const auto onEdited = [this]
     {
         m_soon.start();
@@ -52,6 +53,7 @@ ScriptEditorDesk::ScriptEditorDesk(ConsoleCore* core, const QString& draftsDir, 
     connect(&m_source, &ScriptSource::said, this, &ScriptEditorDesk::say);
     connect(&m_target, &TargetModel::changed, this, &ScriptEditorDesk::work);
     connect(&m_checks, &ChecksModel::changed, this, &ScriptEditorDesk::work);
+
     const auto onChanged = [this]
     {
         ScriptDesk::ranOn(*this, m_live.results());
@@ -60,6 +62,7 @@ ScriptEditorDesk::ScriptEditorDesk(ConsoleCore* core, const QString& draftsDir, 
 
     connect(&m_live, &CommandOutput::changed, this, onChanged);
     connect(&m_board, &ResultsBoard::keyWanted, core->client(), &QtFleetClient::keyWanted);
+
     const auto onKeysChanged = [this](bool given)
     {
         if (given)
@@ -110,6 +113,7 @@ std::optional<ScriptRunRequest> ScriptEditorDesk::request(QString* why) const
     if (request.script.body.empty())
     {
         *why = tr("The script is empty.");
+
         return std::nullopt;
     }
 
@@ -174,6 +178,7 @@ void ScriptEditorDesk::useSelection()
 QString ScriptEditorDesk::missed() const
 {
     const PushTarget target = m_target.target();
+
     return target.isEmpty() ? QString() : m_core->privateScripts()->offer(target, false).problem;
 }
 
@@ -216,6 +221,7 @@ QString ScriptEditorDesk::limitProblem() const
 {
     bool ok = false;
     const int minutes = m_limit.trimmed().toInt(&ok);
+
     return ok && minutes >= 1 && minutes <= Script::kMaxTimeoutSec / 60
                ? QString()
                : tr("1 to %1 minutes.").arg(Script::kMaxTimeoutSec / 60);
@@ -228,6 +234,7 @@ bool ScriptEditorDesk::limitsInto(Script* s, QString* why) const
         if (!problem.isEmpty())
         {
             *why = problem;
+
             return false;
         }
     }
@@ -269,14 +276,19 @@ void ScriptEditorDesk::measure()
     command.serial = 1'000'000'000;
     command.script.interpreter = m_source.interpreter().toStdString();
     command.script.body = m_source.body().toStdString();
+
     limitsInto(&command.script, &why);
+
     const PushTarget target = m_target.target();
+
     command.allMachines = target.all;
     command.machines = target.machines;
     command.hostGroups = target.groups;
     m_bytes = qsizetype(command.script.body.size());
+
     const double text = double(m_bytes) / Script::kMaxBody;
     const double whole = double(fleet::CommandCodec::encode(command).size()) / fleet::CommandCodec::kMaxPayloadBytes;
+
     m_full = int(std::ceil(qMax(text, whole) * 100));
 }
 
@@ -336,6 +348,7 @@ void ScriptEditorDesk::goToWarning(const QString& key)
 void ScriptEditorDesk::checkSyntax()
 {
     say(tr("Checking…"), Tone::Neutral);
+
     auto err = [this, id = m_source.interpreter().toStdString(),
                 text = m_source.body().toStdString()](const std::atomic<bool>& cancelled)
     {
@@ -345,6 +358,7 @@ void ScriptEditorDesk::checkSyntax()
         };
 
         const auto checked = fleet::ScriptSyntax::check(id, text, isCancelled);
+
         auto showResult = [this, checked]
         {
             using S = fleet::ScriptSyntax::State;
@@ -420,6 +434,7 @@ QString ScriptEditorDesk::whyNotSend() const
     }
 
     Script script;
+
     return limitsInto(&script, &why) ? QString() : why;
 }
 
@@ -446,6 +461,7 @@ QString ScriptEditorDesk::whyNotStage() const
 bool ScriptEditorDesk::running(const QJsonObject& result)
 {
     QJsonObject job = result;
+
     job.insert(QStringLiteral("action"), QStringLiteral("run-script"));
     return !result.isEmpty() && JobControls::of(job).stop;
 }

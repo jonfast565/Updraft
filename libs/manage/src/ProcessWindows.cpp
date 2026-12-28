@@ -142,6 +142,7 @@ BOOL CALLBACK collect(HWND w, LPARAM to)
 {
     auto* all = reinterpret_cast<Windows*>(to);
     DWORD pid = 0;
+
     GetWindowThreadProcessId(w, &pid);
 
     if (pid == all->pid && IsWindowVisible(w) && !GetWindow(w, GW_OWNER))

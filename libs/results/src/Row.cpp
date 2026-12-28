@@ -162,6 +162,7 @@ const std::vector<State>& Row::states()
 
         return states;
     }();
+
     return all;
 }
 

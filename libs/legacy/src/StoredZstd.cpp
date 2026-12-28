@@ -16,6 +16,7 @@ std::string StoredZstd::of(std::string_view data)
     do
     {
         const std::string_view block = data.substr(0, kBlock);
+
         data.remove_prefix(block.size());
 
         const std::size_t head = block.size() << 3 | (data.empty() ? 1 : 0);

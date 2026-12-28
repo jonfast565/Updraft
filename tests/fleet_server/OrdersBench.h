@@ -3,7 +3,7 @@
 // | Description: Kim, who may do everything a person may, gives orders to `machine` and reads what   |
 // |              comes back, as the console does.                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "OldBench.h"
@@ -43,6 +43,7 @@ struct OrdersBench : OldBench
         currentCommand.expires = currentCommand.issued + std::chrono::hours(12);
         currentCommand.action = action;
         currentCommand.machines = { machine };
+
         return currentCommand;
     }
 
@@ -51,12 +52,14 @@ struct OrdersBench : OldBench
         fleet::Command currentCommand = command(fleet::CommandAction::RunScript);
         currentCommand.script.interpreter = interpreter;
         currentCommand.script.body = body;
+
         return SealedScripts::of(currentCommand, { { machine, OldBench::machine().key } }, kim);
     }
 
     std::string send(const fleet::Command& c)
     {
         const auto answer = post("/admin/commands", *Json::parse(fleet::CommandSigner::sign(c, kim)));
+
         REQUIRE_MESSAGE(answer.status == 200, answer.text);
         return c.id;
     }
@@ -94,6 +97,7 @@ struct OrdersBench : OldBench
         };
 
         sealed_script::PageReader reader(machineKeys);
+
         reader.addKey(secret);
         return reader.read(outputOf(id), output(id));
     }

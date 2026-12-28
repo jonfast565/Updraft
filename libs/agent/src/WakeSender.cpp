@@ -23,6 +23,7 @@ WakeSender::WakeSender(io::Scheduler& scheduler, Destinations destinations)
       m_timer(scheduler)
 {
     m_timer.setRepeating(true);
+
     const auto callback = [this]
     {
         again();
@@ -123,6 +124,7 @@ bool WakeSender::round(const std::vector<Destination>& to) const
     for (const Destination& d : to)
     {
         const Broadcaster socket(d.from);
+
         const auto matches = [&](const std::string& p)
         {
             return socket.send(p, d.address, d.port);

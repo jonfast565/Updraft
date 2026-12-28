@@ -16,6 +16,7 @@ namespace
 std::optional<base::TimePoint> time(const Json& v)
 {
     const auto iso = v.isString() ? Time::parseIso(v.asString()) : std::nullopt;
+
     return iso && Time::toIso(*iso) == v.asString() ? iso : std::nullopt;
 }
 
@@ -77,6 +78,7 @@ std::optional<StepBack> StepBack::parse(std::string_view json, std::string* why)
 
     back.from = (*o)["from"].asString();
     back.to = (*o)["to"].asString();
+
     const auto issued = time((*o)["issued"]);
     const auto until = time((*o)["until"]);
 

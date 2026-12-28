@@ -53,6 +53,7 @@ AgentHelper::Result AgentHelper::run(const Job& job)
     }
 
     std::vector<std::string> args{ job.verb };
+
     args.insert(args.end(), job.args.begin(), job.args.end());
 
     for (const std::string& a : { job.option, file, std::string("--sha256"), base::Crypto::sha256Hex(job.text) })
@@ -63,6 +64,7 @@ AgentHelper::Result AgentHelper::run(const Job& job)
     if (!asks)
     {
         const auto result = base::Process::run(job.program, args);
+
         return { result.exitCode == 0, false, result.exitCode, base::Text::trimmed(result.output) };
     }
 
@@ -118,6 +120,7 @@ void AgentHelper::start(const Run& run, Job job, std::function<void(const Result
     auto runInBackground = [run, job = std::move(job), then = std::move(then)]
     {
         const Result result = run(job);
+
         auto tellResult = [then, result]
         {
             then(result);

@@ -38,6 +38,7 @@ bool RecordFile::stream(const std::string& from, const std::string& to, base::Sh
     while (in)
     {
         in.read(buf.data(), std::streamsize(buf.size()));
+
         const std::size_t n = std::size_t(in.gcount());
 
         if (n == 0)

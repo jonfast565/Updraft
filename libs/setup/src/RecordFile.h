@@ -2,7 +2,7 @@
 // | File:        RecordFile.h                                                                        |
 // | Description: The installation record's files and the private copy of the package.                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Crypto.h"
@@ -36,18 +36,21 @@ public:
     static bool exists(const std::string& path)
     {
         std::error_code ec;
+
         return fs::exists(base::Fs::path(path), ec);
     }
 
     static bool isFile(const std::string& path)
     {
         std::error_code ec;
+
         return fs::is_regular_file(base::Fs::path(path), ec);
     }
 
     static void remove(const std::string& path)
     {
         std::error_code ec;
+
         fs::remove(base::Fs::path(path), ec);
     }
 
@@ -56,6 +59,7 @@ public:
     {
         std::error_code ec;
         const fs::path text = fs::canonical(base::Fs::path(path), ec);
+
         return ec ? std::string() : base::Fs::utf8(text);
     }
 
@@ -79,6 +83,7 @@ public:
     static std::optional<std::string> read(const std::string& path, std::string* err)
     {
         std::string text;
+
         return Files::readRootOwned(path, kMaxRecordFile, &text, err) ? std::optional(text) : std::nullopt;
     }
 
@@ -89,6 +94,7 @@ public:
     static std::string digest(std::string_view text)
     {
         base::Sha256 hash;
+
         hash.add(text);
         return base::Crypto::toHex(hash.finish());
     }
@@ -97,12 +103,14 @@ public:
     {
         const auto text = read(path, nullptr);
         const auto doc = text ? base::Json::parse(*text) : std::nullopt;
+
         return doc ? *doc : base::Json();
     }
 
     static InstallLog logFromText(const std::string& text)
     {
         const auto doc = base::Json::parse(text);
+
         return InstallLogEntry::fromJsonArray(doc && doc->isArray() ? *doc : base::Json(base::Json::Array{}));
     }
 };

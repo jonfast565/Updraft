@@ -74,6 +74,7 @@ std::string OAuthDoor::problem(const std::string& address, bool mcp, const std::
     }
 
     const bool same = !sso || updraft::base::Origin::of(sso->publicUrl) == updraft::base::Origin::of(address);
+
     return same ? std::string() : "--mcp-sign-in and public_url of sso have to be the same address";
 }
 
@@ -105,6 +106,7 @@ OAuthDoor::OAuthDoor(AccountsApi& accounts, const std::string& address, Around a
 void OAuthDoor::stop()
 {
     std::unique_ptr<WorkQueue> last;
+
     const auto state = [&]
     {
         last = std::move(m_queue);
@@ -208,6 +210,7 @@ bool OAuthDoor::serve(const ResponderPtr& s, const Request& r)
     if (found == handlers().end())
     {
         const std::string other = r.method == "POST" ? "GET" : "POST";
+
         return handlers().contains(other + " " + r.path) ? refuse(405, "method not allowed", { { "Allow", other } })
                                                          : refuse(404, "not found");
     }
@@ -303,6 +306,7 @@ std::string OAuthDoor::cookie(const Request& r, const char* name) const
 std::string OAuthDoor::setCookie(const char* name, const std::string& value, std::int64_t life) const
 {
     const bool https = m_issuer.starts_with("https:");
+
     return (https ? "__Host-" : "") + std::string(name) + "=" + value + "; Path=/; HttpOnly; SameSite=Lax" +
            (https ? "; Secure" : "") + (life ? "; Max-Age=" + std::to_string(life) : std::string());
 }
@@ -310,6 +314,7 @@ std::string OAuthDoor::setCookie(const char* name, const std::string& value, std
 void OAuthDoor::resourceMetadata(const ResponderPtr& s, const Request&)
 {
     Json servers = Json::Array{};
+
     servers.push(m_issuer);
     json(s, 200,
          Json()
@@ -387,13 +392,16 @@ void OAuthDoor::authorize(const ResponderPtr& s, const Request& r)
 
     flow.browser = AccountStore::hashOf(browser);
     show(s, flow, more);
+
     const std::string key = AccountStore::hashOf(flow.id);
+
     drop(m_flows.keep(key, std::move(flow), m_around.now()));
 }
 
 std::string OAuthDoor::clientHost(const Flow& f)
 {
     const auto url = Url::parse(f.ask.client);
+
     return url ? url->host() : std::string();
 }
 
@@ -407,6 +415,7 @@ void OAuthDoor::show(const ResponderPtr& s, const Flow& f, const Headers& more)
     if (f.stage == Stage::SignIn)
     {
         const SsoConfig* config = m_accounts.company();
+
         return page(s, 200,
                     OAuthPages::signIn(
                     {
@@ -460,7 +469,9 @@ void OAuthDoor::show(const ResponderPtr& s, const Flow& f, const Headers& more)
 OAuthDoor::Flow* OAuthDoor::flowOf(const Fields& f, const Request& r)
 {
     drop(m_flows.dropOver(m_around.now()));
+
     Flow* flow = m_flows.find(AccountStore::hashOf(f.value("flow")), m_around.now());
+
     return flow && updraft::base::Secret::equal(flow->browser, AccountStore::hashOf(cookie(r, kBrowser))) ? flow
                                                                                                           : nullptr;
 }
@@ -469,6 +480,7 @@ void OAuthDoor::step(const ResponderPtr& s, const Request& r)
 {
     const auto fields = FormFields::parse(r.query.raw(), nullptr);
     const Flow* flow = fields ? flowOf(*fields, r) : nullptr;
+
     flow ? show(s, *flow) : lost(s);
 }
 
@@ -485,6 +497,7 @@ bool OAuthDoor::fromHere(const Request& r) const
 {
     const std::string origin = r.header("origin");
     const std::string site = r.header("sec-fetch-site");
+
     return (origin.empty() || origin == "null" || origin == m_issuer) && (site.empty() || site == "same-origin");
 }
 
@@ -528,6 +541,7 @@ void OAuthDoor::ask(const Request& outer, const std::string& path, const Json& b
     inner.peer = outer.peer;
     inner.client = outer.client;
     inner.openBefore = outer.openBefore;
+
     m_around.handle(std::make_shared<Responder>(std::make_shared<Later>(std::move(then))), inner);
 }
 
@@ -542,7 +556,9 @@ void OAuthDoor::signIn(const ResponderPtr& s, const Request& r)
     }
 
     flow->busy = true;
+
     Json body;
+
     body.set("user", in->value("user")).set("password", in->value("password")).set("client", "Sign-in page");
 
     if (const std::string device = cookie(r, kDevice); !device.empty())
@@ -569,6 +585,7 @@ void OAuthDoor::code(const ResponderPtr& s, const Request& r)
     }
 
     flow->busy = true;
+
     auto takeAnswer = [this, id = flow->id, s, r](int status, const Json& a)
     {
         answered(id, s, r, status, a);
@@ -641,6 +658,7 @@ void OAuthDoor::answered(const std::string& flow, const ResponderPtr& s, const R
 Headers OAuthDoor::keepDevice(Flow& f) const
 {
     const std::string device = std::exchange(f.device, {});
+
     return device.empty() ? Headers{} : Headers{ { "Set-Cookie", setCookie(kDevice, device, kDeviceLife) } };
 }
 
@@ -665,12 +683,15 @@ void OAuthDoor::describe(Flow& f, const ResponderPtr& s, const Request& r)
     request.method = "GET";
     request.url = f.ask.client;
     request.publicOnly = true;
+
     request.setHeader("Accept", "application/json");
+
     const std::string id = f.id;
 
     auto body = [this, id, s, request]
     {
         const auto reply = m_around.fetch(request);
+
         const auto state = [&]
         {
             described(id, s, reply);
@@ -701,6 +722,7 @@ void OAuthDoor::described(const std::string& flow, const ResponderPtr& s, const 
     static const std::string heading = "This program can't be connected";
     std::string why = "its description could not be fetched from " +
                       clientHost(*found); // no more than that: what is reachable from here is nobody's business
+
     found->client = reply.status == 200 ? ClientMetadata::parse(reply.body, found->ask.client, &why) : std::nullopt;
 
     if (!found->client)
@@ -730,6 +752,7 @@ void OAuthDoor::described(const std::string& flow, const ResponderPtr& s, const 
 std::string OAuthDoor::backTo(const Flow& f, const std::string& answer) const
 {
     const std::string state = f.ask.state.empty() ? std::string() : "&state=" + Url::percentEncode(f.ask.state);
+
     return f.ask.redirect + (f.ask.redirect.find('?') == std::string::npos ? "?" : "&") + answer + state +
            "&iss=" + Url::percentEncode(m_issuer);
 }
@@ -785,6 +808,7 @@ void OAuthDoor::consent(const ResponderPtr& s, const Request& r)
 
     const std::string html = OAuthPages::back(backTo(*flow, answer), flow->client->name);
     const std::string key = AccountStore::hashOf(flow->id);
+
     finish(*flow, {}, {});
     m_flows.erase(key);
     page(s, 200, html);
@@ -809,6 +833,7 @@ void OAuthDoor::companyStart(const ResponderPtr& s, const Request& r)
     otherFlow->problem.clear();
     otherFlow->verifier =
         AccountStore::newToken() + "." + updraft::base::Origin::digest(m_accounts.company()->publicUrl);
+
     auto sendOn = [this, id = otherFlow->id, s](const SsoSignIn::Started& st)
     {
         companyStarted(id, s, st);
@@ -844,6 +869,7 @@ void OAuthDoor::company(const ResponderPtr& s, const Request& r)
 {
     const auto fields = FormFields::parse(r.query.raw(), nullptr);
     const std::string state = fields ? fields->value("state") : std::string();
+
     const auto server = [&](const Flow& f)
     {
         return !f.companyState.empty() && f.companyState == state;
@@ -871,6 +897,7 @@ void OAuthDoor::company(const ResponderPtr& s, const Request& r)
     }
 
     flow->busy = true;
+
     auto takeAnswer = [this, id = flow->id, s, r](int status, const Json& a)
     {
         answered(id, s, r, status, a);
@@ -910,6 +937,7 @@ std::optional<OAuthDoor::Fields> OAuthDoor::form(const ResponderPtr& s, const Re
 
     std::string why;
     auto fields = FormFields::parse(r.body, &why);
+
     return fields ? fields : refuse(400, "invalid_request", why);
 }
 

@@ -10,6 +10,7 @@ fleet::Command SchedulesQuickBench::timed(const std::string& name, const std::st
 {
     fleet::Command command = script("sh", "echo clean\n");
     command.machines = std::move(machines);
+
     command.schedule.emplace();
     command.schedule->name = name;
     command.schedule->kind = fleet::TaskSchedule::Kind::Rule;

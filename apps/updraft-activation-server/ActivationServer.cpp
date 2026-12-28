@@ -49,6 +49,7 @@ bool ActivationServer::start(std::string* err)
                                                            proven("{}", m_opt.approvalKey), m_opt.rootKey, err))
     {
         *err = "installers would refuse what this key signs: " + *err;
+
         return false;
     }
 
@@ -57,6 +58,7 @@ bool ActivationServer::start(std::string* err)
     ho.port = m_opt.port;
     ho.tlsCert = m_opt.tlsCert;
     ho.tlsKey = m_opt.tlsKey;
+
     const auto onRequest = [this](const ResponderPtr& s, const Request& r)
     {
         handle(s, r);
@@ -195,6 +197,7 @@ void ActivationServer::grant(const ResponderPtr& s, const Json& req, Fault fault
     const std::string nonce = req["nonce"].asString();
     const std::string machine = req["machine_id"].asString();
     const std::string product = req["product"].asString();
+
     const auto answer = [&](bool approved, const std::string& text, const Json& values = {})
     {
         Json json = message(approved, text).set("nonce", nonce);
@@ -248,6 +251,7 @@ void ActivationServer::grant(const ResponderPtr& s, const Json& req, Fault fault
     }
 
     Json values = key.values;
+
     values.set("EDITION", key.edition).set("SEATS", std::to_string(key.seats));
 
     if (!key.expires.empty())
@@ -258,6 +262,7 @@ void ActivationServer::grant(const ResponderPtr& s, const Json& req, Fault fault
     if (fault == Fault::BadSignature)
     {
         const Json body = message(true, "Activated.").set("nonce", nonce).set("values", values);
+
         return replyRaw(s, 200, proven(body.dump(), Crypto::generateKeyPair().secretKey),
                         { { "Content-Type", "application/json" } });
     }
@@ -333,6 +338,7 @@ void ActivationServer::admin(const ResponderPtr& s, const Request& r)
     }
 
     parts.resize(std::max<std::size_t>(parts.size(), 4));
+
     const std::string& what = parts[1];
 
     if (what == "reset" && r.method == "POST")
@@ -494,6 +500,7 @@ void ActivationServer::addKey(const ResponderPtr& s, const Request& r)
     }
 
     const Json saved = LicenseBook::keyJson(key);
+
     m_book.keys[key.key] = std::move(key);
     save();
     reply(s, 201, Json().set("ok", true).set("key", saved));
@@ -549,6 +556,7 @@ void ActivationServer::adminActivations(const ResponderPtr& s, const Request& r,
     };
 
     const auto removed = std::erase_if(it->second.activations, matches);
+
     save();
     reply(s, 200, Json().set("ok", true).set("removed", int(removed)));
 }
@@ -556,6 +564,7 @@ void ActivationServer::adminActivations(const ResponderPtr& s, const Request& r,
 void ActivationServer::reply(const ResponderPtr& s, int status, const Json& body, bool sign)
 {
     const std::string raw = body.dump();
+
     // the body carries the client's nonce, so a signed one is of no use to anybody later
     replyRaw(s, status, sign && !m_opt.approvalKey.empty() ? proven(raw, m_opt.approvalKey) : raw,
              { { "Content-Type", "application/json" } });
@@ -567,6 +576,7 @@ std::string ActivationServer::proven(const std::string& text, const std::string&
     const auto json = Fs::readFile(m_opt.trustFile, updraft::TrustFile::kMaxBytes);
     const auto sig = Fs::readFile(m_opt.trustFile + ".sig", updraft::Signatures::kMaxBytes);
     const auto roots = Fs::readFile(updraft::RootChain::beside(m_opt.trustFile), updraft::RootChain::kMaxBytes);
+
     return CarriedProof::make(DocumentKind::Activation, text, key,
                               { json.value_or(""), sig.value_or(""), roots.value_or("") });
 }

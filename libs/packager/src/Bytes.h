@@ -3,7 +3,7 @@
 // | Description: Reads numbers out of a file nobody checked, where anything past its end reads as    |
 // |              nothing.                                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Numbers read out of a file nobody checked: anything past its end reads as nothing.
@@ -50,6 +50,7 @@ private:
         for (unsigned i = 0; i < size; ++i)
         {
             const auto b = static_cast<unsigned char>(m_data[std::size_t(at) + (m_big ? i : size - 1 - i)]);
+
             n = n << 8 | b;
         }
 

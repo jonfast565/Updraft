@@ -3,7 +3,7 @@
 // | Description: The boot helper's command line: install, uninstall, status and running it as root's |
 // |              service.                                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
@@ -42,6 +42,7 @@ private:
     static void onSignal(int)
     {
         const char c = 1;
+
         (void)!::write(s_pipe[1], &c, 1);
     }
 

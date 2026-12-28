@@ -97,6 +97,7 @@ void Responder::sendFile(const std::string& path, const Request& request, Header
 
     const int status = kind == ByteRange::Kind::Part ? 206 : 200;
     std::string head = "HTTP/1.1 " + std::to_string(status) + ' ' + HttpServer::reasonPhrase(status) + "\r\n";
+
     headers.insert(headers.begin(), { "Accept-Ranges", "bytes" });
 
     if (kind == ByteRange::Kind::Part)
@@ -119,6 +120,7 @@ void Responder::sendFile(const std::string& path, const Request& request, Header
     }
 
     file->seekg(std::streamoff(range.first));
+
     const auto read = [file, held = std::move(held)](char* buf, std::size_t n) -> long
     {
         file->read(buf, std::streamsize(n));

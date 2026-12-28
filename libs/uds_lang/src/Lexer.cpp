@@ -149,6 +149,7 @@ std::u16string Lexer::stripComments16(std::u16string_view line, bool* inBlock)
         if (blockEnds)
         {
             *inBlock = false;
+
             i += 2;
             out += u' ';
             continue;
@@ -183,6 +184,7 @@ std::u16string Lexer::stripComments16(std::u16string_view line, bool* inBlock)
         if (wordStart && c == u'/' && i + 1 < n && line[i + 1] == u'*')
         {
             *inBlock = true;
+
             i += 2;
             continue;
         }

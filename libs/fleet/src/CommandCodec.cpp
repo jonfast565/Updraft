@@ -222,6 +222,7 @@ bool CommandCodec::readLicense(const Json& o, Command* c, std::string* why)
     }
 
     const Json& acceptLicense = o["accept_license"];
+
     c->acceptLicense = acceptLicense.asString();
 
     if (!acceptLicense.isString() || !CommandField::line(c->acceptLicense, 120))
@@ -491,6 +492,7 @@ bool CommandCodec::readDesktop(const Json& o, Command* c, std::string* why)
 Json CommandCodec::fetchJson(const Fetch& f)
 {
     Json json;
+
     return json.set("name", f.name).set("url", f.url).set("sha256", f.sha256).set("size", f.size);
 }
 
@@ -693,6 +695,7 @@ void CommandCodec::setTargets(const Command& c, Json* json)
 std::string CommandCodec::encode(const Command& c)
 {
     Json json;
+
     json.set("v", c.needsTwo ? 2 : 1)
         .set("id", c.id)
         .set("account", c.account)

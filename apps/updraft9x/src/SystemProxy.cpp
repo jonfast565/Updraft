@@ -44,6 +44,7 @@ legacy::ProxySettings SystemProxy::read()
     const auto settings = enabled
                               ? legacy::ProxySettings::fromWindows(text(key, "ProxyServer"), text(key, "ProxyOverride"))
                               : legacy::ProxySettings{};
+
     close(key);
     return settings;
 }

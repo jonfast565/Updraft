@@ -35,6 +35,7 @@ FleetSorting::FleetSorting(QtFleetClient* client, SessionController* session, QO
     m_live.setTopics({ QStringLiteral("sorting") });
     m_live.setInterval(60000);
     connect(&m_live, &LiveTimer::timeout, this, &FleetSorting::load);
+
     const auto begin = [this]
     {
         if (m_live.isActive())
@@ -55,6 +56,7 @@ FleetSorting::FleetSorting(QtFleetClient* client, SessionController* session, QO
     };
 
     connect(client, &QtFleetClient::connectionChanged, this, std::move(onConnectionChanged));
+
     auto onChanged = [this, begin]
     {
         if (m_session->session())
@@ -152,6 +154,7 @@ void FleetSorting::load()
     };
 
     ask(kCategories, onCategories);
+
     const auto onGroups = [this](const Json& body)
     {
         std::string why;

@@ -27,6 +27,7 @@ public:
         }
 
         RGBColor white = Ink::kWhite;
+
         GetBackColor(&m_color);
         BackPat(&qd.white);
         RGBBackColor(&white);
@@ -59,6 +60,7 @@ LinePane::LinePane(WindowPtr window, const Rect& frame)
     constexpr short kEndless = 8000; // the line goes on to the right, and TextEdit scrolls it
     Rect view = frame;
     Rect text;
+
     InsetRect(&view, 4, 3);
     text = view;
     text.right = short(text.left + kEndless);
@@ -72,12 +74,14 @@ LinePane::LinePane(WindowPtr window, const Rect& frame)
 std::string LinePane::shown() const
 {
     const Handle all = (**m_text).hText;
+
     return std::string(*all, std::size_t((**m_text).teLength));
 }
 
 void LinePane::put(const std::string& s) const
 {
     const Paper paper(m_window);
+
     TESetText(const_cast<char*>(s.data()), long(s.size()), m_text);
     TESetSelect(long(s.size()), long(s.size()), m_text);
 
@@ -123,13 +127,16 @@ void LinePane::focus(bool on)
     }
 
     m_focus = on;
+
     const Paper paper(m_window);
+
     on ? TEActivate(m_text) : TEDeactivate(m_text);
 }
 
 void LinePane::click(Point at, bool extend)
 {
     focus(true);
+
     const Paper paper(m_window);
 
     if (!m_secret)
@@ -169,6 +176,7 @@ void LinePane::command(char c)
     if (c == 'a' && !m_secret)
     {
         const Paper paper(m_window);
+
         return TESetSelect(0, kMost, m_text);
     }
 
@@ -224,6 +232,7 @@ void LinePane::idle() const
     }
 
     const Paper paper(m_window);
+
     TEIdle(m_text);
 }
 
@@ -236,6 +245,7 @@ void LinePane::draw(bool active) const
 
     Rect inside = m_frame;
     const Paper paper(m_window);
+
     DrawThemeListBoxFrame(&inside, active ? kActive : kInactive);
     EraseRect(&inside);
     TEUpdate(&inside, m_text);

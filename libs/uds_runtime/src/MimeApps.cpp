@@ -18,7 +18,9 @@ bool MimeApps::setDefault(OpEnv& env, const std::string& op, const std::string& 
     int group = -1;
     int at = -1;
     int end = int(lines.size());
+
     find(lines, mime, &group, &at, &end);
+
     const std::string cur = at >= 0 ? valueOf(lines[std::size_t(at)]) : std::string();
 
     if (previous)
@@ -48,6 +50,7 @@ bool MimeApps::setDefault(OpEnv& env, const std::string& op, const std::string& 
     if (!Files::writeFile(file, base::Text::join(lines, "\n") + "\n", 0644, &err))
     {
         *out = OpOutcome::fail(err);
+
         return false;
     }
 
@@ -84,6 +87,7 @@ void MimeApps::find(const std::vector<std::string>& lines, const std::string& mi
         if (opensGroup && *group >= 0)
         {
             *end = i;
+
             return;
         }
 

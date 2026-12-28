@@ -63,6 +63,7 @@ std::vector<std::string> Assignments::strings(const Json& list)
 std::vector<std::string> Assignments::strings(const std::string& text)
 {
     const Json list = Json::parse(text).value_or(Json());
+
     return strings(list);
 }
 
@@ -241,6 +242,7 @@ std::optional<Catalog> Assignments::catalogue() const
 {
     const auto text =
         m_updates.empty() ? std::nullopt : Fs::readFile(m_updates + '/' + Catalog::kName, Catalog::kMaxBytes);
+
     return text ? Catalog::parse(*text, nullptr) : std::nullopt;
 }
 
@@ -300,6 +302,7 @@ Assignments::State Assignments::stateOf(const std::string& package, const Json& 
     }
 
     const Json& one = report["software"]["missing"][package];
+
     return { "missing", one["number"].asInt() >= row.number ? one["why"].asString() : std::string() };
 }
 
@@ -307,6 +310,7 @@ Assignments::State Assignments::stateOf(const std::string& package, const Json& 
 std::int64_t Assignments::nextNumber(TimePoint now) const
 {
     const auto row = m_db.queryRow("SELECT MAX(number) FROM assignment_machines");
+
     return std::max<std::int64_t>(std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count(),
                                   row ? row->integer(0) + 1 : 1);
 }
@@ -314,6 +318,7 @@ std::int64_t Assignments::nextNumber(TimePoint now) const
 bool Assignments::give(std::int64_t id, const std::vector<std::string>& to, bool automatic, TimePoint now) const
 {
     const std::int64_t number = nextNumber(now);
+
     const auto matches = [&](const std::string& m)
     {
         return m_db.execute(
@@ -335,6 +340,7 @@ Assignments::Answer Assignments::handle(const std::string& method, const std::st
     const auto number = [](const std::string& text)
     {
         std::int64_t n = 0;
+
         return Text::toInt64(text, &n) ? n : 0;
     };
 
@@ -375,6 +381,7 @@ void Assignments::count(const One& assignment, const Row& row, const Json* repor
     for (const std::string& package : assignment.packages)
     {
         const State state = report ? stateOf(package, *report, row) : State{ "unknown", {} };
+
         gone += *state.name == 'm';
         unsure += *state.name == 'u';
 
@@ -406,6 +413,7 @@ Json Assignments::describe(const One& assignment, const Fleet& snapshot, bool wi
     for (const Row& row : mine)
     {
         const auto report = snapshot.reports.find(row.machine);
+
         count(assignment, row, report == snapshot.reports.end() ? nullptr : &report->second, &counts,
               withRows ? &list : nullptr);
     }
@@ -458,12 +466,14 @@ Assignments::Answer Assignments::list(TimePoint now) const
 Assignments::Answer Assignments::one(std::int64_t id, TimePoint now) const
 {
     const auto found = find(id);
+
     return found ? good(describe(*found, fleet(now), true)) : refuse(404, "there is no such assignment");
 }
 
 std::string Assignments::selectorProblem(const Selector& selector) const
 {
     const auto groups = MachineSorting::groups(m_db);
+
     const auto isUnknown = [&](const std::string& id)
     {
         return !groups.find(id);
@@ -492,6 +502,7 @@ Assignments::Answer Assignments::preview(const Json& body, TimePoint now) const
     }
 
     const Reach currentReach = reach(*parsed, fleet(now));
+
     return good(Json().set("machines", words(currentReach.yes)).set("undetermined", currentReach.unknown));
 }
 
@@ -511,6 +522,7 @@ std::string Assignments::choosePackages(const Catalog& catalog, const Json& pack
 
     auto& chosen = assignment->packages;
     chosen = assignment->collection.empty() ? strings(packages) : found->packages;
+
     std::ranges::sort(chosen);
     chosen.erase(std::unique(chosen.begin(), chosen.end()), chosen.end());
 
@@ -670,6 +682,7 @@ Assignments::Answer Assignments::retry(std::int64_t id, TimePoint now) const
     for (const Row& r : rows(id))
     {
         const auto report = currentFleet.reports.find(r.machine);
+
         const auto matches = [&](const std::string& p)
         {
             return *stateOf(p, report->second, r).name == 'm';
@@ -749,6 +762,7 @@ Assignments::Answer Assignments::answerRequest(std::int64_t id, const Json& body
         const auto made = m_db.insert(
             "INSERT INTO assignments(collection, packages, target, standing, required, who, made, asks) VALUES ('',?,?,0,0,?,?,0)",
             { words({ package }).dump(), selector.toJson().dump(), who, Time::toIso(now) });
+
         ok = ok && made && give(*made, { machine }, false, now);
     }
     else
@@ -823,6 +837,7 @@ bool Assignments::refreshPackages(const One& a, const Catalog& c) const
         }
 
         auto now = one.packages;
+
         std::ranges::sort(now);
         return now != a.packages &&
                m_db.execute("UPDATE assignments SET packages = ? WHERE id = ?", { words(now).dump(), a.id });
@@ -841,6 +856,7 @@ bool Assignments::follow(const One& a, const Fleet& f, TimePoint now) const
     for (const Row& h : had)
     {
         const auto since = Time::parseIso(h.since);
+
         lately += h.automatic && since && now - *since < std::chrono::hours(24);
 
         if (currentReach.no.contains(h.machine))
@@ -910,6 +926,7 @@ bool Assignments::settle(const One& a, const Fleet& f) const
         const auto matches = [&](const std::string& p)
         {
             const State state = stateOf(p, report->second, r);
+
             return *state.name == 'h' || state.why == "removed";
         };
 

@@ -21,10 +21,13 @@ public:
     void allOfThemWithWhereTheyStand()
     {
         SchedulesQuickBench bench;
+
         UPDRAFT_TRY_COMPARE(bench.d->state(), int(SchedulesDesk::Empty), 10000);
         bench.look("schedules-0-empty");
+
         const std::string reports = bench.quietly(bench.timed("Reports"));
         const std::string rare = bench.quietly(bench.timed("Rotate <b>logs</b>", "the last business day at 6pm"));
+
         UPDRAFT_TRY_COMPARE(bench.d->list()->count(), 2, 15000);
         bench.d->choose(QString::fromStdString(reports));
         UPDRAFT_COMPARE(bench.d->status(), QString("Waiting for its machines"));
@@ -157,9 +160,12 @@ public:
         }
 
         CommandsDesk* commands = bench.desk()->rollouts()->commands();
+
         bench.desk()->rollouts()->setView(RolloutsDesk::Commands);
         UPDRAFT_TRY((test::Refresher::again(bench.client), commands->status() == "Scheduled"), 15000);
+
         const OutputFeed* feed = commands->output()->feed();
+
         UPDRAFT_TRY_COMPARE(feed->blank(), QString("Each run has its own output."), 10000);
         UPDRAFT_COMPARE(feed->sealNote(), QString()); // it prints nothing, so nothing of it is missing
         bench.look("schedules-6-command");
@@ -190,22 +196,29 @@ public:
         }
 
         bench.finish(newest, ScriptWorld::kPc, 0);
+
         CommandOutput* out = commands->output();
+
         UPDRAFT_TRY_COMPARE(out->machines()->count(), 6, 15000);
         UPDRAFT_COMPARE(out->heading(), QString("Latest runs"));
         out->choose(QString::fromStdString(newest + "@" + ScriptWorld::kMac));
         UPDRAFT_TRY_COMPARE(out->feed()->text(), QString("run 0\n"), 10000);
         REQUIRE(out->about().startsWith("Exit code 0"));
         bench.look("schedules-6-runs");
+
         const auto& rows = out->machines()->rows();
+
         const auto matches = [](const QVariantMap& r)
         {
             return r["line"].toString() == "Failed (exit)";
         };
 
         const auto failed = std::ranges::find_if(rows, matches);
+
         REQUIRE(failed != rows.end());
+
         const QString one = (*failed)["key"].toString();
+
         out->choose(one);
         UPDRAFT_TRY_COMPARE(out->feed()->text(), QString("run 1\n"), 10000);
 
@@ -237,9 +250,12 @@ public:
     void aScriptGetsDaysInWords()
     {
         SchedulesQuickBench bench;
+
         bench.core.scriptDesk()->offer(
             { bench.script("bash", "echo clean\n").script, { false, {}, { ScriptWorld::kMac } }, 60, "clean.sh", {} });
+
         RunReview* review = bench.desk()->review();
+
         UPDRAFT_TRY(QuickLook::item(bench.w(), "when"), 10000);
         review->times()->setOn(true);
         review->times()->setKind(TimesForm::Words);
@@ -247,11 +263,15 @@ public:
         UPDRAFT_TRY(QuickLook::enabled(bench.w(), "yes"), 5000);
         REQUIRE(QuickLook::item(bench.w(), "nextRun"));
         bench.look("schedules-8-form");
+
         QQuickItem* day = QuickLook::item(bench.w(), "calendarDay");
+
         REQUIRE(day);
         REQUIRE(QuickLook::enabled(bench.w(), "calendarOn"));
         REQUIRE(!QuickLook::enabled(bench.w(), "calendarBack"));
+
         const QVariantList before = review->times()->months();
+
         REQUIRE(QuickLook::click(bench.w(), "calendarOn"));
         UPDRAFT_COMPARE(review->times()->months()[0].toMap()["name"].toString(), before[1].toMap()["name"].toString());
         QTest::keyClick(bench.w(), Qt::Key_Left); // the button still has the keyboard
@@ -290,6 +310,7 @@ public:
     void whatWasThereStaysAndSaysHowOldItIs()
     {
         SchedulesQuickBench bench;
+
         bench.quietly(bench.timed("Reports"));
         UPDRAFT_TRY_COMPARE(bench.d->list()->count(), 1, 15000);
         bench.owned.reset();

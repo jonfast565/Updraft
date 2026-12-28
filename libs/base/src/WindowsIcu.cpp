@@ -8,6 +8,7 @@ namespace updraft::base
 const WindowsIcu& WindowsIcu::shared()
 {
     static const WindowsIcu icu;
+
     return icu;
 }
 
@@ -31,6 +32,7 @@ WindowsIcu::WindowsIcu()
     };
 
     const auto open = reinterpret_cast<decltype(&uidna_openUTS46)>(find("uidna_openUTS46"));
+
     m_toAscii = reinterpret_cast<Convert>(find("uidna_nameToASCII_UTF8"));
     m_toUnicode = reinterpret_cast<Convert>(find("uidna_nameToUnicodeUTF8"));
 
@@ -40,6 +42,7 @@ WindowsIcu::WindowsIcu()
     }
 
     UErrorCode error = U_ZERO_ERROR;
+
     m_idna = open(UIDNA_CHECK_BIDI | UIDNA_CHECK_CONTEXTJ | UIDNA_CHECK_CONTEXTO | UIDNA_NONTRANSITIONAL_TO_ASCII |
                       UIDNA_NONTRANSITIONAL_TO_UNICODE,
                   &error);
@@ -54,6 +57,7 @@ std::optional<std::string> WindowsIcu::toAscii(std::string_view host) const
 
     // ICU replaces and drops characters. A name it changed is not the one that was meant.
     const auto ascii = converted(m_toAscii, host);
+
     return ascii && converted(m_toUnicode, *ascii) == host ? ascii : std::nullopt;
 }
 

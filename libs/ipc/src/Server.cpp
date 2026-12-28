@@ -66,6 +66,7 @@ bool Server::listen(const std::string& name, bool allowGroup, std::string* err)
 Server::Conn* Server::find(ConnId id)
 {
     const auto it = m_conns.find(id);
+
     return it == m_conns.end() ? nullptr : it->second.get();
 }
 
@@ -110,8 +111,10 @@ void Server::adopt(std::intptr_t handle)
     }
 
     m_conns.emplace(m_nextId++, std::move(connection));
+
 #ifndef _WIN32
     const ConnId id = m_nextId - 1;
+
     auto callback = [this, id](int ready)
     {
         if (ready & io::Reactor::Write)
@@ -196,6 +199,7 @@ void Server::send(ConnId id, const std::string& bytes)
 void Server::broadcast(const std::string& event, const base::Json& params)
 {
     const std::string line = Protocol::event(event, params);
+
     // sending can drop a connection: walk a snapshot of ids, never the map itself
     std::vector<ConnId> ids;
 
@@ -225,6 +229,7 @@ bool administrator()
     BYTE sid[SECURITY_MAX_SID_SIZE];
     DWORD size = sizeof sid;
     BOOL member = FALSE;
+
     return CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, sid, &size) &&
            CheckTokenMembership(nullptr, sid, &member) && member;
 }
@@ -250,6 +255,7 @@ HANDLE pipeInstance(const std::string& path, bool allowGroup, bool first)
     HANDLE handle = CreateNamedPipeA(path.c_str(), open,
                                      PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_NOWAIT | PIPE_REJECT_REMOTE_CLIENTS,
                                      PIPE_UNLIMITED_INSTANCES, kPipeBuffer, kPipeBuffer, 0, &sa);
+
     LocalFree(sd);
     return handle;
 }
@@ -259,6 +265,7 @@ HANDLE pipeInstance(const std::string& path, bool allowGroup, bool first)
 bool Server::openListener(const std::string& name, bool allowGroup, std::string* err)
 {
     m_path = "\\\\.\\pipe\\" + name;
+
     HANDLE handle = pipeInstance(m_path, allowGroup, true);
 
     if (handle == INVALID_HANDLE_VALUE)
@@ -273,6 +280,7 @@ bool Server::openListener(const std::string& name, bool allowGroup, std::string*
 
     m_listener = std::intptr_t(handle);
     m_allowGroup = allowGroup; // for the next instances
+
     const auto callback = [this]
     {
         poll();
@@ -291,6 +299,7 @@ void Server::hangUp(std::intptr_t handle)
 void Server::poll()
 {
     acceptPending();
+
     std::vector<ConnId> ids;
 
     for (const auto& entry : m_conns)
@@ -349,6 +358,7 @@ void Server::acceptPending()
     }
 
     const std::intptr_t connected = m_listener;
+
     m_listener = std::intptr_t(pipeInstance(m_path, m_allowGroup, false));
 
     if (HANDLE(m_listener) == INVALID_HANDLE_VALUE)
@@ -463,8 +473,10 @@ void prepare(int fd)
 {
     ::fcntl(fd, F_SETFD, FD_CLOEXEC);
     ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) | O_NONBLOCK);
+
 #ifdef SO_NOSIGPIPE
     const int one = 1;
+
     ::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
 #endif
 }
@@ -516,6 +528,7 @@ bool Server::openListener(const std::string& name, bool allowGroup, std::string*
     const std::string dir = path.substr(0, path.find_last_of('/') + 1);
     std::string tmpDir = dir + ".updraft-XXXXXX";
     std::string tmp = tmpDir + "/s"; // the same length once mkdtemp fills in the name
+
     const auto fail = [&](std::string why, int fd)
     {
         if (fd != -1)
@@ -552,6 +565,7 @@ bool Server::openListener(const std::string& name, bool allowGroup, std::string*
     }
 
     tmp = tmpDir + "/s";
+
     std::string why;
     const int fd = boundSocket(tmp, path, &why);
 
@@ -566,11 +580,14 @@ bool Server::openListener(const std::string& name, bool allowGroup, std::string*
     }
 
     ::rmdir(tmpDir.c_str());
+
     struct stat st{};
+
     m_socketInode = ::lstat(path.c_str(), &st) == 0 ? std::uint64_t(st.st_ino) : 0;
     m_path = path;
     m_listener = fd;
     m_allowGroup = allowGroup;
+
     const auto callback = [this](int)
     {
         acceptPending();
@@ -583,13 +600,16 @@ bool Server::openListener(const std::string& name, bool allowGroup, std::string*
 int Server::boundSocket(const std::string& tmp, const std::string& path, std::string* why)
 {
     sockaddr_un addr{};
+
     std::memcpy(addr.sun_path, tmp.c_str(), tmp.size() + 1);
     addr.sun_family = AF_UNIX;
+
     const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
 
     if (fd == -1)
     {
         *why = sysError("socket");
+
         return -1;
     }
 
@@ -598,6 +618,7 @@ int Server::boundSocket(const std::string& tmp, const std::string& path, std::st
     if (::bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) != 0)
     {
         *why = sysError("cannot bind " + path);
+
         ::close(fd);
         return -1;
     }
@@ -605,6 +626,7 @@ int Server::boundSocket(const std::string& tmp, const std::string& path, std::st
     if (::listen(fd, 16) != 0)
     {
         *why = sysError("cannot listen on " + path);
+
         ::close(fd);
         return -1;
     }

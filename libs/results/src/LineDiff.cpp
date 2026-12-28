@@ -91,6 +91,7 @@ void LineDiff::lineUp(std::span<const std::string> from, std::span<const std::st
     const std::size_t n = from.size();
     const std::size_t m = to.size();
     std::vector<std::uint16_t> list((n + 1) * (m + 1), 0);
+
     const auto at = [&](std::size_t row, std::size_t column) -> std::uint16_t&
     {
         return list[row * (m + 1) + column];

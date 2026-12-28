@@ -382,6 +382,7 @@ Json InstallerSpec::uninstallJson(const Uninstall& removal)
 Json InstallerSpec::licenseJson(const License& terms)
 {
     Json json;
+
     json.set("name", terms.name);
 
     if (!terms.textUrl.empty())
@@ -400,6 +401,7 @@ Json InstallerSpec::licenseJson(const License& terms)
 Json InstallerSpec::toJson() const
 {
     Json json;
+
     json.set("type", typeName(type)).set("timeout_min", timeoutMinutes);
 
     if (!args.empty())

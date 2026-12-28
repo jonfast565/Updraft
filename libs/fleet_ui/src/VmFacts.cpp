@@ -74,6 +74,7 @@ QString VmFacts::snapshotDetails(const Snapshot& s)
     const QString memory = s.memory == u"with"      ? QStringLiteral("with memory")
                            : s.memory == u"without" ? QStringLiteral("disk only")
                                                     : QStringLiteral("memory not known");
+
     return QStringList{ time, size, memory }.join(QStringLiteral(" · "));
 }
 
@@ -113,6 +114,7 @@ QString VmFacts::snapshotNote(const QString& state, int listed)
     const QString more =
         total > listed ? QStringLiteral(" %1 more are not listed here (made by hand, or older).").arg(total - listed)
                        : QString();
+
     return QStringLiteral("%1 when the agent last looked.%2")
         .arg(total == 1 ? QStringLiteral("1 snapshot") : QStringLiteral("%1 snapshots").arg(total), more);
 }

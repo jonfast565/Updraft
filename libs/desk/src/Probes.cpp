@@ -49,6 +49,7 @@ const std::pair<int, int>* Probes::at(std::uint64_t h) const
     }
 
     const auto it = m_places.find(h);
+
     return it == m_places.end() ? nullptr : &it->second;
 }
 

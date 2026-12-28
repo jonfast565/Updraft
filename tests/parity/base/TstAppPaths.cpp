@@ -30,6 +30,7 @@ QString systemBase()
 {
 #if defined(Q_OS_WIN)
     const QString pd = qEnvironmentVariable("ProgramData", QStringLiteral("C:/ProgramData"));
+
     return QDir::fromNativeSeparators(pd) + u'/' + appName();
 #elif defined(Q_OS_MACOS)
     return QStringLiteral("/Library/Application Support/") + appName();
@@ -104,6 +105,7 @@ QString ipcSocketName(Scope scope)
     }
 
     const QString rt = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+
     return (rt.isEmpty() ? userBase() : rt) + QStringLiteral("/updraft.sock");
 #endif
 }
@@ -121,6 +123,7 @@ public:
     void matchesWithAnotherHome()
     {
         const QByteArray saved = qgetenv("HOME");
+
         qputenv("HOME", "/nonexistent-home");
         check();
         qputenv("HOME", saved);
@@ -131,10 +134,13 @@ public:
     {
 #if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
         const QByteArray saved = qgetenv("XDG_RUNTIME_DIR");
+
         qunsetenv("XDG_RUNTIME_DIR");
+
         const std::string run = "/run/user/" + std::to_string(::getuid());
         const std::string folder =
             QFileInfo(QString::fromStdString(run)).isDir() ? run : AppPaths::stateDir(AppPaths::Scope::User);
+
         UPDRAFT_COMPARE(AppPaths::ipcSocketName(AppPaths::Scope::User), folder + "/updraft.sock");
 
         if (!saved.isNull())
@@ -150,7 +156,9 @@ private:
 #if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
         const QTemporaryDir runtime; // private to this user, as Qt wants it
         const QByteArray saved = qgetenv("XDG_RUNTIME_DIR");
+
         qputenv("XDG_RUNTIME_DIR", runtime.path().toUtf8());
+
         const auto restoreFolder = [&]
         {
             saved.isNull() ? qunsetenv("XDG_RUNTIME_DIR") : qputenv("XDG_RUNTIME_DIR", saved);

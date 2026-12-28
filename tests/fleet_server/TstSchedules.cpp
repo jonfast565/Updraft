@@ -23,6 +23,7 @@ fleet::Command scheduled(const std::string& id, std::int64_t serial, base::TimeP
 {
     fleet::Command command = Store::command(id, serial, CommandAction::RunScript, sent);
     command.machines = std::move(machines);
+
     command.schedule.emplace();
     command.schedule->name = "Clean up";
     command.schedule->kind = fleet::TaskSchedule::Kind::Rule;
@@ -55,6 +56,7 @@ public:
         for (const std::string& url : Store::urls())
         {
             Store store(url);
+
             store.push(scheduled("task", 1, store.daysAgo(20), 60), store.daysAgo(20));
             store.result("task", "applied", "scheduled", true, 20);
 
@@ -69,6 +71,7 @@ public:
             }
 
             const Json list = active(store);
+
             UPDRAFT_COMPARE(list.size(), std::size_t(1));
             UPDRAFT_COMPARE(list[0]["id"].asString(), std::string("task"));
             UPDRAFT_COMPARE(list[0]["name"].asString(), std::string("Clean up"));
@@ -76,8 +79,10 @@ public:
             UPDRAFT_COMPARE(list[0]["issued"].asString(),
                             base::Time::toIso(store.daysAgo(20) -
                                               std::chrono::minutes(1))); // when it was signed: "every" counts from it
+
             fleet::TaskSchedule read;
             std::string why;
+
             REQUIRE_MESSAGE(fleet::TaskSchedule::read(list[0]["schedule"],
                                                       *base::Time::parseIso(list[0]["issued"].asString()), &read, &why),
                             why);
@@ -90,9 +95,12 @@ public:
         for (const std::string& url : Store::urls())
         {
             Store store(url);
+
             store.push(scheduled("task", 1, store.daysAgo(2), 60, { Store::kMachine, Store::kOther }),
                        store.daysAgo(2));
+
             Json list = ended(store); // nobody took it while they could
+
             UPDRAFT_COMPARE(list.size(), std::size_t(1));
             UPDRAFT_COMPARE(list[0]["machines"]["silent"].asInt(), std::int64_t(2));
             store.result("task", "applied", "scheduled", true, 2);
@@ -119,9 +127,12 @@ public:
         for (const std::string& url : Store::urls())
         {
             Store store(url);
+
             store.push(scheduled("named", 1, store.now, 60), store.now);
+
             fleet::Command all = scheduled("all", 2, store.now, 60, {});
             all.allMachines = true;
+
             store.push(all, store.now);
             UPDRAFT_COMPARE(active(store).size(), std::size_t(2));
 
@@ -147,6 +158,7 @@ public:
         for (const std::string& url : Store::urls())
         {
             Store store(url);
+
             store.push(scheduled("task", 1, store.daysAgo(5), 60, { Store::kMachine, Store::kOther }),
                        store.daysAgo(5));
 
@@ -164,7 +176,9 @@ public:
             store.result(run(2, 8), "failed", "exit", true, 2);
             store.result(run(1, 8), "applied", "", true, 1);
             store.result(run(1, 17), "failed", "exit", true, 1, Store::kOther);
+
             const Json one = active(store)[0];
+
             UPDRAFT_COMPARE(one["last"].dump(), std::string(R"({"applied":1,"failed":1,"running":0})"));
             UPDRAFT_COMPARE(one["last_run"].asString(), base::Time::toIso(store.daysAgo(1)));
             store.result(run(0, 17), "applied", "started", false, 0, Store::kOther);
@@ -181,6 +195,7 @@ public:
         {
             Store store("sqlite:" + file);
             fleet::Command command = scheduled("task", 1, now, 30);
+
             store.push(command, now);
             store.result("task", "applied", "scheduled", true, 0);
             command = scheduled("gone", 2, now, 30);
@@ -189,22 +204,28 @@ public:
         }
 
         test::AccountsServer server(file);
+
         server.start();
         server.add("vera", accounts::Role::Viewer);
+
         const std::string vera = server.token("vera");
+
         UPDRAFT_COMPARE(server.call("GET", "/admin/schedules", "").status, 401);
         UPDRAFT_COMPARE(server.call("POST", "/admin/schedules", vera, Json()).status == 200, false);
         UPDRAFT_COMPARE(server.call("GET", "/admin/schedules", vera).body["schedules"][0]["id"].asString(),
                         std::string("task"));
         UPDRAFT_COMPARE(server.call("GET", "/admin/schedules?ended=1", vera).body["schedules"][0]["id"].asString(),
                         std::string("gone"));
+
         const auto ctl = [&](std::vector<std::string> args)
         {
             args.insert(args.begin(),
             {
                 "fleet", "schedules", "--server", server.base(), "--token-file", ::updraft::test::tokenFile(vera)
             });
+
             test::Process process;
+
             process.start(UPDRAFTCTL_EXE, args);
             REQUIRE(process.waitForFinished(60000));
             return std::pair(process.exitCode(), process.readAllStandardOutput() + process.readAllStandardError());

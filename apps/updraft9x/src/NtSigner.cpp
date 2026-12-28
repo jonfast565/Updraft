@@ -39,6 +39,7 @@ std::string NtSigner::problem(const std::string& file, const std::string& subjec
     if (check.result() != ERROR_SUCCESS)
     {
         char code[16];
+
         std::snprintf(code, sizeof code, "0x%08lX", static_cast<unsigned long>(check.result()));
         return check.result() == TRUST_E_NOSIGNATURE ? "The installer is not signed"
                                                      : std::string("Its signature is not good here (") + code + ")";

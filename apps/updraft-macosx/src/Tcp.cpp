@@ -22,6 +22,7 @@ std::unique_ptr<legacy::Stream> Tcp::connect(const std::string& server, int port
     if (getaddrinfo(server.c_str(), std::to_string(port).c_str(), &hints, &found) != 0)
     {
         *why = "that name is not known";
+
         return nullptr;
     }
 

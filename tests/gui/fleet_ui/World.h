@@ -3,7 +3,7 @@
 // | Description: The console's software page on a server with a repository, a catalogue and a        |
 // |              service account that may approve.                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../support/FleetPeople.h"
@@ -38,6 +38,7 @@ struct World : Fleet, FleetPeople
               })
     {
         std::string why;
+
         REQUIRE_MESSAGE(keys::KeyRing::shared().add(alex, &why), why);
         core.follow(&publishing);
         desk()->setPublishing(&publishing);
@@ -60,22 +61,34 @@ struct World : Fleet, FleetPeople
     void admit()
     {
         s.add("ada", accounts::Role::Admin);
+
         const std::string token = s.token("ada");
+
         s.enrol(token);
+
         std::string why;
         const auto round = certs::RenewalRound::parse(s.call("GET", "/admin/requests", token).body, &why);
+
         REQUIRE_MESSAGE(round, why);
+
         auto edited = round->edit(*certs::Issuer::with(fleet.root.back(), fleet.rootPair.secretKey, &why),
                                   certs::Certificate::trustIn(fleet.root.front()), &why);
+
         REQUIRE_MESSAGE(edited, why);
+
         const auto from = std::chrono::floor<std::chrono::seconds>(base::Time::now()) - std::chrono::minutes(5);
+
         UPDRAFT_COMPARE(edited->add(round->requests.at(0).request(),
                                     { Account::Kind::Service, "Berlin", { "policy", "settings", "software" }, {} },
                                     { from, from + std::chrono::hours(24 * 90) }),
                         std::string());
+
         const auto next = edited->finish(base::Time::now(), &why);
+
         REQUIRE_MESSAGE(next, why);
+
         const auto answer = s.call("POST", "/admin/trust", token, round->answer(*next, round->roots));
+
         REQUIRE_MESSAGE(answer.status == 200, answer.text);
     }
 
@@ -109,6 +122,7 @@ struct World : Fleet, FleetPeople
     void offer(const QString& id, const QVariantMap& more = {}) const
     {
         PackageForm* form = catalog()->form();
+
         catalog()->offer(id);
 
         for (auto it = more.cbegin(); it != more.cend(); ++it)
@@ -125,6 +139,7 @@ struct World : Fleet, FleetPeople
     const Catalog::Package& package(const char* id) const
     {
         const auto* found = store()->catalog().find(id);
+
         REQUIRE(found);
         return *found;
     }

@@ -2,7 +2,7 @@
 // | File:        TlsSocket.h                                                                         |
 // | Description: The connection of a test to a server, over TLS.                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Net.h"
@@ -170,6 +170,7 @@ private:
     bool retry(int r) const
     {
         const int result = SSL_get_error(m_ssl.get(), r);
+
         return result == SSL_ERROR_WANT_READ || result == SSL_ERROR_WANT_WRITE;
     }
 

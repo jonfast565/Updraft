@@ -3,7 +3,7 @@
 // | Description: A test setup for keeping system settings, over a computer that is a table, with its |
 // |              locks and clock.                                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Computer.h"
@@ -30,6 +30,7 @@ struct SystemKeeperBench
     {
         std::string why;
         const auto parsed = base::Json::parse(text, &why);
+
         REQUIRE_MESSAGE(parsed, why);
         return *parsed;
     }
@@ -51,6 +52,7 @@ struct SystemKeeperBench
     std::string is(const std::map<std::string, SystemState>& all, const std::string& id) const
     {
         const auto it = all.find(id);
+
         return it == all.end() ? "(nothing)" : SystemState::word(it->second.is);
     }
 

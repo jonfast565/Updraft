@@ -117,6 +117,7 @@ std::string PackageProducts::installNow(const ProductConfig& pc, const PackageTa
     }
 
     const Move move = moveFor(pc, *installed, target.version);
+
     return move.held.empty() ? submit(pc, move, now, std::move(done)) : "goes-back";
 }
 
@@ -142,6 +143,7 @@ std::string PackageProducts::heldBack(const ProductConfig& pc, const Move& m) co
     }
 
     const bool epoch = PackageManager::lacksEpoch(*m_runner.kind(), m.to, had);
+
     return epoch ? "the policy names " + m.to + " without its epoch, and " + had + " has one: write it as in " + had
                  : GoingBack::reason(had, m.to);
 }
@@ -193,6 +195,7 @@ std::string PackageProducts::submit(const ProductConfig& pc, const Move& move, b
     };
 
     const auto from = std::make_shared<std::string>(move.from);
+
     extras.again = [this, pc, from, to = move.to](PackageRunner::Extras& mine) -> std::string
     {
         const auto installed = installedNow(pc);
@@ -204,6 +207,7 @@ std::string PackageProducts::submit(const ProductConfig& pc, const Move& move, b
 
         const Move now = moveFor(pc, *installed, to);
         *from = now.from;
+
         mine.downgrade = now.downgrade;
         return now.held.empty() ? "" : "goes-back";
     };

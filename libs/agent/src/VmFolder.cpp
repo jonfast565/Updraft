@@ -46,6 +46,7 @@ std::string VmFolder::remove(const std::string& folder, const std::string& id)
     }
 
     std::error_code ec;
+
     std::filesystem::remove_all(Fs::path(folder), ec);
     return ec ? "deleted, but the folder stays: " + ec.message() : std::string();
 }

@@ -2,7 +2,7 @@
 // | File:        AssocNames.h                                                                        |
 // | Description: The names an association is filed under.                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Text.h"
@@ -46,6 +46,7 @@ public:
     static std::string defaultProgId(const OpEnv& env, const std::string& ext)
     {
         const std::string text = asciiLower(alnum(ext));
+
         return appBase(env).substr(0, 39 - 1 - text.size()) + "." + text;
     }
 
@@ -54,6 +55,7 @@ public:
     static std::string registeredAppName(const OpEnv& env)
     {
         std::string product = env.prog.name.empty() ? env.prog.product : env.prog.name;
+
         std::erase(product, '\\');
         product = base::Text::trimmedUnicode(product);
         return product.empty() ? appBase(env) : product;

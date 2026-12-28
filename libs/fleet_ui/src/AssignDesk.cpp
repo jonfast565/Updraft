@@ -42,6 +42,7 @@ QString AssignDesk::day(const QJsonValue& at)
 bool AssignDesk::matches(const QString& search, const QString& text)
 {
     const QStringList wanted = search.split(u' ', Qt::SkipEmptyParts);
+
     const auto cmp = [&](const QString& w)
     {
         return text.contains(w, Qt::CaseInsensitive);
@@ -62,6 +63,7 @@ AssignDesk::AssignDesk(ConsoleCore* core, CatalogStore* store, QObject* parent)
     m_live.setTopics({ QStringLiteral("assignments") });
     m_live.setInterval(60000);
     connect(&m_live, &LiveTimer::timeout, this, &AssignDesk::load);
+
     const auto begin = [this]
     {
         if (m_live.isActive())
@@ -82,6 +84,7 @@ AssignDesk::AssignDesk(ConsoleCore* core, CatalogStore* store, QObject* parent)
     };
 
     connect(core->client(), &QtFleetClient::connectionChanged, this, std::move(onConnectionChanged));
+
     auto onChanged = [this, begin]
     {
         if (m_core->session()->session())
@@ -96,6 +99,7 @@ AssignDesk::AssignDesk(ConsoleCore* core, CatalogStore* store, QObject* parent)
     connect(store, &CatalogStore::changed, this, &AssignDesk::show); // names come from these
     connect(core->sorting(), &FleetSorting::changed, this, &AssignDesk::show);
     connect(core->client(), &QtFleetClient::machinesChanged, this, &AssignDesk::show);
+
     const auto onFinished = [this](qint64 id)
     {
         m_core->showNotice(tr("Assigned."), Tone::Success);
@@ -178,6 +182,7 @@ void AssignDesk::loadOne()
     }
 
     const QString path = pathOfChosen();
+
     auto done = [self = QPointer(this), path](int status, const QJsonObject& body)
     {
         if (!self || status != 200 || path != self->pathOfChosen())
@@ -200,12 +205,14 @@ QString AssignDesk::pathOfChosen() const
 QString AssignDesk::packageName(const QString& id) const
 {
     const auto* found = m_store->catalog().find(id.toStdString());
+
     return found ? q(found->name) : id;
 }
 
 QString AssignDesk::machineName(const QString& id) const
 {
     const QJsonObject machine = m_core->machineById(id);
+
     return machine.isEmpty() ? id.left(12) : MachinesModel::displayName(machine);
 }
 
@@ -246,12 +253,14 @@ MachineSelector AssignDesk::targetOf(const QJsonObject& a)
 {
     const auto parsed =
         Json::parse(QJsonDocument(a.value(u"target").toObject()).toJson(QJsonDocument::Compact).toStdString());
+
     return (parsed ? MachineSelector::parse(*parsed, nullptr) : std::nullopt).value_or(MachineSelector());
 }
 
 QString AssignDesk::whoOf(const QJsonObject& a) const
 {
     const MachineSelector selector = targetOf(a);
+
     const auto said = [this](const MachineSelector::Part& p)
     {
         return SelectorModel::said(p, m_core->client()->machines(), *m_core->sorting());
@@ -264,6 +273,7 @@ QString AssignDesk::whoOf(const QJsonObject& a) const
 void AssignDesk::show()
 {
     QList<QVariantMap> rows;
+
     const auto row = [&](const QString& key, const QString& group, const QString& text, const QString& line, Tone tone)
     {
         if (!matches(m_search, text + u' ' + line))
@@ -305,6 +315,7 @@ void AssignDesk::show()
     for (const QJsonValue& v : m_assigned)
     {
         const qint64 asks = v[u"asks"].toInteger();
+
         row(QStringLiteral("assigned:%1").arg(v[u"id"].toInteger()),
             v[u"standing"].toBool() ? tr("Standing") : tr("Once"), nameOf(v.toObject()),
             tr("%1: %2").arg(whoOf(v.toObject()), stateOf(v)), asks > 0 ? Tone::Warning : Tone::Neutral);
@@ -337,6 +348,7 @@ QString AssignDesk::stateOf(const QJsonValue& v)
 {
     const qint64 asks = v[u"asks"].toInteger();
     const qint64 missing = v[u"missing"].toInteger();
+
     return asks > 0      ? (asks == 1 ? tr("1 more matches") : tr("%1 more match").arg(asks))
            : missing > 0 ? tr("%1 of %2 installed")
                                .arg(v[u"has"].toInteger())
@@ -483,6 +495,7 @@ QVariantList AssignDesk::facts() const
     }
 
     QVariantList out;
+
     const auto fact = [&](const QString& label, const QString& value)
     {
         if (value.isEmpty())
@@ -534,6 +547,7 @@ QVariantList AssignDesk::facts() const
 QString AssignDesk::asks() const
 {
     const qint64 n = request() ? 0 : one().value(u"asks").toInteger();
+
     return n == 0   ? QString()
            : n == 1 ? tr("1 more machine matches. It gets nothing until you confirm.")
                     : tr("%1 more machines match. They get nothing until you confirm.").arg(n);
@@ -542,6 +556,7 @@ QString AssignDesk::asks() const
 bool AssignDesk::failed() const
 {
     const QJsonArray rows = m_detail[u"rows"].toArray();
+
     const auto matches = [](const QJsonValue& r)
     {
         return r[u"why"].toString() == u"failed" || r[u"why"].toString() == u"removed";
@@ -604,6 +619,7 @@ void AssignDesk::showRows()
     };
 
     std::ranges::stable_sort(all, isBefore);
+
     QList<QVariantMap> rows;
 
     for (const auto& [rank, row] : all)

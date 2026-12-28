@@ -3,7 +3,7 @@
 // | Description: Tells the person's own mouse and keyboard from what SendInput made: Windows marks   |
 // |              the latter.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/LocalHold.h"
@@ -53,6 +53,7 @@ private:
     void hook()
     {
         const HINSTANCE self = GetModuleHandleW(nullptr);
+
         m_mouse = SetWindowsHookExW(WH_MOUSE_LL, &onMouse, self, 0);
         m_keys = SetWindowsHookExW(WH_KEYBOARD_LL, &onKey, self, 0);
         m_hooked = m_mouse && m_keys;
@@ -89,6 +90,7 @@ private:
         }
 
         const DWORD which = k.scanCode | (k.flags & LLKHF_EXTENDED ? 0x100u : 0u);
+
         return answer(s_hold.key(which, k.vkCode == VK_ESCAPE, !(k.flags & LLKHF_UP)), code, w, l);
     }
 

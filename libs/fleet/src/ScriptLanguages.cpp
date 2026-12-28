@@ -24,12 +24,14 @@ std::vector<Def> ScriptLanguages::makeTable()
     const std::vector<std::string> unix{ "macos", "linux", "haiku" };
     const std::vector<std::string> everywhere{ "macos", "linux", "windows", "haiku" };
     const std::vector<std::string> windows{ "windows" };
+
     // the last ones: docs/old-systems.md
     const std::vector<std::string> shells{ "macos", "linux", "haiku", "macosx" };
     const std::vector<std::string> batch{ "windows", "windows9x" };
     const std::vector<std::string> apple{ "macos", "macosx", "macos9" };
     const auto Lf = Def::Eol::Lf;
     const auto Crlf = Def::Eol::Crlf;
+
     // None of them reads a profile, an rc file or an options variable (the agent also scrubs the environment).
     return
     {
@@ -289,6 +291,7 @@ std::string ScriptLanguages::withoutMinorVersion(std::string name)
     for (std::size_t dot = name.rfind('.'); dot != std::string::npos && dot > 0; dot = name.rfind('.'))
     {
         const std::string tail = name.substr(dot + 1);
+
         const auto matches = [](char c)
         {
             return c >= '0' && c <= '9';
@@ -325,6 +328,7 @@ std::string ScriptLanguages::codes(const std::vector<std::string>& items, const 
 const std::vector<Def>& ScriptLanguages::all()
 {
     static const std::vector<Def> table = makeTable();
+
     return table;
 }
 
@@ -354,12 +358,14 @@ const std::vector<std::string>& ScriptLanguages::ids()
 
         return out;
     }();
+
     return names;
 }
 
 std::string ScriptLanguages::displayName(std::string_view id)
 {
     const Def* definition = find(id);
+
     return definition ? definition->name : std::string(id);
 }
 
@@ -428,6 +434,7 @@ ScriptLanguages::Detected ScriptLanguages::detect(std::string_view fileName, std
 std::string ScriptLanguages::shebangProgram(std::string_view body)
 {
     const auto currentShebangWords = shebangWords(body);
+
     return currentShebangWords.empty() ? std::string() : baseName(currentShebangWords[0]);
 }
 
@@ -460,6 +467,7 @@ std::string ScriptLanguages::fileBytes(std::string_view id, std::string_view bod
 {
     const Def* definition = find(id);
     const bool add = definition && definition->utf8Bom && body.substr(0, kBom.size()) != kBom;
+
     return (add ? std::string(kBom) : std::string()) + std::string(body);
 }
 
@@ -471,6 +479,7 @@ std::string ScriptLanguages::markdown()
     for (const Def& d : all())
     {
         const std::string args = Text::join(d.before, " ");
+
         out += "| " + code(d.id) + " | " + d.name + " | " + codes(d.extensions, ".") + " | " + codes(d.shebangs) +
                " | " + d.platformNames() + " | " +
                code(d.program + (args.empty() ? "" : " " + args) + " " + d.fileName) + " | " +

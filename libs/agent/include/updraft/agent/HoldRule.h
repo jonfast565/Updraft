@@ -4,7 +4,7 @@
 // |              a scheduled time, an attended installer, or, fetched ahead of time, a rollout that  |
 // |              has not reached this machine yet ("rollout") or an announced next release ("next"). |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
@@ -37,11 +37,14 @@ public:
         const bool ahead = fetchedAhead(newReason);
         const bool oldAhead = fetchedAhead(oldReason);
         Merge currentMerge;
+
         // a package fetched ahead of time never replaces the release that is waiting for this machine's own target
         currentMerge.keepOld = ahead && !oldVersion.empty() && !same && !oldAhead;
+
         // once a package fetched ahead becomes this machine's update, its waiting time starts then
         currentMerge.keepSince = same && !(oldAhead && !ahead);
         currentMerge.keepApproval = same;
+
         return currentMerge;
     }
 };

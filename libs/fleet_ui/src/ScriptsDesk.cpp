@@ -39,6 +39,7 @@ ScriptsDesk::ScriptsDesk(ConsoleCore* core, QObject* parent)
     m_timer.setInterval(kPollMs);
     connect(&m_timer, &LiveTimer::timeout, this, &ScriptsDesk::poll);
     connect(core->client(), &QtFleetClient::machinesChanged, this, &ScriptsDesk::rebuild); // their names
+
     const auto onKeysChanged = [this](bool given)
     {
         m_tried = m_tried || given;
@@ -105,6 +106,7 @@ void ScriptsDesk::fetch()
 
     const QString path =
         m_machine.isEmpty() ? QStringLiteral("/admin/jobs") : QStringLiteral("/admin/jobs?machine=%1").arg(m_machine);
+
     auto done = [this, self = QPointer(this), round = m_round](int status, const QJsonObject& body)
     {
         if (self && round == m_round)
@@ -120,6 +122,7 @@ void ScriptsDesk::fetch()
 void ScriptsDesk::take(int status, const QJsonObject& body)
 {
     const QString message = body.value(u"message").toString();
+
     m_problem = status == 200       ? QString()
                 : status == 0       ? tr("The fleet server can't be reached.")
                 : message.isEmpty() ? tr("The server answered %1.").arg(status)
@@ -218,6 +221,7 @@ void ScriptsDesk::moveToChosen(const QList<QVariantMap>& rows)
 QString ScriptsDesk::nameOf(const QString& machine) const
 {
     const QJsonObject object = m_core->machineById(machine);
+
     return object.isEmpty() ? machine.left(12) : MachinesModel::displayName(object);
 }
 
@@ -354,6 +358,7 @@ void ScriptsDesk::put(const QSet<QString>& keys, const QString& cursor)
 {
     m_chosen = keys;
     m_cursor = cursor;
+
     QList<QVariantMap> rows = m_list.rows();
 
     for (QVariantMap& r : rows)
@@ -459,6 +464,7 @@ QList<QJsonObject> ScriptsDesk::jobs() const
 QJsonObject ScriptsDesk::job() const
 {
     const auto all = jobs();
+
     return all.size() == 1 ? all.first() : QJsonObject();
 }
 
@@ -576,6 +582,7 @@ QString ScriptsDesk::actsNote() const
     };
 
     const bool any = std::any_of(std::begin(kOps), std::end(kOps), matches);
+
     return any ? QString() : tr("None of these can be stopped or paused.");
 }
 
@@ -652,6 +659,7 @@ void ScriptsDesk::fetchScript()
         }
 
         const QString message = body.value(u"message").toString();
+
         m_noScript = !message.isEmpty() ? message
                      : status == 0      ? tr("The fleet server can't be reached.")
                                         : tr("The script can't be loaded.");
@@ -672,7 +680,9 @@ void ScriptsDesk::showScript(const QJsonObject& answer, const std::optional<Appr
     m_language = approvedHere ? approvedHere->interpreter : QString::fromStdString(m_whole.interpreter);
     m_body = approvedHere ? approvedHere->body.toUtf8() : QByteArray::fromStdString(m_whole.body);
     m_settings = m_whole.interpreter.empty() ? QString() : settingsText(m_whole);
+
     const QString removed = RemovedText::note(answer, tr("The command"));
+
     m_sealed = m_source == Source::None && answer.contains(u"sealed") ? QStringLiteral("no-key") : QString();
     m_noScript = m_source != Source::None || locked() ? QString()
                  : !removed.isEmpty()                 ? removed
@@ -723,6 +733,7 @@ QList<QVariantMap> ScriptsDesk::checkRows(const fleet::Script& script, const QJs
     }
 
     QList<QVariantMap> rows;
+
     const auto add = [&rows](const QString& name, const QString& what, const std::optional<bool>& pass)
     {
         rows << QVariantMap

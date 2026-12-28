@@ -174,6 +174,7 @@ Desk::End Desk::run(const fleet::Command& c, const fleet::ApprovedBy& by, const 
     Screen& screen = *m_host.screen();
     const std::string link =
         Crypto::toHex(Crypto::hmacSha256("updraft old desk link " + grant.session, me.key.substr(0, 32))).substr(0, 32);
+
     const auto post = [&](const base::Json& body, int* status, base::Json* answer)
     {
         return relay(grant.session, body, status, answer);
@@ -185,6 +186,7 @@ Desk::End Desk::run(const fleet::Command& c, const fleet::ApprovedBy& by, const 
     options.maxFps = m_config.maxFps;
     const int minutes = std::min(grant.minutes, m_config.maxMinutes);
     options.longest = std::uint64_t(minutes) * 60 * 1000;
+
     const auto sendRecord = [&line](std::string record)
     {
         line.send(std::move(record));
@@ -196,11 +198,13 @@ Desk::End Desk::run(const fleet::Command& c, const fleet::ApprovedBy& by, const 
     };
 
     DeskSession session(screen, options, std::move(secure->channel), screen.milliseconds(), { sendRecord, isWaiting });
+
     line.send(Handshake::encode({ keys.publicKey, me.key.substr(32), proof->signature }));
     m_host.working("Showing this screen to " + by.describe());
     serve(session, line, { by.describe(), what(c), secure->code, minutes });
 
     const DeskEnding ending = DeskEnding::of(session.reason());
+
     return { ending.outcome, ending.code(), ending.words + session.counts(screen.milliseconds()).text() };
 }
 
@@ -208,10 +212,12 @@ void Desk::serve(DeskSession& session, DeskLink& link, const Screen::Banner& ban
 {
     Screen& screen = *m_host.screen();
     const ShownBanner shown(screen);
+
     const auto goOn = [&]
     {
         Screen::Banner otherBanner = banner;
         otherBanner.minutes = int((session.left(screen.milliseconds()) + 59999) / 60000);
+
         screen.show(otherBanner);
         screen.idle(0);
         session.tick(screen.milliseconds());
@@ -227,10 +233,12 @@ void Desk::serve(DeskSession& session, DeskLink& link, const Screen::Banner& ban
         {
             // On a slow computer a request takes longer than the picture: then it is worth to have more in it.
             session.draw(screen.milliseconds(), std::clamp(int(took / 2), DeskSession::kReading, 1500), link.most());
+
             const std::uint64_t began = screen.milliseconds();
             std::vector<std::string> in;
             const auto turn = link.turn(kHold, &in);
             const std::uint64_t now = screen.milliseconds();
+
             took = now - began;
             link.took(took);
 

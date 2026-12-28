@@ -126,12 +126,14 @@ void FleetSettings::loadStates()
     };
 
     const auto fail = [](const QString&) {};
+
     ask(kPath + QStringLiteral("/states"), By::Timer, take, fail);
 }
 
 SystemReport::States FleetSettings::statesOf(const QString& machine) const
 {
     const auto it = m_states.find(machine);
+
     return it == m_states.end() ? SystemReport::States{} : it->second;
 }
 
@@ -156,6 +158,7 @@ Json FleetSettings::settingsOf(const Place& p) const
     };
 
     const auto it = std::ranges::find_if(m_layers, hasPlace);
+
     return it == m_layers.end() ? Json(Json::Object{}) : it->settings;
 }
 
@@ -233,6 +236,7 @@ void FleetSettings::loadMachine(const QString& id, By by)
     }
 
     m_machineId = id;
+
     auto take = [this, id](const Json& body)
     {
         if (id != m_machineId)
@@ -289,6 +293,7 @@ QString FleetSettings::noteFor(const Json& machine, const QString& path)
     }
 
     const auto& no = seen["ignored"].array();
+
     const auto matches = [&](const Json& i)
     {
         return q(i.asString()) == path;
@@ -354,6 +359,7 @@ void FleetSettings::loadWaiting(std::function<void(const Waiting&, const QString
 
         std::string why;
         const auto all = status == 200 ? MachineDesk::waiting(body, &why) : std::nullopt;
+
         done(all.value_or(Waiting{}), all ? QString()
                                       : status == 200
                                           ? QStringLiteral("The server's answer can't be used: %1.").arg(q(why))

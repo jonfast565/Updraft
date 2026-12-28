@@ -32,8 +32,10 @@ void CurlHttpClient::initCurl()
 std::string CurlHttpClient::tlsBackend()
 {
     std::call_once(g_curlInit, &initCurl);
+
     const char* v = curl_version_info(CURLVERSION_NOW)->ssl_version;
     const std::string text = v ? v : "";
+
     return text.substr(0, text.find_first_of(" /"));
 }
 
@@ -131,6 +133,7 @@ void CurlHttpClient::Engine::remove(CURL* easy)
     }
 
     const auto keep = it->second; // the call may be gone once it leaves the map
+
     m_calls.erase(it);
     curl_multi_remove_handle(m_multi, easy);
 }
@@ -210,6 +213,7 @@ int CurlHttpClient::Engine::onTimer(CURLM*, long ms, void* self)
 void CurlHttpClient::Engine::act(curl_socket_t s, int flags)
 {
     int running = 0;
+
     m_inCurl = true;
     curl_multi_socket_action(m_multi, s, flags, &running);
     m_inCurl = false;
@@ -241,6 +245,7 @@ void CurlHttpClient::Engine::settle()
         }
 
         const auto call = it->second;
+
         m_calls.erase(it);
         curl_multi_remove_handle(m_multi, easy);
         call->finish(code); // may send() again: we are outside curl here

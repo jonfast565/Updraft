@@ -96,6 +96,7 @@ const ToolsRule kTools[] =
 std::string GuestProbe::firstLine(const std::string& path)
 {
     const auto text = base::Fs::readFile(path, 4096);
+
     return text ? Text::trimmed(text->substr(0, text->find('\n'))) : std::string();
 }
 
@@ -164,6 +165,7 @@ std::string GuestProbe::windowsService(const std::string& hypervisor)
     };
 
     const auto* rule = std::find_if(std::begin(kTools), std::end(kTools), matches);
+
     return rule == std::end(kTools) ? std::string() : rule->windowsService;
 }
 
@@ -192,6 +194,7 @@ std::string GuestProbe::toolsFrom(const std::string& hypervisor, const std::vect
     };
 
     const bool running = std::ranges::any_of(processes, files);
+
     return running ? "running" : "absent";
 }
 
@@ -212,6 +215,7 @@ GuestProbe::Facts GuestProbe::fromRoot(const std::string& root)
     {
         const auto cpu = base::Fs::readFile(root + "/proc/cpuinfo", 1 << 20);
         const bool x86 = cpu && cpu->find("\nflags") != std::string::npos;
+
         facts.hypervisor = !x86 ? "unknown" : cpu->find(" hypervisor") != std::string::npos ? "unknown" : "none";
     }
 
@@ -224,6 +228,7 @@ GuestProbe::Facts GuestProbe::fromRoot(const std::string& root)
     for (; !ec && it != end; it.increment(ec))
     {
         const std::string pid = it->path().filename().string();
+
         const auto matches = [](char c)
         {
             return c >= '0' && c <= '9';
@@ -252,6 +257,7 @@ GuestProbe::Facts GuestProbe::mac()
     }
 
     char model[128] = {};
+
     size = sizeof model - 1;
 
     if (sysctlbyname("hw.model", model, &size, nullptr, 0) != 0)
@@ -343,6 +349,7 @@ GuestProbe::Facts GuestProbe::windows()
 
     const std::string service = windowsService(facts.hypervisor);
     const std::string state = service.empty() ? std::string() : serviceState(service);
+
     facts.guestTools = state.empty() ? "unknown" : state;
 #endif
     return facts;

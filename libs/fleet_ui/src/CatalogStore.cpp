@@ -37,6 +37,7 @@ CatalogStore::CatalogStore(ConsoleCore* core, QObject* parent)
     connect(&m_live, &LiveTimer::timeout, this, &CatalogStore::load);
     connect(core->sorting(), &FleetSorting::changed, this, &CatalogStore::changed); // it says who may
     connect(core->fleetTrust(), &FleetTrust::changed, this, &CatalogStore::changed);
+
     const auto onConnectionChanged = [this](bool ok)
     {
         if (ok && m_from.empty())
@@ -52,6 +53,7 @@ CatalogStore::CatalogStore(ConsoleCore* core, QObject* parent)
 void CatalogStore::setPublishing(Publishing* publishing)
 {
     m_publishing = publishing;
+
     const auto onChanged = [this]
     {
         if (place() != m_from)
@@ -72,6 +74,7 @@ std::string CatalogStore::place() const
     }
 
     const auto& to = m_publishing->destination();
+
     return to.toJson().dump() + (byServer() ? to.server : std::string());
 }
 
@@ -129,10 +132,12 @@ void CatalogStore::load()
     }
 
     m_loading = true;
+
     const auto readFiles = [self = QPointer(this), to = m_publishing->destination(),
                             from = m_from](const std::string& token) -> std::function<void()>
     {
         const PolicyPublisher there(to, token);
+
         return [self, from, catalog = there.catalog(), policy = there.current()]
         {
             if (!self)
@@ -161,6 +166,7 @@ void CatalogStore::load()
 void CatalogStore::took(const base::Result<File>& catalog, const base::Result<File>& policy)
 {
     auto editor = catalog ? CatalogEditor::parse(catalog->json) : base::Result<CatalogEditor>(catalog.error());
+
     m_problem = editor ? QString() : q(editor.error().message);
 
     if (editor)
@@ -208,6 +214,7 @@ QString CatalogStore::versionOf(const std::string& package) const
     const auto of = [](const auto& channels)
     {
         const auto it = channels.find("stable");
+
         return it == channels.end() ? channels.begin() : it;
     };
 
@@ -234,6 +241,7 @@ QString CatalogStore::approvedVersionOf(const std::string& package) const
                           ->trust()
                           .vouched(DocumentKind::Policy, Right::kPolicy, m_policyFile.json, m_policyFile.signature, now)
                           .empty();
+
     return good ? versionOf(package) : QString();
 }
 
@@ -271,6 +279,7 @@ void CatalogStore::fetch(const QString& hash)
                                to = m_publishing->destination()](const std::string& token) -> std::function<void()>
     {
         const auto png = PolicyPublisher(to, token).icon(hash.toStdString());
+
         return [self, hash,
                 bytes = png && SoftwareIcon::is(*png, hash.toStdString(), false) ? QByteArray::fromStdString(*png)
                                                                                  : QByteArray()]
@@ -303,6 +312,7 @@ void CatalogStore::submit(Edit edit, Done done)
     }
 
     const ApprovalQuestion question = edit.question;
+
     auto then = [self = QPointer(this), edit = std::move(edit), done = std::move(done)](const keys::KeyRef& key)
     {
         if (self)
@@ -322,6 +332,7 @@ void CatalogStore::approveAgain(Done done)
     }
 
     CatalogChanges changes;
+
     changes.add(Json().set("do", "resign"));
 
     if (byServer())
@@ -368,9 +379,11 @@ std::string CatalogStore::approve(Grant g, const std::string& key, Json* change)
 
     g.number = m_editor.nextNumber(g.package, now);
     g.issued = std::chrono::floor<std::chrono::seconds>(now);
+
     const std::string text = g.dump();
     *change =
         Json().set("do", "grant").set("text", text).set("signatures", Signatures::file(DocumentKind::Grant, text, key));
+
     return {};
 }
 
@@ -383,6 +396,7 @@ void CatalogStore::begin(Edit edit, const keys::KeyRef& ref, Done done)
 
     m_busy = true;
     emit changed();
+
     const auto key = ref.none() ? ApprovalKey() : ApprovalKey::load(ref);
 
     if (!ref.none() && !key.ok())
@@ -417,11 +431,13 @@ void CatalogStore::begin(Edit edit, const keys::KeyRef& ref, Done done)
 
     // the picture first: a catalogue never names one that is not there
     const std::string mine = byServer() ? m_core->client()->token() : std::string();
+
     const auto publishPicture = [self = QPointer(this), to = m_publishing->destination(), mine, icon = *edit.icon,
                                  of = edit.pictured, changes, key = key.key,
                                  done](const std::string& token) -> std::function<void()>
     {
         const auto put = PolicyPublisher(to, mine.empty() ? token : mine).publishIcon(icon.png, icon.plain);
+
         return [self, put, of, changes, key, done]() mutable
         {
             if (!self)
@@ -469,6 +485,7 @@ void CatalogStore::askServer(const CatalogChanges& changes, Done done)
     const Json body = Json()
                           .set("base", m_file.json.empty() ? std::string() : base::Crypto::sha256Hex(m_file.json))
                           .set("changes", changes.toJson());
+
     auto onAnswer = [self = QPointer(this), done = std::move(done)](int status, const QJsonObject& answer)
     {
         if (!self)
@@ -514,6 +531,7 @@ void CatalogStore::publish(CatalogEditor editor, const std::string& key, Done do
                                 : now->json != before.json
                                     ? "Someone else changed the catalogue. Review it again."
                                     : there.publishCatalog({ made.json, made.signature }, trust).why;
+
         return [self, why, done]
         {
             if (self)

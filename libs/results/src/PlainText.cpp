@@ -61,6 +61,7 @@ std::size_t PlainText::pastString(std::string_view s, std::size_t i)
 std::string PlainText::clean(std::string_view s)
 {
     std::string out;
+
     out.reserve(s.size());
 
     for (std::size_t i = 0; i < s.size();)

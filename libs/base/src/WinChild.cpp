@@ -96,6 +96,7 @@ bool WinChild::spawn(const std::string& program, const std::vector<std::string>&
     }
 
     openNulls(&sa, &ends);
+
     STARTUPINFOW si{};
     si.cb = sizeof si;
     si.dwFlags = STARTF_USESTDHANDLES;
@@ -105,15 +106,18 @@ bool WinChild::spawn(const std::string& program, const std::vector<std::string>&
     std::vector<std::string> argv{ WinProgram::native(program) };
 
     argv.insert(argv.end(), args.begin(), args.end());
+
     const std::string line = Process::windowsCommandLine(argv);
     std::wstring wideLine = Fs::path(line).wstring();
     const std::wstring wideDir = Fs::path(m_options.workingDir).wstring();
     EnvBlock env(m_options.environment ? &*m_options.environment : nullptr);
+
     // in a job object, the child starts suspended so nothing it starts can run before it is in the job
     const DWORD flags = CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | (m_options.processGroup ? CREATE_SUSPENDED : 0);
     const BOOL ok =
         !argv.front().empty() && CreateProcessW(nullptr, wideLine.data(), nullptr, nullptr, TRUE, flags, env.windows(),
                                                 wideDir.empty() ? nullptr : wideDir.c_str(), &si, &m_pi);
+
     // asked for at once: closing the pipes may change it
     const DWORD error = argv.front().empty() ? ERROR_FILE_NOT_FOUND : GetLastError();
 
@@ -347,7 +351,9 @@ bool WinChild::readFrom(HANDLE* pipe, const std::function<void(std::string_view)
     if (!PeekNamedPipe(*pipe, nullptr, 0, nullptr, &avail, nullptr))
     {
         CloseHandle(*pipe);
+
         *pipe = nullptr;
+
         return false;
     }
 
@@ -361,7 +367,9 @@ bool WinChild::readFrom(HANDLE* pipe, const std::function<void(std::string_view)
     if (!ReadFile(*pipe, buf, std::min<DWORD>(avail, sizeof buf), &n, nullptr) || n == 0)
     {
         CloseHandle(*pipe);
+
         *pipe = nullptr;
+
         return false;
     }
 
@@ -419,6 +427,7 @@ void WinChild::finish()
     }
 
     DWORD code = 0;
+
     GetExitCodeProcess(m_pi.hProcess, &code);
 
     if (m_out.outputTooLarge)

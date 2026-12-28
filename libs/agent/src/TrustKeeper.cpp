@@ -25,6 +25,7 @@ constexpr const char* kEtag = "trust.etag";
 Trust TrustKeeper::rooted(const AgentConfig& c)
 {
     const auto root = certs::Certificate::parse(c.rootCertificate, nullptr);
+
     return root ? certs::Certificate::trustIn(*root) : Trust();
 }
 
@@ -129,6 +130,7 @@ bool TrustKeeper::take(const std::string& json, const std::string& sigFile, cons
         }
 
         const bool moved = next.root() != m_trust.root();
+
         m_trust = std::move(next);
 
         if (moved)
@@ -157,6 +159,7 @@ bool TrustKeeper::take(const std::string& json, const std::string& sigFile, cons
 Json TrustKeeper::report() const
 {
     Json json = Json().set("root", KeyFingerprint::of(m_trust.root())).set("serial", m_trust.serial());
+
     return m_problem.empty() ? json : json.set("problem", m_problem);
 }
 

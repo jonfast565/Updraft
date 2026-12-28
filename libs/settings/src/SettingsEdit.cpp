@@ -159,6 +159,7 @@ std::vector<std::string> SettingsEdit::words() const
     for (const Change& c : changes)
     {
         const auto name = SettingWords::of(c.path);
+
         all.push_back(name.section + ": " + name.name + " " + verb(c.what).word);
     }
 

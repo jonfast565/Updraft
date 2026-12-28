@@ -21,6 +21,7 @@ void RemoveWizard::show()
 {
     const Page page = m_removal.page();
     const std::string why = m_removal.whyNot();
+
     hidePage();
     say(IDC_TITLE, m_removal.title());
     say(IDC_TEXT, m_removal.text());

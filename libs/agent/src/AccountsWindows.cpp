@@ -47,6 +47,7 @@ std::string narrow(const wchar_t* s)
 std::wstring wide(const std::string& s)
 {
     const std::u16string text = base::Text::toUtf16(s);
+
     return std::wstring(text.begin(), text.end());
 }
 
@@ -65,6 +66,7 @@ std::string sidText(PSID sid)
     }
 
     const std::string out = narrow(text);
+
     LocalFree(text);
     return out;
 }
@@ -105,6 +107,7 @@ std::optional<std::vector<BYTE>> sidOf(const std::wstring& account)
     DWORD domain = 256;
     wchar_t where[256];
     SID_NAME_USE use;
+
     // with the computer's name, so that an account of its domain is never meant
     if (!LookupAccountNameW(nullptr, (std::wstring(computer) + L"\\" + account).c_str(), sid.data(), &size, where,
                             &domain, &use) ||
@@ -150,8 +153,10 @@ std::string ownSid()
     }
 
     alignas(TOKEN_USER) BYTE buffer[sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE];
+
     DWORD size = 0;
     const bool ok = GetTokenInformation(token, TokenUser, buffer, sizeof buffer, &size);
+
     CloseHandle(token);
     return ok ? sidText(reinterpret_cast<TOKEN_USER*>(buffer)->User.Sid) : std::string();
 }
@@ -243,6 +248,7 @@ std::string WindowsAccounts::apply(const Change& c)
         }
 
         LOCALGROUP_MEMBERS_INFO_0 one{ sid->data() };
+
         return problemOf(c.op == Op::Admin
                              ? NetLocalGroupAddMembers(nullptr, group.c_str(), 0, reinterpret_cast<LPBYTE>(&one), 1)
                              : NetLocalGroupDelMembers(nullptr, group.c_str(), 0, reinterpret_cast<LPBYTE>(&one), 1));

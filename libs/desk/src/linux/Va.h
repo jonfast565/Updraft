@@ -2,7 +2,7 @@
 // | File:        Va.h                                                                                |
 // | Description: The parts of libva that are used, from the library this computer has.               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <va/va.h>
@@ -31,6 +31,7 @@ struct Va
     static const Va* get() // null: not here
     {
         static const Va va;
+
         return va.m_all ? &va : nullptr;
     }
 
@@ -41,6 +42,7 @@ private:
     static bool load(void* lib, const char* name, F* to)
     {
         *to = reinterpret_cast<F>(::dlsym(lib, name));
+
         return *to != nullptr;
     }
 

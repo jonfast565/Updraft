@@ -56,12 +56,14 @@ public:
             bench.join(&hand, *EnrolCode::from(Crypto::randomBytes(16), bench.maker.secretKey)).body["code"].asString(),
             std::string("code")); // never made here
         UPDRAFT_COMPARE(bench.join(&hand, forTwo).status, 403);
+
         const auto enrolLate = [&](MachineRegister& r)
         {
             return r.enrol(hand.joining(ended), Time::now() + std::chrono::hours(2));
         };
 
         const auto late = bench.reg(enrolLate);
+
         UPDRAFT_COMPARE(late.body["code"].asString(), std::string("code"));
         REQUIRE(bench.join(&hand, one).status == 200);
         REQUIRE(!hand.realm.empty());
@@ -78,6 +80,7 @@ public:
 
         // the server knows neither half of a code that would let it make one up, and the list shows no secret
         const std::string all = bench.s.call("GET", "/admin/enrolment", "shared").text;
+
         REQUIRE(Text::contains(all, one.hash()));
 
         for (const std::string& secret : { one.text(), Crypto::toBase64(one.open()), Crypto::toBase64(one.secret()) })
@@ -88,6 +91,7 @@ public:
         // and whoever made it sees that the key is the machine's own
         const Json seen = bench.listed(kOne);
         const std::string secret = EnrolCode::secretFor(seen["code"].asString(), bench.maker.secretKey);
+
         REQUIRE(
             EnrolCode::checks(seen["check"].asString(), secret, kOne, *Crypto::fromBase64(seen["key"].asString(), 32)));
         REQUIRE(!EnrolCode::checks(seen["check"].asString(), secret, kOne, Crypto::generateKeyPair().publicKey));
@@ -141,20 +145,25 @@ public:
         MachineRegisterBench bench;
         Hand stolen = bench.joined(kOne);
         Hand other = bench.joined(kTwo);
+
         REQUIRE(bench.send(&other, "/v1/report", facts(kTwo)).status == 200);
 
         UPDRAFT_COMPARE(bench.send(&stolen, "/v1/report", facts(kTwo)).body["accepted"].asInt(),
                         std::int64_t(0)); // reports as another
+
         const auto asks =
             bench.send(&stolen, "/v1/report", Json().set("machine", kTwo).set("reports", Json(Json::Array{})));
+
         UPDRAFT_COMPARE(asks.status, 200);
         REQUIRE(!asks.body.contains("commands")); // or reads what is for it
         stolen.machine = kTwo;
         UPDRAFT_COMPARE(bench.send(&stolen, "/v1/report", facts(kTwo)).body["code"].asString(),
                         std::string("wrong-key"));
         stolen.machine = kOne;
+
         const Json another =
             Json().set("statement", MachineKey::make(kTwo, Crypto::generateKeyPair().secretKey, stolen.key.secretKey));
+
         UPDRAFT_COMPARE(bench.send(&stolen, "/v1/renew", another).status, 400); // renews another's key
 
         for (const char* path : { "/admin/machines", "/admin/enrolment", "/admin/commands" }) // is no person
@@ -162,6 +171,7 @@ public:
             io::HttpRequest request;
             request.method = "GET";
             request.url = bench.s.base() + path;
+
             request.setHeader("Authorization", stolen.header(path, {}, "GET"));
             UPDRAFT_COMPARE(test::Fetch::run(request).status, 401);
         }
@@ -174,14 +184,17 @@ public:
         Hand hand = bench.joined(kOne);
         const std::string body = facts(kOne).dump();
         const std::string header = hand.header("/v1/report", body);
+
         UPDRAFT_COMPARE(bench.post("/v1/report", body, header).status, 200);
         UPDRAFT_COMPARE(bench.post("/v1/report", body, header).body["code"].asString(), std::string("seen"));
         UPDRAFT_COMPARE(bench.post("/v1/report", body + " ", hand.header("/v1/report", body)).status,
                         401); // changed on the way
         UPDRAFT_COMPARE(bench.post("/v1/live", body, hand.header("/v1/report", body)).status,
                         401); // meant for something else
+
         Hand there = elsewhere.joined(kOne);
         there.key = hand.key;
+
         UPDRAFT_COMPARE(elsewhere.post("/v1/report", body, hand.header("/v1/report", body)).status, 401);
         UPDRAFT_COMPARE(bench.post("/v1/report", body, {}).body["code"].asString(), std::string("not-enrolled"));
         REQUIRE(
@@ -192,6 +205,7 @@ public:
     {
         MachineRegisterBench bench;
         Hand hand = bench.joined(kOne);
+
         REQUIRE(bench.send(&hand, "/v1/report", facts(kOne)).status == 200);
         UPDRAFT_COMPARE(bench.access(kOne, "shut").status, 200);
         UPDRAFT_COMPARE(bench.send(&hand, "/v1/report", facts(kOne)).body["code"].asString(), std::string("shut-out"));
@@ -221,6 +235,7 @@ public:
         MachineRegisterBench bench;
         Hand hand = bench.joined(kOne);
         Hand copy = hand;
+
         REQUIRE(bench.send(&hand, "/v1/report", facts(kOne)).status == 200);
         copy.run = "00000000000000b2";
         copy.counter = hand.counter + 100;
@@ -238,10 +253,13 @@ public:
         MachineRegisterBench bench;
         Hand hand = bench.joined(kOne);
         hand.counter += 5000;
+
         REQUIRE(bench.send(&hand, "/v1/report", facts(kOne)).status == 200);
         hand.run = "00000000000000b9";
         hand.counter -= 4000;
+
         const auto answer = bench.send(&hand, "/v1/report", facts(kOne));
+
         UPDRAFT_COMPARE(answer.body["code"].asString(), std::string("behind"));
         hand.counter = *answer.body["next"].integer() - 1;
         UPDRAFT_COMPARE(bench.send(&hand, "/v1/report", facts(kOne)).status, 200);
@@ -255,26 +273,32 @@ public:
         const Hand before = hand;
         const auto next = Crypto::generateKeyPair();
         const Json asks = Json().set("statement", MachineKey::make(kOne, next.secretKey, hand.key.secretKey));
+
         UPDRAFT_COMPARE(
             bench.send(&hand, "/v1/renew", Json().set("statement", MachineKey::make(kOne, next.secretKey))).status,
             403); // the old key has to say so
         UPDRAFT_COMPARE(bench.send(&hand, "/v1/renew", asks).status, 200);
         UPDRAFT_COMPARE(bench.send(&hand, "/v1/renew", asks).status,
                         200); // the answer got lost: the old key still opens
+
         // it stopped before it saved that one, and makes another
         const auto instead = Crypto::generateKeyPair();
+
         UPDRAFT_COMPARE(
             bench
                 .send(&hand, "/v1/renew",
                       Json().set("statement", MachineKey::make(kOne, instead.secretKey, hand.key.secretKey)))
                 .status,
             200);
+
         Hand old = hand;
+
         hand.key = instead;
         UPDRAFT_COMPARE(bench.send(&hand, "/v1/report", facts(kOne)).status, 200);
         old.counter = hand.counter + 1;
         UPDRAFT_COMPARE(bench.send(&old, "/v1/report", facts(kOne)).status,
                         401); // the new one was used, so the old one is over
+
         std::vector<MachineKey> chain;
 
         const Json seen = bench.listed(kOne);
@@ -294,22 +318,30 @@ public:
         test::TempDir dir;
         std::string why;
         agent::MachineIdentity id(dir.path());
+
         REQUIRE((id.load(&why) && !id.joined()));
         UPDRAFT_COMPARE(id.authorization("POST", bench.s.base() + "/v1/report", "{}"), std::string());
+
         const EnrolCode code = bench.code();
         const auto body = id.join(code, kOne, &why);
+
         REQUIRE_MESSAGE(body, why);
         REQUIRE(bench.post("/v1/enrol", body->dump(), {}).status == 200); // and it stops before it reads the answer
 
         agent::MachineIdentity later(dir.path());
+
         REQUIRE((later.load(&why) && !later.joined()));
+
         const auto again = later.join(code, kOne, &why);
         const auto answer = bench.post("/v1/enrol", again->dump(), {});
+
         REQUIRE_MESSAGE(answer.status == 200, answer.text);
         REQUIRE((later.accepted(answer.body, kOne, &why) && later.joined()));
+
         const auto send = [&](agent::MachineIdentity& who)
         {
             const std::string otherText = facts(kOne).dump();
+
             return bench
                 .post("/v1/report", otherText, who.authorization("POST", bench.s.base() + "/v1/report", otherText))
                 .status;
@@ -318,15 +350,21 @@ public:
         UPDRAFT_COMPARE(send(later), 200);
 
         REQUIRE(!later.renewal(Time::now() + 59 * MachineRegisterBench::kDay, &why));
+
         const auto renewal = later.renewal(Time::now() + 61 * MachineRegisterBench::kDay, &why);
+
         REQUIRE_MESSAGE(renewal, why);
+
         const std::string key = later.key();
         const std::string text = renewal->dump();
         const auto otherAnswer =
             bench.post("/v1/renew", text, later.authorization("POST", bench.s.base() + "/v1/renew", text));
+
         REQUIRE((otherAnswer.status == 200 && later.renewed(otherAnswer.body, &why) && later.key() != key));
         UPDRAFT_COMPARE(send(later), 200);
+
         agent::MachineIdentity third(dir.path());
+
         REQUIRE((third.load(&why) && third.key() == later.key()));
         UPDRAFT_COMPARE(send(third), 200);
 #ifndef _WIN32
@@ -347,6 +385,7 @@ public:
         test::TestFleet fleet;
         const std::string alex = fleet.person("alex", { "enrol" });
         const std::string sam = fleet.person("sam", { "release" });
+
         const auto certificate = [&](const char* id)
         {
             return *certs::Certificate::parse(fleet.account(id).certificates.front().x509, nullptr);
@@ -360,11 +399,14 @@ public:
         MachineRegisterBench bench;
         bench.maker.secretKey = alex;
         Hand hand = bench.joined(kOne);
+
         REQUIRE(read(bench.listed(kOne), { alex }).standing == Standing::Fits);
         REQUIRE(read(bench.listed(kOne), { sam }).standing == Standing::Open);
+
         // a server that puts a key of its own in the machine's place
         const auto servers = Crypto::generateKeyPair();
         Json lie = bench.listed(kOne);
+
         lie.set("key", Crypto::toBase64(servers.publicKey))
             .set("chain", Json::Array{ Json(MachineKey::make(kOne, servers.secretKey)) });
         REQUIRE(read(lie, { alex }).standing == Standing::Open);
@@ -379,30 +421,39 @@ public:
                         std::string());
         UPDRAFT_COMPARE(vouch(MachineVouch::make(kOne, hand.key.publicKey, "", certificate("sam"), sam, Time::now())),
                         200);
+
         const auto notHers = read(bench.listed(kOne), { alex });
+
         REQUIRE((notHers.standing == Standing::Fits && Text::contains(notHers.note, "may not vouch")));
         REQUIRE(!notHers.called("Lobby")); // whoever made the code knows the key by it, not the name
         REQUIRE(MachineVouch::make(kOne, hand.key.publicKey, "Lobby\n", certificate("alex"), alex, Time::now())
                     .empty()); // not as it is shown
         UPDRAFT_COMPARE(
             vouch(MachineVouch::make(kOne, hand.key.publicKey, "Lobby", certificate("alex"), alex, Time::now())), 200);
+
         const auto seen = read(bench.listed(kOne), { sam });
+
         REQUIRE((seen.name == "Lobby" && seen.called("Lobby") && seen.called("") && !seen.called("Hall")));
         REQUIRE(seen.standing == Standing::Vouched);
         UPDRAFT_COMPARE(seen.by, std::string("alex"));
 
         const auto next = Crypto::generateKeyPair(); // the machine renews by itself: nobody has to vouch again
+
         REQUIRE(bench
                     .send(&hand, "/v1/renew",
                           Json().set("statement", MachineKey::make(kOne, next.secretKey, hand.key.secretKey)))
                     .status == 200);
+
         const Json renewed = bench.listed(kOne);
+
         REQUIRE(read(renewed, { sam }).standing == Standing::Vouched);
         REQUIRE((read(renewed, { sam }).key == next.publicKey && read(renewed, { sam }).called("Lobby")));
         lie = renewed;
         lie.set("key", Crypto::toBase64(servers.publicKey));
         REQUIRE(read(lie, { sam }).standing == Standing::Broken);
+
         Json another = renewed; // the word for one machine is none for the next
+
         another.set("machine", kTwo);
         REQUIRE(read(another, { alex }).standing == Standing::Open);
 
@@ -410,7 +461,9 @@ public:
         REQUIRE(read(renewed, {}).standing == Standing::Vouched);
         fleet.account("alex").may = { "release" };
         REQUIRE(read(renewed, {}).standing != Standing::Vouched);
+
         const test::TestFleet stranger;
+
         REQUIRE(EnrolledMachine::read(renewed, stranger.trust(), stranger.root, {})->standing != Standing::Vouched);
     }
 
@@ -431,6 +484,7 @@ public:
         const std::string viewer = bench.s.token("vera");
         const std::string op = bench.s.token("otto");
         const std::string admin = bench.s.token("ada");
+
         (void)bench.joined(kOne);
         UPDRAFT_COMPARE(bench.s.call("GET", "/admin/enrolment", viewer).status, 403);
         UPDRAFT_COMPARE(bench.s.call("GET", "/admin/enrolment", op).status, 200);
@@ -468,6 +522,7 @@ public:
     {
         using V = ProofLedger::Verdict;
         ProofLedger ledger;
+
         REQUIRE(ledger.take("a", 100) == V::Fresh);
         REQUIRE(ledger.take("a", 102) == V::Fresh);
         REQUIRE(ledger.take("a", 101) == V::Fresh); // sent together, came in another order
@@ -497,10 +552,12 @@ public:
             }
 
             *l = ProofLedger::fromJson(l->toJson());
+
             return taken;
         };
 
         ProofLedger proofLedger;
+
         REQUIRE((both(&proofLedger, "r0", 1, "r1") == V::Fresh && both(&proofLedger, "r1", 2, "r2") == V::Fresh));
         REQUIRE(
             (proofLedger.take("r1", 2) == V::Seen && proofLedger.take("r0", 1) == V::Seen)); // recorded and sent again
@@ -510,7 +567,9 @@ public:
                  both(&proofLedger, "r6", 7, "r7") == V::Fresh)); // restored from a backup
         REQUIRE((proofLedger.take("r5", 7) == V::Seen &&
                  proofLedger.take("r5", 8) == V::Copied)); // the other one goes on too
-        ProofLedger same;                                  // copied before the next request
+
+        ProofLedger same; // copied before the next request
+
         REQUIRE((both(&same, "a", 1, "b") == V::Fresh && both(&same, "b", 2, "c") == V::Fresh &&
                  both(&same, "b", 3, "d") == V::Fresh));
         REQUIRE(same.take("c", 4) == V::Copied);

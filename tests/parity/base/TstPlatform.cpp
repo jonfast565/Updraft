@@ -80,6 +80,7 @@ public:
 
         const QString old =
             QString::fromLatin1(QCryptographicHash::hash(id, QCryptographicHash::Sha256).toHex().left(32));
+
         UPDRAFT_COMPARE(QString::fromStdString(Platform::rawMachineId()),
                         QString::fromUtf8(QSysInfo::machineUniqueId()));
         UPDRAFT_COMPARE(QString::fromStdString(Platform::machineId()), old);
@@ -98,6 +99,7 @@ public:
                              : (cpuArchitecture == u"arm64" || cpuArchitecture == u"aarch64") ? "arm64"
                              : cpuArchitecture == u"i386"                                     ? "x86"
                                                                                               : "unknown";
+
         UPDRAFT_COMPARE(QString::fromStdString(Platform::archName(Platform::currentArch())), arch);
         UPDRAFT_COMPARE(QString::fromStdString(Platform::hostName()), QSysInfo::machineHostName());
 #if defined(Q_OS_MACOS)

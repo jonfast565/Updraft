@@ -25,6 +25,7 @@ PortalLink::PortalLink(const QStringList& agents, QObject* parent)
           })
 {
     client::PortalClient::Listener listener;
+
     listener.changed = [this, was = false]() mutable
     {
         if (m_client.connected() && !was)

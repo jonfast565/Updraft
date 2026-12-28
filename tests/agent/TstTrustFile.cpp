@@ -20,11 +20,14 @@ public:
     void anAccountsKeyIsReplaced()
     {
         TrustFileMachine machine;
+
         REQUIRE(machine.init());
         machine.f.publish("1.0.0", machine.packages["1.0.0"]);
         machine.f.setPolicy(1, "1.0.0");
         machine.start();
+
         const std::string id = machine.engine->machineHash();
+
         machine.check();
         UPDRAFT_COMPARE(machine.installed(), std::string("1.0.0"));
 
@@ -61,6 +64,7 @@ public:
     void aMachineThatWasOff()
     {
         TrustFileMachine machine;
+
         REQUIRE(machine.init());
         machine.f.publish("1.0.0", machine.packages["1.0.0"]);
         machine.f.setPolicy(1, "1.0.0");
@@ -86,6 +90,7 @@ public:
     void aFreshMachineHasOnlyTheRoot()
     {
         TrustFileMachine machine;
+
         REQUIRE(machine.init());
         machine.f.publish("1.0.0", machine.packages["1.0.0"]);
         machine.f.setPolicy(1, "1.0.0");
@@ -104,8 +109,11 @@ public:
     void theRootApprovesNoPolicyAndNoRelease()
     {
         TrustFileMachine machine;
+
         REQUIRE(machine.init());
+
         const std::string root = machine.f.fleet.rootPair.secretKey;
+
         machine.f.publish("1.0.0", machine.packages["1.0.0"], false, root);
         machine.f.setPolicy(1, "1.0.0", {}, {}, root);
         machine.start();
@@ -119,14 +127,17 @@ public:
     void whatItDoesNotFollow()
     {
         TrustFileMachine machine;
+
         REQUIRE(machine.init());
         machine.f.publish("1.0.0", machine.packages["1.0.0"]);
         machine.f.publish("2.0.0", machine.packages["2.0.0"], false, machine.later[0].pair.secretKey);
         machine.f.setPolicy(1, "1.0.0");
         machine.start();
         machine.check();
+
         const std::int64_t known = machine.trusts();
         const TestFleet good = machine.f.fleet;
+
         const auto refuses = [&](const std::string& what, const std::string& json, const std::string& sig)
         {
             CAPTURE(what);
@@ -150,8 +161,10 @@ public:
                 Signatures::file(DocumentKind::Policy, machine.f.fleet.json(), machine.f.fleet.rootPair.secretKey));
         refuses("not a trust file", "{\"format\":1",
                 Signatures::file(DocumentKind::Trust, "{\"format\":1", machine.f.fleet.rootPair.secretKey));
+
         TestFleet rival = Fixture::makeFleet(machine.later[0]);
         rival.file.serial = known + 5;
+
         refuses("another root's", rival.json(), rival.sig());
 
         // what was good goes on: the policy it knows, and the account it knows
@@ -175,15 +188,20 @@ public:
     void aNewFleetSeesItsMachines()
     {
         TrustFileMachine machine;
+
         REQUIRE(machine.init());
+
         const TrustFileServer server;
+
         machine.cfg.report.url = server.url() + "/v1/report";
         machine.cfg.report.commands = machine.cfg.report.state = machine.cfg.report.identify = true;
         machine.cfg.report.label = "Front desk";
         machine.cfg.source.kind = "https";
         machine.cfg.source.url = server.url() + "/updates/";
         machine.start();
+
         const std::string id = machine.engine->machineHash();
+
         const auto listed = [&]
         {
             const Json all = Json::parse(test::Fetch::run("GET", server.url() + "/admin/machines", "admin", {}).body)
@@ -204,6 +222,7 @@ public:
                  machine.engine->status()["lastCheckError"].isNull()));
         ::updraft::test::TestMachines::letIn(*server.server, machine.cfg.stateDir);
         machine.check();
+
         const auto done = [&]
         {
             return listed()["label"].asString() == "Front desk";
@@ -215,6 +234,7 @@ public:
         machine.cfg.report.identify = false;
         machine.start();
         machine.check();
+
         const auto hasNoName = [&]
         {
             return listed()["label"].isNull() && listed()["hostname"].isNull();
@@ -233,8 +253,11 @@ public:
     void theFleetServerHandsItOver()
     {
         TrustFileMachine machine;
+
         REQUIRE(machine.init());
+
         const TrustFileServer server;
+
         machine.f.publish("1.0.0", machine.packages["1.0.0"]);
         machine.f.setPolicy(1, "1.0.0");
         machine.certify(machine.later[0]);
@@ -243,6 +266,7 @@ public:
         server.has(machine.f.fleet);
         machine.cfg.report.url = server.url() + "/v1/report";
         machine.cfg.report.commands = machine.cfg.report.state = true;
+
         // Signed with the new key alone, and waiting there already: the answer that brings it brings the trust file
         // too, which is read first.
         fleet::Command command;
@@ -255,20 +279,27 @@ public:
         command.account = machine.f.publisher.id();
         const auto sent = test::Fetch::run("POST", server.url() + "/admin/commands", "admin",
                                            fleet::CommandSigner::sign(command, machine.later[0].pair.secretKey));
+
         REQUIRE_MESSAGE(sent.status == 200, sent.body);
         machine.start();
+
         const std::string id = machine.engine->machineHash();
+
         machine.check(); // what it has to say waits until it has joined
         ::updraft::test::TestMachines::letIn(*server.server, machine.cfg.stateDir);
         machine.check();
+
         const std::int64_t serial = machine.f.fleet.file.serial;
+
         const auto hasNewTrust = [&]
         {
             return server.trustOf(id)["serial"].integer() == serial;
         };
 
         REQUIRE_MESSAGE(test::Wait::waitFor(hasNewTrust, 15000), machine.engine->history(50).dump());
+
         Json progress;
+
         const auto done = [&]
         {
             progress = Json::parse(test::Fetch::run("GET", server.url() + "/admin/commands", "admin", {}).body)
@@ -278,7 +309,9 @@ public:
 
         REQUIRE_MESSAGE(test::Wait::waitFor(done, 15000), progress.dump());
         REQUIRE_MESSAGE((progress["applied"].integer() == 1 && progress["refused"].integer() == 0), progress.dump());
+
         const Json trust = server.trustOf(id);
+
         UPDRAFT_COMPARE(trust["root"].asString(), KeyFingerprint::of(machine.f.fleet.rootPair.publicKey));
         REQUIRE(!base::Text::contains(trust.dump(), machine.f.publisher.id())); // a number and a fingerprint, no names
         UPDRAFT_COMPARE(machine.engine->machineHash(), id);
@@ -290,20 +323,27 @@ public:
     void troubleIsReported()
     {
         TrustFileMachine machine;
+
         REQUIRE(machine.init());
+
         const TrustFileServer server;
+
         machine.cfg.report.url = server.url() + "/v1/report";
         ::updraft::test::TestMachines::letIn(*server.server, machine.cfg.stateDir);
         machine.f.publish("1.0.0", machine.packages["1.0.0"]);
         machine.f.setPolicy(1, "1.0.0");
         machine.start();
+
         const std::string id = machine.engine->machineHash();
+
         const auto says = [&](const std::string& problem)
         {
             machine.check();
+
             const auto done = [&]
             {
                 const Json trust = server.trustOf(id);
+
                 return trust.isObject() && trust["problem"].asString() == problem;
             };
 
@@ -311,7 +351,9 @@ public:
         };
 
         REQUIRE(says(""));
+
         const TestFleet good = machine.f.fleet;
+
         machine.certify(machine.later[0]); // without a new number
         machine.f.publishTrust();
         REQUIRE(says("refused"));
@@ -335,6 +377,7 @@ public:
         const auto read = [](const std::string& path)
         {
             std::string why;
+
             return AgentConfig::fromJson(R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT
                                          R"(","policy_path":")" +
                                              path + "\"}",
@@ -354,6 +397,7 @@ public:
     void aReleaseNobodyVouchesFor()
     {
         TrustFileMachine machine;
+
         REQUIRE(machine.init());
         machine.f.publish("1.0.0", machine.packages["1.0.0"]);
         machine.certify(machine.later[0]);
@@ -373,9 +417,12 @@ public:
     void anAccountThatIsGoneBlocksNobody()
     {
         TrustFileMachine machine;
+
         REQUIRE(machine.init());
         machine.f.publish("1.0.0", machine.packages["1.0.0"]);
+
         const Operator sam("Sam", {});
+
         machine.f.fleet.enter(sam.id(), Account::Kind::Person, { Right::kPolicy }, "Sam", sam.pair);
         ++machine.f.fleet.file.serial;
         machine.f.setPolicy(9'000'000'000, "1.0.0", {}, {}, sam.pair.secretKey);
@@ -385,6 +432,7 @@ public:
         machine.f.setPolicy(5, "1.0.0");
         machine.check();
         UPDRAFT_COMPARE(machine.policy(), std::int64_t(9'000'000'000)); // while Sam counts, 5 is an old one
+
         const auto hasId = [&](const Account& a)
         {
             return a.id == sam.id();
@@ -401,18 +449,25 @@ public:
     void whatTheTrayAppIsGiven()
     {
         TrustFileMachine machine;
+
         REQUIRE(machine.init());
+
         StateDb db;
+
         REQUIRE(db.open(machine.f.root + "/keeper.sqlite"));
+
         const auto log = [](const std::string&, const std::string&) {};
         TrustKeeper keeper(db, machine.cfg, log);
+
         keeper.load();
         REQUIRE(keeper.trustFor({}).isNull());
         REQUIRE(keeper.take(machine.f.fleet.json(), machine.f.fleet.sig(), {}));
+
         const Json given =
             keeper.trustFor({ { fleet::Approver::of(keeper.trust(), machine.f.publisher.fingerprint()) } });
         std::string why;
         const auto accounts = TrustFile::parse(given.dump(), &why);
+
         REQUIRE_MESSAGE(accounts, why);
         UPDRAFT_COMPARE(accounts->accounts.size(), std::size_t(1));
         UPDRAFT_COMPARE(accounts->accounts[0].id, machine.f.publisher.id());
@@ -427,18 +482,25 @@ public:
     void anotherRootInTheSettings()
     {
         TrustFileMachine machine;
+
         REQUIRE(machine.init());
+
         StateDb db;
+
         REQUIRE(db.open(machine.f.root + "/keeper.sqlite"));
+
         const auto quiet = [](const std::string&, const std::string&) {};
         TrustKeeper first(db, machine.cfg, quiet);
+
         first.load();
         REQUIRE(first.take(machine.f.fleet.json(), machine.f.fleet.sig(), {}));
         first.setEtag("\"e\"");
+
         const TestFleet other = Fixture::makeFleet(machine.later[0]);
         AgentConfig changed = machine.cfg;
         changed.rootCertificate = other.root.front().der();
         TrustKeeper second(db, changed, quiet);
+
         second.load();
         REQUIRE((!second.trust().file() && second.seen().empty() && second.etag().empty()));
         REQUIRE(second.take(other.json(), other.sig(), {}));
@@ -449,12 +511,15 @@ public:
     void offForTwoRootChanges()
     {
         TrustFileMachine machine;
+
         REQUIRE(machine.init());
         machine.f.publish("1.0.0", machine.packages["1.0.0"]);
         machine.f.setPolicy(1, "1.0.0");
         machine.start();
         machine.check();
+
         const std::string id = machine.engine->machineId();
+
         machine.engine.reset();
 
         for (int i = 0; i < 2; ++i)
@@ -480,12 +545,15 @@ public:
     void theChainComesLate()
     {
         TrustFileMachine machine;
+
         REQUIRE(machine.init());
         machine.f.setPolicy(1, "1.0.0");
         machine.start();
         machine.check();
         machine.f.fleet.changeRoot();
+
         const RootChain chain = machine.f.fleet.chain;
+
         machine.f.fleet.chain = {};
         machine.publishNext();
         machine.check();

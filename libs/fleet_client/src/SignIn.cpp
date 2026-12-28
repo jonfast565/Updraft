@@ -104,6 +104,7 @@ void SignIn::post(const std::string& path, const Json& body, Done done)
 void SignIn::password(const std::string& user, const std::string& password, const std::string& device, Done done)
 {
     Json json;
+
     json.set("user", user).set("password", password).set("client", m_client);
 
     if (!device.empty())
@@ -132,7 +133,11 @@ void SignIn::sharedToken(const std::string& token, Done done)
 
         if (status == 200 || status == 404)
         {
-            answer = { .kind = Kind::SignedIn };
+            answer =
+            {
+                .kind = Kind::SignedIn
+            };
+
             answer.session.token = token;
             answer.session.shared = true;
         }
@@ -169,6 +174,7 @@ bool SignIn::asksForOurs(const std::string& url, const std::string& challenge, c
     for (const std::string& item : base::Text::split(parsedUrl ? parsedUrl->query() : std::string(), '&'))
     {
         const std::size_t eq = item.find('=');
+
         // some servers read names in any case, so any case counts
         q[base::Text::lower(base::Url::percentDecode(item.substr(0, eq)))].push_back(
             eq == std::string::npos ? std::string() : base::Url::percentDecode(item.substr(eq + 1)));
@@ -188,10 +194,13 @@ void SignIn::sso(const Options& options, OpenBrowser openBrowser, Done done, std
 {
     cancel();
     m_waiting = std::move(done);
+
     // Made for the server we talk to and no other, so one that passes it on gets nowhere with it (accounts::SsoSignIn).
     m_verifier = base::Base64Url::encode(base::Crypto::randomBytes(32)) + "." + base::Origin::digest(m_base);
+
     const int round = *m_round;
     const std::weak_ptr<int> alive = m_round;
+
     // the listener's thread only posts; everything else happens on the scheduler's
     auto onCallback = [this, &s = m_scheduler, alive, round](CallbackListener::Answer a)
     {
@@ -212,19 +221,27 @@ void SignIn::sso(const Options& options, OpenBrowser openBrowser, Done done, std
     std::string why;
     if (!m_listener->start(options.ssoPorts, &why))
     {
-        return end({ .message = "Can't wait for the browser on this computer: " + why });
+        return end(
+        {
+            .message = "Can't wait for the browser on this computer: " + why
+        });
     }
 
     const auto callback = [this]
     {
-        end({ .message = "Nobody came back from the browser in time. Try again." });
+        end(
+        {
+            .message = "Nobody came back from the browser in time. Try again."
+        });
     };
 
     m_timeout.setCallback(callback);
     m_timeout.start(wait);
+
     const std::string challenge = base::Base64Url::encode(base::Crypto::sha256(m_verifier));
     const std::string redirect = m_listener->redirectUri();
     const Json body = Json().set("challenge", challenge).set("redirect_uri", redirect);
+
     auto onStarted = [this, alive, round, openBrowser, challenge, redirect](int status, const Json& b)
     {
         const auto now = alive.lock();
@@ -234,6 +251,7 @@ void SignIn::sso(const Options& options, OpenBrowser openBrowser, Done done, std
         }
 
         const std::string& url = b["url"].asString();
+
         m_state = b["state"].asString();
 
         if (status != 200 || m_state.empty())
@@ -243,19 +261,28 @@ void SignIn::sso(const Options& options, OpenBrowser openBrowser, Done done, std
 
         if (!safeToOpen(url, m_base))
         {
-            return end({ .message = "The server sent an address that is not safe to open." });
+            return end(
+            {
+                .message = "The server sent an address that is not safe to open."
+            });
         }
 
         if (!asksForOurs(url, challenge, redirect))
         {
-            return end({ .message = "The server sent an address for a different sign-in. Nothing was opened." });
+            return end(
+            {
+                .message = "The server sent an address for a different sign-in. Nothing was opened."
+            });
         }
 
         m_listener->expect(m_state);
 
         if (!openBrowser(url))
         {
-            end({ .message = "The browser could not be opened." });
+            end(
+            {
+                .message = "The browser could not be opened."
+            });
         }
     };
 
@@ -268,11 +295,15 @@ void SignIn::returned(const std::string& code, bool refused)
 
     if (refused)
     {
-        return end({ .message = "The sign-in was not completed in the browser." });
+        return end(
+        {
+            .message = "The sign-in was not completed in the browser."
+        });
     }
 
     const Json body =
         Json().set("state", m_state).set("code", code).set("verifier", m_verifier).set("client", m_client);
+
     auto done = [this, alive = std::weak_ptr<int>(m_round), round = *m_round](const Answer& a)
     {
         const auto now = alive.lock();
@@ -288,6 +319,7 @@ void SignIn::returned(const std::string& code, bool refused)
 void SignIn::end(const Answer& a)
 {
     const Done done = std::move(m_waiting);
+
     cancel();
 
     if (done)

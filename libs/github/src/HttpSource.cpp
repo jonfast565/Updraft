@@ -29,6 +29,7 @@ io::HttpRequest HttpSource::downloadRequest(const std::string& url) const
 {
     io::HttpRequest request;
     request.url = url;
+
     request.setHeader("User-Agent", m_ua);
     request.timeoutMs = 30000;
 
@@ -115,6 +116,7 @@ void HttpSource::releaseByTag(const std::string& product, const RepoRef&, const 
     }
 
     const std::string index = StaticLayout::assetUrl(m_base, product, tag, "index.json");
+
     auto prompt = [this, cb = std::move(cb), product, tag](base::Result<HttpResult> res)
     {
         if (!res)
@@ -151,6 +153,7 @@ void HttpSource::releaseByTag(const std::string& product, const RepoRef&, const 
 void HttpSource::fetchAsset(const ReleaseAsset& asset, Done<std::string> cb, std::int64_t maxBytes)
 {
     const auto url = base::Url::parse(asset.apiUrl);
+
     // both paths as encoded: the base was encoded by its owner, asset URLs by StaticLayout
     if (!url || !sameOrigin(asset.apiUrl) || url->path().rfind(m_basePath, 0) != 0)
     {
@@ -241,6 +244,7 @@ base::Result<Release> HttpSource::parseIndex(const std::string& body, const std:
         ra.name = name;
         ra.size = a["size"].isNumber() ? std::int64_t(a["size"].asNumber()) : -1;
         ra.apiUrl = ra.browserDownloadUrl = StaticLayout::assetUrl(m_base, product, tag, name);
+
         rel.assets.push_back(std::move(ra));
     }
 

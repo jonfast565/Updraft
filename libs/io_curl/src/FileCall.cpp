@@ -39,6 +39,7 @@ std::string FileCall::pathOf(const std::string& url)
 std::shared_ptr<FileCall> FileCall::start(Scheduler& loop, HttpRequest request, HttpClient::Handlers h)
 {
     std::shared_ptr<FileCall> call(new FileCall(loop, std::move(request), std::move(h)));
+
     auto path = [call]
     {
         call->begin();
@@ -79,6 +80,7 @@ void FileCall::begin()
     if (m_h.onResponse && !m_h.onResponse(response))
     {
         const base::Error error(base::Error::Kind::Cancelled, "cancelled");
+
         return finish(&error);
     }
 
@@ -108,6 +110,7 @@ void FileCall::pump()
     }
 
     std::string chunk(kChunk, '\0');
+
     m_in.read(chunk.data(), std::streamsize(kChunk));
     chunk.resize(std::size_t(m_in.gcount()));
     m_eof = m_in.eof() || chunk.empty();
@@ -115,6 +118,7 @@ void FileCall::pump()
     if (!chunk.empty() && !pull && !m_h.onData(chunk))
     {
         const base::Error error(base::Error::Kind::Cancelled, "cancelled");
+
         return finish(&error);
     }
 
@@ -139,6 +143,7 @@ void FileCall::pump()
     }
 
     m_pumping = true;
+
     auto path = [self = shared_from_this()]
     {
         self->pump();
@@ -150,11 +155,13 @@ void FileCall::pump()
 std::string FileCall::read(std::size_t maxBytes)
 {
     std::string out = m_buf.substr(0, maxBytes);
+
     m_buf.erase(0, out.size());
 
     if (!m_done && !m_eof && !m_pumping)
     {
         m_pumping = true;
+
         auto path = [self = shared_from_this()]
         {
             self->pump();

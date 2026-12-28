@@ -33,6 +33,7 @@ bool ScriptReader::read(const base::Json& o, Command* c, std::string* why)
     }
 
     const base::Json& script = o["script"];
+
     return script.contains("sealed") ? sealed(script, &c->sealedScript, why) : parts(script, &c->script, why);
 }
 
@@ -48,6 +49,7 @@ bool ScriptReader::sealed(const base::Json& s, std::string* out, std::string* wh
     }
 
     *out = *letter;
+
     return true;
 }
 
@@ -72,6 +74,7 @@ bool ScriptReader::absolutePath(std::string_view p)
     const bool posix = p.front() == '/';
     const char drive = p.size() < 3 ? 0 : char(p[0] | 0x20);
     const bool windows = drive >= 'a' && drive <= 'z' && p[1] == ':' && (p[2] == '\\' || p[2] == '/');
+
     return (posix || windows) && !base::Text::contains(p, "/../") && !base::Text::contains(p, "\\..\\");
 }
 

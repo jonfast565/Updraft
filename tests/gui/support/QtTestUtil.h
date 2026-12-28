@@ -3,7 +3,7 @@
 // | Description: Turns Qt's values into standard ones for tests, and reads files and folder trees    |
 // |              with Qt.                                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Sha256.h"
@@ -104,6 +104,7 @@ inline QStringList q(const QStringList& l)
 inline QByteArray readAll(const QString& path)
 {
     QFile file(path);
+
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
 
@@ -117,6 +118,7 @@ inline QByteArray readAll(const char* path)
 inline bool writeFile(const QString& path, const QByteArray& data, QFileDevice::Permissions perm = {})
 {
     QDir().mkpath(QFileInfo(path).absolutePath());
+
     QFile file(path);
 
     if (!file.open(QIODevice::WriteOnly))
@@ -145,6 +147,7 @@ inline QMap<QString, QString> snapshot(const QString& root)
     while (it.hasNext())
     {
         it.next();
+
         const QFileInfo fi = it.fileInfo();
         const QString rel = fi.filePath().mid(root.size());
 

@@ -2,7 +2,7 @@
 // | File:        DateTime.h                                                                          |
 // | Description: A point in time with a time zone choice and a Qt-like interface, for the suites.    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Date.h"
@@ -58,6 +58,7 @@ public:
           m_spec(TimeSpec(spec))
     {
         const base::LocalDateTime wall{ d.year(), d.month(), d.day(), t.hour(), t.minute(), t.second() };
+
         m_t = (m_spec == UTC ? utcOf(wall) : base::LocalTime::toUtc(wall)) + std::chrono::milliseconds(t.msec());
     }
 
@@ -89,6 +90,7 @@ public:
 
         const bool absolute = !text.empty() && (text.back() == 'Z' || text.find('+', 10) != std::string_view::npos ||
                                                 text.find('-', 10) != std::string_view::npos);
+
         return DateTime(*parsedTime, absolute ? UTC : LocalTime);
     }
 
@@ -118,6 +120,7 @@ public:
         std::error_code ec;
         const std::string link = std::filesystem::read_symlink("/etc/localtime", ec).string();
         const auto at = link.find("zoneinfo/");
+
         return at == std::string::npos ? std::string() : link.substr(at + 9);
     }
 
@@ -149,6 +152,7 @@ public:
         }
 
         const auto ms = m_t.time_since_epoch() % std::chrono::seconds(1);
+
         return DateTime(base::LocalTime::toUtc(base::LocalTime::addDays(base::LocalTime::fromUtc(m_t), n)) + ms, m_spec)
             .valid(m_valid);
     }
@@ -160,12 +164,14 @@ public:
     Date date() const
     {
         const auto currentWall = wall();
+
         return Date(currentWall.year, currentWall.month, currentWall.day);
     }
 
     Time time() const
     {
         const auto currentWall = wall();
+
         return Time(currentWall.hour, currentWall.minute, currentWall.second,
                     int(m_t.time_since_epoch().count() % 1000));
     }
@@ -179,8 +185,10 @@ public:
 
         const auto currentWall = wall();
         char b[48];
+
         std::snprintf(b, sizeof b, "%04d-%02d-%02dT%02d:%02d:%02d", currentWall.year, currentWall.month,
                       currentWall.day, currentWall.hour, currentWall.minute, currentWall.second);
+
         std::string out = b;
 
         if (format == ISODateWithMs)
@@ -214,6 +222,7 @@ private:
     {
         DateTime dateTime = *this;
         dateTime.m_valid = v;
+
         return dateTime;
     }
 
@@ -238,6 +247,7 @@ private:
     {
         const auto days = std::chrono::sys_days(std::chrono::year_month_day(
             std::chrono::year(w.year), std::chrono::month(unsigned(w.month)), std::chrono::day(unsigned(w.day))));
+
         return base::TimePoint(std::chrono::duration_cast<std::chrono::milliseconds>(
             days.time_since_epoch() + std::chrono::hours(w.hour) + std::chrono::minutes(w.minute) +
             std::chrono::seconds(w.second)));

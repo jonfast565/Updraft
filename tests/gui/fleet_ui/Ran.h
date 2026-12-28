@@ -2,7 +2,7 @@
 // | File:        Ran.h                                                                               |
 // | Description: A script that ran encrypted on a real agent, signed by a console that is gone.      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../agent/Fixture.h"
@@ -21,6 +21,7 @@ struct Ran
         FleetServer::Options currentOptions = test::ScriptWorld::options();
         currentOptions.http.maxRequest = 4 * 1024 * 1024;
         currentOptions.keepBodies = true;
+
         return currentOptions;
     }
 

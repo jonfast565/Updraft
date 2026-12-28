@@ -27,6 +27,7 @@ std::optional<fleet::Serials> CommandIntake::serials(const char* setting) const
     }
 
     const auto parsed = base::Json::parse(*text);
+
     return parsed ? fleet::SerialsJson::read(*parsed) : std::nullopt;
 }
 

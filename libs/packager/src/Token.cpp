@@ -91,6 +91,7 @@ std::string Token::arch(const std::string& lower)
     };
 
     const auto it = known.find(lower);
+
     return it == known.end() ? std::string() : it->second;
 }
 

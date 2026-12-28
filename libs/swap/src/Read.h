@@ -2,7 +2,7 @@
 // | File:        Read.h                                                                              |
 // | Description: The JSON reads QJsonValue did: a default when the value has another type.           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -24,6 +24,7 @@ public:
     static int toInt(const base::Json& v, int def)
     {
         const auto number = v.integer();
+
         return number && *number >= INT32_MIN && *number <= INT32_MAX ? int(*number) : def;
     }
 

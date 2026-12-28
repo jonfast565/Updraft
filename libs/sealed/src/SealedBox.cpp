@@ -13,6 +13,7 @@ namespace
 bool sodiumReady() // this library may have its own copy of libsodium (see Channel.cpp)
 {
     static const bool ok = sodium_init() >= 0;
+
     return ok;
 }
 
@@ -68,6 +69,7 @@ std::string SealedBox::seal(std::string_view publicKey, std::string_view plain)
     }
 
     std::string out(plain.size() + crypto_box_SEALBYTES, '\0');
+
     return crypto_box_seal(u(out), u(plain), plain.size(), u(publicKey)) == 0 ? out : std::string();
 }
 

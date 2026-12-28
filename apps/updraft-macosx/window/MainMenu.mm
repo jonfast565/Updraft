@@ -1,6 +1,6 @@
-#include "MainMenu.h"
+#import "MainMenu.h"
 
-#include "Controller.h"
+#import "Controller.h"
 
 using Action = updraft::legacy::Contents::Action;
 @implementation MainMenu
@@ -9,6 +9,7 @@ using Action = updraft::legacy::Contents::Action;
 {
     NSMenuItem* item = [bar addItemWithTitle:title action:NULL keyEquivalent:@""];
     NSMenu* menu = [[[NSMenu alloc] initWithTitle:title] autorelease];
+
     [bar setSubmenu:menu forItem:item];
     return menu;
 }
@@ -16,6 +17,7 @@ using Action = updraft::legacy::Contents::Action;
 + (void)item:(NSString *)title in:(NSMenu *)menu does:(SEL)what tag:(int)tag key:(NSString *)key for:(id)target
 {
     NSMenuItem* item = [menu addItemWithTitle:title action:what keyEquivalent:key];
+
     [item setTarget:target];
     [item setTag:tag];
 }
@@ -82,6 +84,7 @@ using Action = updraft::legacy::Contents::Action;
     NSMenu* history = [self add:@"History" to:bar];
     NSMenu* window = [self add:@"Window" to:bar];
     NSMenu* help = [self add:@"Help" to:bar];
+
     [[program addItemWithTitle:@"About Updraft" action:@selector(about:) keyEquivalent:@""] setTarget:target];
     [program addItem:[NSMenuItem separatorItem]];
     [[program addItemWithTitle:@"Preferences..." action:@selector(settings:) keyEquivalent:@","] setTarget:target];
@@ -110,8 +113,10 @@ using Action = updraft::legacy::Contents::Action;
     [self item:@"Problems" in:history does:@selector(filter:) tag:2 key:@"" for:target];
     [window addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
     [NSApp setWindowsMenu:window];
+
     NSMenuItem* ask = [help addItemWithTitle:@"Ask for Help" action:NULL keyEquivalent:@""];
     NSMenu* subjects = [[[NSMenu alloc] initWithTitle:@"Ask for Help"] autorelease];
+
     [Controller addSubjects:subjects to:target];
     [help setSubmenu:subjects forItem:ask];
 

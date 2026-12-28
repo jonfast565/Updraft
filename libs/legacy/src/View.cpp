@@ -125,6 +125,7 @@ View::Software View::about(const ProductStatus& s)
 {
     using K = ProductStatus::Kind;
     const std::string what = s.name + (s.available.empty() ? "" : " " + s.available);
+
     const auto titled = [&](const std::string& title, const std::string& text)
     {
         return Software
@@ -290,7 +291,9 @@ View::Package View::package(const SoftwareStatus& s)
     };
 
     package.text = textOf(s, package.version, standing);
+
     const bool nothing = s.install == "installed" || s.install == "managed" || s.state == "withdrawn";
+
     package.first = nothing ? "" : s.install == "approval" ? "Ask..." : s.state == "update" ? "Update" : "Install";
     package.can = s.install.empty() || (s.install == "approval" && s.request.empty());
     package.canRemove = !s.installed.empty() && s.remove.empty();
@@ -305,6 +308,7 @@ View::Event View::event(const State::Past& h)
                          : attempt.result == R::Failed  ? Badge{ Tone::Danger, "Failed" }
                          : attempt.result == R::Removed ? Badge{ Tone::Success, "Removed" }
                                                         : Badge{ Tone::Warning, "Opened" };
+
     return { Engine::when(attempt.at), h.product, attempt.version.toString(), result, attempt.message };
 }
 
@@ -417,6 +421,7 @@ void View::read(const Engine& engine, Charset::Name charset)
 void View::about(const Engine& engine)
 {
     const auto all = engine.attention();
+
     programs = engine.showsPrograms();
     help = engine.asksForHelp();
     services = engine.services();
@@ -435,6 +440,7 @@ void View::about(const Engine& engine)
 std::string View::ini() const // View::fromIni reads it
 {
     Ini out;
+
     out.section("Updraft");
     out.value("Subtitle", subtitle);
     out.badge("Status", status);
@@ -447,6 +453,7 @@ std::string View::ini() const // View::fromIni reads it
     out.value("Help", help);
     addSoftware(&out);
     addPackages(&out);
+
     int n = 0;
 
     for (const Event& event : history)
@@ -540,9 +547,11 @@ View View::fromIni(std::string_view text)
     view.healthText = in.text("Updraft", "HealthText");
     view.programs = in.flag("Updraft", "Programs");
     view.help = in.flag("Updraft", "Help");
+
     const auto section = [&in](const char* kind, std::size_t n)
     {
         const std::string otherText = kind + std::to_string(n + 1);
+
         return in.has(otherText) ? otherText : std::string();
     };
 

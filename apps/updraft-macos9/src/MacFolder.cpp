@@ -14,6 +14,7 @@ OSErr MacFolder::item(const std::string& name, FSSpec* out) const
     }
 
     Str255 text;
+
     MacFile::pstring(name, text);
     return Hfs::spec(volume, id, text, out);
 }
@@ -64,6 +65,7 @@ bool MacFolder::enter(const std::string& name, MacFolder* out) const
     }
 
     *out = { spec.vRefNum, pb.dirInfo.ioDrDirID };
+
     return true;
 }
 
@@ -77,6 +79,7 @@ bool MacFolder::at(short index, FSSpec* out, CInfoPBRec* about) const
     about->hFileInfo.ioFDirIndex = index;
     out->vRefNum = volume;
     out->parID = id;
+
     return PBGetCatInfoSync(about) == noErr;
 }
 

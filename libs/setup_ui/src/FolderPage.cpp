@@ -26,6 +26,7 @@ void FolderPage::look()
 {
     const FolderCheck check(m_path, m_session.listing().payloadBytes,
                             m_session.needsElevation() || m_session.options().dryRun);
+
     m_space = check.space();
     m_problem = check.problem();
     emit changed();

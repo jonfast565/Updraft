@@ -26,8 +26,10 @@ public:
     void aScriptIsGroupedSearchedAndCompared()
     {
         Shown shown;
+
         shown.fleet.addMachines(45);
         shown.fleet.all("cmd-1");
+
         const std::string usual = "checking disk\nroot 41% used\nall good\n";
 
         for (int i = 0; i < 41; ++i)
@@ -40,7 +42,9 @@ public:
         shown.fleet.state("cmd-1", 43, "refused", "scripts-off", true);
         shown.fleet.machines[44].presence = "Offline";
         shown.show({ { "cmd-1" }, std::nullopt, true });
+
         ResultsBoard& board = shown.board;
+
         UPDRAFT_COMPARE(board.progress(), QString("Partial: 43 of 45 finished, 1 running, 1 no answer"));
         REQUIRE(board.summary().contains("Exit codes: 0 on 41, 1 on 1"));
         ScriptWorld::look(shown.window.get(), "results-1-summary");
@@ -56,6 +60,7 @@ public:
         REQUIRE(board.groupText().contains("-root 41% used"));
         REQUIRE(QuickLook::text(shown.window.get(), "groupTextText").contains("+TOO FULL"));
         ScriptWorld::look(shown.window.get(), "results-2-groups");
+
         // all output is searched, and names; the filters go together
         ScriptWorld::type(shown.window.get(), "resultsSearch", "too full");
         shown.settle();
@@ -89,12 +94,14 @@ public:
         UPDRAFT_COMPARE(board.machine(),
                         "cmd-1/" + QString::fromStdString(FakeFleet::id(42))); // sorting keeps the choice
         ScriptWorld::look(shown.window.get(), "results-4-machines");
+
         // machine by machine it copies, and in groups it copies those
         REQUIRE(board.text().contains("== web042 (000000"));
         board.setTab(ResultsBoard::Groups);
         REQUIRE(QuickLook::click(shown.window.get(), "resultsCopy"));
         REQUIRE(QGuiApplication::clipboard()->text().contains("PARTIAL: 43 of 45 finished"));
         REQUIRE(QGuiApplication::clipboard()->text().contains("== 41 machines printed the same =="));
+
         // what is ignored is said
         REQUIRE(QuickLook::click(shown.window.get(), "ignoreBlanks"));
         REQUIRE(QuickLook::click(shown.window.get(), "ignoreNames"));
@@ -115,6 +122,7 @@ public:
     void savingWritesWhatIsShown()
     {
         Shown shown;
+
         shown.fleet.addMachines(3);
         shown.fleet.all("cmd-1");
 
@@ -124,7 +132,9 @@ public:
         }
 
         shown.show({ { "cmd-1" }, std::nullopt, true });
+
         ResultsBoard& board = shown.board;
+
         UPDRAFT_COMPARE(board.tabs().last(), QString("Values"));
         board.setTab(ResultsBoard::Values);
         UPDRAFT_COMPARE(board.valueColumns()[1].toMap()["text"].toString(), QString("free"));
@@ -133,12 +143,16 @@ public:
         UPDRAFT_COMPARE(Shown::cells(board.values(), 0),
                         QStringList({ "web003", "10", "=x" })); // as numbers, not as text
         ScriptWorld::look(shown.window.get(), "results-5-values");
+
         QTemporaryDir dir;
         QSignalSpy saved(&board, &ResultsBoard::saved);
+
         shown.pick("Failed");
+
         const auto ask = [&dir](QString* filter)
         {
             *filter = ResultsRead::filters()[1];
+
             return dir.filePath("r.csv");
         };
 
@@ -147,7 +161,9 @@ public:
         UPDRAFT_TRY(saved.size() == 1, 10000);
         REQUIRE(saved.first().first().toBool());
         REQUIRE(board.said().contains("readable only by you"));
+
         QFile csv(dir.filePath("r.csv"));
+
         REQUIRE(csv.open(QIODevice::ReadOnly));
         UPDRAFT_COMPARE(csv.readAll().count("\r\n"), qsizetype(3)); // the header and the two that failed
 #ifndef Q_OS_WIN
@@ -160,6 +176,7 @@ public:
         UPDRAFT_COMPARE(int(ResultsRead::formatOf("a.txt", ResultsRead::filters()[1])), int(ResultFile::Format::Text));
 
         Shown other;
+
         other.fleet.addMachines(1);
         other.fleet.all("cmd-1");
         other.fleet.done("cmd-1", 0, 0, "two\nlines\x1b[31m<b>\n");
@@ -173,6 +190,7 @@ public:
     void installsAreGroupedByHowTheyEnded()
     {
         Shown shown;
+
         shown.fleet.addMachines(20);
 
         for (auto& m : shown.fleet.machines)
@@ -189,8 +207,11 @@ public:
         for (int i = 0; i < 20; ++i)
         {
             const bool bad = i >= 17;
+
             shown.fleet.state("cmd-1", i, "applied", "", false);
+
             auto& result = all.results[FakeFleet::id(i)];
+
             result.fields.set("install", bad ? (i == 19 ? "rolledback" : "failed") : "succeeded");
             result.out = "Unpacking acme-app 2.1.0\nCopying 214 files\n";
             result.err = bad ? "[error] health check: port 8080 does not answer\n" : "";
@@ -202,7 +223,9 @@ public:
         }
 
         shown.show({ { "cmd-1" }, std::nullopt, true });
+
         ResultsBoard& board = shown.board;
+
         UPDRAFT_COMPARE(board.title(), QString("Install acme-app 2.1.0"));
         UPDRAFT_COMPARE(board.groups()->rows()[0]["text"].toString(), QString("17 machines: Succeeded, on 2.1.0"));
         REQUIRE(!shown.group("2 machines: Failed, on 2.0.0").isEmpty());
@@ -216,6 +239,7 @@ public:
     void whatIsNotThereIsSaid()
     {
         Shown shown;
+
         shown.board.clear("Asking the fleet server…", ResultsSink::Blank::Asking);
         shown.window->show();
         UPDRAFT_COMPARE(shown.board.state(), int(ResultsBoard::Loading));
@@ -257,13 +281,18 @@ public:
         };
 
         const std::string packages = world.quietly(install);
+
         world.output(packages, ScriptWorld::kMac, 1, "out", "htop 3.3.0-4\n");
         world.finish(packages, ScriptWorld::kMac, 0);
         world.finish(packages, ScriptWorld::kPc, 1);
+
         const std::string script = world.quietly(world.script("sh", "echo hi\n"));
+
         world.output(script, ScriptWorld::kMac, 1, "out", "hi\n");
         world.finish(script, ScriptWorld::kMac, 0);
+
         ResultsWindows* open = world.made->results();
+
         const auto opened = [&]
         {
             REQUIRE(open->count() == 1);
@@ -279,7 +308,9 @@ public:
 
         world.desk()->setPlace(ConsoleDesk::Rollouts);
         world.desk()->rollouts()->setView(RolloutsDesk::Commands);
+
         CommandsDesk* commands = world.desk()->rollouts()->commands();
+
         UPDRAFT_TRY((test::Refresher::again(world.client), commands->list()->count() == 2), 15000);
         commands->choose(QString::fromStdString(packages));
         commands->showResults();
@@ -295,7 +326,9 @@ public:
         close();
 
         world.desk()->machines()->open(ScriptWorld::kPc);
+
         QVariantList shared = world.desk()->sharedResults();
+
         UPDRAFT_COMPARE(shared.size(), qsizetype(1)); // the script was for the other one
         REQUIRE(shared[0].toMap()["title"].toString().startsWith("OS packages: install htop"));
         world.desk()->showShared(shared[0].toMap()["command"].toString());
@@ -331,13 +364,16 @@ public:
         change.command.action = fleet::CommandAction::RunScript;
         change.command.script.interpreter = "sh";
         change.command.script.body = "echo hi\n";
+
         plan.command = change;
+
         std::string cmds[2];
         const std::string ids[2] = { ScriptWorld::kMac, ScriptWorld::kPc };
 
         for (int ring = 0; ring < 2; ++ring)
         {
             cmds[ring] = world.quietly(world.script("sh", "echo hi\n", ids[ring]));
+
             rollout::ApprovedRing approvedRing;
             approvedRing.at = base::Time::now();
 
@@ -354,15 +390,20 @@ public:
         }
 
         std::string why;
+
         REQUIRE_MESSAGE(publish::PlanStore(world.path("plans")).save(&plan, &why), why);
         world.finish(cmds[0], ids[0], 0);
+
         const QString id = QString::fromStdString(plan.id);
+
         world.plans->refresh();
         UPDRAFT_TRY((test::Refresher::again(world.client), world.plans->view(id) && world.plans->view(id)->seen),
                     20000);
         world.core.resultsDesk()->openRollout(id);
+
         ResultsWindows* open = world.made->results();
         ResultsBoard* board = open->board();
+
         UPDRAFT_TRY(board->report().rings.size() == 2, 20000);
 
         const auto verdict = *world.plans->view(id)->verdict();

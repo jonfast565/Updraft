@@ -28,6 +28,7 @@ std::unique_ptr<legacy::Stream> Winsock::connect(const std::string& server, int 
         if (!found || found->h_addrtype != AF_INET || !found->h_addr_list[0])
         {
             *why = "that name is not known";
+
             return nullptr;
         }
 
@@ -35,6 +36,7 @@ std::unique_ptr<legacy::Stream> Winsock::connect(const std::string& server, int 
     }
 
     auto socket = std::make_unique<Socket>(*library, patience, std::move(goOn));
+
     return socket->connect(address, port, why) ? std::move(socket) : nullptr;
 }
 

@@ -114,6 +114,7 @@ bool Collect::read(const Json& o, Collect* out, std::string* why)
     }
 
     *out = std::move(collect);
+
     return true;
 }
 

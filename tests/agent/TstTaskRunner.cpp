@@ -18,6 +18,7 @@ public:
     void everySlotRunsOnceAlsoAcrossARestart()
     {
         TaskRunnerTrial trial;
+
         UPDRAFT_COMPARE(trial.add(), std::string());
         trial.at(minutes(59));
         REQUIRE(trial.ran.empty());
@@ -39,6 +40,7 @@ public:
     void aScheduleInWordsRunsAtEachOfItsTimes()
     {
         TaskRunnerTrial trial;
+
         const auto wall = [&trial](int after)
         {
             return base::LocalTime::text(trial.issued + hours(after)).substr(11);
@@ -65,6 +67,7 @@ public:
     void aTaskThatNeverRanIsAFailure()
     {
         TaskRunnerTrial trial;
+
         trial.add();
         trial.at(minutes(600));
         REQUIRE(trial.ran.empty());
@@ -74,6 +77,7 @@ public:
     void itWaitsForItsTurnAndSaysWhyItMayNot()
     {
         TaskRunnerTrial trial;
+
         trial.add();
         trial.refuses = "busy";
         trial.at(minutes(61));
@@ -92,6 +96,7 @@ public:
     void anApproverWhoMayNoMoreEndsIt()
     {
         TaskRunnerTrial trial;
+
         trial.add();
         trial.trust = Trust();
         trial.at(minutes(61));
@@ -108,6 +113,7 @@ public:
     void pausedAndStoppedByHand()
     {
         TaskRunnerTrial trial;
+
         trial.add();
         REQUIRE(trial.tasks->pause("cmd-1", true));
         REQUIRE(!trial.tasks->pause("cmd-1", true));
@@ -127,6 +133,7 @@ public:
     {
         TaskRunnerTrial trial;
         trial.saved = "[{\"id\":\"cmd-1\"}]";
+
         trial.again();
         trial.at(minutes(61));
         REQUIRE(trial.ran.empty());
@@ -136,9 +143,12 @@ public:
     void aMessageIsShownOnceSomebodySaysSo()
     {
         Messages messages;
+
         UPDRAFT_COMPARE(messages.add("cmd-1"), std::string());
         messages.again();
+
         const Json seen = MessageEndpoint::handle(*messages.keeper, "messages", {}).result["messages"];
+
         UPDRAFT_COMPARE(seen.size(), std::size_t(1));
         UPDRAFT_COMPARE(seen[0]["by"].asString(), std::string("Alex"));
         UPDRAFT_COMPARE(seen[0]["title"].asString(), std::string("Hello"));

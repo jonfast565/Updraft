@@ -28,6 +28,7 @@ unsigned char* SecretBox::u(std::string& s)
 bool SecretBox::sodiumReady()
 {
     static const bool ok = sodium_init() >= 0;
+
     return ok;
 }
 
@@ -39,9 +40,12 @@ std::string SecretBox::seal(std::string_view key, std::string_view about, std::s
     }
 
     std::string out(plain.size() + kOverhead, '\0');
+
     randombytes_buf(out.data(), kNonce);
+
     const bool ok = crypto_aead_xchacha20poly1305_ietf_encrypt(u(out) + kNonce, nullptr, u(plain), plain.size(),
                                                                u(about), about.size(), nullptr, u(out), u(key)) == 0;
+
     return ok ? out : std::string();
 }
 

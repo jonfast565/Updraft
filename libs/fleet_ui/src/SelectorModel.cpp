@@ -67,6 +67,7 @@ QList<SelectorModel::One> SelectorModel::known(const QJsonArray& machines, const
     }
 
     QList<One> all = ofCategories(sorting, &tags);
+
     all << ofCounts(QStringLiteral("group:"), tr("Host groups"), groups);
 
     for (const auto& smart : sorting.groups().all())
@@ -170,6 +171,7 @@ QStringList SelectorModel::keysOf(const Part& part)
 void SelectorModel::offer(const QJsonArray& machines, const FleetSorting& sorting)
 {
     m_all = known(machines, sorting);
+
     const auto isGone = [this](const QString& key)
     {
         const auto hasKey = [&](const One& o)
@@ -241,6 +243,7 @@ void SelectorModel::put()
     for (const One& o : m_all)
     {
         const QString all = o.group + u' ' + o.text + u' ' + o.key;
+
         const auto matches = [&](const QString& w)
         {
             return all.contains(w, Qt::CaseInsensitive);
@@ -280,6 +283,7 @@ QString SelectorModel::words(const QStringList& names)
 {
     constexpr qsizetype kMost = 6;
     const QString shown = names.mid(0, kMost).join(QStringLiteral(", "));
+
     return names.size() > kMost ? tr("%1 and %2 more").arg(shown).arg(names.size() - kMost) : shown;
 }
 
@@ -320,6 +324,7 @@ QString SelectorModel::said(const Part& part, const QJsonArray& machines, const 
     for (const std::string& s : part.smart)
     {
         const auto* found = sorting.groups().find(s);
+
         names << (found ? q(found->name) : q(s));
     }
 
@@ -331,6 +336,7 @@ QString SelectorModel::said(const Part& part, const QJsonArray& machines, const 
         };
 
         const auto it = std::ranges::find_if(machines, std::move(matches));
+
         names << (it == machines.end() ? q(m).left(12) : MachinesModel::displayName((*it).toObject()));
     }
 

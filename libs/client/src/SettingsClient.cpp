@@ -13,6 +13,7 @@ SettingsClient::SettingsClient(io::Reactor& reactor, const std::string& agentNam
       m_timer(reactor)
 {
     m_timer.setRepeating(true);
+
     const auto callback = [this]
     {
         tick();
@@ -50,6 +51,7 @@ void SettingsClient::tick()
     };
 
     ipc->onEvent(onEvent);
+
     auto onClosed = [this, alive = std::weak_ptr<bool>(m_alive)]
     {
         auto path = [this, alive]

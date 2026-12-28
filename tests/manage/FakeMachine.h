@@ -3,7 +3,7 @@
 // | Description: A made-up machine with services, processes and a log that a test sets, noting what  |
 // |              it was told to do.                                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
@@ -44,12 +44,14 @@ public:
         }
 
         const std::lock_guard guard(m_w.lock);
+
         return { {}, m_w.services };
     }
 
     Found<Process> processes() override
     {
         const std::lock_guard guard(m_w.lock);
+
         return { {}, m_w.processes };
     }
 
@@ -82,7 +84,9 @@ public:
     std::string end(std::uint64_t pid, std::uint64_t started, bool force) override
     {
         const std::lock_guard guard(m_w.lock);
+
         m_w.told.push_back((force ? "kill " : "end ") + std::to_string(pid) + '/' + std::to_string(started));
+
         const auto hasPid = [&](const Process& p)
         {
             return p.pid == pid;
@@ -111,6 +115,7 @@ public:
         {
             const auto now =
                 std::chrono::duration_cast<std::chrono::milliseconds>(base::Time::now().time_since_epoch()).count();
+
             sink.reached(now - std::int64_t(f.minutes) * 15 * 1000 - step);
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }

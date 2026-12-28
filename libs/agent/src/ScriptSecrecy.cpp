@@ -27,6 +27,7 @@ void ScriptSecrecy::begin(const fleet::Command& c, const fleet::ApprovedBy& by)
 std::string ScriptSecrecy::seal(std::int64_t seq, const std::string& stream, const std::string& data)
 {
     m_seq = seq;
+
     const auto sign = [this](std::string_view text)
     {
         return m_identity.sign(DocumentKind::Output, text);

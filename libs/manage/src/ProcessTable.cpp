@@ -79,6 +79,7 @@ std::optional<Process> ProcessTable::fromStat(const std::string& stat, std::uint
     process.cpuMs = (Proc::num(parts[11]) + Proc::num(parts[12])) * 1000 / ticks;
     process.started = Proc::num(parts[19]);
     process.memory = Proc::num(parts[21]) * page;
+
     return process.pid ? std::optional(process) : std::nullopt;
 }
 
@@ -145,6 +146,7 @@ std::vector<Process> ProcessTable::ownOf(std::vector<Process> all, std::uint64_t
     };
 
     static const std::set<std::string, std::less<>> ours{ "updraft", "updraftd", "updraft.exe", "updraftd.exe" };
+
     auto hasPid = [self](const Process& p)
     {
         return p.pid == self;
@@ -158,6 +160,7 @@ std::vector<Process> ProcessTable::ownOf(std::vector<Process> all, std::uint64_t
     }
 
     const std::string user = me->user;
+
     const auto matches = [&user](const Process& p)
     {
         return p.user != user;
@@ -193,6 +196,7 @@ std::vector<Process> ProcessTable::own()
 std::string ProcessTable::endOwn(std::uint64_t pid, std::uint64_t started, bool force)
 {
     const auto all = own();
+
     const auto matches = [&](const Process& p)
     {
         return p.pid == pid && p.started == started;
@@ -211,6 +215,7 @@ std::string ProcessTable::endOwn(std::uint64_t pid, std::uint64_t started, bool 
     }
 
     const std::string asked = force ? std::string("force") : ask(*it);
+
     return asked == "force" ? end(pid, started, force) : asked;
 }
 
@@ -220,6 +225,7 @@ std::string ProcessTable::user(std::uint32_t uid)
     char room[4096];
     passwd entry{};
     passwd* found = nullptr;
+
     return getpwuid_r(uid, &entry, room, sizeof room, &found) == 0 && found ? found->pw_name : std::to_string(uid);
 }
 
@@ -246,6 +252,7 @@ std::string ProcessTable::end(std::uint64_t pid, std::uint64_t started, bool for
     const auto is = [&]
     {
         const auto currentOne = one(pid);
+
         return currentOne && currentOne->started == started ? currentOne : std::nullopt;
     };
 
@@ -310,6 +317,7 @@ std::optional<Process> ProcessTable::one(std::uint64_t pid)
 std::string ProcessTable::tell(const Process& p, bool force)
 {
     const int signal = force ? SIGKILL : SIGTERM;
+
     const auto said = [](long r)
     {
         return r == 0 ? "" : errno == ESRCH ? "gone" : errno == EPERM ? "permission" : "failed";
@@ -322,6 +330,7 @@ std::string ProcessTable::tell(const Process& p, bool force)
         const std::string why = now && now->started == p.started
                                     ? said(syscall(SYS_pidfd_send_signal, int(fd), signal, nullptr, 0))
                                     : "gone";
+
         close(int(fd));
         return why;
     }
@@ -343,6 +352,7 @@ std::vector<Process> ProcessTable::list()
     }
 
     std::vector<kinfo_proc> all(size / sizeof(kinfo_proc) + 64);
+
     size = all.size() * sizeof(kinfo_proc);
 
     if (sysctl(mib, 3, all.data(), &size, nullptr, 0) != 0)
@@ -351,6 +361,7 @@ std::vector<Process> ProcessTable::list()
     }
 
     all.resize(size / sizeof(kinfo_proc));
+
     std::vector<Process> out;
 
     for (const kinfo_proc& k : all)
@@ -363,6 +374,7 @@ std::vector<Process> ProcessTable::list()
         Process process = MacProcess::from(k);
         process.command = commandLine(MacProcess::arguments(k.kp_proc.p_pid));
         process.user = user(k.kp_eproc.e_ucred.cr_uid);
+
         protect(&process, std::uint64_t(getpid()));
         out.push_back(std::move(process));
     }
@@ -382,6 +394,7 @@ std::optional<Process> ProcessTable::one(std::uint64_t pid)
     }
 
     Process process = MacProcess::from(k);
+
     protect(&process, std::uint64_t(getpid()));
     return process;
 }

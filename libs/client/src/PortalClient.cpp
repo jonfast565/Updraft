@@ -21,6 +21,7 @@ PortalClient::PortalClient(io::Reactor& reactor, const std::vector<std::string>&
     }
 
     m_timer.setRepeating(true);
+
     const auto callback = [this]
     {
         tick();
@@ -72,6 +73,7 @@ bool PortalClient::connect()
         };
 
         ipc->onEvent(onEvent);
+
         auto onClosed = [this, alive = std::weak_ptr<bool>(m_alive)]
         {
             auto path = [this, alive]
@@ -100,6 +102,7 @@ void PortalClient::lost()
     m_progress.clear();
     m_details.clear();
     m_coming.clear();
+
     const std::deque<std::string> icons = std::exchange(m_icons, {});
 
     if (m_listener.changed)
@@ -144,6 +147,7 @@ void PortalClient::event(const std::string& name, const Json& p)
     if (name == "portalProgress")
     {
         const std::string id = p["id"].asString();
+
         m_progress[id] = { p["phase"].asString(), p["progress"].asNumber(-1), p["remaining"].asNumber(-1) };
 
         if (m_listener.progress)
@@ -274,6 +278,7 @@ void PortalClient::part(std::size_t offset, const Json& p)
     const auto matches = [this](const auto& one)
     {
         const Json* json = package(one.first);
+
         return !json || (*json)["state"].asString() != "working";
     };
 
@@ -301,18 +306,21 @@ void PortalClient::done(const std::string& problem)
 const Json* PortalClient::package(const std::string& id) const
 {
     const auto it = m_at.find(id);
+
     return it == m_at.end() ? nullptr : &m_packages[it->second];
 }
 
 std::optional<PortalClient::Progress> PortalClient::progress(const std::string& id) const
 {
     const auto it = m_progress.find(id);
+
     return it == m_progress.end() ? std::nullopt : std::optional(it->second);
 }
 
 Json PortalClient::detailsOf(const std::string& id) const
 {
     const auto it = m_details.find(id);
+
     return it == m_details.end() ? Json() : it->second;
 }
 
@@ -341,6 +349,7 @@ void PortalClient::loadDetails(const std::string& id)
 void PortalClient::checkNow()
 {
     const auto then = [](const ipc::Reply&) {};
+
     call("checkNow", Json(Json::Object{}), then);
 }
 
@@ -385,7 +394,9 @@ void PortalClient::nextIcon()
     }
 
     m_asking = true;
+
     const std::string icon = m_icons.front();
+
     const auto takeIcon = [this, icon](const ipc::Reply& r)
     {
         gotIcon(icon, r);
@@ -406,6 +417,7 @@ void PortalClient::gotIcon(const std::string& icon, const ipc::Reply& r)
     else if (m_listener.icon)
     {
         const auto png = base::Crypto::fromBase64Up(r.result["png"].asString(), SoftwareIcon::kMaxPng);
+
         m_listener.icon(icon, png && SoftwareIcon::is(*png, icon, false) ? *png : std::string());
     }
 

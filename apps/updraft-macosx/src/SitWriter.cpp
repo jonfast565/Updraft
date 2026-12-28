@@ -57,6 +57,7 @@ std::unique_ptr<legacy::Stream> SitWriter::fork(const StuffIt::Entry& entry, Stu
 {
     const std::string path = pathOf(entry) + (which == StuffIt::Fork::Resource ? "/..namedfork/rsrc" : "");
     const int fd = open(path.c_str(), O_WRONLY | O_CREAT, 0644);
+
     return fd < 0 ? nullptr : std::make_unique<OpenFile>(fd);
 }
 
@@ -80,6 +81,7 @@ std::string SitWriter::end(const StuffIt::Entry& entry)
     local.tm_isdst = -1;
     const timeval when = { std::mktime(&local), 0 };
     const timeval both[] = { when, when };
+
     utimes(path.c_str(), both); // a wrong date is no reason to stop
     return {};
 }
@@ -90,6 +92,7 @@ bool SitWriter::describe(const std::string& path, const StuffIt::Entry& entry)
     constexpr std::uint32_t kOnDesk = 0x0001;
     constexpr std::uint32_t kPlaced = 0x0100;
     unsigned char info[32] = {};
+
     const auto put = [&info](std::size_t at, std::uint32_t v, int bytes)
     {
         for (int i = 0; i < bytes; ++i)
@@ -101,7 +104,9 @@ bool SitWriter::describe(const std::string& path, const StuffIt::Entry& entry)
     put(0, entry.type, 4);
     put(4, entry.creator, 4);
     put(8, entry.finderFlags & ~(kOnDesk | kPlaced), 2);
+
     const unsigned char none[32] = {};
+
     return std::memcmp(info, none, sizeof info) == 0 ||
            setxattr(path.c_str(), "com.apple.FinderInfo", info, sizeof info, 0, XATTR_NOFOLLOW) == 0;
 }
@@ -121,6 +126,7 @@ bool SitWriter::isProgram(const std::string& path)
 
     const std::uint32_t v = std::uint32_t(s[0]) << 24 | std::uint32_t(s[1]) << 16 | std::uint32_t(s[2]) << 8 | s[3];
     static const std::uint32_t kStarts[] = { 0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe, 0x4a6f7921 };
+
     return read &&
            ((s[0] == '#' && s[1] == '!') || std::find(std::begin(kStarts), std::end(kStarts), v) != std::end(kStarts));
 }

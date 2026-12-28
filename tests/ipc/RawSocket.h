@@ -3,7 +3,7 @@
 // | Description: A raw client connection (a Unix socket, or a named pipe on Windows), for peers that |
 // |              do what the real clients never would.                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <cstring>
@@ -54,6 +54,7 @@ public:
     bool write(const std::string& s)
     {
         DWORD n = 0;
+
         return WriteFile(m_h, s.data(), DWORD(s.size()), &n, nullptr) && n == s.size();
     }
 
@@ -87,12 +88,16 @@ private:
     explicit RawSocket(const std::string& path)
     {
         m_fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+
         sockaddr_un address{};
         address.sun_family = AF_UNIX;
+
         std::memcpy(address.sun_path, path.c_str(), path.size() + 1);
         m_ok = ::connect(m_fd, reinterpret_cast<sockaddr*>(&address), sizeof address) == 0;
+
 #ifdef SO_NOSIGPIPE
         const int one = 1;
+
         ::setsockopt(m_fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
 #endif
     }
@@ -107,6 +112,7 @@ private:
     {
         char buf[256];
         const ssize_t n = ::recv(m_fd, buf, sizeof buf, MSG_DONTWAIT);
+
         return n > 0 ? std::string(buf, std::size_t(n)) : std::string();
     }
 

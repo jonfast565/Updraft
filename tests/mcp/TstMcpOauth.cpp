@@ -57,6 +57,7 @@ class TstMcpOauth
         std::string to() const
         {
             const std::string by = between(body, "http-equiv=\"refresh\" content=\"0;url=", "\"");
+
             return by.empty() ? head.header("Location") : base::Text::replaceAll(by, "&amp;", "&");
         }
     };
@@ -67,6 +68,7 @@ class TstMcpOauth
         io::EventLoop loop;
         io::CurlHttpClient http(loop);
         io::HttpClient::Handlers handlers;
+
         handlers.onResponse = [&](const io::HttpResponse& a)
         {
             page.status = a.status;
@@ -86,6 +88,7 @@ class TstMcpOauth
         };
 
         const auto call = http.send(std::move(r), std::move(handlers));
+
         const auto callback = [&]
         {
             loop.stop();
@@ -121,19 +124,25 @@ class TstMcpOauth
             : s(file)
         {
             document.body = description().dump();
+
             const auto ignoreRequest = [](const http::ResponderPtr&, const http::Request&) {};
             http::HttpServer probe({}, ignoreRequest);
             std::string why;
+
             REQUIRE(probe.start(&why));
             issuer = "http://127.0.0.1:" + std::to_string(probe.port());
+
             auto& options = s.options();
             options.http.port = probe.port();
             options.mcp = true;
             options.mcpSignIn = issuer + "/";
+
             options.clientFetch = [this](io::HttpRequest r)
             {
                 ++fetched;
+
                 std::lock_guard guard(lock);
+
                 REQUIRE((r.publicOnly && r.url == kClient && r.method == "GET"));
                 return document;
             };
@@ -206,6 +215,7 @@ class TstMcpOauth
             request.method = "POST";
             request.url = issuer + path;
             request.body = form(f);
+
             request.setHeader("Content-Type", "application/x-www-form-urlencoded");
 
             for (const auto& [n, v] : headers)
@@ -223,6 +233,7 @@ class TstMcpOauth
             request.method = "POST";
             request.url = issuer + "/mcp";
             request.body = ask;
+
             request.setHeader("Content-Type", "application/json");
 
             if (!token.empty())
@@ -258,6 +269,7 @@ class TstMcpOauth
             io::HttpRequest request;
             request.method = "GET";
             request.url = pathOrUrl.starts_with("/") ? b.issuer + pathOrUrl : pathOrUrl;
+
             return keep(send(with(std::move(request))));
         }
 
@@ -269,10 +281,12 @@ class TstMcpOauth
                   })
         {
             f.emplace_back("flow", flow);
+
             io::HttpRequest request;
             request.method = "POST";
             request.url = b.issuer + path;
             request.body = form(f);
+
             request.setHeader("Content-Type", "application/x-www-form-urlencoded");
 
             for (const auto& [n, v] : headers)
@@ -314,6 +328,7 @@ class TstMcpOauth
         Page open(const std::string& query)
         {
             const Page page = get("/oauth/authorize?" + query);
+
             flow = between(page.body, "name=\"flow\" value=\"", "\"");
             return page;
         }
@@ -347,6 +362,7 @@ class TstMcpOauth
     static const std::string& verifier()
     {
         static const std::string text = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+
         return text;
     }
 
@@ -399,6 +415,7 @@ class TstMcpOauth
     static std::string param(const std::string& url, const std::string& name)
     {
         const auto found = url.find('?');
+
         return http::Query::parse(found == std::string::npos ? "" : url.substr(found + 1)).value(name);
     }
 
@@ -455,8 +472,11 @@ class TstMcpOauth
     static std::string allow(Browser& w, const Fields& ticks = {})
     {
         Fields fields = ticks;
+
         fields.emplace_back("decision", "allow");
+
         const Page page = w.post("/oauth/consent", fields);
+
         REQUIRE_MESSAGE((page.status == 200 && page.to().starts_with(std::string(kBack) + "?code=")),
                         (page.to() + page.body));
         return param(page.to(), "code");
@@ -473,9 +493,13 @@ class TstMcpOauth
         };
 
         browser.open(query(b));
+
         const Page consent = browser.signIn(user);
+
         REQUIRE_MESSAGE(has(consent.body, "Connect Helper?"), consent.body);
+
         const Tokens currentTokens = tokens(b.post("/oauth/token", redeeming(b, allow(browser, ticks))));
+
         REQUIRE_MESSAGE(
             (currentTokens.status == 200 && !currentTokens.access.empty() && !currentTokens.refresh.empty()),
             currentTokens.error);
@@ -485,6 +509,7 @@ class TstMcpOauth
     static std::size_t sessions(Bench& b)
     {
         std::size_t n = 0;
+
         const auto countSessions = [&]
         {
             for (const auto& a : b.s.server().accounts().store().all())
@@ -501,8 +526,11 @@ public:
     void whatClientsReadFirst()
     {
         Bench bench;
+
         bench.start();
+
         std::string challenge;
+
         UPDRAFT_COMPARE(bench.mcp({}, &challenge), 401);
         UPDRAFT_COMPARE(challenge, "Bearer resource_metadata=\"" + bench.issuer +
                                        "/.well-known/oauth-protected-resource/mcp\", scope=\"read\"");
@@ -513,12 +541,14 @@ public:
              { "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource" })
         {
             const auto answer = bench.s.call("GET", path, {});
+
             REQUIRE((answer.status == 200 && answer.body["resource"].asString() == bench.issuer + "/mcp" &&
                      answer.body["authorization_servers"][0].asString() == bench.issuer &&
                      answer.body["scopes_supported"].size() == 1));
         }
 
         const auto answer = bench.s.call("GET", "/.well-known/oauth-authorization-server", {});
+
         REQUIRE((answer.body["issuer"].asString() == bench.issuer &&
                  answer.body["code_challenge_methods_supported"].dump() == R"(["S256"])" &&
                  answer.body["token_endpoint_auth_methods_supported"].dump() == R"(["none"])"));
@@ -534,6 +564,7 @@ public:
     {
         AccountsServer server;
         server.options().mcp = true;
+
         server.start();
 
         for (const char* path :
@@ -543,25 +574,31 @@ public:
         }
 
         std::optional<accounts::SsoConfig> none;
+
         REQUIRE((OAuthDoor::problem("", false, none).empty() &&
                  OAuthDoor::problem("https://fleet.example.com", true, none).empty()));
         REQUIRE((!OAuthDoor::problem("https://fleet.example.com", false, none).empty() &&
                  !OAuthDoor::problem("http://fleet.example.com", true, none).empty()));
+
         accounts::SsoConfig config;
         config.publicUrl = "https://other.example.com";
+
         REQUIRE(!OAuthDoor::problem("https://fleet.example.com", true, config).empty());
         config.publicUrl = "https://FLEET.example.com:443/";
         REQUIRE(OAuthDoor::problem("https://fleet.example.com", true, config).empty());
+
         FleetServer::Options options;
         options.mcpSignIn = "https://fleet.example.com";
         std::string why;
         FleetServer refused(options);
+
         REQUIRE((!refused.start(&why) && has(why, "--mcp")));
     }
 
     void theWholeWay()
     {
         Bench bench;
+
         bench.start();
         bench.s.add("olga", Role::Operator);
 
@@ -573,9 +610,12 @@ public:
         };
 
         const Page first = browser.open(query(bench, { { "scope", "read private" } }));
+
         UPDRAFT_COMPARE(first.status, 200);
         REQUIRE((has(first.body, "client.example") && !browser.flow.empty() && !has(first.body, "<script")));
+
         const std::string cookie = first.head.header("Set-Cookie");
+
         REQUIRE_MESSAGE(
             (has(cookie, "HttpOnly") && has(cookie, "SameSite=Lax") && has(cookie, "Path=/") && !has(cookie, "Domain")),
             cookie);
@@ -594,9 +634,13 @@ public:
         }
 
         UPDRAFT_COMPARE(bench.fetched.load(), 0); // a stranger makes the server fetch nothing
+
         const Page wrong = browser.signIn("olga", "not it");
+
         REQUIRE_MESSAGE((has(wrong.body, "role=\"alert\"") && has(wrong.body, "name=\"password\"")), wrong.body);
+
         const Page consent = browser.signIn("olga");
+
         REQUIRE_MESSAGE((has(consent.body, "Connect Helper?") && has(consent.body, "client.example") &&
                          has(consent.body, "127.0.0.1") && has(consent.body, "olga (operator)")),
                         consent.body);
@@ -608,36 +652,46 @@ public:
                         true);
         REQUIRE_MESSAGE(has(consent.head.header("Content-Security-Policy"), "form-action 'self'"),
                         consent.head.header("Content-Security-Policy"));
+
         const Page done = browser.post("/oauth/consent", { { "decision", "allow" }, { "may_private", "on" } });
+
         REQUIRE((done.status == 200 && done.head.header("Location").empty() &&
                  has(done.head.header("Cache-Control"), "no-store") &&
                  has(done.head.header("Referrer-Policy"), "no-referrer")));
         UPDRAFT_COMPARE(param(done.to(), "state"), std::string("a state & more"));
         UPDRAFT_COMPARE(param(done.to(), "iss"), bench.issuer);
         UPDRAFT_COMPARE(sessions(bench), std::size_t(0)); // the sign-in behind it is over
+
         const Page got = bench.post("/oauth/token", redeeming(bench, param(done.to(), "code")));
         const Tokens currentTokens = tokens(got);
+
         REQUIRE_MESSAGE(
             (currentTokens.status == 200 && currentTokens.scope == "read private" && currentTokens.life == 900),
             got.body);
         REQUIRE((currentTokens.access.starts_with("updraft_access_") &&
                  currentTokens.refresh.starts_with("updraft_refresh_") &&
                  has(got.head.header("Cache-Control"), "no-store")));
+
         std::string tools;
+
         UPDRAFT_COMPARE(bench.mcp(currentTokens.access, nullptr, &tools), 200);
         REQUIRE_MESSAGE((has(tools, "list_machines") && !has(tools, "\"name\":\"run_script\"") &&
                          !has(tools, "\"name\":\"draft_script\"")),
                         tools);
+
         // what it does is recorded with the person and the program
         const Tokens writes = connect(bench, "olga", { { "may_change", "on" } });
         std::string made;
+
         bench.mcp(
             writes.access, nullptr, &made,
             R"({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"draft_script","arguments":{"interpreter":"sh","body":"echo x","reason":"A test","machines":[")" +
                 std::string(AccountsServer::kMachine) + R"("],"timeout_sec":60}}})");
         REQUIRE_MESSAGE(has(made, "waiting"), made);
         bench.s.add("root", Role::Admin);
+
         const std::string root = bench.s.token("root");
+
         REQUIRE(has(bench.s.call("GET", "/admin/audit", root).text, "olga via client Helper (client.example)"));
         REQUIRE(has(bench.s.call("GET", "/admin/drafts", root).text, "olga via client Helper (client.example)"));
 
@@ -648,13 +702,17 @@ public:
         }
 
         UPDRAFT_COMPARE(bench.mcp(currentTokens.refresh), 401);
+
         // the page is over
         REQUIRE(has(browser.post("/oauth/consent", { { "decision", "allow" } }).body, "This sign-in is over"));
+
         // later: renewed, for the same and no more
         bench.s.clock += 901;
         UPDRAFT_COMPARE(bench.mcp(currentTokens.access), 401);
+
         const Tokens next =
             tokens(bench.post("/oauth/token", with(refreshing(currentTokens.refresh), "scope", "read")));
+
         REQUIRE((next.status == 200 && next.refresh != currentTokens.refresh && next.scope == "read private" &&
                  bench.mcp(next.access) == 200));
 
@@ -674,6 +732,7 @@ public:
     void whatTheProgramIsTold()
     {
         Bench bench;
+
         bench.start();
         bench.s.add("ada", Role::Admin);
 
@@ -708,8 +767,10 @@ public:
 
             REQUIRE(has(browser.open(query(bench, change)).body,
                         "name=\"password\"")); // nobody who isn't signed in is sent anywhere
+
             const Page page = browser.signIn("ada");
             const std::string back = between(page.body, "href=\"", "\"");
+
             REQUIRE_MESSAGE(
                 (back.starts_with(std::string(kBack) + "?error=" + code + "&amp;") && has(back, "&amp;iss=")),
                 page.body);
@@ -725,7 +786,9 @@ public:
 
         browser.open(query(bench));
         browser.signIn("ada");
+
         const Page no = browser.post("/oauth/consent", { { "decision", "deny" } });
+
         REQUIRE((no.to().starts_with(std::string(kBack) + "?error=access_denied") &&
                  param(no.to(), "state") == "a state & more"));
         UPDRAFT_COMPARE(sessions(bench), std::size_t(0));
@@ -735,8 +798,10 @@ public:
     void signingTakesASecondFactor()
     {
         Bench bench;
+
         bench.start();
         bench.s.add("ada", Role::Admin);
+
         const auto asks = [&](bool code)
         {
             auto browser = std::make_unique<Browser>(Browser
@@ -745,7 +810,9 @@ public:
                 {},
                 {}
             });
+
             browser->open(query(bench));
+
             Page page = browser->signIn("ada");
 
             if (code)
@@ -757,14 +824,21 @@ public:
         };
 
         auto [bare, there] = asks(false);
+
         REQUIRE((has(there.body, "may_change") && !has(there.body, "may_approve")));
+
         const Page forged = bare->post("/oauth/consent",
                                        { { "decision", "allow" }, { "may_approve", "on" } }); // whatever the form says
+
         REQUIRE_MESSAGE(has(bare->follow(forged).body, "second factor"), forged.to());
         bench.s.enrol(bench.s.token("ada"));
+
         auto [slow, offered] = asks(true);
+
         REQUIRE(has(offered.body, "may_approve"));
+
         const Page yes = slow->post("/oauth/consent", { { "decision", "allow" }, { "may_approve", "on" } });
+
         REQUIRE_MESSAGE(has(yes.body + yes.to(), "code="), yes.body);
     }
 
@@ -773,6 +847,7 @@ public:
     void runIsNeverGranted()
     {
         Bench bench;
+
         bench.start();
         bench.s.add("ada", Role::Admin);
 
@@ -785,14 +860,18 @@ public:
 
         browser.open(query(bench));
         REQUIRE(has(browser.signIn("ada").body, "may_change"));
+
         const Page page = browser.post("/oauth/consent", { { "decision", "allow" }, { "may_run", "on" } });
+
         REQUIRE_MESSAGE(has(browser.follow(page).body, "be allowed here"), page.to());
+
         const auto checkNoClients = [&]
         {
             REQUIRE(bench.s.server().accounts().clients().store().of("").empty());
         };
 
         bench.s.server().exclusively(checkNoClients);
+
         // nor more than the role can give, whatever the form says
         bench.s.add("vera", Role::Viewer);
 
@@ -815,8 +894,10 @@ public:
     void codesWorkOnceForWhoAsked()
     {
         Bench bench;
+
         bench.start();
         bench.s.add("ada", Role::Admin);
+
         const auto code = [&]
         {
             Browser browser
@@ -854,6 +935,7 @@ public:
         for (const auto& [name, value] : wrong)
         {
             const std::string text = code();
+
             UPDRAFT_COMPARE(tokens(bench.post("/oauth/token", with(redeeming(bench, text), name, value))).error,
                             std::string("invalid_grant"));
             UPDRAFT_COMPARE(tokens(bench.post("/oauth/token", redeeming(bench, text))).error,
@@ -864,21 +946,27 @@ public:
             tokens(bench.post("/oauth/token", with(redeeming(bench, code()), "resource", "https://other.example/mcp")))
                 .error,
             std::string("invalid_target"));
+
         const std::string late = code();
+
         bench.s.clock += 61;
         UPDRAFT_COMPARE(tokens(bench.post("/oauth/token", redeeming(bench, late))).error, std::string("invalid_grant"));
+
         // a second use ends what the first one got
         const std::string twice = code();
         const Tokens currentTokens = tokens(bench.post("/oauth/token", redeeming(bench, twice)));
+
         UPDRAFT_COMPARE(bench.mcp(currentTokens.access), 200);
         UPDRAFT_COMPARE(tokens(bench.post("/oauth/token", redeeming(bench, twice))).error,
                         std::string("invalid_grant"));
         REQUIRE((bench.mcp(currentTokens.access) == 401 &&
                  tokens(bench.post("/oauth/token", refreshing(currentTokens.refresh))).error == "invalid_grant" &&
                  bench.s.happened("client-ended", "used twice")));
+
         // the account changed between the page and the program
         const std::string stale = code();
         std::string id;
+
         const auto readId = [&]
         {
             id = bench.s.server().accounts().store().byName("ada")->id;
@@ -886,6 +974,7 @@ public:
 
         bench.s.server().exclusively(readId);
         bench.s.add("root", Role::Admin);
+
         const auto method = [&](accounts::AccountAdmin& a)
         {
             return a.setRole(id, Role::Viewer, { "test", "" });
@@ -894,6 +983,7 @@ public:
         REQUIRE(bench.s.admin(method).empty());
         UPDRAFT_COMPARE(tokens(bench.post("/oauth/token", redeeming(bench, stale))).error,
                         std::string("invalid_grant"));
+
         // forms that are none
         UPDRAFT_COMPARE(bench.post("/oauth/token", redeeming(bench, "x"), { { "Origin", bench.issuer } }).status, 403);
         UPDRAFT_COMPARE(bench.post("/oauth/token", redeeming(bench, "x"), { { "Authorization", "Basic eDp5" } }).status,
@@ -910,15 +1000,20 @@ public:
     void aCopiedRefreshTokenEndsAll()
     {
         Bench bench;
+
         bench.start();
         bench.s.add("ada", Role::Admin);
+
         const Tokens first = connect(bench, "ada");
         const Tokens other = connect(bench, "ada");
+
         UPDRAFT_COMPARE(tokens(bench.post("/oauth/token",
                                           with(refreshing(first.refresh), "client_id", "https://other.example/c.json")))
                             .error,
                         std::string("invalid_grant"));
+
         const Tokens second = tokens(bench.post("/oauth/token", refreshing(first.refresh)));
+
         REQUIRE((second.status == 200 && bench.mcp(first.access) == 200 &&
                  bench.mcp(second.access) == 200)); // a call on its way still arrives
         UPDRAFT_COMPARE(tokens(bench.post("/oauth/token", refreshing(first.refresh))).error,
@@ -927,16 +1022,20 @@ public:
                  tokens(bench.post("/oauth/token", refreshing(second.refresh))).error == "invalid_grant"));
         REQUIRE(
             (bench.s.happened("client-ended", "a used refresh token came again") && bench.mcp(other.access) == 200));
+
         // signing out, by either token; what was no token is not said
         UPDRAFT_COMPARE(bench.post("/oauth/revoke", { { "token", "updraft_refresh_x" } }).status, 200);
         UPDRAFT_COMPARE(bench.post("/oauth/revoke", { { "token", other.refresh }, { "client_id", kClient } }).status,
                         200);
         UPDRAFT_COMPARE(bench.mcp(other.access), 401);
+
         // unused for a month, and after three at the latest
         const Tokens idle = connect(bench, "ada");
+
         bench.s.clock += accounts::ClientGrant::kIdle + 1;
         UPDRAFT_COMPARE(tokens(bench.post("/oauth/token", refreshing(idle.refresh))).error,
                         std::string("invalid_grant"));
+
         Tokens busy = connect(bench, "ada");
 
         for (int i = 0; i < 4; ++i)
@@ -954,8 +1053,10 @@ public:
     void whatEndsAnAccountEndsItsPrograms()
     {
         Bench bench;
+
         bench.start();
         bench.s.add("root", Role::Admin);
+
         const std::string id = bench.s.add("ada", Role::Admin);
         const std::string root = bench.s.token("root");
         using Admin = accounts::AccountAdmin;
@@ -988,11 +1089,13 @@ public:
         for (const auto& change : changes)
         {
             const Tokens result = connect(bench, "ada");
+
             REQUIRE(bench.s.admin(change).empty());
             REQUIRE(over(result));
         }
 
         const Tokens result = connect(bench, "ada");
+
         const auto method = [&](Admin& a)
         {
             return a.setEnabled(id, false, me);
@@ -1000,14 +1103,17 @@ public:
 
         REQUIRE(bench.s.admin(method).empty());
         REQUIRE(over(result));
+
         const auto enableAccount = [&](Admin& a)
         {
             return a.setEnabled(id, true, me);
         };
 
         REQUIRE(bench.s.admin(enableAccount).empty());
+
         // the switch for programs stops them, and they go on after it
         const Tokens currentTokens = connect(bench, "ada");
+
         UPDRAFT_COMPARE(bench.s.call("PUT", "/admin/settings", root, Json().set("access_keys", false)).status, 200);
         UPDRAFT_COMPARE(bench.mcp(currentTokens.access), 401);
 
@@ -1025,8 +1131,10 @@ public:
         bench.s.enrol(root);
         UPDRAFT_COMPARE(bench.s.call("PUT", "/admin/settings", root, Json().set("access_keys", true)).status, 200);
         UPDRAFT_COMPARE(bench.mcp(currentTokens.access), 200);
+
         // turning the second factor on, for whoever knew only the password; access keys go too
         const std::string session = bench.s.token("ada");
+
         const auto keys = [&]
         {
             return bench.s.call("GET", "/admin/access-keys", session).body["keys"].size();
@@ -1038,10 +1146,14 @@ public:
                                            .set("name", "Laptop")
                                            .set("scopes", *Json::parse(R"(["read"])"))
                                            .set("days", 7));
+
         REQUIRE_MESSAGE((made.status == 200 && keys() == 2 && bench.mcp(made.body["key"].asString()) == 200),
                         made.text);
+
         const std::string secret = bench.s.enrol(session);
+
         REQUIRE((over(currentTokens) && bench.mcp(made.body["key"].asString()) == 401 && keys() == 0));
+
         // and off
         bench.s.clock += 30;
 
@@ -1055,12 +1167,16 @@ public:
         otherBrowser.open(query(bench));
         otherBrowser.signIn("ada");
         otherBrowser.follow(otherBrowser.post("/oauth/code", { { "code", bench.s.code(secret) } }));
+
         const Tokens last = tokens(bench.post("/oauth/token", redeeming(bench, allow(otherBrowser))));
+
         UPDRAFT_COMPARE(bench.mcp(last.access), 200);
         bench.s.clock += 30;
+
         const auto off =
             bench.s.call("POST", "/admin/session/two-factor/remove", session,
                          Json().set("password", AccountsServer::kPassword).set("code", bench.s.code(secret)));
+
         REQUIRE_MESSAGE(off.status == 200, off.text);
         REQUIRE(over(last));
     }
@@ -1069,7 +1185,9 @@ public:
     void onlyByItsOwnName()
     {
         Bench bench;
+
         bench.start();
+
         const auto asks = [&](const std::string& host)
         {
             io::HttpRequest request;
@@ -1090,6 +1208,7 @@ public:
         for (const std::string& other : { "evil.example" + port, std::string("127.0.0.1"), "localhost" + port })
         {
             const Page page = asks(other);
+
             REQUIRE_MESSAGE((page.status == 421 && page.head.header("Set-Cookie").empty() && !has(page.body, "flow")),
                             other);
         }
@@ -1098,22 +1217,29 @@ public:
     void peopleSeeAndEndThem()
     {
         Bench bench;
+
         bench.start();
         bench.s.add("root", Role::Admin);
         bench.s.add("vera", Role::Viewer);
         bench.s.add("olga", Role::Operator);
+
         const Tokens tokens = connect(bench, "vera");
         const Tokens result = connect(bench, "olga", { { "may_change", "on" } });
         const std::string vera = bench.s.token("vera");
         const std::string root = bench.s.token("root");
         const std::string olga = bench.s.token("olga");
         const auto mine = bench.s.call("GET", "/admin/access-keys", vera);
+
         REQUIRE_MESSAGE((mine.body["keys"].size() == 1 && mine.body["sign_in_at"].asString() == bench.issuer + "/mcp"),
                         mine.text);
+
         const Json& json = mine.body["keys"][0];
+
         REQUIRE((json["client"].asString() == kClient && json["name"].asString() == "Helper (client.example)" &&
                  json["back_to"].asString() == "127.0.0.1" && json["mine"].asBool() && !json["ended"].asBool()));
+
         const auto all = bench.s.call("GET", "/admin/access-keys", root);
+
         UPDRAFT_COMPARE(all.body["keys"].size(), std::size_t(2));
         UPDRAFT_COMPARE(bench.s.call("DELETE", "/admin/access-keys/" + json["id"].asString(), olga).status, 404);
         UPDRAFT_COMPARE(bench.mcp(tokens.access), 200);
@@ -1127,6 +1253,7 @@ public:
         }
 
         UPDRAFT_COMPARE(bench.mcp(result.access), 401);
+
         // the twenty-first takes the place of the one unused the longest
         std::vector<Tokens> many;
 
@@ -1144,6 +1271,7 @@ public:
     void onlyTheBrowserThatSignedIn()
     {
         Bench bench;
+
         bench.start();
         bench.s.add("ada", Role::Admin);
 
@@ -1193,14 +1321,20 @@ public:
 
         REQUIRE(has(other.post("/oauth/consent", yes).body, "This sign-in is over")); // the word without the cookie
         other.open(query(bench));
+
         const std::string own = std::exchange(other.flow, browser.flow);
+
         REQUIRE((own != browser.flow &&
                  has(other.post("/oauth/consent", yes).body, "This sign-in is over"))); // with another browser's
         REQUIRE(has(other.get("/oauth/step?flow=" + browser.flow).body, "This sign-in is over"));
+
         const std::string flow = std::exchange(browser.flow, std::string(64, '0'));
+
         REQUIRE(has(browser.post("/oauth/consent", yes).body, "This sign-in is over")); // the cookie without the word
         browser.flow = flow;
+
         const std::string session = bench.s.token("ada");
+
         REQUIRE(has(other.post("/oauth/consent", yes, { { "Authorization", "Bearer " + session } }).body,
                     "This sign-in is over"));
         other.flow = own;
@@ -1236,9 +1370,12 @@ public:
     void theSecondFactorIsAsked()
     {
         Bench bench;
+
         bench.start();
         bench.s.add("ada", Role::Admin);
+
         const std::string secret = bench.s.enrol(bench.s.token("ada"));
+
         bench.s.clock += 60;
 
         Browser browser
@@ -1256,6 +1393,7 @@ public:
         REQUIRE(has(browser.follow(browser.post("/oauth/code", { { "code", bench.s.code(secret) } })).body,
                     "Connect Helper?"));
         REQUIRE(!allow(browser).empty());
+
         // what is still owed is settled in the console
         bench.s.add("newcomer", Role::Viewer, true);
 
@@ -1275,6 +1413,7 @@ public:
     void guessingIsAsSlowAsInTheConsole()
     {
         Bench bench;
+
         bench.start();
         bench.s.add("ada", Role::Admin);
 
@@ -1286,6 +1425,7 @@ public:
         };
 
         browser.open(query(bench));
+
         std::string last;
 
         for (int i = 0; i < 25 && !has(last, "Too many"); ++i)
@@ -1300,8 +1440,10 @@ public:
     void hostileClients()
     {
         Bench bench;
+
         bench.start();
         bench.s.add("ada", Role::Admin);
+
         const auto after = [&](const std::map<std::string, std::string>& change = {})
         {
             Browser browser
@@ -1332,12 +1474,15 @@ public:
             };
 
             const Page page = browser.open(query(bench, change));
+
             REQUIRE((page.status == 400 && browser.flow.empty() && page.to().empty() && !has(page.body, "onclick")));
         }
 
         REQUIRE((has(after({ { "redirect_uri", "https://evil.example/back" } }), "description doesn&#39;t name") &&
                  !has(after({ { "redirect_uri", "https://evil.example/back" } }), "href=")));
+
         const std::string unreachable = "could not be fetched";
+
         bench.says("moved", 302);
         REQUIRE(has(after(), unreachable));
 
@@ -1353,6 +1498,7 @@ public:
         }
 
         const std::string closed = after();
+
         REQUIRE(
             (has(closed, unreachable) && !has(closed, "10.0.0.1"))); // what is reachable from here is nobody's business
 
@@ -1364,12 +1510,17 @@ public:
         }
 
         Json description = Bench::description();
+
         bench.says(description.set("client_name", "<img src=x onerror='a'> \"&").dump());
+
         const std::string shown = after();
+
         REQUIRE_MESSAGE((has(shown, "&lt;img src=x onerror=&#39;a&#39;&gt; &quot;&amp;") && !has(shown, "<img")),
                         shown);
+
         // one that can't refresh gets nothing that lasts
         Json once = Json::Array{};
+
         description = Bench::description();
         bench.says(description.set("grant_types", once.push("authorization_code")).dump());
 
@@ -1382,7 +1533,9 @@ public:
 
         browser.open(query(bench));
         browser.signIn("ada");
+
         const Tokens currentTokens = tokens(bench.post("/oauth/token", redeeming(bench, allow(browser))));
+
         REQUIRE(
             (currentTokens.status == 200 && currentTokens.refresh.empty() && bench.mcp(currentTokens.access) == 200));
         bench.s.clock += 900;
@@ -1395,10 +1548,15 @@ public:
     static Page throughCompany(Bench& b, Browser& w, const std::map<std::string, std::string>& change = {})
     {
         const Page first = w.open(query(b, change));
+
         REQUIRE_MESSAGE(has(first.body, "Sign in with Example Corp"), first.body);
+
         const Page out = w.get("/oauth/company/start?flow=" + w.flow);
+
         REQUIRE_MESSAGE((out.status == 303 && out.to().starts_with(b.idp.issuer())), out.to());
+
         const Page idp = w.get(out.to());
+
         REQUIRE_MESSAGE(idp.to().starts_with(b.issuer + "/oauth/company?code="), idp.to());
         return w.get(idp.to());
     }
@@ -1407,6 +1565,7 @@ public:
     {
         Bench bench(true);
         bench.idp.rotate = true;
+
         bench.start();
 
         Browser browser
@@ -1417,8 +1576,11 @@ public:
         };
 
         const Page consent = browser.follow(throughCompany(bench, browser));
+
         REQUIRE_MESSAGE((has(consent.body, "Connect Helper?") && has(consent.body, "(viewer)")), consent.body);
+
         Tokens currentTokens = tokens(bench.post("/oauth/token", redeeming(bench, allow(browser))));
+
         REQUIRE((currentTokens.status == 200 && !currentTokens.refresh.empty() &&
                  bench.mcp(currentTokens.access) == 200 && currentTokens.life <= 900));
         UPDRAFT_COMPARE(bench.idp.revoked.load(), 0); // the provider's token lives on, for asking
@@ -1428,7 +1590,9 @@ public:
         for (int i = 0; i < 2; ++i)
         {
             bench.s.clock += 900;
+
             const int calls = bench.idp.tokenCalls;
+
             currentTokens = tokens(bench.post("/oauth/token", refreshing(currentTokens.refresh)));
             REQUIRE_MESSAGE((currentTokens.status == 200 && bench.idp.tokenCalls == calls + 1 &&
                              bench.mcp(currentTokens.access) == 200),
@@ -1440,15 +1604,18 @@ public:
 
         {
             std::lock_guard guard(bench.idp.lock);
+
             bench.idp.raw["/token"] = "broken";
         }
 
         const Tokens down = tokens(bench.post("/oauth/token", refreshing(currentTokens.refresh)));
+
         REQUIRE(
             (down.status == 503 && down.error == "temporarily_unavailable" && bench.mcp(currentTokens.access) == 401));
 
         {
             std::lock_guard guard(bench.idp.lock);
+
             bench.idp.raw.clear();
         }
 
@@ -1458,6 +1625,7 @@ public:
         // it says no
         {
             std::lock_guard guard(bench.idp.lock);
+
             bench.idp.disabled = true;
         }
 
@@ -1467,6 +1635,7 @@ public:
 
         {
             std::lock_guard guard(bench.idp.lock);
+
             bench.idp.disabled = false;
         }
 
@@ -1478,6 +1647,7 @@ public:
     void anotherRoleAtTheCompany()
     {
         Bench bench(true);
+
         bench.start();
 
         Browser browser
@@ -1488,11 +1658,13 @@ public:
         };
 
         browser.follow(throughCompany(bench, browser));
+
         const Tokens currentTokens = tokens(bench.post("/oauth/token", redeeming(bench, allow(browser))));
 
         {
             std::lock_guard guard(bench.idp.lock);
             Json groups = Json::Array{};
+
             bench.idp.person.set("groups", groups.push("it"));
         }
 
@@ -1503,6 +1675,7 @@ public:
         // without a refresh token the provider can't be asked, so there is nothing that lasts
         {
             std::lock_guard guard(bench.idp.lock);
+
             bench.idp.giveRefresh = false;
         }
 
@@ -1514,7 +1687,9 @@ public:
         };
 
         otherBrowser.follow(throughCompany(bench, otherBrowser));
+
         const Tokens once = tokens(bench.post("/oauth/token", redeeming(bench, allow(otherBrowser))));
+
         REQUIRE((once.status == 200 && once.refresh.empty() && bench.mcp(once.access) == 200));
         bench.s.clock += 900;
         UPDRAFT_COMPARE(bench.mcp(once.access), 401);
@@ -1523,6 +1698,7 @@ public:
     void theCompanysAnswerIsForOneBrowser()
     {
         Bench bench(true);
+
         bench.start();
 
         Browser browser
@@ -1541,22 +1717,28 @@ public:
 
         browser.open(query(bench));
         victim.open(query(bench));
+
         const Page idp = browser.get(browser.get("/oauth/company/start?flow=" + browser.flow).to());
+
         REQUIRE(has(victim.get(idp.to()).body, "This sign-in is over")); // signing somebody else in as me
         REQUIRE(has(victim.get("/oauth/company/start?flow=" + browser.flow).body, "This sign-in is over"));
         REQUIRE(has(browser.get("/oauth/company?code=x&state=y").body, "This sign-in is over"));
+
         const std::string state = param(idp.to(), "state");
+
         REQUIRE(has(browser
                         .follow(browser.get("/oauth/company?error=access_denied&error_description=%3Cb%3Ehello&state=" +
                                             Url::percentEncode(state)))
                         .body,
                     "did not sign you in"));
         REQUIRE(has(browser.get(idp.to()).body, "This sign-in is over")); // a state works once
+
         // the console's own way can't be sent to that page
         const auto start = bench.s.call("POST", "/admin/session/sso/start", {},
                                         Json()
                                             .set("challenge", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
                                             .set("redirect_uri", bench.issuer + "/oauth/company"));
+
         UPDRAFT_COMPARE(start.status, 400);
 
         // a password of an account that belongs to the company does not get around asking it
@@ -1568,11 +1750,13 @@ public:
         };
 
         otherBrowser.follow(throughCompany(bench, otherBrowser));
+
         const auto changePassword = [&]
         {
             auto& store = bench.s.server().accounts().store();
             auto all = store.all().front();
             all.password = base::PasswordHash::make(AccountsServer::kPassword, base::PasswordHash::cheapest());
+
             REQUIRE(store.save(all));
         };
 
@@ -1595,6 +1779,7 @@ public:
     {
         Bench bench(true);
         bench.idp.rotate = true;
+
         bench.start();
 
         Browser browser
@@ -1605,11 +1790,15 @@ public:
         };
 
         browser.follow(throughCompany(bench, browser));
+
         Tokens currentTokens = tokens(bench.post("/oauth/token", redeeming(bench, allow(browser))));
+
         bench.s.clock += 900;
         bench.idp.delayMs = 600;
+
         Tokens one;
         Tokens two;
+
         const auto work = [&]
         {
             one = tokens(bench.post("/oauth/token", refreshing(currentTokens.refresh)));
@@ -1622,25 +1811,31 @@ public:
 
         std::thread first(work);
         std::thread second(refreshAgain);
+
         first.join();
         second.join();
         REQUIRE_MESSAGE(((one.status == 200) + (two.status == 200) == 1), (one.error + " " + two.error));
         currentTokens = one.status == 200 ? one : two;
         UPDRAFT_COMPARE(bench.mcp(currentTokens.access), 200);
+
         // the account is disabled while the provider is asked
         bench.s.clock += 900;
+
         const auto listener = [&]
         {
             one = tokens(bench.post("/oauth/token", refreshing(currentTokens.refresh)));
         };
 
         std::thread late(listener);
+
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
+
         const auto disableAccount = [&]
         {
             auto& store = bench.s.server().accounts().store();
             auto all = store.all().front();
             all.enabled = false;
+
             REQUIRE(store.save(all));
         };
 
@@ -1655,6 +1850,7 @@ public:
         AccountsServer server;
         server.options().mcp = true;
         server.options().mcpSignIn = "https://fleet.example.com";
+
         server.options().clientFetch = [](io::HttpRequest)
         {
             return accounts::BoundedFetch::Reply
@@ -1666,8 +1862,10 @@ public:
         };
 
         server.start();
+
         const std::string base = server.base();
         const std::string https = "https://fleet.example.com";
+
         const auto go =
             [&](const std::string& method, const std::string& path, const std::string& body, const std::string& cookie)
         {
@@ -1691,6 +1889,7 @@ public:
         };
 
         server.add("ada", Role::Admin);
+
         const Page first =
             go("GET",
                "/oauth/authorize?" + form(
@@ -1706,16 +1905,19 @@ public:
         const std::string set = first.head.header("Set-Cookie");
         const std::string cookie = set.substr(0, set.find(';'));
         const std::string flow = between(first.body, "name=\"flow\" value=\"", "\"");
+
         const auto strict = [](const std::string& c)
         {
             return has(c, "; Secure") && has(c, "; Path=/;") && has(c, "HttpOnly") && !has(c, "Domain");
         };
 
         REQUIRE_MESSAGE((set.starts_with("__Host-updraft-sign-in=") && strict(set)), set);
+
         const Page in =
             go("POST", "/oauth/sign-in",
                form({ { "flow", flow }, { "user", "ada" }, { "password", AccountsServer::kPassword } }), cookie);
         const std::string device = in.head.header("Set-Cookie");
+
         REQUIRE_MESSAGE((in.status == 303 && device.starts_with("__Host-updraft-device=") && strict(device)),
                         (device + in.body));
 
@@ -1727,12 +1929,14 @@ public:
         }
 
         const Page done = go("POST", "/oauth/consent", form({ { "flow", flow }, { "decision", "allow" } }), cookie);
+
         UPDRAFT_COMPARE(param(done.to(), "iss"), https);
         UPDRAFT_COMPARE(
             server.call("GET", "/.well-known/oauth-authorization-server", {}).body["token_endpoint"].asString(),
             https + "/oauth/token");
         UPDRAFT_COMPARE(server.call("GET", "/.well-known/oauth-protected-resource/mcp", {}).body["resource"].asString(),
                         https + "/mcp");
+
         const Page got = go("POST", "/oauth/token",
                             form(
                             {
@@ -1744,6 +1948,7 @@ public:
                                 { "resource", https + "/mcp" }
                             }),
                             {});
+
         UPDRAFT_COMPARE(got.status, 403); // programs send no Origin
     }
 
@@ -1754,9 +1959,12 @@ public:
 
         {
             Bench bench(false, file);
+
             bench.start();
             bench.s.add("ada", Role::Admin);
+
             const Tokens result = connect(bench, "ada");
+
             bench.s.stop();
             bench.s.start();
             UPDRAFT_COMPARE(bench.mcp(result.access), 200);
@@ -1767,6 +1975,7 @@ public:
             for (const char* table : { "auth_grants", "auth_grant_tokens" })
             {
                 const auto rows = database->query(std::string("SELECT * FROM ") + table);
+
                 REQUIRE((rows && !rows->empty()));
 
                 for (const auto& r : *rows)
@@ -1792,6 +2001,7 @@ public:
         for (int i = 0; i < 5; ++i)
         {
             Bench bench(true);
+
             bench.start();
             bench.s.add("ada", Role::Admin);
 
@@ -1803,12 +2013,14 @@ public:
             };
 
             browser.open(query(bench));
+
             const auto work = [&]
             {
                 browser.post("/oauth/sign-in", { { "user", "ada" }, { "password", AccountsServer::kPassword } });
             };
 
             std::thread thread(work);
+
             std::this_thread::sleep_for(std::chrono::milliseconds(i * 3));
             bench.s.stop();
             thread.join();

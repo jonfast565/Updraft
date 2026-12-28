@@ -3,7 +3,7 @@
 // | Description: A machine that has joined its fleet without a server: its key is where an agent     |
 // |              looks for it.                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A machine that has joined its fleet, without a server: its key is in a state folder where an agent looks for it.
@@ -56,11 +56,14 @@ public:
         }
 
         std::string why;
+
         REQUIRE_MESSAGE(base::Fs::makeDirs(stateDir), stateDir);
         REQUIRE_MESSAGE(base::Fs::writeFileAtomic(stateDir + agent::MachineIdentity::kFile, json.dump(),
                                                   base::Fs::Access::Private, &why),
                         why);
+
         auto me = std::make_unique<agent::MachineIdentity>(stateDir);
+
         REQUIRE_MESSAGE(me->load(&why), why);
         REQUIRE(me->belongsTo(machine));
         return me;

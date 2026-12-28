@@ -3,7 +3,7 @@
 // | Description: Reads one document; the first thing that is wrong stops it and is what the caller   |
 // |              hears.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -47,6 +47,7 @@ private:
     static bool validRepo(std::string_view s)
     {
         const auto slash = s.find('/');
+
         return slash != std::string_view::npos && plain(s.substr(0, slash), 100, "._-") &&
                plain(s.substr(slash + 1), 100, "._-");
     }
@@ -54,6 +55,7 @@ private:
     static bool validPage(std::string_view s)
     {
         const auto url = s.size() <= 500 ? base::Url::parse(s) : std::nullopt;
+
         return url && (url->scheme() == "https" || url->scheme() == "http") && !url->host().empty() &&
                url->userInfo().empty();
     }
@@ -92,6 +94,7 @@ public:
     bool name(const base::Json& o, const std::string& what, std::string* out)
     {
         *out = o["name"].asString();
+
         return ApproverLabel::valid(*out) ||
                no(what + ": name must be one line of 1 to 60 characters, with no control or invisible ones");
     }

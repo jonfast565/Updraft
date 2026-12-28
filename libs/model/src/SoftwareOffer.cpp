@@ -365,6 +365,7 @@ std::string SoftwareOffer::text(std::string_view why)
     };
 
     const auto it = all.find(why);
+
     return it == all.end() ? std::string(why) : it->second;
 }
 

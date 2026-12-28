@@ -3,7 +3,7 @@
 // | Description: What is in the window: Mac OS X's own controls, filled from the controller's        |
 // |              legacy::Contents.                                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Contents.h"
@@ -30,6 +30,7 @@ typedef float CGFloat;
     NSTableView* m_tables[updraft::legacy::Contents::kTabs];   // none for the software
     NSSearchField* m_search[updraft::legacy::Contents::kTabs]; // of the updates and the history; the shelf has its own
     ShelfView* m_shelf;
+
     // the second: of the tabs with a button of their own
     NSBox* m_detail;
     NSBox* m_abouts[updraft::legacy::Contents::kTabs];

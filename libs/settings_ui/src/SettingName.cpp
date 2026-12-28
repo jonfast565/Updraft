@@ -12,6 +12,7 @@ using settings::SettingWords;
 SettingName::Words SettingName::of(const std::string& path)
 {
     const auto words = SettingWords::of(path);
+
     return { QString::fromStdString(words.section), QString::fromStdString(words.name) };
 }
 

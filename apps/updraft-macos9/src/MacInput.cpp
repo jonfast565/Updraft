@@ -114,6 +114,7 @@ void MacInput::stop()
     {
         // what is held is let go, and what was only to come is not begun
         const Step step = s_steps[s_out % kSteps];
+
         s_out = s_out + 1;
 
         if (step.what == Do::Up && s_down)
@@ -190,6 +191,7 @@ bool MacInput::button(fleet::MouseButton which, bool down)
     }
 
     const int modifiers = m_modifiers | (which == fleet::MouseButton::Right ? int(kControl) : 0);
+
     return put({ down ? Do::Down : Do::Up, 0, short(modifiers), m_at, 0 });
 }
 
@@ -313,6 +315,7 @@ const void* MacInput::layout()
 
         return handle;
     }();
+
     return keys ? *keys : nullptr;
 }
 
@@ -320,6 +323,7 @@ unsigned long MacInput::translated(int key, int modifiers)
 {
     std::uint32_t state = 0;
     const void* keys = layout();
+
     return keys ? KeyTranslate(static_cast<Ptr>(const_cast<void*>(keys)), std::uint16_t(modifiers | key), &state) : 0;
 }
 
@@ -378,6 +382,7 @@ void MacInput::play()
     }
 
     Step step = s_steps[s_out % kSteps];
+
     // The system's queue holds twenty and forgets the oldest. And a program that is busy sees a press later: until then
     // the button stays down, or a menu would be opened by a click.
     constexpr int kRoom = 8;
@@ -450,6 +455,7 @@ void MacInput::freeFromMenu()
     }
 
     const bool ours = now - s_clicked < kLater;
+
     s_clicked = 0;
 
     if (!ours)

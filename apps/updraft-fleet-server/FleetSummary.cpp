@@ -13,8 +13,10 @@ using updraft::base::Version;
 Json FleetSummary::build(const Filter& f, TimePoint now) const
 {
     Products products;
+
     addReports(products, f);
     addSnapshots(products, f);
+
     const TimePoint staleBefore = now - std::chrono::days(f.staleDays);
 
     Json out
@@ -32,6 +34,7 @@ Json FleetSummary::build(const Filter& f, TimePoint now) const
     }
 
     Json result;
+
     result.set("products", std::move(out));
     return result;
 }
@@ -74,6 +77,7 @@ void FleetSummary::addReport(Product& p, const updraft::db::Row& q)
 
     machine.lastSeen = q.text(9);
     p.outcomes[outcome]++;
+
     const bool failed = outcome == "failed" || outcome == "rolledback";
 
     if (failed)
@@ -103,6 +107,7 @@ void FleetSummary::addReport(Product& p, const updraft::db::Row& q)
     }
 
     auto& attempt = p.attempts[version];
+
     attempt.first++;
 
     if (failed)
@@ -169,12 +174,14 @@ int FleetSummary::machinesJson(const Product& p, const Filter& f, TimePoint stal
         }
 
         Json json;
+
         stale->push(std::move(json.set("last_seen", m.lastSeen).set("machine", id).set("version", m.version)));
     }
 
     for (const auto& [v, n] : counts)
     {
         Json json;
+
         versions->push(std::move(json.set("machines", n).set("version", v)));
     }
 
@@ -191,6 +198,7 @@ Json FleetSummary::failuresJson(const Product& p)
     for (const auto& [key, n] : p.failures)
     {
         Json json;
+
         fa.push(std::move(json.set("count", n)
                               .set("error_code", key.second.empty() ? "unknown" : key.second)
                               .set("version", key.first)));
@@ -229,6 +237,7 @@ Json FleetSummary::productJson(const std::string& name, const Product& p, const 
     }
 
     Json product;
+
     product.set("failures", failuresJson(p))
         .set("machines", count)
         .set("outcomes", std::move(outcomes))
@@ -276,12 +285,14 @@ void FleetSummary::addReady(Json& product, const Product& p, const Filter& f)
     for (const auto& [key, n] : ready)
     {
         Json json;
+
         ra.push(std::move(json.set("machines", n).set("reason", key.second).set("version", key.first)));
     }
 
     for (const auto& [at, n] : scheduled)
     {
         Json json;
+
         sa.push(std::move(json.set("install_at", at).set("machines", n)));
     }
 
@@ -317,6 +328,7 @@ void FleetSummary::addNewest(Json& product, const Product& p)
     }
 
     Json json;
+
     json.set("attempts", counts.first)
         .set("failed", counts.second)
         .set("failure_rate", counts.first ? double(counts.second) / counts.first : 0.0)

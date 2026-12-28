@@ -16,12 +16,14 @@ MessageController::MessageController(const QStringList& agents, notify::Notifier
 {
     m_action.setIcon(ui_style::icon(ui_style::Glyph::Info));
     m_action.setVisible(false);
+
     const auto onTriggered = [this]
     {
         open(true);
     };
 
     connect(&m_action, &QAction::triggered, this, onTriggered);
+
     const auto onClicked = [this](const QString& action)
     {
         if (action == QLatin1String(kAction))
@@ -35,7 +37,9 @@ MessageController::MessageController(const QStringList& agents, notify::Notifier
     for (const QString& name : agents)
     {
         auto otherClient = std::make_unique<client::MessageClient>(m_reactor, name.toStdString());
+
         otherClient->setEvery(std::chrono::milliseconds(everyMs));
+
         const auto onMessages = [this, from = otherClient.get()](const std::vector<ReceivedMessage>& w)
         {
             onWaiting(from, w);
@@ -172,6 +176,7 @@ void MessageController::closed()
 {
     m_notice->deleteLater();
     m_notice = nullptr;
+
     const auto matches = [this](const Unread& u)
     {
         return u.message.id == m_shown;

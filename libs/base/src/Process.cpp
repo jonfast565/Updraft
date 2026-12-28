@@ -219,6 +219,7 @@ std::string Process::findExecutable(const std::string& name)
 std::string Process::executableDir()
 {
     const std::string exe = executablePath();
+
     return exe.empty() ? std::string() : Fs::utf8(Fs::path(exe).parent_path());
 }
 
@@ -272,6 +273,7 @@ std::vector<std::string> Process::arguments(int argc, char** argv)
 #if defined(_WIN32)
     (void)argc;
     (void)argv;
+
     int n = 0;
     LPWSTR* argvW = CommandLineToArgvW(GetCommandLineW(), &n);
     std::vector<std::string> out;
@@ -327,6 +329,7 @@ bool Process::isAlive(std::int64_t pid)
 
     DWORD code = 0;
     const bool alive = GetExitCodeProcess(h, &code) && code == STILL_ACTIVE;
+
     CloseHandle(h);
     return alive;
 #else
@@ -349,7 +352,9 @@ std::string Process::executablePath()
     const std::filesystem::path exe(std::wstring(buf, n));
 #elif defined(__APPLE__)
     std::uint32_t size = 0;
+
     _NSGetExecutablePath(nullptr, &size);
+
     std::string buf(size, '\0');
 
     if (_NSGetExecutablePath(buf.data(), &size) != 0)

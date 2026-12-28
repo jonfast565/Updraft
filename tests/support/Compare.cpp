@@ -30,6 +30,7 @@ bool Compare::fuzzy(double a, double b)
 std::string Compare::stream(const std::function<void(std::ostream&)>& write)
 {
     std::ostringstream os;
+
     write(os);
     return os.str();
 }

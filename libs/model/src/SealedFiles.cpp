@@ -27,6 +27,7 @@ std::string SealedFiles::seal(std::string_view command, std::string_view machine
     }
 
     const std::string text = signature + std::string(archive);
+
     return SealedLetter::seal(readers, where, text, seed(where, text));
 }
 

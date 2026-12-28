@@ -19,6 +19,7 @@ using uds::Strings;
 std::string Script::Call::flag(const char* name) const
 {
     const auto it = flags.find(name);
+
     return it == flags.end() || it->second.empty() ? std::string() : it->second.front();
 }
 
@@ -212,6 +213,7 @@ void Script::setUp(Run run)
 
     m_sections = std::move(run.sections);
     m_into = run.into.empty() ? std::string() : m_ground.script(run.into);
+
     auto places = m_ground.computer.places(m_program.execLevel == "admin");
 
     if (!run.applications.empty())
@@ -256,6 +258,7 @@ void Script::setUp(Run run)
         for (const uds::FieldIR& f : page.fields)
         {
             std::string why;
+
             set(f.var, expand(f.def, &why).value_or(std::string()));
         }
     }
@@ -264,6 +267,7 @@ void Script::setUp(Run run)
 std::string Script::var(const std::string& name) const
 {
     const auto it = m_vars.find(name);
+
     return it == m_vars.end() ? std::string() : it->second;
 }
 
@@ -278,6 +282,7 @@ std::optional<std::string> Script::expand(const std::string& text, std::string* 
     const auto value = [this](const std::string& n) -> std::optional<std::string>
     {
         const auto it = m_vars.find(n);
+
         return it == m_vars.end() ? std::nullopt : std::optional<std::string>(it->second);
     };
 
@@ -360,6 +365,7 @@ bool Script::isOfLeftOutPart(const uds::RequirementIR& r) const
 std::string Script::requirementRefusal(const uds::RequirementIR& r) const
 {
     static const std::set<std::string> known = { "os", "diskspace", "check" };
+
     return known.count(r.kind) ? std::string()
                                : "It asks for a " + r.kind + (r.args.empty() ? "" : " (" + r.args[0] + ")") +
                                      ", which this client cannot look for";
@@ -525,6 +531,7 @@ bool Script::run(std::string* why)
     const auto fail = [&]
     {
         *why = m_why.empty() ? "Its script stopped" : m_why;
+
         return false;
     };
 
@@ -608,6 +615,7 @@ Script::Flow Script::call(const std::string& function)
     }
 
     const Flow flow = code(m_program.functions[std::size_t(i)].code, 0);
+
     return flow == Flow::Return ? Flow::Next : flow;
 }
 
@@ -616,6 +624,7 @@ Script::Flow Script::stopped(const Instr& in, const std::string& why)
     const std::string source = in.file < int(m_program.sources.size())
                                    ? Ground::nameOf(Ground::clean(m_program.sources[std::size_t(in.file)]))
                                    : std::string("script");
+
     m_why = why + " (" + source + ":" + std::to_string(in.line) + ")";
     return Flow::Fail;
 }
@@ -663,6 +672,7 @@ Script::Flow Script::step(const Instr& in, int depth, int* at)
     if (in.op == "__jmp")
     {
         *at = in.target;
+
         return Flow::Next;
     }
 
@@ -676,6 +686,7 @@ Script::Flow Script::step(const Instr& in, int depth, int* at)
         }
 
         *at = *yes ? *at + 1 : in.target;
+
         return Flow::Next;
     }
 
@@ -685,6 +696,7 @@ Script::Flow Script::step(const Instr& in, int depth, int* at)
     {
         const Flow flow = execute(in);
         *at = m_jump >= 0 ? m_jump : *at + 1;
+
         return flow;
     }
 
@@ -694,6 +706,7 @@ Script::Flow Script::step(const Instr& in, int depth, int* at)
     }
 
     const Flow flow = code(m_program.functions[std::size_t(in.target)].code, depth + 1);
+
     ++*at;
     return flow == Flow::Return ? Flow::Next : flow;
 }
@@ -783,6 +796,7 @@ std::optional<bool> Script::condition(const Json& c, std::string* why) const
     if (kind == "not")
     {
         const auto holds = condition(c["c"], why);
+
         return holds ? std::optional<bool>(!*holds) : std::nullopt;
     }
 

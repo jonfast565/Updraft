@@ -21,6 +21,7 @@ std::string CarriedProof::signedText(std::string_view at, std::string_view text)
 std::optional<CarriedProof> CarriedProof::no(std::string* why, std::string reason)
 {
     *why = std::move(reason);
+
     return std::nullopt;
 }
 
@@ -40,6 +41,7 @@ std::string CarriedProof::make(DocumentKind kind, std::string_view text, std::st
                     .set("signed", at)
                     .set("text", std::string(text))
                     .set("signatures", Signatures{ { *signature } }.toJson());
+
     json.set("trust", files.trust).set("trust_signature", files.signature);
 
     if (!files.roots.empty())
@@ -105,12 +107,14 @@ std::optional<CarriedProof> CarriedProof::check(DocumentKind kind, std::string_v
     out.text = text;
     out.signer = (*may)->id;
     out.at = *at;
+
     return out;
 }
 
 std::string CarriedProof::textOf(std::string_view proof)
 {
     const auto o = proof.size() <= kMaxBytes ? Json::parse(proof) : std::nullopt;
+
     return o && (*o)["text"].isString() && (*o)["trust"].isString() ? (*o)["text"].asString() : std::string(proof);
 }
 

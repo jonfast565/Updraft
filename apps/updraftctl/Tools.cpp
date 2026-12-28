@@ -115,6 +115,7 @@ bool Tools::runSignCmd(const std::string& cmd, const std::string& file)
     }
 
     const std::string program = argv.front();
+
     argv.erase(argv.begin());
     return run(program, argv);
 }

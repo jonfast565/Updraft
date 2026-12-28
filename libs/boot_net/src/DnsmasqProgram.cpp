@@ -39,6 +39,7 @@ DnsmasqProgram::Places DnsmasqProgram::here()
 {
     DnsmasqProgram::Places places;
     places.root = runsAsRoot();
+
     return places;
 }
 
@@ -59,14 +60,17 @@ std::string DnsmasqProgram::find(const std::string& named) const
     }
 
     std::vector<std::string> all = m_places.system;
+
     all.push_back(copyPath());
     all.insert(all.end(), m_places.others.begin(), m_places.others.end());
+
     const auto matches = [this](const std::string& p)
     {
         return Fs::existsAny(p) && (!m_places.root || !m_places.changeable(p));
     };
 
     const auto it = std::ranges::find_if(all, matches);
+
     return it == all.end() ? std::string() : *it;
 }
 
@@ -96,6 +100,7 @@ std::string DnsmasqProgram::Candidate::described() const
 {
     std::error_code ec;
     const fs::path real = fs::canonical(Fs::path(path), ec);
+
     return (ec ? path : Fs::utf8(real)) + "\n  " + std::to_string(bytes.size()) + " bytes, SHA-256 " + sha256 + "\n";
 }
 
@@ -200,6 +205,7 @@ bool DnsmasqProgram::keep(const Candidate& c, std::string* why) const
     }
 
     base::Json record = base::Json::Object();
+
     record.set("from", c.path).set("sha256", c.sha256);
 
     // A running dnsmasq keeps the file it was started from: the new one takes its place under the same name.
@@ -210,7 +216,9 @@ bool DnsmasqProgram::keep(const Candidate& c, std::string* why) const
     }
 
     base::TrustedPath::shareReadOnly(recordPath(), nullptr);
+
     std::error_code ec;
+
     fs::permissions(Fs::path(copyPath()), fs::perms(0755), fs::perm_options::replace, ec);
     return !ec || fail("cannot make " + copyPath() + " a program");
 }

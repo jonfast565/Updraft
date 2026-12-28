@@ -32,7 +32,9 @@ HWND Backdrop::open(HINSTANCE program)
     kind.hIcon = LoadIconA(program, MAKEINTRESOURCEA(IDI_UPDRAFT));
     kind.hCursor = LoadCursorA(nullptr, reinterpret_cast<const char*>(IDC_ARROW));
     kind.lpszClassName = kClass;
+
     RegisterClassA(&kind);
+
     const RECT at = place();
     const HWND window =
         CreateWindowExA(0, kClass, "Updraft Setup", WS_POPUP | WS_CLIPCHILDREN, int(at.left), int(at.top),
@@ -63,6 +65,7 @@ LRESULT CALLBACK Backdrop::procedure(HWND window, UINT message, WPARAM w, LPARAM
     if (message == WM_CLOSE) // Alt+F4 here means the wizard
     {
         const HWND wizard = GetLastActivePopup(window);
+
         return wizard == window ? 0 : SendMessageA(wizard, WM_CLOSE, 0, 0);
     }
 
@@ -74,6 +77,7 @@ void Backdrop::paint(HWND window)
     PAINTSTRUCT how;
     const HDC on = BeginPaint(window, &how);
     RECT all;
+
     GetClientRect(window, &all);
     bands(on, all, how.rcPaint);
     name(on, all);
@@ -85,12 +89,14 @@ void Backdrop::paint(HWND window)
 int Backdrop::count(HDC on)
 {
     const int bits = GetDeviceCaps(on, BITSPIXEL) * GetDeviceCaps(on, PLANES);
+
     return bits <= 4 ? 16 : bits <= 8 ? 64 : 128;
 }
 
 COLORREF Backdrop::blue(HDC on, int band)
 {
     const int much = 255 - 255 * band / (count(on) - 1);
+
     return GetDeviceCaps(on, RASTERCAPS) & RC_PALETTE ? PALETTERGB(0, 0, much) : RGB(0, 0, much);
 }
 
@@ -137,6 +143,7 @@ void Backdrop::bands(HDC on, const RECT& all, const RECT& dirty)
         }
 
         const HBRUSH paint = CreateSolidBrush(blue(on, i));
+
         FillRect(on, &band, paint);
         DeleteObject(paint);
     }
@@ -156,11 +163,14 @@ void Backdrop::name(HDC on, const RECT& all)
     look.lfWeight = FW_BOLD;
     look.lfItalic = TRUE;
     look.lfPitchAndFamily = FF_ROMAN | VARIABLE_PITCH;
+
     lstrcpynA(look.lfFaceName, "Times New Roman", sizeof look.lfFaceName);
+
     const HFONT font = CreateFontIndirectA(&look);
     const HGDIOBJ before = SelectObject(on, font);
     const int shadow = high / 16 + 1;
     const int at = high / 3;
+
     SetBkMode(on, TRANSPARENT);
     SetTextColor(on, RGB(0, 0, 0));
     TextOutA(on, at + shadow, at / 2 + shadow, "Updraft", 7);

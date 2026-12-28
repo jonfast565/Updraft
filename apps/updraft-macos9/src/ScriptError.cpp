@@ -20,6 +20,7 @@ std::size_t ScriptError::read(AppleScript& as, OSType what, DescType type, void*
     }
 
     const std::size_t n = std::min<std::size_t>(std::size_t(GetHandleSize(desc.dataHandle)), max);
+
     BlockMoveData(*desc.dataHandle, to, long(n));
     AEDisposeDesc(&desc);
     return n;

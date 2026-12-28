@@ -89,6 +89,7 @@ std::optional<MachineKey> MachineKey::parse(std::string_view text, std::string* 
     MachineKey machineKey;
     machineKey.m_statement = *statement;
     machineKey.m_signatures = *signatures;
+
     // Its own signature can only be checked with the key inside. Nothing in it counts before that.
     const auto inner = Json::parse(*statement);
     const auto key = inner && inner->isObject() && inner->size() == 2

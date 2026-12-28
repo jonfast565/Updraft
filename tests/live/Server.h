@@ -2,7 +2,7 @@
 // | File:        Server.h                                                                            |
 // | Description: A server whose topics' versions the test sets.                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/live_server/Hub.h"
@@ -47,6 +47,7 @@ public:
     {
         {
             const std::lock_guard guard(m_lock);
+
             m_allowed = on;
         }
 

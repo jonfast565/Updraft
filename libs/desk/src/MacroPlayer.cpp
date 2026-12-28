@@ -15,6 +15,7 @@ using std::chrono::milliseconds;
 MacroPlayer::Progress MacroPlayer::play(const Macro& macro)
 {
     const int perPass = int(macro.steps.size());
+
     m_state = {};
     m_state.running = true;
     m_state.of = perPass * macro.repeat;
@@ -27,6 +28,7 @@ MacroPlayer::Progress MacroPlayer::play(const Macro& macro)
 
     m_ignoreBefore = m_base + milliseconds(300); // the click that allowed it
     report();
+
     std::optional<MacroTimeline::Point> from;
     milliseconds passLength{ 0 };
 
@@ -52,7 +54,9 @@ MacroPlayer::Progress MacroPlayer::play(const Macro& macro)
 
     m_desktop.releaseAll();
     m_down.clear();
+
     const Lock lock(m_lock);
+
     m_state.running = m_state.paused = false;
     m_state.reason = m_reason.empty() ? "done" : m_reason;
     return m_state;
@@ -86,6 +90,7 @@ bool MacroPlayer::mayGoOn()
     }
 
     const Lock lock(m_lock);
+
     return m_reason.empty();
 }
 
@@ -164,6 +169,7 @@ bool MacroPlayer::waitUntil(Clock::time_point due)
         if (interrupted)
         {
             const auto waited = Clock::now() - pausedAt;
+
             m_base += waited;
             due += waited;
             continue;
@@ -203,9 +209,11 @@ bool MacroPlayer::pause()
 
     {
         Lock lock(m_lock);
+
         m_resume = false;
 
         const auto limit = Clock::now() + m_pauseLimit;
+
         const auto mayGoOnNow = [this]
         {
             return m_resume || !m_reason.empty();
@@ -260,6 +268,7 @@ void MacroPlayer::resume()
 {
     {
         const Lock lock(m_lock);
+
         m_resume = true;
     }
 

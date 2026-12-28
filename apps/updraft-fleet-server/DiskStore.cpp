@@ -26,6 +26,7 @@ bool DiskStore::store(const Json& entry, const std::string& now) const
     }
 
     const auto report = DiskReport::read(entry["report"]);
+
     return report &&
            m_db.execute(
                "INSERT INTO machine_disks(machine, received, report) VALUES (?,?,?) ON CONFLICT(machine) DO UPDATE SET received = excluded.received, report = excluded.report",

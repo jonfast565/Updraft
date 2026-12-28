@@ -4,7 +4,7 @@
 // |              threads can use COM objects, and pass them on, without each entering and leaving    |
 // |              it.                                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <windows.h>
@@ -27,8 +27,10 @@ public:
         static const bool ok = []
         {
             CO_MTA_USAGE_COOKIE cookie = nullptr;
+
             return SUCCEEDED(CoIncrementMTAUsage(&cookie));
         }();
+
         return ok;
     }
 };

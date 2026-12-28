@@ -23,6 +23,7 @@ std::tm CTime::toTm(const LocalDateTime& l, int isDst)
     tm.tm_min = l.minute;
     tm.tm_sec = l.second;
     tm.tm_isdst = isDst;
+
     return tm;
 }
 

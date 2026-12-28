@@ -47,6 +47,7 @@ SettingsKeeper OwnFile::keeperOf(Host& host, const std::string& folder)
 {
     std::string ignored;
     const auto state = StateFile(host, folder).load(&ignored);
+
     return SettingsKeeper::parse(state ? state->settings : std::string());
 }
 
@@ -54,6 +55,7 @@ Json OwnFile::ownOf(Host& host, const std::string& folder, std::string* why)
 {
     const auto text = Files::read(host, CentralSettings::fileOf(host, folder), Config::kMaxBytes, why);
     const auto own = text ? Json::parse(*text, why) : std::nullopt;
+
     return own && own->isObject() ? *own : Json();
 }
 
@@ -91,6 +93,7 @@ SystemReport::States OwnFile::statesOf(Host& host, const std::string& folder)
     std::string why;
     const auto state = StateFile(host, folder).load(&why);
     const auto report = SystemReport::read(Json::parse(state ? state->system : "").value_or(Json()));
+
     return report ? report->states : SystemReport::States{};
 }
 
@@ -330,6 +333,7 @@ Json OwnFile::inForce(const Config& c, const std::string& path)
     };
 
     const auto it = all.find(path);
+
     return it == all.end() ? Json() : it->second(c);
 }
 
@@ -338,6 +342,7 @@ Json OwnFile::view(Host& host, const std::string& folder)
     std::string why;
     const Json own = ownOf(host, folder, &why);
     const auto now = CentralSettings::load(host, folder, false, &why);
+
     const auto charset = [&now](const std::string& path)
     {
         return now ? inForce(*now, path) : Json();
@@ -405,6 +410,7 @@ std::string OwnFile::taken(Host& host, const std::string& file, const std::strin
     }
 
     *text = *all;
+
     return {};
 }
 
@@ -448,6 +454,7 @@ std::string OwnFile::apply(Host& host, const std::string& folder, const std::str
     };
 
     const auto next = OwnSettings::apply(*own, fleet, *edit, reader, &why);
+
     return next ? write(host, folder, *next) : why;
 }
 
@@ -543,6 +550,7 @@ void OwnFile::leaveFleet(Host& host, const std::string& folder)
     next.history = before->history;
     next.paused = before->paused;
     next.machine = before->machine;
+
     file.save(next, &why);
 }
 
@@ -551,6 +559,7 @@ std::string OwnFile::write(Host& host, const std::string& folder, const std::str
     std::string why;
     const std::string file = CentralSettings::fileOf(host, folder);
     const std::string next = host.paths().join(folder, "config.new");
+
     host.remove(next);
 
     if (!Files::writePrivate(host, next, text, &why))

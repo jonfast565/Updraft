@@ -69,12 +69,14 @@ std::optional<Reply> OwnRights::handle(const std::string& method, const Json& p,
     }
 
     const std::string account = m_host.account(peer); // ending is always possible, whatever is switched off by now
+
     return done(!account.empty() && m_host.terms->endNow(account) ? "" : "no-rights");
 }
 
 int OwnRights::may(const std::string& account) const
 {
     const auto it = m_config.admin.find(account);
+
     return m_host.can && it != m_config.admin.end() ? it->second : 0;
 }
 
@@ -116,7 +118,9 @@ Json OwnRights::view(const ipc::Peer& peer)
 {
     const std::string account = m_host.account(peer);
     const std::string no = refusal(account);
+
     m_accounts.refresh(base::Time::now());
+
     const auto* otherFound = m_accounts.last() ? m_accounts.last()->find(account) : nullptr;
     const AdminTerm* term = account.empty() ? nullptr : m_host.terms->of(account);
     const bool admin = otherFound && otherFound->admin == Is::Yes;
@@ -178,6 +182,7 @@ std::string OwnRights::become(const Json& p, const ipc::Peer& peer)
 
     m_doing = account;
     m_results.erase(account);
+
     auto automatic = [this, account](const AdminTerms::Outcome& o)
     {
         m_doing.clear();

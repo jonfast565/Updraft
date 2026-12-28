@@ -28,6 +28,7 @@ MessageEndpoint::MessageEndpoint(io::Reactor& reactor, MessageKeeper& keeper, Sc
     };
 
     m_server.setAdmission(who, 4, 16);
+
     auto authorizer = [who](const std::string&, const ipc::Peer& peer)
     {
         return who(peer);

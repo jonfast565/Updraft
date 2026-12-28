@@ -29,8 +29,10 @@ std::optional<Cms> Cms::read(std::string_view from)
     }
 
     Der data = info.in(Der::tagged(0)).in(Der::kSequence);
+
     data.take(Der::kInteger);
     data.take(Der::kSet);
+
     Der inner = data.in(Der::kSequence);
     Cms cms;
     cms.m_type = inner.take(Der::kOid);
@@ -63,11 +65,15 @@ std::optional<Cms> Cms::read(std::string_view from)
 bool Cms::readSigner(Der signer, const Chain& certificates)
 {
     signer.take(Der::kInteger);
+
     Der who = signer.in(Der::kSequence);
     const std::string_view issuer = who.whole(Der::kSequence);
     const std::string_view serial = who.take(Der::kInteger);
+
     m_digest = signer.in(Der::kSequence).take(Der::kOid);
+
     const std::string_view attributes = signer.whole(Der::tagged(0));
+
     signer.take(Der::kSequence);
     m_signature = signer.take(Der::kOctets);
 
@@ -88,14 +94,18 @@ bool Cms::readSigner(Der signer, const Chain& certificates)
     for (const std::string_view one : certificates)
     {
         mbedtls_x509_crt c;
+
         mbedtls_x509_crt_init(&c);
+
         const bool known = mbedtls_x509_crt_parse_der_nocopy(&c, CmsBytes::bytes(one), one.size()) == 0;
+
         const auto is = [](const mbedtls_x509_buf& b, std::string_view s)
         {
             return std::string_view(reinterpret_cast<const char*>(b.p), b.len) == s;
         };
 
         const bool signers = known && m_chain.empty() && is(c.issuer_raw, issuer) && is(c.serial, serial);
+
         mbedtls_x509_crt_free(&c);
 
         if (signers)
@@ -179,11 +189,14 @@ std::string Cms::hash(mbedtls_md_type_t with, std::string_view first, std::strin
 
     std::string out(mbedtls_md_get_size(info), '\0');
     mbedtls_md_context_t md;
+
     mbedtls_md_init(&md);
+
     const bool ok = mbedtls_md_setup(&md, info, 0) == 0 && mbedtls_md_starts(&md) == 0 &&
                     mbedtls_md_update(&md, CmsBytes::bytes(first), first.size()) == 0 &&
                     mbedtls_md_update(&md, CmsBytes::bytes(second), second.size()) == 0 &&
                     mbedtls_md_finish(&md, reinterpret_cast<unsigned char*>(out.data())) == 0;
+
     mbedtls_md_free(&md);
     return ok ? out : std::string();
 }
@@ -206,10 +219,13 @@ bool Cms::holds() const
 
     const std::string signedHash = hash(md, m_signedHead, m_signed);
     mbedtls_x509_crt c;
+
     mbedtls_x509_crt_init(&c);
+
     const bool good = mbedtls_x509_crt_parse_der_nocopy(&c, CmsBytes::bytes(m_chain[0]), m_chain[0].size()) == 0 &&
                       mbedtls_pk_verify(&c.pk, md, CmsBytes::bytes(signedHash), signedHash.size(),
                                         CmsBytes::bytes(m_signature), m_signature.size()) == 0;
+
     mbedtls_x509_crt_free(&c);
     return good;
 }

@@ -35,6 +35,7 @@ void RateLimiter::makeRoom()
     }
 
     const std::size_t drop = std::max<std::size_t>(1, m_max / 10);
+
     std::nth_element(byUse.begin(), byUse.begin() + std::ptrdiff_t(drop - 1), byUse.end());
 
     for (std::size_t i = 0; i < drop; ++i)
@@ -67,6 +68,7 @@ RateLimiter::Bucket& RateLimiter::refilled(const std::string& key, const Rule& r
     bucket.left = std::min(rule.burst,
                            bucket.left + double((now - bucket.at).count()) / double(milliseconds(rule.refill).count()));
     bucket.at = now;
+
     return bucket;
 }
 
@@ -92,6 +94,7 @@ void RateLimiter::giveBack(const std::string& key, const Rule& rule)
 std::chrono::seconds RateLimiter::wait(const std::string& key, const Rule& rule)
 {
     const Bucket& bucket = refilled(key, rule);
+
     return bucket.left >= 1
                ? std::chrono::seconds(0)
                : std::chrono::seconds(std::int64_t(std::ceil((1 - bucket.left) * double(rule.refill.count()))));

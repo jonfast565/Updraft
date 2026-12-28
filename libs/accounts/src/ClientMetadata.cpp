@@ -72,12 +72,14 @@ std::string ClientMetadata::idProblem(const std::string& id)
     const std::size_t dot = host.rfind('.');
     const bool name = dot != std::string::npos && dot + 1 < host.size() &&
                       !std::isdigit(static_cast<unsigned char>(host[dot + 1])) && host.find('[') == std::string::npos;
+
     return name ? std::string() : "its client id names no host on the internet";
 }
 
 bool ClientMetadata::isLocal(const std::string& redirect)
 {
     const auto url = Url::parse(redirect);
+
     return url && url->hasAuthority() && localHost(*url);
 }
 
@@ -98,6 +100,7 @@ std::optional<ClientMetadata> ClientMetadata::parse(std::string_view json, const
     const auto refuse = [why](const char* text)
     {
         *why = text;
+
         return std::nullopt;
     };
 
@@ -189,6 +192,7 @@ bool ClientMetadata::goesBackTo(const std::string& redirect) const
     const auto matches = [&](const std::string& one)
     {
         const auto url = Url::parse(one);
+
         return url->scheme() == "http" && url->host() == asked->host() && url->path() == asked->path() &&
                url->hasQuery() == asked->hasQuery() && url->query() == asked->query();
     };

@@ -84,6 +84,7 @@ void AccountsDesk::empty()
 void AccountsDesk::load()
 {
     const int turn = ++m_turn;
+
     auto done = [this, self = QPointer(this), turn](int status, const QJsonObject& body)
     {
         if (!self || turn != m_turn)
@@ -98,6 +99,7 @@ void AccountsDesk::load()
     };
 
     m_core->client()->request("GET", kAccounts, {}, std::move(done));
+
     auto onSettings = [this, self = QPointer(this), turn](int status, const QJsonObject& body)
     {
         if (!self || turn != m_turn)
@@ -202,6 +204,7 @@ bool AccountsDesk::isFound(const QJsonObject& account) const
     }
                             .join(u' ');
     const QStringList words = m_search.split(u' ', Qt::SkipEmptyParts);
+
     const auto matches = [&](const QString& word)
     {
         return all.contains(word, Qt::CaseInsensitive);
@@ -281,6 +284,7 @@ void AccountsDesk::look()
     };
 
     const auto it = std::ranges::find_if(m_accounts, matches);
+
     m_account = it == m_accounts.end() ? QJsonObject() : it->toObject();
 
     if (!person() && m_known)
@@ -306,6 +310,7 @@ void AccountsDesk::look()
 void AccountsDesk::putFacts()
 {
     QList<QVariantMap> rows;
+
     const auto add = [&](const QString& name, const QString& value)
     {
         if (!person() || value.isEmpty())
@@ -331,6 +336,7 @@ void AccountsDesk::putFacts()
     };
 
     const QString last = m_account.value(u"last_sign_in").toString();
+
     add(tr("Name"), m_account.value(u"display_name").toString());
     add(tr("Signs in with"), waysOf(m_account));
     add(tr("Last sign-in"), last.isEmpty() ? tr("Never")
@@ -428,6 +434,7 @@ QString AccountsDesk::ending(bool known) const
                        : n == 1 ? tr("This ends %1's session.").arg(user())
                                 : tr("This ends %1's %2 sessions.").arg(user()).arg(n);
     const QString all = of + u' ' + tr("Its access keys and connected programs end too.");
+
     return own() ? all + u' ' + tr("It is your own account: you are signed out.") : all;
 }
 
@@ -489,6 +496,7 @@ void AccountsDesk::askToApply(bool known)
 void AccountsDesk::sendChanges(const QString& to, QList<QPair<QJsonObject, QString>> changes)
 {
     const auto [body, done] = changes.takeFirst();
+
     auto then = [this, to, changes](bool ok)
     {
         if (ok && !changes.isEmpty())
@@ -547,6 +555,7 @@ void AccountsDesk::resetFactor()
         const QString words =
             tr("Turn off the second factor of “%1”? Until they set up a new one, they need only a password. Check that they asked for this.")
                 .arg(user());
+
         auto resetFactor = [this, to = path("/reset-two-factor")]
         {
             send("POST", to, {}, tr("The second factor is off."));
@@ -603,6 +612,7 @@ void AccountsDesk::send(const QByteArray& method, const QString& path, const QJs
 QString AccountsDesk::company() const
 {
     const QJsonObject value = m_settings.value(u"sso").toObject();
+
     return m_settings.isEmpty() ? QString()
            : value.isEmpty()    ? tr("Company sign-in is not set up.")
                                 : tr("Company sign-in: %1").arg(value.value(u"name").toString());
@@ -707,6 +717,7 @@ void AccountsDesk::putCompanyFacts()
 {
     const QJsonObject provider = m_settings.value(u"sso").toObject();
     QList<QVariantMap> facts;
+
     const auto add = [&](const QString& name, const QString& value)
     {
         facts << QVariantMap
@@ -769,6 +780,7 @@ int AccountsDesk::without(const QString& role) const
     const auto matches = [&](const QJsonValue& v)
     {
         const QJsonObject object = v.toObject();
+
         return object.value(u"enabled").toBool() && object.value(u"has_password").toBool() &&
                !object.value(u"two_factor").toBool() && object.value(u"role").toString() == role;
     };
@@ -804,6 +816,7 @@ QString AccountsDesk::lost(const QString& rule, bool on) const
     }
 
     const int n = without(role);
+
     return n == 0 ? tr("Every %1 with a password has a second factor.").arg(role)
            : n == 1
                ? tr("1 %1 has none and must set one up before going on.").arg(role)

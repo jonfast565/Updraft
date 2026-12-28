@@ -35,6 +35,7 @@ MacroStep& MacroRecorder::push(Kind kind)
 {
     MacroStep step;
     step.kind = kind;
+
     m_steps.push_back(step);
     return m_steps.back();
 }
@@ -105,6 +106,7 @@ void MacroRecorder::add(const InputEvent& e, Clock::time_point at)
         MacroStep& step = more ? m_steps.back() : push(Kind::Scroll);
         step.dx += dx;
         step.dy += dy;
+
         m_last = at;
         return;
     }
@@ -203,7 +205,9 @@ void MacroRecorder::keyUp(std::uint16_t usage, Clock::time_point at)
     }
 
     const Held held = *it;
+
     m_held.erase(it);
+
     const bool alone = held.step + 1 == m_steps.size();
 
     if (alone && msBetween(held.at, at) < kTap)
@@ -211,12 +215,14 @@ void MacroRecorder::keyUp(std::uint16_t usage, Clock::time_point at)
         MacroStep& step = m_steps.back();
         step.kind = Kind::Key;
         step.keys.key = usage;
+
         addHeldModifiers(&step);
         m_last = at;
         return;
     }
 
     const auto from = m_steps.begin() + std::ptrdiff_t(held.step) + 1;
+
     const auto matches = [&](const MacroStep& s)
     {
         return s.kind == Kind::Wait ||
@@ -274,10 +280,12 @@ std::optional<Macro> MacroRecorder::finish(const std::string& name)
 
     std::erase_if(m_steps,
                   matches); // a button never let go
+
     Macro macro;
     macro.name = name;
     macro.display = m_display;
     macro.steps = std::move(m_steps);
+
     m_steps.clear();
 
     if (macro.steps.empty())

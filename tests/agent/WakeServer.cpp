@@ -20,10 +20,12 @@ std::future<test::Fetch::Answer> WakeServer::wait(const base::Json& body, int ms
         request.method = "POST";
         request.url = url() + "/v1/live";
         request.body = text;
+
         return test::Fetch::run(std::move(request), ms);
     };
 
     auto async = std::async(std::launch::async, std::move(work));
+
     async.wait_for(std::chrono::milliseconds(300));
     return async;
 }
@@ -37,5 +39,6 @@ fleet::Command WakeServer::command(std::int64_t serial, const std::string& machi
     command.expires = command.issued + std::chrono::hours(1);
     command.action = fleet::CommandAction::CheckNow;
     command.machines = { machine };
+
     return command;
 }

@@ -69,6 +69,7 @@ void NewFleetDesk::set(QString* field, const QString& value)
     }
 
     *field = value;
+
     m_problem.clear();
     emit changed();
 }
@@ -264,9 +265,11 @@ void NewFleetDesk::make(const QString& password, const QString& again)
     }
 
     say(tr("Making the keys and starting the server"));
+
     auto err = [this, wanted, made = m_new.get()](const std::atomic<bool>&) -> BackgroundJob::Finish
     {
         const std::string why = made->serve(wanted);
+
         return [this, why]
         {
             if (!why.empty())
@@ -327,6 +330,7 @@ void NewFleetDesk::waitForServer(int tries)
 void NewFleetDesk::signIn()
 {
     say(tr("Signing you in"));
+
     auto done = [this, self = QPointer(this)](const Answer& a)
     {
         if (self && m_step == Working)
@@ -353,6 +357,7 @@ void NewFleetDesk::signedIn(const Answer& a)
 
     const QUrl server(q(m_new->url()));
     const fleet_client::Session session = a.session;
+
     m_address = server.toString();
     m_step = Ready;
     m_doing.clear();
@@ -391,6 +396,7 @@ void NewFleetDesk::backFromAccount()
 
     m_atFactor = false;
     emit changed(); // there may be a second factor now
+
     const auto askLater = [this]
     {
         if (m_step == Ready)

@@ -103,6 +103,7 @@ void FileJournalSink::changeStatus(std::vector<uds::JournalEntry>* entries, int 
 bool FileJournalSink::clear()
 {
     std::error_code ec;
+
     return !SwapFiles::exists(m_path) || fs::remove(Fs::path(m_path), ec);
 }
 

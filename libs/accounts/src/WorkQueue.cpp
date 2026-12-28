@@ -23,6 +23,7 @@ WorkQueue::~WorkQueue()
 {
     {
         std::lock_guard guard(m_lock);
+
         m_stop = true;
     }
 
@@ -83,6 +84,7 @@ bool WorkQueue::post(const From& from, std::function<void()> job)
         };
 
         const auto firstStranger = std::ranges::find_if(m_items, matches);
+
         m_items.insert(from.known ? firstStranger : m_items.end(), Item
         {
             from,
@@ -112,6 +114,7 @@ void WorkQueue::run()
         }
 
         Item item = std::move(m_items.front());
+
         m_items.pop_front();
         guard.unlock();
         item.job();

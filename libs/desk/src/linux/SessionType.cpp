@@ -20,6 +20,7 @@ SessionType::Kind SessionType::current()
     const auto env = [](const char* name)
     {
         const char* v = std::getenv(name);
+
         return std::string(v ? v : "");
     };
 

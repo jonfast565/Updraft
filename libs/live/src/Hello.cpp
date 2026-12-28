@@ -46,6 +46,7 @@ std::optional<Hello> Hello::parse(std::string_view text, std::string* err)
 std::string Hello::dump() const
 {
     Json json = fields.isObject() ? fields : Json(Json::Object{});
+
     return json.set("topics", Fields::of(topics)).set("transports", Fields::of(transports)).dump();
 }
 

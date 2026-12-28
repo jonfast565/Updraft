@@ -25,7 +25,9 @@ const Library* Library::get(std::string* why)
 bool Library::start()
 {
     const HMODULE dll = LoadLibraryA("wsock32.dll"); // stays loaded
+
     decltype(&::WSAStartup) startup = nullptr;
+
     const auto find = [dll](auto& f, const char* name)
     {
         f = dll ? reinterpret_cast<std::remove_reference_t<decltype(f)>>(
@@ -35,6 +37,7 @@ bool Library::start()
     };
 
     WSADATA data;
+
     return find(startup, "WSAStartup") && find(socket, "socket") && find(connect, "connect") &&
            find(select, "select") && find(send, "send") && find(recv, "recv") && find(closesocket, "closesocket") &&
            find(ioctlsocket, "ioctlsocket") && find(inet_addr, "inet_addr") && find(gethostbyname, "gethostbyname") &&

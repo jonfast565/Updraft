@@ -48,12 +48,14 @@ updraft::base::Json Gen::json(int depth)
     case 2:
     {
         static const double nums[] = { 0, 1, -1, 0.5, 0.1, 1e20, 123456789012, -3.25, 1e-7, 2.5e300 };
+
         return updraft::base::Json(pick(nums));
     }
     case 3:
     case 4:
     {
         static const char* s[] = { "", "x", "é", "a\"b", "line\nbreak", "\\", "\xf0\x9f\x98\x80" };
+
         return updraft::base::Json(pick(s));
     }
     case 5:

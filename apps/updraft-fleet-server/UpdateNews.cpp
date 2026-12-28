@@ -76,6 +76,7 @@ bool UpdateNews::Edition::concerns(const Edition& before, const std::vector<std:
     const auto part = [](const Edition& e, const std::string& name)
     {
         const auto it = e.parts.find(name);
+
         return it == e.parts.end() ? std::string() : it->second;
     };
 
@@ -97,6 +98,7 @@ bool UpdateNews::File::take(const std::string& bytes, Edition (*read)(const Json
     }
 
     text = now;
+
     Edition edition = read(Json::parse(bytes).value_or(Json()));
 
     if (edition.serial < 0)
@@ -131,6 +133,7 @@ bool UpdateNews::File::waits(const Json& seen, const std::vector<std::string>& p
     }
 
     const auto before = std::ranges::find(editions, has, &Edition::serial);
+
     return before == editions.end() || editions.back().concerns(*before, products);
 }
 
@@ -144,6 +147,7 @@ bool UpdateNews::look()
     const auto bytes = [this](std::string_view name)
     {
         const auto file = m_updates.find(std::string(UpdateFolder::kPlace) + std::string(name));
+
         return file ? Fs::readFile(*file, kMostBytes).value_or(std::string()) : std::string();
     };
 
@@ -151,6 +155,7 @@ bool UpdateNews::look()
     const bool catalog = m_catalog.take(bytes("catalog.json"), &Edition::catalog);
     const std::string trust = m_updates.trustMark();
     const bool trusted = !trust.empty() && std::exchange(m_trust, trust) != trust;
+
     return policy || catalog || trusted;
 }
 

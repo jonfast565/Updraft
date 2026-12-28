@@ -24,6 +24,7 @@ Task<int> sum(Scheduler& s, std::string* trace)
 {
     const int currentSleepThen = co_await sleepThen(s, 20ms, 1, trace);
     const int otherSleepThen = co_await sleepThen(s, 5ms, 2, trace);
+
     co_return currentSleepThen + otherSleepThen;
 }
 
@@ -36,18 +37,21 @@ public:
     {
         QtScheduler scheduler;
         std::string order;
+
         const auto callback = [&]
         {
             order += 'b';
         };
 
         scheduler.after(20ms, callback);
+
         const auto addDropped = [&]
         {
             order += 'x';
         };
 
         const auto dropped = scheduler.after(10ms, addDropped);
+
         const auto path = [&]
         {
             order += 'a';
@@ -57,9 +61,11 @@ public:
         scheduler.cancel(dropped);
         scheduler.cancel(dropped); // twice is harmless
         UPDRAFT_TRY_COMPARE(order, std::string("ab"), 2000);
+
         std::string trace;
         Task<int> task = sum(scheduler, &trace);
         bool ended = false;
+
         const auto err = [&]
         {
             ended = true;
@@ -76,12 +82,14 @@ public:
 
         {
             QtScheduler scheduler;
+
             const auto callback = [&]
             {
                 ran = true;
             };
 
             scheduler.after(5ms, callback);
+
             const auto path = [&]
             {
                 ran = true;

@@ -36,6 +36,7 @@ bool PayloadFiles::resolve(const std::string& payloadDir, const Request& request
     if (root.empty())
     {
         *error = ScriptText::fmt("payload directory '%1' does not exist", { payloadDir });
+
         return false;
     }
 
@@ -49,6 +50,7 @@ bool PayloadFiles::resolve(const std::string& payloadDir, const Request& request
         }
 
         *error = files.m_error;
+
         return false;
     }
 
@@ -69,6 +71,7 @@ bool PayloadFiles::fail(std::string why)
 bool PayloadFiles::excluded(const std::string& rel) const
 {
     const std::string name = ScriptText::fileName(rel);
+
     const auto matches = [&](const auto& x)
     {
         return x && (x->matchesWhole(rel) || x->matchesWhole(name));
@@ -105,6 +108,7 @@ bool PayloadFiles::source(const std::string& pattern)
     }
 
     std::sort(names.begin(), names.end(), ScriptText::utf16Less);
+
     int matches = 0;
 
     for (const std::string& name : names)
@@ -167,8 +171,11 @@ bool PayloadFiles::folder(const std::string& relFromRoot, const std::string& abs
 {
     Json::Object dir;
     dir["dir"] = name;
+
     m_byDest[name] = Json(std::move(dir));
+
     std::vector<std::string> found;
+
     PayloadDisk::walk(abs, &found);
     std::sort(found.begin(), found.end(), ScriptText::utf16Less);
 
@@ -186,6 +193,7 @@ bool PayloadFiles::folder(const std::string& relFromRoot, const std::string& abs
         {
             Json::Object object;
             object["dir"] = dest;
+
             m_byDest[dest] = Json(std::move(object));
         }
         else if (!addFile(path, dest))
@@ -232,6 +240,7 @@ bool PayloadFiles::addFile(const std::string& abs, const std::string& dest)
     object["size"] = Json(static_cast<std::int64_t>(ec ? 0 : size));
     object["sha256"] = base::Crypto::toHex(*digest);
     object["mode"] = PayloadDisk::ownerCanExecute(abs) ? 0755 : 0644;
+
     m_byDest[dest] = Json(std::move(object));
     return true;
 }

@@ -95,6 +95,7 @@ QJsonObject machine(const QString& id, const QString& label, const QString& pres
 QPalette darkPalette()
 {
     QPalette palette;
+
     palette.setColor(QPalette::Window, QColor(0x1e, 0x1e, 0x1e));
     palette.setColor(QPalette::WindowText, QColor(0xef, 0xef, 0xef));
     palette.setColor(QPalette::Base, QColor(0x19, 0x19, 0x19));
@@ -115,6 +116,7 @@ public:
     void modelShowsNamesTonesAndTimes()
     {
         MachinesModel model;
+
         model.setMachines(
         {
             machine("0123456789abcdef", "Build Mac", "Online", 2, 0, 0),
@@ -148,8 +150,11 @@ public:
         MachinesModel model;
         QJsonObject other = machine("fedcba9876543210", "Front desk", "Stale", 1, 0, 0);
         other["host_groups"] = QJsonArray{ "office" };
+
         model.setMachines({ machine("0123456789abcdef", "Build Mac", "Online", 2, 0, 0), other });
+
         MachineFilterModel machineFilterModel;
+
         machineFilterModel.setSourceModel(&model);
         UPDRAFT_COMPARE(machineFilterModel.rowCount(), 2);
         machineFilterModel.setText("build");
@@ -178,6 +183,7 @@ public:
         };
 
         const auto rows = FleetHealth::attention(ms, kNow);
+
         UPDRAFT_COMPARE(rows.size(), 4);
         UPDRAFT_COMPARE(rows[0].name, QString("gone")); // offline first, then stale, failing, unknown
         UPDRAFT_COMPARE(rows[1].name, QString("stale"));
@@ -210,14 +216,17 @@ public:
         PushTarget all;
         all.all = true;
         const auto plan = PushPlanner::plan(ms, fleet::CommandAction::Install, "acme-app", "2.1.0", all);
+
         UPDRAFT_COMPARE(plan.receive, QStringList{ "0123456789abcdef" });
         UPDRAFT_COMPARE(plan.waiting, QStringList{ "aaaaaaaabbbbbbbb" });
         UPDRAFT_COMPARE(plan.skipped.size(), 2);
         UPDRAFT_COMPARE(plan.skipped[0].reason, QString("Already on 2.1.0"));
         UPDRAFT_COMPARE(plan.skipped[1].reason, QString("Doesn't run acme-app"));
         REQUIRE(PushPlanner::summary(plan).startsWith("1 machine will receive it"));
+
         PushTarget groups;
         groups.groups = { "nowhere" };
+
         UPDRAFT_COMPARE(PushPlanner::plan(ms, fleet::CommandAction::CheckNow, {}, {}, groups).matched(), 0);
         UPDRAFT_COMPARE(PushPlanner::plan(ms, fleet::CommandAction::CheckNow, {}, {}, all).receive.size(),
                         3); // no product needed
@@ -229,6 +238,7 @@ public:
     void whatMachinesReportIsOffered()
     {
         using Op = fleet::Packages::Op;
+
         const auto product = [](const char* installed)
         {
             return QJsonArray{ QJsonObject{ { "product", "acme" }, { "installed", installed } } };
@@ -293,6 +303,7 @@ public:
         PushTarget all;
         all.all = true;
         const auto built = PushPlanner::build(fleet::CommandAction::Install, "acme-app", "v2.1.0", all, true, kNow, 5);
+
         REQUIRE_MESSAGE(built.command, built.error.c_str());
         UPDRAFT_COMPARE(QString::fromStdString(built.command->version), QString("2.1.0"));
         UPDRAFT_COMPARE(built.command->serial, kNow.toSecsSinceEpoch()); // clock beats a small last serial
@@ -305,6 +316,7 @@ public:
         REQUIRE(!PushPlanner::build(fleet::CommandAction::Install, "acme-app", "banana", all, false, kNow, 0).command);
         REQUIRE(!PushPlanner::build(fleet::CommandAction::Install, "", "1.0.0", all, false, kNow, 0).command);
         REQUIRE(!PushPlanner::build(fleet::CommandAction::CheckNow, {}, {}, PushTarget{}, false, kNow, 0).command);
+
         PushTarget many;
 
         for (int i = 0; i < 900; ++i)
@@ -313,6 +325,7 @@ public:
         }
 
         const auto big = PushPlanner::build(fleet::CommandAction::CheckNow, {}, {}, many, false, kNow, 0);
+
         REQUIRE(!big.command);
         REQUIRE(big.error.find("groups") != std::string::npos);
     }
@@ -333,12 +346,15 @@ public:
         };
 
         withVersions[1] = withVersion;
+
         const auto products = ProductList::of(withVersions);
+
         UPDRAFT_COMPARE(products.size(), 1);
         UPDRAFT_COMPARE(products[0].newest, QString("2.0.0"));
         UPDRAFT_COMPARE(products[0].behind, 1);
         UPDRAFT_COMPARE(products[0].versions.first().version, QString("2.0.0"));
         UPDRAFT_COMPARE(products[0].vendorMachines, 0);
+
         QJsonObject vb = withVersions[1].toObject();
 
         vb["products"] =
@@ -349,6 +365,7 @@ public:
 
         withVersions[1] = vb;
         UPDRAFT_COMPARE(ProductList::of(withVersions)[0].vendorMachines, 1);
+
         const auto has = [](const char* id, const char* version, const char* channel)
         {
             return QJsonObject
@@ -388,6 +405,7 @@ public:
     void securityFactsAreShownInWords()
     {
         using O = QJsonObject;
+
         UPDRAFT_COMPARE(SecurityFacts::describe("security.disk_encryption", O{ { "security.disk_encryption", "off" } }),
                         QString("Off"));
         UPDRAFT_COMPARE(
@@ -435,6 +453,7 @@ public:
     void aScriptSaysWhoseTextItIs()
     {
         const QString bash = "echo $CACHE\n";
+
         const auto answer = [](const char* body)
         {
             return QJsonObject{ { "script", QJsonObject{ { "interpreter", "bash" }, { "body", body } } } };
@@ -450,9 +469,11 @@ public:
         UPDRAFT_COMPARE(ScriptOrigin::of(answer("rm -rf /\n"), mine), ScriptOrigin::Source::Mismatch);
         UPDRAFT_COMPARE(ScriptOrigin::of(answer("rm -rf /\n"), std::nullopt), ScriptOrigin::Source::Server);
         UPDRAFT_COMPARE(ScriptOrigin::of({}, std::nullopt), ScriptOrigin::Source::None);
+
         fleet::Script whole =
             ScriptOrigin::script(answer("echo $CACHE\n")["script"].toObject()); // its arguments were signed too
         ApprovedScripts all;
+
         all.remember("cmd-1", whole);
         UPDRAFT_COMPARE(ScriptOrigin::of(answer("echo $CACHE\n"), all.find("cmd-1")), ScriptOrigin::Source::Console);
         whole.args = { "--force" };
@@ -487,6 +508,7 @@ public:
     void jobAndVmControlsFollowWhatTheMachineSaid()
     {
         using O = QJsonObject;
+
         const auto ok = [](const JobControls::Allowed& a, bool stop, bool pause, bool resume)
         {
             return a.stop == stop && a.pause == pause && a.resume == resume;
@@ -534,6 +556,7 @@ public:
         REQUIRE(ResultText::reason(unsupported).startsWith("Snapshots work on VMware Fusion and libvirt only"));
         REQUIRE(JobControls::of(unsupported).note.contains("work on VMware Fusion and libvirt only"));
         REQUIRE(ResultText::reason(O{ { "outcome", "refused" }, { "code", "busy" } }).isEmpty());
+
         const auto vm = [](const VmFacts::Allowed& a)
         {
             return QString("%1%2%3%4").arg(a.start).arg(a.stop).arg(a.suspend).arg(a.resume);
@@ -548,7 +571,9 @@ public:
             qsizetype(1));
         UPDRAFT_COMPARE(ResultText::outcome(O{ { "outcome", "applied" }, { "code", "paused" } }), QString("Paused"));
         UPDRAFT_COMPARE(ResultText::install("paused"), QString("Paused"));
+
         const auto built = ConsoleCore::jobCommand(fleet::JobControl::Op::Pause, "cmd-1", { "0123456789abcdef" }, 5);
+
         REQUIRE(built.command);
         UPDRAFT_COMPARE(built.command->machines, (std::vector<std::string>{ "0123456789abcdef" }));
         REQUIRE(built.command->serial > 5);
@@ -593,7 +618,9 @@ public:
         };
 
         UPDRAFT_COMPARE(VmFacts::vmsOf(facts).size(), qsizetype(1)); // snapshots are no VMs
+
         const auto list = VmFacts::snapshotsOf(facts, "lab01");
+
         REQUIRE(list.size() == 3);
         UPDRAFT_COMPARE(list[0].name + list[1].name + list[2].name, QString("newoldodd"));
         UPDRAFT_COMPARE(list[0].bytes, qint64(2048));
@@ -612,6 +639,7 @@ public:
     void scriptsAreColouredForTheirInterpreter()
     {
         using T = ScriptToken;
+
         const auto kinds = [](const QString& interpreter, const QString& text, int line = 0)
         {
             QList<QPair<QString, ScriptToken>> out;
@@ -627,6 +655,7 @@ public:
         };
 
         using Pairs = QList<QPair<QString, ScriptToken>>;
+
         UPDRAFT_COMPARE(kinds("bash", "if [ -f \"$HOME/x\" ]; then # go"), (Pairs
         {
             { "if", T::Keyword },
@@ -664,6 +693,7 @@ public:
 
         // PowerShell's <# #> block carries over lines
         const auto lines = ScriptHighlighter::classify("powershell", "<# one\nstill a comment #> Write-Host 'x'");
+
         UPDRAFT_COMPARE(lines.at(0), (QList<ScriptSpan>{ { 0, 6, T::Comment } }));
         UPDRAFT_COMPARE(lines.at(1).at(0), (ScriptSpan
         {
@@ -676,16 +706,21 @@ public:
         // the highlighter paints it on a real document, in both palettes, and follows the interpreter
         QTextDocument doc("if true; then echo \"hi\"; fi\n");
         ScriptHighlighter highlighter(&doc);
+
         highlighter.setInterpreter("bash");
+
         const auto formats = doc.firstBlock().layout()->formats();
+
         REQUIRE(!formats.isEmpty());
         REQUIRE(formats.first().format.foreground().color() != QColor());
         UPDRAFT_COMPARE(highlighter.interpreter(), QString("bash"));
         highlighter.setInterpreter("nothing");
         REQUIRE(doc.firstBlock().layout()->formats().isEmpty());
+
         QPalette dark = darkPalette();
         const QPalette light(QColor(0xef, 0xef, 0xef),
                              Qt::white); // not the default one: that is dark when the computer is
+
         REQUIRE(ScriptHighlighter::formatFor(T::Keyword, dark).foreground().color() !=
                 ScriptHighlighter::formatFor(T::Keyword, light).foreground().color());
     }
@@ -710,6 +745,7 @@ public:
         };
 
         UPDRAFT_COMPARE(kinds, want);
+
         QList<RuleToken> posture;
 
         for (const RuleSpan& sp : RuleHighlighter::classify("security.firewall == \"on\""))
@@ -739,6 +775,7 @@ public:
         {
             const double x = luminance(a);
             const double y = luminance(b);
+
             return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
         };
 
@@ -758,6 +795,7 @@ public:
             for (auto tone : { ui_style::Tone::Success, ui_style::Tone::Warning, ui_style::Tone::Danger })
             {
                 const double currentRatio = ratio(ui_style::toneColor(tone, palette), palette.color(QPalette::Window));
+
                 REQUIRE_MESSAGE(currentRatio >= 3.0, qPrintable(QStringLiteral("tone %1 on %2 window: %3:1")
                                                                     .arg(int(tone))
                                                                     .arg(isDark ? "dark" : "light")
@@ -774,6 +812,7 @@ public:
         {
             const QImage image = ui_style::brandMark(px).toImage();
             const QImage otherImage = ui_style::fleetMark(px).toImage();
+
             UPDRAFT_COMPARE(otherImage.size(), QSize(px, px));
             REQUIRE(qAlpha(otherImage.pixel(px / 2, px / 2)) > 0); // painted
             UPDRAFT_COMPARE(qAlpha(otherImage.pixel(0, 0)), 0);    // rounded tile: corners stay clear
@@ -801,6 +840,7 @@ public:
         QJsonArray oneDown = up; // one machine stops reporting
         oneDown[1] = machine("fedcba9876543210", "Front desk", "Offline", 1, 0, 0);
         auto ev = FleetEvents::diff(snap(up), snap(oneDown));
+
         UPDRAFT_COMPARE(ev.size(), 1);
         UPDRAFT_COMPARE(ev[0].title, QString("Front desk stopped reporting"));
         UPDRAFT_COMPARE(ev[0].category, QString("presence"));
@@ -816,6 +856,7 @@ public:
         for (int i = 0; i < 12; ++i)
         {
             const QString id = QStringLiteral("%1000000000000000").arg(i, 2, 16, QLatin1Char('0'));
+
             many.append(machine(id, QStringLiteral("M%1").arg(i), "Online", 1, 0, 0));
             manyDown.append(machine(id, QStringLiteral("M%1").arg(i), "Stale", 1, 0, 0));
         }
@@ -826,6 +867,7 @@ public:
         REQUIRE(ev[0].body.contains("and 9 more"));
 
         QJsonArray extra = up; // a machine seen for the first time raises nothing
+
         extra.append(machine("1111111122222222", "New one", "Offline", 0, 0, 0));
         UPDRAFT_COMPARE(FleetEvents::diff(snap(up), snap(extra)).size(), 0);
 
@@ -883,6 +925,7 @@ public:
     void trayStatesAndTheirWords()
     {
         using S = FleetTray::State;
+
         UPDRAFT_COMPARE(FleetTray::stateFor(false, false, 0), S::NotConnected);
         UPDRAFT_COMPARE(FleetTray::stateFor(true, false, 3),
                         S::Disconnected); // can't tell: don't claim anything about machines
@@ -903,6 +946,7 @@ public:
         for (S st : { S::NotConnected, S::Disconnected, S::Healthy, S::Attention })
         {
             const QImage console = FleetTray::iconFor(st, true).pixmap(64).toImage();
+
             UPDRAFT_COMPARE(qAlpha(console.pixel(22, 54)), 0); // between two machines
             REQUIRE(qAlpha(console.pixel(12, 54)) > 0);
             UPDRAFT_COMPARE(qAlpha(console.pixel(32, 23)), 0); // the state's glyph is cut out of the tile
@@ -916,6 +960,7 @@ public:
         }
 
         FleetTray tray;
+
         tray.setStatus(true, true, 2);
         REQUIRE(tray.attentionAction()->isEnabled());
         REQUIRE(tray.attentionAction()->text().contains("2 machine"));
@@ -931,6 +976,7 @@ public:
         }
 
         REQUIRE((tray.sendAction()->isEnabled() && !tray.signInAction()->isVisible()));
+
         QSignalSpy pages(&tray, &FleetTray::pageRequested);
 
         for (QAction* a : tray.menu()->actions())
@@ -967,8 +1013,10 @@ public:
         }
 
         UPDRAFT_COMPARE(int(TrayMenu::answer(QSystemTrayIcon::Trigger, "wayland")), int(A::Window));
+
         FleetTray tray;
         QSignalSpy opened(&tray, &FleetTray::openRequested);
+
         emit tray.tray()->activated(QSystemTrayIcon::Trigger);
         UPDRAFT_COMPARE(opened.size(), 0);
         UPDRAFT_COMPARE(tray.menu()->isVisible(), QGuiApplication::platformName() != u"cocoa");
@@ -994,7 +1042,9 @@ public:
         tray.notifier()->setMuted(true);
         REQUIRE((!tray.notifier()->enabled("problems") && tray.notifier()->muted()));
         settings.sync();
+
         QSettings again(dir.filePath("prefs.ini"), QSettings::IniFormat);
+
         REQUIRE(again.value("notifications/muted").toBool());
         REQUIRE(!again.value("notifications/problems", true).toBool());
         REQUIRE(!tray.menu().actions().isEmpty());
@@ -1016,7 +1066,9 @@ public:
         options.adminToken = "admin";
         FleetServer server(options);
         QString err;
+
         REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
+
         const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(server.port()));
 
         for (const char* m :
@@ -1036,10 +1088,13 @@ public:
 
         QtFleetClient client;
         ConsoleCore core(&client);
+
         REQUIRE(client.setServer(base, "admin").isEmpty());
         client.refresh();
         UPDRAFT_TRY(client.connected(), 10000);
+
         QStringList said;
+
         const auto onNotice = [&](const QString& t)
         {
             said << t;
@@ -1055,7 +1110,9 @@ public:
         const ::updraft::test::Me keys;
         const QTemporaryDir known;
         base::Environment told;
+
         keys.fleet.tell(known.path().toStdString(), &told);
+
         const auto ctl = [&](const QStringList& args, QString* stdoutText = nullptr)
         {
             QProcess process;
@@ -1074,7 +1131,9 @@ public:
                                      "--server", base.toString(), "--token-file",
                                      QString::fromStdString(::updraft::test::tokenFile("admin"))
                                  });
+
             QEventLoop loop;
+
             QObject::connect(&process, &QProcess::finished, &loop, &QEventLoop::quit);
             process.start();
             loop.exec();
@@ -1088,6 +1147,7 @@ public:
         };
 
         QString text;
+
         UPDRAFT_COMPARE(ctl({ "machines" }, &text), 0);
         REQUIRE((text.contains("Build Mac") && text.contains("Front desk")));
         UPDRAFT_COMPARE(ctl({ "compliance" }, &text), 0);
@@ -1095,6 +1155,7 @@ public:
         UPDRAFT_COMPARE(ctl({ "compliance", "--fail-on-noncompliant" }), 1);
 
         QTemporaryFile keyFile;
+
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());
         keyFile.flush();
@@ -1130,6 +1191,7 @@ public:
     void whatWasPrintedForATerminal()
     {
         using Run = AnsiText::Run;
+
         const auto read = [](const QString& s)
         {
             return AnsiText().take(s);
@@ -1139,8 +1201,10 @@ public:
                         (QList<Run>{ { "==>", 4 }, { " " }, { "Pouring z3", -1, true }, { "\n" } }));
         UPDRAFT_COMPARE(read("\x1b[1;91mE\x1b[22;39mF\x1b[38;5;2mG\x1b[38;2;1;2;3mH\x1b[mI"),
                         (QList<Run>{ { "E", 1, true }, { "F" }, { "G", 2 }, { "HI" } }));
+
         // a line written again, and an ordinary end of a line
         UPDRAFT_COMPARE(read("10%\r20%\r\nend"), (QList<Run>{ { "10%" }, { "20%\nend", -1, false, true } }));
+
         // titles, links, moves, bells and marks that turn text around are left out; a string does not swallow the next
         // line
         UPDRAFT_COMPARE(read(QString::fromUtf8("a\x1b]0;title\x07"
@@ -1148,7 +1212,9 @@ public:
                                                "f\u202Eg\u009B31mh")),
                         (QList<Run>{ { "abcdefg" }, { "h", 1 } }));
         UPDRAFT_COMPARE(read("\x1b]0;never ends\nnext"), (QList<Run>{ { "\nnext" } }));
+
         AnsiText cut; // a sequence in two pieces, and the colour goes on
+
         UPDRAFT_COMPARE(cut.take("x\x1b[3"), (QList<Run>{ { "x" } }));
         UPDRAFT_COMPARE(cut.take("2my"), (QList<Run>{ { "y", 2 } }));
         UPDRAFT_COMPARE(cut.take("z"), (QList<Run>{ { "z", 2 } }));

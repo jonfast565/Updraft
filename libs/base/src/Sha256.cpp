@@ -31,6 +31,7 @@ void Sha256::add(std::string_view data)
 std::string Sha256::finish()
 {
     std::string text(crypto_hash_sha256_BYTES, '\0');
+
     crypto_hash_sha256_final(&d->st, SodiumBytes::u(text));
     return text;
 }

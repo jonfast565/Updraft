@@ -129,6 +129,7 @@ bool NetbootPlan::bootsInstaller(int index, base::TimePoint now) const
     }
 
     const BootProfile& profile = netboot.profiles[std::size_t(index)];
+
     return !(profile.windows() || profile.proxmox()) || int(steps[std::size_t(index)]) < int(Step::Config);
 }
 
@@ -186,6 +187,7 @@ Json NetbootPlan::toJson() const
     }
 
     Json json;
+
     return json.set("command", commandId)
         .set("expires", base::Time::toIso(expires))
         .set("profiles", fleet::Netboot::toJson(netboot))
@@ -208,6 +210,7 @@ std::optional<NetbootPlan> NetbootPlan::fromJson(const Json& o)
     plan.commandId = o["command"].asString();
     plan.expires = *expires;
     plan.seq = o["seq"].integer().value_or(0);
+
     const Json& tokens = o["tokens"];
     const Json& steps = o["steps"];
     const std::size_t n = plan.netboot.profiles.size();

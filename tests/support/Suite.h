@@ -2,7 +2,7 @@
 // | File:        Suite.h                                                                             |
 // | Description: One object per suite, made on first use.                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Current.h"
@@ -28,6 +28,7 @@ public:
     static T& get()
     {
         static T* instance = make();
+
         return *instance;
     }
 
@@ -42,6 +43,7 @@ public:
         }
 
         Current::set(name);
+
         const auto body = [&](const Rows::Entry* g)
         {
             Rows::select(g, nullptr);
@@ -62,6 +64,7 @@ public:
         }
 
         Current::set(name);
+
         const auto body = [&](const Rows::Entry* g)
         {
             Rows::select(g, nullptr);
@@ -203,12 +206,14 @@ private:
     static bool& suiteSkipped()
     {
         static bool b = false;
+
         return b;
     }
 
     static std::string& suiteSkip()
     {
         static std::string text;
+
         return text;
     }
 };

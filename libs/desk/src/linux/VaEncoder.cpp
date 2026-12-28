@@ -17,6 +17,7 @@ namespace updraft::desk
 std::unique_ptr<Encoder> VaEncoder::make()
 {
     auto card = Card::open();
+
     return card ? std::make_unique<CardEncoder>(std::move(card)) : nullptr;
 }
 

@@ -18,6 +18,7 @@ std::string MacApplication::imageIn(const OpEnv& env, const std::string& name)
 {
     const std::string payload = Fs::cleanPath(env.payloadDir());
     const std::string file = Fs::cleanPath(payload + "/" + name);
+
     return !env.payloadDir().empty() && file.starts_with(payload + "/") && Files::isFile(file) ? file : std::string();
 }
 
@@ -37,6 +38,7 @@ std::string MacApplication::stage(OpEnv& env, const std::string& image, std::str
     {
         // A folder of its own: the application keeps its name
         staged = env.journal.newBackupPath("new") + "/" + found.front();
+
         *err = mac_apps::Tool::run("/usr/bin/ditto",
                                    { "--rsrc", "--noacl", "--noqtn", disk.folder() + "/" + found.front(), staged },
                                    "cannot copy " + found.front());
@@ -79,12 +81,14 @@ bool MacApplication::isPutAside(OpEnv& env, const std::string& app, OpOutcome* o
     }))
     {
         *out = env.abortOutcome();
+
         return false;
     }
 
     if (std::string err; !Files::moveTree(app, backup, &err))
     {
         *out = OpOutcome::fail(err);
+
         return false;
     }
 
@@ -129,6 +133,7 @@ OpOutcome MacApplication::install(OpEnv& env, const OpArgs& a)
 
     Undo::List undo;
     std::vector<std::string> created;
+
     env.addDirUndo(folder, &undo, &created);
     undo.push_back(Undo::restoreMove(app, staged));
 

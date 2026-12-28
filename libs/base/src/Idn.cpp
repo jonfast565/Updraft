@@ -51,6 +51,7 @@ std::optional<std::string> Idn::toAscii(std::string_view host)
     }
 
     const std::unique_ptr<char, decltype(&idn2_free)> owned(out, &idn2_free);
+
     return Text::lower(out);
 #endif
 }

@@ -61,6 +61,7 @@ const char* const kFull =
 std::set<std::string> knownWords()
 {
     std::set<std::string> all{ "root", "kept" };
+
     const auto add = [&all](const std::string& path)
     {
         for (const std::string& w : Text::split(path, '.'))
@@ -106,11 +107,13 @@ public:
         })
         {
             std::string text = read(std::string(UPDRAFT_SOURCE_DIR "/") + file);
+
             REQUIRE(!text.empty());
 
             for (std::size_t at = 0; (at = text.find("[\"", at)) != std::string::npos; at += 2)
             {
                 const std::string key = text.substr(at + 2, text.find('"', at + 2) - at - 2);
+
                 CHECK_MESSAGE(known.contains(key), (std::string(file) + ": " + key));
             }
         }
@@ -132,7 +135,9 @@ public:
         const auto bare = AgentConfig::fromJson(
             AgentSettingsRunning::json(R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","policy_repo":"x/y"})").dump(),
             &why);
+
         REQUIRE_MESSAGE((config && bare), why);
+
         int seen = 0;
 
         for (const auto* e : LocalSettings::all())
@@ -174,7 +179,9 @@ public:
         const Json own = AgentSettingsRunning::json(R"({"scope":"user","root_certificate":")" UPDRAFT_TEST_ROOT
                                                     R"(","policy_repo":"x/y","products":[]})")
                              .set("state_dir", dir.path());
+
         REQUIRE(Fs::writeFileAtomic(file, own.dump(), Fs::Access::Private));
+
         const auto edit = [&](std::vector<SettingsEdit::Change> c)
         {
             return SettingsEdit{ OwnSettings::version(own), std::move(c) };
@@ -188,7 +195,9 @@ public:
         REQUIRE(AgentSettingsRunning::json(read(file)) == own);
         REQUIRE(OwnFile::apply(
                     file, edit({ { Do::Set, "scripts.enabled", true }, { Do::Keep, "scripts.enabled", {} } })) == "");
+
         const Json now = AgentSettingsRunning::json(read(file));
+
         REQUIRE((now["scripts"]["enabled"] == Json(true) && now["locks"][0] == Json("scripts.enabled")));
         REQUIRE(
             base::Text::contains(OwnFile::apply(file, edit({ { Do::Clear, "scripts.enabled", {} } })), "meanwhile"));
@@ -198,6 +207,7 @@ public:
     {
         AgentSettingsRunning running(R"(,"scripts":{"enabled":false})");
         const auto rows = running.rows();
+
         REQUIRE(rows.find("scripts.enabled")->source == SettingRow::Source::Here);
         REQUIRE(rows.find("terminal.enabled")->value == Json(false));
 
@@ -211,17 +221,22 @@ public:
         };
 
         REQUIRE(running.change(edit, std::string(64, '0')).exitCode == OwnFile::Refused);
+
         const auto done = running.change(edit);
+
         REQUIRE_MESSAGE(done.exitCode == 0, done.output);
         REQUIRE(running.change(edit).exitCode == OwnFile::Stale);
+
         const auto good = [](const Json& v)
         {
             const auto readRows = SettingRows::fromJson(v["settings"]);
+
             return !v["waiting"].asBool() && readRows->find("scripts.enabled")->value == Json(true) &&
                    readRows->find("github_token")->value == LocalSettings::kept();
         };
 
         REQUIRE(running.answers(good));
+
         const auto isInHistory = [](const Json& v)
         {
             return Text::contains(
@@ -236,9 +251,11 @@ public:
     {
         AgentSettingsRunning running;
         const std::string before = read(running.file);
+
         REQUIRE(Fs::writeFileAtomic(
             running.file, AgentSettingsRunning::json(before).set("install_mode", "never").dump(2))); // by hand
         REQUIRE(OwnFile::tell(running.file));
+
         const auto good = [](const Json& v)
         {
             return Text::contains(v["undone"].asString(), "install_mode");
@@ -271,9 +288,12 @@ public:
         test::TempDir dir;
         const std::string file = dir.path() + "/request";
         const std::string text = R"({"server":"https://f.example.org","root":"pem","code":"A-B"})";
+
         REQUIRE(Fs::writeFileAtomic(file, text, Fs::Access::Private));
+
         std::string why;
         Enrolment::Request request;
+
         REQUIRE((!Enrolment::read(file, std::string(64, '0'), &request, &why) && request.server.empty()));
         REQUIRE((Enrolment::read(file, base::Crypto::sha256Hex(text), &request, &why) &&
                  request.server == "https://f.example.org" && request.root == "pem" && request.code == "A-B"));
@@ -289,6 +309,7 @@ public:
         test::TempDir dir;
         const std::string file = dir.path() + "/agent.json";
         const std::string kept = dir.path() + CentralSettings::kFile;
+
         REQUIRE(
             Fs::writeFileAtomic(file,
                                 AgentSettingsRunning::json(R"({"scope":"user","root_certificate":")" UPDRAFT_TEST_ROOT
@@ -296,11 +317,14 @@ public:
                                     .set("state_dir", dir.path())
                                     .dump(),
                                 Fs::Access::Private));
+
         SettingsKeeper keeper;
+
         keeper.offer(
             { SettingsSchema::Part::Everyday, 1, "m", {}, AgentSettingsRunning::json(R"({"keep_packages":9})") });
         REQUIRE(keeper.onTrial());
         REQUIRE(Fs::writeFileAtomic(kept, keeper.dump()));
+
         std::string why;
         const CentralSettings::Log quiet = [](const std::string&, const std::string&) {};
 

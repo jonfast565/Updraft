@@ -45,8 +45,11 @@ std::string SecureChannel::seal(std::string_view plain)
 {
     const std::string nonce = nonceFor(m_sent++);
     std::string out(kCounter + plain.size() + crypto_aead_xchacha20poly1305_ietf_ABYTES, '\0');
+
     out.replace(0, kCounter, nonce, 0, kCounter);
+
     unsigned long long size = 0;
+
     crypto_aead_xchacha20poly1305_ietf_encrypt(ChannelBytes::u(out) + kCounter, &size, ChannelBytes::u(plain),
                                                plain.size(), ChannelBytes::u(m_context), m_context.size(), nullptr,
                                                ChannelBytes::u(nonce), ChannelBytes::u(m_sendKey));

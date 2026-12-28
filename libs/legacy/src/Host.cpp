@@ -25,6 +25,7 @@ public:
     std::ptrdiff_t read(char* to, std::size_t max) override
     {
         const std::size_t n = std::fread(to, 1, max, m_file);
+
         return n == 0 && std::ferror(m_file) ? -1 : std::ptrdiff_t(n);
     }
 
@@ -34,6 +35,7 @@ public:
     {
         const bool kept = !m_writing || (std::fflush(m_file) == 0 && m_host.commit(m_file));
         std::FILE* file = m_file;
+
         m_file = nullptr;
         return std::fclose(file) == 0 && kept;
     }
@@ -47,6 +49,7 @@ private:
 std::unique_ptr<Stream> Host::open(const std::string& path, bool write)
 {
     std::FILE* file = std::fopen(path.c_str(), write ? "wb" : "rb");
+
     return file ? std::make_unique<CStream>(*this, file, write) : nullptr;
 }
 
@@ -58,18 +61,21 @@ std::unique_ptr<Stream> Host::streamOf(std::FILE* file)
 std::unique_ptr<Stream> Host::connect(const std::string&, int, std::string* why)
 {
     *why = "this client has no network";
+
     return nullptr;
 }
 
 std::unique_ptr<Stream> Host::fetch(const Address&, const std::optional<Proxy>&, Answer*, std::string* why)
 {
     *why = "this client cannot fetch that";
+
     return nullptr;
 }
 
 std::unique_ptr<Stream> Host::secured(std::unique_ptr<Stream>, const std::string&, std::string* why)
 {
     *why = "this client has no https";
+
     return nullptr;
 }
 

@@ -34,6 +34,7 @@ std::optional<Config> Reader::read(std::string* error)
         }
 
         *error = m_error;
+
         return std::nullopt;
     }
 
@@ -79,6 +80,7 @@ bool Reader::text(const base::Json& v, const std::string& what, std::size_t max,
     }
 
     *out = text;
+
     return true;
 }
 
@@ -122,6 +124,7 @@ bool Reader::flag(const base::Json& v, const std::string& what, bool* out)
     }
 
     *out = v.asBool(*out);
+
     return true;
 }
 
@@ -138,6 +141,7 @@ bool Reader::mode(const base::Json& v, const std::string& what, bool* automatic)
     }
 
     *automatic = v.asString() == "auto";
+
     return true;
 }
 
@@ -202,6 +206,7 @@ bool Reader::source()
 bool Reader::policy()
 {
     const auto root = base::Crypto::fromBase64Up(m_o["root_certificate"].asString(), kMaxCertificate);
+
     m_c.rootKey = root ? Trust::rootKeyIn(*root) : std::string();
 
     if (m_c.rootKey.empty())
@@ -295,6 +300,7 @@ bool Reader::schedule(const base::Json& o, const std::string& what, InstallSched
     }
 
     *out = *schedule;
+
     return true;
 }
 
@@ -306,6 +312,7 @@ bool Reader::proxy()
     }
 
     std::string why;
+
     m_c.proxy = Proxy::parse(m_o["proxy"].asString(), &why);
     return m_c.proxy || fail(why);
 }
@@ -355,6 +362,7 @@ bool Reader::system()
 bool Reader::fleet()
 {
     std::string why;
+
     m_c.locks = SettingsKeeper::locksOf(m_o, &why);
 
     if (!why.empty())
@@ -419,6 +427,7 @@ bool Reader::number(const base::Json& v, const std::string& what, int least, int
     }
 
     *out = int(*number);
+
     return true;
 }
 
@@ -486,6 +495,7 @@ bool Reader::collect()
         }
 
         const auto& all = otherCollect.entries[name];
+
         const auto matches = [this](const std::string& p)
         {
             return m_paths.pattern(p);
@@ -505,6 +515,7 @@ bool Reader::desktop()
 {
     const base::Json& desktop = m_o["desktop"];
     Config::Desktop& otherDesktop = m_c.desktop;
+
     return desktop.isNull() ||
            (known(desktop, "desktop", { "enabled", "control", "ask", "max_minutes", "max_fps" }) &&
             flag(desktop["enabled"], "desktop.enabled", &otherDesktop.enabled) &&

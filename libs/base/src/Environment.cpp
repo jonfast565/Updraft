@@ -73,6 +73,7 @@ Environment Environment::scrubbed(const std::string& os)
     if (os == "windows")
     {
         const std::string root = sys.value("SystemRoot");
+
         env.insert("PATH", root + "\\System32;" + root + ";" + root + "\\System32\\Wbem;" + root +
                                "\\System32\\WindowsPowerShell\\v1.0");
     }
@@ -127,6 +128,7 @@ bool Environment::contains(const std::string& name) const
 std::string Environment::value(const std::string& name) const
 {
     const auto it = m_vars.find(name);
+
     return it == m_vars.end() ? std::string() : it->second;
 }
 

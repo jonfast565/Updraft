@@ -23,6 +23,7 @@ ByteRange::Kind ByteRange::parse(std::string_view header, std::uint64_t size, By
     }
 
     header.remove_prefix(unit.size());
+
     const std::size_t dash = header.find('-');
 
     if (dash == 0 || dash == std::string_view::npos || header.find(',') != std::string_view::npos)
@@ -55,6 +56,7 @@ ByteRange::Kind ByteRange::parse(std::string_view header, std::uint64_t size, By
     }
 
     *out = { first, (open ? size - 1 : std::min(last, size - 1)) - first + 1 };
+
     return Kind::Part;
 }
 

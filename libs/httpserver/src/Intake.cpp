@@ -16,7 +16,9 @@ namespace updraft::http
 void Intake::refuse(int status, const char* message)
 {
     m_done = true;
+
     base::Json body;
+
     m_responder->sendJson(status, body.set("message", message).set("ok", false));
 }
 

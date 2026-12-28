@@ -73,6 +73,7 @@ public:
         };
 
         m_greeting.setCallback(callback);
+
         const auto stopLoop = [this]
         {
             m_loop.stop();
@@ -94,12 +95,14 @@ public:
     void open(Events e)
     {
         m_events = std::move(e);
+
         const auto path = [this]
         {
             start();
         };
 
         m_loop.post(path);
+
         const auto work = [this]
         {
             m_loop.run();
@@ -120,6 +123,7 @@ public:
 
         m_queued += message.size();
         m_waiting.push_back(std::move(message));
+
         const auto path = [this]
         {
             hand();
@@ -131,12 +135,14 @@ public:
     std::size_t queued() const
     {
         const std::lock_guard guard(m_lock);
+
         return m_queued + (m_live == Transport::WebSocket ? m_socket->queued() : 0);
     }
 
     std::optional<Transport> transport() const
     {
         const std::lock_guard guard(m_lock);
+
         return m_live;
     }
 
@@ -224,15 +230,18 @@ void RelayLink::Impl::openSocket()
     };
 
     m_greeting.start(m_opt.greeting);
+
     auto socket = std::make_unique<ws::Client>(std::move(options));
     ws::Client* client = socket.get();
 
     {
         const std::lock_guard guard(m_lock);
+
         m_socket = std::move(socket);
     }
 
     ws::Client::Events events;
+
     // A relay from before there was a choice says no first word: there, being accepted has to do.
     events.opened = [this, client]
     {
@@ -274,7 +283,9 @@ void RelayLink::Impl::openSocket()
 void RelayLink::Impl::openRequests(Transport t)
 {
     m_greeting.stop();
+
     RequestLink::Events events;
+
     events.opened = [this, t]
     {
         greeted(t);
@@ -311,6 +322,7 @@ void RelayLink::Impl::openRequests(Transport t)
     events.confirmed = [this](std::size_t bytes)
     {
         const std::lock_guard guard(m_lock);
+
         m_queued -= bytes;
     };
 
@@ -385,6 +397,7 @@ void RelayLink::Impl::hand()
 
     {
         const std::lock_guard guard(m_lock);
+
         some.swap(m_waiting);
     }
 
@@ -470,6 +483,7 @@ void RelayLink::Impl::close()
 
         {
             const std::lock_guard guard(m_lock);
+
             socket = m_live == Transport::WebSocket ? m_socket.get() : nullptr;
         }
 

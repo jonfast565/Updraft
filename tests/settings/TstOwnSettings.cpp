@@ -25,6 +25,7 @@ Json json(const std::string& text)
 {
     std::string why;
     const auto parsed = Json::parse(text, &why);
+
     REQUIRE_MESSAGE(parsed, why);
     return *parsed;
 }
@@ -32,6 +33,7 @@ Json json(const std::string& text)
 SettingsKeeper fleetWith(const std::string& everyday, const std::string& protectedOnes = "")
 {
     SettingsKeeper keeper;
+
     keeper.offer({ SettingsSchema::Part::Everyday, 1, "m", {}, json(everyday) });
 
     if (!protectedOnes.empty())
@@ -77,6 +79,7 @@ public:
         for (const auto* e : LocalSettings::all())
         {
             const auto words = SettingWords::of(e->path);
+
             CHECK_MESSAGE(!words.name.empty(), e->path);
             CHECK_MESSAGE(std::ranges::find(sections, words.section) != sections.end(), words.section);
             CHECK_MESSAGE(seen.insert(words.section + "/" + words.name).second, (words.section + "/" + words.name));
@@ -109,6 +112,7 @@ public:
                                       { Do::Clear, "report.telemetry", {} },
                                       { Do::Set, "report.live", true }
                                   });
+
         REQUIRE(result.why.empty());
         REQUIRE(result.file ==
                 json(R"({"unknown":{"x":[1]},"report":{"url":"https://f","live":["ws"]},"scripts":{"enabled":true}})"));
@@ -118,6 +122,7 @@ public:
     {
         std::string why;
         const Json own = json(R"({"scripts":{"enabled":false}})");
+
         const auto isAccepted = [](const Json&, std::string*)
         {
             return true;
@@ -127,6 +132,7 @@ public:
                                     { isAccepted }, &why));
         REQUIRE(why.find("meanwhile") != std::string::npos);
         REQUIRE(OwnSettings::version(own) != OwnSettings::version(json(R"({"scripts":{"enabled":true}})")));
+
         // A password can't be tried out against the version.
         REQUIRE(OwnSettings::version(json(R"({"proxy":"http://a:one@h:1"})")) ==
                 OwnSettings::version(json(R"({"proxy":"http://a:two@h:1"})")));
@@ -136,13 +142,18 @@ public:
     {
         const auto fleet = fleetWith(R"({"scripts":{"enabled":true}})");
         const Json own = json(R"({"terminal":{"enabled":true}})");
+
         REQUIRE(apply(own, fleet, { { Do::Set, "scripts.enabled", false } }).why.find("the fleet decides") !=
                 std::string::npos);
+
         const auto kept =
             apply(own, fleet, { { Do::Set, "scripts.enabled", false }, { Do::Keep, "scripts.enabled", {} } });
+
         REQUIRE(kept.why.empty());
         REQUIRE(fleet.over(kept.file)["scripts"]["enabled"] == Json(false));
+
         const auto back = apply(kept.file, fleet, { { Do::GiveBack, "scripts.enabled", {} } });
+
         REQUIRE(!back.file.contains("locks"));
         REQUIRE(fleet.over(back.file)["scripts"]["enabled"] == Json(true));
     }
@@ -150,6 +161,7 @@ public:
     void aLockOnAGroupIsTakenApart()
     {
         const auto locks = OwnSettings::without({ "scripts", "terminal.enabled" }, "scripts.enabled");
+
         REQUIRE(!SettingsSchema::locked("scripts.enabled", locks));
 
         for (const char* still : { "scripts.interpreters", "scripts.max_output_kib", "terminal.enabled" })
@@ -178,6 +190,7 @@ public:
     {
         const Json own = json(R"({"scripts":{"enabled":false}})");
         const auto fleet = fleetWith(R"({"desktop":{"enabled":true}})");
+
         // Alone it would do, but not with what the fleet has over it.
         const auto notBoth = [](const Json& c, std::string* why)
         {
@@ -192,6 +205,7 @@ public:
         };
 
         REQUIRE(apply(own, fleet, { { Do::Set, "scripts.enabled", true } }, notBoth).why == "not both");
+
         // A file that was wrong already can be repaired in steps, as long as it works with the fleet's.
         const auto needsDesktop = [](const Json& c, std::string* why)
         {
@@ -222,6 +236,7 @@ public:
         for (const char* path : { "locks", "enrol_code", "self_restart_command", "declined", "nonsense", "" })
         {
             std::string why;
+
             REQUIRE_MESSAGE(
                 !SettingsEdit::parse(
                     Json()
@@ -251,15 +266,21 @@ public:
         }
 
         const std::string seen = SettingRows::of(own, kNoFleet, paths, {}).toJson().dump();
+
         REQUIRE(seen.find("secret") == std::string::npos);
         REQUIRE(seen.find("cret") == std::string::npos);
 
         const Json proxy = LocalSettings::shown("proxy", own["proxy"]);
+
         REQUIRE(proxy["user"].asString() == "anna");
+
         Json moved = proxy;
+
         moved.set("host", "other");
+
         const auto result =
             apply(own, kNoFleet, { { Do::Set, "proxy", moved }, { Do::Set, "github_token", LocalSettings::kept() } });
+
         REQUIRE_MESSAGE(result.why.empty(), result.why);
         REQUIRE(result.file["proxy"].asString() == "http://anna:s%40cret@other:8080");
         REQUIRE(result.file["github_token"].asString() == "ghp_secret");
@@ -282,6 +303,7 @@ public:
         const auto fleet = fleetWith(R"({"scripts":{"enabled":true,"max_output_kib":9},"terminal":{"enabled":true}})");
         const Json own = json(
             R"({"scripts":{"enabled":false},"terminal":{"enabled":false},"locks":["terminal"],"undo_window_hours":5})");
+
         const auto charset = [](const std::string&)
         {
             return Json(false);
@@ -291,9 +313,11 @@ public:
             own, fleet,
             { "scripts.enabled", "terminal.enabled", "undo_window_hours", "wake.send", "scripts.max_output_kib" },
             charset);
+
         const auto is = [&](const char* path, S source, const Json& value)
         {
             const auto* found = rows.find(path);
+
             REQUIRE_MESSAGE((found && found->source == source && found->value == value), path);
         };
 
@@ -304,7 +328,9 @@ public:
         is("scripts.max_output_kib", S::Fleet, 9);
         REQUIRE(rows.find("terminal.enabled")->lock == "terminal");
         REQUIRE(rows.find("terminal.enabled")->fleet == Json(true));
+
         const auto again = SettingRows::fromJson(json(rows.toJson().dump()));
+
         REQUIRE(again);
         REQUIRE(again->toJson() == rows.toJson());
     }
@@ -313,15 +339,19 @@ public:
     {
         SettingEditor range(*LocalSettings::any("netboot.dhcp_range"),
                             LocalSettings::shown("netboot.dhcp_range", json(R"(["10.0.0.5","10.0.0.9"])")));
+
         REQUIRE(range.setPart("last", "10.0.0.300"));
         REQUIRE(!range.whyNot().empty());
         REQUIRE(range.setPart("last", "10.0.0.30"));
         REQUIRE(range.whyNot() == "");
+
         std::string why;
+
         REQUIRE(LocalSettings::stored("netboot.dhcp_range", range.value(), {}, &why) ==
                 json(R"(["10.0.0.5","10.0.0.30"])"));
 
         SettingEditor proxy(*LocalSettings::any("proxy"), {});
+
         REQUIRE(!proxy.whyNot().empty());
         proxy.setPart("host", "p.example");
         proxy.setPart("port", "3128");
@@ -334,6 +364,7 @@ public:
         REQUIRE(LocalSettings::stored("proxy", proxy.value(), {}, &why).asString() == "none");
 
         SettingEditor token(*LocalSettings::any("github_token"), LocalSettings::kept());
+
         REQUIRE(token.kind() == SettingEditor::Kind::Secret);
         REQUIRE(token.isSet());
         REQUIRE(token.value().isNull());
@@ -341,6 +372,7 @@ public:
         REQUIRE(token.value().asString() == "ghp_1");
 
         SettingEditor products(*LocalSettings::any("products"), {}, SettingShape::For::OldClients);
+
         REQUIRE(products.add());
         REQUIRE(products.rows()[0].state == SettingEditor::State::Open);
         products.setPart("name", "acme");

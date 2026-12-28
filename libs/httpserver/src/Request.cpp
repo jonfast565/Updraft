@@ -11,6 +11,7 @@ namespace updraft::http
 std::string Request::header(const std::string& name) const
 {
     const auto it = headers.find(name);
+
     return it == headers.end() ? std::string() : it->second;
 }
 

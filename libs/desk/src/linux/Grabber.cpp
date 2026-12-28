@@ -59,6 +59,7 @@ bool Grabber::run(const std::atomic<bool>& on)
     while (on)
     {
         due = std::max(due + every, Clock::now());
+
         Frame frame;
         frame.captured = Clock::now();
         const bool any = changed(&frame.dirty);
@@ -95,6 +96,7 @@ bool Grabber::show(Frame frame)
     }
 
     auto picture = std::make_shared<Picture>(m_monitor.width, m_monitor.height);
+
     Pixels::copy(m_image->data(), m_image->stride(), picture.get(), { 0, 0, picture->width(), picture->height() });
 
     if (!m_apart)
@@ -117,6 +119,7 @@ bool Grabber::changed(std::vector<Rect>* dirty)
         while (XPending(m_x.d))
         {
             XEvent event;
+
             XNextEvent(m_x.d, &event);
             any = any || event.type == m_damageEvent + XDamageNotify;
         }
@@ -127,6 +130,7 @@ bool Grabber::changed(std::vector<Rect>* dirty)
         }
 
         const XserverRegion region = XFixesCreateRegion(m_x.d, nullptr, 0);
+
         XDamageSubtract(m_x.d, m_damage, 0, region);
 
         int n = 0;
@@ -152,6 +156,7 @@ bool Grabber::changed(std::vector<Rect>* dirty)
 
         // the pointer is drawn by us: both its places count as changed
         const Rect was{ m_pointerX, m_pointerY, m_pointer.width, m_pointer.height };
+
         dirty->push_back(was);
         readPointer();
         dirty->push_back({ m_pointerX, m_pointerY, m_pointer.width, m_pointer.height });
@@ -171,10 +176,13 @@ bool Grabber::changed(std::vector<Rect>* dirty)
 void Grabber::tellPointer()
 {
     const unsigned long serial = m_pointerSerial;
+
     readPointer();
+
     const int x = m_pointerX + m_hotX;
     const int y = m_pointerY + m_hotY;
     const bool here = x >= 0 && y >= 0 && x < m_monitor.width && y < m_monitor.height;
+
     m_apart.tell(here, x, y, m_monitor.width, m_monitor.height,
                  serial == m_pointerSerial ? nullptr : PointerPack::look(m_pointer, m_hotX, m_hotY));
 }
@@ -183,6 +191,7 @@ bool Grabber::movePointer(std::vector<Rect>* dirty)
 {
     const Rect was{ m_pointerX, m_pointerY, m_pointer.width, m_pointer.height };
     const unsigned long serial = m_pointerSerial;
+
     readPointer();
 
     if (was.x == m_pointerX && was.y == m_pointerY && serial == m_pointerSerial)

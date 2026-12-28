@@ -14,6 +14,7 @@ bool Script::takeAway(const std::string& dir, const std::set<Installed>& items, 
     set("INSTDIR", dir);
     set("OUTDIR", dir);
     m_folderVars.push_back("INSTDIR");
+
     Flow flow = call("un.onInit");
 
     if (flow == Flow::Next)
@@ -24,6 +25,7 @@ bool Script::takeAway(const std::string& dir, const std::set<Installed>& items, 
     if (flow != Flow::Next)
     {
         *why = m_why.empty() ? "Its script stopped the removal" : m_why;
+
         return false;
     }
 
@@ -57,6 +59,7 @@ bool Script::takeAway(const std::string& dir, const std::set<Installed>& items, 
     }
 
     *why = m_why;
+
     return false;
 }
 
@@ -79,6 +82,7 @@ bool Script::removeValue(const std::string& key, const std::string& name, std::s
     if (!registry->remove(key, name))
     {
         *why = "cannot change " + key;
+
         return false;
     }
 

@@ -35,6 +35,7 @@ fleet::AccountChange LocalAccountForm::change() const
 {
     fleet::AccountChange change = m_change;
     change.minutes = timed() ? m_howLong.value() : std::nullopt;
+
     return change;
 }
 
@@ -49,6 +50,7 @@ void LocalAccountForm::begin()
 void LocalAccountForm::learn(const QJsonObject& accounts, QSet<QString>* names)
 {
     const auto report = MachineAccounts::read(accounts);
+
     m_untold = m_untold || !report || !report->whole || !report->reason.empty();
 
     if (!report)
@@ -68,6 +70,7 @@ void LocalAccountForm::learn(const QJsonObject& accounts, QSet<QString>* names)
 void LocalAccountForm::setMachines(const QJsonArray& machines)
 {
     QSet<QString> names;
+
     m_untold = false;
 
     for (const QJsonValue& machine : machines)
@@ -117,6 +120,7 @@ QString LocalAccountForm::nameHint() const
 QString LocalAccountForm::refusal(const QJsonObject& machine) const
 {
     const auto report = MachineAccounts::read(machine.value(u"accounts").toObject());
+
     return report && !m_change.name.empty() ? MachineAccounts::said(m_change.refusal(*report)) : QString();
 }
 
@@ -152,6 +156,7 @@ QString LocalAccountForm::nameProblem() const
 QString LocalAccountForm::problem() const
 {
     const QString name = QString::fromStdString(fleet::AccountChange::nameProblem(m_change.name));
+
     return name.isEmpty() && timed() ? m_howLong.problem() : name;
 }
 

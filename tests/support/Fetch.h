@@ -3,7 +3,7 @@
 // | Description: One HTTP request run to its end on curl with its own event loop, signed for         |
 // |              machines if set up.                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // One HTTP request, run to its end on curl and an event loop of its own: for a server that serves on its own thread
@@ -48,6 +48,7 @@ public:
         io::CurlHttpClient http(loop);
         Answer answer;
         io::HttpClient::Handlers handlers;
+
         handlers.onResponse = [&](const io::HttpResponse& r)
         {
             answer.status = r.status;
@@ -71,12 +72,14 @@ public:
         };
 
         auto call = http.send(std::move(request), std::move(handlers));
+
         const auto callback = [&]
         {
             loop.stop();
         };
 
         const auto timer = loop.after(std::chrono::milliseconds(timeoutMs), callback);
+
         loop.run();
         loop.cancel(timer);
         return answer;

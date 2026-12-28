@@ -2,12 +2,12 @@
 // | File:        UpdraftStreamOutput.h                                                               |
 // | Description: Hands the stream's frames to a sink.                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/Desktop.h"
 
-#include <AppKit/AppKit.h>
+#import <AppKit/AppKit.h>
 #include <ApplicationServices/ApplicationServices.h>
 #include <IOKit/pwr_mgt/IOPMLib.h>
 #include <ScreenCaptureKit/ScreenCaptureKit.h>

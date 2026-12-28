@@ -3,7 +3,7 @@
 // | Description: The process environment (qputenv / qgetenv): set and read variables for code under  |
 // |              test that reads them.                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <cstdarg>
@@ -26,6 +26,7 @@ public:
     static std::string get(const char* name, const std::string& def = {})
     {
         const char* v = std::getenv(name);
+
         return v ? std::string(v) : def;
     }
 

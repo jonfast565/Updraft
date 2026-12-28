@@ -66,6 +66,7 @@ std::string ProxmoxApi::subject(const std::string& path)
     }
 
     const std::string last = path.substr(path.find_last_of('/') + 1);
+
     return last.find_first_not_of("0123456789") == std::string::npos ? "VM " + last : last;
 }
 
@@ -115,6 +116,7 @@ ProxmoxApi::Reply ProxmoxApi::read(const std::string& what, const Answer& a)
     if (a.status < 200 || a.status > 299)
     {
         const std::string said = object ? saidBy(*json) : std::string();
+
         return { a.status, {}, what + ": HTTP " + std::to_string(a.status) + (said.empty() ? "" : " (" + said + ")") };
     }
 
@@ -140,6 +142,7 @@ std::string ProxmoxApi::withoutWord(const std::string& text, const std::string& 
     {
         const std::size_t end = at + word.size();
         const bool whole = (at == 0 || !inWord(text[at - 1])) && (end == text.size() || !inWord(text[end]));
+
         out += text.substr(from, at - from) + (whole ? "the node" : word);
         from = end;
     }
@@ -168,6 +171,7 @@ ProxmoxApi::Send ProxmoxApi::overHttps(const AgentConfig::Vms::Proxmox& server)
         request.url = server.url + "/api2/json" + path;
         request.timeoutMs = kQuietMs;
         request.direct = true;
+
         request.setHeader("Authorization", "PVEAPIToken=" + server.token);
 
         if (method == "POST" || method == "PUT")

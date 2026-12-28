@@ -20,6 +20,7 @@ using Kind = legacy::Payload::Kind;
 bool Tree::exists(const std::string& path)
 {
     struct stat info;
+
     return lstat(path.c_str(), &info) == 0;
 }
 
@@ -44,6 +45,7 @@ bool Tree::remove(const std::string& path)
 bool Tree::sameDisk(const std::string& a, const std::string& b)
 {
     struct stat x, y;
+
     return stat(a.c_str(), &x) == 0 && stat(b.c_str(), &y) == 0 && x.st_dev == y.st_dev;
 }
 
@@ -114,6 +116,7 @@ Kind Tree::kindOf(const std::string& path, bool lookInside)
     if (S_ISREG(otherInfo.st_mode) && extension != ".pkg")
     {
         char info[32] = {};
+
         return getxattr(path.c_str(), "com.apple.FinderInfo", info, sizeof info, 0, 0) == ssize_t(sizeof info) &&
                        std::memcmp(info, "APPL", 4) == 0
                    ? Kind::Application
@@ -141,6 +144,7 @@ Kind Tree::kindOf(const std::string& path, bool lookInside)
     }
 
     const std::vector<std::string> inside = names(path);
+
     const auto matches = [&](const std::string& n)
     {
         return kindOf(path + "/" + n, false) == Kind::Application;
@@ -190,6 +194,7 @@ std::string Tree::identity(const std::string& path)
     char text[512] = {};
     const CFStringRef id = CFBundleGetIdentifier(bundle);
     const bool read = id && CFStringGetCString(id, text, sizeof text, kCFStringEncodingUTF8);
+
     CFRelease(bundle);
     return read ? std::string(text) : std::string();
 }
@@ -214,6 +219,7 @@ bool Tree::sameApplication(const std::string& there, const std::string& now)
     }
 
     const std::vector<std::string> inside = names(now);
+
     const auto matches = [&](const std::string& n)
     {
         return kindOf(now + "/" + n, false) == Kind::Application && sameApplication(there + "/" + n, now + "/" + n);

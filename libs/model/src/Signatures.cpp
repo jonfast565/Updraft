@@ -97,6 +97,7 @@ std::string Signatures::dump() const
 std::string Signatures::file(DocumentKind kind, std::string_view document, std::string_view secretKey)
 {
     const auto signature = Signature::make(kind, document, secretKey);
+
     return signature ? Signatures{ { *signature } }.dump() : std::string();
 }
 

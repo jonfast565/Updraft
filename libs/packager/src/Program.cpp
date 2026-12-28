@@ -16,12 +16,14 @@ namespace updraft::packager
 std::string Program::archOf(const std::map<std::uint32_t, std::string>& known, std::optional<std::uint32_t> number)
 {
     const auto it = number ? known.find(*number) : known.end();
+
     return it == known.end() ? std::string() : it->second;
 }
 
 std::optional<Program> Program::read(const std::string& path)
 {
     base::MappedFile file;
+
     return file.open(path) ? parse(file.data()) : std::nullopt;
 }
 
@@ -89,6 +91,7 @@ std::optional<Program> Program::windows(std::string_view file)
 
     const WindowsVersion version =
         WindowsVersion::read(WindowsResources(file, optional, optional + *optionalSize, *sections));
+
     return Program{ "windows", { arch }, *shows == kWindowed, version.name, version.version, version.company };
 }
 

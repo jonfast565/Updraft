@@ -31,6 +31,7 @@ bool FleetTrust::start(const Options& o, std::string* err)
     if (!root)
     {
         *err = "--root " + o.rootFile + " is not a root certificate: " + why;
+
         return false;
     }
 
@@ -50,6 +51,7 @@ const Trust& FleetTrust::now()
 
     const auto json = Fs::readFile(m_file, TrustFile::kMaxBytes);
     const auto sig = Fs::readFile(m_file + ".sig", updraft::Signatures::kMaxBytes);
+
     m_problem.clear();
 
     if (!json || !sig)
@@ -60,6 +62,7 @@ const Trust& FleetTrust::now()
     const auto roots = m_trust.rootSigned(*json, *sig)
                            ? std::nullopt
                            : Fs::readFile(updraft::RootChain::beside(m_file), updraft::RootChain::kMaxBytes);
+
     m_trust.take(*json, *sig, &m_problem, roots.value_or(std::string()));
     return m_trust;
 }
@@ -74,6 +77,7 @@ std::vector<Certificate> FleetTrust::roots()
     }
 
     all.push_back(*m_root);
+
     const std::string moved = now().movedTo();
     const auto text =
         moved.empty() ? std::nullopt : Fs::readFile(updraft::RootChain::beside(m_file), updraft::RootChain::kMaxBytes);

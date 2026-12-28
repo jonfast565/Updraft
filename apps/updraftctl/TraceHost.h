@@ -2,7 +2,7 @@
 // | File:        TraceHost.h                                                                         |
 // | Description: --trace: one line per instruction, with the variables it changed.                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ConsoleHost.h"
@@ -56,6 +56,7 @@ struct TraceHost : ConsoleHost
     static bool scratchVar(const std::string& k) // $0..$9, $R0..$R9
     {
         const std::string_view part = k.starts_with('R') ? std::string_view(k).substr(1) : std::string_view(k);
+
         return part.size() == 1 && part[0] >= '0' && part[0] <= '9';
     }
 

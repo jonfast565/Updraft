@@ -85,6 +85,7 @@ void Collector::addFiles(const std::string& pattern, std::vector<Found>* files) 
     for (const Host::Listed& listed : m_host.list(folder))
     {
         const std::string path = paths.join(folder, listed.name);
+
         const auto hasPath = [&](const Found& found)
         {
             return found.path == path;
@@ -146,6 +147,7 @@ bool Collector::read(const Found& f, std::int64_t tail, BundlePack::File* out) c
     while (std::int64_t(out->data.size()) < std::min(f.size, tail) && (n = in->read(block, sizeof block)) > 0)
     {
         const std::int64_t skip = std::clamp<std::int64_t>(from - at, 0, n);
+
         out->data.append(block + skip, std::size_t(n - skip));
         at += n;
     }
@@ -162,6 +164,7 @@ bool Collector::read(const Found& f, std::int64_t tail, BundlePack::File* out) c
 std::string Collector::freeName(const std::string& name, const std::vector<BundlePack::File>& taken)
 {
     std::string out = name;
+
     const auto used = [&](const std::string& n)
     {
         const auto hasName = [&](const auto& f)

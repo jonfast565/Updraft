@@ -10,6 +10,7 @@ Rect TileGrid::tile(std::uint32_t i) const
 {
     const int x = int(i % std::uint32_t(across())) * kTile;
     const int y = int(i / std::uint32_t(across())) * kTile;
+
     return { x, y, std::min(kTile, width - x), std::min(kTile, height - y) };
 }
 

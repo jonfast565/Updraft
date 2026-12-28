@@ -43,6 +43,7 @@ std::string textOf(CFDictionaryRef info, CFStringRef key)
     const auto value = static_cast<CFStringRef>(CFDictionaryGetValue(info, key));
     const bool read = value && CFGetTypeID(value) == CFStringGetTypeID() &&
                       CFStringGetCString(value, text, sizeof text, kCFStringEncodingUTF8);
+
     return read ? std::string(text) : std::string();
 }
 
@@ -53,12 +54,15 @@ bool AppBundle::isOpen(const std::string& app)
     std::error_code ec;
     const std::string inside = std::filesystem::canonical(base::Fs::path(app), ec).string() + "/";
     std::vector<pid_t> pids(std::size_t(proc_listpids(PROC_ALL_PIDS, 0, nullptr, 0)) / sizeof(pid_t) + 64);
+
     pids.resize(std::size_t(proc_listpids(PROC_ALL_PIDS, 0, pids.data(), int(pids.size() * sizeof(pid_t)))) /
                 sizeof(pid_t));
+
     const auto runsInside = [&](pid_t pid)
     {
         char path[PROC_PIDPATHINFO_MAXSIZE];
         const int length = proc_pidpath(pid, path, sizeof path);
+
         return length > 0 && std::string_view(path, std::size_t(length)).starts_with(inside);
     };
 
@@ -100,6 +104,7 @@ std::optional<AppBundle> AppBundle::read(const std::string& app)
 
     const std::string program = textOf(info, kCFBundleExecutableKey);
     std::string icon = textOf(info, CFSTR("CFBundleIconFile"));
+
     CFRelease(info);
 
     if (bundle.identifier.empty())
@@ -130,6 +135,7 @@ std::optional<AppBundle> AppBundle::read(const std::string& app)
 bool AppBundle::dropFinderNotes(const std::string& path)
 {
     namespace fs = std::filesystem;
+
     const auto one = [](const fs::directory_entry& e)
     {
         std::error_code ec;

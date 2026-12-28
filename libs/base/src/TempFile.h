@@ -4,7 +4,7 @@
 // |              the file it replaces (else as Fs::Access says), so replacing a private file never   |
 // |              widens it.                                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Fs.h"
@@ -45,6 +45,7 @@ public:
     {
         {
             std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+
             out.write(data.data(), static_cast<std::streamsize>(data.size()));
             out.flush();
 
@@ -82,13 +83,16 @@ public:
 
         SECURITY_DESCRIPTOR_CONTROL control = 0;
         DWORD revision = 0;
+
         GetSecurityDescriptorControl(sd, &control, &revision);
+
         const SECURITY_INFORMATION what =
             DACL_SECURITY_INFORMATION | ((control & SE_DACL_PROTECTED) ? PROTECTED_DACL_SECURITY_INFORMATION
                                                                        : UNPROTECTED_DACL_SECURITY_INFORMATION);
         std::wstring wstring = to.wstring();
         const bool ok = SetNamedSecurityInfoW(wstring.data(), SE_FILE_OBJECT, what, nullptr, nullptr, dacl, nullptr) ==
                         ERROR_SUCCESS;
+
         LocalFree(sd);
         return ok;
     }
@@ -97,6 +101,7 @@ public:
     {
         struct stat st{};
         const bool exists = ::stat(target.c_str(), &st) == 0;
+
         // a new shared file gets 0666 less the umask from open() itself; otherwise the mode is set exactly
         const bool byUmask = !exists && access == Fs::Access::KeepOrShared;
         const mode_t mode = access == Fs::Access::Private ? 0600

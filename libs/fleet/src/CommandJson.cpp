@@ -28,6 +28,7 @@ base::Json CommandJson::scriptJson(const Script& s)
     for (const ScriptCheck& k : s.checks)
     {
         base::Json json;
+
         json.set("name", k.name).set("kind", Script::kindName(k.kind)).set("value", k.value);
 
         if (!k.args.empty())
@@ -39,6 +40,7 @@ base::Json CommandJson::scriptJson(const Script& s)
     }
 
     base::Json json;
+
     json.set("interpreter", s.interpreter).set("body", s.body).set("timeout_sec", s.timeoutSec);
 
     if (!s.args.empty())

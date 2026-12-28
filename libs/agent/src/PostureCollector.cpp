@@ -32,6 +32,7 @@ constexpr int kToolTimeoutMs = 20000;
 bool PostureCollector::refused(const Outcome& o)
 {
     const std::string said = Text::lower(o.output);
+
     return Text::contains(said, "permission denied") || Text::contains(said, "not permitted") ||
            Text::contains(said, "must be root");
 }
@@ -46,6 +47,7 @@ PostureCollector::Exec PostureCollector::processExec(Cancelled cancelled)
         options.cancelled = cancelled;
         options.workingDir = "/";
         base::Environment env; // nothing of the agent's own; plain English output
+
         env.insert("PATH", "/usr/bin:/bin:/usr/sbin:/sbin");
         env.insert("LC_ALL", "C");
         options.environment = env;
@@ -86,6 +88,7 @@ PostureFact PostureCollector::run(const Exec& exec, const std::string& program, 
     }
 
     const PostureFact fact = parse(outcome);
+
     return !fact.known() && outcome.exitCode != 0 && refused(outcome) ? PostureFact::unknown("permission") : fact;
 }
 
@@ -93,6 +96,7 @@ PostureFact PostureCollector::run(const Exec& exec, const std::string& program, 
 PostureFact PostureCollector::macUpdates(const Exec& exec, TimePoint now)
 {
     std::string found;
+
     const auto read = [&](const std::string& key, const Parse& parse)
     {
         return run(exec, "/usr/bin/plutil",
@@ -254,6 +258,7 @@ Posture PostureCollector::collect(const Cancelled& cancelled)
 #elif defined(__HAIKU__)
     // It has no disk encryption, firewall or Secure Boot to ask about; that is said as such, never as "off".
     (void)cancelled;
+
     Posture posture;
 
     for (const char* fact :

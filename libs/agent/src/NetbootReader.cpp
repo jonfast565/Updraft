@@ -50,6 +50,7 @@ bool NetbootReader::network()
 bool NetbootReader::nothingOfTheHelpers()
 {
     std::vector<std::string> keys = boot_net::BootNetwork::keys();
+
     keys.insert(keys.end(), { "dnsmasq", "work_dir" });
 
     for (const std::string& key : keys)
@@ -146,6 +147,7 @@ bool NetbootReader::file(const base::Json& f, fleet::FileRef* out)
     }
 
     *out = { str(f["name"]), str(f["sha256"]) };
+
     const auto hex = [](char ch)
     {
         return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');

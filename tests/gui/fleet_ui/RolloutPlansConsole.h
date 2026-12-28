@@ -2,7 +2,7 @@
 // | File:        RolloutPlansConsole.h                                                               |
 // | Description: A connected console with the world's plans, and nobody at a window.                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "RolloutPlansWorld.h"
@@ -49,6 +49,7 @@ struct RolloutPlansConsole
     bool judged() const
     {
         const RolloutView* view = plans.view(desk.chosen());
+
         return view && view->seen;
     }
 

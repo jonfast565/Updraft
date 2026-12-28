@@ -60,18 +60,21 @@ bool AssocNames::validMime(const std::string& m)
 
     const std::string type = m.substr(0, slash);
     const std::string sub = m.substr(slash + 1);
+
     const auto matches = [](char c)
     {
         return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '+' || c == '-';
     };
 
     const bool lowerType = std::all_of(type.begin(), type.end(), matches);
+
     return lowerType && allOf(sub, ".+_-");
 }
 
 bool AssocNames::validBundleId(const std::string& id)
 {
     const std::vector<std::string> parts = base::Text::split(id, '.');
+
     const auto matches = [](const std::string& p)
     {
         return !p.empty() && allOf(p, "-");

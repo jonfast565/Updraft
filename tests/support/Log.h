@@ -3,7 +3,7 @@
 // | Description: A diagnostic line on stderr: Log::warning() << a << b prints "a b" and a newline;   |
 // |              Log::warning("%d", n) is printf.                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <cstdarg>
@@ -83,6 +83,7 @@ public:
     static void warning(const char* fmt, ...) UPDRAFT_TEST_PRINTF
     {
         va_list ap;
+
         va_start(ap, fmt);
         print("warning: ", fmt, ap);
         va_end(ap);
@@ -91,6 +92,7 @@ public:
     static void info(const char* fmt, ...) UPDRAFT_TEST_PRINTF
     {
         va_list ap;
+
         va_start(ap, fmt);
         print("", fmt, ap);
         va_end(ap);
@@ -99,6 +101,7 @@ public:
     static void debug(const char* fmt, ...) UPDRAFT_TEST_PRINTF
     {
         va_list ap;
+
         va_start(ap, fmt);
         print("", fmt, ap);
         va_end(ap);
@@ -107,6 +110,7 @@ public:
     [[noreturn]] static void fatal(const char* fmt, ...) UPDRAFT_TEST_PRINTF
     {
         va_list ap;
+
         va_start(ap, fmt);
         print("fatal: ", fmt, ap);
         va_end(ap);

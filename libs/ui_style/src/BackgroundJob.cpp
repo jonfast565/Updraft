@@ -29,9 +29,11 @@ bool BackgroundJob::start(std::function<std::function<void()>()> work)
 
     m_running = true;
     m_state = State::Free;
+
     auto listener = [this, work = std::move(work)]
     {
         std::function<void()> then = work();
+
         auto runThen = [this, then = std::move(then)]
         {
             done(then);

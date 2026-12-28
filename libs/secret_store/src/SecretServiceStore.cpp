@@ -53,6 +53,7 @@ SecretServiceStore::Answer SecretServiceStore::read(const std::string& name)
     }
 
     std::string out(p);
+
     m_free(p);
     return { std::move(out) };
 }
@@ -74,6 +75,7 @@ bool SecretServiceStore::keep(const std::string& name, const std::string& secret
 bool SecretServiceStore::remove(const std::string& name)
 {
     GErrorHead* head = nullptr;
+
     m_clear(schema(), nullptr, &head, "server", name.c_str(), nullptr); // says nothing when there was none
 
     if (head)
@@ -91,8 +93,10 @@ const Schema* SecretServiceStore::schema()
         Schema schema{};
         schema.name = "io.updraft.fleet";
         schema.attributes[0] = { "server", 0 }; // a string
+
         return schema;
     }();
+
     return &one;
 }
 

@@ -26,8 +26,10 @@ using namespace updraft;
 void Application::start()
 {
     std::set_terminate(&Application::giveUp);
+
 #ifdef __m68k__ // 8 to 32 KB is what the system gives, and a signature inside a desktop session needs more; for PowerPC it is in updraft.r
     constexpr long kStack = 256 * 1024;
+
     SetApplLimit(LMGetApplLimit() - kStack);
 #endif
     MaxApplZone();
@@ -95,6 +97,7 @@ Application::Application(macos9::Mac9Host& host, legacy::Cli& cli)
 void Application::run()
 {
     EventRecord event;
+
     pump(event, 5); // draw the window before the first check
     m_window.act(Action::Check);
 
@@ -108,8 +111,10 @@ void Application::run()
 void Application::giveUp()
 {
     macos9::MacInput::stop();
+
     const std::type_info* kind = abi::__cxa_current_exception_type();
     const std::string why = kind ? kind->name() : "an error it did not expect";
+
     say("Updraft has to quit.", why, macos9::platinum::kStopAlert);
     ExitToShell();
 
@@ -123,6 +128,7 @@ void Application::say(const std::string& what, const std::string& more, short ki
     Str255 text;
     Str255 explanation;
     short hit = 0;
+
     macos9::MacFile::pstring(what, text);
     macos9::MacFile::pstring(more, explanation);
     macos9::platinum::StandardAlert(kind, text, explanation, nullptr, &hit);
@@ -142,6 +148,7 @@ void Application::pump(EventRecord& e, long sleep)
 void Application::meanwhile(EventRecord& e)
 {
     m_host.happened(&e, sizeof e);
+
     WindowPtr at = nullptr;
     const short part = e.what == mouseDown ? FindWindow(e.where, &at) : short(inDesk);
 
@@ -279,6 +286,7 @@ void Application::listChoices() const
 void Application::restItems() const
 {
     listChoices();
+
     const auto rest = [](MenuHandle menu, short item, bool can)
     {
         can ? EnableItem(menu, item) : DisableItem(menu, item);

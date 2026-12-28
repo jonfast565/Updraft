@@ -2,7 +2,7 @@
 // | File:        Trees.h                                                                             |
 // | Description: Folder trees written once per distinct content.                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Corpus.h"
@@ -46,6 +46,7 @@ public:
         }
 
         const std::string dir = m_tmp.filePath(std::to_string(m_made.size()));
+
         ::updraft::test::Dir().mkpath(dir);
 
         for (const Json& e : tree.array())
@@ -106,6 +107,7 @@ private:
         else
         {
             ::updraft::test::File f(standIn);
+
             (void)f.open(::updraft::test::File::WriteOnly);
         } // a missing stand-in shows up as a mismatch
 

@@ -73,12 +73,15 @@ public:
             const std::string body = mutate(rng, seed);
             const std::string file = mutate(rng, "C:\\dir/file.name.PS1");
             const auto languages = ScriptLanguages::detect(file, body);
+
             REQUIRE((languages.id.empty() || ScriptLanguages::find(languages.id)));
 
             for (const std::string& id : ScriptLanguages::ids())
             {
                 ScriptLint::check(id, body, { "windows-x64", "linux" });
+
                 const std::string bytes = ScriptLanguages::fileBytes(id, body);
+
                 REQUIRE(bytes.compare(bytes.size() - body.size(), body.size(), body) ==
                         0); // only ever something before it
             }
@@ -111,11 +114,14 @@ public:
             };
 
             sources.machines = otherParsed.value_or(base::Json());
+
             const results::Report report = results::Report::read(sources);
             const results::Summary sum = report.summary();
+
             REQUIRE(sum.finished <= sum.machines);
             REQUIRE(sum.machines == int(report.rows.size()));
             results::ResultFile::summaryText(report);
+
             const std::string clean = results::PlainText::clean(mutate(rng, nasty));
 
             for (const char c : clean)

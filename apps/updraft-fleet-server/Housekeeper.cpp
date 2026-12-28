@@ -21,6 +21,7 @@ Housekeeper::~Housekeeper()
 
     {
         std::lock_guard lock(m_lock);
+
         m_stop = true;
     }
 
@@ -32,6 +33,7 @@ Housekeeper::~Housekeeper()
 bool Housekeeper::sleep(std::chrono::milliseconds howLong)
 {
     std::unique_lock lock(m_lock);
+
     const auto mustStop = [this]
     {
         return m_stop;
@@ -68,6 +70,7 @@ bool Housekeeper::sweep()
 
         {
             std::lock_guard lock(m_database);
+
             more = m_retention.step(Time::now());
         }
 

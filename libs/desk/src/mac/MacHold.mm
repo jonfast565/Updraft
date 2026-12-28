@@ -43,6 +43,7 @@ struct MacHold::Tap
     {
         std::promise<bool> ready;
         auto ok = ready.get_future();
+
         auto work = [this, r = std::move(ready)]() mutable
         {
             run(std::move(r));
@@ -57,6 +58,7 @@ private:
     {
         loop = CFRunLoopGetCurrent();
         CFRetain(loop);
+
         CGEventMask mask = 0;
 
         for (const int type : { 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 22, 25, 26, 27, 29, 30, 31, 32 })
@@ -73,6 +75,7 @@ private:
         }
 
         CFRunLoopSourceRef source = CFMachPortCreateRunLoopSource(nullptr, port, 0);
+
         CFRunLoopAddSource(loop, source, kCFRunLoopCommonModes);
         ready.set_value(true);
 

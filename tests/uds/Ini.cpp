@@ -52,6 +52,7 @@ bool Ini::header(const std::string& line, std::string* name)
     }
 
     *name = ::updraft::base::Text::trimmed(::updraft::test::TextOps::mid(trimmed, 1, std::ssize(trimmed) - 2));
+
     return true;
 }
 
@@ -171,6 +172,7 @@ std::optional<std::string> Ini::get(const std::string& sec, const std::string& k
     }
 
     const std::string trimmed = ::updraft::base::Text::trimmed(lines[k]);
+
     return ::updraft::base::Text::trimmed(
         ::updraft::test::TextOps::mid(trimmed, static_cast<std::int64_t>(trimmed.find('=')) + 1));
 }
@@ -191,6 +193,7 @@ std::optional<std::string> Ini::get(const std::string& sec, const std::string& k
         {
             *err =
                 ::updraft::base::Text::qtArg(std::string("value is not an array at [%1]"), std::to_string(seg.index));
+
             return ::updraft::base::Json();
         }
 
@@ -200,6 +203,7 @@ std::optional<std::string> Ini::get(const std::string& sec, const std::string& k
         {
             *err =
                 ::updraft::base::Text::qtArg(std::string("array index %1 is past the end"), std::to_string(seg.index));
+
             return ::updraft::base::Json();
         }
 
@@ -226,6 +230,7 @@ std::optional<std::string> Ini::get(const std::string& sec, const std::string& k
     if (!cur.isObject() && !cur.isNull() && !cur.isNull())
     {
         *err = ::updraft::base::Text::qtArg(std::string("value is not an object at '%1'"), seg.key);
+
         return ::updraft::base::Json();
     }
 

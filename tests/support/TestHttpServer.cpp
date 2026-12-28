@@ -31,6 +31,7 @@ std::string TestHttpServer::lower(std::string s)
 std::string TestHttpServer::Request::header(const std::string& name) const
 {
     const auto it = headers.find(name);
+
     return it == headers.end() ? std::string() : it->second;
 }
 
@@ -113,6 +114,7 @@ std::string TestHttpServer::statusLine(int status)
     };
 
     const auto it = reasons.find(status);
+
     return "HTTP/1.1 " + std::to_string(status) + ' ' + (it == reasons.end() ? "Status" : it->second) + "\r\n";
 }
 
@@ -149,6 +151,7 @@ TestHttpServer::~TestHttpServer()
 bool TestHttpServer::start()
 {
     std::string why;
+
     m_listen = http::Socket::listenOn("127.0.0.1", 0, &why);
 
     if (m_listen < 0)
@@ -157,12 +160,14 @@ bool TestHttpServer::start()
     }
 
     m_port = http::Socket::localPort(m_listen);
+
     const auto callback = [this](int)
     {
         onAccept();
     };
 
     m_listenWatch = m_loop.watch(m_listen, io::Reactor::Read, callback);
+
     const auto work = [this]
     {
         m_loop.run();
@@ -184,6 +189,7 @@ void TestHttpServer::onAccept()
         }
 
         std::shared_ptr<Connection> connection(new Connection(*this, fd));
+
         auto callback = [connection](int events)
         {
             connection->onEvents(events);
@@ -204,6 +210,7 @@ void TestHttpServer::drop(int fd)
     }
 
     const std::shared_ptr<Connection> keep = it->second; // the watcher callback may be what is running
+
     m_loop.unwatch(keep->m_watch);
     http::Socket::close(fd);
     keep->m_fd = -1;
@@ -294,9 +301,12 @@ void TestHttpServer::Connection::dispatch()
 
     const auto sp1 = m_in.find(' ');
     const auto sp2 = m_in.find(' ', sp1 + 1);
+
     req.target = m_in.substr(sp1 + 1, sp2 - sp1 - 1);
     m_in.clear();
+
     std::lock_guard lock(m_server.m_mutex);
+
     m_server.m_handler(m_server.m_connections.at(m_fd), req);
 }
 
@@ -368,6 +378,7 @@ void TestHttpServer::Connection::shut()
 void TestHttpServer::Connection::after(std::chrono::milliseconds delay, std::function<void()> fn)
 {
     std::weak_ptr<Connection> self = m_server.m_connections.count(m_fd) ? m_server.m_connections.at(m_fd) : nullptr;
+
     auto callWhileOpen = [self, fn = std::move(fn), &mutex = m_server.m_mutex]
     {
         const auto held = self.lock();
@@ -377,6 +388,7 @@ void TestHttpServer::Connection::after(std::chrono::milliseconds delay, std::fun
         }
 
         std::lock_guard lock(mutex);
+
         fn();
     };
 

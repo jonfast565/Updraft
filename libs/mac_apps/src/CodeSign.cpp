@@ -23,6 +23,7 @@ base::Process::Outcome CodeSign::ask(const char* tool, const std::vector<std::st
 {
     base::Process::Options options;
     options.timeoutMs = 5 * 60 * 1000; // every file of a large application is read
+
     return Tool::ask(tool, args, options);
 }
 
@@ -58,6 +59,7 @@ std::string CodeSign::byTeam(const std::string& path, const std::string& teamId)
     // contents.
     const std::string why =
         codesign(path, "=anchor apple generic and certificate leaf[subject.OU] = \"" + teamId + "\"", "team");
+
     return why == "team" ? wrongTeam(teamIdFrom(ask(kCodesign, { "-dv", "--verbose=2", path }).output), teamId) : why;
 }
 
@@ -112,6 +114,7 @@ std::string CodeSign::seal(const std::string& app)
 {
     base::Process::Options options;
     options.timeoutMs = 5 * 60 * 1000;
+
     return unsealed(app)
                ? Tool::run(kCodesign, { "--sign", "-", "--force", "--deep", app }, "it could not be sealed", options)
                : "it is signed already";
@@ -147,6 +150,7 @@ std::string CodeSign::packageByTeam(const std::string& file, const std::string& 
     }
 
     const std::string team = teamIdFrom(answer.output);
+
     return team == teamId ? std::string() : wrongTeam(team, teamId);
 }
 
@@ -166,6 +170,7 @@ std::string CodeSign::codesign(const std::string& path, const std::string& requi
     }
 
     args.push_back(path);
+
     const auto answer = ask(kCodesign, args);
 
     if (!answer.started || answer.timedOut)

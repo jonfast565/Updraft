@@ -159,6 +159,7 @@ std::string ScriptSyntax::programFor(std::string* id, const std::string& os)
     if (program.empty() && *id == "powershell")
     {
         *id = "pwsh";
+
         program = ScriptLanguages::locate(*id, os);
     } // its parser knows 5.1's syntax too
 
@@ -223,6 +224,7 @@ ScriptSyntax::Result ScriptSyntax::check(std::string_view interpreter, std::stri
     }
 
     args.push_back(file);
+
     base::Process::Options options;
     options.timeoutMs = 15000;
     options.maxOutput = 256 * 1024;

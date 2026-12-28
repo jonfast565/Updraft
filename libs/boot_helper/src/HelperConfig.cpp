@@ -74,12 +74,14 @@ bool HelperConfig::read(const Json& o, HelperConfig* out, std::string* why)
     }
 
     *out = std::move(config);
+
     return true;
 }
 
 Json HelperConfig::toJson() const
 {
     Json object = Json::Object();
+
     return object.set("uid", uid).set("user", user).set("network", network.toJson());
 }
 

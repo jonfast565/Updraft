@@ -204,6 +204,7 @@ std::string SessionHelper::pressAttention()
 void SessionHelper::lockScreen()
 {
     wchar_t system[MAX_PATH] = {};
+
     GetSystemDirectoryW(system, MAX_PATH);
 
     const std::string rundll = Fs::utf8(std::filesystem::path(system) / L"rundll32.exe");
@@ -230,6 +231,7 @@ constexpr const char* kPlist = "/Library/LaunchAgents/com.updraft.desk.plist";
 uid_t atScreen()
 {
     struct stat st{};
+
     return ::stat("/dev/console", &st) == 0 ? st.st_uid : 0;
 }
 
@@ -252,6 +254,7 @@ std::string SessionHelper::start(const std::string& ipcName, const std::string& 
     const uid_t uid = atScreen();
     const std::string file = passFile(ipcName);
     std::string why;
+
     ::unlink(file.c_str());
 
     if (!Fs::writeFileAtomic(file, pass, Fs::Access::Private, &why))
@@ -290,6 +293,7 @@ void SessionHelper::lockScreen()
 
     const std::string id = std::to_string(uid);
     std::string why;
+
     Process::startDetached("/bin/launchctl", { "asuser", id, "/usr/bin/sudo", "-u", "#" + id, exe, "--lock-screen" },
                            {}, &why);
 }
@@ -298,6 +302,7 @@ std::string SessionHelper::prepare(const std::string& ipcName, bool on)
 {
     const std::string exe = program(Process::executableDir());
     std::string why;
+
     ::unlink(passFile(ipcName).c_str());
 
     if (!on || exe.empty())
@@ -354,8 +359,11 @@ std::string SessionHelper::start(const std::string& ipcName, const std::string& 
     }
 
     auto environment = base::Environment::system();
+
     environment.insert("UPDRAFT_DESK_PASS", pass);
+
     std::string why;
+
     return Process::startDetached(exe, { "--socket", ipcName }, {}, environment, &why) ? std::string() : why;
 }
 
@@ -367,6 +375,7 @@ std::string SessionHelper::pressAttention()
 void SessionHelper::lockScreen()
 {
     std::string why;
+
     Process::startDetached("loginctl", { "lock-sessions" }, {}, &why);
 }
 

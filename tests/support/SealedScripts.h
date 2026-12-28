@@ -2,7 +2,7 @@
 // | File:        SealedScripts.h                                                                     |
 // | Description: Seals a test's script for given machines, or for machines whose keys nobody has.    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Scripts as they travel: sealed for the machines they are for.
@@ -39,6 +39,7 @@ public:
                              const std::vector<std::string>& people = {})
     {
         const auto sealed = sealed_script::ScriptSealer::seal(c, machines, people, secret);
+
         REQUIRE_MESSAGE(sealed.command, sealed.error);
         return *sealed.command;
     }
@@ -80,6 +81,7 @@ public:
             };
 
             const std::string data = SealedOutput::seal(at, stream, text, readers, sign, SealedLetter::random());
+
             REQUIRE(!data.empty());
             return base::Json()
                 .set("type", "command_output")

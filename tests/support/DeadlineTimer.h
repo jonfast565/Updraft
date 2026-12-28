@@ -2,7 +2,7 @@
 // | File:        DeadlineTimer.h                                                                     |
 // | Description: Says whether a number of milliseconds has passed, and how much is left.             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <chrono>
@@ -27,6 +27,7 @@ public:
     {
         const auto left =
             std::chrono::duration_cast<std::chrono::milliseconds>(m_end - std::chrono::steady_clock::now()).count();
+
         return left > 0 ? left : 0;
     }
 

@@ -110,6 +110,7 @@ std::string IdToken::checkClaims(const Json& c, const Expect& e)
     }
 
     const std::string& sub = c["sub"].asString();
+
     const auto matches = [](char ch)
     {
         return ch >= 0x20 && ch < 0x7f;

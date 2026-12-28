@@ -33,6 +33,7 @@ fleet::Fetch FileFetcherRig::fetch() const
     fetch.url = host->baseUrl().toString() + "os.iso";
     fetch.sha256 = base::Crypto::sha256Hex(image);
     fetch.size = std::int64_t(image.size());
+
     return fetch;
 }
 
@@ -44,9 +45,11 @@ FileFetcher::Result FileFetcherRig::run(const fleet::Fetch& f, std::int64_t last
     }
 
     result.reset();
+
     FileFetcher::Options options;
     options.lastSeq = lastSeq;
     FileFetcher::Host host;
+
     host.chunk = [this](const ScriptChunk& c)
     {
         chunks.push_back(c);
@@ -59,6 +62,7 @@ FileFetcher::Result FileFetcherRig::run(const fleet::Fetch& f, std::int64_t last
 
     fetcher = std::make_unique<FileFetcher>(http, test::TestLoop::loop(), d, options, host);
     fetcher->start(f);
+
     const auto done = [&]
     {
         return result.has_value();

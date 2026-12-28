@@ -34,6 +34,7 @@ ApprovalsDesk::ApprovalsDesk(QtFleetClient* client, QObject* parent)
 void ApprovalsDesk::load(Then then)
 {
     const QPointer<ApprovalsDesk> self(this);
+
     auto done = [self](int status, const QJsonObject& body)
     {
         if (!self || status != 200)
@@ -46,6 +47,7 @@ void ApprovalsDesk::load(Then then)
     };
 
     m_client->request("GET", QStringLiteral("/admin/signer"), {}, std::move(done));
+
     auto onAutomation = [self](int status, const QJsonObject& body)
     {
         if (!self || status != 200)
@@ -58,6 +60,7 @@ void ApprovalsDesk::load(Then then)
     };
 
     m_client->request("GET", QStringLiteral("/admin/automation"), {}, std::move(onAutomation));
+
     auto onRound = [self, then](int status, const QJsonObject& body)
     {
         if (!self)
@@ -66,6 +69,7 @@ void ApprovalsDesk::load(Then then)
         }
 
         std::string why;
+
         self->m_round = status == 200 ? Round::parse(QtJson::fromQt(body), &why) : std::nullopt;
         self->m_file =
             self->m_round && !self->m_round->json.empty() ? TrustFile::parse(self->m_round->json, &why) : std::nullopt;
@@ -100,12 +104,14 @@ QList<Renewal::State> ApprovalsDesk::states() const
     }
 
     const auto all = Renewal::states(m_round->requests, m_file.value_or(TrustFile()));
+
     return { all.begin(), all.end() };
 }
 
 int ApprovalsDesk::ready() const
 {
     const auto all = states();
+
     return int(std::ranges::count(all, Renewal::State::Ready));
 }
 
@@ -113,6 +119,7 @@ Issuer::Validity ApprovalsDesk::validity(Account::Kind kind, bool shorter)
 {
     const auto from = std::chrono::floor<std::chrono::seconds>(Time::now()) -
                       std::chrono::minutes(5); // a machine's clock may be a little behind
+
     return { from, from + (shorter ? Account::kShort : Account::lasts(kind)) };
 }
 
@@ -232,6 +239,7 @@ void ApprovalsDesk::takeHere(const std::string& json, const std::string& signatu
 void ApprovalsDesk::renewAll(const std::string& rootSecret, Then then)
 {
     const auto said = std::make_shared<Round::Done>();
+
     auto edit = [said](TrustEditor& editor, const Round& round) -> std::string
     {
         *said = round.renewAll(&editor, validity());

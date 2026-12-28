@@ -60,6 +60,7 @@ std::optional<News> News::parse(std::string_view text, std::string* err)
 std::string News::dump() const
 {
     Json object = Json::Object{};
+
     object.set("topics", Fields::of(topics));
 
     if (!offers.empty())

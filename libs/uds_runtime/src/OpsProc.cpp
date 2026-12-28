@@ -167,6 +167,7 @@ bool sandboxFolder(const OpEnv& env, const std::string& name, std::string* value
         if (key == n)
         {
             *value = env.sys.*folder;
+
             return true;
         }
     }
@@ -178,6 +179,7 @@ OpOutcome opReadEnvStr(OpEnv& env, const OpArgs& a)
 {
     std::string value;
     const bool has = sandboxFolder(env, a.a[1], &value) || base::Platform::envVar(a.a[1], &value);
+
     env.setVar(a.a[0], Text::readUtf8(value));
     env.setVar("LASTERROR", has ? "0" : "1");
     return {};

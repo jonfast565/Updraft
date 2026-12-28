@@ -19,6 +19,7 @@ namespace
 bool add(X509* x, X509V3_CTX* ctx, int nid, const std::string& value)
 {
     const Handles::Ext ext(X509V3_EXT_conf_nid(nullptr, ctx, nid, value.c_str()));
+
     return ext && X509_add_ext(x, ext.get(), -1) == 1;
 }
 
@@ -28,17 +29,21 @@ bool addSerial(X509* x)
     raw[0] = char(raw[0] & 0x7F); // positive, and so 16 bytes at most
     using Number = std::unique_ptr<BIGNUM, Handles::Deleter<BN_free>>;
     const Number number(BN_bin2bn(reinterpret_cast<const unsigned char*>(raw.data()), int(raw.size()), nullptr));
+
     return number && BN_to_ASN1_INTEGER(number.get(), X509_get_serialNumber(x));
 }
 
 bool addExtensions(X509* x, X509* issuer, Kind kind, bool ca)
 {
     X509V3_CTX ctx;
+
     X509V3_set_ctx_nodb(&ctx);
     X509V3_set_ctx(&ctx, issuer, x, nullptr, nullptr, 0);
+
     const char* issues = kind == Kind::Root ? "critical,CA:TRUE"
                          : ca               ? "critical,CA:TRUE,pathlen:0"
                                             : "critical,CA:FALSE";
+
     return add(x, &ctx, NID_basic_constraints, issues) &&
            add(x, &ctx, NID_key_usage, ca ? "critical,digitalSignature,keyCertSign" : "critical,digitalSignature") &&
            add(x, &ctx, NID_subject_key_identifier, "hash") &&
@@ -99,6 +104,7 @@ std::optional<Certificate> make(const Subject& s, X509* issuer, EVP_PKEY* signer
     }
 
     const std::string bytes(reinterpret_cast<char*>(der), std::size_t(n));
+
     OPENSSL_free(der);
     return Certificate::parse(bytes, why); // what is handed out reads back
 }
@@ -109,6 +115,7 @@ std::optional<Certificate> Issuer::makeRoot(const std::string& fleetName, std::s
                                             std::string* why)
 {
     const Handles::Key key = Ossl::secretKey(secretKey);
+
     return make({ fleetName, Ossl::rawPublicKey(key.get()), Kind::Root, true, v }, nullptr, key.get(), why);
 }
 
@@ -168,6 +175,7 @@ std::optional<Certificate> Issuer::certify(const std::string& name, const std::s
 {
     const auto* p = reinterpret_cast<const unsigned char*>(m_certificate.der().data());
     const Handles::Cert issuer(d2i_X509(nullptr, &p, long(m_certificate.der().size())));
+
     return make({ name, key, w.kind, w.server && w.kind == Kind::Service, w.validity }, issuer.get(),
                 Ossl::secretKey(m_secret).get(), why);
 }

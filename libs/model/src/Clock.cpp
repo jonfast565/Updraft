@@ -52,6 +52,7 @@ int Clock::dayNumber(const std::string& name)
     };
 
     const auto it = std::find_if(names.begin(), names.end(), matches);
+
     return it == names.end() ? 0 : int(it - names.begin()) + 1;
 }
 
@@ -63,6 +64,7 @@ int Clock::intOr(const base::Json& v, int def)
     }
 
     const double number = v.asNumber();
+
     return number == std::floor(number) && std::fabs(number) < 2147483648.0 ? int(number) : def;
 }
 

@@ -16,6 +16,7 @@ public:
     void signsInAndLeavesItLocked()
     {
         Whole whole;
+
         whole.live();
         UPDRAFT_COMPARE(whole.rig.seenKey, whole.rig.machine.publicKey);
         whole.rig.v->send(InputEvent::key(0x04, true));
@@ -34,10 +35,13 @@ public:
     void whoeverIsThereCanEndIt()
     {
         Whole whole;
+
         whole.rig.desktop.setSession(SessionState::Active);
+
         client::DeskClient app(test::TestLoop::loop(), whole.name());
         Json sharing;
         client::DeskClient::Listener listener;
+
         listener.sharing = [&](const Json& s)
         {
             sharing = s;
@@ -62,6 +66,7 @@ public:
     {
         Whole whole;
         whole.system = false;
+
         whole.ask();
         UPDRAFT_TRY(whole.left == 1, 10000);
         UPDRAFT_COMPARE(whole.result.first, std::string("refused"));
@@ -71,6 +76,7 @@ public:
     void goesWithTheAgent()
     {
         Whole whole;
+
         whole.live();
         whole.socket.reset();
         UPDRAFT_TRY(whole.left == 1, 5000);

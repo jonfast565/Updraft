@@ -37,6 +37,7 @@ bool Fetch::validUrl(std::string_view url)
     const bool loopback =
         parsedUrl->scheme() == "http" &&
         (parsedUrl->host() == "127.0.0.1" || parsedUrl->host() == "localhost" || parsedUrl->host() == "[::1]");
+
     return parsedUrl->scheme() == "https" || loopback;
 }
 

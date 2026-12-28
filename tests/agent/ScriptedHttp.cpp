@@ -25,5 +25,6 @@ void ScriptedHttp::answer(int status, const std::string& body)
     }
 
     const base::Error error;
+
     handlers.onDone(status ? nullptr : &error);
 }

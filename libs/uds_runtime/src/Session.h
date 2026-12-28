@@ -4,7 +4,7 @@
 // |              init), a kind-specific body that drives the machine, and the common wrap-up in      |
 // |              finish().                                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Flow.h"
@@ -26,6 +26,7 @@ inline bool backupDirOk(const RunOptions& o, std::string* err)
     if (o.journalSink && o.journalSink->durable() && o.backupDir.empty())
     {
         *err = "a persistent journal needs an explicit backupDir (use Journal::backupDirFor)";
+
         return false;
     }
 
@@ -84,6 +85,7 @@ inline bool sectionSelected(const SectionIR& s, const RunOptions& o)
 inline void removeDuplicates(std::vector<std::string>& l)
 {
     std::set<std::string> seen;
+
     const auto matches = [&](const std::string& s)
     {
         return !seen.insert(s).second;
@@ -131,7 +133,9 @@ inline RunResult finish(Machine& m, Journal& journal, Flow flow, const RunOption
     result.errorFile = m.errorFile;
     result.errorLine = m.errorLine;
     std::vector<std::string> warnings = m.warnings;
+
     warnOfFilesInUse(m.env.inUse, warnings);
+
     std::string error = m.error;
 
     if (flow == Flow::Crash)
@@ -154,7 +158,9 @@ inline RunResult finish(Machine& m, Journal& journal, Flow flow, const RunOption
 
         dedupe(&m.log);
         result.installLog = m.log;
+
         std::vector<std::string> followUps = m.env.followUps;
+
         removeDuplicates(followUps);
         result.followUps = followUps;
         result.warnings = warnings;
@@ -229,10 +235,12 @@ RunResult runSession(const Program& program, const RunOptions& opt, const std::s
     {
         RunResult result;
         result.error = err;
+
         return result;
     }
 
     const Flow flow = body(session);
+
     return finish(session.machine, session.journal, flow, opt, failCallback);
 }
 

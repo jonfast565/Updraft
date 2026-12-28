@@ -3,7 +3,7 @@
 // | Description: The undo handler for each kind of journal entry, shared by the process behind a     |
 // |              lock.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "FileUndo.h"
@@ -53,6 +53,7 @@ struct KindTable
     static KindTable& get()
     {
         static KindTable table;
+
         return table;
     }
 };

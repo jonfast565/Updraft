@@ -29,6 +29,7 @@ public:
             "manage":{"scope":"view","session":"0123456789abcdef0123456789abcdef","minutes":30,"key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=","relay":"wss://f.example:8445"},
             "machines":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]})";
         std::string why;
+
         REQUIRE_MESSAGE(fleet::CommandCodec::decode(seed, &why), why);
 
         for (int i = 0; i < kTextIters; ++i)
@@ -156,6 +157,7 @@ public:
         {
             const std::string bytes = Wire::encode(m);
             const auto same = Wire::decode(bytes);
+
             REQUIRE(same);
             REQUIRE(Wire::encode(*same) == bytes);
 
@@ -210,6 +212,7 @@ public:
             R"({"timestamp":"2026-12-25 15:19:59.956007-0500","messageType":"Error","eventMessage":"no","processImagePath":"\/kernel","subsystem":""})";
         const std::string stat =
             "42 (a) b (c)) S 1 42 42 0 -1 4194560 7661 59179 0 1 21 16 57 24 20 0 1 0 3725 23724032 3158 18446744073709551615";
+
         REQUIRE((agent::SystemdMachine::entry(journal) && agent::LaunchdMachine::entry(mac) &&
                  manage::ProcessTable::fromStat(stat, 100, 4096)));
 
@@ -240,6 +243,7 @@ public:
         {
             const std::string cut =
                 Limits::cut(mutate(rng, "gr\xc3\xbc\xc3\x9f dich \xf0\x9f\x99\x82 und \xe2\x82\xac"), 12);
+
             REQUIRE((cut.size() <= 12 && Limits::cut(cut, 12) == cut));
         }
     }

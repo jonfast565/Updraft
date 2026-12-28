@@ -32,13 +32,16 @@ class TstSetupModel : public QObject
         const QString pkg = root + '/' + name + ".upkg";
         std::string why;
         const QByteArray head = "Product \"m\"\nName \"Model\"\nVersion 1.0.0\nInstallDir \"$TEMP/m\"\n";
+
         REQUIRE_MESSAGE(buildScriptPackage(head + body, pkg, &why, payload), why.c_str());
+
         Made made;
         made.options.package = test::u8(pkg);
         made.options.sandbox = test::u8(root + '/' + name);
         made.options.instDir = test::u8(root + '/' + name + "/inst");
         made.options.silent = silent;
         made.session = std::make_unique<SetupSession>(made.options);
+
         REQUIRE_MESSAGE(made.session->load(&why), why.c_str());
         return made;
     }
@@ -102,8 +105,10 @@ public:
             "folder", "Page directory\nPage instfiles\nSection \"s\"\nCreateDirectory \"$INSTDIR/d\"\nSectionEnd\n");
         SetupWizard wizard(*made.session, Mode::Install);
         auto* page = wizard.current<FolderPage>();
+
         REQUIRE((page && wizard.canNext()));
         REQUIRE(test::writeFile(root + "/blocker", "x"));
+
         wizard.pickFolder = [this](const QString&)
         {
             return root + "/blocker";
@@ -117,6 +122,7 @@ public:
         REQUIRE(QFile::remove(root + "/blocker"));
         wizard.look(); // back from the file manager
         REQUIRE(wizard.canNext());
+
         wizard.pickFolder = [](const QString&)
         {
             return QString();
@@ -132,11 +138,14 @@ public:
         const char* section = "Section \"s\"\nSectionEnd\n";
         const Made only = make("only", QByteArray("Page instfiles\n") + section);
         SetupWizard wizard(*only.session, Mode::Install);
+
         UPDRAFT_COMPARE(wizard.page()->kind(), SetupPage::Welcome);
         UPDRAFT_COMPARE(wizard.verb(), QStringLiteral("Install"));
         REQUIRE((!wizard.run()->running() && !wizard.finished()));
+
         const Made none = make("none", section);
         SetupWizard setupWizard(*none.session, Mode::Install);
+
         UPDRAFT_COMPARE(setupWizard.verb(), QStringLiteral("Next >"));
         setupWizard.next();
         UPDRAFT_COMPARE(setupWizard.page()->kind(), SetupPage::Folder);
@@ -150,9 +159,11 @@ public:
     void theLicenseMustBeAccepted()
     {
         REQUIRE(test::writeFile(root + "/lic/LICENSE.txt", "Do <b>no</b> harm.\n"));
+
         const Made made = make("lic1", "Page license \"LICENSE.txt\"\nPage instfiles\nSection \"s\"\nSectionEnd\n",
                                true, root + "/lic");
         SetupLook look(*made.session);
+
         REQUIRE_MESSAGE(look.text("license").startsWith("Do <b>no</b> harm."), "shown as it is, never as markup");
         REQUIRE(!look.enabled("next"));
         UPDRAFT_COMPARE(look.why(), QStringLiteral("Accept the license to go on."));
@@ -170,6 +181,7 @@ public:
     {
         const Made made = make("stop", waiting("MB_YESNO", "IDYES"));
         SetupLook look(*made.session);
+
         look.next();
         UPDRAFT_TRY(look->question()->open(), 10000);
         UPDRAFT_COMPARE(look.text("scriptText"), QStringLiteral("Go <b>on</b>?"));
@@ -201,6 +213,7 @@ public:
         {
             const Made made = make(name, waiting(type, standard));
             SetupLook look(*made.session);
+
             look.next();
             UPDRAFT_TRY(look->question()->open(), 10000);
             QuickLook::settle();
@@ -217,6 +230,7 @@ public:
 
         ask("q1", "MB_YESNO|MB_ICONQUESTION", "IDYES", answerYes);
         REQUIRE(has("q1", "yes.txt"));
+
         const auto answerNo = [](SetupLook& w)
         {
             REQUIRE(w.click("answer1"));
@@ -224,6 +238,7 @@ public:
 
         ask("q2", "MB_YESNO", "IDYES", answerNo);
         REQUIRE((!has("q2", "yes.txt") && has("q2", "last.txt")));
+
         const auto answerWithSpace = [](SetupLook& w)
         {
             UPDRAFT_TRY(QuickLook::item(w.window(), "answer1")->hasActiveFocus(), 2000);
@@ -233,6 +248,7 @@ public:
         ask("q3", "MB_YESNO", "IDNO",
             answerWithSpace); // /SD has the keyboard
         REQUIRE(!has("q3", "yes.txt"));
+
         const auto answerWithEscape = [](SetupLook& w)
         {
             UPDRAFT_TRY(QuickLook::item(w.window(), "answer0")->hasActiveFocus(), 2000);
@@ -242,6 +258,7 @@ public:
         ask("q4", "MB_YESNO", "IDYES",
             answerWithEscape); // Escape says no
         REQUIRE(!has("q4", "yes.txt"));
+
         const auto answerIgnore = [](SetupLook& w)
         {
             UPDRAFT_COMPARE(w->question()->answers(), QStringList({ "Abort", "Retry", "Ignore" }));
@@ -255,6 +272,7 @@ public:
         const Made made = make("q6", waiting("MB_OKCANCEL", "IDOK"));
         {
             SetupWizard wizard(*made.session, Mode::Install);
+
             wizard.next();
             UPDRAFT_TRY(wizard.question()->open(), 10000);
         }
@@ -271,6 +289,7 @@ public:
         const SetupWords says(*made.session, Mode::Install);
         ProgressPage page(&run, says, nullptr);
         const RunProgress& progress = *page.progress();
+
         REQUIRE((progress.value() == 0 && !progress.several() && progress.package().isEmpty() &&
                  progress.step().isEmpty()));
         emit run.packages(3);
@@ -289,11 +308,15 @@ public:
         UPDRAFT_COMPARE(progress.step(), QString::fromUtf8("Step 1 of 2 · data/f1.bin · 50%"));
         REQUIRE(
             (progress.part() > 0.24 && progress.part() < 0.26 && progress.value() > 0.74 && progress.value() < 0.76));
+
         auto stage = QuickLook::stage("Updraft.Setup", "ProgressView", QSize(560, 262),
                                       { { "page", QVariant::fromValue(&page) }, { "log", QVariant::fromValue(&log) } });
+
         REQUIRE((QuickLook::item(stage.get(), "progress:overall") && QuickLook::item(stage.get(), "progress:stepBar")));
         UPDRAFT_COMPARE(QuickLook::unnamed(stage.get()), QString());
+
         QQuickWindow* shown = stage.get();
+
         auto onChanged = [shown]
         {
             shown->setColor(quick_style::Theme::instance()->page());
@@ -308,14 +331,20 @@ public:
     {
         REQUIRE(test::writeFile(root + "/two/vc.exe", "MZ fake"));
         REQUIRE(test::writeFile(root + "/packages/sys/prereqs.json", R"({"free_bytes": 40000000000, "commands": {}})"));
+
         QByteArray body = waiting("MB_OK", "IDOK");
+
         body.prepend("Requires runtime vcredist-x64 \"14.38\" /installer \"vc.exe\" /args \"/quiet\"\n");
+
         const Made made = make("packages", body, false, root + "/two");
         SetupLook look(*made.session);
+
         look.next();
         UPDRAFT_TRY(look->question()->open() || look->finished(), 10000);
         REQUIRE_MESSAGE(!look->finished(), qPrintable(look.error()));
+
         auto* progress = look->current<ProgressPage>()->progress();
+
         REQUIRE(progress->several());
         UPDRAFT_COMPARE(progress->package(), QString::fromUtf8("Package 2 of 2 · Model"));
         REQUIRE_MESSAGE(progress->value() >= 0.5, "the first package is done");
@@ -337,6 +366,7 @@ public:
             "Field radio MODE \"Mode\" \"a\" /options \"a|b\"\nPageEnd\nPage instfiles\n"
             "Function V\n${If} $PORT > 100\nAbort \"too <i>high</i>\"\n${EndIf}\nFunctionEnd\nSection \"s\"\nFileWrite \"$INSTDIR/a.txt\" \"$PORT$MODE\"\nSectionEnd\n");
         SetupLook look(*made.session);
+
         look.type("field:PORT", "");
         UPDRAFT_COMPARE(look.problems(), QStringList{ "Port is required" });
         look.type("field:PORT", "101");
@@ -359,6 +389,7 @@ public:
     void theOutcomeIsSaid()
     {
         const Made made = make("words", "Section \"s\"\nSectionEnd\n");
+
         const auto outcome = [&](Mode mode, bool ok)
         {
             return SetupWords(*made.session, mode).outcome(ok);
@@ -380,13 +411,18 @@ public:
         const Made made =
             make("gone", "Page welcome\nSection \"s\"\nCreateDirectory \"$INSTDIR/d\"\nSectionEnd\n", true);
         uds::Host quiet;
+
         REQUIRE(made.session->install(&quiet).ok);
+
         SetupOptions options = made.options;
         options.uninstall = true;
         SetupSession session(options);
         std::string why;
+
         REQUIRE_MESSAGE(session.loadInstalled(options.instDir, &why), why.c_str());
+
         SetupLook look(session, Mode::Uninstall);
+
         UPDRAFT_COMPARE(look.title(), QStringLiteral("Uninstall Model"));
         UPDRAFT_COMPARE(look.window()->title(), QStringLiteral("Model Uninstall"));
         UPDRAFT_COMPARE(look.text("next"), QStringLiteral("Remove"));
@@ -427,9 +463,12 @@ public:
         using quick_style::Theme;
         quick_style::Engine own;
         quick_style::Engine other;
+
         Theme::brand(&own, QColor("#fef08a")); // a yellow nobody could read on white
+
         Theme* branded = Theme::create(&own, &own);
         Theme* shared = Theme::create(&other, &other);
+
         REQUIRE((shared == Theme::instance() && branded != shared));
 
         for (const bool dark : { true, false })
@@ -444,6 +483,7 @@ public:
     void theSmallWindows()
     {
         Refusal refusal("the package was <b>changed</b> after it was signed");
+
         refusal.window()->show();
         QuickLook::settle();
         UPDRAFT_COMPARE(QuickLook::text(refusal.window(), "details"),
@@ -452,10 +492,14 @@ public:
         QuickLook::snapBoth(refusal.window(), "25-refusal");
         REQUIRE(QuickLook::click(refusal.window(), "close"));
         REQUIRE(!refusal.window()->isVisible());
+
         Preparing fast(60000);
+
         fast.update(0.5, "Copying");
         REQUIRE_MESSAGE(!fast.window(), "a small package never shows it");
+
         Preparing slow(0);
+
         slow.update(0.5, "Copying");
         REQUIRE(slow.window());
         UPDRAFT_COMPARE(QuickLook::text(slow.window(), "preparing"), QString::fromUtf8("Preparing setup: copying…"));

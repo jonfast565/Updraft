@@ -29,6 +29,7 @@ std::string SettingRows::lockOf(const std::string& path, const std::vector<std::
     };
 
     const auto it = std::find_if(locks.begin(), locks.end(), matches);
+
     return it == locks.end() || !SettingsSchema::find(path) ? std::string() : *it;
 }
 
@@ -66,6 +67,7 @@ SettingRows SettingRows::of(const Json& own, const SettingsKeeper& fleet, const 
                                        : Source::Default;
         const Json raw = row.source == Source::Fleet ? made : !mine.isNull() ? mine : inForce ? inForce(path) : Json();
         row.value = LocalSettings::shown(path, raw);
+
         all.rows.push_back(std::move(row));
     }
 
@@ -80,6 +82,7 @@ const SettingRow* SettingRows::find(std::string_view path) const
     };
 
     const auto it = std::find_if(rows.begin(), rows.end(), hasPath);
+
     return it == rows.end() ? nullptr : &*it;
 }
 

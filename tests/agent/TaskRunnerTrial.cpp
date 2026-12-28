@@ -10,6 +10,7 @@ using namespace updraft::agent;
 void TaskRunnerTrial::again()
 {
     TaskRunner::Host host;
+
     host.now = [this]
     {
         return now;
@@ -61,6 +62,7 @@ std::string TaskRunnerTrial::add(const std::string& id, std::chrono::hours lasts
     command.script.interpreter = "sh";
     command.script.body = "true";
     command.issued = issued;
+
     command.schedule.emplace();
     command.schedule->name = "Clean up";
     command.schedule->kind = fleet::TaskSchedule::Kind::Every;
@@ -75,6 +77,7 @@ std::string TaskRunnerTrial::add(const std::string& id, std::chrono::hours lasts
     }
 
     fleet::ApprovedBy by;
+
     by.approvers.push_back({ "alex", {}, {} });
     return tasks->add(command, by);
 }

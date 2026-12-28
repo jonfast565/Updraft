@@ -20,7 +20,9 @@ RestartController::RestartController(const QStringList& agents, notify::Notifier
     for (const QString& name : agents)
     {
         auto otherClient = std::make_unique<client::RestartClient>(m_reactor, name.toStdString());
+
         otherClient->setEvery(std::chrono::milliseconds(everyMs));
+
         const auto onPlanChanged = [this, from = otherClient.get()](const std::optional<RestartPlan>& p)
         {
             onPlan(from, p);
@@ -63,9 +65,12 @@ void RestartController::onPlan(client::RestartClient* from, const std::optional<
     }
 
     const bool moved = !m_plan || m_plan->at != plan->at;
+
     m_from = from;
     m_plan = plan;
+
     const QString when = Moments::ahead(at(*plan));
+
     m_action.setText(tr("Restarts %1…").arg(when));
     m_action.setVisible(true);
 

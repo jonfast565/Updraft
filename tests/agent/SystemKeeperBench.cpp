@@ -31,8 +31,11 @@ std::map<std::string, SystemState> SystemKeeperBench::pass(const std::string& sy
 {
     std::string why;
     const auto items = SystemItems::parse(json(system), &why);
+
     REQUIRE_MESSAGE(items, why);
+
     const auto out = keeper().pass({ *items, locked, onTrial }, now += 1800);
+
     said.clear();
 
     for (const auto& x : out.changes)

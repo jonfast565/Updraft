@@ -38,6 +38,7 @@ bool Wake::validMac(std::string_view mac)
     }
 
     const bool group = hexDigit(mac[1]) & 1;
+
     return !group && mac != "00:00:00:00:00:00" &&
            mac != "02:00:00:00:00:00"; // the second is what systems say instead of a real one
 }
@@ -83,6 +84,7 @@ bool Wake::read(const Json& o, Wake* out, std::string* why)
     }
 
     *out = std::move(wake);
+
     return true;
 }
 

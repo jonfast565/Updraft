@@ -58,6 +58,7 @@ std::string InstallScript::offer(const Recipe& recipe, const std::string& where,
     }
 
     const std::string ending = Platforms::os(recipe.platform) == "windows" ? ".lnk" : "";
+
     return "  CreateShortcut \"$SMPROGRAMS/" + quoted(recipe.name) + ending + "\" \"$INSTDIR/" + quoted(file) + "\"\n";
 }
 

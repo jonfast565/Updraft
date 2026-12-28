@@ -3,7 +3,7 @@
 // | Description: KWin without a graphics device shares no screen, so its portal cannot start a       |
 // |              session.                                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "linux/Bus.h"
@@ -43,6 +43,7 @@ public:
         if (!answer.ok || answer.message.fds.empty())
         {
             *err = "connectToEIS: " + answer.error;
+
             return false;
         }
 
@@ -62,6 +63,7 @@ public:
     bool startCapture(int, int, FrameSink, std::string* err) override
     {
         *err = "no picture here";
+
         return false;
     }
 
@@ -72,6 +74,7 @@ public:
         if (!m_input)
         {
             *err = "closed";
+
             return false;
         }
 

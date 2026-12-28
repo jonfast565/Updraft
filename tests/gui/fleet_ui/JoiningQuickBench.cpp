@@ -21,10 +21,14 @@ JoiningQuickBench::JoiningQuickBench(const std::string& user, accounts::Role rol
     admit();
     publishFleet();
     s->add(user, role);
+
     const std::string secret = s->enrol(s->token(user));
+
     s->clock += 30;
     test::ThisComputer::know(fleet);
+
     std::string why;
+
     REQUIRE_MESSAGE(keys::KnownFleet::shared().take(*base::Fs::readFile(updates + "/trust.json", 1 << 20),
                                                     *base::Fs::readFile(updates + "/trust.json.sig", 1 << 20),
                                                     &why) != Trust::Taken::Refused,
@@ -32,6 +36,7 @@ JoiningQuickBench::JoiningQuickBench(const std::string& user, accounts::Role rol
     keys::KeyRing::use(std::make_unique<keys::KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
     REQUIRE_MESSAGE(keys::KeyRing::shared().add(sam, &why), why);
     core.session()->setStore(&store);
+
     const auto browser = [](const QUrl&)
     {
         return false;
@@ -59,6 +64,7 @@ JoiningQuickBench::JoiningQuickBench(const std::string& user, accounts::Role rol
 void JoiningQuickBench::type(const QString& field, const QString& text) const
 {
     QQuickItem* item = test::QuickLook::item(w(), field);
+
     REQUIRE_MESSAGE(item, qPrintable(field));
     item->forceActiveFocus();
     QTest::keyClick(w(), Qt::Key_A, Qt::ControlModifier);
@@ -107,6 +113,7 @@ void JoiningQuickBench::stranger(const std::string& id)
 {
     const auto other =
         *EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf), base::Crypto::generateKeyPair().secretKey);
+
     REQUIRE(
         post("/admin/enrolment/codes", base::Json()
                                            .set("hash", other.hash())
@@ -121,6 +128,7 @@ base::Json JoiningQuickBench::report(const std::string& id, const std::string& l
 {
     base::Json all = base::Json::Array{};
     base::Json groups = base::Json(base::Json::Array{ "kiosks" });
+
     all.push(base::Json()
                  .set("type", "telemetry")
                  .set("machine", id)
@@ -146,19 +154,24 @@ base::Json JoiningQuickBench::report(const std::string& id, const std::string& l
     proof.run = "00000000000000aa";
     proof.counter = ++counter;
     std::string realm;
+
     const auto readRealm = [&]
     {
         realm = test::TestMachines::registerOf(s->server()).realm();
     };
 
     s->server().exclusively(readRealm);
+
     io::HttpRequest request;
     request.method = "POST";
     request.url = s->base() + "/v1/report";
     request.body = body;
+
     request.setHeader("Content-Type", "application/json");
     request.setHeader("Authorization", proof.header({ "POST", "/v1/report", body }, realm, machines.at(id).secretKey));
+
     const auto result = test::Fetch::run(std::move(request));
+
     REQUIRE_MESSAGE(result.status == 200, result.body);
     return base::Json::parse(result.body).value_or(base::Json());
 }
@@ -166,6 +179,7 @@ base::Json JoiningQuickBench::report(const std::string& id, const std::string& l
 std::string JoiningQuickBench::newCode(int uses)
 {
     std::string code;
+
     const auto done = [&](const QString& c, const QString& why)
     {
         REQUIRE_MESSAGE(why.isEmpty(), qPrintable(why));
@@ -180,6 +194,7 @@ std::string JoiningQuickBench::newCode(int uses)
 void JoiningQuickBench::two()
 {
     const std::string code = newCode(2);
+
     REQUIRE((join(kLobby, code) == 200 && join(kHall, code) == 200));
     report(kLobby, "Lobby");
     report(kHall, "Hall");

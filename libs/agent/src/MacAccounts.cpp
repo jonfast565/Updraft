@@ -98,6 +98,7 @@ AccountReport MacAccounts::read()
         {
             // nobody signs in as root until it is given a password, and with it a way to prove it
             const auto how = m_exec(kDscl, { ".", "-read", "/Users/" + name, "AuthenticationAuthority" });
+
             account.admin = Is::Yes;
             account.enabled = how.output.find("No such key") != std::string::npos ? Is::No : Is::Unknown;
         }

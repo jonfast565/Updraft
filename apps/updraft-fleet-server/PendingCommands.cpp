@@ -152,18 +152,21 @@ std::string PendingCommands::add(const Json& body, TimePoint now, std::string* i
     }
 
     *id = decoded->id;
+
     return {};
 }
 
 std::string PendingCommands::envelope(const std::string& id) const
 {
     const auto row = m_db.queryRow("SELECT envelope FROM pending_commands WHERE id = ?", { id });
+
     return row ? row->text(0) : std::string();
 }
 
 std::string PendingCommands::approve(const std::string& id, const Json& body, TimePoint now) const
 {
     dropExpired(now);
+
     updraft::db::Transaction tx(m_db);
     const auto row = m_db.queryRow("SELECT envelope FROM pending_commands WHERE id = ?", { id });
     auto env = row ? CommandEnvelope::parse(row->text(0)) : std::nullopt;
@@ -182,6 +185,7 @@ std::string PendingCommands::approve(const std::string& id, const Json& body, Ti
     }
 
     env->signatures.push_back(second);
+
     std::string why;
     const auto decoded = CommandCodec::decode(env->payload, &why);
 
@@ -221,6 +225,7 @@ bool PendingCommands::deny(const std::string& id) const
 Json PendingCommands::list(TimePoint now) const
 {
     dropExpired(now);
+
     Json out = Json::Array{};
 
     const auto rows = m_db.query("SELECT id, received, envelope FROM pending_commands ORDER BY serial");

@@ -17,6 +17,7 @@ base::CommandLine ProxmoxSetupCommand::options()
 {
     base::CommandLine line("updraftd proxmox-setup",
                            "Lets this server's agent make VMs on it. Run it as root on the Proxmox VE server.");
+
     line.positionals(0, 0, "");
     line.add({ "bridge", "name", "the bridge new VMs are on", "" })
         .add({ "address", "address/bits", "make that bridge, isolated, with this address, such as 10.20.0.1/24", "" })
@@ -57,6 +58,7 @@ ProxmoxSetup::Options ProxmoxSetupCommand::from(const base::CommandLine& c)
     options.url = c.value("url");
     options.newToken = c.isSet("new-token");
     options.dryRun = c.isSet("dry-run");
+
     return options;
 }
 

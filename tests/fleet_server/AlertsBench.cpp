@@ -50,6 +50,7 @@ void AlertsBench::start()
 {
     AlertSender::Options quick;
     quick.timeout = std::chrono::milliseconds(3000);
+
     const auto isInLine = [this](const std::string& m)
     {
         return line.contains(m);
@@ -82,6 +83,7 @@ void AlertsBench::mailOn()
 std::vector<AlertStore::Alert> AlertsBench::raised() const
 {
     auto all = AlertStore(*s.db).open();
+
     const auto matches = [](const AlertStore::Alert& a)
     {
         return a.raised.empty();

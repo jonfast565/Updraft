@@ -12,6 +12,7 @@ HttpSync::Hop HttpSync::once(io::HttpClient& client, io::EventLoop& loop, const 
     Hop hop;
     bool stopped = false;
     io::HttpClient::Handlers handlers;
+
     handlers.onResponse = [&](const io::HttpResponse& r)
     {
         hop.head = r;
@@ -53,6 +54,7 @@ HttpSync::Hop HttpSync::once(io::HttpClient& client, io::EventLoop& loop, const 
     };
 
     const auto call = client.send(request, std::move(handlers));
+
     loop.run();
 
     if (stopped)

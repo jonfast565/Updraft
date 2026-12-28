@@ -18,6 +18,7 @@ bool Socket::connect(unsigned long address, int port, std::string* why)
     if (m_s == INVALID_SOCKET || m_w.ioctlsocket(m_s, FIONBIO, &on) != 0)
     {
         *why = "no connection is free";
+
         return false;
     }
 
@@ -32,6 +33,7 @@ bool Socket::connect(unsigned long address, int port, std::string* why)
     }
 
     *why = "nobody answers on port " + std::to_string(port);
+
     return false;
 }
 

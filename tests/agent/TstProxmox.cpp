@@ -35,6 +35,7 @@ VmCreate request()
     order.entry.spec = fleet::VmSpec{};
     order.entry.spec->arch = "amd64";
     order.network.proxmox = "vmbr0:20";
+
     return order;
 }
 
@@ -47,10 +48,14 @@ public:
     {
         Proxmox proxmox;
         const VmCreated made = proxmox.host.create(request());
+
         REQUIRE_MESSAGE(made.code.empty(), made.error);
         UPDRAFT_COMPARE(made.mac, std::string("bc:24:11:12:34:56"));
+
         const auto id = ProxmoxHost::idFrom(made.id);
+
         REQUIRE((id && id->vmid == 105));
+
         const std::string sent = proxmox.line("POST /nodes/pve/qemu ");
 
         for (const std::string part :
@@ -86,6 +91,7 @@ public:
     {
         Proxmox proxmox;
         const std::string id = proxmox.host.create(request()).id;
+
         proxmox.add(105, { { "name", "lab01" }, { "smbios1", "uuid=99999999-1111-2222-3333-444444444444" } });
         proxmox.calls.clear();
 
@@ -108,6 +114,7 @@ public:
     void copiesATemplate()
     {
         Proxmox proxmox;
+
         proxmox.add(9000,
         {
             { "name", "base" },
@@ -115,10 +122,14 @@ public:
             { "net0", "e1000=BC:24:11:00:00:01,bridge=vmbr9" },
             { "net2", "virtio=BC:24:11:00:00:02,bridge=vmbr1" }
         });
+
         VmCreate order = request();
+
         order.entry.spec.reset();
         order.templateRef = "9000";
+
         const VmCreated made = proxmox.host.create(order);
+
         REQUIRE_MESSAGE(made.code.empty(), made.error);
         UPDRAFT_COMPARE(made.id, std::string("105/0c0c0c0c-1111-2222-3333-444444444444"));
         UPDRAFT_COMPARE(made.mac, order.entry.mac);
@@ -157,7 +168,9 @@ public:
         order.templateRef = "9000";
         proxmox.next = 106;
         proxmox.exit = "no space left";
+
         const VmCreated failed = proxmox.host.create(order);
+
         REQUIRE((failed.id.empty() && Text::contains(failed.error, "no space left")));
     }
 
@@ -165,6 +178,7 @@ public:
     void copiesItsOwn()
     {
         Proxmox proxmox;
+
         proxmox.add(9000,
         {
             { "name", "first" },
@@ -172,10 +186,14 @@ public:
             { "net0", "virtio=BC:24:11:00:00:01,bridge=vmbr0" }
         });
         proxmox.node = "pve2";
+
         VmCreate order = request();
+
         order.entry.spec.reset();
         order.sourceId = "9000/0a0a0a0a-1111-2222-3333-444444444444";
+
         const VmCreated made = proxmox.host.create(order);
+
         REQUIRE_MESSAGE(made.code.empty(), made.error);
         REQUIRE(!proxmox.line("POST /nodes/pve2/qemu/9000/clone").empty());
         REQUIRE(!proxmox.line("POST /nodes/pve2/qemu/105/config").empty());
@@ -193,22 +211,30 @@ public:
         VmCreate order = request();
         order.image = "local:import/debian-13.qcow2";
         const VmCreated made = proxmox.host.create(order);
+
         REQUIRE_MESSAGE(made.code.empty(), made.error);
+
         const std::string sent = proxmox.line("POST /nodes/pve/qemu ");
+
         REQUIRE_MESSAGE(Text::contains(sent, "scsi0=local-lvm:0,import-from=local:import/debian-13.qcow2&"), sent);
         UPDRAFT_COMPARE(proxmox.line("PUT"), std::string("PUT /nodes/pve/qemu/105/resize disk=scsi0&size=20G"));
+
         Proxmox otherProxmox;
         otherProxmox.failing = "/resize";
         const VmCreated half = otherProxmox.host.create(order);
+
         REQUIRE((half.code == "tool" && !half.id.empty())); // it can be deleted
     }
 
     void listsTheNodesVms()
     {
         Proxmox proxmox;
+
         proxmox.add(9000, { { "name", "Windows-11" } });
+
         std::string why;
         const auto all = proxmox.host.others(&why);
+
         REQUIRE_MESSAGE((all && all->size() == 1), why);
         REQUIRE((all->front().name == "Windows-11" && all->front().templateRef == "9000"));
         proxmox.failing = "/qemu";
@@ -241,6 +267,7 @@ public:
     {
         {
             Proxmox proxmox;
+
             proxmox.add(101, { { "name", "lab01" } });
             UPDRAFT_COMPARE(proxmox.host.create(request()).code, std::string("exists"));
             proxmox.vms.clear();
@@ -248,7 +275,9 @@ public:
             REQUIRE(Text::contains(proxmox.host.create(request()).error, "runs arm64 VMs"));
             proxmox.machine = "q35";
             proxmox.failing = "POST /nodes/pve/qemu ";
+
             const VmCreated none = proxmox.host.create(request());
+
             REQUIRE_MESSAGE(
                 (none.id.empty() && Text::contains(none.error, "HTTP 500 (it broke on the node, not pve2)")),
                 none.error);
@@ -258,6 +287,7 @@ public:
         Proxmox proxmox;
         proxmox.answerLost = true; // made all the same: the agent's, so it can be deleted
         const VmCreated made = proxmox.host.create(request());
+
         UPDRAFT_COMPARE(made.code, std::string("tool"));
         REQUIRE(!made.id.empty());
         proxmox.answerLost = false;
@@ -327,8 +357,10 @@ public:
         UPDRAFT_COMPARE(ProxmoxHost::macFrom("virtio=BC:24:11:00:00:01,bridge=vmbr0"),
                         std::string("bc:24:11:00:00:01"));
         UPDRAFT_COMPARE(ProxmoxHost::macFrom("bridge"), std::string());
+
         const auto refused = ProxmoxApi::read(
             "x", { 400, R"({"errors":{"net0":"bad\nvalue"},"message":"Parameter verification failed."})", {} });
+
         UPDRAFT_COMPARE(refused.error, std::string("x: HTTP 400 (Parameter verification failed.; net0: bad value)"));
         REQUIRE(!ProxmoxApi::read("x", { 200, "<html>", {} }).ok());
         REQUIRE(!ProxmoxApi::read("x", { 200, "{}", {} }).ok());
@@ -340,11 +372,14 @@ public:
     void speaksHttp()
     {
         std::vector<test::TestHttpServer::Request> seen;
+
         const auto handler = [&](const auto& c, const test::TestHttpServer::Request& r)
         {
             seen.push_back(r);
+
             const bool moved = r.target.ends_with("/moved");
             const std::string body = R"({"data":"UPID"})";
+
             c->write((moved ? "HTTP/1.1 302 Found\r\nLocation: /api2/json/other\r\n" : "HTTP/1.1 200 OK\r\n") +
                      std::string("Content-Length: ") + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" +
                      body);
@@ -352,10 +387,13 @@ public:
         };
 
         test::TestHttpServer http(handler);
+
         REQUIRE(http.start());
+
         AgentConfig::Vms::Proxmox proxmox = Proxmox::server();
         proxmox.url = "http://127.0.0.1:" + std::to_string(http.port());
         const ProxmoxApi api(ProxmoxApi::overHttps(proxmox));
+
         UPDRAFT_COMPARE(
             api.post("/nodes/pve/qemu", { { "boot", "order=scsi0;net0" }, { "name", "a&b" } }).data.asString(),
             std::string("UPID"));
@@ -369,7 +407,9 @@ public:
         UPDRAFT_COMPARE(seen[2].method + " " + seen[2].target,
                         std::string("DELETE /api2/json/nodes/pve/qemu/105?purge=1"));
         proxmox.url = "http://127.0.0.1:1";
+
         const auto none = ProxmoxApi(ProxmoxApi::overHttps(proxmox)).get("/version");
+
         REQUIRE((!none.ok() && !Text::contains(none.error, "secret") && !Text::contains(none.error, "127.0.0.1")));
     }
 
@@ -392,6 +432,7 @@ public:
 
         std::string err;
         const auto good = config(with(R"(,"pool":"updraft","ca_file":"/etc/ca.pem")"), &err);
+
         REQUIRE_MESSAGE(good, err);
         UPDRAFT_COMPARE(good->vms.proxmox.url, std::string("https://pve.lab:8006"));
 
@@ -442,6 +483,7 @@ public:
         }
 
         fleet::Vms read;
+
         const auto refusal = [&](const std::string& rest)
         {
             err.clear();
@@ -473,8 +515,10 @@ public:
 
         std::string err;
         const auto config = AgentConfig::fromJson(base::Fs::readFile(file, 1 << 20).value_or(""), &err);
+
         REQUIRE_MESSAGE(config, err);
         REQUIRE(!config->vms.networks.empty());
+
         ProxmoxHost host(config->vms.proxmox, ProxmoxApi::overHttps(config->vms.proxmox));
         VmCreate order = request();
         order.entry.name = "updraft-test-a";
@@ -507,8 +551,10 @@ public:
         VmCreate copy = order;
         copy.entry.name = "updraft-test-b";
         copy.entry.mac = "bc:24:11:12:34:57";
+
         copy.entry.spec.reset();
         copy.templateRef = std::to_string(ProxmoxHost::idFrom(made.id)->vmid);
+
         const VmCreated copied = host.create(copy);
 
         Gone goneToo
@@ -524,8 +570,11 @@ public:
 
         copy.templateRef.clear(); // the agent's own, by its recorded id
         copy.sourceId = made.id;
+
         const VmSource size = host.source(made.id);
+
         UPDRAFT_COMPARE(size.diskBytes, std::int64_t(4) << 30);
+
         const VmCreated own = host.create(copy);
 
         Gone goneOwn
@@ -535,8 +584,10 @@ public:
         };
 
         REQUIRE_MESSAGE(own.code.empty(), own.error);
+
         std::string why;
         const auto all = host.others(&why);
+
         REQUIRE_MESSAGE(all, why);
 
         for (const std::string& name : { order.entry.name, copy.entry.name })
@@ -560,12 +611,16 @@ public:
             };
 
             const auto theirs = std::ranges::find_if(*all, hasName);
+
             REQUIRE((theirs != all->end() && theirs->power == VmPower::Stopped));
+
             VmCreate from = copy;
             from.entry.name = "updraft-test-d";
             from.entry.fromVm = name;
+
             from.sourceId.clear();
             from.templateRef = theirs->templateRef;
+
             const VmCreated taken = host.create(from);
 
             Gone goneTaken

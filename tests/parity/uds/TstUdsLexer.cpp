@@ -54,7 +54,9 @@ QList<Token> tokenize(const QString& line, QString* error)
             if (isQuote(one) && prevEq)
             {
                 const QChar q = one;
+
                 ++i;
+
                 bool closed = false;
 
                 while (i < n)
@@ -118,6 +120,7 @@ QString stripComments(const QString& line, bool* inBlock)
             if (one == u'*' && i + 1 < n && line[i + 1] == u'/')
             {
                 *inBlock = false;
+
                 i += 2;
                 out += u' ';
             }
@@ -156,6 +159,7 @@ QString stripComments(const QString& line, bool* inBlock)
         if (wordStart && one == u'/' && i + 1 < n && line[i + 1] == u'*')
         {
             *inBlock = true;
+
             i += 2;
             continue;
         }
@@ -244,6 +248,7 @@ public:
             std::string sErr;
             const auto want = reference::tokenize(line, &qErr);
             const auto have = Lexer::tokenize(u8, &sErr);
+
             UPDRAFT_COMPARE(QString::fromStdString(sErr), qErr);
             UPDRAFT_COMPARE(qsizetype(have.size()), want.size());
 
@@ -258,6 +263,7 @@ public:
             {
                 bool qBlock = start;
                 bool sBlock = start;
+
                 UPDRAFT_COMPARE(QString::fromStdString(Lexer::stripComments(u8, &sBlock)),
                                 reference::stripComments(line, &qBlock));
                 UPDRAFT_COMPARE(sBlock, qBlock);

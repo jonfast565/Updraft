@@ -67,6 +67,7 @@ std::string withoutMode(std::string l)
     {
         const std::size_t hash = l.rfind(' ');
         const std::size_t mode = l.rfind(' ', hash - 1);
+
         return l.substr(0, mode) + " -" + l.substr(hash);
     }
 #endif
@@ -82,6 +83,7 @@ std::string snapshotForm(const std::string& l)
 std::vector<std::string> snapshot(const std::string& root, const Tokens& t)
 {
     namespace fs = std::filesystem;
+
     std::vector<std::string> out;
 
     std::error_code ec;
@@ -110,9 +112,11 @@ std::vector<std::string> snapshot(const std::string& root, const Tokens& t)
         else
         {
             const auto data = base::Fs::readFile(base::Fs::utf8(path), 64 << 20);
+
             // through UTF-16 and back, as the recording did (via QString): invalid UTF-8 in binary files becomes U+FFFD
             const std::string text = t.apply(
                 ::updraft::base::Text::fromUtf16(::updraft::base::Text::toUtf16(data.value_or("<unreadable>"))));
+
             ::updraft::test::ListOps::append(
                 out,
                 {
@@ -136,6 +140,7 @@ std::vector<std::string> snapshot(const std::string& root, const Tokens& t)
 std::vector<std::string> resultLines(const uds::RunResult& r)
 {
     std::vector<std::string> list;
+
     ::updraft::test::ListOps::append(
         list,
         {
@@ -160,6 +165,7 @@ std::vector<std::string> resultLines(const uds::RunResult& r)
         });
     ::updraft::test::ListOps::append(list,
                                      { "E " + r.error + " @ " + r.errorFile + ':' + std::to_string(r.errorLine) });
+
     Json rb = Json().set("ok", r.rollback.ok).set("undone", r.rollback.entriesUndone);
     Json array = Json::Array();
     Json irr = Json::Array();
@@ -191,9 +197,11 @@ std::vector<std::string> runOnce(const uds::Program& prog, const std::string& pa
     ::updraft::test::TempDir dir;
     const std::string root = ::updraft::test::FileInfo(dir.path()).canonicalFilePath();
     Tokens tokens;
+
     tokens.add(root, std::string("@ROOT@"));
     tokens.add(payload, std::string("@PAY@"));
     tokens.add(includeRoot, std::string("@INC@"));
+
     uds::RunOptions options;
     options.system = uds::SystemContext::sandbox(root);
     options.payloadDir = std::string(payload);
@@ -205,12 +213,15 @@ std::vector<std::string> runOnce(const uds::Program& prog, const std::string& pa
     options.host = &host;
     std::vector<std::string> out{ "== install" };
     const uds::RunResult result = uds::Interpreter::run(prog, options);
+
     ::updraft::test::ListOps::appendAll(
         ::updraft::test::ListOps::appendAll(::updraft::test::ListOps::appendAll(out, host.lines), resultLines(result)),
         snapshot(root, tokens));
     host.lines.clear();
     ::updraft::test::ListOps::append(out, { "== uninstall" });
+
     const uds::RunResult runResult = uds::Interpreter::uninstall(prog, result.installLog, options);
+
     ::updraft::test::ListOps::appendAll(
         ::updraft::test::ListOps::appendAll(::updraft::test::ListOps::appendAll(out, host.lines),
                                             resultLines(runResult)),
@@ -274,7 +285,9 @@ public:
 
         Corpus corpus;
         std::string why;
+
         REQUIRE_MESSAGE(readCorpus(&corpus, &why), (why).c_str());
+
         Trees trees(corpus);
         std::map<std::string, std::vector<std::string>> runs;
         int unstable = 0;
@@ -345,9 +358,11 @@ public:
         }
 
         const std::string why = one.substr(err, one.find(" changed=", err) - err);
+
         // a name ending in a space or a dot, or holding a control character or one of < > " | ? *
         static const std::regex trailing(R"([^/.][ .](/|$|:))");
         static const std::regex forbidden("[\x01-\x1f<>\"|?*]");
+
         return ::updraft::base::Text::contains(why, "symlinks are not supported on this platform") ||
                std::regex_search(why, trailing) || std::regex_search(why, forbidden);
 #else
@@ -419,19 +434,24 @@ public:
         static const bool sensitive = []
         {
             const ::updraft::test::TempDir dir;
+
             ::updraft::base::Fs::writeFileAtomic(dir.filePath("case"), "x");
             return !::updraft::base::Fs::existsAny(dir.filePath("CASE"));
         }();
+
         return sensitive;
     }
 
     void replaysEveryRecordedRun()
     {
         ::updraft::test::File f(kTraces);
+
         REQUIRE_MESSAGE(f.open(::updraft::test::File::ReadOnly), (kTraces).c_str());
+
         const std::string packed = f.readAll();
         std::string text;
         pkg::ZstdDecompressor decompressor;
+
         const auto sink = [&](std::string_view d)
         {
             text.append(d);
@@ -440,6 +460,7 @@ public:
 
         REQUIRE((!decompressor.feed(std::string_view(packed.c_str(), std::size_t(packed.size())), sink) &&
                  decompressor.finished()));
+
         std::map<std::string, std::vector<std::string>> want;
 
         for (const std::string& line : base::Text::split(text, '\n'))
@@ -450,7 +471,9 @@ public:
             }
 
             const auto parsed = Json::parse(line);
+
             REQUIRE(parsed);
+
             std::vector<std::string> list;
 
             for (const Json& s : (*parsed)["lines"].array())
@@ -462,9 +485,12 @@ public:
         }
 
         REQUIRE(want.size() > 300);
+
         Corpus corpus;
         std::string why;
+
         REQUIRE_MESSAGE(readCorpus(&corpus, &why), (why).c_str());
+
         Trees trees(corpus);
         std::set<std::string> seen;
         int failures = 0;

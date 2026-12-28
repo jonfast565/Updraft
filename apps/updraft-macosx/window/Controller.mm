@@ -1,8 +1,8 @@
-#include "Controller.h"
+#import "Controller.h"
 
-#include "MainView.h"
+#import "MainView.h"
 #include "Question.h"
-#include "SettingsPanel.h"
+#import "SettingsPanel.h"
 #include "ShelfView.h"
 #include "updraft/base/Time.h"
 
@@ -69,7 +69,9 @@ using Action = updraft::legacy::Contents::Action;
 - (void)tabView:(NSTabView*)tabs didSelectTabViewItem:(NSTabViewItem*)item
 {
     (void)tabs, (void)item;
+
     constexpr double kLookAgain = 3;
+
     [m_window setDefaultButtonCell:[[m_view defaultButton] cell]];
     [m_looks invalidate];
     m_looks = nil;
@@ -102,6 +104,7 @@ using Action = updraft::legacy::Contents::Action;
 - (void)end:(id)sender
 {
     (void)sender;
+
     constexpr double kUntilItIsGone = 0.7;
 
     const auto question = m_contents->question(Action::End, updraft::base::Time::now());
@@ -123,6 +126,7 @@ using Action = updraft::legacy::Contents::Action;
         NSMenuItem* item = [menu addItemWithTitle:[MainView string:s + "..."]
                                            action:@selector(askForHelp:)
                                     keyEquivalent:@""];
+
         [item setTarget:target];
         [item setTag:number++];
     }
@@ -131,7 +135,9 @@ using Action = updraft::legacy::Contents::Action;
 - (void)chooseSubject:(id)sender
 {
     NSMenu* menu = [[[NSMenu alloc] initWithTitle:@""] autorelease];
+
     [Controller addSubjects:menu to:self];
+
     const NSPoint corner = [sender convertPoint:NSMakePoint(6, [sender isFlipped] ? NSMaxY([sender bounds]) : 0)
                                          toView:nil];
     NSEvent* there = [NSEvent mouseEventWithType:NSLeftMouseDown
@@ -143,6 +149,7 @@ using Action = updraft::legacy::Contents::Action;
                                      eventNumber:0
                                       clickCount:1
                                         pressure:1]; // it may have been the keyboard
+
     [NSMenu popUpContextMenu:menu withEvent:there forView:sender];
 }
 
@@ -179,6 +186,7 @@ using Action = updraft::legacy::Contents::Action;
 - (void)say:(NSString*)what
 {
     NSAlert* alert = [[[NSAlert alloc] init] autorelease];
+
     [alert setMessageText:what];
     [alert runModal];
 }
@@ -234,8 +242,10 @@ using Action = updraft::legacy::Contents::Action;
 
     [timer invalidate];
     m_timer = nil;
+
     std::string error;
     const ClientTask::End end = m_client->finish(&error);
+
     m_contents->busy("");
     [self reload];
 
@@ -260,7 +270,9 @@ using Action = updraft::legacy::Contents::Action;
 - (void)settings:(id)sender
 {
     (void)sender;
+
     SettingsPanel* panel = [[SettingsPanel alloc] initWithFolder:*m_folder];
+
     [panel run];
     [panel release];
 
@@ -346,6 +358,7 @@ using Action = updraft::legacy::Contents::Action;
 - (void)copy:(id)sender
 {
     (void)sender;
+
     const std::string text = m_contents->copied([m_view historyRow]);
 
     if (text.empty())
@@ -354,6 +367,7 @@ using Action = updraft::legacy::Contents::Action;
     }
 
     NSPasteboard* board = [NSPasteboard generalPasteboard];
+
     [board declareTypes:[NSArray arrayWithObject:NSStringPboardType] owner:nil];
     [board setString:[MainView string:text] forType:NSStringPboardType];
 }

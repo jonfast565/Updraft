@@ -38,6 +38,7 @@ bool AutoDelta::read(const std::vector<std::string>& paths, std::vector<Input>* 
         if (!listing)
         {
             *error = path + ": " + listing.error().message;
+
             return false;
         }
 
@@ -48,6 +49,7 @@ bool AutoDelta::read(const std::vector<std::string>& paths, std::vector<Input>* 
         if (!version || ec)
         {
             *error = path + ": " + (ec ? "cannot be read" : "its version is not valid");
+
             return false;
         }
 
@@ -211,6 +213,7 @@ std::vector<std::string> AutoDelta::lastReleases(const std::string& root, const 
         if (const std::vector<std::string> files = packagesFor(to, *manifest, dir); !files.empty())
         {
             std::vector<std::string>& all = found[manifest->version];
+
             all.insert(all.end(), files.begin(), files.end());
         }
     }

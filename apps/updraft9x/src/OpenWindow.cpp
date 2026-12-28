@@ -20,9 +20,13 @@ OpenWindow::OpenWindow(std::string folder)
     m_was = true;
     m_closed = false;
     m_shown = IsWindowVisible(window);
+
     DWORD id = 0;
+
     GetWindowThreadProcessId(window, &id);
+
     const HANDLE program = OpenProcess(SYNCHRONIZE, FALSE, id);
+
     PostMessageA(window, WM_COMMAND, UPDRAFT_WINDOW_EXIT, 0);
 
     if (!program)

@@ -3,7 +3,7 @@
 // | Description: The shells that terminal tests start: the system's plain one, with its home in a    |
 // |              given folder.                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/ExternalInstaller.h"
@@ -42,6 +42,7 @@ public:
         shell.program = kWindows ? base::Environment::system().value("SystemRoot") + "\\System32\\cmd.exe" : "/bin/sh";
         shell.account = "tester";
         shell.home = home;
+
         return shell;
     }
 
@@ -49,6 +50,7 @@ public:
     {
         base::Environment environment =
             agent::ExternalInstaller::cleanEnvironment(base::Platform::osName(base::Platform::currentOs()));
+
         environment.insert("HOME", home);
         environment.insert("PS1", "$ ");
         return environment;
@@ -63,6 +65,7 @@ public:
         }
 
         const std::string file = home + "/shell";
+
         REQUIRE(base::Fs::writeFileAtomic(file, "#!/bin/sh\ncd '" + home + "'\nHOME='" + home +
                                                     "' PS1='$ ' ENV= exec /bin/sh\n"));
         std::filesystem::permissions(base::Fs::path(file), std::filesystem::perms::owner_all);

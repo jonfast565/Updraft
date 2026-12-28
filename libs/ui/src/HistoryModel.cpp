@@ -37,9 +37,11 @@ HistoryModel::Entry HistoryModel::install(const QJsonObject& j, const QJsonArray
     const QString kind = j.value(u"kind").toString();
     const QString version = j.value(u"version").toString();
     entry.at = Moments::parse(j.value(u"started").toString());
+
     std::tie(entry.result, entry.tone) = resultOf(j, work);
 
     const QString way = from.isEmpty() ? version : tr("%1 to %2").arg(from, version);
+
     entry.title = kind == u"update"      ? tr("Update %1 %2").arg(product, way)
                   : kind == u"rollback"  ? tr("Roll back %1 %2").arg(product, way)
                   : kind == u"uninstall" ? tr("Remove %1").arg(product)
@@ -236,6 +238,7 @@ QVariant HistoryModel::data(const QModelIndex& index, int role) const
 void HistoryModel::refresh()
 {
     QList<Entry> next = merged(m_agent->jobs(), m_agent->history(), m_agent->work(), m_show);
+
     const auto isOtherText = [this](const Entry& e)
     {
         return !software_ui::SoftwareShelf::has({ e.title, e.result, e.text }, m_search);
@@ -322,6 +325,7 @@ QString HistoryModel::about() const
     }
 
     const QString when = QLocale().toString(entry.at, QLocale::ShortFormat);
+
     return entry.took.isEmpty() ? when : tr("%1, took %2").arg(when, entry.took);
 }
 
@@ -344,6 +348,7 @@ void HistoryModel::loadOlder()
 void HistoryModel::copy() const
 {
     QStringList lines{ title(), result(), about(), text() };
+
     lines.removeAll(QString());
     QGuiApplication::clipboard()->setText(lines.join(u'\n'));
 }

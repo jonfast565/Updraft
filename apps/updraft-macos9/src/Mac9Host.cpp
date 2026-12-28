@@ -25,6 +25,7 @@ std::string Mac9Host::machineName() const // as in the File Sharing control pane
 {
     constexpr short kComputerName = -16413;
     const StringHandle name = GetString(kComputerName);
+
     return name ? MacFile::text(*name) : std::string();
 }
 
@@ -103,6 +104,7 @@ std::string Mac9Host::systemVersion() const // 0x0922 is 9.2.2
 std::string Mac9Host::systemName() const // it is called Mac OS since 7.6
 {
     const std::string text = systemVersion();
+
     return text.empty() ? text : (text < "7.6" && text[1] == '.' ? "System " : "Mac OS ") + text;
 }
 
@@ -125,6 +127,7 @@ std::uint64_t Mac9Host::microseconds()
     }
 
     UnsignedWide wide = {};
+
     Microseconds(&wide);
     return std::uint64_t(wide.hi) << 32 | wide.lo;
 }
@@ -140,6 +143,7 @@ void Mac9Host::gather(legacy::RandomPool& random)
     Point mouse = {};
     ProcessSerialNumber self = {};
     unsigned long now = 0;
+
     GetMouse(&mouse);
 
     if (!MacSystem::before7())
@@ -216,6 +220,7 @@ legacy::RunResult Mac9Host::run(const legacy::RunRequest& request)
 
     legacy::RunResult failed;
     const auto source = legacy::Files::read(*this, request.file, MacScript::kMaxBytes, &failed.error);
+
     const auto showWorking = [this]
     {
         working({});
@@ -246,6 +251,7 @@ legacy::RunResult Mac9Host::runInstalled(const legacy::RunRequest& request)
     }
 
     const legacy::RunResult result = MacApplication::start(spec);
+
     return result.end == End::Unknown
                ? legacy::RunResult{ result.end, -1, "Mac OS cannot tell how an application ended" }
                : result;

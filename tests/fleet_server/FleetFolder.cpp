@@ -7,6 +7,7 @@ using namespace updraft;
 FleetFolder::FleetFolder(const test::TestFleet& f)
 {
     std::string err;
+
     REQUIRE(base::Fs::makeDirs(m_dir.filePath("updates")));
 
     for (const auto& [name, text] :

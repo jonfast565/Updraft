@@ -3,7 +3,7 @@
 // | Description: A server with a service account and the console's page of approvers, up to choosing |
 // |              the root key's file.                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AccountsQuickWorld.h"
@@ -39,6 +39,7 @@ struct Approvals : TrustFolder, AccountsQuickWorld
     void ask(const std::string& request)
     {
         const auto answer = s.call("POST", "/admin/requests", s.token("oscar"), base::Json().set("request", request));
+
         REQUIRE_MESSAGE(answer.status == 200, answer.text);
     }
 
