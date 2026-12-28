@@ -46,7 +46,8 @@ std::string Removal::text() const
         return m_trouble + "\n\nNothing was changed.";
     }
 
-    return std::string(m_all ? "Updraft is gone." : "Updraft is gone. Its settings and history are in " + m_folder) +
+    const bool left = !m_all && m_host.computer()->kind(m_folder) != Computer::Kind::None;
+    return std::string("Updraft is gone.") + (left ? " Its settings and history are in " + m_folder : std::string()) +
            (m_restart ? "\n\nRestart the computer to finish." : "");
 }
 

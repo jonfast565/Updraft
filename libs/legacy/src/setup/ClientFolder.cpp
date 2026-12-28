@@ -5,7 +5,7 @@ namespace updraft::legacy
 
 void ClientFolder::clear(bool own)
 {
-    for (const char* folder : { "work", "next", "undo", "inst", "icons" })
+    for (const char* folder : { "work", "next", "undo", "inst", "icons", "msi" })
     {
         removeTree(m_folder + "/" + folder, 0);
     }

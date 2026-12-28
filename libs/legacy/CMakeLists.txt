@@ -16,7 +16,7 @@ updraft_add_library(legacy
           src/Charset.cpp include/updraft/legacy/Charset.h src/IniReader.cpp src/View.cpp include/updraft/legacy/View.h src/Shelf.cpp include/updraft/legacy/Shelf.h
           src/Bars.cpp src/Progress.cpp src/ProgressFile.cpp include/updraft/legacy/Bars.h include/updraft/legacy/Progress.h include/updraft/legacy/ProgressFile.h
           src/Programs.cpp src/Running.cpp include/updraft/legacy/Program.h include/updraft/legacy/Programs.h include/updraft/legacy/Running.h src/SelfService.cpp
-          src/OwnFile.cpp include/updraft/legacy/OwnFile.h src/SettingsBook.cpp include/updraft/legacy/SettingsBook.h
+          src/setup/MsiSteps.cpp include/updraft/legacy/MsiSteps.h src/OwnInstaller.cpp src/OwnInstaller.h src/OwnFile.cpp include/updraft/legacy/OwnFile.h src/SettingsBook.cpp include/updraft/legacy/SettingsBook.h
           src/InstallerBox.cpp include/updraft/legacy/InstallerBox.h src/JoinFile.cpp include/updraft/legacy/JoinFile.h include/updraft/legacy/InstallerSystem.h src/setup/ClientFolder.cpp src/setup/ClientFolder.h src/setup/Installation.cpp include/updraft/legacy/Installation.h src/setup/Removal.cpp include/updraft/legacy/Removal.h
           src/Contents.cpp include/updraft/legacy/Contents.h
           src/MacBinary.cpp include/updraft/legacy/MacBinary.h

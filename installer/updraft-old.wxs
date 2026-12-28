@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Updraft's client for old Windows (docs/old-systems.md) as one 32-bit Windows Installer package for Windows 2000 to 8.1: the client as a
+  service, and its window. Built by the updraft_old_msi target (cmake/UpdraftWindowsInstaller.cmake) with WiX 5:
+    wix build installer\updraft-old.wxs -ext WixToolset.UI.wixext -arch x86 -d Version=0.1.0 -d Client=... -d Licences=... -o x.msi
+
+  Windows 2000 came with Windows Installer 1.1, so nothing newer is asked for: installer\check-old-msi.ps1 looks at every package that is built.
+  That is why nothing here says always64, and why no table of later versions (MsiServiceConfig, MsiLockPermissionsEx, ...) is used.
+
+  Public properties:
+    CONFIG       a fleet's config.jsn to join with, when the computer has no settings yet
+  A newer one replaces an older one. The client runs it by itself when it is approved (legacy::OwnInstaller), with GOBACK=1 for the way back.
+  Uninstalling keeps config.jsn and the history in the client's folder.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Updraft" Manufacturer="Updraft" Version="$(Version)" Scope="perMachine" InstallerVersion="110"
+           UpgradeCode="{C2B7A1F4-58D3-4E0B-A6C9-1D4F7E92B035}" Compressed="yes">
+    <!-- Older over newer only for GOBACK=1, which the client passes when a new one doesn't start. -->
+    <MajorUpgrade AllowDowngrades="yes" MigrateFeatures="yes" />
+    <Upgrade Id="{C2B7A1F4-58D3-4E0B-A6C9-1D4F7E92B035}">
+      <UpgradeVersion Minimum="$(Version)" IncludeMinimum="no" OnlyDetect="yes" Property="NEWERFOUND" />
+    </Upgrade>
+    <Property Id="GOBACK" Secure="yes" />
+    <Launch Condition="Installed OR NOT NEWERFOUND OR GOBACK" Message="A newer version of Updraft is already installed." />
+
+    <!-- Windows 10 and later call themselves 8.1 here, but only they have this value. -->
+    <Property Id="WINDOWS10">
+      <RegistrySearch Id="Windows10" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentMajorVersionNumber" Type="raw" />
+    </Property>
+    <Launch Condition="Installed OR NOT WINDOWS10" Message="This Updraft is for Windows 2000 to 8.1. For Windows 10 and later there is another .msi: Updraft-...-windows-x64.msi, or -arm64." />
+    <Launch Condition="Installed OR VersionNT &gt;= 500" Message="This Updraft is for Windows 2000 to 8.1. Older ones have SETUP.EXE." />
+    <!-- SETUP.EXE keeps its own record of its files: the two must not install over each other. NT 4 can have become Windows 2000. -->
+    <Property Id="EXEINSTALL">
+      <RegistrySearch Id="ExeInstall" Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Updraft" Name="UninstallString" Type="raw" />
+    </Property>
+    <Launch Condition="Installed OR NOT EXEINSTALL" Message="Updraft was installed with SETUP.EXE. Uninstall that first, then install this package." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Property Id="CONFIG" Secure="yes" />
+    <Icon Id="Updraft.ico" SourceFile="$(Client)\Updraft.exe" />
+    <Property Id="ARPPRODUCTICON" Value="Updraft.ico" />
+
+    <StandardDirectory Id="ProgramFilesFolder">
+      <Directory Id="INSTALLFOLDER" Name="Updraft" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="Main" Title="Updraft" Description="Keeps this computer's software up to date" AllowAbsent="no" AllowAdvertise="no">
+      <ComponentRef Id="Client" />
+      <ComponentRef Id="Window" />
+      <ComponentRef Id="Authorities" />
+      <ComponentRef Id="LicencesOfOthers" />
+      <ComponentRef Id="Registration" />
+    </Feature>
+
+    <!-- The service, as `updraftnt service-install` makes it. Windows Installer makes it itself, because it then also puts it back. -->
+    <Component Id="Client" Directory="INSTALLFOLDER">
+      <File Id="updraftnt.exe" Source="$(Client)\updraftnt.exe" KeyPath="yes" />
+      <ServiceInstall Name="Updraft" DisplayName="Updraft updates" Type="ownProcess" Start="auto" ErrorControl="normal" Vital="yes" Arguments="service" />
+      <ServiceControl Id="ClientStop" Name="Updraft" Stop="both" Remove="uninstall" Wait="yes" />
+      <ServiceControl Id="ClientStart" Name="Updraft" Start="install" Wait="no" />
+    </Component>
+
+    <Component Id="Window" Directory="INSTALLFOLDER">
+      <File Id="Updraft.exe" Source="$(Client)\Updraft.exe" KeyPath="yes">
+        <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Updraft" Description="Updraft software updates" WorkingDirectory="INSTALLFOLDER" Advertise="no" />
+      </File>
+    </Component>
+
+    <Component Id="Authorities" Directory="INSTALLFOLDER">
+      <File Id="roots.pem" Source="$(Client)\roots.pem" KeyPath="yes" />
+    </Component>
+
+    <Component Id="LicencesOfOthers" Directory="INSTALLFOLDER">
+      <File Id="licences.txt" Name="licences.txt" Source="$(Licences)" KeyPath="yes" />
+    </Component>
+
+    <!-- The client reads InstalledBy: only a newer .msi may update it then (Win9xHost::cameByMsi). -->
+    <Component Id="Registration" Directory="INSTALLFOLDER">
+      <RegistryValue Root="HKLM" Key="Software\Updraft" Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+      <RegistryValue Root="HKLM" Key="Software\Updraft" Name="Version" Type="string" Value="$(Version)" />
+      <RegistryValue Root="HKLM" Key="Software\Updraft" Name="InstalledBy" Type="string" Value="msi" />
+      <RegistryValue Root="HKLM" Key="Software\Updraft" Name="ProductCode" Type="string" Value="[ProductCode]" />
+    </Component>
+
+    <!-- Before the service first starts: only administrators may change the folder, the package is kept to go back to, and CONFIG is joined with
+         (legacy::MsiSteps). A failure puts the installation back. Not for a repair, which runs from Windows' own copy, without files before Windows 7. -->
+    <CustomAction Id="PackageIn" FileRef="updraftnt.exe" Execute="deferred" Impersonate="no" Return="check"
+                  ExeCommand="package-in &quot;[OriginalDatabase]&quot; &quot;[CONFIG]&quot;" />
+    <CustomAction Id="PackageBack" FileRef="updraftnt.exe" Execute="rollback" Impersonate="no" Return="ignore" ExeCommand="package-out" />
+    <CustomAction Id="PackageOut" FileRef="updraftnt.exe" Execute="deferred" Impersonate="no" Return="ignore" ExeCommand="package-out" />
+    <InstallExecuteSequence>
+      <Custom Action="PackageOut" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="PackageBack" Before="PackageIn" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
+      <Custom Action="PackageIn" Before="StartServices" Condition="NOT Installed" />
+    </InstallExecuteSequence>
+
+    <!-- The windows: Welcome, a fleet to join, Ready. -->
+    <UI Id="UpdraftUI">
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+
+      <Dialog Id="FleetDlg" Width="370" Height="270" Title="[ProductName] Setup">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="250" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Join a fleet" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Which" Type="Text" X="20" Y="60" Width="320" Height="12" Text="The &amp;config.jsn that the fleet's administrator gave you, if any:" />
+        <Control Id="Config" Type="Edit" X="20" Y="75" Width="320" Height="18" Property="CONFIG" Text="{255}" />
+        <Control Id="Else" Type="Text" X="20" Y="102" Width="320" Height="24" Text="Without one, choose Settings and Join a Fleet in Updraft later." />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="&amp;Back">
+          <Publish Event="NewDialog" Value="WelcomeDlg" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="&amp;Next">
+          <Publish Event="NewDialog" Value="VerifyReadyDlg" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="Cancel">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="FleetDlg" Condition="NOT Installed" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="FleetDlg" Order="1" Condition="NOT Installed" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="2" Condition="Installed" />
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+      <!-- one part only, so there is nothing to change -->
+      <Property Id="ARPNOMODIFY" Value="1" />
+    </UI>
+    <UIRef Id="WixUI_Common" />
+  </Package>
+</Wix>

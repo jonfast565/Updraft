@@ -56,6 +56,8 @@ public:
         return true;
     } // a file can be replaced while its program runs (not on Windows 95 to Me)
 
+    virtual bool cameByMsi() const { return false; } // Windows Installer keeps account of this client's files
+
     virtual Paths paths() const = 0;
     virtual std::string platform() const = 0;    // as in a manifest: "windows9x-x86"
     virtual std::string machineName() const = 0; // hashed, unless report.identify is on

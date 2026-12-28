@@ -72,6 +72,8 @@ public:
         return {};
     }
 
+    std::string advice() const override { return advises; }
+
     void unsettle(const std::string&) override { service.clear(); }
 
     std::string suggested;
@@ -80,6 +82,7 @@ public:
     std::string stays;     // why the client doesn't end
     std::string unsettled; // why there is no service
     std::string service;
+    std::string advises; // what a person has to do without
     bool broken = false;
     bool menu = true;
     std::vector<std::string> done;

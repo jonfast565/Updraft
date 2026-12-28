@@ -102,7 +102,8 @@ std::string Installation::finishedText() const
         return m_trouble + "\n\nNothing was changed.";
     }
 
-    return "Updraft " + version() + " is installed." +
+    const std::string advice = m_system.advice();
+    return "Updraft " + version() + " is installed." + (advice.empty() ? "" : "\n\n" + advice) +
            (m_restart ? "\n\nRestart the computer to finish." : std::string());
 }
 

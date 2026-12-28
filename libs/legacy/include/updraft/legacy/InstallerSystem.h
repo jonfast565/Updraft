@@ -46,6 +46,10 @@ public:
     virtual std::string proof(const std::string& folder, const std::string& version) = 0;
     // The service or the group of icons, new or as it is: "" or why not.
     virtual std::string settle(const std::string& folder, bool starts) = 0;
+
+    // What settle() could not do and a person can do without: said at the end.
+    virtual std::string advice() const { return {}; }
+
     // Takes both away again.
     virtual void unsettle(const std::string& folder) = 0;
 };

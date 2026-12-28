@@ -90,6 +90,8 @@ public:
     void takesOver() { m_takesOver = true; } // before open(): this client runs beside the one it is to replace
 
     bool takeOver(const std::string& product, std::string* why);
+    // The same for a client that came by an .msi: this is a copy of the old one, and that version's .msi replaces it.
+    bool replaceBy(const std::string& product, const std::string& version, std::string* why);
     static const base::Version& version(); // of this client
     bool rollBack(const std::string& product, std::string* why,
                   bool byItself = false); // to the version before, and skips the one it leaves
@@ -273,10 +275,15 @@ private:
     std::string own(const std::string& folder) const; // this client's program there
     std::string proof(const std::string& program,
                       const base::Version& version) const; // "" when it runs and is that version
-    bool startNext(const Product& product, const Offer& offer, const std::string& next,
-                   std::string* why); // the new client in the folder `next`
+    bool startNext(const Product& product, const Offer& offer, const std::vector<std::string>& args,
+                   std::string* why); // the client in the folder `next`
+    std::string platformOf(const Product& product) const;
     bool handOver(const Product& product, const Offer& offer, const std::string& file,
                   std::string* why); // the new client replaces this one, once this one has ended
+    // An .msi stops the service it replaces, so a copy of this client runs it.
+    bool handToCopy(const Product& product, const Offer& offer, const std::string& file, std::string* why);
+    std::string setUpMsi(const base::Version& version, bool* restart); // "" or why not, and it is as before
+    std::string selfRefusal(const Artifact& artifact) const;
     bool finished(const Product& product, const Offer& offer, bool restart, const std::string& failed,
                   std::string* why);
     void settleSelf(const Product& product);

@@ -22,6 +22,9 @@ namespace updraft::legacy
 class UPDRAFT_LEGACY_EXPORT Cli
 {
 public:
+    // The client that does this runs beside the one that is replaced, whose turn it still is.
+    static bool takesOver(std::string_view verb) { return verb == "take-over" || verb == "replace"; }
+
     // NotSaved: `settings` or `join` changed nothing. Busy, NoAccess and Exposed come from the programs, before or
     // after the engine: then the status file is an old one.
     enum Exit

@@ -176,10 +176,12 @@ class TstLegacyInstaller
             REQUIRE_MESSAGE(r.whyNot().empty(), r.whyNot());
             r.goOn();
             r.remove();
+            said = r.text();
             return r.trouble();
         }
 
         UpdateFolder u;
+        std::string said; // at the end of the last removal
         const std::string code =
             EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf), base::Crypto::generateKeyPair().secretKey)
                 ->text();
@@ -245,6 +247,17 @@ public:
         UPDRAFT_COMPARE(d.install(), std::string());
         REQUIRE(!Fs::existsAny(d.c.root + "/menu/Updraft.lnk"));
         REQUIRE(!d.c.values.exists(kUninstall));
+    }
+
+    void saysWhatItCouldNotDo()
+    {
+        Desk d;
+        d.disk("1.0.0");
+        d.system.advises = "There are no icons.";
+        Installation i = d.installer();
+        Desk::through(i);
+        REQUIRE_MESSAGE(i.worked(), i.trouble());
+        REQUIRE(contains(i.text(), "is installed.\n\nThere are no icons."));
     }
 
     void updatesWhatIsThere()
@@ -472,10 +485,14 @@ public:
         const auto empty = d.all();
         d.disk("1.0.0");
         UPDRAFT_COMPARE(d.install(), std::string());
+        UPDRAFT_COMPARE(d.remove(), std::string());
+        UPDRAFT_COMPARE(d.said, std::string("Updraft is gone."));
+        UPDRAFT_COMPARE(d.install(), std::string());
         UpdateFolder::put(d.system.suggested + "/config.jsn", "{}");
         UpdateFolder::put(d.system.suggested + "/state.jsn", "history");
         UpdateFolder::put(d.system.suggested + "/work/a/b", "x");
         UPDRAFT_COMPARE(d.remove(), std::string());
+        REQUIRE(contains(d.said, "are in " + d.system.suggested));
         UPDRAFT_COMPARE(d.text("client.exe"), std::string("-"));
         UPDRAFT_COMPARE(d.text("state.jsn"), std::string("history"));
         REQUIRE(!Fs::existsAny(d.system.suggested + "/work"));
@@ -536,6 +553,7 @@ public:
 UPDRAFT_CASE(TstLegacyInstaller, goesThroughItsPages)
 UPDRAFT_CASE(TstLegacyInstaller, putsInWhatWasChosen)
 UPDRAFT_CASE(TstLegacyInstaller, leavesOutWhatTheSystemHasNot)
+UPDRAFT_CASE(TstLegacyInstaller, saysWhatItCouldNotDo)
 UPDRAFT_CASE(TstLegacyInstaller, updatesWhatIsThere)
 UPDRAFT_CASE(TstLegacyInstaller, remembersTheChoiceOnAnUpdate)
 UPDRAFT_CASE(TstLegacyInstaller, anOlderOneIsRefused)

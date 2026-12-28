@@ -139,6 +139,15 @@ const Cli::Verb* Cli::find(const std::vector<std::string>& args)
             }
         },
         {
+            "replace",
+            3,
+            Order::After,
+            [](Engine& e, const Args& a, std::string* why)
+            {
+                return e.replaceBy(a[1], a[2], why);
+            }
+        },
+        {
             "software",
             1,
             Order::After,
@@ -227,7 +236,7 @@ int Cli::run(const std::vector<std::string>& args)
 {
     const int code = work(args);
 
-    if (code != Usage && args[0] != "take-over")
+    if (code != Usage && !takesOver(args[0]))
     {
         OwnFile::show(m_host, m_folder);
     }
@@ -275,9 +284,9 @@ int Cli::work(const std::vector<std::string>& args)
         return open(false) ? Ok : Failed;
     }
 
-    const bool takesOver = args[0] == "take-over"; // beside the client it replaces, whose turn it still is
+    const bool over = takesOver(args[0]);
 
-    if (takesOver ? !open(false, true) : !openAndTalk())
+    if (over ? !open(false, true) : !openAndTalk())
     {
         return Failed;
     }
@@ -293,7 +302,7 @@ int Cli::work(const std::vector<std::string>& args)
     m_host.working("Checking");
     const int code = checkWith(*verb, args, about);
 
-    if (takesOver)
+    if (over)
     {
         return code;
     }
