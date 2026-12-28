@@ -190,6 +190,10 @@ add_test(NAME activation_server_links_no_qt COMMAND ${CMAKE_COMMAND} -DBIN=$<TAR
 if(TARGET updraft-setup-static)
   add_test(NAME setup_stub_links_no_qt COMMAND ${CMAKE_COMMAND} -DBIN=$<TARGET_FILE:updraft-setup-static> -P ${CMAKE_CURRENT_SOURCE_DIR}/no_qt_links.cmake)
 endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET updraft-setup-static AND CMAKE_READELF)
+  add_test(NAME updraft-setup-static_standalone COMMAND ${CMAKE_COMMAND} -DBIN=$<TARGET_FILE:updraft-setup-static> -DREADELF=${CMAKE_READELF}
+                                                        -P ${CMAKE_CURRENT_SOURCE_DIR}/standalone_links_linux.cmake)
+endif()
 if(MSVC)
   get_filename_component(_msvc_bin "${CMAKE_LINKER}" DIRECTORY)
   find_program(UPDRAFT_DUMPBIN dumpbin HINTS "${_msvc_bin}" REQUIRED)

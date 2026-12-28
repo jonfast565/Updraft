@@ -1,0 +1,10 @@
+# Lint, Linux: BIN needs nothing but the C library, so that a one-file installer starts on every computer.
+execute_process(COMMAND ${READELF} -d ${BIN} RESULT_VARIABLE rc OUTPUT_VARIABLE said ERROR_VARIABLE said)
+if(NOT rc EQUAL 0 OR NOT said MATCHES "libc\\.so")
+  message(FATAL_ERROR "readelf listed no libraries for ${BIN} (${rc}): ${said}")
+endif()
+string(REGEX MATCHALL "\\[[^]\n]+\\.so[^]\n]*\\]" needed "${said}")
+list(FILTER needed EXCLUDE REGEX "^\\[(libc|libm|ld-linux-[a-z0-9-]+)\\.so\\.[0-9]+\\]$")
+if(needed)
+  message(FATAL_ERROR "${BIN} needs libraries that not every computer has: ${needed}")
+endif()
