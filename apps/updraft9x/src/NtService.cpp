@@ -78,6 +78,11 @@ std::string NtService::install()
 
 std::string NtService::remove()
 {
+    if (const std::string why = stop(); !why.empty())
+    {
+        return why;
+    }
+
     const Services* services = Services::get();
 
     if (!services)
@@ -92,16 +97,89 @@ std::string NtService::remove()
         return failure("Cannot reach Windows' services");
     }
 
-    const NtServiceHandle service(*services, services->open(manager, kName, SERVICE_STOP | DELETE));
+    const NtServiceHandle service(*services, services->open(manager, kName, DELETE));
 
     if (!service)
     {
         return failure("Cannot open the service");
     }
 
-    SERVICE_STATUS state = {};
-    services->tell(service, SERVICE_CONTROL_STOP, &state); // it may not be running
     return services->erase(service) ? std::string() : failure("Cannot remove the service");
+}
+
+bool NtService::installed()
+{
+    const Services* services = Services::get();
+
+    if (!services)
+    {
+        return false;
+    }
+
+    const NtServiceHandle manager(*services, services->manager(nullptr, nullptr, SC_MANAGER_CONNECT));
+    const NtServiceHandle service(*services, manager ? services->open(manager, kName, SERVICE_INTERROGATE) : nullptr);
+    return service != nullptr;
+}
+
+// Controls that it answers with "not running" say that it has ended.
+bool NtService::ends(const Services& services, SC_HANDLE service)
+{
+    constexpr int kSeconds = 90; // it may be fetching something
+    SERVICE_STATUS state = {};
+    services.tell(service, SERVICE_CONTROL_STOP, &state);
+
+    for (int i = 0; i < kSeconds * 4; ++i, Sleep(250))
+    {
+        if (!services.tell(service, SERVICE_CONTROL_INTERROGATE, &state) && GetLastError() == ERROR_SERVICE_NOT_ACTIVE)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+std::string NtService::stop()
+{
+    const Services* services = Services::get();
+
+    if (!services || !installed())
+    {
+        return {};
+    }
+
+    const NtServiceHandle manager(*services, services->manager(nullptr, nullptr, SC_MANAGER_CONNECT));
+    const NtServiceHandle service(
+        *services, manager ? services->open(manager, kName, SERVICE_STOP | SERVICE_INTERROGATE) : nullptr);
+
+    if (!service)
+    {
+        return failure("Cannot open the service");
+    }
+
+    return ends(*services, service) ? std::string() : "The service is still working. Try again in a while.";
+}
+
+std::string NtService::start()
+{
+    const Services* services = Services::get();
+
+    if (!services)
+    {
+        return "This Windows has no services";
+    }
+
+    const NtServiceHandle manager(*services, services->manager(nullptr, nullptr, SC_MANAGER_CONNECT));
+    const NtServiceHandle service(*services, manager ? services->open(manager, kName, SERVICE_START) : nullptr);
+
+    if (!service)
+    {
+        return failure("Cannot open the service");
+    }
+
+    return services->start(service, 0, nullptr) || GetLastError() == ERROR_SERVICE_ALREADY_RUNNING
+               ? std::string()
+               : failure("The service did not start");
 }
 
 // Started by the service that ends, so it is waited for.

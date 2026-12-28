@@ -12,6 +12,12 @@ Section "Updraft" SEC_CLIENT /required
   File "client/*"
 SectionEnd
 
+!ifdef MACOS9
+; System 7 on
+Section /o "Apple menu" SEC_APPLE_MENU
+  CreateShortcut "$SMPROGRAMS/Updraft" "$INSTDIR/Updraft"
+SectionEnd
+!else
 ; Windows 95 and NT 4 on: before that there is neither a Start menu nor a place for programs that can be removed
 Section /o "Start menu" SEC_MENU
   CreateShortcut "$SMPROGRAMS/Updraft" "$INSTDIR/Updraft.exe"
@@ -25,3 +31,4 @@ SectionEnd
 Section /o "Don't check at every start" SEC_NO_START
   DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "Updraft"
 SectionEnd
+!endif

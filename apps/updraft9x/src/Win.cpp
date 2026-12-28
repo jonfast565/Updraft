@@ -54,4 +54,21 @@ bool Win::is32Bit(const std::string& file)
     return read && std::memcmp(mark, "PE\0\0", 4) == 0;
 }
 
+bool Win::makeFolder(const std::string& path)
+{
+    const DWORD found = GetFileAttributesA(path.c_str());
+    if (found != INVALID_FILE_ATTRIBUTES)
+    {
+        return found & FILE_ATTRIBUTE_DIRECTORY;
+    }
+
+    const std::size_t cut = path.rfind('\\');
+    if (cut != std::string::npos && cut > 2 && !makeFolder(path.substr(0, cut)))
+    {
+        return false;
+    }
+
+    return CreateDirectoryA(path.c_str(), nullptr) != 0;
+}
+
 } // namespace updraft::win9x

@@ -58,6 +58,7 @@ public:
     std::string program() const override { return programFolder() + "\\" + NtSystem::client(); }
 
     bool replacesRunning() const override;
+    bool cameByMsi() const override;
     std::string machineName() const override;
     ComputerDetails details() const override;
     std::vector<Volume> volumes() const override;

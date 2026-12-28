@@ -1,5 +1,7 @@
 # The clients for Windows 3.1 to 8.1 and their window, Updraft.exe (docs/old-systems.md):
 #   updraft9x.exe      Windows 95, 98 and Me; updraft3.exe is the same program for Windows 3.1 with Win32s
+#   setup.exe          installs either; it holds no packages until tools/oldsystems/make-installer.sh puts them in, and without them it is
+#                      the uninstaller
 #   updinput.exe       for updraft3.exe: the mouse and the keys of a desktop session, which need a 16-bit program there
 #   nt/updraftnt.exe   Windows NT 3.1 to 8.1: the same, and what only those have. Each such feature has an option below.
 # A project of its own, because it needs its own compiler:
@@ -14,13 +16,15 @@ endif()
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/LegacyCore.cmake")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 # The resource compiler does not say what it reads.
-foreach(_m IN ITEMS src/client window/window)
+foreach(_m IN ITEMS src/client window/window setup/setup)
   get_filename_component(_name ${_m} NAME)
   configure_file(${_m}.manifest.in "${CMAKE_CURRENT_BINARY_DIR}/version/${_name}.manifest" @ONLY)
 endforeach()
 set(_made "${CMAKE_CURRENT_BINARY_DIR}/version")   # updraft_version.h and the manifests
 set_source_files_properties(src/client.rc PROPERTIES OBJECT_DEPENDS "${_made}/updraft_version.h;${_made}/client.manifest;${CMAKE_CURRENT_SOURCE_DIR}/src/share.h")
 set_source_files_properties(window/window.rc PROPERTIES OBJECT_DEPENDS "${_made}/updraft_version.h;${_made}/window.manifest;${CMAKE_CURRENT_SOURCE_DIR}/window/resource.h")
+
+set_source_files_properties(setup/setup.rc PROPERTIES OBJECT_DEPENDS "${_made}/updraft_version.h;${_made}/setup.manifest;${CMAKE_CURRENT_SOURCE_DIR}/setup/resource.h")
 
 option(UPDRAFT_WINDOWS31 "9x client: Windows 3.1 with Win32s" ON)
 option(UPDRAFT_TEST_WIN31 "For tests: do on Windows 95 what is done on 3.1" OFF)
@@ -41,14 +45,14 @@ function(updraft_old_windows client window nt)
   else()
     list(APPEND flags UPDRAFT_WINDOWS31=$<BOOL:${UPDRAFT_WINDOWS31}>)
   endif()
-  add_executable(${client} src/MainClient.cpp src/main.cpp src/TimedBox.cpp src/Win.cpp src/Win9xHost.cpp src/Win9xHost.h src/BatchWrapper.cpp src/BatchWrapper.h src/NtFeatures.h src/NtJob.cpp src/NtSystem.cpp src/SystemDll.cpp src/NtJob.h src/NtSystem.h
+  add_executable(${client} src/MainClient.cpp src/AdminFolder.cpp src/AdminFolder.h src/Permissions.cpp src/Permissions.h src/main.cpp src/TimedBox.cpp src/Win.cpp src/Win9xHost.cpp src/Win9xHost.h src/BatchWrapper.cpp src/BatchWrapper.h src/NtFeatures.h src/NtJob.cpp src/NtSystem.cpp src/SystemDll.cpp src/NtJob.h src/NtSystem.h
     src/NtWeb.cpp src/Request.cpp src/WinHttp.cpp src/NtWeb.h src/Check.cpp src/NtSigner.cpp src/Trust.cpp src/NtSigner.h src/NtService.cpp src/Services.cpp src/NtService.h src/SystemDll.h src/SystemProxy.cpp src/SystemProxy.h src/CryptoApi.cpp src/SystemRandom.cpp src/SystemRandom.h
     src/Library.cpp src/Socket.cpp src/Winsock.cpp src/Winsock.h src/WinComputer.cpp src/WinComputer.h src/WinRegistry.h src/Api.cpp src/Key.cpp src/WinRegistry.cpp src/Open.cpp src/Restoring.cpp src/WinSystem.cpp src/WinSystemCalls.cpp src/WinSystem.h
-    src/WinScreen.cpp src/WinScreen.h src/WinInput.cpp src/WinInput.h src/InputHelper.cpp src/InputHelper.h input16/input16.h src/ShareBanner.cpp src/ShareQuestion.cpp src/ShareBanner.h src/ShareQuestion.h src/share.h window/Look.h src/TakeOver.cpp src/TakeOver.h src/Older.cpp src/client.rc)
+    src/WinScreen.cpp src/WinScreen.h src/WinInput.cpp src/WinInput.h src/InputHelper.cpp src/InputHelper.h input16/input16.h src/ShareBanner.cpp src/ShareQuestion.cpp src/ShareBanner.h src/ShareQuestion.h src/share.h window/Look.h src/ClientLock.h src/OpenWindow.cpp src/OpenWindow.h src/TakeOver.cpp src/TakeOver.h src/Older.cpp src/client.rc)
   target_include_directories(${client} PRIVATE window)
   target_link_libraries(${client} PRIVATE updraft_legacy_core gdi32)
   target_compile_options(${client} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wno-cast-function-type>)
-  add_executable(${window} WIN32 window/main.cpp window/MainWindow.cpp window/MainWindow.h window/ShelfView.cpp window/ShelfView.h window/AskDialog.cpp window/AskDialog.h window/ListLook.cpp window/ListLook.h window/SettingsDialog.cpp window/SettingsDialog.h window/Tray.cpp window/Tray.h
+  add_executable(${window} WIN32 window/main.cpp window/MainWindow.cpp window/MainWindow.h window/ShelfView.cpp window/ShelfView.h window/AskDialog.cpp window/AskDialog.h window/Bar.cpp window/Bar.h window/ListLook.cpp window/ListLook.h window/PageRow.cpp window/PageRow.h window/SettingsDialog.cpp window/SettingsDialog.h window/Tray.cpp window/Tray.h
     window/ClientProcess.cpp window/ClientProcess.h window/Process.cpp window/WinPrograms.cpp window/WinPrograms.h window/Service.cpp window/WinServices.cpp window/WinServicesCalls.cpp window/WinServices.h window/resource.h window/Look.h window/window.rc src/NtJob.cpp src/NtSystem.cpp src/SystemDll.cpp src/NtJob.h src/NtSystem.h src/Older.cpp)
   set_target_properties(${window} PROPERTIES OUTPUT_NAME Updraft)
   target_compile_definitions(${window} PRIVATE UPDRAFT_VERSION="${PROJECT_VERSION}")
@@ -82,13 +86,25 @@ if(UPDRAFT_WINDOWS31)   # Win32s starts no console programs, and files there hav
 endif()
 updraft_old_windows(updraftnt updraft-window-nt 1)
 
+# Not the vendors' kind: this one installs the client. One program for all of them, so what it does on NT is always in it.
+add_executable(setup WIN32 setup/main.cpp src/AdminFolder.cpp src/Permissions.cpp src/AdminFolder.h setup/Backdrop.cpp setup/Backdrop.h setup/FileVersion.cpp setup/FileVersion.h setup/InstallWizard.cpp setup/InstallWizard.h setup/ProgramGroup.cpp setup/ProgramGroup.h
+  setup/RemoveWizard.cpp setup/RemoveWizard.h setup/SetupHost.cpp setup/SetupHost.h setup/SetupSystem.cpp setup/SetupSystem.h setup/Uninstaller.cpp setup/Uninstaller.h setup/WizardWindow.cpp setup/WizardWindow.h setup/resource.h setup/setup.rc
+  window/Bar.cpp window/Bar.h window/Look.h src/ClientLock.h src/OpenWindow.cpp src/OpenWindow.h src/NtService.cpp src/Services.cpp src/NtSystem.cpp src/SystemDll.cpp src/Win.cpp src/WinComputer.cpp src/WinRegistry.cpp src/Api.cpp src/Key.cpp src/Older.cpp)
+target_include_directories(setup PRIVATE setup window src)
+target_link_libraries(setup PRIVATE updraft_legacy_core gdi32)
+target_compile_options(setup PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wno-cast-function-type>)
+target_compile_definitions(setup PRIVATE UPDRAFT_NT=0 UPDRAFT_NT_SERVICE=1 UPDRAFT_WINDOWS31=$<BOOL:${UPDRAFT_WINDOWS31}> $<$<BOOL:${UPDRAFT_TEST_WIN31}>:UPDRAFT_TEST_WIN31>)
+add_custom_command(TARGET setup POST_BUILD VERBATIM
+  COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_no_keys.py" ${CMAKE_NM} $<TARGET_FILE:setup>
+  COMMAND ${CMAKE_STRIP} $<TARGET_FILE:setup>)
+
 add_executable(testsetup test/testsetup.c)   # run by the tests on Windows 95 in place of a vendor's installer
 add_executable(drive test/drive.c)           # presses keys in the window there and takes pictures
 target_link_libraries(drive PRIVATE gdi32)
 
 # Checked on every build, for the NT programs too: Windows 95 has every function they need. To let them use a new function,
 # configure with -DUPDRAFT9X_DLLS="--dlls;<folder of Windows 95's system DLLs>", which updates the list.
-set(_programs updraft9x updraft-window updraftnt updraft-window-nt)
+set(_programs updraft9x updraft-window updraftnt updraft-window-nt setup)
 set(_files "")
 foreach(_p IN LISTS _programs)
   list(APPEND _files $<TARGET_FILE:${_p}>)

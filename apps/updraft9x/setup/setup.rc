@@ -1,0 +1,67 @@
+#include <windows.h>
+#include "updraft_version.h"
+#include "resource.h"
+
+IDI_UPDRAFT ICON "../window/updraft.ico"
+
+1 24 "setup.manifest"
+
+// The same places in both: for Windows 95 on with its small font, before it with the system's own, in which 290 units are 580 pixels.
+#define CONTROLS \
+    ICON IDI_UPDRAFT, -1, 10, 10, 21, 20 \
+    LTEXT "", IDC_TITLE, 42, 12, 238, 10, SS_NOPREFIX \
+    LTEXT "", IDC_TEXT, 42, 30, 238, 58, SS_NOPREFIX \
+    EDITTEXT IDC_PLACE, 42, 44, 178, 13, ES_AUTOHSCROLL | NOT WS_VISIBLE \
+    PUSHBUTTON "B&rowse...", IDC_BROWSE, 226, 43, 54, 14, NOT WS_VISIBLE \
+    CONTROL "", IDC_STARTS, "Button", BS_AUTOCHECKBOX | WS_TABSTOP | NOT WS_VISIBLE, 42, 30, 238, 11 \
+    LTEXT "", IDC_NO_START, 54, 42, 226, 9, SS_NOPREFIX | NOT WS_VISIBLE \
+    CONTROL "&Join a fleet with its settings file", IDC_JOINS, "Button", BS_AUTOCHECKBOX | WS_TABSTOP | NOT WS_VISIBLE, 42, 58, 238, 11 \
+    EDITTEXT IDC_FLEET, 54, 72, 166, 13, ES_AUTOHSCROLL | NOT WS_VISIBLE \
+    PUSHBUTTON "B&rowse...", IDC_FLEET_BROWSE, 226, 71, 54, 14, NOT WS_VISIBLE \
+    LTEXT "", IDC_FLEET_TEXT, 54, 90, 226, 36, SS_NOPREFIX | NOT WS_VISIBLE \
+    CONTROL "", IDC_BAR, "Static", SS_OWNERDRAW | NOT WS_VISIBLE, 42, 44, 238, 11 \
+    CONTROL "", IDC_TICK, "Button", BS_AUTOCHECKBOX | WS_TABSTOP | NOT WS_VISIBLE, 42, 92, 238, 11 \
+    LTEXT "", IDC_PROBLEM, 42, 108, 238, 26, SS_NOPREFIX \
+    CONTROL "", IDC_LINE, "Static", SS_BLACKFRAME, 0, 140, 290, 1 \
+    PUSHBUTTON "< &Back", IDC_BACK, 112, 148, 54, 14 \
+    DEFPUSHBUTTON "", IDOK, 166, 148, 54, 14 \
+    PUSHBUTTON "Cancel", IDCANCEL, 226, 148, 54, 14
+
+IDD_WIZARD DIALOG 0, 0, 290, 170
+STYLE DS_SETFONT | DS_3DLOOK | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Updraft Setup"
+CLASS "UpdraftSetup"
+FONT 8, "MS Sans Serif"
+BEGIN
+    CONTROLS
+END
+
+IDD_WIZARD31 DIALOG 0, 0, 290, 170
+STYLE WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Updraft Setup"
+CLASS "UpdraftSetup"
+BEGIN
+    CONTROLS
+END
+
+1 VERSIONINFO
+FILEVERSION UPDRAFT_VERSION_NUMBERS
+PRODUCTVERSION UPDRAFT_VERSION_NUMBERS
+FILEOS VOS__WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904E4"
+        BEGIN
+            VALUE "FileDescription", "Updraft Setup"
+            VALUE "FileVersion", UPDRAFT_VERSION_TEXT
+            VALUE "ProductName", "Updraft"
+            VALUE "ProductVersion", UPDRAFT_VERSION_TEXT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1252
+    END
+END

@@ -18,7 +18,7 @@ def main():
     lines = subprocess.run([nm, program], check=True, capture_output=True, text=True).stdout.splitlines()
     fields = [line.split() for line in lines]
     names = [f[-1] for f in fields if len(f) == 3]   # address, type, name; a dropped function leaves a name without an address
-    if not any("crypto_sign" in n and "verify" in n for n in names):
+    if not any("crypto_hash_sha256" in n for n in names):   # every client and every installer has it
         print(f"{program}: has no symbols to check (is it stripped already?)")
         return 1
     bad = sorted({n for n in names if MAKES_KEYS.search(n) and not WORKS_ONE_OUT.match(n)})

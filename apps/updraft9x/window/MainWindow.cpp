@@ -1,9 +1,11 @@
 #include "MainWindow.h"
 
 #include "AskDialog.h"
+#include "Bar.h"
 #include "ListLook.h"
 #include "Look.h"
 #include "NtSystem.h"
+#include "PageRow.h"
 #include "resource.h"
 #include "SettingsDialog.h"
 #include "SystemDll.h"
@@ -160,7 +162,7 @@ bool MainWindow::create(HINSTANCE program)
     c.hCursor = LoadCursorA(nullptr, reinterpret_cast<LPCSTR>(IDC_ARROW));
     c.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
     c.lpszClassName = kClass;
-    return RegisterClassA(&c) && CreateDialogParamA(program, MAKEINTRESOURCEA(IDD_MAIN), nullptr, &MainWindow::received,
+    return RegisterClassA(&c) && CreateDialogParamA(program, Look::dialog(IDD_MAIN), nullptr, &MainWindow::received,
                                                     reinterpret_cast<LPARAM>(this));
 }
 
@@ -198,7 +200,7 @@ bool MainWindow::handle(UINT message, WPARAM w, LPARAM l)
         command(LOWORD(w), HIWORD(w));
         return true;
     case WM_DRAWITEM:
-        return ListLook::paint(*reinterpret_cast<const DRAWITEMSTRUCT*>(l));
+        return paint(*reinterpret_cast<const DRAWITEMSTRUCT*>(l));
     case WM_NOTIFY:
         return notified(*reinterpret_cast<const NMHDR*>(l));
     case WM_TIMER:
@@ -244,6 +246,19 @@ bool MainWindow::handle(UINT message, WPARAM w, LPARAM l)
     }
 }
 
+// The bars are the program's before Windows 95 only.
+bool MainWindow::paint(const DRAWITEMSTRUCT& item) const
+{
+    if (item.CtlType != ODT_STATIC)
+    {
+        return ListLook::paint(item);
+    }
+
+    const legacy::Bars& bars = m_contents.bars();
+    Bar::paint(item, item.CtlID == IDC_PROGRESS_ALL ? bars.all() : bars.percent());
+    return true;
+}
+
 RECT MainWindow::place(int id) const
 {
     RECT rect;
@@ -259,14 +274,8 @@ void MainWindow::setUp()
     Look::sink(item(IDC_SEEK));
     send(IDC_SEEK, EM_LIMITTEXT, 60);
 
-    for (int i = 0; i < Contents::kTabs; ++i)
-    {
-        TCITEMA tab = {};
-        tab.mask = TCIF_TEXT;
-        tab.pszText = const_cast<char*>(Contents::name(Tab(i)));
-        send(IDC_TABS, TCM_INSERTITEMA, WPARAM(i), reinterpret_cast<LPARAM>(&tab));
-    }
-
+    ListLook::flatten(item(IDC_LIST));
+    PageRow::setUp(m_window);
     m_trayMenu = GetSubMenu(LoadMenuA(m_program, MAKEINTRESOURCEA(IDR_TRAY)), 0);
 
     if (const auto mark = SystemDll::find<decltype(::SetMenuDefaultItem)>("user32.dll", "SetMenuDefaultItem"))
@@ -384,6 +393,11 @@ void MainWindow::copy()
 
 void MainWindow::command(int id, int what)
 {
+    if (const int page = PageRow::pageOf(id); page >= 0)
+    {
+        return openTab(page); // also what only took the focus: the button stays pressed by that
+    }
+
     if (searchCommand(id, what))
     {
         return;
@@ -601,7 +615,7 @@ void MainWindow::openTab(int tab)
 {
     m_tab = Tab(tab);
     const HWND before = GetFocus(); // hidden, it would lose the focus to any button
-    send(IDC_TABS, TCM_SETCURSEL, WPARAM(tab));
+    PageRow::show(m_window, tab);
     const bool seeks = Contents::canSeek(m_tab);
     m_filling = true;
     arrange();
@@ -1057,7 +1071,12 @@ void MainWindow::showProgress()
 
     const legacy::Bars& bars = m_contents.bars();
 
-    if (bars.percent() >= 0)
+    if (Look::old())
+    {
+        InvalidateRect(item(IDC_PROGRESS), nullptr, FALSE);
+        InvalidateRect(item(IDC_PROGRESS_ALL), nullptr, FALSE);
+    }
+    else if (bars.percent() >= 0)
     {
         send(IDC_PROGRESS, PBM_SETPOS, WPARAM(bars.percent()));
     }

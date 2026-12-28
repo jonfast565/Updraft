@@ -6,6 +6,8 @@
 // | Modified:    2026-12-27                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "OpenWindow.h"
+
 #include <string>
 #include <windows.h>
 
@@ -19,20 +21,7 @@ class TakeOver
 public:
     static std::string folder(); // the old client's; "" when this program is not in such a place
 
-    // Closes the window, and opens it again as it was when this goes.
-    class Window
-    {
-    public:
-        explicit Window(std::string folder);
-        ~Window();
-        Window(const Window&) = delete;
-        Window& operator=(const Window&) = delete;
-
-    private:
-        std::string m_folder;
-        bool m_was = false;
-        bool m_shown = false;
-    };
+    using Window = OpenWindow;
 };
 
 } // namespace updraft::win9x

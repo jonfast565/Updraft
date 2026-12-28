@@ -6,6 +6,8 @@
 // | Modified:    2026-12-27                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "Services.h"
+
 #include <string>
 #include <windows.h>
 
@@ -21,12 +23,16 @@ public:
     using Work = void (*)();
     static bool there();
     static std::string install(); // "" or why not
-    static std::string remove();
+    static std::string remove();  // it has ended by then
+    static bool installed();
+    static std::string stop();           // and waits for the end; "" also when there is none
+    static std::string start();          // "" also when it runs
     static std::string restart();        // for the new version of the program that serves
     static std::string serve(Work work); // returns when Windows stops the service
 
 private:
     static std::string failure(const char* what);
+    static bool ends(const Services& services, SC_HANDLE service);
 
     static FILETIME stamp(); // of this program's file
     static void WINAPI main(DWORD count, char** words);

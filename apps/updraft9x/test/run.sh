@@ -7,7 +7,8 @@
 # for the window, which leaves pictures of itself in build/win95-test/run/window/result. With QEMU=1 a fourth one gets its
 # updates from updraftfleetd, over HTTP and gopher.
 # A machine of its own opens the software that people can choose: its pictures are in build/win95-test/run/shelf/result. ONLY=shelf runs just that one,
-# and ONLY=find the one that searches the updates and the history.
+# ONLY=find the one that searches the updates and the history,
+# and ONLY=window the one for the window.
 # With build/win9x-next, a client built with -DUPDRAFT_BUILD_VERSION=99.0.0, one more machine replaces its client and window while
 # both run.
 # BUILD=win31-test RUN=run31 tries build/win31-test, a client built with -DUPDRAFT_TEST_WIN31=ON, in a folder of its own: it does on
@@ -167,6 +168,7 @@ cp "$BUILD/Updraft.exe" "$OUT/window/APP/UPDRAFT.EXE"; cp "$BUILD/drive.exe" "$O
   # pauses; asks when to install the failed one, and does not take "soon"; skips it; then ends
   printf 'DRIVE.EXE menu:107 wait:6000 menu:109 wait:1000 ask:soon shot:8ASK.BMP no menu:110 wait:6000 shot:9SKIP.BMP menu:120 > DRIVE3.TXT\r\ncopy APP\\status.ini SKIPPED.INI\r\n'
 } > "$OUT/window/GO.BAT"
+if [ "${ONLY:-}" = window ]; then exec "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/window" 240; fi
 
 # an Updraft package: installed, upgraded, and put back when the third version fails
 mkdir "$OUT/package"

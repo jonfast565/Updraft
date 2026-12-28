@@ -3,7 +3,7 @@
 // | Description: Windows: the resource numbers of the old client's icons, menus, dialogs and         |
 // |              commands.                                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-26                                                                          |
+// | Modified:    2026-12-27                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #define IDI_UPDRAFT 1
@@ -13,6 +13,9 @@
 #define IDD_ASK 5
 #define IDR_TRAY 6
 #define IDD_SETTINGS 7
+#define IDD_MAIN31 24          // Look::kOldDialog higher: the same before Windows 95
+#define IDD_ASK31 25
+#define IDD_SETTINGS31 27
 
 // Menu commands; the buttons that do the same have the same number.
 #define IDM_CHECK 101
@@ -87,3 +90,4 @@
 #define IDC_SAID 241
 #define IDC_JOIN 242
 #define IDC_DISCARD 243
+#define IDC_TAB 250             // and the next ones: before Windows 95, the pages in the order of legacy::Contents::Tab

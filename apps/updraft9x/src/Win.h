@@ -41,6 +41,8 @@ public:
     // One argument as the C runtime of the started program splits it: backslashes only matter before a quote.
     static std::string quoted(const std::string& a);
 
+    static bool makeFolder(const std::string& path); // with those above it; true when it is there afterwards
+
     // A 32-bit program ends with a code that can be trusted; for a 16-bit or DOS one Windows makes one up.
     static bool is32Bit(const std::string& file);
 };

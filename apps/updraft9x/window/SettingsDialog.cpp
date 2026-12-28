@@ -68,7 +68,7 @@ SettingsDialog::SettingsDialog(HINSTANCE program, const std::string& folder)
 void SettingsDialog::open(HWND owner, HINSTANCE program, const std::string& folder)
 {
     SettingsDialog dialog(program, folder);
-    DialogBoxParamA(program, MAKEINTRESOURCEA(IDD_SETTINGS), owner, &SettingsDialog::received,
+    DialogBoxParamA(program, Look::dialog(IDD_SETTINGS), owner, &SettingsDialog::received,
                     reinterpret_cast<LPARAM>(&dialog));
 }
 
@@ -133,6 +133,8 @@ void SettingsDialog::setUp()
     {
         send(id, EM_LIMITTEXT, kMostTyped);
     }
+
+    ListLook::flatten(item(IDC_SETTINGS));
 
     int n = 0;
     for (const char* title : { "Setting", "Value", "From" })

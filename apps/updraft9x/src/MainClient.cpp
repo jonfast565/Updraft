@@ -1,11 +1,13 @@
 #include "MainClient.h"
 
+#include "AdminFolder.h"
 #include "NtService.h"
 #include "NtSystem.h"
 #include "TakeOver.h"
 #include "Win9xHost.h"
 #include "updraft/legacy/Cli.h"
 #include "updraft/legacy/Files.h"
+#include "updraft/legacy/MsiSteps.h"
 
 #include <cstdio>
 #include <string>
@@ -26,9 +28,15 @@ int MainClient::start(const Words& words)
         return code;
     }
 
-    if (words.size() == 2 && words[0] == "take-over")
+    if (words.size() > 1 && legacy::Cli::takesOver(words[0]))
     {
         return takeOver(words);
+    }
+
+    if (win9x::NtService::there() && !words.empty() &&
+        (words[0] == legacy::MsiSteps::kIn || words[0] == legacy::MsiSteps::kOut))
+    {
+        return msiStep(words);
     }
 
     const std::string verb = words.size() == 1 ? words[0] : std::string();
@@ -80,6 +88,33 @@ int MainClient::takeOver(const Words& words)
     return in(folder, words, kPatience);
 }
 
+int MainClient::msiStep(const Words& words)
+{
+    const std::string folder = win9x::Win9xHost::programFolder();
+    win9x::Win9xHost host;
+
+    if (words[0] == legacy::MsiSteps::kOut)
+    {
+        legacy::MsiSteps::out(host, folder);
+        return legacy::Cli::Ok;
+    }
+
+    if (words.size() != 3)
+    {
+        return end("The .msi does this by itself", legacy::Cli::Usage);
+    }
+
+    std::string why;
+
+    // the files as well: they came before the folder was closed, and Power Users may write into Program Files
+    for (const char* file : { "", "\\updraftnt.exe", "\\Updraft.exe", "\\roots.pem" })
+    {
+        why = why.empty() ? win9x::AdminFolder::protect(folder + file) : why;
+    }
+
+    return ended(why.empty() ? legacy::MsiSteps::in(host, folder, words[1], words[2]) : why);
+}
+
 int MainClient::in(const std::string& folder, const Words& words, int patience)
 {
     if (const std::string why = win9x::Win9xHost::distrust(folder); !why.empty())
@@ -87,7 +122,7 @@ int MainClient::in(const std::string& folder, const Words& words, int patience)
         return end(why, legacy::Cli::Exposed);
     }
 
-    const Lock lock(patience);
+    const win9x::ClientLock lock(patience);
     if (!lock)
     {
         return end("Updraft is already running", legacy::Cli::Busy);
