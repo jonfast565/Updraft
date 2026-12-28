@@ -112,7 +112,7 @@ bool SelfUpdate::prepareDir(const SwapDir& d, std::string* err) const
                     fs::perms::owner_read | fs::perms::owner_write | fs::perms::owner_exec, fs::perm_options::replace,
                     ec);
     std::string from = base::Fs::utf8(base::Fs::path(helper).parent_path());
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(__linux__)
     from = base::Fs::utf8(base::Fs::path(from).parent_path() / "lib");
 #endif
 
@@ -144,8 +144,9 @@ bool SelfUpdate::keepPrevious(const SwapPlan& plan, const SwapDir& d, std::strin
 }
 
 // What the helper needs and a fresh system may lack goes with its copy, and it looks for that beside itself. Windows:
-// the MSVC runtime, from the agent's own folder. A Mac: the libraries of others that the agent's package brings, from
-// lib/ beside bin/. Elsewhere none. Our own libraries are in the helper itself: it is about to replace them.
+// the MSVC runtime, from the agent's own folder. A Mac and Linux: the libraries of others that the agent's package
+// brings, from lib/ beside bin/. Elsewhere none. Our own libraries are in the helper itself: it is about to replace
+// them.
 std::vector<std::string> SelfUpdate::runtimeFiles(const std::string& dir)
 {
     std::vector<std::string> out;
@@ -163,6 +164,11 @@ std::vector<std::string> SelfUpdate::runtimeFiles(const std::string& dir)
         }
 #elif defined(__APPLE__)
         if (file.ends_with(".dylib") && !file.starts_with("libupdraft_"))
+        {
+            out.push_back(file);
+        }
+#elif defined(__linux__)
+        if (base::Text::contains(file, ".so") && !file.starts_with("libupdraft_"))
         {
             out.push_back(file);
         }
