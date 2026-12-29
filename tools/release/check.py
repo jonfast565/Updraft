@@ -102,7 +102,10 @@ class Check:
             self.box(platform, path.name, data[128:128 + struct.unpack_from(">I", data, 83)[0]])
         elif path.suffix == ".exe":
             data = path.read_bytes()
-            self.windows("windows-x86" if platform == "old-systems" else platform, path.name, data)
+            if path.name.endswith("windows-3.1.exe"):
+                self.windows16(path.name, data)
+            else:
+                self.windows("windows-x86" if platform == "old-systems" else platform, path.name, data)
             if platform == "old-systems":
                 self.box(platform, path.name, data)
 
@@ -212,6 +215,11 @@ class Check:
         arch = platform.split("-")[1]
         if machine != MACHINE[arch] and not (arch == "arm64" and machine == MACHINE["x64"] and self.arm64ec(head, at)):
             self.fault(f"{name}: is no program for {platform}")
+
+    def windows16(self, name, head):   # Windows 3.1 without Win32s starts 16-bit programs only, and none that asks for a later Windows
+        at = struct.unpack_from("<I", head, 0x3C)[0] if head[:2] == b"MZ" else 0
+        if not 0 < at < len(head) - 0x40 or head[at:at + 2] != b"NE" or head[at + 0x36] != 2 or struct.unpack_from("<H", head, at + 0x3E)[0] > 0x30A:
+            self.fault(f"{name}: is no 16-bit program for Windows 3.1")
 
     def mac(self, name, root):
         for f in root.rglob("*"):
