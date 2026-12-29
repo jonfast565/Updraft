@@ -165,6 +165,8 @@ public:
     {
         Bench bench;
 
+        bench.check(); // the look with which it starts is over: between the two it would rightly take the first
+
         bench.publish("1.0.0", bench.alex);
         bench.publish("1.1.0", bench.alex, 200'000);
 
