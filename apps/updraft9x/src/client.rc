@@ -1,9 +1,14 @@
 #include <windows.h>
+#ifdef UPDRAFT_WIN16
+#include <commctrl.h>
+#endif
 #include "share.h"
 #include "updraft_version.h"
 
 // For Vista and later; older ones do not look. Without it, Vista would guess what this program wants from its name.
+#ifndef UPDRAFT_WIN16
 1 24 "client.manifest"
+#endif
 
 // No letter is underlined: whoever is typing when it opens must not allow anything by that.
 IDD_SHARE_ASK DIALOG 0, 0, 226, 72

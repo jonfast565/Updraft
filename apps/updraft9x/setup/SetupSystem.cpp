@@ -247,7 +247,7 @@ std::string SetupSystem::settle(const std::string& folder, bool starts)
         // with another shell than the Program Manager there may be nobody to make it
         const std::string why = ProgramGroup::make(folder, starts && NtSystem::version() == 0);
 
-        m_advice = why.empty() ? "" : why + "\nThere are no icons: open " + folder + "\\UPDRAFT.EXE.";
+        m_advice = why.empty() ? "" : why + "\nThere are no icons: open " + folder + "\\" + NtSystem::window() + ".";
 
         WriteProfileStringA(kProfile, "Folder", folder.c_str());
     }
@@ -286,7 +286,7 @@ void SetupSystem::unsettle(const std::string&)
 
 bool SetupSystem::open(const std::string& folder)
 {
-    return start("\"" + folder + "\\Updraft.exe\"", folder);
+    return start("\"" + folder + "\\" + NtSystem::window() + "\"", folder);
 }
 
 bool SetupSystem::read(const std::string& file)

@@ -1,5 +1,6 @@
 #include "ProgramGroup.h"
 
+#include "NtSystem.h"
 #include "SystemDll.h"
 
 namespace updraft::win9x
@@ -81,7 +82,7 @@ bool ProgramGroup::leaveStart() const
 std::string ProgramGroup::make(const std::string& folder, bool starts)
 {
     const ProgramGroup manager;
-    const std::string window = folder + "\\UPDRAFT.EXE";
+    const std::string window = folder + "\\" + NtSystem::window();
 
     const auto item = [&](const std::string& line, const std::string& name)
     {
@@ -98,7 +99,7 @@ std::string ProgramGroup::make(const std::string& folder, bool starts)
     }
 
     const bool made = manager.tell("[CreateGroup(\"Updraft\")]") && manager.tell("[ShowGroup(\"Updraft\",1)]") &&
-                      item(window, "Updraft") && item(folder + "\\UNINST.EXE", "Uninstall Updraft");
+                      item(window, "Updraft") && item(folder + "\\" + NtSystem::remover(), "Uninstall Updraft");
 
     return made ? "" : "The Program Manager doesn't answer.";
 }

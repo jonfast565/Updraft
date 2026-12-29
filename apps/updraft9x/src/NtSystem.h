@@ -22,6 +22,8 @@ public:
     static bool shell95(); // the desktop of Windows 95, with shortcuts; Windows and NT 3.x have the Program Manager
     static bool win31();   // Windows 3.1 with Win32s
     static const char* client();                           // the client's file name
+    static const char* window();  // the program with the window, and the one that uninstalls
+    static const char* remover();
     static std::string systemVersion();                    // "4.0.950"
     static bool ended(HANDLE process, DWORD patience);     // waits so many milliseconds for it
     static void yield();                                   // Windows 3.1 runs other programs only when this one lets it

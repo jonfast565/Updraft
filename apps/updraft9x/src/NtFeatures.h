@@ -36,13 +36,13 @@
 #define UPDRAFT_NT_BALLOONS UPDRAFT_NT
 #endif
 
-// Windows 3.1 runs the same client on Microsoft's Win32s, which has no console programs, no locks and no waiting for a
-// program, and its files have names of 8 and 3 letters: there it is updraft3.exe, the same program linked without a
-// console.
+// Windows 3.1 runs the same three programs through small 16-bit ones that lie beside them (win16/): it starts no others.
 #ifndef UPDRAFT_WINDOWS31
 #define UPDRAFT_WINDOWS31 (!UPDRAFT_NT)
 #endif
 #define UPDRAFT_CLIENT31 "updraft3.exe"
+#define UPDRAFT_WINDOW31 "updrwin3.exe"
+#define UPDRAFT_REMOVER31 "uninst3.exe"
 
 // How the client finds the window, to close it before it is replaced.
 #define UPDRAFT_WINDOW_CLASS "UpdraftWindow"

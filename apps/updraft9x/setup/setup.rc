@@ -5,7 +5,9 @@
 
 IDI_UPDRAFT ICON "../window/updraft.ico"
 
+#ifndef UPDRAFT_WIN16   // it has no such thing
 1 24 "setup.manifest"
+#endif
 
 IDB_SIDE BITMAP "side.bmp"
 IDB_SIDE31 BITMAP "side31.bmp"

@@ -40,6 +40,17 @@ bool Uninstaller::goOnAsCopy()
         return false;
     }
 
+    if (NtSystem::win31()) // there the copy is the 16-bit program, and what it starts lies beside it
+    {
+        const std::string program = copy.substr(0, copy.size() - 3) + "32";
+        const std::string starter = SetupSystem::programFolder() + "\\" + NtSystem::remover();
+
+        if (!duplicate(self().c_str(), program.c_str(), FALSE) || !duplicate(starter.c_str(), copy.c_str(), FALSE))
+        {
+            return false;
+        }
+    }
+
     std::string line = "\"" + copy + "\" " + kFrom + SetupSystem::programFolder();
     STARTUPINFOA how = {};
     how.cb = sizeof how;

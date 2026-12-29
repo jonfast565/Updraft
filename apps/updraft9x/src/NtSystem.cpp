@@ -106,6 +106,16 @@ const char* NtSystem::client()
     return win31() ? UPDRAFT_CLIENT31 : UPDRAFT_CLIENT;
 }
 
+const char* NtSystem::window()
+{
+    return win31() ? UPDRAFT_WINDOW31 : "Updraft.exe";
+}
+
+const char* NtSystem::remover()
+{
+    return win31() ? UPDRAFT_REMOVER31 : "UNINST.EXE";
+}
+
 std::string NtSystem::systemVersion()
 {
     OSVERSIONINFOA v = {};
