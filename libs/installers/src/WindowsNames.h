@@ -18,9 +18,6 @@ class WindowsNames
 {
 public:
     static std::string problem(const std::vector<PackedFile>& files); // "" or the first that is wrong, and why
-
-private:
-    static std::string problemOf(const std::string& name);
 };
 
 } // namespace updraft::installers
