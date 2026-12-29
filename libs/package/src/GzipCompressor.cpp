@@ -22,7 +22,7 @@ GzipCompressor::GzipCompressor(int level)
     constexpr int kUnknownSystem = 255;
 
     d->head.os = kUnknownSystem;
-    d->ready = deflateInit2(&d->z, level < 1 || level > 9 ? 9 : level, Z_DEFLATED, 16 + MAX_WBITS, 9,
+    d->ready = deflateInit2(&d->z, level < 0 || level > 9 ? 9 : level, Z_DEFLATED, 16 + MAX_WBITS, 9,
                             Z_DEFAULT_STRATEGY) == Z_OK &&
                deflateSetHeader(&d->z, &d->head) == Z_OK;
 }

@@ -2,26 +2,27 @@
 // | File:        RpmFiles.h                                                                          |
 // | Description: The per-file tags of the main header and the cpio payload, built together.          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "FileEntry.h"
+#include "updraft/installers/PackedFile.h"
 
 #include <cstdint>
 #include <vector>
 
-namespace updraft::nativepkg
+namespace updraft::installers
 {
 
 // The per-file tags of the main header and the cpio payload, built together.
 struct RpmFiles
 {
-    static std::string cpioEntry(std::uint32_t ino, std::uint32_t mode, const std::string& name,
-                                 const std::string& data);
+    // What stands before a file in the archive, padded; its bytes follow, and padding() of them.
+    static std::string cpioHead(std::uint32_t ino, std::uint32_t mode, const std::string& name, std::int64_t size);
+
+    static std::string padding(std::int64_t size); // up to the next four bytes
 
     static std::string hex8(std::uint32_t v);
 
-    std::string payload;
     std::vector<std::string> dirnames;
     std::vector<std::string> basenames;
     std::vector<std::string> digests;
@@ -40,9 +41,9 @@ struct RpmFiles
     std::vector<std::uint16_t> rdevs;
     std::int64_t total = 0;
 
-    void add(const FileEntry& f, std::uint32_t ino);
+    static std::uint32_t mode(const PackedFile& file); // with what kind of thing it is
+
+    void add(const PackedFile& file, std::uint32_t ino, const std::string& digest);
 };
 
-} // namespace updraft::nativepkg
-
-using namespace updraft;
+} // namespace updraft::installers

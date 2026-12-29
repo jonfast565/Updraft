@@ -10,6 +10,8 @@
 #include "updraft/base/JsonParseOptions.h"
 #include "updraft/base/ScratchDir.h"
 #include "updraft/base/Text.h"
+#include "updraft/installers/DebWriter.h"
+#include "updraft/installers/RpmWriter.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -87,25 +89,30 @@ int LinuxPackageCommand::run(const std::vector<std::string>& args)
         return code;
     }
 
-    const std::string bytes =
-        m_rpm ? nativepkg::LinuxPackage::buildRpm(spec, &why) : nativepkg::LinuxPackage::buildDeb(spec, &why);
-
-    if (bytes.empty())
-    {
-        return fail(why);
-    }
-
     std::error_code ec;
     const std::string outPath =
         base::Fs::utf8(std::filesystem::absolute(base::Fs::path(line.value("output")), ec).lexically_normal());
 
-    if (!base::Fs::writeFileAtomic(outPath, bytes, base::Fs::Access::KeepOrShared, &why))
+    const std::string unfinished = outPath + ".part";
+    const installers::LinuxContents contents = nativepkg::LinuxPackage::contents(spec);
+
+    why =
+        m_rpm ? installers::RpmWriter::write(contents, unfinished) : installers::DebWriter::write(contents, unfinished);
+
+    if (why.empty())
     {
-        return fail("cannot write " + outPath);
+        std::filesystem::rename(base::Fs::path(unfinished), base::Fs::path(outPath), ec);
+        why = ec ? "cannot write " + outPath : "";
     }
 
-    std::cout << "wrote " << outPath << " (" << nativepkg::LinuxPackage::debianName(spec.product) << " "
-              << nativepkg::LinuxPackage::nativeVersion(spec.version) << ", " << spec.arch << ")\n";
+    std::filesystem::remove(base::Fs::path(unfinished), ec);
+
+    if (!why.empty())
+    {
+        return fail(why);
+    }
+
+    std::cout << "wrote " << outPath << " (" << contents.name << " " << contents.version << ", " << spec.arch << ")\n";
     return kOk;
 }
 

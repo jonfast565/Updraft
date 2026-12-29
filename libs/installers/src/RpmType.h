@@ -2,11 +2,11 @@
 // | File:        RpmType.h                                                                           |
 // | Description: The enum RpmType                                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 
-namespace updraft::nativepkg
+namespace updraft::installers
 {
 
 enum RpmType
@@ -19,6 +19,4 @@ enum RpmType
     kI18n = 9
 };
 
-} // namespace updraft::nativepkg
-
-using namespace updraft;
+} // namespace updraft::installers

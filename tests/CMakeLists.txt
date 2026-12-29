@@ -571,11 +571,12 @@ updraft_add_test(tst_trust_file SOURCES agent/TrustFileMachine.cpp agent/TrustFi
 updraft_add_test(tst_own_setup SOURCES agent/TstOwnSetup.cpp LIBS Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 updraft_add_test(tst_home_updates SOURCES agent/TrustFileMachine.cpp agent/TstHomeUpdates.cpp LIBS Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 updraft_add_test(tst_script_languages SOURCES agent/TstScriptLanguages.cpp LIBS Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
-updraft_add_test(tst_linux_packaging SOURCES setup/TstLinuxPackaging.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/LinuxPackage.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/LinuxPackageCommand.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/NativePackaging.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/RpmFiles.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/RpmHeader.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/PackageScript.cpp
-                 LIBS Updraft::package Updraft::uds_lang Updraft::uds_runtime Updraft::agent Updraft::certs)
+updraft_add_test(tst_linux_packaging SOURCES setup/TstLinuxPackaging.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/LinuxPackage.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/LinuxPackageCommand.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/NativePackaging.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/PackageScript.cpp
+                 LIBS Updraft::installers Updraft::package Updraft::uds_lang Updraft::uds_runtime Updraft::agent Updraft::certs)
 target_include_directories(tst_linux_packaging PRIVATE ${CMAKE_SOURCE_DIR}/apps/updraftctl)
 target_compile_definitions(tst_linux_packaging PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_linux_packaging updraftctl)
+updraft_add_test(tst_linux_installers SOURCES installers/TstLinuxInstallers.cpp LIBS Updraft::installers updraft_testsupport)
 
 updraft_add_test(tst_policy_publisher SOURCES publish/Bench.cpp publish/TstPolicyPublisher.cpp LIBS Updraft::publish updraft_testsupport)
 updraft_add_test(tst_publish SOURCES publish/TstPublish.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/HttpSync.cpp LIBS Updraft::publish Updraft::agent Updraft::package Updraft::uds_lang Updraft::io_curl updraft_testsupport)

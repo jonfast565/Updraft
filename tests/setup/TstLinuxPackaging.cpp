@@ -16,9 +16,13 @@
 #include "support/TextOps.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Environment.h"
+#include "updraft/base/Fs.h"
 #include "updraft/base/LegacyDigest.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
+#include "updraft/installers/DebWriter.h"
+#include "updraft/installers/LinuxNames.h"
+#include "updraft/installers/RpmWriter.h"
 
 #include <cstdint>
 #include <iterator>
@@ -31,33 +35,32 @@ using namespace updraft::nativepkg;
 namespace
 {
 
-// The writer works on std::string; the readers below on Qt types.
 std::string buildDeb(const Spec& s, std::string* why)
 {
-    std::string text;
-    const std::string deb = LinuxPackage::buildDeb(s, &text);
-    *why = text;
+    const ::updraft::test::TempDir work;
+    const std::string file = work.path() + "/made.deb";
+    *why = updraft::installers::DebWriter::write(LinuxPackage::contents(s), file);
 
-    return deb;
+    return why->empty() ? updraft::base::Fs::readFile(file, 1 << 24).value_or("") : std::string();
 }
 
 std::string buildRpm(const Spec& s, std::string* why)
 {
-    std::string text;
-    const std::string rpm = LinuxPackage::buildRpm(s, &text);
-    *why = text;
+    const ::updraft::test::TempDir work;
+    const std::string file = work.path() + "/made.rpm";
+    *why = updraft::installers::RpmWriter::write(LinuxPackage::contents(s), file);
 
-    return rpm;
+    return why->empty() ? updraft::base::Fs::readFile(file, 1 << 24).value_or("") : std::string();
 }
 
 std::string nativeVersion(const char* v)
 {
-    return LinuxPackage::nativeVersion(v);
+    return updraft::installers::LinuxNames::version(v);
 }
 
 std::string debianName(const char* v)
 {
-    return LinuxPackage::debianName(v);
+    return updraft::installers::LinuxNames::package(v);
 }
 
 std::string setupDirFor(const char* v)

@@ -1,12 +1,10 @@
 #include "RpmHeader.h"
 
 #include "RpmType.h"
-#include "updraft/base/Json.h"
-#include "updraft/base/JsonParseOptions.h"
 
 #include <algorithm>
 
-namespace updraft::nativepkg
+namespace updraft::installers
 {
 
 void RpmHeader::strings(int tag, const std::vector<std::string>& v)
@@ -98,11 +96,4 @@ std::string RpmHeader::build(int regionTag) const
     return text + regionIndex + index + store;
 }
 
-} // namespace updraft::nativepkg
-
-namespace
-{
-
-using namespace updraft;
-
-}
+} // namespace updraft::installers

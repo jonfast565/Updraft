@@ -102,6 +102,16 @@ bool TarWriter::addEntry(const TarEntry& e, std::string* err)
         return false;
     }
 
+    if (e.linkName.size() > 100)
+    {
+        if (err)
+        {
+            *err = "a link leads too far for the package format (max 100 bytes): " + e.path;
+        }
+
+        return false;
+    }
+
     char h[TarFormat::kBlock];
 
     fillHeader(h, e, size, name, prefix);

@@ -2,7 +2,7 @@
 // | File:        RpmHeader.h                                                                         |
 // | Description: Builds the binary header of an rpm package, tag by tag, with its region entry.      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "RpmType.h"
@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace updraft::nativepkg
+namespace updraft::installers
 {
 
 class RpmHeader
@@ -58,6 +58,4 @@ private:
     std::vector<Entry> m_entries;
 };
 
-} // namespace updraft::nativepkg
-
-using namespace updraft;
+} // namespace updraft::installers

@@ -12,10 +12,10 @@ std::uint32_t LegacyDigest::rotl(std::uint32_t x, int n)
 }
 
 // The message padded to whole 64-byte blocks, its bit length appended little- or big-endian.
-std::string LegacyDigest::padded(std::string_view data, bool bigEndianLength)
+std::string LegacyDigest::padded(std::string_view data, bool bigEndianLength, std::uint64_t before)
 {
     std::string text(data);
-    const std::uint64_t bits = std::uint64_t(data.size()) * 8;
+    const std::uint64_t bits = (before + data.size()) * 8;
     text += char(0x80);
 
     while (text.size() % 64 != 56)
@@ -53,17 +53,38 @@ void LegacyDigest::put(std::string& out, std::uint32_t v, bool bigEndian)
 
 std::string LegacyDigest::md5(std::string_view data)
 {
-    std::uint32_t state[4] = { 0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476 };
+    Md5 sum;
 
-    const std::string text = padded(data, false);
+    sum.add(data);
+    return sum.finish();
+}
+
+void LegacyDigest::Md5::add(std::string_view data)
+{
+    m_rest.append(data);
+    m_size += data.size();
+
+    std::size_t block = 0;
+
+    for (; block + 64 <= m_rest.size(); block += 64)
+    {
+        addMd5Block(m_rest, block, m_state);
+    }
+
+    m_rest.erase(0, block);
+}
+
+std::string LegacyDigest::Md5::finish()
+{
+    const std::string text = padded(m_rest, false, m_size - m_rest.size());
     for (std::size_t block = 0; block < text.size(); block += 64)
     {
-        addMd5Block(text, block, state);
+        addMd5Block(text, block, m_state);
     }
 
     std::string out;
 
-    for (const std::uint32_t part : state)
+    for (const std::uint32_t part : m_state)
     {
         put(out, part, false);
     }

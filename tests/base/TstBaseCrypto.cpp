@@ -64,6 +64,16 @@ public:
         UPDRAFT_COMPARE(Crypto::toHex(LegacyDigest::md5(
                             "12345678901234567890123456789012345678901234567890123456789012345678901234567890")),
                         std::string("57edf4a22be3c955ac49da2e2107b67a"));
+
+        const std::string text(1000, 'x');
+        LegacyDigest::Md5 pieces;
+
+        for (std::size_t at = 0; at < text.size(); at += 37)
+        {
+            pieces.add(std::string_view(text).substr(at, 37));
+        }
+
+        UPDRAFT_COMPARE(Crypto::toHex(pieces.finish()), Crypto::toHex(LegacyDigest::md5(text)));
         UPDRAFT_COMPARE(Crypto::toHex(LegacyDigest::sha1("abc")),
                         std::string("a9993e364706816aba3e25717850c26c9cd0d89d"));
         UPDRAFT_COMPARE(Crypto::toHex(LegacyDigest::sha1("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")),
