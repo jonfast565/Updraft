@@ -38,7 +38,8 @@ public:
     ~QtFleetClient() override;
 
     // https, or http to localhost (tests, local servers). Returns an empty string when accepted, else why not.
-    QString setServer(const QUrl& base, const QByteArray& adminToken);
+    // Nobody is signed in there then.
+    QString setServer(const QUrl& base);
     QString setSession(const QUrl& base, const fleet_client::Session& session); // the same, signed in
 
     const std::string& token() const { return m_client.token(); }

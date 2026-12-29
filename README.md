@@ -230,7 +230,8 @@ updraftctl policy promote acme-app 1.4.2 --file /srv/updates/channels.json
 updraftctl fleet init --policy-repo acme/policy --root root.pem --product acme-app=acme/acme-app --server https://fleet.example.com -o agent.json
 
 # fleet: what the agents report, and a warning before widening a rollout that is failing
-updraftfleetd --port 8444 --data fleet.sqlite --admin-token-file FILE [--tls cert.pem --tls-key key.pem]
+updraftfleetd --port 8444 --data fleet.sqlite [--tls cert.pem --tls-key key.pem]
+updraftfleetd user add alice --role admin --data fleet.sqlite     # the first person who can sign in (docs/accounts.md)
 # --tls: a PEM certificate chain and a PEM key (RSA or EC), served with OpenSSL 3 (TLS 1.2 and 1.3)
 # the fleet server links no Qt; SIGINT / SIGTERM stop it cleanly
 # hand out an approved update folder to agents at /updates/, for old systems also over plain HTTP and gopher (docs/old-systems.md):
@@ -251,16 +252,16 @@ updraftctl cert status --server https://fleet.example.com                       
 updraftctl cert renew  --server https://fleet.example.com --root root.pem --root-key root.key   # every waiting renewal, about four times a year
 # each person signs in with an account of their own (docs/accounts.md); the first one is made on the server's machine:
 updraftfleetd user add alice --role admin --data fleet.sqlite
-updraftctl fleet login --server https://fleet.example.com --user alice      # then the fleet commands need no --token-file; --sso for a company login
+updraftctl fleet login --server https://fleet.example.com --user alice      # the fleet commands use this sign-in; --sso for a company login
 # let AI clients use it with access keys that people make (docs/mcp.md): --mcp
 #   and let them sign people in on a page of the server instead: --mcp-sign-in https://fleet.example.com
 # or a database url instead of --data: --db-url sqlite:///var/lib/updraft/fleet.db | --db-url postgres://user:pw@host/fleet
 # ageing data out (off until set; see "What the fleet server keeps") and sending the server's record on
 #   --keep-output-days 30 --max-output-mib 2048 --keep-reports-days 180 --keep-commands-days 90 --keep-audit-days 365
 #   --webhook https://hooks.example.com/updraft --webhook-secret-file /etc/updraft/webhook.secret --syslog
-updraftctl fleet audit --server https://fleet.example.com --token-file FILE [--after N] [--limit M] [--json]   # the server's own record
-updraftctl fleet status --server https://fleet.example.com --token-file FILE [--product P] [--channel C] [--stale-days 7] [--json]
-updraftctl policy rollout acme-app 50 … --fleet-server https://fleet.example.com --fleet-token-file FILE [--max-failure-rate 0.05]
+updraftctl fleet audit --server https://fleet.example.com [--after N] [--limit M] [--json]   # the server's own record
+updraftctl fleet status --server https://fleet.example.com [--product P] [--channel C] [--stale-days 7] [--json]
+updraftctl policy rollout acme-app 50 … --fleet-server https://fleet.example.com [--max-failure-rate 0.05]
 
 # macOS: a signable setup app, a disk image and an Installer package for MDM (needs -DUPDRAFT_MAC_PACKAGING, on by default on macOS)
 updraftctl macapp dist/app.upkg -o Acme.app --sign-cmd "codesign --force --deep --options runtime -s 'Developer ID Application: …' {file}"
@@ -360,7 +361,7 @@ when it changes (and at least daily): per product what is installed, what is dow
 `fleet status` shows "downloaded: 2.0.0 ×412 (scheduled)" and "installs at: … ×412" per product. Reports wait in the state database while the server is unreachable (at most 100, oldest
 dropped first) and go out oldest first, 20 per request, at the next check; `status` shows `reportsQueued`. A `400`/`413`
 answer drops the batch (it would never succeed); any other failure keeps it. `updraftfleetd` stores them in
-SQLite; `GET /admin/fleet` (every `/admin/` address needs a [signed-in person](docs/accounts.md) with the right role, or the shared admin token) returns per product the machines, machines per current version, failures by
+SQLite; `GET /admin/fleet` (every `/admin/` address needs a [signed-in person](docs/accounts.md) with the right role) returns per product the machines, machines per current version, failures by
 version and error code, rollbacks, machines not seen for `stale_days`, and the newest version's attempts and failure
 rate. `policy promote`/`rollout` with `--fleet-server` print a warning when that rate is above `--max-failure-rate`
 (default 0.05); they still write the policy.
@@ -473,10 +474,10 @@ shrink it once, stop the server and run `sqlite3 fleet.sqlite "PRAGMA auto_vacuu
 space as the file). On PostgreSQL autovacuum does this. Backups keep what was in them.
 **The server's record.** `updraftfleetd` writes down what admins ask of it: commands taken (id, action, product, targets, serial, and the
 account and the SHA-256 of the key; checked when the server has the root certificate, `--root root.pem`) or refused, rule changes, script texts, output and
-install logs read (once per 10 minutes for the same one), requests refused (10 a minute of each kind: a machine that could not prove itself, wrong admin token, refused
+install logs read (once per 10 minutes for the same one), requests refused (10 a minute of each kind: a machine that could not prove itself, no valid sign-in, refused
 admin requests; then a count) and
-what each sweep removed. No tokens, script text, output or addresses go in. Each entry names the account that acted (`by`), or "shared admin token"; sign-ins, failed ones (10 a minute, then a count) and account changes are in it too. Read it with
-`GET /admin/audit?after=N&limit=M` (admin token; at most 500 entries, oldest first; without `after` the newest ones; `next`, `more`,
+what each sweep removed. No tokens, script text, output or addresses go in. Each entry names the account that acted (`by`); sign-ins, failed ones (10 a minute, then a count) and account changes are in it too. Read it with
+`GET /admin/audit?after=N&limit=M` (operator; at most 500 entries, oldest first; without `after` the newest ones; `next`, `more`,
 `first`), `updraftctl fleet audit` or the console's Activity page. It is the server's word: whoever runs it can change it.
 **Sending the record on.** Off by default. `--webhook URL` posts each entry as JSON to an https address (http only to this machine), with
 `X-Updraft-Signature: sha256=<hex>`, the HMAC-SHA256 of the exact body. The secret (16 bytes or more) comes from
@@ -506,7 +507,7 @@ outlive the policy: the next check returns the machine to the policy's target, s
 
 **Staged rollouts.** `updraftctl fleet rollout` and the console's Rollouts page take a new version, a script or an OS packages
 job through rings, for example 5%, then 25% after 4 healthy hours, then everyone. A ring advances only when someone approves it;
-the server keeps no plan and never advances one. `GET /admin/rollout?product=&version=&after=` (or `?commands=a,b`, admin token)
+the server keeps no plan and never advances one. `GET /admin/rollout?product=&version=&after=` (or `?commands=a,b`)
 gives each machine's latest reported outcome, nothing the agents did not already send. Version rollouts need the agents'
 `report.url` with `state` on (the default); script and package rollouts need `report.commands` as well.
 See [docs/fleet-console.md](docs/fleet-console.md#staged-rollouts).
@@ -679,26 +680,26 @@ approve). The approval key can be [kept on your computer](docs/approval-keys.md)
 [results](docs/fleet-console.md#results) puts what a command came to on every machine together. The same operations exist for scripts:
 
 ```
-updraftctl fleet machines   --server URL --token-file FILE [--json | --csv]
+updraftctl fleet machines   --server URL [--json | --csv]
 updraftctl fleet machines   ... --where 'disk.free < 10 GB'            # those a condition holds for; fleet push takes --where too
-updraftctl fleet except --server URL --token-file FILE --rule ID --machine ID --until 2027-03-01 --reason "New disk ordered"   # may fail it until then
-updraftctl fleet doctor MACHINE --server URL --token-file FILE                   # why a machine does not answer, and which setting its owner would change
+updraftctl fleet except --server URL --rule ID --machine ID --until 2027-03-01 --reason "New disk ordered"   # may fail it until then
+updraftctl fleet doctor MACHINE --server URL                   # why a machine does not answer, and which setting its owner would change
 updraftctl fleet forget ID --server URL                                      # a machine that is gone for good; needs an admin's sign-in
-updraftctl fleet wake ID --server URL --token-file FILE --key FILE               # through a machine that is awake there (docs/wake.md)
-updraftctl fleet tag --server URL --token-file FILE --machine ID --add lab      # tags and notes live on the server; push --tag lab names the machines
-updraftctl fleet compliance --server URL --token-file FILE [--json | --csv] [--fail-on-noncompliant]   # exit 1 for CI
-updraftctl fleet rollout create --server URL --token-file FILE --product P --version V --policy-file channels.json \
+updraftctl fleet wake ID --server URL --key FILE               # through a machine that is awake there (docs/wake.md)
+updraftctl fleet tag --server URL --machine ID --add lab      # tags and notes live on the server; push --tag lab names the machines
+updraftctl fleet compliance --server URL [--json | --csv] [--fail-on-noncompliant]   # exit 1 for CI
+updraftctl fleet rollout create --server URL --product P --version V --policy-file channels.json \
                                 --ring group:canary,soak=1h --ring 25%,soak=4h,max-failures=10%,min-results=5 --ring everyone
 updraftctl fleet rollout create ... --script fix.sh | --install NAME   # stage a script or an OS packages job instead
-updraftctl fleet rollout show ID --token-file FILE [--json]              # what each ring reported; exit 3 when halted
-updraftctl fleet rollout advance ID --token-file FILE --key KEY [--override REASON] [--dry-run]   # approves ONE ring: the next
+updraftctl fleet rollout show ID [--json]              # what each ring reported; exit 3 when halted
+updraftctl fleet rollout advance ID --key KEY [--override REASON] [--dry-run]   # approves ONE ring: the next
 updraftctl fleet rollout recall ID --key KEY                         # approves the version's recall and takes the plan's pins out
-updraftctl fleet push --server URL --token-file FILE --key KEY --action install --product P --version V --group lab [--dry-run]
+updraftctl fleet push --server URL --key KEY --action install --product P --version V --group lab [--dry-run]
 # asks first where the machines are the server's word: --tag, --where, a script to a group or everyone, a name nobody vouched for
 updraftctl fleet push ... --action run-script --script provision.sh [--interpreter NAME] [--arg A] [--timeout-min 30] \
                           [--check "nginx:program:/usr/bin/pgrep nginx"] [--check done:output-contains:READY]
 updraftctl fleet push ... --action run-script --script report.sh --when "every weekday at 09:00 and 17:00" [--from DATE] --until DATE   # prints the next runs first
-updraftctl fleet schedules --server URL --token-file FILE [--ended] [--json]   # every script that runs by itself, and how it went
+updraftctl fleet schedules --server URL [--ended] [--json]   # every script that runs by itself, and how it went
 updraftctl fleet push ... --action fetch --url https://mirror.example.com/os.iso (--sha256 HEX --size BYTES | --from-file os.iso) [--name F]
 updraftctl fleet push ... --action netboot --profiles profiles.json   # the boot server's profiles; {"profiles": []} clears them
 updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows|proxmox --dir DIR [--arch arm64] [--hypervisor vmware|qemu]
@@ -713,9 +714,9 @@ updraftctl fleet push ... --action macro --macro macro.json   # play mouse and k
 updraftctl fleet macro check macro.json                                      # is this macro valid? nothing is sent
 updraftctl fleet vm example --hypervisor fusion|utm|libvirt|hyperv|tart|virtualbox|proxmox|qemu [--guest debian|windows] --dir DIR   # a VM, its netboot profile and answer file
 updraftctl fleet push ... --wait [--timeout 20m] [--group-output] [--format csv]   # any action, then the combined results of every machine
-updraftctl fleet results  --server URL --token-file FILE COMMAND... [--wait] [--group] [--format text|csv|json]   # the same for an earlier push
-updraftctl fleet output   --server URL --token-file FILE (--command ID | --log ID) --machine M [--follow]   # exit 1 unless it passed
-updraftctl fleet installs --server URL --token-file FILE --machine M [--json]
+updraftctl fleet results  --server URL COMMAND... [--wait] [--group] [--format text|csv|json]   # the same for an earlier push
+updraftctl fleet output   --server URL (--command ID | --log ID) --machine M [--follow]   # exit 1 unless it passed
+updraftctl fleet installs --server URL --machine M [--json]
 ```
 
 `--server` may be left out: `$UPDRAFT_FLEET_SERVER` is used, else the server `fleet login` last signed in to (its address only, in
@@ -886,7 +887,7 @@ Two flags, both off by default:
 - **They are built with WiX 5** (`dotnet tool install --global wix --version 5.0.2`, `wix extension add --global WixToolset.UI.wixext/5.0.2`): later versions have a licence to accept or to pay for.
 - **Group Policy and Intune:** `msiexec /i Updraft-….msi /qn CONFIG=C:\path\agent.json` starts the agent from that config when the machine has none. `ADDLOCAL=Main,Fleet,Autostart` chooses the parts; without it only the agent and its window are installed. A newer `.msi` replaces an older one and keeps the parts; uninstall with `msiexec /x` or Add/Remove Programs.
 - **Uninstalling** keeps `%ProgramData%\Updraft` (the agent's config and state) and `%ProgramData%\Updraft Fleet Server` (the fleet's data); the console's settings live in each user's profile.
-- **The fleet server's service** writes `server.json` on its first start (`--config FILE` makes one when missing): `bind` 127.0.0.1, port 8444, `fleet.sqlite` beside it, and a fresh `admin_token`, readable only by Administrators and the service. To serve agents on other machines, set `bind`, `tls` and `tls_key` there and open the port in the firewall. Keys: `bind`, `port`, `data`, `db_url`, `admin_token`, `tls`, `tls_key`, `updates`, `updates_upload`, `updates_limit` (GiB), `updates_port`, `gopher_port`, `updates_bind`, `old_clients_port`, `root`, `signer`, `sso` ([company sign-in](docs/accounts.md#company-sign-in-single-sign-on)); options on the command line win over the file. Make the first account as Administrator: `updraftfleetd user add NAME --role admin --config "%ProgramData%\Updraft Fleet Server\server.json"`.
+- **The fleet server's service** writes `server.json` on its first start (`--config FILE` makes one when missing): `bind` 127.0.0.1, port 8444, `fleet.sqlite` beside it, readable only by Administrators and the service. To serve agents on other machines, set `bind`, `tls` and `tls_key` there and open the port in the firewall. Keys: `bind`, `port`, `data`, `db_url`, `tls`, `tls_key`, `updates`, `updates_upload`, `updates_limit` (GiB), `updates_port`, `gopher_port`, `updates_bind`, `old_clients_port`, `root`, `signer`, `sso` ([company sign-in](docs/accounts.md#company-sign-in-single-sign-on)); options on the command line win over the file. Make the first account as Administrator: `updraftfleetd user add NAME --role admin --config "%ProgramData%\Updraft Fleet Server\server.json"`.
 - Network-booted Windows machines can take the agent as the `.msi` too: name it as the profile's `agent` ([docs/windows.md](docs/windows.md)).
 - Signing: `-DUPDRAFT_SIGN_COMMAND=...` signs the `.msi` files.
 

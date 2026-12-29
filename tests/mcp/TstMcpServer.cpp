@@ -5,6 +5,7 @@
 #include "../../apps/updraft-fleet-server/McpDoor.h"
 #include "../fleet_server/ApprovalBench.h"
 #include "support/Answered.h"
+#include "support/CtlSession.h"
 #include "support/TestCatalogue.h"
 #include "support/TestUtil.h"
 #include "updraft/accounts/Access.h"
@@ -320,10 +321,7 @@ public:
         UPDRAFT_COMPARE(bench.c.post(key, ping).status, 200);
 
         for (const std::string& no :
-        {
-            std::string(), std::string("shared"), bench.op, key + "0", key.substr(0, key.size() - 1),
-            std::string("updraft_key_")
-        })
+             { std::string(), bench.op, key + "0", key.substr(0, key.size() - 1), std::string("updraft_key_") })
         {
             UPDRAFT_COMPARE(bench.c.post(no, ping).status, 401);
         }
@@ -530,8 +528,6 @@ public:
         {
             REQUIRE_MESSAGE(make(Json(good).set("name", "other").set(field, value), bench.op).status == 400, field);
         }
-
-        UPDRAFT_COMPARE(bench.s.call("POST", "/admin/access-keys", "shared", good).status, 403);
     }
 
     void readsTheFleet()
@@ -950,12 +946,10 @@ public:
 
         const auto run = [&](std::vector<std::string> args)
         {
+            test::CtlSession::use(bench.op);
             args.insert(args.begin(), { "fleet", "drafts" });
             args.insert(args.end(),
-            {
-                "--server", bench.s.base(), "--token-file", ::updraft::test::tokenFile(bench.op), "--root",
-                at("root.pem"), "--trust", at("trust.json")
-            });
+                        { "--server", bench.s.base(), "--root", at("root.pem"), "--trust", at("trust.json") });
 
             const auto result = test::Answered::run(UPDRAFTCTL_EXE, args, answer);
 

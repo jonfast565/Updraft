@@ -17,26 +17,26 @@ using sealed_script::PageReader;
 using sealed_script::Recipients;
 using sealed_script::ScriptSealer;
 
-std::optional<SealedCommand::Enrolled> SealedCommand::enrolled(const base::CommandLine& p, const Server& server,
+std::optional<SealedCommand::Enrolled> SealedCommand::enrolled(const base::CommandLine& p, const std::string& server,
                                                                std::string* why)
 {
-    const auto fleet = TrustOption::fleet(p, TrustOption::fromServer(server.url), why);
+    const auto fleet = TrustOption::fleet(p, TrustOption::fromServer(server), why);
     const auto ring = fleet ? MachinesCommand::ringFor(p, why) : nullptr;
-    const auto list = ring ? FleetCommand::callRaw(server.url, FleetCommand::tokenFor(server.url, server.tokenFile),
-                                                   "GET", "/admin/enrolment", {}, why)
-                           : std::nullopt;
+    const auto list =
+        ring ? FleetCommand::callRaw(server, FleetCommand::tokenFor(server), "GET", "/admin/enrolment", {}, why)
+             : std::nullopt;
 
     return list ? std::optional(keys::MachineDesk(*ring, *fleet).read(*list)) : std::nullopt;
 }
 
-std::shared_ptr<SealedCommand> SealedCommand::prepare(const base::CommandLine& p, const Server& server,
+std::shared_ptr<SealedCommand> SealedCommand::prepare(const base::CommandLine& p, const std::string& server,
                                                       std::string* why)
 {
     auto command = std::make_shared<SealedCommand>();
     auto joined = enrolled(p, server, why);
-    const auto machines = joined ? FleetCommand::call(server.url, FleetCommand::tokenFor(server.url, server.tokenFile),
-                                                      "GET", "/admin/machines", {}, why)
-                                 : std::nullopt;
+    const auto machines =
+        joined ? FleetCommand::call(server, FleetCommand::tokenFor(server), "GET", "/admin/machines", {}, why)
+               : std::nullopt;
 
     if (!machines)
     {
@@ -112,7 +112,7 @@ bool SealedCommand::agreed(const fleet::CommandTarget& target, bool leaveOut) co
         "?");
 }
 
-std::vector<std::string> SealedCommand::machineKeys(const base::CommandLine& p, const Server& server,
+std::vector<std::string> SealedCommand::machineKeys(const base::CommandLine& p, const std::string& server,
                                                     const std::string& machine)
 {
     std::string why;
@@ -133,7 +133,8 @@ std::vector<std::string> SealedCommand::machineKeys(const base::CommandLine& p, 
     return it == all->end() ? std::vector<std::string>() : it->keys;
 }
 
-std::shared_ptr<PageReader> SealedCommand::reader(const base::CommandLine& p, const Server& server, std::string* why)
+std::shared_ptr<PageReader> SealedCommand::reader(const base::CommandLine& p, const std::string& server,
+                                                  std::string* why)
 {
     const auto known = std::make_shared<std::map<std::string, std::vector<std::string>>>();
 
@@ -151,7 +152,7 @@ std::shared_ptr<PageReader> SealedCommand::reader(const base::CommandLine& p, co
     {
         // asked for when that decides how output is read
         std::string missing;
-        if (!*found && !(*found = TrustOption::find(p, TrustOption::fromServer(server.url), &missing)))
+        if (!*found && !(*found = TrustOption::find(p, TrustOption::fromServer(server), &missing)))
         {
             std::cerr << "note: it can't be told who approved this: " << missing << "\n";
 

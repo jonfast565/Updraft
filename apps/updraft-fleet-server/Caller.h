@@ -2,7 +2,7 @@
 // | File:        Caller.h                                                                            |
 // | Description: Who is making a request.                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/accounts/AccessKey.h"
@@ -19,7 +19,6 @@ struct Caller
     enum class Kind
     {
         Nobody,
-        SharedToken,
         Person,
         Lapsed,
         Program
@@ -31,10 +30,7 @@ struct Caller
     bool client = false;              // Program: connected on the sign-in page (ClientGrants.h), not with an access key
     std::string owes;                 // "password" or "two-factor": what must be settled before anything else
 
-    updraft::accounts::Role role() const
-    {
-        return kind == Kind::SharedToken ? updraft::accounts::Role::Admin : account.role;
-    }
+    updraft::accounts::Role role() const { return account.role; }
 
     // Whether they may read what is for operators: script texts, output.
     bool readsScripts() const
@@ -43,12 +39,9 @@ struct Caller
                (kind != Kind::Program || key.may(updraft::accounts::KeyScope::Private));
     }
 
-    // How an action is attributed: the user name, "alex via key laptop", "alex via client Claude Code (claude.ai)", or
-    // "shared admin token".
+    // How an action is attributed: the user name, "alex via key laptop" or "alex via client Claude Code (claude.ai)".
     std::string label() const
     {
-        return kind == Kind::SharedToken ? "shared admin token"
-               : kind == Kind::Program   ? account.name + (client ? " via client " : " via key ") + key.name
-                                         : account.name;
+        return kind == Kind::Program ? account.name + (client ? " via client " : " via key ") + key.name : account.name;
     }
 };

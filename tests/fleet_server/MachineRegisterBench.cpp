@@ -19,7 +19,7 @@ EnrolCode MachineRegisterBench::code(int uses, const std::string& only, std::chr
         json.set("machine", only);
     }
 
-    const auto answer = s.call("POST", "/admin/enrolment/codes", "shared", json);
+    const auto answer = s.call("POST", "/admin/enrolment/codes", s.anAdmin(), json);
 
     REQUIRE_MESSAGE(answer.status == 200, answer.text);
     return code;
@@ -70,7 +70,7 @@ Hand MachineRegisterBench::joined(const std::string& machine)
 
 base::Json MachineRegisterBench::listed(const std::string& machine)
 {
-    const base::Json all = s.call("GET", "/admin/enrolment", "shared").body;
+    const base::Json all = s.call("GET", "/admin/enrolment", s.anAdmin()).body;
     for (const base::Json& m : all["machines"].array())
     {
         if (m["machine"].asString() == machine)

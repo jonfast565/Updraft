@@ -133,10 +133,10 @@ void DeskRelay::admit(const Command& c, const Holder& by)
 std::string DeskRelay::ticket(const std::string& session, const Holder& who) const
 {
     const auto it = m_holders.find(session);
+    const bool theirs = !who.account.empty() && it != m_holders.end() && it->second == who;
 
-    return m_relay && it != m_holders.end() && it->second == who && m_relay->has(session)
-               ? updraft::fleet::RelayTicket::viewer(m_viewerKey, session)
-               : std::string();
+    return m_relay && theirs && m_relay->has(session) ? updraft::fleet::RelayTicket::viewer(m_viewerKey, session)
+                                                      : std::string();
 }
 
 std::string DeskRelay::machineTicket(const std::string& session) const

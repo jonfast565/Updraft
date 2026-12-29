@@ -231,9 +231,9 @@ void SignInModel::offer(const SignIn::Options& o)
 {
     m_options = o;
 
-    if (o.reached && !o.accounts)
+    if (o.reached && !o.fleetServer)
     {
-        m_problem = tr("This server has no accounts yet (it is older). Use its admin token.");
+        m_problem = tr("There is no fleet server at this address.");
     }
 
     emit changed();
@@ -301,51 +301,6 @@ void SignInModel::withCompany(const QString& server)
     };
 
     m_approving->sso(m_options, openBrowser, mine(&SignInModel::answered));
-}
-
-void SignInModel::askForToken(const QString& server)
-{
-    if (!m_busy && use(server))
-    {
-        go(Token);
-    }
-}
-
-void SignInModel::withToken(const QString& server, const QString& token)
-{
-    if (m_busy || !use(server))
-    {
-        return;
-    }
-
-    const std::string typed = token.trimmed().toStdString();
-    const std::string used =
-        typed.empty() ? SavedSession::sharedToken(*m_store, m_approving->server()).value_or(std::string()) : typed;
-
-    if (used.empty())
-    {
-        return say(tr("Enter the admin token."));
-    }
-
-    setBusy(true);
-    m_approving->sharedToken(used, mine(&SignInModel::tokenAnswered));
-}
-
-void SignInModel::tokenAnswered(const Answer& a)
-{
-    setBusy(false);
-
-    if (a.kind != Kind::SignedIn)
-    {
-        return say(QString::fromStdString(a.message));
-    }
-
-    const QUrl server(QString::fromStdString(m_approving->server()));
-    const QByteArray token = QByteArray::fromStdString(a.session.token);
-
-    close();
-    emit finished();
-    emit tokenAccepted(server, token);
 }
 
 void SignInModel::answered(const Answer& a)

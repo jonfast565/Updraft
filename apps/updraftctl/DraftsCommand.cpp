@@ -58,7 +58,7 @@ int DraftsCommand::fail(const std::string& why)
 DraftsCommand::DraftsCommand(const CommandLine& p)
     : m_p(p),
       m_server(p.value("server")),
-      m_token(FleetCommand::tokenFor(m_server, p.value("token-file")))
+      m_token(FleetCommand::tokenFor(m_server))
 {}
 
 std::optional<Json> DraftsCommand::call(const std::string& method, const std::string& path, const std::string& body,
@@ -333,7 +333,7 @@ std::optional<int> DraftsCommand::seal(const Command& draft, const std::string& 
                                        BuiltCommand* built) const
 {
     std::string why;
-    const auto sealed = SealedCommand::prepare(m_p, { m_server, m_p.value("token-file") }, &why);
+    const auto sealed = SealedCommand::prepare(m_p, m_server, &why);
 
     if (!sealed)
     {
@@ -419,12 +419,6 @@ CommandLine DraftsCommand::options()
                      "Commands that an AI client proposed and that wait for a person's approval");
 
     line.add({ "server", "url", "Fleet server base URL", "" })
-        .add(
-            {
-                "token-file", "file",
-                "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)",
-                ""
-            })
         .add({ "key", "file", "approve: your approval key (default: the one saved on this computer)", "" })
         .add({ "two-people", "", "approve: leave the command waiting until a second person has approved it", "" })
         .add(

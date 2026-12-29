@@ -2,7 +2,7 @@
 // | File:        Verbs.h                                                                             |
 // | Description: The verbs, one handler each.                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Admin.h"
@@ -74,7 +74,7 @@ private:
 public:
     explicit Verbs(const updraft::base::CommandLine& p)
         : m_p(p),
-          m_admin(p.value("server"), FleetCommand::tokenFor(p.value("server"), p.value("token-file")))
+          m_admin(p.value("server"), FleetCommand::tokenFor(p.value("server")))
     {}
 
     int machines() const;
@@ -104,8 +104,7 @@ public:
 
     std::optional<updraft::base::Json> found(const std::string& where, std::string* why) const
     {
-        return FleetCommand::find(m_p.value("server"),
-                                  FleetCommand::tokenFor(m_p.value("server"), m_p.value("token-file")), where, why);
+        return FleetCommand::find(m_p.value("server"), FleetCommand::tokenFor(m_p.value("server")), where, why);
     }
 
     static std::string tagsOf(const updraft::base::Json& m);

@@ -1,5 +1,7 @@
 #include "LargeFleetWorld.h"
 
+#include "support/AdminSession.h"
+
 #include "../support/QtKeys.h"
 #include "../support/QtTestUtil.h"
 #include "../support/QuickLook.h"
@@ -35,8 +37,11 @@ LargeFleetWorld::LargeFleetWorld()
     REQUIRE(server.start());
     made = std::make_unique<FleetWindow>(&core);
     made->show();
-    REQUIRE(client.setServer(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server.port())), "admin").isEmpty());
-    core.session()->useSharedToken(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server.port())), "admin");
+    REQUIRE(client
+                .setSession(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server.port())),
+                            ::updraft::test::AdminSession::get())
+                .isEmpty());
+    core.session()->identify();
     client.refresh();
     UPDRAFT_TRY_COMPARE(desk()->machines()->total(), LargeFleet::kMachines, 60000);
     core.joinDesk()->load();

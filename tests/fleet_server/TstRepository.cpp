@@ -1,5 +1,6 @@
 // The fleet server's repository: releases and icons sent to it, stopped and gone on with, and what it never takes.
 #include "ApprovalBench.h"
+#include "support/CtlSession.h"
 #include "support/Fetch.h"
 #include "support/TestUtil.h"
 #include "updraft/base/Environment.h"
@@ -323,13 +324,9 @@ public:
         CHECK_EQ(bench.s->call("GET", "/admin/releases", viewer).status, 200);
         CHECK_EQ(bench.s->call("POST", "/admin/uploads", viewer, Bench::asked(manifest)).status, 403);
         CHECK_EQ(bench.s->call("POST", "/admin/uploads", op, Bench::asked(manifest)).status, 200);
-        CHECK_EQ(bench.s->call("POST", "/admin/icons", "shared").status, 403);
-        CHECK_EQ(bench.s->call("DELETE", "/admin/releases/app/v1.0.0", "shared").status, 403);
         CHECK_EQ(bench.s->call("POST", "/admin/icons", op).status, 403);
         CHECK_EQ(bench.s->call("DELETE", "/admin/releases/app/v1.0.0", op).status, 403);
         CHECK_EQ(bench.s->call("POST", "/admin/uploads", "", Bench::asked(manifest)).status, 401);
-        CHECK_EQ(bench.s->call("POST", "/admin/uploads", "shared", Bench::asked(manifest)).status,
-                 200); // a build system: who signed it is what counts
         bench.repository.on = false;
         bench.again();
         CHECK_EQ(bench.begin(manifest).status, 409);
@@ -513,11 +510,9 @@ public:
         REQUIRE_MESSAGE(
             run({ "external", "add", script, "--platform", "windows-x64", "--type", "msi", "-o", spec }) == 0, said);
 
-        const std::vector<std::string> server
-        {
-            "--server", bench.s->base(), "--fleet-token-file", ::updraft::test::tokenFile(bench.admin), "--root",
-            bench.rootFile
-        };
+        test::CtlSession::use(bench.admin);
+
+        const std::vector<std::string> server{ "--server", bench.s->base(), "--root", bench.rootFile };
 
         base::Process::Options own; // this fleet, not the one this computer may know
         own.environment = base::Environment::system();
@@ -525,9 +520,8 @@ public:
         bench.fleet.tell(bench.dir.path() + "/told", &*own.environment);
         REQUIRE_MESSAGE(run(
         {
-            "release", "create", "--to", "server:" + bench.s->base(), "--fleet-token-file",
-            ::updraft::test::tokenFile(bench.admin), "--key", pamKey, "--product", "notes", "--version", "1.2.0",
-            "--external", spec
+            "release", "create", "--to", "server:" + bench.s->base(), "--key", pamKey, "--product", "notes",
+            "--version", "1.2.0", "--external", spec
         },
                             own) == 0,
                         said);

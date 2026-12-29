@@ -10,7 +10,6 @@ Session Session::read(const base::Json& a, const std::string& token)
 {
     Session session;
     session.token = a["token"].asString().empty() ? token : a["token"].asString();
-    session.shared = a["shared"].asBool();
     session.user = a["user"].asString();
     session.displayName = a["display_name"].asString();
     session.role = a["role"].asString();
@@ -37,11 +36,6 @@ bool Session::may(const std::string& needed) const
 
 std::string Session::label() const
 {
-    if (shared)
-    {
-        return "Shared admin token";
-    }
-
     return displayName.empty() ? user : displayName + " (" + user + ")";
 }
 

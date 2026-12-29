@@ -115,7 +115,7 @@ std::string FleetServer::optionsProblem() const
         return why;
     }
 
-    if (const std::string why = FleetMetrics::problem(m_opt.metricsToken, m_opt.adminToken); !why.empty())
+    if (const std::string why = FleetMetrics::problem(m_opt.metricsToken); !why.empty())
     {
         return why;
     }
@@ -568,7 +568,7 @@ void FleetServer::handle(const ResponderPtr& s, const Request& r)
 
     if (r.path == "/metrics" && m_metrics)
     {
-        m_audit->requestRefused(AuditLog::Refusal::AdminToken, r.path, "wrong or missing metrics token", Time::now());
+        m_audit->requestRefused(AuditLog::Refusal::Token, r.path, "wrong or missing metrics token", Time::now());
         return s->sendJson(401, message(false, "metrics token required"));
     }
 
@@ -789,7 +789,6 @@ bool FleetServer::handleEnrolment(const ResponderPtr& s, const Request& r, const
 AccountsApi::Options FleetServer::accountOptions()
 {
     AccountsApi::Options options = m_opt.accounts;
-    options.adminToken = m_opt.adminToken;
     options.https = !m_opt.http.tlsCert.empty();
     options.mcp = m_opt.mcp;
 
@@ -810,7 +809,7 @@ AccountsApi::Options FleetServer::accountOptions()
 
     options.refused = [this](const Request& request, bool signedIn, const std::string& why)
     {
-        m_audit->requestRefused(signedIn ? AuditLog::Refusal::Admin : AuditLog::Refusal::AdminToken, request.path, why,
+        m_audit->requestRefused(signedIn ? AuditLog::Refusal::Admin : AuditLog::Refusal::Token, request.path, why,
                                 Time::now());
     };
 

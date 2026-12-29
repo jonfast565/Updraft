@@ -1,5 +1,7 @@
 #include "Colleague.h"
 
+#include "support/AdminSession.h"
+
 #include "../support/GuiTestNetwork.h"
 #include "Ran.h"
 
@@ -19,7 +21,7 @@ Colleague::Colleague(const Ran& r)
     };
 
     QObject::connect(&core, &ConsoleCore::notice, &core, onNotice);
-    REQUIRE(client.setServer(QUrl(r.w.base()), "admin").isEmpty());
+    REQUIRE(client.setSession(QUrl(r.w.base()), ::updraft::test::AdminSession::get()).isEmpty());
     made->show();
     client.refresh();
     made->desk()->setPlace(ConsoleDesk::Scripts);

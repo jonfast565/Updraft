@@ -2,7 +2,6 @@
 
 #include "HousekeepingOptions.h"
 
-#include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
@@ -250,13 +249,6 @@ const std::map<std::string, Setter>& setters()
             }
         },
         {
-            "admin_token",
-            [](const Json& v, const std::string&, FleetServer::Options* o)
-            {
-                return text(v, &o->adminToken);
-            }
-        },
-        {
             "tls",
             [](const Json& v, const std::string& d, FleetServer::Options* o)
             {
@@ -472,7 +464,6 @@ bool ServerConfig::createIfMissing(const std::string& file, std::string* why)
     Json json;
 
     json.set("bind", "127.0.0.1").set("port", 8444).set("data", "fleet.sqlite");
-    json.set("admin_token", freshToken());
 
     if (!Fs::writeFileAtomic(file, json.dump(2) + "\n", &err))
     {
@@ -485,9 +476,4 @@ bool ServerConfig::createIfMissing(const std::string& file, std::string* why)
     }
 
     return true;
-}
-
-std::string ServerConfig::freshToken()
-{
-    return updraft::base::Crypto::toHex(updraft::base::Crypto::randomBytes(32));
 }

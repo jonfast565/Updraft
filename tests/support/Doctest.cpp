@@ -17,7 +17,7 @@ namespace
 #else
     return setenv("UPDRAFT_SECRET_STORE", "memory", 1) == 0 &&
            setenv("UPDRAFT_FLEET_PROFILE", "/dev/null/profile.json", 1) == 0 && unsetenv("UPDRAFT_FLEET_SERVER") == 0 &&
-           unsetenv("UPDRAFT_APPROVAL_KEY") == 0;
+           unsetenv("UPDRAFT_FLEET_SESSION") == 0 && unsetenv("UPDRAFT_APPROVAL_KEY") == 0;
 #endif
 }();
 

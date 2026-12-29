@@ -1,5 +1,7 @@
 #include "Rig.h"
 
+#include "support/TestAdmin.h"
+
 #include "../../apps/updraft-fleet-server/FleetServer.h"
 #include "Output.h"
 #include "support/Answered.h"
@@ -22,7 +24,6 @@ void Rig::start()
 {
     FleetServer::Options options;
     options.http.port = port;
-    options.adminToken = "admin";
     options.dataFile = dir.path() + "/fleet.sqlite";
 
     server = std::make_unique<FleetServer>(options);
@@ -31,6 +32,8 @@ void Rig::start()
 
     REQUIRE_MESSAGE(server->start(&why), why);
     updraft::test::TestMachines::of(*server);
+    updraft::test::TestAdmin::of(*server);
+    env.insert("UPDRAFT_FLEET_SESSION", test::TestAdmin::kToken);
     port = server->port();
 }
 
@@ -93,8 +96,8 @@ std::string Rig::send(fleet::CommandAction action, const std::string& product, c
         }
     };
 
-    const auto result =
-        test::Fetch::run("POST", url() + "/admin/commands", "admin", test::SealedScripts::sign(command, pat));
+    const auto result = test::Fetch::run("POST", url() + "/admin/commands", ::updraft::test::TestAdmin::kToken,
+                                         test::SealedScripts::sign(command, pat));
 
     REQUIRE_MESSAGE(result.status == 200, result.body);
 
@@ -161,7 +164,7 @@ std::vector<std::string> Rig::args(std::vector<std::string> a) const
     }
 
     a.insert(a.begin(), "fleet");
-    a.insert(a.end(), { "--server", url(), "--token-file", ::updraft::test::tokenFile("admin") });
+    a.insert(a.end(), { "--server", url() });
     return a;
 }
 

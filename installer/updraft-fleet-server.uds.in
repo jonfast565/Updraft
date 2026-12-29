@@ -7,7 +7,7 @@
 ;
 ; The service runs as LocalService, the least privileged built-in account. On its first start it makes
 ; %ProgramData%\Updraft Fleet Server private to itself, SYSTEM and Administrators, and writes server.json there: localhost
-; only, a SQLite file beside it, fresh report and admin tokens. Uninstalling keeps that folder (the fleet's data).
+; only, a SQLite file beside it. Uninstalling keeps that folder (the fleet's data).
 
 Product "updraft-fleet-server"
 Name "Updraft Fleet Server"

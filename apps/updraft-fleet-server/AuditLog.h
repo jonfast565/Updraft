@@ -3,7 +3,7 @@
 // | Description: The server's own record of what admins asked it and what it did: commands and rules |
 // |              taken or refused, script texts and output read, requests turned away, sweeps.       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "FleetTrust.h"
@@ -25,7 +25,7 @@
 
 // The server's own record of what admins asked it and what it did: commands and rules taken or refused, script texts
 // and output read, requests turned away, sweeps. It only ever adds entries; the sweep removes old ones
-// (--keep-audit-days). Who acted is a user name, or "shared admin token". No tokens, script text or output go in, and
+// (--keep-audit-days). Who acted is a user name. No tokens, script text or output go in, and
 // no addresses.
 //
 //   GET /admin/audit?after=N&limit=M   -> {"entries":[{id, ts, event, outcome, subject, detail}], "next", "first",
@@ -42,7 +42,7 @@ public:
     enum class Refusal
     {
         Machine,
-        AdminToken,
+        Token,
         Admin,
         SignIn
     };

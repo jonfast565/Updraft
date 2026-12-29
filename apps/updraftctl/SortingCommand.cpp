@@ -41,12 +41,6 @@ CommandLine SortingCommand::options()
     CommandLine line("updraftctl fleet", "Categories of machines, and smart groups");
 
     line.add({ "server", "url", "Fleet server base URL", "" })
-        .add(
-            {
-                "token-file", "file",
-                "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)",
-                ""
-            })
         .add({ "name", "text", "save: what people read", "" })
         .add({ "machine", "id", "category set, unset: this machine (repeatable)", "", {}, true })
         .add({ "tag", "tag", "category set, unset: the machines that have this tag (repeatable)", "", {}, true })
@@ -160,7 +154,7 @@ std::optional<Json> SortingCommand::call(const std::string& method, const std::s
 {
     const std::string server = m_p.value("server");
 
-    return FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("token-file")), method, path,
+    return FleetCommand::call(server, FleetCommand::tokenFor(server), method, path,
                               body.isNull() ? std::string() : body.dump(), why);
 }
 
@@ -351,7 +345,7 @@ int SortingCommand::setValue(const std::string& id, const std::string& value) co
     {
         const std::string server = m_p.value("server");
         const auto found = FleetCommand::find(
-            server, FleetCommand::tokenFor(server, m_p.value("token-file")),
+            server, FleetCommand::tokenFor(server),
             m_p.isSet("where") ? m_p.value("where") : MachineTags::condition(m_p.values("tag")), &why);
 
         if (!found)

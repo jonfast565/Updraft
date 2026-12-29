@@ -18,34 +18,31 @@ std::string TokenFile::text(const std::string& path)
 
 bool TokenFile::loadAt(const std::vector<std::string>& args, std::size_t index, std::string* why)
 {
-    for (const std::string name : { "--token-file", "--fleet-token-file" })
+    const std::string name = "--token-file";
+    const bool joined = args[index].starts_with(name + "=");
+
+    if (!joined && (args[index] != name || index + 1 == args.size()))
     {
-        const bool joined = args[index].starts_with(name + "=");
-
-        if (!joined && (args[index] != name || index + 1 == args.size()))
-        {
-            continue;
-        }
-
-        const std::string path = joined ? args[index].substr(name.size() + 1) : args[index + 1];
-
-        if (all().contains(path))
-        {
-            continue;
-        }
-
-        const auto token = updraft::base::SecretPrompt::fromFile(path, why);
-
-        if (!token)
-        {
-            *why = name + " " + path + ": " + *why;
-
-            return false;
-        }
-
-        all()[path] = *token;
+        return true;
     }
 
+    const std::string path = joined ? args[index].substr(name.size() + 1) : args[index + 1];
+
+    if (all().contains(path))
+    {
+        return true;
+    }
+
+    const auto token = updraft::base::SecretPrompt::fromFile(path, why);
+
+    if (!token)
+    {
+        *why = name + " " + path + ": " + *why;
+
+        return false;
+    }
+
+    all()[path] = *token;
     return true;
 }
 

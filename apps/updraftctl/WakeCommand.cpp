@@ -36,12 +36,6 @@ CommandLine WakeCommand::options()
 
     line.add({ "server", "url", "Fleet server base URL", "" })
         .add(
-            {
-                "token-file", "file",
-                "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)",
-                ""
-            })
-        .add(
         {
             "key", "file", "Ed25519 secret key file (or UPDRAFT_APPROVAL_KEY, or the saved one: updraftctl key)", ""
         })
@@ -65,7 +59,7 @@ std::vector<std::string> WakeCommand::pushArgs(const CommandLine& p, const WakeP
         args.insert(args.end(), { "--mac", mac });
     }
 
-    for (const char* name : { "server", "token-file", "key", "root", "trust", "valid-for" })
+    for (const char* name : { "server", "key", "root", "trust", "valid-for" })
     {
         if (p.isSet(name))
         {
@@ -110,7 +104,7 @@ int WakeCommand::run(const std::vector<std::string>& args)
     }
 
     const std::string server = line.value("server");
-    const std::string token = FleetCommand::tokenFor(server, line.value("token-file"));
+    const std::string token = FleetCommand::tokenFor(server);
     const auto machines = FleetCommand::machineIds(server, token, line.positional(), &why);
 
     if (!machines)

@@ -949,7 +949,7 @@ public:
         const auto fleetAs = [&](std::vector<std::string> args, const test::TestFleet* known)
         {
             args.insert(args.begin(), "fleet");
-            args.insert(args.end(), { "--server", honest.url(), "--token-file", ::updraft::test::tokenFile("admin") });
+            args.insert(args.end(), { "--server", honest.url() });
             return ctl(args, honest, known);
         };
 
@@ -1038,7 +1038,7 @@ public:
         UPDRAFT_COMPARE(fleet({ "pending", "extra" }).first, 2);
     }
 
-    // Anyone with the admin token can store a command with a huge serial. It is refused, and later pushes do not follow
+    // Any operator can store a command with a huge serial. It is refused, and later pushes do not follow
     // it.
     void aHugeSerialOnTheServerDoesNotJamLaterPushes()
     {
@@ -1081,10 +1081,7 @@ public:
         const std::string sam = file("sam.key", base::Crypto::toBase64(honest.sam.pair.secretKey));
         const std::string script = file("script", Shell::append("after", honest.log));
 
-        const std::vector<std::string> at
-        {
-            "--server", honest.url(), "--token-file", ::updraft::test::tokenFile("admin")
-        };
+        const std::vector<std::string> at{ "--server", honest.url() };
 
         const auto fleet = [&](std::vector<std::string> args, bool yes = false)
         {
@@ -1152,11 +1149,7 @@ public:
         const auto push = [&](std::vector<std::string> args)
         {
             args.insert(args.begin(), { "fleet", "push" });
-            args.insert(args.end(),
-            {
-                "--machine", honest.me, "--key", alex, "--dry-run", "--server", honest.url(), "--token-file",
-                ::updraft::test::tokenFile("admin")
-            });
+            args.insert(args.end(), { "--machine", honest.me, "--key", alex, "--dry-run", "--server", honest.url() });
             return ctl(args, honest, &honest.f.fleet);
         };
 
@@ -1200,12 +1193,8 @@ public:
         refuses(words, " 17:00\n");
         refuses(words, "needs two approvals"); // and only that
 
-        const auto none = ctl(
-        {
-            "fleet", "runs", "--command", "cmd-nope", "--server", honest.url(), "--token-file",
-            ::updraft::test::tokenFile("admin")
-        },
-                              honest, &honest.f.fleet);
+        const auto none =
+            ctl({ "fleet", "runs", "--command", "cmd-nope", "--server", honest.url() }, honest, &honest.f.fleet);
 
         REQUIRE_MESSAGE(none.first != 0, none.second);
     }

@@ -24,7 +24,7 @@ constexpr int kOk = 0;
 constexpr int kFail = 1;
 constexpr int kUsage = 2;
 const char* const kText =
-    "usage: updraftctl fleet help --server URL [--token-file FILE] [--closed] [--take NUMBER | --close NUMBER] [--json]\n";
+    "usage: updraftctl fleet help --server URL [--closed] [--take NUMBER | --close NUMBER] [--json]\n";
 
 } // namespace
 
@@ -82,12 +82,6 @@ CommandLine HelpCommand::options()
         "Who asked for help at a machine, the newest first. Answer with: updraftctl fleet push message, or allow it with: push local-account --op admin");
 
     line.add({ "server", "url", "Fleet server base URL", "" })
-        .add(
-            {
-                "token-file", "file",
-                "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)",
-                ""
-            })
         .add({ "closed", "", "Those that are closed, too", "" })
         .add({ "take", "number", "Say that you look after this one", "" })
         .add({ "close", "number", "It is done", "" })
@@ -188,7 +182,7 @@ int HelpCommand::run(const std::vector<std::string>& args)
     }
 
     const std::string server = line.value("server");
-    const std::string token = FleetCommand::tokenFor(server, line.value("token-file"));
+    const std::string token = FleetCommand::tokenFor(server);
 
     return line.isSet("take") || line.isSet("close") ? change(line, server, token) : list(line, server, token);
 }

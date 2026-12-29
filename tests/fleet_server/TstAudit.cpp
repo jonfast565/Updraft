@@ -12,6 +12,7 @@
 #include "support/Process.h"
 #include "support/SealedScripts.h"
 #include "support/TempDir.h"
+#include "support/TestAdmin.h"
 #include "support/TestMachines.h"
 #include "support/TestUtil.h"
 #include "updraft/base/Text.h"
@@ -180,9 +181,9 @@ public:
 
             for (int i = 0; i < 500; ++i)
             {
-                store.audit->requestRefused(AuditLog::Refusal::AdminToken,
+                store.audit->requestRefused(AuditLog::Refusal::Token,
                                             "/admin/machines/<b>stranger</b>\n" + std::to_string(i),
-                                            "wrong or missing admin token", store.now + std::chrono::milliseconds(i));
+                                            "wrong or missing token", store.now + std::chrono::milliseconds(i));
             }
 
             auto currentAll = all(*store.audit);
@@ -197,8 +198,8 @@ public:
             UPDRAFT_COMPARE(currentAll.back().event, std::string("requests-refused"));
             UPDRAFT_COMPARE(currentAll.back().detail["count"].asInt(),
                             std::int64_t(500 - AuditLog::kRefusalsPerWindow));
-            REQUIRE(Text::contains(currentAll.back().details(), "with a wrong admin token"));
-            store.audit->requestRefused(AuditLog::Refusal::AdminToken, "/nowhere/at/all", "x",
+            REQUIRE(Text::contains(currentAll.back().details(), "without a valid sign-in or token"));
+            store.audit->requestRefused(AuditLog::Refusal::Token, "/nowhere/at/all", "x",
                                         store.now + std::chrono::seconds(62));
             UPDRAFT_COMPARE(all(*store.audit).back().detail["route"].asString(), std::string("other"));
         }
@@ -216,8 +217,7 @@ public:
                 store.audit->requestRefused(AuditLog::Refusal::Machine, "/v1/report", "wrong key", store.now);
             }
 
-            store.audit->requestRefused(AuditLog::Refusal::AdminToken, "/admin/rules", "wrong or missing admin token",
-                                        store.now);
+            store.audit->requestRefused(AuditLog::Refusal::Token, "/admin/rules", "wrong or missing token", store.now);
             store.audit->commandRefused("command already expired", store.now);
 
             const auto currentAll = all(*store.audit);
@@ -363,7 +363,6 @@ public:
         const Operator stranger("", { "run-script" });
         const FleetFolder folder(Operators::fleet({ &alex, &sam, &kim }, { "run-script" }));
         FleetServer::Options options;
-        options.adminToken = "ADMIN-TOKEN";
 
         folder.addTo(&options);
 
@@ -372,12 +371,13 @@ public:
 
         REQUIRE_MESSAGE(server.start(&err), err.c_str());
         updraft::test::TestMachines::of(server);
+        updraft::test::TestAdmin::of(server);
 
         const std::string base = "http://127.0.0.1:" + std::to_string(server.port());
 
         const auto call = [&](const std::string& path, const Json& body)
         {
-            return test::Fetch::run("POST", base + path, "ADMIN-TOKEN", body.dump()).status;
+            return test::Fetch::run("POST", base + path, ::updraft::test::TestAdmin::kToken, body.dump()).status;
         };
 
         const auto waiting = [&](const Operator& by, const std::string& id, int serial)
@@ -427,7 +427,8 @@ public:
         UPDRAFT_COMPARE(call("/admin/pending/cmd-no/decline", Json().set("x", 1)), 200);
         UPDRAFT_COMPARE(call("/admin/pending/cmd-no/decline", Json().set("x", 1)), 404);
 
-        const auto answer = test::Fetch::run("GET", base + "/admin/audit?after=0&limit=500", "ADMIN-TOKEN");
+        const auto answer =
+            test::Fetch::run("GET", base + "/admin/audit?after=0&limit=500", ::updraft::test::TestAdmin::kToken);
         const auto page = AuditPage::fromJson(Json::parse(answer.body).value_or(Json()));
 
         REQUIRE_MESSAGE(page, answer.body.c_str());
@@ -452,17 +453,17 @@ public:
     void theServerRecordsWhatAdminsDo()
     {
         FleetServer::Options options;
-        options.adminToken = "ADMIN-TOKEN";
         FleetServer server(options);
         std::string err;
 
         REQUIRE_MESSAGE(server.start(&err), err.c_str());
         updraft::test::TestMachines::of(server);
+        updraft::test::TestAdmin::of(server);
 
         const std::string base = "http://127.0.0.1:" + std::to_string(server.port());
 
         const auto call = [&](const std::string& method, const std::string& path, const std::string& body = {},
-                              const std::string& token = "ADMIN-TOKEN")
+                              const std::string& token = ::updraft::test::TestAdmin::kToken)
         {
             return test::Fetch::run(method, base + path, token, body).status;
         };
@@ -498,7 +499,8 @@ public:
         UPDRAFT_COMPARE(call("GET", "/admin/audit?limit=0"), 400);
         UPDRAFT_COMPARE(call("GET", "/admin/audit?after=x"), 400);
 
-        const auto answer = test::Fetch::run("GET", base + "/admin/audit?after=0&limit=500", "ADMIN-TOKEN");
+        const auto answer =
+            test::Fetch::run("GET", base + "/admin/audit?after=0&limit=500", ::updraft::test::TestAdmin::kToken);
         std::string why;
         const auto page = AuditPage::fromJson(Json::parse(answer.body).value_or(Json()), &why);
 
@@ -548,10 +550,7 @@ public:
 
         const auto ctl = [&](std::vector<std::string> args)
         {
-            args.insert(args.begin(),
-            {
-                "fleet", "audit", "--server", base, "--token-file", ::updraft::test::tokenFile("ADMIN-TOKEN")
-            });
+            args.insert(args.begin(), { "fleet", "audit", "--server", base });
 
             test::Process process;
 
@@ -674,7 +673,6 @@ public:
     {
         Receiver receiver({ 0 });
         FleetServer::Options options;
-        options.adminToken = "admin";
         options.auditExport = quick(receiver.url());
         options.auditExport.webhook.timeout = std::chrono::seconds(30);
         FleetServer server(options);
@@ -682,6 +680,7 @@ public:
 
         REQUIRE_MESSAGE(server.start(&err), err.c_str());
         updraft::test::TestMachines::of(server);
+        updraft::test::TestAdmin::of(server);
 
         const std::string url = "http://127.0.0.1:" + std::to_string(server.port()) + "/admin/machines";
 
@@ -704,7 +703,6 @@ public:
     {
         Receiver receiver({ 400 });
         FleetServer::Options options;
-        options.adminToken = "admin";
         options.auditExport = quick(receiver.url());
         test::TempDir dir;
         options.dataFile = dir.filePath("fleet.sqlite");
@@ -715,6 +713,7 @@ public:
 
             REQUIRE_MESSAGE(server.start(&err), err.c_str());
             updraft::test::TestMachines::of(server);
+            updraft::test::TestAdmin::of(server);
 
             const std::string url = "http://127.0.0.1:" + std::to_string(server.port()) + "/admin/machines";
             for (int i = 0; i < 2; ++i)

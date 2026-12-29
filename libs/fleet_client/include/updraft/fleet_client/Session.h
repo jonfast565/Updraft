@@ -2,7 +2,7 @@
 // | File:        Session.h                                                                           |
 // | Description: Someone signed in to a fleet server, as the server describes them.                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -18,8 +18,7 @@ namespace updraft::fleet_client
 // Someone signed in to a fleet server, as the server describes them.
 struct UPDRAFT_FLEET_CLIENT_EXPORT Session
 {
-    std::string token;   // the bearer token; a password-equivalent while it lasts
-    bool shared = false; // the shared admin token instead of a person
+    std::string token; // the bearer token; a password-equivalent while it lasts
     // role: "viewer", "operator", "admin"
     std::string user;
     std::string displayName;
@@ -35,7 +34,7 @@ struct UPDRAFT_FLEET_CLIENT_EXPORT Session
     // From an answer of /admin/session...; `token` when the answer carries none.
     static Session read(const base::Json& answer, const std::string& token = {});
     bool may(const std::string& needed) const; // "viewer", "operator" or "admin"
-    std::string label() const;                 // "Pat Person (pat)", "Shared admin token"
+    std::string label() const;                 // "Pat Person (pat)"
     static int rank(const std::string& role);
 };
 

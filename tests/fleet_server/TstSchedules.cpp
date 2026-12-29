@@ -3,6 +3,7 @@
 #include "../../apps/updraft-fleet-server/ScheduleList.h"
 #include "../accounts/AccountsServer.h"
 #include "Store.h"
+#include "support/CtlSession.h"
 #include "support/Process.h"
 #include "support/TestUtil.h"
 #include "updraft/base/Text.h"
@@ -219,10 +220,8 @@ public:
 
         const auto ctl = [&](std::vector<std::string> args)
         {
-            args.insert(args.begin(),
-            {
-                "fleet", "schedules", "--server", server.base(), "--token-file", ::updraft::test::tokenFile(vera)
-            });
+            test::CtlSession::use(vera);
+            args.insert(args.begin(), { "fleet", "schedules", "--server", server.base() });
 
             test::Process process;
 

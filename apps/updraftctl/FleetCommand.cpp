@@ -25,7 +25,6 @@
 #include "ScriptOption.h"
 #include "SortingCommand.h"
 #include "TimesOption.h"
-#include "TokenFile.h"
 #include "TrustOption.h"
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Text.h"
@@ -112,11 +111,11 @@ const VmExample kVmExamples[] =
 };
 
 const char* const kUsageText =
-    "usage: updraftctl fleet login --server URL (--user NAME | --sso) | logout --server URL | whoami --server URL   (then --token-file is not needed)\n"
+    "usage: updraftctl fleet login --server URL (--user NAME | --sso) | logout --server URL | whoami --server URL   (what follows uses that sign-in)\n"
     "       updraftctl fleet init (--policy-repo O/R | --source URL) --product NAME[=O/R] ... [--server URL] [-o agent.json]   (a config for a new machine)\n"
     "       updraftctl fleet doctor MACHINE --server URL                    (why a machine does not answer)\n"
-    "       updraftctl fleet status --server URL --token-file FILE [--product P] [--channel C] [--stale-days N] [--max-failure-rate R] [--json]\n"
-    "       updraftctl fleet machines|compliance --server URL --token-file FILE [--json | --csv] [--fail-on-noncompliant]\n"
+    "       updraftctl fleet status --server URL [--product P] [--channel C] [--stale-days N] [--max-failure-rate R] [--json]\n"
+    "       updraftctl fleet machines|compliance --server URL [--json | --csv] [--fail-on-noncompliant]\n"
     "       updraftctl fleet machines ... (--where CONDITION | --tag TAG ...)   (those it holds for, e.g. 'disk.free < 10 GB')\n"
     "       updraftctl fleet tag ... (--machine ID ... | --where CONDITION | --tag TAG ...) [--add TAG ...] [--remove TAG ...]\n"
     "       updraftctl fleet note ... --machine ID --text TEXT\n"
@@ -125,15 +124,15 @@ const char* const kUsageText =
     "       updraftctl fleet access-keys [--make NAME | --end ID]           (for AI clients at /mcp; see access-keys --help)\n"
     "       updraftctl fleet automation [stop|resume]                       (commands the server approves without a person)\n"
     "       updraftctl fleet assign|requests ...                            (software for machines, and who asked for some; see assign --help)\n"
-    "       updraftctl fleet rules check FILE [--json] | reference | put FILE --server URL --token-file FILE | from-osv PATH ...   (compliance rules)\n"
-    "       updraftctl fleet push --server URL --token-file FILE --key FILE --action install|rollback|uninstall|check-now|pause|resume [--product P --version V]\n"
+    "       updraftctl fleet rules check FILE [--json] | reference | put FILE --server URL | from-osv PATH ...   (compliance rules)\n"
+    "       updraftctl fleet push --server URL --key FILE --action install|rollback|uninstall|check-now|pause|resume [--product P --version V]\n"
     "                             (--all | --group G ... | --machine ID ... | --tag TAG ... | --where CONDITION) [--valid-for MIN] [--override-window] [--accept-license NAME] [--dry-run]\n"
     "       updraftctl fleet push ... --action run-script --script FILE [--interpreter NAME] [--arg A ...] [--timeout-min N] [--check NAME:KIND:VALUE ...]\n"
     "                             (only the machines and whoever approves can read it; --leave-out: without machines nobody vouched for)\n"
     "       updraftctl fleet push ... --action run-script ... (--at TIME [--on DAYS] | --every MIN | --when \"every other Friday at 09:00\" [--from DATE]) --until DATE   (by itself)\n"
     "       updraftctl fleet schedules [--ended] [--json]                   (every script that runs by itself)\n"
     "       updraftctl fleet push ... --wait [--timeout T] [--format text|csv|json] [--group-output]   (then the combined results of every machine)\n"
-    "       updraftctl fleet results --server URL --token-file FILE COMMAND... [--wait] ...   (the same for an earlier push; see results --help)\n"
+    "       updraftctl fleet results --server URL COMMAND... [--wait] ...   (the same for an earlier push; see results --help)\n"
     "       updraftctl fleet scripts languages                              (the script languages, how each is recognised and run)\n"
     "       updraftctl fleet push ... --action fetch --url URL [--name FILE] (--sha256 HEX --size BYTES | --from-file LOCAL_COPY)\n"
     "       updraftctl fleet push ... --action netboot --profiles FILE      (the boot server's profiles; {\"profiles\": []} clears them)\n"
@@ -149,9 +148,9 @@ const char* const kUsageText =
     "       updraftctl fleet push ... --action job --op stop|pause|resume --job COMMAND_ID   (the work an earlier command started)\n"
     "       updraftctl fleet push ... --two-people                             (leave it waiting for a second person's approval)\n"
     "       updraftctl fleet trust [ROOT.pem] [--server URL]                  (the root certificate this computer goes by, and who may do what)\n"
-    "       updraftctl fleet pending --server URL --token-file FILE [--json]\n"
-    "       updraftctl fleet approve ID --server URL --token-file FILE --key FILE [--yes]   (shows all of it, then approves the same bytes)\n"
-    "       updraftctl fleet deny ID --server URL --token-file FILE [--yes]\n"
+    "       updraftctl fleet pending --server URL [--json]\n"
+    "       updraftctl fleet approve ID --server URL --key FILE [--yes]   (shows all of it, then approves the same bytes)\n"
+    "       updraftctl fleet deny ID --server URL [--yes]\n"
     "       updraftctl fleet drafts [show|approve|deny ID]                     (commands an AI client proposed; see updraftctl fleet drafts --help)\n"
     "       updraftctl fleet push ... --action macro --macro FILE                     (play mouse and keyboard steps; the person there is asked)\n"
     "       updraftctl fleet macro check FILE                               (is this macro valid? nothing is sent)\n"
@@ -159,28 +158,22 @@ const char* const kUsageText =
     "       updraftctl fleet netboot windows-files ISO-OR-FOLDER --dir DIR [--name PREFIX]   (WinPE's files for a windows profile)\n"
     "       updraftctl fleet vm example --hypervisor fusion|utm|libvirt|hyperv|tart|virtualbox|proxmox|qemu --dir DIR [--guest debian|windows]\n"
     "       updraftctl fleet rollout create|edit|list|show|advance|recall|delete ...   (staged rings; see updraftctl fleet rollout --help)\n"
-    "       updraftctl fleet output --server URL --token-file FILE (--command ID | --log ID) --machine ID [--follow] [--key FILE]\n"
+    "       updraftctl fleet output --server URL (--command ID | --log ID) --machine ID [--follow] [--key FILE]\n"
     "       updraftctl fleet push ... --action run-script --script FILE --name NAME --at 03:00 [--on mon,fri] --until 2027-01-31   (or --every MINUTES)\n"
-    "       updraftctl fleet runs --server URL --token-file FILE --command ID [--machine ID] [--json]   (how such a script went)\n"
+    "       updraftctl fleet runs --server URL --command ID [--machine ID] [--json]   (how such a script went)\n"
     "       updraftctl fleet push ... --action message --title TEXT --text TEXT [--urgent]   (for the people at the machines)\n"
     "       updraftctl fleet push ... --action local-account --op lock|unlock|admin|no-admin --account NAME [--for MINUTES|good]   (admin: make it an administrator, for that long; over 7 days needs the right unlimited-time)\n"
     "       updraftctl fleet push ... --action collect --entry NAME ...      (files the machine's owner listed under that name)\n"
     "       updraftctl fleet push ... --action collect --vm NAME ...         (a picture of what that VM's screen shows)\n"
-    "       updraftctl fleet files --server URL --token-file FILE --command ID --machine ID --key FILE --out FILE.tar   (what collect sent back)\n"
-    "       updraftctl fleet installs --server URL --token-file FILE --machine ID [--json]\n"
-    "       updraftctl fleet audit --server URL --token-file FILE [--after N] [--limit M] [--json]     (the server's own record of admin actions)\n";
+    "       updraftctl fleet files --server URL --command ID --machine ID --key FILE --out FILE.tar   (what collect sent back)\n"
+    "       updraftctl fleet installs --server URL --machine ID [--json]\n"
+    "       updraftctl fleet audit --server URL [--after N] [--limit M] [--json]     (the server's own record of admin actions)\n";
 
 CommandLine options()
 {
     CommandLine line("updraftctl fleet", "The fleet server's admin API");
 
     line.add({ "server", "url", "Fleet server base URL (updraftfleetd)", "" })
-        .add(
-            {
-                "token-file", "file",
-                "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)",
-                ""
-            })
         .add({ "product", "name", "Only this product (push: the product to install or roll back)", "" })
         .add({ "channel", "name", "Only machines on this channel", "" })
         .add({ "stale-days", "n", "List machines not seen for this many days (default 7)", "" })
@@ -494,14 +487,9 @@ int FleetCommand::vm(const std::vector<std::string>& args)
     return Verbs::kOk;
 }
 
-std::string FleetCommand::tokenFor(const std::string& server, const std::string& file)
+std::string FleetCommand::tokenFor(const std::string& server)
 {
-    if (!file.empty())
-    {
-        return TokenFile::text(file);
-    }
-
-    const char* env = std::getenv("UPDRAFT_FLEET_TOKEN");
+    const char* env = std::getenv("UPDRAFT_FLEET_SESSION");
 
     return env && *env ? env : LoginCommand::savedToken(server);
 }
@@ -692,7 +680,7 @@ bool FleetCommand::completeIds(CommandLine* p, const std::vector<std::string>& o
             continue;
         }
 
-        const auto ids = machineIds(server, tokenFor(server, p->value("token-file")), p->values(name), error);
+        const auto ids = machineIds(server, tokenFor(server), p->values(name), error);
 
         if (!ids)
         {

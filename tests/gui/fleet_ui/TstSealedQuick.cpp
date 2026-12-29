@@ -6,6 +6,7 @@
 #include "Ran.h"
 #include "ScriptWorld.h"
 #include "SealedQuickLasting.h"
+#include "support/AdminSession.h"
 #include "support/MarkedCommand.h"
 
 using namespace updraft;
@@ -114,7 +115,8 @@ public:
         PrivateScripts scripts(&client);
 
         scripts.setTrust(server.fleet.trust());
-        REQUIRE(client.setServer(QUrl(QString::fromStdString(server.serve())), "admin").isEmpty());
+        REQUIRE(client.setSession(QUrl(QString::fromStdString(server.serve())), ::updraft::test::AdminSession::get())
+                    .isEmpty());
 
         const auto say = [&](const std::string& envelope, bool ordinary = false)
         {
@@ -168,7 +170,8 @@ public:
         QtFleetClient client;
         PrivateScripts scripts(&client);
 
-        REQUIRE(client.setServer(QUrl(QString::fromStdString(server.serve())), "admin").isEmpty());
+        REQUIRE(client.setSession(QUrl(QString::fromStdString(server.serve())), ::updraft::test::AdminSession::get())
+                    .isEmpty());
 
         OutputFeed feed(&client);
         ResultsDesk desk(&client);
@@ -209,7 +212,7 @@ public:
         PrivateScripts others(&another);
 
         others.setTrust(server.fleet.trust());
-        REQUIRE(another.setServer(client.server(), "admin").isEmpty());
+        REQUIRE(another.setSession(client.server(), ::updraft::test::AdminSession::get()).isEmpty());
 
         OutputFeed unproven(&another);
 

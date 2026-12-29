@@ -151,11 +151,6 @@ CommandLine PublishCommands::releaseOptions()
                 "Publish to a static host folder instead of GitHub: dir:PATH (then copy PATH to your HTTPS server or bucket), or to a fleet server: server:URL",
                 ""
             })
-        .add(
-        {
-            "fleet-token-file", "file",
-            "File (- = standard input) with the token for --to server:URL (default: your sign-in)", ""
-        })
         .positionals(1, 64, "create PKG...");
     TrustOption::add(&line);
     return line;
@@ -246,7 +241,7 @@ CommandLine PublishCommands::policyOptions()
         .add(
             {
                 "server", "url",
-                "The policy this fleet server hands out: it approves and publishes, for an admin who is signed in (--fleet-token-file, or updraftctl fleet login)",
+                "The policy this fleet server hands out: it approves and publishes, for an admin who is signed in (updraftctl fleet login)",
                 ""
             })
         .add({ "path", "path", "Policy path in the repo", "" })
@@ -290,12 +285,6 @@ CommandLine PublishCommands::policyOptions()
             "fleet-server", "url",
             "promote/rollout: check the fleet server first and warn when the newest version fails too often", ""
         })
-        .add(
-            {
-                "fleet-token-file", "file",
-                "File (- = standard input) with the token for --server and --fleet-server (or UPDRAFT_FLEET_TOKEN, or your sign-in)",
-                ""
-            })
         .add(
         {
             "max-failure-rate", "rate",

@@ -3,7 +3,7 @@
 // | Description: Machines that join an in-process fleet server and sign what they send, as a real    |
 // |              agent does.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Machines for suites that run the fleet server in process: each one joins with a code and signs what it sends, as a
@@ -18,6 +18,7 @@
 #include "Suite.h"
 #include "Teardowns.h"
 #include "Test.h"
+#include "TestAdmin.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Time.h"
@@ -38,7 +39,7 @@ namespace updraft::test
 class TestMachines
 {
 public:
-    // From here on, what Fetch sends to this server's /v1/ without a token (or with the admin token, which many helpers
+    // From here on, what Fetch sends to this server's /v1/ without a token (or with TestAdmin's, which many helpers
     // send with everything) is signed by the machine that its body names.
     static void of(FleetServer& s)
     {
@@ -61,7 +62,7 @@ public:
             return {};
         }
 
-        if (!given.empty() && given != "Bearer " + it->second->m_opt.adminToken)
+        if (!given.empty() && given != std::string("Bearer ") + TestAdmin::kToken)
         {
             return {};
         }

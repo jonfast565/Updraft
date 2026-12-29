@@ -10,13 +10,12 @@
 
 using namespace updraft;
 
-NamedMachines NamedMachines::read(const base::CommandLine& p, const SealedCommand::Server& server)
+NamedMachines NamedMachines::read(const base::CommandLine& p, const std::string& server)
 {
     NamedMachines machines;
     std::string why;
 
-    const auto listed = FleetCommand::call(server.url, FleetCommand::tokenFor(server.url, server.tokenFile), "GET",
-                                           "/admin/machines", {}, &why);
+    const auto listed = FleetCommand::call(server, FleetCommand::tokenFor(server), "GET", "/admin/machines", {}, &why);
     if (listed)
     {
         for (const base::Json& m : (*listed)["machines"].array())
@@ -100,7 +99,7 @@ bool NamedMachines::meant(const base::CommandLine& p, const std::vector<std::str
         return true;
     }
 
-    const NamedMachines known = read(p, { p.value("server"), p.value("token-file") });
+    const NamedMachines known = read(p, p.value("server"));
     bool sure = true;
 
     for (const auto& [name, id] : named)

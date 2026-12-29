@@ -13,7 +13,7 @@ void ComplianceQuickWorld::go(const QString& user, const std::string& rules)
     if (!rules.empty())
     {
         UPDRAFT_COMPARE(
-            s.call("PUT", "/admin/rules", "shared", *base::Json::parse(R"({"rules":[)" + rules + "]}")).status, 200);
+            s.call("PUT", "/admin/rules", s.anAdmin(), *base::Json::parse(R"({"rules":[)" + rules + "]}")).status, 200);
     }
 
     enter(user);

@@ -1,5 +1,7 @@
 #include "Fleet.h"
 
+#include "support/TestAdmin.h"
+
 #include "Fixture.h"
 #include "support/Bytes.h"
 #include "support/DeadlineTimer.h"
@@ -63,7 +65,8 @@ void Fleet::push(const std::string& id, std::int64_t serial) const
     REQUIRE_MESSAGE(built.command, built.error);
     built.command->id = id;
 
-    const auto result = test::Fetch::run("POST", url() + "/admin/commands", "admin", f.sign(*built.command));
+    const auto result =
+        test::Fetch::run("POST", url() + "/admin/commands", ::updraft::test::TestAdmin::kToken, f.sign(*built.command));
 
     REQUIRE_MESSAGE(result.status == 200, result.body);
 }

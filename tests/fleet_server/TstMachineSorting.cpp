@@ -1,6 +1,7 @@
 // What machines are sorted by: categories with fixed values, smart groups, and what follows from them for a machine.
 #include "../../apps/updraft-fleet-server/MachineSorting.h"
 #include "ApprovalBench.h"
+#include "support/CtlSession.h"
 #include "support/Process.h"
 #include "support/TestUtil.h"
 #include "updraft/agent/AgentConfig.h"
@@ -316,12 +317,11 @@ public:
         const std::string olga = bench.s->token("olga");
         const std::string vera = bench.s->token("vera");
         const std::string adam = bench.s->token("adam");
-        const std::string shared = bench.s->options().adminToken;
 
         UPDRAFT_COMPARE(bench.put("/admin/smart-groups", "groups", json("[]"), adam).status,
                         200); // an admin, with a password alone
 
-        for (const std::string& who : { olga, vera, shared })
+        for (const std::string& who : { olga, vera })
         {
             UPDRAFT_COMPARE(bench.get("/admin/machine-categories", who).status, 200);
             UPDRAFT_COMPARE(bench.categories("[]", who).status, 403);
@@ -415,9 +415,9 @@ public:
 
         const auto run = [&](std::vector<std::string> args)
         {
+            test::CtlSession::use(bench.admin);
             args.insert(args.begin(), "fleet");
-            args.insert(args.end(),
-                        { "--server", bench.s->base(), "--token-file", ::updraft::test::tokenFile(bench.admin) });
+            args.insert(args.end(), { "--server", bench.s->base() });
 
             test::Process process;
 

@@ -610,22 +610,16 @@ public:
         std::string second;
         std::string viewer;
 
-        REQUIRE(!admin.setSettings({ { "shared_token", false } }, me).empty()); // nobody could get in
-        REQUIRE(admin.sharedTokenOn());
+        REQUIRE(!admin.setSettings({ { "shared_token", true } }, me).empty()); // there is no such thing
         REQUIRE(admin.create({ "viewer", "", "hash", Role::Viewer, false }, me, &viewer).empty());
-        REQUIRE(!admin.setSettings({ { "shared_token", false } }, me).empty());
         REQUIRE(admin.create({ "First", "", "hash", Role::Admin, false }, me, &first).empty());
         REQUIRE(
             !admin.create({ "first", "", "hash", Role::Viewer, false }, me).empty()); // the name is taken, in any case
 
-        // the last admin stays: disabled, demoted or not, and with the shared token on or off
-        for (const bool shared : { true, false })
-        {
-            REQUIRE(admin.setSettings({ { "shared_token", shared } }, me).empty());
-            REQUIRE(!admin.setEnabled(first, false, me).empty());
-            REQUIRE(!admin.setRole(first, Role::Operator, me).empty());
-            REQUIRE(store.byId(first)->localAdmin());
-        }
+        // the last admin stays
+        REQUIRE(!admin.setEnabled(first, false, me).empty());
+        REQUIRE(!admin.setRole(first, Role::Operator, me).empty());
+        REQUIRE(store.byId(first)->localAdmin());
 
         REQUIRE(admin.create({ "second", "", "hash", Role::Admin, false }, me, &second).empty());
         REQUIRE(admin.setEnabled(first, false, me).empty());

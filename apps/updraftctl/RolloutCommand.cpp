@@ -22,15 +22,15 @@ namespace
 {
 
 const char* const kUsageText =
-    "usage: updraftctl fleet rollout create --server URL [--token-file FILE] --product P --version V --policy-file FILE [--channel C] [--name N] [--ring RING ...]\n"
-    "       updraftctl fleet rollout create --server URL [--token-file FILE] --script FILE [--interpreter NAME] [--arg A ...] [--timeout-min N] [--check NAME:KIND:VALUE ...]\n"
-    "       updraftctl fleet rollout create --server URL [--token-file FILE] (--install NAME[=VERSION] ... | --remove NAME ... | --update NAME ...\n"
+    "usage: updraftctl fleet rollout create --server URL --product P --version V --policy-file FILE [--channel C] [--name N] [--ring RING ...]\n"
+    "       updraftctl fleet rollout create --server URL --script FILE [--interpreter NAME] [--arg A ...] [--timeout-min N] [--check NAME:KIND:VALUE ...]\n"
+    "       updraftctl fleet rollout create --server URL (--install NAME[=VERSION] ... | --remove NAME ... | --update NAME ...\n"
     "                                 | --upgrade | --system-update | --force-update KB ... | (--hold-update KB ... | --hold-updates) --until DAY\n"
     "                                 | --release-update KB ... | --release-updates | --refresh)\n"
     "       updraftctl fleet rollout edit ID ...             (the same options; only before the first ring is approved)\n"
     "       updraftctl fleet rollout list\n"
-    "       updraftctl fleet rollout show ID [--token-file FILE] [--json]                (exit 3 when halted)\n"
-    "       updraftctl fleet rollout advance ID [--token-file FILE] --key FILE [--override REASON] [--dry-run]\n"
+    "       updraftctl fleet rollout show ID [--json]                (exit 3 when halted)\n"
+    "       updraftctl fleet rollout advance ID --key FILE [--override REASON] [--dry-run]\n"
     "       updraftctl fleet rollout recall ID --key FILE                        (approves the version's recall into the policy file)\n"
     "       updraftctl fleet rollout delete ID\n"
     "A RING is 5%, everyone or group:lab+qa, then ,soak=4h ,max-failures=10% ,min-results=3 (these are the defaults).\n"
@@ -43,12 +43,6 @@ CommandLine RolloutCommand::options()
     CommandLine line("updraftctl fleet rollout", "Staged rollouts: rings that advance only when you approve them");
 
     line.add({ "server", "url", "create: the fleet server this rollout is judged by", "" })
-        .add(
-            {
-                "token-file", "file",
-                "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)",
-                ""
-            })
         .add({ "dir", "folder", "Where the plans are (default: the console's folder)", "" })
         .add({ "name", "text", "What to call the rollout", "" })
         .add({ "product", "name", "Product to roll out through the approved policy", "" })

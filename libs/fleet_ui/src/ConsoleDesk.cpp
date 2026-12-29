@@ -239,16 +239,6 @@ void ConsoleDesk::connectSession()
     connect(session(), &SessionController::forgotten, &m_review, &RunReview::cancel);
     connect(&m_signIn, &SignInModel::signedIn, session(), &SessionController::signedIn);
 
-    const auto onTokenAccepted = [this](const QUrl& server, const QByteArray& token)
-    {
-        if (const QString why = m_core->connectWithToken(server, token); !why.isEmpty())
-        {
-            say({ why, Tone::Danger, About::Work });
-        }
-    };
-
-    connect(&m_signIn, &SignInModel::tokenAccepted, this, onTokenAccepted);
-
     const auto onRemoved = [this](const QUrl& server)
     {
         session()->forget(server);

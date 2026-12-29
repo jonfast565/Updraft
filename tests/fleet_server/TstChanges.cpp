@@ -6,6 +6,7 @@
 #include "../accounts/AccountsServer.h"
 #include "ChangesBench.h"
 #include "Store.h"
+#include "support/CtlSession.h"
 #include "support/Process.h"
 #include "support/TempDir.h"
 #include "support/TestUtil.h"
@@ -356,10 +357,8 @@ public:
 
         const auto ctl = [&](std::vector<std::string> args)
         {
-            args.insert(args.begin(),
-            {
-                "fleet", "changes", "--server", server.base(), "--token-file", ::updraft::test::tokenFile(vera)
-            });
+            test::CtlSession::use(vera);
+            args.insert(args.begin(), { "fleet", "changes", "--server", server.base() });
 
             test::Process process;
 

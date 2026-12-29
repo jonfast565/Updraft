@@ -3,7 +3,7 @@
 // | Description: The fleet server's front door: every /admin/ request passes admit() before a        |
 // |              handler sees it, checked against accounts::EndpointTable.                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Caller.h"
@@ -58,10 +58,9 @@ public:
 
     struct Options
     {
-        std::string adminToken; // the shared one; "" = none
-        bool https = false;     // else sign-in and sessions work from this machine only
-        bool mcp = false;       // filled in by the server: whether /mcp is there, for whoever makes a key
-        std::string signInAt;   // the same: the address of /mcp that programs can sign in to, "" = only with a key
+        bool https = false;   // else sign-in and sessions work from this machine only
+        bool mcp = false;     // filled in by the server: whether /mcp is there, for whoever makes a key
+        std::string signInAt; // the same: the address of /mcp that programs can sign in to, "" = only with a key
         std::optional<updraft::accounts::SsoConfig> sso;
         updraft::accounts::AccountEventSink events; // sign-ins, failures, changes
         std::function<void(const Request&, bool signedIn, const std::string& why)>
@@ -86,7 +85,7 @@ public:
     // The one place that says who is making a request; for attribution and for anything derived from a session.
     Caller whoIs(const Request& r) const;
     // Whose access key or connection a program shows. Nowhere but at /mcp: whoIs() knows neither, and this knows no
-    // session and no shared token.
+    // session.
     Caller program(const Request& r) const;
     // Why a program with this key may not use that endpoint, "" = it may.
     static std::string programProblem(const updraft::accounts::Endpoint& e, const Caller& c);
@@ -94,7 +93,7 @@ public:
     bool safeChannel(const Request& r) const { return (m_opt.https || r.peer.loopback) && !r.openBefore; }
 
     // Whether whoever made something earlier may still use it: a session that goes on, of an account with that role or
-    // more, or (both "") the shared token.
+    // more. What nobody's account made ("") is not allowed.
     bool stillAllowed(updraft::accounts::Role role, const std::string& account, const std::string& session) const;
     void record(const std::string& kind, const Request& r, const std::string& subject, const std::string& detail) const;
 

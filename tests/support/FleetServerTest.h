@@ -1,18 +1,20 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        FleetServerTest.h                                                                   |
-// | Description: Helpers for suites that run the fleet server in process: start it, and read the     |
-// |              report bodies it kept.                                                              |
+// | Description: Helpers for suites that run the fleet server in process: start it, with TestAdmin   |
+// |              signed in, and read the report bodies it kept.                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "TestAdmin.h"
 #include "TestMachines.h"
 #include "updraft/base/Json.h"
 
 #include <algorithm>
 #include <string>
 
-// Helpers for suites that run the fleet server in process: start it, and read the report bodies it kept.
+// Helpers for suites that run the fleet server in process: start it, with TestAdmin signed in, and read the report
+// bodies it kept.
 class FleetServerTest
 {
 public:
@@ -25,6 +27,7 @@ public:
         if (ok)
         {
             updraft::test::TestMachines::of(s);
+            updraft::test::TestAdmin::of(s);
         }
 
         return ok;

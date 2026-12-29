@@ -3,7 +3,7 @@
 // | Description: updraftfleetd user ...: accounts from the machine the server runs on, for the first |
 // |              account and for lost access.                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "FleetServer.h"
@@ -36,6 +36,6 @@ private:
     static std::map<std::string, OnAccount> accountVerbs(Admin& admin); // `admin` has to outlive them
     static std::string add(const updraft::base::CommandLine& c, Admin& admin, const std::string& name);
     static std::string list(const updraft::accounts::AccountStore& store);
-    static std::string setting(Admin& admin, const std::string& name, const std::string& value);
+    static std::string companyOnly(Admin& admin, const std::string& value);
     static std::optional<std::string> newPasswordHash(const std::string& user, std::string* why);
 };

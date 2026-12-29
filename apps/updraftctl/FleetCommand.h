@@ -3,7 +3,7 @@
 // | Description: updraftctl fleet status|machines|compliance|push|rules|login: the fleet server's    |
 // |              admin API from the command line.                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
@@ -48,9 +48,9 @@ public:
                                                               std::string* error);
     static bool completeIds(updraft::base::CommandLine* p, const std::vector<std::string>& options,
                             std::string* error); // the same for these options
-    static std::string
-    tokenFor(const std::string& server,
-             const std::string& file); // what --token-file names, else $UPDRAFT_FLEET_TOKEN, else the saved sign-in
+    // Whoever is signed in to that server: the session token in $UPDRAFT_FLEET_SESSION, where a computer has no secret
+    // store to keep one in, else the saved sign-in.
+    static std::string tokenFor(const std::string& server);
 
 private:
     using Command = int (*)(const std::vector<std::string>&);

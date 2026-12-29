@@ -76,7 +76,7 @@ Grant it in the console under **Accounts, Approvals** with the kind *Automation*
 `automation: {"account": "bot-berlin", "keys": "<folder>"}` in the fleet server's settings, or `--automate-as` and `--automate-keys`. It needs `updates` and `root`, and an account and a folder of its own, apart from
 [the server's approver](#the-servers-approver), whose rules for the folder and the fingerprint hold here too. A key that was granted to an account of another kind approves nothing.
 
-- **Who can cause a command:** only an [access key](mcp.md#what-a-key-may-do) that an admin ticked `run` for. No session, no shared token.
+- **Who can cause a command:** only an [access key](mcp.md#what-a-key-may-do) that an admin ticked `run` for. No session.
 - It approves one command at a time with a reason, for at most 20 machines and 4 hours (15 minutes unless said otherwise), and at most 60 in an hour. It refuses what the machines would refuse, accepts no licences, and controls only the work of its own commands.
 - **It reaches only machines that a person [vouched for](#machines), key and name**, with every action and not only scripts: whoever asks picks a machine by what it calls itself. One that has another name or key since, or is shut out, gets nothing until a person looked at it.
   Only the work of automation's own commands can be stopped, paused and resumed anywhere.
@@ -236,7 +236,7 @@ It approves nothing until the trust file lists its certificate. Until then it pr
 
 - The server never approves a document somebody hands it. It is asked for **changes** (`POST /admin/policy {"base": "<sha256 of the policy they were made for>", "changes": [...]}`), makes them itself
   with the same code `updraftctl policy` uses, numbers, approves and publishes the result in one step. A `base` that is no longer published is refused: look again.
-- Only an admin signed in with an account of their own can cause an approval. It takes [a second factor](accounts.md#a-fresh-code-for-what-the-server-approves), shown in the last 15 minutes. The shared admin token never can.
+- Only an admin signed in with an account of their own can cause an approval. It takes [a second factor](accounts.md#a-fresh-code-for-what-the-server-approves), shown in the last 15 minutes.
 - Every approval is in the server's record with who asked and what changed. A limit per person and one for the whole server.
 - A month before the policy ends, and after its own key was renewed, the server approves the policy again by itself, without changing it, as soon as the trust file lists the new certificate: but only a policy that still counted when it did.
   A policy that a **person** approved is theirs to approve again: `updraftctl policy approve-again`. The console warns before it is due, as far as it knows the policy from this computer.

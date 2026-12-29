@@ -66,7 +66,7 @@ std::string Admin::errorOf(const HttpSync::Reply& reply, const updraft::base::Js
 {
     if (reply.status == 401)
     {
-        return "the fleet server refused the token (--token-file), or your sign-in has ended (updraftctl fleet login)";
+        return "you are not signed in to the fleet server, or your session has ended (updraftctl fleet login)";
     }
 
     const std::string text =

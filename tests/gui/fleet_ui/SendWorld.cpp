@@ -1,5 +1,7 @@
 #include "SendWorld.h"
 
+#include "support/AdminSession.h"
+
 #include "../support/FleetServerTest.h"
 #include "../support/QtKeys.h"
 #include "../support/QtTestUtil.h"
@@ -30,7 +32,7 @@ SendWorld::SendWorld(int machines, const std::vector<std::string>& needsTwo)
                "{}");
     }
 
-    REQUIRE(client.setServer(QUrl(base()), "admin").isEmpty());
+    REQUIRE(client.setSession(QUrl(base()), ::updraft::test::AdminSession::get()).isEmpty());
     client.refresh();
     UPDRAFT_TRY_COMPARE(int(client.machines().size()), machines, 10000);
 }

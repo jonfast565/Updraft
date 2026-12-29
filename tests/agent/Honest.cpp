@@ -21,7 +21,6 @@ bool Honest::init(bool knowsTrust)
 
     FleetServer::Options options;
     options.http.maxRequest = 256 * 1024;
-    options.adminToken = "admin";
     options.keepBodies = true;
     options.updates.folder = f.root + "/updates";
     options.rootFile = f.root + "/fleet-root.pem";

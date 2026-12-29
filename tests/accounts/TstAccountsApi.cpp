@@ -1,6 +1,6 @@
 // The fleet server's admin API with accounts, over HTTP: signing in, the second factor, sessions and how they end,
-// every endpoint against every role, the shared token, guessing, plain HTTP, upgrading a database, and what must never
-// leak.
+// every endpoint against every role, a token nobody has, guessing, plain HTTP, upgrading a database, and what must
+// never leak.
 #include "../../apps/updraft-fleet-server/AccountsApi.h"
 #include "AccountsServer.h"
 #include "support/Process.h"
@@ -335,7 +335,7 @@ public:
 
         UPDRAFT_COMPARE(test::Fetch::run("POST", server.base() + "/admin/session", "", big).status, 413);
         UPDRAFT_COMPARE(test::Fetch::run("POST", server.base() + "/admin/session/sso/finish", "", big).status, 413);
-        UPDRAFT_COMPARE(test::Fetch::run("POST", server.base() + "/admin/commands", "shared", big).status,
+        UPDRAFT_COMPARE(test::Fetch::run("POST", server.base() + "/admin/commands", server.anAdmin(), big).status,
                         400); // others may be larger
     }
 
@@ -614,11 +614,6 @@ public:
             },
             {
                 "PUT",
-                "/admin/settings",
-                Json().set("shared_token", true)
-            },
-            {
-                "PUT",
                 "/admin/accounts/" + ada,
                 Json().set("enabled", true)
             },
@@ -642,10 +637,8 @@ public:
             }
         };
 
-        UPDRAFT_COMPARE(
-            server.call("PUT", "/admin/settings", root, Json().set("access_keys", false).set("shared_token", false))
-                .status,
-            200); // closing something takes none
+        UPDRAFT_COMPARE(server.call("PUT", "/admin/settings", root, Json().set("access_keys", false)).status,
+                        200); // closing something takes none
 
         const auto refused = [&](const char* hint)
         {
@@ -772,11 +765,6 @@ public:
 
                 REQUIRE_MESSAGE(reach(token) == may, (name + " as " + accounts::Roles::name(r)).c_str());
             }
-
-            const bool own = e.access == Access::OwnAccount || e.access == Access::OwnAccountFull ||
-                             e.access >= Access::Admin || name == "DELETE /admin/session";
-
-            REQUIRE_MESSAGE(reach("shared") == !own, (name + " with the shared token").c_str());
         }
 
         const std::string admin = server.token("admin");
@@ -825,29 +813,53 @@ public:
         REQUIRE(seen > 5);
     }
 
-    void theSharedTokenWorksUntilItIsTurnedOff()
+    // Nobody gets in without a session of an account: not with a made-up token, nor on a server that has no accounts.
+    void aTokenWithoutASessionIsRefused()
     {
         AccountsServer server;
 
         server.start();
-        UPDRAFT_COMPARE(server.call("GET", "/admin/machines", "shared").status, 200);
-        UPDRAFT_COMPARE(server.call("PUT", "/admin/rules", "shared", Json().set("rules", Json::Array{})).status, 200);
-        UPDRAFT_COMPARE(server.call("GET", "/admin/session", "shared").body["shared"].asBool(), true);
 
-        http::Request request;
-        request.headers["authorization"] = "Bearer shared";
+        const auto refused = [&]
+        {
+            for (const std::string& token : { std::string("admin"), std::string(64, 'a'), std::string(4096, 'a') })
+            {
+                http::Request request;
+                request.peer = http::Peer::v4({ 127, 0, 0, 1 });
+                request.headers["authorization"] = "Bearer " + token;
 
-        UPDRAFT_COMPARE(server.server().accounts().whoIs(request).label(), std::string("shared admin token"));
-        UPDRAFT_COMPARE(server.call("GET", "/admin/accounts", "shared").status,
-                        403); // it cannot make itself an account
+                const auto who = [&]
+                {
+                    REQUIRE(server.server().accounts().whoIs(request).kind == Caller::Kind::Nobody);
+                };
+
+                server.server().exclusively(who);
+                UPDRAFT_COMPARE(server.call("GET", "/admin/machines", token).status, 401);
+                UPDRAFT_COMPARE(server.call("PUT", "/admin/rules", token, Json().set("rules", Json::Array{})).status,
+                                401);
+            }
+        };
+
+        const auto nobody = [&]
+        {
+            REQUIRE(!server.server().accounts().stillAllowed(Role::Viewer, "", ""));
+        };
+
+        refused();
+        server.server().exclusively(nobody);
+        server.add("root", Role::Admin);
+        refused();
+        server.server().exclusively(nobody);
+    }
+
+    void theLastAdminWithAPasswordStays()
+    {
+        AccountsServer server;
+
+        server.start();
         server.add("root", Role::Admin);
 
         const std::string root = server.token("root");
-
-        UPDRAFT_COMPARE(server.call("PUT", "/admin/settings", root, Json().set("shared_token", false)).status, 200);
-        UPDRAFT_COMPARE(server.call("GET", "/admin/machines", "shared").status, 401);
-        UPDRAFT_COMPARE(server.call("GET", "/admin/machines", root).status, 200);
-
         const std::string id = server.server().accounts().store().byName("root")->id;
 
         server.enrol(root);
@@ -855,7 +867,9 @@ public:
         UPDRAFT_COMPARE(server.call("PUT", "/admin/accounts/" + id, root, Json().set("enabled", false)).status, 409);
         UPDRAFT_COMPARE(server.call("PUT", "/admin/settings", root, Json().set("sso_only", true)).status,
                         409); // no provider is set up
-        UPDRAFT_COMPARE(server.call("PUT", "/admin/settings", root, Json().set("shared_token", "no")).status, 400);
+        UPDRAFT_COMPARE(server.call("PUT", "/admin/settings", root, Json().set("access_keys", "no")).status, 400);
+        UPDRAFT_COMPARE(server.call("PUT", "/admin/settings", root, Json().set("shared_token", true)).status,
+                        409); // there is no such switch
     }
 
     // When the database cannot say how a switch is set, the strict side counts.
@@ -869,20 +883,12 @@ public:
 
         const std::string token = server.token("root");
 
-        const auto method = [](accounts::AccountAdmin& a)
-        {
-            return a.setSettings({ { "shared_token", false } }, {});
-        };
-
-        REQUIRE(server.admin(method).empty());
-
         const auto dropSettings = [&]
         {
             REQUIRE(server.server().accounts().store().db().execute("DROP TABLE auth_settings"));
         };
 
         server.server().exclusively(dropSettings);
-        UPDRAFT_COMPARE(server.call("GET", "/admin/machines", "shared").status, 401);
         UPDRAFT_COMPARE(server.call("GET", "/admin/machines", token).body["owes"].asString(),
                         std::string("two-factor"));         // as if her role needed one
         UPDRAFT_COMPARE(server.signIn("vera").status, 403); // as if only the company's way were allowed
@@ -983,6 +989,7 @@ public:
 
         server.start();
 
+        const std::string admin = server.anAdmin();
         std::vector<std::thread> crowd;
         std::atomic<int> busy{ 0 };
         std::atomic<int> refused{ 0 };
@@ -1003,7 +1010,7 @@ public:
 
         const auto t0 = std::chrono::steady_clock::now();
 
-        UPDRAFT_COMPARE(server.call("GET", "/admin/machines", "shared").status, 200);
+        UPDRAFT_COMPARE(server.call("GET", "/admin/machines", admin).status, 200);
 
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
 
@@ -1088,8 +1095,6 @@ public:
         UPDRAFT_COMPARE(ask("GET", "/admin/machines", token, http::Peer::v4({ 127, 0, 0, 1 })), std::string("through"));
         UPDRAFT_COMPARE(ask("GET", "/admin/machines", token, http::Peer{}),
                         std::string("401")); // a transport that does not say is not trusted
-        UPDRAFT_COMPARE(ask("GET", "/admin/machines", "shared", outside),
-                        std::string("through")); // as before the upgrade
     }
 
     void anExistingDatabaseIsUpgradedInPlace()
@@ -1121,7 +1126,7 @@ public:
         AccountsServer server(file);
 
         server.start();
-        UPDRAFT_COMPARE(server.call("GET", "/admin/rules", "shared").body["rules"].size(), std::size_t(1));
+        UPDRAFT_COMPARE(server.call("GET", "/admin/rules", server.anAdmin()).body["rules"].size(), std::size_t(1));
         server.add("root", Role::Admin);
 
         const std::string token = server.token("root");
@@ -1384,8 +1389,7 @@ public:
         REQUIRE(server.signIn("root").body["code_required"].asBool());
         UPDRAFT_COMPARE(user("reset-2fa root --data " + file), 0);
         REQUIRE(server.signIn("root").body.contains("token"));
-        UPDRAFT_COMPARE(user("shared-token off --data " + file), 0);
-        UPDRAFT_COMPARE(server.call("GET", "/admin/machines", "shared").status, 401);
+        UPDRAFT_COMPARE(user("shared-token off --data " + file), 2);
         UPDRAFT_COMPARE(user("list --data " + file), 0);
         REQUIRE(out.find("root  admin") != std::string::npos);
         REQUIRE(out.find("argon2") == std::string::npos);
@@ -1406,7 +1410,8 @@ UPDRAFT_CASE(TstAccountsApi, sessionsEnd)
 UPDRAFT_CASE(TstAccountsApi, signingTakesAFreshCode)
 UPDRAFT_CASE(TstAccountsApi, everyEndpointAgainstEveryRole)
 UPDRAFT_CASE(TstAccountsApi, everyPathInTheSourcesIsInTheTable)
-UPDRAFT_CASE(TstAccountsApi, theSharedTokenWorksUntilItIsTurnedOff)
+UPDRAFT_CASE(TstAccountsApi, aTokenWithoutASessionIsRefused)
+UPDRAFT_CASE(TstAccountsApi, theLastAdminWithAPasswordStays)
 UPDRAFT_CASE(TstAccountsApi, switchesFailClosed)
 UPDRAFT_CASE(TstAccountsApi, aGuesserIsSlowedAndTheOwnerIsNot)
 UPDRAFT_CASE(TstAccountsApi, behindAProxyEachHasTheirOwnLimit)

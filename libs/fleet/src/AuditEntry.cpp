@@ -126,8 +126,8 @@ std::string refusedMore(const AuditEntry& e)
             " from machines that could not prove themselves"
         },
         {
-            "admin token",
-            " with a wrong admin token"
+            "token",
+            " without a valid sign-in or token"
         },
         {
             "admin",

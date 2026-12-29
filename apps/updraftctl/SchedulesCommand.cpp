@@ -20,7 +20,7 @@ using updraft::fleet::TaskSchedule;
 namespace
 {
 
-const char* const kText = "usage: updraftctl fleet schedules --server URL [--token-file FILE] [--ended] [--json]\n";
+const char* const kText = "usage: updraftctl fleet schedules --server URL [--ended] [--json]\n";
 
 }
 
@@ -78,12 +78,6 @@ int SchedulesCommand::run(const std::vector<std::string>& args)
     CommandLine commandLine("updraftctl fleet schedules", "The scripts that run by themselves");
 
     commandLine.add({ "server", "url", "Fleet server base URL", "" })
-        .add(
-            {
-                "token-file", "file",
-                "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)",
-                ""
-            })
         .add({ "ended", "", "Those that have ended", "" })
         .add({ "json", "", "Print JSON", "" });
 
@@ -111,7 +105,7 @@ int SchedulesCommand::run(const std::vector<std::string>& args)
 
     const std::string server = commandLine.value("server");
     const auto answer =
-        FleetCommand::call(server, FleetCommand::tokenFor(server, commandLine.value("token-file")), "GET",
+        FleetCommand::call(server, FleetCommand::tokenFor(server), "GET",
                            commandLine.isSet("ended") ? "/admin/schedules?ended=1" : "/admin/schedules", {}, &why);
 
     if (!answer)

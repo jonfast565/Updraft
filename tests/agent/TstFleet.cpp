@@ -21,6 +21,7 @@
 #include "support/JsonOps.h"
 #include "support/Process.h"
 #include "support/TempDir.h"
+#include "support/TestAdmin.h"
 #include "support/TestUtil.h"
 #include "support/TextOps.h"
 #include "support/Time.h"
@@ -589,8 +590,8 @@ public:
         UPDRAFT_COMPARE(Http::request("GET", base.resolved(::updraft::test::Url("/admin/fleet")), "agents").status,
                         401);
 
-        const Http sum =
-            Http::request("GET", base.resolved(::updraft::test::Url("/admin/fleet?product=acme-app")), "admin");
+        const Http sum = Http::request("GET", base.resolved(::updraft::test::Url("/admin/fleet?product=acme-app")),
+                                       ::updraft::test::TestAdmin::kToken);
 
         UPDRAFT_COMPARE(sum.status, 200);
         UPDRAFT_COMPARE(int(productSummary(sum.body)["machines"].asInt()), 1);
@@ -636,8 +637,10 @@ public:
                         .asInt() == 1);
         }
 
-        const ::updraft::base::Json json = productSummary(
-            Http::request("GET", base.resolved(::updraft::test::Url("/admin/fleet?stale_days=7")), "admin").body);
+        const ::updraft::base::Json json =
+            productSummary(Http::request("GET", base.resolved(::updraft::test::Url("/admin/fleet?stale_days=7")),
+                                         ::updraft::test::TestAdmin::kToken)
+                               .body);
 
         UPDRAFT_COMPARE(int(json["machines"].asInt()), 3);
         UPDRAFT_COMPARE(json["versions"],
@@ -661,7 +664,7 @@ public:
         // channel filter, and "not seen for 0 days" lists every machine
         const ::updraft::base::Json beta = productSummary(
             Http::request("GET", base.resolved(::updraft::test::Url("/admin/fleet?channel=beta&stale_days=-1")),
-                          "admin")
+                          ::updraft::test::TestAdmin::kToken)
                 .body);
 
         UPDRAFT_COMPARE(int(beta["machines"].asInt()), 1);
@@ -720,7 +723,7 @@ public:
             Http::request("GET",
                           ::updraft::test::Url(::updraft::base::Text::qtArg(
                               std::string("http://127.0.0.1:%1/admin/fleet"), std::to_string(server.port()))),
-                          "admin")
+                          ::updraft::test::TestAdmin::kToken)
                 .body);
 
         UPDRAFT_COMPARE(int(json["machines"].asInt()), 1);
@@ -799,7 +802,7 @@ public:
             Http::request("GET",
                           ::updraft::test::Url(::updraft::base::Text::qtArg(
                               std::string("http://127.0.0.1:%1/admin/fleet"), std::to_string(server.port()))),
-                          "admin")
+                          ::updraft::test::TestAdmin::kToken)
                 .body);
 
         UPDRAFT_COMPARE(int(json["machines"].asInt()), 1);
@@ -838,13 +841,15 @@ public:
         const ::updraft::test::Url fleetUrl(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/admin/fleet"),
                                                                          std::to_string(server.port())));
 
-        UPDRAFT_TRY(!productSummary(Http::request("GET", fleetUrl, "admin").body).contains("ready"), 5000);
+        UPDRAFT_TRY(
+            !productSummary(Http::request("GET", fleetUrl, ::updraft::test::TestAdmin::kToken).body).contains("ready"),
+            5000);
 
         const ::updraft::base::Json after = productSummary(
             Http::request("GET",
                           ::updraft::test::Url(::updraft::base::Text::qtArg(
                               std::string("http://127.0.0.1:%1/admin/fleet"), std::to_string(server.port()))),
-                          "admin")
+                          ::updraft::test::TestAdmin::kToken)
                 .body);
 
         UPDRAFT_COMPARE(after["versions"], (::updraft::test::JsonOps::array(
@@ -867,8 +872,7 @@ public:
             ctl(
             {
                 "fleet", "status", "--server",
-                ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(server.port())),
-                "--token-file", ::updraft::test::tokenFile("admin")
+                ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(server.port()))
             });
 
         REQUIRE_MESSAGE(result.first == 0, (result.second).c_str());
@@ -900,13 +904,16 @@ public:
 
         const ::updraft::test::Url admin(
             ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/admin/"), std::to_string(server.port())));
-        const auto machines =
-            Http::request("GET", admin.resolved(::updraft::test::Url("machines")), "admin", {}).body["machines"];
+        const auto machines = Http::request("GET", admin.resolved(::updraft::test::Url("machines")),
+                                            ::updraft::test::TestAdmin::kToken, {})
+                                  .body["machines"];
 
         UPDRAFT_COMPARE(machines.size(), std::size_t(1)); // still there, with nothing on it
         UPDRAFT_COMPARE(machines[0]["products"].size(), std::size_t(0));
         UPDRAFT_COMPARE(
-            Http::request("GET", admin.resolved(::updraft::test::Url("fleet")), "admin", {}).body["products"].size(),
+            Http::request("GET", admin.resolved(::updraft::test::Url("fleet")), ::updraft::test::TestAdmin::kToken, {})
+                .body["products"]
+                .size(),
             std::size_t(0));
         UPDRAFT_COMPARE(
             post(
@@ -954,7 +961,8 @@ public:
 
         const auto get = [&](const char* what)
         {
-            return Http::request("GET", root.resolved(::updraft::test::Url(std::string("admin/") + what)), "admin", {})
+            return Http::request("GET", root.resolved(::updraft::test::Url(std::string("admin/") + what)),
+                                 ::updraft::test::TestAdmin::kToken, {})
                 .body;
         };
 
@@ -1078,7 +1086,7 @@ public:
         const ::updraft::test::Url base(
             ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(server.port())));
 
-        auto get = [&](const std::string& path, const std::string& token = "admin")
+        auto get = [&](const std::string& path, const std::string& token = ::updraft::test::TestAdmin::kToken)
         {
             return Http::request("GET", base.resolved(::updraft::test::Url(path)), token);
         };
@@ -1086,9 +1094,9 @@ public:
         auto send = [&](const std::string& method, const std::string& path, const std::string& body)
         {
             // as Qt's client sent it: no content type given, so a form's
-            const auto result = updraft::test::Fetch::run(method == "PUT" ? "PUT" : "POST",
-                                                          base.resolved(::updraft::test::Url(path)).toString(), "admin",
-                                                          body, "application/x-www-form-urlencoded");
+            const auto result = updraft::test::Fetch::run(
+                method == "PUT" ? "PUT" : "POST", base.resolved(::updraft::test::Url(path)).toString(),
+                ::updraft::test::TestAdmin::kToken, body, "application/x-www-form-urlencoded");
             return Http
             {
                 result.status,
@@ -1162,7 +1170,7 @@ public:
 
         UPDRAFT_COMPARE(points.size(), 1);
 
-        // load facts keep a history like any other number, and the job list and script text need the admin token
+        // load facts keep a history like any other number, and the job list and script text need somebody signed in
         for (const char* cpu : { "12.5", "40" })
         {
             UPDRAFT_COMPARE(
@@ -1476,10 +1484,10 @@ public:
             auto approved = CommandRig::approvedFor(serial, me, fleet::CommandAction::LocalAccount);
             approved.localAccount = { fleet::AccountChange::Op::Lock, name };
 
-            UPDRAFT_COMPARE(
-                Http::request("POST", ::updraft::test::Url(base + "/admin/commands"), "admin", fixture.sign(approved))
-                    .status,
-                200);
+            UPDRAFT_COMPARE(Http::request("POST", ::updraft::test::Url(base + "/admin/commands"),
+                                          ::updraft::test::TestAdmin::kToken, fixture.sign(approved))
+                                .status,
+                            200);
         };
 
         const auto run = [&](bool allowed, bool told, const char* until)
@@ -1540,8 +1548,8 @@ public:
 
         const auto post = [&](const fleet::Command& c)
         {
-            return Http::request("POST", base.resolved(::updraft::test::Url("/admin/commands")), "admin",
-                                 ::updraft::test::Operators::sign(c, somebody))
+            return Http::request("POST", base.resolved(::updraft::test::Url("/admin/commands")),
+                                 ::updraft::test::TestAdmin::kToken, ::updraft::test::Operators::sign(c, somebody))
                 .status;
         };
 
@@ -1617,7 +1625,8 @@ public:
 
         auto post = [&](const std::string& envelope)
         {
-            return Http::request("POST", base.resolved(::updraft::test::Url("/admin/commands")), "admin", envelope);
+            return Http::request("POST", base.resolved(::updraft::test::Url("/admin/commands")),
+                                 ::updraft::test::TestAdmin::kToken, envelope);
         };
 
         const std::string me = CommandRig::machineHashOf(cfg);
@@ -1653,10 +1662,13 @@ public:
         UPDRAFT_TRY(!engine.busy(), 30000);
         UPDRAFT_COMPARE(fixture.lastSerial(engine.db()), std::int64_t(10));
 
-        ::updraft::base::Json cmds =
-            Http::request("GET", base.resolved(::updraft::test::Url("/admin/commands")), "admin").body;
+        ::updraft::base::Json cmds = Http::request("GET", base.resolved(::updraft::test::Url("/admin/commands")),
+                                                   ::updraft::test::TestAdmin::kToken)
+                                         .body;
 
-        UPDRAFT_TRY((cmds = Http::request("GET", base.resolved(::updraft::test::Url("/admin/commands")), "admin").body,
+        UPDRAFT_TRY((cmds = Http::request("GET", base.resolved(::updraft::test::Url("/admin/commands")),
+                                          ::updraft::test::TestAdmin::kToken)
+                                .body,
                      [&]
                      {
                          for (const ::updraft::base::Json& v : cmds["commands"])
@@ -2171,7 +2183,8 @@ public:
         REQUIRE_MESSAGE(engine.start(&engineErr), engineErr.c_str());
         REQUIRE(runUntilIdle(engine));
         REQUIRE(engine.db().setSetting("command.serials", "12x"));
-        UPDRAFT_COMPARE(Http::request("POST", base.resolved(::updraft::test::Url("/admin/commands")), "admin",
+        UPDRAFT_COMPARE(Http::request("POST", base.resolved(::updraft::test::Url("/admin/commands")),
+                                      ::updraft::test::TestAdmin::kToken,
                                       fixture.sign(installCommand(10, "2.0.0", CommandRig::machineHashOf(cfg))))
                             .status,
                         200);
@@ -2219,7 +2232,8 @@ public:
         const ::updraft::test::Url base(
             ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(server.port())));
 
-        UPDRAFT_COMPARE(Http::request("POST", base.resolved(::updraft::test::Url("/admin/commands")), "admin",
+        UPDRAFT_COMPARE(Http::request("POST", base.resolved(::updraft::test::Url("/admin/commands")),
+                                      ::updraft::test::TestAdmin::kToken,
                                       fixture.sign(installCommand(1, "2.0.0", CommandRig::machineHashOf(cfg))))
                             .status,
                         200);
@@ -2276,14 +2290,12 @@ public:
 
         const std::vector<std::string> push
         {
-            "fleet", "push", "--server", base, "--token-file", ::updraft::test::tokenFile("admin"), "--key",
-            fixture.root + "/pub.key", "--all", "--action", "packages"
+            "fleet", "push", "--server", base, "--key", fixture.root + "/pub.key", "--all", "--action", "packages"
         };
 
         const std::vector<std::string> create
         {
-            "fleet", "rollout", "create", "--server", base, "--token-file", ::updraft::test::tokenFile("admin"),
-            "--dir", fixture.root + "/plans"
+            "fleet", "rollout", "create", "--server", base, "--dir", fixture.root + "/plans"
         };
 
         const std::vector<std::pair<std::vector<std::string>, std::string>> ways =
@@ -2341,7 +2353,8 @@ public:
             REQUIRE_MESSAGE(result.first == 0, result.second.c_str());
 
             const auto queued =
-                Http::request("GET", ::updraft::test::Url(base + "/admin/commands"), "admin").body["commands"];
+                Http::request("GET", ::updraft::test::Url(base + "/admin/commands"), ::updraft::test::TestAdmin::kToken)
+                    .body["commands"];
             bool found = false;
 
             for (const auto& c : queued.array())
@@ -2391,16 +2404,14 @@ public:
 
         const auto queued = [&]
         {
-            return Http::request("GET", ::updraft::test::Url(base + "/admin/commands"), "admin").body["commands"];
+            return Http::request("GET", ::updraft::test::Url(base + "/admin/commands"),
+                                 ::updraft::test::TestAdmin::kToken)
+                .body["commands"];
         };
 
         const auto push = [&](std::vector<std::string> more)
         {
-            std::vector<std::string> list
-            {
-                "fleet", "push", "--server", base, "--token-file", ::updraft::test::tokenFile("admin"), "--key",
-                fixture.root + "/pub.key"
-            };
+            std::vector<std::string> list{ "fleet", "push", "--server", base, "--key", fixture.root + "/pub.key" };
 
             list.insert(list.end(), more.begin(), more.end());
             return list;
@@ -2640,7 +2651,7 @@ public:
                 std::int64_t(1));
         }
 
-        auto result = ctl({ "fleet", "status", "--server", base, "--token-file", ::updraft::test::tokenFile("admin") });
+        auto result = ctl({ "fleet", "status", "--server", base });
 
         REQUIRE_MESSAGE(result.first == 0, (result.second).c_str());
         REQUIRE_MESSAGE(::updraft::base::Text::contains(result.second, "acme-app: 10 machine(s)"),
@@ -2653,8 +2664,10 @@ public:
              ::updraft::base::Text::contains(result.second, "consider pausing")),
             (result.second).c_str());
         REQUIRE_MESSAGE(::updraft::base::Text::contains(result.second, "2.0.0 download ×2"), (result.second).c_str());
-        result = ctl({ "fleet", "status", "--server", base, "--token-file", ::updraft::test::tokenFile("nope") });
-        REQUIRE((result.first != 0 && ::updraft::base::Text::contains(result.second, "refused the token")));
+        ::updraft::test::CtlSession::use("nope");
+        result = ctl({ "fleet", "status", "--server", base });
+        REQUIRE((result.first != 0 && ::updraft::base::Text::contains(result.second, "you are not signed in")));
+        ::updraft::test::CtlSession::use(::updraft::test::TestAdmin::kToken);
 
         // policy rollout checks the fleet first and warns (it still writes the policy: the publisher decides)
         Fixture fixture;
@@ -2674,7 +2687,7 @@ public:
         result = ctl(
         {
             "policy", "rollout", "acme-app", "50", "--file", policy, "--key", fixture.root + "/pub.key",
-            "--fleet-server", base, "--fleet-token-file", ::updraft::test::tokenFile("admin")
+            "--fleet-server", base
         },
                      &fixture);
         REQUIRE_MESSAGE(result.first == 0, (result.second).c_str());

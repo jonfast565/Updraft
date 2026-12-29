@@ -8,6 +8,7 @@
 #include "support/Operators.h"
 #include "support/SealedScripts.h"
 #include "support/Test.h"
+#include "support/TestAdmin.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/fleet/ScriptLanguages.h"
@@ -434,7 +435,7 @@ public:
         const auto post = [&](const std::string& command)
         {
             const auto result = test::Fetch::run(
-                "POST", world.base().toStdString() + "/admin/drafts", "admin",
+                "POST", world.base().toStdString() + "/admin/drafts", ::updraft::test::TestAdmin::kToken,
                 Json().set("reason", "The old one\xE2\x80\xAE crashes").set("command", *Json::parse(command)).dump());
 
             REQUIRE_MESSAGE(result.status == 200, result.body);
@@ -443,10 +444,11 @@ public:
 
         const auto state = [&](const QString& id)
         {
-            return QString::fromStdString((*Json::parse(
-                test::Fetch::run("GET", world.base().toStdString() + "/admin/drafts/" + id.toStdString(), "admin", "")
-                    .body))["state"]
-                                              .asString());
+            return QString::fromStdString(
+                (*Json::parse(test::Fetch::run("GET", world.base().toStdString() + "/admin/drafts/" + id.toStdString(),
+                                               ::updraft::test::TestAdmin::kToken, "")
+                                  .body))["state"]
+                    .asString());
         };
 
         const QString install = post(R"({"action":"install","product":"acme-app","version":"2.1.0","machines":[")" +
@@ -537,8 +539,9 @@ public:
         REQUIRE(QuickLook::click(world.w(), "stopAutomation"));
         UPDRAFT_TRY(said.contains("Automation is stopped"), 10000);
 
-        const auto parsed =
-            Json::parse(test::Fetch::run("GET", world.base().toStdString() + "/admin/automation", "admin", "").body);
+        const auto parsed = Json::parse(test::Fetch::run("GET", world.base().toStdString() + "/admin/automation",
+                                                         ::updraft::test::TestAdmin::kToken, "")
+                                            .body);
 
         REQUIRE((parsed && (*parsed)["automation"].contains("stopped")));
     }
@@ -569,9 +572,10 @@ public:
             const Json json = Json().set(
                 "envelope", *Json::parse(fleet::CommandSigner::approveFirst(command, world.alex.pair.secretKey)));
 
-            UPDRAFT_COMPARE(
-                test::Fetch::run("POST", world.base().toStdString() + "/admin/pending", "admin", json.dump()).status,
-                200);
+            UPDRAFT_COMPARE(test::Fetch::run("POST", world.base().toStdString() + "/admin/pending",
+                                             ::updraft::test::TestAdmin::kToken, json.dump())
+                                .status,
+                            200);
         };
 
         first(100, "# clean up\nrm -rf /tmp/acme\necho done \xE2\x80\xAE\n");

@@ -52,9 +52,8 @@ int ReleaseUpload::toServer(const std::string& server, const std::string& key) c
         last = tenth;
     };
 
-    const auto release =
-        publish::ServerPublisher({ server, FleetCommand::tokenFor(server, m_p.value("fleet-token-file")) }, host)
-            .release(m_built, m_files, key, m_tag);
+    const auto release = publish::ServerPublisher({ server, FleetCommand::tokenFor(server) }, host)
+                             .release(m_built, m_files, key, m_tag);
 
     if (!release)
     {

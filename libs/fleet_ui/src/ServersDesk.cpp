@@ -136,7 +136,7 @@ void ServersDesk::ask(const QUrl& url)
         }
 
         it->second.asked = false;
-        it->second.reach = !o.reached ? Reach::Silent : o.accounts ? Reach::Reached : Reach::NoFleet;
+        it->second.reach = !o.reached ? Reach::Silent : o.fleetServer ? Reach::Reached : Reach::NoFleet;
         fill();
     };
 

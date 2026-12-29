@@ -2,6 +2,7 @@
 #include "Fixture.h"
 #include "support/Fetch.h"
 #include "support/RootText.h"
+#include "support/TestAdmin.h"
 #include "support/TestMachines.h"
 #include "TrustFileMachine.h"
 #include "TrustFileServer.h"
@@ -204,7 +205,9 @@ public:
 
         const auto listed = [&]
         {
-            const Json all = Json::parse(test::Fetch::run("GET", server.url() + "/admin/machines", "admin", {}).body)
+            const Json all = Json::parse(test::Fetch::run("GET", server.url() + "/admin/machines",
+                                                          ::updraft::test::TestAdmin::kToken, {})
+                                             .body)
                                  .value_or(Json());
             for (const Json& one : all["machines"].array())
             {
@@ -277,7 +280,7 @@ public:
         command.expires = command.issued + std::chrono::hours(1);
         command.allMachines = true;
         command.account = machine.f.publisher.id();
-        const auto sent = test::Fetch::run("POST", server.url() + "/admin/commands", "admin",
+        const auto sent = test::Fetch::run("POST", server.url() + "/admin/commands", ::updraft::test::TestAdmin::kToken,
                                            fleet::CommandSigner::sign(command, machine.later[0].pair.secretKey));
 
         REQUIRE_MESSAGE(sent.status == 200, sent.body);
@@ -302,7 +305,9 @@ public:
 
         const auto done = [&]
         {
-            progress = Json::parse(test::Fetch::run("GET", server.url() + "/admin/commands", "admin", {}).body)
+            progress = Json::parse(test::Fetch::run("GET", server.url() + "/admin/commands",
+                                                    ::updraft::test::TestAdmin::kToken, {})
+                                       .body)
                            .value_or(Json())["commands"][0];
             return progress["applied"].integer() == 1 || progress["refused"].integer() == 1;
         };

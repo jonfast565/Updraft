@@ -5,6 +5,7 @@
 #include "../support/SessionConsole.h"
 #include "Borrowed.h"
 #include "support/Test.h"
+#include "support/TestAdmin.h"
 #include "support/TestMachines.h"
 #include "support/TestUtil.h"
 #include "support/Wait.h"
@@ -34,7 +35,6 @@ Rig::Rig(const std::string& desktopSettings, bool relay, bool system, bool vouch
     me.saveKey();
 
     FleetServer::Options options;
-    options.adminToken = "admin-token";
 
     if (relay)
     {
@@ -48,6 +48,7 @@ Rig::Rig(const std::string& desktopSettings, bool relay, bool system, bool vouch
 
     REQUIRE_MESSAGE(server->start(&err), err);
     test::TestMachines::of(*server);
+    test::TestAdmin::of(*server);
 
     const std::string url = "http://127.0.0.1:" + std::to_string(server->port());
 

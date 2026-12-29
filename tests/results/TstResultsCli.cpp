@@ -7,6 +7,7 @@
 #include "support/Operators.h"
 #include "support/Process.h"
 #include "support/Test.h"
+#include "support/TestAdmin.h"
 #include "support/Wait.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
@@ -131,7 +132,8 @@ public:
 
         const auto open = [&](const std::string& id)
         {
-            const Json all = *Json::parse(test::Fetch::run("GET", rig.url() + "/admin/commands", "admin").body);
+            const Json all = *Json::parse(
+                test::Fetch::run("GET", rig.url() + "/admin/commands", ::updraft::test::TestAdmin::kToken).body);
             for (const Json& c : all["commands"].array())
             {
                 if (c["id"].asString() == id)

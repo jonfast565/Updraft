@@ -6,6 +6,7 @@
 #include "../support/QuickLook.h"
 #include "LargeFleet.h"
 #include "LargeFleetWorld.h"
+#include "support/AdminSession.h"
 #include "support/Test.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/fleet_ui/LiveTimer.h"
@@ -250,8 +251,8 @@ public:
 
         const QUrl url(QStringLiteral("http://127.0.0.1:%1").arg(world.server.port()));
 
-        REQUIRE(client.setServer(url, "admin").isEmpty());
-        core.session()->useSharedToken(url, "admin");
+        REQUIRE(client.setSession(url, ::updraft::test::AdminSession::get()).isEmpty());
+        core.session()->identify();
 
         auto* commands = made.desk()->rollouts()->commands();
 

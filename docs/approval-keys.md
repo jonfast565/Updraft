@@ -133,6 +133,6 @@ A result says who approved, by fingerprint; the console puts the names from the 
 
 - **Lost:** make a new one with `cert request`, then `cert renew alex.csr --fingerprint …` and `cert drop` the old one. It has no proof, so its owner reads out the fingerprint. The last certificate of an account can't be dropped.
 - **Stolen:** make a new one under another id, then `cert replace alex new.csr --fingerprint …`, and publish at once. The old id can't be used again.
-- **Stolen, as well:** machines that can't reach the update source go on believing it until they can, or until its certificate ends. So deny what waits, change the admin token if it was on the same computer, and look through the results for that key's fingerprint.
+- **Stolen, as well:** machines that can't reach the update source go on believing it until they can, or until its certificate ends. So deny what waits, end the sessions of the account if somebody was signed in on the same computer, and look through the results for that key's fingerprint.
 - **The root's key lost:** nothing new can be trusted once the present certificates end. Keep the copy.
 - **The root's key stolen:** whoever has it can issue anything. Machines have to be set up again with a new root. `cert change-root` is for a root that is getting old, not for a stolen one: whoever has it could approve the change too.

@@ -47,7 +47,7 @@ void SignIn::options(std::function<void(const Options&)> done)
     {
         Options options;
         options.reached = status != 0;
-        options.accounts = status == 200 && b["password"].isBool();
+        options.fleetServer = status == 200 && b["password"].isBool();
         options.ssoOnly = b["sso_only"].asBool();
         options.ssoName = ServerText::line(b["sso"]["name"].asString());
 
@@ -118,34 +118,6 @@ void SignIn::password(const std::string& user, const std::string& password, cons
 void SignIn::code(const std::string& challenge, const std::string& code, Done done)
 {
     post("/admin/session/code", Json().set("challenge", challenge).set("code", code), std::move(done));
-}
-
-void SignIn::sharedToken(const std::string& token, Done done)
-{
-    auto path = [token, done = std::move(done)](int status, const Json& b)
-    {
-        Answer answer = read(status, b);
-
-        if (status == 401 || status == 403)
-        {
-            answer.message = "The server refused the admin token.";
-        }
-
-        if (status == 200 || status == 404)
-        {
-            answer =
-            {
-                .kind = Kind::SignedIn
-            };
-
-            answer.session.token = token;
-            answer.session.shared = true;
-        }
-
-        done(answer);
-    };
-
-    m_calls.send({ "GET", m_base, "/admin/session", {}, token }, std::move(path));
 }
 
 bool SignIn::safeToOpen(const std::string& url, const std::string& server)

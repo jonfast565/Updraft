@@ -3,7 +3,7 @@
 // | Description: The console's sign-in against a real server: password, a browser played by a thread |
 // |              and sessions that end.                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../support/FleetPeople.h"
@@ -51,7 +51,7 @@ struct SessionQuickWorld : test::FleetPeople
 
     void end(const std::string& user); // as an admin would, or the clock
 
-    std::size_t rules() { return s.call("GET", "/admin/rules", "shared").body["rules"].size(); }
+    std::size_t rules() { return s.call("GET", "/admin/rules", s.anAdmin()).body["rules"].size(); }
 
     static QJsonArray rule();
 

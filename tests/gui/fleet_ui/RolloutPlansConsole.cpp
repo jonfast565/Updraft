@@ -1,5 +1,7 @@
 #include "RolloutPlansConsole.h"
 
+#include "support/AdminSession.h"
+
 #include "../support/QtKeys.h"
 #include "../support/QtTestUtil.h"
 #include "RolloutPlansWorld.h"
@@ -33,7 +35,7 @@ RolloutPlansConsole::RolloutPlansConsole(RolloutPlansWorld& world)
     core.follow(&publishing);
     core.follow(&plans);
     desk.setPlans(&plans);
-    REQUIRE(client.setServer(world.url(), "admin").isEmpty());
+    REQUIRE(client.setSession(world.url(), ::updraft::test::AdminSession::get()).isEmpty());
     client.refresh();
     UPDRAFT_TRY(client.connected() && !client.machines().isEmpty(), 10000);
 }

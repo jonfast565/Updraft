@@ -67,7 +67,7 @@ Start it with `--updates DIR --root root.pem --updates-upload`. Then, from any c
 updraftctl release create --to server:https://fleet.example.com dist/fix-1.4.2-*.upkg
 ```
 
-- **Who may:** operators, admins and the shared token (for a build system). It only gets in when it is approved by an account with the right `release`; the server checks that before it takes a byte. Pictures, and removing a release, need a person's admin account.
+- **Who may:** operators and admins. It only gets in when it is approved by an account with the right `release`; the server checks that before it takes a byte. Pictures, and removing a release, need a person's admin account.
 - **Stopped half way?** Run it again: it goes on where it was, also after a restart of the server. Nothing is handed out before everything is there and has the approved SHA-256. What nobody goes on with is removed after a week.
 - **Published versions don't change.** A version can get more systems, from the same approver; anything else needs a new version.
 - **Room:** at most 100 GiB (`--updates-limit GiB`), and 2 GiB of the disk stay free.

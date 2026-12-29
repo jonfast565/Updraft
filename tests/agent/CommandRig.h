@@ -3,12 +3,13 @@
 // | Description: An agent that reports to `server` and takes commands: each check (checkNow) asks    |
 // |              the relay for new ones.                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../apps/updraft-fleet-server/FleetServer.h"
 #include "Fixture.h"
 #include "Http.h"
+#include "support/TestAdmin.h"
 #include "support/Url.h"
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/AgentEngine.h"
@@ -38,7 +39,8 @@ struct CommandRig
     // One machine's answer to a command, as the relay has it: {outcome, code, final, ...}.
     static ::updraft::base::Json machineResult(const ::updraft::test::Url& base, const std::string& id)
     {
-        return Http::request("GET", base.resolved(::updraft::test::Url("/admin/commands/" + id + "/machines")), "admin")
+        return Http::request("GET", base.resolved(::updraft::test::Url("/admin/commands/" + id + "/machines")),
+                             ::updraft::test::TestAdmin::kToken)
             .body["machines"][0];
     }
 

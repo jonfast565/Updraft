@@ -8,7 +8,7 @@ Rules are checked as you type in the console (rule editor, **Text** tab) and fro
 updraftctl fleet rules check my.rules          # file:line:col errors, exit 1 if any
 updraftctl fleet rules check my.rules --json   # the JSON the server stores
 updraftctl fleet rules reference               # the table below
-updraftctl fleet rules put my.rules --server URL --token-file FILE   # adds them, or replaces those with the same id
+updraftctl fleet rules put my.rules --server URL   # adds them, or replaces those with the same id
 ```
 
 ## Example

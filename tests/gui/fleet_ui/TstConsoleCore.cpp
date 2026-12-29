@@ -4,6 +4,7 @@
 #include "../support/QtTestUtil.h"
 #include "ConsoleCoreWorld.h"
 #include "Ring.h"
+#include "support/AdminSession.h"
 #include "support/LyingServer.h"
 #include "support/Operator.h"
 #include "support/Operators.h"
@@ -409,7 +410,8 @@ public:
         QtFleetClient client;
         ConsoleCore core(&client);
 
-        UPDRAFT_COMPARE(client.setServer(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(old.port())), "any"),
+        UPDRAFT_COMPARE(client.setSession(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(old.port())),
+                                          ::updraft::test::AdminSession::get()),
                         QString());
 
         QString problem;
@@ -447,7 +449,8 @@ public:
         QtFleetClient client;
         ConsoleCore core(&client);
 
-        UPDRAFT_COMPARE(client.setServer(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(old.port())), "any"),
+        UPDRAFT_COMPARE(client.setSession(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(old.port())),
+                                          ::updraft::test::AdminSession::get()),
                         QString());
 
         QSignalSpy said(core.joinDesk(), &JoinDesk::said);
@@ -715,7 +718,8 @@ public:
 
         test::LyingServer liar(world.base());
 
-        REQUIRE(world.client.setServer(QUrl(QString::fromStdString(liar.base())), "admin").isEmpty());
+        REQUIRE(world.client.setSession(QUrl(QString::fromStdString(liar.base())), ::updraft::test::AdminSession::get())
+                    .isEmpty());
         UPDRAFT_TRY(world.client.connected(), 10000);
 
         // Another key under a machine's name: whoever vouched did not vouch for that one
@@ -1359,7 +1363,8 @@ public:
         ConsoleCore late(&client);
         QSignalSpy spy(&late, &ConsoleCore::notificationRaised);
 
-        REQUIRE(client.setServer(QUrl(QString::fromStdString(world.base())), "admin").isEmpty());
+        REQUIRE(client.setSession(QUrl(QString::fromStdString(world.base())), ::updraft::test::AdminSession::get())
+                    .isEmpty());
 
         for (int i = 0; i < 8; ++i)
         {
@@ -1413,7 +1418,7 @@ public:
             return desk.rows()->rows()[row].value(what).toString();
         };
 
-        UPDRAFT_COMPARE(cell(0, "details"), QString("added disk-space; 1 rule now, by shared admin token"));
+        UPDRAFT_COMPARE(cell(0, "details"), QString("added disk-space; 1 rule now, by test-admin"));
         UPDRAFT_COMPARE(cell(1, "result"), QString("Refused")); // in words, not by colour alone
         REQUIRE_MESSAGE(cell(1, "details").contains("does not trust"), qPrintable(cell(1, "details")));
         REQUIRE_MESSAGE(cell(2, "details").startsWith("install acme 1.2.3 to 1 machine"),
@@ -1437,7 +1442,7 @@ public:
         REQUIRE(world.heard("Couldn't save it"));
     }
 
-    void theSharedTokenForgetsNoMachine()
+    void whoIsNotKnownForgetsNoMachine()
     {
         ConsoleCoreWorld world;
 
@@ -1498,7 +1503,7 @@ UPDRAFT_CASE(TstConsoleCore, onlyWhatChangesAfterTheFirstLookIsNews)
 UPDRAFT_CASE(TstConsoleCore, aFinishedCommandIsAnnouncedOnce)
 UPDRAFT_CASE(TstConsoleCore, theServersRecordIsRead)
 UPDRAFT_CASE(TstConsoleCore, aTableIsSavedForItsOwnerOnly)
-UPDRAFT_CASE(TstConsoleCore, theSharedTokenForgetsNoMachine)
+UPDRAFT_CASE(TstConsoleCore, whoIsNotKnownForgetsNoMachine)
 UPDRAFT_CASE(TstConsoleCore, filesAreRememberedWhileTheyAreThere)
 UPDRAFT_CASE(TstConsoleCore, nothingIsApprovedWhenNobodyCanBeAsked)
 UPDRAFT_CASE(TstConsoleCore, controlsWaitTooWhenTheyNeedTwo)

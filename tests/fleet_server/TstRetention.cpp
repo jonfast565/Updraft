@@ -6,6 +6,7 @@
 #include "StoreFixture.h"
 #include "support/Fetch.h"
 #include "support/TempDir.h"
+#include "support/TestAdmin.h"
 #include "support/TestMachines.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -607,7 +608,6 @@ public:
 
         FleetServer::Options options;
         options.dataFile = path;
-        options.adminToken = "admin";
         options.retention = limits(30, 60, 30);
         std::string err;
 
@@ -616,16 +616,20 @@ public:
 
             REQUIRE_MESSAGE(server.start(&err), err.c_str());
             updraft::test::TestMachines::of(server);
+            updraft::test::TestAdmin::of(server);
 
             const std::string base = "http://127.0.0.1:" + std::to_string(server.port());
             const std::string text = "\"machine\":\"" + Store::kMachine + "\"";
 
             const auto get = [&](const std::string& p)
             {
-                return Json::parse(test::Fetch::run("GET", base + p, "admin").body).value_or(Json());
+                return Json::parse(test::Fetch::run("GET", base + p, ::updraft::test::TestAdmin::kToken).body)
+                    .value_or(Json());
             };
 
-            UPDRAFT_TRY(base::Text::contains(test::Fetch::run("GET", base + "/admin/audit", "admin").body, "\"sweep\""),
+            UPDRAFT_TRY(base::Text::contains(
+                            test::Fetch::run("GET", base + "/admin/audit", ::updraft::test::TestAdmin::kToken).body,
+                            "\"sweep\""),
                         10000);
 
             const std::string body =
@@ -646,8 +650,9 @@ public:
             UPDRAFT_COMPARE(get("/admin/commands/gone/machines")["removed"]["unfinished"].asInt(), std::int64_t(1));
             UPDRAFT_COMPARE(get("/admin/machines/" + Store::kMachine + "/installs")["installs"][0]["state"].asString(),
                             std::string("succeeded"));
-            UPDRAFT_COMPARE(test::Fetch::run("POST", base + "/admin/commands", "admin", envelope).status,
-                            400); // nor by sending it again: it expired
+            UPDRAFT_COMPARE(
+                test::Fetch::run("POST", base + "/admin/commands", ::updraft::test::TestAdmin::kToken, envelope).status,
+                400); // nor by sending it again: it expired
         }
 
         const auto db = db::Database::open("sqlite://" + path, &err);
@@ -836,19 +841,19 @@ public:
 
         FleetServer::Options options;
         options.dataFile = path;
-        options.adminToken = "admin";
         options.retention = limits(30, 60, 60);
         FleetServer server(options);
         std::string err;
 
         REQUIRE_MESSAGE(server.start(&err), err.c_str());
         updraft::test::TestMachines::of(server);
+        updraft::test::TestAdmin::of(server);
 
         const std::string base = "http://127.0.0.1:" + std::to_string(server.port());
 
         const auto get = [&](const std::string& p, int status = 200)
         {
-            const auto result = test::Fetch::run("GET", base + p, "admin");
+            const auto result = test::Fetch::run("GET", base + p, ::updraft::test::TestAdmin::kToken);
 
             REQUIRE_MESSAGE(result.status == status, (p + " " + result.body).c_str());
             return Json::parse(result.body).value_or(Json());
@@ -857,8 +862,10 @@ public:
         const std::string otherText = "?machine=" + Store::kMachine;
 
         // the sweep at start runs beside the first requests
-        UPDRAFT_TRY(base::Text::contains(test::Fetch::run("GET", base + "/admin/audit", "admin").body, "\"sweep\""),
-                    10000);
+        UPDRAFT_TRY(
+            base::Text::contains(
+                test::Fetch::run("GET", base + "/admin/audit", ::updraft::test::TestAdmin::kToken).body, "\"sweep\""),
+            10000);
 
         for (const char* what : { "output", "machines", "script" })
         {

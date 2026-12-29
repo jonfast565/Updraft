@@ -202,9 +202,9 @@ std::string LoginCommand::problemOf(const Client& client, const SignIn::Options&
         return "can't reach the fleet server";
     }
 
-    if (!options.accounts)
+    if (!options.fleetServer)
     {
-        return "this server has no accounts yet (it is older); use --token-file";
+        return "there is no fleet server at this address";
     }
 
     if (sso && options.ssoName.empty())
@@ -220,7 +220,7 @@ std::string LoginCommand::problemOf(const Client& client, const SignIn::Options&
 
     if (!client.world.store.persistent())
     {
-        return "this computer has no secret store to keep a session in, and it is not written to a file; use the console, or UPDRAFT_FLEET_TOKEN";
+        return "this computer has no secret store to keep a session in, and it is not written to a file; use the console, or give the token of a session in UPDRAFT_FLEET_SESSION";
     }
 
     return {};

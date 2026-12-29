@@ -2,7 +2,7 @@
 ; for it in this folder and reads its version from the file there (agent::OwnParts).
 ;
 ; The service has an account of its own that systemd makes, and may write nowhere but in /var/lib/updraft-fleet-server. On its first start it
-; writes server.json there: this computer only, a SQLite file beside it, a fresh admin token. Uninstalling keeps that folder.
+; writes server.json there: this computer only, a SQLite file beside it. Uninstalling keeps that folder.
 Product "updraft-fleet-server"
 Name "Updraft Fleet Server"
 Version "@UPDRAFT_VERSION@"

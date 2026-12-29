@@ -8,6 +8,7 @@
 #include "support/Process.h"
 #include "support/RootText.h"
 #include "support/Test.h"
+#include "support/TestAdmin.h"
 #include "support/TestLoop.h"
 #include "support/TestUtil.h"
 #include "support/Url.h"
@@ -563,7 +564,6 @@ public:
         fixture.setPolicy(1, "1.0.0");
 
         FleetServer::Options so;
-        so.adminToken = "admin";
         so.keepBodies = true;
         so.http.maxRequest = 4 * 1024 * 1024; // as the real server
         FleetServer server(so);
@@ -604,11 +604,7 @@ public:
             process.setProcessEnvironment(env);
             a.insert(a.begin(), "fleet");
 
-            for (const char* x :
-            {
-                "--server", base.c_str(), "--token-file", ::updraft::test::tokenFile("admin").c_str(), "--key",
-                keyFile.c_str()
-            })
+            for (const char* x : { "--server", base.c_str(), "--key", keyFile.c_str() })
             {
                 a.push_back(x);
             }
@@ -627,7 +623,8 @@ public:
 
         const auto get = [&](const std::string& path)
         {
-            return Json::parse(test::Fetch::run("GET", base + path, "admin", {}).body).value_or(Json());
+            return Json::parse(test::Fetch::run("GET", base + path, ::updraft::test::TestAdmin::kToken, {}).body)
+                .value_or(Json());
         };
 
         UPDRAFT_COMPARE(ctl({ "push", "--action", "collect", "--all" }).first, 2); // no --entry

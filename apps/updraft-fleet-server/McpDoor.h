@@ -3,7 +3,7 @@
 // | Description: POST /mcp: the console API as tools for AI clients (Model Context Protocol), off    |
 // |              unless --mcp is given.                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AccountsApi.h"
@@ -19,7 +19,7 @@
 
 // POST /mcp: the console API as tools for AI clients (Model Context Protocol), off unless --mcp is given. A program
 // shows an access key that a person made (accounts::AccessKey), or a token it got when a person allowed it on the
-// sign-in page (OAuthDoor.h); sessions and the shared token don't work here, and those nowhere else.
+// sign-in page (OAuthDoor.h); a session doesn't work here, and those nowhere else.
 //
 // A call becomes one request of the console API, made as that person with that key (Caller::Kind::Program), and passes
 // the same door as everybody's: AccountsApi::admit(). Used under the server's lock.

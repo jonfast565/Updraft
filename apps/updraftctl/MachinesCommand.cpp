@@ -59,7 +59,7 @@ const char* const kText =
     "       updraftctl fleet settings set (--all | --category role.kiosk | --group NAME | --machine ID) NAME=VALUE ...    NAME= leaves it to the machine again\n"
     "       updraftctl fleet settings order GROUP ...               the later group wins\n"
     "       updraftctl fleet settings approve                       with your own key: what the server may not approve\n"
-    "       each with --server URL and your sign-in (fleet login) or --token-file FILE\n";
+    "       each with --server URL and your sign-in (fleet login)\n";
 
 } // namespace
 
@@ -68,12 +68,6 @@ CommandLine MachinesCommand::options()
     CommandLine line("updraftctl fleet", "Machines that join, and their settings");
 
     line.add({ "server", "url", "Fleet server base URL", "" })
-        .add(
-            {
-                "token-file", "file",
-                "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)",
-                ""
-            })
         .add(
         {
             "key", "file", "Your personal key (or UPDRAFT_APPROVAL_KEY; default: the one saved on this computer)", ""
@@ -262,7 +256,7 @@ std::optional<Json> MachinesCommand::call(const std::string& method, const std::
 {
     const std::string server = m_p.value("server");
 
-    return FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("token-file")), method, path,
+    return FleetCommand::call(server, FleetCommand::tokenFor(server), method, path,
                               body.isNull() ? std::string() : body.dump(), why);
 }
 
@@ -596,8 +590,7 @@ int MachinesCommand::showMachine(const std::string& given)
 {
     std::string why;
     const std::string server = m_p.value("server");
-    const auto ids =
-        FleetCommand::machineIds(server, FleetCommand::tokenFor(server, m_p.value("token-file")), { given }, &why);
+    const auto ids = FleetCommand::machineIds(server, FleetCommand::tokenFor(server), { given }, &why);
     const auto answer = ids ? call("GET", "/admin/machine-settings/machines/" + ids->front(), {}, &why) : std::nullopt;
 
     if (!answer)
@@ -740,8 +733,8 @@ int MachinesCommand::setSettings(const std::vector<std::string>& pairs)
     if (m_p.isSet("machine"))
     {
         const std::string server = m_p.value("server");
-        const auto ids = FleetCommand::machineIds(server, FleetCommand::tokenFor(server, m_p.value("token-file")),
-                                                  { m_p.value("machine") }, &why);
+        const auto ids =
+            FleetCommand::machineIds(server, FleetCommand::tokenFor(server), { m_p.value("machine") }, &why);
 
         if (!ids)
         {
@@ -790,7 +783,7 @@ int MachinesCommand::approveSettings()
 {
     std::string why;
     const std::string server = m_p.value("server");
-    const auto answer = FleetCommand::callRaw(server, FleetCommand::tokenFor(server, m_p.value("token-file")), "GET",
+    const auto answer = FleetCommand::callRaw(server, FleetCommand::tokenFor(server), "GET",
                                               "/admin/machine-settings/waiting", {}, &why); // signed as it is
     const auto all = answer ? MachineDesk::waiting(*answer, &why) : std::nullopt;
 
@@ -807,7 +800,7 @@ int MachinesCommand::approveSettings()
 
     std::cout << "You would approve:\n";
 
-    const NamedMachines known = NamedMachines::read(m_p, { server, m_p.value("token-file") });
+    const NamedMachines known = NamedMachines::read(m_p, server);
 
     const auto name = [&](const std::string& m)
     {

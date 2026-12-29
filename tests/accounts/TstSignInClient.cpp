@@ -146,7 +146,7 @@ public:
 
         in.options(m_offer);
         UPDRAFT_TRY(options.has_value(), 5000);
-        REQUIRE((options->reached && options->accounts && options->ssoName.empty()));
+        REQUIRE((options->reached && options->fleetServer && options->ssoName.empty()));
 
         const auto body = [&](auto done)
         {
@@ -533,6 +533,8 @@ public:
                         std::string(R"({"chunks":[{"data":"l1\nl2","seq":3}],"message":"x[2Jyz","ok":true})"));
 
         // and through the real program
+        test::CtlSession::use("x");
+
         const auto answerHostile = [](const http::ResponderPtr& s, const http::Request&)
         {
             s->sendJson(500, Json().set("message", "\x1b[2Jpwned"));
@@ -547,10 +549,7 @@ public:
 
         process.setProcessChannelMode(test::Process::MergedChannels);
         process.start(UPDRAFTCTL_EXE,
-        {
-            "fleet", "machines", "--token-file", ::updraft::test::tokenFile("x"),
-            "--server", "http://127.0.0.1:" + std::to_string(hostile.port())
-        });
+                      { "fleet", "machines", "--server", "http://127.0.0.1:" + std::to_string(hostile.port()) });
         REQUIRE(process.waitForFinished(30000));
 
         const std::string out = process.readAll();
@@ -615,7 +614,7 @@ public:
         client.startPolling(std::chrono::milliseconds(50));
         UPDRAFT_TRY(client.connected(), 5000);
         test::Wait::wait(200);
-        UPDRAFT_COMPARE(server.call("GET", "/admin/rules", "shared").body["rules"].size(), std::size_t(0));
+        UPDRAFT_COMPARE(server.call("GET", "/admin/rules", server.anAdmin()).body["rules"].size(), std::size_t(0));
         (void)next;
 
         // an answer to the old token that comes late does not end the new session
@@ -739,14 +738,6 @@ public:
         SavedSession::forget(store, "https://fleet.example.com");
         REQUIRE(!SavedSession::token(store, "https://fleet.example.com"));
         UPDRAFT_COMPARE(SavedSession::device(store, "https://fleet.example.com", "alice"), std::string("dev"));
-        REQUIRE(SavedSession::keepShared(store, "https://fleet.example.com", "admin")); // apart from a person's session
-        REQUIRE(SavedSession::keep(store, "https://fleet.example.com", "person"));
-        SavedSession::forget(store, "https://fleet.example.com");
-        REQUIRE(!SavedSession::token(store,
-                                     "https://fleet.example.com")); // signed out is signed out, not signed in as admin
-        REQUIRE(SavedSession::sharedToken(store, "https://Fleet.example.com:443") == std::string("admin"));
-        SavedSession::forgetShared(store, "https://fleet.example.com");
-        REQUIRE(!SavedSession::sharedToken(store, "https://fleet.example.com"));
         store.set("session https://fleet.example.com:443", "a\r\nX: y");
         REQUIRE(!SavedSession::token(store, "https://fleet.example.com"));
     }
@@ -890,7 +881,8 @@ public:
                 "/bin/sh",
                 {
                     "-c",
-                    "printf '%s\\n' \"$2\" | UPDRAFT_FLEET_TOKEN=\"$3\" \"$0\" fleet access-keys --server \"$1\" " + args,
+                    "printf '%s\\n' \"$2\" | UPDRAFT_FLEET_SESSION=\"$3\" \"$0\" fleet access-keys --server \"$1\" " +
+                        args,
                     UPDRAFTCTL_EXE, s.base(), password, session
                 });
             REQUIRE(process.waitForFinished(30000));

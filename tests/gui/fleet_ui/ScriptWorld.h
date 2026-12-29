@@ -3,7 +3,7 @@
 // | Description: The console on a real server with two vouched machines and a key in memory, where   |
 // |              the script suites start.                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The Qt Quick console on a real in-process fleet server, with two machines somebody vouched for and a key in memory:
@@ -14,9 +14,11 @@
 #include "../support/QtTestUtil.h"
 #include "../support/QuickLook.h"
 #include "FleetServer.h"
+#include "support/AdminSession.h"
 #include "support/Fetch.h"
 #include "support/SealedScripts.h"
 #include "support/Test.h"
+#include "support/TestAdmin.h"
 #include "support/Vouching.h"
 #include "support/Wait.h"
 #include "updraft/base/Crypto.h"
@@ -54,7 +56,6 @@ struct ScriptWorld
     static FleetServer::Options options()
     {
         FleetServer::Options currentOptions;
-        currentOptions.adminToken = "admin";
 
         return currentOptions;
     }
@@ -95,7 +96,7 @@ struct ScriptWorld
         };
 
         QObject::connect(&core, &fleet_ui::ConsoleCore::notice, &core, onNotice);
-        REQUIRE(client.setServer(QUrl(base()), "admin").isEmpty());
+        REQUIRE(client.setSession(QUrl(base()), ::updraft::test::AdminSession::get()).isEmpty());
         plans = std::make_unique<fleet_ui::RolloutPlans>(&client, dir.filePath("plans"));
         made = std::make_unique<fleet_ui::FleetWindow>(&core);
         made->desk()->setRolloutPlans(plans.get());
@@ -232,8 +233,8 @@ struct ScriptWorld
             ran(c);
         }
 
-        const auto result =
-            Fetch::run("POST", base().toStdString() + "/admin/commands", "admin", Operators::sign(c, me.who));
+        const auto result = Fetch::run("POST", base().toStdString() + "/admin/commands",
+                                       ::updraft::test::TestAdmin::kToken, Operators::sign(c, me.who));
 
         REQUIRE_MESSAGE(result.status == 200, result.body);
         return c.id;
@@ -264,7 +265,9 @@ struct ScriptWorld
 
     int sent() const
     {
-        return int(Json::parse(Fetch::run("GET", base().toStdString() + "/admin/commands", "admin", "").body)
+        return int(Json::parse(Fetch::run("GET", base().toStdString() + "/admin/commands",
+                                          ::updraft::test::TestAdmin::kToken, "")
+                                   .body)
                        ->operator[]("commands")
                        .size());
     }

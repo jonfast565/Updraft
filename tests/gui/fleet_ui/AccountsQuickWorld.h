@@ -3,7 +3,7 @@
 // | Description: The console's accounts page on a real server, with ways to choose an account and    |
 // |              answer its questions.                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../support/FleetPeople.h"
@@ -39,7 +39,7 @@ struct AccountsQuickWorld : test::FleetPeople
     {
         desk()->setPlace(ConsoleDesk::Accounts);
         UPDRAFT_TRY_COMPARE(accounts()->state(), int(AccountsDesk::Shown), 10000);
-        UPDRAFT_TRY(accounts()->policy()->count() == 6, 5000);
+        UPDRAFT_TRY(accounts()->policy()->count() == 5, 5000);
     }
 
     static QString key(RowsModel* list, const QString& text);

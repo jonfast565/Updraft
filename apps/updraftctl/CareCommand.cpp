@@ -21,10 +21,10 @@ constexpr int kFail = 1;
 constexpr int kUsage = 2;
 
 const char* const kText =
-    "usage: updraftctl fleet tag --server URL --token-file FILE (--machine ID ... | --where CONDITION | --tag TAG ...) [--add TAG ...] [--remove TAG ...]\n"
-    "       updraftctl fleet note --server URL --token-file FILE --machine ID --text TEXT   (\"\" removes it)\n"
-    "       updraftctl fleet except --server URL --token-file FILE [--rule ID --machine ID ... (--until YYYY-MM-DD --reason TEXT | --end)]   (without --rule: lists them)\n"
-    "       updraftctl fleet forget ID ... --server URL [--token-file FILE]   (machines that are gone for good; needs an admin's sign-in)\n";
+    "usage: updraftctl fleet tag --server URL (--machine ID ... | --where CONDITION | --tag TAG ...) [--add TAG ...] [--remove TAG ...]\n"
+    "       updraftctl fleet note --server URL --machine ID --text TEXT   (\"\" removes it)\n"
+    "       updraftctl fleet except --server URL [--rule ID --machine ID ... (--until YYYY-MM-DD --reason TEXT | --end)]   (without --rule: lists them)\n"
+    "       updraftctl fleet forget ID ... --server URL   (machines that are gone for good; needs an admin's sign-in)\n";
 
 } // namespace
 
@@ -34,12 +34,6 @@ CommandLine CareCommand::options()
                      "Tags, notes and exceptions from rules on the fleet server, and machines that are gone");
 
     line.add({ "server", "url", "Fleet server base URL", "" })
-        .add(
-            {
-                "token-file", "file",
-                "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)",
-                ""
-            })
         .add({ "machine", "id", "The machine (tag, except: repeatable)", "", {}, true })
         .add({ "where", "condition", "tag: the machines this condition holds for", "" })
         .add({ "tag", "tag", "tag: the machines that have this tag (repeatable)", "", {}, true })
@@ -141,7 +135,7 @@ std::optional<Json> CareCommand::call(const std::string& method, const std::stri
 {
     const std::string server = m_p.value("server");
 
-    return FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("token-file")), method, path,
+    return FleetCommand::call(server, FleetCommand::tokenFor(server), method, path,
                               body.isNull() ? std::string() : body.dump(), why);
 }
 
@@ -156,7 +150,7 @@ std::vector<std::string> CareCommand::chosen() const
 
     std::string why;
     const std::string server = m_p.value("server");
-    const auto found = FleetCommand::find(server, FleetCommand::tokenFor(server, m_p.value("token-file")), where, &why);
+    const auto found = FleetCommand::find(server, FleetCommand::tokenFor(server), where, &why);
 
     if (!found)
     {

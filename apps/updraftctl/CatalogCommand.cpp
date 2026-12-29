@@ -25,11 +25,6 @@ CommandLine CatalogCommand::options()
     CommandLine line("updraftctl catalog", "The software a fleet offers: catalog.json beside channels.json");
 
     line.add({ "server", "url", "This fleet server approves and publishes, for an admin who is signed in", "" })
-        .add(
-        {
-            "fleet-token-file", "file", "File (- = standard input) with the token for --server (default: your sign-in)",
-            ""
-        })
         .add({ "folder", "dir", "Instead: a folder machines get their updates from", "" })
         .add({ "repo", "owner/repo", "Instead: a GitHub repository", "" })
         .add({ "branch", "name", "With --repo", "main" })

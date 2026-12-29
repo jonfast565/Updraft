@@ -5,8 +5,8 @@
   target (cmake/UpdraftWindowsInstaller.cmake) with WiX 5. Updates come as a newer .msi.
 
   The service runs as LocalService. On its first start it makes %ProgramData%\Updraft Fleet Server private to itself,
-  SYSTEM and Administrators, and writes server.json there: localhost only, a SQLite file beside it, fresh report and
-  admin tokens. Uninstalling keeps that folder (the fleet's data).
+  SYSTEM and Administrators, and writes server.json there: localhost only, a SQLite file beside it.
+  Uninstalling keeps that folder (the fleet's data).
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="Updraft Fleet Server" Manufacturer="Updraft" Version="$(Version)" Scope="perMachine" InstallerVersion="500"

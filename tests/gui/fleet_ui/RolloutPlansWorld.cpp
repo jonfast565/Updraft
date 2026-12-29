@@ -30,7 +30,6 @@ RolloutPlansWorld::RolloutPlansWorld()
 {
     FleetServer::Options options;
     options.http.port = 0;
-    options.adminToken = "admin";
 
     server = std::make_unique<FleetServer>(options);
 

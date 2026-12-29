@@ -25,8 +25,7 @@ constexpr int kFail = 1;
 constexpr int kUsage = 2;
 constexpr std::int64_t kPage = 1000;
 constexpr std::int64_t kMost = 100000;
-const char* const kText =
-    "usage: updraftctl fleet changes --server URL [--token-file FILE] [--machine ID] [--limit N] [--csv | --json]\n";
+const char* const kText = "usage: updraftctl fleet changes --server URL [--machine ID] [--limit N] [--csv | --json]\n";
 
 } // namespace
 
@@ -41,12 +40,6 @@ CommandLine ChangesCommand::options()
     CommandLine line("updraftctl fleet changes", "What changed on machines, the newest first");
 
     line.add({ "server", "url", "Fleet server base URL", "" })
-        .add(
-            {
-                "token-file", "file",
-                "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)",
-                ""
-            })
         .add({ "machine", "id", "Only this machine", "" })
         .add({ "limit", "number", "At most this many", "200" })
         .add({ "csv", "", "Print CSV", "" })
@@ -92,7 +85,7 @@ std::optional<int> ChangesCommand::readArguments(const std::vector<std::string>&
 std::optional<Json> ChangesCommand::fetch(const CommandLine& line, std::int64_t limit, std::string* why)
 {
     const std::string server = line.value("server");
-    const std::string token = FleetCommand::tokenFor(server, line.value("token-file"));
+    const std::string token = FleetCommand::tokenFor(server);
     const std::string machine =
         line.isSet("machine") ? "&machine=" + updraft::base::Url::percentEncode(line.value("machine")) : std::string();
     std::int64_t before = 0;

@@ -4,6 +4,7 @@
 #include "OldBench.h"
 #include "OldPc.h"
 #include "OrdersBench.h"
+#include "support/CtlSession.h"
 #include "support/TestUtil.h"
 #include "updraft/base/Process.h"
 #include "updraft/certs/MachineVouch.h"
@@ -257,13 +258,11 @@ public:
                  { "fleet", "results", id }
              })
         {
+            test::CtlSession::use(bench.admin);
+
             std::vector<std::string> args = ask;
 
-            args.insert(args.end(),
-            {
-                "--server", bench.s->base(), "--token-file", ::updraft::test::tokenFile(bench.admin), "--root",
-                bench.rootFile
-            });
+            args.insert(args.end(), { "--server", bench.s->base(), "--root", bench.rootFile });
 
             const auto result = base::Process::run(UPDRAFTCTL_EXE, args);
 
@@ -357,13 +356,11 @@ public:
                  { "fleet", "results", id }
              })
         {
+            test::CtlSession::use(bench.admin);
+
             std::vector<std::string> args = ask;
 
-            args.insert(args.end(),
-            {
-                "--server", bench.s->base(), "--token-file", ::updraft::test::tokenFile(bench.admin), "--root",
-                bench.rootFile
-            });
+            args.insert(args.end(), { "--server", bench.s->base(), "--root", bench.rootFile });
 
             const auto result = base::Process::run(UPDRAFTCTL_EXE, args);
 
@@ -383,7 +380,7 @@ public:
         bench.runs(bench.args());
     }
 
-    // Neither a session, nor the shared token, nor a key without the tick.
+    // Neither a session nor a key without the tick.
     void onlyAKeyMadeForItRunsSomething()
     {
         Bench bench;
@@ -394,7 +391,7 @@ public:
             Json()
                 .set("reason", "why")
                 .set("command", Json().set("action", "check-now").set("machines", Json(Json::Array{ bench.machine })));
-        for (const std::string& who : { bench.admin, bench.eve, std::string("shared"), bench.key })
+        for (const std::string& who : { bench.admin, bench.eve, bench.key })
         {
             const auto answer = bench.s->call("POST", "/admin/automation/run", who, body);
 
@@ -581,8 +578,9 @@ public:
 
         const auto run = [&](std::vector<std::string> args, const std::string& who)
         {
+            test::CtlSession::use(who);
             args.insert(args.begin(), { "fleet", "automation" });
-            args.insert(args.end(), { "--server", bench.s->base(), "--token-file", ::updraft::test::tokenFile(who) });
+            args.insert(args.end(), { "--server", bench.s->base() });
 
             const auto result = base::Process::run(UPDRAFTCTL_EXE, args);
 

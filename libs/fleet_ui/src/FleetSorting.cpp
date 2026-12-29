@@ -210,12 +210,7 @@ QString FleetSorting::whyNotApprove() const
         return {};
     }
 
-    if (!session->may("admin"))
-    {
-        return m_session->gate()->why("admin");
-    }
-
-    return session->shared ? tr("Sign in with an account of your own for this.") : QString();
+    return session->may("admin") ? QString() : m_session->gate()->why("admin");
 }
 
 void FleetSorting::send(const QByteArray& method, const char* path, const Json& body, Done done)

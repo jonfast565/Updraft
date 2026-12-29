@@ -5,6 +5,7 @@
 #include "support/FleetServerTest.h"
 #include "support/Process.h"
 #include "support/Test.h"
+#include "support/TestAdmin.h"
 #include "support/TestUtil.h"
 #include "support/Wait.h"
 #include "updraft/base/Fs.h"
@@ -447,7 +448,6 @@ public:
         UPDRAFT_COMPARE(std::get<0>(ctl({ "from-osv", data, "--package", "openssl" })), 2);
 
         FleetServer::Options so;
-        so.adminToken = "admin";
         FleetServer server(so);
         std::string err;
 
@@ -457,7 +457,8 @@ public:
 
         const auto api = [&](const char* method, const std::string& path, const Json& body)
         {
-            return test::Fetch::run(method, base + path, "admin", body.isNull() ? std::string() : body.dump());
+            return test::Fetch::run(method, base + path, ::updraft::test::TestAdmin::kToken,
+                                    body.isNull() ? std::string() : body.dump());
         };
 
         const std::string script = "echo one\r\n\techo \xc3\xa9\n";
@@ -480,8 +481,7 @@ public:
                       .set("fix", fix));
         UPDRAFT_COMPARE(api("PUT", "/admin/rules", Json().set("rules", list)).status, 200);
 
-        const auto [sent, said, wrong] =
-            ctl({ "put", rules, "--server", base, "--token-file", ::updraft::test::tokenFile("admin") });
+        const auto [sent, said, wrong] = ctl({ "put", rules, "--server", base });
 
         REQUIRE_MESSAGE(sent == 0, wrong);
         REQUIRE(base::Text::contains(said, "0 rule(s) added, 1 replaced; the server has 2"));
@@ -507,11 +507,7 @@ public:
 
         INFO(parsed.dump());
         UPDRAFT_COMPARE(parsed["rules"][1]["fail"].asInt(), std::int64_t(1));
-        UPDRAFT_COMPARE(std::get<0>(ctl(
-        {
-            "put", data + "/other.json", "--server", base, "--token-file", ::updraft::test::tokenFile("admin")
-        })),
-                        1);
+        UPDRAFT_COMPARE(std::get<0>(ctl({ "put", data + "/other.json", "--server", base })), 1);
     }
 };
 

@@ -108,7 +108,7 @@ int BundleCommand::save(const updraft::base::CommandLine& p, const Call& call)
         return fail(why);
     }
 
-    const auto machine = SealedCommand::machineKeys(p, { p.value("server"), p.value("token-file") }, machines[0]);
+    const auto machine = SealedCommand::machineKeys(p, p.value("server"), machines[0]);
     updraft::bundle::BundleReader::Bundle bundle;
 
     for (const std::string& key : keys)
