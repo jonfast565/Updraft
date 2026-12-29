@@ -2,7 +2,7 @@
 // | File:        Recognizer.h                                                                        |
 // | Description: Works out what a file or folder is.                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/packager/Export.h"
@@ -13,6 +13,13 @@
 #include <optional>
 #include <string>
 #include <vector>
+
+namespace updraft::plain_setup
+{
+
+struct SetupList;
+
+}
 
 namespace updraft::packager
 {
@@ -57,6 +64,7 @@ private:
     std::optional<Finding> updraftPackage(const std::string& path, std::string* why) const;
     static Finding installer(const std::string& path, InstallerSpec::Type type);
     static std::optional<Finding> program(const std::string& path);
+    static Finding ownSetup(const std::string& path, const plain_setup::SetupList& list);
     static Finding wrapped(const std::string& path, const SetupMaker& maker);
     static std::vector<std::string> platformsOf(const Program& program);
     static std::optional<Finding> byEnding(const std::string& path, const std::string& ending);

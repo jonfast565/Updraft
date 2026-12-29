@@ -92,7 +92,7 @@ void CtlMain::usage()
            "            push --server URL --key FILE --action install|rollback|check-now|pause|resume ...   approve a command and send it through the server\n"
            "  approve-package FILE.upkg --key K [-o FILE.sig]                                          approve a package for installers run by hand (with --root and --trust, or after fleet trust)\n"
            "  sfx       FILE.upkg -o INSTALLER [--stub updraft-setup] [--signature FILE.sig]                                 single-file installer (stub + package; default stub: updraft-setup-static, else updraft-setup)\n"
-           "  installer FILE|FOLDER -o OUT.msi|.deb|.rpm|.pkg|.dmg|.sit [--name N] [--id ID] [--version V] [--publisher P] [--system S]   an installer for computers without Updraft\n"
+           "  installer FILE|FOLDER -o OUT.exe|.msi|.deb|.rpm|.pkg|.dmg|.sit [--name N] [--id ID] [--version V] [--publisher P] [--system S]   an installer for computers without Updraft\n"
            "  deb       FILE.upkg -o Name.deb --stub updraft-setup [--arch amd64|arm64] [--set N=V]... [--sections a,b] [--agent-config F]   Debian package that runs the setup silently\n"
            "  rpm       FILE.upkg -o Name.rpm --stub updraft-setup [--arch x86_64|aarch64] [--set N=V]... [--sections a,b] [--agent-config F]   RPM package, same layout\n"
 #ifdef UPDRAFT_MAC_PACKAGING

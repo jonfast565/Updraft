@@ -20,9 +20,11 @@ namespace updraft::installers
 class UPDRAFT_INSTALLERS_EXPORT SetupWriter
 {
 public:
-    // `program` is a file: apps/updraft-plain-setup as it was built. "" or why not.
-    static std::string write(const Layout& layout, const std::string& program, const std::string& file,
-                             const Job& job = {});
+    static std::string missing(); // "" or why this build can't make one
+    static std::string write(const Layout& layout, const std::string& file, const Job& job = {}); // "" or why not
+
+    // The same with another program than the one in this build (apps/updraft9x/plain).
+    static std::string write(const Layout& layout, std::string program, const std::string& file, const Job& job);
 
 private:
     static plain_setup::SetupList listOf(const Layout& layout, std::vector<PackedFile> files);

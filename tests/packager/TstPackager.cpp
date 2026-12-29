@@ -607,6 +607,49 @@ public:
         REQUIRE((manifest && manifest->artifactFor("windows-x64")->installer->type == InstallerSpec::Type::Msi));
     }
 
+    // Our own setup program: agents run it silently and go back with its uninstaller, and the packager knows it again.
+    void aFolderBecomesASetupProgram()
+    {
+        Bench bench;
+
+        bench.put("Kit/kit.exe", ProgramSamples::windows(0x8664, 2, { "Kit", "1.0", "Acme" }));
+
+        const Finding kit = bench.look(bench.root + "/Kit");
+        Recipe recipe = with(kit, "1.2.0");
+        recipe.platform = "windows9x-x86";
+
+        REQUIRE((Recipe::ways(kit, recipe.platform) == std::vector{ Recipe::Way::Setup }));
+        recipe.platform = "windows-x64";
+        recipe.way = Recipe::Way::Setup;
+        recipe.publisher = "Acme";
+        recipe.opens = "kit.exe";
+        recipe.folder = "D:\\Tools\\Kit";
+        UPDRAFT_COMPARE(recipe.installer(kit).uninstall->program, std::string("D:\\Tools\\Kit\\uninstall.exe"));
+        recipe.folder.clear();
+
+        if (!Recipe::unavailable(recipe.way).empty())
+        {
+            UPDRAFT_SKIP("plain-setup.exe is not built");
+        }
+
+        const auto made = Packager().build(kit, recipe, bench.out);
+
+        REQUIRE_MESSAGE(made.ok(), made.error);
+
+        const Finding again = bench.look(made.files.front());
+
+        REQUIRE((again.in(Finding::Kind::Installer) && again.type == InstallerSpec::Type::Custom));
+        UPDRAFT_COMPARE(again.name + again.version + again.company, std::string("Kit1.2.0Acme"));
+        REQUIRE(again.platforms == std::vector<std::string>{ "windows-x64" });
+
+        const auto spec = Recipe::suggest(again).installer(again);
+
+        REQUIRE((!spec.attended && spec.args == std::vector<std::string>{ "/S" }));
+        UPDRAFT_COMPARE(spec.uninstall->program, std::string("C:\\Program Files\\Kit\\uninstall.exe"));
+        UPDRAFT_COMPARE(recipe.installer(kit).uninstall->program, spec.uninstall->program);
+        REQUIRE(Packager().release(kit, recipe, bench.root + "/up", bench.keys.secretKey).ok());
+    }
+
     void aFolderBecomesAnArchiveForOldMacs()
     {
         Bench bench;
@@ -921,6 +964,7 @@ UPDRAFT_CASE(TstPackager, whatIsMadeForUpdraftctlCanBeReleasedWithIt)
 UPDRAFT_CASE(TstPackager, oldSystemsGetWhatTheirClientsKnow)
 UPDRAFT_CASE(TstPackager, aFolderBecomesInstallersThatNeedNoUpdraft)
 UPDRAFT_CASE(TstPackager, aFolderBecomesAnInstallerForWindows)
+UPDRAFT_CASE(TstPackager, aFolderBecomesASetupProgram)
 UPDRAFT_CASE(TstPackager, aFolderBecomesAnArchiveForOldMacs)
 UPDRAFT_CASE(TstPackager, whoSignsIsReadFromTheKeychain)
 #ifdef __APPLE__

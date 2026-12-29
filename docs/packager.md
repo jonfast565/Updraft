@@ -50,6 +50,7 @@ in between (`libs/installers`); `.pkg` and `.dmg` with Apple's own tools, so on 
 
 | Make | For | Menu | Newer over older | Remove |
 |---|---|---|---|---|
+| Setup program (`.exe`) | Windows 95 to 11, for the whole computer | Start menu, or `PATH` (not on Windows 95 to Me) for a program without a window | replaces, also removes files that are gone; refuses an older one | Windows' list of apps; silently `uninstall.exe /S` in its folder |
 | Windows Installer (`.msi`) | Windows 10 and later, for the whole computer | Start menu, or `PATH` for a program without a window | replaces, also removes files that are gone; refuses an older one | Windows' list of apps |
 | Debian package (`.deb`) | Linux | an entry, or a link in `/usr/bin` for a program without a window | the package manager, also files that are gone | `apt remove ID` |
 | RPM package (`.rpm`) | Linux | the same | the same | `dnf remove ID` |
@@ -67,15 +68,23 @@ in between (`libs/installers`); `.pkg` and `.dmg` with Apple's own tools, so on 
 - A `.pkg` or `.dmg` can be signed: **Signature** lists the Developer IDs in this Mac's keychain, and isn't shown when there are none. Without one, macOS 15 and later open a downloaded
   `.pkg` only through System Settings, Privacy & Security, **Open Anyway**. Notarizing stays with you.
 - `.deb` and `.rpm` are not signed. `apt install ./FILE.deb` and `dnf install FILE.rpm` take them; `rpm -i` of Fedora 45 wants `--nosignature`.
+- An `.exe` begins with a small program of our own (`apps/updraft9x/plain`, under 800 KB) with the application's name, version and picture in it. Nothing of Updraft is installed but the uninstaller.
+  - `/S` asks nothing, `/D=FOLDER` as the last argument chooses the folder. An update stays in the folder the application is in.
+  - It ends with 0 (done), 1 (failed; `/S` writes the reason to its output), 2 (cancelled) or 3010 (done, restart the computer).
+  - All files are checked and unpacked beside the old ones before anything is replaced. If a step fails, or the application is open, the version from before stays as it was.
+  - The uninstaller removes what was installed and leaves what people put into the folder. Itself it can only move aside: a `~removed….tmp` beside the folder goes when Windows starts again.
+  - It isn't signed. Signing the finished `.exe` with your own tool works; its uninstaller then has no signature.
+  - A build of Updraft without this program can't make one and says so: `cmake --build build/win9x --target plain-setup` makes it with the compiler for old Windows ([old-systems.md](old-systems.md)). Releases carry it on every system.
 - A `.sit` isn't compressed, and is no installer: StuffIt Expander unpacks it, and people put the folder where they want it. Made on a Mac, it keeps resource forks, types and
   creators, without which an old application doesn't run; other computers have none to keep. Names have at most 31 characters, all of them known to an old Mac.
-- Agents take an `.msi`, `.pkg` or `.sit` like a vendor's, with a grant. They don't take the others, so **Approved release** says why it can't be made.
+- Agents take an `.exe`, `.msi`, `.pkg` or `.sit` like a vendor's, with a grant. They don't take the others, so **Approved release** says why it can't be made. They go back from an `.exe` with its uninstaller, as long as it is in the folder the packager chose.
 
 On the command line, `updraftctl installer FILE|FOLDER -o OUT.deb` does the same (`updraftctl installer --help`); the ending says what is made.
 
 Tried on an Arm Mac in containers with Debian 13 and Fedora 45: install, check, upgrade, refuse an older one (`rpm`), remove. Not tried: 64-bit Intel, other distributions,
 the menu entry on a desktop. A `.pkg` of the same make was installed, upgraded and replaced by an older one in a home folder. An `.msi` was tried on Windows 11 on Arm: silent
-install, upgrade, refuse an older one, remove, with names in German and Japanese, a Start menu entry, an icon and `PATH`. Not tried: its window, 64-bit Intel, Windows 10, making one on Windows or Linux. Not tried: installing a `.pkg` for the whole Mac,
+install, upgrade, refuse an older one, remove, with names in German and Japanese, a Start menu entry, an icon and `PATH`. Not tried: its window, 64-bit Intel, Windows 10, making one on Windows or Linux. An `.exe` was tried there too, silently and in its window: install, update, an older one refused, a file in use,
+a folder of one's own, remove, `PATH`, and DLLs planted beside it, which it doesn't load. Not tried: 64-bit Intel, Windows 98 to 10, signing it. Not tried: installing a `.pkg` for the whole Mac,
 signing with a Developer ID, which this Mac doesn't have, and a `.sit` in StuffIt Expander: the reader of our own clients for old Macs and The Unarchiver's `unar` unpack it, with both forks.
 
 ## Files

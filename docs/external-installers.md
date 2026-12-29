@@ -18,7 +18,7 @@ Type is sniffed (`msi`, `pkg`, `dmg`, `nsis`/`inno` from the file's strings) or 
 [old Macs](old-systems.md). `--arg` (repeatable, an argv array, never a shell string), `--success-code`, `--reboot-code`, `--timeout-min`, `--root`, `--signer-team` / `--signer-subject`
 fill the `installer` block. Placeholders: `{file}` and `{root}` only.
 
-Default silent arguments per type: msi `msiexec /i {file} /qn /norestart`; nsis `/S`; inno `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-`;
+Default silent arguments per type: msi `msiexec /i {file} /qn /norestart`; nsis `/S`; setup programs of [our own](packager.md#installers-without-the-agent) are `custom`, so give them `--arg /S` (the packager does it by itself); inno `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-`;
 pkg `installer -pkg {file} -target /`; qtifw `--accept-licenses --accept-obligations --default-answer --confirm-command install [--root {root}]`.
 Explicit `args` replace the defaults.
 

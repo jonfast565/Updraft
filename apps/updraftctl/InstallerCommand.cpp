@@ -36,11 +36,11 @@ base::CommandLine InstallerCommand::options()
     {
         "output",
         "file",
-        "Output file; its ending says what is made: .msi, .deb, .rpm, .pkg, .dmg or .sit",
+        "Output file; its ending says what is made: .exe, .msi, .deb, .rpm, .pkg, .dmg or .sit",
         "",
         { "o" }
     })
-        .add({ "make", "kind", "msi, deb, rpm, pkg, dmg or sit, when the ending doesn't say it", "" })
+        .add({ "make", "kind", "exe, msi, deb, rpm, pkg, dmg or sit, when the ending doesn't say it", "" })
         .add({ "name", "text", "Name (default: what the file says)", "" })
         .add({ "id", "id", "Product ID; keep it the same for every version (default: from the name)", "" })
         .add({ "version", "version", "Three numbers, like 1.2.0 (default: what the file says)", "" })
@@ -56,9 +56,10 @@ base::CommandLine InstallerCommand::options()
 
 int InstallerCommand::usage(const std::string& why)
 {
-    std::cerr << "error: " << why
-              << "\nusage: updraftctl installer FILE|FOLDER -o OUT.msi|.deb|.rpm|.pkg|.dmg|.sit [--name N] [--id ID] "
-              << "[--version V] [--publisher P] [--system S] [--folder F] [--opens FILE] [--no-menu] [--sign NAME]\n";
+    std::cerr
+        << "error: " << why
+        << "\nusage: updraftctl installer FILE|FOLDER -o OUT.exe|.msi|.deb|.rpm|.pkg|.dmg|.sit [--name N] [--id ID] "
+        << "[--version V] [--publisher P] [--system S] [--folder F] [--opens FILE] [--no-menu] [--sign NAME]\n";
     return kUsage;
 }
 
@@ -88,7 +89,7 @@ int InstallerCommand::run(const std::vector<std::string>& args)
     if (kind.empty())
     {
         return usage(
-            "the output file has to end in .msi, .deb, .rpm, .pkg, .dmg or .sit, or --make has to name one of them");
+            "the output file has to end in .exe, .msi, .deb, .rpm, .pkg, .dmg or .sit, or --make has to name one of them");
     }
 
     const auto found = packager::Recognizer().look(line.positional().front(), &why);
@@ -113,7 +114,7 @@ int InstallerCommand::run(const std::vector<std::string>& args)
 
 std::string InstallerCommand::kindOf(const base::CommandLine& line)
 {
-    static const std::vector<std::string> kinds{ "msi", "deb", "rpm", "pkg", "dmg", "sit" };
+    static const std::vector<std::string> kinds{ "exe", "msi", "deb", "rpm", "pkg", "dmg", "sit" };
     std::string kind = line.value("make");
 
     if (kind.empty())

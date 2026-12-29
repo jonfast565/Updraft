@@ -30,6 +30,7 @@ struct UPDRAFT_PACKAGER_EXPORT Recipe
         Rpm,
         MacPackage, // .pkg
         FilesImage, // .dmg with any files; Image is the one with an application
+        Setup,      // .exe, our own small setup program
         Msi,        // for the whole computer, made with msitools
         StuffIt,    // .sit, for old Macs
     };
@@ -61,10 +62,10 @@ struct UPDRAFT_PACKAGER_EXPORT Recipe
     bool asVendor() const
     {
         return way == Way::Installer || way == Way::Image || way == Way::MacPackage || way == Way::StuffIt ||
-               way == Way::Msi;
+               way == Way::Msi || way == Way::Setup;
     }
 
-    bool showsPublisher() const { return way == Way::Deb || way == Way::Rpm || way == Way::Msi; }
+    bool showsPublisher() const { return way == Way::Deb || way == Way::Rpm || way == Way::Msi || way == Way::Setup; }
 
     bool signable() const { return way == Way::MacPackage || way == Way::Image || way == Way::FilesImage; }
 
@@ -116,6 +117,7 @@ struct UPDRAFT_PACKAGER_EXPORT Recipe
 private:
     std::string argumentsProblem(const Finding& found) const;
 
+    static bool forOldWindows(const std::string& platform);
     static std::vector<Way> bareWays(const Finding& found, const std::string& platform);
     static std::string offeredIn(const Program& program, const std::string& platform);
     static bool hasControl(const std::string& s);

@@ -2,6 +2,7 @@
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/installers/OwnSetup.h"
 #include "updraft/mac_apps/DiskImage.h"
 
 namespace updraft::packager
@@ -42,6 +43,11 @@ std::optional<Type> InstallerSniffer::typeOf(const std::string& file, const std:
     if (ext == ".sit")
     {
         return ofOldArchive(platform, why);
+    }
+
+    if (ext == ".exe" && installers::OwnSetup::read(file))
+    {
+        return Type::Custom;
     }
 
     if (ext == ".exe" && Text::contains(*head, "Inno Setup Setup Data"))

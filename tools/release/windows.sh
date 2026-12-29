@@ -37,6 +37,8 @@ if [ -n "$client" ]; then
 fi
 "$VM" ssh 'rmdir /s /q C:\updraft-build\help 2>nul & mkdir C:\updraft-build\help' </dev/null
 COPYFILE_DISABLE=1 tar --no-xattrs -cf - -C "$(dirname "$help")" "$(basename "$help")" | "$VM" ssh 'tar -xf - -C C:\updraft-build\help'
+"$VM" ssh 'rmdir /s /q C:\updraft-build\plain 2>nul & mkdir C:\updraft-build\plain' </dev/null
+COPYFILE_DISABLE=1 tar --no-xattrs -cf - -C "$SRC/build/win9x" plain-setup.exe | "$VM" ssh 'tar -xf - -C C:\updraft-build\plain'
 tests=-; [ -z "${TESTS:-}" ] || [ "$ARCH" != arm64 ] || tests=tests
 "$VM" ssh "C:\\updraft-build\\windows-release.cmd $ARCH $VERSION $tests" </dev/null
 got="$WORK/$P"; rm -rf "$got"; mkdir -p "$got"

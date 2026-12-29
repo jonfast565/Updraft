@@ -39,6 +39,7 @@
     "libs/agent/src/SystemWindows.cpp": "built for this system only, in place of the other ones",
     "libs/agent/src/WindowsMachine.cpp": "built for this system only, in place of the other ones",
     "libs/agent/src/WorkControl.cpp": "a part of a very large class, by subject; it should become a class of its own",
+    "libs/base/src/Sha256File.cpp": "brings in the C++ streams, which are most of a small setup program (apps/updraft9x/plain)",
     "libs/base/src/TextCase.cpp": "needs utf8proc, which the boot helper, run by root, may not load",
     "libs/desk/src/linux/KmsDesktop.cpp": "built for this system only, in place of the other ones",
     "libs/desk/src/linux/WaylandDesktop.cpp": "built for this system only, in place of the other ones",

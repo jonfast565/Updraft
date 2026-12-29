@@ -15,6 +15,7 @@
 #include "updraft/installers/MacInstaller.h"
 #include "updraft/installers/MsiWriter.h"
 #include "updraft/installers/RpmWriter.h"
+#include "updraft/installers/SetupWriter.h"
 #include "updraft/mac_apps/AppBundle.h"
 #include "updraft/mac_apps/DiskImage.h"
 #include "updraft/mac_apps/SigningIdentity.h"
@@ -482,6 +483,8 @@ std::string Packager::makeBare(const Finding& found, const Recipe& recipe, const
     case Way::FilesImage:
         why = installers::FilesImage::write(layout, file, job);
         return why.empty() ? signedImage(recipe, file) : why;
+    case Way::Setup:
+        return installers::SetupWriter::write(layout, file, job);
     case Way::Msi:
         return installers::MsiWriter::write(layout, file, job);
     case Way::Rpm:

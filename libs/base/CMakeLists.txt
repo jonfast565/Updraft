@@ -9,7 +9,7 @@ updraft_add_library(base STATIC_TWIN
           src/Decimal.cpp src/Json.cpp src/Parser.cpp src/Writer.cpp include/updraft/base/Json.h include/updraft/base/JsonParseOptions.h
           src/Fs.cpp src/ScratchDir.cpp src/SharedFile.cpp include/updraft/base/Fs.h include/updraft/base/ScratchDir.h src/Time.cpp include/updraft/base/Time.h
           src/CTime.cpp src/LocalDateTime.cpp src/LocalTime.cpp src/Zone.cpp include/updraft/base/LocalDateTime.h include/updraft/base/LocalTime.h
-          src/Crypto.cpp src/Sha256.cpp include/updraft/base/Crypto.h include/updraft/base/Sha256.h
+          src/Crypto.cpp src/Sha256.cpp src/Sha256File.cpp include/updraft/base/Crypto.h include/updraft/base/Sha256.h
           src/Xml.cpp src/XmlElement.cpp include/updraft/base/Xml.h include/updraft/base/XmlElement.h src/Plist.cpp include/updraft/base/Plist.h
           src/Chars.cpp src/Reference.cpp src/Url.cpp include/updraft/base/Url.h src/HostNameLetters.cpp src/Idn.cpp src/WindowsIcu.cpp include/updraft/base/Idn.h src/Redirect.cpp include/updraft/base/Redirect.h
           src/MappedFile.cpp include/updraft/base/MappedFile.h

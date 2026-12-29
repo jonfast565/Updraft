@@ -25,7 +25,7 @@ set OLD=
 if %ARCH%==x64 set OLD=C:/updraft-build/old-client
 set TESTS=OFF
 if "%3"=="tests" set TESTS=ON
-cmake --preset ci -B %B% -DUPDRAFT_WINDOWS_SUPPORT=ON -DUPDRAFT_WINDOWS_INSTALLER=ON -DUPDRAFT_WIX=C:/updraft-build/wix/wix.exe -DUPDRAFT_BUILD_TESTS=%TESTS% "-DUPDRAFT_WINDEPLOYQT=%WINDEPLOYQT%" "-DUPDRAFT_OLD_WINDOWS_CLIENT=%OLD%" -DUPDRAFT_HELP_CHM=C:/updraft-build/help/Updraft.chm || exit /b 2
+cmake --preset ci -B %B% -DUPDRAFT_WINDOWS_SUPPORT=ON -DUPDRAFT_WINDOWS_INSTALLER=ON -DUPDRAFT_WIX=C:/updraft-build/wix/wix.exe -DUPDRAFT_BUILD_TESTS=%TESTS% "-DUPDRAFT_WINDEPLOYQT=%WINDEPLOYQT%" "-DUPDRAFT_OLD_WINDOWS_CLIENT=%OLD%" -DUPDRAFT_HELP_CHM=C:/updraft-build/help/Updraft.chm -DUPDRAFT_NEEDS_PLAIN_SETUP=ON -DUPDRAFT_PLAIN_SETUP=C:/updraft-build/plain/plain-setup.exe || exit /b 2
 del /q %B%\Updraft*.msi 2>nul
 rem everything first: the installers take all of our libraries, also those that no program asked for
 cmake --build %B% || exit /b 3

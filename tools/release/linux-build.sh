@@ -5,7 +5,7 @@ set -euo pipefail
 free="$(df -BG --output=avail /build | tail -1 | tr -dc 0-9)"
 need=$([ -n "${TESTS:-}" ] && echo 6 || echo 3)
 [ "$free" -ge "$need" ] || { echo "error: Docker's disk has $free GB free, $need are needed. 'docker system df' shows what takes the space" >&2; exit 1; }
-cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DUPDRAFT_BUILD_TESTS=$([ -n "${TESTS:-}" ] && echo ON || echo OFF)" \
+cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DUPDRAFT_NEEDS_PLAIN_SETUP=ON "-DUPDRAFT_BUILD_TESTS=$([ -n "${TESTS:-}" ] && echo ON || echo OFF)" \
   ${MAINTAINER:+"-DUPDRAFT_PACKAGE_MAINTAINER=$MAINTAINER"}
 rm -f /build/*.upkg /build/*.deb /build/Updraft-Setup-*
 if [ -n "${TESTS:-}" ]; then

@@ -6,6 +6,7 @@
 #include "updraft/base/ScratchDir.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Version.h"
+#include "updraft/installers/OwnSetup.h"
 #include "updraft/mac_apps/AppBundle.h"
 #include "updraft/mac_apps/DiskImage.h"
 #include "updraft/mac_apps/Tool.h"
@@ -218,6 +219,11 @@ std::optional<Finding> Recognizer::file(const std::string& path, int depth, std:
         return found;
     }
 
+    if (const auto list = ending == ".exe" ? installers::OwnSetup::read(path) : std::nullopt)
+    {
+        return ownSetup(path, *list);
+    }
+
     std::string unknown;
     if (const auto type = InstallerSniffer::typeOf(path, {}, &unknown))
     {
@@ -232,7 +238,8 @@ std::optional<Finding> Recognizer::file(const std::string& path, int depth, std:
     Finding finding = named(Kind::File, "File", path);
     finding.platforms = Platforms::of({ "macos", "windows", "linux" });
 
-    finding.platforms.insert(finding.platforms.end(), { "macos9-ppc", "macos9-m68k" }); // as a .sit
+    finding.platforms.insert(finding.platforms.end(),
+                             { "macos9-ppc", "macos9-m68k", "windows9x-x86", "windowsnt-x86" }); // as a .sit or an .exe
 
     return finding;
 }
@@ -376,6 +383,20 @@ Finding Recognizer::installer(const std::string& path, Type type)
     return finding;
 }
 
+// A setup program of the packager itself. The program in it is for every Windows; what it carries need not be.
+Finding Recognizer::ownSetup(const std::string& path, const plain_setup::SetupList& list)
+{
+    Finding finding = installer(path, Type::Custom);
+    finding.name = list.name;
+    finding.version = list.version;
+    finding.company = list.publisher;
+    finding.quiet = { "/S" };
+    finding.remover = installers::OwnSetup::remover(list);
+    finding.platforms = { list.system };
+
+    return finding;
+}
+
 Finding Recognizer::wrapped(const std::string& path, const SetupMaker& maker)
 {
     Finding finding = installer(path, Type::Custom);
@@ -511,7 +532,8 @@ std::optional<Finding> Recognizer::folder(const std::string& path, std::string* 
     finding.starters = startersIn(path);
     finding.platforms = Platforms::of({ "macos", "windows", "linux" });
 
-    finding.platforms.insert(finding.platforms.end(), { "macos9-ppc", "macos9-m68k" }); // as a .sit
+    finding.platforms.insert(finding.platforms.end(),
+                             { "macos9-ppc", "macos9-m68k", "windows9x-x86", "windowsnt-x86" }); // as a .sit or an .exe
 
     return finding;
 }

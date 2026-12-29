@@ -1,6 +1,8 @@
 #include "updraft/installers/SetupWriter.h"
 
 #include "PackedStream.h"
+#include "SetupBrand.h"
+#include "SetupProgram.h"
 #include "WindowsNames.h"
 
 #include "updraft/base/Fs.h"
@@ -20,13 +22,6 @@ using base::Fs;
 using base::Text;
 using plain_setup::SetupList;
 using plain_setup::SetupPayload;
-
-namespace
-{
-
-constexpr std::size_t kLargestProgram = 8 * 1024 * 1024;
-
-}
 
 SetupList SetupWriter::listOf(const Layout& layout, std::vector<PackedFile> files)
 {
@@ -83,8 +78,19 @@ std::string SetupWriter::pack(const std::vector<PackedFile>& files, const std::s
     return stream.finish() ? "" : "cannot write " + to;
 }
 
-std::string SetupWriter::write(const Layout& layout, const std::string& program, const std::string& file,
-                               const Job& job)
+std::string SetupWriter::missing()
+{
+    return updraftPlainSetup().empty() ? "This build of Updraft comes without the setup program" : "";
+}
+
+std::string SetupWriter::write(const Layout& layout, const std::string& file, const Job& job)
+{
+    const std::string why = missing();
+
+    return why.empty() ? write(layout, std::string(updraftPlainSetup()), file, job) : why;
+}
+
+std::string SetupWriter::write(const Layout& layout, std::string program, const std::string& file, const Job& job)
 {
     std::vector<PackedFile> files = layout.files;
 
@@ -102,11 +108,9 @@ std::string SetupWriter::write(const Layout& layout, const std::string& program,
         return why;
     }
 
-    const auto start = Fs::readFile(program, kLargestProgram);
-
-    if (!start || start->empty())
+    if (std::string why = SetupBrand::put(layout, &program); !why.empty())
     {
-        return "the setup program is missing from this build";
+        return why;
     }
 
     const base::ScratchDir work;
@@ -123,7 +127,7 @@ std::string SetupWriter::write(const Layout& layout, const std::string& program,
     std::int64_t size = 0;
 
     hash.add(text);
-    out << *start << text;
+    out << program << text;
 
     const auto copy = [&](std::string_view part)
     {

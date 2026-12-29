@@ -5,6 +5,7 @@
 #   setup.exe          installs either; it holds no packages until tools/oldsystems/make-installer.sh puts them in, and without them it is
 #                      the uninstaller
 #   updinput.exe       for updraft3.exe: the mouse and the keys of a desktop session, which need a 16-bit program there
+#   plain-setup.exe    not for Updraft at all: what the packager's plain installers begin with (plain/)
 #   nt/updraftnt.exe   Windows NT 3.1 to 8.1: the same, and what only those have. Each such feature has an option below.
 # A project of its own, because it needs its own compiler:
 #   tools/win9x/build-toolchain.sh
@@ -98,6 +99,28 @@ add_custom_command(TARGET setup POST_BUILD VERBATIM
   COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_no_keys.py" ${CMAKE_NM} $<TARGET_FILE:setup>
   COMMAND ${CMAKE_STRIP} $<TARGET_FILE:setup>)
 
+# What plain installers (.exe) begin with: one 32-bit program for Windows 95 to 11, with nothing of Updraft in its window.
+file(WRITE "${_gen}/updraft/plain_setup/Export.h.in" "#pragma once\n#define UPDRAFT_PLAIN_SETUP_EXPORT\n#define UPDRAFT_PLAIN_SETUP_NO_EXPORT\n")
+configure_file("${_gen}/updraft/plain_setup/Export.h.in" "${_gen}/updraft/plain_setup/Export.h" COPYONLY)
+set(_plain "${CMAKE_CURRENT_SOURCE_DIR}/plain")
+add_custom_command(OUTPUT plain/setup.ico VERBATIM DEPENDS plain/make_icon.py
+  COMMAND ${CMAKE_COMMAND} -E make_directory plain COMMAND Python3::Interpreter "${_plain}/make_icon.py" plain/setup.ico)
+set_source_files_properties(plain/setup.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/plain/setup.ico;${_plain}/setup.manifest;${_plain}/resource.h")
+add_executable(plain-setup WIN32 plain/main.cpp plain/Arguments.cpp plain/Arguments.h plain/Calls.cpp plain/Calls.h plain/FolderChoice.cpp plain/FolderChoice.h plain/Job.cpp plain/Job.h
+  plain/MenuEntry.cpp plain/MenuEntry.h plain/PlainWindow.cpp plain/PlainWindow.h plain/RegKey.cpp plain/RegKey.h plain/Remover.cpp plain/Remover.h plain/NewFile.cpp plain/Start.cpp plain/WinDisk.cpp plain/WinDisk.h plain/WinGround.cpp plain/WinGround.h
+  plain/WinPlace.cpp plain/WinPlace.h plain/WinSource.cpp plain/WinSource.h plain/resource.h plain/setup.rc src/NtSystem.cpp src/Older.cpp src/SystemDll.cpp
+  "${UPDRAFT_ROOT}/libs/plain_setup/src/FolderSwap.cpp" "${UPDRAFT_ROOT}/libs/plain_setup/src/SetupDisk.cpp" "${UPDRAFT_ROOT}/libs/plain_setup/src/SetupList.cpp"
+  "${UPDRAFT_ROOT}/libs/plain_setup/src/SetupPayload.cpp" "${UPDRAFT_ROOT}/libs/plain_setup/src/SetupRun.cpp")
+target_include_directories(plain-setup PRIVATE plain src "${UPDRAFT_ROOT}/libs/plain_setup/include" "${CMAKE_CURRENT_BINARY_DIR}/plain")
+target_link_libraries(plain-setup PRIVATE updraft_legacy_core gdi32 advapi32 shell32 ole32 uuid -Wl,-e,_updraft_start)
+target_compile_definitions(plain-setup PRIVATE UPDRAFT_NT=0 UPDRAFT_WINDOWS31=0)
+target_compile_options(plain-setup PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wno-cast-function-type>)
+add_custom_command(TARGET plain-setup POST_BUILD VERBATIM
+  COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_no_keys.py" ${CMAKE_NM} $<TARGET_FILE:plain-setup>
+  COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/win9x/check_imports.py" $<TARGET_FILE:plain-setup>
+  COMMAND Python3::Interpreter "${_plain}/late_crtdll.py" $<TARGET_FILE:plain-setup> ${CMAKE_NM}
+  COMMAND ${CMAKE_STRIP} $<TARGET_FILE:plain-setup>)
+
 if(UPDRAFT_WINDOWS31)
   include("${UPDRAFT_ROOT}/cmake/Windows16.cmake")
   updraft_windows16(updraft3 "${CMAKE_CURRENT_SOURCE_DIR}/src/client.rc" UPDRAFT9.EXE)   # as DOS shortens updraft9x.exe
@@ -114,7 +137,7 @@ target_link_libraries(drive PRIVATE gdi32)
 
 # Checked on every build, for the NT programs too: Windows 95 has every function they need. To let them use a new function,
 # configure with -DUPDRAFT9X_DLLS="--dlls;<folder of Windows 95's system DLLs>", which updates the list.
-set(_programs updraft9x updraft-window updraftnt updraft-window-nt setup)
+set(_programs updraft9x updraft-window updraftnt updraft-window-nt setup plain-setup)
 set(_files "")
 foreach(_p IN LISTS _programs)
   list(APPEND _files $<TARGET_FILE:${_p}>)

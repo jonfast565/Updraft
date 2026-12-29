@@ -58,6 +58,14 @@ checkout() {
   mkdir -p "$SRC/build"; [ -e "$SRC/build/dl" ] || { mkdir -p "$MAIN/build/dl"; ln -s "$MAIN/build/dl" "$SRC/build/dl"; }
 }
 
+# What the packager puts in front of an .exe. Every platform's build carries it, so it is made first, where their CMake looks for it.
+plain_setup() {
+  local tools="${WIN9X_TOOLCHAIN_DIR:-$MAIN/build/windows-toolchain}" at="$WORK/plain-setup"
+  [ -x "$tools/prefix/bin/i686-w64-mingw32-g++" ] || die "no compiler for old Windows: run tools/win9x/build-toolchain.sh"
+  WIN9X_TOOLCHAIN_DIR="$tools" cmake -S "$SRC/apps/updraft9x" -B "$at" "-DCMAKE_TOOLCHAIN_FILE=$SRC/cmake/toolchains/windows9x.cmake" &&
+    cmake --build "$at" --target plain-setup && mkdir -p "$SRC/build/win9x" && cp "$at/plain-setup.exe" "$SRC/build/win9x/"
+}
+
 script_of() { case $1 in mac-*) echo mac.sh ;; linux-*) echo linux.sh ;; windows-*) echo windows.sh ;; *) echo old-systems.sh ;; esac; }
 
 build() {
@@ -65,6 +73,7 @@ build() {
   [ $# -gt 0 ] || while IFS= read -r p; do list+=("$p"); done < <(wanted)
   checkout
   say "Updraft $VERSION from $(git -C "$MAIN" log -1 --format='%h %s' "$COMMIT" | cut -c1-90)"
+  plain_setup >"$LOGS/$VERSION-plain-setup.log" 2>&1 || { tail -25 "$LOGS/$VERSION-plain-setup.log"; die "plain-setup.exe was not built"; }
   for p in "${list[@]}"; do
     if [ "$(cat "$OUT/$p/commit" 2>/dev/null)" = "$COMMIT" ]; then echo "$p: built already"; continue; fi
     log="$LOGS/$VERSION-$p.log"

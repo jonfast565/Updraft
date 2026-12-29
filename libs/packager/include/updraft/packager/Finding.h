@@ -2,7 +2,7 @@
 // | File:        Finding.h                                                                           |
 // | Description: What a file turned out to be, and what it says about itself.                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/mac_apps/CodeSign.h"
@@ -52,6 +52,7 @@ struct UPDRAFT_PACKAGER_EXPORT Finding
     bool guessed = false;                    // the version is only what the file is called
     std::optional<InstallerSpec::Type> type; // of an installer; Custom when it is not a kind this knows
     std::vector<std::string> quiet; // the arguments that keep a Custom one from asking, where its maker is known
+    std::string remover;            // the uninstaller it leaves behind, where that is known
     std::optional<mac_apps::CodeSign::Signer> signer; // checked, on a Mac
     std::optional<Program> program;
     std::optional<pictures::Picture> picture; // what it shows itself with, for the software catalogue

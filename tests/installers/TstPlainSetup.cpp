@@ -6,6 +6,7 @@
 #include "support/TempDir.h"
 #include "support/Test.h"
 #include "updraft/installers/SetupWriter.h"
+#include "updraft/pictures/Picture.h"
 #include "updraft/plain_setup/SetupPayload.h"
 #include "updraft/plain_setup/SetupRun.h"
 
@@ -56,13 +57,36 @@ public:
         });
     }
 
+    // The least that has a place for everything the application's own words and picture go into.
+    static std::string program()
+    {
+        std::string out = "MZ the program";
+
+        for (const std::string mark : { "@@MAKER", "@@ABOUT", "@@VERSION1", "@@PRODUCT", "@@VERSION2" })
+        {
+            for (std::size_t i = 0; i < 80; ++i)
+            {
+                out += i < mark.size() ? mark[i] : '_';
+                out += '\0';
+            }
+        }
+
+        out += std::string("\xbd\x04\xef\xfe", 4) + std::string(48, '\0');
+
+        for (const char side : { 16, 32, 48 })
+        {
+            out += std::string("\x28\0\0\0", 4) + side + std::string(3, '\0') + char(side * 2) + std::string(3, '\0') +
+                   std::string("\1\0\x20\0", 4) + std::string(24 + std::size_t(side * side * 4 + side * 8), '\0');
+        }
+
+        return out;
+    }
+
     static std::string made(const Layout& layout)
     {
         const TempDir folder;
 
-        REQUIRE(Fs::writeFileAtomic(folder.path() + "/program", "MZ the program"));
-        UPDRAFT_COMPARE(SetupWriter::write(layout, folder.path() + "/program", folder.path() + "/a.exe"),
-                        std::string());
+        UPDRAFT_COMPARE(SetupWriter::write(layout, program(), folder.path() + "/a.exe", {}), std::string());
         return *Fs::readFile(folder.path() + "/a.exe", kMost);
     }
 
@@ -134,7 +158,8 @@ public:
 
         UPDRAFT_COMPARE(now["bin/notes.exe"], std::string("one"));
         UPDRAFT_COMPARE(now["empty"], std::string("/"));
-        UPDRAFT_COMPARE(now["uninstall.exe"], std::string("MZ the program"));
+        CHECK(now["uninstall.exe"].starts_with("MZ the program"));
+        UPDRAFT_COMPARE(now["uninstall.exe"].size(), program().size());
         CHECK_FALSE(now.contains("~setup"));
         UPDRAFT_COMPARE(ground.shown["acme-notes"], to + " 1.2.0");
 
@@ -329,8 +354,31 @@ public:
 
             layout.files.push_back(PackedFile::text(path, ""));
             INFO(path);
-            CHECK_FALSE(SetupWriter::write(layout, "/dev/null", folder.path() + "/a.exe").empty());
+            CHECK_FALSE(SetupWriter::write(layout, program(), folder.path() + "/a.exe", {}).empty());
         }
+    }
+
+    void theProgramGetsTheApplicationsWordsAndPicture()
+    {
+        updraft::pictures::Picture red(256, 256);
+
+        for (int i = 0; i < 256 * 256; ++i)
+        {
+            red.set(i % 256, i / 256, 200, 10, 20, 255);
+        }
+
+        Layout layout = first();
+
+        layout.icon = red.toPng();
+
+        const std::string bytes = made(layout);
+        const std::string start = bytes.substr(0, program().size());
+
+        CHECK(start.find("@\0@", 0, 3) == std::string::npos);
+        CHECK(start.find("G\0r\0\xf6\0", 0, 6) != std::string::npos);
+        CHECK(start.find(std::string("\x02\0\x01\0\0\0\0\0", 8)) != std::string::npos); // 1.2.0.0
+        CHECK(start.find(std::string("\x14\x0a\xc8\xff", 4)) != std::string::npos);
+        CHECK_FALSE(SetupWriter::write(layout, "MZ", "/dev/null", {}).empty()); // no such program
     }
 };
 
@@ -340,3 +388,4 @@ UPDRAFT_CASE(TstPlainSetup, whatWasCutOffIsPutRight)
 UPDRAFT_CASE(TstPlainSetup, filesInUse)
 UPDRAFT_CASE(TstPlainSetup, problemsAreSaidBeforeAnythingChanges)
 UPDRAFT_CASE(TstPlainSetup, aNameOfItsOwnIsRefused)
+UPDRAFT_CASE(TstPlainSetup, theProgramGetsTheApplicationsWordsAndPicture)

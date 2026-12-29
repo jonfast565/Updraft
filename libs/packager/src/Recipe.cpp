@@ -1,10 +1,12 @@
 #include "updraft/packager/Recipe.h"
 
+#include "LayoutMaker.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Version.h"
 #include "updraft/installers/MsiWriter.h"
+#include "updraft/installers/SetupWriter.h"
 #include "updraft/legacy/StuffItWriter.h"
 #include "updraft/mac_apps/SigningIdentity.h"
 #include "updraft/packager/FileName.h"
@@ -51,7 +53,7 @@ bool Recipe::isFolderOn(const std::string& os, const std::string& path)
     const bool drive = replaced.size() > 3 && Text::lower(replaced.substr(0, 1)) >= "a" &&
                        Text::lower(replaced.substr(0, 1)) <= "z" && replaced.substr(1, 2) == ":/";
 
-    return os == "windows" ? drive : replaced.size() > 1 && replaced.front() == '/' && replaced[1] != '/';
+    return os.starts_with("windows") ? drive : replaced.size() > 1 && replaced.front() == '/' && replaced[1] != '/';
 }
 
 std::vector<Way> Recipe::ways(const Finding& found, const std::string& platform)
@@ -76,11 +78,13 @@ std::vector<Way> Recipe::ways(const Finding& found, const std::string& platform)
     case Kind::Program:
         if (old)
         {
-            return { Way::Installer };
+            return forOldWindows(platform) ? std::vector<Way>{ Way::Installer, Way::Setup }
+                                           : std::vector<Way>{ Way::Installer };
         }
 
-        return Platforms::os(platform) == "windows" ? std::vector<Way>{ Way::Package, Way::Installer, Way::Msi }
-                                                    : bareWays(found, platform);
+        return Platforms::os(platform) == "windows"
+                   ? std::vector<Way>{ Way::Package, Way::Installer, Way::Setup, Way::Msi }
+                   : bareWays(found, platform);
     case Kind::Script:
         return { old ? Way::Installer : Way::Package };
     case Kind::LinuxPackage:
@@ -91,6 +95,11 @@ std::vector<Way> Recipe::ways(const Finding& found, const std::string& platform)
     }
 
     return { Way::Package };
+}
+
+bool Recipe::forOldWindows(const std::string& platform)
+{
+    return platform == "windows9x-x86" || platform == "windowsnt-x86";
 }
 
 std::vector<Way> Recipe::bareWays(const Finding&, const std::string& platform)
@@ -112,7 +121,12 @@ std::vector<Way> Recipe::bareWays(const Finding&, const std::string& platform)
 
     if (Platforms::os(platform) == "windows")
     {
-        return { Way::Package, Way::Msi };
+        return { Way::Package, Way::Setup, Way::Msi };
+    }
+
+    if (forOldWindows(platform))
+    {
+        return { Way::Setup };
     }
 
     return { Way::Package };
@@ -121,7 +135,7 @@ std::vector<Way> Recipe::bareWays(const Finding&, const std::string& platform)
 bool Recipe::bare(Way way)
 {
     return way == Way::Deb || way == Way::Rpm || way == Way::MacPackage || way == Way::FilesImage ||
-           way == Way::StuffIt || way == Way::Msi;
+           way == Way::StuffIt || way == Way::Msi || way == Way::Setup;
 }
 
 bool Recipe::hasFolder(const Finding& found) const
@@ -140,6 +154,11 @@ std::string Recipe::unavailable(Way way)
     if (way == Way::Msi)
     {
         return installers::MsiWriter::missing();
+    }
+
+    if (way == Way::Setup)
+    {
+        return installers::SetupWriter::missing();
     }
 
 #ifdef __APPLE__
@@ -173,6 +192,8 @@ std::string Recipe::wayId(Way way)
         return "sit";
     case Way::Msi:
         return "msi";
+    case Way::Setup:
+        return "exe";
     }
 
     return {};
@@ -191,6 +212,8 @@ std::string Recipe::ending() const
         return ".sit";
     case Way::Msi:
         return ".msi";
+    case Way::Setup:
+        return ".exe";
     case Way::Deb:
         return ".deb";
     case Way::Rpm:
@@ -376,7 +399,7 @@ std::string Recipe::usualFolder(const Finding& found) const
     const bool leftBehind =
         found.in(Kind::Script) || found.in(Kind::LinuxPackage); // run once; it is not something people open
 
-    if (os == "windows")
+    if (os.starts_with("windows"))
     {
         return (leftBehind ? "C:\\ProgramData\\" : "C:\\Program Files\\") + name;
     }
@@ -394,6 +417,21 @@ InstallerSpec Recipe::installer(const Finding& found) const
     InstallerSpec spec;
     const bool old = Platforms::old(platform);
     const bool image = way == Way::Image || found.in(Kind::DiskImage);
+
+    if (way == Way::Setup)
+    {
+        spec.type = Type::Custom;
+        spec.args = { "/S" };
+        spec.rebootCodes = { kRestartNeeded };
+
+        spec.uninstall = InstallerSpec::Uninstall
+        {
+            LayoutMaker::folderOf(found, *this) + "\\" + std::string(plain_setup::SetupList::kRemover),
+            { "/S" }
+        };
+
+        return spec;
+    }
 
     if (way == Way::Msi)
     {
@@ -430,6 +468,15 @@ InstallerSpec Recipe::installer(const Finding& found) const
     if (Platforms::os(platform) == "windows" && spec.type != Type::Dmg)
     {
         spec.rebootCodes = { kRestartNeeded };
+    }
+
+    if (!found.remover.empty())
+    {
+        spec.uninstall = InstallerSpec::Uninstall
+        {
+            found.remover,
+            { "/S" }
+        };
     }
 
     if (found.signer && !old)

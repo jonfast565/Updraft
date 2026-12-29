@@ -1,0 +1,49 @@
+#include <windows.h>
+#include <commctrl.h>
+#include "resource.h"
+
+IDI_SETUP ICON "setup.ico"
+1 24 "setup.manifest"
+
+IDD_SETUP DIALOG 0, 0, 290, 122
+STYLE DS_SETFONT | DS_3DLOOK | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Setup"
+FONT 8, "MS Shell Dlg"
+BEGIN
+    ICON IDI_SETUP, -1, 10, 10, 20, 20
+    LTEXT "", IDC_TITLE, 40, 10, 240, 9, SS_NOPREFIX
+    LTEXT "", IDC_FROM, 40, 21, 240, 9, SS_NOPREFIX
+    LTEXT "", IDC_TEXT, 10, 42, 270, 9, SS_NOPREFIX
+    EDITTEXT IDC_FOLDER, 10, 54, 212, 13, ES_AUTOHSCROLL
+    PUSHBUTTON "&Browse...", IDC_BROWSE, 228, 53, 52, 14
+    CONTROL "", IDC_BAR, PROGRESS_CLASS, NOT WS_VISIBLE, 10, 55, 270, 10
+    LTEXT "", IDC_PROBLEM, 10, 72, 270, 18, SS_NOPREFIX
+    CONTROL "", IDC_LINE, "Static", SS_ETCHEDHORZ, 0, 95, 290, 1
+    DEFPUSHBUTTON "&Install", IDOK, 170, 101, 52, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 228, 101, 52, 14
+END
+
+// Fixed places of 80 characters: libs/installers writes the application's own words into them (SetupBrand).
+#define SLOT(MARK) MARK "______________________________________________________________________"
+1 VERSIONINFO
+FILEVERSION 0, 0, 0, 0
+PRODUCTVERSION 0, 0, 0, 0
+FILEOS VOS__WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", SLOT("@@MAKER___")
+            VALUE "FileDescription", SLOT("@@ABOUT___")
+            VALUE "FileVersion", SLOT("@@VERSION1")
+            VALUE "ProductName", SLOT("@@PRODUCT_")
+            VALUE "ProductVersion", SLOT("@@VERSION2")
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

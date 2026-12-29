@@ -24,8 +24,9 @@ public:
     static std::string make(const Finding& found, const Recipe& recipe, const std::function<bool()>& cancelled,
                             installers::Layout* layout);
 
-private:
     static std::string folderOf(const Finding& found, const Recipe& recipe);
+
+private:
     static std::string iconOf(const Finding& found, const std::string& program);
 };
 

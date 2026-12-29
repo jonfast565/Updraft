@@ -577,7 +577,7 @@ target_include_directories(tst_linux_packaging PRIVATE ${CMAKE_SOURCE_DIR}/apps/
 target_compile_definitions(tst_linux_packaging PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_linux_packaging updraftctl)
 updraft_add_test(tst_linux_installers SOURCES installers/TstLinuxInstallers.cpp LIBS Updraft::installers updraft_testsupport)
-updraft_add_test(tst_plain_setup SOURCES installers/TstPlainSetup.cpp installers/BenchDisk.h installers/BenchGround.h installers/BenchSource.h LIBS Updraft::plain_setup Updraft::installers updraft_testsupport)
+updraft_add_test(tst_plain_setup SOURCES installers/TstPlainSetup.cpp installers/BenchDisk.h installers/BenchGround.h installers/BenchSource.h LIBS Updraft::plain_setup Updraft::installers Updraft::pictures updraft_testsupport)
 updraft_add_test(tst_fuzz_plain_setup SOURCES fuzz/TstFuzzPlainSetup.cpp LIBS Updraft::plain_setup)
 updraft_add_test(tst_msi SOURCES installers/TstMsi.cpp LIBS Updraft::installers Updraft::pictures updraft_testsupport)
 

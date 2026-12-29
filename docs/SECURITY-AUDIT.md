@@ -934,6 +934,15 @@ Accepted, or open:
 - **On Linux the packaged server has an account of its own** that the system makes (`DynamicUser`), and its data in a folder only that account can read.
 - **What stays:** whoever may approve releases and holds a grant for these packages decides what the agent runs as root. That is the same power as before, with the package `updraft`.
 
+## Installers without the agent (design review, not an audit of the code)
+- **The setup program in an `.exe` runs as administrator from the folder with downloads.** It loads DLLs from the system's folder only, and its C library, which Windows doesn't protect, by its full path before anything else (`apps/updraft9x/plain/Start.cpp`).
+  Tried on Windows 11 with ten planted DLLs. It puts nothing executable into the folder for temporary files, except on Windows 95 to Me, where nothing is protected.
+- **The file is untrusted input:** the list of files is read strictly and fuzzed (`tst_fuzz_plain_setup`). A path can't leave the folder, lead through a link or name a device, and the SHA-256 of all contents is checked before anything is written.
+  The check finds damage, not forgery: only a code signature says who made an installer, and this one has none of its own.
+- **The uninstaller trusts the list beside it**, which only an administrator can change in `Program Files`. In another folder it is as safe as that folder.
+- **The program can't make keys** (`check_no_keys.py`), and nothing of Updraft but the uninstaller stays on the computer.
+- **`.msi`:** `wixl`, `msibuild` and `msiinfo` of msitools are started with separate arguments in a private folder, and only for files the person chose. They are neither linked nor shipped.
+
 ## Checked and fine
 - Policies and manifests are signature-checked before they are parsed, and an unverified policy is never used as a fallback. Older serials, and changes made under the same serial, are rejected.
 - Package size and hash from the signed manifest are checked after download, on a cache hit, and after a delta rebuild. An unverified delta base is harmless because the output is checked.

@@ -1,4 +1,4 @@
-# The core of the setup program for plain installers (apps/updraft-plain-setup) and the format of what it carries. That
+# The core of the setup program for plain installers (apps/updraft9x/plain) and the format of what it carries. That
 # program is built for Windows 95, too: standard C++ without std::filesystem.
 updraft_add_library(plain_setup
   SOURCES include/updraft/plain_setup/SetupList.h src/SetupList.cpp include/updraft/plain_setup/SetupPayload.h src/SetupPayload.cpp
