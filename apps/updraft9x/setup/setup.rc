@@ -30,8 +30,9 @@ IDB_SIDE31 BITMAP "side31.bmp"
     LTEXT "", IDC_PROBLEM, X, 108, WIDTH, 26, SS_NOPREFIX
 
 // The picture and the engraved line are of Windows 95's time.
+// DS_MODALFRAME: Windows 95 gives a program made for 3.10, as this one is, 3.1's thin black frame unless it asks for a raised one.
 IDD_WIZARD DIALOG 0, 0, 320, 170
-STYLE DS_SETFONT | DS_3DLOOK | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+STYLE DS_SETFONT | DS_3DLOOK | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Updraft Setup"
 CLASS "UpdraftSetup"
 FONT 8, "MS Sans Serif"

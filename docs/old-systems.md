@@ -45,7 +45,7 @@ One file for each kind of system. Only Updraft itself is in it; Updraft Fleet ne
 | System 6 to Mac OS 9 | `Updraft-Installer-<version>-….bin`, one for PowerPC and one for 68K | the folder Updraft in a disk's Applications folder, or on the disk itself | at every start, with an alias in Startup Items |
 | Mac OS X 10.9 and later, Intel | `Updraft-<version>-macosx-intel.pkg` | `/Library/Application Support/Updraft`, the window in Applications | every hour |
 
-[Windows 95](screenshots/setup-windows95.png), [Windows 3.1](screenshots/setup-windows31.png) (shown on Windows 95), [Mac OS 9](screenshots/setup-macos9.png), [Mac OS X](screenshots/setup-macosx.png).
+[Windows 95](screenshots/setup-windows95.png), [Windows 3.1](screenshots/setup-windows31.png) (shown on Windows 95, which draws its own title bar and frame around it), [Mac OS 9](screenshots/setup-macos9.png), [Mac OS X](screenshots/setup-macosx.png).
 
 Old disks take short names only: call the files `SETUP.EXE` and, on a Mac, anything up to 31 characters.
 
@@ -63,12 +63,12 @@ Old disks take short names only: call the files `SETUP.EXE` and, on a Mac, anyth
 **Windows, `SETUP.EXE`:**
 
 - One program with both clients in it. On Windows 2000 and later it names the `.msi`.
-- Windows draws all controls, so it looks as its system does. The picture beside the pages is ours: `side.py` draws it, `side31.bmp` with height 256 for Windows 3.1 and NT 3.x.
+- Windows draws the frame, the title bar and all controls, so it looks as its system does. The programs are made for Windows 3.10, and Windows 95 gives such programs 3.1's thin black frame unless a window asks for a raised one: each dialog for it has `DS_MODALFRAME`. The picture beside the pages is ours: `side.py` draws it, `side31.bmp` with height 256 for Windows 3.1 and NT 3.x.
 - Behind the pages is the blue background of its time. It leaves the task bar free, blocks no other program, and goes with the pages.
 - There is an entry in the Start menu. Windows 3.1 and NT 3.x get a group in the Program Manager instead, told over DDE. If the Program Manager doesn't answer, Updraft is installed without icons, and the last page says which file to open.
 - On NT the folder can only be changed by administrators afterwards.
 - Uninstall with *Add/Remove Programs*, or before Windows 95 with the icon *Uninstall Updraft*. There a copy of the uninstaller stays in the folder for temporary files.
-- Win32s for Windows 3.1 isn't in it: it is Microsoft's, and has to be there first.
+- Win32s for Windows 3.1 isn't in it: it is Microsoft's, and has to be there first. Without it, starting `SETUP.EXE` there shows nothing, not even a message.
 
 **Windows, the `.msi`:**
 

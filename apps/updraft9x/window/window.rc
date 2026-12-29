@@ -132,8 +132,9 @@ END
 
 // Plain dialogs: NT 3.1 and Windows 3.1 know no DIALOGEX. Fits 640 by 480 with a task bar. The tabs come last, so they lie below what is on them.
 // MainWindow::arrange makes the box below the list as high as what is said in it.
+// DS_MODALFRAME: Windows 95 gives a program made for 3.10, as this one is, 3.1's thin black frame unless it asks for a raised one.
 IDD_MAIN DIALOG 0, 0, 392, 212
-STYLE DS_SETFONT | DS_3DLOOK | DS_CENTER | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
+STYLE DS_SETFONT | DS_3DLOOK | DS_MODALFRAME | DS_CENTER | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
 CAPTION "Updraft"
 CLASS "UpdraftWindow"
 MENU IDR_MENU
