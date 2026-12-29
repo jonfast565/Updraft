@@ -35,7 +35,7 @@ function(updraft_windows16 out rc program)
   endif()
   add_custom_command(OUTPUT ${out}.exe VERBATIM DEPENDS bridge16.obj near16.obj flat16.bin "${rc}" ${pictures} ${program} "${_made}/updraft_version.h" win16/include/commctrl.h "${UPDRAFT_ROOT}/tools/win9x/pack16.py"
     COMMAND ${_watcom} wlink option quiet system windows name ${out}.ne file near16.obj,bridge16.obj library windows option stack=24576 option heapsize=4096
-      option modname=${out} option description 'Updraft' segment type code preload moveable segment type data preload moveable
+      option modname=${out} option description 'Updraft, with parts of Open Watcom: source code under the Sybase Open Watcom Public License at github.com/open-watcom/open-watcom-v2' segment type code preload moveable segment type data preload moveable
     COMMAND ${CMAKE_COMMAND} -E chdir "${folder}" ${_watcom} wrc -q -r -bt=windows -dUPDRAFT_WIN16 "-i=${_win16}/include" "-i=${_made}" "-i=${UPDRAFT_WATCOM}/h" "-i=${UPDRAFT_WATCOM}/h/win" "${rc}" "-fo=${CMAKE_CURRENT_BINARY_DIR}/${out}.res"
     COMMAND ${_watcom} wrc -q -bt=windows ${out}.res ${out}.ne
     COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/win9x/pack16.py" ${pack} ${out}.exe)

@@ -10,6 +10,7 @@
 #include "SystemDll.h"
 #include "SystemProxy.h"
 #include "SystemRandom.h"
+#include "TakeOver.h"
 #include "TimedBox.h"
 #include "Win.h"
 #include "Winsock.h"
@@ -415,7 +416,9 @@ RunResult Win9xHost::runInstalled(const RunRequest& request)
         }
     }
 
-    const RunResult result = run(request);
+    RunRequest named = request;
+    named.file = TakeOver::startable(*this, request.file);
+    const RunResult result = run(named);
 
     return result.end == RunResult::End::Unknown ? RunResult{ result.end, -1, "Windows cannot tell how it ended" }
                                                  : result;

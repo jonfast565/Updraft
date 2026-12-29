@@ -181,7 +181,6 @@ FILETIME Files::time(unsigned date, unsigned time)
 void Files::everything(const char* pattern, char (&to)[MAX_PATH])
 {
     const std::size_t n = std::strlen(lstrcpynA(to, pattern, MAX_PATH - 2));
-
     if (n && to[n - 1] == '*' && (n == 1 || to[n - 2] == '\\' || to[n - 2] == ':'))
     {
         std::memcpy(to + n, ".*", 3);

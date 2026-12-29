@@ -8,6 +8,7 @@
 #include <cstring>
 
 extern "C" void leave(int code);
+extern "C" void leaveNetwork();
 extern "C" char* getenv(const char*);
 
 namespace updraft::win16
@@ -1154,6 +1155,7 @@ extern "C"
 
     void leave(int code)
     {
+        leaveNetwork();
         Near::quit(code);
     }
 }

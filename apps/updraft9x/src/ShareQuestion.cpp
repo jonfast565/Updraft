@@ -70,7 +70,7 @@ void ShareQuestion::setUp()
 
     if (NtSystem::win31())
     {
-        SetActiveWindow(m_window); // the same there, if Win32s does not know the other
+        SetActiveWindow(m_window); // the same there, which does not know the other
     }
 
     SetFocus(GetDlgItem(m_window, IDCANCEL));

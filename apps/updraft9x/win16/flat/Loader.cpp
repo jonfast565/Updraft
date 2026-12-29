@@ -204,6 +204,8 @@ bool Loader::run()
     std::strcat(line, b.line);
     _acmdln_dll = line;
 
+    Near::trace(b.name);
+    Near::trace(b.line);
     Near::trace("program at", b.programAt);
     Near::trace("file", b.file);
     Near::trace("seek", std::uint32_t(Files::seek(b.file, long(b.programAt), 0)));

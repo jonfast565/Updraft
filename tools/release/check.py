@@ -35,7 +35,7 @@ ALL = {   # platform: (what the notes call it, {file: what it is})
         "Updraft-Setup-{v}-linux-arm64": "Updraft, and Updraft Fleet if ticked", "updraft-agent_{v}_arm64.deb": "Agent alone",
         "updraft-{v}-linux-arm64.upkg": "", "updraft-window-{v}-linux-arm64.upkg": "", "updraft-fleet-{v}-linux-arm64.upkg": "", "updraft-fleet-server-{v}-linux-arm64.upkg": "Fleet server"}),
     "old-systems": ("Old systems", {
-        "Updraft-Setup-{v}-windows-3.1-to-nt4.exe": "Windows 3.1, 95, 98, Me, NT 3.1 to 4",
+        "Updraft-Setup-{v}-windows-95-to-nt4.exe": "Windows 95, 98, Me, NT 3.1 to 4", "Updraft-Setup-{v}-windows-3.1.exe": "Windows 3.1",
         "Updraft-Installer-{v}-macos-6-to-8-68k.bin": "System 6 to Mac OS 8.1, 68K", "Updraft-Installer-{v}-macos-7-to-9-powerpc.bin": "Mac OS 7.1.2 to 9, PowerPC",
         "Updraft-{v}-macosx-intel.pkg": "Mac OS X 10.9 and later, Intel",
         "Updraft-{v}-windows-3.1-to-me.zip": "Windows 3.1, 95, 98, Me, the files alone", "Updraft-{v}-windows-nt-3.1-to-8.1.zip": "Windows NT 3.1 to 8.1, the files alone",
@@ -51,7 +51,7 @@ QT_MAY = set("""Core Gui Network OpenGL OpenGLWidgets Widgets Svg SvgWidgets DBu
 QT_LIBRARY = re.compile(r"(?:^|/)(?:lib)?Qt6?([A-Z][A-Za-z0-9]*)(?:\.framework/|\.dll$|\.so(?:\.|$)|\.dylib$)")
 QT_NEVER = re.compile(r"virtualkeyboard|qtquick3d|qtcharts|qtlottie|qtgraphs", re.I)
 MACHINE = {"x64": 0x8664, "arm64": 0xAA64, "x86": 0x14C}
-BOXES = {"exe": {"windows9x-x86", "windowsnt-x86"}, "powerpc.bin": {"macos9-ppc"}, "68k.bin": {"macos9-m68k"}}   # the clients in each installer for old systems
+BOXES = {"windows-3.1.exe": {"windows9x-x86"}, "nt4.exe": {"windows9x-x86", "windowsnt-x86"}, "powerpc.bin": {"macos9-ppc"}, "68k.bin": {"macos9-m68k"}}   # the clients in each installer for old systems
 BOX = b"UPDRAFT-BOX-1\n"   # tools/oldsystems/box.py
 
 

@@ -53,6 +53,8 @@ struct __attribute__((packed)) Host16
 
 #define N16(NAME) NEAR16("WINSOCK", NAME)
 
+int s_started = 0; // WSAStartup's that worked
+
 std::int32_t number(std::uint32_t r)
 {
     return std::int16_t(r);
@@ -150,7 +152,17 @@ extern "C"
 
         std::memset(to, 0, sizeof *to);
         std::memcpy(to, data, 4);
+        s_started += out == 0;
         return out;
+    }
+
+    // Windows 3.1 doesn't do it for a program that ends, and Winsock has places for a few only.
+    void leaveNetwork()
+    {
+        for (; s_started > 0; --s_started)
+        {
+            N16("WSACLEANUP")();
+        }
     }
 
     SOCKET WINAPI near_socket(int a, int b, int c)

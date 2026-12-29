@@ -2339,9 +2339,12 @@ std::string Engine::proof(const std::string& program, const Version& version) co
     request.timeoutSeconds = 60;
     const RunResult result = m_host.runInstalled(request);
 
-    return result.end == RunResult::End::Exited && result.exitCode == 0
-               ? std::string()
-               : "The new version does not run on this computer";
+    if (result.end == RunResult::End::Exited && result.exitCode == 0)
+    {
+        return {};
+    }
+
+    return "The new version does not run on this computer" + (result.error.empty() ? "" : ": " + result.error);
 }
 
 bool Engine::startNext(const Product& product, const Offer& offer, const std::vector<std::string>& args,

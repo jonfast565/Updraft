@@ -237,7 +237,7 @@ std::vector<Program> WinPrograms::fromWindows()
     std::vector<DWORD> seen;
     for (const Window& w : all)
     {
-        const bool alone = NtSystem::win31(); // Win32s has no processes for other programs: there each window is one
+        const bool alone = NtSystem::win31(); // 3.1 has no processes: there each window is one
 
         const auto matches = [&](const Window& o)
         {

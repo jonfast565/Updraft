@@ -49,6 +49,10 @@ static_assert(offsetof(Frame, word) == 76);
 constexpr int kBlocks = 200;
 std::uint32_t s_block[kBlocks];
 int s_blocks = 0;
+
+constexpr int kLibraries = 8;
+std::uint16_t s_library[kLibraries]; // those this program had to load
+int s_libraries = 0;
 int s_inUse = 0; // of the selectors: calls lie inside one another
 
 }
@@ -131,7 +135,17 @@ std::uint32_t Near::module(const char* name)
     const Arg from[] = { P(file) };
     const std::uint32_t loaded = call(load, from, 1) & 0xffff;
 
-    return loaded > 32 ? loaded : 0;
+    if (loaded <= 32)
+    {
+        return 0;
+    }
+
+    if (s_libraries < kLibraries)
+    {
+        s_library[s_libraries++] = std::uint16_t(loaded);
+    }
+
+    return loaded;
 }
 
 std::uint32_t Near::through(const void* p, int which)
@@ -225,6 +239,11 @@ void* Near::memory(std::size_t size)
 // Windows 3.1 would keep these pieces after the program's end: they belong to all of Windows.
 void Near::quit(int code)
 {
+    while (s_libraries > 0)
+    {
+        K16("FREELIBRARY")(W(s_library[--s_libraries]));
+    }
+
     while (s_blocks > 0)
     {
         const std::uint32_t handle = s_block[--s_blocks];
@@ -269,8 +288,13 @@ void Near::trace(const char* text, std::uint32_t n)
 
     if (!file)
     {
-        r.ax = 0x3c00;
-        dos(r, "C:\\TRACE16.TXT");
+        char name[] = "C:\\TRACE00.TXT"; // each program its own
+        do
+        {
+            r = {};
+            r.ax = 0x5b00;
+        } while (!dos(r, name) && (++name[9] <= '9' || (name[9] = '0', ++name[8] <= '9')));
+
         file = r.ax;
     }
 

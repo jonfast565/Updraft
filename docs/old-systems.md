@@ -6,7 +6,7 @@ Small clients for computers the agent cannot run on. They share the approved for
 | System | Program | Platform | Runs | State |
 |---|---|---|---|---|
 | Windows 95, 98, Me | `updraft9x.exe`, window `Updraft.exe` (`apps/updraft9x`) | `windows9x-x86` | Updraft packages, `.exe` and `.msi` installers, `.bat` | tested on Windows 95 (4.00.950 B). **98 and Me not tried** |
-| Windows 3.1, 3.11 with Win32s 1.3 | the same; the client is `updraft3.exe` there | `windows9x-x86` | the same without `.msi` | **never run there**: what it does differently was tried on Windows 95 |
+| Windows 3.1, 3.11 | the same, run by small 16-bit programs: `updraft3.exe`, window `updrwin3.exe`. [How](#windows-31) | `windows9x-x86` | Updraft packages, 16-bit `.exe` installers, `.bat` | tested on 3.1 in an emulator, over a network, too. **3.11 and real computers not tried** |
 | Windows NT 3.1 to 8.1 | `updraftnt.exe`, window `Updraft.exe` (`apps/updraft9x`, built in `nt/`) | `windowsnt-x86` | as Windows 95, and `.cmd` | **built, never run**: there is no such computer here |
 | Mac OS 7.1.2 to 9 (PowerPC) | `Updraft` (`apps/updraft-macos9`) | `macos9-ppc` | Updraft packages, applications in StuffIt archives (`.sit`), installers as MacBinary (`.bin`), `.applescript` | tested on 9.2 in QEMU. **Older ones not tried** |
 | System 6.0.4 to Mac OS 8.1 (68K) | the same source, built for 68K | `macos9-m68k` | the same; on System 6 no `.applescript` and no `.bin` | tested on Mac OS 9.2, which runs 68K programs, also as a member of a fleet. **Never run on a 68K Mac, System 6 or System 7** |
@@ -18,16 +18,14 @@ Windows 10. Windows RT (8 on ARM) is out: it starts no programs but Microsoft's.
 
 Nothing older works: Windows 1 and 2 and System 1 to 5 have neither the memory nor the system calls. And **Windows 3.0**, judged from how the client is built, not from a trial:
 
-- The client can't start there. It is a 32-bit program, and Win32s, which runs those, is only for 3.1 and later.
-- A 16-bit client would be another client. Ours shares its checks with the agent in C++20, and we know of no compiler that makes 16-bit Windows programs from that. Signatures, trust file and commands would have to be written a second time, in older C and in pieces of 64 KB: every mistake could then happen twice.
-- With a DOS extender the shared code could be compiled, for a program in a DOS box: commands, no window of its own, no installer it can wait for, no screen to show, and a network only with a DOS packet driver.
-- So: if it has a 386, update such a computer to 3.1. That is less work than either, and what the client needs is in the table below.
+- The programs that run the client on 3.1 use parts of Windows that came with 3.1: `TOOLHELP.DLL`, the common dialogs and DDEML.
+- So: if it has a 386, update such a computer to 3.1. What the client needs is in the table below.
 
 ### What the oldest ones need
 
 | System | Needs |
 |---|---|
-| Windows 3.1 | a 386 in enhanced mode, Win32s 1.30 or later with its `COMCTL32.DLL`, about 8 MB of memory; for updates from a network a 32-bit `WSOCK32.DLL` |
+| Windows 3.1 | a 386 in enhanced mode, about 8 MB of memory, 25 MB free on the disk; for updates from a network TCP/IP with a `WINSOCK.DLL`. No Win32s |
 | NT 3.1, 3.5 | nothing more, but the window needs the `COMCTL32.DLL` of NT 3.51. Without it there are the client's commands and its service |
 | System 7 on 68K | any processor, 4 MB of memory for Updraft (2 MB at least). [A 68000 with 8 MHz is slow](#slow-computers), and too slow to show its screen |
 | System 6 | 6.0.4 or later, any processor, the same memory, MacTCP for updates from a network |
@@ -40,12 +38,13 @@ One file for each kind of system. Only Updraft itself is in it; Updraft Fleet ne
 
 | System | Installer | Puts Updraft into | Checks |
 |---|---|---|---|
-| Windows 3.1, 95, 98, Me, NT 3.1 to 4 | `Updraft-Setup-<version>-windows-3.1-to-nt4.exe` (`SETUP.EXE` below) | `C:\Program Files\Updraft`, before Windows 95 `C:\UPDRAFT` | at every start; on NT with its service, every hour |
+| Windows 95, 98, Me, NT 3.1 to 4 | `Updraft-Setup-<version>-windows-95-to-nt4.exe` (`SETUP.EXE` below) | `C:\Program Files\Updraft`, before Windows 95 `C:\UPDRAFT` | at every start; on NT with its service, every hour |
+| Windows 3.1 | `Updraft-Setup-<version>-windows-3.1.exe` (`SETUP.EXE` below, too) | `C:\UPDRAFT` | at every start |
 | Windows 2000 to 8.1 | `Updraft-<version>-windows-2000-to-8.1.msi` | `%ProgramFiles%\Updraft` | with its service, every hour |
 | System 6 to Mac OS 9 | `Updraft-Installer-<version>-….bin`, one for PowerPC and one for 68K | the folder Updraft in a disk's Applications folder, or on the disk itself | at every start, with an alias in Startup Items |
 | Mac OS X 10.9 and later, Intel | `Updraft-<version>-macosx-intel.pkg` | `/Library/Application Support/Updraft`, the window in Applications | every hour |
 
-[Windows 95](screenshots/setup-windows95.png), [Windows 3.1](screenshots/setup-windows31.png) (shown on Windows 95, which draws its own title bar and frame around it), [Mac OS 9](screenshots/setup-macos9.png), [Mac OS X](screenshots/setup-macosx.png).
+[Windows 95](screenshots/setup-windows95.png), [Windows 3.1](screenshots/setup-windows31.png), [Mac OS 9](screenshots/setup-macos9.png), [Mac OS X](screenshots/setup-macosx.png).
 
 Old disks take short names only: call the files `SETUP.EXE` and, on a Mac, anything up to 31 characters.
 
@@ -62,13 +61,12 @@ Old disks take short names only: call the files `SETUP.EXE` and, on a Mac, anyth
 
 **Windows, `SETUP.EXE`:**
 
-- One program with both clients in it. On Windows 2000 and later it names the `.msi`.
+- One program with both clients in it, and one for Windows 3.1, which starts only 16-bit programs. On Windows 2000 and later it names the `.msi`.
 - Windows draws the frame, the title bar and all controls, so it looks as its system does. The programs are made for Windows 3.10, and Windows 95 gives such programs 3.1's thin black frame unless a window asks for a raised one: each dialog for it has `DS_MODALFRAME`. The picture beside the pages is ours: `side.py` draws it, `side31.bmp` with height 256 for Windows 3.1 and NT 3.x.
 - Behind the pages is the blue background of its time. It leaves the task bar free, blocks no other program, and goes with the pages.
 - There is an entry in the Start menu. Windows 3.1 and NT 3.x get a group in the Program Manager instead, told over DDE. If the Program Manager doesn't answer, Updraft is installed without icons, and the last page says which file to open.
 - On NT the folder can only be changed by administrators afterwards.
 - Uninstall with *Add/Remove Programs*, or before Windows 95 with the icon *Uninstall Updraft*. There a copy of the uninstaller stays in the folder for temporary files.
-- Win32s for Windows 3.1 isn't in it: it is Microsoft's, and has to be there first. Without it, starting `SETUP.EXE` there shows nothing, not even a message.
 
 **Windows, the `.msi`:**
 
@@ -92,12 +90,12 @@ Old disks take short names only: call the files `SETUP.EXE` and, on a Mac, anyth
 - It isn't signed: open it with Control-click.
 - To uninstall: `sudo launchctl unload -w /Library/LaunchDaemons/com.updraft.client.plist`, then remove that file, `/Library/Application Support/Updraft` and `Updraft.app`.
 
-**Tried:** `SETUP.EXE` on Windows 95 in an emulator: every page, both bars, the log, installing, updating over it, uninstalling, a damaged copy. With a client built to act as on Windows 3.1, too, with the group in Windows 95's Program Manager.
+**Tried:** `SETUP.EXE` on Windows 95 in an emulator: every page, both bars, the log, installing, updating over it, uninstalling, a damaged copy. The one for 3.1 on Windows 3.1 in an emulator: every page, both bars, the group, installing, updating over it, uninstalling.
 Updraft Installer for PowerPC on Mac OS 9.2 in emulators, on a full system and started from the CD: every page, the log, installing, uninstalling. The one for 68K there, too, built to act as on System 6: installing.
 
 The `.msi` on Windows 11: it refuses there. A build without that condition was installed, updated, taken back, refused an older version, was undone with a damaged `config.jsn`, and uninstalled.
 
-**Not tried:** `SETUP.EXE` on real Windows 3.1, 98, Me and any NT, so also not the service and the folder's permissions. The `.msi` on Windows 2000 to 8.1. Updraft Installer on System 6, System 7, and a real 68K Mac. Joining a fleet on the page Options of either one, which only the tests do. The `.pkg`:
+**Not tried:** `SETUP.EXE` on 98, Me and any NT, or on a real old computer, so also not the service and the folder's permissions. The `.msi` on Windows 2000 to 8.1. Updraft Installer on System 6, System 7, and a real 68K Mac. Joining a fleet on the page Options of either one, which only the tests do. The `.pkg`:
 its contents are checked and its scripts ran on a made-up folder, but it was never installed.
 
 ## What they do
@@ -351,7 +349,7 @@ The clients read the fleet's [catalogue](software-portal.md) and offer what it h
 - System packages are refused (`system-package`).
 - What the fleet [assigns](software-portal.md#assigning) is installed at the next check, and an answer to a request comes with it. An installer that asks questions waits for somebody.
 - The first check of a new catalogue takes a slow Mac some seconds, for the signature of each grant; after that only new ones are checked.
-- **Tried** on Windows 95 in an emulator and on this Mac with the Mac OS X client: installing from the catalogue, removing. The tab was tried on Windows 95 and on Mac OS 9.2 (PowerPC and 68K client, 256 colours, and as System 6 would draw it), both emulated, and with the Mac OS X client on this Mac. Not tried on real old hardware, on NT, Windows 3.1 or an old Mac OS X.
+- **Tried** on Windows 95 in an emulator and on this Mac with the Mac OS X client: installing from the catalogue, removing. The tab was tried on Windows 95 and on Mac OS 9.2 (PowerPC and 68K client, 256 colours, and as System 6 would draw it), both emulated, and with the Mac OS X client on this Mac. On Windows 3.1, too: installing from it. Not tried on real old hardware, on NT or an old Mac OS X.
 
 ## Self-service
 
@@ -462,7 +460,7 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 - **Verbs**, on Windows and Mac OS X: `check`, `status`, `install PRODUCT`, `install-all`, `pause`, `resume`, `skip PRODUCT`, `unskip PRODUCT`, `later PRODUCT window|2026-12-20T02:00`, `channel PRODUCT NAME`, `rollback PRODUCT`, `reinstall PRODUCT`, `software`, `get PACKAGE`, `remove PACKAGE`, `ask PACKAGE [NOTE]`, `ask-help SUBJECT [NOTE]` (`slow`, `program`, `device`, `network`, `account`, `other`).
 - **Windows**: put the program, its window and `roots.pem` in one folder, on NT and later one that only administrators can change, such as `C:\Program Files\Updraft`. The window stays beside the clock as an icon when it is closed, and says there when an update is ready.
 - **Windows 95 to Me**: for a check at every start, put a shortcut to `updraft9x.exe check` in StartUp.
-- **Windows 3.1**: put `Updraft.exe`, `updraft3.exe`, `updinput.exe` and `roots.pem` in a folder with a short name, and `Updraft.exe` in the StartUp group. The commands have no screen to write to there: use the window.
+- **Windows 3.1**: put `updraft9x.exe`, `Updraft.exe`, `updraft3.exe`, `updrwin3.exe`, `updinput.exe` and `roots.pem` in a folder with a short name, and `updrwin3.exe` in the StartUp group. The commands have no screen to write to there: use the window.
 - **Windows NT 3.1 to 8.1**: `updraftnt.exe service-install` checks every hour, whoever is signed in; `service-remove` ends that. From Vista on take the service, not a shortcut: a program that needs an administrator is not started from StartUp.
 - **Mac OS 9**: put Updraft in a folder of its own; it checks when it opens, so an alias in Startup Items is enough.
 - **Mac OS X**: `sudo ./setup.sh config.jsn` picks the programs for that Mac, installs the client so that only root can change it, and a launchd job that checks every hour. The window asks for an administrator's password before it changes anything.
@@ -498,13 +496,28 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 - **The computer's clock decides** whether a policy or a certificate has ended. An old computer with an empty clock battery refuses everything until it is set, and says so. A wrong time zone does no harm: certificates start a day early.
 - On Windows 2000 to 8.1 an administrator gets "Others can change ..." and nothing runs if anyone but administrators may change the folder, the settings or the program, or owns them.
   On XP a new file belongs to the person who made it: give the folder to the Administrators group if several administrators, or a scheduled task, use it. On NT 3.x and 4 this is not checked.
-- Windows 3.1 has the platform name of Windows 95. Publish what runs on only one of them in a channel of its own.
+- Windows 3.1 has the platform name of Windows 95. Publish what runs on only one of them in a channel of its own. A 32-bit installer is refused on 3.1 ("It needs Windows 95 or newer").
 - Windows 95 needs TCP/IP installed; Mac OS 9 a network set up in the TCP/IP control panel.
 - One file per vendor's installer. Whatever needs files beside it goes into an Updraft package.
 - Windows: running a `.msi` is written but not tried on any version.
 - Mac OS X: the hourly job runs scripts as root outside anyone's session, so scripts that drive applications belong in `ask` mode. One platform name covers 32-bit and 64-bit Intel Macs.
 - macOS 10.15 and later refuse downloaded programs nobody signed: sign the client with your own Developer ID. Whether these systems let the hourly job read a file server is not tried.
 - Windows' own window font has no curly quotes, dashes or bullets, so release notes show plain ones there.
+
+## Windows 3.1
+
+3.1 starts only 16-bit programs, and Updraft's code has 32 bits. So a small 16-bit program (`apps/updraft9x/win16`) takes memory from Windows, puts the same client into it that Windows 95 runs, and answers what it asks of Windows with 3.1's own calls. No check is written twice, and Win32s isn't needed.
+
+- **Controls** are 3.1's own: a list is its list box with a heading above it, a bar two of its plain frames.
+- **Network:** any `WINSOCK.DLL` in Windows' folder or on the path, such as the one of Microsoft's TCP/IP. Without one there are no updates from a network, and the client says so.
+- **Vendors' installers** have to be 16-bit programs. How one ended comes from `TOOLHELP.DLL`; one whose end nobody saw counts as failed.
+- **Scripts** run in a DOS box in the background, through a `RUN.PIF` that the client writes.
+- **Updraft packages** that write into the registry fail and are put back: 3.1 has only a part of one.
+- **The time zone** comes from `TZ` in `AUTOEXEC.BAT`. Without it the clock counts as world time, which does no harm (see above).
+- There is no place beside the clock: Close ends the window.
+
+**Tried** on Windows 3.1 in an emulator (enhanced mode, 640 by 480, Microsoft's TCP/IP): all pages, checking over HTTP, the catalogue with its pictures, installers that succeed, fail and are refused, a script, an Updraft package that is put back, the settings, and the client replacing itself.
+**Not tried:** a real computer, Windows for Workgroups 3.11, other TCP/IP programs, more than 256 colours, joining a fleet, seeing and controlling the screen, a 386 without a coprocessor.
 
 ## Building
 
@@ -527,7 +540,9 @@ only newer ones have is looked up while the program runs. Each thing only NT has
 | `UPDRAFT_NT_BALLOONS` | messages of the icon beside the clock | 2000 |
 | `UPDRAFT_NT_WEB` | WinHTTP: Windows' own HTTPS and proxy scripts | 2000 SP3, XP SP1 |
 
-`updinput.exe` for Windows 3.1 has 16 bits, for which there is no compiler here: the assembler makes its code and `tools/win9x/make_ne.py` the program around it. The build checks the result.
+`updinput.exe` for Windows 3.1 is a program of its own: the assembler makes its code and `tools/win9x/make_ne.py` the program around it. The build checks the result.
+
+**Windows 3.1** also needs Open Watcom 2: `tools/win9x/get-watcom.sh`, once per computer (into `build/watcom` of the main checkout). `cmake/Windows16.cmake` builds what is in `apps/updraft9x/win16`: `near/` with Open Watcom, `flat/` with the compiler above, and `tools/win9x/pack16.py` puts them together. `-DUPDRAFT_WINDOWS31=OFF` leaves it out. `UPDRAFT_TRACE31=6000` writes the calls into `C:\TRACE00.TXT` and so on, one for each program.
 
 **Mac OS 9**: `tools/macos9/build-toolchain.sh` once per computer: it builds [Retro68](https://github.com/autc04/Retro68), the submodule `third_party/Retro68`, for 68K and PowerPC **with `tools/macos9/patches/retro68-weak-variables.patch`**,
 into `build/macos9-toolchain` of the main checkout, where every worktree finds it. Then `cmake -S apps/updraft-macos9 -B build/macos9 -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/macos9.cmake`. Without the patch the linker puts some variables on top of others: the first build quit on its own because the C library wrote to its "quit" flag. The build refuses a program with that fault.
@@ -552,6 +567,7 @@ The `.msi` is built in the Windows VM, from the client that the Mac built before
 
 - `tst_legacy_installer`: every page of the installers, failures and what is put back, updating, damaged contents, uninstalling. `tst_legacy_msi`: the client that came by `.msi`, and whether `installer/updraft-old.wxs` fits it.
 - `apps/updraft9x/test/setup.sh IMAGE`: `SETUP.EXE` on a copy of a Windows 95 disk image, with a picture of each page. `BUILD=win31-test NEXT=win31-next RUN=setup31` as on Windows 3.1.
+- `apps/updraft9x/test/on31.sh start IMAGE PROGRAM`: a program on a copy of a Windows 3.1 disk image in QEMU, with keys and pictures; `apps/updraft9x/test/setup16.c` is a stand-in for a vendor's 16-bit installer. `tst_pif_file`: how scripts are started there.
 - `apps/updraft-macosx/test/package.sh FOLDER`: what is in the `.pkg`, which Macs it refuses, and its scripts on a made-up folder.
 - `tst_stuffit`: the unpacker, with an archive DropStuff made. `tools/oldsystems/mksit.py` packs archives for the other tests.
 - `tst_legacy`, `tst_legacy_choices`, `tst_legacy_packages`, `tst_fuzz_legacy`: the engine with a made-up computer, and damaged settings, records and archives. `tst_legacy` also has what the windows show and when their buttons rest.

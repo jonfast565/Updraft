@@ -675,6 +675,17 @@ public:
         REQUIRE(d.all() == empty);
     }
 
+    void anEmptyFolderHoldsNoSettings()
+    {
+        Desk d;
+
+        d.disk("1.0.0");
+        UPDRAFT_COMPARE(d.install(), std::string());
+        d.c.inUse = d.system.suggested;
+        UPDRAFT_COMPARE(d.remove(), std::string());
+        REQUIRE((Fs::existsAny(d.system.suggested) && contains(d.said, "is gone") && !contains(d.said, "settings")));
+    }
+
     // The client replaced itself: its own record has the newer files.
     void removesAClientThatUpdatedItself()
     {
@@ -753,6 +764,7 @@ UPDRAFT_CASE(TstLegacyInstaller, joinsAFleet)
 UPDRAFT_CASE(TstLegacyInstaller, aFileOfNoFleet)
 UPDRAFT_CASE(TstLegacyInstaller, aFleetThatChangedMeanwhile)
 UPDRAFT_CASE(TstLegacyInstaller, removesAllOfIt)
+UPDRAFT_CASE(TstLegacyInstaller, anEmptyFolderHoldsNoSettings)
 UPDRAFT_CASE(TstLegacyInstaller, removesAClientThatUpdatedItself)
 UPDRAFT_CASE(TstLegacyInstaller, aRemovalThatFailsChangesNothing)
 UPDRAFT_CASE(TstLegacyInstaller, removesNothingItDoesNotKnow)

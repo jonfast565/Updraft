@@ -9,10 +9,11 @@
 # SERVE="80:8445 70:7070", with QEMU=1: 10.0.2.100 answers there on port 80 with this Mac's port 8445, and so on. The machine
 # reaches nothing else.
 # KEYS="60:ret 70:ret", with QEMU=1: presses Return after so many seconds, as to sign in.
+# SLOWER=2 gives it twice the time, for a computer that has other work to do.
 # CONF=<dosbox-x configuration> gives the copy the hardware that Windows was set up on; DISK2=<image> becomes drive D:.
 set -euo pipefail
-[ $# -ge 2 ] || { sed -n 2,12p "$0"; exit 2; }
-IMAGE=$1 FOLDER=$(cd "$2" && pwd) LIMIT=${3:-300}
+[ $# -ge 2 ] || { sed -n 2,15p "$0"; exit 2; }
+IMAGE=$1 FOLDER=$(cd "$2" && pwd) LIMIT=$((${3:-300} * ${SLOWER:-1}))
 export MTOOLS_SKIP_CHECK=1
 [ -f "$FOLDER/GO.BAT" ] || { echo "error: $FOLDER has no GO.BAT" >&2; exit 2; }
 

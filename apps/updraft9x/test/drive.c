@@ -213,17 +213,37 @@ static BOOL doKey(struct Drive* drive, const char* with)
         return TRUE;
     }
 
-    PostMessageA(to, WM_KEYDOWN, code, 0);
-    PostMessageA(to, WM_KEYUP, code, 0);
+    if (code >= VK_END && code <= VK_DOWN) /* returns once the list has moved, however slow the machine is */
+    {
+        SendMessageA(to, WM_KEYDOWN, code, 0);
+        SendMessageA(to, WM_KEYUP, code, 0);
+    }
+    else
+    {
+        PostMessageA(to, WM_KEYDOWN, code, 0);
+        PostMessageA(to, WM_KEYUP, code, 0);
+    }
+
     Sleep(500);
     return TRUE;
+}
+
+/* Until the button is down or up again: on a slow machine it takes a click late. */
+static void waitForButton(HWND button, BOOL down)
+{
+    int tries;
+    for (tries = 0; tries < 50 && !(SendMessageA(button, BM_GETSTATE, 0, 0) & BST_PUSHED) == down; ++tries)
+    {
+        Sleep(100);
+    }
 }
 
 static BOOL doPress(struct Drive* drive, const char* with)
 {
     HWND to = GetDlgItem(drive->window, atoi(with));
+    const BOOL rests = !IsWindowEnabled(to);
 
-    if (!IsWindowEnabled(to))
+    if (rests)
     {
         printf("press:%s rests\n", with);
     }
@@ -232,7 +252,14 @@ static BOOL doPress(struct Drive* drive, const char* with)
     Sleep(500); /* as a real click does: a button behind another program's window takes none */
     PostMessageA(to, WM_LBUTTONDOWN, MK_LBUTTON, MAKELONG(8, 8));
     Sleep(200);
+
+    if (!rests)
+    {
+        waitForButton(to, TRUE);
+    }
+
     PostMessageA(to, WM_LBUTTONUP, 0, MAKELONG(8, 8));
+    waitForButton(to, FALSE);
     Sleep(300);
     return TRUE;
 }

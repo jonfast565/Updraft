@@ -4,10 +4,12 @@ Reads the licences where Homebrew and Qt's own sources have them; run it again w
   tools/release/licences.py [QT-SOURCES]      ~/Qt/6.11.0/Src if not given"""
 import pathlib
 import shutil
+import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 QT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path.home() / "Qt/6.11.0/Src")
+SHARED = pathlib.Path(subprocess.check_output(["git", "-C", ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir"], text=True).strip()).parent   # the main checkout
 BREW = pathlib.Path("/opt/homebrew/opt")
 OUT = ROOT / "installer/licences"
 
@@ -31,6 +33,10 @@ PARTS = [
     ("PostgreSQL's libpq", "PostgreSQL licence", "https://www.postgresql.org", BREW / "libpq/COPYRIGHT"),
     ("Boost", "Boost Software Licence 1.0", "https://www.boost.org", QT / "qtbase/LICENSES/BSL-1.0.txt"),
     ("Mbed TLS (clients for old systems)", "Apache 2.0, the text under OpenSSL", "https://github.com/Mbed-TLS/mbedtls", None),
+    # its licence wants people told where the source is (2.2 d); cmake/Windows16.cmake says it in the programs, too
+    ("Open Watcom's run-time library (small parts, in the 16-bit programs for Windows 3.1)",
+     "Sybase Open Watcom Public License 1.0. The source code of these parts is available under it, unchanged, at the address below",
+     "https://github.com/open-watcom/open-watcom-v2", SHARED / "build/watcom/license.txt"),
     ("SQLite", "public domain", "https://sqlite.org", None),
 ]
 HEAD = """What others wrote that is in Updraft. Not every package has all of it.
