@@ -18,13 +18,14 @@ if %ARCH%==x64 set QT_ROOT_DIR=%QT_HOST_PATH%
 if %ARCH%==x64 set WINDEPLOYQT=%QT_HOST_PATH%\bin\windeployqt.exe
 set DOTNET_ROOT=C:\updraft-build\dotnet
 if not exist C:\updraft-build\wix\wix.exe (echo WiX is missing: vm.sh tools gets it & exit /b 1)
+if not exist C:\updraft-build\help\Updraft.chm (echo the help is missing: windows.sh sends it & exit /b 1)
 cd /d C:\src
 rem the one for old Windows: windows.sh sends its programs with the release for x64
 set OLD=
 if %ARCH%==x64 set OLD=C:/updraft-build/old-client
 set TESTS=OFF
 if "%3"=="tests" set TESTS=ON
-cmake --preset ci -B %B% -DUPDRAFT_WINDOWS_SUPPORT=ON -DUPDRAFT_WINDOWS_INSTALLER=ON -DUPDRAFT_WIX=C:/updraft-build/wix/wix.exe -DUPDRAFT_BUILD_TESTS=%TESTS% "-DUPDRAFT_WINDEPLOYQT=%WINDEPLOYQT%" "-DUPDRAFT_OLD_WINDOWS_CLIENT=%OLD%" || exit /b 2
+cmake --preset ci -B %B% -DUPDRAFT_WINDOWS_SUPPORT=ON -DUPDRAFT_WINDOWS_INSTALLER=ON -DUPDRAFT_WIX=C:/updraft-build/wix/wix.exe -DUPDRAFT_BUILD_TESTS=%TESTS% "-DUPDRAFT_WINDEPLOYQT=%WINDEPLOYQT%" "-DUPDRAFT_OLD_WINDOWS_CLIENT=%OLD%" -DUPDRAFT_HELP_CHM=C:/updraft-build/help/Updraft.chm || exit /b 2
 del /q %B%\Updraft*.msi 2>nul
 rem everything first: the installers take all of our libraries, also those that no program asked for
 cmake --build %B% || exit /b 3

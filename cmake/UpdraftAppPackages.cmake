@@ -32,11 +32,14 @@ if(APPLE)
     endforeach()
     add_custom_target(${target} ${A_BEFORE}
       COMMAND ${CMAKE_COMMAND} "-DAPP=$<TARGET_BUNDLE_DIR:${app}>" "-DNAME=$<TARGET_BUNDLE_DIR_NAME:${app}>" "-DWORK=${_out}/${name}" "-DIMAGE=${CMAKE_BINARY_DIR}/${name}-${PROJECT_VERSION}-${_platform}.dmg"
-              "-DDEPLOY=${UPDRAFT_MACDEPLOYQT}" "-DIDENTITY=${UPDRAFT_CODESIGN_IDENTITY}" "-DPROGRAMS=${programs}" "-DLIBRARIES=${folders}" "-DCARRY=${A_CARRY}"
+              "-DDEPLOY=${UPDRAFT_MACDEPLOYQT}" "-DIDENTITY=${UPDRAFT_CODESIGN_IDENTITY}" "-DPROGRAMS=${programs}" "-DLIBRARIES=${folders}" "-DCARRY=${A_CARRY}" "-DHELP=${UPDRAFT_HELP_PAGES}"
               -P "${PROJECT_SOURCE_DIR}/cmake/PackageMacApp.cmake"
       DEPENDS ${app} ${A_PROGRAMS}
       COMMENT "Building ${name} as a disk image"
       VERBATIM)
+    if(TARGET updraft_help_pages)
+      add_dependencies(${target} updraft_help_pages)
+    endif()
   endfunction()
   updraft_mac_package(updraft_window_package updraft updraft-window)
   updraft_mac_package(updraft_fleet_package updraft-fleet updraft-fleet PROGRAMS updraftctl CARRY "${_carried}" BEFORE ${_carry})

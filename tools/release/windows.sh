@@ -2,7 +2,7 @@
 # The installers and packages for Windows, in the build VM (tools/windows-build): windows.sh windows-arm64 | windows-x64. The VM is stopped
 # afterwards if it wasn't running before. The one for x64 is made by the VM's compiler for x64; its tests stay out, as Windows on Arm would emulate them.
 # The one for x64 also makes the .msi for Windows 2000 to 8.1. Its programs are made here first, by the compiler for old Windows, because WiX is
-# only in the VM. release.sh runs it.
+# only in the VM. The help comes from the build for the Mac. release.sh runs it.
 source "$(dirname "$0")/common.sh"
 : "${VERSION:?run release.sh}" "${COMMIT:?run release.sh}"
 P=$1 ARCH=${1#windows-}
@@ -16,6 +16,8 @@ started=""
 stop_again() { [ -z "$started" ] || "$VM" stop || true; rm -f "$FOLDER/used-by"; }
 trap stop_again EXIT
 room 25
+help="${UPDRAFT_HELP_CHM:-$WORK/mac-arm64/Updraft.chm}"
+[ -f "$help" ] || die "no $help: build mac-arm64 first, it makes the help for Windows"
 client=""
 if [ "$ARCH" = x64 ]; then
   client="$WORK/old-windows"
@@ -32,6 +34,8 @@ if [ -n "$client" ]; then
   "$VM" ssh 'rmdir /s /q C:\updraft-build\old-client 2>nul & mkdir C:\updraft-build\old-client' </dev/null
   COPYFILE_DISABLE=1 tar --no-xattrs -cf - -C "$client/nt" updraftnt.exe Updraft.exe roots.pem | "$VM" ssh 'tar -xf - -C C:\updraft-build\old-client'
 fi
+"$VM" ssh 'rmdir /s /q C:\updraft-build\help 2>nul & mkdir C:\updraft-build\help' </dev/null
+COPYFILE_DISABLE=1 tar --no-xattrs -cf - -C "$(dirname "$help")" "$(basename "$help")" | "$VM" ssh 'tar -xf - -C C:\updraft-build\help'
 tests=-; [ -z "${TESTS:-}" ] || [ "$ARCH" != arm64 ] || tests=tests
 "$VM" ssh "C:\\updraft-build\\windows-release.cmd $ARCH $VERSION $tests" </dev/null
 got="$WORK/$P"; rm -rf "$got"; mkdir -p "$got"

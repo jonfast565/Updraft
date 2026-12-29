@@ -44,6 +44,10 @@ else()
   set(_windeployqt "${UPDRAFT_WINDEPLOYQT}")
 endif()
 
+# The help for Windows' own viewer, beside each program with a window. chmcmd makes it on the Mac (UpdraftHelpBook.cmake); without it the
+# programs show the help in a window of their own.
+set(UPDRAFT_HELP_CHM "" CACHE FILEPATH "Updraft.chm, made on a Mac by the target updraft_help_chm")
+
 # Optional code signing, e.g.
 #   -DUPDRAFT_SIGN_COMMAND="signtool sign /fd SHA256 /a /tr http://timestamp.digicert.com /td SHA256 {file}"
 set(UPDRAFT_SIGN_COMMAND "" CACHE STRING "Command that signs the installers in place; {file} is the installer path")
@@ -72,6 +76,9 @@ function(updraft_windows_payload key)
     list(APPEND _steps
       COMMAND ${CMAKE_COMMAND} -E make_directory "${_stage}/etc"
       COMMAND ${CMAKE_COMMAND} -E copy "${PROJECT_SOURCE_DIR}/installer/payload-sample/etc/agent.json.sample" "${_stage}/etc/agent.json.sample")
+  endif()
+  if(A_QT_APP AND UPDRAFT_HELP_CHM)
+    list(APPEND _steps COMMAND ${CMAKE_COMMAND} -E copy "${UPDRAFT_HELP_CHM}" "${_stage}/bin/Updraft.chm")
   endif()
   if(A_QT_APP)
     list(APPEND _steps COMMAND ${CMAKE_COMMAND} "-DBIN=${_stage}/bin" "-DAPP=${A_QT_APP}" -P "${PROJECT_SOURCE_DIR}/cmake/DeployQt.cmake" --

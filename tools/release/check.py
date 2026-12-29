@@ -52,6 +52,7 @@ QT_LIBRARY = re.compile(r"(?:^|/)(?:lib)?Qt6?([A-Z][A-Za-z0-9]*)(?:\.framework/|
 QT_NEVER = re.compile(r"virtualkeyboard|qtquick3d|qtcharts|qtlottie|qtgraphs", re.I)
 MACHINE = {"x64": 0x8664, "arm64": 0xAA64, "x86": 0x14C}
 BOXES = {"windows-3.1.exe": {"windows9x-x86"}, "nt4.exe": {"windows9x-x86", "windowsnt-x86"}, "powerpc.bin": {"macos9-ppc"}, "68k.bin": {"macos9-m68k"}}   # the clients in each installer for old systems
+HELP = [("mac-", r"updraft-(window|fleet)-\d", "Updraft.help/Contents/Info.plist"), ("windows-", r"updraft-(fleet-)?\d", "bin/Updraft.chm")]   # the packages of programs with a window
 BOX = b"UPDRAFT-BOX-1\n"   # tools/oldsystems/box.py
 
 
@@ -189,6 +190,10 @@ class Check:
         own = platform == "old-systems" and name.endswith(".upkg")   # it replaces programs beside the licences that came first
         if not own and not any(re.search(r"licences(/THIRD-PARTY)?\.txt$", f) for f in files):
             self.fault(f"{name}: has no licences of others in it")
+        # without its book a program would still show the help, in a window of its own: nobody would notice
+        for system, named, book in HELP:
+            if platform.startswith(system) and re.match(named, name) and not any(f.endswith(book) for f in files):
+                self.fault(f"{name}: has no {book} in it")
         if platform.startswith("windows-"):
             for f, read in files.items():
                 if f.lower().endswith((".exe", ".dll")):
@@ -263,4 +268,5 @@ def main():
     print(f"{version}: {len(files)} files, {sum(f.stat().st_size for f in files) / 1e6:.0f} MB, checked. SHA256SUMS is written")
 
 
-main()
+if __name__ == "__main__":
+    main()

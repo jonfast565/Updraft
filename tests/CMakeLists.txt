@@ -553,6 +553,10 @@ target_compile_definitions(tst_source PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updr
 add_dependencies(tst_source updraftctl)
 updraft_add_test(tst_help_book SOURCES help/TstHelpBook.cpp LIBS Updraft::help)
 target_compile_definitions(tst_help_book PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+if(TARGET Updraft::help_book)   # made on a Mac only
+  updraft_add_test(tst_help_pages SOURCES help/TstHelpPages.cpp LIBS Updraft::help_book)
+  target_compile_definitions(tst_help_pages PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+endif()
 updraft_add_test(tst_notify_gate SOURCES notify/TstNotifyGate.cpp LIBS Updraft::notify)
 updraft_add_test(tst_notify_gate_qt SOURCES parity/notify/TstNotifyGate.cpp LIBS Updraft::notify)
 updraft_add_test(tst_fleet SOURCES agent/CommandRig.cpp agent/TstFleet.cpp LIBS Updraft::sealed_script Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)

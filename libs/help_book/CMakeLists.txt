@@ -1,0 +1,7 @@
+# The help as books for the systems' own viewers: pages of an Apple Help Book, and the project of a .chm for Windows. Part of the build
+# (apps/updraft-helpbook), never of a program. Only where md4c is, which reads the Markdown: that is the Mac that releases are made on.
+updraft_add_library(help_book
+  SOURCES include/updraft/help_book/ChmProject.h include/updraft/help_book/HelpPage.h include/updraft/help_book/WebBook.h
+          src/ChmProject.cpp src/HelpPage.cpp src/WebBook.cpp
+  PUBLIC_LIBS Updraft::help
+  PRIVATE_LIBS md4c::md4c-html)

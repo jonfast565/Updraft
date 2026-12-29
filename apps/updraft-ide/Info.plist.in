@@ -4,6 +4,8 @@
   <key>CFBundleName</key><string>Updraft IDE</string>
   <key>CFBundleDisplayName</key><string>Updraft IDE</string>
   <key>CFBundleIdentifier</key><string>com.updraft.ide</string>
+  <key>CFBundleHelpBookName</key><string>com.updraft.ide.help</string>
+  <key>CFBundleHelpBookFolder</key><string>Updraft.help</string>   <!-- only in an installed app: PackageMacApp.cmake -->
   <key>CFBundleExecutable</key><string>${MACOSX_BUNDLE_EXECUTABLE_NAME}</string>
   <key>CFBundleIconFile</key><string>UpdraftIde</string>
   <key>CFBundlePackageType</key><string>APPL</string>

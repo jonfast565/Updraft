@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """tools/release/check.py stops a release that isn't complete, holds a part of Qt that may not be passed on, or has a program for another processor."""
+import importlib.util
 import os
 import pathlib
 import subprocess
@@ -83,4 +84,13 @@ expect(run(lambda at, f: f.update({"model.dll": program(0x8664) + b"MIIB"}), roo
 expect(old_systems(program16(0x30A)), "is missing", never=("windows-3.1.exe: is no",))
 expect(old_systems(program16(0x400)), "windows-3.1.exe: is no 16-bit program for Windows 3.1")
 expect(old_systems(program(0x14C)), "windows-3.1.exe: is no 16-bit program for Windows 3.1")
+# the help of a program with a window, which would otherwise be missed by nobody
+spec = importlib.util.spec_from_file_location("check", CHECK)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+for platform, name, book in (("windows-x64", "updraft-1.2.3-windows-x64.upkg", "payload/bin/Updraft.chm"), ("mac-arm64", "updraft-fleet-1.2.3-macos-arm64.dmg", "A.app/Contents/Resources/Updraft.help/Contents/Info.plist")):
+    for there in (True, False):
+        check = module.Check(".", "1.2.3", "c")
+        check.contents(platform, name, {"licences.txt": bytes, **({book: bytes} if there else {})})
+        assert bool(check.faults) != there, check.faults
 print("check.py stops what it should")
