@@ -98,7 +98,7 @@ bool PortalClient::connect()
 void PortalClient::lost()
 {
     m_ipc.reset();
-    m_loaded = m_reading = m_again = m_asking = false;
+    m_loaded = m_reading = m_again = m_asking = m_checking = false;
     m_progress.clear();
     m_details.clear();
     m_coming.clear();
@@ -142,6 +142,18 @@ void PortalClient::event(const std::string& name, const Json& p)
     if (name == "portalChanged")
     {
         return refresh();
+    }
+
+    if (name == "portalChecking")
+    {
+        m_checking = p["on"].asBool();
+
+        if (m_listener.changed)
+        {
+            m_listener.changed();
+        }
+
+        return;
     }
 
     if (name == "portalProgress")

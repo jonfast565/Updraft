@@ -64,6 +64,11 @@ void PortalEndpoint::engineEvent(const std::string& name, const Json& params)
         return m_server.broadcast(name, Json::Object{});
     }
 
+    if (name == "checkStarted" || name == "checkFinished")
+    {
+        return m_server.broadcast("portalChecking", Json().set("on", name == "checkStarted"));
+    }
+
     if (name == "softwareIcon")
     {
         m_server.broadcast("portalIcon", params);

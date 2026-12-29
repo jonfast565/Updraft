@@ -3,7 +3,7 @@
 // | Description: "Get software" without the window: the shelf, the package that is open, and what    |
 // |              can be done with it.                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/software_ui/SoftwareShelf.h"
@@ -85,6 +85,8 @@ public:
     bool online() const { return client().connected(); }
 
     bool offered() const { return m_offered; }
+
+    bool checking() const { return client().checking(); }
 
     QString notice() const;
     QString failure() const;

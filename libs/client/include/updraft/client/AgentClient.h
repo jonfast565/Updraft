@@ -2,7 +2,7 @@
 // | File:        AgentClient.h                                                                       |
 // | Description: A reconnecting view of one agent over IPC, on a reactor (the GUI's, under Qt).      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -52,6 +52,7 @@ public:
         std::function<void(const base::Json& release)>
             approvalNeeded; // {product, version, notes, notify, forceAt, ...}
         std::function<void(const std::string& method, const std::string& error)> requestFailed;
+        std::function<std::shared_ptr<void>()> asked; // what it returns is let go once the agent answered
     };
 
     // `candidates`: socket names tried in turn (system agent first, then user agent).

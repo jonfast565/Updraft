@@ -2,10 +2,11 @@
 // | File:        BackgroundJob.h                                                                     |
 // | Description: One piece of work at a time away from the GUI thread.                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/ui_style/Working.h"
 
 #include <QObject>
 
@@ -38,6 +39,7 @@ private:
     std::thread m_thread;
     std::atomic<bool> m_cancelled{ false };
     int m_generation = 0;
+    ui_style::Working::Mark m_mark;
 };
 
 } // namespace updraft::fleet_ui

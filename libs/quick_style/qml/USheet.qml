@@ -13,6 +13,7 @@ T.Dialog {
     property string leave: qsTr("Cancel")
     property bool bare: false        // its answers are among the fields
     property string link             // another way, at the left
+    property bool busy: Activity.on  // something runs: the line at its top moves
     property string why              // why the button is off, beside it
     property Item first              // what gets the keyboard
     signal submitted
@@ -49,6 +50,11 @@ T.Dialog {
     contentItem: Column {
         id: body
         spacing: 8
+        Item {   // on the edge, so that nothing moves when it shows
+            width: parent.width
+            height: 0
+            UWaiting { objectName: "sheetWorking"; x: 1 - sheet.padding; y: 1 - sheet.padding; width: sheet.width - 2; on: sheet.busy && sheet.visible; name: qsTr("Working") }
+        }
         UText { width: parent.width; text: sheet.title; font.pixelSize: Theme.title; font.weight: Font.DemiBold }
         UText { width: parent.width; visible: text !== ""; text: sheet.words; color: Theme.muted }
         Column { id: slot; width: parent.width; spacing: 8 }

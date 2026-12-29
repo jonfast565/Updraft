@@ -2,10 +2,11 @@
 // | File:        BackgroundJob.h                                                                     |
 // | Description: One piece of slow work at a time, off the window's thread.                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui_style/Export.h"
+#include "updraft/ui_style/Working.h"
 
 #include <QObject>
 #include <QString>
@@ -69,6 +70,7 @@ private:
     };
     std::atomic<State> m_state{ State::Free };
     bool m_running = false;
+    Working::Mark m_mark;
 };
 
 } // namespace updraft::ui_style

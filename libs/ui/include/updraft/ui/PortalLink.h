@@ -3,13 +3,14 @@
 // | Description: The portal client for windows: client::PortalClient on a Qt reactor, its listener   |
 // |              turned into signals, and its pictures decoded.                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/client/PortalClient.h"
 #include "updraft/io/QtReactor.h"
 #include "updraft/quick_style/PictureShelf.h"
 #include "updraft/ui/Export.h"
+#include "updraft/ui_style/Working.h"
 
 #include <QObject>
 #include <QStringList>
@@ -29,6 +30,9 @@ public:
 
     const client::PortalClient& client() const { return m_client; }
 
+    // client().call() for what a person asked for: the window shows that it runs.
+    void ask(const std::string& method, const base::Json& params, std::function<void(const ipc::Reply&)> then);
+
     quick_style::PictureShelf& pictures() { return m_pictures; }
 
 signals:
@@ -43,6 +47,7 @@ private:
     io::QtReactor m_reactor; // before the client, which runs on it
     client::PortalClient m_client;
     quick_style::PictureShelf m_pictures;
+    ui_style::Working::Mark m_checking; // while the agent looks for updates
 };
 
 } // namespace updraft::ui

@@ -3,13 +3,14 @@
 // | Description: The agent client for the window and the tray: client::AgentClient on a Qt reactor,  |
 // |              with its listener turned into signals and its JSON into QJson.                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/client/AgentClient.h"
 #include "updraft/client/TrayState.h"
 #include "updraft/io/QtReactor.h"
 #include "updraft/ui/Export.h"
+#include "updraft/ui_style/Working.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -145,6 +146,7 @@ private:
     QStringList m_candidates;
     io::QtReactor m_reactor; // before the client, which runs on it
     client::AgentClient m_client;
+    ui_style::Working::Mark m_checking; // while the agent looks for updates
 };
 
 } // namespace updraft::ui

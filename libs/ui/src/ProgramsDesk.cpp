@@ -542,7 +542,7 @@ void ProgramsDesk::askToRestart(const QString& service)
         askServices();
         };
 
-        m_link->client().call("restartService", Json().set("name", service.toStdString()), body);
+        m_link->ask("restartService", Json().set("name", service.toStdString()), body);
         }
     };
 

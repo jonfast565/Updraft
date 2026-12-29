@@ -62,4 +62,5 @@ T.ApplicationWindow {
         UText { id: foot; objectName: "hint"; x: Theme.pad; width: parent.width - 2 * x; anchors.bottom: parent.bottom; topPadding: 5; bottomPadding: 6; text: win.desk.hint; color: Theme.muted; font.pixelSize: Theme.small }
     }
     SessionSheets { id: sheets; desk: win.desk; onCloseWanted: win.close() }
+    UWaiting { objectName: "working"; z: 2; width: parent.width; on: win.desk.waiting || Activity.on; name: qsTr("Working") }
 }

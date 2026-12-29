@@ -5,6 +5,7 @@
 #include "SessionQuickLasting.h"
 #include "SessionQuickWorld.h"
 #include "updraft/fleet_client/SavedSession.h"
+#include "updraft/ui_style/Working.h"
 
 #include <QSettings>
 
@@ -296,6 +297,38 @@ public:
         REQUIRE(!world.core.session()->ended());
     }
 
+    // Whatever somebody asked the server for shows until its answer came; what a timer asks for does not.
+    void aRequestShowsWhileItRuns()
+    {
+        SessionQuickWorld world;
+        const auto* working = ui_style::Working::instance();
+
+        const auto line = [&world]
+        {
+            const QQuickItem* item = QuickLook::item(world.w(), "working");
+
+            return item && item->property("shown").toBool();
+        };
+
+        world.enter("alice");
+        UPDRAFT_TRY(!working->on() && !line(), 10000);
+        world.click("refresh");
+        REQUIRE(line());
+        QuickLook::snapBoth(world.w(), "session-6-working");
+        UPDRAFT_TRY(!working->on() && !line(), 10000);
+
+        {
+            const ui_style::Working::Quiet quiet;
+
+            world.client.request("GET", QStringLiteral("/admin/session"), {}, {});
+            REQUIRE(!working->on());
+        }
+
+        world.client.request("GET", QStringLiteral("/admin/session"), {}, {});
+        REQUIRE(working->on());
+        UPDRAFT_TRY(!working->on(), 10000);
+    }
+
     // Without a keyring the old shared token stays in the settings file, for its own server and nobody else.
     void aTokenLeftInTheSettingsStaysWithItsServer()
     {
@@ -486,5 +519,6 @@ UPDRAFT_CASE(TstSessionQuick, whatASessionRefusedIsOfferedNotRepeated)
 UPDRAFT_CASE(TstSessionQuick, anEndedSessionWaitsForAnOpenSheet)
 UPDRAFT_CASE(TstSessionQuick, anUnattendedConsoleSignsOut)
 UPDRAFT_CASE(TstSessionQuick, someoneWhoUsesItStays)
+UPDRAFT_CASE(TstSessionQuick, aRequestShowsWhileItRuns)
 UPDRAFT_CASE(TstSessionQuick, aTokenLeftInTheSettingsStaysWithItsServer)
 UPDRAFT_CASE(TstSessionQuick, noTokenIsEverInTheSettingsFile)

@@ -3,7 +3,7 @@
 // | Description: The services, the processes and the log of one machine, live, without its window:   |
 // |              asked for with an approved manage command, which the machine's owner must allow.    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/FleetSettings.h"
@@ -73,6 +73,8 @@ public:
     int saidTone() const { return m_saidTone; }
 
     bool live() const override { return m_live; }
+
+    bool waiting() const override { return m_acting != 0 || SessionDesk::waiting(); }
 
     Q_INVOKABLE void act(const QString& op); // with the one that is chosen on this tab
     Q_INVOKABLE void showLogOf();            // of the chosen service

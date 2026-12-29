@@ -19,4 +19,5 @@ T.ApplicationWindow {
     Shortcut { sequences: [StandardKey.Save]; enabled: win.board.canSave; onActivated: win.board.save() }
 
     ResultsBody { id: body; anchors.fill: parent; board: win.board }
+    UWaiting { objectName: "working"; z: 2; width: parent.width; on: Activity.on; name: qsTr("Working") }
 }

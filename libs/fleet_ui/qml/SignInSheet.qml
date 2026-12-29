@@ -17,6 +17,7 @@ USheet {
     verb: model.busy ? qsTr("Checking") : form ? qsTr("Sign in") : code ? qsTr("Continue") : token ? qsTr("Connect") : ""
     ready: !model.busy && server.text.trim() !== "" && (form ? user.text.trim() !== "" && password.text !== "" : !code || digits.text.trim() !== "")
     stays: true
+    busy: model.busy || Activity.on
     backs: !form
     link: form ? qsTr("Use the admin token") : ""
     first: server.text === "" ? server : user.text === "" ? user : password

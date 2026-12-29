@@ -77,4 +77,5 @@ T.ApplicationWindow {
     }
     Connections { target: win.desk; function onKeyboardWanted(): void { pad.item.forceActiveFocus(Qt.OtherFocusReason); } }
     SessionSheets { id: sheets; desk: win.desk; onCloseWanted: win.close() }
+    UWaiting { objectName: "working"; z: 2; width: parent.width; on: win.desk.waiting || Activity.on; name: qsTr("Working") }
 }

@@ -48,8 +48,19 @@ client::AgentClient::Listener QtAgentClient::listener()
         emit connectionChanged(on);
     };
 
+    listener.asked = []
+    {
+        return ui_style::Working::instance()->begin();
+    };
+
     listener.statusChanged = [this]
     {
+        const bool isChecking = m_client.status()["checking"].asBool();
+        if (isChecking != bool(m_checking))
+        {
+            m_checking = isChecking ? ui_style::Working::instance()->begin() : nullptr;
+        }
+
         emit statusChanged();
     };
 

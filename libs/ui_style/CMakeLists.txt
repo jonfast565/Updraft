@@ -12,7 +12,7 @@ endif()
 updraft_add_library(ui_style
   SOURCES include/updraft/ui_style/Icons.h include/updraft/ui_style/Theme.h
           include/updraft/ui_style/TraySink.h include/updraft/ui_style/Notification.h include/updraft/ui_style/NotificationCategory.h include/updraft/ui_style/NotificationSink.h include/updraft/ui_style/Notifier.h
-          include/updraft/ui_style/BackgroundJob.h src/BackgroundJob.cpp
+          include/updraft/ui_style/BackgroundJob.h src/BackgroundJob.cpp include/updraft/ui_style/Working.h src/Working.cpp
           src/GlyphEngine.cpp src/Icons.cpp src/Shape.cpp src/Theme.cpp src/TraySink.cpp include/updraft/ui_style/TrayMenu.h src/TrayMenu.cpp src/Notifier.cpp
           include/updraft/ui_style/ComputerWords.h src/ComputerWords.cpp ${_tray_clicks}
           include/updraft/ui_style/DockIcon.h src/DockIcon.cpp include/updraft/ui_style/OpenedAgain.h ${_opened_again}

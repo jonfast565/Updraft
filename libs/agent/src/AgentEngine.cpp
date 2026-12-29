@@ -1063,6 +1063,7 @@ void AgentEngine::finishCheck()
     m_checking = false;
     m_lastCheck = base::Time::now();
     settleLateInstalls();
+    emitEvent("checkFinished", base::Json::Object{});
     emitEvent("stateChanged", status());
     pump();
 

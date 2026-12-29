@@ -28,6 +28,7 @@ bool BackgroundJob::start(std::function<std::function<void()>()> work)
     }
 
     m_running = true;
+    m_mark = Working::instance()->begin();
     m_state = State::Free;
 
     auto listener = [this, work = std::move(work)]
@@ -49,6 +50,7 @@ bool BackgroundJob::start(std::function<std::function<void()>()> work)
 void BackgroundJob::done(const std::function<void()>& then)
 {
     m_running = false;
+    m_mark.reset();
 
     if (!cancelled() && then)
     {

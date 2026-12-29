@@ -3,7 +3,7 @@
 // | Description: The local socket "Get software" works through, for whoever sits at this machine: a  |
 // |              machine-wide agent's main socket is closed to ordinary users.                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
@@ -23,7 +23,7 @@ class AgentEngine;
 // allowed come from what was signed.
 //   methods: portal {offset}, portalPackage {id}, portalIcon {icon}, portalInstall {id}, portalRemove {id},
 //   portalRequest {id, note}, checkNow and what SelfService answers
-//   events : portalChanged, portalProgress {id, phase, progress, remaining}, portalIcon {icon, ok}
+//   events : portalChanged, portalProgress {id, phase, progress, remaining}, portalIcon {icon, ok}, portalChecking {on}
 class UPDRAFT_AGENT_EXPORT PortalEndpoint
 {
 public:

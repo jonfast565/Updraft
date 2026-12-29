@@ -356,7 +356,11 @@ void TrayController::update()
     m_pause->setChecked(
         m_agent->status().value(u"paused").toBool()); // not the icon's state: a failed check outranks it there
     m_pause->setEnabled(m_agent->connected());
-    m_check->setEnabled(m_agent->connected() || m_managed);
+
+    const bool isChecking = m_isChecking || m_agent->status().value(u"checking").toBool();
+
+    m_check->setText(isChecking ? tr("Checking for updates") : tr("Check for updates"));
+    m_check->setEnabled((m_agent->connected() || m_managed) && !isChecking);
 }
 
 void TrayController::setPortal(bool managed, bool software)
@@ -369,6 +373,17 @@ void TrayController::setPortal(bool managed, bool software)
     }
 
     m_managed = managed;
+    update();
+}
+
+void TrayController::setChecking(bool on)
+{
+    if (on == m_isChecking)
+    {
+        return;
+    }
+
+    m_isChecking = on;
     update();
 }
 

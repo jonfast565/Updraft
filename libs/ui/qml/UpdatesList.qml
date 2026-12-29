@@ -21,7 +21,7 @@ Item {
             Accessible.name: qsTr("Check for updates")
             glyph: UIcon.Refresh
             enabled: view.desk.canCheck
-            why: view.desk.off
+            why: view.desk.checking ? qsTr("It is checking now.") : view.desk.off
             onClicked: view.desk.check()
         }
     }

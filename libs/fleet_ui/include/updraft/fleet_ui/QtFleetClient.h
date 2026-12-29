@@ -3,19 +3,21 @@
 // | Description: The fleet client for the console: fleet_client::FleetClient on Qt's network, with   |
 // |              its listener turned into signals and its JSON into QJson.                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_client/FleetClient.h"
 #include "updraft/fleet_client/SignIn.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/io/QtNetwork.h"
+#include "updraft/ui_style/Working.h"
 
 #include <QDateTime>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
+#include <QTimer>
 #include <QUrl>
 
 #include <functional>
@@ -52,7 +54,7 @@ public:
 
     void stopPolling() { m_client.stopPolling(); }
 
-    void refresh() { m_client.refresh(); }
+    void refresh(); // somebody asked for it, or changed something
 
     bool settled() const { return m_client.settled(); } // no list is being asked for, or due
 
@@ -161,6 +163,8 @@ private:
     Confirm m_confirm;
     void send(const QByteArray& method, const QString& path, const QByteArray& body, Callback done, bool again);
 
+    QTimer m_looks; // whether a refresh has ended
+    ui_style::Working::Mark m_refreshing;
     io::QtNetwork m_net; // before the client, which sends on it
     fleet_client::FleetClient m_client;
 };

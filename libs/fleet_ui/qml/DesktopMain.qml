@@ -73,4 +73,5 @@ T.ApplicationWindow {
     MacroPane { id: side; objectName: "macroPane"; anchors { top: bar.bottom; bottom: parent.bottom; right: parent.right } visible: win.macros; width: visible ? 340 : 0; desk: win.desk }
     Connections { target: win.desk; function onKeyboardWanted(): void { pad.item.forceActiveFocus(Qt.OtherFocusReason); } }
     SessionSheets { id: sheets; desk: win.desk; onCloseWanted: win.close() }
+    UWaiting { objectName: "working"; z: 2; width: parent.width; on: win.desk.waiting || Activity.on; name: qsTr("Working") }
 }

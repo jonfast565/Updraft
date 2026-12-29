@@ -301,7 +301,7 @@ void RightsDesk::send()
         emit sent();
     };
 
-    m_link->client().call(m_asking ? "askForRights" : "becomeAdmin", json, body);
+    m_link->ask(m_asking ? "askForRights" : "becomeAdmin", json, body);
 }
 
 void RightsDesk::end()
@@ -322,7 +322,7 @@ void RightsDesk::end()
         load();
     };
 
-    m_link->client().call("endRights", {}, body);
+    m_link->ask("endRights", {}, body);
 }
 
 QString RightsDesk::reasonText(const std::string& code)

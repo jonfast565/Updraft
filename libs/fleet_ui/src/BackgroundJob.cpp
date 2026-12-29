@@ -14,11 +14,13 @@ void BackgroundJob::cancel()
     }
 
     m_cancelled = false;
+    m_mark.reset();
 }
 
 void BackgroundJob::start(Job job)
 {
     cancel();
+    m_mark = ui_style::Working::instance()->begin();
 
     auto work = [this, job = std::move(job), generation = m_generation]
     {
@@ -27,7 +29,14 @@ void BackgroundJob::start(Job job)
         // cancel() joins this thread, so the object outlives this call; a cancelled answer is dropped by its generation
         auto finishIfCurrent = [this, generation, finish = std::move(finish)]
         {
-            if (generation == m_generation && finish)
+            if (generation != m_generation)
+            {
+                return;
+            }
+
+            m_mark.reset();
+
+            if (finish)
             {
                 finish();
             }

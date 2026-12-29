@@ -23,6 +23,7 @@ PageView {
             }
         }
     }
+    UWaiting { objectName: "activation:waiting"; width: parent.width; on: view.page.checking; name: view.page.status }
     UText { objectName: "activation:status"; width: parent.width; visible: text !== ""; text: view.page.status; color: Theme.muted }
     UText {
         objectName: "pageProblem"

@@ -2,7 +2,7 @@
 // | File:        SessionDesk.h                                                                       |
 // | Description: A live session on one machine without its window: its screen, or a terminal.        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/BuiltCommand.h"
@@ -46,6 +46,7 @@ class UPDRAFT_FLEET_UI_EXPORT SessionDesk : public QObject
     Q_PROPERTY(
         bool inSession READ inSession NOTIFY changed FINAL) // the second page: waiting, live, or what is left of it
     Q_PROPERTY(bool live READ live NOTIFY changed FINAL)
+    Q_PROPERTY(bool waiting READ waiting NOTIFY changed FINAL)     // for the server or the machine
     Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)  // why the last one did not come about, or ended
     Q_PROPERTY(bool verifying READ verifying NOTIFY changed FINAL) // nobody has checked yet that this is the machine
     Q_PROPERTY(QString verifyText READ verifyText NOTIFY changed FINAL)
@@ -98,6 +99,8 @@ public:
     bool inSession() const { return m_inSession; }
 
     virtual bool live() const = 0;
+
+    virtual bool waiting() const { return m_asking || (m_inSession && connected() && !live() && !m_verifying); }
 
     QString problem() const { return m_problem; }
 

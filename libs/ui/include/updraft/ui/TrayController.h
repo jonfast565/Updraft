@@ -2,7 +2,7 @@
 // | File:        TrayController.h                                                                    |
 // | Description: Menu-bar / system-tray item.                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui/Export.h"
@@ -66,6 +66,7 @@ public:
     // The portal answers: `managed`, but the agent's own socket is an administrator's; `software`, there is something
     // to get.
     void setPortal(bool managed, bool software);
+    void setChecking(bool on);           // through the portal; its own agent it asks itself
     void setRights(const QString& line); // "" = no time as administrator runs
 
     QAction* rightsAction() const { return m_rights; }
@@ -133,6 +134,7 @@ private:
     QAction* m_help;
     QAction* m_rights;
     bool m_managed = false;
+    bool m_isChecking = false;
     QMenu* m_maintain;
     QAction* m_readyEnd; // those above it are one for each update that is ready
     QList<QAction*> m_ready;

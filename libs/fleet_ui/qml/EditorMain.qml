@@ -46,4 +46,5 @@ T.ApplicationWindow {
     SureSheet { desk: win.fleet.sure; here: win.fleet.inEditor }
     ConfirmSheet { desk: win.fleet.confirm; here: win.fleet.inEditor }
     ApproveSheet { desk: win.fleet.approving; here: win.fleet.inEditor }
+    UWaiting { objectName: "working"; z: 2; width: parent.width; on: Activity.on; name: qsTr("Working") }
 }

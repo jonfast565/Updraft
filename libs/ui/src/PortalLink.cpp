@@ -34,6 +34,12 @@ PortalLink::PortalLink(const QStringList& agents, QObject* parent)
         }
 
         was = m_client.connected();
+
+        if (m_client.checking() != bool(m_checking))
+        {
+            m_checking = m_client.checking() ? ui_style::Working::instance()->begin() : nullptr;
+        }
+
         emit changed();
     };
 
@@ -63,6 +69,16 @@ PortalLink::PortalLink(const QStringList& agents, QObject* parent)
     };
 
     m_client.setListener(std::move(listener));
+}
+
+void PortalLink::ask(const std::string& method, const base::Json& params, std::function<void(const ipc::Reply&)> then)
+{
+    auto onAnswer = [mark = ui_style::Working::instance()->begin(), then = std::move(then)](const ipc::Reply& r)
+    {
+        then(r);
+    };
+
+    m_client.call(method, params, std::move(onAnswer));
 }
 
 } // namespace updraft::ui

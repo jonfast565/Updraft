@@ -15,6 +15,19 @@ QtFleetClient::QtFleetClient(QObject* parent)
     : QObject(parent),
       m_client(m_net.scheduler(), m_net.http())
 {
+    constexpr int kLookMs = 50;
+
+    const auto lookWhetherSettled = [this]
+    {
+        if (m_client.settled())
+        {
+            m_looks.stop();
+            m_refreshing.reset();
+        }
+    };
+
+    m_looks.setInterval(kLookMs);
+    connect(&m_looks, &QTimer::timeout, this, lookWhetherSettled);
     m_client.setListener(listener());
 }
 
@@ -108,7 +121,8 @@ void QtFleetClient::request(const QByteArray& method, const QString& path, const
 void QtFleetClient::send(const QByteArray& method, const QString& path, const QByteArray& body, Callback done,
                          bool again)
 {
-    auto onAnswer = [=, this, token = token()](int status, const base::Json& b)
+    auto onAnswer =
+        [=, this, token = token(), mark = ui_style::Working::instance()->begin()](int status, const base::Json& b)
     {
         const QJsonObject answer = QtJson::toQt(opened(path.toStdString(), status, b)).toObject();
 
@@ -156,7 +170,8 @@ void QtFleetClient::poll(const QString& path, Callback done)
 
 void QtFleetClient::get(const std::string& path, fleet_client::FleetClient::Callback done)
 {
-    auto onAnswerNow = [this, path, done = std::move(done)](int status, const base::Json& b)
+    auto onAnswerNow = [this, path, done = std::move(done),
+                        mark = ui_style::Working::instance()->begin()](int status, const base::Json& b)
     {
         if (done)
         {
@@ -165,6 +180,20 @@ void QtFleetClient::get(const std::string& path, fleet_client::FleetClient::Call
     };
 
     m_client.request("GET", path, {}, std::move(onAnswerNow));
+}
+
+// The lists come one by one; each is told only when it changed, so this looks until all have answered.
+void QtFleetClient::refresh()
+{
+    m_client.refresh();
+
+    if (m_client.settled())
+    {
+        return;
+    }
+
+    m_refreshing = ui_style::Working::instance()->begin();
+    m_looks.start();
 }
 
 quint64 QtFleetClient::watch(const QStringList& topics, std::function<void()> changed)

@@ -246,7 +246,9 @@ void AgentClient::send(const std::string& method, const Json& params)
         return;
     }
 
-    auto body = [this, method, alive = std::weak_ptr<bool>(m_alive)](ipc::Reply r)
+    auto mark = m_listener.asked ? m_listener.asked() : nullptr;
+
+    auto body = [this, method, alive = std::weak_ptr<bool>(m_alive), mark = std::move(mark)](ipc::Reply r)
     {
         if (!alive.expired() && !r.error.empty() && m_listener.requestFailed)
         {

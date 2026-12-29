@@ -36,4 +36,5 @@ Item {
         height: parent.height
         color: Theme.page
     }
+    UWaiting { objectName: "working"; z: 2; width: parent.width; on: Activity.on; name: qsTr("Working") }
 }

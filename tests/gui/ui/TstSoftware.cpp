@@ -17,6 +17,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
+
 using namespace updraft;
 using base::Json;
 using software_ui::SoftwareShelf;
@@ -133,6 +135,8 @@ public:
         }
 
         void changed() { m_server.broadcast("portalChanged", Json(Json::Object{})); }
+
+        void checking(bool on) { m_server.broadcast("portalChecking", Json().set("on", on)); }
 
         ipc::Server& server() { return m_server; }
 
@@ -274,6 +278,7 @@ public:
             const auto onChanged = [this]
             {
                 tray.setPortal(win.desk()->managed(), software->offered());
+                tray.setChecking(win.desk()->checking());
             };
 
             QObject::connect(win.desk(), &ui::AgentDesk::changed, &tray, onChanged);
@@ -701,6 +706,42 @@ public:
     }
 
     // The smallest window: everything is in it, with nothing cut off that can't be read elsewhere.
+    // Where an administrator manages the updates, a check shows from its start to its end all the same.
+    void aCheckShows()
+    {
+        Portal portal;
+
+        portal.listen();
+
+        Desk desk(portal.name());
+
+        desk.open();
+        desk.win.showPlace(ui::AgentDesk::Updates);
+        UPDRAFT_TRY(desk.win.desk()->managed() && QuickLook::enabled(desk.w, "check"), 5000);
+        UPDRAFT_TRY(!runs(desk), 5000);
+        REQUIRE(desk.click("check"));
+        UPDRAFT_TRY(std::ranges::find(portal.asked, "checkNow ") != portal.asked.end(), 5000);
+        portal.checking(true);
+        UPDRAFT_TRY(runs(desk) && !QuickLook::enabled(desk.w, "check"), 5000);
+        UPDRAFT_COMPARE(QuickLook::text(desk.w, "check"), QStringLiteral("Checking"));
+        REQUIRE(!desk.tray.checkAction()->isEnabled());
+        UPDRAFT_COMPARE(desk.tray.checkAction()->text(), QStringLiteral("Checking for updates"));
+        test::Wait::wait(300);
+        QuickLook::snapBoth(desk.w, "51-checking");
+        test::Wait::wait(700);
+        REQUIRE(runs(desk)); // for as long as it takes
+        portal.checking(false);
+        UPDRAFT_TRY(!runs(desk) && QuickLook::enabled(desk.w, "check"), 5000);
+        UPDRAFT_COMPARE(desk.tray.checkAction()->text(), QStringLiteral("Check for updates"));
+    }
+
+    static bool runs(const Desk& desk)
+    {
+        const QQuickItem* line = QuickLook::item(desk.w, "working");
+
+        return line && line->property("shown").toBool();
+    }
+
     void smallest()
     {
         Portal portal;
@@ -762,4 +803,5 @@ UPDRAFT_CASE(TstSoftware, installing)
 UPDRAFT_CASE(TstSoftware, asking)
 UPDRAFT_CASE(TstSoftware, aCollection)
 UPDRAFT_CASE(TstSoftware, otherStates)
+UPDRAFT_CASE(TstSoftware, aCheckShows)
 UPDRAFT_CASE(TstSoftware, smallest)

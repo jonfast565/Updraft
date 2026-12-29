@@ -10,7 +10,7 @@ T.MenuBar {
     signal findAsked
     T.Menu {
         title: qsTr("Updates")
-        T.MenuItem { text: qsTr("Check for updates"); enabled: menus.desk.canCheck; onTriggered: menus.desk.check() }
+        T.MenuItem { text: menus.desk.checking ? qsTr("Checking for updates") : qsTr("Check for updates"); enabled: menus.desk.canCheck; onTriggered: menus.desk.check() }
         T.MenuItem { text: menus.desk.paused ? qsTr("Resume updates") : qsTr("Pause updates"); enabled: menus.desk.online; onTriggered: menus.desk.togglePause() }
         T.MenuItem { text: qsTr("Quit Updraft"); onTriggered: menus.quitAsked() }
     }

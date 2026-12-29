@@ -71,6 +71,7 @@ void AgentScreens::showInTray()
     const auto showPortal = [this]
     {
         m_tray.setPortal(m_window.desk()->managed(), m_window.desk()->software()->offered());
+        m_tray.setChecking(m_window.desk()->checking());
     };
 
     QObject::connect(m_window.desk(), &ui::AgentDesk::changed, &m_tray, showPortal);

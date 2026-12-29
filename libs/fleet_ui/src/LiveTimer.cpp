@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/LiveTimer.h"
 
+#include "updraft/ui_style/Working.h"
+
 #include <algorithm>
 
 namespace updraft::fleet_ui
@@ -147,6 +149,8 @@ void LiveTimer::tick()
     {
         arm();
     }
+
+    const ui_style::Working::Quiet quiet;
 
     emit timeout();
 }

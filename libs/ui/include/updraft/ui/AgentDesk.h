@@ -4,7 +4,7 @@
 // |              pages (the same as the tabs of the clients for old systems, legacy::Contents), and  |
 // |              one message at a time.                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui/Export.h"
@@ -113,7 +113,7 @@ public:
 
     bool managed() const { return !online() && m_software.online(); }
 
-    bool canCheck() const { return managed() || (online() && !checking()); }
+    bool canCheck() const { return (managed() || online()) && !checking(); }
 
     QString offTitle() const;
     QString offText() const;
@@ -123,7 +123,7 @@ public:
 
     bool loading() const { return online() && m_agent->status().isEmpty(); }
 
-    bool checking() const { return m_agent->status().value(u"checking").toBool(); }
+    bool checking() const { return m_agent->status().value(u"checking").toBool() || m_software.checking(); }
 
     bool paused() const { return m_agent->status().value(u"paused").toBool(); }
 

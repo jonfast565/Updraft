@@ -7,6 +7,7 @@
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/TrustedPath.h"
+#include "updraft/ui_style/Working.h"
 
 #include <QCoreApplication>
 #include <QTemporaryDir>
@@ -117,11 +118,13 @@ bool AgentHelper::isOwn(const std::string& program)
 
 void AgentHelper::start(const Run& run, Job job, std::function<void(const Result&)> then)
 {
-    auto runInBackground = [run, job = std::move(job), then = std::move(then)]
+    auto runInBackground =
+        [run, job = std::move(job), then = std::move(then), mark = ui_style::Working::instance()->begin()]() mutable
     {
         const Result result = run(job);
 
-        auto tellResult = [then, result]
+        // the mark goes along: it may end on the window's thread only
+        auto tellResult = [then, result, mark = std::move(mark)]
         {
             then(result);
         };

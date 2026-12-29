@@ -983,6 +983,14 @@ public:
 
         CHECK(updraft::test::Wait::waitFor(done, 30000));
         CHECK((session.heard("portalChanged") && session.heard("portalProgress")));
+        REQUIRE(!session.callSync("checkNow").failed());
+
+        const auto toldOfCheck = [&]
+        {
+            return session.heard("portalChecking") && !svc.engine().busy();
+        };
+
+        CHECK(updraft::test::Wait::waitFor(toldOfCheck, 30000));
         REQUIRE(!session.callSync("portalRemove", { { "id", "acme-app" } }).failed());
 
         const auto isRemoved = [&]

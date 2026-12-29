@@ -4,7 +4,7 @@
 // |              (agent::PortalEndpoint), which ordinary users reach even where the agent's main     |
 // |              socket is an administrator's.                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -67,6 +67,8 @@ public:
 
     bool loaded() const { return m_loaded; } // connected, and the whole list was read
 
+    bool checking() const { return m_checking; } // the agent looks for updates
+
     bool offers() const { return m_offers; } // the portal is on, and the fleet has a catalogue
 
     bool expired() const { return m_expired; } // nothing can be installed until a new catalogue comes
@@ -117,6 +119,7 @@ private:
     Listener m_listener;
     bool m_loaded = false;
     bool m_offers = false;
+    bool m_checking = false;
     bool m_expired = false;
     bool m_reading = false;
     bool m_again = false;

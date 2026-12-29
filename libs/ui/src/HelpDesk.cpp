@@ -288,7 +288,7 @@ void HelpDesk::showProblems()
         emit changed();
     };
 
-    m_link->client().call("helpProblems", {}, body);
+    m_link->ask("helpProblems", {}, body);
 }
 
 QStringList HelpDesk::problems() const
@@ -374,7 +374,7 @@ void HelpDesk::send()
         emit sent();
     };
 
-    m_link->client().call("askForHelp", json, body);
+    m_link->ask("askForHelp", json, body);
 }
 
 QString HelpDesk::reasonText(const QString& code)
