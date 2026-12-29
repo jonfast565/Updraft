@@ -22,7 +22,7 @@ FocusScope {
             Row {
                 spacing: 4
                 Heading { text: qsTr("Systems") }
-                UInfo { about: qsTr("systems"); words: qsTr("Tick the systems it runs on, with the oldest version if that matters. None ticked: it isn't checked. Windows 11 is 10.0.22000 and Windows 10 is 10.0; on Linux it is the version of the kernel.") }
+                UInfo { about: qsTr("systems"); article: "write-an-installer"; words: qsTr("Tick the systems it runs on, with the oldest version if that matters. None ticked: it isn't checked. Windows 11 is 10.0.22000 and Windows 10 is 10.0; on Linux it is the version of the kernel.") }
             }
             Repeater { id: systems; model: pane.form.systems; NeedLine { required property NeedRow modelData; entry: modelData; ticks: true } }
             Rule {}

@@ -66,7 +66,7 @@ Item {
             Row {
                 width: parent.width
                 UCheck { objectName: "codeOld"; width: parent.width - 28; text: qsTr("Old system"); hint: sheets.form.whyNotOld; on: sheets.form.old; enabled: sheets.form.whyNotOld === ""; onClicked: sheets.form.old = !sheets.form.old }
-                UInfo { about: qsTr("old systems"); words: qsTr("Windows 3.1 to 8.1, System 6 to Mac OS 9 and Mac OS X up to 10.15. Their key is made from the code, so each code is for one machine.") }
+                UInfo { about: qsTr("old systems"); article: "old-computers"; words: qsTr("Windows 3.1 to 8.1, System 6 to Mac OS 9 and Mac OS X up to 10.15. Their key is made from the code, so each code is for one machine.") }
             }
             UText { objectName: "codeRefused"; width: parent.width; visible: text !== ""; text: sheets.form.refused; color: Theme.tones[5]; Accessible.role: Accessible.AlertMessage; Accessible.name: text }
         }

@@ -39,7 +39,7 @@ Column {
                 width: parent.width
                 spacing: 4
                 UField { objectName: "product"; width: parent.width - 32; enabled: !fields.model.fixed; text: fields.model.product; wrong: fields.model.problems[RecipeModel.Product] !== ""; Accessible.name: qsTr("ID"); onTextEdited: fields.model.product = text }
-                UInfo { about: qsTr("the ID"); words: qsTr("What machines know the product by. Keep it the same for every version.") }
+                UInfo { about: qsTr("the ID"); article: "make-a-package"; words: qsTr("What machines know the product by. Keep it the same for every version.") }
             }
         }
         Cell {
@@ -91,7 +91,7 @@ Column {
         visible: fields.model.takesAttended
         spacing: 4
         UCheck { objectName: "attended"; text: qsTr("Someone clicks through it"); on: fields.model.attended; onClicked: fields.model.attended = !fields.model.attended }
-        UInfo { about: qsTr("attended installers"); words: qsTr("The agent fetches and checks it, then waits until the person at the machine starts it. For installers that can't run on their own.") }
+        UInfo { about: qsTr("attended installers"); article: "make-a-package"; words: qsTr("The agent fetches and checks it, then waits until the person at the machine starts it. For installers that can't run on their own.") }
     }
     UCheck { objectName: "offer"; visible: fields.model.offerText !== ""; text: fields.model.offerText; on: fields.model.offer; onClicked: fields.model.offer = !fields.model.offer }
 }

@@ -35,7 +35,7 @@ Item {
             width: parent.width
             height: Math.max(counted.height, legend.height)
             UText { id: counted; objectName: "counts"; anchors.verticalCenter: parent.verticalCenter; text: pane.desk.counts }
-            UInfo { id: legend; anchors { left: counted.right; leftMargin: 2; verticalCenter: parent.verticalCenter } about: qsTr("these figures"); words: qsTr("Unknown: the machine has not reported what the rule checks. Excepted: it fails, but is allowed to until a set day. Both count as not passing.") }
+            UInfo { id: legend; anchors { left: counted.right; leftMargin: 2; verticalCenter: parent.verticalCenter } about: qsTr("these figures"); article: "compliance-rules"; words: qsTr("Unknown: the machine has not reported what the rule checks. Excepted: it fails, but is allowed to until a set day. Both count as not passing.") }
         }
         UChoice { objectName: "ruleViews"; x: -8; name: qsTr("Show"); options: pane.desk.views; current: pane.desk.view; onPicked: index => pane.desk.view = index }
         Flow {

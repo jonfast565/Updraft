@@ -7,7 +7,7 @@
 To go back to the version from before:
 
 1. Open Updraft and choose **Updates**, then the program.
-2. Under **Manage**, choose to roll back. The button names the version you get.
+2. In its ⋯ menu, or under **Manage**, choose to roll back. The button names the version you get.
 3. Confirm.
 
 ## Questions

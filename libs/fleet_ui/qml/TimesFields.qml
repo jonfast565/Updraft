@@ -11,7 +11,7 @@ Column {
         width: parent.width
         height: when.height
         UChoice { id: when; objectName: "when"; x: -8; part: "when"; name: qsTr("When"); options: [qsTr("Run now"), qsTr("On a schedule")]; current: fields.form.on ? 1 : 0; onPicked: index => fields.form.on = index === 1 }
-        UInfo { anchors.right: parent.right; visible: fields.form.on; about: qsTr("scheduled scripts"); words: fields.form.about }
+        UInfo { anchors.right: parent.right; visible: fields.form.on; about: qsTr("scheduled scripts"); article: "schedules"; words: fields.form.about }
     }
     Column {
         visible: fields.form.on
@@ -41,7 +41,7 @@ Column {
                 width: parent.width
                 height: rule.height
                 SuggestField { id: rule; objectName: "taskRule"; width: parent.width - rules.width - 8; name: qsTr("Days and times"); text: fields.form.rule; options: fields.form.examples; wrong: fields.form.ruleProblem !== ""; onEdited: text => fields.form.rule = text }
-                UInfo { id: rules; objectName: "taskRuleInfo"; anchors.right: parent.right; about: qsTr("days in words"); words: fields.form.ruleAbout }
+                UInfo { id: rules; objectName: "taskRuleInfo"; anchors.right: parent.right; about: qsTr("days in words"); article: "schedules"; words: fields.form.ruleAbout }
             }
         }
         FormField {

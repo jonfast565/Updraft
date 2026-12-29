@@ -33,7 +33,7 @@ T.ApplicationWindow {
                 visible: win.desk.inSession && win.desk.code !== ""
                 spacing: 2
                 UText { objectName: "code"; height: Theme.control; verticalAlignment: Text.AlignVCenter; text: qsTr("Code %1").arg(win.desk.code); font.weight: Font.DemiBold; wrapMode: Text.NoWrap }
-                UInfo { about: qsTr("the code"); words: qsTr("The banner on the machine shows the same code. If the person there reads you another one, end the session.") }
+                UInfo { about: qsTr("the code"); article: "terminal-and-screen"; words: qsTr("The banner on the machine shows the same code. If the person there reads you another one, end the session.") }
             }
             UText { objectName: "stats"; visible: text !== ""; height: Theme.control; verticalAlignment: Text.AlignVCenter; text: win.desk.stats; color: Theme.muted; wrapMode: Text.NoWrap; Accessible.name: qsTr("Frame rate and round trip: %1").arg(text) }
         }
@@ -45,7 +45,7 @@ T.ApplicationWindow {
                 visible: win.desk.holdAct !== ""
                 spacing: 2
                 UButton { objectName: "hold"; text: win.desk.holdAct; enabled: win.desk.whyNotHold === ""; why: win.desk.whyNotHold; onClicked: { win.desk.toggleHold(); pad.item.forceActiveFocus(Qt.OtherFocusReason); } }
-                UInfo { about: qsTr("their input"); words: (win.desk.whyNotHold !== "" ? win.desk.whyNotHold + " " : "") + qsTr("While you control the machine, its own mouse and keyboard do nothing. Unlock them when the person there has to do something, like typing a password. Pressing Esc three times there always ends the session.") }
+                UInfo { about: qsTr("their input"); article: "terminal-and-screen"; words: (win.desk.whyNotHold !== "" ? win.desk.whyNotHold + " " : "") + qsTr("While you control the machine, its own mouse and keyboard do nothing. Unlock them when the person there has to do something, like typing a password. Pressing Esc three times there always ends the session.") }
             }
             UButton { objectName: "macros"; text: win.macros ? qsTr("Hide macros") : qsTr("Macros"); onClicked: win.macros = !win.macros }
             UButton { objectName: "end"; visible: win.desk.inSession; text: win.desk.live ? qsTr("End…") : qsTr("Cancel"); Accessible.name: win.desk.live ? qsTr("End the session") : qsTr("Take back the request"); onClicked: win.desk.askToEnd() }

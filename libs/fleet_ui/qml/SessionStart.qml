@@ -33,7 +33,7 @@ Flickable {
                 width: parent.width
                 height: Math.max(heading.height, info.height)
                 UText { id: heading; width: parent.width - info.width - 8; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Connect to %1").arg(page.desk.machineName); font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
-                UInfo { id: info; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; about: qsTr("this session"); words: page.desk.more }
+                UInfo { id: info; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; about: qsTr("this session"); article: "terminal-and-screen"; words: page.desk.more }
             }
             UText { width: parent.width; text: page.desk.about; color: Theme.muted }
         }

@@ -26,7 +26,7 @@ FocusScope {
             USelect { objectName: "settingsAgent"; visible: page.desk.agents.length > 1; width: 150; model: page.desk.agents; currentIndex: page.desk.agent; Accessible.name: qsTr("Whose settings"); onActivated: index => page.desk.agent = index }
             UField { id: seek; objectName: "settingSearch"; visible: page.there; width: 180; placeholderText: qsTr("Search"); text: page.desk.search; Accessible.name: qsTr("Search settings"); onTextEdited: page.desk.search = text; Keys.onEscapePressed: page.desk.search = ""; Keys.onDownPressed: list.forceActiveFocus(Qt.TabFocusReason) }
             UButton { objectName: "joinFleet"; visible: page.desk.whyNotJoin === ""; text: qsTr("Join a fleet…"); onClicked: page.desk.beginJoin() }
-            UInfo { about: qsTr("settings"); words: qsTr("Anybody at this computer can look. Saving needs an administrator, unless the updater is only yours. What the fleet sets can be kept as this computer has it; the people who look after it see that.") }
+            UInfo { about: qsTr("settings"); article: "settings-here"; words: qsTr("Anybody at this computer can look. Saving needs an administrator, unless the updater is only yours. What the fleet sets can be kept as this computer has it; the people who look after it see that.") }
         }
         UChoice { objectName: "settingsFilter"; visible: page.there; x: Theme.pad; width: parent.width - 2 * x; part: "filter"; name: qsTr("Show"); options: [qsTr("All"), qsTr("Set here"), qsTr("From the fleet"), qsTr("Kept here")]; current: page.desk.filter; onPicked: index => page.desk.filter = index }
     }

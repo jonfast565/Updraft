@@ -121,13 +121,13 @@ USheet {
         visible: sheet.there
         spacing: 4
         UButton { id: copy; objectName: "copyRoot"; kind: sheet.desk.copy === "" ? "main" : "plain"; text: qsTr("Save a copy…"); Accessible.name: qsTr("Save a copy of the root key"); onClicked: sheet.desk.saveCopy() }
-        UInfo { about: qsTr("the root key"); words: qsTr("It decides who may approve for the fleet. Whoever has it decides everything, so the copy belongs on a medium in a safe place.") }
+        UInfo { about: qsTr("the root key"); article: "lost-or-stolen-key"; words: qsTr("It decides who may approve for the fleet. Whoever has it decides everything, so the copy belongs on a medium in a safe place.") }
     }
     Row {
         visible: sheet.there && !sheet.desk.secondFactor
         spacing: 4
         UButton { objectName: "addFactor"; text: qsTr("Set up second factor…"); onClicked: sheet.desk.setUpFactor() }
-        UInfo { about: qsTr("the second factor"); words: qsTr("A code from an app on your phone, so that a stolen password is not enough. The server approves settings, versions and software for you only with one. You can do it later under My account.") }
+        UInfo { about: qsTr("the second factor"); article: "second-factor"; words: qsTr("A code from an app on your phone, so that a stolen password is not enough. The server approves settings, versions and software for you only with one. You can do it later under My account.") }
     }
     ToneNote { objectName: "copyProblem"; width: parent.width; text: sheet.there ? sheet.desk.copyProblem : ""; tone: 5 }
     Item {

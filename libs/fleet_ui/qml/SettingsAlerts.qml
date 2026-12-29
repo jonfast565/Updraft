@@ -82,7 +82,7 @@ Column {
         Row {
             spacing: 4
             UText { height: Theme.control; verticalAlignment: Text.AlignVCenter; text: qsTr("Rules that fail"); font.weight: Font.Medium }
-            UInfo { about: qsTr("rules"); words: qsTr("The rules of the Compliance page. For a disk that fills up, add a rule there and tick it here. A rule that can't be judged raises nothing, and an exception ends its alert.") }
+            UInfo { about: qsTr("rules"); article: "alerts"; words: qsTr("The rules of the Compliance page. For a disk that fills up, add a rule there and tick it here. A rule that can't be judged raises nothing, and an exception ends its alert.") }
         }
         UText { objectName: "alertsNoRules"; visible: page.form.rules.count === 0; width: parent.width; text: qsTr("There are no compliance rules yet."); color: Theme.muted; font.pixelSize: Theme.small }
         Repeater {

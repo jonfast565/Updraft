@@ -5,9 +5,11 @@ Updraft looks for new versions of the programs it looks after, and installs them
 ## Do it
 
 1. Open Updraft and choose **Updates**.
-2. Press **Check for updates** to look now. It looks by itself, too.
+2. Press **Check** to look now. It looks by itself, too.
 3. Choose a program to read what's new.
 4. Press **Install now**, or choose **Later** and a time.
+
+![An update with what is new in it](pictures/whats-new.png)
 
 If a program is open, Updraft waits until you close it, or asks you to.
 

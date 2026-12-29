@@ -63,7 +63,7 @@ USheet {
                 width: parent.width
                 height: Math.max(seal.height, info.height)
                 ToneNote { id: seal; objectName: "runSeal"; width: parent.width - info.width - 8; anchors.verticalCenter: parent.verticalCenter; text: sheet.desk.readers !== "" ? sheet.desk.readers : qsTr("Encrypted for each machine."); tone: 1 }
-                UInfo { id: info; anchors.right: parent.right; about: qsTr("who can read a script"); words: sheet.desk.aboutReaders }
+                UInfo { id: info; anchors.right: parent.right; about: qsTr("who can read a script"); article: "run-a-script"; words: sheet.desk.aboutReaders }
             }
             ToneNote { objectName: "runSecond"; width: parent.width; text: sheet.desk.second; tone: 2 }
             Column {

@@ -42,6 +42,8 @@ public:
         QuickLook::snapBoth(w, "help-start");
         quick_style::HelpDoor::open("set-up-a-fleet");
         QuickLook::snapBoth(w, "help-article");
+        quick_style::HelpDoor::open("roll-out-a-version");
+        QuickLook::snapBoth(w, "help-picture");
     }
 
     void theSystemsViewerComesFirst()

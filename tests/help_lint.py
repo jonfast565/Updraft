@@ -30,7 +30,19 @@ def shown(root):
     return found
 
 
+def topics_asked(root):
+    """The articles that windows open by name: a bubble's More, and the steps of a new fleet."""
+    for folder in WINDOWS:
+        for path in sorted((root / folder).rglob("*.qml")):
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                for name in re.findall(r'\barticle: "([^"]+)"', line):
+                    yield f"{path.relative_to(root).as_posix()}:{number}", name
+
+
 def misses(root):
+    for where, name in topics_asked(root):
+        if not (root / "help" / f"{name}.md").is_file():
+            yield f"{where}: there is no article {name}"
     texts = shown(root)
     patterns = [re.compile(re.sub(r"%\d", ".+", re.escape(text).replace("\\%", "%"))) for text in texts if "%" in text and len(re.sub(r"%\d", "", text)) > 3]
     for path in sorted((root / "help").glob("*.md")):

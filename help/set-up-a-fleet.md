@@ -12,6 +12,8 @@ A fleet is a server, you as its admin, and the machines that join. The console m
 6. Press **Set up second factor…** The server approves things for you only with one.
 7. Press **Add a machine…**
 
+Until all is done, the **Overview** lists what is left. Choose a line to do it.
+
 ## Questions
 
 ### What is the root key for?

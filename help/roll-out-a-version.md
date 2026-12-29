@@ -10,6 +10,8 @@ A staged rollout gives a version to a few machines first, then to more. Each gro
 4. Press **Save**. Nothing has gone out yet.
 5. Press **Approve ring 1…** When it has been healthy for long enough, approve the next.
 
+![A rollout whose second ring can go out](pictures/rings.png)
+
 ## Questions
 
 ### It says Waiting

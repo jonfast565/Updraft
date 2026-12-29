@@ -18,6 +18,8 @@ A fleet that the console set up can do this already. For a server that somebody 
 4. Type the fingerprint from the server's log: at least its first 8 characters.
 5. Compare the rest of the fingerprint, choose the root key, and confirm.
 
+![Granting the key of a server](pictures/grant.png)
+
 The machines take the new list with their next check.
 
 ## Questions
@@ -32,7 +34,7 @@ The server has no key of its own yet. It gets one when its settings name an acco
 
 ### I want a person to approve everything
 
-Under **Approvals**, choose the fleet, press **Change…** beside how much needs a person.
+Under **Approvals**, choose **Everyday work**, take the one with people only, and press **Change…**
 
 ## See also
 

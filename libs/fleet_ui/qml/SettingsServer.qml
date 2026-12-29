@@ -30,7 +30,7 @@ Column {
             spacing: 8
             UButton { objectName: "changeGitHubToken"; text: qsTr("GitHub token…"); enabled: why === "" && !page.github.busy; why: page.github.whyNot; onClicked: page.github.begin() }
             UButton { objectName: "removeGitHubToken"; visible: page.github.there; kind: "quiet"; text: qsTr("Remove…"); Accessible.name: qsTr("Remove the GitHub token"); enabled: why === "" && !page.github.busy; why: page.github.whyNot; onClicked: page.github.remove() }
-            UInfo { about: qsTr("the GitHub token"); words: qsTr("The fleet server fetches releases of packages that come from GitHub. It needs a token for private repositories only.") }
+            UInfo { about: qsTr("the GitHub token"); article: "github-releases"; words: qsTr("The fleet server fetches releases of packages that come from GitHub. It needs a token for private repositories only.") }
         }
         UText { objectName: "whyNotGitHubToken"; width: parent.width; visible: text !== ""; text: page.github.whyNot; color: Theme.muted; font.pixelSize: Theme.small }
     }
