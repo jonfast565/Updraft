@@ -341,6 +341,7 @@ updraft_add_test(tst_legacy_system SOURCES legacy/TstLegacySystem.cpp legacy/Fak
 updraft_add_test(tst_legacy_random SOURCES legacy/TstLegacyRandom.cpp legacy/FakeMachine.h legacy/UpdateFolder.h LIBS Updraft::legacy Updraft::model Updraft::certs)
 updraft_add_test(tst_legacy_network SOURCES legacy/FakeServer.cpp legacy/TstLegacyNetwork.cpp legacy/FakeMachine.h legacy/UpdateFolder.h LIBS Updraft::legacy Updraft::model Updraft::certs)
 updraft_add_test(tst_batch_wrapper SOURCES legacy/TstBatchWrapper.cpp ${CMAKE_SOURCE_DIR}/apps/updraft9x/src/BatchWrapper.cpp LIBS Updraft::legacy)
+updraft_add_test(tst_pif_file SOURCES legacy/TstPifFile.cpp ${CMAKE_SOURCE_DIR}/apps/updraft9x/src/PifFile.cpp LIBS Updraft::base)
 target_include_directories(tst_batch_wrapper PRIVATE ${CMAKE_SOURCE_DIR}/apps/updraft9x/src)
 updraft_add_test(tst_fuzz_legacy SOURCES fuzz/TstFuzzLegacy.cpp legacy/BoxMachine.h legacy/SitSamples.h LIBS Updraft::legacy Updraft::model Updraft::certs)
 updraft_add_test(tst_stuffit SOURCES legacy/TstStuffIt.cpp legacy/SitSamples.h legacy/MemorySink.h legacy/MemoryStream.h legacy/SitBuilder.h LIBS Updraft::legacy)

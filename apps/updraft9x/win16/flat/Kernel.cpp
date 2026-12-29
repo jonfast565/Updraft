@@ -703,17 +703,6 @@ DWORD WINAPI FormatMessageA(DWORD, LPCVOID, DWORD error, DWORD, LPSTR to, DWORD 
     return 0;
 }
 
-// How a program ended: the one that knows is it itself, and Windows keeps the word as an atom.
-static void s_ending(char* to, unsigned task, unsigned code)
-{
-    static const char digits[] = "0123456789ABCDEF";
-    std::strcpy(to, "UPDRAFT-END-");
-    char* at = to + 12;
-    for (int s = 12; s >= 0; s -= 4) *at++ = digits[task >> s & 15];
-    for (int s = 4; s >= 0; s -= 4) *at++ = digits[code >> s & 15];
-    *at = 0;
-}
-
 UINT WINAPI WinExec(LPCSTR line, UINT show) { return K16("WINEXEC")(P(line), W(show)) & 0xffff; }
 
 static unsigned s_taskOf(unsigned instance)
@@ -760,6 +749,8 @@ BOOL WINAPI CreateProcessA(LPCSTR program, LPSTR line, LPSECURITY_ATTRIBUTES, LP
     }
 
     const unsigned show = how && how->dwFlags & STARTF_USESHOWWINDOW ? how->wShowWindow : SW_SHOWNORMAL;
+    Ending* ends = Near::boot().endings ? static_cast<Ending*>(Near::flat(Near::boot().endings)) : nullptr;
+    for (int i = 0; ends && i < kEndings; ++i) ends[i] = {}; // numbers are used again
     const unsigned instance = WinExec(all, show);
 
     if (folder)
@@ -777,6 +768,11 @@ BOOL WINAPI CreateProcessA(LPCSTR program, LPSTR line, LPSECURITY_ATTRIBUTES, LP
     std::memset(made, 0, sizeof *made);
     made->dwProcessId = task;
     made->hProcess = Files::add(Object::Program, int(task));
+    if (Object* o = task ? nullptr : Files::of(made->hProcess, Object::Program))
+    {
+        o->code = -1; // it has ended already
+        for (int i = 0; ends && i < kEndings; ++i) if (ends[i].instance == instance) o->code = ends[i].code;
+    }
     return made->hProcess != nullptr;
 }
 
@@ -788,17 +784,9 @@ BOOL WINAPI GetExitCodeProcess(HANDLE h, LPDWORD code)
     if (!o) return FALSE;
     if (o->code == STILL_ACTIVE && !(o->number && K16("ISTASK")(W(unsigned(o->number))) & 0xffff))
     {
-        o->code = 0;
-        for (unsigned c = 0; c < 256; ++c)
-        {
-            char text[24];
-            s_ending(text, unsigned(o->number), c);
-            const unsigned atom = U16("GLOBALFINDATOM")(P(text)) & 0xffff;
-            if (!atom) continue;
-            U16("GLOBALDELETEATOM")(W(atom));
-            o->code = int(c);
-            break;
-        }
+        const auto* all = Near::boot().endings ? static_cast<const Ending*>(Near::flat(Near::boot().endings)) : nullptr;
+        o->code = -1; // never a good end that nobody told
+        for (int i = 0; all && o->number && i < kEndings; ++i) if (all[i].task == o->number) o->code = all[i].code;
     }
     *code = DWORD(o->code);
     return TRUE;
@@ -820,9 +808,6 @@ BOOL WINAPI TerminateProcess(HANDLE, UINT) { setError(ERROR_ACCESS_DENIED); retu
 
 void leave(int code)
 {
-    char text[24];
-    s_ending(text, GetCurrentProcessId(), unsigned(code) & 255);
-    if (code) U16("GLOBALADDATOM")(P(text));
     Near::quit(code);
 }
 

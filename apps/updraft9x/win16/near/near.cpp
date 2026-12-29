@@ -5,6 +5,7 @@
 #include <windows.h>
 #include <ddeml.h>
 #include <stdlib.h>
+#include <toolhelp.h>
 #include <string.h>
 
 // Filled in when the program is put together (tools/win9x/pack16.py).
@@ -40,6 +41,30 @@ HDDEDATA FAR PASCAL __export Dde16(UINT, UINT, HCONV, HSZ, HSZ, HDDEDATA, DWORD,
     return 0;
 }
 
+static Ending s_endings[kEndings];
+static int s_next;
+typedef BOOL (FAR PASCAL *Find)(TASKENTRY FAR*, HTASK);
+typedef BOOL (FAR PASCAL *Register)(HTASK, FARPROC, WORD);
+typedef BOOL (FAR PASCAL *Unregister)(HTASK);
+static Find s_find;
+
+// Windows tells every task's end while that task is still there, and its exit code with it.
+BOOL FAR PASCAL __export Ended16(WORD what, DWORD data)
+{
+    if (what == NFY_EXITTASK)
+    {
+        TASKENTRY entry;
+
+        entry.dwSize = sizeof entry;
+        s_endings[s_next].instance = s_find && s_find(&entry, GetCurrentTask()) ? entry.hInst : 0;
+        s_endings[s_next].code = LOBYTE(LOWORD(data));
+        s_endings[s_next].task = GetCurrentTask();
+        s_next = (s_next + 1) % kEndings;
+    }
+
+    return FALSE;
+}
+
 static Boot s_boot;
 static unsigned long s_block; // the memory's handle
 
@@ -47,6 +72,12 @@ static unsigned long s_block; // the memory's handle
 void FAR PASCAL __export Quit16(int code)
 {
     Registers r;
+    const Unregister unregister = (Unregister)GetProcAddress(GetModuleHandle("TOOLHELP"), "NOTIFYUNREGISTER");
+
+    if (s_boot.endings && unregister)
+    {
+        unregister(0);
+    }
 
     for (int i = 0; i < kSelectors; ++i)
     {
@@ -220,6 +251,21 @@ int Near::run(HINSTANCE self, const char* line, int show)
     b.each = (void FAR*)MakeProcInstance((FARPROC)Each16, self);
     b.dde = (void FAR*)MakeProcInstance((FARPROC)Dde16, self);
     b.quit = (void FAR*)MakeProcInstance((FARPROC)Quit16, self);
+
+    const HINSTANCE tools = LoadLibrary("TOOLHELP.DLL");
+    Register listen = 0;
+
+    if (tools >= HINSTANCE_ERROR)
+    {
+        listen = (Register)GetProcAddress(tools, "NOTIFYREGISTER");
+        s_find = (Find)GetProcAddress(tools, "TASKFINDHANDLE");
+    }
+
+    if (listen && listen(0, MakeProcInstance((FARPROC)Ended16, self), NF_NORMAL))
+    {
+        b.endings = (void FAR*)s_endings;
+    }
+
     b.kernel = GetModuleHandle("KERNEL");
     b.instance = self;
     b.data = SELECTOROF((void FAR*)&s_boot);

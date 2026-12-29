@@ -14,7 +14,16 @@ typedef std::uint32_t Far16;
 
 enum
 {
-    kSelectors = 48
+    kSelectors = 48,
+    kEndings = 16
+};
+
+// How a program ended, of the last ones.
+struct Ending
+{
+    Word16 task;
+    Word16 instance;
+    Word16 code;
 };
 
 const Word32 kFlatAt = 0x40000; // the stack is below it
@@ -35,7 +44,7 @@ struct Boot
     Far16 quit;
     Word16 kernel;
     Word16 instance;
-    Word16 data;
+    Word16 data; // door.S knows its place
     Word16 fs;
     Word16 file; // this program's own, open
     Word16 show;
@@ -46,6 +55,7 @@ struct Boot
     Word16 pool[kSelectors];
     char line[128];
     char name[144];
+    Far16 endings; // Ending[kEndings]; 0: this Windows can't say
 };
 
 #pragma pack(pop)

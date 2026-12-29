@@ -340,7 +340,7 @@ void List::fill()
     static char text[1024];
     const int top = int(SendMessageA(window, LB_GETTOPINDEX, 0, 0));
 
-    U16("SENDMESSAGE")(W(window), W(unsigned(WM_SETREDRAW)), W(0u), L(0));
+    original(s_listBox, window, WM_SETREDRAW, FALSE, 0);
     SendMessageA(window, LB_RESETCONTENT, 0, 0);
 
     if (icons())

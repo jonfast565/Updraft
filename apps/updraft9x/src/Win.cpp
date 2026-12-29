@@ -35,7 +35,7 @@ std::string Win::quoted(const std::string& a)
     return out.append(slashes, '\\') + '"';
 }
 
-bool Win::is32Bit(const std::string& file)
+std::string Win::kindOf(const std::string& file)
 {
     char head[64] = {};
     char mark[4] = {};
@@ -43,7 +43,7 @@ bool Win::is32Bit(const std::string& file)
 
     if (!otherFile)
     {
-        return false;
+        return {};
     }
 
     long at = 0;
@@ -52,7 +52,12 @@ bool Win::is32Bit(const std::string& file)
                       std::fread(mark, 1, 4, otherFile) == 4;
 
     std::fclose(otherFile);
-    return read && std::memcmp(mark, "PE\0\0", 4) == 0;
+    return read ? std::string(mark, 2) : std::string();
+}
+
+bool Win::is32Bit(const std::string& file)
+{
+    return kindOf(file) == "PE";
 }
 
 bool Win::makeFolder(const std::string& path)

@@ -9,6 +9,8 @@ struct __attribute__((packed)) { std::uint32_t offset; std::uint16_t selector; }
 void near_call(void* frame);
 }
 
+static_assert(__builtin_offsetof(Boot, data) == 44, "door.S has this number");
+
 namespace updraft::win16
 {
 

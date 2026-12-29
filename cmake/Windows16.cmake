@@ -21,7 +21,7 @@ add_custom_command(OUTPUT flat16.bin VERBATIM COMMAND_EXPAND_LISTS DEPENDS flat1
   COMMAND ${CMAKE_OBJCOPY} -O binary flat16.exe flat16.bin)
 add_custom_command(OUTPUT bridge16.obj near16.obj VERBATIM DEPENDS win16/near/bridge.asm win16/near/bridge.h win16/near/near.cpp win16/boot.h
   COMMAND ${_watcom} wasm -q -3p "${_win16}/near/bridge.asm" -fo=bridge16.obj
-  COMMAND ${_watcom} wpp -bt=windows -mc -zW -3 -os -w4 -we -zq "${_win16}/near/near.cpp" -fo=near16.obj)
+  COMMAND ${_watcom} wpp -bt=windows -mc -zW -zu -s -3 -os -w4 -we -zq "${_win16}/near/near.cpp" -fo=near16.obj)
 
 # OUT.exe with the resources of RC. PROGRAM is a target, which goes into it, or the name of a file that lies beside it.
 function(updraft_windows16 out rc program)
