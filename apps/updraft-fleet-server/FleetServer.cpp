@@ -44,6 +44,7 @@ FleetServer::~FleetServer()
         m_stopping = true; // workers and the housekeeper may still be at their last step
     }
 
+    m_follower.reset(); // what it was fetching goes on after the next start
     m_metrics.reset();
     m_live.reset(); // its thread asks the stores
     m_desk.stop();
@@ -115,6 +116,11 @@ std::string FleetServer::optionsProblem() const
         return why;
     }
 
+    if (const std::string why = ReleaseFollower::problem(m_opt.follower); !why.empty())
+    {
+        return why;
+    }
+
     if (const std::string why = FleetMetrics::problem(m_opt.metricsToken); !why.empty())
     {
         return why;
@@ -162,6 +168,7 @@ bool FleetServer::start(std::string* err)
     }
 
     startHousekeeper();
+    startFollower();
     return sayReady(err);
 }
 
@@ -231,6 +238,14 @@ bool FleetServer::noTable(std::string* err) const
 
 bool FleetServer::startDesks(std::string* err)
 {
+    m_opt.repository.follows = !m_opt.updates.folder.empty() && !m_opt.rootFile.empty();
+    m_followed = std::make_unique<FollowedReleases>(*m_db);
+
+    if (!m_followed->createTables())
+    {
+        return noTable(err);
+    }
+
     m_repository = std::make_unique<Repository>(m_trust, *m_audit);
     m_repository->start(m_opt.repository, m_opt.updates.folder, m_opt.http.maxRequest);
     m_trustDesk =
@@ -348,6 +363,32 @@ bool FleetServer::startListening(std::string* err)
 
     m_http = std::make_unique<HttpServer>(m_opt.http, onRequest);
     return m_http->start(err);
+}
+
+void FleetServer::startFollower()
+{
+    if (!m_opt.repository.follows)
+    {
+        return;
+    }
+
+    auto follower = std::make_unique<ReleaseFollower>(
+        m_opt.follower,
+        ReleaseFollower::Around
+        {
+            m_lock,
+            m_trust,
+            *m_repository,
+            *m_followed,
+            *m_audit,
+            m_opt.updates.folder
+        });
+
+    follower->start();
+
+    const std::lock_guard guard(m_lock); // requests come in already
+
+    m_follower = std::move(follower);
 }
 
 void FleetServer::startHousekeeper()
@@ -645,7 +686,7 @@ void FleetServer::handleAdmitted(const ResponderPtr& s, const Request& r, const 
     if (handleEnrolment(s, r, caller) || m_alerts->handle(s, r, caller.label()) ||
         m_help->handle(s, r, caller.label()) || handleCare(s, r, caller) || handleAssignments(s, r, caller) ||
         handleSorting(s, r, caller) || handleSigning(s, r, caller) || handleSettings(s, r, caller) ||
-        handleRepository(s, r))
+        handleRepository(s, r, caller))
     {
         return;
     }
@@ -1009,9 +1050,16 @@ void FleetServer::lookForUpdates()
 
 void FleetServer::tellOfUpdates()
 {
-    if (m_news->look())
+    if (!m_news->look())
     {
-        m_live->updatesChanged();
+        return;
+    }
+
+    m_live->updatesChanged();
+
+    if (m_follower)
+    {
+        m_follower->look();
     }
 }
 
@@ -1090,10 +1138,39 @@ bool FleetServer::handleSorting(const ResponderPtr& s, const Request& r, const C
     return true;
 }
 
-// Releases and icons (Repository.h).
-bool FleetServer::handleRepository(const ResponderPtr& s, const Request& r)
+// Releases and icons (Repository.h), and where releases are fetched from (ReleaseFollower.h).
+bool FleetServer::handleRepository(const ResponderPtr& s, const Request& r, const Caller& caller)
 {
-    const auto handle = m_repository->handle(r.method, r.path, r.query.value("at"), r.body, Time::now());
+    const auto now = Time::now();
+    auto handle = std::optional<Repository::Answer>();
+
+    if (r.path == "/admin/releases/check" || r.path == "/admin/releases/source")
+    {
+        handle = m_follower ? m_follower->handle(r.method, r.path, HttpServer::parseObject(r.body).value_or(Json()),
+                                                 caller.label(), now)
+                            : Repository::Answer
+                            {
+                                409, message(false, "This server hands out no updates, or has no "
+                                                    "root certificate (--updates, --root).")
+                            };
+    }
+
+    if (!handle)
+    {
+        handle = m_repository->handle(r.method, r.path, r.query.value("at"), r.body, now);
+    }
+
+    if (handle && m_follower && handle->status == 200 && r.path == "/admin/releases")
+    {
+        handle->body.set("followed", m_follower->state(now));
+    }
+
+    if (const auto parts = updraft::base::Text::split(r.path, '/'); handle && m_follower && handle->status == 200 &&
+                                                                    r.method == "DELETE" && parts.size() == 5 &&
+                                                                    parts[2] == "releases")
+    {
+        m_follower->removed(parts[3], parts[4]);
+    }
 
     if (handle)
     {

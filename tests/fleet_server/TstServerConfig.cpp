@@ -126,6 +126,10 @@ public:
                 "not JSON"
             },
             {
+                R"({"github_api":7})",
+                "github_api"
+            },
+            {
                 R"({"admin_token":"A"})",
                 "unknown key 'admin_token'"
             },

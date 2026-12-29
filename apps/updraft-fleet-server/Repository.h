@@ -2,7 +2,7 @@
 // | File:        Repository.h                                                                        |
 // | Description: Takes releases and icons into the update folder that UpdateFolder hands out.        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AuditLog.h"
@@ -49,7 +49,8 @@ public:
 
     struct Options
     {
-        bool on = false;
+        bool on = false;                               // people may send releases and pictures
+        bool follows = false;                          // it takes releases from GitHub (ReleaseFollower.h)
         std::int64_t limit = std::int64_t(100) << 30;  // all of the folder
         std::int64_t keepFree = std::int64_t(2) << 30; // on its disk
         static bool limitFrom(const std::string& gib, Options* o);
@@ -75,6 +76,12 @@ public:
     // Answers what is for here; nullopt for anything else.
     std::optional<Answer> handle(const std::string& method, const std::string& path, const std::string& at,
                                  const std::string& body, TimePoint now);
+    // For whoever brings a release without a request, too: `from` is the GitHub repository it comes from, "" = sent by
+    // a person. The answers are those of the addresses above.
+    Answer begin(const Json& body, TimePoint now, const std::string& from = {});
+    Answer take(const std::string& id, const std::string& n, const std::string& at, std::string_view bytes,
+                TimePoint now);
+    Answer drop(const std::string& id);
     // Changes to the catalogue that name an icon nobody uploaded: why, "" for none.
     std::string missingIcon(const Json& changes) const;
     void tick(TimePoint now); // removes uploads nobody went on with, and icons no package has
@@ -105,6 +112,7 @@ private:
         std::string tag;
         std::string json;
         std::string signature;
+        std::string from;                                       // the GitHub repository, "" = a person sent it
         std::vector<std::pair<std::string, std::string>> files; // name and SHA-256
         TimePoint touched{};
         bool wants(const std::string& sha256) const;
@@ -115,10 +123,6 @@ private:
 
     Answer list(TimePoint now) const;
     Answer remove(const std::string& product, const std::string& tag, TimePoint now);
-    Answer begin(const Json& body, TimePoint now);
-    Answer take(const std::string& id, const std::string& n, const std::string& at, std::string_view bytes,
-                TimePoint now);
-    Answer drop(const std::string& id);
     Answer icons(const Json& body, TimePoint now);
 
     std::string prepare(const Json& body, TimePoint now, Upload* u,

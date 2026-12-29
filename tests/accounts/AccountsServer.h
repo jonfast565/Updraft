@@ -50,6 +50,7 @@ public:
     {
         m_options.dataFile = dataFile;
         m_options.dbUrl = dbUrl;
+        m_options.follower.api = "http://127.0.0.1:1"; // never the real GitHub
 
         auto& otherAccounts = m_options.accounts;
         otherAccounts.passwordCost = base::PasswordHash::cheapest();

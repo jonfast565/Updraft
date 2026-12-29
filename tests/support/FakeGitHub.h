@@ -12,7 +12,7 @@
 // |              /repos/{o}/{r}/contents/{path} (create/update with blob-sha guard; 409 on a stale   |
 // |              sha) with fault injection (5xx, mid-body drops, throttling, rate limiting).         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "TestHttpServer.h"
@@ -69,6 +69,9 @@ public:
 
     std::int64_t addAsset(const std::string& owner, const std::string& repo, const std::string& tag,
                           const std::string& name, const std::string& data);
+    // In place of what has that name, with another id, as after deleting it and uploading it again.
+    void replaceAsset(const std::string& owner, const std::string& repo, const std::string& tag,
+                      const std::string& name, const std::string& data);
     void addRelease(const std::string& owner, const std::string& repo, const std::string& tag, bool prerelease = false);
     void setFile(const std::string& owner, const std::string& repo, const std::string& path, const std::string& data);
     std::string assetData(std::int64_t id) const;

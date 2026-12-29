@@ -300,7 +300,8 @@ std::string policy(const AuditEntry& e)
 
 std::string release(const AuditEntry& e)
 {
-    return e.subject + (e.detail.contains("files") ? ", " + count(e.detail["files"].asInt(), "new file") : "");
+    return e.subject + (e.detail.contains("files") ? ", " + count(e.detail["files"].asInt(), "new file") : "") +
+           (e.detail.contains("repository") ? " from " + e.detail["repository"].asString() : "");
 }
 
 std::string listed(const AuditEntry& e)
@@ -610,6 +611,16 @@ constexpr EventText kEvents[] =
     {
         "release-uploaded",
         "Release uploaded",
+        release
+    },
+    {
+        "release-followed",
+        "Release fetched from GitHub",
+        release
+    },
+    {
+        "release-token",
+        "Token for GitHub",
         release
     },
     {

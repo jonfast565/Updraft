@@ -228,6 +228,21 @@ const std::vector<Endpoint>& EndpointTable::all()
             Access::Viewer
         },
         {
+            "POST",
+            "/admin/releases/check",
+            Access::Operator
+        },
+        {
+            "GET",
+            "/admin/releases/source",
+            Access::Admin
+        },
+        {
+            "PUT",
+            "/admin/releases/source",
+            Access::Admin
+        }, // the token for GitHub
+        {
             "DELETE",
             "/admin/releases/*/*",
             Access::Admin

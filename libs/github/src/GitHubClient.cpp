@@ -186,14 +186,11 @@ std::optional<Release> GitHubClient::parseRelease(const Json& o)
     return release;
 }
 
-void GitHubClient::releaseByTag(const RepoRef& repo, const std::string& tag,
-                                std::function<void(base::Result<Release>)> cb)
+void GitHubClient::apiJson(const std::string& url, std::function<void(base::Result<Json>)> cb)
 {
-    const std::string url =
-        GitHubApi::url(m_config, GitHubApi::repoPath(repo) + "/releases/tags/" + GitHubApi::encode(tag));
     const auto cached = m_etagCache.find(url);
 
-    auto takeRelease = [this, url, cb = std::move(cb)](base::Result<Answer> r)
+    auto takeAnswer = [this, url, cb = std::move(cb)](base::Result<Answer> r)
     {
         if (!r)
         {
@@ -211,10 +208,9 @@ void GitHubClient::releaseByTag(const RepoRef& repo, const std::string& tag,
             m_etagCache[url] = { r->etag, body };
         }
 
-        const auto doc = Json::parse(body);
-        auto rel = doc ? parseRelease(*doc) : std::nullopt;
+        auto doc = Json::parse(body);
 
-        if (!rel)
+        if (!doc)
         {
             return cb(base::Error
             {
@@ -223,11 +219,104 @@ void GitHubClient::releaseByTag(const RepoRef& repo, const std::string& tag,
             });
         }
 
-        cb(std::move(*rel));
+        cb(std::move(*doc));
     };
 
     apiGet(url, "application/vnd.github+json", cached == m_etagCache.end() ? std::string() : cached->second.etag,
-           m_config.maxJsonBytes, std::move(takeRelease));
+           m_config.maxJsonBytes, std::move(takeAnswer));
+}
+
+void GitHubClient::releaseByTag(const RepoRef& repo, const std::string& tag,
+                                std::function<void(base::Result<Release>)> cb)
+{
+    auto takeRelease = [cb = std::move(cb)](base::Result<Json> doc)
+    {
+        if (!doc)
+        {
+            return cb(doc.error());
+        }
+
+        auto release = parseRelease(*doc);
+
+        if (!release)
+        {
+            return cb(base::Error
+            {
+                Kind::Parse,
+                "release: malformed JSON"
+            });
+        }
+
+        cb(std::move(*release));
+    };
+
+    apiJson(GitHubApi::url(m_config, GitHubApi::repoPath(repo) + "/releases/tags/" + GitHubApi::encode(tag)),
+            std::move(takeRelease));
+}
+
+void GitHubClient::releases(const RepoRef& repo, std::function<void(base::Result<std::vector<Release>>)> cb)
+{
+    auto takeReleases = [cb = std::move(cb)](base::Result<Json> doc)
+    {
+        if (!doc)
+        {
+            return cb(doc.error());
+        }
+
+        std::vector<Release> all;
+
+        for (const Json& one : doc->array())
+        {
+            if (auto release = parseRelease(one))
+            {
+                all.push_back(std::move(*release));
+            }
+        }
+
+        if (!doc->isArray() || all.size() != doc->size())
+        {
+            return cb(base::Error
+            {
+                Kind::Parse,
+                "releases: malformed JSON"
+            });
+        }
+
+        cb(std::move(all));
+    };
+
+    apiJson(GitHubApi::url(m_config, GitHubApi::repoPath(repo) + "/releases?per_page=" + std::to_string(kPage)),
+            std::move(takeReleases));
+}
+
+void GitHubClient::fetchPart(const ReleaseAsset& asset, std::int64_t from, std::int64_t count,
+                             std::function<void(base::Result<std::string>)> cb)
+{
+    io::HttpRequest request = assetDownloadRequest(asset);
+
+    request.setHeader("Range", "bytes=" + std::to_string(from) + "-" + std::to_string(from + count - 1));
+
+    auto takePart = [cb = std::move(cb), from, name = asset.name](base::Result<HttpResult> r)
+    {
+        if (!r)
+        {
+            return cb(r.error());
+        }
+
+        if (r->status == 206 || (r->status == 200 && from == 0)) // 200: all of it, and no more than was asked for
+        {
+            return cb(std::move(r->body));
+        }
+
+        cb(base::Error
+        {
+            r->status == 404 ? Kind::NotFound : Kind::Http,
+            name + ": HTTP " + std::to_string(r->status),
+            r->status
+        });
+    };
+
+    HttpGet::run(m_http, std::move(request), count, std::move(takePart));
 }
 
 io::HttpRequest GitHubClient::assetDownloadRequest(const std::string& assetApiUrl) const

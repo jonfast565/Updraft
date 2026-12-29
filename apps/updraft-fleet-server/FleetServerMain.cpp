@@ -70,6 +70,12 @@ updraft::base::CommandLine FleetServerMain::commandLine()
         .add({ "updates-limit", "GiB", "How large the folder may get that way (default 100).", "" })
         .add(
             {
+                "github-api", "url",
+                "GitHub's API for packages whose releases are there, for a company's own GitHub (default https://api.github.com).",
+                ""
+            })
+        .add(
+            {
                 "root", "file",
                 "The fleet's root certificate (PEM), so this server checks signatures too; needed for commands two people sign.",
                 ""
@@ -163,6 +169,10 @@ void FleetServerMain::takeTexts(const updraft::base::CommandLine& c, FleetServer
         {
             "root",
             &o->rootFile
+        },
+        {
+            "github-api",
+            &o->follower.api
         },
         {
             "approve-as",

@@ -89,6 +89,27 @@ std::int64_t FakeGitHub::addAsset(const std::string& owner, const std::string& r
     return addAssetLocked(owner, repo, tag, name, data);
 }
 
+void FakeGitHub::replaceAsset(const std::string& owner, const std::string& repo, const std::string& tag,
+                              const std::string& name, const std::string& data)
+{
+    std::lock_guard lock(m_server->mutex());
+
+    const auto isOld = [&](std::int64_t id)
+    {
+        return m_assets.at(id).name == name;
+    };
+
+    for (Rel& r : m_releases)
+    {
+        if (r.owner == owner && r.repo == repo && r.tag == tag)
+        {
+            std::erase_if(r.assets, isOld);
+        }
+    }
+
+    addAssetLocked(owner, repo, tag, name, data);
+}
+
 std::int64_t FakeGitHub::addAssetLocked(const std::string& owner, const std::string& repo, const std::string& tag,
                                         const std::string& name, const std::string& data)
 {
@@ -668,6 +689,7 @@ void FakeGitHub::serveDl(const Conn& c, const Recorded& req, std::int64_t id)
 
     const std::int64_t total = std::int64_t(data.size());
     std::int64_t start = 0;
+    std::int64_t end = total; // one past the last
     int status = 200;
 
     Headers headers
@@ -682,7 +704,7 @@ void FakeGitHub::serveDl(const Conn& c, const Recorded& req, std::int64_t id)
         }
     };
 
-    static const std::regex rangeRe(R"(^bytes=(\d+)-$)");
+    static const std::regex rangeRe(R"(^bytes=(\d+)-(\d*)$)");
     std::smatch match;
     const auto range = req.headers.find("range");
     if (range != req.headers.end() && std::regex_match(range->second, match, rangeRe) && honorRange)
@@ -695,12 +717,17 @@ void FakeGitHub::serveDl(const Conn& c, const Recorded& req, std::int64_t id)
             return;
         }
 
+        if (match[2].length() > 0)
+        {
+            end = std::min(total, number(match[2]) + 1);
+        }
+
         status = 206;
-        headers.emplace_back("Content-Range", "bytes " + std::to_string(start) + '-' + std::to_string(total - 1) + '/' +
+        headers.emplace_back("Content-Range", "bytes " + std::to_string(start) + '-' + std::to_string(end - 1) + '/' +
                                                   std::to_string(total));
     }
 
-    auto body = std::make_shared<const std::string>(data.substr(std::size_t(start)));
+    auto body = std::make_shared<const std::string>(data.substr(std::size_t(start), std::size_t(end - start)));
 
     std::int64_t dropAt = -1;
 
@@ -725,11 +752,14 @@ void FakeGitHub::serveDl(const Conn& c, const Recorded& req, std::int64_t id)
     }
 
     head += "\r\n";
-    c->write(head);
+
+    const Conn open = c; // a client that hangs up takes it off the server's list
+
+    open->write(head);
 
     if (stallDlAfter >= 0)
     {
-        c->write(body->substr(0, std::size_t(stallDlAfter.load())));
+        open->write(body->substr(0, std::size_t(stallDlAfter.load())));
         stallDlAfter = -1;
         return; // silence: the connection stays open and nothing more comes
     }
@@ -739,12 +769,12 @@ void FakeGitHub::serveDl(const Conn& c, const Recorded& req, std::int64_t id)
 
     if (throttleBytesPerSec <= 0)
     {
-        c->write(std::string_view(*body).substr(0, limit));
-        c->close();
+        open->write(std::string_view(*body).substr(0, limit));
+        open->close();
         return;
     }
 
-    paced(c, body, 0, limit, std::size_t(std::max<std::int64_t>(1, throttleBytesPerSec / 20)));
+    paced(open, body, 0, limit, std::size_t(std::max<std::int64_t>(1, throttleBytesPerSec / 20)));
 }
 
 // A slice of the body every 50 ms, then the close.

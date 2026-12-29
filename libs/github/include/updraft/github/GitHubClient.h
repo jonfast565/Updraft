@@ -3,7 +3,7 @@
 // | Description: Asynchronous GitHub REST client on an io::HttpClient (not owned; it must outlive    |
 // |              this client).                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Error.h"
@@ -23,6 +23,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <vector>
 
 namespace updraft
 {
@@ -38,11 +39,18 @@ public:
           m_http(http)
     {}
 
+    static constexpr int kPage = 30;
+
     const GitHubConfig& config() const { return m_config; }
 
     RateLimit rateLimit() const { return m_rateLimit; }
 
     void releaseByTag(const RepoRef& repo, const std::string& tag, std::function<void(base::Result<Release>)> cb);
+    // The newest releases of a repository, at most kPage of them.
+    void releases(const RepoRef& repo, std::function<void(base::Result<std::vector<Release>>)> cb);
+    // `count` bytes of a large asset from `from` on, redirects followed: for whoever stores them itself.
+    void fetchPart(const ReleaseAsset& asset, std::int64_t from, std::int64_t count,
+                   std::function<void(base::Result<std::string>)> cb);
     // Small assets (manifest.json, .sig) fetched into memory, capped at maxBytes.
     void fetchAsset(const ReleaseAsset& asset, std::function<void(base::Result<std::string>)> cb,
                     std::int64_t maxBytes = 4 * 1024 * 1024);
@@ -62,6 +70,8 @@ public:
 
 private:
     struct Answer;
+    // JSON of the API, from the cache when it did not change.
+    void apiJson(const std::string& url, std::function<void(base::Result<base::Json>)> cb);
     void apiGet(const std::string& url, const std::string& accept, const std::string& etag, std::int64_t maxBytes,
                 std::function<void(base::Result<Answer>)> cb);
     std::optional<base::Error> rateLimited() const;

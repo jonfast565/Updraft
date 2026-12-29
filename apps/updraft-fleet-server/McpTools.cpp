@@ -679,9 +679,14 @@ std::vector<McpTools::Entry> McpTools::made()
                   query("after", S::whole("Only reports since this time (Unix seconds)", 0, INT64_C(1) << 53)),
                   query("commands", names("Ids of commands", 100))
               }));
-    entries.push_back(entry(K::Reads, "list_releases", "Releases",
-                            "The releases in the update folder, and which are in use.", "GET", "/admin/releases", {},
-                            "releases"));
+    entries.push_back(entry(
+        K::Reads, "list_releases", "Releases",
+        "The releases in the update folder and which are in use; under `followed`, how it stands with packages whose releases are fetched from GitHub.",
+        "GET", "/admin/releases", {}, "releases"));
+    entries.push_back(entry(K::Again, "check_releases", "Look for releases",
+                            "Looks on GitHub now for new releases of the packages that are fetched from there. "
+                            "list_releases says what came of it.",
+                            "POST", "/admin/releases/check"));
     entries.push_back(
         entry(K::Destroys, "remove_release", "Remove a release",
               "Deletes a release that no channel names. This can't be undone.", "DELETE", "/admin/releases/*/*",
@@ -1070,6 +1075,16 @@ const std::vector<McpTools::Left>& McpTools::leftOut()
             "POST",
             "/admin/icons",
             "pictures: the console does it"
+        },
+        {
+            "GET",
+            "/admin/releases/source",
+            "it goes with the token for GitHub"
+        },
+        {
+            "PUT",
+            "/admin/releases/source",
+            "it takes the token for GitHub"
         },
         {
             "POST",

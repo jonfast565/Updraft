@@ -275,6 +275,24 @@ std::span<const ServerWord::Line> ServerWord::all()
             kLook
         },
         {
+            "POST",
+            "/admin/releases/check",
+            Proof::Receipt,
+            kDone
+        },
+        {
+            "GET",
+            "/admin/releases/source",
+            Proof::Shown,
+            kLook
+        },
+        {
+            "PUT",
+            "/admin/releases/source",
+            Proof::Receipt,
+            kDone
+        },
+        {
             "DELETE",
             "/admin/releases/*/*",
             Proof::Receipt,

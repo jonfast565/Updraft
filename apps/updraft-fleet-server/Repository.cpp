@@ -119,7 +119,9 @@ std::optional<Repository::Answer> Repository::handle(const std::string& method, 
         return what == "releases" ? list(now) : no(404, "not found");
     }
 
-    if (!m_opt.on)
+    const bool removes = what == "releases" && parts.size() == 5;
+
+    if (!m_opt.on && !(removes && m_opt.follows))
     {
         return no(409, "This server takes no uploads (--updates-upload).");
     }
@@ -134,7 +136,7 @@ std::optional<Repository::Answer> Repository::handle(const std::string& method, 
         return icons(json(), now);
     }
 
-    if (what == "releases" && parts.size() == 5)
+    if (removes)
     {
         return remove(parts[3], parts[4], now);
     }
@@ -562,9 +564,10 @@ Repository::Json Repository::progress(const Upload& upload) const
     return list;
 }
 
-Repository::Answer Repository::begin(const Json& body, TimePoint now)
+Repository::Answer Repository::begin(const Json& body, TimePoint now, const std::string& from)
 {
     Upload upload;
+    upload.from = from;
     std::map<std::string, std::int64_t> sizes;
 
     if (const std::string why = prepare(body, now, &upload, &sizes); !why.empty())
@@ -842,8 +845,15 @@ Repository::Answer Repository::place(const std::string& id, TimePoint now)
 
     if (ok)
     {
-        m_audit.changed("release-uploaded", upload.product + " " + upload.version,
-                        Json().set("tag", upload.tag).set("files", std::int64_t(upload.files.size())), now);
+        Json detail = Json().set("tag", upload.tag).set("files", std::int64_t(upload.files.size()));
+
+        if (!upload.from.empty())
+        {
+            detail.set("repository", upload.from);
+        }
+
+        m_audit.changed(upload.from.empty() ? "release-uploaded" : "release-followed",
+                        upload.product + " " + upload.version, std::move(detail), now);
     }
 
     m_uploads.erase(id);
@@ -910,7 +920,7 @@ std::string Repository::missingIcon(const Json& changes) const
 
 void Repository::tick(TimePoint now)
 {
-    if (!m_opt.on || now - m_swept < kSweepEvery)
+    if (!(m_opt.on || m_opt.follows) || now - m_swept < kSweepEvery)
     {
         return;
     }

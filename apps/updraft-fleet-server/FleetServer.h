@@ -27,6 +27,7 @@
 #include "OAuthDoor.h"
 #include "OldClients.h"
 #include "PendingCommands.h"
+#include "ReleaseFollower.h"
 #include "ReportStore.h"
 #include "Repository.h"
 #include "Retention.h"
@@ -126,11 +127,12 @@ public:
         RetentionPolicy retention;    // nothing set = everything is kept
         std::string rootFile; // the fleet's root certificate (PEM), to check signatures here too; "" = only pass on
         AuditExport::Options auditExport;
-        AlertSender::Options alerts;      // limits; whom to tell is set in the console
-        updraft::live::Hub::Options live; // the live channel of agents and consoles
-        DeskRelay::Options desk;          // the relay for screen sharing; off by default
-        UpdateFolder::Options updates;    // the update folder, handed out to agents; off by default
-        Repository::Options repository;   // ...and filled over the network; the same
+        AlertSender::Options alerts;       // limits; whom to tell is set in the console
+        updraft::live::Hub::Options live;  // the live channel of agents and consoles
+        DeskRelay::Options desk;           // the relay for screen sharing; off by default
+        UpdateFolder::Options updates;     // the update folder, handed out to agents; off by default
+        Repository::Options repository;    // ...and filled over the network; the same
+        ReleaseFollower::Options follower; // ...and from GitHub, once a grant names a repository
         int oldClientsPort =
             -1; // for systems without TLS (OldClients.h), at updates.bind; -1 = none, 0 = any free port
         AccountsApi::Options accounts; // https is filled in by start()
@@ -211,7 +213,7 @@ private:
     bool handleSigning(const updraft::http::ResponderPtr& s, const updraft::http::Request& r, const Caller& caller);
     void
     tellOfUpdates(); // the machines it concerns, when the update folder has another policy, catalogue or trust file
-    bool handleRepository(const ResponderPtr& s, const Request& r);
+    bool handleRepository(const ResponderPtr& s, const Request& r, const Caller& caller);
     bool handleSettings(const updraft::http::ResponderPtr& s, const updraft::http::Request& r, const Caller& caller);
     void handleDeskTicket(const ResponderPtr& s, const Request& r, const Caller& caller);
     // The steps of start(), in this order.
@@ -222,6 +224,7 @@ private:
     void startLive();
     bool startListening(std::string* err);
     void startHousekeeper();
+    void startFollower();
     // The accounts and the doors that go by them, a part of openStores().
     bool startAccounts(std::string* err);
     AccountsApi::Options accountOptions();
@@ -272,6 +275,8 @@ private:
     std::unique_ptr<AutomationApprover> m_automation;
     std::unique_ptr<TrustDesk> m_trustDesk;
     std::unique_ptr<Repository> m_repository;
+    std::unique_ptr<FollowedReleases> m_followed;
+    std::unique_ptr<ReleaseFollower> m_follower; // null: this server follows nothing
     std::unique_ptr<MachineRegister> m_register;
     std::unique_ptr<SettingsDesk> m_settings;
     std::unique_ptr<Assignments> m_assignments;

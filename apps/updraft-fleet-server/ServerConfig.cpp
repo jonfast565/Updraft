@@ -193,6 +193,13 @@ const std::map<std::string, Setter>& setters()
             }
         },
         {
+            "github_api",
+            [](const Json& v, const std::string&, FleetServer::Options* o)
+            {
+                return text(v, &o->follower.api);
+            }
+        },
+        {
             "root",
             [](const Json& v, const std::string& d, FleetServer::Options* o)
             {
