@@ -208,6 +208,12 @@ std::string ExternalInstaller::named(const std::string& file, const std::string&
     return ec ? file : link;
 }
 
+// msiexec opens no path with forward slashes: error 1619.
+std::string ExternalInstaller::asWritten(const std::string& file, const std::string& os)
+{
+    return os == "windows" ? Text::replaceAll(file, "/", "\\") : file;
+}
+
 // {file} first, then {root} over the result.
 std::string ExternalInstaller::expand(const std::string& arg, const std::string& file, const std::string& root)
 {
@@ -252,7 +258,7 @@ std::optional<ExternalInstaller::Command> ExternalInstaller::command(const Insta
 
         for (const std::string& a : args)
         {
-            command.args.push_back(expand(a, file, spec.root));
+            command.args.push_back(expand(a, asWritten(file, os), spec.root));
         }
 
         return command;
@@ -475,7 +481,7 @@ std::optional<ExternalInstaller::Command> ExternalInstaller::uninstallCommand(co
 
     for (std::string& a : command.args)
     {
-        a = expand(a, file, spec.root);
+        a = expand(a, asWritten(file, os), spec.root);
     }
 
     const bool usesRoot =

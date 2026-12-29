@@ -112,6 +112,8 @@ With `report.state` on, the agent flags products installed by a vendor installer
   an application that another program installed.
 - **Qt's online installer needs a Qt Account sign-in**, which cannot be unattended: publish it as attended. Use a Qt installer you are allowed to redistribute or pin an offline one;
   whether Qt publishes one for open-source use, and its redistribution terms, should be checked with Qt before relying on this.
-- MSI installs on Windows and vendor installers on Linux are written but not verified on those systems. The Authenticode check was tried on
+- On Windows 11 an agent installed a setup program made by the [packager](packager.md#installers-without-the-agent), updated it, and went back after a recall. **Agents before 0.33.0 can't install an `.msi`:**
+  they give Windows Installer a path it doesn't open (error 1619). 0.33.0 writes it as Windows wants it, and Windows Installer took the file under such a path; the agent itself has not been tried with it since.
+- Vendor installers on Linux are written but not verified there. The Authenticode check was tried on
   a Microsoft program, not on a vendor's `.msi`.
 - Qt's online installer still needs a person: attended mode only gets the verified file in front of them.

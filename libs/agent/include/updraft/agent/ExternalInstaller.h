@@ -2,7 +2,7 @@
 // | File:        ExternalInstaller.h                                                                 |
 // | Description: Runs a vendor installer the publisher described in the signed manifest.             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
@@ -81,6 +81,7 @@ public:
     static ExternalResult execute(const Command& cmd, const InstallerSpec& spec, const std::string& os,
                                   const Host& host);
     static base::Environment cleanEnvironment(const std::string& os);
+    static std::string asWritten(const std::string& file, const std::string& os);
     static std::string expand(const std::string& arg, const std::string& file, const std::string& root);
 
 private:

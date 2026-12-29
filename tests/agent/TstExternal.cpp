@@ -196,6 +196,16 @@ public:
 
         REQUIRE(!ExternalInstaller::command(msi, "/x.msi", "macos", &why));
         REQUIRE(Text::contains(why, "windows"));
+
+        // Windows Installer opens no path with forward slashes
+        const auto windows = ExternalInstaller::command(msi, "C:/state/cache/x.msi", "windows", &why);
+
+        REQUIRE((windows && windows->args.at(1) == "C:\\state\\cache\\x.msi"));
+        msi.uninstall.emplace();
+
+        const auto removal = ExternalInstaller::uninstallCommand(msi, "C:/state/cache/x.msi", "windows", &why);
+
+        REQUIRE((removal && removal->args.at(1) == "C:\\state\\cache\\x.msi"));
     }
 
     void aSlowInstallerIsStopped()

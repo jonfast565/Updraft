@@ -84,7 +84,7 @@ On the command line, `updraftctl installer FILE|FOLDER -o OUT.deb` does the same
 Tried on an Arm Mac in containers with Debian 13 and Fedora 45: install, check, upgrade, refuse an older one (`rpm`), remove. Not tried: 64-bit Intel, other distributions,
 the menu entry on a desktop. A `.pkg` of the same make was installed, upgraded and replaced by an older one in a home folder. An `.msi` was tried on Windows 11 on Arm: silent
 install, upgrade, refuse an older one, remove, with names in German and Japanese, a Start menu entry, an icon and `PATH`. Not tried: its window, 64-bit Intel, Windows 10, making one on Windows or Linux. An `.exe` was tried there too, silently and in its window: install, update, an older one refused, a file in use,
-a folder of one's own, remove, `PATH`, and DLLs planted beside it, which it doesn't load. Not tried: 64-bit Intel, Windows 98 to 10, signing it. Not tried: installing a `.pkg` for the whole Mac,
+a folder of one's own, remove, `PATH`, and DLLs planted beside it, which it doesn't load. On Windows 95 it installed, updated and removed silently, in an emulator. Not tried: 64-bit Intel, Windows 98 to 10, signing it. Not tried: installing a `.pkg` for the whole Mac,
 signing with a Developer ID, which this Mac doesn't have, and a `.sit` in StuffIt Expander: the reader of our own clients for old Macs and The Unarchiver's `unar` unpack it, with both forks.
 
 ## Files
