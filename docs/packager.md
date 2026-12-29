@@ -45,10 +45,12 @@ links that lead out of it. An `.upkg` can't hold links, so a folder with links i
 ## Installers without the agent
 
 For computers without Updraft, **Make** offers formats of the system's own for a program, a folder or a file. They are made without an `.upkg`
-in between (`libs/installers`); `.pkg` and `.dmg` with Apple's own tools, so on a Mac only:
+in between (`libs/installers`); `.pkg` and `.dmg` with Apple's own tools, so on a Mac only, and `.msi` with [msitools](https://gitlab.gnome.org/GNOME/msitools), which has to be installed
+(`brew install msitools`; Debian: `apt install wixl msitools`) and is only started, never shipped:
 
 | Make | For | Menu | Newer over older | Remove |
 |---|---|---|---|---|
+| Windows Installer (`.msi`) | Windows 10 and later, for the whole computer | Start menu, or `PATH` for a program without a window | replaces, also removes files that are gone; refuses an older one | Windows' list of apps |
 | Debian package (`.deb`) | Linux | an entry, or a link in `/usr/bin` for a program without a window | the package manager, also files that are gone | `apt remove ID` |
 | RPM package (`.rpm`) | Linux | the same | the same | `dnf remove ID` |
 | Mac installer (`.pkg`) | macOS | none: applications go to `/Applications`; a link in `/usr/local/bin` for a program | replaces, also removes files that are gone; takes an older one, too | macOS has none: to the Trash |
@@ -59,18 +61,21 @@ in between (`libs/installers`); `.pkg` and `.dmg` with Apple's own tools, so on 
 - They copy files and run nothing: **Then run** and scripts need an `.upkg`.
 - Links in a folder are kept if they stay inside it.
 - `1.2.0-beta.1` becomes `1.2.0~beta.1`, so that `1.2.0` counts as newer.
+- An `.msi` takes versions up to 255.255.65535 and no `-beta`, at most 2 GB, and no links or names that Windows doesn't know. Its product ID says which versions belong together: keep it.
+  `msiexec /i FILE.msi /qn` installs it silently. It isn't signed: Windows says "unknown publisher". Sign it afterwards with your own tool if you have a certificate.
 - An application in a `.pkg` always goes to `/Applications`, never over a copy that Installer finds elsewhere.
 - A `.pkg` or `.dmg` can be signed: **Signature** lists the Developer IDs in this Mac's keychain, and isn't shown when there are none. Without one, macOS 15 and later open a downloaded
   `.pkg` only through System Settings, Privacy & Security, **Open Anyway**. Notarizing stays with you.
 - `.deb` and `.rpm` are not signed. `apt install ./FILE.deb` and `dnf install FILE.rpm` take them; `rpm -i` of Fedora 45 wants `--nosignature`.
 - A `.sit` isn't compressed, and is no installer: StuffIt Expander unpacks it, and people put the folder where they want it. Made on a Mac, it keeps resource forks, types and
   creators, without which an old application doesn't run; other computers have none to keep. Names have at most 31 characters, all of them known to an old Mac.
-- Agents take a `.pkg` or `.sit` like a vendor's, with a grant. They don't take the others, so **Approved release** says why it can't be made.
+- Agents take an `.msi`, `.pkg` or `.sit` like a vendor's, with a grant. They don't take the others, so **Approved release** says why it can't be made.
 
 On the command line, `updraftctl installer FILE|FOLDER -o OUT.deb` does the same (`updraftctl installer --help`); the ending says what is made.
 
 Tried on an Arm Mac in containers with Debian 13 and Fedora 45: install, check, upgrade, refuse an older one (`rpm`), remove. Not tried: 64-bit Intel, other distributions,
-the menu entry on a desktop. A `.pkg` of the same make was installed, upgraded and replaced by an older one in a home folder. Not tried: installing one for the whole Mac,
+the menu entry on a desktop. A `.pkg` of the same make was installed, upgraded and replaced by an older one in a home folder. An `.msi` was tried on Windows 11 on Arm: silent
+install, upgrade, refuse an older one, remove, with names in German and Japanese, a Start menu entry, an icon and `PATH`. Not tried: its window, 64-bit Intel, Windows 10, making one on Windows or Linux. Not tried: installing a `.pkg` for the whole Mac,
 signing with a Developer ID, which this Mac doesn't have, and a `.sit` in StuffIt Expander: the reader of our own clients for old Macs and The Unarchiver's `unar` unpack it, with both forks.
 
 ## Files

@@ -577,6 +577,7 @@ target_include_directories(tst_linux_packaging PRIVATE ${CMAKE_SOURCE_DIR}/apps/
 target_compile_definitions(tst_linux_packaging PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_linux_packaging updraftctl)
 updraft_add_test(tst_linux_installers SOURCES installers/TstLinuxInstallers.cpp LIBS Updraft::installers updraft_testsupport)
+updraft_add_test(tst_msi SOURCES installers/TstMsi.cpp LIBS Updraft::installers Updraft::pictures updraft_testsupport)
 
 updraft_add_test(tst_policy_publisher SOURCES publish/Bench.cpp publish/TstPolicyPublisher.cpp LIBS Updraft::publish updraft_testsupport)
 updraft_add_test(tst_publish SOURCES publish/TstPublish.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/HttpSync.cpp LIBS Updraft::publish Updraft::agent Updraft::package Updraft::uds_lang Updraft::io_curl updraft_testsupport)

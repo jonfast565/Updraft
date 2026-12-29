@@ -30,6 +30,7 @@ struct UPDRAFT_PACKAGER_EXPORT Recipe
         Rpm,
         MacPackage, // .pkg
         FilesImage, // .dmg with any files; Image is the one with an application
+        Msi,        // for the whole computer, made with msitools
         StuffIt,    // .sit, for old Macs
     };
 
@@ -59,10 +60,11 @@ struct UPDRAFT_PACKAGER_EXPORT Recipe
     // Whether an agent takes the result as it takes a vendor's installer: with a grant, and described by installer().
     bool asVendor() const
     {
-        return way == Way::Installer || way == Way::Image || way == Way::MacPackage || way == Way::StuffIt;
+        return way == Way::Installer || way == Way::Image || way == Way::MacPackage || way == Way::StuffIt ||
+               way == Way::Msi;
     }
 
-    bool showsPublisher() const { return way == Way::Deb || way == Way::Rpm; }
+    bool showsPublisher() const { return way == Way::Deb || way == Way::Rpm || way == Way::Msi; }
 
     bool signable() const { return way == Way::MacPackage || way == Way::Image || way == Way::FilesImage; }
 

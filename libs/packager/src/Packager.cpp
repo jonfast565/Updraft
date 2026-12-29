@@ -13,6 +13,7 @@
 #include "updraft/installers/FilesImage.h"
 #include "updraft/installers/LinuxLayout.h"
 #include "updraft/installers/MacInstaller.h"
+#include "updraft/installers/MsiWriter.h"
 #include "updraft/installers/RpmWriter.h"
 #include "updraft/mac_apps/AppBundle.h"
 #include "updraft/mac_apps/DiskImage.h"
@@ -481,6 +482,8 @@ std::string Packager::makeBare(const Finding& found, const Recipe& recipe, const
     case Way::FilesImage:
         why = installers::FilesImage::write(layout, file, job);
         return why.empty() ? signedImage(recipe, file) : why;
+    case Way::Msi:
+        return installers::MsiWriter::write(layout, file, job);
     case Way::Rpm:
         return installers::RpmWriter::write(Linux::of(layout, Linux::Kind::Rpm), file, job);
     default:

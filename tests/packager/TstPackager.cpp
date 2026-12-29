@@ -557,6 +557,56 @@ public:
         REQUIRE(recipe.problem(kit)->field == Recipe::Field::Platform);
     }
 
+    // Windows Installer: what it can't take is said at the field, before anything is made.
+    void aFolderBecomesAnInstallerForWindows()
+    {
+        Bench bench;
+
+        bench.put("Kit/kit.exe", ProgramSamples::windows(0x8664, 2, { "Kit", "1.0", "Acme" }));
+        bench.put("Kit/data/words.txt", "words");
+
+        const Finding kit = bench.look(bench.root + "/Kit");
+        Recipe recipe = with(kit, "2026.1.0");
+        recipe.platform = "windows-x64";
+        recipe.way = Recipe::Way::Msi;
+        recipe.publisher = "Acme";
+        recipe.opens = "kit.exe";
+
+        const auto isAt = [&](Recipe::Field field)
+        {
+            const auto isIt = [field](const Recipe::Problem& p)
+            {
+                return p.field == field;
+            };
+
+            return std::ranges::any_of(recipe.problems(kit), isIt);
+        };
+
+        REQUIRE(isAt(Recipe::Field::Version));
+        recipe.version = "1.2.0";
+        REQUIRE(!isAt(Recipe::Field::Version));
+        UPDRAFT_COMPARE(isAt(Recipe::Field::Make), !Recipe::unavailable(recipe.way).empty());
+        UPDRAFT_COMPARE(recipe.offered(kit), std::string("Start menu"));
+
+        if (!Recipe::unavailable(recipe.way).empty())
+        {
+            UPDRAFT_SKIP("msitools is not installed");
+        }
+
+        const auto made = Packager().build(kit, recipe, bench.out);
+
+        REQUIRE_MESSAGE(made.ok(), made.error);
+        REQUIRE(made.files.front().ends_with("-1.2.0-windows-x64.msi"));
+
+        const auto released = Packager().release(kit, recipe, bench.root + "/up", bench.keys.secretKey);
+
+        REQUIRE_MESSAGE(released.ok(), released.error);
+
+        const auto manifest = Manifest::fromJson(readAll(released.folder + "/manifest.json"), &bench.why);
+
+        REQUIRE((manifest && manifest->artifactFor("windows-x64")->installer->type == InstallerSpec::Type::Msi));
+    }
+
     void aFolderBecomesAnArchiveForOldMacs()
     {
         Bench bench;
@@ -870,6 +920,7 @@ UPDRAFT_CASE(TstPackager, aReleaseGrowsBySystem)
 UPDRAFT_CASE(TstPackager, whatIsMadeForUpdraftctlCanBeReleasedWithIt)
 UPDRAFT_CASE(TstPackager, oldSystemsGetWhatTheirClientsKnow)
 UPDRAFT_CASE(TstPackager, aFolderBecomesInstallersThatNeedNoUpdraft)
+UPDRAFT_CASE(TstPackager, aFolderBecomesAnInstallerForWindows)
 UPDRAFT_CASE(TstPackager, aFolderBecomesAnArchiveForOldMacs)
 UPDRAFT_CASE(TstPackager, whoSignsIsReadFromTheKeychain)
 #ifdef __APPLE__

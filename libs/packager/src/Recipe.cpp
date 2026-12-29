@@ -4,6 +4,7 @@
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Version.h"
+#include "updraft/installers/MsiWriter.h"
 #include "updraft/legacy/StuffItWriter.h"
 #include "updraft/mac_apps/SigningIdentity.h"
 #include "updraft/packager/FileName.h"
@@ -18,6 +19,13 @@ using base::Text;
 using Kind = Finding::Kind;
 using Way = Recipe::Way;
 using Type = InstallerSpec::Type;
+
+namespace
+{
+
+constexpr int kRestartNeeded = 3010; // Windows Installer's own number for it
+
+}
 
 bool Recipe::hasControl(const std::string& s)
 {
@@ -71,7 +79,7 @@ std::vector<Way> Recipe::ways(const Finding& found, const std::string& platform)
             return { Way::Installer };
         }
 
-        return Platforms::os(platform) == "windows" ? std::vector<Way>{ Way::Package, Way::Installer }
+        return Platforms::os(platform) == "windows" ? std::vector<Way>{ Way::Package, Way::Installer, Way::Msi }
                                                     : bareWays(found, platform);
     case Kind::Script:
         return { old ? Way::Installer : Way::Package };
@@ -102,13 +110,18 @@ std::vector<Way> Recipe::bareWays(const Finding&, const std::string& platform)
         return { Way::StuffIt };
     }
 
+    if (Platforms::os(platform) == "windows")
+    {
+        return { Way::Package, Way::Msi };
+    }
+
     return { Way::Package };
 }
 
 bool Recipe::bare(Way way)
 {
     return way == Way::Deb || way == Way::Rpm || way == Way::MacPackage || way == Way::FilesImage ||
-           way == Way::StuffIt;
+           way == Way::StuffIt || way == Way::Msi;
 }
 
 bool Recipe::hasFolder(const Finding& found) const
@@ -124,8 +137,12 @@ bool Recipe::hasPlace() const
 
 std::string Recipe::unavailable(Way way)
 {
+    if (way == Way::Msi)
+    {
+        return installers::MsiWriter::missing();
+    }
+
 #ifdef __APPLE__
-    (void)way;
     return {};
 #else
     return way == Way::MacPackage || way == Way::FilesImage ? "Only a Mac can make it" : "";
@@ -154,6 +171,8 @@ std::string Recipe::wayId(Way way)
         return "dmg";
     case Way::StuffIt:
         return "sit";
+    case Way::Msi:
+        return "msi";
     }
 
     return {};
@@ -170,6 +189,8 @@ std::string Recipe::ending() const
         return ".pkg";
     case Way::StuffIt:
         return ".sit";
+    case Way::Msi:
+        return ".msi";
     case Way::Deb:
         return ".deb";
     case Way::Rpm:
@@ -279,6 +300,7 @@ std::vector<Recipe::Problem> Recipe::problems(const Finding& found) const
 
     add(Field::Version, version.empty()                  ? "Give it a version"
                         : !base::Version::parse(version) ? "Use three numbers, like 1.2.0"
+                        : way == Way::Msi                ? installers::MsiWriter::versionProblem(version)
                                                          : "");
     add(Field::Arguments, argumentsProblem(found));
 
@@ -373,6 +395,13 @@ InstallerSpec Recipe::installer(const Finding& found) const
     const bool old = Platforms::old(platform);
     const bool image = way == Way::Image || found.in(Kind::DiskImage);
 
+    if (way == Way::Msi)
+    {
+        spec.type = Type::Msi;
+        spec.rebootCodes = { kRestartNeeded };
+        return spec;
+    }
+
     if (way == Way::MacPackage) // made here, so nothing of a vendor's counts
     {
         spec.type = Type::Pkg;
@@ -400,7 +429,7 @@ InstallerSpec Recipe::installer(const Finding& found) const
     // MSI's own way to say that Windows has to restart; the setup programs made around one pass it on.
     if (Platforms::os(platform) == "windows" && spec.type != Type::Dmg)
     {
-        spec.rebootCodes = { 3010 };
+        spec.rebootCodes = { kRestartNeeded };
     }
 
     if (found.signer && !old)
