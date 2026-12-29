@@ -286,3 +286,4 @@ USER32.DLL TrackPopupMenu
 USER32.DLL TranslateAcceleratorA
 USER32.DLL TranslateMessage
 USER32.DLL VkKeyScanA
+USER32.DLL WinHelpA

@@ -2,7 +2,7 @@
 // | File:        MainWindow.h                                                                        |
 // | Description: The one window: Mac OS 9's own controls, filled from legacy::Contents.              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ListPane.h"
@@ -44,6 +44,7 @@ public:
 
     void askForHelp(int subject);
     void settings(); // their window, until it is closed
+    void help();     // the same, about the open page
     void idle();     // looks again at the programs while their tab is open
 
     void step(const legacy::Step& step) { m_contents.bars().step(step); }
@@ -71,6 +72,7 @@ private:
 
     void addTabs();
     void openTab(int tab);
+    void behind(const EventRecord& e);
     void selected(int row);
 
     bool isBrief() const

@@ -2,7 +2,7 @@
 // | File:        Application.h                                                                       |
 // | Description: The Mac OS 9 client's application: its menus, events and the main window's actions. |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Mac9Host.h"
@@ -44,6 +44,7 @@ private:
         kProductMenu = 130,
         kHistoryMenu = 131,
         kSoftwareMenu = 132,
+        kAboutHelpItem = 2, // of the Apple menu, on System 6
         kPauseItem = 3,
         kFindItem = 5,
         kHelpItem = 7,
@@ -57,6 +58,9 @@ private:
         kShowAllItem = 11,
         kFilterMenu = 133
     }; // kFilterMenu and the next two: in the order of legacy::Shelf::By
+
+    static constexpr short kHMHelpMenuID = -16490; // the system's own Help menu
+    static constexpr char kHelpKey = 0x05;         // of the larger keyboards
 
     static constexpr struct
     {
@@ -99,6 +103,8 @@ private:
     // on this Mac used.
     void meanwhile(EventRecord& e);
 
+    static void placeHelp(); // the item that opens our help
+    static bool asksForHelp(short menu, short item);
     void menuMeanwhile(long choice);
 
     void handle(EventRecord& e);
@@ -139,4 +145,5 @@ private:
     macos9::MainWindow m_window;
     macos9::Mac9Host& m_host;
     static inline bool s_quit = false;
+    static inline short s_helpItem = 0; // in the system's Help menu; 0: there is none
 };

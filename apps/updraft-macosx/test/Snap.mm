@@ -1,5 +1,6 @@
 #include "Snap.h"
 
+#import "../window/HelpPanel.h"
 #import "../window/MainView.h"
 #import "../window/SettingsPanel.h"
 #include "../window/ShelfView.h"
@@ -53,6 +54,15 @@ bool Snap::step(const std::string& step)
     else if (what == "shot")
     {
         draw(with, m_view);
+    }
+    else if (what == "help") // PAGE,OUT.png
+    {
+        HelpPanel* help = [[[HelpPanel alloc] init] autorelease];
+
+        [[help panel] setFrameOrigin:NSMakePoint(-9000, -9000)];
+        [help choose:number];
+        [[help panel] orderBack:nil];
+        draw(with.substr(with.find(',') + 1), [[help panel] contentView]);
     }
     else if (what == "settings")
     {

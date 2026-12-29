@@ -1,0 +1,11 @@
+// The articles in help/old, by cmake/OldHelp.cmake.
+#include "updraft/legacy/HelpText.h"
+
+namespace updraft::legacy
+{
+
+const HelpText::Article HelpText::s_articles[] = {
+@HELP_ARTICLES@    { nullptr, nullptr }
+};
+
+} // namespace updraft::legacy

@@ -1,8 +1,10 @@
 # The small client for old systems (Windows 3.1 to 8.1, System 6 to Mac OS 9, Mac OS X on PowerPC and Intel): docs/old-systems.md. Standard C++20
 # without threads, std::filesystem or sockets, so the old systems' cross-compilers can build it. It speaks HTTP and gopher over whatever connection a system's own part
 # makes (Host::connect). Those parts are in apps/updraft9x, apps/updraft-macos9 and apps/updraft-macosx.
+include(OldHelp)
+updraft_old_help(_help)
 updraft_add_library(legacy
-  SOURCES src/Paths.cpp include/updraft/legacy/Paths.h src/Address.cpp include/updraft/legacy/Address.h
+  SOURCES "${_help}" src/HelpText.cpp include/updraft/legacy/HelpText.h src/Paths.cpp include/updraft/legacy/Paths.h src/Address.cpp include/updraft/legacy/Address.h
           src/Entry.cpp src/Proxy.cpp src/ProxySettings.cpp include/updraft/legacy/Proxy.h include/updraft/legacy/ProxySettings.h src/RandomPool.cpp include/updraft/legacy/RandomPool.h src/Download.cpp include/updraft/legacy/Download.h src/Blocks.cpp src/Files.cpp include/updraft/legacy/Files.h
           src/Config.cpp src/Reader.cpp include/updraft/legacy/Config.h include/updraft/legacy/Product.h src/Attempt.cpp src/CommandsReader.cpp src/MemberReader.cpp src/MessagesReader.cpp src/ProductReader.cpp src/SelfServiceReader.cpp src/SoftwareReader.cpp src/State.cpp src/StateFile.cpp include/updraft/legacy/Attempt.h include/updraft/legacy/Later.h include/updraft/legacy/ProductState.h include/updraft/legacy/State.h include/updraft/legacy/StateFile.h
           src/Commands.cpp include/updraft/legacy/Commands.h src/Collector.cpp src/StoredZstd.cpp include/updraft/legacy/Collector.h

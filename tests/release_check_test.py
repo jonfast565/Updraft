@@ -93,4 +93,9 @@ for platform, name, book in (("windows-x64", "updraft-1.2.3-windows-x64.upkg", "
         check = module.Check(".", "1.2.3", "c")
         check.contents(platform, name, {"licences.txt": bytes, **({book: bytes} if there else {})})
         assert bool(check.faults) != there, check.faults
+for name, wanted in (("updraft-1.2.3-windows9x-x86.upkg", {"Updraft.hlp"}), ("Updraft-1.2.3-windows-3.1-to-me.zip", {"Updraft.hlp"}), ("updraft-1.2.3-macos9-ppc.upkg", set()),
+                     ("Updraft-Setup-1.2.3-windows-95-to-nt4.exe: windowsnt-x86", {"Updraft.hlp", "Updraft.chm"})):
+    check = module.Check(".", "1.2.3", "c")
+    check.contents("old-systems", name, {"licences.txt": bytes})
+    assert {book for book in ("Updraft.hlp", "Updraft.chm") if any(book in fault for fault in check.faults)} == wanted, check.faults
 print("check.py stops what it should")

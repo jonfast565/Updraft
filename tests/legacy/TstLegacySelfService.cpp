@@ -5,6 +5,7 @@
 #include "updraft/legacy/CentralSettings.h"
 #include "updraft/legacy/Cli.h"
 #include "updraft/legacy/Contents.h"
+#include "updraft/legacy/HelpText.h"
 #include "updraft/model/HelpRequest.h"
 
 using namespace updraft;
@@ -451,8 +452,32 @@ public:
             REQUIRE_MESSAGE(!legacy::Programs::ofWindows(ones), ones);
         }
     }
+
+    // The help as text, for windows whose system has no viewer for it.
+    void theHelp()
+    {
+        const auto topics = legacy::HelpText::topics();
+
+        REQUIRE(topics.size() == 6);
+        CHECK(topics[0].name == "updates");
+        CHECK(topics[0].title == "Updates");
+
+        for (const auto& topic : topics)
+        {
+            CHECK_MESSAGE(topic.text.find_first_of("*[]#") == std::string::npos, topic.text);
+            CHECK(topic.text.find("DO IT\n\n") != std::string::npos);
+            CHECK(topic.text.size() < 8000); // the text fields of old Macs take 32,000
+        }
+
+        CHECK(legacy::HelpText::plain("# A\n\n## See also\n\n- [**B**](help:b)\n") == "A\n\nSEE ALSO\n\n- B");
+        CHECK(legacy::HelpText::plain("### Why?\n\nSo.\n\n### And?\n") == "Why?\nSo.\n\nAnd?");
+        CHECK(legacy::HelpText::plain("## Do [it").find("DO IT") == 0); // whatever is written, it ends
+        CHECK(topics[legacy::HelpText::of(Contents::Tab::Software)].title == "Get software");
+        CHECK(topics[legacy::HelpText::of(Contents::Tab::Programs)].title == "This computer");
+    }
 };
 
+UPDRAFT_CASE(TstLegacySelfService, theHelp)
 UPDRAFT_CASE(TstLegacySelfService, askingForHelp)
 UPDRAFT_CASE(TstLegacySelfService, aFailedCheckDoesNotLoseARequest)
 UPDRAFT_CASE(TstLegacySelfService, theQuestion)

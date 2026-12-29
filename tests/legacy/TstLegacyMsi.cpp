@@ -269,6 +269,11 @@ public:
         REQUIRE(contains(wxs, "ServiceInstall Name=\"Updraft\""));
         REQUIRE(contains(wxs, "Name=\"InstalledBy\" Type=\"string\" Value=\"msi\""));
 
+        for (const char* book : { "Updraft.hlp", "Updraft.chm" }) // HelpViewer opens them
+        {
+            REQUIRE_MESSAGE(contains(wxs, book), book);
+        }
+
         for (const char* newer : { "Bitness=\"", "MsiRMFilesInUse", "Segoe", "64Folder" })
         {
             REQUIRE_MESSAGE(!contains(wxs, newer), newer);

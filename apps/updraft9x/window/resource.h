@@ -3,7 +3,7 @@
 // | Description: Windows: the resource numbers of the old client's icons, menus, dialogs and         |
 // |              commands.                                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #define IDI_UPDRAFT 1
@@ -51,6 +51,7 @@
 #define IDM_BY_STATE 131
 #define IDM_SHOW_ALL 132
 #define IDM_SETTINGS 133
+#define IDM_HELP 134
 #define IDM_SUBJECT 140        // and the next ones: in the order of HelpRequest::subjects()
 
 #define IDC_LIST 201

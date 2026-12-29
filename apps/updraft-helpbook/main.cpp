@@ -2,16 +2,35 @@
 
 #include <cstdio>
 #include <exception>
+#include <map>
 #include <string>
 
-// updraft-helpbook apple|chm <help folder> <folder for the pages>
+// updraft-helpbook apple|chm|winhelp <help folder> <folder for the pages>
 int main(int argc, char** argv)
 {
-    const std::string kind = argc == 4 ? argv[1] : "";
+    using Write = bool (HelpBookWriter::*)(std::string*) const;
 
-    if (kind != "apple" && kind != "chm")
+    static const std::map<std::string, Write> kKinds =
     {
-        std::fputs("updraft-helpbook apple|chm <help folder> <folder for the pages>\n", stderr);
+        {
+            "apple",
+            &HelpBookWriter::apple
+        },
+        {
+            "chm",
+            &HelpBookWriter::chm
+        },
+        {
+            "winhelp",
+            &HelpBookWriter::winHelp
+        }
+    };
+
+    const auto kind = kKinds.find(argc == 4 ? argv[1] : "");
+
+    if (kind == kKinds.end())
+    {
+        std::fputs("updraft-helpbook apple|chm|winhelp <help folder> <folder for the pages>\n", stderr);
         return 2;
     }
 
@@ -20,7 +39,7 @@ int main(int argc, char** argv)
         const HelpBookWriter writer(argv[2], argv[3]);
         std::string why;
 
-        if (kind == "apple" ? writer.apple(&why) : writer.chm(&why))
+        if ((writer.*kind->second)(&why))
         {
             return 0;
         }

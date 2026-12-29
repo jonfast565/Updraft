@@ -3,10 +3,11 @@
 // | Description: The one window: a dialog of Windows' own controls (window.rc), filled from          |
 // |              legacy::Contents, and the client doing the work.                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ClientProcess.h"
+#include "HelpViewer.h"
 #include "ShelfView.h"
 #include "Tray.h"
 #include "WinPrograms.h"
@@ -40,6 +41,7 @@ private:
     explicit MainWindow(std::string folder)
         : m_client(folder),
           m_folder(folder),
+          m_help(folder),
           m_shelf(m_contents, m_client, folder)
     {}
 
@@ -93,6 +95,7 @@ private:
     void start(Action action, const std::string& answer = {});
     void watch(); // the client's end
     void about() const;
+    void help(); // about the open page
     void settings();
 
     void say(const std::string& what, UINT icon) const { MessageBoxA(m_window, what.c_str(), "Updraft", MB_OK | icon); }
@@ -117,6 +120,7 @@ private:
     UINT m_taskbar = 0; // the message of a taskbar that started again
     int m_ready = 0;    // updates that were ready at the last look
     legacy::Contents m_contents;
+    HelpViewer m_help;
     ShelfView m_shelf;
     WinPrograms m_programs;
     HMENU m_subjects = nullptr;

@@ -1,5 +1,6 @@
 #import "Controller.h"
 
+#import "HelpPanel.h"
 #import "MainView.h"
 #include "Question.h"
 #import "SettingsPanel.h"
@@ -40,6 +41,7 @@ using Action = updraft::legacy::Contents::Action;
     [m_looks invalidate];
     [NSObject cancelPreviousPerformRequestsWithTarget:self];
     [[m_view tabs] setDelegate:nil];
+    [m_help release];
     [m_window release];
     [m_view release];
     delete m_client;
@@ -280,6 +282,21 @@ using Action = updraft::legacy::Contents::Action;
     {
         [self reload]; // saving them checks as well
     }
+}
+
+- (void)help:(id)sender
+{
+    (void)sender;
+
+    NSTabView* tabs = [m_view tabs];
+    const auto page = Contents::Tab([tabs indexOfTabViewItem:[tabs selectedTabViewItem]]);
+
+    if (!m_help)
+    {
+        m_help = [[HelpPanel alloc] init];
+    }
+
+    [m_help open:updraft::legacy::HelpText::of(page)];
 }
 
 - (void)check:(id)sender

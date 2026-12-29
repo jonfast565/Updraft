@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 
 #include "Controls.h"
+#include "HelpWindow.h"
 #include "MacFile.h"
 #include "MacSystem.h"
 #include "SettingsWindow.h"
@@ -501,6 +502,30 @@ void MainWindow::askForHelp(int subject)
     act(Action::Help);
 }
 
+// What happens to this window while another one is open.
+void MainWindow::behind(const EventRecord& e)
+{
+    if (e.what == updateEvt)
+    {
+        update();
+    }
+
+    if (e.what == activateEvt)
+    {
+        activate(e.modifiers & activeFlag);
+    }
+}
+
+void MainWindow::help()
+{
+    const auto prompt = [this](EventRecord& e)
+    {
+        behind(e);
+    };
+
+    HelpWindow::run(legacy::HelpText::of(m_tab), prompt);
+}
+
 void MainWindow::settings()
 {
     if (m_contents.isBusy())
@@ -510,15 +535,7 @@ void MainWindow::settings()
 
     const auto prompt = [this](EventRecord& e)
     {
-        if (e.what == updateEvt)
-        {
-            update();
-        }
-
-        if (e.what == activateEvt)
-        {
-            activate(e.modifiers & activeFlag);
-        }
+        behind(e);
     };
 
     SettingsWindow::run(m_cli, m_host, m_folder, prompt);

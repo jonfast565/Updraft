@@ -9,6 +9,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 CTL="${CTL:-$HERE/../../build/mac-debug/apps/updraftctl/updraftctl}"
 [ $# -eq 4 ] || { sed -n 2,6p "$0"; exit 2; }
 KIND=$1 BUILD=$2 VERSION=$3 OUT=$4
+case $KIND in windows*) [ -f "$BUILD/Updraft.hlp" ] || { echo "make-installer.sh: no Updraft.hlp in $BUILD: run tools/oldsystems/make-help.sh" >&2; exit 1; };; esac
 AT=$(mktemp -d "${TMPDIR:-/tmp}/updraft-setup.XXXXXX"); trap 'rm -rf "$AT"' EXIT
 
 package() {   # platform, then its files
@@ -25,7 +26,7 @@ package() {   # platform, then its files
   "$CTL" package "$HERE/setup.uds" -p "$platform" --payload "$AT/$platform" --compression gzip -D "VERSION=$VERSION" ${more[@]+"${more[@]}"} -o "$AT/$platform.upkg"
 }
 
-windows9x() { package windows9x-x86 "$BUILD/updraft9x.exe" "$BUILD/updraft3.exe" "$BUILD/updrwin3.exe" "$BUILD/uninst3.exe" "$BUILD/updinput.exe" "$BUILD/Updraft.exe" "$BUILD/roots.pem"; }
+windows9x() { package windows9x-x86 "$BUILD/updraft9x.exe" "$BUILD/updraft3.exe" "$BUILD/updrwin3.exe" "$BUILD/uninst3.exe" "$BUILD/updinput.exe" "$BUILD/Updraft.exe" "$BUILD/Updraft.hlp" "$BUILD/roots.pem"; }
 
 windows31() {
   windows9x
@@ -34,7 +35,7 @@ windows31() {
 
 windows() {
   windows9x
-  package windowsnt-x86 "$BUILD/nt/updraftnt.exe" "$BUILD/nt/Updraft.exe" "$BUILD/nt/roots.pem"
+  package windowsnt-x86 "$BUILD/nt/updraftnt.exe" "$BUILD/nt/Updraft.exe" "$BUILD/nt/Updraft.hlp" "$BUILD/nt/Updraft.chm" "$BUILD/nt/roots.pem"
   python3 "$HERE/box.py" "$BUILD/setup.exe" "$VERSION" "$OUT" "windows9x-x86=$AT/windows9x-x86.upkg" "windowsnt-x86=$AT/windowsnt-x86.upkg"
 }
 

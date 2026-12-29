@@ -48,6 +48,8 @@
     <Feature Id="Main" Title="Updraft" Description="Keeps this computer's software up to date" AllowAbsent="no" AllowAdvertise="no">
       <ComponentRef Id="Client" />
       <ComponentRef Id="Window" />
+      <ComponentRef Id="HelpOfXp" />
+      <ComponentRef Id="HelpOfVista" />
       <ComponentRef Id="Authorities" />
       <ComponentRef Id="LicencesOfOthers" />
       <ComponentRef Id="Registration" />
@@ -65,6 +67,14 @@
       <File Id="Updraft.exe" Source="$(Client)\Updraft.exe" KeyPath="yes">
         <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Updraft" Description="Updraft software updates" WorkingDirectory="INSTALLFOLDER" Advertise="no" />
       </File>
+    </Component>
+
+    <!-- WinHelp's book for Windows 2000 to 2003, and the one for those after it. Both are there: a Windows can be upgraded. -->
+    <Component Id="HelpOfXp" Directory="INSTALLFOLDER">
+      <File Id="Updraft.hlp" Source="$(Client)\Updraft.hlp" KeyPath="yes" />
+    </Component>
+    <Component Id="HelpOfVista" Directory="INSTALLFOLDER">
+      <File Id="Updraft.chm" Source="$(Client)\Updraft.chm" KeyPath="yes" />
     </Component>
 
     <Component Id="Authorities" Directory="INSTALLFOLDER">

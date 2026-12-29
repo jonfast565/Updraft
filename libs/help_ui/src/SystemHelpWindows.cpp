@@ -20,7 +20,8 @@ bool SystemHelp::open(const QString& topic)
         return false;
     }
 
-    return QProcess::startDetached(viewer, { QDir::toNativeSeparators(book) + u"::/" + topic + u".html" });
+    return QProcess::startDetached(
+        viewer, { QDir::toNativeSeparators(book) + QStringLiteral("::/") + topic + QStringLiteral(".html") });
 }
 
 } // namespace updraft::help_ui

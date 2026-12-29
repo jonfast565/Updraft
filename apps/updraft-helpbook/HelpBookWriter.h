@@ -20,6 +20,7 @@ public:
     HelpBookWriter(std::filesystem::path from, std::filesystem::path to);
     bool apple(std::string* why) const;
     bool chm(std::string* why) const;
+    bool winHelp(std::string* why) const;
 
 private:
     std::optional<updraft::help::HelpBook> book(std::string* why) const;

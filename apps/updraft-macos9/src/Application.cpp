@@ -43,6 +43,7 @@ void Application::start()
     InitCursor();
     SetMenuBar(GetNewMBar(kMenuBar));
     AppendResMenu(GetMenuHandle(kAppleMenu), 'DRVR');
+    placeHelp();
 
     for (short i = 0; i < legacy::Shelf::kFilters; ++i)
     {
@@ -168,12 +169,32 @@ void Application::meanwhile(EventRecord& e)
     }
 }
 
+// From System 7 on there is a Help menu that belongs to the system, before that only the Apple menu.
+void Application::placeHelp()
+{
+    MenuHandle help = nullptr;
+
+    if (macos9::MacSystem::before7() || HMGetHelpMenuHandle(&help) != noErr || !help)
+    {
+        return;
+    }
+
+    AppendMenu(help, "\pUpdraft Help/?");
+    s_helpItem = CountMItems(help);
+    DeleteMenuItem(GetMenuHandle(kAppleMenu), kAboutHelpItem);
+}
+
+bool Application::asksForHelp(short menu, short item)
+{
+    return s_helpItem ? menu == kHMHelpMenuID && item == s_helpItem : menu == kAppleMenu && item == kAboutHelpItem;
+}
+
 void Application::menuMeanwhile(long choice)
 {
     const short menu = short(choice >> 16);
     const short item = short(choice & 0xffff);
 
-    if (menu == kAppleMenu && item > 1)
+    if (menu == kAppleMenu && item > 1 && !asksForHelp(menu, item))
     {
         openDeskAccessory(item);
     }
@@ -261,6 +282,12 @@ void Application::key(const EventRecord& e)
 {
     const char c = char(e.message & charCodeMask);
 
+    // with Command held, a Mac gives the character without Shift
+    if (c == kHelpKey || ((e.modifiers & cmdKey) && (c == '?' || c == '/')))
+    {
+        return m_window.help();
+    }
+
     if (e.modifiers & cmdKey)
     {
         return restItems(), menu(MenuKey(c));
@@ -316,6 +343,10 @@ void Application::menu(long choice)
     if (menu == kAppleMenu && item == 1)
     {
         about();
+    }
+    else if (asksForHelp(menu, item))
+    {
+        m_window.help();
     }
     else if (menu == kAppleMenu)
     {

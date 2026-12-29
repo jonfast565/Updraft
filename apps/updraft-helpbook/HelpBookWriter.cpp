@@ -2,6 +2,7 @@
 
 #include "updraft/help_book/ChmProject.h"
 #include "updraft/help_book/WebBook.h"
+#include "updraft/help_book/WinHelpProject.h"
 
 #include <algorithm>
 #include <fstream>
@@ -35,6 +36,13 @@ bool HelpBookWriter::chm(std::string* why) const
     const auto pages = help_book::WebBook::pages(*help);
 
     return write(pages, why) && write(help_book::ChmProject::files(*help, pages, pictures()), why) && copyPictures(why);
+}
+
+bool HelpBookWriter::winHelp(std::string* why) const
+{
+    const auto help = book(why);
+
+    return help && write(help_book::WinHelpProject::files(*help), why);
 }
 
 std::optional<help::HelpBook> HelpBookWriter::book(std::string* why) const

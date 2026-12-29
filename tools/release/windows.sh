@@ -25,6 +25,7 @@ if [ "$ARCH" = x64 ]; then
   [ -x "$WIN9X_TOOLCHAIN_DIR/prefix/bin/i686-w64-mingw32-g++" ] || die "no compiler for old Windows: run tools/win9x/build-toolchain.sh"
   cmake -S "$SRC/apps/updraft9x" -B "$client" "-DCMAKE_TOOLCHAIN_FILE=$SRC/cmake/toolchains/windows9x.cmake"
   cmake --build "$client" -j "${JOBS:-$(( $(sysctl -n hw.ncpu) * 5 / 8 ))}"
+  HELPBOOK="${HELPBOOK:-$WORK/mac-arm64/apps/updraft-helpbook/updraft-helpbook}" "$SRC/tools/oldsystems/make-help.sh" "$client"
 fi
 if ! "$VM" ssh "exit 0" 2>/dev/null </dev/null; then started=1; "$VM" start; fi
 "$VM" send
@@ -32,7 +33,7 @@ at="$(mktemp -d)"; sed 's/$/\r/' "$HERE/windows-release.cmd" > "$at/windows-rele
 COPYFILE_DISABLE=1 tar --no-xattrs -cf - -C "$at" windows-release.cmd | "$VM" ssh 'tar -xf - -C C:\updraft-build'
 if [ -n "$client" ]; then
   "$VM" ssh 'rmdir /s /q C:\updraft-build\old-client 2>nul & mkdir C:\updraft-build\old-client' </dev/null
-  COPYFILE_DISABLE=1 tar --no-xattrs -cf - -C "$client/nt" updraftnt.exe Updraft.exe roots.pem | "$VM" ssh 'tar -xf - -C C:\updraft-build\old-client'
+  COPYFILE_DISABLE=1 tar --no-xattrs -cf - -C "$client/nt" updraftnt.exe Updraft.exe Updraft.hlp Updraft.chm roots.pem | "$VM" ssh 'tar -xf - -C C:\updraft-build\old-client'
 fi
 "$VM" ssh 'rmdir /s /q C:\updraft-build\help 2>nul & mkdir C:\updraft-build\help' </dev/null
 COPYFILE_DISABLE=1 tar --no-xattrs -cf - -C "$(dirname "$help")" "$(basename "$help")" | "$VM" ssh 'tar -xf - -C C:\updraft-build\help'

@@ -54,7 +54,7 @@ function(updraft_old_windows client window nt)
   target_include_directories(${client} PRIVATE window)
   target_link_libraries(${client} PRIVATE updraft_legacy_core gdi32)
   target_compile_options(${client} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wno-cast-function-type>)
-  add_executable(${window} WIN32 window/main.cpp window/MainWindow.cpp window/MainWindow.h window/ShelfView.cpp window/ShelfView.h window/AskDialog.cpp window/AskDialog.h window/ListLook.cpp window/ListLook.h window/PageRow.cpp window/PageRow.h window/SettingsDialog.cpp window/SettingsDialog.h window/SettingsPlaces.h window/Tray.cpp window/Tray.h
+  add_executable(${window} WIN32 window/main.cpp window/MainWindow.cpp window/MainWindow.h window/ShelfView.cpp window/ShelfView.h window/AskDialog.cpp window/AskDialog.h window/HelpViewer.cpp window/HelpViewer.h window/ListLook.cpp window/ListLook.h window/PageRow.cpp window/PageRow.h window/SettingsDialog.cpp window/SettingsDialog.h window/SettingsPlaces.h window/Tray.cpp window/Tray.h
     window/ClientProcess.cpp window/ClientProcess.h window/Process.cpp window/WinPrograms.cpp window/WinPrograms.h window/Service.cpp window/WinServices.cpp window/WinServicesCalls.cpp window/WinServices.h window/resource.h window/Look.h window/window.rc src/NtJob.cpp src/NtSystem.cpp src/SystemDll.cpp src/NtJob.h src/NtSystem.h src/Older.cpp)
   set_target_properties(${window} PROPERTIES OUTPUT_NAME Updraft)
   target_compile_definitions(${window} PRIVATE UPDRAFT_VERSION="${PROJECT_VERSION}")

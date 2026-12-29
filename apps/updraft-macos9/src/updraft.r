@@ -26,9 +26,10 @@ resource 'BNDL' (128) { 'UpDr', 0, { 'ICN#', { 0, 128 }, 'FREF', { 0, 128 } } };
 resource 'MBAR' (128) { { 128, 129, 130, 132, 131 }; };
 
 resource 'MENU' (128) {
-	128, textMenuProc, 0x7FFFFFFD, enabled, apple,
+	128, textMenuProc, 0x7FFFFFFB, enabled, apple,
 	{
 		"About Updraft\$C9", noIcon, noKey, noMark, plain;
+		"Updraft Help", noIcon, "?", noMark, plain;
 		"-", noIcon, noKey, noMark, plain;
 	}
 };

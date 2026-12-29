@@ -52,7 +52,8 @@ QT_LIBRARY = re.compile(r"(?:^|/)(?:lib)?Qt6?([A-Z][A-Za-z0-9]*)(?:\.framework/|
 QT_NEVER = re.compile(r"virtualkeyboard|qtquick3d|qtcharts|qtlottie|qtgraphs", re.I)
 MACHINE = {"x64": 0x8664, "arm64": 0xAA64, "x86": 0x14C}
 BOXES = {"windows-3.1.exe": {"windows9x-x86"}, "nt4.exe": {"windows9x-x86", "windowsnt-x86"}, "powerpc.bin": {"macos9-ppc"}, "68k.bin": {"macos9-m68k"}}   # the clients in each installer for old systems
-HELP = [("mac-", r"updraft-(window|fleet)-\d", "Updraft.help/Contents/Info.plist"), ("windows-", r"updraft-(fleet-)?\d", "bin/Updraft.chm")]   # the packages of programs with a window
+HELP = [("mac-", r"updraft-(window|fleet)-\d", "Updraft.help/Contents/Info.plist"), ("windows-", r"updraft-(fleet-)?\d", "bin/Updraft.chm"),
+        ("old-systems", r".*(windows9x-x86|windowsnt-x86|windows-3\.1-to-me|windows-nt-3)", "Updraft.hlp"), ("old-systems", r".*(windowsnt-x86|windows-nt-3)", "Updraft.chm")]   # the packages of programs with a window
 BOX = b"UPDRAFT-BOX-1\n"   # tools/oldsystems/box.py
 
 

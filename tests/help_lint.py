@@ -30,6 +30,18 @@ def shown(root):
     return found
 
 
+OLD = ("apps/updraft9x/window/window.rc", "apps/updraft-macosx/window/MainMenu.mm", "apps/updraft-macos9/src/updraft.r", "libs/legacy/src/Contents.cpp", "libs/legacy/src/SettingsBook.cpp")
+
+
+def shown_on_old(root):
+    """The texts of the old clients' windows, without the marks of keys: "&Check Now\\tF5" is Check Now."""
+    found = set()
+    for name in OLD:
+        for text in LITERAL.findall((root / name).read_text(encoding="utf-8")):
+            found.add(re.sub(r"\\t.*", "", text).replace("&", "").replace(r"\$C9", "...").rstrip(":"))
+    return found
+
+
 def topics_asked(root):
     """The articles that windows open by name: a bubble's More, and the steps of a new fleet."""
     for folder in WINDOWS:
@@ -44,10 +56,16 @@ def misses(root):
         if not (root / "help" / f"{name}.md").is_file():
             yield f"{where}: there is no article {name}"
     texts = shown(root)
+    old = shown_on_old(root)
     patterns = [re.compile(re.sub(r"%\d", ".+", re.escape(text).replace("\\%", "%"))) for text in texts if "%" in text and len(re.sub(r"%\d", "", text)) > 3]
-    for path in sorted((root / "help").glob("*.md")):
+    for path in sorted((root / "help").rglob("*.md")):
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            where = f"help/{path.name}:{number}"
+            where = f"{path.relative_to(root).as_posix()}:{number}"
+            if path.parent.name == "old":
+                if not line.isascii():
+                    yield f"{where}: old systems show plain ASCII only"
+                yield from (f"{where}: no old window says “{name}”" for name in BOLD.findall(line) if name not in old)
+                continue
             for name in BOLD.findall(line):
                 if name not in texts and not any(pattern.fullmatch(name) for pattern in patterns):
                     yield f"{where}: no window says “{name}”"

@@ -2,7 +2,7 @@
 // | File:        Controller.h                                                                        |
 // | Description: The one window, and updraft-client doing the work.                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ClientTask.h"
@@ -11,6 +11,7 @@
 
 #import <Cocoa/Cocoa.h>
 
+@class HelpPanel;
 @class MainView;
 
 // The one window, and updraft-client doing the work.
@@ -21,6 +22,7 @@
     std::string* m_folder;
     NSWindow* m_window;
     MainView* m_view;
+    HelpPanel* m_help; // once it was opened
     updraft::macosx::MacPrograms* m_programs;
 
     // the second: while the programs are open
@@ -32,6 +34,7 @@
 - (std::string)file:(const std::string&)name; // of the client's folder
 - (void)about:(id)sender;
 - (void)settings:(id)sender;
+- (void)help:(id)sender; // about the open page
 - (void)check:(id)sender;
 - (void)updateAll:(id)sender;
 - (void)pause:(id)sender;   // or resumes

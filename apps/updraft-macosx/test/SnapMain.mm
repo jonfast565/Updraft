@@ -4,6 +4,7 @@
 //    presses) and wait for the client
 //   press:SECONDS (the same, only so long)   press:Title (a button by its name)   icons   list   sort:N   all
 //   seek:TEXT find:TEXT (in the open tab: updates or history)   return (the key, in that field)
+//   help:PAGE,OUT.png (a picture of the help, too)
 //   settings:FOLDER (opens the settings of that client; what follows with "set-" is done there)   set-names: (says
 //   them)   set-view:N   set-row:N   set-pick:N   set-check:0|1 set-type:TEXT   set-press:Title   set-shot:OUT.png
 //   filter:N,CHOICE (0 category, 1 state, 2 publisher)   type:TEXT and key:NUMBER (to the software)   shot:OUT.png (one

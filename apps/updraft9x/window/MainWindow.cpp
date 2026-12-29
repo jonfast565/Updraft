@@ -234,6 +234,7 @@ bool MainWindow::handle(UINT message, WPARAM w, LPARAM l)
         close();
         return true;
     case WM_DESTROY:
+        m_help.close(m_window);
         m_tray.remove();
         PostQuitMessage(0);
         return true;
@@ -515,6 +516,11 @@ void MainWindow::menuCommand(int id)
     if (id == IDM_SETTINGS)
     {
         settings();
+    }
+
+    if (id == IDM_HELP)
+    {
+        help();
     }
 
     if (id == IDM_ABOUT)
@@ -1131,6 +1137,15 @@ void MainWindow::settings()
     if (!m_contents.isBusy())
     {
         reload(); // saving them checks as well
+    }
+}
+
+void MainWindow::help()
+{
+    const auto topics = legacy::HelpText::topics();
+    if (!m_help.open(m_window, topics[std::size_t(legacy::HelpText::of(m_tab))]))
+    {
+        say("The help isn't in Updraft's folder.", MB_ICONINFORMATION);
     }
 }
 

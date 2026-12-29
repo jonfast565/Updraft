@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Gets Open Watcom 2, the compiler for the 16-bit part of the client for Windows 3.1 (apps/updraft9x/win16), into build/watcom of the main
-# checkout: what the build uses of it, and its licence (Sybase Open Watcom Public License).
+# checkout: what the build uses of it, the help compiler (only there for Linux: make-help.sh runs it in Docker), and its licence (Sybase Open Watcom Public License).
 #   tools/win9x/get-watcom.sh [ARCHIVE]     with an archive that is there already, nothing is downloaded (155 MB)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -13,5 +13,5 @@ case "$(uname -sm)" in "Darwin arm64") TOOLS=armo64 ;; Darwin*) TOOLS=bino64 ;; 
 [ -f "$FILE" ] || { mkdir -p "$(dirname "$FILE")"; curl -fsSL --retry 2 -o "$FILE.part" "$URL"; mv "$FILE.part" "$FILE"; }
 echo "$SHA  $FILE" | shasum -a 256 -c - >/dev/null || { echo "$FILE does not match its pinned SHA-256" >&2; exit 1; }
 mkdir -p "$AT"
-tar -xf "$FILE" -C "$AT" "./$TOOLS" ./h ./lib286 ./license.txt
+tar -xf "$FILE" -C "$AT" "./$TOOLS" ./h ./lib286 ./license.txt ./binl64/whc
 echo "Open Watcom is in $AT"

@@ -2,12 +2,14 @@
 #include "support/Test.h"
 #include "updraft/help_book/ChmProject.h"
 #include "updraft/help_book/HelpPage.h"
+#include "updraft/help_book/WinHelpProject.h"
 
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <regex>
+#include <set>
 
 using namespace updraft;
 using help_book::ChmProject;
@@ -17,11 +19,11 @@ using help_book::WebBook;
 class TstHelpPages
 {
 public:
-    static help::HelpBook ours()
+    static help::HelpBook ours(const std::string& folder = "help")
     {
-        const auto reader = [](const std::string& file) -> std::optional<std::string>
+        const auto reader = [&folder](const std::string& file) -> std::optional<std::string>
         {
-            std::ifstream in(std::filesystem::path(UPDRAFT_SOURCE_DIR) / "help" / file, std::ios::binary);
+            std::ifstream in(std::filesystem::path(UPDRAFT_SOURCE_DIR) / folder / file, std::ios::binary);
 
             return in ? std::optional(std::string(std::istreambuf_iterator<char>(in), {})) : std::nullopt;
         };
@@ -108,8 +110,41 @@ public:
             CHECK(text.find("<ul>") != std::string::npos);
         }
     }
+
+    // The compiler for .hlp files says little: each link has to lead to a topic, and nothing may be left open.
+    void theBookForOldWindows()
+    {
+        static const std::regex context("#\\{\\\\footnote ([^}]+)\\}");
+        static const std::regex link("\\{\\\\v ([^}]+)\\}");
+        const auto book = ours("help/old");
+        const std::string rtf = help_book::WinHelpProject::files(book).at("Updraft.rtf");
+        std::set<std::string> there;
+
+        for (std::sregex_iterator it(rtf.begin(), rtf.end(), context), end; it != end; ++it)
+        {
+            there.insert((*it)[1]);
+        }
+
+        CHECK(there.size() == book.topics().size() + 1);
+
+        for (std::sregex_iterator it(rtf.begin(), rtf.end(), link), end; it != end; ++it)
+        {
+            CHECK_MESSAGE(there.contains((*it)[1]), (*it)[1].str());
+        }
+
+        CHECK(std::ranges::count(rtf, '{') == std::ranges::count(rtf, '}'));
+
+        const auto matches = [](char c)
+        {
+            return static_cast<unsigned char>(c) < 0x80;
+        };
+
+        CHECK(std::ranges::all_of(rtf, matches));
+        CHECK(rtf.find("{\\b Check Now}") != std::string::npos);
+    }
 };
 
 UPDRAFT_CASE(TstHelpPages, anArticle)
+UPDRAFT_CASE(TstHelpPages, theBookForOldWindows)
 UPDRAFT_CASE(TstHelpPages, everyLinkLeadsSomewhere)
 UPDRAFT_CASE(TstHelpPages, theProjectNamesEveryFile)

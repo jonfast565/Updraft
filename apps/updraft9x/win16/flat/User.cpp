@@ -978,6 +978,13 @@ extern "C"
         return number(U16("MESSAGEBOX")(W(h), P(text), P(title), W(how & 0x3fff)));
     }
 
+    BOOL WINAPI WinHelpA(HWND h, LPCSTR file, UINT what, ULONG_PTR about)
+    {
+        const Arg with = what == HELP_KEY ? P(reinterpret_cast<const void*>(about)) : L(about);
+
+        return yes(U16("WINHELP")(W(h), P(file), W(what), with));
+    }
+
     BOOL WINAPI MessageBeep(UINT how)
     {
         U16("MESSAGEBEEP")(W(how));
@@ -1176,7 +1183,7 @@ static const Export s_user[] =
     OF(RegisterWindowMessageA), OF(ReleaseCapture), OF(ReleaseDC), OF(ScreenToClient), OF(SendDlgItemMessageA),
     OF(SendMessageA), OF(SetActiveWindow), OF(SetCapture), OF(SetClipboardData), OF(SetCursor), OF(SetDlgItemTextA),
     OF(SetFocus), OF(SetForegroundWindow), OF(SetTimer), OF(SetWindowLongA), OF(SetWindowPos), OF(SetWindowTextA),
-    OF(ShowWindow), OF(TrackPopupMenu), OF(TranslateAcceleratorA), OF(TranslateMessage), OF(VkKeyScanA)
+    OF(ShowWindow), OF(TrackPopupMenu), OF(TranslateAcceleratorA), OF(TranslateMessage), OF(VkKeyScanA), OF(WinHelpA)
 };
 
 const Exports kUser =

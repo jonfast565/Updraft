@@ -152,6 +152,7 @@ A product with `"self": true` is the client: it replaces itself, program and win
 
 ```
 cmake -S apps/updraft9x -B build/win9x-next -DUPDRAFT_BUILD_VERSION=99.0.0 ...
+tools/oldsystems/make-help.sh build/win9x-next
 tools/oldsystems/make-self-package.sh windows9x-x86 build/win9x-next 99.0.0 updraft-99.0.0.upkg
 ```
 
@@ -457,10 +458,20 @@ shows that work goes on. The second one is there when several packages are insta
 
 Windows' and Mac OS X's controls name themselves to screen readers; this is not tried with one.
 
+**Help** opens at the open page. The articles are in `help/old`, shorter than the agent's and in plain ASCII, and each system shows them its own way:
+
+| System | Shown by | Opens with |
+|---|---|---|
+| Windows 3.1 to XP, NT 3.1 to 4 | WinHelp, from `Updraft.hlp` beside the program | F1, or the Help menu |
+| Windows Vista to 8.1 | HTML Help, from `Updraft.chm` beside the program: WinHelp is gone there | F1, or the Help menu |
+| Mac OS 7 to 9 | a window of Updraft's, from texts in the program | the system's Help menu, Command-?, or the Help key |
+| System 6 | the same window | the Apple menu, Command-?, or the Help key |
+| Mac OS X | the same as a panel that stays open | the Help menu, Command-? |
+
 - **Verbs**, on Windows and Mac OS X: `check`, `status`, `install PRODUCT`, `install-all`, `pause`, `resume`, `skip PRODUCT`, `unskip PRODUCT`, `later PRODUCT window|2026-12-20T02:00`, `channel PRODUCT NAME`, `rollback PRODUCT`, `reinstall PRODUCT`, `software`, `get PACKAGE`, `remove PACKAGE`, `ask PACKAGE [NOTE]`, `ask-help SUBJECT [NOTE]` (`slow`, `program`, `device`, `network`, `account`, `other`).
-- **Windows**: put the program, its window and `roots.pem` in one folder, on NT and later one that only administrators can change, such as `C:\Program Files\Updraft`. The window stays beside the clock as an icon when it is closed, and says there when an update is ready.
+- **Windows**: put the program, its window, the help (`Updraft.hlp`, `Updraft.chm`) and `roots.pem` in one folder, on NT and later one that only administrators can change, such as `C:\Program Files\Updraft`. The window stays beside the clock as an icon when it is closed, and says there when an update is ready.
 - **Windows 95 to Me**: for a check at every start, put a shortcut to `updraft9x.exe check` in StartUp.
-- **Windows 3.1**: put `updraft9x.exe`, `Updraft.exe`, `updraft3.exe`, `updrwin3.exe`, `updinput.exe` and `roots.pem` in a folder with a short name, and `updrwin3.exe` in the StartUp group. The commands have no screen to write to there: use the window.
+- **Windows 3.1**: put `updraft9x.exe`, `Updraft.exe`, `updraft3.exe`, `updrwin3.exe`, `updinput.exe`, `Updraft.hlp` and `roots.pem` in a folder with a short name, and `updrwin3.exe` in the StartUp group. The commands have no screen to write to there: use the window.
 - **Windows NT 3.1 to 8.1**: `updraftnt.exe service-install` checks every hour, whoever is signed in; `service-remove` ends that. From Vista on take the service, not a shortcut: a program that needs an administrator is not started from StartUp.
 - **Mac OS 9**: put Updraft in a folder of its own; it checks when it opens, so an alias in Startup Items is enough.
 - **Mac OS X**: `sudo ./setup.sh config.jsn` picks the programs for that Mac, installs the client so that only root can change it, and a launchd job that checks every hour. The window asks for an administrator's password before it changes anything.
@@ -560,6 +571,9 @@ cmake -S apps/updraft-macos9 -B build/macos68k -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake
 Neither is on the build Mac. The SDK is in `xcode_3.2.6_and_ios_sdk_4.3.dmg`, for which Apple wants a developer's sign-in. The compiler has to be built: GCC 14 with the assembler and linker of `iains/darwin-xtools`. Its authors
 speak of 10.5 and later only, so 10.4 may need patches.
 
+**The help for Windows:** `tools/oldsystems/make-help.sh build/win9x` puts `Updraft.hlp` and `Updraft.chm` beside the programs, and into `nt`. The scripts that make packages and installers want them there. It needs
+`updraft-helpbook` from the main build (which is made where md4c is: `brew install md4c`), Free Pascal's `chmcmd` (`brew install fpc`), Docker, and Open Watcom's help compiler, which `tools/win9x/get-watcom.sh` fetches; run that again if `build/watcom/binl64/whc` is missing.
+
 **The installers:** `tools/oldsystems/make-installer.sh` for `SETUP.EXE` and Updraft Installer, `apps/updraft-macosx/setup/make-package.sh` for the `.pkg`. The client's package (`setup.uds`) follows the program in the same file, with a list of check sums at the end (`box.py`; on a Mac `mac_box.py`, in the data fork).
 The `.msi` is built in the Windows VM, from the client that the Mac built before: target `updraft_old_msi` with `-DUPDRAFT_OLD_WINDOWS_CLIENT=FOLDER`, or all of it with `tools/release/windows.sh`.
 
@@ -569,6 +583,7 @@ The `.msi` is built in the Windows VM, from the client that the Mac built before
 - `apps/updraft9x/test/setup.sh IMAGE`: `SETUP.EXE` on a copy of a Windows 95 disk image, with a picture of each page. `BUILD=win31-test NEXT=win31-next RUN=setup31` as on Windows 3.1.
 - `apps/updraft9x/test/on31.sh start IMAGE PROGRAM`: a program on a copy of a Windows 3.1 disk image in QEMU, with keys and pictures; `apps/updraft9x/test/setup16.c` is a stand-in for a vendor's 16-bit installer. `tst_pif_file`: how scripts are started there.
 - `apps/updraft-macosx/test/package.sh FOLDER`: what is in the `.pkg`, which Macs it refuses, and its scripts on a made-up folder.
+- `tst_help_pages` (where md4c is): the books for Windows' viewers. `tests/help_lint.py`: what `help/old` calls a button or a menu is called that in the windows. `tst_legacy_self_service`: the texts as the Macs show them, and which page opens which.
 - `tst_stuffit`: the unpacker, with an archive DropStuff made. `tools/oldsystems/mksit.py` packs archives for the other tests.
 - `tst_legacy`, `tst_legacy_choices`, `tst_legacy_packages`, `tst_fuzz_legacy`: the engine with a made-up computer, and damaged settings, records and archives. `tst_legacy` also has what the windows show and when their buttons rest.
 - `tst_legacy_random`: the pool of random numbers.

@@ -19,7 +19,7 @@ BEGIN
     "F", IDM_FIND, VIRTKEY, CONTROL
     VK_TAB, IDM_NEXT_TAB, VIRTKEY, CONTROL
     VK_TAB, IDM_LAST_TAB, VIRTKEY, CONTROL, SHIFT
-    VK_F1, IDM_ABOUT, VIRTKEY
+    VK_F1, IDM_HELP, VIRTKEY
 END
 
 IDR_MENU MENU
@@ -75,12 +75,13 @@ BEGIN
     END
     POPUP "&Help"
     BEGIN
+        MENUITEM "&Updraft Help\tF1", IDM_HELP
         POPUP "Ask for &Help"
         BEGIN
             MENUITEM "", IDM_SUBJECT
         END
         MENUITEM SEPARATOR
-        MENUITEM "&About Updraft\tF1", IDM_ABOUT
+        MENUITEM "&About Updraft", IDM_ABOUT
     END
 END
 

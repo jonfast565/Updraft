@@ -114,6 +114,9 @@ using Action = updraft::legacy::Contents::Action;
     [window addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
     [NSApp setWindowsMenu:window];
 
+    [[help addItemWithTitle:@"Updraft Help" action:@selector(help:) keyEquivalent:@"?"] setTarget:target];
+    [help addItem:[NSMenuItem separatorItem]];
+
     NSMenuItem* ask = [help addItemWithTitle:@"Ask for Help" action:NULL keyEquivalent:@""];
     NSMenu* subjects = [[[NSMenu alloc] initWithTitle:@"Ask for Help"] autorelease];
 
