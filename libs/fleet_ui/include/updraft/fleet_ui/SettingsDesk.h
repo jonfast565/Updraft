@@ -2,12 +2,13 @@
 // | File:        SettingsDesk.h                                                                      |
 // | Description: The Settings page: its sections, and which one is open.                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/AlertsForm.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/FleetDesk.h"
+#include "updraft/fleet_ui/GitHubTokenForm.h"
 #include "updraft/fleet_ui/NoticesDesk.h"
 #include "updraft/fleet_ui/PublishingForm.h"
 #include "updraft/fleet_ui/SavedKeysDesk.h"
@@ -32,6 +33,7 @@ class UPDRAFT_FLEET_UI_EXPORT SettingsDesk : public QObject
     Q_PROPERTY(updraft::fleet_ui::FleetDesk* trust READ trust CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::SavedKeysDesk* keys READ keys CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::PublishingForm* publishing READ publishing CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::GitHubTokenForm* github READ github CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::AlertsForm* alerts READ alerts CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::NoticesDesk* notices READ notices CONSTANT FINAL)
     Q_PROPERTY(bool lighterSessions READ lighterSessions WRITE setLighterSessions NOTIFY changed
@@ -64,6 +66,8 @@ public:
 
     PublishingForm* publishing() { return &m_publishing; }
 
+    GitHubTokenForm* github() { return &m_github; }
+
     AlertsForm* alerts() { return &m_alerts; }
 
     NoticesDesk* notices() { return &m_notices; }
@@ -83,6 +87,7 @@ private:
     FleetDesk m_trust;
     SavedKeysDesk m_keys;
     PublishingForm m_publishing;
+    GitHubTokenForm m_github;
     AlertsForm m_alerts;
     NoticesDesk m_notices;
     RowsModel m_sections;

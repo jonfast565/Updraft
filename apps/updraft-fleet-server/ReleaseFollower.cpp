@@ -139,6 +139,11 @@ std::optional<ReleaseFollower::Answer> ReleaseFollower::handle(const std::string
             };
         }
 
+        for (auto& [key, look] : m_looks)
+        {
+            look.notBefore.reset(); // a limit is of the token
+        }
+
         m_around.audit.changed("release-token", token.empty() ? "removed" : "set", Json(), now);
         lookAtAll();
     }
@@ -348,6 +353,7 @@ void ReleaseFollower::round(bool all)
         look.busy = asked(); // then the next round comes at once
 
         look.coming.clear();
+        m_around.changed();
     }
 }
 
@@ -473,6 +479,7 @@ ReleaseFollower::Outcome ReleaseFollower::settle(Entry* entry, State state, cons
     const std::lock_guard lock(m_around.lock);
 
     m_around.kept.keep(*entry, Time::now());
+    m_around.changed();
     return state == State::Taken ? Outcome::Taken : Outcome::GoOn;
 }
 
@@ -574,7 +581,7 @@ ReleaseFollower::Outcome ReleaseFollower::consider(const Want& w, const Release&
 
     if (!documents.there())
     {
-        return settle(&entry, State::Waiting, "It is not approved: it has no manifest with a signature.");
+        return settle(&entry, State::Waiting, "It has no approved manifest.");
     }
 
     {

@@ -135,7 +135,19 @@ USheet {
                     visible: sheet.form.kind === PackageForm.Release
                     width: parent.width
                     spacing: 8
-                    Line { part: "repo"; label: qsTr("GitHub repository"); example: qsTr("owner/name"); hint: qsTr("Empty: where the machines get their updates.") }
+                    Row {
+                        visible: sheet.form.place === PackageForm.Server
+                        spacing: 4
+                        UChoice { objectName: "packageOrigin"; name: qsTr("Releases"); options: [qsTr("Uploaded"), qsTr("GitHub releases")]; current: sheet.form.origin; onPicked: index => sheet.form.origin = index }
+                        UInfo { about: qsTr("where releases come from"); words: qsTr("Machines get them from the fleet server either way. From GitHub, the server fetches each new release that is approved. You still roll it out.") }
+                    }
+                    FormField {
+                        visible: sheet.form.named
+                        width: parent.width
+                        label: qsTr("GitHub repository")
+                        problem: sheet.wrong.repo ?? ""
+                        SuggestField { objectName: "repo"; width: parent.width; name: qsTr("GitHub repository"); placeholder: qsTr("owner/name"); options: sheet.form.repositories; text: sheet.said.repo ?? ""; wrong: sheet.wrong.repo !== undefined; onEdited: text => sheet.form.set("repo", text) }
+                    }
                     Way { part: "vendor"; text: qsTr("The vendor's own installer may run"); hint: qsTr("It can do anything on the machine.") }
                     Lines { visible: sheet.said.vendor ?? false; part: "hosts"; label: qsTr("Download from these servers"); hint: qsTr("One in each line, such as dl.example.com.") }
                     Lines { visible: sheet.said.vendor ?? false; part: "licenses"; label: qsTr("Licences you accept for everyone"); hint: qsTr("One in each line, as the release names it.") }

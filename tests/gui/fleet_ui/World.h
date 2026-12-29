@@ -3,7 +3,7 @@
 // | Description: The console's software page on a server with a repository, a catalogue and a        |
 // |              service account that may approve.                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../support/FleetPeople.h"
@@ -30,8 +30,9 @@ struct World : Fleet, FleetPeople
 
     SortingDesk* sorting() const { return software()->sorting(); }
 
-    World()
-        : FleetPeople(
+    explicit World(const std::string& api = {})
+        : Fleet(api),
+          FleetPeople(
               [this](AccountsServer& s)
               {
                   serve(s);

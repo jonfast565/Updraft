@@ -3,7 +3,7 @@
 // | Description: One package of the catalogue: what people read about it, who gets it, and what it   |
 // |              may run.                                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/CatalogStore.h"
@@ -37,6 +37,10 @@ class UPDRAFT_FLEET_UI_EXPORT PackageForm : public QObject
     Q_PROPERTY(bool pictured READ pictured NOTIFY changed FINAL)
     Q_PROPERTY(QString pictureProblem READ pictureProblem NOTIFY changed FINAL)
     Q_PROPERTY(int kind READ kind WRITE setKind NOTIFY changed FINAL)
+    Q_PROPERTY(int place READ place NOTIFY changed FINAL) // where releases are published, which decides the two below
+    Q_PROPERTY(int origin READ origin WRITE setOrigin NOTIFY changed FINAL) // how they get into the server's library
+    Q_PROPERTY(bool named READ named NOTIFY changed FINAL)                  // it names a repository
+    Q_PROPERTY(QStringList repositories READ repositories NOTIFY changed FINAL) // of the other packages
     Q_PROPERTY(QStringList managers READ managers CONSTANT FINAL)
     Q_PROPERTY(bool grants READ grants NOTIFY changed FINAL) // saving approves a grant
     Q_PROPERTY(QString verb READ verb NOTIFY changed FINAL)
@@ -57,6 +61,21 @@ public:
         System
     };
     Q_ENUM(Kind)
+
+    enum Place
+    {
+        Server,
+        GitHub,
+        Folder
+    };
+    Q_ENUM(Place)
+
+    enum Origin
+    {
+        Uploaded,
+        Followed // the server fetches them from GitHub
+    };
+    Q_ENUM(Origin)
     using Pick = std::function<QString()>;
     PackageForm(ConsoleCore* core, CatalogStore* store, QObject* parent = nullptr);
 
@@ -103,6 +122,19 @@ public:
         touched();
     }
 
+    int place() const;
+
+    int origin() const { return m_origin; }
+
+    void setOrigin(int origin)
+    {
+        m_origin = origin;
+        touched();
+    }
+
+    bool named() const { return place() == GitHub || (place() == Server && m_origin == Followed); }
+
+    QStringList repositories() const;
     QStringList managers() const;
     bool grants() const;
     QString verb() const;
@@ -161,6 +193,7 @@ private:
     QImage m_shown;
     int m_page = About;
     int m_kind = Release;
+    int m_origin = Uploaded;
     int m_turn = 0;
     bool m_existing = false;
     bool m_noPicture = false;

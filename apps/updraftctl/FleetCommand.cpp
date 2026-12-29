@@ -18,6 +18,7 @@
 #include "MessageOption.h"
 #include "NamedMachines.h"
 #include "PackagesOption.h"
+#include "ReleasesCommand.h"
 #include "ResultsCommand.h"
 #include "RolloutCommand.h"
 #include "RulesCommand.h"
@@ -130,6 +131,8 @@ const char* const kUsageText =
     "       updraftctl fleet push ... --action run-script --script FILE [--interpreter NAME] [--arg A ...] [--timeout-min N] [--check NAME:KIND:VALUE ...]\n"
     "                             (only the machines and whoever approves can read it; --leave-out: without machines nobody vouched for)\n"
     "       updraftctl fleet push ... --action run-script ... (--at TIME [--on DAYS] | --every MIN | --when \"every other Friday at 09:00\" [--from DATE]) --until DATE   (by itself)\n"
+    "       updraftctl fleet releases [--check] [--json]                    (the server's library, and what it fetches from GitHub)\n"
+    "       updraftctl fleet github-token [--token-file FILE | --forget]    (what the server reads private repositories with)\n"
     "       updraftctl fleet schedules [--ended] [--json]                   (every script that runs by itself)\n"
     "       updraftctl fleet push ... --wait [--timeout T] [--format text|csv|json] [--group-output]   (then the combined results of every machine)\n"
     "       updraftctl fleet results --server URL COMMAND... [--wait] ...   (the same for an earlier push; see results --help)\n"
@@ -728,6 +731,14 @@ const std::map<std::string, FleetCommand::Command>& FleetCommand::commands()
         {
             "changes",
             &ChangesCommand::run
+        },
+        {
+            "releases",
+            &ReleasesCommand::releases
+        },
+        {
+            "github-token",
+            &ReleasesCommand::githubToken
         },
         {
             "schedules",

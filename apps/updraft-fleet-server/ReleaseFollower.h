@@ -66,7 +66,8 @@ public:
         Repository& repository;
         FollowedReleases& kept;
         AuditLog& audit;
-        std::string folder; // the update folder
+        std::string folder;            // the update folder
+        std::function<void()> changed; // it stands differently with one of them; under the lock
     };
 
     ReleaseFollower(Options o, Around around)

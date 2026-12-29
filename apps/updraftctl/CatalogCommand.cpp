@@ -37,7 +37,11 @@ CommandLine CatalogCommand::options()
         .add({ "message", "text", "With --repo: the commit's message", "" })
         .add({ "path", "path", "Where the policy is; the catalogue lies beside it", "channels.json" })
         .add({ "key", "file", "The key to approve with (default: the one saved on this computer)", "" })
-        .add({ "github", "owner/repo", "grant: its releases are there, instead of in the update folder", "" })
+        .add(
+        {
+            "github", "owner/repo",
+            "grant: its releases are there; a fleet server fetches them, machines without one read them there", ""
+        })
         .add({ "vendor-installer", "", "grant: the vendor's own installer may run, not only Updraft packages", "" })
         .add({ "vendor-host", "host", "grant: its downloads may come from here (repeatable)", "", {}, true })
         .add({ "license", "text", "grant: this licence is accepted for the machines (repeatable)", "", {}, true })

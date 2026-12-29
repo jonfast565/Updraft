@@ -13,9 +13,9 @@
 // The server's settings in a JSON file, for an installed service: its secrets stay out of the command line, where any
 // local user could read them (`sc qc`, `ps`). Keys mirror the options: bind, port, data, db_url,
 // tls, tls_key, trusted_proxies (addresses and networks whose X-Forwarded-For counts), live (the
-// transports of the live channel, best first), desk, desk_port, desk_url, updates (a folder), root (a file),
-// old_clients_port, updates_port, gopher_port, updates_bind, sso (accounts::SsoConfig), and the housekeeping ones:
-// keep_output_days, max_output_mib, keep_reports_days, keep_commands_days, keep_audit_days, webhook,
+// transports of the live channel, best first), desk, desk_port, desk_url, updates (a folder), github_api, root (a
+// file), old_clients_port, updates_port, gopher_port, updates_bind, sso (accounts::SsoConfig), and the housekeeping
+// ones: keep_output_days, max_output_mib, keep_reports_days, keep_commands_days, keep_audit_days, webhook,
 // webhook_secret_file, metrics_token_file, syslog. A relative path is beside the file.
 //
 //   {"bind": "127.0.0.1", "port": 8444, "data": "fleet.sqlite"}

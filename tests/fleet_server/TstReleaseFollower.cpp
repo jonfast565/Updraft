@@ -1,8 +1,10 @@
 // The fleet server fetches approved releases from GitHub into its update folder: which ones, what it never takes, what
 // goes wrong on the way, and that its token stays with it. GitHub is support/FakeGitHub.h.
 #include "ApprovalBench.h"
+#include "support/CtlSession.h"
 #include "support/FakeGitHub.h"
 #include "support/Fetch.h"
+#include "support/Process.h"
 #include "support/TestCatalogue.h"
 #include "support/TestUtil.h"
 #include "support/Wait.h"
@@ -397,6 +399,12 @@ public:
 
         bench.check();
         CHECK_EQ(bench.github.requests().size(), asked); // not even when somebody asks
+
+        // with a token there is another limit
+        bench.github.rateLimitRemaining = 5000;
+        REQUIRE_EQ(bench.s->call("PUT", "/admin/releases/source", bench.admin, Json().set("token", "made-up")).status,
+                   200);
+        UPDRAFT_TRY(bench.has() == "app-1.0.0", 10000);
     }
 
     void noRoom()
@@ -503,6 +511,52 @@ public:
         CHECK(!put("").body["token_set"].asBool());
     }
 
+    void onTheCommandLine()
+    {
+        Bench bench;
+
+        const auto run = [&](std::vector<std::string> args)
+        {
+            test::CtlSession::use(bench.admin);
+
+            test::Process process;
+
+            process.start(UPDRAFTCTL_EXE, args);
+            REQUIRE(process.waitForFinished(60000));
+            return std::pair(process.exitCode(), process.readAllStandardOutput() + process.readAllStandardError());
+        };
+
+        const auto releases = [&](std::vector<std::string> args)
+        {
+            args.insert(args.begin(), { "fleet", "releases", "--server", bench.s->base() });
+            return run(args);
+        };
+
+        const auto token = [&](std::vector<std::string> args)
+        {
+            args.insert(args.begin(), { "fleet", "github-token", "--server", bench.s->base() });
+            return run(args);
+        };
+
+        CHECK(Text::contains(releases({ "--check" }).second, "app  acme/app\n    no release yet"));
+        bench.publish("1.0.0", bench.alex);
+
+        const auto looked = releases({ "--check" });
+
+        CHECK_EQ(looked.first, 0);
+        CHECK(Text::contains(looked.second, "app 1.0.0\n"));
+        CHECK(Text::contains(looked.second, "1.0.0 is in the library"));
+
+        const std::string file = bench.dir.path() + "/token";
+
+        REQUIRE(Fs::writeFileAtomic(file, "made-up-for-this-test\n"));
+        CHECK_EQ(token({ "--token-file", file }).second, "saved on the server\n");
+        CHECK(bench.s->call("GET", "/admin/releases/source", bench.admin).body["token_set"].asBool());
+        CHECK_EQ(token({ "--token-file", file, "--forget" }).first, 2);
+        CHECK_EQ(token({ "--forget" }).second, "removed\n");
+        CHECK(!bench.s->call("GET", "/admin/releases/source", bench.admin).body["token_set"].asBool());
+    }
+
     void whereItMayGo()
     {
         for (const char* good : { "https://api.github.com", "https://ghe.example.com/api/v3", "http://127.0.0.1:8080" })
@@ -531,4 +585,5 @@ UPDRAFT_CASE(TstReleaseFollower, aLimitIsKept)
 UPDRAFT_CASE(TstReleaseFollower, noRoom)
 UPDRAFT_CASE(TstReleaseFollower, aServerThatEndsGoesOnLater)
 UPDRAFT_CASE(TstReleaseFollower, theTokenStaysHere)
+UPDRAFT_CASE(TstReleaseFollower, onTheCommandLine)
 UPDRAFT_CASE(TstReleaseFollower, whereItMayGo)

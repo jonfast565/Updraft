@@ -10,6 +10,7 @@ What somebody can do who gets hold of one part of a fleet, and what to do then. 
 | **Automation's key** | run its few actions on its machines, 50 at most in the whole fleet, where the machine's owner turned it on | reach any other machine, show a screen, change accounts |
 | **A person's approval key** | everything that account may, on the machines it is for. To send it, they also need a way into the server | do alone what [two people](central-control.md) must approve, or go on once it is revoked |
 | **A machine** | read what was sent to it, and lie about itself | read what other machines get or say, or give orders |
+| **A GitHub repository** that releases are fetched from, or its token | hold new releases back, and read what is private there | bring out a release: it needs the approval of somebody who may |
 | **The root's key** | everything: decide who may approve, for every machine | nothing is out of reach |
 
 ## What to do

@@ -315,22 +315,18 @@ void PlanForm::setProduct(const QString& p)
 
 QStringList PlanForm::versions() const
 {
-    const ProductPolicy* policy = known();
+    QStringList out = m_library ? m_library(m_product) : QStringList();
 
-    if (!policy)
+    if (const ProductPolicy* policy = known())
     {
-        return {};
-    }
-
-    QStringList out;
-
-    for (const auto& [channel, target] : policy->channels)
-    {
-        out << q(target.version.toString());
-
-        if (target.next)
+        for (const auto& [channel, target] : policy->channels)
         {
-            out << q(target.next->toString());
+            out << q(target.version.toString());
+
+            if (target.next)
+            {
+                out << q(target.next->toString());
+            }
         }
     }
 

@@ -3,11 +3,12 @@
 // | Description: The catalogue as the console shows it: its packages on a shelf, the chosen one in   |
 // |              detail, and what can be done with it.                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/PackageForm.h"
 #include "updraft/fleet_ui/ProductList.h"
+#include "updraft/fleet_ui/ReleaseLibrary.h"
 #include "updraft/software_ui/SoftwareShelf.h"
 
 namespace updraft::fleet_ui
@@ -32,8 +33,14 @@ class UPDRAFT_FLEET_UI_EXPORT CatalogDesk : public QObject
     Q_PROPERTY(int tone READ tone NOTIFY changed FINAL)
     Q_PROPERTY(QString summary READ summary NOTIFY changed FINAL)
     Q_PROPERTY(QString description READ description NOTIFY changed FINAL)
-    Q_PROPERTY(QVariantList facts READ facts NOTIFY changed FINAL) // [{label, value}]
-    Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)    // it can't be changed
+    Q_PROPERTY(QVariantList facts READ facts NOTIFY changed FINAL)      // [{label, value}]
+    Q_PROPERTY(QString repository READ repository NOTIFY changed FINAL) // the server fetches releases from it, "" = no
+    Q_PROPERTY(QString releaseLine READ releaseLine NOTIFY changed FINAL) // where the newest one stands
+    Q_PROPERTY(int releaseTone READ releaseTone NOTIFY changed FINAL)
+    Q_PROPERTY(QString looked READ looked NOTIFY changed FINAL)
+    Q_PROPERTY(bool checking READ checking NOTIFY changed FINAL)
+    Q_PROPERTY(QString whyNotCheck READ whyNotCheck NOTIFY changed FINAL)
+    Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL) // it can't be changed
     Q_PROPERTY(QString whyNotSend READ whyNotSend NOTIFY changed FINAL)
     Q_PROPERTY(bool withdrawn READ withdrawn NOTIFY changed FINAL)
     Q_PROPERTY(QString notice READ notice NOTIFY changed FINAL) // machines don't take this catalogue, and why
@@ -47,6 +54,8 @@ public:
     void setAsk(SureQuestion::Ask ask) { m_ask = std::move(ask); }
 
     CatalogStore* store() const { return m_store; }
+
+    ReleaseLibrary* library() { return &m_library; }
 
     software_ui::SoftwareShelf* shelf() { return &m_shelf; }
 
@@ -78,6 +87,18 @@ public:
     QString description() const;
     QVariantList facts() const;
 
+    QString repository() const { return followed().repository; }
+
+    QString releaseLine() const { return followed().line; }
+
+    int releaseTone() const { return int(followed().tone); }
+
+    QString looked() const { return followed().looked; }
+
+    bool checking() const { return followed().busy; }
+
+    QString whyNotCheck() const { return m_library.whyNotCheck(); }
+
     QString whyNot() const { return m_store->whyNot(); }
 
     QString whyNotSend() const;
@@ -102,6 +123,8 @@ public:
     Q_INVOKABLE void send();
     Q_INVOKABLE void approveAgain();
 
+    Q_INVOKABLE void checkReleases() { m_library.check(); }
+
     Q_INVOKABLE void retry() { m_store->load(); }
 
     Q_INVOKABLE void close() { m_shelf.select({}); }
@@ -111,6 +134,8 @@ signals:
     void changed();
 
 private:
+    static constexpr int kShownVersions = 5; // of those in the library
+
     static QString q(const std::string& s);
 
     void refresh();
@@ -121,10 +146,18 @@ private:
 
     CatalogStore::Done said(const QString& done);
     static void addFact(QVariantList* out, const QString& label, const QString& value); // unless it is empty
-    static QVariantList grantFacts(const Grant& grant);
+
+    ReleaseLibrary::Followed followed() const
+    {
+        return m_library.followed(chosen()).value_or(ReleaseLibrary::Followed());
+    }
+
+    QString originOf(const Grant& grant) const; // of its releases
+    QVariantList grantFacts(const Grant& grant) const;
     static QString joined(const std::vector<std::string>& all);
     ConsoleCore* m_core;
     CatalogStore* m_store;
+    ReleaseLibrary m_library;
     software_ui::SoftwareShelf m_shelf;
     PackageForm m_form;
     SureQuestion::Ask m_ask;

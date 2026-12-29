@@ -16,7 +16,7 @@ So texts and categories can be changed by anybody who may do so on the server, a
 
 A grant is one of:
 
-- **a release**: the product with this name, from the update folder or from one GitHub repository. Only Updraft packages, unless it also allows **the vendor's installer** and names the servers its download may come from and the licences that are accepted;
+- **a release**: the product with this name. Machines of a fleet server get it from there; the grant may name a GitHub repository that [the server fetches it from](#releases-from-github). Only Updraft packages, unless it also allows **the vendor's installer** and names the servers its download may come from and the licences that are accepted;
 - **a system package**: its name for each package manager (`apt`, `dnf`, `yum`, `zypper`, `brew`, `winget`, `pkgman`);
 - **withdrawn**.
 
@@ -58,6 +58,30 @@ which names their SHA-256; that is why they need no approval of their own.
 | `icons/<icon_plain>.raw` | old systems, which read no PNG | 5120 bytes: 32×32 pixels, then 16×16, each red, green, blue, opacity; no header |
 
 A machine checks size and hash before it draws one, and shows a plain icon otherwise.
+
+## Where releases come from
+
+Machines of a fleet server get every package from its library, the update folder. A package's releases get in there in one of two ways, chosen in the console under *Offer…*, *May run*, or with `--github`:
+
+- **Uploaded:** somebody [sends each one](#sending-releases-to-the-fleet-server).
+- **GitHub releases:** the server [fetches them](#releases-from-github).
+
+Without a fleet server, machines read the releases themselves: from the folder, or from the repository the grant names.
+
+## Releases from GitHub
+
+```
+updraftctl catalog --server URL grant fix --github acme/fix
+updraftctl fleet releases --check
+```
+
+- **When:** every 15 minutes, soon after the catalogue changed, and on **Check now**. The server needs `--updates DIR --root root.pem`; `--updates-upload` is for uploads only.
+- **Which:** the first time the newest release, then every newer one. Pre-releases count, drafts don't.
+- **Only approved ones.** A release needs its manifest and signature (`updraftctl release create`), from an account with the right `release`, for this very package. Of any other, only those two files are read, and the console says why it can't be used.
+- **Nothing is rolled out by itself.** A release lands in the library, and a person rolls it out as always.
+- **Removed is removed:** a release that somebody took out of the library is not fetched again.
+- **A token** is needed for private repositories only: *Settings*, *Server*, or `updraftctl fleet github-token`, for admins. It only has to read the repositories. Without one GitHub allows few requests in an hour.
+- **A company's own GitHub:** `--github-api https://github.example.com/api/v3`, or `github_api` in the server's file.
 
 ## Sending releases to the fleet server
 

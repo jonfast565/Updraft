@@ -164,6 +164,7 @@ void PackageForm::fill(const Catalog::Package& p)
     m_audience.choose(QtText::fromStd(p.audience));
     m_platforms.choose(QtText::fromStd(p.platforms));
     m_kind = Release;
+    m_origin = Uploaded;
 
     if (const auto grant = Grant::parse(p.grant, nullptr))
     {
@@ -194,6 +195,7 @@ void PackageForm::fillGrant(const Grant& g)
 {
     m_kind = g.kind == Grant::Kind::System ? System : Release;
     m_values.insert(QStringLiteral("repo"), q(g.repo));
+    m_origin = g.repo.empty() ? Uploaded : Followed;
     m_values.insert(QStringLiteral("vendor"), g.vendor.has_value());
 
     if (g.vendor)
@@ -283,6 +285,30 @@ void PackageForm::setCategory(int at)
     const auto& all = m_store->catalog().categories;
 
     set(QStringLiteral("category"), at > 0 && at <= int(all.size()) ? q(all[std::size_t(at) - 1].id) : QString());
+}
+
+int PackageForm::place() const
+{
+    using Kind = publish::Destination::Kind;
+
+    return m_store->kind() == Kind::Server ? Server : m_store->kind() == Kind::GitHub ? GitHub : Folder;
+}
+
+QStringList PackageForm::repositories() const
+{
+    QStringList out;
+
+    for (const auto& package : m_store->catalog().packages)
+    {
+        if (const auto grant = Grant::parse(package.grant, nullptr); grant && !grant->repo.empty())
+        {
+            out << q(grant->repo);
+        }
+    }
+
+    out.removeDuplicates();
+    out.sort();
+    return out;
 }
 
 QStringList PackageForm::managers() const
@@ -377,7 +403,9 @@ Grant PackageForm::grant() const
     }
 
     grant.kind = Grant::Kind::Release;
-    grant.repo = text("repo").toStdString();
+
+    // a folder may be the copy of what is on GitHub: a repository that is named there stays
+    grant.repo = place() == Server && m_origin == Uploaded ? std::string() : text("repo").toStdString();
 
     if (m_values.value(QStringLiteral("vendor")).toBool())
     {
@@ -608,6 +636,11 @@ QString PackageForm::whyNot() const
         return tr("Name it for one package manager.");
     }
 
+    if (m_kind == Release && named() && text("repo").isEmpty())
+    {
+        return tr("Name the GitHub repository.");
+    }
+
     return m_existing && !grants() && different().size() == 0 && !m_icon ? tr("Nothing is different yet.") : QString();
 }
 
@@ -679,7 +712,9 @@ void PackageForm::save()
         m_existing ? tr("Approve %1").arg(name) : tr("Offer %1").arg(name),
         !edit.grant        ? tr("Its description in the catalogue.")
         : m_kind == System ? tr("Machines may install it with their package manager.")
-                           : tr("Machines may install releases of %1.").arg(q(id)),
+        : !edit.grant->repo.empty()
+            ? tr("Machines may install releases of %1 from %2.").arg(q(id), text("repo"))
+            : tr("Machines may install releases of %1.").arg(q(id)),
         vendor ? tr("The vendor's own installer may run on every machine that gets it.") : QString(),
         tr("Approve")
     };

@@ -281,6 +281,45 @@ public:
         UPDRAFT_COMPARE(readAll(fixture.instDir() + "/bin/app.txt"), std::string("two"));
     }
 
+    // A package whose releases the server fetches from GitHub: the grant names the repository, and the machine asks the
+    // server all the same.
+    void aFollowedPackageComesFromTheFleetServer()
+    {
+        Fixture fixture;
+
+        REQUIRE(fixture.init());
+        fixture.staticRoot = fixture.root + "/www";
+
+        std::string why;
+        const auto package = fixture.makePackage("1.0.0", { { "app.txt", "one" } }, &why);
+
+        REQUIRE_MESSAGE(!package.pkg.empty(), why.c_str());
+        fixture.publish("1.0.0", package);
+        fixture.setPolicy(1, "1.0.0");
+        fixture.offer("acme-app", Fixture::release("acme/app"));
+
+        FleetServer::Options options;
+        options.http.port = 0;
+        options.updates.folder = fixture.staticRoot;
+        FleetServer server(options);
+
+        REQUIRE_MESSAGE(server.start(&why), why.c_str());
+
+        auto config = staticConfig(
+            fixture, ::updraft::test::Url("http://127.0.0.1:" + std::to_string(server.port()) + "/updates"));
+
+        config.products.clear();
+
+        TestEngine engine(config);
+
+        REQUIRE_MESSAGE(engine.start(&why), why.c_str());
+        REQUIRE(runUntilIdle(engine));
+        UPDRAFT_COMPARE(engine.portalInstall("acme-app"), std::string());
+        UPDRAFT_TRY(!engine.busy() && fixture.installed(engine.db()) == "1.0.0", 30000);
+        UPDRAFT_COMPARE(readAll(fixture.instDir() + "/bin/app.txt"), std::string("one"));
+        UPDRAFT_COMPARE(fixture.gh.requests().size(), std::size_t(0));
+    }
+
     // The unsigned parts (index.json, the files themselves) can be tampered with: that only ever ends in a failed
     // verification, never in installing something else or fetching from elsewhere.
     void tamperedFilesOnTheHostAreRefused()
@@ -498,6 +537,7 @@ UPDRAFT_CASE(TstSource, staticHostScopesCredentialsAndAssets)
 UPDRAFT_CASE(TstSource, configNeedsAnHttpsSource)
 UPDRAFT_CASE(TstSource, agentUpdatesFromAStaticHost)
 UPDRAFT_CASE(TstSource, agentUpdatesFromTheFleetServer)
+UPDRAFT_CASE(TstSource, aFollowedPackageComesFromTheFleetServer)
 UPDRAFT_CASE(TstSource, tamperedFilesOnTheHostAreRefused)
 UPDRAFT_CASE(TstSource, credentialsStayOnTheUpdateServer)
 UPDRAFT_CASE(TstSource, publisherAndAgentAgreeOnTheLayout)

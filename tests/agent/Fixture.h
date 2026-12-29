@@ -3,7 +3,7 @@
 // | Description: The common ground of the agent's tests: a fake GitHub, a test fleet, a folder and   |
 // |              published releases.                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Published.h"
@@ -163,6 +163,12 @@ public:
 
         gh.setFile("acme", "policy", Catalog::kName, text);
         gh.setFile("acme", "policy", std::string(Catalog::kName) + ".sig", sig);
+
+        if (!staticRoot.empty())
+        {
+            writeFile(staticRoot + "/" + Catalog::kName, text);
+            writeFile(staticRoot + "/" + Catalog::kName + ".sig", sig);
+        }
     }
 
     static std::string host() { return ::updraft::base::Platform::currentPlatformId(); }

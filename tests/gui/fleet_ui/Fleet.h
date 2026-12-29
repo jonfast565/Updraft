@@ -2,7 +2,7 @@
 // | File:        Fleet.h                                                                             |
 // | Description: What a fleet server with a repository and a service account of its own needs.       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../accounts/AccountsServer.h"
@@ -27,6 +27,12 @@ struct Fleet
         fleet.person("alex", { "grant", "software", "release", "policy", "command:install" }, "Alex from IT");
     ThisComputer here{ fleet };
 
+    explicit Fleet(std::string api = {})
+        : githubApi(std::move(api))
+    {}
+
+    std::string githubApi; // its API, before the server is made; empty = none that answers
+
     std::string path(const char* name) const { return files.filePath(name).toStdString(); }
 
     void serve(AccountsServer& s) const
@@ -38,6 +44,11 @@ struct Fleet
         s.options().rootFile = path("root.pem");
         s.options().approver = { "server-berlin", path("signer") };
         s.options().repository.on = true;
+
+        if (!githubApi.empty())
+        {
+            s.options().follower.api = githubApi;
+        }
     }
 };
 

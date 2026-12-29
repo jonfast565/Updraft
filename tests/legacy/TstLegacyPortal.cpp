@@ -162,6 +162,18 @@ public:
         UPDRAFT_COMPARE(computer.fix().installed, std::string("1.1.0"));
     }
 
+    // The fleet server fetches its releases from GitHub: the grant names the repository, and nothing changes here.
+    void followedByTheServer()
+    {
+        Computer computer;
+
+        computer.u.offer("fix", TestCatalogue::vendor({}, {}, "acme/fix"));
+        computer.checked();
+        UPDRAFT_COMPARE(computer.fix().state, std::string("available"));
+        REQUIRE_MESSAGE(computer.engine->get("fix", &computer.why), computer.why);
+        UPDRAFT_COMPARE(computer.fix().installed, std::string("1.0.0"));
+    }
+
     // Put here by the fleet, although nobody here chose it, may choose it or sees it.
     void theFleetPutsItHere()
     {
@@ -1043,6 +1055,7 @@ public:
 };
 
 UPDRAFT_CASE(TstLegacyPortal, offersAndInstalls)
+UPDRAFT_CASE(TstLegacyPortal, followedByTheServer)
 UPDRAFT_CASE(TstLegacyPortal, theFleetPutsItHere)
 UPDRAFT_CASE(TstLegacyPortal, assignedButNotNow)
 UPDRAFT_CASE(TstLegacyPortal, whyNot)

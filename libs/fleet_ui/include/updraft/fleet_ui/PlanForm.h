@@ -3,7 +3,7 @@
 // | Description: Makes a staged rollout, or changes one that has not started: what goes out, and its |
 // |              rings.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
@@ -38,7 +38,7 @@ class UPDRAFT_FLEET_UI_EXPORT PlanForm : public QObject
     Q_PROPERTY(QString policyProblem READ policyProblem NOTIFY changed FINAL)
     Q_PROPERTY(QStringList products READ products NOTIFY changed FINAL)
     Q_PROPERTY(QString product READ product WRITE setProduct NOTIFY changed FINAL)
-    Q_PROPERTY(QStringList versions READ versions NOTIFY changed FINAL) // in the policy file
+    Q_PROPERTY(QStringList versions READ versions NOTIFY changed FINAL) // in the library and in the policy file
     Q_PROPERTY(QString version READ version WRITE setVersion NOTIFY changed FINAL)
     Q_PROPERTY(QString versionProblem READ versionProblem NOTIFY changed FINAL)
     Q_PROPERTY(QStringList channels READ channels NOTIFY changed FINAL)
@@ -82,6 +82,10 @@ public:
     explicit PlanForm(QObject* parent = nullptr);
 
     void setPick(Pick pick) { m_pick = std::move(pick); }
+
+    using Library = std::function<QStringList(const QString& product)>; // the versions the server has
+
+    void setLibrary(Library library) { m_library = std::move(library); }
 
     void ask(const rollout::Inventory& inv, const rollout::Plan& draft, Save save);
     rollout::Plan plan() const; // as it is now, right or wrong
@@ -183,6 +187,7 @@ private:
     rollout::Plan m_plan;
     Save m_save;
     Pick m_pick;
+    Library m_library;
     QString m_name;
     QString m_policyFile;
     QString m_product;

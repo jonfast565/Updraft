@@ -2,7 +2,7 @@
 // | File:        CatalogStore.h                                                                      |
 // | Description: The software catalogue where the fleet publishes it: read, and changed.             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/ConsoleCore.h"
@@ -62,6 +62,11 @@ public:
     approvedVersionOf(const std::string& package) const; // the same, "" when machines would not take that policy
 
     bool byServer() const { return m_publishing && m_publishing->byServer(); }
+
+    publish::Destination::Kind kind() const
+    {
+        return m_publishing ? m_publishing->destination().kind : publish::Destination::Kind::None;
+    }
 
     bool busy() const { return m_busy; }
 

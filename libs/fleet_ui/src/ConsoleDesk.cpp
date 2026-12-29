@@ -701,6 +701,13 @@ void ConsoleDesk::setPublishing(Publishing* publishing)
     connect(store, &CatalogStore::changed, this, news);
     store->setPublishing(publishing);
     m_settings.setPublishing(publishing);
+
+    const auto inLibrary = [this](const QString& product)
+    {
+        return m_software.catalog()->library()->versions(product);
+    };
+
+    m_plan.setLibrary(inLibrary);
 }
 
 void ConsoleDesk::setRolloutPlans(RolloutPlans* plans)

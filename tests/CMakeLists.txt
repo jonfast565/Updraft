@@ -125,6 +125,8 @@ target_compile_definitions(tst_assignments PRIVATE UPDRAFTD_EXE="$<TARGET_FILE:u
 add_dependencies(tst_assignments updraftd updraftctl)
 updraft_add_test(tst_repository SOURCES fleet_server/TstRepository.cpp LIBS updraft_fleetserver updraft_testsupport Updraft::io_curl Updraft::certs Updraft::packager Updraft::pictures)
 updraft_add_test(tst_release_follower SOURCES fleet_server/TstReleaseFollower.cpp LIBS updraft_fleetserver updraft_testsupport Updraft::io_curl Updraft::certs)
+target_compile_definitions(tst_release_follower PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
+add_dependencies(tst_release_follower updraftctl)
 target_compile_definitions(tst_repository PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_repository updraftctl)
 updraft_add_test(tst_server_config SOURCES fleet_server/TstServerConfig.cpp LIBS updraft_fleetserver)

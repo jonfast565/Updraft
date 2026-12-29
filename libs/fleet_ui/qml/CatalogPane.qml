@@ -36,6 +36,20 @@ Item {
             }
             UText { objectName: "whyNotSend"; x: Theme.pad; width: parent.width - 2 * x; visible: text !== ""; text: pane.desk.whyNotSend; color: Theme.muted; font.pixelSize: Theme.small }
             UText { objectName: "whyNotEdit"; x: Theme.pad; width: parent.width - 2 * x; visible: text !== "" && text !== pane.desk.whyNotSend; text: pane.desk.whyNot; color: Theme.muted; font.pixelSize: Theme.small }
+            Column {
+                objectName: "packageReleases"
+                visible: pane.desk.repository !== ""
+                x: Theme.pad
+                width: parent.width - 2 * x
+                spacing: 6
+                UWaiting { objectName: "releasesWaiting"; width: parent.width; on: pane.desk.checking; name: qsTr("Looking on GitHub") }
+                ToneNote { objectName: "releaseLine"; width: parent.width; text: pane.desk.releaseLine; tone: pane.desk.releaseTone }
+                Row {
+                    spacing: 10
+                    UButton { id: check; objectName: "checkReleases"; text: qsTr("Check now"); Accessible.name: qsTr("Look for new releases on GitHub"); enabled: why === "" && !pane.desk.checking; why: pane.desk.whyNotCheck; onClicked: pane.desk.checkReleases() }
+                    UText { objectName: "releasesLooked"; height: check.height; verticalAlignment: Text.AlignVCenter; text: pane.desk.checking ? qsTr("Looking on GitHub") : pane.desk.whyNotCheck !== "" ? pane.desk.whyNotCheck : pane.desk.looked; color: Theme.muted; font.pixelSize: Theme.small }
+                }
+            }
             UNotes { objectName: "packageDescription"; x: Theme.pad; width: Math.min(parent.width - 2 * x, 620); visible: pane.desk.description !== ""; markdown: pane.desk.description; Accessible.name: qsTr("Description") }
             Column {
                 width: parent.width

@@ -372,16 +372,21 @@ void FleetServer::startFollower()
         return;
     }
 
+    const auto onChange = [this]
+    {
+        m_live->changed({ "software" });
+    };
+
     auto follower = std::make_unique<ReleaseFollower>(
-        m_opt.follower,
-        ReleaseFollower::Around
+        m_opt.follower, ReleaseFollower::Around
         {
             m_lock,
             m_trust,
             *m_repository,
             *m_followed,
             *m_audit,
-            m_opt.updates.folder
+            m_opt.updates.folder,
+            onChange
         });
 
     follower->start();

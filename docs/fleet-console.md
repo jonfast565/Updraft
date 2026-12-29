@@ -95,7 +95,8 @@ The [catalogue](software-portal.md) is where the console publishes (*Settings*):
 **Catalogue** and **Installed** show software as icons or as a list; the choice is remembered. Search, category, state, publisher and tag go together, as in the agent's window.
 
 - **Offer…** (or **Add to catalogue…** on a product that machines have) asks for three things: *About*, what people read, with a picture; *Who gets it*, groups, categories of machines and platforms, whether they see it, have to ask, and may remove it;
-  and *May run*: releases, the vendor's installer with its servers and licences, or a system package. *May run* is the grant, so it takes your own key.
+  and *May run*: releases, [uploaded or fetched from GitHub](software-portal.md#where-releases-come-from), the vendor's installer with its servers and licences, or a system package. *May run* is the grant, so it takes your own key.
+- **Check now**, on a package from GitHub, looks for new releases. Beside it is where the newest one stands: in the library, coming, or why it can't be used.
 - **Edit…** without a change to *May run* is saved by the server for a signed-in admin. Without a server that approves, your key approves everything.
 - **Withdraw…** keeps the entry, and nobody can install it any more. **Remove…** takes the entry away. What is installed stays in both cases.
 - When somebody else changed the catalogue meanwhile, yours is refused and theirs is shown.
@@ -223,6 +224,8 @@ their raw machine id, which never leaves the machine, so for a **version** the c
 A script's machines are picked by the console from the hashed ids it knows. The same 5% is therefore a different 5% in the two.
 
 ### Publishing
+
+**Settings, Server** has the GitHub token that the *fleet server* fetches releases with. It is another one than the token below, and nobody can read it back.
 
 **Settings, Publishing** says where approved policies go: **By hand** (the default), **A folder** your web server hands out, or
 **GitHub**. After a ring or a recall is approved, the console puts `channels.json` and its `.sig` there, reads them back and compares.

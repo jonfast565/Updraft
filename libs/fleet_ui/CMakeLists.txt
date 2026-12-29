@@ -38,6 +38,8 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/FleetTray.h src/FleetTray.cpp
           include/updraft/fleet_ui/FleetTrust.h src/FleetTrust.cpp
           include/updraft/fleet_ui/FleetWindow.h src/FleetWindow.cpp
+          include/updraft/fleet_ui/GitHubTokenForm.h src/GitHubTokenForm.cpp
+          include/updraft/fleet_ui/ReleaseLibrary.h src/ReleaseLibrary.cpp
           include/updraft/fleet_ui/JobControls.h src/JobControls.cpp
           include/updraft/fleet_ui/JoinCodeForm.h src/JoinCodeForm.cpp
           include/updraft/fleet_ui/JoinDesk.h src/JoinDesk.cpp

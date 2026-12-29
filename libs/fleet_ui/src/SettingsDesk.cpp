@@ -14,6 +14,7 @@ SettingsDesk::SettingsDesk(ConsoleCore* core, QObject* parent)
     : QObject(parent),
       m_core(core),
       m_trust(core->fleetTrust(), core->client()),
+      m_github(core),
       m_alerts(core),
       m_sections({ "text", "line", "tone" })
 {
@@ -25,11 +26,13 @@ SettingsDesk::SettingsDesk(ConsoleCore* core, QObject* parent)
     connect(&m_notices, &NoticesDesk::changed, this, &SettingsDesk::look);
     connect(&m_alerts, &AlertsForm::changed, this, &SettingsDesk::look);
     connect(core->session(), &SessionController::forgotten, &m_alerts, &AlertsForm::empty);
+    connect(core->session(), &SessionController::forgotten, &m_github, &GitHubTokenForm::empty);
 
     const auto onConnectionChanged = [this](bool on)
     {
         if (on && m_shown)
         {
+            m_github.load();
             m_alerts.load();
         }
     };
@@ -50,6 +53,7 @@ void SettingsDesk::setAsk(const SureQuestion::Ask& ask)
 {
     m_trust.setAsk(ask);
     m_keys.setAsk(ask);
+    m_github.setAsk(ask);
 }
 
 void SettingsDesk::setShown(bool on)
@@ -59,6 +63,7 @@ void SettingsDesk::setShown(bool on)
     if (on)
     {
         m_keys.refresh();
+        m_github.load();
         m_alerts.load();
     }
     else
@@ -201,6 +206,11 @@ void SettingsDesk::choose(const QString& section)
     if (section == u"keys")
     {
         m_keys.refresh();
+    }
+
+    if (section == u"server")
+    {
+        m_github.load();
     }
 
     if (section == u"alerts")

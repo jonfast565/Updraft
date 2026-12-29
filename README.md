@@ -238,6 +238,7 @@ updraftfleetd user add alice --role admin --data fleet.sqlite     # the first pe
 #   --updates /srv/updates [--updates-port 8080 --gopher-port 70 --updates-bind 192.0.2.10]
 # take approved releases and pictures for that folder over the network (docs/software-portal.md#sending-releases-to-the-fleet-server):
 #   --updates /srv/updates --root root.pem --updates-upload [--updates-limit 100]
+#   (packages from GitHub releases are fetched into it: docs/software-portal.md#releases-from-github; [--github-api URL], or "github_api" in its file)
 # let it approve versions and rollouts for signed-in admins (docs/central-control.md): it makes its key and asks for a certificate
 #   --updates /srv/updates --root root.pem --approve-as server-berlin --approval-keys /var/lib/updraft/approver
 # let AI clients with the right access key run commands without a person, on the machines the root names (docs/mcp.md#commands-without-a-person):

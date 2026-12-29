@@ -147,6 +147,7 @@ T.ApplicationWindow {
     ApproveSheet { desk: win.desk.approving; here: !win.desk.inEditor }
     UColors { id: colors }
     SignInSheet { model: win.desk.signIn; onNewFleetAsked: win.desk.newFleet.begin(); onServersAsked: win.desk.servers.begin() }
+    GitHubTokenSheet { form: win.desk.settings.github }
     ServersSheet { desk: win.desk.servers }
     NewFleetSheet { desk: win.desk.newFleet }
 }

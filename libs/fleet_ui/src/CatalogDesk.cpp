@@ -23,10 +23,12 @@ CatalogDesk::CatalogDesk(ConsoleCore* core, QObject* parent)
     : QObject(parent),
       m_core(core),
       m_store(new CatalogStore(core, this)),
+      m_library(core, m_store),
       m_shelf(m_store->pictures()),
       m_form(core, m_store)
 {
     connect(m_store, &CatalogStore::changed, this, &CatalogDesk::refresh);
+    connect(&m_library, &ReleaseLibrary::changed, this, &CatalogDesk::refresh);
     connect(core->client(), &QtFleetClient::machinesChanged, this, &CatalogDesk::refresh);
     connect(&m_shelf, &SoftwareShelf::currentChanged, this, &CatalogDesk::changed);
     connect(m_store->pictures(), &quick_style::PictureShelf::came, this, &CatalogDesk::changed);
@@ -95,7 +97,8 @@ CatalogDesk::Item CatalogDesk::item(const QString& product, const ProductList::P
     }
     else if (grant->kind == Grant::Kind::Release && item.version.isEmpty())
     {
-        say(Standing::Unavailable, tr("No version yet"), Tone::Warning);
+        say(Standing::Unavailable,
+            m_library.versions(product).isEmpty() ? tr("No version yet") : tr("Not rolled out yet"), Tone::Warning);
     }
     else if (!item.installed)
     {
@@ -237,7 +240,17 @@ void CatalogDesk::addFact(QVariantList* out, const QString& label, const QString
     };
 }
 
-QVariantList CatalogDesk::grantFacts(const Grant& grant)
+QString CatalogDesk::originOf(const Grant& grant) const
+{
+    if (!grant.repo.empty())
+    {
+        return tr("%1 on GitHub").arg(q(grant.repo));
+    }
+
+    return m_store->byServer() && grant.kind == Grant::Kind::Release ? tr("Uploaded") : QString();
+}
+
+QVariantList CatalogDesk::grantFacts(const Grant& grant) const
 {
     QVariantList out;
 
@@ -255,7 +268,8 @@ QVariantList CatalogDesk::grantFacts(const Grant& grant)
         fact(q(manager), q(name));
     }
 
-    fact(tr("Releases"), q(grant.repo));
+    fact(tr("Releases"), originOf(grant));
+    fact(tr("In the library"), m_library.versions(q(grant.package)).mid(0, kShownVersions).join(QStringLiteral(", ")));
 
     if (grant.vendor)
     {
@@ -302,7 +316,9 @@ QString CatalogDesk::whyNotSend() const
         return systemName().empty() ? tr("Package managers call it different names. Assign it instead.") : QString();
     }
 
-    return m_store->versionOf(currentPackage->id).isEmpty() ? tr("There is no version of it yet.") : QString();
+    return !m_store->versionOf(currentPackage->id).isEmpty() ? QString()
+           : m_library.versions(chosen()).isEmpty()          ? tr("There is no version of it yet.")
+                                                             : tr("No version of it is rolled out yet.");
 }
 
 // A packages command names a package once, for whatever manager a machine has.
