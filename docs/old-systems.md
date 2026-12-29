@@ -204,6 +204,7 @@ The client checks the file as any other, unpacks or opens it in its own folder, 
 - What is there under the same name is replaced only if it is the same application (bundle identifier, or creator code on Mac OS 9). The version before goes into the Trash on Mac OS 9 and into
   `work/replaced` on Mac OS X, where it stays until the next one. **A folder is replaced as a whole**, with files somebody put into it.
 - `.sit`: StuffIt 1.5 to 5, packed with methods 0, 1, 2, 3, 13 and 15; DropStuff 6 makes such archives. Refused with a reason: passwords, the other methods, `.sitx`, self-extracting archives, and damaged ones as a whole.
+  The [packager](packager.md#installers-without-the-agent) and `updraftctl installer FOLDER -o OUT.sit` make one from a folder or file.
   An archive does not say which files may be started; on Mac OS X the client goes by their first bytes.
 - `.dmg`: Mac OS X only, opened by the system without showing it. An image that asks to agree to a licence is refused, because nobody is there to agree.
 

@@ -17,11 +17,11 @@ No machine installs it yet. [Offer it](help:offer-a-package), then [roll it out]
 For computers without Updraft. No agent updates what it installs.
 
 1. Choose the file or folder as above, and its **System**.
-2. Under **Make**, choose a **Debian package (.deb)**, an **RPM package (.rpm)**, a **Mac installer (.pkg)** or a **Disk image (.dmg)**.
+2. Under **Make**, choose a **Debian package (.deb)**, an **RPM package (.rpm)**, a **Mac installer (.pkg)** or a **Disk image (.dmg)**. For a Mac with System 6 to Mac OS 9 it is always a **StuffIt archive (.sit)**.
 3. Fill in **Publisher** where it is asked for. For a folder, choose under **People start** which file gets a place in the menu.
 4. Press **Make installer**.
 
-It copies the files and runs nothing. Of these, agents take only a `.pkg`, or a `.dmg` with an app on it; the others can't be an **Approved release**.
+It copies the files and runs nothing. Of these, agents take only a `.pkg`, a `.sit`, or a `.dmg` with an app on it; the others can't be an **Approved release**.
 
 A Mac makes `.pkg` and `.dmg`, other computers can't. Macs have no way to remove a `.pkg`: put the app in the Trash.
 

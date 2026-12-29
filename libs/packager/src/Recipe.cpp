@@ -4,6 +4,7 @@
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Version.h"
+#include "updraft/legacy/StuffItWriter.h"
 #include "updraft/mac_apps/SigningIdentity.h"
 #include "updraft/packager/FileName.h"
 #include "updraft/packager/Platforms.h"
@@ -96,12 +97,18 @@ std::vector<Way> Recipe::bareWays(const Finding&, const std::string& platform)
         return { Way::Package, Way::MacPackage, Way::FilesImage };
     }
 
+    if (Platforms::os(platform) == "macos9")
+    {
+        return { Way::StuffIt };
+    }
+
     return { Way::Package };
 }
 
 bool Recipe::bare(Way way)
 {
-    return way == Way::Deb || way == Way::Rpm || way == Way::MacPackage || way == Way::FilesImage;
+    return way == Way::Deb || way == Way::Rpm || way == Way::MacPackage || way == Way::FilesImage ||
+           way == Way::StuffIt;
 }
 
 bool Recipe::hasFolder(const Finding& found) const
@@ -112,7 +119,7 @@ bool Recipe::hasFolder(const Finding& found) const
 
 bool Recipe::hasPlace() const
 {
-    return bare() && way != Way::FilesImage;
+    return bare() && way != Way::FilesImage && way != Way::StuffIt;
 }
 
 std::string Recipe::unavailable(Way way)
@@ -145,6 +152,8 @@ std::string Recipe::wayId(Way way)
         return "pkg";
     case Way::FilesImage:
         return "dmg";
+    case Way::StuffIt:
+        return "sit";
     }
 
     return {};
@@ -159,6 +168,8 @@ std::string Recipe::ending() const
         return ".dmg";
     case Way::MacPackage:
         return ".pkg";
+    case Way::StuffIt:
+        return ".sit";
     case Way::Deb:
         return ".deb";
     case Way::Rpm:
@@ -256,7 +267,9 @@ std::vector<Recipe::Problem> Recipe::problems(const Finding& found) const
     {
         add(Field::Name, name.empty()                    ? "Give it a name"
                          : FileName::plain(name) != name ? "The name can't hold symbols like \" $ / :"
-                                                         : "");
+                         : way == Way::StuffIt && Text::utf16Length(name) > legacy::StuffItWriter::kLongestName
+                             ? "An old Mac takes up to 31 characters"
+                             : "");
     }
 
     if (way != Way::AsIs)

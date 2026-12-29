@@ -9,11 +9,13 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/legacy/Payload.h"
 #include "updraft/legacy/StuffIt.h"
+#include "updraft/legacy/StuffItWriter.h"
 
 #include <cstring>
 
 using namespace updraft;
 using legacy::StuffIt;
+using legacy::StuffItWriter;
 using test::MemorySink;
 using test::SitBuilder;
 using test::SitSamples;
@@ -129,6 +131,80 @@ public:
         UPDRAFT_COMPARE(entry.modified, std::uint32_t(3000000000u));
     }
 
+    static StuffItWriter::Fork forkOf(const std::string& bytes)
+    {
+        const auto read = [bytes](const StuffItWriter::Sink& sink)
+        {
+            return sink(bytes.substr(0, 2)) && sink(bytes.substr(2)) ? std::string() : std::string("stopped");
+        };
+
+        return { std::uint32_t(bytes.size()), read };
+    }
+
+    static StuffItWriter::Item file(const std::string& name, const std::string& data)
+    {
+        StuffItWriter::Item item;
+        item.name = name;
+        item.data = forkOf(data);
+
+        return item;
+    }
+
+    static std::string written(const std::vector<StuffItWriter::Item>& items, std::string* archive)
+    {
+        const auto keep = [archive](std::string_view part)
+        {
+            archive->append(part);
+            return true;
+        };
+
+        return StuffItWriter(keep).write(items);
+    }
+
+    void whatIsWrittenUnpacks()
+    {
+        StuffItWriter::Item program = file("Gr\xc3\xb6\xc3\x9f"
+                                           "e",
+                                           "data");
+        program.type = 0x4150504c;
+        program.creator = 0x55705473;
+        program.finderFlags = 0x2000;
+        program.resource = forkOf("resources");
+
+        StuffItWriter::Item folder;
+        folder.name = "Demo 2.0";
+        folder.folder = true;
+        folder.items = { program, file("Empty", "") };
+
+        std::string archive;
+        MemorySink sink;
+
+        UPDRAFT_COMPARE(written({ folder }, &archive), std::string());
+        UPDRAFT_COMPARE(unpack(archive, sink), std::string());
+
+        const std::string path = "Demo 2.0:Gr\x9a\xa7"
+                                 "e"; // MacRoman
+
+        REQUIRE((sink.entries.count(path) == 1 && sink.entries.count("Demo 2.0:Empty") == 1));
+        UPDRAFT_COMPARE(sink.forks[path] + "|" + sink.forks[path + "/rsrc"], std::string("data|resources"));
+        UPDRAFT_COMPARE(sink.entries[path].type, std::uint32_t(0x4150504c));
+        UPDRAFT_COMPARE(int(sink.entries[path].finderFlags), 0x2000);
+    }
+
+    void whatAnOldMacCannotNameIsNotWritten()
+    {
+        std::string archive;
+
+        REQUIRE(contains(written({ file(std::string(32, 'x'), "a") }, &archive), "31 characters"));
+        REQUIRE(contains(written({ file("\xe6\x97\xa5", "a") }, &archive), "doesn't know"));
+        REQUIRE(contains(written({ file("a", "xx"), file("A", "xx") }, &archive), "two names"));
+
+        StuffItWriter::Item grown = file("a", "abcdef");
+        grown.data.size = 4;
+
+        REQUIRE(contains(written({ grown }, &archive), "changed"));
+    }
+
     void refusesWithAReason()
     {
         const std::string good = SitBuilder().file("x", "bytes").done();
@@ -241,6 +317,8 @@ UPDRAFT_CASE(TstStuffIt, oneMadeByDropStuff)
 UPDRAFT_CASE(TstStuffIt, everyWayOfPacking)
 UPDRAFT_CASE(TstStuffIt, tablesAreComplete)
 UPDRAFT_CASE(TstStuffIt, foldersAndForks)
+UPDRAFT_CASE(TstStuffIt, whatIsWrittenUnpacks)
+UPDRAFT_CASE(TstStuffIt, whatAnOldMacCannotNameIsNotWritten)
 UPDRAFT_CASE(TstStuffIt, refusesWithAReason)
 UPDRAFT_CASE(TstStuffIt, limits)
 UPDRAFT_CASE(TstStuffIt, cutOffAnywhere)

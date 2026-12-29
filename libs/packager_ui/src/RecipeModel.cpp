@@ -160,6 +160,10 @@ QStringList RecipeModel::ways() const
             tr("Mac installer (.pkg)")
         },
         {
+            Way::StuffIt,
+            tr("StuffIt archive (.sit)")
+        },
+        {
             Way::FilesImage,
             tr("Disk image (.dmg)")
         }

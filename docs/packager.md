@@ -52,6 +52,7 @@ in between (`libs/installers`); `.pkg` and `.dmg` with Apple's own tools, so on 
 | Debian package (`.deb`) | Linux | an entry, or a link in `/usr/bin` for a program without a window | the package manager, also files that are gone | `apt remove ID` |
 | RPM package (`.rpm`) | Linux | the same | the same | `dnf remove ID` |
 | Mac installer (`.pkg`) | macOS | none: applications go to `/Applications`; a link in `/usr/local/bin` for a program | replaces, also removes files that are gone; takes an older one, too | macOS has none: to the Trash |
+| StuffIt archive (`.sit`) | System 6 to Mac OS 9, a file or folder | none | unpack it again | to the Trash |
 | Disk image (`.dmg`) | macOS | none | drag it again | to the Trash |
 
 - **Publisher** is asked for, because the systems show one. **People start** names the file of a folder that gets the place in the menu.
@@ -62,13 +63,15 @@ in between (`libs/installers`); `.pkg` and `.dmg` with Apple's own tools, so on 
 - A `.pkg` or `.dmg` can be signed: **Signature** lists the Developer IDs in this Mac's keychain, and isn't shown when there are none. Without one, macOS 15 and later open a downloaded
   `.pkg` only through System Settings, Privacy & Security, **Open Anyway**. Notarizing stays with you.
 - `.deb` and `.rpm` are not signed. `apt install ./FILE.deb` and `dnf install FILE.rpm` take them; `rpm -i` of Fedora 45 wants `--nosignature`.
-- Agents take a `.pkg` like a vendor's, with a grant. They don't take the others, so **Approved release** says why it can't be made.
+- A `.sit` isn't compressed, and is no installer: StuffIt Expander unpacks it, and people put the folder where they want it. Made on a Mac, it keeps resource forks, types and
+  creators, without which an old application doesn't run; other computers have none to keep. Names have at most 31 characters, all of them known to an old Mac.
+- Agents take a `.pkg` or `.sit` like a vendor's, with a grant. They don't take the others, so **Approved release** says why it can't be made.
 
 On the command line, `updraftctl installer FILE|FOLDER -o OUT.deb` does the same (`updraftctl installer --help`); the ending says what is made.
 
 Tried on an Arm Mac in containers with Debian 13 and Fedora 45: install, check, upgrade, refuse an older one (`rpm`), remove. Not tried: 64-bit Intel, other distributions,
 the menu entry on a desktop. A `.pkg` of the same make was installed, upgraded and replaced by an older one in a home folder. Not tried: installing one for the whole Mac,
-and signing with a Developer ID, which this Mac doesn't have.
+signing with a Developer ID, which this Mac doesn't have, and a `.sit` in StuffIt Expander: the reader of our own clients for old Macs and The Unarchiver's `unar` unpack it, with both forks.
 
 ## Files
 

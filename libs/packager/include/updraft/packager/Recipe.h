@@ -30,6 +30,7 @@ struct UPDRAFT_PACKAGER_EXPORT Recipe
         Rpm,
         MacPackage, // .pkg
         FilesImage, // .dmg with any files; Image is the one with an application
+        StuffIt,    // .sit, for old Macs
     };
 
     Way way = Way::Package;
@@ -56,7 +57,10 @@ struct UPDRAFT_PACKAGER_EXPORT Recipe
     bool bare() const { return bare(way); }
 
     // Whether an agent takes the result as it takes a vendor's installer: with a grant, and described by installer().
-    bool asVendor() const { return way == Way::Installer || way == Way::Image || way == Way::MacPackage; }
+    bool asVendor() const
+    {
+        return way == Way::Installer || way == Way::Image || way == Way::MacPackage || way == Way::StuffIt;
+    }
 
     bool showsPublisher() const { return way == Way::Deb || way == Way::Rpm; }
 

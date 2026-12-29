@@ -3,6 +3,7 @@
 #include "InstallScript.h"
 #include "LayoutMaker.h"
 #include "Payload.h"
+#include "SitMaker.h"
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
@@ -448,15 +449,6 @@ std::string Packager::makeBare(const Finding& found, const Recipe& recipe, const
 
     step("Reading");
 
-    std::string why = LayoutMaker::make(found, recipe, m_host.cancelled, &layout);
-
-    if (!why.empty())
-    {
-        return why;
-    }
-
-    step("Compressing");
-
     int percent = -1;
     installers::Job job;
     job.cancelled = m_host.cancelled;
@@ -465,6 +457,20 @@ std::string Packager::makeBare(const Finding& found, const Recipe& recipe, const
     {
         went(done, total, &percent);
     };
+
+    if (recipe.way == Way::StuffIt)
+    {
+        return SitMaker(job).write(found, recipe.name, file);
+    }
+
+    std::string why = LayoutMaker::make(found, recipe, m_host.cancelled, &layout);
+
+    if (!why.empty())
+    {
+        return why;
+    }
+
+    step("Compressing");
 
     using Linux = installers::LinuxLayout;
 

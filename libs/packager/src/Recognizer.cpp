@@ -232,6 +232,8 @@ std::optional<Finding> Recognizer::file(const std::string& path, int depth, std:
     Finding finding = named(Kind::File, "File", path);
     finding.platforms = Platforms::of({ "macos", "windows", "linux" });
 
+    finding.platforms.insert(finding.platforms.end(), { "macos9-ppc", "macos9-m68k" }); // as a .sit
+
     return finding;
 }
 
@@ -508,6 +510,8 @@ std::optional<Finding> Recognizer::folder(const std::string& path, std::string* 
     Finding finding = named(Kind::Folder, "Folder", path);
     finding.starters = startersIn(path);
     finding.platforms = Platforms::of({ "macos", "windows", "linux" });
+
+    finding.platforms.insert(finding.platforms.end(), { "macos9-ppc", "macos9-m68k" }); // as a .sit
 
     return finding;
 }

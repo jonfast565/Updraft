@@ -557,6 +557,30 @@ public:
         REQUIRE(recipe.problem(kit)->field == Recipe::Field::Platform);
     }
 
+    void aFolderBecomesAnArchiveForOldMacs()
+    {
+        Bench bench;
+
+        bench.put("Kit/Read me", "words");
+
+        const Finding kit = bench.look(bench.root + "/Kit");
+        Recipe recipe = with(kit, "1.0.0");
+        recipe.platform = "macos9-ppc";
+        recipe.way = Recipe::ways(kit, recipe.platform).front();
+        recipe.name = std::string(40, 'x');
+
+        REQUIRE(recipe.problem(kit)->field == Recipe::Field::Name);
+        recipe.name = "Kit";
+        REQUIRE((recipe.way == Recipe::Way::StuffIt && recipe.problems(kit).empty()));
+
+        const auto made = Packager().build(kit, recipe, bench.out);
+
+        REQUIRE_MESSAGE(made.ok(), made.error);
+        REQUIRE(readAll(made.files.front()).starts_with("SIT!"));
+        REQUIRE(bench.look(made.files.front()).in(Finding::Kind::OldArchive));
+        REQUIRE(Packager().release(kit, recipe, bench.root + "/up", bench.keys.secretKey).ok());
+    }
+
     void whoSignsIsReadFromTheKeychain()
     {
         using mac_apps::SigningIdentity;
@@ -846,6 +870,7 @@ UPDRAFT_CASE(TstPackager, aReleaseGrowsBySystem)
 UPDRAFT_CASE(TstPackager, whatIsMadeForUpdraftctlCanBeReleasedWithIt)
 UPDRAFT_CASE(TstPackager, oldSystemsGetWhatTheirClientsKnow)
 UPDRAFT_CASE(TstPackager, aFolderBecomesInstallersThatNeedNoUpdraft)
+UPDRAFT_CASE(TstPackager, aFolderBecomesAnArchiveForOldMacs)
 UPDRAFT_CASE(TstPackager, whoSignsIsReadFromTheKeychain)
 #ifdef __APPLE__
 UPDRAFT_CASE(TstPackager, aFolderBecomesAMacInstallerAndADiskImage)
