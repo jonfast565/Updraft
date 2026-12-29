@@ -34,17 +34,17 @@
   }
  ],
  "format": 1,
- "issued": "2026-12-28T09:53:36Z",
+ "issued": "2026-12-29T23:42:45Z",
  "packages": [
   {
    "grant": {
     "signatures": [
      {
       "key": "1e63a745aa343e8545b873f700b670e7cad1a111854ad9523ae3f87cd94c8d3f",
-      "signature": "Yh/7/x4UhE1D548yEVeo4o7ZbXxMn08GWiz+ZU0BCw7UH2ETeN27ppCBusllUgSjTP8H+nFd179r7lf+WVg9Dg=="
+      "signature": "5ozi4yQdjzfCTi4CAb9VykGIvFkZOyZ3tRTzX8rnwe+WnoG5gSfmz/m81mARccmFVUIsZpKTb3ClC/RFeL0GDw=="
      }
     ],
-    "text": "{\"format\":1,\"issued\":\"2026-12-28T09:53:36Z\",\"number\":1798451616,\"package\":\"updraft\",\"release\":{\"repo\":\"jonfast565/Updraft\"}}"
+    "text": "{\"format\":1,\"issued\":\"2026-12-29T23:42:45Z\",\"number\":1798587765,\"package\":\"updraft\",\"release\":{\"repo\":\"jonfast565/Updraft\"}}"
    },
    "id": "updraft",
    "name": "Updraft"
@@ -54,10 +54,10 @@
     "signatures": [
      {
       "key": "1e63a745aa343e8545b873f700b670e7cad1a111854ad9523ae3f87cd94c8d3f",
-      "signature": "qzYN1AxcliZWxOwLl3UdZwNuXrBP/xd1AWDQ0iu+U8bjpjw8QTPtP4FTIlcHJvkulwcvW6apnS0+yKv7WxIQBQ=="
+      "signature": "gT+WIf75kShWMivDhw/qRMT2MxEexVAg0EIfRywiwBa3q7y6pfKemhlGhqyB8yaSoi/FxMA0fct7jJrFbeHqCA=="
      }
     ],
-    "text": "{\"format\":1,\"issued\":\"2026-12-28T09:53:36Z\",\"number\":1798451616,\"package\":\"updraft-window\",\"release\":{\"repo\":\"jonfast565/Updraft\",\"vendor\":{}}}"
+    "text": "{\"format\":1,\"issued\":\"2026-12-29T23:42:45Z\",\"number\":1798587765,\"package\":\"updraft-window\",\"release\":{\"repo\":\"jonfast565/Updraft\",\"vendor\":{}}}"
    },
    "id": "updraft-window",
    "listed": false,
@@ -68,10 +68,10 @@
     "signatures": [
      {
       "key": "1e63a745aa343e8545b873f700b670e7cad1a111854ad9523ae3f87cd94c8d3f",
-      "signature": "auNVcW+O5ohvoTJAGhPr1FCI8xHCDSw4h2/a0YoeDh93JP5eyzYh12CRKR10xRmnvQOP2tll0OCeDw2DJsJjAg=="
+      "signature": "jazLAQAopK0+SWafBHzCCDKXL+hq3eirNUEg+C9Hj3Yrb5x7hxaXU5wTQpIgvZZyReLbomG2RjoqV3saA7wPBw=="
      }
     ],
-    "text": "{\"format\":1,\"issued\":\"2026-12-28T09:53:36Z\",\"number\":1798451616,\"package\":\"updraft-fleet\",\"release\":{\"repo\":\"jonfast565/Updraft\",\"vendor\":{}}}"
+    "text": "{\"format\":1,\"issued\":\"2026-12-29T23:42:45Z\",\"number\":1798587765,\"package\":\"updraft-fleet\",\"release\":{\"repo\":\"jonfast565/Updraft\",\"vendor\":{}}}"
    },
    "id": "updraft-fleet",
    "name": "Updraft Fleet",
@@ -82,15 +82,15 @@
     "signatures": [
      {
       "key": "1e63a745aa343e8545b873f700b670e7cad1a111854ad9523ae3f87cd94c8d3f",
-      "signature": "yr+oLnzxTDuT/tRAkHwbTms3xUmjXY3iMef31PCwzd9quPe06dRF5O0RFe8RH7lc8dlycK8RKfBbrEqcNCCbBA=="
+      "signature": "Y2N4fzYv8BG36nnvgF/KPgH4JuanRbBNlrDLNSLSx4SrjOckYds6NoaEjOy4tgwdW0hKJSDXKvE93os5R5ikCA=="
      }
     ],
-    "text": "{\"format\":1,\"issued\":\"2026-12-28T09:53:36Z\",\"number\":1798451616,\"package\":\"updraft-fleet-server\",\"release\":{\"repo\":\"jonfast565/Updraft\"}}"
+    "text": "{\"format\":1,\"issued\":\"2026-12-29T23:42:45Z\",\"number\":1798587765,\"package\":\"updraft-fleet-server\",\"release\":{\"repo\":\"jonfast565/Updraft\"}}"
    },
    "id": "updraft-fleet-server",
    "listed": false,
    "name": "Updraft Fleet server"
   }
  ],
- "serial": 4
+ "serial": 8
 }
