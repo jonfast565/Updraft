@@ -122,7 +122,7 @@ updraftctl fleet logout --server https://fleet.example.com
 The other `fleet` commands, and `policy`, `release` and `cert` with a fleet server, use that sign-in.
 
 **Without a secret store** (a container, a build server) put the token of a session into `UPDRAFT_FLEET_SESSION`. It wins over the saved sign-in, and the store is not touched.
-`POST /admin/session` with `{"user": …, "password": …}` answers with it as `token`; with a second factor it answers with a step, which `POST /admin/session/code` takes with the code.
+`POST /admin/session` with `{"user": …, "password": …}` answers with it as `token`; with a second factor it answers with a `challenge`, and `POST /admin/session/code` with `{"challenge": …, "code": …}` then has the token.
 It is a session like any other: it ends after 12 hours unused and after 7 days, and with the password or the role.
 
 The console and `updraftctl` keep the session in the macOS Keychain, the Windows Credential Manager or, on Linux, the Secret

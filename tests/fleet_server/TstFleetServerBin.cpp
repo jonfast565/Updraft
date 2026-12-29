@@ -163,7 +163,7 @@ public:
 
         REQUIRE_MESSAGE(::updraft::base::Text::contains(upgraded, "--keep-output-days 30"), upgraded.c_str());
         REQUIRE(::updraft::base::Text::contains(upgraded, "0 keeps everything"));
-        REQUIRE(::updraft::base::Text::contains(upgraded, "nobody can sign in")); // nor why the console gets nowhere
+        REQUIRE(::updraft::base::Text::contains(upgraded, "there is no admin")); // nor why the console gets nowhere
 
         const std::string chosen = notes(
         {

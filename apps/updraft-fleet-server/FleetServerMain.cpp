@@ -383,8 +383,8 @@ void FleetServerMain::notes(const FleetServer::Options& o, FleetServer& server)
     {
         std::cerr
             << (FleetServer::databaseUrl(o) == "sqlite::memory:"
-                    ? "note: nobody can sign in: this server keeps nothing, accounts included; give it a database (--data FILE)\n"
-                    : "note: nobody can sign in yet; add an admin: updraftfleetd user add NAME --role admin, with this server's --config, --data or --db-url\n");
+                    ? "note: there is no admin, and this server forgets accounts when it stops; give it a database (--data FILE)\n"
+                    : "note: there is no admin with a password yet; add one: updraftfleetd user add NAME --role admin, with this server's --config, --data or --db-url\n");
     }
 
     if (o.accounts.sso)
