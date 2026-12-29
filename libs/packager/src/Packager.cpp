@@ -1,12 +1,16 @@
 #include "updraft/packager/Packager.h"
 
 #include "InstallScript.h"
+#include "LayoutMaker.h"
 #include "Payload.h"
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/ScratchDir.h"
 #include "updraft/base/Text.h"
+#include "updraft/installers/DebWriter.h"
+#include "updraft/installers/LinuxLayout.h"
+#include "updraft/installers/RpmWriter.h"
 #include "updraft/mac_apps/AppBundle.h"
 #include "updraft/mac_apps/DiskImage.h"
 #include "updraft/package/BuildOptions.h"
@@ -39,9 +43,8 @@ Packager::Made Packager::failed(std::string why)
 
 std::string Packager::fileName(const Finding& found, const Recipe& recipe)
 {
-    const std::string ending = recipe.way == Way::Image       ? ".dmg"
-                               : recipe.way == Way::Installer ? Fs::utf8(Fs::path(found.path).extension())
-                                                              : ".upkg";
+    const std::string made = recipe.ending();
+    const std::string ending = made.empty() ? Fs::utf8(Fs::path(found.path).extension()) : made;
 
     return recipe.product + "-" + recipe.version + "-" + recipe.platform + base::Text::lower(ending);
 }
@@ -105,22 +108,13 @@ publish::ExternalInput Packager::described(const Finding& found, const Recipe& r
     return input;
 }
 
-Packager::Made Packager::build(const Finding& found, const Recipe& recipe, const std::string& folder,
-                               bool replace) const
+Packager::Made Packager::save(const Finding& found, const Recipe& recipe, const std::string& file) const
 {
     if (const auto problem = recipe.problem(found))
     {
         return failed(problem->text);
     }
 
-    if (std::string why = folderProblem(folder); !why.empty())
-    {
-        return failed(why);
-    }
-
-    const std::string file = folder + "/" + fileName(found, recipe);
-    const std::string description = file + ".json";
-    const bool vendor = recipe.way == Way::Installer || recipe.way == Way::Image;
     std::error_code ec;
 
     if (fs::equivalent(Fs::path(file), Fs::path(found.path), ec))
@@ -128,14 +122,7 @@ Packager::Made Packager::build(const Finding& found, const Recipe& recipe, const
         return failed("That is the file itself. Choose another folder.");
     }
 
-    if (!replace && (Fs::existsAny(file) || (vendor && Fs::existsAny(description))))
-    {
-        Made made = failed(fileName(found, recipe) + " is there already.");
-        made.there = true;
-
-        return made;
-    }
-
+    const std::string folder = Fs::utf8(Fs::path(file).parent_path());
     std::string why;
 
     if (!Fs::makeDirs(folder, &why))
@@ -155,11 +142,7 @@ Packager::Made Packager::build(const Finding& found, const Recipe& recipe, const
     if (why.empty())
     {
         fs::rename(Fs::path(unfinished), Fs::path(file), ec);
-    }
-
-    if (why.empty() && ec)
-    {
-        why = "cannot write " + file + ": " + ec.message();
+        why = ec ? "cannot write " + file + ": " + ec.message() : std::string();
     }
 
     fs::remove(Fs::path(unfinished), ec);
@@ -173,7 +156,43 @@ Packager::Made Packager::build(const Finding& found, const Recipe& recipe, const
     made.folder = folder;
     made.files = { file };
 
-    if (!vendor)
+    return made;
+}
+
+Packager::Made Packager::build(const Finding& found, const Recipe& recipe, const std::string& folder,
+                               bool replace) const
+{
+    if (const auto problem = recipe.problem(found))
+    {
+        return failed(problem->text);
+    }
+
+    if (std::string why = folderProblem(folder); !why.empty())
+    {
+        return failed(why);
+    }
+
+    const std::string file = folder + "/" + fileName(found, recipe);
+    const std::string description = file + ".json";
+    const bool vendor = recipe.way == Way::Installer || recipe.way == Way::Image;
+
+    std::error_code ec;
+    if (fs::equivalent(Fs::path(file), Fs::path(found.path), ec))
+    {
+        return failed("That is the file itself. Choose another folder.");
+    }
+
+    if (!replace && (Fs::existsAny(file) || (vendor && Fs::existsAny(description))))
+    {
+        Made made = failed(fileName(found, recipe) + " is there already.");
+        made.there = true;
+
+        return made;
+    }
+
+    Made made = save(found, recipe, file);
+
+    if (!made.ok() || !vendor)
     {
         return made;
     }
@@ -183,6 +202,7 @@ Packager::Made Packager::build(const Finding& found, const Recipe& recipe, const
                           .set("platform", recipe.platform)
                           .set("installer", recipe.installer(found).toJson())
                           .set("file", fileName(found, recipe));
+    std::string why;
     if (!Fs::writeFileAtomic(description, spec.dump(4) + "\n", Fs::Access::KeepOrShared, &why))
     {
         return failed(why);
@@ -232,6 +252,11 @@ Packager::Made Packager::release(const Finding& found, const Recipe& recipe, con
         return failed(problem->text);
     }
 
+    if (std::string why = recipe.agentProblem(); !why.empty())
+    {
+        return failed(why);
+    }
+
     if (std::string why = folderProblem(updates); !why.empty())
     {
         return failed(why);
@@ -268,6 +293,11 @@ Packager::Made Packager::toServer(const Finding& found, const Recipe& recipe, co
     if (const auto problem = recipe.problem(found))
     {
         return failed(problem->text);
+    }
+
+    if (std::string why = recipe.agentProblem(); !why.empty())
+    {
+        return failed(why);
     }
 
     if (std::string why = publish::ServerPublisher::problem(to); !why.empty())
@@ -331,6 +361,11 @@ std::string Packager::make(const Finding& found, const Recipe& recipe, const std
     if (recipe.way == Way::Image)
     {
         return makeImage(found, recipe, file);
+    }
+
+    if (recipe.bare())
+    {
+        return makeBare(found, recipe, file);
     }
 
     step("Copying");
@@ -397,6 +432,38 @@ std::string Packager::makePackage(const Finding& found, const Recipe& recipe, co
                                            script.program->dump(), {}, files.path(), build);
 
     return built ? std::string() : built.error().message;
+}
+
+std::string Packager::makeBare(const Finding& found, const Recipe& recipe, const std::string& file) const
+{
+    installers::Layout layout;
+
+    step("Reading");
+
+    if (std::string why = LayoutMaker::make(found, recipe, m_host.cancelled, &layout); !why.empty())
+    {
+        return why;
+    }
+
+    step("Compressing");
+
+    int percent = -1;
+    installers::Job job;
+    job.cancelled = m_host.cancelled;
+
+    job.progress = [&](std::int64_t done, std::int64_t total)
+    {
+        went(done, total, &percent);
+    };
+
+    if (recipe.way == Way::Rpm)
+    {
+        return installers::RpmWriter::write(installers::LinuxLayout::of(layout, installers::LinuxLayout::Kind::Rpm),
+                                            file, job);
+    }
+
+    return installers::DebWriter::write(installers::LinuxLayout::of(layout, installers::LinuxLayout::Kind::Deb), file,
+                                        job);
 }
 
 std::string Packager::makeImage(const Finding& found, const Recipe& recipe, const std::string& file) const

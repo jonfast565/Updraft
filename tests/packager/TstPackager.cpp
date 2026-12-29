@@ -513,6 +513,68 @@ public:
         REQUIRE(std::ranges::find(sit.platforms, "macos9-m68k") != sit.platforms.end());
     }
 
+    // Installers of Linux' own kind, for computers without Updraft: from a folder, with one of its files in the menu.
+    void aFolderBecomesInstallersThatNeedNoUpdraft()
+    {
+        Bench bench;
+
+        bench.put("Kit/kit.sh", "#!/bin/sh\necho kit\n");
+        bench.put("Kit/data/words.txt", "words");
+        bench.put("Kit/.DS_Store", "litter");
+
+        const Finding kit = bench.look(bench.root + "/Kit");
+        Recipe recipe = with(kit, "1.2.0");
+        recipe.platform = "linux-x64";
+        recipe.way = Recipe::Way::Deb;
+
+        REQUIRE(recipe.problem(kit)->field == Recipe::Field::Publisher); // it shows one
+        recipe.publisher = "Acme";
+        REQUIRE(recipe.problems(kit).empty());
+        UPDRAFT_COMPARE(recipe.offered(kit), std::string("PATH"));
+
+        for (const auto way : { Recipe::Way::Deb, Recipe::Way::Rpm })
+        {
+            recipe.way = way;
+
+            const auto made = Packager().build(kit, recipe, bench.out);
+
+            REQUIRE_MESSAGE(made.ok(), made.error);
+            UPDRAFT_COMPARE(made.files.size(), std::size_t(1)); // no description: no agent takes it
+            REQUIRE(made.files.front().ends_with("-1.2.0-linux-x64" + recipe.ending()));
+
+            const auto refused = Packager().release(kit, recipe, bench.root + "/up", bench.keys.secretKey);
+
+            REQUIRE(Text::contains(refused.error, "Agents take no " + recipe.ending()));
+        }
+
+        recipe.opens = "gone.sh";
+        REQUIRE(Text::contains(Packager().build(kit, recipe, bench.root + "/out2").error, "holds no file gone.sh"));
+
+        recipe.platform = "windows-x64";
+        REQUIRE(recipe.problem(kit)->field == Recipe::Field::Platform);
+    }
+
+    void aLinkThatLeadsOutIsRefused()
+    {
+#ifndef _WIN32
+        Bench bench;
+
+        bench.put("Kit/data.txt", "words");
+        fs::create_symlink("data.txt", base::Fs::path(bench.root + "/Kit/same.txt"));
+
+        const Finding kit = bench.look(bench.root + "/Kit");
+        Recipe recipe = with(kit, "1.0.0");
+        recipe.platform = "linux-x64";
+        recipe.way = Recipe::Way::Deb;
+        recipe.publisher = "Acme";
+
+        REQUIRE(Packager().build(kit, recipe, bench.out).ok());
+
+        fs::create_symlink("../../secret", base::Fs::path(bench.root + "/Kit/out.txt"));
+        REQUIRE(Text::contains(Packager().build(kit, recipe, bench.out, true).error, "leads out of it: out.txt"));
+#endif
+    }
+
     // What a form asks while it is filled in, and what is told while a package is made.
     void aFormHearsEveryProblemAndHowFarItIs()
     {
@@ -696,6 +758,8 @@ UPDRAFT_CASE(TstPackager, aProgramIsPutWhereItCanBeFound)
 UPDRAFT_CASE(TstPackager, aReleaseGrowsBySystem)
 UPDRAFT_CASE(TstPackager, whatIsMadeForUpdraftctlCanBeReleasedWithIt)
 UPDRAFT_CASE(TstPackager, oldSystemsGetWhatTheirClientsKnow)
+UPDRAFT_CASE(TstPackager, aFolderBecomesInstallersThatNeedNoUpdraft)
+UPDRAFT_CASE(TstPackager, aLinkThatLeadsOutIsRefused)
 UPDRAFT_CASE(TstPackager, aFormHearsEveryProblemAndHowFarItIs)
 #ifdef __APPLE__
 UPDRAFT_CASE(TstPackager, anApplicationGoesFromFolderToAgent)

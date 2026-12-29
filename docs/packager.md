@@ -10,6 +10,7 @@ Makes a file or folder installable by agents. It is a part of the [fleet console
    Of several files dropped at once only the first is taken, and it says so.
 2. **Look it over.** What is wrong is said at its field; the line beside the button names what is still missing.
    For an application you packaged before, your corrections (name, ID, arguments, who clicks) are filled in again and named above the form; **Use the suggestion** drops them.
+   **Make** says what comes out where there is a choice; what you chose for an application is filled in the next time, too.
 3. **Make package** saves a file in a folder. With **Approved release** it goes, approved, into an update folder, to GitHub or to a fleet server instead.
    The line beside the button says where it goes. A file that is there already is replaced only when you say so. While it works you see how far it is, and **Cancel** leaves nothing behind.
    **Start over** clears the form, **What's new** too.
@@ -41,6 +42,28 @@ links that lead out of it. An `.upkg` can't hold links, so a folder with links i
   ([external-installers.md](external-installers.md#who-allows-it)); the page says so. An `.upkg` of a product the machine's settings name needs none.
 - **On a Mac** the vendor's Team ID goes into the release, so agents check it too. On Windows and Linux the packager can't check a signature and names no signer.
 
+## Installers without the agent
+
+For computers without Updraft, **Make** offers formats of the system's own for a program, a folder or a file. They are written directly, without an `.upkg`
+in between and without a tool of the system (`libs/installers`):
+
+| Make | For | Menu | Newer over older | Remove |
+|---|---|---|---|---|
+| Debian package (`.deb`) | Linux | an entry, or a link in `/usr/bin` for a program without a window | the package manager, also files that are gone | `apt remove ID` |
+| RPM package (`.rpm`) | Linux | the same | the same | `dnf remove ID` |
+
+- **Publisher** is asked for, because the systems show one. **People start** names the file of a folder that gets the place in the menu.
+- They copy files and run nothing: **Then run** and scripts need an `.upkg`.
+- Links in a folder are kept if they stay inside it.
+- `1.2.0-beta.1` becomes `1.2.0~beta.1`, so that `1.2.0` counts as newer.
+- They are not signed. `apt install ./FILE.deb` and `dnf install FILE.rpm` take them; `rpm -i` of Fedora 45 wants `--nosignature`.
+- Agents don't take them, so **Approved release** says why it can't be made.
+
+On the command line, `updraftctl installer FILE|FOLDER -o OUT.deb` does the same (`updraftctl installer --help`); the ending says what is made.
+
+Tried on an Arm Mac in containers with Debian 13 and Fedora 45: install, check, upgrade, refuse an older one (`rpm`), remove. Not tried: 64-bit Intel, other distributions,
+the menu entry on a desktop.
+
 ## Files
 
 - An `.upkg` is complete: `updraftctl run FILE.upkg --sandbox DIR` tries it without touching the system.
@@ -65,6 +88,6 @@ or a staged rollout. In the console, **Start rollout…** opens one with the pro
 The key never goes into the release or the app's settings.
 
 ## Not verified
-Packages for Windows and Linux were made and looked into on a Mac, not installed there: the `.msi`, PowerShell, `.deb` and `.rpm` commands and the menu entries.
+Packages for Windows and Linux were made and looked into on a Mac, not installed there: the `.msi`, PowerShell, `.deb` and `.rpm` commands and the menu entries. ([Installers without the agent](#installers-without-the-agent) say for themselves what was tried.)
 The app itself has run on macOS only.
 The Windows installers of the console carry it as `bin\updraft-packager.exe`, without a Start menu entry; they have not been built since.

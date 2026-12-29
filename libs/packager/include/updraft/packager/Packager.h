@@ -3,7 +3,7 @@
 // | Description: Makes what a recipe says: a file agents install, on its own or as a signed release  |
 // |              in an update folder.                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/packager/Export.h"
@@ -46,6 +46,8 @@ public:
     {}
 
     Made build(const Finding& found, const Recipe& recipe, const std::string& folder, bool replace = false) const;
+    // The same as exactly this file, which is replaced; without a description.
+    Made save(const Finding& found, const Recipe& recipe, const std::string& file) const;
     // Signs with `key`, an Ed25519 secret key (keys::ApprovalKey); nothing of it is kept.
     Made release(const Finding& found, const Recipe& recipe, const std::string& updates, const std::string& key,
                  const std::string& notes = {}) const;
@@ -66,6 +68,7 @@ private:
                        publish::ManifestInput* in, std::string* file) const; // the same
     std::string makePackage(const Finding& found, const Recipe& recipe, const std::string& file) const;
     std::string makeImage(const Finding& found, const Recipe& recipe, const std::string& file) const;
+    std::string makeBare(const Finding& found, const Recipe& recipe, const std::string& file) const;
     static publish::ExternalInput described(const Finding& found, const Recipe& recipe, const std::string& file);
     static Made failed(std::string why);
 

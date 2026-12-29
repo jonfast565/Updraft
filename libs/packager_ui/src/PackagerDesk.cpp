@@ -271,6 +271,11 @@ QString PackagerDesk::notes() const
 
 QString PackagerDesk::verb() const
 {
+    if (!m_output.release() && m_recipe.recipe().bare())
+    {
+        return tr("Make installer");
+    }
+
     return !m_output.release() ? tr("Make package") : !m_output.inFolder() ? tr("Make release…") : tr("Make release");
 }
 
@@ -281,7 +286,14 @@ QString PackagerDesk::whyNot() const
         return tr("Choose a file first");
     }
 
-    return m_recipe.problem().isEmpty() ? m_output.problem() : m_recipe.problem();
+    if (!m_recipe.problem().isEmpty())
+    {
+        return m_recipe.problem();
+    }
+
+    const QString agents = m_output.release() ? qs(m_recipe.recipe().agentProblem()) : QString();
+
+    return agents.isEmpty() ? m_output.problem() : agents;
 }
 
 void PackagerDesk::say(const QString& text, Tone tone)

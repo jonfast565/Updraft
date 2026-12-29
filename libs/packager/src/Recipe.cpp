@@ -70,16 +70,83 @@ std::vector<Way> Recipe::ways(const Finding& found, const std::string& platform)
         }
 
         return Platforms::os(platform) == "windows" ? std::vector<Way>{ Way::Package, Way::Installer }
-                                                    : std::vector<Way>{ Way::Package };
+                                                    : bareWays(found, platform);
     case Kind::Script:
         return { old ? Way::Installer : Way::Package };
     case Kind::LinuxPackage:
+        return { Way::Package };
     case Kind::Folder:
     case Kind::File:
-        return { Way::Package };
+        return bareWays(found, platform);
     }
 
     return { Way::Package };
+}
+
+std::vector<Way> Recipe::bareWays(const Finding&, const std::string& platform)
+{
+    if (Platforms::os(platform) == "linux")
+    {
+        return { Way::Package, Way::Deb, Way::Rpm };
+    }
+
+    return { Way::Package };
+}
+
+bool Recipe::bare(Way way)
+{
+    return way == Way::Deb || way == Way::Rpm;
+}
+
+std::string Recipe::wayId(Way way)
+{
+    switch (way)
+    {
+    case Way::Installer:
+        return "vendor";
+    case Way::Image:
+        return "dmg";
+    case Way::Package:
+        return "upkg";
+    case Way::AsIs:
+        return "finished";
+    case Way::Deb:
+        return "deb";
+    case Way::Rpm:
+        return "rpm";
+    }
+
+    return {};
+}
+
+std::string Recipe::ending() const
+{
+    switch (way)
+    {
+    case Way::Image:
+        return ".dmg";
+    case Way::Deb:
+        return ".deb";
+    case Way::Rpm:
+        return ".rpm";
+    case Way::Package:
+    case Way::AsIs:
+        return ".upkg";
+    case Way::Installer:
+        break;
+    }
+
+    return {};
+}
+
+std::string Recipe::agentProblem() const
+{
+    if (way == Way::Deb || way == Way::Rpm)
+    {
+        return "Agents take no " + ending() + " by itself: make an Updraft package for a release";
+    }
+
+    return {};
 }
 
 Recipe Recipe::suggest(const Finding& found)
@@ -90,6 +157,7 @@ Recipe Recipe::suggest(const Finding& found)
     recipe.name = found.name;
     recipe.product = found.in(Kind::UpdraftPackage) ? found.name : FileName::productId(found.name);
     recipe.version = found.version;
+    recipe.publisher = found.company;
 
     // A setup program nobody knows the silent switch of would wait for a click that never comes.
     recipe.attended = found.in(Kind::Installer) && found.type == Type::Custom && found.quiet.empty();
@@ -102,6 +170,8 @@ Recipe Recipe::suggest(const Finding& found)
 
     if (found.in(Kind::Folder) && !found.starters.empty())
     {
+        recipe.opens = found.starters.front();
+
         const std::string lower = Text::lower(found.starters.front());
         if (Text::contains(lower, "setup") || Text::contains(lower, "install"))
         {
@@ -160,7 +230,14 @@ std::vector<Recipe::Problem> Recipe::problems(const Finding& found) const
                                                          : "");
     add(Field::Arguments, argumentsProblem(found));
 
-    if (way != Way::Package)
+    if (bare())
+    {
+        add(Field::Publisher, Text::trimmed(publisher).empty() ? "Say who it is from"
+                              : hasControl(publisher)          ? "It holds characters that can't be shown"
+                                                               : "");
+    }
+
+    if (way != Way::Package && !bare())
     {
         return out;
     }
@@ -195,7 +272,7 @@ std::string Recipe::argumentsProblem(const Finding& found) const
 
     std::string why;
 
-    if (way == Way::Package || way == Way::AsIs || InstallerSpec::fromJson(installer(found).toJson(), &why))
+    if (way == Way::Package || way == Way::AsIs || bare() || InstallerSpec::fromJson(installer(found).toJson(), &why))
     {
         return {};
     }
@@ -273,14 +350,33 @@ std::string Recipe::offeredIn(const Finding& found, const std::string& platform)
         return {};
     }
 
-    const bool menu = found.program && found.program->windowed && Platforms::os(platform) != "macos";
-
     if (Platforms::old(platform))
     {
         return {};
     }
 
-    return menu ? (Platforms::os(platform) == "windows" ? "Start menu" : "Applications menu") : "PATH";
+    return offeredIn(found.program.value_or(Program()), platform);
+}
+
+std::string Recipe::offeredIn(const Program& program, const std::string& platform)
+{
+    if (!program.windowed || Platforms::os(platform) == "macos")
+    {
+        return "PATH";
+    }
+
+    return Platforms::os(platform) == "windows" ? "Start menu" : "Applications menu";
+}
+
+std::string Recipe::offered(const Finding& found) const
+{
+    if (!found.in(Kind::Folder))
+    {
+        return offer ? offeredIn(found, platform) : std::string();
+    }
+
+    return opens.empty() ? std::string()
+                         : offeredIn(Program::read(found.path + "/" + opens).value_or(Program()), platform);
 }
 
 } // namespace updraft::packager

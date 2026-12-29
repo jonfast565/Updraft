@@ -3,7 +3,7 @@
 // | Description: How something found is going to be packaged: what the recogniser suggests, and      |
 // |              whoever packages it may change.                                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/packager/Export.h"
@@ -25,6 +25,9 @@ struct UPDRAFT_PACKAGER_EXPORT Recipe
         Image,     // a Mac application, put on a disk image so that its links and signature stay whole
         Package,   // an Updraft package made here: files that are copied, and possibly one of them started
         AsIs,      // an Updraft package already
+        // Installers that need no Updraft on the computer they are for:
+        Deb,
+        Rpm,
     };
 
     Way way = Way::Package;
@@ -37,10 +40,23 @@ struct UPDRAFT_PACKAGER_EXPORT Recipe
     std::string folder;                 // Package: an absolute path to install to; "" = the usual place
     std::string start;                  // Package: which of its files is run once they are in place; "" = none
     bool offer = true;                  // Package of a program: it can be found in the menu, or in a terminal
+    std::string publisher;              // bare(): who it is from
+    std::string opens; // bare(), of a folder: which of its files is offered in the menu, or in a terminal; "" = none
 
     static Recipe suggest(const Finding& found);
     // What can be done with it on `platform`, the likeliest first. Never empty for one of its platforms.
     static std::vector<Way> ways(const Finding& found, const std::string& platform);
+
+    // Whether it is an installer of the system's own kind, made here, that needs no Updraft where it is installed.
+    static bool bare(Way way);
+
+    bool bare() const { return bare(way); }
+
+    // What a way is called in a command and in what is kept of the last time: "upkg", "deb".
+    static std::string wayId(Way way);
+
+    std::string ending() const;       // of the file that is made: ".deb"; "" when it keeps the one it has
+    std::string agentProblem() const; // why no agent can install the result, or ""
 
     enum class Field
     {
@@ -50,7 +66,8 @@ struct UPDRAFT_PACKAGER_EXPORT Recipe
         Platform,
         Arguments,
         Folder,
-        Start
+        Start,
+        Publisher
     };
 
     struct Problem
@@ -70,10 +87,14 @@ struct UPDRAFT_PACKAGER_EXPORT Recipe
     InstallerSpec installer(const Finding& found) const; // Installer and Image: what the signed manifest says
     // Whether `found` is a program people start, and where they will find it: "Start menu", "PATH" or "".
     static std::string offeredIn(const Finding& found, const std::string& platform);
+    // The same for what this recipe makes: of a folder, for the file that is chosen in it.
+    std::string offered(const Finding& found) const;
 
 private:
     std::string argumentsProblem(const Finding& found) const;
 
+    static std::vector<Way> bareWays(const Finding& found, const std::string& platform);
+    static std::string offeredIn(const Program& program, const std::string& platform);
     static bool hasControl(const std::string& s);
     static bool isFolderOn(const std::string& os, const std::string& path);
 };

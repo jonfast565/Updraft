@@ -3,7 +3,7 @@
 // | Description: How something found is packaged, filled in as far as it can be: what of it counts   |
 // |              for that kind of file, and what is wrong with each field as it stands.              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <QString>
@@ -30,17 +30,22 @@ class UPDRAFT_PACKAGER_UI_EXPORT RecipeModel : public QObject
         QString product READ product WRITE setProduct NOTIFY changed FINAL) // follows the name until it is typed itself
     Q_PROPERTY(QString version READ version WRITE setVersion NOTIFY changed FINAL)
     Q_PROPERTY(QString folder READ folder WRITE setFolder NOTIFY changed FINAL)
+    Q_PROPERTY(QString publisher READ publisher WRITE setPublisher NOTIFY changed FINAL)
     Q_PROPERTY(QString arguments READ arguments WRITE setArguments NOTIFY changed FINAL)
     Q_PROPERTY(QStringList systems READ systems NOTIFY offered FINAL)
     Q_PROPERTY(QStringList ways READ ways NOTIFY offered FINAL)
     Q_PROPERTY(QStringList starts READ starts NOTIFY offered FINAL)
+    Q_PROPERTY(QStringList openable READ openable NOTIFY offered FINAL)
     Q_PROPERTY(int system READ system WRITE setSystem NOTIFY changed FINAL) // into systems
     Q_PROPERTY(int way READ way WRITE setWay NOTIFY changed FINAL)
     Q_PROPERTY(int start READ start WRITE setStart NOTIFY changed FINAL)
+    Q_PROPERTY(int opens READ opens WRITE setOpens NOTIFY changed FINAL) // into openable
     Q_PROPERTY(bool attended READ attended WRITE setAttended NOTIFY changed FINAL)
     Q_PROPERTY(bool offer READ offer WRITE setOffer NOTIFY changed FINAL)
     Q_PROPERTY(bool fixed READ fixed NOTIFY changed FINAL) // name, ID and version are inside it
     Q_PROPERTY(bool takesFolder READ takesFolder NOTIFY changed FINAL)
+    Q_PROPERTY(bool takesPublisher READ takesPublisher NOTIFY changed FINAL)
+    Q_PROPERTY(bool takesOpens READ takesOpens NOTIFY changed FINAL)
     Q_PROPERTY(bool takesStart READ takesStart NOTIFY changed FINAL)
     Q_PROPERTY(bool takesArguments READ takesArguments NOTIFY changed FINAL)
     Q_PROPERTY(bool takesAttended READ takesAttended NOTIFY changed FINAL)
@@ -59,6 +64,7 @@ public:
         Arguments,
         Folder,
         Start,
+        Publisher,
         Fields
     };
     Q_ENUM(Field)
@@ -94,13 +100,20 @@ public:
 
     void setFolder(const QString& f) { put(&m_folder, f); }
 
+    QString publisher() const { return m_publisher; }
+
+    void setPublisher(const QString& p) { put(&m_publisher, p); }
+
     QString arguments() const { return m_arguments; }
 
     void setArguments(const QString& a) { put(&m_arguments, a); }
 
     QStringList systems() const;
     QStringList ways() const;
-    QStringList starts() const;
+
+    QStringList starts() const { return choices(m_starts); }
+
+    QStringList openable() const { return choices(m_openable); }
 
     int system() const { return m_system; }
 
@@ -115,6 +128,10 @@ public:
 
     void setStart(int start) { put(&m_start, start); }
 
+    int opens() const { return m_opens; }
+
+    void setOpens(int opens) { put(&m_opens, opens); }
+
     bool attended() const { return m_attended; }
 
     void setAttended(bool on) { put(&m_attended, on); }
@@ -125,7 +142,11 @@ public:
 
     bool fixed() const { return m_recipe.way == packager::Recipe::Way::AsIs; }
 
-    bool takesFolder() const { return m_recipe.way == packager::Recipe::Way::Package; }
+    bool takesFolder() const { return m_recipe.way == packager::Recipe::Way::Package || m_recipe.bare(); }
+
+    bool takesPublisher() const { return m_recipe.bare(); }
+
+    bool takesOpens() const;
 
     bool takesStart() const;
     bool takesArguments() const;
@@ -165,17 +186,23 @@ private:
     packager::Recipe read(bool* open) const; // `open`: a quotation mark in the arguments is
     bool vendorsOwn() const;                 // an installer that is started, and so takes arguments
     QString suggestedArguments() const;
+    std::string platform() const; // the one that is chosen
+    void correctWay(const QVariantMap& last, QStringList* what);
+    static QStringList choices(const std::vector<std::string>& files);
+    static std::string chosen(const std::vector<std::string>& files, int index);
     static QString title(Field f);
 
     packager::Finding m_found;
     packager::Recipe m_suggested;
     packager::Recipe m_recipe;
     std::vector<packager::Recipe::Way> m_ways;
-    std::vector<std::string> m_starts; // the first is "", for nothing
+    std::vector<std::string> m_starts;   // the first is "", for nothing
+    std::vector<std::string> m_openable; // the same
     QString m_name;
     QString m_product;
     QString m_version;
     QString m_folder;
+    QString m_publisher;
     QString m_arguments;
     QString m_lastTime;
     QString m_missing;
@@ -184,6 +211,7 @@ private:
     int m_system = 0;
     int m_way = 0;
     int m_start = 0;
+    int m_opens = 0;
     bool m_attended = false;
     bool m_offer = true;
     bool m_guessed = false;

@@ -12,6 +12,17 @@ The packager turns an installer, a disk image, an app, a script or plain files i
 
 No machine installs it yet. [Offer it](help:offer-a-package), then [roll it out](help:roll-out-a-version).
 
+## An installer without the agent
+
+For computers without Updraft. No agent updates what it installs.
+
+1. Choose the file or folder as above, and its **System**.
+2. Under **Make**, choose a **Debian package (.deb)** or an **RPM package (.rpm)**.
+3. Fill in **Publisher**. For a folder, choose under **People start** which file gets a place in the menu.
+4. Press **Make installer**.
+
+It copies the files and runs nothing. Agents don't take it, so it can't be an **Approved release**.
+
 ## Questions
 
 ### Someone clicks through it

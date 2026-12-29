@@ -230,6 +230,44 @@ public:
         REQUIRE((recipe->product() == suggested && recipe->lastTime().isEmpty()));
     }
 
+    // What is made and who it is from are asked for once; the next version starts with them.
+    void anInstallerWithoutUpdraftIsChosenAndRemembered()
+    {
+        PackagerDeskBench bench;
+
+        REQUIRE((writeFile(bench.dir.filePath("Kit/kit.sh"), "#!/bin/sh\n")));
+        bench.open(bench.dir.filePath("Kit"));
+
+        auto* recipe = bench.recipe;
+
+        recipe->setSystem("linux-x64");
+        REQUIRE((!recipe->takesPublisher() && !recipe->takesOpens()));
+        recipe->setWay(int(recipe->ways().indexOf("Debian package (.deb)")));
+        REQUIRE((recipe->takesPublisher() && recipe->takesOpens() && recipe->takesFolder() && !recipe->takesStart()));
+        UPDRAFT_COMPARE(recipe->openable().join('|'), QString("Nothing|kit.sh"));
+        UPDRAFT_COMPARE(recipe->opens(), 1);
+        recipe->setVersion("1.0.0");
+        UPDRAFT_COMPARE(bench.desk.whyNot(), QString("Publisher: Say who it is from"));
+        UPDRAFT_COMPARE(recipe->problems()[RecipeModel::Publisher], QString()); // asked for, not complained about
+        recipe->setPublisher("Acme");
+        UPDRAFT_COMPARE(bench.desk.verb(), QString("Make installer"));
+
+        bench.output->setRelease(true);
+        REQUIRE_MESSAGE(bench.desk.whyNot().startsWith("Agents take no .deb"), qPrintable(bench.desk.whyNot()));
+        bench.output->setRelease(false);
+        bench.output->setFolder(bench.dir.filePath("out"));
+        UPDRAFT_COMPARE(bench.desk.whyNot(), QString());
+        bench.make();
+        REQUIRE_MESSAGE(bench.desk.message().endsWith("is ready."), qPrintable(bench.desk.message()));
+
+        bench.open(bench.dir.filePath("Kit"));
+        UPDRAFT_COMPARE(recipe->lastTime(), QString("As last time: what is made, publisher."));
+        REQUIRE((recipe->recipe().way == packager::Recipe::Way::Deb && recipe->recipe().platform == "linux-x64"));
+        UPDRAFT_COMPARE(recipe->publisher(), QString("Acme"));
+        recipe->useSuggestion();
+        REQUIRE((recipe->way() == 0 && recipe->publisher().isEmpty()));
+    }
+
     void aReleaseIsSignedWithAKeyThatIsNotKept()
     {
         PackagerDeskBench bench;
@@ -643,6 +681,7 @@ UPDRAFT_CASE(TstPackagerDesk, everyFieldIsCheckedAsItIsTyped)
 UPDRAFT_CASE(TstPackagerDesk, aPackageIsMadeAndReplacedOnlyWhenAsked)
 UPDRAFT_CASE(TstPackagerDesk, whatIsMadeSuitsItsSystem)
 UPDRAFT_CASE(TstPackagerDesk, correctionsAreRememberedForTheSameThing)
+UPDRAFT_CASE(TstPackagerDesk, anInstallerWithoutUpdraftIsChosenAndRemembered)
 UPDRAFT_CASE(TstPackagerDesk, aReleaseIsSignedWithAKeyThatIsNotKept)
 UPDRAFT_CASE(TstPackagerDesk, aKeyIsKeptWhenThatIsTicked)
 UPDRAFT_CASE(TstPackagerDesk, aReleaseGoesToGitHub)

@@ -73,6 +73,25 @@ public:
         REQUIRE(bench.sees("attended"));
     }
 
+    void anInstallerWithoutUpdraftAsksForItsPublisher()
+    {
+        PackagerUiBench bench;
+
+        REQUIRE(writeFile(bench.dir.filePath("Kit/kit.sh"), "#!/bin/sh\n"));
+        bench.open(bench.dir.filePath("Kit"));
+        bench.desk->recipe()->setSystem("linux-x64");
+        QuickLook::settle();
+        REQUIRE((!bench.sees("publisher") && !bench.sees("opens")));
+        bench.desk->recipe()->setWay(1);
+        QuickLook::settle();
+        REQUIRE((bench.sees("publisher") && bench.sees("opens") && bench.sees("folder") && !bench.sees("start")));
+        bench.type("version", "1.0.0");
+        REQUIRE((!QuickLook::enabled(bench.w, "make") && bench.text("where").startsWith("Publisher: ")));
+        bench.type("publisher", "Acme");
+        REQUIRE(QuickLook::enabled(bench.w, "make"));
+        bench.look("packager-3-bare");
+    }
+
     void aPackageIsMadeAndReplacedOnlyWhenAsked()
     {
         PackagerUiBench bench;
@@ -437,6 +456,7 @@ public:
 
 UPDRAFT_CASE(TstPackagerUi, aFileFillsItselfIn)
 UPDRAFT_CASE(TstPackagerUi, anInstallerNobodyKnowsNeedsAPerson)
+UPDRAFT_CASE(TstPackagerUi, anInstallerWithoutUpdraftAsksForItsPublisher)
 UPDRAFT_CASE(TstPackagerUi, aPackageIsMadeAndReplacedOnlyWhenAsked)
 UPDRAFT_CASE(TstPackagerUi, aReleaseIsApproved)
 UPDRAFT_CASE(TstPackagerUi, publishingAsksFirst)

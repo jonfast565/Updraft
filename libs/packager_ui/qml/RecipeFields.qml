@@ -55,14 +55,31 @@ Column {
         FormField {
             visible: fields.model.ways.length > 1
             width: fields.cell
-            label: qsTr("Treat as")
-            USelect { objectName: "way"; width: parent.width; model: fields.model.ways; currentIndex: fields.model.way; Accessible.name: qsTr("Treat as"); onActivated: index => fields.model.way = index }
+            label: qsTr("Make")
+            USelect { objectName: "way"; width: parent.width; model: fields.model.ways; currentIndex: fields.model.way; Accessible.name: qsTr("Make"); onActivated: index => fields.model.way = index }
+        }
+        Cell {
+            visible: fields.model.takesPublisher
+            slot: RecipeModel.Publisher
+            label: qsTr("Publisher")
+            UField { objectName: "publisher"; width: parent.width; text: fields.model.publisher; wrong: fields.model.problems[RecipeModel.Publisher] !== ""; Accessible.name: qsTr("Publisher"); onTextEdited: fields.model.publisher = text }
         }
         Cell {
             visible: fields.model.takesFolder
             slot: RecipeModel.Folder
             label: qsTr("Install in")
             UField { objectName: "folder"; width: parent.width; text: fields.model.folder; placeholderText: fields.model.usualFolder; wrong: fields.model.problems[RecipeModel.Folder] !== ""; Accessible.name: qsTr("Install in"); onTextEdited: fields.model.folder = text }
+        }
+        FormField {
+            visible: fields.model.takesOpens
+            width: fields.cell
+            label: qsTr("People start")
+            Row {
+                width: parent.width
+                spacing: 4
+                USelect { objectName: "opens"; width: parent.width - 32; model: fields.model.openable; currentIndex: fields.model.opens; Accessible.name: qsTr("People start"); onActivated: index => fields.model.opens = index }
+                UInfo { about: qsTr("what people start"); words: qsTr("It gets a place in the menu. One without a window can be started by its name in a terminal.") }
+            }
         }
         Cell {
             visible: fields.model.takesStart

@@ -35,6 +35,7 @@ void RecipeModel::setFinding(const Finding& found)
     m_product = qs(m_suggested.product);
     m_version = qs(m_suggested.version);
     m_arguments = suggestedArguments();
+    m_publisher = qs(m_suggested.publisher);
     m_folder.clear();
     m_lastTime.clear();
     m_attended = m_suggested.attended;
@@ -56,6 +57,10 @@ void RecipeModel::setFinding(const Finding& found)
     {
         m_start = 0;
     }
+
+    m_openable = found.starters;
+    m_openable.insert(m_openable.begin(), std::string());
+    m_opens = m_suggested.opens.empty() ? 0 : 1; // the likeliest is the first of them
 
     refresh();
 }
@@ -127,19 +132,27 @@ QStringList RecipeModel::ways() const
     {
         {
             Way::Installer,
-            tr("Installer to run")
+            tr("The installer as it is")
         },
         {
             Way::Image,
-            tr("Application")
+            tr("Disk image (.dmg)")
         },
         {
             Way::Package,
-            tr("Files to copy")
+            tr("Updraft package (.upkg)")
         },
         {
             Way::AsIs,
-            tr("Finished package")
+            tr("The package as it is")
+        },
+        {
+            Way::Deb,
+            tr("Debian package (.deb)")
+        },
+        {
+            Way::Rpm,
+            tr("RPM package (.rpm)")
         }
     };
 
@@ -153,11 +166,22 @@ QStringList RecipeModel::ways() const
     return out;
 }
 
-QStringList RecipeModel::starts() const
+std::string RecipeModel::chosen(const std::vector<std::string>& files, int index)
+{
+    return files[std::size_t(std::clamp(index, 0, int(files.size()) - 1))];
+}
+
+std::string RecipeModel::platform() const
+{
+    return m_system >= 0 && m_system < int(m_found.platforms.size()) ? m_found.platforms[std::size_t(m_system)]
+                                                                     : std::string();
+}
+
+QStringList RecipeModel::choices(const std::vector<std::string>& files)
 {
     QStringList out;
 
-    for (const std::string& s : m_starts)
+    for (const std::string& s : files)
     {
         out << (s.empty() ? tr("Nothing") : qs(s));
     }
@@ -191,14 +215,19 @@ bool RecipeModel::vendorsOwn() const
            !m_found.in(Finding::Kind::OldArchive);
 }
 
+bool RecipeModel::takesOpens() const
+{
+    return m_recipe.bare() && m_found.in(Finding::Kind::Folder) && m_openable.size() > 1;
+}
+
 bool RecipeModel::takesStart() const
 {
-    return takesFolder() && m_found.in(Finding::Kind::Folder) && m_starts.size() > 1;
+    return m_recipe.way == Way::Package && m_found.in(Finding::Kind::Folder) && m_starts.size() > 1;
 }
 
 bool RecipeModel::takesArguments() const
 {
-    return vendorsOwn() || (takesFolder() && !m_recipe.start.empty());
+    return vendorsOwn() || !m_recipe.start.empty();
 }
 
 bool RecipeModel::takesAttended() const
@@ -217,11 +246,7 @@ Recipe RecipeModel::read(bool* open) const
 {
     Recipe recipe;
 
-    if (m_system >= 0 && m_system < int(m_found.platforms.size()))
-    {
-        recipe.platform = m_found.platforms[std::size_t(m_system)];
-    }
-
+    recipe.platform = platform();
     recipe.way = m_ways[std::size_t(std::clamp(m_way, 0, int(m_ways.size()) - 1))];
     recipe.name = m_name.trimmed().toStdString();
     recipe.product = m_product.trimmed().toStdString();
@@ -230,7 +255,14 @@ Recipe RecipeModel::read(bool* open) const
     if (recipe.way == Way::Package)
     {
         recipe.folder = m_folder.trimmed().toStdString();
-        recipe.start = m_starts[std::size_t(std::clamp(m_start, 0, int(m_starts.size()) - 1))];
+        recipe.start = chosen(m_starts, m_start);
+    }
+
+    if (recipe.bare())
+    {
+        recipe.folder = m_folder.trimmed().toStdString();
+        recipe.publisher = m_publisher.trimmed().toStdString();
+        recipe.opens = m_found.in(Finding::Kind::Folder) ? chosen(m_openable, m_opens) : std::string();
     }
 
     recipe.attended = recipe.way == Way::Installer && !Platforms::old(recipe.platform) && m_attended;
@@ -250,11 +282,7 @@ Recipe RecipeModel::read(bool* open) const
 
 void RecipeModel::refresh()
 {
-    const std::string platform = m_system >= 0 && m_system < int(m_found.platforms.size())
-                                     ? m_found.platforms[std::size_t(m_system)]
-                                     : std::string();
-
-    m_ways = Recipe::ways(m_found, platform);
+    m_ways = Recipe::ways(m_found, platform());
 
     bool open = false;
 
@@ -268,7 +296,8 @@ QString RecipeModel::title(Field f)
 {
     static const QStringList names
     {
-        tr("Name"), tr("ID"), tr("Version"), tr("System"), tr("Arguments"), tr("Install in"), tr("Then run")
+        tr("Name"), tr("ID"), tr("Version"), tr("System"), tr("Arguments"), tr("Install in"), tr("Then run"),
+        tr("Publisher")
     };
 
     return names.value(f);
@@ -306,6 +335,10 @@ void RecipeModel::judge(bool open)
         {
             Recipe::Field::Start,
             Start
+        },
+        {
+            Recipe::Field::Publisher,
+            Publisher
         }
     };
 
@@ -319,9 +352,9 @@ void RecipeModel::judge(bool open)
 
     const auto say = [this](Field f, const QString& text)
     {
-        const bool empty = (f == Name && m_name.trimmed().isEmpty()) ||
-                           (f == Product && m_product.trimmed().isEmpty()) ||
-                           (f == Version && m_version.trimmed().isEmpty());
+        const bool empty =
+            (f == Name && m_name.trimmed().isEmpty()) || (f == Product && m_product.trimmed().isEmpty()) ||
+            (f == Version && m_version.trimmed().isEmpty()) || (f == Publisher && m_publisher.trimmed().isEmpty());
 
         (empty ? m_hints : m_problems)[f] = text;
 
@@ -369,6 +402,17 @@ QVariantMap RecipeModel::corrections() const
     keep("name", m_name.trimmed(), qs(m_suggested.name));
     keep("product", m_product.trimmed(), qs(m_suggested.product));
 
+    if (m_way != 0)
+    {
+        out[QStringLiteral("system")] = qs(m_recipe.platform);
+        out[QStringLiteral("make")] = qs(Recipe::wayId(m_recipe.way));
+    }
+
+    if (takesPublisher())
+    {
+        keep("publisher", m_publisher.trimmed(), qs(m_suggested.publisher));
+    }
+
     if (takesArguments())
     {
         keep("arguments", m_arguments.trimmed(), suggestedArguments());
@@ -382,9 +426,41 @@ QVariantMap RecipeModel::corrections() const
     return out;
 }
 
+// The system goes with it: a folder can be packaged for all of them, and each has formats of its own.
+void RecipeModel::correctWay(const QVariantMap& last, QStringList* what)
+{
+    const auto system =
+        std::ranges::find(m_found.platforms, last.value(QStringLiteral("system")).toString().toStdString());
+
+    if (!last.contains(QStringLiteral("make")) || system == m_found.platforms.end())
+    {
+        return;
+    }
+
+    const auto isLastWay = [id = last.value(QStringLiteral("make")).toString().toStdString()](Way way)
+    {
+        return Recipe::wayId(way) == id;
+    };
+
+    const auto ways = Recipe::ways(m_found, *system);
+    const auto way = std::ranges::find_if(ways, isLastWay);
+
+    if (way == ways.end())
+    {
+        return;
+    }
+
+    m_system = int(system - m_found.platforms.begin());
+    m_way = int(way - ways.begin());
+    *what << tr("what is made");
+    refresh(); // the other fields go by it
+}
+
 void RecipeModel::correct(const QVariantMap& last)
 {
     QStringList what;
+
+    correctWay(last, &what);
 
     const auto fill = [&](const char* key, bool counts, QString* field, const QString& title)
     {
@@ -403,6 +479,7 @@ void RecipeModel::correct(const QVariantMap& last)
     fill("name", !fixed(), &m_name, tr("name"));
     fill("product", !fixed(), &m_product, tr("ID"));
     m_ownProduct = m_ownProduct || what.contains(tr("ID"));
+    fill("publisher", takesPublisher(), &m_publisher, tr("publisher"));
     fill("arguments", takesArguments(), &m_arguments, tr("arguments"));
 
     const bool attended = last.value(QStringLiteral("attended")).toBool();
