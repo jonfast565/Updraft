@@ -3,6 +3,7 @@
 
 #include <windows.h>
 
+#include <cstdlib>
 #include <cstring>
 
 namespace
@@ -31,7 +32,38 @@ BOOL WINAPI BitBlt(HDC to, int x, int y, int w, int h, HDC from, int a, int b, D
 BOOL WINAPI PatBlt(HDC to, int x, int y, int w, int h, DWORD how) { return G16("PATBLT")(W(to), W(u(x)), W(u(y)), W(u(w)), W(u(h)), L(how)) & 0xffff; }
 HBITMAP WINAPI CreateCompatibleBitmap(HDC dc, int w, int h) { return handle<HBITMAP>(G16("CREATECOMPATIBLEBITMAP")(W(dc), W(u(w)), W(u(h)))); }
 HDC WINAPI CreateCompatibleDC(HDC dc) { return handle<HDC>(G16("CREATECOMPATIBLEDC")(W(dc))); }
-HBITMAP WINAPI CreateDIBitmap(HDC dc, const BITMAPINFOHEADER* head, DWORD how, const void* bits, const BITMAPINFO* info, UINT use) { return handle<HBITMAP>(G16("CREATEDIBITMAP")(W(dc), P(head), L(how), P(bits), P(info), W(use))); }
+// 3.1 knows only pictures that start with their lowest row.
+HBITMAP WINAPI CreateDIBitmap(HDC dc, const BITMAPINFOHEADER* head, DWORD how, const void* bits, const BITMAPINFO* info, UINT use)
+{
+    if (head->biHeight >= 0 || !bits)
+    {
+        return handle<HBITMAP>(G16("CREATEDIBITMAP")(W(dc), P(head), L(how), P(bits), P(info), W(use)));
+    }
+
+    const std::size_t row = std::size_t(head->biWidth * head->biBitCount + 31) / 32 * 4, rows = std::size_t(-head->biHeight);
+    const std::size_t about = sizeof(BITMAPINFOHEADER) + (head->biBitCount <= 8 ? sizeof(RGBQUAD) << head->biBitCount : 0);
+    char* turned = static_cast<char*>(malloc(row * rows + about));
+
+    if (!turned)
+    {
+        return nullptr;
+    }
+
+    auto* own = reinterpret_cast<BITMAPINFO*>(turned + row * rows);
+
+    std::memcpy(own, info, about);
+    own->bmiHeader.biHeight = LONG(rows);
+
+    for (std::size_t i = 0; i < rows; ++i)
+    {
+        std::memcpy(turned + (rows - 1 - i) * row, static_cast<const char*>(bits) + i * row, row);
+    }
+
+    const HBITMAP out = CreateDIBitmap(dc, &own->bmiHeader, how, turned, own, use);
+
+    free(turned);
+    return out;
+}
 
 HFONT WINAPI CreateFontIndirectA(const LOGFONTA* f)
 {

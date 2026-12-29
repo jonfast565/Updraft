@@ -88,7 +88,7 @@ struct Exports
     std::size_t count;
 };
 
-extern const Exports kKernel, kUser, kGdi, kCrt, kVersion, kDialogs, kSockets;
+extern const Exports kKernel, kUser, kGdi, kCrt, kVersion, kDialogs, kSockets, kControls;
 
 const void* exported(const char* dll, const char* name);
 void standardFiles();

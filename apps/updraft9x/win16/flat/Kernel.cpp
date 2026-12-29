@@ -65,7 +65,7 @@ const char* moduleOf(const char* dll) // KERNEL32.DLL, or a whole path to it
     return name;
 }
 
-const Exports* const kLibraries[] = { &kKernel, &kUser, &kGdi, &kCrt, &kVersion, &kDialogs, &kSockets };
+const Exports* const kLibraries[] = { &kKernel, &kUser, &kGdi, &kCrt, &kVersion, &kDialogs, &kSockets, &kControls };
 
 const Exports* library(const char* dll)
 {

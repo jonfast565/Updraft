@@ -11,7 +11,7 @@ set(_watcom ${CMAKE_COMMAND} -E env "WATCOM=${UPDRAFT_WATCOM}" "PATH=${_tools}:$
 
 # The 32-bit side: no library of any kind, and at a fixed place.
 enable_language(ASM)
-add_library(flat16 OBJECT win16/flat/door.S win16/flat/Near.cpp win16/flat/Libc.cpp win16/flat/Kernel.cpp win16/flat/User.cpp win16/flat/Gdi.cpp win16/flat/Dialogs.cpp win16/flat/Loader.cpp win16/flat/Near.h win16/flat/Files.h win16/boot.h)
+add_library(flat16 OBJECT win16/flat/door.S win16/flat/Near.cpp win16/flat/Libc.cpp win16/flat/Kernel.cpp win16/flat/User.cpp win16/flat/Gdi.cpp win16/flat/Dialogs.cpp win16/flat/Loader.cpp win16/flat/Controls.cpp win16/flat/Controls.h win16/flat/Near.h win16/flat/Files.h win16/boot.h)
 target_compile_features(flat16 PRIVATE cxx_std_20)
 target_compile_definitions(flat16 PRIVATE _KERNEL32_= _USER32_= _GDI32_= $<$<BOOL:${UPDRAFT_TRACE31}>:UPDRAFT_TRACE=${UPDRAFT_TRACE31}>)
 target_compile_options(flat16 PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Os -fno-exceptions -fno-rtti -fno-builtin -fno-tree-loop-distribute-patterns -fno-asynchronous-unwind-tables

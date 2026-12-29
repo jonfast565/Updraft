@@ -1,4 +1,5 @@
 // Puts the 32-bit program into memory, as Windows 95 would, and starts it.
+#include "Controls.h"
 #include "Files.h"
 
 #include <cstring>
@@ -9,7 +10,6 @@ namespace updraft::win16
 {
 
 std::uint32_t fromWindows(std::uint32_t kind, std::uint32_t a, std::uint32_t b, std::uint32_t c, std::uint32_t d);
-void oldControls();
 
 namespace
 {
@@ -219,7 +219,7 @@ bool Loader::run()
         return false;
     }
 
-    oldControls();
+    Controls::setUp();
     Near::trace("start", head.OptionalHeader.AddressOfEntryPoint);
     reinterpret_cast<void (*)()>(image + head.OptionalHeader.AddressOfEntryPoint)();
     return true;

@@ -1,5 +1,5 @@
 // Windows and dialogs: Windows 3.1's own do all the work, and here is only what 32-bit programs say in another way.
-#include "Near.h"
+#include "Controls.h"
 
 #include <windows.h>
 
@@ -277,6 +277,12 @@ LRESULT leftToWindows(const Function& f, HWND window, UINT message, WPARAM w, LP
 std::uint32_t arrived(bool dialog, std::uint32_t at, std::uint32_t message, std::uint32_t w, std::uint32_t l)
 {
     Near::trace(dialog ? "  > dialog, message" : "  > window, message", at << 16 | message);
+
+    if (std::uint32_t answer; Controls::heard(message, w, l, &answer))
+    {
+        return answer;
+    }
+
     Owner* o = owner(at, true);
     Now now = { HWND(at), heard(message, w, l), std::uint16_t(message), std::uint16_t(w), l, s_now };
 
@@ -335,7 +341,6 @@ Message16 toSmall(const MSG* from)
     return { std::uint16_t(n(from->hwnd)), std::uint16_t(s.message), std::uint16_t(s.w), std::uint32_t(s.l), from->time, { std::int16_t(from->pt.x), std::int16_t(from->pt.y) } };
 }
 
-// Dialogs may hold controls that came with Windows 95; without their classes the whole dialog would not open.
 
 int openDialog(bool modal, HINSTANCE instance, LPCSTR name, HWND parent, DLGPROC procedure, LPARAM l)
 {
@@ -362,18 +367,6 @@ std::uint32_t fromWindows(std::uint32_t kind, std::uint32_t a, std::uint32_t b, 
     }
 
     return arrived(kind == 2, a, b, c, d);
-}
-
-void oldControls()
-{
-    for (const char* name : { "msctls_progress32", "msctls_updown32", "SysListView32", "SysTabControl32", "msctls_statusbar32" })
-    {
-        WNDCLASSA kind = {};
-        kind.lpfnWndProc = &DefWindowProcA;
-        kind.hInstance = HINSTANCE(std::uint32_t(Near::boot().instance));
-        kind.lpszClassName = name;
-        RegisterClassA(&kind);
-    }
 }
 
 } // namespace updraft::win16
@@ -452,6 +445,7 @@ LONG WINAPI GetWindowLongA(HWND h, int i)
 {
     if (i == GWL_WNDPROC) { const Owner* o = owner(n(h), false); return LONG(o ? o->window32 : nullptr); }
     if (i == GWL_ID || i == GWL_HINSTANCE || i == GWL_HWNDPARENT) return number(U16("GETWINDOWWORD")(W(h), W(unsigned(i))));
+    if (LONG style = 0; i == GWL_STYLE && Controls::style(h, &style)) return style;
     return LONG(U16("GETWINDOWLONG")(W(h), W(unsigned(i))));
 }
 
@@ -459,10 +453,11 @@ LONG WINAPI SetWindowLongA(HWND h, int i, LONG v)
 {
     if (i == GWL_WNDPROC) return 0; // nobody takes over another's window here
     if (i == GWL_ID || i == GWL_HINSTANCE || i == GWL_HWNDPARENT) return number(U16("SETWINDOWWORD")(W(h), W(unsigned(i)), W(unsigned(v))));
+    if (i == GWL_STYLE && Controls::setStyle(h, v)) return v;
     return LONG(U16("SETWINDOWLONG")(W(h), W(unsigned(i)), L(std::uint32_t(v))));
 }
 
-BOOL WINAPI GetWindowRect(HWND h, LPRECT to) { Rect16 r = {}; U16("GETWINDOWRECT")(W(h), P(&r)); *to = big(r); return TRUE; }
+BOOL WINAPI GetWindowRect(HWND h, LPRECT to) { if (Controls::place(h, to)) return TRUE; Rect16 r = {}; U16("GETWINDOWRECT")(W(h), P(&r)); *to = big(r); return TRUE; }
 BOOL WINAPI GetClientRect(HWND h, LPRECT to) { Rect16 r = {}; U16("GETCLIENTRECT")(W(h), P(&r)); *to = big(r); return TRUE; }
 BOOL WINAPI MapDialogRect(HWND h, LPRECT at) { Rect16 r = small(*at); U16("MAPDIALOGRECT")(W(h), P(&r)); *at = big(r); return TRUE; }
 BOOL WINAPI InvalidateRect(HWND h, const RECT* at, BOOL erase) { Rect16 r = at ? small(*at) : Rect16{}; U16("INVALIDATERECT")(W(h), P(at ? &r : nullptr), W(unsigned(erase))); return TRUE; }
@@ -509,8 +504,9 @@ DWORD WINAPI GetSysColor(int i) { return U16("GETSYSCOLOR")(W(unsigned(i))); }
 int WINAPI GetSystemMetrics(int i) { return i < 45 ? number(U16("GETSYSTEMMETRICS")(W(unsigned(i)))) : 0; }
 
 BOOL WINAPI SetWindowPos(HWND h, HWND after, int x, int y, int w, int t, UINT how) { return yes(U16("SETWINDOWPOS")(W(h), W(after), W(unsigned(x)), W(unsigned(y)), W(unsigned(w)), W(unsigned(t)), W(how & 0x3ff))); }
-BOOL WINAPI MoveWindow(HWND h, int x, int y, int w, int t, BOOL paint) { return yes(U16("MOVEWINDOW")(W(h), W(unsigned(x)), W(unsigned(y)), W(unsigned(w)), W(unsigned(t)), W(unsigned(paint)))); }
-BOOL WINAPI ShowWindow(HWND h, int how) { return yes(U16("SHOWWINDOW")(W(h), W(unsigned(how)))); }
+BOOL WINAPI MoveWindow(HWND h, int x, int y, int w, int t, BOOL paint) { return Controls::put(h, x, y, w, t) || yes(U16("MOVEWINDOW")(W(h), W(unsigned(x)), W(unsigned(y)), W(unsigned(w)), W(unsigned(t)), W(unsigned(paint)))); }
+BOOL WINAPI ShowWindow(HWND h, int how) { Controls::shown(h, how != SW_HIDE); return yes(U16("SHOWWINDOW")(W(h), W(unsigned(how)))); }
+BOOL WINAPI UpdateWindow(HWND h) { U16("UPDATEWINDOW")(W(h)); return TRUE; }
 BOOL WINAPI EnableWindow(HWND h, BOOL is) { return yes(U16("ENABLEWINDOW")(W(h), W(unsigned(is)))); }
 BOOL WINAPI IsWindow(HWND h) { return yes(U16("ISWINDOW")(W(h))); }
 BOOL WINAPI IsIconic(HWND h) { return yes(U16("ISICONIC")(W(h))); }
