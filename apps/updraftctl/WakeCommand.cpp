@@ -118,7 +118,7 @@ int WakeCommand::run(const std::vector<std::string>& args)
 
     if (!answer)
     {
-        return fail(why == "not found" ? "this server is too old to wake machines" : why);
+        return fail(why);
     }
 
     WakePlan plan;

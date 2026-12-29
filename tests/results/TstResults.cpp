@@ -163,7 +163,7 @@ public:
         const int asked = fleet.requests;
 
         fleet.round(collector);
-        REQUIRE_MESSAGE((fleet.requests - asked == 3), (fleet.requests - asked)); // output is fetched once
+        REQUIRE_MESSAGE((fleet.requests - asked == 2), (fleet.requests - asked)); // output is fetched once
         UPDRAFT_COMPARE(collector.texts()->text(rowOf(collector.report(), "web005").out, 100), std::string("bad\n"));
     }
 
@@ -1015,7 +1015,7 @@ public:
 
     void oneFailedRequestFailsTheRound()
     {
-        const std::vector<std::string> paths{ "/admin/machines", "/admin/commands", "/admin/commands/cmd-1/machines" };
+        const std::vector<std::string> paths{ "/admin/machines", "/admin/commands/cmd-1/machines" };
         for (const std::string& bad : paths)
         {
             FakeFleet fleet;

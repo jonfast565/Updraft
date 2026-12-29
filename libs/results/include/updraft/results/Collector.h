@@ -3,7 +3,7 @@
 // | Description: Asks the fleet server for everything a Report needs, a few requests at a time, and  |
 // |              keeps the machines' output in a TextStore.                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/results/Report.h"
@@ -85,7 +85,7 @@ private:
     void ask(std::string path, Reply done, bool first = false); // first: before the ones waiting
     void next();
     void askInstalls();
-    std::pair<std::string, std::string> installOf(const std::string& id, const base::Json& answer) const;
+    static std::pair<std::string, std::string> installOf(const base::Json& answer);
     void outcomes();
     void readReport();
     void fillIn(std::size_t index);

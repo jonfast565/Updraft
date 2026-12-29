@@ -3,7 +3,6 @@
 #include "updraft/base/ConsoleProgress.h"
 
 #include <cstdio>
-#include <cstdlib>
 #include <iostream>
 
 using namespace updraft;
@@ -24,11 +23,6 @@ void ConsoleHost::detail(const std::string& line)
 
 void ConsoleHost::progress(int i, int n, const std::string& d)
 {
-    if (std::getenv("UPDRAFTCTL_PROGRESS"))
-    {
-        std::cout << "[" << i + 1 << "/" << n << "] " << d << "\n"; // older scripts
-    }
-
     p.op(i, n, d);
     show();
 }

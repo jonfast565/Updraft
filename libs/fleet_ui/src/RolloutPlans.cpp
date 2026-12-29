@@ -192,10 +192,7 @@ void RolloutPlans::judge(const QString& id, std::int64_t revision, int status, c
 
         v.seen =
             status == 200 ? rollout::Evidence::read(v.plan, QtJson::fromQt(body), inventory(), &why) : std::nullopt;
-        v.problem = v.seen ? QString()
-                    : status == 404
-                        ? QStringLiteral("This fleet server is too old to say what each machine reported. Update it.")
-                        : QStringLiteral("The fleet server gave no usable answer. %1").arg(q(why));
+        v.problem = v.seen ? QString() : QStringLiteral("The fleet server gave no usable answer. %1").arg(q(why));
 
         if (!v.seen)
         {

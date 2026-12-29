@@ -61,7 +61,6 @@ void PushAgain::retryFailed(const QString& command)
         results::Sources sources;
 
         sources.commands.push_back({ command.toStdString(), QtJson::fromQt(body) });
-        sources.list = QtJson::fromQt(m_client->commands());
         sources.machines = QtJson::fromQt(m_client->machines());
 
         PushTarget failed;

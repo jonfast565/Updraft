@@ -457,8 +457,8 @@ public:
         }
     }
 
-    // Agents, consoles and servers are not updated on the same day.
-    void oldAndNewUnderstandEachOther()
+    // A server is updated before all of its agents are.
+    void anOlderAgentIsUnderstood()
     {
         Lab lab;
         ws::Client::Options old; // it does not say which client it is
@@ -498,56 +498,6 @@ public:
 
         REQUIRE(test::Wait::until(hasMessage));
         agent.close();
-
-        std::mutex placing; // an event may come before upgrade() has returned: it waits for the socket
-
-        const auto answerAsBefore = [&placing](const http::ResponderPtr& s, const http::Request& r)
-        {
-            // a relay that knows nothing of it
-            if (!http::Responder::isUpgrade(r))
-            {
-                return s->sendJson(400, base::Json::Object());
-            }
-
-            http::WebSocket::Options options;
-            options.binary = true;
-            auto socket = std::make_shared<std::shared_ptr<http::WebSocket>>();
-            const std::lock_guard lockGuard(placing);
-            *socket = s->upgrade(r, options,
-                                 {
-                                     {},
-                                     [socket, &placing](const http::WebSocket::Message& m)
-                                     {
-                                         const std::lock_guard guard(placing);
-
-                                         (*socket)->send(m);
-                                         return true;
-                                     },
-                                     {},
-                                     {}
-                                 });
-        };
-
-        http::HttpServer before({}, answerAsBefore);
-        std::string why;
-
-        REQUIRE_MESSAGE(before.start(&why), why);
-
-        auto options = lab.options(false, {}, false);
-        options.url = "ws://127.0.0.1:" + std::to_string(before.port());
-        End end;
-        end.link = std::make_unique<RelayLink>(options);
-
-        end.open();
-        end.link->send("echo");
-
-        const auto hasEarlyMessage = [&]
-        {
-            return end.count() == 1;
-        };
-
-        REQUIRE(test::Wait::until(hasEarlyMessage));
-        REQUIRE(end.link->transport() == Transport::WebSocket);
     }
 
     // A client that spoke before the other side came, and went: the next one gets its place.
@@ -680,7 +630,7 @@ UPDRAFT_DATA_CASE(TstRelayLink, lostAnswersAreAskedForAgain)
 UPDRAFT_CASE(TstRelayLink, aServerMayOfferFewer)
 UPDRAFT_CASE(TstRelayLink, aSideThatFallsSilentIsGone)
 UPDRAFT_CASE(TstRelayLink, refusalsAreFinalOnEveryTransport)
-UPDRAFT_CASE(TstRelayLink, oldAndNewUnderstandEachOther)
+UPDRAFT_CASE(TstRelayLink, anOlderAgentIsUnderstood)
 UPDRAFT_CASE(TstRelayLink, aPlaceIsFreeWhenItsClientIsGone)
 UPDRAFT_CASE(TstRelayLink, aLateRequestDoesNotComeBackAfterTheGoodbye)
 UPDRAFT_CASE(TstRelayLink, closingIsQuickAtAnyMoment)

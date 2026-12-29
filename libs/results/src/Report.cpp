@@ -120,50 +120,12 @@ private:
         return it == m_machines.end() ? none : *it->second;
     }
 
-    static std::string subjectOf(const Json& command)
-    {
-        for (const char* key : { "subject", "file", "hosts", "product" })
-        {
-            if (const std::string& one = command[key].asString(); !one.empty())
-            {
-                return one;
-            }
-        }
-
-        return {};
-    }
-
-    // What the server says about the command, from its own answer or, with an older server, from the list.
-    Json about(const std::string& id, const Json& answer) const
-    {
-        if (answer["action"].isString())
-        {
-            return answer;
-        }
-
-        for (const Json& c : m_s.list.array())
-        {
-            if (c["id"].asString() != id)
-            {
-                continue;
-            }
-
-            Json out = c;
-
-            if (const std::string subject = subjectOf(c); !subject.empty())
-            {
-                out.set("subject", subject);
-            }
-
-            return out.set("sent", c["received"]);
-        }
-
-        return {};
-    }
+    // What the server says about the command.
+    static Json about(const Json& answer) { return answer["action"].isString() ? answer : Json(); }
 
     void push(const std::string& id, const Json& answer)
     {
-        const Json meta = about(id, answer);
+        const Json meta = about(answer);
         Push currentPush;
         currentPush.id = id;
         currentPush.removed = marked(answer["removed"]);

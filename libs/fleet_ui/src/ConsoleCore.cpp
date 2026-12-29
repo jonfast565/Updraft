@@ -355,7 +355,7 @@ PushAgain::Console ConsoleCore::pushConsole()
     return console;
 }
 
-// An older server ignores the condition and answers with every machine: an answer that does not repeat it is not used.
+// An answer that does not repeat the condition may be about every machine: it is not used.
 void ConsoleCore::findMachines(const QString& where, Found done)
 {
     auto onAnswer = [where, done = std::move(done)](int status, const QJsonObject& body)
@@ -372,7 +372,7 @@ void ConsoleCore::findMachines(const QString& where, Found done)
 
         if (body.value(u"where").toString() != where)
         {
-            return done(QStringLiteral("This server is too old to search by a condition."), {}, 0);
+            return done(QStringLiteral("The server's answer is for another condition."), {}, 0);
         }
 
         QStringList ids;
@@ -427,7 +427,7 @@ void ConsoleCore::loadFacts(std::function<void(const QJsonArray&)> done)
     m_client->poll(QStringLiteral("/admin/machines?facts=1"), std::move(onMachines));
 }
 
-// An older server has no such address: then there is no line, and nothing to say about it.
+// Without an answer there is no line, and nothing to say about it.
 void ConsoleCore::loadComplianceHistory(const QString& rule, std::function<void(const QJsonArray&)> done)
 {
     auto giveDays = [done = std::move(done)](int status, const QJsonObject& body)

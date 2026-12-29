@@ -307,7 +307,6 @@ public:
         REQUIRE((model.asks() && model.key().isSaved()));
         model.begin();
         REQUIRE(!model.asks());
-        UPDRAFT_COMPARE(ServerReason::text(404, "not found"), QString("This server is too old for that."));
         UPDRAFT_COMPARE(ServerReason::text(404, "there is no such machine"), QString("There is no such machine."));
     }
 
@@ -425,7 +424,7 @@ public:
 
         core.findMachines("disk.free < 10 GB", done);
         UPDRAFT_TRY(!problem.isEmpty(), 10000);
-        REQUIRE_MESSAGE(problem.contains("too old"), qPrintable(problem));
+        REQUIRE_MESSAGE(problem.contains("another condition"), qPrintable(problem));
         REQUIRE(found.isEmpty());
     }
 
@@ -458,7 +457,7 @@ public:
 
         core.joinDesk()->load();
         UPDRAFT_TRY(!core.joinDesk()->problem().isEmpty(), 10000);
-        UPDRAFT_COMPARE(core.joinDesk()->problem(), QString("This server is too old for that.")); // the page says it
+        UPDRAFT_COMPARE(core.joinDesk()->problem(), QString("Not found.")); // the page says it
         REQUIRE((said.isEmpty() && notices.isEmpty()));
     }
 

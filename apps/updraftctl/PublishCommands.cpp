@@ -91,7 +91,6 @@ CommandLine PublishCommands::releaseOptions()
             "allow-downgrade", "",
             "Allow installing this version manually over a newer one (policy recalls never need it)", ""
         })
-        .add({ "no-downgrade", "", "The default; accepted for older scripts", "" })
         .add(
             {
                 "no-undo", "",
@@ -354,7 +353,7 @@ int PublishCommands::readInput(const CommandLine& line, const std::vector<std::s
 
     in->minAgent = line.value("min-agent");
     in->upgradeFrom = line.value("upgrade-from");
-    in->downgradeAllowed = line.isSet("allow-downgrade") && !line.isSet("no-downgrade");
+    in->downgradeAllowed = line.isSet("allow-downgrade");
     in->undoAllowed = !line.isSet("no-undo");
     in->requiresReboot = line.isSet("requires-reboot");
     in->released = line.value("released");

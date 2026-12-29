@@ -2,7 +2,7 @@
 // | File:        FakeFleet.h                                                                         |
 // | Description: A fleet server's answers without a server: machines, commands and their results.    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A fleet server's answers without a server: machines, commands and their results, handed to a results::Collector.
@@ -184,11 +184,6 @@ public:
         if (path == "/admin/machines")
         {
             return machineList();
-        }
-
-        if (path == "/admin/commands")
-        {
-            return Json().set("commands", Json(Json::Array{}));
         }
 
         const std::string rest = path.substr(std::string("/admin/commands/").size());

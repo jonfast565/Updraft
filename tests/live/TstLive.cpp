@@ -418,7 +418,7 @@ public:
         client.run(1000ms);
         REQUIRE_MESSAGE((server.asked >= 3 && server.asked <= 15), server.asked.load());
         client.line.reset(); // or its next try is counted below
-        server.status = 404; // a server from before there was this
+        server.status = 404; // no such thing, whatever the transport
 
         LiveClient old(server.url());
 

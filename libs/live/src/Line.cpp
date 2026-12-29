@@ -468,7 +468,7 @@ void Line::ended(int status)
         return openIn(milliseconds(std::int64_t(random(0, 1000))));
     }
 
-    // a server from before there was this answers "no such thing" to all of them
+    // a server without a live channel, or a proxy that lets none through, answers "no such thing" to all of them
     const bool old = m_unknown >= int(m_opt.transports.size());
 
     if (!m_greeted)

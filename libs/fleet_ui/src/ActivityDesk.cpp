@@ -319,12 +319,6 @@ void ActivityDesk::take(int status, const QJsonObject& body)
         m_problemWords = words;
     };
 
-    if (status == 404)
-    {
-        return fail(tr("This server keeps no record"),
-                    tr("It is an older updraftfleetd. Update it to see what admins did."));
-    }
-
     if (status != 200)
     {
         return fail(tr("The record can't be loaded"),

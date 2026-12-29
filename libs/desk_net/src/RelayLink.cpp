@@ -242,15 +242,6 @@ void RelayLink::Impl::openSocket()
 
     ws::Client::Events events;
 
-    // A relay from before there was a choice says no first word: there, being accepted has to do.
-    events.opened = [this, client]
-    {
-        if (client->answered(live::Parcel::kLink).empty())
-        {
-            greeted(Transport::WebSocket);
-        }
-    };
-
     events.received = [this, client](std::string m)
     {
         if (transport())

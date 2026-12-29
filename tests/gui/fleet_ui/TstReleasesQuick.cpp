@@ -122,7 +122,7 @@ public:
         form->save();
         world.approve();
         UPDRAFT_TRY(world.catalog()->repository().isEmpty(), 10000);
-        REQUIRE(Grant::parse(world.package("notes").grant, nullptr)->repo.empty());
+        UPDRAFT_TRY(Grant::parse(world.package("notes").grant, nullptr)->repo.empty(), 10000);
     }
 
     void whatCanNotBeUsedIsSaid()

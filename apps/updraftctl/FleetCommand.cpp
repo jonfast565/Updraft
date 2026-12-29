@@ -522,8 +522,7 @@ std::optional<Json> FleetCommand::summary(const std::string& server, const std::
     return Admin(server, token).call("GET", "/admin/fleet", {}, error, q);
 }
 
-// An older server ignores the condition and answers with every machine, so an answer that does not repeat it is
-// refused.
+// An answer that does not repeat the condition may be about every machine, so it is refused.
 std::optional<Json> FleetCommand::find(const std::string& server, const std::string& token, const std::string& where,
                                        std::string* error)
 {
@@ -533,7 +532,7 @@ std::optional<Json> FleetCommand::find(const std::string& server, const std::str
         return answer;
     }
 
-    *error = "this fleet server is too old to find machines by a condition or a tag";
+    *error = "the server's answer is for another condition";
 
     return std::nullopt;
 }

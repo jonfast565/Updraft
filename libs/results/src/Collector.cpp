@@ -168,20 +168,6 @@ void Collector::poll()
 
     ask("/admin/machines", done);
 
-    const auto onCommands = [this](int status, const Json& b)
-    {
-        if (status == 200)
-        {
-            m_sources.list = b["commands"];
-        }
-        else
-        {
-            failed(status);
-        }
-    };
-
-    ask("/admin/commands", onCommands);
-
     if (m_request.plan)
     {
         const auto onRollout = [this](int status, const Json& b)
@@ -218,25 +204,15 @@ void Collector::poll()
     next();
 }
 
-// The product and the version, from the command's own answer or, with an older server, from the list.
-std::pair<std::string, std::string> Collector::installOf(const std::string& id, const Json& answer) const
+// The product and the version, when it was an install.
+std::pair<std::string, std::string> Collector::installOf(const Json& answer)
 {
-    std::pair<std::string, std::string> install;
-
-    if (answer["action"].asString() == "install")
+    if (answer["action"].asString() != "install")
     {
-        install = { answer["subject"].asString(), answer["version"].asString() };
+        return {};
     }
 
-    for (const Json& command : m_sources.list.array())
-    {
-        if (install.first.empty() && command["id"].asString() == id && command["action"].asString() == "install")
-        {
-            install = { command["product"].asString(), command["version"].asString() };
-        }
-    }
-
-    return install;
+    return { answer["subject"].asString(), answer["version"].asString() };
 }
 
 // Machines that send no install logs still report how an install of that version went.
@@ -244,7 +220,7 @@ void Collector::askInstalls()
 {
     for (const auto& [id, answer] : m_sources.commands)
     {
-        const auto [product, version] = installOf(id, answer);
+        const auto [product, version] = installOf(answer);
 
         if (product.empty() || version.empty())
         {
