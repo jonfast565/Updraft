@@ -62,7 +62,7 @@ checkout() {
 plain_setup() {
   local tools="${WIN9X_TOOLCHAIN_DIR:-$MAIN/build/windows-toolchain}" at="$WORK/plain-setup"
   [ -x "$tools/prefix/bin/i686-w64-mingw32-g++" ] || die "no compiler for old Windows: run tools/win9x/build-toolchain.sh"
-  WIN9X_TOOLCHAIN_DIR="$tools" cmake -S "$SRC/apps/updraft9x" -B "$at" "-DCMAKE_TOOLCHAIN_FILE=$SRC/cmake/toolchains/windows9x.cmake" &&
+  WIN9X_TOOLCHAIN_DIR="$tools" cmake -S "$SRC/apps/updraft9x" -B "$at" -DUPDRAFT_WINDOWS31=OFF "-DCMAKE_TOOLCHAIN_FILE=$SRC/cmake/toolchains/windows9x.cmake" &&
     cmake --build "$at" --target plain-setup && mkdir -p "$SRC/build/win9x" && cp "$at/plain-setup.exe" "$SRC/build/win9x/"
 }
 
