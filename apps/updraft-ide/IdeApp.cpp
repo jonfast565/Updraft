@@ -1,6 +1,7 @@
 #include "IdeApp.h"
 
 #include "updraft/base/BuildVersion.h"
+#include "updraft/help_ui/HelpViewer.h"
 #include "updraft/ide_ui/IdeWindow.h"
 #include "updraft/quick_style/Theme.h"
 #include "updraft/ui_style/Icons.h"
@@ -33,6 +34,7 @@ int IdeApp::run()
     quick_style::Theme::instance()->keepIn(quick_style::Theme::sharedSettings());
 
     QSettings settings;
+    const help_ui::HelpViewer help(&settings); // before the window, which offers it
     ide_ui::IdeWindow window(&settings);
 
     window.takeFiles();

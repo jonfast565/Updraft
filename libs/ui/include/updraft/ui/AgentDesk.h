@@ -107,6 +107,8 @@ public:
 
     int place() const { return m_place; }
 
+    Q_INVOKABLE QString helpPage() const; // as help::HelpPages has it
+
     void setPlace(int place);
 
     bool online() const { return m_agent->connected(); }

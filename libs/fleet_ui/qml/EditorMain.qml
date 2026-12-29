@@ -31,6 +31,7 @@ T.ApplicationWindow {
         function onCurrentChanged(): void { win.front(); }
     }
 
+    UHelpKey { where: "console.editor" }
     EditorActions { id: menuActs; docs: win.docs; pad: win.view ? win.view.pad : null; onFindAsked: replaces => win.view.search.show(replaces); onNextAsked: backwards => win.view.search.next(backwards); onLineAsked: win.view.askLine() }
     DocTabs { id: strip; width: parent.width; docs: win.docs }
     Item {

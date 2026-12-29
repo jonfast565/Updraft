@@ -17,6 +17,7 @@ T.ApplicationWindow {
     onClosing: close => close.accepted = sheets.mayClose()
     onVisibilityChanged: desk.watched = visibility !== Window.Minimized && visibility !== Window.Hidden
     Shortcut { sequences: [StandardKey.Close]; onActivated: win.close() }
+    UHelpKey { where: "console.manage" }
     Shortcut { sequences: [StandardKey.Refresh]; enabled: win.desk.live; onActivated: win.desk.tab === ManageDesk.Log ? win.desk.log.search() : win.desk.refresh() }
 
     SessionStart {

@@ -74,6 +74,13 @@ AgentDesk::AgentDesk(QtAgentClient* agent, notify::Notifier* notifier, QObject* 
     refresh();
 }
 
+QString AgentDesk::helpPage() const
+{
+    static const char* const places[] = { "updates", "history", "computer", "software", "programs", "settings" };
+
+    return QStringLiteral("agent.") + QLatin1String(places[m_place]);
+}
+
 void AgentDesk::setPlace(int place)
 {
     if (place == m_place || place < Updates || place > Settings)

@@ -12,6 +12,8 @@
 #include "updraft/fleet_ui/LocalAccountForm.h"
 #include "updraft/fleet_ui/MessageForm.h"
 #include "updraft/fleet_ui/VmListForm.h"
+#include "updraft/help/HelpPages.h"
+#include "updraft/quick_style/HelpDoor.h"
 #include "updraft/ui_style/Icons.h"
 
 #include <QApplication>
@@ -437,7 +439,7 @@ public:
 
         world.enter("oscar", 0);
         UPDRAFT_TRY(QuickLook::item(world.w(), "step-machine"), 5000);
-        UPDRAFT_COMPARE(world.desk()->firstSteps().size(), qsizetype(3));
+        UPDRAFT_COMPARE(world.desk()->steps()->rows()->count(), 3);
         QuickLook::snapBoth(world.w(), "first-steps");
         REQUIRE(QuickLook::click(world.w(), "step-keys"));
         REQUIRE((world.desk()->place() == ConsoleDesk::Settings && world.desk()->settings()->chosen() == u"keys"));
@@ -447,7 +449,96 @@ public:
         UPDRAFT_COMPARE(world.desk()->machinesView(), int(ConsoleDesk::JoiningMachines));
         world.report(FleetWindowWorld::kLow, "Build Mac", "{}");
         world.client.refresh();
-        UPDRAFT_TRY(world.desk()->firstSteps().isEmpty(), 5000);
+        UPDRAFT_TRY(!world.desk()->steps()->shown(), 5000);
+    }
+
+    // An admin's list stays while something is left, until it is hidden, and its articles open beside it.
+    void anAdminSeesWhatIsLeft()
+    {
+        QStringList asked;
+
+        quick_style::HelpDoor::opener() = [&asked](const QString& where)
+        {
+            asked << where;
+        };
+
+        FleetWindowWorld world;
+
+        world.enter("alice");
+        world.desk()->setPlace(ConsoleDesk::Overview);
+        UPDRAFT_TRY(QuickLook::item(world.w(), "step-factor"), 5000);
+        world.look("steps-with-machines");
+        REQUIRE(QuickLook::click(world.w(), "stepHelp-factor"));
+        UPDRAFT_COMPARE(asked, QStringList{ "second-factor" });
+        REQUIRE(QuickLook::click(world.w(), "hideSteps"));
+        CHECK(!QuickLook::item(world.w(), "step-factor"));
+        REQUIRE(world.desk()->steps()->hidden());
+
+        QSettings kept(world.dir.filePath("view.ini"), QSettings::IniFormat);
+
+        world.desk()->saveView(kept);
+        world.desk()->hideSteps(false);
+        CHECK(QuickLook::item(world.w(), "step-factor"));
+        world.desk()->restoreView(kept);
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        CHECK(world.desk()->steps()->hidden());
+        quick_style::HelpDoor::opener() = nullptr;
+    }
+
+    // Every page, and every view of one, has its article.
+    void helpKnowsEveryPage()
+    {
+        QStringList asked;
+
+        quick_style::HelpDoor::opener() = [&asked](const QString& where)
+        {
+            asked << where;
+        };
+
+        FleetWindowWorld world;
+        ConsoleDesk* desk = world.desk();
+
+        CHECK(desk->helpPage() == u"console.begin");
+        world.enter("alice");
+
+        QStringList pages;
+
+        for (int place = 0; place < ConsoleDesk::PlaceCount; ++place)
+        {
+            desk->setPlace(place);
+
+            for (int view = 0; view < 4; ++view)
+            {
+                desk->setMachinesView(qMin(view, 2));
+                desk->software()->setView(view);
+                desk->rollouts()->setView(view);
+                desk->accounts()->setView(qMin(view, 1));
+                pages << desk->helpPage();
+            }
+        }
+
+        desk->setPlace(ConsoleDesk::Settings);
+
+        for (const QVariantMap& section : desk->settings()->sections()->rows())
+        {
+            desk->settings()->choose(section.value("key").toString());
+            pages << desk->helpPage();
+        }
+
+        pages.removeDuplicates();
+        CHECK(pages.size() >= 25);
+
+        for (const QString& page : std::as_const(pages))
+        {
+            CHECK_MESSAGE(help::HelpPages::known(page.toStdString()), page.toStdString());
+        }
+
+        UPDRAFT_TRY(world.w()->isActive(), 5000);
+        QTest::keyClick(world.w(), Qt::Key_F1);
+        UPDRAFT_COMPARE(asked.size(), qsizetype(1));
+        REQUIRE(QuickLook::click(world.w(), "updraftHelp"));
+        UPDRAFT_COMPARE(asked, QStringList({ desk->helpPage(), desk->helpPage() }));
+        quick_style::HelpDoor::opener() = nullptr;
     }
 
     void theKeyboardAlone()
@@ -1719,6 +1810,8 @@ UPDRAFT_CASE(TstFleetWindow, severalAreChosenAndStayChosen)
 UPDRAFT_CASE(TstFleetWindow, aMessageCoversNoRow)
 UPDRAFT_CASE(TstFleetWindow, goodNewsGoesAndBadNewsStays)
 UPDRAFT_CASE(TstFleetWindow, aNewFleetSaysWhatToDoFirst)
+UPDRAFT_CASE(TstFleetWindow, anAdminSeesWhatIsLeft)
+UPDRAFT_CASE(TstFleetWindow, helpKnowsEveryPage)
 UPDRAFT_CASE(TstFleetWindow, theKeyboardAlone)
 UPDRAFT_CASE(TstFleetWindow, aConditionListsOnlyWhatItHoldsFor)
 UPDRAFT_CASE(TstFleetWindow, aViewerSeesWhatIsOffAndWhy)

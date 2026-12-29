@@ -16,6 +16,7 @@ T.ApplicationWindow {
     font.pixelSize: Theme.body
     onClosing: close => close.accepted = sheets.mayClose()
     Shortcut { sequences: [StandardKey.Close]; onActivated: win.close() }
+    UHelpKey { where: "console.terminal" }
 
     SessionStart { anchors.fill: parent; visible: !win.desk.inSession; desk: win.desk }
     Item {

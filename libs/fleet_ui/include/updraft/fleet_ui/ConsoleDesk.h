@@ -32,6 +32,7 @@
 #include "updraft/fleet_ui/ServersDesk.h"
 #include "updraft/fleet_ui/SessionWindows.h"
 #include "updraft/fleet_ui/SettingsDesk.h"
+#include "updraft/fleet_ui/SetupSteps.h"
 #include "updraft/fleet_ui/SignInModel.h"
 #include "updraft/fleet_ui/SoftwareDesk.h"
 #include "updraft/fleet_ui/SureDesk.h"
@@ -83,10 +84,9 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject
         bool inEditor READ inEditor NOTIFY inEditorChanged FINAL) // the script editor is used: it asks the questions
     Q_PROPERTY(int place READ place WRITE setPlace NOTIFY placeChanged FINAL)
     Q_PROPERTY(QString signInWords READ signInWords NOTIFY placeChanged FINAL) // on a page that has nothing to show yet
-    Q_PROPERTY(QVariantList firstSteps READ firstSteps NOTIFY changed
-                   FINAL) // {key, text, done}: until the fleet has a machine, for who may add one
-    Q_PROPERTY(bool admin READ admin NOTIFY changed FINAL)           // a person who is one: Accounts is there
-    Q_PROPERTY(bool configured READ configured NOTIFY changed FINAL) // it has a server and someone to ask as
+    Q_PROPERTY(updraft::fleet_ui::SetupSteps* steps READ steps CONSTANT FINAL) // until the fleet is of use
+    Q_PROPERTY(bool admin READ admin NOTIFY changed FINAL)                     // a person who is one: Accounts is there
+    Q_PROPERTY(bool configured READ configured NOTIFY changed FINAL)           // it has a server and someone to ask as
     Q_PROPERTY(bool person READ person NOTIFY changed FINAL)
     Q_PROPERTY(QString account READ account NOTIFY changed FINAL) // "alice · operator", "Not signed in"
     Q_PROPERTY(QString server READ server NOTIFY changed FINAL)
@@ -206,7 +206,8 @@ public:
     bool person() const { return session()->person(); }
 
     QString signInWords() const;
-    QVariantList firstSteps() const;
+
+    SetupSteps* steps() { return &m_steps; }
 
     QString account() const { return session()->label(); }
 
@@ -251,8 +252,10 @@ public:
     Q_INVOKABLE void showCommands();
     Q_INVOKABLE void openMachineSettings(); // of the machine that is chosen
     Q_INVOKABLE void addMachine();          // asks for a new code on the Joining page
+    Q_INVOKABLE QString helpPage() const;   // as help::HelpPages has it
     Q_INVOKABLE void openSettings(const QString& section);
-    Q_INVOKABLE void takeStep(const QString& key);
+    Q_INVOKABLE void takeStep(const QString& key); // or the one that has to come first
+    Q_INVOKABLE void hideSteps(bool on);           // for this server
     Q_INVOKABLE void newRollout();
     Q_INVOKABLE QVariantList
     sharedResults(); // {command, title}: pushes that were for every machine chosen, newest first
@@ -284,6 +287,9 @@ private:
     void connectClient();
     void connectNotices();
     void connectOutput();
+    void lookAtSteps();
+    SetupSteps::Facts setupFacts();
+    SetupSteps::State serverState();
     void showEnding();
     enum class About
     {
@@ -315,6 +321,8 @@ private:
     ServersDesk m_servers;
     OverviewModel m_overview;
     SavedRoot m_savedRoot;
+    SetupSteps m_steps;
+    QStringList m_stepsHidden; // the servers whose steps nobody wants to see
     AlertsDesk m_alerts;
     HelpBoard m_help;
     MachinesDesk m_machines;

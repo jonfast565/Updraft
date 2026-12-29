@@ -18,6 +18,7 @@ T.ApplicationWindow {
     onClosing: close => close.accepted = sheets.mayClose()
     onVisibilityChanged: desk.watched = visibility !== Window.Minimized && visibility !== Window.Hidden
     Shortcut { sequences: [StandardKey.Close]; onActivated: win.close() }
+    UHelpKey { where: "console.desktop" }
 
     Item {
         id: bar

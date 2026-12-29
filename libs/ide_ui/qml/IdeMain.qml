@@ -33,6 +33,7 @@ T.ApplicationWindow {
         id: bar
         IdeMenus { docs: win.docs; onFindAsked: replace => win.view.find(replace); onLineAsked: win.view.askLine(); onCommentAsked: win.view.comment(); onCompleteAsked: win.view.complete(); onColorsAsked: look.open(); onNextAsked: forward => win.view.next(forward); onZoomAsked: by => win.view.zoom(by); onQuitAsked: win.quitAsked() }
     }
+    UHelpKey { where: "ide" }
     Shortcut { sequences: [StandardKey.New]; onActivated: win.docs.startNew() }
     Shortcut { sequences: [StandardKey.Open]; onActivated: win.docs.chooseFile() }
     Shortcut { sequences: [StandardKey.Save]; onActivated: win.desk.save() }

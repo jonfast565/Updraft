@@ -64,6 +64,7 @@ Item {
                 UMenuItem { text: qsTr("Comment or uncomment"); enabled: head.writing; why: qsTr("Only in the script"); onTriggered: head.commentAsked() }
                 UMenuItem { text: qsTr("Complete word"); enabled: head.writing; why: qsTr("Only in the script"); onTriggered: head.completeAsked() }
                 UMenuItem { text: qsTr("Colors…"); onTriggered: head.colorsAsked() }
+                UMenuItem { objectName: "ideHelp"; text: qsTr("Updraft Help"); enabled: HelpDoor.there; onTriggered: HelpDoor.open("ide") }
             }
         }
     }

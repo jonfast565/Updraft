@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Templates as T
+import Updraft.Style
 
 // The menu bar of a Mac. Elsewhere the same is behind the header's last button.
 T.MenuBar {
@@ -49,5 +50,9 @@ T.MenuBar {
         T.MenuItem { text: qsTr("Zoom out"); onTriggered: menus.zoomAsked(-1) }
         T.MenuItem { text: qsTr("Normal size"); onTriggered: menus.zoomAsked(0) }
         T.MenuItem { text: qsTr("Colors…"); onTriggered: menus.colorsAsked() }
+    }
+    T.Menu {
+        title: qsTr("Help")
+        T.MenuItem { text: qsTr("Updraft Help"); enabled: HelpDoor.there; onTriggered: HelpDoor.open("ide") }
     }
 }

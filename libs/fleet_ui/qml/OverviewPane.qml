@@ -103,13 +103,49 @@ Item {
     }
     HelpList { id: help; objectName: "help"; board: pane.desk.help; anchors.top: software.bottom; width: parent.width; most: Math.round(pane.height * 0.25) }
     AlertsList { id: alerts; objectName: "alerts"; desk: pane.desk.alerts; anchors.top: help.bottom; width: parent.width; most: Math.round(pane.height * 0.4); onMachineAsked: machine => pane.desk.openMachine(machine) }
-    Rectangle { id: rule; anchors.top: alerts.bottom; width: parent.width; height: 1; color: Theme.line }
+    Item {
+        id: begin
+        anchors.top: alerts.bottom
+        width: parent.width
+        height: visible ? steps.y + steps.height : 0
+        visible: pane.desk.steps.shown
+        Rectangle { width: parent.width; height: 1; color: Theme.line }
+        GroupHeading { id: beginHeading; y: 4; text: qsTr("To begin") }
+        UButton { objectName: "hideSteps"; anchors { right: parent.right; rightMargin: 6 } y: 2; kind: "quiet"; text: qsTr("Hide"); Accessible.name: qsTr("Hide what is to do to begin"); onClicked: pane.desk.hideSteps(true) }
+        Column {
+            id: steps
+            anchors { left: parent.left; right: parent.right; top: beginHeading.bottom; topMargin: 2 }
+            Repeater {
+                model: pane.desk.steps.rows
+                UListRow {
+                    id: step
+                    required text
+                    required line
+                    required property bool done
+                    required property string topic
+                    objectName: "step-" + key
+                    width: parent?.width ?? 0
+                    tone: line === "" ? 1 : 4
+                    end: done ? qsTr("Done") : ""
+                    focusPolicy: Qt.StrongFocus
+                    ring: visualFocus
+                    Keys.onReturnPressed: clicked()
+                    Keys.onEnterPressed: clicked()
+                    Accessible.role: Accessible.Button
+                    onClicked: pane.desk.takeStep(key)
+                    tail: UIconButton { objectName: "stepHelp-" + step.key; visible: HelpDoor.there; text: qsTr("Help: %1").arg(step.text); glyph: UIcon.Help; onClicked: HelpDoor.open(step.topic) }
+                    UFocus { shown: step.visualFocus }
+                }
+            }
+        }
+    }
+    Rectangle { id: rule; anchors.top: begin.bottom; width: parent.width; height: 1; color: Theme.line }
     Item {
         id: attention
         anchors { left: parent.left; top: rule.bottom; bottom: pane.wide ? parent.bottom : undefined }
         width: pane.wide ? Math.round(parent.width / 2) : parent.width
         height: Math.round((parent.height - rule.y) / 2)
-        GroupHeading { id: heading; text: pane.desk.firstSteps.length > 0 ? qsTr("To begin") : qsTr("Needs attention") }
+        GroupHeading { id: heading; text: qsTr("Needs attention") }
         UList {
             objectName: "attention"
             anchors { left: parent.left; right: parent.right; top: heading.bottom; bottom: parent.bottom }
@@ -126,30 +162,7 @@ Item {
                 selected: key === (ListView.view as UList)?.chosen && ring
             }
         }
-        Column {
-            anchors { left: parent.left; right: parent.right; top: heading.bottom }
-            visible: pane.desk.firstSteps.length > 0
-            Repeater {
-                model: pane.desk.firstSteps
-                UListRow {
-                    id: step
-                    required property var modelData
-                    key: modelData.key
-                    objectName: "step-" + key
-                    width: parent?.width ?? 0
-                    text: modelData.text
-                    end: modelData.done ? qsTr("Done") : ""
-                    focusPolicy: Qt.StrongFocus
-                    ring: visualFocus
-                    Keys.onReturnPressed: clicked()
-                    Keys.onEnterPressed: clicked()
-                    Accessible.role: Accessible.Button
-                    onClicked: pane.desk.takeStep(key)
-                    UFocus { shown: step.visualFocus }
-                }
-            }
-        }
-        UText { x: Theme.pad; anchors.top: heading.bottom; anchors.topMargin: 4; visible: pane.facts.needing === 0 && pane.desk.firstSteps.length === 0; text: pane.facts.total > 0 ? qsTr("Nothing needs you.") : qsTr("No machines yet."); color: Theme.muted }
+        UText { x: Theme.pad; anchors.top: heading.bottom; anchors.topMargin: 4; visible: pane.facts.needing === 0; text: pane.facts.total > 0 ? qsTr("Nothing needs you.") : qsTr("No machines yet."); color: Theme.muted }
     }
     Rectangle { x: pane.wide ? attention.width : 0; y: pane.wide ? rule.y : attention.y + attention.height; width: pane.wide ? 1 : parent.width; height: pane.wide ? parent.height - y : 1; color: Theme.line }
     Flickable {

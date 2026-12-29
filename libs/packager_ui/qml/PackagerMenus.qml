@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Templates as T
+import Updraft.Style
 
 // The menu bar of a Mac. Elsewhere the same is in the window.
 T.MenuBar {
@@ -17,5 +18,9 @@ T.MenuBar {
     T.Menu {
         title: qsTr("View")
         T.MenuItem { text: qsTr("Colors…"); onTriggered: menus.colorsAsked() }
+    }
+    T.Menu {
+        title: qsTr("Help")
+        T.MenuItem { text: qsTr("Updraft Help"); enabled: HelpDoor.there; onTriggered: HelpDoor.open("packager") }
     }
 }

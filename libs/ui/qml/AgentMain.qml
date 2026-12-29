@@ -35,6 +35,7 @@ T.ApplicationWindow {
     Shortcut { sequence: "Ctrl+5"; onActivated: win.desk.place = AgentDesk.Programs }
     Shortcut { sequences: [StandardKey.Preferences, "Ctrl+6"]; onActivated: win.desk.place = AgentDesk.Settings }
     Shortcut { sequences: [StandardKey.Find]; onActivated: win.find() }
+    UHelpKey { onAsked: HelpDoor.open(win.desk.helpPage()) }
 
     Workspace {
         id: space

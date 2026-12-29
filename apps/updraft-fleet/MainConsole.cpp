@@ -9,6 +9,7 @@
 #include "updraft/fleet_ui/RolloutPlans.h"
 #include "updraft/fleet_ui/ServerKeeper.h"
 #include "updraft/fleet_ui/SignInModel.h"
+#include "updraft/help_ui/HelpViewer.h"
 #include "updraft/quick_style/Theme.h"
 #include "updraft/secret_store/SecretStore.h"
 #include "updraft/ui_style/Icons.h"
@@ -87,6 +88,7 @@ int MainConsole::run(QApplication& app, QSettings& settings, const QUrl& url, se
     core.follow(&publishing);
     core.follow(&plans);
 
+    const help_ui::HelpViewer help(&settings); // before the window, which offers it
     fleet_ui::FleetWindow window(&core);
 
     window.desk()->setPublishing(&publishing);

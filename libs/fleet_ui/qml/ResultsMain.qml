@@ -15,6 +15,7 @@ T.ApplicationWindow {
     color: Theme.page
     font.pixelSize: Theme.body
     Shortcut { sequences: [StandardKey.Close]; onActivated: win.close() }
+    UHelpKey { where: "console.results" }
     Shortcut { sequences: [StandardKey.Find]; onActivated: body.find() }
     Shortcut { sequences: [StandardKey.Save]; enabled: win.board.canSave; onActivated: win.board.save() }
 

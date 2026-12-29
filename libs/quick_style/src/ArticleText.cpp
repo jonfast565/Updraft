@@ -18,15 +18,17 @@ void ArticleText::enlargeParts(QTextDocument& doc)
 {
     for (QTextBlock b = doc.begin(); b.isValid(); b = b.next())
     {
-        if (b.blockFormat().headingLevel() == 2)
+        if (b.blockFormat().headingLevel() != 2)
         {
-            QTextCursor cursor(b);
-            QTextCharFormat format;
-
-            format.setProperty(QTextFormat::FontPixelSize, Theme::title());
-            cursor.select(QTextCursor::BlockUnderCursor);
-            cursor.mergeCharFormat(format);
+            continue;
         }
+
+        QTextCursor cursor(b);
+        QTextCharFormat format;
+
+        format.setProperty(QTextFormat::FontPixelSize, Theme::title());
+        cursor.select(QTextCursor::BlockUnderCursor);
+        cursor.mergeCharFormat(format);
     }
 }
 

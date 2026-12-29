@@ -46,6 +46,7 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/JoiningDesk.h src/JoiningDesk.cpp
           include/updraft/fleet_ui/KeyRecorder.h src/KeyRecorder.cpp
           include/updraft/fleet_ui/KnownServers.h src/KnownServers.cpp
+          include/updraft/fleet_ui/SetupSteps.h src/SetupSteps.cpp
           include/updraft/fleet_ui/ServersDesk.h src/ServersDesk.cpp
           include/updraft/fleet_ui/LiveTimer.h src/LiveTimer.cpp
           include/updraft/fleet_ui/LocalCopy.h src/LocalCopy.cpp

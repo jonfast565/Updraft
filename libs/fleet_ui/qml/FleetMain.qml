@@ -41,6 +41,7 @@ T.ApplicationWindow {
     Shortcut { sequences: [StandardKey.Refresh]; onActivated: win.desk.refresh() }
     Shortcut { sequences: [StandardKey.Find]; onActivated: win.find() }
     Shortcut { sequences: [StandardKey.Close]; onActivated: win.close() }
+    UHelpKey { onAsked: HelpDoor.open(win.desk.helpPage()) }
     Shortcut { sequences: [StandardKey.Quit]; onActivated: win.quitAsked() }
     Instantiator {
         model: 9

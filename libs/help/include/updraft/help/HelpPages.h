@@ -28,6 +28,11 @@ public:
     static constexpr const char* kFirst = "what-updraft-does"; // where Help begins without a page
     static const std::vector<Page>& all();
     static std::string topicOf(std::string_view page); // kFirst for a page that isn't in the table
+
+    static bool known(std::string_view page) { return find(page) != nullptr; }
+
+private:
+    static const Page* find(std::string_view page);
 };
 
 } // namespace updraft::help

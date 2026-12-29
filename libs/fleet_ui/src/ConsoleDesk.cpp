@@ -51,6 +51,9 @@ ConsoleDesk::ConsoleDesk(ConsoleCore* core, QObject* parent)
     connectNotices();
     connectOutput();
     connectCertificates();
+    connect(this, &ConsoleDesk::changed, this, &ConsoleDesk::lookAtSteps);
+    connect(m_accounts.approvers()->work(), &ApprovalsDesk::changed, this, &ConsoleDesk::lookAtSteps);
+    connect(m_software.catalog()->store(), &CatalogStore::changed, this, &ConsoleDesk::lookAtSteps);
     m_goodNews.setObjectName(QStringLiteral("goodNews"));
     m_goodNews.setSingleShot(true);
     m_goodNews.setInterval(15000);
@@ -429,34 +432,138 @@ bool ConsoleDesk::admin() const
     return person() && !session()->ended() && session()->session()->may("admin");
 }
 
-QVariantList ConsoleDesk::firstSteps() const
+SetupSteps::Facts ConsoleDesk::setupFacts()
 {
-    if (!configured() || m_overview.total() > 0 || !m_joining.whyNotCode().isEmpty())
+    using State = SetupSteps::State;
+    const auto known = session()->session();
+
+    if (!configured() || !known || m_machines.state() == MachinesDesk::Loading)
     {
         return {};
     }
 
-    const auto step = [](const char* key, const QString& text, bool done)
+    const auto is = [](bool done)
     {
-        return QVariantMap
-        {
-            { QStringLiteral("key"), QLatin1String(key) },
-            { QStringLiteral("text"), text },
-            { QStringLiteral("done"), done }
-        };
+        return done ? State::Done : State::Open;
     };
 
+    const CatalogStore* store = m_software.catalog()->store();
     return
     {
-        step("fleet", tr("Choose the fleet's root certificate"), keys::KnownFleet::shared().root().has_value()),
-        step("keys", tr("Choose your approval key"), keys::KeyRing::shared().approver().has_value()),
-        step("machine", tr("Add a machine"), false)
+        .mayAdd = m_joining.whyNotCode().isEmpty(),
+        .admin = admin(),
+        .root = keys::KnownFleet::shared().root().has_value(),
+        .key = keys::KeyRing::shared().approver().has_value(),
+        .machines = m_overview.total(),
+        .factor = known->method == "sso" ? State::Unknown : is(known->secondFactor),
+        .server = serverState(),
+        .package = store->known() ? is(!store->catalog().packages.empty()) : State::Unknown
     };
+}
+
+// Whether the server approves what an admin asks for. In a fleet where people approve everything it is not meant to.
+SetupSteps::State ConsoleDesk::serverState()
+{
+    const ApprovalsDesk* work = m_accounts.approvers()->work();
+    const QJsonObject& approver = work->approver();
+
+    if (approver.isEmpty() ||
+        (work->file() && ApproverChange::modeOf(*work->file()) == int(fleet::ApprovalMode::Kind::People)))
+    {
+        return SetupSteps::State::Unknown;
+    }
+
+    return approver.value(u"problem").toString().isEmpty() ? SetupSteps::State::Done : SetupSteps::State::Open;
+}
+
+void ConsoleDesk::lookAtSteps()
+{
+    m_steps.put(setupFacts());
+    m_steps.hide(m_stepsHidden.contains(server()));
+}
+
+void ConsoleDesk::hideSteps(bool on)
+{
+    m_stepsHidden.removeAll(server());
+
+    if (on)
+    {
+        m_stepsHidden << server();
+    }
+
+    lookAtSteps();
 }
 
 void ConsoleDesk::takeStep(const QString& key)
 {
-    key == u"machine" ? addMachine() : openSettings(key);
+    const QString step = m_steps.first(key);
+    if (step == u"machine")
+    {
+        addMachine();
+    }
+    else if (step == u"factor")
+    {
+        showAccount();
+    }
+    else if (step == u"server")
+    {
+        m_accounts.setView(AccountsDesk::Approvals);
+        setPlace(Accounts);
+    }
+    else if (step == u"package")
+    {
+        m_software.setView(SoftwareDesk::Catalogue);
+        setPlace(Software);
+    }
+    else
+    {
+        openSettings(step);
+    }
+}
+
+// The page, or the view of it that is open. Nobody signed in: how to begin, wherever that is.
+QString ConsoleDesk::helpPage() const
+{
+    static const char* const places[PlaceCount] =
+    {
+        "overview", "machines", "software", "rollouts", "scripts", "compliance", "activity", "settings", "accounts"
+    };
+
+    static const char* const machines[] = { "machines", "joining", "machine-settings" };
+    static const char* const software[] = { "software", "categories", "installed", "assigned" };
+    static const char* const rollouts[] = { "rollouts", "commands", "schedules", "waiting" };
+    QString page = QLatin1String(places[m_place]);
+
+    if (m_place == Settings)
+    {
+        page += u'.' + m_settings.chosen();
+    }
+    else if (adding())
+    {
+        page = QStringLiteral("package");
+    }
+    else if (!configured())
+    {
+        page = QStringLiteral("begin");
+    }
+    else if (m_place == Machines)
+    {
+        page = QLatin1String(machines[m_machinesView]);
+    }
+    else if (m_place == Software)
+    {
+        page = QLatin1String(software[m_software.view()]);
+    }
+    else if (m_place == Rollouts)
+    {
+        page = QLatin1String(rollouts[m_rollouts.view()]);
+    }
+    else if (m_place == Accounts && m_accounts.view() == AccountsDesk::Approvals)
+    {
+        page = QStringLiteral("approvals");
+    }
+
+    return QStringLiteral("console.") + page;
 }
 
 void ConsoleDesk::openSettings(const QString& section)
@@ -943,6 +1050,7 @@ void ConsoleDesk::saveView(QSettings& to) const
     to.setValue("scripts/kind", m_scripts.kind());
     to.setValue("compliance/view", m_compliance.view());
     to.setValue("activity/view", m_activity.view());
+    to.setValue("console/steps-hidden", m_stepsHidden);
 }
 
 void ConsoleDesk::restoreView(const QSettings& from)
@@ -956,6 +1064,7 @@ void ConsoleDesk::restoreView(const QSettings& from)
     m_scripts.setKind(from.value("scripts/kind", m_scripts.kind()).toInt());
     m_compliance.setView(from.value("compliance/view", m_compliance.view()).toInt());
     m_activity.setView(from.value("activity/view", m_activity.view()).toInt());
+    m_stepsHidden = from.value("console/steps-hidden").toStringList();
     setPlace(from.value("console/place").toInt()); // not Accounts: nobody is signed in yet
 }
 

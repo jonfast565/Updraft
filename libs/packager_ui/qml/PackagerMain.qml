@@ -17,6 +17,7 @@ T.ApplicationWindow {
     menuBar: Qt.platform.os === "osx" ? bar.createObject(win) as T.MenuBar : null
 
     Component { id: bar; PackagerMenus { desk: win.desk; onQuitAsked: win.quitAsked(); onColorsAsked: colors.open() } }
+    UHelpKey { where: "packager" }
     Shortcut { sequences: [StandardKey.Open]; onActivated: win.desk.chooseFile() }
     Shortcut { sequence: "Ctrl+Shift+O"; onActivated: win.desk.chooseFolder() }
     Shortcut { sequences: [StandardKey.New]; onActivated: win.desk.startOver() }

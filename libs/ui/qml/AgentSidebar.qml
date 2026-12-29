@@ -56,6 +56,16 @@ Item {
         }
         Rectangle { width: parent.width; height: 1; color: Theme.line }
         NavItem {
+            objectName: "updraftHelp"
+            width: parent.width
+            visible: HelpDoor.there
+            narrow: side.narrow
+            glyph: UIcon.Help
+            text: qsTr("Updraft Help")
+            Accessible.role: Accessible.Button
+            onClicked: HelpDoor.open(side.desk.helpPage())
+        }
+        NavItem {
             objectName: side.narrow ? "pauseIcon" : "pause"
             width: parent.width
             narrow: side.narrow

@@ -1,6 +1,7 @@
 #include "PackagerApp.h"
 
 #include "updraft/base/BuildVersion.h"
+#include "updraft/help_ui/HelpViewer.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/packager_ui/PackagerWindow.h"
@@ -37,6 +38,7 @@ int PackagerApp::run()
     keys::KnownFleet::useSystem();
 
     QSettings settings;
+    const help_ui::HelpViewer help(&settings); // before the window, which offers it
     packager_ui::PackagerWindow window(&settings);
 
     QObject::connect(&window, &packager_ui::PackagerWindow::quitRequested, &m_app, &QApplication::quit);

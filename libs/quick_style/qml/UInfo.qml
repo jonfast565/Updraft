@@ -6,6 +6,7 @@ UIconButton {
     id: info
     property string about          // what it explains, for a screen reader
     property string words
+    property string more           // the article that goes on from here
     glyph: UIcon.Info
     text: qsTr("About %1").arg(about)
     onClicked: bubble.visible ? bubble.close() : bubble.open()
@@ -20,7 +21,19 @@ UIconButton {
         padding: 10
         popupType: T.Popup.Item
         closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
-        contentItem: UText { text: info.words; Accessible.role: Accessible.StaticText; Accessible.name: text }
+        contentItem: Column {
+            spacing: 4
+            UText { width: parent.width; text: info.words; Accessible.role: Accessible.StaticText; Accessible.name: text }
+            UButton {
+                objectName: "bubbleMore"
+                visible: info.more !== "" && HelpDoor.there
+                x: -7
+                kind: "quiet"
+                text: qsTr("More")
+                Accessible.name: qsTr("More about %1").arg(info.about)
+                onClicked: { bubble.close(); HelpDoor.open(info.more); }
+            }
+        }
         background: Rectangle { color: Theme.raised; border.width: 1; border.color: Theme.edge }
     }
 }

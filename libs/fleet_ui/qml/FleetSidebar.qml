@@ -77,6 +77,16 @@ Item {
         }
         Rectangle { width: parent.width; height: 1; color: Theme.line }
         NavItem {
+            objectName: "updraftHelp"
+            width: parent.width
+            visible: HelpDoor.there
+            narrow: side.narrow
+            glyph: UIcon.Help
+            text: qsTr("Updraft Help")
+            Accessible.role: Accessible.Button
+            onClicked: HelpDoor.open(side.desk.helpPage())
+        }
+        NavItem {
             id: who
             objectName: "account"
             width: parent.width
@@ -90,6 +100,7 @@ Item {
                 UMenuItem { objectName: "myAccount"; text: qsTr("My account…"); enabled: side.desk.person; why: qsTr("The server has not said yet who is signed in."); onTriggered: side.desk.showAccount() }
                 UMenuItem { text: qsTr("Sign in as someone else…"); onTriggered: side.desk.askToSignIn() }
                 UMenuItem { objectName: "servers"; text: qsTr("Fleet servers…"); onTriggered: side.desk.servers.begin() }
+                UMenuItem { objectName: "showSteps"; visible: side.desk.steps.hidden; height: visible ? implicitHeight : 0; text: qsTr("Show how to begin"); onTriggered: { side.desk.hideSteps(false); side.desk.place = ConsoleDesk.Overview; } }
                 UMenuItem { objectName: "signOut"; text: qsTr("Sign out"); onTriggered: side.desk.signOut() }
             }
         }
