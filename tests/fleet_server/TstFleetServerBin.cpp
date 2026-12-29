@@ -8,11 +8,16 @@
 #include "support/Wait.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/fleet/LocalServers.h"
 
+#include <algorithm>
 #include <csignal>
 #include <cstdint>
 #include <string>
 #include <vector>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 class TstFleetServerBin
 {
@@ -71,6 +76,31 @@ public:
         UPDRAFT_COMPARE(p.exitCode(), 0);
 #endif
     }
+
+#ifndef _WIN32
+    // The console on this computer finds it by the note, which goes when the server does.
+    void isFoundOnThisComputerWhileItRuns()
+    {
+        const std::string port = std::to_string(20000 + ::getpid() % 20000);
+        const std::string url = "http://127.0.0.1:" + port;
+
+        const auto isFound = [&url]
+        {
+            const auto running = updraft::fleet::LocalServers::system().running();
+
+            return std::ranges::find(running, url) != running.end();
+        };
+
+        ::updraft::test::Process p;
+
+        p.start(std::string(FLEET_SERVER_BIN), { "--port", port });
+        REQUIRE(p.waitForStarted());
+        UPDRAFT_TRY(isFound(), 10000);
+        ::kill(pid_t(p.processId()), SIGTERM);
+        REQUIRE(p.waitForFinished(10000));
+        REQUIRE(!isFound());
+    }
+#endif
 
     // An upgraded server keeps everything and says so once at start; an owner who chose is not told again.
     void namesWhatItKeepsForever()
@@ -229,6 +259,9 @@ public:
 };
 
 UPDRAFT_CASE(TstFleetServerBin, servesAndStopsOnSigterm)
+#ifndef _WIN32
+UPDRAFT_CASE(TstFleetServerBin, isFoundOnThisComputerWhileItRuns)
+#endif
 UPDRAFT_CASE(TstFleetServerBin, namesWhatItKeepsForever)
 UPDRAFT_CASE(TstFleetServerBin, aWebhookWithoutASecretDoesNotStart)
 UPDRAFT_CASE(TstFleetServerBin, saysWhereUpdatesAre)

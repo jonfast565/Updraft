@@ -3,7 +3,7 @@
 // | Description: Turns the fleet server's config file and command line into options, then runs the   |
 // |              server.                                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "FleetServer.h"
@@ -59,6 +59,7 @@ private:
     static int serve(const FleetServer::Options& options, bool asService);
     static void sayWhereItListens(const FleetServer::Options& options, FleetServer& server);
     static int runAsService();
+    static void noteAddress(const FleetServer::Options& options, const FleetServer& server);
     static void takeTexts(const updraft::base::CommandLine& c, FleetServer::Options* o);
     static void takeSwitches(const updraft::base::CommandLine& c, FleetServer::Options* o);
     static bool readAdminToken(const updraft::base::CommandLine& c, FleetServer::Options* o, std::string* err);

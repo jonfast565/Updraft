@@ -13,6 +13,8 @@
 #include "updraft/base/ServiceLog.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/TrustedPath.h"
+#include "updraft/certs/HostName.h"
+#include "updraft/fleet/LocalServers.h"
 #include "updraft/io/Termination.h"
 #include "UserCommand.h"
 #ifdef UPDRAFT_HAVE_POSTGRES
@@ -544,13 +546,45 @@ int FleetServerMain::serve(const FleetServer::Options& options, bool asService)
     notes(options, server);
     std::cerr << HousekeepingOptions::note(options.retention);
 
-    if (asService)
+    noteAddress(options, server);
+
+    if (!asService)
     {
-        return runAsService();
+        updraft::io::Termination::wait();
     }
 
-    updraft::io::Termination::wait();
-    return 0;
+    const int code = asService ? runAsService() : 0;
+
+    updraft::fleet::LocalServers::system().forget();
+    return code;
+}
+
+// For the console on this computer. A port that is another one each time is no address to keep.
+void FleetServerMain::noteAddress(const FleetServer::Options& options, const FleetServer& server)
+{
+    using updraft::fleet::LocalServers;
+
+    if (options.http.port == 0)
+    {
+        return;
+    }
+
+    constexpr std::size_t kMaxCertificate = 1024 * 1024;
+    const bool isTls = !options.http.tlsCert.empty();
+    const auto pem = isTls ? updraft::base::Fs::readFile(options.http.tlsCert, kMaxCertificate) : std::nullopt;
+    const std::string name = pem ? updraft::certs::HostName::of(*pem) : std::string();
+    const std::string url =
+        isTls && name.empty() ? std::string() : LocalServers::address(options.http.bindAddress, server.port(), name);
+
+    if (url.empty())
+    {
+        return;
+    }
+
+    if (const std::string why = LocalServers::system().note(url); !why.empty())
+    {
+        std::cerr << "note: a console on this computer won't find this server by itself: " << why << "\n";
+    }
 }
 
 void FleetServerMain::sayWhereItListens(const FleetServer::Options& options, FleetServer& server)

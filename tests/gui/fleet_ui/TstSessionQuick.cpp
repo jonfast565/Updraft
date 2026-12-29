@@ -398,6 +398,69 @@ public:
         REQUIRE(world.core.session()->session()->shared);
     }
 
+    // With a fleet server on this computer nobody is asked for its address, nor offered to set one up.
+    void aServerOnThisComputerIsUsed()
+    {
+        SessionQuickWorld world;
+        const QString here = world.url().toString();
+
+        const auto find = [&here]
+        {
+            return QStringList{ here };
+        };
+
+        const auto shows = [&world](const char* name)
+        {
+            return QuickLook::item(world.w(), name) != nullptr;
+        };
+
+        world.ask(QUrl("https://fleet.example.com"));
+        REQUIRE(shows("server"));
+        REQUIRE(shows("newFleet"));
+        world.click("no");
+        UPDRAFT_TRY(!shows("password"), 5000);
+
+        SignInModel::setFind(find);
+        world.ask({});
+        UPDRAFT_COMPARE(world.approving()->server(), here);
+        REQUIRE(!shows("server"));
+        REQUIRE(!shows("newFleet"));
+        world.look("session-5-here");
+        world.click("another");
+        UPDRAFT_TRY(shows("server"), 5000);
+        REQUIRE(!shows("newFleet"));
+        world.click("no");
+        UPDRAFT_TRY(!shows("password"), 5000);
+
+        world.ask(QUrl("https://fleet.example.com")); // chosen before: it stays
+        REQUIRE(shows("server"));
+        REQUIRE(world.approving()->servers().contains(here));
+        world.click("no");
+        UPDRAFT_TRY(!shows("password"), 5000);
+
+        world.ask(QUrl("http://127.0.0.1:1")); // nothing there any more: the one that runs takes its place
+        UPDRAFT_TRY(!shows("server"), 10000);
+        UPDRAFT_COMPARE(world.approving()->server(), here);
+        world.again("oscar");
+        UPDRAFT_TRY(world.client.connected(), 10000);
+        SignInModel::setFind({});
+    }
+
+    void aNoteOfAServerThatDoesNotAnswerIsDropped()
+    {
+        SessionQuickWorld world;
+
+        const auto find = []
+        {
+            return QStringList{ "http://127.0.0.1:1" };
+        };
+
+        SignInModel::setFind(find);
+        world.ask({});
+        UPDRAFT_TRY(QuickLook::item(world.w(), "server") && QuickLook::item(world.w(), "newFleet"), 10000);
+        SignInModel::setFind({});
+    }
+
     void aNameIsEnoughForAServer()
     {
         const auto read = [](const char* typed)
@@ -414,6 +477,8 @@ public:
 };
 
 UPDRAFT_CASE(TstSessionQuick, aNameIsEnoughForAServer)
+UPDRAFT_CASE(TstSessionQuick, aServerOnThisComputerIsUsed)
+UPDRAFT_CASE(TstSessionQuick, aNoteOfAServerThatDoesNotAnswerIsDropped)
 UPDRAFT_CASE(TstSessionQuick, aPasswordAndACode)
 UPDRAFT_CASE(TstSessionQuick, throughTheCompanyWithAWaitingStateAndCancel)
 UPDRAFT_CASE(TstSessionQuick, aRoleHoldsWhateverAsks)

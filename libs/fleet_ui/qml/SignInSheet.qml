@@ -40,18 +40,19 @@ USheet {
         target: sheet.model
         function onWanted(): void { sheet.open(); }
         function onFinished(): void { sheet.close(); }
+        function onServerChanged(): void { server.text = sheet.model.server; }
         function onStepChanged(): void { (sheet.code ? digits : sheet.token ? secret : password).forceActiveFocus(Qt.TabFocusReason); }
     }
 
     FormField {
         width: parent.width
-        visible: sheet.form || sheet.token
+        visible: (sheet.form || sheet.token) && !sheet.model.here
         label: qsTr("Server")
         Item {
             width: parent.width
             height: server.height
             UField { id: server; objectName: "server"; width: parent.width - (known.visible ? known.width + 4 : 0); placeholderText: "fleet.example.com"; Accessible.name: qsTr("Server"); onEditingFinished: if (text.trim() !== "") sheet.model.lookAt(text); onAccepted: sheet.submit() }
-            UIconButton { id: known; visible: sheet.model.servers.length > 1; anchors.right: parent.right; text: qsTr("Servers used before"); glyph: UIcon.Down; onClicked: list.popup(known, 0, known.height) }
+            UIconButton { id: known; visible: sheet.model.servers.length > 1; anchors.right: parent.right; text: qsTr("Known servers"); glyph: UIcon.Down; onClicked: list.popup(known, 0, known.height) }
             UMenu {
                 id: list
                 Instantiator {
@@ -89,6 +90,7 @@ USheet {
         hint: qsTr("Empty: the one last used with this server.")
         UField { id: secret; objectName: "token"; width: parent.width; echoMode: TextInput.Password; Accessible.name: qsTr("Token"); onAccepted: sheet.submit() }
     }
-    UButton { objectName: "newFleet"; visible: sheet.form; x: -7; kind: "quiet"; text: qsTr("No fleet yet? Set one up…"); enabled: !sheet.model.busy; onClicked: { sheet.close(); sheet.newFleetAsked(); } }
+    UButton { objectName: "another"; visible: (sheet.form || sheet.token) && sheet.model.here; x: -7; kind: "quiet"; text: qsTr("Use another server"); enabled: !sheet.model.busy; onClicked: { sheet.model.useAnother(); server.forceActiveFocus(Qt.TabFocusReason); server.selectAll(); } }
+    UButton { objectName: "newFleet"; visible: sheet.form && !sheet.model.hereRuns; x: -7; kind: "quiet"; text: qsTr("No fleet yet? Set one up…"); enabled: !sheet.model.busy; onClicked: { sheet.close(); sheet.newFleetAsked(); } }
     UText { objectName: "signInProblem"; width: parent.width; visible: text !== ""; text: sheet.model.problem; color: Theme.tones[5]; Accessible.role: Accessible.AlertMessage; Accessible.name: text }
 }

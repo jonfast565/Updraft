@@ -1,8 +1,11 @@
 #include "updraft/fleet_ui/SignInModel.h"
 
+#include "updraft/fleet/LocalServers.h"
 #include "updraft/fleet_client/SavedSession.h"
 #include "updraft/fleet_client/Session.h"
 #include "updraft/fleet_ui/Recent.h"
+
+#include <algorithm>
 
 namespace updraft::fleet_ui
 {
@@ -21,13 +24,90 @@ SignInModel::SignInModel(QtFleetClient* client, secret_store::SecretStore* store
 
 SignInModel::~SignInModel() = default;
 
+SignInModel::Find SignInModel::s_find;
+
+void SignInModel::setFind(Find find)
+{
+    s_find = std::move(find);
+}
+
+void SignInModel::useSystem()
+{
+    const auto find = []
+    {
+        QStringList urls;
+
+        for (const std::string& url : fleet::LocalServers::system().running())
+        {
+            urls << QString::fromStdString(url);
+        }
+
+        return urls;
+    };
+
+    setFind(find);
+}
+
+bool SignInModel::isHere(const QString& server) const
+{
+    const auto origin = [](const QString& text)
+    {
+        QUrl url = address(text);
+
+        if (url.host() == u"localhost")
+        {
+            url.setHost(QStringLiteral("127.0.0.1"));
+        }
+
+        return SavedSession::origin(url.toEncoded().toStdString());
+    };
+
+    const auto isSame = [&origin, wanted = origin(server)](const QString& one)
+    {
+        return !wanted.empty() && origin(one) == wanted;
+    };
+
+    return std::ranges::any_of(m_here, isSame);
+}
+
+void SignInModel::useAnother()
+{
+    m_elsewhere = true;
+    emit changed();
+}
+
+// What it was to start with is gone. Another one on this computer takes its place only where that was on it, too: an
+// address elsewhere is the person's choice.
+void SignInModel::leaveOut(const QString& server)
+{
+    const auto isIt = [&server](const QString& one)
+    {
+        return address(one) == address(server);
+    };
+
+    m_here.removeIf(isIt);
+
+    const QString host = address(m_server).host();
+    const bool wasHere = host == u"127.0.0.1" || host == u"localhost";
+    if (m_elsewhere || m_here.isEmpty() || !wasHere || address(server) != address(m_server))
+    {
+        return;
+    }
+
+    m_server = m_here.first();
+    emit serverChanged();
+    lookAt(m_server);
+}
+
 void SignInModel::begin(const QUrl& server, const QString& user, const QString& reason,
                         secret_store::SecretStore* store, Open browser)
 {
     close();
     m_store = store;
     m_browser = std::move(browser);
-    m_server = server.toString();
+    m_here = s_find ? s_find() : QStringList();
+    m_elsewhere = false;
+    m_server = server.isEmpty() && !m_here.isEmpty() ? m_here.first() : server.toString();
     m_user = user;
     m_reason = reason;
     offer({});
@@ -38,7 +118,10 @@ void SignInModel::begin(const QUrl& server, const QString& user, const QString& 
 
 QStringList SignInModel::servers() const
 {
-    return Recent::list(QStringLiteral("servers"));
+    QStringList all = m_here + Recent::list(QStringLiteral("servers"));
+
+    all.removeDuplicates();
+    return all;
 }
 
 void SignInModel::close()
@@ -137,6 +220,11 @@ void SignInModel::lookAt(const QString& server)
         if (round == m_round && asked == m_approving->server())
         {
             offer(o);
+        }
+
+        if (round == m_round && !o.reached)
+        {
+            leaveOut(QString::fromStdString(asked));
         }
     };
 

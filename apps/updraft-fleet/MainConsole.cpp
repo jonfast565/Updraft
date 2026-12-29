@@ -9,6 +9,7 @@
 #include "updraft/fleet_ui/Recent.h"
 #include "updraft/fleet_ui/RolloutPlans.h"
 #include "updraft/fleet_ui/ServerKeeper.h"
+#include "updraft/fleet_ui/SignInModel.h"
 #include "updraft/quick_style/Theme.h"
 #include "updraft/secret_store/SecretStore.h"
 #include "updraft/ui_style/Icons.h"
@@ -48,6 +49,7 @@ int MainConsole::main(QApplication& app)
     keys::KeyRing::useSystem();
     keys::KnownFleet::useSystem();
     fleet_ui::Recent::setSettings(&settings);
+    fleet_ui::SignInModel::useSystem();
 
     QUrl url = QUrl(parser.isSet("server") ? parser.value("server") : settings.value("server").toString());
     const auto store = secret_store::SecretStore::system();

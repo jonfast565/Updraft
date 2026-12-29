@@ -30,6 +30,11 @@ updraftfleetd user add alice --role admin --data fleet.sqlite    # the first acc
 updraft-fleet --server https://fleet.example.com                        # then sign in; it is remembered
 ```
 
+**A server on this computer needs no address.** While it runs it notes its address in `updraft-fleet/servers` in your account's data folder (one that
+runs as root or SYSTEM: `servers` in the computer's own Updraft folder), and the sign-in uses that. It then asks only for name and password and
+offers no setup; **Use another server** brings the address back. A server you used elsewhere stays the one it starts with. Only a note that nobody
+else can write counts. A server on port 0, one with plain HTTP on another address, and one in a container or from the Linux package can't be found this way.
+
 Plain `http` is accepted only for `localhost`. The server address is kept in the app's settings, the sign-in in the system's
 secret store (macOS Keychain, Windows Credential Manager, Secret Service on Linux), or in memory where there is none.
 The older way, one shared admin token, still works: **Use the admin token** in the sign-in sheet; see [accounts.md](accounts.md). Agents must opt in to what they share (`report.telemetry`,
