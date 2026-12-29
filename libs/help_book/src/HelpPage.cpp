@@ -118,7 +118,7 @@ std::string HelpPage::around(std::string_view title, std::string_view head, std:
 std::string HelpPage::style()
 {
     return R"(:root { color-scheme: light dark; }
-body { font: 14px/1.5 -apple-system, "Segoe UI", Tahoma, sans-serif; margin: 20px 28px 40px; max-width: 46em; color: #14233b; background: #ffffff; }
+body { font: 14px/1.5 "Segoe UI", Tahoma, Helvetica, sans-serif; margin: 20px 28px 40px; max-width: 46em; color: #14233b; background: #ffffff; }
 h1 { font-size: 21px; margin: 0 0 12px; }
 h2 { font-size: 17px; margin: 24px 0 8px; padding-top: 12px; border-top: 1px solid #d5dce6; }
 h3 { font-size: 14px; margin: 16px 0 2px; }
@@ -129,6 +129,7 @@ a { color: #1f4fc4; }
 .way { font-size: 12px; color: #56627a; }
 code { font: 13px Menlo, Consolas, monospace; background: #e6ecf4; padding: 1px 4px; }
 img { max-width: 100%; border: 1px solid #d5dce6; margin: 6px 0; }
+@media screen and (min-width: 0) { body { font-family: -apple-system, "Segoe UI", sans-serif; } }
 @media (prefers-color-scheme: dark) {
   body { color: #e9effa; background: #151d2d; }
   h2, img { border-color: #2f3c55; }

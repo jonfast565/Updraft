@@ -38,7 +38,9 @@ rem the installers for the agent, the console and the server, when Qt is there: 
 rem C:\updraft-build\wix\wix.exe is (see bootstrap.cmd); those are copied to C:\out\
 if defined QT_ROOT_DIR (
   set "DOTNET_ROOT=C:\updraft-build\dotnet"
-  cmake --preset ci -DUPDRAFT_WINDOWS_SUPPORT=ON -DUPDRAFT_WINDOWS_INSTALLER=ON -DUPDRAFT_WIX=C:/updraft-build/wix/wix.exe "-DUPDRAFT_WINDEPLOYQT=%WINDEPLOYQT%" >nul
+  set HELP=
+  if exist C:\updraft-build\help\Updraft.chm set HELP=C:/updraft-build/help/Updraft.chm
+  cmake --preset ci -DUPDRAFT_WINDOWS_SUPPORT=ON -DUPDRAFT_WINDOWS_INSTALLER=ON -DUPDRAFT_WIX=C:/updraft-build/wix/wix.exe "-DUPDRAFT_WINDEPLOYQT=%WINDEPLOYQT%" "-DUPDRAFT_HELP_CHM=!HELP!" >nul
   cmake --build --preset ci --target updraft_windows_packages
   echo packages: !errorlevel!
   if exist C:\updraft-build\wix\wix.exe cmake --build --preset ci --target updraft_msi updraft_fleet_server_msi
