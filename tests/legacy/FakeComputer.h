@@ -75,6 +75,8 @@ public:
         return base::Fs::writeFileAtomic(s.path, s.target + "|" + s.arguments) ? "" : "no";
     }
 
+    std::string unlisted; // a folder whose names the system doesn't tell
+
     std::string planted; // everything below it is reached over somebody else's link
 
     bool misled(const std::string& p, bool) const override

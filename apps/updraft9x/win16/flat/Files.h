@@ -29,6 +29,7 @@ public:
     static bool commit(int file);
     static DWORD error(const Registers& r);
     static void filled(WIN32_FIND_DATAA* to, const unsigned char* dta);
+    static void everything(const char* pattern, char (&to)[MAX_PATH]);
     static bool search(const char* pattern, unsigned char* dta, bool next);
     static FILETIME time(unsigned date, unsigned time);
 };

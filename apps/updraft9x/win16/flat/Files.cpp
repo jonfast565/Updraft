@@ -177,17 +177,37 @@ FILETIME Files::time(unsigned date, unsigned time)
     return out;
 }
 
+// To DOS "*" is only what has no extension.
+void Files::everything(const char* pattern, char (&to)[MAX_PATH])
+{
+    const std::size_t n = std::strlen(lstrcpynA(to, pattern, MAX_PATH - 2));
+
+    if (n && to[n - 1] == '*' && (n == 1 || to[n - 2] == '\\' || to[n - 2] == ':'))
+    {
+        std::memcpy(to + n, ".*", 3);
+    }
+}
+
 bool Files::search(const char* pattern, unsigned char* dta, bool next)
 {
     Registers r = {};
     r.ax = 0x1a00;
+    r.ds = std::uint16_t(Near::through(dta, 1) >> 16); // not the pattern's selector: DOS writes there
 
-    Near::dos(r, dta);
+    Near::dos(r);
+
+    char all[MAX_PATH] = "";
+
+    if (!next)
+    {
+        everything(pattern, all);
+    }
+
     r = {};
     r.ax = next ? 0x4f00 : 0x4e00;
     r.cx = 0x37; // folders and hidden ones, too
 
-    if (next ? Near::dos(r) : Near::dos(r, pattern))
+    if (next ? Near::dos(r) : Near::dos(r, all))
     {
         return true;
     }

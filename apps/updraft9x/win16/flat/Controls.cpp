@@ -108,8 +108,19 @@ LRESULT CALLBACK barProcedure(HWND window, UINT message, WPARAM w, LPARAM l)
 
         if (to != bar->at || to == 0)
         {
+            const bool shorter = to < bar->at;
+
             bar->at = to > 100 ? 100 : to;
             MoveWindow(bar->done, 2, 2, int(all.right - 4) * bar->at / 100, int(all.bottom) - 4, TRUE);
+
+            if (shorter)
+            {
+                // a frame of 3.1 leaves what is inside it to the window below
+                MapWindowPoints(window, GetParent(window), reinterpret_cast<POINT*>(&all), 2);
+                InvalidateRect(GetParent(window), &all, TRUE);
+                UpdateWindow(GetParent(window));
+            }
+
             UpdateWindow(window);
         }
 

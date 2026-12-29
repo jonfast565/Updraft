@@ -41,6 +41,11 @@ std::optional<std::vector<std::string>> FakeComputer::list(const std::string& p)
 {
     std::vector<std::string> out;
 
+    if (!unlisted.empty() && p == unlisted)
+    {
+        return out;
+    }
+
     for (const auto& e : std::filesystem::directory_iterator(p))
     {
         out.push_back(e.path().filename().string());
