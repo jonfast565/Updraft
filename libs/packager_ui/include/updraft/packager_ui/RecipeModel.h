@@ -36,6 +36,8 @@ class UPDRAFT_PACKAGER_UI_EXPORT RecipeModel : public QObject
     Q_PROPERTY(QStringList ways READ ways NOTIFY offered FINAL)
     Q_PROPERTY(QStringList starts READ starts NOTIFY offered FINAL)
     Q_PROPERTY(QStringList openable READ openable NOTIFY offered FINAL)
+    Q_PROPERTY(QStringList signings READ signings NOTIFY offered FINAL) // certificates of this Mac; the first is none
+    Q_PROPERTY(int signing READ signing WRITE setSigning NOTIFY changed FINAL)
     Q_PROPERTY(int system READ system WRITE setSystem NOTIFY changed FINAL) // into systems
     Q_PROPERTY(int way READ way WRITE setWay NOTIFY changed FINAL)
     Q_PROPERTY(int start READ start WRITE setStart NOTIFY changed FINAL)
@@ -45,6 +47,7 @@ class UPDRAFT_PACKAGER_UI_EXPORT RecipeModel : public QObject
     Q_PROPERTY(bool fixed READ fixed NOTIFY changed FINAL) // name, ID and version are inside it
     Q_PROPERTY(bool takesFolder READ takesFolder NOTIFY changed FINAL)
     Q_PROPERTY(bool takesPublisher READ takesPublisher NOTIFY changed FINAL)
+    Q_PROPERTY(bool takesSigning READ takesSigning NOTIFY changed FINAL)
     Q_PROPERTY(bool takesOpens READ takesOpens NOTIFY changed FINAL)
     Q_PROPERTY(bool takesStart READ takesStart NOTIFY changed FINAL)
     Q_PROPERTY(bool takesArguments READ takesArguments NOTIFY changed FINAL)
@@ -65,6 +68,7 @@ public:
         Folder,
         Start,
         Publisher,
+        Make,
         Fields
     };
     Q_ENUM(Field)
@@ -73,6 +77,8 @@ public:
     void setFinding(const packager::Finding& found);
 
     const packager::Finding& finding() const { return m_found; }
+
+    void setIdentities(const std::vector<std::string>& names); // of SigningIdentity::all()
 
     const packager::Recipe& recipe() const { return m_recipe; }
 
@@ -132,6 +138,12 @@ public:
 
     void setOpens(int opens) { put(&m_opens, opens); }
 
+    QStringList signings() const;
+
+    int signing() const { return m_signing; }
+
+    void setSigning(int signing) { put(&m_signing, signing); }
+
     bool attended() const { return m_attended; }
 
     void setAttended(bool on) { put(&m_attended, on); }
@@ -142,9 +154,11 @@ public:
 
     bool fixed() const { return m_recipe.way == packager::Recipe::Way::AsIs; }
 
-    bool takesFolder() const { return m_recipe.way == packager::Recipe::Way::Package || m_recipe.bare(); }
+    bool takesFolder() const { return m_recipe.hasFolder(m_found); }
 
-    bool takesPublisher() const { return m_recipe.bare(); }
+    bool takesPublisher() const { return m_recipe.showsPublisher(); }
+
+    bool takesSigning() const { return m_recipe.signable() && !identities().empty(); }
 
     bool takesOpens() const;
 
@@ -188,6 +202,7 @@ private:
     QString suggestedArguments() const;
     std::string platform() const; // the one that is chosen
     void correctWay(const QVariantMap& last, QStringList* what);
+    std::vector<std::string> identities() const; // those that suit what is made
     static QStringList choices(const std::vector<std::string>& files);
     static std::string chosen(const std::vector<std::string>& files, int index);
     static QString title(Field f);
@@ -212,6 +227,8 @@ private:
     int m_way = 0;
     int m_start = 0;
     int m_opens = 0;
+    int m_signing = 0;
+    std::vector<std::string> m_identities;
     bool m_attended = false;
     bool m_offer = true;
     bool m_guessed = false;

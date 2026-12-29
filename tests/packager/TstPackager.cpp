@@ -19,6 +19,9 @@
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 #include "updraft/github/StaticLayout.h"
+#include "updraft/mac_apps/CodeSign.h"
+#include "updraft/mac_apps/DiskImage.h"
+#include "updraft/mac_apps/SigningIdentity.h"
 #include "updraft/model/Artifact.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/packager/FileName.h"
@@ -554,6 +557,90 @@ public:
         REQUIRE(recipe.problem(kit)->field == Recipe::Field::Platform);
     }
 
+    void whoSignsIsReadFromTheKeychain()
+    {
+        using mac_apps::SigningIdentity;
+
+        const auto names = SigningIdentity::read("  1) 01AB \"Apple Development: Jo (AAAAAAAAAA)\"\n"
+                                                 "  2) 02AB \"Developer ID Installer: Acme (AB12CD34EF)\"\n"
+                                                 "  3) 03AB \"Developer ID Application: Acme (AB12CD34EF)\"\n"
+                                                 "  4) 02AB \"Developer ID Installer: Acme (AB12CD34EF)\"\n"
+                                                 "     4 valid identities found\n");
+
+        UPDRAFT_COMPARE(names.size(), std::size_t(2));
+        REQUIRE((SigningIdentity::of(SigningIdentity::For::Package, names) ==
+                 std::vector<std::string>{ "Developer ID Installer: Acme (AB12CD34EF)" }));
+        UPDRAFT_COMPARE(SigningIdentity::teamOf(names.front()), std::string("AB12CD34EF"));
+        UPDRAFT_COMPARE(SigningIdentity::teamOf("Acme"), std::string());
+    }
+
+#ifdef __APPLE__
+    void aFolderBecomesAMacInstallerAndADiskImage()
+    {
+        Bench bench;
+
+        bench.put("Kit/kit.sh", "#!/bin/sh\necho kit\n");
+        bench.put("Kit/data/words.txt", "words");
+
+        const Finding kit = bench.look(bench.root + "/Kit");
+        Recipe recipe = with(kit, "1.2.0");
+        recipe.platform = "macos-arm64";
+        recipe.way = Recipe::Way::MacPackage;
+
+        REQUIRE_MESSAGE(recipe.problems(kit).empty(), recipe.problem(kit)->text);
+
+        const auto package = Packager().build(kit, recipe, bench.out);
+        const std::string open = bench.root + "/open";
+
+        REQUIRE_MESSAGE(package.ok(), package.error);
+        UPDRAFT_COMPARE(package.files.size(), std::size_t(2)); // agents take it: with its description
+        REQUIRE(Process::run("/usr/sbin/pkgutil", { "--expand-full", package.files.front(), open }).ok());
+        UPDRAFT_COMPARE(readAll(open + "/files.pkg/Payload/Applications/Kit/data/words.txt"), std::string("words"));
+        UPDRAFT_COMPARE(fs::read_symlink(open + "/files.pkg/Payload/usr/local/bin/kit.sh").string(),
+                        std::string("/Applications/Kit/kit.sh"));
+        REQUIRE(Text::contains(readAll(open + "/Distribution"), "<title>Kit</title>"));
+
+        recipe.way = Recipe::Way::FilesImage;
+        REQUIRE(!recipe.hasFolder(kit));
+
+        const auto image = Packager().build(kit, recipe, bench.out);
+        mac_apps::DiskImage disk(bench.root + "/disk");
+
+        REQUIRE_MESSAGE(image.ok(), image.error);
+        UPDRAFT_COMPARE(disk.open(image.files.front()), std::string());
+
+        const std::string words = readAll(disk.folder() + "/Kit/data/words.txt");
+        const bool hasLink = Fs::existsAny(disk.folder() + "/Applications");
+
+        REQUIRE(disk.close());
+        UPDRAFT_COMPARE(words, std::string("words"));
+        REQUIRE(!hasLink);
+    }
+
+    // Installer looks for an application it knows by its identifier and would replace that one, wherever it is.
+    void anApplicationIsInstalledWhereItBelongs()
+    {
+        Bench bench;
+        const Finding app = bench.look(Bench::unsignedApp(bench.root));
+        Recipe recipe = with(app, "1.0.0");
+        recipe.way = Recipe::Way::MacPackage;
+
+        REQUIRE(!recipe.hasFolder(app));
+
+        const auto made = Packager().build(app, recipe, bench.out);
+        const std::string open = bench.root + "/open";
+
+        REQUIRE_MESSAGE(made.ok(), made.error);
+        REQUIRE(Process::run("/usr/sbin/pkgutil", { "--expand-full", made.files.front(), open }).ok());
+        UPDRAFT_COMPARE(mac_apps::CodeSign::unchanged(open + "/files.pkg/Payload/Applications/Demo.app"),
+                        std::string());
+
+        const std::string about = readAll(open + "/files.pkg/PackageInfo");
+
+        REQUIRE((Text::contains(about, "<relocate/>") && !Text::contains(about, "org.example.demo")));
+    }
+#endif
+
     void aLinkThatLeadsOutIsRefused()
     {
 #ifndef _WIN32
@@ -759,6 +846,11 @@ UPDRAFT_CASE(TstPackager, aReleaseGrowsBySystem)
 UPDRAFT_CASE(TstPackager, whatIsMadeForUpdraftctlCanBeReleasedWithIt)
 UPDRAFT_CASE(TstPackager, oldSystemsGetWhatTheirClientsKnow)
 UPDRAFT_CASE(TstPackager, aFolderBecomesInstallersThatNeedNoUpdraft)
+UPDRAFT_CASE(TstPackager, whoSignsIsReadFromTheKeychain)
+#ifdef __APPLE__
+UPDRAFT_CASE(TstPackager, aFolderBecomesAMacInstallerAndADiskImage)
+UPDRAFT_CASE(TstPackager, anApplicationIsInstalledWhereItBelongs)
+#endif
 UPDRAFT_CASE(TstPackager, aLinkThatLeadsOutIsRefused)
 UPDRAFT_CASE(TstPackager, aFormHearsEveryProblemAndHowFarItIs)
 #ifdef __APPLE__

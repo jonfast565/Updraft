@@ -2,7 +2,7 @@
 // | File:        DiskImage.h                                                                         |
 // | Description: A Mac disk image, opened read-only and out of sight in a folder of the caller's.    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Process.h"
@@ -38,7 +38,9 @@ public:
 
     const std::string& folder() const { return m_mount; }
 
-    // Writes a compressed image holding a copy of `app` and a link to the applications folder. "" or why not. `work` is
+    // Writes a compressed image holding a copy of `app` and a link to the applications folder; of any other folder
+    // without the link.
+    // "" or why not. `work` is
     // an empty folder.
     static std::string make(const std::string& app, const std::string& image, const std::string& work,
                             const base::Process::Options& limits = {});

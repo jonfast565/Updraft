@@ -69,6 +69,8 @@ private:
     std::string makePackage(const Finding& found, const Recipe& recipe, const std::string& file) const;
     std::string makeImage(const Finding& found, const Recipe& recipe, const std::string& file) const;
     std::string makeBare(const Finding& found, const Recipe& recipe, const std::string& file) const;
+    std::string sealed(const Finding& found, const Recipe& recipe) const; // the application, if it has to be
+    static std::string signedImage(const Recipe& recipe, const std::string& image);
     static publish::ExternalInput described(const Finding& found, const Recipe& recipe, const std::string& file);
     static Made failed(std::string why);
 

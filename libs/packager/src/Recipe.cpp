@@ -4,6 +4,7 @@
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Version.h"
+#include "updraft/mac_apps/SigningIdentity.h"
 #include "updraft/packager/FileName.h"
 #include "updraft/packager/Platforms.h"
 
@@ -60,7 +61,7 @@ std::vector<Way> Recipe::ways(const Finding& found, const std::string& platform)
     case Kind::OldArchive:
         return { Way::Installer };
     case Kind::MacApp:
-        return { Way::Image };
+        return old ? std::vector<Way>{ Way::Image } : std::vector<Way>{ Way::Image, Way::MacPackage };
     case Kind::UpdraftPackage:
         return { Way::AsIs };
     case Kind::Program:
@@ -90,12 +91,38 @@ std::vector<Way> Recipe::bareWays(const Finding&, const std::string& platform)
         return { Way::Package, Way::Deb, Way::Rpm };
     }
 
+    if (Platforms::os(platform) == "macos")
+    {
+        return { Way::Package, Way::MacPackage, Way::FilesImage };
+    }
+
     return { Way::Package };
 }
 
 bool Recipe::bare(Way way)
 {
-    return way == Way::Deb || way == Way::Rpm;
+    return way == Way::Deb || way == Way::Rpm || way == Way::MacPackage || way == Way::FilesImage;
+}
+
+bool Recipe::hasFolder(const Finding& found) const
+{
+    // An application goes where applications are
+    return way == Way::Package || (hasPlace() && !found.in(Kind::MacApp));
+}
+
+bool Recipe::hasPlace() const
+{
+    return bare() && way != Way::FilesImage;
+}
+
+std::string Recipe::unavailable(Way way)
+{
+#ifdef __APPLE__
+    (void)way;
+    return {};
+#else
+    return way == Way::MacPackage || way == Way::FilesImage ? "Only a Mac can make it" : "";
+#endif
 }
 
 std::string Recipe::wayId(Way way)
@@ -114,6 +141,10 @@ std::string Recipe::wayId(Way way)
         return "deb";
     case Way::Rpm:
         return "rpm";
+    case Way::MacPackage:
+        return "pkg";
+    case Way::FilesImage:
+        return "dmg";
     }
 
     return {};
@@ -124,7 +155,10 @@ std::string Recipe::ending() const
     switch (way)
     {
     case Way::Image:
+    case Way::FilesImage:
         return ".dmg";
+    case Way::MacPackage:
+        return ".pkg";
     case Way::Deb:
         return ".deb";
     case Way::Rpm:
@@ -144,6 +178,11 @@ std::string Recipe::agentProblem() const
     if (way == Way::Deb || way == Way::Rpm)
     {
         return "Agents take no " + ending() + " by itself: make an Updraft package for a release";
+    }
+
+    if (way == Way::FilesImage)
+    {
+        return "Agents take a .dmg only with an application on it: make an Updraft package for a release";
     }
 
     return {};
@@ -230,14 +269,16 @@ std::vector<Recipe::Problem> Recipe::problems(const Finding& found) const
                                                          : "");
     add(Field::Arguments, argumentsProblem(found));
 
-    if (bare())
+    add(Field::Make, unavailable(way));
+
+    if (showsPublisher())
     {
         add(Field::Publisher, Text::trimmed(publisher).empty() ? "Say who it is from"
                               : hasControl(publisher)          ? "It holds characters that can't be shown"
                                                                : "");
     }
 
-    if (way != Way::Package && !bare())
+    if (!hasFolder(found))
     {
         return out;
     }
@@ -272,7 +313,8 @@ std::string Recipe::argumentsProblem(const Finding& found) const
 
     std::string why;
 
-    if (way == Way::Package || way == Way::AsIs || bare() || InstallerSpec::fromJson(installer(found).toJson(), &why))
+    if (way == Way::AsIs || (!asVendor() && (way == Way::Package || bare())) ||
+        InstallerSpec::fromJson(installer(found).toJson(), &why))
     {
         return {};
     }
@@ -317,6 +359,23 @@ InstallerSpec Recipe::installer(const Finding& found) const
     InstallerSpec spec;
     const bool old = Platforms::old(platform);
     const bool image = way == Way::Image || found.in(Kind::DiskImage);
+
+    if (way == Way::MacPackage) // made here, so nothing of a vendor's counts
+    {
+        spec.type = Type::Pkg;
+
+        if (const std::string team = mac_apps::SigningIdentity::teamOf(signWith); !team.empty())
+        {
+            spec.signer = InstallerSpec::Signer
+            {
+                {},
+                team
+            };
+        }
+
+        return spec;
+    }
+
     spec.type = image ? (old ? Type::Custom : Type::Dmg) : found.type.value_or(Type::Custom);
 
     if (!image)
@@ -370,6 +429,11 @@ std::string Recipe::offeredIn(const Program& program, const std::string& platfor
 
 std::string Recipe::offered(const Finding& found) const
 {
+    if (bare() && !hasPlace())
+    {
+        return {};
+    }
+
     if (!found.in(Kind::Folder))
     {
         return offer ? offeredIn(found, platform) : std::string();

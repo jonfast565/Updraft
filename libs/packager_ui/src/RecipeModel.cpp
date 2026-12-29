@@ -1,5 +1,6 @@
 #include "updraft/packager_ui/RecipeModel.h"
 
+#include "updraft/mac_apps/SigningIdentity.h"
 #include "updraft/packager/FileName.h"
 #include "updraft/packager/Platforms.h"
 
@@ -42,7 +43,7 @@ void RecipeModel::setFinding(const Finding& found)
     m_offer = m_suggested.offer;
     m_guessed = found.guessed && !m_suggested.version.empty();
     m_ownProduct = false;
-    m_system = m_way = 0;
+    m_system = m_way = m_signing = 0;
     m_starts = found.starters;
 
     if (m_starts.empty() && !m_suggested.start.empty())
@@ -153,6 +154,14 @@ QStringList RecipeModel::ways() const
         {
             Way::Rpm,
             tr("RPM package (.rpm)")
+        },
+        {
+            Way::MacPackage,
+            tr("Mac installer (.pkg)")
+        },
+        {
+            Way::FilesImage,
+            tr("Disk image (.dmg)")
         }
     };
 
@@ -215,9 +224,36 @@ bool RecipeModel::vendorsOwn() const
            !m_found.in(Finding::Kind::OldArchive);
 }
 
+void RecipeModel::setIdentities(const std::vector<std::string>& names)
+{
+    m_identities = names;
+    refresh();
+}
+
+std::vector<std::string> RecipeModel::identities() const
+{
+    using mac_apps::SigningIdentity;
+
+    const bool isPackage = m_recipe.way == Way::MacPackage;
+
+    return SigningIdentity::of(isPackage ? SigningIdentity::For::Package : SigningIdentity::For::Image, m_identities);
+}
+
+QStringList RecipeModel::signings() const
+{
+    QStringList out{ tr("Nobody") };
+
+    for (const std::string& name : identities())
+    {
+        out << qs(name);
+    }
+
+    return out;
+}
+
 bool RecipeModel::takesOpens() const
 {
-    return m_recipe.bare() && m_found.in(Finding::Kind::Folder) && m_openable.size() > 1;
+    return m_recipe.hasPlace() && m_found.in(Finding::Kind::Folder) && m_openable.size() > 1;
 }
 
 bool RecipeModel::takesStart() const
@@ -260,7 +296,7 @@ Recipe RecipeModel::read(bool* open) const
 
     if (recipe.bare())
     {
-        recipe.folder = m_folder.trimmed().toStdString();
+        recipe.folder = recipe.hasFolder(m_found) ? m_folder.trimmed().toStdString() : std::string();
         recipe.publisher = m_publisher.trimmed().toStdString();
         recipe.opens = m_found.in(Finding::Kind::Folder) ? chosen(m_openable, m_opens) : std::string();
     }
@@ -287,6 +323,8 @@ void RecipeModel::refresh()
     bool open = false;
 
     m_recipe = read(&open);
+    m_recipe.signWith = takesSigning() && m_signing > 0 ? identities()[std::size_t(m_signing - 1) % identities().size()]
+                                                        : std::string();
     judge(open);
     emit offered();
     emit changed();
@@ -297,7 +335,7 @@ QString RecipeModel::title(Field f)
     static const QStringList names
     {
         tr("Name"), tr("ID"), tr("Version"), tr("System"), tr("Arguments"), tr("Install in"), tr("Then run"),
-        tr("Publisher")
+        tr("Publisher"), tr("Make")
     };
 
     return names.value(f);
@@ -339,6 +377,10 @@ void RecipeModel::judge(bool open)
         {
             Recipe::Field::Publisher,
             Publisher
+        },
+        {
+            Recipe::Field::Make,
+            Make
         }
     };
 
@@ -413,6 +455,11 @@ QVariantMap RecipeModel::corrections() const
         keep("publisher", m_publisher.trimmed(), qs(m_suggested.publisher));
     }
 
+    if (m_signing != 0 && takesSigning())
+    {
+        out[QStringLiteral("signing")] = qs(m_recipe.signWith);
+    }
+
     if (takesArguments())
     {
         keep("arguments", m_arguments.trimmed(), suggestedArguments());
@@ -479,6 +526,13 @@ void RecipeModel::correct(const QVariantMap& last)
     fill("name", !fixed(), &m_name, tr("name"));
     fill("product", !fixed(), &m_product, tr("ID"));
     m_ownProduct = m_ownProduct || what.contains(tr("ID"));
+
+    if (const int at = int(signings().indexOf(last.value(QStringLiteral("signing")).toString())); at > 0)
+    {
+        m_signing = at;
+        what << tr("whose signature");
+    }
+
     fill("publisher", takesPublisher(), &m_publisher, tr("publisher"));
     fill("arguments", takesArguments(), &m_arguments, tr("arguments"));
 

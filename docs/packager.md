@@ -44,25 +44,31 @@ links that lead out of it. An `.upkg` can't hold links, so a folder with links i
 
 ## Installers without the agent
 
-For computers without Updraft, **Make** offers formats of the system's own for a program, a folder or a file. They are written directly, without an `.upkg`
-in between and without a tool of the system (`libs/installers`):
+For computers without Updraft, **Make** offers formats of the system's own for a program, a folder or a file. They are made without an `.upkg`
+in between (`libs/installers`); `.pkg` and `.dmg` with Apple's own tools, so on a Mac only:
 
 | Make | For | Menu | Newer over older | Remove |
 |---|---|---|---|---|
 | Debian package (`.deb`) | Linux | an entry, or a link in `/usr/bin` for a program without a window | the package manager, also files that are gone | `apt remove ID` |
 | RPM package (`.rpm`) | Linux | the same | the same | `dnf remove ID` |
+| Mac installer (`.pkg`) | macOS | none: applications go to `/Applications`; a link in `/usr/local/bin` for a program | replaces, also removes files that are gone; takes an older one, too | macOS has none: to the Trash |
+| Disk image (`.dmg`) | macOS | none | drag it again | to the Trash |
 
 - **Publisher** is asked for, because the systems show one. **People start** names the file of a folder that gets the place in the menu.
 - They copy files and run nothing: **Then run** and scripts need an `.upkg`.
 - Links in a folder are kept if they stay inside it.
 - `1.2.0-beta.1` becomes `1.2.0~beta.1`, so that `1.2.0` counts as newer.
-- They are not signed. `apt install ./FILE.deb` and `dnf install FILE.rpm` take them; `rpm -i` of Fedora 45 wants `--nosignature`.
-- Agents don't take them, so **Approved release** says why it can't be made.
+- An application in a `.pkg` always goes to `/Applications`, never over a copy that Installer finds elsewhere.
+- A `.pkg` or `.dmg` can be signed: **Signature** lists the Developer IDs in this Mac's keychain, and isn't shown when there are none. Without one, macOS 15 and later open a downloaded
+  `.pkg` only through System Settings, Privacy & Security, **Open Anyway**. Notarizing stays with you.
+- `.deb` and `.rpm` are not signed. `apt install ./FILE.deb` and `dnf install FILE.rpm` take them; `rpm -i` of Fedora 45 wants `--nosignature`.
+- Agents take a `.pkg` like a vendor's, with a grant. They don't take the others, so **Approved release** says why it can't be made.
 
 On the command line, `updraftctl installer FILE|FOLDER -o OUT.deb` does the same (`updraftctl installer --help`); the ending says what is made.
 
 Tried on an Arm Mac in containers with Debian 13 and Fedora 45: install, check, upgrade, refuse an older one (`rpm`), remove. Not tried: 64-bit Intel, other distributions,
-the menu entry on a desktop.
+the menu entry on a desktop. A `.pkg` of the same make was installed, upgraded and replaced by an older one in a home folder. Not tried: installing one for the whole Mac,
+and signing with a Developer ID, which this Mac doesn't have.
 
 ## Files
 

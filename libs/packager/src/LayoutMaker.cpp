@@ -15,6 +15,21 @@ using installers::Layout;
 std::string LayoutMaker::make(const Finding& found, const Recipe& recipe, const std::function<bool()>& cancelled,
                               Layout* layout)
 {
+    layout->id = recipe.product;
+    layout->name = recipe.name;
+    layout->version = recipe.version;
+    layout->publisher = base::Text::trimmed(recipe.publisher);
+    layout->platform = recipe.platform;
+    layout->signWith = recipe.signWith;
+
+    if (found.in(Finding::Kind::MacApp))
+    {
+        layout->bundle = found.path;
+        layout->folder = "/Applications";
+        layout->everyMac = std::ranges::count(found.platforms, "macos-x64") > 0;
+        return {};
+    }
+
     FileList list(cancelled);
 
     if (std::string why = list.read(found); !why.empty())
@@ -27,11 +42,8 @@ std::string LayoutMaker::make(const Finding& found, const Recipe& recipe, const 
         return "it holds no files";
     }
 
-    layout->id = recipe.product;
-    layout->name = recipe.name;
-    layout->version = recipe.version;
-    layout->publisher = base::Text::trimmed(recipe.publisher);
-    layout->platform = recipe.platform;
+    // Files say nothing about the kind of Mac; a program does
+    layout->everyMac = !found.in(Finding::Kind::Program) || std::ranges::count(found.platforms, "macos-x64") > 0;
     layout->folder = folderOf(found, recipe);
     layout->files = list.files();
 

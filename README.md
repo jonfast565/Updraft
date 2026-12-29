@@ -101,7 +101,7 @@ still untested (see "Not verified" below).
 | `libs/desk`, `libs/desk_net`, `libs/desk_relay` | screen sharing, control and macros (std C++; [docs/desktop.md](docs/desktop.md)): the `Desktop` interface with its macOS, Windows, X11 and Wayland backends, codecs, sessions and macro player / both ends' connection to the relay (WebSocket, server-sent events or long polling) / the fleet server's relay |
 | `libs/publish` | manifest builder, policy editor (promote / rollout / recall / pin), GitHub write client, uploads to a fleet server |
 | `libs/pictures` | pictures without Qt (libpng): reads PNG, `.icns` and `.ico`, makes the two files of a catalogue icon |
-| `libs/installers` | installers of the systems' own kinds that need no agent and no `.upkg`: `.deb`, `.rpm` (std C++) |
+| `libs/installers` | installers of the systems' own kinds that need no agent and no `.upkg`: `.deb`, `.rpm`, `.pkg`, `.dmg` with files (std C++) |
 | `libs/packager` | what a file of any kind is, and the package made of it (std C++): recogniser, recipe, `.upkg` / `.dmg` / approved release |
 | `libs/packager_ui`, `apps/updraft-packager` | the packager: its Qt Quick window, also a pane of the fleet console, and the app around it |
 | `libs/ide_ui`, `apps/updraft-ide` | the script IDE (its Qt Quick window, also opened by the fleet console) and the app around it |

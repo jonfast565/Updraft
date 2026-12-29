@@ -9,10 +9,13 @@
 #include "updraft/base/ScratchDir.h"
 #include "updraft/base/Text.h"
 #include "updraft/installers/DebWriter.h"
+#include "updraft/installers/FilesImage.h"
 #include "updraft/installers/LinuxLayout.h"
+#include "updraft/installers/MacInstaller.h"
 #include "updraft/installers/RpmWriter.h"
 #include "updraft/mac_apps/AppBundle.h"
 #include "updraft/mac_apps/DiskImage.h"
+#include "updraft/mac_apps/SigningIdentity.h"
 #include "updraft/package/BuildOptions.h"
 #include "updraft/package/Package.h"
 #include "updraft/packager/Platforms.h"
@@ -174,7 +177,7 @@ Packager::Made Packager::build(const Finding& found, const Recipe& recipe, const
 
     const std::string file = folder + "/" + fileName(found, recipe);
     const std::string description = file + ".json";
-    const bool vendor = recipe.way == Way::Installer || recipe.way == Way::Image;
+    const bool vendor = recipe.asVendor();
 
     std::error_code ec;
     if (fs::equivalent(Fs::path(file), Fs::path(found.path), ec))
@@ -232,7 +235,7 @@ std::string Packager::makeIn(const std::string& folder, const Finding& found, co
     in->version = recipe.version;
     in->notesMarkdown = notes;
 
-    if (recipe.way == Way::Installer || recipe.way == Way::Image)
+    if (recipe.asVendor())
     {
         in->externals.push_back(described(found, recipe, *file));
     }
@@ -436,11 +439,18 @@ std::string Packager::makePackage(const Finding& found, const Recipe& recipe, co
 
 std::string Packager::makeBare(const Finding& found, const Recipe& recipe, const std::string& file) const
 {
+    if (std::string why = recipe.way == Way::MacPackage ? sealed(found, recipe) : std::string(); !why.empty())
+    {
+        return why;
+    }
+
     installers::Layout layout;
 
     step("Reading");
 
-    if (std::string why = LayoutMaker::make(found, recipe, m_host.cancelled, &layout); !why.empty())
+    std::string why = LayoutMaker::make(found, recipe, m_host.cancelled, &layout);
+
+    if (!why.empty())
     {
         return why;
     }
@@ -456,14 +466,37 @@ std::string Packager::makeBare(const Finding& found, const Recipe& recipe, const
         went(done, total, &percent);
     };
 
-    if (recipe.way == Way::Rpm)
+    using Linux = installers::LinuxLayout;
+
+    switch (recipe.way)
     {
-        return installers::RpmWriter::write(installers::LinuxLayout::of(layout, installers::LinuxLayout::Kind::Rpm),
-                                            file, job);
+    case Way::MacPackage:
+        return installers::MacInstaller::write(layout, file, job);
+    case Way::FilesImage:
+        why = installers::FilesImage::write(layout, file, job);
+        return why.empty() ? signedImage(recipe, file) : why;
+    case Way::Rpm:
+        return installers::RpmWriter::write(Linux::of(layout, Linux::Kind::Rpm), file, job);
+    default:
+        return installers::DebWriter::write(Linux::of(layout, Linux::Kind::Deb), file, job);
+    }
+}
+
+// Apple silicon starts no program without a signature, be it one without a name.
+std::string Packager::sealed(const Finding& found, const Recipe& recipe) const
+{
+    if (!found.in(Finding::Kind::MacApp) || Platforms::old(recipe.platform) || !CodeSign::unsealed(found.path))
+    {
+        return {};
     }
 
-    return installers::DebWriter::write(installers::LinuxLayout::of(layout, installers::LinuxLayout::Kind::Deb), file,
-                                        job);
+    step("Sealing");
+    return CodeSign::seal(found.path); // a copy, never the original
+}
+
+std::string Packager::signedImage(const Recipe& recipe, const std::string& image)
+{
+    return recipe.signWith.empty() ? std::string() : mac_apps::SigningIdentity::signImage(image, recipe.signWith);
 }
 
 std::string Packager::makeImage(const Finding& found, const Recipe& recipe, const std::string& file) const
@@ -474,14 +507,9 @@ std::string Packager::makeImage(const Finding& found, const Recipe& recipe, cons
     (void)file;
     return "a disk image can only be made on a Mac";
 #else
-    if (!Platforms::old(recipe.platform) && CodeSign::unsealed(found.path))
+    if (const std::string why = sealed(found, recipe); !why.empty())
     {
-        step("Sealing");
-
-        if (const std::string why = CodeSign::seal(found.path); !why.empty())
-        {
-            return why; // a copy, never the original
-        }
+        return why;
     }
 
     step("Making a disk image");
@@ -500,7 +528,7 @@ std::string Packager::makeImage(const Finding& found, const Recipe& recipe, cons
     std::error_code ec;
 
     fs::copy_file(Fs::path(made), Fs::path(file), fs::copy_options::overwrite_existing, ec);
-    return ec ? "cannot write the disk image: " + ec.message() : std::string();
+    return ec ? "cannot write the disk image: " + ec.message() : signedImage(recipe, file);
 #endif
 }
 

@@ -32,8 +32,11 @@ struct Layout
     std::string folder;            // on the computer it is for: "/opt/Acme Notes"
     std::vector<PackedFile> files; // paths within `folder`: "bin/notes"
     Offer offer = Offer::Nowhere;
-    std::string starts; // which of the files is offered
-    std::string icon;   // a PNG of 256 by 256, or ""
+    std::string starts;    // which of the files is offered
+    std::string icon;      // a PNG of 256 by 256, or ""
+    std::string bundle;    // a Mac application, taken whole into `folder`; there are no `files` then
+    bool everyMac = false; // .pkg: what is in it runs on both kinds of Mac
+    std::string signWith;  // the name of a certificate in the keychain, or ""
 };
 
 } // namespace updraft::installers

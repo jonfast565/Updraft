@@ -164,7 +164,8 @@ std::string DiskImage::make(const std::string& app, const std::string& image, co
 
     const std::string blank = work + "/blank.dmg";
     const std::string name = Fs::utf8(Fs::path(app).filename());
-    const std::string title = Fs::utf8(Fs::path(app).stem());
+    const bool isApp = Text::lower(name).ends_with(".app");
+    const std::string title = isApp ? Fs::utf8(Fs::path(app).stem()) : name;
     const std::string megabytes = std::to_string(size / (1 << 20) * 11 / 10 + 16) + "m";
 
     // Filled by hand: "hdiutil create -srcfolder" does the same several times slower.
@@ -193,7 +194,7 @@ std::string DiskImage::make(const std::string& app, const std::string& image, co
             Tool::run("/usr/bin/ditto", { "--noqtn", app, disk.folder() + "/" + name }, "cannot copy " + name, limits);
     }
 
-    if (why.empty())
+    if (why.empty() && isApp)
     {
         fs::create_directory_symlink("/Applications", Fs::path(disk.folder() + "/Applications"), ec);
     }

@@ -2,6 +2,7 @@
 
 #include "updraft/keys/ApprovalKey.h"
 #include "updraft/keys/KeyRing.h"
+#include "updraft/mac_apps/SigningIdentity.h"
 #include "updraft/packager/Platforms.h"
 #include "updraft/packager/Recognizer.h"
 #include "updraft/publish/Destination.h"
@@ -162,9 +163,11 @@ void PackagerDesk::open(const QString& path)
         };
 
         const auto found = packager::Recognizer(cancelled).look(file, &why);
+        const auto identities = mac_apps::SigningIdentity::all();
 
-        auto showScanned = [this, found, why]
+        auto showScanned = [this, found, identities, why]
         {
+            m_recipe.setIdentities(identities);
             took(found, qs(why));
         };
 
@@ -259,8 +262,14 @@ QString PackagerDesk::notes() const
     }
 
     const Recipe& recipe = m_recipe.recipe();
-    const bool vendor = recipe.way == Recipe::Way::Installer || recipe.way == Recipe::Way::Image;
-    if (vendor && !recipe.product.empty())
+
+    if (recipe.way == Recipe::Way::MacPackage && recipe.signWith.empty())
+    {
+        lines << tr("Unsigned: after a download, a Mac opens it only through System Settings, Privacy & Security.");
+    }
+
+    // One made here to be handed out needs none
+    if (recipe.asVendor() && (!recipe.bare() || m_output.release()) && !recipe.product.empty())
     {
         lines << tr("Machines need a grant for “%1” in the catalogue, unless their settings do without.")
                      .arg(qs(recipe.product));

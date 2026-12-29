@@ -4,6 +4,7 @@ updraft_add_library(installers
   SOURCES include/updraft/installers/DebWriter.h src/DebWriter.cpp include/updraft/installers/Job.h include/updraft/installers/Layout.h
           include/updraft/installers/LinuxContents.h include/updraft/installers/LinuxLayout.h src/LinuxLayout.cpp include/updraft/installers/LinuxNames.h src/LinuxNames.cpp
           include/updraft/installers/PackedFile.h src/PackedFile.cpp include/updraft/installers/RpmWriter.h src/RpmWriter.cpp
+          include/updraft/installers/FilesImage.h src/FilesImage.cpp include/updraft/installers/MacInstaller.h src/MacInstaller.cpp src/MacStage.h src/MacStage.cpp
           src/PackedStream.h src/PackedStream.cpp src/TarPacker.h src/TarPacker.cpp src/RpmFiles.h src/RpmFiles.cpp src/RpmHeader.h src/RpmHeader.cpp src/RpmType.h
   PUBLIC_LIBS Updraft::base
-  PRIVATE_LIBS Updraft::package)
+  PRIVATE_LIBS Updraft::mac_apps Updraft::package)

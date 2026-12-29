@@ -28,6 +28,8 @@ struct UPDRAFT_PACKAGER_EXPORT Recipe
         // Installers that need no Updraft on the computer they are for:
         Deb,
         Rpm,
+        MacPackage, // .pkg
+        FilesImage, // .dmg with any files; Image is the one with an application
     };
 
     Way way = Way::Package;
@@ -40,7 +42,8 @@ struct UPDRAFT_PACKAGER_EXPORT Recipe
     std::string folder;                 // Package: an absolute path to install to; "" = the usual place
     std::string start;                  // Package: which of its files is run once they are in place; "" = none
     bool offer = true;                  // Package of a program: it can be found in the menu, or in a terminal
-    std::string publisher;              // bare(): who it is from
+    std::string publisher;              // showsPublisher(): who it is from
+    std::string signWith;               // signable(): the name of a certificate in the keychain; "" = unsigned
     std::string opens; // bare(), of a folder: which of its files is offered in the menu, or in a terminal; "" = none
 
     static Recipe suggest(const Finding& found);
@@ -51,6 +54,19 @@ struct UPDRAFT_PACKAGER_EXPORT Recipe
     static bool bare(Way way);
 
     bool bare() const { return bare(way); }
+
+    // Whether an agent takes the result as it takes a vendor's installer: with a grant, and described by installer().
+    bool asVendor() const { return way == Way::Installer || way == Way::Image || way == Way::MacPackage; }
+
+    bool showsPublisher() const { return way == Way::Deb || way == Way::Rpm; }
+
+    bool signable() const { return way == Way::MacPackage || way == Way::Image || way == Way::FilesImage; }
+
+    bool hasFolder(const Finding& found) const; // it can be chosen where it is installed
+    bool hasPlace() const;                      // what it installs can be found in a menu or a terminal
+
+    // Why this computer can't make that, or "".
+    static std::string unavailable(Way way);
 
     // What a way is called in a command and in what is kept of the last time: "upkg", "deb".
     static std::string wayId(Way way);
@@ -67,7 +83,8 @@ struct UPDRAFT_PACKAGER_EXPORT Recipe
         Arguments,
         Folder,
         Start,
-        Publisher
+        Publisher,
+        Make
     };
 
     struct Problem

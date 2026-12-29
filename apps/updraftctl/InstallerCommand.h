@@ -11,7 +11,6 @@
 #include "updraft/packager/Finding.h"
 #include "updraft/packager/Recipe.h"
 
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -25,13 +24,12 @@ public:
 private:
     static updraft::base::CommandLine options();
     static int usage(const std::string& why);
-    static std::optional<updraft::packager::Recipe::Way> wayOf(const updraft::base::CommandLine& line);
-    // The system the format is for: the one that was named, or the likeliest that takes it. "" when none does.
-    static std::string systemFor(const updraft::packager::Finding& found, updraft::packager::Recipe::Way way,
-                                 const std::string& named);
+    static std::string kindOf(const updraft::base::CommandLine& line); // "deb"; "" when it is none of these
+    // The system the format is for and how it is made: for the one that was named, or for the likeliest that takes it.
+    static bool choose(const updraft::packager::Finding& found, const std::string& kind, const std::string& system,
+                       updraft::packager::Recipe* recipe);
     static updraft::packager::Recipe recipeOf(const updraft::packager::Finding& found,
-                                              const updraft::base::CommandLine& line,
-                                              updraft::packager::Recipe::Way way);
+                                              const updraft::base::CommandLine& line);
     static std::string optionOf(updraft::packager::Recipe::Field field); // what sets it: "--name"
     static int make(const updraft::packager::Finding& found, const updraft::packager::Recipe& recipe,
                     const std::string& output);

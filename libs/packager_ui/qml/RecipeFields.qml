@@ -52,9 +52,9 @@ Column {
             label: qsTr("System")
             USelect { objectName: "system"; width: parent.width; model: fields.model.systems; currentIndex: fields.model.system; Accessible.name: qsTr("System"); onActivated: index => fields.model.system = index }
         }
-        FormField {
+        Cell {
             visible: fields.model.ways.length > 1
-            width: fields.cell
+            slot: RecipeModel.Make
             label: qsTr("Make")
             USelect { objectName: "way"; width: parent.width; model: fields.model.ways; currentIndex: fields.model.way; Accessible.name: qsTr("Make"); onActivated: index => fields.model.way = index }
         }
@@ -69,6 +69,12 @@ Column {
             slot: RecipeModel.Folder
             label: qsTr("Install in")
             UField { objectName: "folder"; width: parent.width; text: fields.model.folder; placeholderText: fields.model.usualFolder; wrong: fields.model.problems[RecipeModel.Folder] !== ""; Accessible.name: qsTr("Install in"); onTextEdited: fields.model.folder = text }
+        }
+        FormField {
+            visible: fields.model.takesSigning
+            width: fields.cell
+            label: qsTr("Signature")
+            USelect { objectName: "signing"; width: parent.width; model: fields.model.signings; currentIndex: fields.model.signing; Accessible.name: qsTr("Signature"); onActivated: index => fields.model.signing = index }
         }
         FormField {
             visible: fields.model.takesOpens

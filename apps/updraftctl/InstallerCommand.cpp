@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <iostream>
 #include <map>
+#include <vector>
 
 using namespace updraft;
 using packager::Finding;
@@ -31,8 +32,8 @@ base::CommandLine InstallerCommand::options()
         "updraftctl installer",
         "An installer of the system's own kind from a file or a folder, for computers without Updraft");
 
-    line.add({ "output", "file", "Output file; its ending says what is made: .deb or .rpm", "", { "o" } })
-        .add({ "make", "kind", "deb or rpm, when the ending doesn't say it", "" })
+    line.add({ "output", "file", "Output file; its ending says what is made: .deb, .rpm, .pkg or .dmg", "", { "o" } })
+        .add({ "make", "kind", "deb, rpm, pkg or dmg, when the ending doesn't say it", "" })
         .add({ "name", "text", "Name (default: what the file says)", "" })
         .add({ "id", "id", "Product ID; keep it the same for every version (default: from the name)", "" })
         .add({ "version", "version", "Three numbers, like 1.2.0 (default: what the file says)", "" })
@@ -41,6 +42,7 @@ base::CommandLine InstallerCommand::options()
         .add({ "folder", "path", "Folder to install in (default: the usual one)", "" })
         .add({ "opens", "file", "Of a folder: the file people start (default: the likeliest)", "" })
         .add({ "no-menu", "", "Add it neither to the menu nor to the terminal's programs", "" })
+        .add({ "sign", "name", "The certificate in this Mac's keychain to sign a .pkg or .dmg with", "" })
         .positionals(0, 1, "FILE|FOLDER");
     return line;
 }
@@ -48,8 +50,8 @@ base::CommandLine InstallerCommand::options()
 int InstallerCommand::usage(const std::string& why)
 {
     std::cerr << "error: " << why
-              << "\nusage: updraftctl installer FILE|FOLDER -o OUT.deb|OUT.rpm [--name N] [--id ID] "
-              << "[--version V] [--publisher P] [--system S] [--folder F] [--opens FILE] [--no-menu]\n";
+              << "\nusage: updraftctl installer FILE|FOLDER -o OUT.deb|.rpm|.pkg|.dmg [--name N] [--id ID] "
+              << "[--version V] [--publisher P] [--system S] [--folder F] [--opens FILE] [--no-menu] [--sign NAME]\n";
     return kUsage;
 }
 
@@ -74,11 +76,11 @@ int InstallerCommand::run(const std::vector<std::string>& args)
         return usage("give a file or a folder, and an output file with -o");
     }
 
-    const auto way = wayOf(line);
+    const std::string kind = kindOf(line);
 
-    if (!way)
+    if (kind.empty())
     {
-        return usage("the output file has to end in .deb or .rpm, or --make has to name one of them");
+        return usage("the output file has to end in .deb, .rpm, .pkg or .dmg, or --make has to name one of them");
     }
 
     const auto found = packager::Recognizer().look(line.positional().front(), &why);
@@ -89,11 +91,21 @@ int InstallerCommand::run(const std::vector<std::string>& args)
         return kFail;
     }
 
-    return make(*found, recipeOf(*found, line, *way), line.value("output"));
+    Recipe recipe = recipeOf(*found, line);
+
+    if (!choose(*found, kind, line.value("system"), &recipe))
+    {
+        std::cerr << "error: no ." << kind << " can be made from this"
+                  << (line.isSet("system") ? " for " + line.value("system") : ": it is for another system") << "\n";
+        return kFail;
+    }
+
+    return make(*found, recipe, line.value("output"));
 }
 
-std::optional<Way> InstallerCommand::wayOf(const base::CommandLine& line)
+std::string InstallerCommand::kindOf(const base::CommandLine& line)
 {
+    static const std::vector<std::string> kinds{ "deb", "rpm", "pkg", "dmg" };
     std::string kind = line.value("make");
 
     if (kind.empty())
@@ -103,39 +115,34 @@ std::optional<Way> InstallerCommand::wayOf(const base::CommandLine& line)
         kind = ending.empty() ? "" : base::Text::lower(ending.substr(1));
     }
 
-    for (const Way way : { Way::Deb, Way::Rpm })
+    return std::ranges::count(kinds, kind) > 0 ? kind : std::string();
+}
+
+bool InstallerCommand::choose(const Finding& found, const std::string& kind, const std::string& system, Recipe* recipe)
+{
+    const auto isKind = [&kind](Way way)
     {
-        if (Recipe::wayId(way) == kind)
+        return Recipe::wayId(way) == kind;
+    };
+
+    for (const std::string& platform : found.platforms)
+    {
+        const auto ways = Recipe::ways(found, platform);
+        const auto way = std::ranges::find_if(ways, isKind);
+        if (way != ways.end() && (system.empty() || system == platform))
         {
-            return way;
+            recipe->platform = platform;
+            recipe->way = *way;
+            return true;
         }
     }
 
-    return std::nullopt;
+    return false;
 }
 
-std::string InstallerCommand::systemFor(const Finding& found, Way way, const std::string& named)
-{
-    if (!named.empty())
-    {
-        return named;
-    }
-
-    const auto takesIt = [&](const std::string& platform)
-    {
-        return std::ranges::count(Recipe::ways(found, platform), way) > 0;
-    };
-
-    const auto at = std::ranges::find_if(found.platforms, takesIt);
-
-    return at == found.platforms.end() ? std::string() : *at;
-}
-
-Recipe InstallerCommand::recipeOf(const Finding& found, const base::CommandLine& line, Way way)
+Recipe InstallerCommand::recipeOf(const Finding& found, const base::CommandLine& line)
 {
     Recipe recipe = Recipe::suggest(found);
-    recipe.way = way;
-    recipe.platform = systemFor(found, way, line.value("system"));
 
     recipe.start.clear(); // nothing is run where it is installed
     recipe.arguments.clear();
@@ -159,6 +166,7 @@ Recipe InstallerCommand::recipeOf(const Finding& found, const base::CommandLine&
     take("publisher", &recipe.publisher);
     take("folder", &recipe.folder);
     take("opens", &recipe.opens);
+    take("sign", &recipe.signWith);
 
     if (line.isSet("no-menu"))
     {
@@ -208,12 +216,6 @@ std::string InstallerCommand::optionOf(Recipe::Field field)
 
 int InstallerCommand::make(const Finding& found, const Recipe& recipe, const std::string& output)
 {
-    if (recipe.platform.empty())
-    {
-        std::cerr << "error: no " << Recipe::wayId(recipe.way) << " can be made from this: it is for another system\n";
-        return kFail;
-    }
-
     if (const auto problems = recipe.problems(found); !problems.empty())
     {
         for (const auto& problem : problems)
