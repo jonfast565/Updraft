@@ -1,0 +1,36 @@
+# Find your way around
+
+The sidebar of Updraft Fleet has everything in three groups.
+
+## Fleet
+
+- **Overview** says what needs you, and how to begin.
+- **Machines** has every computer: what is on it, its settings, and the codes to join.
+
+## Work
+
+- **Software** is what you offer, what is assigned, and which version goes where.
+- **Rollouts** has the commands on their way, and what runs on a schedule.
+- **Scripts** and **Compliance** have scripts to run on machines, and rules that machines are checked against.
+
+## Admin
+
+- **Activity** is the server's record: who did what, and when.
+- **Settings** has the server, your approval keys, alerts and colors.
+- **Accounts** has the people who sign in, and who may approve. Only admins see it.
+
+## Keys
+
+- F1 opens the help about the page you are on.
+- The arrow keys move in every list.
+
+## Questions
+
+### A button is gray
+
+Point at it. It says why, and usually what to do about it.
+
+## See also
+
+- [What Updraft does](help:what-updraft-does)
+- [Add a machine](help:add-a-machine)

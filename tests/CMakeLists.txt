@@ -550,6 +550,8 @@ updraft_add_test(tst_nearby SOURCES agent/Peer.cpp agent/Site.cpp agent/TstNearb
 updraft_add_test(tst_source SOURCES agent/TstSource.cpp LIBS Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
 target_compile_definitions(tst_source PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_source updraftctl)
+updraft_add_test(tst_help_book SOURCES help/TstHelpBook.cpp LIBS Updraft::help)
+target_compile_definitions(tst_help_book PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 updraft_add_test(tst_notify_gate SOURCES notify/TstNotifyGate.cpp LIBS Updraft::notify)
 updraft_add_test(tst_notify_gate_qt SOURCES parity/notify/TstNotifyGate.cpp LIBS Updraft::notify)
 updraft_add_test(tst_fleet SOURCES agent/CommandRig.cpp agent/TstFleet.cpp LIBS Updraft::sealed_script Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)

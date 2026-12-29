@@ -2,7 +2,7 @@
 // | File:        IconItem.h                                                                          |
 // | Description: A line icon in a colour.                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/quick_style/Export.h"
@@ -59,7 +59,10 @@ public:
         Tick = int(G::Tick),
         Person = int(G::Person),
         Add = int(G::Add),
-        Lock = int(G::Lock)
+        Lock = int(G::Lock),
+        Back = int(G::Back),
+        Forward = int(G::Forward),
+        Help = int(G::Help)
     };
     Q_ENUM(Name)
     explicit IconItem(QQuickItem* parent = nullptr);

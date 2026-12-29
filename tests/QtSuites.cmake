@@ -66,6 +66,7 @@ if(TARGET Qt6::Widgets)
   foreach(suite tst_packager_desk tst_packager_ui)   # the models, the window
     target_include_directories(${suite} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/packager)
   endforeach()
+  updraft_add_qt_test(tst_help_ui SOURCES gui/help/TstHelpUi.cpp LIBS Updraft::help_ui Qt6::Quick Qt6::Widgets)
   updraft_add_qt_test(tst_script_pad SOURCES gui/code_edit/Toy.cpp gui/code_edit/TstScriptPad.cpp LIBS Updraft::code_edit Qt6::Quick Qt6::Widgets)
   updraft_add_qt_test(tst_ide_desk SOURCES gui/ide/IdeDeskBench.cpp gui/ide/TstIdeDesk.cpp LIBS Updraft::ide_ui Updraft::setup Qt6::Widgets)
   updraft_add_qt_test(tst_ide_ui SOURCES gui/ide/IdeUiBench.cpp gui/ide/TstIdeUi.cpp LIBS Updraft::ide_ui Updraft::setup_ui Qt6::Quick Qt6::Widgets)

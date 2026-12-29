@@ -61,10 +61,6 @@ void NotesStyle::style(QTextDocument& doc, const QTextFragment& part, bool headi
     if (heading)
     {
         format.setProperty(QTextFormat::FontPixelSize, Theme::lead());
-    }
-
-    if (heading)
-    {
         format.setProperty(QTextFormat::FontSizeAdjustment, 0);
     }
 

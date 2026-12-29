@@ -206,6 +206,19 @@ Shape Shape::shapeFor(Glyph g)
     case Glyph::Down:
         poly(path, { { 7, 10 }, { 12, 15 }, { 17, 10 } });
         break;
+    case Glyph::Back:
+        poly(path, { { 14, 7 }, { 9, 12 }, { 14, 17 } });
+        break;
+    case Glyph::Forward:
+        poly(path, { { 10, 7 }, { 15, 12 }, { 10, 17 } });
+        break;
+    case Glyph::Help:
+        circle(path, 12, 12, 9);
+        path.moveTo(9.4, 9.8);
+        path.cubicTo(9.4, 6.2, 14.8, 6.2, 14.8, 9.6);
+        path.cubicTo(14.8, 11.8, 12, 11.8, 12, 14);
+        dot(shape.fill, 12, 16.8, 1.15);
+        break;
     case Glyph::Search:
         circle(path, 10.5, 10.5, 6);
         poly(path, { { 15, 15 }, { 20, 20 } });
