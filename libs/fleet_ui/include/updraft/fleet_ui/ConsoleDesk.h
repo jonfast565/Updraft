@@ -3,7 +3,7 @@
 // | Description: What the console's window shows, without the window: where one is, who is signed    |
 // |              in, how the server is, one message at a time, and the pages.                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/AccessKeysDesk.h"
@@ -29,6 +29,7 @@
 #include "updraft/fleet_ui/SavedRoot.h"
 #include "updraft/fleet_ui/ScriptsDesk.h"
 #include "updraft/fleet_ui/SendDesk.h"
+#include "updraft/fleet_ui/ServersDesk.h"
 #include "updraft/fleet_ui/SessionWindows.h"
 #include "updraft/fleet_ui/SettingsDesk.h"
 #include "updraft/fleet_ui/SignInModel.h"
@@ -47,6 +48,7 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject
     QML_ELEMENT
     QML_UNCREATABLE("made by FleetWindow")
     Q_PROPERTY(updraft::fleet_ui::SignInModel* signIn READ signIn CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::ServersDesk* servers READ servers CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::OverviewModel* overview READ overview CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::SavedRoot* savedRoot READ savedRoot CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::AlertsDesk* alerts READ alerts CONSTANT FINAL)
@@ -123,6 +125,8 @@ public:
     ConsoleCore* core() const { return m_core; }
 
     SignInModel* signIn() { return &m_signIn; }
+
+    ServersDesk* servers() { return &m_servers; }
 
     OverviewModel* overview() { return &m_overview; }
 
@@ -206,7 +210,7 @@ public:
 
     QString account() const { return session()->label(); }
 
-    QString server() const { return m_core->client()->server().host(); }
+    QString server() const { return KnownServers::nameOf(m_core->client()->server()); }
 
     QString connection() const { return status().first; }
 
@@ -308,6 +312,7 @@ private:
     void onForgotten(); // signed out: nothing of the fleet stays
     ConsoleCore* m_core;
     SignInModel m_signIn;
+    ServersDesk m_servers;
     OverviewModel m_overview;
     SavedRoot m_savedRoot;
     AlertsDesk m_alerts;

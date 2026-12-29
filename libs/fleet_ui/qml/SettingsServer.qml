@@ -16,6 +16,6 @@ Column {
         spacing: 8
         ToneNote { objectName: "serverProblem"; width: parent.width; text: page.desk.settings.problem; tone: 5 }
         UButton { objectName: "settingsSignIn"; kind: page.desk.configured ? "plain" : "main"; text: page.desk.configured ? qsTr("Sign in again…") : qsTr("Sign in…"); onClicked: page.desk.askToSignIn() }
-        UText { visible: page.desk.configured; width: parent.width; text: qsTr("To this server or another one."); color: Theme.muted; font.pixelSize: Theme.small }
+        UButton { objectName: "settingsServers"; text: qsTr("Fleet servers…"); onClicked: page.desk.servers.begin() }
     }
 }

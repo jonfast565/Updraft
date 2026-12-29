@@ -89,6 +89,7 @@ Item {
                 id: account
                 UMenuItem { objectName: "myAccount"; text: qsTr("My account…"); enabled: side.desk.person; why: qsTr("Signed in with the admin token."); onTriggered: side.desk.showAccount() }
                 UMenuItem { text: qsTr("Sign in as someone else…"); onTriggered: side.desk.askToSignIn() }
+                UMenuItem { objectName: "servers"; text: qsTr("Fleet servers…"); onTriggered: side.desk.servers.begin() }
                 UMenuItem { objectName: "signOut"; text: qsTr("Sign out"); onTriggered: side.desk.signOut() }
             }
         }

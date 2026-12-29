@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/SessionController.h"
 
+#include "updraft/fleet_ui/KnownServers.h"
+
 #include "updraft/fleet_client/SavedSession.h"
 
 #include <QApplication>
@@ -85,10 +87,17 @@ void SessionController::rememberServer(QSettings& settings, const QUrl& server, 
 
 void SessionController::signedIn(const QUrl& server, const Session& session)
 {
+    const bool moves = m_client->configured() && !KnownServers::same(server, m_client->server());
+
     const QString why = m_client->setSession(server, session);
     if (!why.isEmpty())
     {
         return;
+    }
+
+    if (moves)
+    {
+        leave();
     }
 
     m_ended = false;
@@ -182,6 +191,38 @@ void SessionController::askToSignIn(const QUrl& server, const QString& reason)
     {
         m_ask(server.isEmpty() ? m_client->server() : server, reason);
     }
+}
+
+void SessionController::goTo(const QUrl& server)
+{
+    const bool kept = SavedSession::token(*m_store, server.toEncoded().toStdString()).has_value();
+    if (!kept || (m_session && !m_ended && KnownServers::same(server, m_client->server())))
+    {
+        return askToSignIn(server);
+    }
+
+    leave();
+
+    if (resume(server))
+    {
+        emit serverChosen(server);
+    }
+}
+
+// Nothing of the other fleet may stay on the pages, and nothing that was meant for it is sent.
+void SessionController::leave()
+{
+    emit forgotten();
+    m_client->stopPolling();
+    m_unsent.reset();
+    m_ended = false;
+    m_askedOwed = false;
+    setSession(std::nullopt);
+}
+
+void SessionController::forget(const QUrl& server)
+{
+    SavedSession::forget(*m_store, server.toEncoded().toStdString());
 }
 
 void SessionController::signOut()

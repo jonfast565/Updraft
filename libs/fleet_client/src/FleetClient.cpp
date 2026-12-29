@@ -1,5 +1,7 @@
 #include "updraft/fleet_client/FleetClient.h"
 
+#include "updraft/fleet_client/SavedSession.h"
+
 #include <algorithm>
 #include <set>
 
@@ -75,6 +77,24 @@ FleetClient::FleetClient(io::Scheduler& scheduler, io::HttpClient& http)
 
 FleetClient::~FleetClient() = default;
 
+// What one server said is not true of another.
+void FleetClient::forgetLists()
+{
+    m_machines = Json::Array();
+    m_commands = m_compliance = m_fleet = Json::Object();
+    m_updated.reset();
+    m_connected = false;
+    m_problem.clear();
+
+    for (const List& list : lists())
+    {
+        if (m_listener.*list.changed)
+        {
+            (m_listener.*list.changed)();
+        }
+    }
+}
+
 std::string FleetClient::setServer(const std::string& base, const std::string& adminToken)
 {
     if (std::string why = ApiCalls::checkServer(base); !why.empty())
@@ -87,6 +107,8 @@ std::string FleetClient::setServer(const std::string& base, const std::string& a
         return "The admin token must be a single line.";
     }
 
+    const bool another = !m_base.empty() && SavedSession::origin(m_base) != SavedSession::origin(base);
+
     m_base = base;
     m_token = adminToken;
     m_person = false;
@@ -94,6 +116,11 @@ std::string FleetClient::setServer(const std::string& base, const std::string& a
     m_renewing = false;
     m_replacing = std::make_shared<Replacing>();
     m_held.clear(); // meant for whoever was here before
+
+    if (another)
+    {
+        forgetLists();
+    }
 
     if (m_line)
     {

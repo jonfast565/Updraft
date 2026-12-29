@@ -4,7 +4,7 @@
 // |              happens when a session ends (it asks again; the pages keep what they show, and      |
 // |              nothing is sent twice by itself).                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_client/Session.h"
@@ -69,6 +69,8 @@ public:
     bool resume(const QUrl& server);                                  // with what was kept; false when there is nothing
     void useSharedToken(const QUrl& server, const QByteArray& token); // connected with it
     void askToSignIn(const QUrl& server = {}, const QString& reason = {});
+    void goTo(const QUrl& server);   // from the one in use to this one: with its kept sign-in, else it asks
+    void forget(const QUrl& server); // its kept sign-in, on this computer
     void signedIn(const QUrl& server, const fleet_client::Session& session);
     void signOut();
     void showAccount();
@@ -105,6 +107,7 @@ protected:
     bool eventFilter(QObject* o, QEvent* e) override; // the person's own input is what keeps a session alive
 
 private:
+    void leave(); // the server in use
     void settleWhatIsOwed();
     void setSession(const std::optional<fleet_client::Session>& session);
     void onEnded(const QString& why);

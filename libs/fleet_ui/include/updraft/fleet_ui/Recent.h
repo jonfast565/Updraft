@@ -3,7 +3,7 @@
 // | Description: What was chosen before, in the app's own settings; without settings nothing is      |
 // |              kept.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
@@ -21,6 +21,8 @@ public:
     static constexpr int kKept = 5;
 
     static void setSettings(QSettings* settings) { s_settings = settings; }
+
+    static QSettings* settings() { return s_settings; } // null: nothing is kept
 
     static QStringList list(const QString& kind);
     static QStringList files(const QString& kind); // the ones still there

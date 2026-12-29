@@ -3,7 +3,6 @@
 #include "updraft/fleet/LocalServers.h"
 #include "updraft/fleet_client/SavedSession.h"
 #include "updraft/fleet_client/Session.h"
-#include "updraft/fleet_ui/Recent.h"
 
 #include <algorithm>
 
@@ -105,7 +104,7 @@ void SignInModel::begin(const QUrl& server, const QString& user, const QString& 
     close();
     m_store = store;
     m_browser = std::move(browser);
-    m_here = s_find ? s_find() : QStringList();
+    m_here = found();
     m_elsewhere = false;
     m_server = server.isEmpty() && !m_here.isEmpty() ? m_here.first() : server.toString();
     m_user = user;
@@ -116,12 +115,9 @@ void SignInModel::begin(const QUrl& server, const QString& user, const QString& 
     lookAt(m_server);
 }
 
-QStringList SignInModel::servers() const
+QStringList SignInModel::found()
 {
-    QStringList all = m_here + Recent::list(QStringLiteral("servers"));
-
-    all.removeDuplicates();
-    return all;
+    return s_find ? s_find() : QStringList();
 }
 
 void SignInModel::close()

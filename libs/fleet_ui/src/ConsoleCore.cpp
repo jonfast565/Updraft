@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/ConsoleCore.h"
 
+#include "updraft/fleet_ui/KnownServers.h"
+
 #include "updraft/base/Fs.h"
 #include "updraft/base/Time.h"
 #include "updraft/fleet/BuiltCommand.h"
@@ -19,7 +21,6 @@
 #include "updraft/fleet_ui/MachineMetrics.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/Publishing.h"
-#include "updraft/fleet_ui/Recent.h"
 #include "updraft/fleet_ui/RolloutPlans.h"
 #include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/keys/ApprovalKey.h"
@@ -210,7 +211,7 @@ void ConsoleCore::onConnection(bool ok, const QString& problem)
 
     if (ok)
     {
-        Recent::add(QStringLiteral("servers"), m_client->server().toString());
+        KnownServers::used(m_client->server());
     }
 
     emit opened(ok, problem);

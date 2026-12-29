@@ -146,6 +146,7 @@ T.ApplicationWindow {
     ConfirmSheet { desk: win.desk.confirm; here: !win.desk.inEditor }
     ApproveSheet { desk: win.desk.approving; here: !win.desk.inEditor }
     UColors { id: colors }
-    SignInSheet { model: win.desk.signIn; onNewFleetAsked: win.desk.newFleet.begin() }
+    SignInSheet { model: win.desk.signIn; onNewFleetAsked: win.desk.newFleet.begin(); onServersAsked: win.desk.servers.begin() }
+    ServersSheet { desk: win.desk.servers }
     NewFleetSheet { desk: win.desk.newFleet }
 }

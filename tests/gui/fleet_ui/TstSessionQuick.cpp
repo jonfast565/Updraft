@@ -467,7 +467,6 @@ public:
 
         world.ask(QUrl("https://fleet.example.com")); // chosen before: it stays
         REQUIRE(shows("server"));
-        REQUIRE(world.approving()->servers().contains(here));
         world.click("no");
         UPDRAFT_TRY(!shows("password"), 5000);
 

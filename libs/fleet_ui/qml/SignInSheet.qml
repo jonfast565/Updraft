@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQml.Models
 import Updraft.Style
 
 // Signing in: name and password, then a code if the account wants one; or the company's sign-in, or the shared token.
@@ -8,6 +7,7 @@ USheet {
     id: sheet
     required property SignInModel model
     signal newFleetAsked
+    signal serversAsked
     readonly property bool form: model.step === SignInModel.Form
     readonly property bool code: model.step === SignInModel.Code
     readonly property bool token: model.step === SignInModel.Token
@@ -52,17 +52,8 @@ USheet {
         Item {
             width: parent.width
             height: server.height
-            UField { id: server; objectName: "server"; width: parent.width - (known.visible ? known.width + 4 : 0); placeholderText: "fleet.example.com"; Accessible.name: qsTr("Server"); onEditingFinished: if (text.trim() !== "") sheet.model.lookAt(text); onAccepted: sheet.submit() }
-            UIconButton { id: known; visible: sheet.model.servers.length > 1; anchors.right: parent.right; text: qsTr("Known servers"); glyph: UIcon.Down; onClicked: list.popup(known, 0, known.height) }
-            UMenu {
-                id: list
-                Instantiator {
-                    model: sheet.model.servers
-                    delegate: UMenuItem { required property string modelData; text: modelData; onTriggered: { server.text = modelData; sheet.model.lookAt(modelData); } }
-                    onObjectAdded: (at, item) => list.insertItem(at, item as UMenuItem)
-                    onObjectRemoved: (at, item) => list.removeItem(item as UMenuItem)
-                }
-            }
+            UField { id: server; objectName: "server"; width: parent.width - known.width - 4; placeholderText: "fleet.example.com"; Accessible.name: qsTr("Server"); onEditingFinished: if (text.trim() !== "") sheet.model.lookAt(text); onAccepted: sheet.submit() }
+            UIconButton { id: known; objectName: "known"; anchors.right: parent.right; text: qsTr("Fleet servers…"); glyph: UIcon.Details; enabled: !sheet.model.busy; onClicked: { sheet.close(); sheet.serversAsked(); } }
         }
     }
     UButton {

@@ -36,7 +36,6 @@ class UPDRAFT_FLEET_UI_EXPORT SignInModel : public QObject
     Q_PROPERTY(QString company READ company NOTIFY changed FINAL)      // "" = no company sign-in
     Q_PROPERTY(bool companyOnly READ companyOnly NOTIFY changed FINAL) // a password is for local admins
     Q_PROPERTY(bool forgets READ forgets NOTIFY changed FINAL)         // no keyring to keep the sign-in in
-    Q_PROPERTY(QStringList servers READ servers NOTIFY changed FINAL)  // used before
     Q_PROPERTY(QString server READ server NOTIFY changed FINAL)        // to start with
     Q_PROPERTY(QString user READ user NOTIFY changed FINAL)
     Q_PROPERTY(bool here READ here NOTIFY changed FINAL) // it goes to a server on this computer: no address asked
@@ -59,6 +58,7 @@ public:
                Open browser); // and asks for a window
 
     static void setFind(Find find); // the servers that run on this computer; none until it is set
+    static QStringList found();     // them, now
     static void useSystem();        // finds the real ones: for main() only
 
     int step() const { return m_step; }
@@ -76,7 +76,6 @@ public:
     bool forgets() const { return !m_store->persistent(); }
 
     static QUrl address(const QString& typed);
-    QStringList servers() const;
 
     QString server() const { return m_server; }
 

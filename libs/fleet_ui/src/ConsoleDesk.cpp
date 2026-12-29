@@ -18,6 +18,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore* core, QObject* parent)
     : QObject(parent),
       m_core(core),
       m_signIn(core->client(), core->session()->store(), core->session()->browser()),
+      m_servers(core->client()),
       m_alerts(core),
       m_help(core),
       m_machines(core),
@@ -247,6 +248,15 @@ void ConsoleDesk::connectSession()
     };
 
     connect(&m_signIn, &SignInModel::tokenAccepted, this, onTokenAccepted);
+
+    const auto onRemoved = [this](const QUrl& server)
+    {
+        session()->forget(server);
+    };
+
+    connect(&m_servers, &ServersDesk::picked, session(), &SessionController::goTo);
+    connect(&m_servers, &ServersDesk::removed, this, onRemoved);
+    connect(&m_servers, &ServersDesk::changed, this, &ConsoleDesk::changed); // a name of the one in use
     connect(session(), &SessionController::changed, this, &ConsoleDesk::onSession);
     connect(session(), &SessionController::forgotten, this, &ConsoleDesk::onForgotten);
 }

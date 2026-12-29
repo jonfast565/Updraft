@@ -49,6 +49,11 @@ hides machines, the page says how many of how many are shown, and each filter ha
 
 Signing in is a sheet of the window. It opens by itself when nobody is signed in, and from **Sign in…** at the bottom of the sidebar.
 
+**Fleet servers…**, in the menu at the bottom of the sidebar, beside the address in the sign-in sheet and under *Settings*, *Server*, is the list of servers
+you sign in to. **Add…** takes an address and, if you like, a name, which the sidebar then shows, too. The light and the word at the end of
+a row say whether the server can be reached; the console asks again every 15 seconds while the list is open. **Sign in…** goes to the chosen one, without a password while your sign-in there is kept.
+A server you signed in to goes on the list by itself. **Remove** also forgets the sign-in kept for it on this computer.
+
 Type the server's address, then your user name and password, and a code when your account has a second factor. If the server's owner
 set up company sign-in, **Sign in with …** opens your browser instead; the sheet waits, and **Cancel** stops waiting.
 The bottom of the sidebar says who is signed in and with which role. Its menu has **My account…** (password, second factor,

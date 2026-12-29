@@ -2,7 +2,7 @@
 // | File:        FleetClient.h                                                                       |
 // | Description: A client of updraftfleetd's admin API.                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -148,6 +148,7 @@ private:
     static bool replacesSession(const std::string& path);
     static const std::vector<List>& lists();
     void fetch(std::size_t list);
+    void forgetLists();
     void fetchSoon(std::size_t list);
     void fetched(std::size_t list, int status, const base::Json& body);
     void openLine();
