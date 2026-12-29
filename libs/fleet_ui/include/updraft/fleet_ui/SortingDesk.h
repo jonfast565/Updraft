@@ -3,7 +3,7 @@
 // | Description: Everything that software and machines are sorted by, in one list: categories and    |
 // |              collections of software, categories of machines, smart groups.                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/SortingForm.h"
@@ -157,6 +157,7 @@ private:
     RowsModel m_holds;
     SureQuestion::Ask m_ask;
     QString m_chosen;
+    QString m_saved; // chosen as it was saved, and not in the list yet
     QString m_name;
     QString m_about;
     QString m_where;

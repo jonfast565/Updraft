@@ -38,7 +38,7 @@ SortingDesk::SortingDesk(ConsoleCore* core, CatalogStore* store, QObject* parent
 
     const auto onFinished = [this](const QString& key)
     {
-        m_chosen = key; // the list has it with the next answer
+        m_chosen = m_saved = key; // the list has it with one of the next answers
         m_core->showNotice(tr("Saved."), Tone::Success);
         show();
     };
@@ -99,7 +99,15 @@ void SortingDesk::refresh()
 
     m_list.put(rows);
 
-    if (m_list.rowOf(m_chosen) < 0 && !m_store->busy())
+    const bool there = m_list.rowOf(m_chosen) >= 0;
+    const bool comes = m_chosen == m_saved && !rows.isEmpty(); // an older answer may be first
+
+    if (there || rows.isEmpty())
+    {
+        m_saved.clear();
+    }
+
+    if (!there && !comes && !m_store->busy())
     {
         m_chosen = rows.isEmpty() ? QString() : rows.first().value("key").toString();
     }

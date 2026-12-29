@@ -413,6 +413,13 @@ public:
         form->begin(SortingForm::Collection);
         form->setName("New here");
         form->packages()->toggle("notes");
+
+        const auto olderAnswer = [&world]
+        {
+            emit world.store()->changed(); // one that was on its way: the list doesn't have the new one yet
+        };
+
+        QObject::connect(form, &SortingForm::finished, world.sorting(), olderAnswer, Qt::SingleShotConnection);
         form->save();
         UPDRAFT_TRY(world.sorting()->list()->rowOf("collection:new-here") >= 0, 10000);
         UPDRAFT_TRY_COMPARE(world.sorting()->holds()->count(), 1, 5000);
