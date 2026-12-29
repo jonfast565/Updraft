@@ -288,6 +288,7 @@ private:
     void connectNotices();
     void connectOutput();
     void lookAtSteps();
+    void askForSteps(); // what no other page has asked the server for yet
     SetupSteps::Facts setupFacts();
     SetupSteps::State serverState();
     void showEnding();

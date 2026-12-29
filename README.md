@@ -105,6 +105,8 @@ still untested (see "Not verified" below).
 | `libs/packager_ui`, `apps/updraft-packager` | the packager: its Qt Quick window, also a pane of the fleet console, and the app around it |
 | `libs/ide_ui`, `apps/updraft-ide` | the script IDE (its Qt Quick window, also opened by the fleet console) and the app around it |
 | `libs/code_edit` | the text editor for scripts (QML module `Updraft.Code`): highlighting, completion, problems, find and replace; the script editor, the rules and the IDE share it |
+| `help`, `libs/help`, `libs/help_ui` | the help: articles in Markdown with their contents (`help/old`: shorter ones for old systems) / reading, checking and searching them, and which page has which article (std C++) / Updraft's own help window (QML module `Updraft.Help`) and what opens the system's viewer instead |
+| `libs/help_book`, `apps/updraft-helpbook` | build tool: makes the articles into a Help Book for macOS, a `.chm` and a `.hlp` for Windows (`cmake/UpdraftHelpBook.cmake`, `tools/oldsystems/make-help.sh`) |
 | `libs/mac_apps` | Mac applications, disk images and code signatures, through the system's own tools (std C++; agent and packager share it) |
 | `apps/updraftctl` | CLI: `compile`, `lint`, `package`, `inspect`, `run`, `uninstall`, `sfx`, `cert …`, `release create`, `policy …`, `verify`, `agent …` |
 | `apps/updraftd` | the daemon, on `io::EventLoop` and libcurl (links no Qt); `install-service` / `uninstall-service` write a launchd plist, a systemd unit or a `launch_daemon` job (Haiku), or on Windows register the `UpdraftAgent` service (and the tray app, when it sits beside the agent) |

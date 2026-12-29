@@ -37,12 +37,12 @@ All of it is in `build/release/` of the main checkout:
 
 | Platform | Built | Needs | Tests |
 |---|---|---|---|
-| `mac-arm64` | here | Qt (`UPDRAFT_QT`), Homebrew's libraries | run |
+| `mac-arm64` | here | Qt (`UPDRAFT_QT`), Homebrew's libraries, with `md4c` and `fpc` for the help | run |
 | `linux-arm64` | Docker, Debian 13 | Docker | run |
 | `linux-x64` | the same, emulated | Docker | run, but for seven cases that can't work emulated (`linux-build.sh`) |
-| `windows-arm64` | the Windows VM ([windows.md](windows.md)) | the VM; it is started and stopped by itself | run |
-| `windows-x64` | the same VM, with its compiler for x64. Also the `.msi` for Windows 2000 to 8.1, whose programs are built here first | the VM, `build/windows-toolchain` | not run |
-| `old-systems` | here ([old-systems.md](old-systems.md)) | `build/windows-toolchain`, Retro68 in `build/macos9-toolchain/toolchain` (`RETRO68`); `mac-arm64` first | not run |
+| `windows-arm64` | the Windows VM ([windows.md](windows.md)) | the VM; it is started and stopped by itself; `mac-arm64` first, which makes its help | run |
+| `windows-x64` | the same VM, with its compiler for x64. Also the `.msi` for Windows 2000 to 8.1, whose programs are built here first | the VM, `build/windows-toolchain`, Docker for the old help; `mac-arm64` first | not run |
+| `old-systems` | here ([old-systems.md](old-systems.md)) | `build/windows-toolchain`, Retro68 in `build/macos9-toolchain/toolchain` (`RETRO68`), Docker; `mac-arm64` first | not run |
 
 GitHub's own machines are not used.
 
@@ -52,6 +52,7 @@ GitHub's own machines are not used.
 - Windows programs are for the processor their name says; the Mac's need nothing of Homebrew.
 - The installers for old systems hold the right clients, whole, in this version.
 - **Qt:** only parts under the LGPL. Virtual Keyboard, HTTP Server, Quick 3D, Charts and others are GPL or commercial, and Qt's own tools can put them into a package unasked. The list is `QT_MAY` in `check.py`.
+- The help is in them: a Help Book in the Mac's programs, a `.chm` in Windows', a `.hlp` for old Windows.
 - The licences of others are in it: `installer/licences`, which `tools/release/licences.py` writes. Run that again when a library is added.
 
 What is under the LGPL comes as files of its own, never linked in: people have to be able to replace it. That is Qt, and libidn2 with libunistring and libintl.

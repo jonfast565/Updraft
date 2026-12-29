@@ -3,7 +3,7 @@
 // | Description: Sam, who may let machines in and sign protected settings, at a console signed in as |
 // |              the admin.                                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../fleet_server/ApprovalBench.h"
@@ -38,7 +38,9 @@ struct JoiningQuickBench : test::ApprovalBench
     std::map<std::string, base::Crypto::KeyPair> machines;
     std::int64_t counter = 0;
 
-    explicit JoiningQuickBench(const std::string& user = "olaf", accounts::Role role = accounts::Role::Admin);
+    // Without `admitted` the server still waits for its certificate.
+    explicit JoiningQuickBench(const std::string& user = "olaf", accounts::Role role = accounts::Role::Admin,
+                               bool admitted = true);
 
     ~JoiningQuickBench()
     {

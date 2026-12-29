@@ -14,12 +14,18 @@
 using namespace updraft;
 using namespace updraft::fleet_ui;
 
-JoiningQuickBench::JoiningQuickBench(const std::string& user, accounts::Role role)
+JoiningQuickBench::JoiningQuickBench(const std::string& user, accounts::Role role, bool admitted)
 {
     oldClientsPort = 0;
     open();
-    admit();
+
+    if (admitted)
+    {
+        admit();
+    }
+
     publishFleet();
+
     s->add(user, role);
 
     const std::string secret = s->enrol(s->token(user));

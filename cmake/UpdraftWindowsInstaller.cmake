@@ -133,7 +133,7 @@ updraft_windows_payload(fleet_server SCRIPT updraft-fleet-server.uds.in COMPONEN
 add_custom_target(updraft_windows_packages DEPENDS agent_package fleet_package fleet_server_package)
 updraft_windows_msi(updraft_msi updraft.wxs Updraft agent fleet)
 updraft_windows_msi(updraft_fleet_server_msi updraft-fleet-server.wxs UpdraftFleetServer fleet_server)
-set(UPDRAFT_OLD_WINDOWS_CLIENT "" CACHE PATH "Folder with updraftnt.exe, Updraft.exe and roots.pem, for updraft_old_msi")
+set(UPDRAFT_OLD_WINDOWS_CLIENT "" CACHE PATH "Folder with updraftnt.exe, Updraft.exe, its help and roots.pem, for updraft_old_msi")
 if(UPDRAFT_WIX AND UPDRAFT_OLD_WINDOWS_CLIENT)
   set(_old "${CMAKE_BINARY_DIR}/Updraft-${PROJECT_VERSION}-windows-2000-to-8.1.msi")
   add_custom_target(updraft_old_msi

@@ -1,6 +1,6 @@
 {
   "name": "updraft",
-  "version-string": "0.31.1",
+  "version-string": "0.32.0",
   "description": "Non-Qt dependencies only. Qt itself comes from the Qt installer / install-qt-action.",
   "dependencies": [
     "curl",

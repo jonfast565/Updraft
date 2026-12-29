@@ -53,6 +53,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore* core, QObject* parent)
     connectCertificates();
     connect(this, &ConsoleDesk::changed, this, &ConsoleDesk::lookAtSteps);
     connect(m_accounts.approvers()->work(), &ApprovalsDesk::changed, this, &ConsoleDesk::lookAtSteps);
+    connect(m_core->client(), &QtFleetClient::connectionChanged, this, &ConsoleDesk::askForSteps);
     connect(m_software.catalog()->store(), &CatalogStore::changed, this, &ConsoleDesk::lookAtSteps);
     m_goodNews.setObjectName(QStringLiteral("goodNews"));
     m_goodNews.setSingleShot(true);
@@ -482,6 +483,15 @@ void ConsoleDesk::lookAtSteps()
     m_steps.hide(m_stepsHidden.contains(server()));
 }
 
+// Whether the server may approve is otherwise asked for by the page Accounts only.
+void ConsoleDesk::askForSteps()
+{
+    if (m_place == Overview && admin() && m_core->client()->connected())
+    {
+        m_accounts.approvers()->work()->load();
+    }
+}
+
 void ConsoleDesk::hideSteps(bool on)
 {
     m_stepsHidden.removeAll(server());
@@ -593,6 +603,7 @@ void ConsoleDesk::setPlace(int place)
     m_accounts.setShown(place == Accounts);
     m_settings.setShown(place == Settings);
     tellShown();
+    askForSteps();
     emit placeChanged();
     emit changed();
 }

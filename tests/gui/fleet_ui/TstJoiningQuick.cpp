@@ -960,8 +960,38 @@ public:
         value = next("bob", "let");
         REQUIRE_MESSAGE((!value.contains("anna") && value.contains("bob")), qPrintable(value));
     }
+
+    // The steps of a new fleet's first admin, on a server that approves once its certificate is granted.
+    void theChecklistFollowsTheServer()
+    {
+        JoiningQuickBench bench("olaf", accounts::Role::Admin, false);
+
+        const auto step = [&bench](const QString& key)
+        {
+            for (const QVariantMap& row : bench.desk()->steps()->rows()->rows())
+            {
+                if (row.value("key").toString() == key)
+                {
+                    return row.value("done").toBool() ? QString("done") : QString("open");
+                }
+            }
+
+            return QString("-");
+        };
+
+        bench.desk()->setPlace(ConsoleDesk::Overview);
+        UPDRAFT_TRY_COMPARE(step("server"), QString("open"), 5000);
+        UPDRAFT_COMPARE(step("factor"), QString("done"));
+        UPDRAFT_COMPARE(step("machine"), QString("open"));
+        bench.click("step-server");
+        REQUIRE(bench.desk()->place() == ConsoleDesk::Accounts);
+        bench.admit();
+        bench.desk()->setPlace(ConsoleDesk::Overview); // asks again, without a visit to that page
+        UPDRAFT_TRY_COMPARE(step("server"), QString("done"), 5000);
+    }
 };
 
+UPDRAFT_CASE(TstJoiningQuick, theChecklistFollowsTheServer)
 UPDRAFT_CASE(TstJoiningQuick, machinesJoinAndAreVouchedFor)
 UPDRAFT_CASE(TstJoiningQuick, aChangedNameIsAskedAbout)
 UPDRAFT_CASE(TstJoiningQuick, aStrangersMachineIsComparedFirst)

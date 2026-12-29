@@ -9,7 +9,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   `updraft/<name>/Export.h`, macro `UPDRAFT_<NAME>_EXPORT`). Backend libraries (`base`, `model`, `fleet`, `package`, ...) are
   standard C++20 and never mention Qt (`tests/qt_free_lint.cmake` checks). Qt lives only in the GUI libraries, `ui_style` (theme,
   icons, tray), `quick_style` (the Qt Quick look: QML module `Updraft.Style`), `ui` (agent window + tray, QML module `Updraft.Agent`), `settings_ui` (the form for a machine's settings, QML module `Updraft.Settings`: agent and console share it), `fleet_ui` (the console, QML module `Updraft.Fleet`), `packager_ui` (the packager, an app and a console pane),
-  `software_ui` (software as icons or a list with search and filters: agent and console share it), `code_edit` (the text editor for scripts, QML module `Updraft.Code`), `ide_ui` (the script IDE, an app and a console window) and `setup_ui` (the setup wizard, QML module `Updraft.Setup`), in the Qt adapters (`io_qt`,
+  `software_ui` (software as icons or a list with search and filters: agent and console share it), `code_edit` (the text editor for scripts, QML module `Updraft.Code`), `ide_ui` (the script IDE, an app and a console window), `help_ui` (the help window, QML module `Updraft.Help`) and `setup_ui` (the setup wizard, QML module `Updraft.Setup`), in the Qt adapters (`io_qt`,
   `qt_convert`) and in the desktop apps. The network clients (`client`, `fleet_client`) are std C++; `ui::QtAgentClient` and
   `fleet_ui::QtFleetClient` bridge them to signals.
 - `libs/fleet/RuleSchema`: the single definition of rule objects, fields, types and operators. The parser, completion, highlighter and
@@ -25,6 +25,8 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   Anything that wants to tell the user something goes through `notify::Notifier`, never `QSystemTrayIcon::showMessage` directly.
 - `libs/keys`: the only place that finds a signing key. Name it with a `KeyRef`, never pass a path or keep a copy; tests get a ring in memory
   (`KeyRing::use`), and only `main()` calls `useSystem()`. A new one-click action goes into `ConsoleCore::harmless` only if it loses nothing.
+- `help/*.md` is the help in the windows, one set of articles for all programs (`docs/` is the reference). `libs/help` reads it; `help::HelpPages` says which page has which article. macOS shows it as a Help Book, Windows as a `.chm`, Linux in `help_ui`'s window,
+  which also opens where the system's viewer can't; the old clients have `help/old`, in ASCII. **Who changes a page changes its article in the same piece of work**, and a new page gets one: `tests/help_lint.py` finds names the windows no longer have.
 - `libs/fleet_setup`: founds a fleet on this computer (`NewFleet`: keys, trust file, first admin, server as a service of the user). All or nothing: until `adopt()`, `undo()` leaves nothing.
 - `libs/certs` (OpenSSL) issues and checks certificates; `libs/model/Trust` (agent: `TrustKeeper`) says whose signature counts for what: ask it, never compare keys yourself (`docs/central-control.md`).
   The root is configured on each machine and chosen by a person in the console and `updraftctl` (`keys::KnownFleet`), never taken from the server. It signs the trust file and nothing else.
