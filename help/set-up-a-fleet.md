@@ -4,13 +4,13 @@ A fleet is a server, you as its admin, and the machines that join. The console m
 
 ## Do it
 
-1. Open Updraft Fleet and press **Set up a fleet…**.
+1. Open Updraft Fleet and press **Set up a fleet…**
 2. Name the fleet and yourself, and choose a password of at least 12 characters.
 3. If other computers will join, tick **Other computers can join**. Give this computer's address, and a certificate for that address with its private key.
 4. Press **Set up**.
 5. Press **Save a copy…** and put the copy of the root key on a drive that isn't always connected. This computer forgets the key after 30 days.
-6. Press **Set up second factor…**. The server approves things for you only with one.
-7. Press **Add a machine…**.
+6. Press **Set up second factor…** The server approves things for you only with one.
+7. Press **Add a machine…**
 
 ## Questions
 

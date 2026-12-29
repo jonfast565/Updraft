@@ -5,3 +5,34 @@ add-a-machine
 second-factor
 let-the-server-approve
 find-your-way
+# Software
+offer-a-package
+github-releases
+roll-out-a-version
+assign-software
+take-a-version-back
+make-a-package
+write-an-installer
+# Machines
+look-after-a-machine
+group-machines
+machine-settings
+run-a-script
+schedules
+terminal-and-screen
+compliance-rules
+virtual-machines
+old-computers
+# People and keys
+accounts-and-roles
+approval-key
+two-people
+lost-or-stolen-key
+alerts
+# On your computer
+updates
+get-software
+history
+ask-for-help
+administrator-for-a-time
+settings-here

@@ -4,7 +4,7 @@ A second factor is a code from an app on your phone, or from your password manag
 
 ## Do it
 
-1. In Updraft Fleet, press your name at the bottom of the sidebar and choose **My account…**.
+1. In Updraft Fleet, press your name at the bottom of the sidebar and choose **My account…**
 2. Press **Set up second factor…** and enter your password.
 3. Press **Copy key** and add the key to your authenticator app. For a password manager, use **Copy link**.
 4. Type the code that the app shows now.

@@ -5,10 +5,10 @@ A machine joins with a code. It makes a key of its own and from then on proves w
 ## Do it
 
 1. In Updraft Fleet, open **Machines** and choose **Joining**.
-2. Press **New code…**.
+2. Press **New code…**
 3. Name the code, say for how many machines and days it is good, and press **Make code**.
 4. Take the code to the machine now: it is shown only once.
-5. On the machine, open Updraft, then **Settings**, and press **Join a fleet…**. Choose the root certificate, compare its fingerprint, and type the server's address and the code.
+5. On the machine, open Updraft, then **Settings**, and press **Join a fleet…** Choose the root certificate, compare its fingerprint, and type the server's address and the code.
 
 Without a window, use the command that is shown with the code, or press **Save settings file…** and put that file on the machine.
 

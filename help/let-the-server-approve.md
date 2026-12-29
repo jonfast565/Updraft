@@ -13,7 +13,7 @@ A fleet that the console set up can do this already. For a server that somebody 
 ## Do it
 
 1. In Updraft Fleet, open **Accounts** and choose **Approvals**.
-2. Choose the request that has the server's name, and press **Grant…**.
+2. Choose the request that has the server's name, and press **Grant…**
 3. For **Kind**, take Service. Tick policy, settings and software.
 4. Type the fingerprint from the server's log: at least its first 8 characters.
 5. Compare the rest of the fingerprint, choose the root key, and confirm.

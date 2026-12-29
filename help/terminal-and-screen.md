@@ -1,0 +1,37 @@
+# Terminal and screen
+
+You can use a command line on a machine, or see and control its screen. Both are off until they are switched on in the machine's settings.
+
+## Do it
+
+1. In Updraft Fleet, open **Machines** and choose one.
+2. Press **Terminal…** For the screen, choose **Desktop…** in its ⋯ menu.
+3. Choose how long, and approve with your key.
+4. If nobody has vouched for the machine yet, compare the fingerprint you are shown with the one read on the machine itself.
+5. Wait for the machine. For the screen, the person there is asked first.
+
+Press **End…** when you are done.
+
+## Questions
+
+### Does the person there notice?
+
+Yes. They are asked first, unless the settings say otherwise, and a banner stays on their screen the whole time. They can end it at once: by pressing Esc three times while you control it.
+
+### Their mouse doesn't work
+
+It waits while you control the screen. **Unlock their input** gives it back.
+
+### The keys go to the wrong place
+
+In a terminal every key goes to the machine. Ctrl+Alt+Shift+Esc brings you back.
+
+### It says that two people are needed
+
+Where any action needs two people, there is no terminal: one person with a command line could do it all alone.
+
+## See also
+
+- [Settings for machines](help:machine-settings)
+- [Look after a machine](help:look-after-a-machine)
+- [Two people](help:two-people)

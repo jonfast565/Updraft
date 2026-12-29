@@ -1,0 +1,32 @@
+# Old computers
+
+Updraft has small clients for computers that newer software has left behind: Windows 3.1 to 8.1, System 6 to Mac OS 9, and early Mac OS X.
+
+## Do it
+
+1. Copy the installer for that system to the computer, and start it.
+2. In Updraft Fleet, open **Machines**, choose **Joining** and press **New code…**
+3. Tick **Old system**, and press **Make code**.
+4. Press **Save settings file…** and copy the file to the old computer.
+5. Choose it there when Updraft or its installer asks to join a fleet, and compare the fingerprint.
+
+Each of these codes is for one computer.
+
+## Questions
+
+### What can they do?
+
+They install and roll back what you approve, report, and show messages. They have no terminal and share no screen.
+
+### It is slow
+
+Checking an approval is a lot of arithmetic for an old processor. On the slowest it takes minutes.
+
+### Some software isn't offered there
+
+A package has to be made for that system. The packager says which systems a file is for.
+
+## See also
+
+- [Add a machine](help:add-a-machine)
+- [Make a package](help:make-a-package)
