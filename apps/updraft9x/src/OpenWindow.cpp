@@ -45,7 +45,7 @@ OpenWindow::~OpenWindow()
         return;
     }
 
-    const std::string program = m_folder + "\\Updraft.exe";
+    const std::string program = m_folder + "\\" + NtSystem::window();
     std::string line = "\"" + program + "\"" + (m_shown ? "" : " /tray");
     STARTUPINFOA how = {};
     how.cb = sizeof how;

@@ -107,7 +107,7 @@ int MainWindow::run(HINSTANCE program, int show, bool inTray)
     }
 
     const auto controls = SystemDll::find<decltype(::InitCommonControls)>(
-        "comctl32.dll", "InitCommonControls"); // from NT 3.51 and Win32s 1.3 on
+        "comctl32.dll", "InitCommonControls"); // from NT 3.51 on; on 3.1 ours, made of its own controls
 
     if (!controls)
     {

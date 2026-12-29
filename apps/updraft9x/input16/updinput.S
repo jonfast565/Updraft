@@ -1,4 +1,4 @@
-/* updinput.exe, for Windows 3.1 only. Win32s has no mouse_event and keybd_event, but the 16-bit USER.EXE has the two entries that the mouse's
+/* updinput.exe, for Windows 3.1 only. There is no mouse_event and no keybd_event there, but the 16-bit USER.EXE has the two entries that the mouse's
    and the keyboard's drivers call, with their arguments in registers. This program calls them for updraft3.exe (src/InputHelper), which tells it what
    to do with window messages (input16.h). It does so only while the window it works for is there, and lets go of everything it holds when that is gone.
 

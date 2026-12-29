@@ -32,12 +32,24 @@ std::string Uninstaller::folderFrom(const std::string& line)
 
 bool Uninstaller::goOnAsCopy()
 {
-    const std::string copy = WinComputer().places(true)["TEMP"] + "\\UPDUNIN.EXE";
+    const std::string temporary = WinComputer().places(true)["TEMP"];
+    const std::string copy = temporary + "\\UPDUNIN.EXE";
 
     const auto duplicate = SystemDll::find<decltype(::CopyFileA)>("kernel32.dll", "CopyFileA");
+
     if (!duplicate || !duplicate(self().c_str(), copy.c_str(), FALSE))
     {
         return false;
+    }
+
+    if (NtSystem::win31()) // there the copy is the 16-bit program, and what it starts lies beside it
+    {
+        const std::string program = copy.substr(0, copy.size() - 3) + "32";
+        const std::string starter = SetupSystem::programFolder() + "\\" + NtSystem::remover();
+        if (!duplicate(self().c_str(), program.c_str(), FALSE) || !duplicate(starter.c_str(), copy.c_str(), FALSE))
+        {
+            return false;
+        }
     }
 
     std::string line = "\"" + copy + "\" " + kFrom + SetupSystem::programFolder();
@@ -45,7 +57,8 @@ bool Uninstaller::goOnAsCopy()
     how.cb = sizeof how;
     PROCESS_INFORMATION made = {};
 
-    if (!CreateProcessA(copy.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &how, &made))
+    // Not in the client's folder: nobody can remove the one a program is in.
+    if (!CreateProcessA(copy.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, temporary.c_str(), &how, &made))
     {
         return false;
     }

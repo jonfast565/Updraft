@@ -48,7 +48,9 @@ std::string Removal::text() const
         return m_trouble + "\n\nNothing was changed.";
     }
 
-    const bool left = !m_all && m_host.computer()->kind(m_folder) != Computer::Kind::None;
+    const Computer& computer = *m_host.computer();
+    const auto names = computer.kind(m_folder) == Computer::Kind::Folder ? computer.list(m_folder) : std::nullopt;
+    const bool left = !m_all && names && !names->empty();
 
     return std::string("Updraft is gone.") + (left ? " Its settings and history are in " + m_folder : std::string()) +
            (m_restart ? "\n\nRestart the computer to finish." : "");

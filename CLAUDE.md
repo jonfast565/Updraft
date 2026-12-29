@@ -135,6 +135,7 @@ QT_QPA_PLATFORM=offscreen UPDRAFT_SCREENSHOTS=/tmp/shots build/mac-debug/tests/t
 - The icon (`Updraft.icns`) is rendered at build time by `updraft-icongen` from the brand mark in `libs/ui_style`.
 
 ## Finishing work
+- Never consult the advisor tool.
 - Finished work is merged to `main` and pushed to `origin`, without asking again: commit on the branch, merge `origin/main` into it, run the build and the tests on the result, then `git push origin <branch>:main`.
   Never force-push. A failing test that the change caused is fixed first; one that it did not cause is named to the user.
 - Another session may have uncommitted work in the main checkout: leave its files, its branch and its stash alone, and say that local `main` has to be brought up to date there.

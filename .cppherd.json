@@ -11,7 +11,9 @@
   "skip": [
     "libs/legacy/cross/zlib/",
     "libs/legacy/cross/m68k/private/",
-    "tests/parity/uds/reference/"
+    "tests/parity/uds/reference/",
+    "apps/updraft9x/win16/near/",
+    "apps/updraft9x/win16/boot.h"
   ],
   "lists": [
     "cmake"
@@ -72,6 +74,7 @@
     "apps/updraft-macosx/window/PackageGrid.mm": "GridSize",
     "apps/updraft9x/src/NtSystem.cpp": "NtCalls",
     "apps/updraft9x/src/ShareWindows.cpp": "ShareText",
+    "apps/updraft9x/win16/flat/Controls.cpp": "ControlParts",
     "libs/accounts/src/IdToken.cpp": "JwtJson",
     "libs/accounts/src/OidcProvider.cpp": "OidcJson",
     "libs/agent/src/HostFirewall.cpp": "FirewallText",

@@ -6,9 +6,11 @@
 #include "NtSigner.h"
 #include "NtSystem.h"
 #include "NtWeb.h"
+#include "PifFile.h"
 #include "SystemDll.h"
 #include "SystemProxy.h"
 #include "SystemRandom.h"
+#include "TakeOver.h"
 #include "TimedBox.h"
 #include "Win.h"
 #include "Winsock.h"
@@ -414,7 +416,9 @@ RunResult Win9xHost::runInstalled(const RunRequest& request)
         }
     }
 
-    const RunResult result = run(request);
+    RunRequest named = request;
+    named.file = TakeOver::startable(*this, request.file);
+    const RunResult result = run(named);
 
     return result.end == RunResult::End::Unknown ? RunResult{ result.end, -1, "Windows cannot tell how it ended" }
                                                  : result;
@@ -493,7 +497,14 @@ RunResult Win9xHost::runProgram(const RunRequest& request)
         return judge(start(line, request, false), request, true);
     }
 
-    const bool trusted = Win::is32Bit(request.file);
+    // 3.1 would start only the few lines for DOS in a 32-bit program, which end well
+    if (NtSystem::win31() && Win::is32Bit(request.file) && NtSystem::systemFile("w32sys.dll").empty())
+    {
+        return { RunResult::End::NotStarted, -1, "It needs Windows 95 or newer" };
+    }
+
+    // what a 16-bit program answers is known only on 3.1
+    const bool trusted = Win::is32Bit(request.file) || (NtSystem::win31() && Win::kindOf(request.file) == "NE");
     std::string line = "\"" + request.file + "\"";
 
     for (const std::string& a : request.args)
@@ -580,8 +591,22 @@ RunResult Win9xHost::runScript(const RunRequest& request)
         return failed(why);
     }
 
-    const Ended ended =
-        start(commandCom() + " /E:4096 /C " + (request.output.empty() ? wrapper : outer), request, !request.attended);
+    std::string line = commandCom() + " /E:4096 /C " + (request.output.empty() ? wrapper : outer);
+
+    if (NtSystem::win31())
+    {
+        const std::string pif = folder + "\\RUN.PIF";
+
+        const std::string name = request.output.empty() ? "RUN.BAT" : "OUTER.BAT";
+        if (!Files::write(host, pif, PifFile::text(commandCom(), "/E:4096 /C " + name, folder), &why))
+        {
+            return failed(why);
+        }
+
+        line = pif;
+    }
+
+    const Ended ended = start(line, request, !request.attended);
 
     if (!ended.started)
     {

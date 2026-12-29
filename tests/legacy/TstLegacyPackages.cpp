@@ -493,6 +493,22 @@ FunctionEnd
         c.c.values.write("HKLM\\Software\\Other", "v", { 1, "x" });
     }
 
+    void whatCannotBeClearedUpIsNotUndone() // the records stay, and so does the mark that says they are done
+    {
+        Computer computer;
+
+        first(computer);
+        computer.c.unlisted = computer.u.state() + "/undo";
+        REQUIRE_MESSAGE(computer.run({ "install", "fix" }), computer.why);
+        REQUIRE(Fs::existsAny(computer.c.unlisted + "/u000000"));
+        computer.run({ "check" });
+        UPDRAFT_COMPARE(computer.text("fix.exe"), std::string("one"));
+        computer.c.unlisted.clear();
+        computer.run({ "check" });
+        UPDRAFT_COMPARE(computer.text("fix.exe"), std::string("one"));
+        REQUIRE(!Fs::existsAny(computer.u.state() + "/undo/u000000"));
+    }
+
     void removesAllOfIt()
     {
         Computer computer;
@@ -979,6 +995,7 @@ UPDRAFT_CASE(TstLegacyPackages, goesBackWithoutAGrant)
 UPDRAFT_CASE(TstLegacyPackages, aFailureChangesNothing)
 UPDRAFT_CASE(TstLegacyPackages, aFailedHealthCheckPutsEverythingBack)
 UPDRAFT_CASE(TstLegacyPackages, cutOffAnywhere)
+UPDRAFT_CASE(TstLegacyPackages, whatCannotBeClearedUpIsNotUndone)
 UPDRAFT_CASE(TstLegacyPackages, whatItCannotDoIsRefusedFirst)
 UPDRAFT_CASE(TstLegacyPackages, controlFlowAndText)
 UPDRAFT_CASE(TstLegacyPackages, replacesItself)

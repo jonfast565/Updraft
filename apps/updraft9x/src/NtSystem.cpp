@@ -106,13 +106,22 @@ const char* NtSystem::client()
     return win31() ? UPDRAFT_CLIENT31 : UPDRAFT_CLIENT;
 }
 
+const char* NtSystem::window()
+{
+    return win31() ? UPDRAFT_WINDOW31 : "Updraft.exe";
+}
+
+const char* NtSystem::remover()
+{
+    return win31() ? UPDRAFT_REMOVER31 : "UNINST.EXE";
+}
+
 std::string NtSystem::systemVersion()
 {
     OSVERSIONINFOA v = {};
     v.dwOSVersionInfoSize = sizeof v;
 
-    const auto read =
-        NtCalls::find<decltype(::GetVersionExA)>(NtCalls::kKernel, "GetVersionExA"); // from NT 3.5 and Win32s on
+    const auto read = NtCalls::find<decltype(::GetVersionExA)>(NtCalls::kKernel, "GetVersionExA"); // from NT 3.5 on
     const DWORD old = GetVersion();
     if (!read || !read(&v))
     {
@@ -146,7 +155,7 @@ bool NtSystem::ended(HANDLE process, DWORD patience)
 
     for (const DWORD start = GetTickCount();; yield())
     {
-        // Win32s does not wait
+        // 3.1 does not wait
         DWORD code = 0;
         if (!GetExitCodeProcess(process, &code) || code != STILL_ACTIVE)
         {

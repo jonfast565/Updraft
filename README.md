@@ -25,7 +25,8 @@ One installer for each system, on the [releases page](https://github.com/jonfast
 | Mac | `Updraft-Setup-<version>-macos-arm64.dmg` |
 | Linux | `Updraft-Setup-<version>-linux-<x64 or arm64>`: make it executable and start it; `/S` installs without a window. Needs the package `curl` |
 | Windows 2000 to 8.1 | `Updraft-<version>-windows-2000-to-8.1.msi` |
-| Windows 3.1 to Me, NT 3.1 to 4 | `Updraft-Setup-<version>-windows-3.1-to-nt4.exe` |
+| Windows 95 to Me, NT 3.1 to 4 | `Updraft-Setup-<version>-windows-95-to-nt4.exe` |
+| Windows 3.1 | `Updraft-Setup-<version>-windows-3.1.exe` |
 | System 6 to Mac OS 9, Mac OS X on Intel | [docs/old-systems.md](docs/old-systems.md#installing) |
 
 Updraft then asks once whether to keep itself up to date ([docs/self-update.md](docs/self-update.md)).

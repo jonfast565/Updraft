@@ -2,7 +2,7 @@
 // | File:        ClientLock.h                                                                        |
 // | Description: One client at a time.                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "NtSystem.h"
@@ -63,7 +63,7 @@ private:
         return false;
     }
 
-    bool takeWindow() // Win32s has no mutexes; a window that is never shown ends with its program, too
+    bool takeWindow() // Windows 3.1 has no mutexes; a window that is never shown ends with its program, too
     {
         if (!FindWindowA("STATIC", NtSystem::lockName()))
         {

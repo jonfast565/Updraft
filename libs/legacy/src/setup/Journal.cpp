@@ -244,7 +244,10 @@ void Journal::clear()
         }
     }
 
-    m_ground.remove(kept()); // last: until then the rest is only waste
+    if (count() == 0) // a record without the mark would undo at the next start what counts
+    {
+        m_ground.remove(kept());
+    }
 }
 
 bool Journal::keep(std::string* why)

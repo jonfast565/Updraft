@@ -1,5 +1,7 @@
 # The clients for Windows 3.1 to 8.1 and their window, Updraft.exe (docs/old-systems.md):
-#   updraft9x.exe      Windows 95, 98 and Me; updraft3.exe is the same program for Windows 3.1 with Win32s
+#   updraft9x.exe      Windows 95, 98 and Me
+#   updraft3.exe       Windows 3.1: a small 16-bit program that runs updraft9x.exe there (win16/); updrwin3.exe does so for Updraft.exe,
+#                      uninst3.exe for the uninstaller, and setup31.exe is setup.exe with such a program in front of it
 #   setup.exe          installs either; it holds no packages until tools/oldsystems/make-installer.sh puts them in, and without them it is
 #                      the uninstaller
 #   updinput.exe       for updraft3.exe: the mouse and the keys of a desktop session, which need a 16-bit program there
@@ -26,7 +28,7 @@ set_source_files_properties(window/window.rc PROPERTIES OBJECT_DEPENDS "${_made}
 
 set_source_files_properties(setup/setup.rc PROPERTIES OBJECT_DEPENDS "${_made}/updraft_version.h;${_made}/setup.manifest;${CMAKE_CURRENT_SOURCE_DIR}/setup/resource.h")
 
-option(UPDRAFT_WINDOWS31 "9x client: Windows 3.1 with Win32s" ON)
+option(UPDRAFT_WINDOWS31 "9x client: Windows 3.1" ON)
 option(UPDRAFT_TEST_WIN31 "For tests: do on Windows 95 what is done on 3.1" OFF)
 option(UPDRAFT_NT_SCRIPTS "NT client: .cmd scripts, with their exit code" ON)
 option(UPDRAFT_NT_JOBS "NT client: a time limit ends all that an installer started (2000)" ON)
@@ -45,7 +47,7 @@ function(updraft_old_windows client window nt)
   else()
     list(APPEND flags UPDRAFT_WINDOWS31=$<BOOL:${UPDRAFT_WINDOWS31}>)
   endif()
-  add_executable(${client} src/MainClient.cpp src/AdminFolder.cpp src/AdminFolder.h src/Permissions.cpp src/Permissions.h src/main.cpp src/TimedBox.cpp src/Win.cpp src/Win9xHost.cpp src/Win9xHost.h src/BatchWrapper.cpp src/BatchWrapper.h src/NtFeatures.h src/NtJob.cpp src/NtSystem.cpp src/SystemDll.cpp src/NtJob.h src/NtSystem.h
+  add_executable(${client} src/MainClient.cpp src/AdminFolder.cpp src/AdminFolder.h src/Permissions.cpp src/Permissions.h src/main.cpp src/TimedBox.cpp src/Win.cpp src/Win9xHost.cpp src/Win9xHost.h src/BatchWrapper.cpp src/BatchWrapper.h src/PifFile.cpp src/PifFile.h src/NtFeatures.h src/NtJob.cpp src/NtSystem.cpp src/SystemDll.cpp src/NtJob.h src/NtSystem.h
     src/NtWeb.cpp src/Request.cpp src/WinHttp.cpp src/NtWeb.h src/Check.cpp src/NtSigner.cpp src/Trust.cpp src/NtSigner.h src/NtService.cpp src/Services.cpp src/NtService.h src/SystemDll.h src/SystemProxy.cpp src/SystemProxy.h src/CryptoApi.cpp src/SystemRandom.cpp src/SystemRandom.h
     src/Library.cpp src/Socket.cpp src/Winsock.cpp src/Winsock.h src/WinComputer.cpp src/WinComputer.h src/WinRegistry.h src/Api.cpp src/Key.cpp src/WinRegistry.cpp src/Open.cpp src/Restoring.cpp src/WinSystem.cpp src/WinSystemCalls.cpp src/WinSystem.h
     src/WinScreen.cpp src/WinScreen.h src/WinInput.cpp src/WinInput.h src/InputHelper.cpp src/InputHelper.h input16/input16.h src/ShareBanner.cpp src/ShareQuestion.cpp src/ShareBanner.h src/ShareQuestion.h src/share.h window/Look.h src/ClientLock.h src/OpenWindow.cpp src/OpenWindow.h src/TakeOver.cpp src/TakeOver.h src/Older.cpp src/client.rc)
@@ -72,9 +74,7 @@ function(updraft_old_windows client window nt)
   add_custom_command(TARGET ${window} POST_BUILD VERBATIM COMMAND ${CMAKE_STRIP} $<TARGET_FILE:${window}>)
 endfunction()
 updraft_old_windows(updraft9x updraft-window 0)
-if(UPDRAFT_WINDOWS31)   # Win32s starts no console programs, and files there have short names
-  add_custom_command(TARGET updraft9x POST_BUILD VERBATIM
-    COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/win9x/without_console.py" $<TARGET_FILE:updraft9x> "$<TARGET_FILE_DIR:updraft9x>/updraft3.exe")
+if(UPDRAFT_WINDOWS31)
   # The 16-bit program that gives the console's mouse and keys to Windows 3.1. No linker here makes such programs any more.
   set(_input16 "${CMAKE_CURRENT_SOURCE_DIR}/input16")
   add_custom_command(OUTPUT updinput.exe VERBATIM DEPENDS "${_input16}/updinput.S" "${_input16}/input16.h" "${UPDRAFT_ROOT}/tools/win9x/make_ne.py"
@@ -97,6 +97,16 @@ target_compile_definitions(setup PRIVATE UPDRAFT_NT=0 UPDRAFT_NT_SERVICE=1 UPDRA
 add_custom_command(TARGET setup POST_BUILD VERBATIM
   COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_no_keys.py" ${CMAKE_NM} $<TARGET_FILE:setup>
   COMMAND ${CMAKE_STRIP} $<TARGET_FILE:setup>)
+
+if(UPDRAFT_WINDOWS31)
+  include("${UPDRAFT_ROOT}/cmake/Windows16.cmake")
+  updraft_windows16(updraft3 "${CMAKE_CURRENT_SOURCE_DIR}/src/client.rc" UPDRAFT9.EXE)   # as DOS shortens updraft9x.exe
+  updraft_windows16(updrwin3 "${CMAKE_CURRENT_SOURCE_DIR}/window/window.rc" UPDRAFT.EXE)
+  updraft_windows16(uninst3 "${CMAKE_CURRENT_SOURCE_DIR}/setup/setup.rc" UNINST.EXE)
+  updraft_windows16(setup31 "${CMAKE_CURRENT_SOURCE_DIR}/setup/setup.rc" setup)
+  get_property(_all GLOBAL PROPERTY UPDRAFT_WINDOWS16)
+  add_custom_target(windows16 ALL DEPENDS ${_all})
+endif()
 
 add_executable(testsetup test/testsetup.c)   # run by the tests on Windows 95 in place of a vendor's installer
 add_executable(drive test/drive.c)           # presses keys in the window there and takes pictures

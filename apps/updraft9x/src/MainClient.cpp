@@ -129,6 +129,8 @@ int MainClient::in(const std::string& folder, const Words& words, int patience)
         return end("Updraft is already running", legacy::Cli::Busy);
     }
 
+    win9x::TakeOver::clear(folder);
+
     win9x::Win9xHost host;
     legacy::Cli cli(host, folder);
     const int code = cli.run(words);

@@ -11,7 +11,7 @@ PLATFORM=$1 BUILD=$2 VERSION=$3 OUT=$4 PRODUCT=${5:-updraft}
 AT=$(mktemp -d "${TMPDIR:-/tmp}/updraft-self.XXXXXX"); trap 'rm -rf "$AT"' EXIT
 mkdir -p "$AT/client"; more=()
 case $PLATFORM in
-  windows9x-x86) cp "$BUILD/updraft9x.exe" "$BUILD/updraft3.exe" "$BUILD/updinput.exe" "$BUILD/Updraft.exe" "$BUILD/roots.pem" "$AT/client/";;
+  windows9x-x86) cp "$BUILD/updraft9x.exe" "$BUILD/updraft3.exe" "$BUILD/updrwin3.exe" "$BUILD/updinput.exe" "$BUILD/Updraft.exe" "$BUILD/roots.pem" "$AT/client/";;
   windowsnt-x86) cp "$BUILD/updraftnt.exe" "$BUILD/Updraft.exe" "$BUILD/roots.pem" "$AT/client/";;
   macosx-*) cp "$BUILD/updraft-client" "$BUILD/roots.pem" "$AT/client/"; more=(-D MACOSX=1)
     if [ -d "$BUILD/Updraft.app" ]; then mkdir "$AT/window"; cp -R "$BUILD/Updraft.app" "$AT/window/"; more+=(-D WINDOW=1); fi;;

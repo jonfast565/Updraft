@@ -44,6 +44,7 @@ public:
     static bool makeFolder(const std::string& path); // with those above it; true when it is there afterwards
 
     // A 32-bit program ends with a code that can be trusted; for a 16-bit or DOS one Windows makes one up.
+    static std::string kindOf(const std::string& file); // "PE", "NE" for 16-bit Windows, something else for DOS
     static bool is32Bit(const std::string& file);
 };
 
