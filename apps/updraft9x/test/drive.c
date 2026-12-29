@@ -1,6 +1,6 @@
 /* DRIVE.EXE shell FILE.EXE: that is the shell from now on.
    DRIVE.EXE [class:NAME] step...: a person at Windows 95, for the tests of the window, or of the one of that class. ID is a control's number in window/resource.h.
-   wait:MS   press:ID (a button, with the mouse)   key:CODE,ID (a virtual key, as in 40 for down)   shot:FILE.BMP (the whole
+   wait:MS   until:MS,ID,TEXT (waits until a control's text has TEXT in it, at most so long)   press:ID (a button, with the mouse)   key:CODE,ID (a virtual key, as in 40 for down)   shot:FILE.BMP (the whole
    screen)   says:ID (prints its text)   close   menu:ID (a menu command)   text:ID,TEXT (typed into a field)   pick:ID,N (in a list that opens)   yes (to the open question)   ask:TEXT (into the open question)   no (cancels it)   write:CLASS,TEXT (into another program's editor, not saved)   there:CLASS (whether that program runs)   dialog (from here on in the one that is open)   window (in the main one again)   tray:N (a left or right click on the icon: 0x202, 0x205 as 514, 517) */
 #include "../window/resource.h"
 
@@ -141,6 +141,35 @@ static BOOL doWait(struct Drive* drive, const char* with)
 {
     (void)drive;
     Sleep(atoi(with));
+    return TRUE;
+}
+
+/* A slow computer takes longer, and a page that never comes is said. */
+static BOOL doUntil(struct Drive* drive, const char* with)
+{
+    int left;
+    int id;
+    int at = 0;
+    char text[1024] = "";
+
+    if (sscanf(with, "%d,%d,%n", &left, &id, &at) != 2 || !at)
+    {
+        return FALSE;
+    }
+
+    for (; left > 0; left -= 250)
+    {
+        SendMessageA(GetDlgItem(drive->window, id), WM_GETTEXT, sizeof text, (LPARAM)text);
+
+        if (strstr(text, with + at))
+        {
+            return TRUE;
+        }
+
+        Sleep(250);
+    }
+
+    printf("never until:%s\n", with);
     return TRUE;
 }
 
@@ -341,6 +370,7 @@ static const struct
 } kSteps[] =
 {
     { "wait:", doWait },
+    { "until:", doUntil },
     { "dialog", doDialog },
     { "window", doWindow },
     { "key:", doKey },

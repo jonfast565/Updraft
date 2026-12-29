@@ -28,10 +28,10 @@ case $RUN in *31) SHELL31='DRIVE.EXE shell PROGMAN.EXE\r\nC:\\WINDOWS\\PROGMAN.E
   printf "$SHELL31"
   printf 'HALF.EXE\r\nDRIVE.EXE class:UpdraftSetup wait:3000 says:312 says:1 shot:0HALF.BMP close wait:2000 > DRIVE0.TXT\r\n'
   printf 'SETUP.EXE\r\nDRIVE.EXE class:UpdraftSetup wait:4000 shot:1HELLO.BMP press:1 text:303,Updraft says:312 says:1 shot:2WRONG.BMP %s shot:3FOLDER.BMP press:1 shot:4OPTION.BMP press:307 says:310 says:1 shot:5JOIN.BMP press:307 press:1 shot:6READY.BMP > DRIVE1.TXT\r\n' "$PLACE"
-  printf 'DRIVE.EXE class:UpdraftSetup press:1 wait:3000 shot:7COPY.BMP wait:7000 shot:7LATER.BMP wait:16000 says:301 says:302 shot:8DONE.BMP press:319 wait:3000 there:Notepad shot:8LOG.BMP press:1 > DRIVE2.TXT\r\n'
+  printf 'DRIVE.EXE class:UpdraftSetup press:1 wait:3000 shot:7COPY.BMP wait:7000 shot:7LATER.BMP until:120000,301,Finished says:301 says:302 shot:8DONE.BMP press:319 wait:3000 there:Notepad shot:8LOG.BMP press:1 > DRIVE2.TXT\r\n'
   printf 'DRIVE.EXE wait:9000 shot:9OPEN.BMP > DRIVE3.TXT\r\n'; state 1
-  printf 'NEXT.EXE\r\nDRIVE.EXE class:UpdraftSetup wait:4000 says:302 shot:10NEXT.BMP press:1 press:1 shot:11READY.BMP press:1 wait:30000 says:301 says:302 shot:12DONE.BMP press:313 press:1 > DRIVE4.TXT\r\n'; state 2
+  printf 'NEXT.EXE\r\nDRIVE.EXE class:UpdraftSetup wait:4000 says:302 shot:10NEXT.BMP press:1 press:1 shot:11READY.BMP press:1 until:120000,301,Finished says:301 says:302 shot:12DONE.BMP press:313 press:1 > DRIVE4.TXT\r\n'; state 2
   printf 'SETUP.EXE\r\nDRIVE.EXE class:UpdraftSetup wait:4000 says:312 shot:13OLD.BMP close wait:2000 > DRIVE5.TXT\r\n'
-  printf '%s\\UNINST.EXE\r\nDRIVE.EXE class:UpdraftSetup wait:4000 shot:14UNINST.BMP press:313 press:1 wait:15000 says:301 says:302 shot:15GONE.BMP press:1 > DRIVE6.TXT\r\n' "$TO"; state 3
+  printf '%s\\UNINST.EXE\r\nDRIVE.EXE class:UpdraftSetup wait:4000 shot:14UNINST.BMP press:313 press:1 until:90000,302,gone says:301 says:302 shot:15GONE.BMP press:1 > DRIVE6.TXT\r\n' "$TO"; state 3
 } > "$OUT/GO.BAT"
 exec "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT" 420
