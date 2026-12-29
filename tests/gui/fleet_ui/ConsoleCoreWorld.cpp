@@ -1,5 +1,7 @@
 #include "ConsoleCoreWorld.h"
 
+#include "support/AdminSession.h"
+
 #include "../../../apps/updraft-fleet-server/FleetServer.h"
 #include "../support/FleetServerTest.h"
 #include "../support/QtTestUtil.h"
@@ -18,7 +20,6 @@ ConsoleCoreWorld::ConsoleCoreWorld(const test::TestFleet* fleet)
 {
     FleetServer::Options options;
     options.http.port = 0;
-    options.adminToken = "admin";
     options.dataFile = file();
     options.rootFile =
         dir.filePath("root.pem").toStdString(); // asked to check nothing before a test gives it a trust file
@@ -69,7 +70,7 @@ ConsoleCoreWorld::ConsoleCoreWorld(const test::TestFleet* fleet)
     };
 
     core.setAskToApprove(ask);
-    REQUIRE(client.setServer(QUrl(QString::fromStdString(base())), "admin").isEmpty());
+    REQUIRE(client.setSession(QUrl(QString::fromStdString(base())), ::updraft::test::AdminSession::get()).isEmpty());
     refresh(1);
 }
 

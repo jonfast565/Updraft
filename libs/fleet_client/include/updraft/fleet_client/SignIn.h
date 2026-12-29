@@ -4,7 +4,7 @@
 // |              and, when the account has one, a code; or through the company's provider in the     |
 // |              system browser.                                                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_client/ApiCalls.h"
@@ -41,7 +41,7 @@ public:
     struct Options
     {
         bool reached = false;
-        bool accounts = false; // false: a server from before accounts, which knows the shared token only
+        bool fleetServer = false; // what answers there says how one signs in, as a fleet server does
         bool ssoOnly = false;
         std::string ssoName; // "" = no company sign-in
         std::vector<int> ssoPorts;
@@ -67,10 +67,6 @@ public:
     using Done = std::function<void(const Answer&)>;
     void password(const std::string& user, const std::string& password, const std::string& device, Done done);
     void code(const std::string& challenge, const std::string& code, Done done);
-
-    // The shared admin token, tried on the server before anything is kept. A server from before accounts takes any
-    // here.
-    void sharedToken(const std::string& token, Done done);
 
     // Opens the provider's page with `openBrowser` and waits for the person to come back, at most `wait`.
     using OpenBrowser = std::function<bool(const std::string& url)>;

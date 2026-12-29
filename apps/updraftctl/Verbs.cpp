@@ -600,7 +600,7 @@ int Verbs::buildAndSend(const PushContent& content, PushWay* way) const
 
     if (content.action == updraft::fleet::CommandAction::RunScript)
     {
-        way->sealed = SealedCommand::prepare(m_p, { m_p.value("server"), m_p.value("token-file") }, &why);
+        way->sealed = SealedCommand::prepare(m_p, m_p.value("server"), &why);
 
         if (!way->sealed)
         {
@@ -801,7 +801,7 @@ int Verbs::readTarget(updraft::fleet::CommandTarget* target) const
     }
 
     std::cerr << "The fleet server says that these match:\n";
-    NamedMachines::read(m_p, { m_p.value("server"), m_p.value("token-file") }).show(target->machines);
+    NamedMachines::read(m_p, m_p.value("server")).show(target->machines);
     return Question::yes("Approve it for them?") ? kOk : fail("not approved");
 }
 
@@ -1016,8 +1016,7 @@ int Verbs::files() const
 {
     const auto fetch = [this](const std::string& path, std::string* why)
     {
-        return FleetCommand::call(m_p.value("server"),
-                                  FleetCommand::tokenFor(m_p.value("server"), m_p.value("token-file")), "GET", path, {},
+        return FleetCommand::call(m_p.value("server"), FleetCommand::tokenFor(m_p.value("server")), "GET", path, {},
                                   why);
     };
 
@@ -1029,9 +1028,8 @@ int Verbs::status() const
     const int stale = m_p.isSet("stale-days") ? std::atoi(m_p.value("stale-days").c_str()) : 7;
     const double maxRate = m_p.isSet("max-failure-rate") ? std::atof(m_p.value("max-failure-rate").c_str()) : 0.05;
     std::string why;
-    const auto summary =
-        FleetCommand::summary(m_p.value("server"), FleetCommand::tokenFor(m_p.value("server"), m_p.value("token-file")),
-                              m_p.value("product"), m_p.value("channel"), stale, &why);
+    const auto summary = FleetCommand::summary(m_p.value("server"), FleetCommand::tokenFor(m_p.value("server")),
+                                               m_p.value("product"), m_p.value("channel"), stale, &why);
 
     if (!summary)
     {

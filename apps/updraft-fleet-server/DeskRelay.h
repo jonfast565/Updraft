@@ -3,7 +3,7 @@
 // | Description: The relay for desktops and terminals: off unless --desk (on this server's own port) |
 // |              or --desk-port is given.                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -33,7 +33,7 @@ public:
         std::string url; // what consoles and agents connect to, when that is not this server's own address and port
     };
 
-    // Who asked for a session: an account and its sign-in; both "" = the shared admin token.
+    // Who asked for a session: an account and its sign-in. Nobody's ("") gets no ticket.
     struct Holder
     {
         std::string account;
@@ -71,7 +71,7 @@ public:
     // The command is queued: its session may be joined.
     void admit(const updraft::fleet::Command& c, const Holder& by);
     // The bearer token for the viewer's side, "" unless `who` asked for that session. It is made from a key of this
-    // server's run, never from the shared admin token or a sign-in.
+    // server's run, never from a sign-in.
     std::string ticket(const std::string& session, const Holder& who) const;
     // The machine's side: handed to it with the signed command that names it, "" when that session is not waiting.
     std::string machineTicket(const std::string& session) const;

@@ -252,7 +252,7 @@ int AccessKeysCommand::run(const std::vector<std::string>& args)
     }
 
     const std::string server = line.value("server");
-    const std::string token = FleetCommand::tokenFor(server, {});
+    const std::string token = FleetCommand::tokenFor(server);
 
     if (line.isSet("make"))
     {

@@ -86,11 +86,16 @@ public:
         UPDRAFT_COMPARE(ticket(server, olive, session), 200);
         UPDRAFT_COMPARE(ticket(server, oscar, session), 404);
         UPDRAFT_COMPARE(ticket(server, again, session), 404); // the same person, but another sign-in
-        UPDRAFT_COMPARE(ticket(server, "shared", session), 404);
         UPDRAFT_COMPARE(ticket(server, vera, session), 403);
         UPDRAFT_COMPARE(ticket(server, "", session), 401);
         UPDRAFT_COMPARE(ticket(server, olive, fleet::DesktopGrant::newSession()), 404);
-        UPDRAFT_COMPARE(ticket(server, "shared", ask(server, "shared")), 200);
+
+        const auto nobody = [&]
+        {
+            REQUIRE(server.server().desk().ticket(session, {}).empty());
+        };
+
+        server.server().exclusively(nobody);
     }
 
     void aDesktopEndsWithTheAccess()
@@ -134,10 +139,6 @@ public:
         UPDRAFT_COMPARE(server.call("PUT", "/admin/settings", root, Json().set("require_2fa_operator", true)).status,
                         200);
         REQUIRE(ended(server));
-
-        ask(server, "shared");
-        UPDRAFT_COMPARE(server.call("PUT", "/admin/settings", root, Json().set("shared_token", false)).status, 200);
-        REQUIRE(ended(server));
     }
 
     void theRecordNamesWhoActed()
@@ -153,7 +154,6 @@ public:
         const std::string root = server.token("root");
 
         ask(server, olive);
-        ask(server, "shared");
         UPDRAFT_COMPARE(server.call("PUT", "/admin/rules", olive, Json().set("rules", Json::Array{})).status, 200);
         UPDRAFT_COMPARE(server.call("PUT", "/admin/rules", vera, Json().set("rules", Json::Array{})).status, 403);
 
@@ -162,7 +162,8 @@ public:
             UPDRAFT_COMPARE(server.signIn("olive", "not the password").status, 401);
         }
 
-        UPDRAFT_COMPARE(server.call("PUT", "/admin/settings", root, Json().set("shared_token", true)).status, 200);
+        UPDRAFT_COMPARE(server.call("PUT", "/admin/settings", root, Json().set("require_2fa_viewer", false)).status,
+                        200);
 
         const auto page = fleet::AuditPage::fromJson(server.call("GET", "/admin/audit?after=0&limit=500", olive).body);
 
@@ -179,7 +180,6 @@ public:
         };
 
         REQUIRE(has("command-pushed", ", by olive"));
-        REQUIRE(has("command-pushed", ", by shared admin token"));
         REQUIRE(has("rules-changed", ", by olive"));
         REQUIRE(has("request-refused", ", by vera"));
         REQUIRE(has("sign-in", "olive"));

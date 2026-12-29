@@ -356,7 +356,7 @@ void AuditLog::refused(Refusal group, const std::string& event, Json detail, Tim
 
 void AuditLog::flush(TimePoint now, bool closing)
 {
-    for (const Refusal group : { Refusal::Machine, Refusal::AdminToken, Refusal::Admin, Refusal::SignIn })
+    for (const Refusal group : { Refusal::Machine, Refusal::Token, Refusal::Admin, Refusal::SignIn })
     {
         const Window& window = m_windows[group];
         if (closing || now < window.start || now - window.start >= kRefusalWindow)
@@ -375,8 +375,8 @@ void AuditLog::close(Refusal group, TimePoint now)
             "machine"
         },
         {
-            Refusal::AdminToken,
-            "admin token"
+            Refusal::Token,
+            "token"
         },
         {
             Refusal::Admin,

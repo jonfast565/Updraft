@@ -7,6 +7,7 @@
 #include "../legacy/UpdateFolder.h"
 #include "support/Random.h"
 #include "support/TcpSocket.h"
+#include "support/TestAdmin.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 #include "updraft/gopher_server/GopherServer.h"
@@ -37,7 +38,6 @@ class TstUpdateFolder
             u.policy(1);
             u.release("1.0.0");
             options.http.port = 0;
-            options.adminToken = "ADMIN";
             options.updates.folder = u.root();
             options.updates.httpPort = options.updates.gopherPort = 0;
         }
@@ -49,6 +49,7 @@ class TstUpdateFolder
             std::string why;
 
             REQUIRE_MESSAGE(server->start(&why), why);
+            updraft::test::TestAdmin::of(*server);
         }
 
         Published u;
@@ -256,7 +257,7 @@ public:
 
         fleet.start();
 
-        const auto trust = [&](const std::string& seen, const std::string& token = "ADMIN")
+        const auto trust = [&](const std::string& seen, const std::string& token = ::updraft::test::TestAdmin::kToken)
         {
             return ask(fleet.server->port(),
                        "GET /admin/trust?seen=" + seen + " HTTP/1.0\r\nAuthorization: Bearer " + token + "\r\n\r\n");

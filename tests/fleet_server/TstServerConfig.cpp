@@ -23,7 +23,7 @@ public:
         FleetServer::Options options;
         std::string why;
         const std::string text = R"({"bind":"0.0.0.0","port":9443,"data":"fleet.sqlite","db_url":"",)"
-                                 R"("admin_token":"A","tls":"/etc/c.pem","tls_key":"k.pem"})";
+                                 R"("tls":"/etc/c.pem","tls_key":"k.pem"})";
 
         REQUIRE_MESSAGE(ServerConfig::parse(text, "/srv/fleet", &options, &why), why.c_str());
         UPDRAFT_COMPARE(options.http.bindAddress, std::string("0.0.0.0"));
@@ -31,7 +31,6 @@ public:
         UPDRAFT_COMPARE(options.dataFile, std::string("/srv/fleet/fleet.sqlite"));
         UPDRAFT_COMPARE(options.http.tlsCert, std::string("/etc/c.pem"));
         UPDRAFT_COMPARE(options.http.tlsKey, std::string("/srv/fleet/k.pem"));
-        UPDRAFT_COMPARE(options.adminToken, std::string("A"));
     }
 
     void readsWhatItApprovesAs()
@@ -127,8 +126,8 @@ public:
                 "not JSON"
             },
             {
-                R"({"admin-token":"A"})",
-                "unknown key 'admin-token'"
+                R"({"admin_token":"A"})",
+                "unknown key 'admin_token'"
             },
             {
                 R"({"port":"8444"})",
@@ -151,16 +150,16 @@ public:
         for (const auto& [text, reason] : bad)
         {
             FleetServer::Options options;
-            options.adminToken = "kept";
+            options.dataFile = "kept";
             std::string why;
 
             REQUIRE_MESSAGE(!ServerConfig::parse(text, "/d", &options, &why), text);
             REQUIRE_MESSAGE(::updraft::base::Text::contains(why, reason), why.c_str());
-            UPDRAFT_COMPARE(options.adminToken, std::string("kept")); // nothing applied from a refused file
+            UPDRAFT_COMPARE(options.dataFile, std::string("kept")); // nothing applied from a refused file
         }
     }
 
-    void firstConfigIsPrivateWithFreshTokensAndIsKept()
+    void firstConfigIsPrivateAndIsKept()
     {
         const std::string dir = m_dir.path() + "/Updraft Fleet Server";
         const std::string file = dir + "/server.json";
@@ -173,10 +172,11 @@ public:
 
         REQUIRE_MESSAGE(ServerConfig::load(file, &options, &why), why.c_str());
         UPDRAFT_COMPARE(options.http.bindAddress, std::string("127.0.0.1")); // nothing reachable from the network yet
-        UPDRAFT_COMPARE(options.adminToken.size(), std::size_t(64));
         UPDRAFT_COMPARE(options.dataFile, Fs::cleanPath(Fs::absolutePath(dir) + "/fleet.sqlite"));
 
         const auto before = Fs::readFile(file, 1 << 16);
+
+        REQUIRE(!::updraft::base::Text::contains(*before, "token")); // people sign in with an account
 
         REQUIRE_MESSAGE(ServerConfig::createIfMissing(file, &why), why.c_str());
         UPDRAFT_COMPARE(*Fs::readFile(file, 1 << 16), *before); // an existing file is never replaced
@@ -187,4 +187,4 @@ UPDRAFT_CASE(TstServerConfig, readsEveryKeyAndResolvesPathsBesideTheFile)
 UPDRAFT_CASE(TstServerConfig, readsWhatItApprovesAs)
 UPDRAFT_CASE(TstServerConfig, readsTheHousekeepingKeys)
 UPDRAFT_CASE(TstServerConfig, refusesTheWholeFileWithAReason)
-UPDRAFT_CASE(TstServerConfig, firstConfigIsPrivateWithFreshTokensAndIsKept)
+UPDRAFT_CASE(TstServerConfig, firstConfigIsPrivateAndIsKept)

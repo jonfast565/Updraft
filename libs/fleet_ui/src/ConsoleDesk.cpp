@@ -237,16 +237,6 @@ void ConsoleDesk::connectSession()
     m_core->scriptDesk()->setAskRun(askRun);
     connect(session(), &SessionController::forgotten, &m_review, &RunReview::cancel);
     connect(&m_signIn, &SignInModel::signedIn, session(), &SessionController::signedIn);
-
-    const auto onTokenAccepted = [this](const QUrl& server, const QByteArray& token)
-    {
-        if (const QString why = m_core->connectWithToken(server, token); !why.isEmpty())
-        {
-            say({ why, Tone::Danger, About::Work });
-        }
-    };
-
-    connect(&m_signIn, &SignInModel::tokenAccepted, this, onTokenAccepted);
     connect(session(), &SessionController::changed, this, &ConsoleDesk::onSession);
     connect(session(), &SessionController::forgotten, this, &ConsoleDesk::onForgotten);
 }

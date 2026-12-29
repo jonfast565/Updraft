@@ -1,4 +1,5 @@
 // The real updraftfleetd executable: its command line, the "listening on" line, a request, a clean SIGTERM.
+#include "support/Answered.h"
 #include "support/Process.h"
 #include "support/TcpSocket.h"
 #include "support/TempDir.h"
@@ -7,6 +8,7 @@
 #include "support/TextOps.h"
 #include "support/Wait.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/LocalServers.h"
 
@@ -23,6 +25,12 @@ class TstFleetServerBin
 {
     static std::string get(std::uint16_t port, const std::string& path, const std::string& token = {})
     {
+        return send(port, "GET " + path + " HTTP/1.1\r\n" +
+                              (token.empty() ? std::string() : "Authorization: Bearer " + token + "\r\n") + "\r\n");
+    }
+
+    static std::string send(std::uint16_t port, const std::string& request)
+    {
         ::updraft::test::TcpSocket s;
 
         s.connectToHost(std::string("127.0.0.1"), port);
@@ -32,8 +40,7 @@ class TstFleetServerBin
             return {};
         }
 
-        s.write("GET " + path + " HTTP/1.1\r\n" +
-                (token.empty() ? std::string() : "Authorization: Bearer " + token + "\r\n") + "\r\n");
+        s.write(request);
 
         std::string answer;
 
@@ -45,13 +52,44 @@ class TstFleetServerBin
         return answer;
     }
 
+    static std::uint16_t portOf(const std::string& line)
+    {
+        return std::uint16_t(::updraft::test::TextOps::toUInt(
+            ::updraft::test::TextOps::mid(line, static_cast<std::int64_t>(line.rfind(':')) + 1)));
+    }
+
+    // An admin made as the owner of a server makes the first one, on its database.
+    static void makeAdmin(const std::string& database)
+    {
+        const auto made = ::updraft::test::Answered::run(
+            FLEET_SERVER_BIN, { "user", "add", "root", "--role", "admin", "--data", database },
+            std::string(kPassword) + "\n");
+
+        REQUIRE_MESSAGE(made.exitCode == 0, (made.output + made.errorOutput));
+    }
+
+    static std::string signIn(std::uint16_t port)
+    {
+        const std::string body = std::string(R"({"user":"root","password":")") + kPassword + "\"}";
+        const std::string answer =
+            send(port, "POST /admin/session HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: " +
+                           std::to_string(body.size()) + "\r\n\r\n" + body);
+        const auto json = ::updraft::base::Json::parse(answer.substr(answer.find("\r\n\r\n") + 4));
+
+        REQUIRE_MESSAGE((json && (*json)["token"].isString()), answer);
+        return (*json)["token"].asString();
+    }
+
+    static constexpr const char* kPassword = "made up for tests";
+
 public:
     void servesAndStopsOnSigterm()
     {
+        const ::updraft::test::TempDir dir;
+        const std::string database = dir.filePath("fleet.sqlite");
         ::updraft::test::Process p;
 
-        p.start(std::string(FLEET_SERVER_BIN),
-                { "--port", "0", "--admin-token-file", ::updraft::test::tokenFile("ADMIN") });
+        p.start(std::string(FLEET_SERVER_BIN), { "--port", "0", "--data", database });
         REQUIRE(p.waitForStarted());
         UPDRAFT_TRY(p.canReadLine(), 10000);
 
@@ -59,12 +97,12 @@ public:
 
         REQUIRE_MESSAGE(line.starts_with("listening on http://127.0.0.1:"), line.c_str());
 
-        const std::uint16_t port = std::uint16_t(::updraft::test::TextOps::toUInt(
-            ::updraft::test::TextOps::mid(line, static_cast<std::int64_t>(line.rfind(':')) + 1)));
+        const std::uint16_t port = portOf(line);
 
         REQUIRE(port > 0);
         REQUIRE(get(port, "/health").starts_with("HTTP/1.1 200"));
-        REQUIRE(get(port, "/admin/fleet", "ADMIN").starts_with("HTTP/1.1 200"));
+        makeAdmin(database); // while it runs
+        REQUIRE(get(port, "/admin/fleet", signIn(port)).starts_with("HTTP/1.1 200"));
         REQUIRE(get(port, "/admin/fleet", "nope").starts_with("HTTP/1.1 401"));
 #ifdef _WIN32
         p.kill(); // no SIGTERM: the graceful stop is a POSIX check
@@ -125,6 +163,7 @@ public:
 
         REQUIRE_MESSAGE(::updraft::base::Text::contains(upgraded, "--keep-output-days 30"), upgraded.c_str());
         REQUIRE(::updraft::base::Text::contains(upgraded, "0 keeps everything"));
+        REQUIRE(::updraft::base::Text::contains(upgraded, "nobody can sign in")); // nor why the console gets nowhere
 
         const std::string chosen = notes(
         {
@@ -152,16 +191,11 @@ public:
 
     void desktopRelayIsOptIn()
     {
-        const auto portOf = [](const std::string& line)
-        {
-            return std::uint16_t(::updraft::test::TextOps::toUInt(
-                ::updraft::test::TextOps::mid(line, static_cast<std::int64_t>(line.rfind(':')) + 1)));
-        };
-
+        const ::updraft::test::TempDir dir;
+        const std::string database = dir.filePath("fleet.sqlite");
         ::updraft::test::Process p;
 
-        p.start(std::string(FLEET_SERVER_BIN),
-                { "--port", "0", "--admin-token-file=" + updraft::test::tokenFile("ADMIN"), "--desk" });
+        p.start(std::string(FLEET_SERVER_BIN), { "--port", "0", "--data", database, "--desk" });
         REQUIRE(p.waitForStarted());
         UPDRAFT_TRY(p.canReadLine(), 10000);
 
@@ -173,7 +207,8 @@ public:
 
         REQUIRE_MESSAGE(relay.starts_with("desktop relay on ws://127.0.0.1:"), relay);
         REQUIRE(get(port, "/admin/desk").starts_with("HTTP/1.1 401"));
-        REQUIRE(get(port, "/admin/desk", "ADMIN").find("\"port\":" + std::to_string(portOf(relay))) !=
+        makeAdmin(database);
+        REQUIRE(get(port, "/admin/desk", signIn(port)).find("\"port\":" + std::to_string(portOf(relay))) !=
                 std::string::npos);
         REQUIRE(get(portOf(relay), "/v1/desk/" + std::string(32, 'a') + "/viewer").starts_with("HTTP/1.1 400"));
         p.kill();
@@ -220,6 +255,7 @@ public:
             { "--port", "70000" },
             { "--port", "x" },
             { "--nope" },
+            { "--admin-token-file", "/nowhere/token" },
             { "--port" },
             { "stray" },
             { "--port", "1", "--port", "2" },
@@ -254,7 +290,11 @@ public:
         help.start(std::string(FLEET_SERVER_BIN), { "--help" });
         REQUIRE(help.waitForFinished(10000));
         UPDRAFT_COMPARE(help.exitCode(), 0);
-        REQUIRE(::updraft::base::Text::contains(help.readAllStandardOutput(), "--admin-token-file <file>"));
+
+        const std::string text = help.readAllStandardOutput();
+
+        REQUIRE(::updraft::base::Text::contains(text, "--metrics-token-file <file>"));
+        REQUIRE(!::updraft::base::Text::contains(text, "admin-token"));
     }
 };
 

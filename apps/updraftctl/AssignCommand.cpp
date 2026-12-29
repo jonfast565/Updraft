@@ -63,12 +63,6 @@ CommandLine AssignCommand::options()
     CommandLine line("updraftctl fleet", "Software for machines, and requests for it");
 
     line.add({ "server", "url", "Fleet server base URL", "" })
-        .add(
-            {
-                "token-file", "file",
-                "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)",
-                ""
-            })
         .add({ "collection", "id", "add: the packages of this collection, as it is now and later", "" })
         .add({ "all", "", "add: all machines", "" })
         .add({ "standing", "", "add: also for machines that match later", "" })
@@ -233,7 +227,7 @@ std::optional<Json> AssignCommand::call(const std::string& method, const std::st
 {
     const std::string server = m_p.value("server");
 
-    return FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("token-file")), method, path,
+    return FleetCommand::call(server, FleetCommand::tokenFor(server), method, path,
                               body.isNull() ? std::string() : body.dump(), why);
 }
 
@@ -527,8 +521,8 @@ int AssignCommand::requests() const
 {
     std::string why;
     const std::string server = m_p.value("server");
-    const auto answer = FleetCommand::callRaw(server, FleetCommand::tokenFor(server, m_p.value("token-file")), "GET",
-                                              kRequests, {}, &why); // the notes have line breaks
+    const auto answer = FleetCommand::callRaw(server, FleetCommand::tokenFor(server), "GET", kRequests, {},
+                                              &why); // the notes have line breaks
 
     if (!answer)
     {

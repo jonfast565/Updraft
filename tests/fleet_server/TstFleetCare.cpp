@@ -13,6 +13,7 @@
 #include "AgeingApi.h"
 #include "Api.h"
 #include "Store.h"
+#include "support/CtlSession.h"
 #include "support/Process.h"
 #include "support/SealedScripts.h"
 #include "support/TempDir.h"
@@ -347,7 +348,7 @@ public:
         const Json json = api.get("/admin/machines/" + Store::kMachine);
 
         UPDRAFT_COMPARE(json["note"].asString(), std::string("Under the desk.\nAsk SECRET-NAME"));
-        UPDRAFT_COMPARE(json["about_by"].asString(), std::string("shared admin token"));
+        UPDRAFT_COMPARE(json["about_by"].asString(), std::string(test::TestAdmin::kName));
         UPDRAFT_COMPARE(api.call("PUT", about, R"({"note":""})").status, 200); // the tags stay
         UPDRAFT_COMPARE(api.get("/admin/machines/" + Store::kMachine)["tags"].size(), std::size_t(1));
 
@@ -962,18 +963,16 @@ public:
                             { base::Time::toIso(base::Time::now() - std::chrono::days(30)) }));
         UPDRAFT_COMPARE(server.call("DELETE", path, server.token("oscar")).status, 403);
 
-        const auto shared = server.call("DELETE", path, "shared");
-
-        REQUIRE_MESSAGE((shared.status == 403 && Text::contains(shared.text, "person's admin account")),
-                        shared.text.c_str());
         UPDRAFT_COMPARE(server.call("DELETE", "/admin/machines/" + Store::kOther, alice).status, 404);
 
         const auto ctl = [&](const std::vector<std::string>& ids)
         {
+            test::CtlSession::use(alice);
+
             std::vector<std::string> args{ "fleet", "forget" };
 
             args.insert(args.end(), ids.begin(), ids.end());
-            args.insert(args.end(), { "--server", server.base(), "--token-file", ::updraft::test::tokenFile(alice) });
+            args.insert(args.end(), { "--server", server.base() });
 
             test::Process process;
 
@@ -1210,7 +1209,7 @@ public:
         UPDRAFT_COMPARE(api.call("GET", "/metrics", {}, token).body, answer.body);
 
         // one token for one thing
-        for (const std::string& other : { std::string(), std::string("ADMIN-TOKEN") })
+        for (const std::string& other : { std::string(), std::string(test::TestAdmin::kToken) })
         {
             UPDRAFT_COMPARE(api.call("GET", "/metrics", {}, other).status, 401);
         }
@@ -1224,20 +1223,14 @@ public:
 
     void theMetricsTokenIsItsOwn()
     {
-        for (const auto& [token, says] : std::vector<std::pair<std::string, std::string>>
         {
-            { "short", "16" },
-            { "the-very-same-token-1", "differ" }
-        })
-        {
-            FleetServer::Options options;
-            options.adminToken = "the-very-same-token-1";
-            options.metricsToken = token;
-            FleetServer server(options);
-            std::string err;
+            FleetServer::Options tooShort;
+            tooShort.metricsToken = "short";
+            FleetServer server(tooShort);
+            std::string why;
 
-            REQUIRE(!server.start(&err));
-            REQUIRE_MESSAGE(Text::contains(err, says), err);
+            REQUIRE(!server.start(&why));
+            REQUIRE_MESSAGE(Text::contains(why, "16"), why);
         }
 
         test::TempDir dir;

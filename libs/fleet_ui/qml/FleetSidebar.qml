@@ -87,7 +87,7 @@ Item {
             onClicked: side.desk.configured ? account.popup(who, 4, -account.height - 4) : side.desk.askToSignIn()
             UMenu {
                 id: account
-                UMenuItem { objectName: "myAccount"; text: qsTr("My account…"); enabled: side.desk.person; why: qsTr("Signed in with the admin token."); onTriggered: side.desk.showAccount() }
+                UMenuItem { objectName: "myAccount"; text: qsTr("My account…"); enabled: side.desk.person; why: qsTr("The server has not said yet who is signed in."); onTriggered: side.desk.showAccount() }
                 UMenuItem { text: qsTr("Sign in as someone else…"); onTriggered: side.desk.askToSignIn() }
                 UMenuItem { objectName: "signOut"; text: qsTr("Sign out"); onTriggered: side.desk.signOut() }
             }

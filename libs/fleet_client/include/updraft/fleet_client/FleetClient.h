@@ -2,7 +2,7 @@
 // | File:        FleetClient.h                                                                       |
 // | Description: A client of updraftfleetd's admin API.                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -27,8 +27,8 @@ namespace updraft::fleet_client
 {
 
 // A client of updraftfleetd's admin API. It keeps the latest of the four lists the console shows: a live::Line to
-// the server says when one changed, and it asks for that one again. While there is no line (an older server, a network
-// that lets none through) it asks for all of them every so often. It says whether the server could be reached. Writes
+// the server says when one changed, and it asks for that one again. While there is no line (a network that
+// lets none through) it asks for all of them every so often. It says whether the server could be reached. Writes
 // (rules, commands) go through request(). Every callback runs on the scheduler's thread.
 class UPDRAFT_FLEET_CLIENT_EXPORT FleetClient
 {
@@ -55,7 +55,8 @@ public:
     void setListener(Listener l) { m_listener = std::move(l); }
 
     // https, or http to localhost (tests, local servers). Returns an empty string when accepted, else why not.
-    std::string setServer(const std::string& base, const std::string& adminToken);
+    // Nobody is signed in there then.
+    std::string setServer(const std::string& base);
     // The same with someone signed in; a company sign-in is renewed in time on the way to the next request.
     std::string setSession(const std::string& base, const Session& session);
 
@@ -176,7 +177,6 @@ private:
     WatchId m_nextWatch = 1;
     std::string m_base;
     std::string m_token;
-    bool m_person = false;                      // m_token is a session, not the shared token
     std::optional<Clock::time_point> m_renewAt; // ask the server to renew before the next request from then on
     bool m_renewing = false;
     std::shared_ptr<Replacing> m_replacing = std::make_shared<Replacing>(); // of this sign-in

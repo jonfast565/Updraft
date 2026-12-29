@@ -4,6 +4,7 @@
 #include "../support/Me.h"
 #include "../support/QtTestUtil.h"
 #include "../support/Snap.h"
+#include "support/AdminSession.h"
 #include "support/Fetch.h"
 #include "support/Test.h"
 #include "support/TestUtil.h"
@@ -1063,7 +1064,6 @@ public:
     {
         FleetServer::Options options;
         options.http.port = 0;
-        options.adminToken = "admin";
         FleetServer server(options);
         QString err;
 
@@ -1089,7 +1089,7 @@ public:
         QtFleetClient client;
         ConsoleCore core(&client);
 
-        REQUIRE(client.setServer(base, "admin").isEmpty());
+        REQUIRE(client.setSession(base, ::updraft::test::AdminSession::get()).isEmpty());
         client.refresh();
         UPDRAFT_TRY(client.connected(), 10000);
 
@@ -1125,12 +1125,7 @@ public:
 
             process.setProcessEnvironment(env);
             process.setProgram(UPDRAFTCTL_EXE);
-            process.setArguments(QStringList{ "fleet" } + args +
-                                 QStringList
-                                 {
-                                     "--server", base.toString(), "--token-file",
-                                     QString::fromStdString(::updraft::test::tokenFile("admin"))
-                                 });
+            process.setArguments(QStringList{ "fleet" } + args + QStringList{ "--server", base.toString() });
 
             QEventLoop loop;
 

@@ -8,6 +8,7 @@
 #include "../accounts/AccountsServer.h"
 #include "Store.h"
 #include "support/Bytes.h"
+#include "support/CtlSession.h"
 #include "support/DeadlineTimer.h"
 #include "support/ElapsedTimer.h"
 #include "support/Env.h"
@@ -245,10 +246,8 @@ public:
 
         const auto ctl = [&](std::vector<std::string> args)
         {
-            args.insert(args.begin(),
-            {
-                "fleet", "help", "--server", server.base(), "--token-file", ::updraft::test::tokenFile(oscar)
-            });
+            test::CtlSession::use(oscar);
+            args.insert(args.begin(), { "fleet", "help", "--server", server.base() });
 
             test::Process process;
 

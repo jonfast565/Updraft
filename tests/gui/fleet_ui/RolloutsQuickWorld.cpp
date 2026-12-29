@@ -1,5 +1,7 @@
 #include "RolloutsQuickWorld.h"
 
+#include "support/AdminSession.h"
+
 #include "../support/FleetServerTest.h"
 #include "../support/QuickLook.h"
 #include "support/Operators.h"
@@ -55,7 +57,7 @@ RolloutsQuickWorld::RolloutsQuickWorld(bool knows)
         state(i, "2.0.0");
     }
 
-    REQUIRE(client.setServer(QUrl(base()), "admin").isEmpty());
+    REQUIRE(client.setSession(QUrl(base()), ::updraft::test::AdminSession::get()).isEmpty());
     plans = std::make_unique<RolloutPlans>(&client, QString::fromStdString(path("plans")));
     core.follow(plans.get());
     made = std::make_unique<FleetWindow>(&core);

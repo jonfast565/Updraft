@@ -4,7 +4,7 @@
 // |              happens when a session ends (it asks again; the pages keep what they show, and      |
 // |              nothing is sent twice by itself).                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_client/Session.h"
@@ -20,8 +20,6 @@
 #include <functional>
 #include <memory>
 #include <optional>
-
-class QSettings;
 
 namespace updraft::fleet_ui
 {
@@ -44,7 +42,7 @@ public:
 
     void setBrowser(std::function<bool(const QUrl&)> open) { m_browser = std::move(open); } // the suites open none
 
-    // How the window asks somebody to sign in; it answers with signedIn() or tokenAccepted().
+    // How the window asks somebody to sign in; it answers with signedIn().
     using Ask = std::function<void(const QUrl& server, const QString& reason)>;
 
     void setAsk(Ask ask) { m_ask = std::move(ask); }
@@ -66,8 +64,7 @@ public:
 
     const std::function<bool(const QUrl&)>& browser() const { return m_browser; }
 
-    bool resume(const QUrl& server);                                  // with what was kept; false when there is nothing
-    void useSharedToken(const QUrl& server, const QByteArray& token); // connected with it
+    bool resume(const QUrl& server); // with what was kept; false when there is nothing
     void askToSignIn(const QUrl& server = {}, const QString& reason = {});
     void signedIn(const QUrl& server, const fleet_client::Session& session);
     void signOut();
@@ -79,27 +76,18 @@ public:
 
     RoleGate* gate() const { return m_gate; }
 
-    bool person() const { return m_session && !m_session->shared; } // not the shared token
+    bool person() const { return m_session.has_value(); } // it is known who is signed in
 
     QString label() const; // "alice · operator", "Not signed in"
 
     // Something the ended session refused. After the same person signs in again, they are asked whether to do it now.
     void rememberUnsent(const QString& what, std::function<void()> again);
 
-    // The console used to keep the shared token in its settings file: into the store, and out of the file once it is
-    // there. Without a lasting store it stays there, for the server it belongs to and no other.
-    static void moveOutOfSettings(QSettings& settings, secret_store::SecretStore& store);
-    static QString leftInSettings(const QSettings& settings, const QUrl& server); // that token, "" for any other server
-    // The address to start with next time. A token left in the file goes unless it is the one in use, on the same
-    // server.
-    static void rememberServer(QSettings& settings, const QUrl& server, const std::string& tokenInUse);
-
 signals:
-    void changed();                                                  // who is signed in, or the role
-    void serverChosen(const QUrl& server);                           // to remember the address; never carries a token
-    void tokenAccepted(const QUrl& server, const QByteArray& token); // the shared one, typed in and tried
-    void connected(const QUrl& server);                              // start asking the server for its lists
-    void forgotten(); // signed out: nothing about it is to be kept anywhere
+    void changed();                        // who is signed in, or the role
+    void serverChosen(const QUrl& server); // to remember the address; never carries a token
+    void connected(const QUrl& server);    // start asking the server for its lists
+    void forgotten();                      // signed out: nothing about it is to be kept anywhere
 
 protected:
     bool eventFilter(QObject* o, QEvent* e) override; // the person's own input is what keeps a session alive

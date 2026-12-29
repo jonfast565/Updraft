@@ -441,18 +441,13 @@ public:
         KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
     }
 
-    void onlyAnAdminWhoIsAPersonGetsThere()
+    void onlyAnAdminGetsThere()
     {
         AccountsQuickWorld world;
 
         world.enter("oscar");
         world.desk()->setPlace(ConsoleDesk::Accounts);
         REQUIRE((world.desk()->place() != ConsoleDesk::Accounts && !QuickLook::item(world.w(), "place8")));
-        world.client.setServer(world.url(), "shared");
-        world.core.session()->useSharedToken(world.url(), "shared");
-        UPDRAFT_TRY(world.core.session()->session() && world.core.session()->session()->shared, 5000);
-        world.desk()->setPlace(ConsoleDesk::Accounts);
-        REQUIRE(world.desk()->place() != ConsoleDesk::Accounts);
         world.enter("alice");
         world.click("place8");
         UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Accounts));
@@ -656,17 +651,13 @@ public:
         REQUIRE(!QuickLook::enabled(world.w(), "rule-sso_only")); // no company: it says so
         UPDRAFT_COMPARE(world.accounts()->company(), QString("Company sign-in is not set up."));
         REQUIRE(!QuickLook::enabled(world.w(), "applyPolicy"));
-        world.click("rule-shared_token");
         world.click("rule-require_2fa_operator");
-        UPDRAFT_COMPARE(world.s.call("GET", "/admin/machines", "shared").status, 200);
         world.look("accounts-6-rules");
         world.click("applyPolicy");
-        UPDRAFT_TRY(world.sure().contains("shared token is refused"), 5000);
-        REQUIRE_MESSAGE(world.sure().contains("1 operator has none and must set one up"), qPrintable(world.sure()));
+        UPDRAFT_TRY(world.sure().contains("1 operator has none and must set one up"), 5000);
         world.say("no");
         world.click("applyPolicy");
         world.say("yes");
-        UPDRAFT_TRY(world.s.call("GET", "/admin/machines", "shared").status == 401, 5000);
         UPDRAFT_TRY(world.told("Saved."), 5000);
         UPDRAFT_COMPARE(world.s.signIn("oscar").body["owes"].asString(), std::string("two-factor"));
         UPDRAFT_TRY(!world.accounts()->whyNotPolicy().isEmpty(), 5000);
@@ -693,7 +684,7 @@ public:
         world.click("applyPolicy");
         world.say("yes");
         UPDRAFT_TRY(world.told("Saved."), 5000);
-        UPDRAFT_TRY(world.accounts()->policy()->rows()[1].value("ticked").toBool(),
+        UPDRAFT_TRY(world.accounts()->policy()->rows()[0].value("ticked").toBool(),
                     5000); // alice is the way in when the provider is down
         world.choose("vera");
         REQUIRE((!QuickLook::enabled(world.w(), "linkAccount") &&
@@ -2325,7 +2316,7 @@ UPDRAFT_CASE(TstAccountsQuick, automationSaysHowFarItReaches)
 UPDRAFT_CASE(TstAccountsQuick, otherRightsLeaveTheMachinesAlone)
 UPDRAFT_CASE(TstAccountsQuick, automationIsRenewedOneByOne)
 UPDRAFT_CASE(TstAccountsQuick, theRootsKeyIsAskedForEachTime)
-UPDRAFT_CASE(TstAccountsQuick, onlyAnAdminWhoIsAPersonGetsThere)
+UPDRAFT_CASE(TstAccountsQuick, onlyAnAdminGetsThere)
 UPDRAFT_CASE(TstAccountsQuick, anAccountIsMadeAndHandedOver)
 UPDRAFT_CASE(TstAccountsQuick, aRoleIsAppliedOnlyAfterItIsSaidWhatEnds)
 UPDRAFT_CASE(TstAccountsQuick, theLastAdminStays)

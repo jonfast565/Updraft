@@ -2,12 +2,13 @@
 // | File:        Fleet.h                                                                             |
 // | Description: A fleet server and an agent engine for the Wake-on-LAN tests.                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../apps/updraft-fleet-server/FleetServer.h"
 #include "Fixture.h"
 #include "support/Fetch.h"
+#include "support/TestAdmin.h"
 #include "TestEngine.h"
 #include "updraft/agent/WakeSender.h"
 
@@ -24,7 +25,6 @@ struct Fleet
         []
         {
             FleetServer::Options options;
-            options.adminToken = "admin";
 
             return options;
         }()
@@ -50,7 +50,8 @@ struct Fleet
 
     base::Json get(const std::string& path) const
     {
-        return base::Json::parse(test::Fetch::run("GET", url() + path, "admin", {}).body).value_or(base::Json());
+        return base::Json::parse(test::Fetch::run("GET", url() + path, ::updraft::test::TestAdmin::kToken, {}).body)
+            .value_or(base::Json());
     }
 
     base::Json mine() const { return get("/admin/wake?machines=" + me)["machines"][0]; }

@@ -435,11 +435,6 @@ std::string AccountsApi::owedBy(const Account& a) const
 
 Caller AccountsApi::whoIs(const Request& r) const
 {
-    if (HttpServer::bearerMatches(r, m_opt.adminToken))
-    {
-        return m_admin.sharedTokenOn() ? Caller{ Caller::Kind::SharedToken, {}, {}, {} } : Caller{};
-    }
-
     return safeChannel(r) ? personFor(bearer(r)) : Caller{};
 }
 
@@ -503,11 +498,6 @@ Caller AccountsApi::program(const Request& r) const
 
 bool AccountsApi::stillAllowed(Role role, const std::string& account, const std::string& session) const
 {
-    if (account.empty())
-    {
-        return m_admin.sharedTokenOn();
-    }
-
     const auto found = m_store.byId(account);
 
     if (!found || !found->enabled || !Roles::covers(found->role, role))
@@ -666,9 +656,9 @@ bool AccountsApi::openAllowed(const ResponderPtr& responder, const Request& requ
 bool AccountsApi::roleAllowed(const ResponderPtr& responder, const Request& request, const Endpoint& endpoint,
                               const Caller& caller) const
 {
-    if (endpoint.access >= Access::Admin && caller.kind != Caller::Kind::Person)
+    if (caller.kind != Caller::Kind::Person)
     {
-        return refuse(responder, 403, "This needs a person's admin account, not the shared admin token."), false;
+        return refuse(responder, 403, "This needs a person's account."), false;
     }
 
     const Role needs = endpoint.access == Access::Viewer     ? Role::Viewer
@@ -730,7 +720,7 @@ bool AccountsApi::allowed(const ResponderPtr& responder, const Request& request,
     const bool needsPerson = endpoint.access >= Access::OwnAccount && endpoint.access <= Access::OwnAccountFull;
     if (needsPerson && caller.kind != Caller::Kind::Person)
     {
-        return refuse(responder, 403, "The shared admin token has no account. Sign in with a user name."), false;
+        return refuse(responder, 403, "This needs a person's account. Sign in with a user name."), false;
     }
 
     if (endpoint.access == Access::OwnAccount)
@@ -1203,20 +1193,10 @@ Json AccountsApi::describe(const Caller& c) const
 {
     Json json;
 
-    if (c.kind == Caller::Kind::SharedToken)
-    {
-        return json.set("shared", true)
-            .set("user", "")
-            .set("display_name", "Shared admin token")
-            .set("role", "admin")
-            .set("owes", "");
-    }
-
     const Account& account = c.account;
     const std::int64_t now = m_opt.now();
 
-    json.set("shared", false)
-        .set("user", account.name)
+    json.set("user", account.name)
         .set("display_name", account.displayName)
         .set("role", Roles::name(account.role))
         .set("owes", c.owes)
@@ -1248,11 +1228,6 @@ void AccountsApi::whoAmI(const ResponderPtr& s, const Request&, const Caller& c)
 
 void AccountsApi::signOut(const ResponderPtr& s, const Request& r, const Caller& c)
 {
-    if (c.kind == Caller::Kind::SharedToken)
-    {
-        return refuse(s, 403, "The shared admin token has no session to end.");
-    }
-
     closeSession(bearer(r), r.client.network);
     m_admin.record("sign-out", by(r, c), c.account.name, c.session.method);
 
@@ -1366,7 +1341,7 @@ ClientGrants::Allowed AccountsApi::connect(const std::string& token, const Clien
 // cannot.
 void AccountsApi::renew(const ResponderPtr& s, const Request& r, const Caller& c)
 {
-    if (c.kind == Caller::Kind::SharedToken || c.session.renewBy == 0)
+    if (c.session.renewBy == 0)
     {
         return done(s, describe(c));
     }
@@ -2175,10 +2150,7 @@ void AccountsApi::settings(const ResponderPtr& s, const Request&, const Caller&)
 {
     Json json;
 
-    json.set("shared_token", m_admin.sharedTokenOn() && !m_opt.adminToken.empty())
-        .set("shared_token_configured", !m_opt.adminToken.empty())
-        .set("sso_only", m_admin.ssoOnly())
-        .set("access_keys", m_admin.accessKeysOn());
+    json.set("sso_only", m_admin.ssoOnly()).set("access_keys", m_admin.accessKeysOn());
 
     for (const Role role : { Role::Viewer, Role::Operator, Role::Admin })
     {
@@ -2209,8 +2181,7 @@ bool AccountsApi::loosens(const std::map<std::string, bool>& settings) const
         return at != settings.end() && at->second == open && now != open;
     };
 
-    if (to("access_keys", true, m_admin.accessKeysOn()) || to("shared_token", true, m_admin.sharedTokenOn()) ||
-        to("sso_only", false, m_admin.ssoOnly()))
+    if (to("access_keys", true, m_admin.accessKeysOn()) || to("sso_only", false, m_admin.ssoOnly()))
     {
         return true;
     }

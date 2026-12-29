@@ -18,7 +18,6 @@ namespace
 const QString kRules = QStringLiteral("rules");
 const QString kAccounts = QStringLiteral("/admin/accounts");
 const QString kSettings = QStringLiteral("/admin/settings");
-const QString kShared = QStringLiteral("shared_token");
 const QString kCompanyOnly = QStringLiteral("sso_only");
 const QString kKeys = QStringLiteral("access_keys");
 const QString kFactor = QStringLiteral("require_2fa_");
@@ -670,10 +669,6 @@ const QList<QPair<QString, QString>>& AccountsDesk::policyRules()
     static const QList<QPair<QString, QString>> rules
     {
         {
-            kShared,
-            tr("Accept the shared admin token (nobody can tell who used it)")
-        },
-        {
             kCompanyOnly,
             tr("Company sign-in only, except admins with a password")
         },
@@ -700,11 +695,6 @@ const QList<QPair<QString, QString>>& AccountsDesk::policyRules()
 
 QString AccountsDesk::whyNotRule(const QString& key) const
 {
-    if (key == kShared && !m_settings.value(u"shared_token_configured").toBool())
-    {
-        return tr("The server was started without one.");
-    }
-
     if (key == kCompanyOnly && m_settings.value(u"sso").toObject().isEmpty())
     {
         return tr("Company sign-in is set up in the server's config file.");
@@ -790,12 +780,6 @@ int AccountsDesk::without(const QString& role) const
 
 QString AccountsDesk::lost(const QString& rule, bool on) const
 {
-    if (rule == kShared)
-    {
-        return on ? tr("Anyone with the shared token is an admin, and its use can't be traced.")
-                  : tr("Whatever uses the shared token is refused from then on.");
-    }
-
     if (rule == kCompanyOnly)
     {
         return on ? tr("Passwords stop working, except for admins.")

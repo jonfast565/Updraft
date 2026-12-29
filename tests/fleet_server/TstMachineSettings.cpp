@@ -1,6 +1,7 @@
 // Settings from the fleet: which machine gets which, who has to sign, and what a real agent does with them.
 #include "ApprovalBench.h"
 #include "support/Answered.h"
+#include "support/CtlSession.h"
 #include "support/Process.h"
 #include "support/TestUtil.h"
 #include "updraft/agent/CentralSettings.h"
@@ -286,10 +287,7 @@ public:
 
         const Json on = json(R"({"scripts.enabled":true})");
 
-        for (const std::string& who : { op, std::string("shared") })
-        {
-            UPDRAFT_COMPARE(bench.set("fleet", "", on, who).status, 403);
-        }
+        UPDRAFT_COMPARE(bench.set("fleet", "", on, op).status, 403);
 
         REQUIRE(bench.report(kBerlin).isNull());
 
@@ -690,12 +688,10 @@ public:
 
         const auto fleet = [&](std::vector<std::string> args, const char* key = "sam")
         {
+            test::CtlSession::use(bench.admin);
             args.insert(args.begin(), "fleet");
             args.insert(args.end(),
-                        {
-                            "--server", bench.s->base(), "--token-file", ::updraft::test::tokenFile(bench.admin),
-                            "--root", bench.rootFile, "--key", dir + "/" + key + ".key"
-                        });
+                        { "--server", bench.s->base(), "--root", bench.rootFile, "--key", dir + "/" + key + ".key" });
             return run(UPDRAFTCTL_EXE, args);
         };
 

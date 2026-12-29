@@ -13,6 +13,7 @@
 #include "support/RootText.h"
 #include "support/SealedScripts.h"
 #include "support/Test.h"
+#include "support/TestAdmin.h"
 #include "support/TestLoop.h"
 #include "support/TestUtil.h"
 #include "support/Wait.h"
@@ -775,7 +776,7 @@ public:
         const auto ctl = [&](std::vector<std::string> args)
         {
             args.insert(args.begin(), "fleet");
-            args.insert(args.end(), { "--server", base, "--token-file", ::updraft::test::tokenFile("admin") });
+            args.insert(args.end(), { "--server", base });
 
             base::Process::Options options;
             options.environment = env;
@@ -899,7 +900,6 @@ public:
         f.setPolicy(1, "1.0.0");
 
         FleetServer::Options so;
-        so.adminToken = "admin";
         so.keepBodies = true;
         so.http.maxRequest = 4 * 1024 * 1024;
         FleetServer server(so);
@@ -933,8 +933,7 @@ public:
             process.setProcessEnvironment(env);
             a.insert(a.begin(), "fleet");
 
-            for (const char* x :
-                 { "--server", base.c_str(), "--token-file", ::updraft::test::tokenFile("admin").c_str() })
+            for (const char* x : { "--server", base.c_str() })
             {
                 a.push_back(x);
             }
@@ -961,7 +960,8 @@ public:
 
         const auto get = [&](const std::string& path)
         {
-            return Json::parse(test::Fetch::run("GET", base + path, "admin", {}).body).value_or(Json());
+            return Json::parse(test::Fetch::run("GET", base + path, ::updraft::test::TestAdmin::kToken, {}).body)
+                .value_or(Json());
         };
 
         TestEngine engine(cfg);
@@ -1041,7 +1041,8 @@ public:
 
         // nobody gets a script in clear past the server, and a machine would not run it either
         fleet::Command clear = test::Operators::script(99, me, body, shell);
-        const auto sent = test::Fetch::run("POST", base + "/admin/commands", "admin", f.sign(clear));
+        const auto sent =
+            test::Fetch::run("POST", base + "/admin/commands", ::updraft::test::TestAdmin::kToken, f.sign(clear));
 
         UPDRAFT_COMPARE(sent.status, 400);
         REQUIRE_MESSAGE(base::Text::contains(sent.body, "encrypted for its machines"), sent.body);

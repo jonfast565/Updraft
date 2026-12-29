@@ -19,7 +19,7 @@ constexpr int kOk = 0;
 constexpr int kFail = 1;
 constexpr int kUsage = 2;
 const char* const kText =
-    "usage: updraftctl fleet alerts --server URL [--token-file FILE] [--acknowledge NUMBER ... | --acknowledge-all] [--json]\n";
+    "usage: updraftctl fleet alerts --server URL [--acknowledge NUMBER ... | --acknowledge-all] [--json]\n";
 
 } // namespace
 
@@ -83,12 +83,6 @@ CommandLine AlertsCommand::options()
     CommandLine line("updraftctl fleet alerts", "The open alerts of the fleet server, the newest first");
 
     line.add({ "server", "url", "Fleet server base URL", "" })
-        .add(
-            {
-                "token-file", "file",
-                "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)",
-                ""
-            })
         .add({ "acknowledge", "number", "Say that you have seen this alert (repeatable)", "", {}, true })
         .add({ "acknowledge-all", "", "The same for all that are open", "" })
         .add({ "json", "", "Print the server's answer", "" });
@@ -174,7 +168,7 @@ int AlertsCommand::run(const std::vector<std::string>& args)
     }
 
     const std::string server = line.value("server");
-    const std::string token = FleetCommand::tokenFor(server, line.value("token-file"));
+    const std::string token = FleetCommand::tokenFor(server);
     std::string why;
     const auto all = line.isSet("acknowledge") ? std::optional(Json())
                                                : FleetCommand::call(server, token, "GET", "/admin/alerts", {}, &why);

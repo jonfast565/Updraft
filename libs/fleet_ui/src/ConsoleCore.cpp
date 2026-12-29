@@ -161,21 +161,6 @@ bool ConsoleCore::operatorOrSay()
     return false;
 }
 
-QString ConsoleCore::connectWithToken(const QUrl& url, const QByteArray& token)
-{
-    const QString why = m_client->setServer(url, token);
-    if (!why.isEmpty())
-    {
-        return why;
-    }
-
-    m_opening = true;
-    emit connecting(url);
-    m_session->useSharedToken(url, token);
-    m_client->startPolling();
-    return {};
-}
-
 void ConsoleCore::onConnection(bool ok, const QString& problem)
 {
     const bool configured = m_client->configured();
@@ -457,14 +442,12 @@ void ConsoleCore::loadComplianceHistory(const QString& rule, std::function<void(
                    std::move(giveDays));
 }
 
-// Like accounts, for a person who is an admin: the server refuses the shared token.
+// Like accounts, for an admin.
 QString ConsoleCore::whyNotForget() const
 {
     const auto& who = m_session->session();
 
-    return !who || who->shared || !who->may("admin")
-               ? QStringLiteral("Sign in as an admin for that. The shared token can't.")
-               : QString();
+    return !who || !who->may("admin") ? QStringLiteral("Sign in as an admin for that.") : QString();
 }
 
 QString ConsoleCore::forgetQuestion(const QStringList& names)

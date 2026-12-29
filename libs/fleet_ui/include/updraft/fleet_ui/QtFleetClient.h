@@ -3,7 +3,7 @@
 // | Description: The fleet client for the console: fleet_client::FleetClient on Qt's network, with   |
 // |              its listener turned into signals and its JSON into QJson.                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_client/FleetClient.h"
@@ -36,7 +36,8 @@ public:
     ~QtFleetClient() override;
 
     // https, or http to localhost (tests, local servers). Returns an empty string when accepted, else why not.
-    QString setServer(const QUrl& base, const QByteArray& adminToken);
+    // Nobody is signed in there then.
+    QString setServer(const QUrl& base);
     QString setSession(const QUrl& base, const fleet_client::Session& session); // the same, signed in
 
     const std::string& token() const { return m_client.token(); }

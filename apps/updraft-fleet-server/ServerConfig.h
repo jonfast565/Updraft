@@ -1,24 +1,24 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        ServerConfig.h                                                                      |
-// | Description: The server's settings in a JSON file, for an installed service: its tokens stay out |
-// |              of the command line, where any local user could read them (`sc qc`, `ps`).          |
+// | Description: The server's settings in a JSON file, for an installed service: its secrets stay    |
+// |              out of the command line, where any local user could read them (`sc qc`, `ps`).      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "FleetServer.h"
 
 #include <string>
 
-// The server's settings in a JSON file, for an installed service: its tokens stay out of the command line, where any
+// The server's settings in a JSON file, for an installed service: its secrets stay out of the command line, where any
 // local user could read them (`sc qc`, `ps`). Keys mirror the options: bind, port, data, db_url,
-// admin_token, tls, tls_key, trusted_proxies (addresses and networks whose X-Forwarded-For counts), live (the
+// tls, tls_key, trusted_proxies (addresses and networks whose X-Forwarded-For counts), live (the
 // transports of the live channel, best first), desk, desk_port, desk_url, updates (a folder), root (a file),
 // old_clients_port, updates_port, gopher_port, updates_bind, sso (accounts::SsoConfig), and the housekeeping ones:
 // keep_output_days, max_output_mib, keep_reports_days, keep_commands_days, keep_audit_days, webhook,
 // webhook_secret_file, metrics_token_file, syslog. A relative path is beside the file.
 //
-//   {"bind": "127.0.0.1", "port": 8444, "data": "fleet.sqlite", "admin_token": "..."}
+//   {"bind": "127.0.0.1", "port": 8444, "data": "fleet.sqlite"}
 class ServerConfig
 {
 public:
@@ -28,10 +28,8 @@ public:
     // Reads `path` (refused when another user could have written it, or its folder) and parses it.
     static bool load(const std::string& path, FleetServer::Options* o, std::string* why);
     // A first config when there is none: the folder made private to this account (and SYSTEM and Administrators),
-    // then localhost only, a SQLite file beside it and fresh random tokens. An existing file is left as it is.
+    // then localhost only, a SQLite file beside it. An existing file is left as it is.
     static bool createIfMissing(const std::string& path, std::string* why);
-
-    static std::string freshToken(); // 32 random bytes, hex
 
 private:
     // One key of the config; false and *why when it is unknown or its value is no good.

@@ -1,6 +1,7 @@
 // The fleet server's own account: whom it signs for, what it never signs, and that its key is renewed and replaced
 // without losing its place.
 #include "ApprovalBench.h"
+#include "support/CtlSession.h"
 #include "support/TempDir.h"
 #include "support/TestUtil.h"
 #include "updraft/base/Fs.h"
@@ -66,7 +67,7 @@ public:
         REQUIRE_MESSAGE((bare.status == 403 && bare.body["set_up"].asBool()), bare.text); // a password is not enough
         bench.s->enrol(plain);
 
-        for (const std::string& who : { op, std::string("shared"), std::string() })
+        for (const std::string& who : { op, std::string() })
         {
             for (const char* path : { "/admin/policy", "/admin/catalog", "/admin/trust", "/admin/signer" })
             {
@@ -208,10 +209,11 @@ public:
 
         const auto recall = [&](const std::string& version, const std::vector<std::string>& more)
         {
+            test::CtlSession::use(bench.admin);
+
             std::vector<std::string> args
             {
-                "policy", "recall", "app", version, "--server", bench.s->base(), "--fleet-token-file",
-                ::updraft::test::tokenFile(bench.admin), "--root", bench.rootFile
+                "policy", "recall", "app", version, "--server", bench.s->base(), "--root", bench.rootFile
             };
 
             args.insert(args.end(), more.begin(), more.end());
@@ -613,10 +615,9 @@ public:
             return result.exitCode;
         };
 
-        const std::vector<std::string> server
-        {
-            "--server", bench.s->base(), "--token-file", ::updraft::test::tokenFile(bench.admin)
-        };
+        test::CtlSession::use(bench.admin);
+
+        const std::vector<std::string> server{ "--server", bench.s->base() };
 
         const std::vector<std::string> root{ "--root", bench.rootFile, "--root-key", at("root.key") };
 
@@ -634,9 +635,9 @@ public:
 
         const auto policy = [&](std::vector<std::string> args, const std::string& token)
         {
+            test::CtlSession::use(token);
             args.insert(args.begin(), "policy");
-            args.insert(args.end(),
-                        { "--server", bench.s->base() + "/", "--fleet-token-file", ::updraft::test::tokenFile(token) });
+            args.insert(args.end(), { "--server", bench.s->base() + "/" });
             return run(args);
         };
 
@@ -676,16 +677,13 @@ public:
         REQUIRE_MESSAGE(policy({ "promote", "app", "1.0.0", "--rollout", "5" }, bench.admin) == 0, said);
         CHECK(Text::contains(said, "approved and published by"));
         CHECK_EQ(bench.machineSays(), std::string());
-        CHECK_EQ(policy({ "promote", "app", "1.0.1" }, "shared"), 1);
+        CHECK_EQ(policy({ "promote", "app", "1.0.1" }, std::string(64, 'a')), 1);
         CHECK_EQ(policy({ "rollout", "nope", "50" }, bench.admin), 1);
 
         // Its certificate ends soon, so it has asked again. Carried away, granted, and carried back.
         bench.open();
 
-        const std::vector<std::string> again
-        {
-            "--server", bench.s->base(), "--token-file", ::updraft::test::tokenFile(bench.admin)
-        };
+        const std::vector<std::string> again{ "--server", bench.s->base() };
 
         const std::vector<std::string> carried{ "--round", at("round.json"), "--out", at("answer.json") };
 
@@ -767,10 +765,9 @@ public:
             return result.exitCode;
         };
 
-        const std::vector<std::string> server
-        {
-            "--server", bench.s->base() + "/", "--fleet-token-file", ::updraft::test::tokenFile(bench.admin)
-        };
+        test::CtlSession::use(bench.admin);
+
+        const std::vector<std::string> server{ "--server", bench.s->base() + "/" };
 
         const std::vector<std::string> folder{ "--folder", bench.updates, "--key", at("pam.key") };
 

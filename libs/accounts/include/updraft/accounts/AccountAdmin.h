@@ -3,7 +3,7 @@
 // | Description: Changes to accounts and to the sign-in settings, for the admin API and the local    |
 // |              command alike.                                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/accounts/AccessKey.h"
@@ -27,7 +27,7 @@ namespace updraft::accounts
 // one transaction that first writes a guard row (so the server and the local command take turns, on PostgreSQL too) and
 // is undone if it would leave nobody able to administer the server:
 //   - once there is an enabled admin with a password, there is always one;
-//   - without the shared token, or with company sign-in only, there is one.
+//   - with company sign-in only, there is one.
 class UPDRAFT_ACCOUNTS_EXPORT AccountAdmin
 {
 public:
@@ -69,8 +69,6 @@ public:
     // A role that came from the provider's groups.
     std::string setRoleFromProvider(const std::string& id, Role role);
 
-    bool sharedTokenOn() const { return m_store.isOn("shared_token", true, false); }
-
     bool ssoOnly() const { return m_store.isOn("sso_only", false, true); }
 
     bool secondFactorRequired(Role r) const
@@ -83,7 +81,7 @@ public:
         return m_store.isOn("access_keys", true, false);
     } // of programs: the switch that stops them all
 
-    // Any of shared_token, access_keys, sso_only, require_2fa_viewer|operator|admin; all or none are changed.
+    // Any of access_keys, sso_only, require_2fa_viewer|operator|admin; all or none are changed.
     std::string setSettings(const std::map<std::string, bool>& values, const By& by);
 
     static std::vector<std::string> freshRecoveryCodes(); // ten of xxxx-xxxx-xxxx-xxxx (80 bits each)

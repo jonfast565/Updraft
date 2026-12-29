@@ -3,7 +3,7 @@
 // | Description: The forms that send network boot profiles and virtual machine lists, on a real      |
 // |              server with a person's key.                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../../apps/updraft-fleet-server/FleetServer.h"
@@ -35,7 +35,6 @@ struct ProvisioningWorld
         [this]
         {
             FleetServer::Options options;
-            options.adminToken = "admin";
 
             alex.serve(dir.path().toStdString(), &options);
             return options;

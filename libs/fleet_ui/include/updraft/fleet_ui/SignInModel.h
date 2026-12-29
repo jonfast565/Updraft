@@ -22,8 +22,8 @@
 namespace updraft::fleet_ui
 {
 
-// Signing in, without a window: which step it is at, what the server offers, and what went wrong. Passwords, codes and
-// tokens come in with the call that uses them and are not kept here.
+// Signing in, without a window: which step it is at, what the server offers, and what went wrong. Passwords and
+// codes come in with the call that uses them and are not kept here.
 class UPDRAFT_FLEET_UI_EXPORT SignInModel : public QObject
 {
     Q_OBJECT
@@ -46,8 +46,7 @@ public:
     {
         Form,
         Code,
-        Browser,
-        Token
+        Browser
     };
     Q_ENUM(Step)
     using Open = std::function<bool(const QUrl&)>;
@@ -92,8 +91,6 @@ public:
     Q_INVOKABLE void withPassword(const QString& server, const QString& user, const QString& password);
     Q_INVOKABLE void withCode(const QString& code);
     Q_INVOKABLE void withCompany(const QString& server);
-    Q_INVOKABLE void askForToken(const QString& server);
-    Q_INVOKABLE void withToken(const QString& server, const QString& token); // "" = the one last used with this server
     Q_INVOKABLE void back();  // to the form; stops waiting for the browser
     Q_INVOKABLE void close(); // nobody waits any more, and a late answer is nobody's
 
@@ -104,7 +101,6 @@ signals:
     void wanted();        // begin() was called: show it
     void finished();      // signed in: put it away
     void signedIn(const QUrl& server, const updraft::fleet_client::Session& session);
-    void tokenAccepted(const QUrl& server, const QByteArray& token);
 
 private:
     using Answer = fleet_client::SignIn::Answer;
@@ -117,7 +113,6 @@ private:
     void say(const QString& problem);
     void setBusy(bool busy);
     std::function<void(const Answer&)> mine(void (SignInModel::*then)(const Answer&)); // dropped once closed
-    void tokenAnswered(const Answer& a);
 
     QtFleetClient* m_client;
     secret_store::SecretStore* m_store;

@@ -116,14 +116,14 @@ Trials with Keycloak and as root on Debian (2026-12-25) (and a check of the fixe
 - **What an agent checks, in order:** envelope size, the signature over the exact payload bytes (base64 carries them unchanged, nothing is re-serialized), then parsing, expiry, issue time (at most 5 minutes in the future), a strictly increasing serial and the target (machine id or host group). The serial is stored before the command runs, so a crash cannot replay it.
 - **Blast radius.** A command only calls the engine's public operations (`checkNow`, pause/resume, `install`, `rollback`), so signed manifests, the recall list, downgrade rules, health checks and automatic rollback still apply. A fast push does not outlive the signed policy: the next check returns the machine to the policy's target. Durable changes go through `policy promote/rollout`.
 - **Off by default.** `report.commands`, `report.telemetry`, `report.posture`, `report.disks`, `report.accounts` and `report.identify` are all false unless set. Telemetry facts are scalars only (no paths, users, addresses). The host name and label are sent only with `identify`, which is written as on when a machine joins a fleet.
-- **Open points.** The signing key can be kept in the system's secret store ([approval-keys.md](approval-keys.md)); what that costs is below. A leaked key can do what its account may until it is revoked or its certificate ends: give each person only what they need. Command `expires` should stay short (default in the console: 1 hour). The server's admin token is a bearer secret over HTTP unless `--tls` is used.
+- **Open points.** The signing key can be kept in the system's secret store ([approval-keys.md](approval-keys.md)); what that costs is below. A leaked key can do what its account may until it is revoked or its certificate ends: give each person only what they need. Command `expires` should stay short (default in the console: 1 hour). A session is a bearer secret, so the server takes one over plain HTTP only from its own machine.
 
 ## The server's signing account (design review, not an audit of the code)
 A server with a signing account is deliberately more than a relay. The formats are in [central-control.md](central-control.md).
 
 - **What a stolen server can do**, until its account is revoked: move machines to newer versions that were *already released*, and recall or hold them back. Not to older ones: that takes [a person's word](central-control.md#going-back-to-an-older-version) (`tst_agent::theServersWordTakesNoMachineBack`, and the same in `tst_legacy_choices`). A machine that never had a product can still be given an old version of it, and a person's word that hasn't ended can be used once more. It can also keep the news of its revocation from machines that get the trust file only from it. So its certificate ends by itself, after 90 days unless it was issued for longer.
 - **What it cannot do:** run a script, open a terminal or a desktop, sign a release or a command, change who is trusted, renew its own certificate, or act on machines outside its scope. The agent refuses these whatever the trust file says, because the kind of account decides (`fleet::Rights`; `tst_server_approver::aStolenServerCanDoNoMore`, `tst_approvers::everyActionHasARight`).
-- **Who can make it sign.** A session of an admin, by password or company sign-in. Never the shared token. It takes a second factor shown in the last 15 minutes ([accounts.md](accounts.md#a-fresh-code-for-what-the-server-approves), `tst_accounts_api::signingTakesAFreshCode`); a company sign-in counts when the provider says that it used one. The server takes changes, not documents, makes them itself and records who asked. A limit per person and one for all.
+- **Who can make it sign.** A session of an admin, by password or company sign-in. It takes a second factor shown in the last 15 minutes ([accounts.md](accounts.md#a-fresh-code-for-what-the-server-approves), `tst_accounts_api::signingTakesAFreshCode`); a company sign-in counts when the provider says that it used one. The server takes changes, not documents, makes them itself and records who asked. A limit per person and one for all.
 - **A stolen admin session** makes nothing of this happen by itself; in the 15 minutes after a code was shown it can. Then it can change versions (not to older ones), rollouts, everyday settings (whether scripts, terminals or screen sharing are allowed, and whether the person is asked) and assign granted software. A stolen password is enough where the account has no second factor yet, because the thief can set one up. Running a script or opening a session still takes a person's key. It leaves entries in the record, which the same server keeps.
 - **Requests for certificates** pass through the untrusted server. *Renew all* grants only those signed with a key the trust file lists; two for one account block each other. A new account, a renewal without proof and one with a rival are granted only with the fingerprint typed as the key's owner reads it out (`certs::ReadOut`); the console and `updraftctl` don't show it before it fits. The server prints its own at start, where its owner reads it. Eight characters can be hit on purpose with some four billion tries, so the whole one is shown afterwards ([stolen.md](stolen.md#what-the-console-believes)).
 - **The trust file comes back** through `POST /admin/trust`, which takes only what the root signed, with a higher serial, made from the files that are there.
@@ -132,7 +132,7 @@ A server with a signing account is deliberately more than a relay. The formats a
 - **The key file.** Only the server's account may read its folder, and the server does not start otherwise. The key is not encrypted there; whoever is that account, or root, has it.
 
 ## Staged rollouts (design review, not an audit of the code)
-- **Who signs.** Each ring is an ordinary signed policy edit or signed commands. One signature covers one ring: nothing is signed ahead, and there is no unattended mode: neither a saved key nor the server signs a ring without a person's click on that ring. The server gained one read-only view (`GET /admin/rollout`, admin token) of outcomes it already stored; it keeps no plan and cannot advance one.
+- **Who signs.** Each ring is an ordinary signed policy edit or signed commands. One signature covers one ring: nothing is signed ahead, and there is no unattended mode: neither a saved key nor the server signs a ring without a person's click on that ring. The server gained one read-only view (`GET /admin/rollout`) of outcomes it already stored; it keeps no plan and cannot advance one.
 - **The gate is in the signer** (`publish::RingApproval`), not in a button: it asks the state machine again with results fetched for this signature, and refuses a halted, waiting or soaking plan unless a reason is given. The reason, what it overrode and the failures it accepted are recorded in the plan.
 - **What a hostile relay can do.** It reports the outcomes a ring is judged by, and the time. It can make a bad ring look healthy, hide failures or stall a rollout. Without a signing account it cannot sign, so the most it gains is a publisher who signs the next ring on false figures. A stolen code that is still good lets made-up machines join and do the same, as many as it is for. Keep soak times long enough to notice by other means, and look at the canaries yourself.
 - **Editing the policy.** The policy file must verify with the signing key before it is edited, so a file somebody tampered with is never signed over. Edits that would move machines outside the ring at once (a lower version, or another version still part-way) are refused.
@@ -170,7 +170,7 @@ code on every machine. How it works is in [central-control.md](central-control.m
 - Someone who may sign a release and a policy can put code on every machine: packages run install scripts, and two people are asked for commands only. Give those rights to few, or to different accounts.
 - An action that runs code and is left out of `require_cosign` undoes the rest: as root it can rewrite the config.
 - Two signatures add nothing if nobody reads first, or if both accounts are on one laptop.
-- Keys are not wiped from memory (O11). Anyone with the admin token can decline what waits.
+- Keys are not wiped from memory (O11). Any operator can deny what waits.
 - **A setup program checks alone, years later perhaps.** The signature of a package brings the trust file of that day along, and counts when that account could sign releases at the time it states. So an installer
   can't know that a key was stolen afterwards, and whoever has such a key can date a signature back into the time its certificate was good. Replace installers that people still download, and code-sign them.
 - Changing the root, and releases that outlive the certificate that signed them, come with rotation.
@@ -248,15 +248,15 @@ How it works: [central-control.md](central-control.md#at-the-computer).
 
 ## The server's record and its export (design review, not an audit of the code)
 - **Limits.** The record comes from the server alone: whoever runs the server, or can write its database, can
-  add, change or drop entries, and it is not signed or chained. It helps an owner who trusts their server to see what an admin token was used for. The
+  add, change or drop entries, and it is not signed or chained. It helps an owner who trusts their server to see what each account was used for. The
   console and `updraftctl` label it so. Sending it to a webhook or syslog on another machine keeps a copy the server cannot take back.
-- **Who acted** is the account, or "shared admin token", as the server saw it; the caller's address is not recorded. The key that signed a command is named only
+- **Who acted** is the account, as the server saw it; the caller's address is not recorded. The key that signed a command is named only
   and marks it as checked when the server was started with `--root` and the signature counts. Without it, the server passes on commands signed with any key.
 - **What stays out.** Tokens, script text, output, rule contents, request paths and addresses. Refused requests name a fixed route, never
   text the caller chose. Reasons and names are cut to size and stripped of control characters; the readers refuse a page that has any.
 - **Flooding.** Anyone who can reach the server can cause refusals: 10 a minute are listed, the rest counted, separately for machines that could not prove themselves, wrong admin
   tokens and refused admin requests, so a stranger cannot crowd out what happens to an admin. Reads of the same thing are
-  listed once per 10 minutes. An admin token can still fill the record with pushes (at most 500 stored commands) and rule changes.
+  listed once per 10 minutes. An operator can still fill the record with pushes (at most 500 stored commands) and rule changes.
 - **Webhook.** https only (http to this machine, never through a proxy), no redirects, no user name in the address, HMAC-SHA256 over the exact body. A receiver must check the
   signature before parsing, and should refuse an `id` it has already seen: a copied request can be sent again. The address is never printed (it may hold a token). The secret file should be readable by
   the server's account only; the server does not check that. A slow or dead receiver costs at most 1000 waiting entries and never holds up a request.
@@ -329,7 +329,7 @@ How it works: [central-control.md](central-control.md#at-the-computer).
 - **Not covered:** eight slow clients can hold every place on the sharing machine; others then download as before.
 
 ## Alerts by mail and webhook (design review, not an audit of the code)
-- **Where the server connects to** is chosen by an admin signed in as a person, never with the shared token. That admin can make it connect to any host and port with SMTP, or post to any https address, also inside your network;
+- **Where the server connects to** is chosen by an admin signed in as a person. That admin can make it connect to any host and port with SMTP, or post to any https address, also inside your network;
   the answer says whether that worked and the mail server's own words, cut to one line. Give the admin role to nobody you would not tell that.
 - **Encryption.** STARTTLS is required, not tried: a server, or somebody in between, that leaves it out gets neither the password nor a mail. Certificates are checked against the system's. Without encryption only to this computer.
 - **The password** is in the database (readable by the server's account only), is not shown again, and goes only to the host, port, encryption and user it was entered with. The webhook's secret is kept the same way.
@@ -363,7 +363,7 @@ How it works: [central-control.md](central-control.md#at-the-computer).
 - **More than 7 days, or for good,** needs the right `unlimited-time`. The machine checks it, so the server can't lengthen a time.
 
 ## Metrics (design review, not an audit of the code)
-- **A token of its own**, from a file, at least 16 characters, refused at start when it equals the report or admin token. It ends up in a monitoring system's
+- **A token of its own**, from a file, at least 16 characters, and good for `/metrics` alone. It ends up in a monitoring system's
   config, so it opens `/metrics` only. Without one the path does not exist. Wrong tokens go into the server's record like others.
 - **Totals only.** Rule ids, product names and versions are label values and are escaped; nothing names a machine. With one machine on a version, a total of 1 still says that it exists.
 - **Load.** An answer is given again for 15 seconds, so scraping cannot hold the server's lock.
@@ -373,7 +373,7 @@ How it works: [central-control.md](central-control.md#at-the-computer).
   targets a tag or a condition: the console and `updraftctl` turn them into named machines, show those, and sign the names. Compliance was the server's word before too.
 - **A machine can't tag itself.** A `tag.` fact in a report is dropped.
 - **An exception can't become permanent or a pass.** It needs a reason and an end within a year, changes only a failure, is counted apart, and ends when the rule's test changes.
-- **Forgetting deletes for good**, so it needs a person's admin account, never the shared token, and is in the server's record with that person's name.
+- **Forgetting deletes for good**, so it needs an admin's sign-in, and is in the server's record with that person's name.
   The machine has to join again with a new code before it can report.
 - **Notes and reasons** are free text that viewers can read. The record says that they changed, not what they say. CSV files are readable only by their owner.
 
@@ -642,7 +642,7 @@ How it works: [central-control.md](central-control.md#at-the-computer).
   off, on a machine-wide agent; but it can't ask for a session, which takes a person's key. `locks` in `agent.json` keep them as the owner wants.
 - **What a leaked key with that right can do.** With `ask` on: put a question on the screen of a machine whose owner turned this on.
   With an `ask: false` that counts (below): use the session or macro at once, under a banner, for at most `max_minutes`, until
-  the screen is locked. With `unattended`: also at a locked screen, though a password is still needed to get past it. It also needs the admin token to reach the relay.
+  the screen is locked. With `unattended`: also at a locked screen, though a password is still needed to get past it. It also needs an operator's sign-in to reach the relay.
 - **The tray app does not obey a socket.** It holds the permission to capture and type, so whoever it believes has both. (An
   independent review found that it believed anyone who answered on `<ipc_name>-desk`; this is the fix.) It asks the
   operating system who serves the socket before it sends anything: root for the machine-wide agent's name, this user or root for
@@ -732,7 +732,7 @@ How it works: [central-control.md](central-control.md#at-the-computer).
   contents are recorded nowhere, only who, when, how long and how many bytes. It is off by default and a setting of its own. An admin can turn it on from the console, and so can a stolen server; opening one takes a
   person's key all the same. `"locks": ["terminal"]` keeps it off.
 - **What a leaked key with that right can do.** Open a shell on every machine whose owner turned this on, if the thief can also reach the
-  relay with an operator's sign-in or the admin token. The key's holder can choose the relay's address only within the host of
+  relay with an operator's sign-in. The key's holder can choose the relay's address only within the host of
   the owner's own `report.url`.
 - **Two people.** Where `require_cosign` names any action, the agent opens no terminal at all: a shell could do the same alone, and edit the agent's config.
 - **Nobody is asked.** The agent runs the shell itself, also where nobody is logged in. The Updraft app says so afterwards if it runs.
@@ -824,8 +824,8 @@ How it works: [central-control.md](central-control.md#at-the-computer).
   releases, by names without `..`, separators, colons or a leading dot, whose real path is inside the folder; never `.key` or `.pem` (`tst_update_folder`, with random requests). Each old-style port serves nothing else.
   Gopher connections are limited in number (128, 16 per address) and time.
 - **Uploads into that folder** (`--updates-upload`, off by default; `Repository`) begin with a manifest whose signature must count for the right `release`. Only the files it names are taken, each up to its signed size, into a hidden
-  folder; they are moved into place when their SHA-256 is right, the manifest last. Names go through the same check as what is handed out. A published release can only get more systems, never other files, whoever signs it. Operators and the
-  shared token may upload, because the signature decides; removing a release and uploading pictures need a person's admin account. The folder's size, the disk's free space and the number of waiting uploads are limited (`tst_repository`).
+  folder; they are moved into place when their SHA-256 is right, the manifest last. Names go through the same check as what is handed out. A published release can only get more systems, never other files, whoever signs it. Operators and admins
+  may upload, because the signature decides; removing a release and uploading pictures need a person's admin account. The folder's size, the disk's free space and the number of waiting uploads are limited (`tst_repository`).
 - **Pictures** come from programs and files nobody checked (`libs/pictures`, `packager::AppPicture`), on the computer of whoever publishes. Sizes are checked before anything is decoded; PNGs are read by libpng; `.ico`, `.icns` and program resources by bounded readers
   with mutation tests (`tst_pictures`). Machines take only a PNG whose frame is small enough and whose hash is in the signed catalogue. Old systems get a bitmap of one fixed size, with nothing in it to parse.
 - **The clock** decides whether a policy has expired. Whoever can set it back can keep an old policy alive, but not one with a lower serial.
@@ -841,7 +841,7 @@ How it works: [central-control.md](central-control.md#at-the-computer).
 
 ## Fleet server accounts and sign-in (design review, not an audit of the code)
 
-Accounts replace the admin token everyone shared ([accounts.md](accounts.md)). They decide who may use the fleet server's admin
+Accounts ([accounts.md](accounts.md)) are the only way in: the admin token that everyone shared is gone, with its switch, its option and its key in `server.json` (an old one is refused, not skipped). They decide who may use the fleet server's admin
 API, and who may have the server sign (above). No agent sees an account, a role or a session.
 
 - **One door.** `AccountsApi::admit` checks every `/admin/` request against one table before a handler runs; what is not in the table is
@@ -857,10 +857,10 @@ API, and who may have the server sign (above). No agent sees an account, a role 
 - **Codes.** TOTP steps and recovery codes are used up by one conditional statement, so two requests cannot share one.
 - **Sessions.** 32 random bytes, stored as SHA-256, only in the `Authorization` header, refused over plain HTTP except from loopback (by
   the socket's address; `X-Forwarded-For` counts only from a proxy in `trusted_proxies`, and `X-Forwarded-Proto: http` from one is refused). A web page cannot sign in: a request with an `Origin` is refused. The console's polling does not keep a session alive (`tst_session_quick::anUnattendedConsoleSignsOut`).
-- **Switches fail closed.** If the database cannot say whether the shared token, company sign-in only or a required second factor is on, the strict answer counts.
+- **Switches fail closed.** If the database cannot say whether company sign-in only or a required second factor is on, the strict answer counts.
 - **No way to lock everyone out.** Each change runs in a transaction that first writes a guard row and is undone if it would leave no enabled
   admin with a password. The same code serves the API and the local command.
-- **The shared token** cannot manage accounts, so a leaked one cannot turn itself into a lasting account.
+- **No token without a session** opens anything, also on a server that has no accounts yet (`tst_accounts_api::aTokenWithoutASessionIsRefused`). The first admin is made on the server's machine. `updraftctl` takes a session from `UPDRAFT_FLEET_SESSION`; it ends like every other.
 - **One fleet server cannot use a sign-in meant for another.** A hostile server could pass each step on to a real one. The redirect path carries a tag
   of the server's address, which the provider enforces: it sends the browser there and nowhere else, and redeems the code only for the same redirect.
   The verifier carries a digest of the address too, and the client checks the challenge and redirect in the address it opens. Those two checks alone are
@@ -912,13 +912,12 @@ Accepted, or open:
   - **What stays:** a person can be talked into allowing a hostile program that has a harmless name. The page shows the host it comes from and where it goes back to; there is no list of allowed hosts. A program on the person's own computer can claim to be any other there.
 - **An added signature counts for nothing.** An envelope may carry more signatures than needed. One of an automation account on a person's command is dropped, or it would be named as a signer and get the script's output.
 
-## Pushing again, and signing in with a token (design review, not an audit of the code)
+## Pushing again (design review, not an audit of the code)
 - **A repeated command is a new one.** The server gives back the old envelope; the console checks its signature over the raw bytes against the keys this computer
   knows, and its id against the one asked for, before it reads anything. So a server can hold a command back, but not put another in its place. The new
   command has its own serial, expiry and signature, and is asked about. A push to everyone or to a group goes to
   whoever that is now, and the question says so.
 - **Reading an envelope needs the operator role** and is recorded, because a script's text is in it. Encrypted scripts can't be repeated.
-- **The admin token** is checked with the server before it is saved, and goes to the secret store only.
 - **`fleet init`** turns nothing optional on but the machine's name in its reports, and never writes over a file. **`fleet doctor`** only reads what the server has; it names the owner's setting but cannot change it.
 
 ## Updraft's own parts (design review, not an audit of the code)

@@ -8,7 +8,6 @@
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
-#include "updraft/base/SecretPrompt.h"
 #include "updraft/base/ServiceHost.h"
 #include "updraft/base/ServiceLog.h"
 #include "updraft/base/Text.h"
@@ -30,11 +29,10 @@ updraft::base::CommandLine FleetServerMain::commandLine()
 
     line.sayVersion();
     line.add(
-            {
-                "config", "file",
-                "Settings file (JSON: bind, port, data, db_url, admin_token, tls, tls_key, updates, sso); made with fresh tokens when missing.",
-                ""
-            })
+    {
+        "config", "file",
+        "Settings file (JSON: bind, port, data, db_url, tls, tls_key, updates, sso); made when missing.", ""
+    })
         .add({ "service", "", "Run under the Windows Service Control Manager." })
         .add(
         {
@@ -44,11 +42,6 @@ updraft::base::CommandLine FleetServerMain::commandLine()
         .add({ "bind", "address", "Address to listen on (default 127.0.0.1).", "127.0.0.1" })
         .add({ "port", "port", "Port (0 = any free port).", "8444" })
         .add({ "data", "file", "SQLite file for the reports (default: in memory).", "" })
-        .add(
-        {
-            "admin-token-file", "file",
-            "File with the shared admin token, - = standard input (accounts are better: updraftfleetd user add).", ""
-        })
         .add(
             {
                 "mcp", "",
@@ -139,8 +132,8 @@ bool FleetServerMain::options(const updraft::base::CommandLine& c, FleetServer::
 
     takeTexts(c, o);
     takeSwitches(c, o);
-    return readPorts(c, o, err) && readAdminToken(c, o, err) && readProxies(c, o, err) && fitTogether(c, *o, err) &&
-           updates(c, &o->updates, err) && uploads(c, o, err) && HousekeepingOptions::read(c, o, err);
+    return readPorts(c, o, err) && readProxies(c, o, err) && fitTogether(c, *o, err) && updates(c, &o->updates, err) &&
+           uploads(c, o, err) && HousekeepingOptions::read(c, o, err);
 }
 
 void FleetServerMain::takeTexts(const updraft::base::CommandLine& c, FleetServer::Options* o)
@@ -217,26 +210,6 @@ void FleetServerMain::takeSwitches(const updraft::base::CommandLine& c, FleetSer
     {
         o->desk.on = true;
     }
-}
-
-bool FleetServerMain::readAdminToken(const updraft::base::CommandLine& c, FleetServer::Options* o, std::string* err)
-{
-    if (!c.isSet("admin-token-file"))
-    {
-        return true;
-    }
-
-    const auto token = updraft::base::SecretPrompt::fromFile(c.value("admin-token-file"), err);
-
-    if (!token)
-    {
-        *err = "--admin-token-file: " + *err;
-
-        return false;
-    }
-
-    o->adminToken = *token;
-    return true;
 }
 
 bool FleetServerMain::readProxies(const updraft::base::CommandLine& c, FleetServer::Options* o, std::string* err)
@@ -395,7 +368,6 @@ void FleetServerMain::sayWhereUpdatesAre(const FleetServer::Options& o, const Fl
 void FleetServerMain::notes(const FleetServer::Options& o, FleetServer& server)
 {
     bool admins = false;
-    bool shared = false;
 
     const auto lookAtAccounts = [&]
     {
@@ -403,21 +375,16 @@ void FleetServerMain::notes(const FleetServer::Options& o, FleetServer& server)
         {
             admins = admins || a.localAdmin();
         }
-
-        shared = !o.adminToken.empty() && server.accounts().store().isOn("shared_token", true, false);
     };
 
     server.exclusively(lookAtAccounts);
 
-    if (!admins && !shared)
-    {
-        std::cerr << "note: nobody can use the admin API yet; add an admin: updraftfleetd user add NAME --role admin\n";
-    }
-
-    if (shared)
+    if (!admins)
     {
         std::cerr
-            << "note: the shared admin token is on, so nobody can tell who did what; give each person an account (updraftfleetd user add), then turn it off (user shared-token off)\n";
+            << (FleetServer::databaseUrl(o) == "sqlite::memory:"
+                    ? "note: nobody can sign in: this server keeps nothing, accounts included; give it a database (--data FILE)\n"
+                    : "note: nobody can sign in yet; add an admin: updraftfleetd user add NAME --role admin, with this server's --config, --data or --db-url\n");
     }
 
     if (o.accounts.sso)

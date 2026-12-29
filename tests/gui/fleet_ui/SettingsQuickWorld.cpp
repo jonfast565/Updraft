@@ -3,6 +3,7 @@
 #include "../../../apps/updraft-fleet-server/FleetServer.h"
 #include "../support/FleetServerTest.h"
 #include "../support/QuickLook.h"
+#include "support/AdminSession.h"
 #include "support/Test.h"
 #include "updraft/fleet_ui/FleetEvents.h"
 #include "updraft/fleet_ui/FleetWindow.h"
@@ -45,10 +46,9 @@ SettingsQuickWorld::SettingsQuickWorld()
     UPDRAFT_TRY(w()->isActive(), 5000);
 }
 
-void SettingsQuickWorld::connect()
+void SettingsQuickWorld::connect(accounts::Role role)
 {
     FleetServer::Options options;
-    options.adminToken = "admin";
     options.rootFile = root("server-root.pem", fleet).toStdString();
     options.updates.folder = path("updates");
 
@@ -59,7 +59,21 @@ void SettingsQuickWorld::connect()
     QString err;
 
     REQUIRE_MESSAGE(FleetServerTest::start(*server, &err), qPrintable(err));
-    REQUIRE(core.connectWithToken(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server->port())), "admin").isEmpty());
+
+    const auto takeRole = [&]
+    {
+        auto admin = server->accounts().store().byName(test::TestAdmin::kName).value();
+        admin.role = role;
+
+        REQUIRE(server->accounts().store().save(admin));
+    };
+
+    server->exclusively(takeRole);
+
+    fleet_client::Session session = test::AdminSession::get();
+    session.role = accounts::Roles::name(role);
+
+    core.session()->signedIn(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server->port())), session);
     UPDRAFT_TRY(client.connected(), 10000);
 }
 

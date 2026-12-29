@@ -3,10 +3,11 @@
 // | Description: The console's page of schedules, with scheduled scripts and the results machines    |
 // |              report for them.                                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ScriptWorld.h"
+#include "support/TestAdmin.h"
 #include "updraft/fleet_ui/SchedulesDesk.h"
 
 #include <QJsonDocument>
@@ -54,6 +55,7 @@ struct SchedulesQuickBench : test::ScriptWorld
     base::Json newest() const
     {
         return (*base::Json::parse(
-            test::Fetch::run("GET", base().toStdString() + "/admin/commands", "admin", "").body))["commands"][0];
+            test::Fetch::run("GET", base().toStdString() + "/admin/commands", ::updraft::test::TestAdmin::kToken, "")
+                .body))["commands"][0];
     }
 };

@@ -3,7 +3,7 @@
 // | Description: An in-process fleet server with accounts for the tests, with cheap password hashes  |
 // |              and a clock they move.                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The fleet server with accounts, for the suites: in process on an ephemeral loopback port, the cheapest password
@@ -18,6 +18,7 @@
 #include "support/Suite.h"
 #include "support/Teardowns.h"
 #include "support/Test.h"
+#include "support/TestAdmin.h"
 #include "support/TestMachines.h"
 #include "support/Wait.h"
 #include "updraft/accounts/AccountRules.h"
@@ -47,7 +48,6 @@ public:
 
     explicit AccountsServer(const std::string& dataFile = {}, const std::string& dbUrl = {})
     {
-        m_options.adminToken = "shared";
         m_options.dataFile = dataFile;
         m_options.dbUrl = dbUrl;
 
@@ -99,6 +99,14 @@ public:
     void stop() { m_server.reset(); }
 
     FleetServer& server() { return *m_server; }
+
+    // An admin who is signed in, for what a suite looks up or changes on the side. It counts as an admin with a
+    // password.
+    std::string anAdmin()
+    {
+        TestAdmin::of(*m_server);
+        return TestAdmin::kToken;
+    }
 
     std::string base() const { return "http://127.0.0.1:" + std::to_string(m_server->port()); }
 

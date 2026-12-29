@@ -3,7 +3,7 @@
 // | Description: The console's settings page on a computer of its own, walked through by clicks and  |
 // |              keys.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../../apps/updraft-fleet-server/FleetServer.h"
@@ -39,7 +39,7 @@ struct SettingsQuickWorld : Computer
 
     SettingsQuickWorld();
 
-    void connect();
+    void connect(accounts::Role role = accounts::Role::Admin); // signed in as TestAdmin, with that role
 
     void publish(const test::TestFleet& f) const
     {

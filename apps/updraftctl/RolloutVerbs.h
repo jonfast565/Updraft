@@ -3,7 +3,7 @@
 // | Description: The updraftctl commands for staged rollouts: plans, their progress, halting and     |
 // |              recalling a version.                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "PackagesOption.h"
@@ -52,8 +52,7 @@ private:
 public:
     explicit RolloutVerbs(const base::CommandLine& p)
         : m_p(p),
-          m_store(p.isSet("dir") ? base::Fs::absolutePath(p.value("dir")) : publish::PlanStore::defaultDir()),
-          m_token(p.value("token-file"))
+          m_store(p.isSet("dir") ? base::Fs::absolutePath(p.value("dir")) : publish::PlanStore::defaultDir())
     {}
 
     int create();
@@ -132,7 +131,6 @@ private:
 
     const base::CommandLine& m_p;
     publish::PlanStore m_store;
-    std::string m_token;
     rollout::Inventory m_inventory;
     rollout::Observation m_seen;
 };

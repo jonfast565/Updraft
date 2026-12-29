@@ -685,15 +685,15 @@ public:
         UPDRAFT_COMPARE(QuickLook::text(world.w(), "publishToken"), QString());
     }
 
-    // Whom the server tells is for a person's admin account: the shared token is refused, and the page says so.
-    void alertsNeedAPerson()
+    // Whom the server tells is for an admin, and the page says so to everybody else.
+    void alertsNeedAnAdmin()
     {
         SettingsQuickWorld world;
 
         world.open("alerts");
         UPDRAFT_COMPARE(QuickLook::text(world.w(), "alertsWords"), QString("Sign in to the fleet server first."));
-        world.connect();
-        UPDRAFT_TRY(QuickLook::text(world.w(), "alertsWords").contains("person's admin account"), 5000);
+        world.connect(accounts::Role::Viewer);
+        UPDRAFT_TRY(QuickLook::text(world.w(), "alertsWords").contains("Needs the admin role"), 5000);
         REQUIRE(!QuickLook::item(world.w(), "alertsSave"));
     }
 
@@ -919,7 +919,7 @@ UPDRAFT_CASE(TstSettingsQuick, aNewKeyApprovesOnceItHasItsCertificate)
 UPDRAFT_CASE(TstSettingsQuick, fieldsAreCheckedAsTheyAreEdited)
 UPDRAFT_CASE(TstSettingsQuick, policiesGoToAFolder)
 UPDRAFT_CASE(TstSettingsQuick, aTokenStaysSecret)
-UPDRAFT_CASE(TstSettingsQuick, alertsNeedAPerson)
+UPDRAFT_CASE(TstSettingsQuick, alertsNeedAnAdmin)
 UPDRAFT_CASE(TstSettingsQuick, aSwitchAppliesAtOnce)
 UPDRAFT_CASE(TstSettingsQuick, colorsAreChangedInTheirSheet)
 UPDRAFT_CASE(TstSettingsQuick, lighterSessionsAreOffUntilTurnedOn)

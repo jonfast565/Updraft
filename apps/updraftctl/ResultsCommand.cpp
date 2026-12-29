@@ -29,8 +29,8 @@ namespace
 constexpr int kUsage = 2;
 const char* const kGroupOutput = "group-output"; // push: --group already names host groups
 const char* const kUsageText =
-    "usage: updraftctl fleet results --server URL --token-file FILE COMMAND... [--wait [--timeout T]] [--format text|csv|json] [--group] [--out FILE]\n"
-    "       updraftctl fleet results --token-file FILE --rollout ID [--ring N] ...     (a staged rollout as a whole, or one ring)\n"
+    "usage: updraftctl fleet results --server URL COMMAND... [--wait [--timeout T]] [--format text|csv|json] [--group] [--out FILE]\n"
+    "       updraftctl fleet results --rollout ID [--ring N] ...     (a staged rollout as a whole, or one ring)\n"
     "exit code: 0 all succeeded, 3 some failed, 4 some did not run or never answered, 5 stopped waiting, 1 and 2 as elsewhere\n";
 
 }
@@ -120,12 +120,6 @@ CommandLine ResultsCommand::options()
     CommandLine line("updraftctl fleet results", "What a push came to on every machine");
 
     line.add({ "server", "url", "Fleet server base URL (a rollout knows its own)", "" })
-        .add(
-            {
-                "token-file", "file",
-                "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)",
-                ""
-            })
         .add(
             {
                 "key", "file",

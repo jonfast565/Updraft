@@ -1,5 +1,7 @@
 #include "TrustFileServer.h"
 
+#include "support/TestAdmin.h"
+
 #include "support/Fetch.h"
 #include "support/FleetServerTest.h"
 
@@ -8,7 +10,6 @@
 TrustFileServer::TrustFileServer()
 {
     FleetServer::Options options;
-    options.adminToken = "admin";
     options.updates.folder = updates.path();
 
     server = std::make_unique<FleetServer>(options);
@@ -21,7 +22,9 @@ TrustFileServer::TrustFileServer()
 base::Json TrustFileServer::trustOf(const std::string& machine) const
 {
     const base::Json all =
-        base::Json::parse(test::Fetch::run("GET", url() + "/admin/machines", "admin", {}).body).value_or(base::Json());
+        base::Json::parse(
+            test::Fetch::run("GET", url() + "/admin/machines", ::updraft::test::TestAdmin::kToken, {}).body)
+            .value_or(base::Json());
     for (const base::Json& one : all["machines"].array())
     {
         if (one["id"].asString() == machine)

@@ -23,7 +23,7 @@ const char* const kUsage =
     "usage: updraftfleetd user add NAME --role viewer|operator|admin [--name \"Display Name\"] [--temporary] WHERE\n"
     "       updraftfleetd user list WHERE\n"
     "       updraftfleetd user enable|disable|reset-password|reset-2fa NAME WHERE\n"
-    "       updraftfleetd user shared-token|sso-only on|off WHERE\n"
+    "       updraftfleetd user sso-only on|off WHERE\n"
     "WHERE is the server's own --config FILE, --data FILE or --db-url URL. A password is asked for, or read from standard input.\n";
 
 }
@@ -38,7 +38,7 @@ CommandLine UserCommand::commandLine()
         .add({ "role", "role", "add: viewer, operator or admin", "" })
         .add({ "name", "text", "add: the person's name, as shown to others", "" })
         .add({ "temporary", "", "add: the password must be changed at the first sign-in", "" })
-        .positionals(1, 2, "add|list|enable|disable|reset-password|reset-2fa|shared-token|sso-only [NAME|on|off]");
+        .positionals(1, 2, "add|list|enable|disable|reset-password|reset-2fa|sso-only [NAME|on|off]");
     return line;
 }
 
@@ -212,9 +212,9 @@ int UserCommand::act(const CommandLine& line, AccountStore& store, Admin& admin)
     {
         problem = add(line, admin, what);
     }
-    else if ((verb == "shared-token" || verb == "sso-only") && (what == "on" || what == "off"))
+    else if (verb == "sso-only" && (what == "on" || what == "off"))
     {
-        problem = setting(admin, verb, what);
+        problem = companyOnly(admin, what);
     }
     else if (const auto it = onAccount.find(verb); it != onAccount.end() && !what.empty())
     {
@@ -322,14 +322,13 @@ std::string UserCommand::list(const AccountStore& store)
     return {};
 }
 
-std::string UserCommand::setting(Admin& admin, const std::string& name, const std::string& value)
+std::string UserCommand::companyOnly(Admin& admin, const std::string& value)
 {
-    const std::string why = admin.setSettings({ { name == "sso-only" ? "sso_only" : "shared_token", value == "on" } },
-                                              { "local command", "" });
+    const std::string why = admin.setSettings({ { "sso_only", value == "on" } }, { "local command", "" });
 
     if (why.empty())
     {
-        std::cout << name << ": " << value << "\n";
+        std::cout << "sso-only: " << value << "\n";
     }
 
     return why;

@@ -3,7 +3,7 @@
 // | Description: Which machine a name means is the fleet server's word until a person vouched for    |
 // |              it.                                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "SealedCommand.h"
@@ -19,7 +19,7 @@ class NamedMachines
 {
 public:
     // What can't be found out is a doubt, never an error.
-    static NamedMachines read(const updraft::base::CommandLine& p, const SealedCommand::Server& server);
+    static NamedMachines read(const updraft::base::CommandLine& p, const std::string& server);
 
     std::string name(const std::string& id) const;  // "" = the server has none
     std::string doubt(const std::string& id) const; // "" = somebody vouched that this machine is called that

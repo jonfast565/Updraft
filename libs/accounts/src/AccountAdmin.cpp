@@ -55,18 +55,9 @@ std::string AccountAdmin::broken(bool hadAdmin) const
         return "company sign-in only needs one enabled admin with a password, as a way in when the provider is down";
     }
 
-    if (localAdmins() > 0)
-    {
-        return {};
-    }
-
-    if (hadAdmin)
-    {
-        return "this is the last enabled admin with a password; add another first";
-    }
-
-    return sharedTokenOn() ? std::string()
-                           : "without the shared admin token there must be an enabled admin with a password";
+    return hadAdmin && localAdmins() == 0
+               ? std::string("this is the last enabled admin with a password; add another first")
+               : std::string();
 }
 
 std::string AccountAdmin::guarded(const std::function<std::string()>& change)
@@ -415,7 +406,7 @@ std::string AccountAdmin::setSettings(const std::map<std::string, bool>& values,
 {
     static const std::vector<std::string> known =
     {
-        "shared_token", "access_keys", "sso_only", "require_2fa_viewer", "require_2fa_operator", "require_2fa_admin"
+        "access_keys", "sso_only", "require_2fa_viewer", "require_2fa_operator", "require_2fa_admin"
     };
 
     std::string detail;

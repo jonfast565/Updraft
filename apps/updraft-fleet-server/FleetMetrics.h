@@ -2,7 +2,7 @@
 // | File:        FleetMetrics.h                                                                      |
 // | Description: GET /metrics for a Prometheus server: totals only.                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "MachineStore.h"
@@ -29,7 +29,7 @@ public:
     FleetMetrics(std::string token, std::mutex& lock, updraft::db::Database& db, const MachineStore& machines,
                  std::function<std::size_t()> agents);
     // Why a token cannot be used, "" when it can.
-    static std::string problem(const std::string& token, const std::string& adminToken);
+    static std::string problem(const std::string& token);
 
     bool allowed(const updraft::http::Request& r) const { return updraft::http::HttpServer::bearerMatches(r, m_token); }
 

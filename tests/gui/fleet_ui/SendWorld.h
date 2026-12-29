@@ -3,13 +3,14 @@
 // | Description: The console's sheet for sending commands, on a real server with a lab and a lobby   |
 // |              machine.                                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../../apps/updraft-fleet-server/FleetServer.h"
 #include "support/Fetch.h"
 #include "support/Operator.h"
 #include "support/Test.h"
+#include "support/TestAdmin.h"
 #include "support/ThisComputer.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/fleet_ui/SendDesk.h"
@@ -44,7 +45,6 @@ struct SendWorld
         [this]
         {
             FleetServer::Options options;
-            options.adminToken = "admin";
             options.rootFile =
                 file("root.pem", QByteArray::fromStdString(fleet.root.front().pem())).toStdString();
             options.updates.folder = dir.filePath("updates").toStdString();
@@ -99,7 +99,8 @@ struct SendWorld
 
     int count(const char* path, const char* list) const
     {
-        return int((*base::Json::parse(test::Fetch::run("GET", base().toStdString() + path, "admin").body))[list]
+        return int((*base::Json::parse(
+            test::Fetch::run("GET", base().toStdString() + path, ::updraft::test::TestAdmin::kToken).body))[list]
                        .array()
                        .size());
     }

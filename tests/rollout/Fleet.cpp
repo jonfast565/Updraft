@@ -5,6 +5,7 @@
 #include "support/Answered.h"
 #include "support/Process.h"
 #include "support/Test.h"
+#include "support/TestAdmin.h"
 #include "support/TestMachines.h"
 #include "support/TestUtil.h"
 #include "support/Vouching.h"
@@ -23,7 +24,6 @@ Fleet::Fleet(const Publisher& pub)
 {
     FleetServer::Options options;
     options.http.port = 0;
-    options.adminToken = "admin";
 
     m_server = std::make_unique<FleetServer>(options);
 
@@ -31,6 +31,7 @@ Fleet::Fleet(const Publisher& pub)
 
     REQUIRE_MESSAGE(m_server->start(&why), why.c_str());
     updraft::test::TestMachines::of(*m_server);
+    updraft::test::TestAdmin::of(*m_server);
 }
 
 void Fleet::add(int count, const std::vector<std::string>& groups)
@@ -145,7 +146,7 @@ std::vector<std::string> Fleet::pollCommands(const std::string& outcome)
 std::pair<int, std::string> Fleet::ctl(std::vector<std::string> args, const std::string& dir, bool yes) const
 {
     args.insert(args.begin(), { "fleet", "rollout" });
-    args.insert(args.end(), { "--dir", dir, "--token-file", ::updraft::test::tokenFile("admin") });
+    args.insert(args.end(), { "--dir", dir });
 
     test::Process process;
     base::Environment env = base::Environment::system();

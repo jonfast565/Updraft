@@ -62,7 +62,6 @@ private:
     static void noteAddress(const FleetServer::Options& options, const FleetServer& server);
     static void takeTexts(const updraft::base::CommandLine& c, FleetServer::Options* o);
     static void takeSwitches(const updraft::base::CommandLine& c, FleetServer::Options* o);
-    static bool readAdminToken(const updraft::base::CommandLine& c, FleetServer::Options* o, std::string* err);
     static bool readProxies(const updraft::base::CommandLine& c, FleetServer::Options* o, std::string* err);
     static bool readPorts(const updraft::base::CommandLine& c, FleetServer::Options* o, std::string* err);
     static bool fitTogether(const updraft::base::CommandLine& c, const FleetServer::Options& o, std::string* err);

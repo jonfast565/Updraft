@@ -279,8 +279,7 @@ void PolicyEdit::warnFromFleet() const
 
     std::string why;
     const auto summary = FleetCommand::summary(
-        m_p.value("fleet-server"), FleetCommand::tokenFor(m_p.value("fleet-server"), m_p.value("fleet-token-file")),
-        m_args[0], m_channel, 7, &why);
+        m_p.value("fleet-server"), FleetCommand::tokenFor(m_p.value("fleet-server")), m_args[0], m_channel, 7, &why);
 
     if (!summary)
     {
@@ -616,8 +615,8 @@ int PolicyEdit::ask(const std::string& madeFor, const PolicyChanges& changes) co
     const base::Json body = base::Json()
                                 .set("base", madeFor.empty() ? std::string() : base::Crypto::sha256Hex(madeFor))
                                 .set("changes", changes.toJson());
-    const auto answer = FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("fleet-token-file")),
-                                           "POST", "/admin/policy", body.dump(), &why);
+    const auto answer =
+        FleetCommand::call(server, FleetCommand::tokenFor(server), "POST", "/admin/policy", body.dump(), &why);
 
     if (!answer)
     {

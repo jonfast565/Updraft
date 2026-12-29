@@ -2,6 +2,7 @@
 // what machines are told.
 #include "ApprovalBench.h"
 #include "Says.h"
+#include "support/CtlSession.h"
 #include "support/Process.h"
 #include "support/TestCatalogue.h"
 #include "support/TestUtil.h"
@@ -503,7 +504,6 @@ public:
         const std::string olga = bench.s->token("olga");
         const std::string vera = bench.s->token("vera");
         const std::string adam = bench.s->token("adam");
-        const std::string shared = bench.s->options().adminToken;
         const char* full =
             R"([{"id":"full","name":"Full","where":"disk.free < 10 GB and tag.spare.set == true"},{"id":"idle","name":"Idle","where":"disk.free < 1 GB"}])";
 
@@ -513,7 +513,7 @@ public:
         const std::string at =
             bench.made(R"({"packages":["fix"],"target":{"tags":["kiosk"],"smart":["full"]},"standing":true})");
 
-        for (const std::string& who : { olga, vera, shared })
+        for (const std::string& who : { olga, vera })
         {
             UPDRAFT_COMPARE(bench.make(R"({"packages":["fix"],"target":{"all":true}})", 100, who).status, 403);
             UPDRAFT_COMPARE(bench.s->call("DELETE", at, who).status, 403);
@@ -526,20 +526,16 @@ public:
             UPDRAFT_COMPARE(bench.s->call("GET", at, who).status, 200);
         }
 
-        for (const std::string& who : { olga, shared })
+        for (const char* list : { "[]", R"(["kiosk","spare"])" })
         {
-            for (const char* list : { "[]", R"(["kiosk","spare"])" })
-            {
-                const auto tags = bench.tags(id(1), list, who);
+            const auto tags = bench.tags(id(1), list, olga);
 
-                REQUIRE_MESSAGE((tags.status == 403 && Text::contains(tags.text, "decides which software")), tags.text);
-            }
-
-            REQUIRE(bench.tags(id(1), R"(["kiosk","free"])", who).status == 200); // any other tag as ever
-            UPDRAFT_COMPARE(bench.groups(R"([{"id":"full","name":"Full","where":"disk.free < 1000 GB"}])", who).status,
-                            403);
+            REQUIRE_MESSAGE((tags.status == 403 && Text::contains(tags.text, "decides which software")), tags.text);
         }
 
+        REQUIRE(bench.tags(id(1), R"(["kiosk","free"])", olga).status == 200); // any other tag as ever
+        UPDRAFT_COMPARE(bench.groups(R"([{"id":"full","name":"Full","where":"disk.free < 1000 GB"}])", olga).status,
+                        403);
         REQUIRE(
             bench
                 .groups(R"([{"id":"full","name":"Quite full","where":"disk.free < 10 GB and tag.spare.set == true"}])",
@@ -684,9 +680,9 @@ public:
 
         const auto run = [&](std::vector<std::string> args)
         {
+            test::CtlSession::use(bench.admin);
             args.insert(args.begin(), "fleet");
-            args.insert(args.end(),
-                        { "--server", bench.s->base(), "--token-file", ::updraft::test::tokenFile(bench.admin) });
+            args.insert(args.end(), { "--server", bench.s->base() });
 
             test::Process process;
 

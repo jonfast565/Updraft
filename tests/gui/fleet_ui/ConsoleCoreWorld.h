@@ -3,7 +3,7 @@
 // | Description: The console's core without a window, on a real server, noting what it asks, says    |
 // |              and notifies.                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../../apps/updraft-fleet-server/FleetServer.h"
@@ -11,6 +11,7 @@
 #include "Ring.h"
 #include "support/Fetch.h"
 #include "support/Test.h"
+#include "support/TestAdmin.h"
 #include "support/Vouching.h"
 #include "updraft/base/Fs.h"
 #include "updraft/db/Database.h"
@@ -81,7 +82,7 @@ struct ConsoleCoreWorld
 
     test::Fetch::Answer call(const std::string& method, const std::string& path, const std::string& body = {}) const
     {
-        return test::Fetch::run(method, base() + path, "admin", body);
+        return test::Fetch::run(method, base() + path, ::updraft::test::TestAdmin::kToken, body);
     }
 
     void report(const std::string& entry) const

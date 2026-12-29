@@ -3,13 +3,14 @@
 // | Description: A fleet that wants two people, with a truthful server that holds their commands for |
 // |              one machine.                                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../apps/updraft-fleet-server/FleetServer.h"
 #include "Answer.h"
 #include "support/Fetch.h"
 #include "support/Operator.h"
+#include "support/TestAdmin.h"
 #include "support/TestUtil.h"
 #include "TwoPeopleMachine.h"
 
@@ -33,7 +34,7 @@ struct Honest : TwoPeopleMachine
 
     Answer call(const std::string& method, const std::string& path, const std::string& body = {}) const
     {
-        const auto result = test::Fetch::run(method, url() + path, "admin", body);
+        const auto result = test::Fetch::run(method, url() + path, ::updraft::test::TestAdmin::kToken, body);
 
         return { result.status, base::Json::parse(result.body).value_or(base::Json()) };
     }

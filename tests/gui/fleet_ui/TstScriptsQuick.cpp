@@ -2,6 +2,7 @@
 // back, against a real in-process fleet server. UPDRAFT_SCREENSHOTS=<dir> saves the views in light and dark mode.
 #include "Refresher.h"
 #include "ScriptWorld.h"
+#include "support/TestAdmin.h"
 #include "updraft/bundle/BundleMaker.h"
 #include "updraft/fleet/TaskRun.h"
 #include "updraft/fleet_ui/ApprovedScripts.h"
@@ -479,7 +480,8 @@ public:
 
         const auto call = [&](const char* method, const std::string& path, const std::string& body)
         {
-            return test::Fetch::run(method, world.base().toStdString() + path, "admin", body);
+            return test::Fetch::run(method, world.base().toStdString() + path, ::updraft::test::TestAdmin::kToken,
+                                    body);
         };
 
         const auto posted = call("POST", "/admin/drafts", draft.dump());

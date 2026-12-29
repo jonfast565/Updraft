@@ -75,21 +75,25 @@ FleetClient::FleetClient(io::Scheduler& scheduler, io::HttpClient& http)
 
 FleetClient::~FleetClient() = default;
 
-std::string FleetClient::setServer(const std::string& base, const std::string& adminToken)
+std::string FleetClient::setServer(const std::string& base)
+{
+    return setSession(base, {});
+}
+
+std::string FleetClient::setSession(const std::string& base, const Session& session)
 {
     if (std::string why = ApiCalls::checkServer(base); !why.empty())
     {
         return why;
     }
 
-    if (adminToken.find_first_of("\r\n") != std::string::npos)
+    if (session.token.find_first_of("\r\n") != std::string::npos)
     {
-        return "The admin token must be a single line.";
+        return "The session token must be a single line.";
     }
 
     m_base = base;
-    m_token = adminToken;
-    m_person = false;
+    m_token = session.token;
     m_renewAt.reset();
     m_renewing = false;
     m_replacing = std::make_shared<Replacing>();
@@ -99,18 +103,6 @@ std::string FleetClient::setServer(const std::string& base, const std::string& a
     {
         openLine(); // with the new sign-in
     }
-
-    return {};
-}
-
-std::string FleetClient::setSession(const std::string& base, const Session& session)
-{
-    if (std::string why = setServer(base, session.token); !why.empty())
-    {
-        return why;
-    }
-
-    m_person = !session.shared;
 
     if (session.renewIn)
     {
@@ -418,7 +410,7 @@ bool FleetClient::replacesSession(const std::string& path)
 
 void FleetClient::answered(int status, const Json& body, bool replaces)
 {
-    if (status == 401 && m_person)
+    if (status == 401 && !m_token.empty())
     {
         if (!replaces && m_replacing->open > 0)
         {
@@ -485,7 +477,7 @@ void FleetClient::renewed(int status, const Json& b)
     }
 }
 
-// A 401 for a person: due for renewal, or over.
+// A 401 for who is signed in: due for renewal, or over.
 void FleetClient::refused(const Json& body)
 {
     if (body["renew"].asBool())
@@ -567,7 +559,7 @@ void FleetClient::noteStatus(int status)
 
     if (status == 401)
     {
-        return setConnected(false, "The server refused the admin token.");
+        return setConnected(false, "Sign in to the fleet server first.");
     }
 
     if (status >= 200 && status < 300)

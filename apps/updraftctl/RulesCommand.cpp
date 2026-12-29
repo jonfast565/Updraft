@@ -35,7 +35,7 @@ constexpr std::int64_t kMaxFile = 64 * 1024 * 1024;
 const char* const kUsageText =
     "usage: updraftctl fleet rules check FILE [--json]\n"
     "       updraftctl fleet rules reference\n"
-    "       updraftctl fleet rules put FILE --server URL --token-file FILE        (adds the rules, or replaces those with the same id)\n"
+    "       updraftctl fleet rules put FILE --server URL        (adds the rules, or replaces those with the same id)\n"
     "       updraftctl fleet rules from-osv PATH ... --ecosystem Debian:13 --package SOURCE[=INSTALLED] ... [--group G] [--unfixed]\n"
     "       updraftctl fleet rules from-osv PATH ... --ecosystem npm --product PACKAGE=PRODUCT ...\n";
 
@@ -216,14 +216,7 @@ int RulesCommand::put(const std::vector<std::string>& args)
 {
     CommandLine line("updraftctl fleet rules put", "Sends rules to the fleet server");
 
-    line.add({ "server", "url", "Fleet server base URL", "" })
-        .add(
-            {
-                "token-file", "file",
-                "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)",
-                ""
-            })
-        .positionals(1, 1, "FILE");
+    line.add({ "server", "url", "Fleet server base URL", "" }).positionals(1, 1, "FILE");
 
     std::string why;
 
@@ -247,7 +240,7 @@ int RulesCommand::put(const std::vector<std::string>& args)
     }
 
     const std::string server = line.value("server");
-    const std::string token = FleetCommand::tokenFor(server, line.value("token-file"));
+    const std::string token = FleetCommand::tokenFor(server);
 
     // as the server sent it: what is cleaned for a terminal would change the scripts of the rules that stay
     const auto now = FleetCommand::callRaw(server, token, "GET", "/admin/rules", {}, &why);

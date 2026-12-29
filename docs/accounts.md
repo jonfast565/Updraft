@@ -1,7 +1,7 @@
 # Accounts and signing in to the fleet server
 
-Each person who uses the fleet server can have an account of their own, with a role, instead of one admin token that
-everybody shares. People sign in with a password and an authenticator code, or through their company's identity provider
+Each person who uses the fleet server has an account of their own, with a role. There is no other way in: no token that
+several people share, and a server without accounts lets nobody in. People sign in with a password and an authenticator code, or through their company's identity provider
 (OpenID Connect).
 
 **What signing in does and does not do.** It decides who may use the fleet server's admin API: who sees machines, reads a
@@ -102,14 +102,6 @@ So do new recovery codes, demoting an admin, forgetting a machine whose tags dec
 - With company accounts only, and a provider that never says how people signed in, make one admin with a password on the server: `updraftfleetd user add NAME --role admin`.
 - **Limit:** it helps against a stolen password or session, not against a stolen server.
 
-## The shared admin token
-
-`--admin-token-file` also works, for a server without accounts. It can never cause an approval by the server. Whoever uses it shows as "shared admin token" wherever an action
-is attributed, and the server recommends accounts when it starts. It can do everything an operator can; accounts and
-settings need a person's admin account, so a leaked token cannot make itself a lasting one. Turn it off on the Accounts page or with
-`updraftfleetd user shared-token off`. The server refuses that while there is no enabled admin with a password. The
-machines are not concerned: each proves itself with a key of its own ([central-control.md](central-control.md#machines)).
-
 ## Access keys
 
 A person with a password can make keys that let a program, such as an AI client, use the server's `/mcp` in their name: with ticks for what it may do, and an end date.
@@ -127,15 +119,16 @@ updraftctl fleet whoami --server https://fleet.example.com
 updraftctl fleet logout --server https://fleet.example.com
 ```
 
-After that the other `fleet` commands need no `--token-file`. An explicit `--token-file` or `UPDRAFT_FLEET_TOKEN` still wins, and then the
-secret store is not touched.
+The other `fleet` commands, and `policy`, `release` and `cert` with a fleet server, use that sign-in.
+
+**Without a secret store** (a container, a build server) put the token of a session into `UPDRAFT_FLEET_SESSION`. It wins over the saved sign-in, and the store is not touched.
+`POST /admin/session` with `{"user": …, "password": …}` answers with it as `token`; with a second factor it answers with a step, which `POST /admin/session/code` takes with the code.
+It is a session like any other: it ends after 12 hours unused and after 7 days, and with the password or the role.
 
 The console and `updraftctl` keep the session in the macOS Keychain, the Windows Credential Manager or, on Linux, the Secret
 Service (GNOME Keyring, KWallet) through `libsecret`. They share it, so signing out in one signs out the other, and macOS may ask
 once whether the other program may read it. Without a store the console keeps the session in memory and says so, and
-`updraftctl fleet login` refuses. It is never written to a settings file. A shared token that an older console kept in its settings
-file moves to the store at the first start; without a store it stays where it was. It has an entry of its own there: signing in as a person and
-out again keeps it, and **Use the admin token** in the sign-in sheet, with the field left empty, uses it. **Forget the token** removes it.
+`updraftctl fleet login` refuses. It is never written to a settings file.
 
 ## Company sign-in (single sign-on)
 

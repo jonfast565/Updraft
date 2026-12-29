@@ -68,14 +68,9 @@ fleet_client::FleetClient::Listener QtFleetClient::listener()
     return listener;
 }
 
-QString QtFleetClient::setServer(const QUrl& base, const QByteArray& adminToken)
+QString QtFleetClient::setServer(const QUrl& base)
 {
-    if (!base.isValid() || base.isRelative())
-    {
-        return QStringLiteral("The server address must be an https URL.");
-    }
-
-    return QString::fromStdString(m_client.setServer(base.toEncoded().toStdString(), adminToken.toStdString()));
+    return setSession(base, {});
 }
 
 QString QtFleetClient::setSession(const QUrl& base, const fleet_client::Session& session)

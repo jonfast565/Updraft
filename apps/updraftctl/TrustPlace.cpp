@@ -23,12 +23,6 @@ void TrustPlace::add(base::CommandLine* p)
         "Work with the trust file and the requests on this fleet server; what changes is published there", ""
     })
         .add(
-            {
-                "token-file", "file",
-                "File with the token for --server, - = standard input (default: your sign-in; only an admin can change something)",
-                ""
-            })
-        .add(
         {
             "round", "file",
             "Instead of --server: what `cert status --server URL --out FILE` wrote, where the root is kept offline", ""
@@ -40,8 +34,7 @@ std::optional<Json> TrustPlace::ask(const std::string& method, const std::string
 {
     const std::string server = m_p.value("server");
 
-    return FleetCommand::callRaw(server, FleetCommand::tokenFor(server, m_p.value("token-file")), method, path, body,
-                                 why);
+    return FleetCommand::callRaw(server, FleetCommand::tokenFor(server), method, path, body, why);
 }
 
 std::optional<RenewalRound> TrustPlace::read(std::string* why) const

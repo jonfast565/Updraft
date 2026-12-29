@@ -69,12 +69,6 @@ int AutomationCommand::run(const std::vector<std::string>& args)
         "Whether the fleet server approves commands without a person, for AI clients. stop: at once, and what no machine has fetched yet is taken back. resume: for admins");
 
     line.add({ "server", "url", "Fleet server base URL", "" })
-        .add(
-            {
-                "token-file", "file",
-                "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)",
-                ""
-            })
         .add({ "json", "", "Print the server's answer", "" })
         .positionals(0, 1, "[stop|resume]");
 
@@ -106,7 +100,7 @@ int AutomationCommand::run(const std::vector<std::string>& args)
     }
 
     const std::string server = line.value("server");
-    const std::string token = FleetCommand::tokenFor(server, line.value("token-file"));
+    const std::string token = FleetCommand::tokenFor(server);
     const auto answer = words.empty()
                             ? FleetCommand::call(server, token, "GET", "/admin/automation", {}, &why)
                             : FleetCommand::call(server, token, "POST", "/admin/automation/" + words[0], "{}", &why);

@@ -153,7 +153,7 @@ std::string CatalogEdit::place()
 
     if (m_to.kind == publish::Destination::Kind::Server)
     {
-        m_token = FleetCommand::tokenFor(m_to.server, m_p.value("fleet-token-file"));
+        m_token = FleetCommand::tokenFor(m_to.server);
     }
 
     if (m_to.kind != publish::Destination::Kind::GitHub)
@@ -506,9 +506,8 @@ int CatalogEdit::ask(const std::string& madeFor, const publish::CatalogChanges& 
     const base::Json body = base::Json()
                                 .set("base", madeFor.empty() ? std::string() : base::Crypto::sha256Hex(madeFor))
                                 .set("changes", changes.toJson());
-    const auto answer =
-        FleetCommand::call(m_to.server, FleetCommand::tokenFor(m_to.server, m_p.value("fleet-token-file")), "POST",
-                           "/admin/catalog", body.dump(), &why);
+    const auto answer = FleetCommand::call(m_to.server, FleetCommand::tokenFor(m_to.server), "POST", "/admin/catalog",
+                                           body.dump(), &why);
 
     if (!answer)
     {

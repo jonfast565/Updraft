@@ -3,7 +3,7 @@
 // | Description: The console without its window: who is signed in, whose signatures count, what      |
 // |              waits for a second signature, and every request that changes something.             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/Rights.h"
@@ -79,7 +79,6 @@ public:
     void setStage(Stage stage) { m_stage = std::move(stage); }
 
     bool operatorOrSay(); // whether the role allows changes; if not, says why
-    QString connectWithToken(const QUrl& url, const QByteArray& token); // the shared admin token; why not, or ""
 
     // Approve `command` with `key` and send it through the server; a notice says how it went, and `done` hears it too.
     // A script is encrypted for its machines (PrivateScripts::To).
@@ -164,7 +163,7 @@ public:
 
     QJsonObject machineById(const QString& id) const;
     void askHowToWake(const QStringList& machines);
-    QString whyNotForget() const; // "" for an admin who signed in as a person
+    QString whyNotForget() const; // "" for an admin
     static QString forgetQuestion(const QStringList& names);
     void forget(const QStringList& machines); // for good; the window has asked
     using Found = std::function<void(const QString& problem, const QStringList& ids, int undetermined)>;

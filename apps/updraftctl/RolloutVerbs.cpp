@@ -189,7 +189,7 @@ int RolloutVerbs::advance()
 
     if (!proposal.machines.empty())
     {
-        NamedMachines::read(m_p, { currentPlan->server, m_token }).show(proposal.machines);
+        NamedMachines::read(m_p, currentPlan->server).show(proposal.machines);
 
         if (!Question::yes("Approve it for them?"))
         {
@@ -378,7 +378,7 @@ int RolloutVerbs::saveNew(rollout::Plan* p, const char* what)
 
     std::cout << what << " " << p->id << "  " << p->name << "\n";
 
-    if (FleetCommand::tokenFor(p->server, m_token).empty())
+    if (FleetCommand::tokenFor(p->server).empty())
     {
         std::cerr << "note: not signed in, so the fleet was not checked (updraftctl fleet login)\n";
         return kOk;
@@ -427,8 +427,8 @@ bool RolloutVerbs::observe(const rollout::Plan& p, std::string* why)
     }
 
     const auto machines =
-        FleetCommand::call(p.server, FleetCommand::tokenFor(p.server, m_token), "GET", "/admin/machines", {}, why);
-    const auto results = machines ? FleetCommand::call(p.server, FleetCommand::tokenFor(p.server, m_token), "GET",
+        FleetCommand::call(p.server, FleetCommand::tokenFor(p.server), "GET", "/admin/machines", {}, why);
+    const auto results = machines ? FleetCommand::call(p.server, FleetCommand::tokenFor(p.server), "GET",
                                                        rollout::Evidence::path(p), {}, why)
                                   : std::nullopt;
 
@@ -460,9 +460,9 @@ int RolloutVerbs::approveRing(const rollout::Plan& p, const std::optional<publis
     }
 
     std::string why;
-    const auto commands = p.command ? FleetCommand::call(p.server, FleetCommand::tokenFor(p.server, m_token), "GET",
-                                                         "/admin/commands", {}, &why)
-                                    : std::optional<base::Json>(base::Json());
+    const auto commands =
+        p.command ? FleetCommand::call(p.server, FleetCommand::tokenFor(p.server), "GET", "/admin/commands", {}, &why)
+                  : std::optional<base::Json>(base::Json());
 
     if (!commands)
     {
@@ -489,7 +489,7 @@ int RolloutVerbs::approveRing(const rollout::Plan& p, const std::optional<publis
         [&](fleet::Command c)
         {
             std::string no;
-            const auto prepare = SealedCommand::prepare(m_p, { p.server, m_token }, &no);
+            const auto prepare = SealedCommand::prepare(m_p, p.server, &no);
 
             return prepare ? prepare->seal({ std::move(c), {} }, key.key, *trust, false)
                            : fleet::BuiltCommand{ std::nullopt, no };
@@ -543,8 +543,8 @@ int RolloutVerbs::send(rollout::Plan* p, const std::vector<std::string>& envelop
         std::string why;
         bool refused = false;
 
-        if (FleetCommand::call(p->server, FleetCommand::tokenFor(p->server, m_token), "POST", "/admin/commands",
-                               envelopes[i], &why, &refused))
+        if (FleetCommand::call(p->server, FleetCommand::tokenFor(p->server), "POST", "/admin/commands", envelopes[i],
+                               &why, &refused))
         {
             p->confirm(ids[i]);
             std::cout << "queued " << ids[i] << "\n";

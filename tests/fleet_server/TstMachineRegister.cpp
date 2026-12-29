@@ -79,7 +79,7 @@ public:
         UPDRAFT_COMPARE(bench.join(&other, forTwo).status, 200);
 
         // the server knows neither half of a code that would let it make one up, and the list shows no secret
-        const std::string all = bench.s.call("GET", "/admin/enrolment", "shared").text;
+        const std::string all = bench.s.call("GET", "/admin/enrolment", bench.s.anAdmin()).text;
 
         REQUIRE(Text::contains(all, one.hash()));
 
@@ -113,8 +113,8 @@ public:
             UPDRAFT_COMPARE(bench.join(&hand, code).status, i < 3 ? 200 : 403);
         }
 
-        UPDRAFT_COMPARE(bench.s.call("DELETE", "/admin/enrolment/codes/" + code.hash(), "shared").status, 200);
-        UPDRAFT_COMPARE(bench.s.call("DELETE", "/admin/enrolment/codes/" + code.hash(), "shared").status, 404);
+        UPDRAFT_COMPARE(bench.s.call("DELETE", "/admin/enrolment/codes/" + code.hash(), bench.s.anAdmin()).status, 200);
+        UPDRAFT_COMPARE(bench.s.call("DELETE", "/admin/enrolment/codes/" + code.hash(), bench.s.anAdmin()).status, 404);
     }
 
     void nobodyTakesAMachinesPlace()
@@ -197,8 +197,8 @@ public:
 
         UPDRAFT_COMPARE(elsewhere.post("/v1/report", body, hand.header("/v1/report", body)).status, 401);
         UPDRAFT_COMPARE(bench.post("/v1/report", body, {}).body["code"].asString(), std::string("not-enrolled"));
-        REQUIRE(
-            Text::contains(bench.s.call("GET", "/admin/audit?after=0&limit=100", "shared").text, "machine-enrolled"));
+        REQUIRE(Text::contains(bench.s.call("GET", "/admin/audit?after=0&limit=100", bench.s.anAdmin()).text,
+                               "machine-enrolled"));
     }
 
     void shuttingOutWorksAtOnce()
@@ -413,7 +413,8 @@ public:
 
         const auto vouch = [&](const std::string& text)
         {
-            return bench.s.call("POST", "/admin/machines/" + kOne + "/vouch", "shared", Json().set("vouch", text))
+            return bench.s
+                .call("POST", "/admin/machines/" + kOne + "/vouch", bench.s.anAdmin(), Json().set("vouch", text))
                 .status;
         };
 

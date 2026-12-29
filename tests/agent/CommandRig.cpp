@@ -1,5 +1,7 @@
 #include "CommandRig.h"
 
+#include "support/TestAdmin.h"
+
 #include "../../apps/updraft-fleet-server/FleetServer.h"
 #include "../../apps/updraft-fleet-server/FleetSummary.h"
 #include "Http.h"
@@ -29,7 +31,6 @@ FleetServer::Options CommandRig::serverOptions(std::uint16_t port)
     FleetServer::Options options;
     options.http.port = port;
     options.http.maxRequest = 256 * 1024;
-    options.adminToken = "admin";
     options.keepBodies = true;
 
     return options;
@@ -83,8 +84,8 @@ std::string CommandRig::send(updraft::fleet::Command c)
                                                f.keys.secretKey);
     }
 
-    const auto answer =
-        Http::request("POST", base->resolved(::updraft::test::Url("/admin/commands")), "admin", f.sign(c));
+    const auto answer = Http::request("POST", base->resolved(::updraft::test::Url("/admin/commands")),
+                                      ::updraft::test::TestAdmin::kToken, f.sign(c));
 
     return answer.status == 200 ? c.id : std::string();
 }

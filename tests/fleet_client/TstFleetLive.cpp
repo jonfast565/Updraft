@@ -66,7 +66,6 @@ class TstFleetLive
         {
             fleet_client::Session session;
             session.token = token;
-            session.shared = token == "shared";
 
             UPDRAFT_COMPARE(client.setSession(s.base(), session), std::string());
             client.startPolling(1h); // so that only the line brings anything
@@ -128,7 +127,7 @@ public:
 
         Console console;
 
-        console.start(server, "shared");
+        console.start(server, server.anAdmin());
         REQUIRE(console.client.transport() == live::Transport(transport));
 
         int hints = 0;
@@ -142,7 +141,7 @@ public:
 
         test::Wait::wait(400);
         hints = 0;
-        UPDRAFT_COMPARE(server.call("POST", "/admin/commands", "shared", *Json::parse(command(5))).status, 200);
+        UPDRAFT_COMPARE(server.call("POST", "/admin/commands", server.anAdmin(), *Json::parse(command(5))).status, 200);
         UPDRAFT_TRY_COMPARE(console.commands, 1, 17000); // a slow server is asked at most 15 s apart
         UPDRAFT_TRY(hints >= 1, 2000);
         test::Wait::wait(300);
@@ -162,7 +161,7 @@ public:
 
         Console console;
 
-        console.start(server, "shared");
+        console.start(server, server.anAdmin());
 
         const auto until = std::chrono::steady_clock::now() + 1500ms;
         int reports = 0;

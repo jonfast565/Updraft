@@ -6,6 +6,7 @@
 #include "support/Fetch.h"
 #include "support/Process.h"
 #include "support/Test.h"
+#include "support/TestAdmin.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/ScratchDir.h"
@@ -667,7 +668,7 @@ public:
         {
             const auto result = test::Fetch::run(
                 "GET", fleet.url() + "/admin/rollout?product=acme-app&version=2.1.0&after=" + std::to_string(after),
-                "admin", "");
+                ::updraft::test::TestAdmin::kToken, "");
             std::map<std::string, std::string> by;
             const Json reply = *Json::parse(result.body);
 
@@ -714,7 +715,7 @@ public:
         const Publisher pub;
         Fleet fleet(pub);
 
-        const auto get = [&](const std::string& path, const std::string& token = "admin")
+        const auto get = [&](const std::string& path, const std::string& token = ::updraft::test::TestAdmin::kToken)
         {
             return test::Fetch::run("GET", fleet.url() + path, token, "").status;
         };
@@ -724,7 +725,9 @@ public:
         UPDRAFT_COMPARE(get("/admin/rollout?product=a"), 400);
         UPDRAFT_COMPARE(get("/admin/rollout?product=a&version=1.0.0&after=x"), 400);
         UPDRAFT_COMPARE(get("/admin/rollout?commands=" + std::string(100, ',')), 400);
-        UPDRAFT_COMPARE(test::Fetch::run("POST", fleet.url() + "/admin/rollout", "admin", "{}").status, 405);
+        UPDRAFT_COMPARE(
+            test::Fetch::run("POST", fleet.url() + "/admin/rollout", ::updraft::test::TestAdmin::kToken, "{}").status,
+            405);
     }
 };
 

@@ -3,7 +3,7 @@
 // | Description: Puts signed releases and icons into the update folder of a fleet server (POST       |
 // |              /admin/uploads, /admin/icons), for an admin or a build system.                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Error.h"
@@ -32,7 +32,7 @@ public:
     {
         std::string server;
         std::string token;
-    }; // its address, and a session or the shared token
+    }; // its address, and a session
 
     struct Host
     {

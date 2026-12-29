@@ -37,7 +37,7 @@ else can write counts. A server on port 0, one with plain HTTP on another addres
 
 Plain `http` is accepted only for `localhost`. The server address is kept in the app's settings, the sign-in in the system's
 secret store (macOS Keychain, Windows Credential Manager, Secret Service on Linux), or in memory where there is none.
-The older way, one shared admin token, still works: **Use the admin token** in the sign-in sheet; see [accounts.md](accounts.md). Agents must opt in to what they share (`report.telemetry`,
+Agents must opt in to what they share (`report.telemetry`,
 `report.commands`; off by default). A machine added with a code sends its name (`report.identify`), others do so only when it is turned on; see the README's "Fleet reports".
 
 The window, the page, the filters and sorting of Machines, and the name you signed in with are as you left them. While a filter
@@ -76,7 +76,7 @@ a rule change or a command was refused because of that, it asks whether to send 
 | Compliance | Rules with their pass, fail and unknown counts, the failing machines with evidence (**Open** goes to the machine, and a machine's findings go to their rule), exceptions, the history, and the rule editor |
 | Activity | **This session**: what happened in this console since it started (connections, commands, rule changes). **Server record**: what the server says every admin did |
 | Settings | The server, the [fleet's root certificate](central-control.md) and accounts, [your saved approval keys](approval-keys.md), where approved policies are [published](#publishing), whom the server [alerts](alerts.md), notifications, colors |
-| Accounts | Admins only. **Signing in**: people, their roles and sessions, second factors, the shared token, company sign-in ([accounts.md](accounts.md)). **Approving**: whose approval counts, requests that wait, **Renew all**, replacing a key ([central-control.md](central-control.md)) |
+| Accounts | Admins only. **Signing in**: people, their roles and sessions, second factors, company sign-in ([accounts.md](accounts.md)). **Approving**: whose approval counts, requests that wait, **Renew all**, replacing a key ([central-control.md](central-control.md)) |
 
 ![Machines](screenshots/console-5-machine-light.png) ![Software](screenshots/catalogue-07-installed-light.png)
 ![Rollouts](screenshots/rollouts-6-commands-light.png) ![Compliance](screenshots/compliance-3-failing-light.png)
@@ -512,7 +512,7 @@ the agent saw after its last snapshot work; "not known" until then. See [vms.md]
 The CLI does the same:
 
 ```
-updraftctl fleet push --server URL --token-file FILE --key KEY --machine ID --action job --op pause --job cmd-1a2b3c4d5e6f7a8b
+updraftctl fleet push --server URL --key KEY --machine ID --action job --op pause --job cmd-1a2b3c4d5e6f7a8b
 updraftctl fleet push ... --machine ID --action vm --op suspend --vm lab01
 updraftctl fleet push ... --machine ID --action vm --op revert --vm lab01 --snapshot before-2-1-0   # asks for the name
 ```
@@ -619,7 +619,7 @@ From the command line: `updraftctl fleet machines --csv` (also with `--where` or
 
 ### Forgetting a machine
 **Forget…** appears when the selected machines are Offline. It deletes what the server keeps about them: facts and their history, what is installed, public
-keys, wake addresses, tags, note and exceptions. It can't be undone, so it needs a person's admin account; the shared token is refused. Install reports and
+keys, wake addresses, tags, note and exceptions. It can't be undone, so it needs an admin's sign-in. Install reports and
 command results stay, because staged rollouts are judged from them, and so do **script output, install logs** and the server's record; the `--keep-…-days` limits remove
 those. The machine no longer counts in the version summary.
 
@@ -645,28 +645,28 @@ replaces the rules with their fixes.
 ## Scripting
 
 ```
-updraftctl fleet login --server URL --user NAME       # or --sso; without it, give --token-file to each command
-updraftctl fleet machines   --server URL --token-file FILE [--json | --csv]
-updraftctl fleet compliance --server URL --token-file FILE [--json | --csv] [--fail-on-noncompliant]
-updraftctl fleet push --server URL --token-file FILE --key KEY --action install --product P --version V --group lab [--dry-run]
-updraftctl fleet rollout create --server URL --token-file FILE --product P --version V --policy-file channels.json --ring 5% --ring 25%,soak=4h --ring everyone
-updraftctl fleet rollout show ID --token-file FILE          # exit 3 when halted
-updraftctl fleet rollout advance ID --token-file FILE --key KEY [--override REASON]
+updraftctl fleet login --server URL --user NAME       # or --sso; the other commands use this sign-in
+updraftctl fleet machines   --server URL [--json | --csv]
+updraftctl fleet compliance --server URL [--json | --csv] [--fail-on-noncompliant]
+updraftctl fleet push --server URL --key KEY --action install --product P --version V --group lab [--dry-run]
+updraftctl fleet rollout create --server URL --product P --version V --policy-file channels.json --ring 5% --ring 25%,soak=4h --ring everyone
+updraftctl fleet rollout show ID          # exit 3 when halted
+updraftctl fleet rollout advance ID --key KEY [--override REASON]
 updraftctl fleet rollout recall ID --key KEY            # takes the version back in every ring
 updraftctl fleet push ... --action run-script --script provision.sh --check done:output-contains:READY
 updraftctl fleet push ... --action run-script --script audit.py --wait --group-output   # then the combined results
-updraftctl fleet results  --server URL --token-file FILE COMMAND... [--wait [--timeout 20m]] [--format text|csv|json] [--group] [--out FILE] [--root FILE [--trust FILE]]
-updraftctl fleet results  --token-file FILE --rollout ID [--ring N]          # a staged rollout as a whole
+updraftctl fleet results  --server URL COMMAND... [--wait [--timeout 20m]] [--format text|csv|json] [--group] [--out FILE] [--root FILE [--trust FILE]]
+updraftctl fleet results  --rollout ID [--ring N]          # a staged rollout as a whole
 updraftctl fleet scripts languages                                       # the table of script languages
 updraftctl fleet push ... --action fetch --url https://mirror.example.com/os.iso --from-file os.iso
 updraftctl fleet push ... --action netboot --profiles profiles.json --machine BOOT_SERVER
 updraftctl fleet push ... --two-people        # leave it waiting for a second person
-updraftctl fleet pending  --server URL --token-file FILE
-updraftctl fleet approve  ID --server URL --token-file FILE --key KEY
-updraftctl fleet deny ID --server URL --token-file FILE
-updraftctl fleet output   --server URL --token-file FILE (--command ID | --log ID) --machine M --follow
-updraftctl fleet installs --server URL --token-file FILE --machine M
-updraftctl fleet help     --server URL --token-file FILE [--take NUMBER | --close NUMBER]     # who asked for help
+updraftctl fleet pending  --server URL
+updraftctl fleet approve  ID --server URL --key KEY
+updraftctl fleet deny ID --server URL
+updraftctl fleet output   --server URL (--command ID | --log ID) --machine M --follow
+updraftctl fleet installs --server URL --machine M
+updraftctl fleet help     --server URL [--take NUMBER | --close NUMBER]     # who asked for help
 updraftctl fleet push ... --action local-account --op admin --account anna --for 60    # administrator for an hour
 ```
 
@@ -787,7 +787,7 @@ script texts, output and install logs that were read, requests refused for their
 and `updraftctl`, not only this one, and survives a restart. It is asked for only while the view is on screen (every 10 seconds).
 
 It is **the server's own record**, and the line at the top says so: the console cannot verify it, and
-whoever runs it can change or lose entries. It names who acted by their account, or *shared admin token* when that was used. *Not checked here*
+whoever runs it can change or lose entries. It names who acted by their account. *Not checked here*
 means the server was not started with the fleet's root certificate (`--root`); agents check every approval
 themselves either way. The view holds the newest 500 entries; `updraftctl fleet audit --after N` reads older ones, and the server can also
 send each entry to a webhook or syslog (README, "Sending the record on").

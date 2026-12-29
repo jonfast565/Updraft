@@ -2,7 +2,7 @@
 // | File:        AccountEvent.h                                                                      |
 // | Description: Something worth keeping about accounts: a sign-in, a failure, a change.             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
@@ -22,7 +22,7 @@ struct AccountEvent
         // "sign-in", "sign-in-failed", "sign-out", "session-ended", "session-renewed", "account-created",
         // "account-changed", ...
         kind;
-    std::string actor;   // who did it: a user name, "shared admin token", "local command", "" when nobody was signed in
+    std::string actor;   // who did it: a user name, "local command", "" when nobody was signed in
     std::string subject; // the account it is about, "" when unknown
     std::string address; // where from, "" for the local command
     std::string detail;  // a short fixed phrase, e.g. "wrong password", "role operator"

@@ -3,7 +3,7 @@
 // | Description: The console's staged rollouts and commands on a real server, with three people who  |
 // |              may approve different things.                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../../apps/updraft-fleet-server/FleetServer.h"
@@ -60,7 +60,6 @@ struct RolloutsQuickWorld
                      base::Fs::writeFileAtomic(path("updates/trust.json.sig"), fleet.sig())));
 
             FleetServer::Options options;
-            options.adminToken = "admin";
             options.rootFile = path("root.pem");
             options.updates.folder = path("updates");
             options.automation = { "bot", path("automation") };

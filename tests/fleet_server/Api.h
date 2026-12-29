@@ -1,12 +1,13 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        Api.h                                                                               |
-// | Description: A running server with an admin token, and updraftctl to talk to it.                 |
+// | Description: A running server with an admin signed in, and updraftctl to talk to it.             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../apps/updraft-fleet-server/FleetServer.h"
 #include "support/Fetch.h"
+#include "support/TestAdmin.h"
 
 #include <doctest/doctest.h>
 
@@ -15,7 +16,7 @@
 
 using namespace updraft;
 
-// A running server with an admin token, and updraftctl to talk to it.
+// A running server with an admin signed in, and updraftctl to talk to it.
 struct Api
 {
     std::unique_ptr<FleetServer> server;
@@ -24,7 +25,7 @@ struct Api
     explicit Api(FleetServer::Options o = {});
 
     test::Fetch::Answer call(const std::string& method, const std::string& path, const std::string& body = {},
-                             const std::string& token = "ADMIN-TOKEN") const
+                             const std::string& token = ::updraft::test::TestAdmin::kToken) const
     {
         return test::Fetch::run(method, base + path, token, body);
     }

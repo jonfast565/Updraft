@@ -6,7 +6,6 @@
 #include <QDesktopServices>
 #include <QEvent>
 #include <QPointer>
-#include <QSettings>
 
 namespace updraft::fleet_ui
 {
@@ -45,42 +44,6 @@ void SessionController::setStore(secret_store::SecretStore* store)
 bool SessionController::openInBrowser(const QUrl& url)
 {
     return QDesktopServices::openUrl(url);
-}
-
-void SessionController::moveOutOfSettings(QSettings& settings, secret_store::SecretStore& store)
-{
-    const std::string token = settings.value("token").toString().toStdString();
-    const std::string server = settings.value("server").toString().toStdString();
-
-    if (token.empty())
-    {
-        return settings.remove("token");
-    }
-
-    // without a lasting store it stays where it was: moving it to memory would lose it
-    if (store.persistent() && SavedSession::keep(store, server, token))
-    {
-        settings.remove("token");
-    }
-}
-
-QString SessionController::leftInSettings(const QSettings& settings, const QUrl& server)
-{
-    const std::string saved = SavedSession::origin(settings.value("server").toString().toStdString());
-
-    return !saved.empty() && saved == SavedSession::origin(server.toEncoded().toStdString())
-               ? settings.value("token").toString()
-               : QString();
-}
-
-void SessionController::rememberServer(QSettings& settings, const QUrl& server, const std::string& tokenInUse)
-{
-    if (leftInSettings(settings, server).toStdString() != tokenInUse)
-    {
-        settings.remove("token");
-    }
-
-    settings.setValue("server", server.toString());
 }
 
 void SessionController::signedIn(const QUrl& server, const Session& session)
@@ -123,16 +86,7 @@ bool SessionController::resume(const QUrl& server)
     return true;
 }
 
-void SessionController::useSharedToken(const QUrl& server, const QByteArray& token)
-{
-    m_ended = false;
-    SavedSession::keep(*m_store, server.toEncoded().toStdString(), token.toStdString());
-    setSession(std::nullopt);
-    emit serverChosen(server);
-    identify();
-}
-
-// Asks the server who the token belongs to. An older server does not know: then it is the shared token.
+// Asks the server who the token belongs to.
 void SessionController::identify()
 {
     const std::string token = m_client->token();
@@ -144,7 +98,7 @@ void SessionController::identify()
             return;
         }
 
-        if (status != 200 && status != 404)
+        if (status != 200)
         {
             return;
         }
@@ -152,19 +106,7 @@ void SessionController::identify()
         Session session = QtFleetClient::sessionOf(body);
         session.token = token;
 
-        if (status == 404)
-        {
-            session.shared = true;
-            session.role = "admin";
-        }
-
-        if (session.shared)
-        {
-            m_client->setServer(m_client->server(),
-                                QByteArray::fromStdString(token)); // a refusal is about the token then, not a session
-            SavedSession::keepShared(*m_store, m_client->server().toEncoded().toStdString(), token);
-        }
-        else if (session.renewIn)
+        if (session.renewIn)
         {
             m_client->setSession(m_client->server(), session);
         }
@@ -187,21 +129,14 @@ void SessionController::askToSignIn(const QUrl& server, const QString& reason)
 void SessionController::signOut()
 {
     const QUrl server = m_client->server();
-    const bool person = m_session && !m_session->shared;
 
-    const auto finish = [this, server, person](const QUrl& also)
+    const auto finish = [this, server](const QUrl& also)
     {
         SavedSession::forget(*m_store, server.toEncoded().toStdString());
 
-        if (!person)
-        {
-            SavedSession::forgetShared(
-                *m_store, server.toEncoded().toStdString()); // "Forget the token"; a person signing out leaves it
-        }
-
         emit forgotten();
         m_client->stopPolling();
-        m_client->setServer(server, {});
+        m_client->setServer(server);
         m_unsent.reset();
         m_ended = false;
         setSession(std::nullopt);
@@ -214,7 +149,7 @@ void SessionController::signOut()
         askToSignIn(server);
     };
 
-    if (!person)
+    if (!m_session)
     {
         return finish({});
     }
@@ -234,7 +169,7 @@ void SessionController::setSession(const std::optional<Session>& session)
 {
     m_session = session;
 
-    if (session && !session->shared)
+    if (session)
     {
         m_lastUser = session->user;
     }
@@ -250,14 +185,13 @@ QString SessionController::label() const
         return QStringLiteral("Not signed in");
     }
 
-    return person() ? QStringLiteral("%1 · %2").arg(QString::fromStdString(m_session->user),
-                                                    QString::fromStdString(m_session->role))
-                    : QString::fromStdString(m_session->label());
+    return QStringLiteral("%1 · %2").arg(QString::fromStdString(m_session->user),
+                                         QString::fromStdString(m_session->role));
 }
 
 void SessionController::showAccount()
 {
-    if (!m_session || m_session->shared)
+    if (!m_session)
     {
         return askToSignIn();
     }

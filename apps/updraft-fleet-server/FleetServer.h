@@ -2,7 +2,7 @@
 // | File:        FleetServer.h                                                                       |
 // | Description: Collects fleet reports from agents and summarises them for admins.                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AccountsApi.h"
@@ -70,11 +70,12 @@ class TestMachines;
 //   poll
 //                       on which an agent hears that a command waits for it (LiveChannel.h). /admin/live is the
 //                       console's.
-//   GET  /admin/fleet?product=P&channel=C&stale_days=N                  (Authorization: Bearer <admin token>)
+//   GET  /admin/fleet?product=P&channel=C&stale_days=N                  (Authorization: Bearer <a session>)
 //                       -> {"products":[{product, machines, versions[], outcomes{}, failures[], rollbacks, stale[],
 //                       newest{},
 //                          ready[{version, reason, machines}], scheduled[{install_at, machines}]}]}
-//   Console API (admin token): GET /admin/machines[?facts=1], GET /admin/machines/<id>[?history=<metric>], GET|PUT
+//   Console API (somebody signed in): GET /admin/machines[?facts=1], GET /admin/machines/<id>[?history=<metric>],
+//   GET|PUT
 //   /admin/rules
 //                       ({"rules":[...]} replaces all or none), GET /admin/compliance, GET /admin/jobs, GET
 //                       /admin/commands/<id>/script (see CommandQueue.h). See MachineStore.h for telemetry entries.
@@ -100,7 +101,7 @@ class TestMachines;
 //   POST /mcp           the admin API as tools for AI clients (McpDoor.h, --mcp)
 //   GET  /health
 //
-// Who may use /admin/: AccountsApi.h (accounts and sessions; the admin token is the old shared one).
+// Who may use /admin/: AccountsApi.h (accounts and sessions).
 //
 // Storage is a database (--db-url sqlite:///file or postgres://...), or one SQLite file (--data); without either the
 // server keeps everything in memory.
@@ -115,7 +116,6 @@ public:
         std::string dataFile;                   // "" = in memory (ignored when dbUrl is set)
         std::string dbUrl;                      // "sqlite:///path" or "postgres://..."; "" = use dataFile
         std::string readyFile;                  // written once it listens; "" = none
-        std::string adminToken;                 // "" = no admin API
         bool mcp = false; // programs with a person's access key may use the admin API at /mcp (McpDoor.h)
         std::string
             // this server's public address: programs may also sign people in on a page (OAuthDoor.h); "" = access keys
@@ -133,7 +133,7 @@ public:
         Repository::Options repository;   // ...and filled over the network; the same
         int oldClientsPort =
             -1; // for systems without TLS (OldClients.h), at updates.bind; -1 = none, 0 = any free port
-        AccountsApi::Options accounts; // adminToken and https are filled in by start()
+        AccountsApi::Options accounts; // https is filled in by start()
         bool keepBodies = false;       // tests: keep every accepted POST body (receivedBodies())
     };
 

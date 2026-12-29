@@ -5,6 +5,7 @@
 #include "OldPc.h"
 #include "OrdersBench.h"
 #include "support/Answered.h"
+#include "support/CtlSession.h"
 #include "support/LyingServer.h"
 #include "support/TestUtil.h"
 #include "updraft/bundle/BundleReader.h"
@@ -603,12 +604,9 @@ public:
 
         const auto fleet = [&](std::vector<std::string> args, const char* answer = "")
         {
+            test::CtlSession::use(bench.admin);
             args.insert(args.begin(), "fleet");
-            args.insert(args.end(),
-                        {
-                            "--server", server.base(), "--token-file", ::updraft::test::tokenFile(bench.admin),
-                            "--root", bench.rootFile, "--key", at("kim.key")
-                        });
+            args.insert(args.end(), { "--server", server.base(), "--root", bench.rootFile, "--key", at("kim.key") });
 
             const auto result = test::Answered::run(UPDRAFTCTL_EXE, std::move(args), answer);
 

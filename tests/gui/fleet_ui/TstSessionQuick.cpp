@@ -143,7 +143,7 @@ public:
 
         UPDRAFT_COMPARE(
             world.s
-                .call("PUT", "/admin/rules", "shared",
+                .call("PUT", "/admin/rules", world.s.anAdmin(),
                       *Json::parse(R"({"rules":[{"id":"disk","title":"Disk","fact":"disk.free_gb","op":"present"}]})"))
                 .status,
             200);
@@ -296,34 +296,6 @@ public:
         REQUIRE(!world.core.session()->ended());
     }
 
-    // Without a keyring the old shared token stays in the settings file, for its own server and nobody else.
-    void aTokenLeftInTheSettingsStaysWithItsServer()
-    {
-        QTemporaryDir dir;
-        QSettings settings(dir.filePath("console.ini"), QSettings::IniFormat);
-
-        const auto fill = [&]
-        {
-            settings.setValue("server", "https://a.example.com");
-            settings.setValue("token", "made-up");
-        };
-
-        fill();
-        UPDRAFT_COMPARE(SessionController::leftInSettings(settings, QUrl("https://a.example.com:443/")),
-                        QString("made-up"));
-        UPDRAFT_COMPARE(SessionController::leftInSettings(settings, QUrl("https://b.example.com")), QString());
-        UPDRAFT_COMPARE(SessionController::leftInSettings(settings, QUrl("http://a.example.com")), QString());
-        SessionController::rememberServer(settings, QUrl("https://a.example.com"), "made-up"); // still the one in use
-        REQUIRE(settings.contains("token"));
-        SessionController::rememberServer(settings, QUrl("https://a.example.com"),
-                                          "a session"); // a person signed in instead
-        REQUIRE(!settings.contains("token"));
-        fill();
-        SessionController::rememberServer(settings, QUrl("https://b.example.com"), "made-up");
-        REQUIRE(!settings.contains("token"));
-        UPDRAFT_COMPARE(settings.value("server").toString(), QString("https://b.example.com"));
-    }
-
     void noTokenIsEverInTheSettingsFile()
     {
         QTemporaryDir dir;
@@ -339,19 +311,7 @@ public:
             return otherFile.readAll();
         };
 
-        SessionQuickLasting keyring;
-        secret_store::MemoryStore none;
         QSettings settings(file, QSettings::IniFormat);
-
-        settings.setValue("server", "https://fleet.example.com");
-        settings.setValue("token", "made-up-shared-token");
-        SessionController::moveOutOfSettings(settings, none); // nowhere lasting to put it: left alone
-        REQUIRE(text(settings).contains("made-up-shared-token"));
-        SessionController::moveOutOfSettings(settings, keyring);
-        REQUIRE(!text(settings).contains("made-up-shared-token"));
-        UPDRAFT_COMPARE(SavedSession::token(keyring, "https://fleet.example.com").value(),
-                        std::string("made-up-shared-token"));
-
         SessionQuickWorld world;
 
         const auto keep = [&]
@@ -362,40 +322,13 @@ public:
 
         const auto onServerChosen = [&](const QUrl& u)
         {
-            SessionController::rememberServer(settings, u, world.client.token());
+            settings.setValue("server", u.toString());
         };
 
         QObject::connect(&world.core, &ConsoleCore::serverChosen, &world.core, onServerChosen);
         world.enter("vera");
         REQUIRE(!keep().contains(QByteArray::fromStdString(world.client.token())));
         REQUIRE(text(settings).contains("127.0.0.1"));
-
-        // the shared token, in the same sheet; a wrong one is said there
-        const auto withToken = [&](const QString& token)
-        {
-            world.ask(world.url());
-            world.click("link");
-            UPDRAFT_COMPARE(world.approving()->step(), int(SignInModel::Token));
-            world.type("token", token);
-            world.click("yes");
-        };
-
-        withToken("wrong");
-        UPDRAFT_TRY_COMPARE(world.problem(), QString("The server refused the admin token."), 5000);
-        world.look("session-4-token");
-        UPDRAFT_COMPARE(world.core.session()->label(), QString::fromUtf8("vera · viewer")); // nothing changed yet
-        world.approving()->back();
-        world.click("no");
-        UPDRAFT_TRY(!QuickLook::item(world.w(), "token") && !QuickLook::item(world.w(), "password"), 5000);
-        withToken("shared");
-        UPDRAFT_TRY(world.core.session()->session() && world.core.session()->session()->shared, 5000);
-        UPDRAFT_COMPARE(world.core.session()->label(), QString("Shared admin token"));
-        REQUIRE(!QuickLook::item(world.w(), "place8")); // Accounts are for a person
-        REQUIRE(!keep().contains("shared"));
-        UPDRAFT_TRY(!QuickLook::item(world.w(), "token"), 5000);
-        withToken({}); // the one last used with this server
-        UPDRAFT_TRY(!QuickLook::item(world.w(), "token"), 5000);
-        REQUIRE(world.core.session()->session()->shared);
     }
 
     // With a fleet server on this computer nobody is asked for its address, nor offered to set one up.
@@ -486,5 +419,4 @@ UPDRAFT_CASE(TstSessionQuick, whatASessionRefusedIsOfferedNotRepeated)
 UPDRAFT_CASE(TstSessionQuick, anEndedSessionWaitsForAnOpenSheet)
 UPDRAFT_CASE(TstSessionQuick, anUnattendedConsoleSignsOut)
 UPDRAFT_CASE(TstSessionQuick, someoneWhoUsesItStays)
-UPDRAFT_CASE(TstSessionQuick, aTokenLeftInTheSettingsStaysWithItsServer)
 UPDRAFT_CASE(TstSessionQuick, noTokenIsEverInTheSettingsFile)
