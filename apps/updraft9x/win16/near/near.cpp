@@ -1,5 +1,6 @@
 // The 16-bit program: it asks Windows for memory, puts the 32-bit part of itself there and lets it work. That part calls Windows
-// through _call16, and Windows calls it through the functions here.
+// through _call16, and Windows calls it through the functions here. Open Watcom compiles it, which knows the C++ of the nineties: so cppherd
+// leaves this folder alone.
 #include "bridge.h"
 
 #include <windows.h>

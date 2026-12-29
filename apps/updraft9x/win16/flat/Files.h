@@ -1,23 +1,18 @@
-// Files and folders through DOS, and what the Win32 calls name with a handle.
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Files.h                                                                             |
+// | Description: The class Files                                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-28                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "Near.h"
+#include "Object.h"
+#include "Registers.h"
 
 #include <windows.h>
 
+// Files and folders through DOS, and what the Win32 calls name with a handle.
 namespace updraft::win16
 {
-
-struct Object
-{
-    enum Kind { Free, File, Find, Program, Event };
-
-    Kind kind;
-    int number;      // a file's, or a program's task
-    int code;        // how a program ended
-    char path[MAX_PATH];
-    unsigned char search[44];
-    bool first;
-};
 
 class Files
 {

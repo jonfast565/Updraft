@@ -3,7 +3,7 @@
 // | Description: For old Windows, tells which version runs and answers what differs between them,    |
 // |              down to file rights.                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "NtFeatures.h"
@@ -21,8 +21,8 @@ public:
     static bool on64Bit(); // this 32-bit program runs on a 64-bit Windows
     static bool shell95(); // the desktop of Windows 95, with shortcuts; Windows and NT 3.x have the Program Manager
     static bool win31();   // Windows 3.1 with Win32s
-    static const char* client();                           // the client's file name
-    static const char* window();  // the program with the window, and the one that uninstalls
+    static const char* client(); // the client's file name
+    static const char* window(); // the program with the window, and the one that uninstalls
     static const char* remover();
     static std::string systemVersion();                    // "4.0.950"
     static bool ended(HANDLE process, DWORD patience);     // waits so many milliseconds for it

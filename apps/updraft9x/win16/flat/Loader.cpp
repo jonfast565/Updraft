@@ -1,4 +1,6 @@
 // Puts the 32-bit program into memory, as Windows 95 would, and starts it.
+#include "Loader.h"
+
 #include "Controls.h"
 #include "Files.h"
 
@@ -16,17 +18,7 @@ namespace
 
 std::uint32_t s_thread[64]; // what fs shows: the chain of handlers, the stack's ends, itself at 0x18
 
-class Loader
-{
-public:
-    static bool run();
-
-private:
-    static char* load(const IMAGE_NT_HEADERS32& head, const IMAGE_SECTION_HEADER* parts);
-    static void move(char* at, const IMAGE_NT_HEADERS32& head);
-    static bool link(char* at, const IMAGE_NT_HEADERS32& head);
-    static bool fail(const char* why, const char* what = "");
-};
+}
 
 bool Loader::fail(const char* why, const char* what)
 {
@@ -75,7 +67,6 @@ void Loader::move(char* at, const IMAGE_NT_HEADERS32& head)
 {
     const IMAGE_DATA_DIRECTORY& all = head.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_BASERELOC];
     const std::uint32_t by = reinterpret_cast<std::uint32_t>(at) - head.OptionalHeader.ImageBase;
-
     for (std::uint32_t done = 0; done < all.Size;)
     {
         const auto* block = reinterpret_cast<const IMAGE_BASE_RELOCATION*>(at + all.VirtualAddress + done);
@@ -98,11 +89,13 @@ void Loader::move(char* at, const IMAGE_NT_HEADERS32& head)
     }
 }
 
+namespace
+{
+
 #ifdef UPDRAFT_TRACE
 extern "C" void traceCall(const char* name, const std::uint32_t* stack)
 {
     static int count = 0;
-
     if (++count < UPDRAFT_TRACE)
     {
         Near::trace(name, stack[1]);
@@ -112,8 +105,9 @@ extern "C" void traceCall(const char* name, const std::uint32_t* stack)
 // Before each function its name is written down.
 std::uint32_t watched(const char* dll, const char* name, const void* to)
 {
-    static const char* const often = " malloc free memcpy memmove memset memcmp strlen strcmp memchr _errno isspace isdigit isalnum tolower toupper islower isupper __mb_cur_max_dll _acmdln_dll _iob _commode_dll _fmode_dll "
-                                     "EnterCriticalSection LeaveCriticalSection InitializeCriticalSection GetLastError ";
+    static const char* const often =
+        " malloc free memcpy memmove memset memcmp strlen strcmp memchr _errno isspace isdigit isalnum tolower toupper islower isupper __mb_cur_max_dll _acmdln_dll _iob _commode_dll _fmode_dll "
+        "EnterCriticalSection LeaveCriticalSection InitializeCriticalSection GetLastError ";
     const char* found = std::strstr(often, name);
     static unsigned char* room = nullptr;
 
@@ -130,29 +124,46 @@ std::uint32_t watched(const char* dll, const char* name, const void* to)
     }
 
     unsigned char* c = room;
-    const auto put = [&c](std::uint32_t v) { std::memcpy(c, &v, 4); c += 4; };
-    *c++ = 0x60;                                    // pusha
-    *c++ = 0x8d; *c++ = 0x44; *c++ = 0x24; *c++ = 32; // lea eax,[esp+32]
+
+    const auto put = [&c](std::uint32_t v)
+    {
+        std::memcpy(c, &v, 4);
+        c += 4;
+    };
+
+    *c++ = 0x60; // pusha
+    *c++ = 0x8d;
+    *c++ = 0x44;
+    *c++ = 0x24;
+    *c++ = 32; // lea eax,[esp+32]
     *c++ = 0x50;
-    *c++ = 0x68; put(reinterpret_cast<std::uint32_t>(name));
-    *c++ = 0xe8; put(reinterpret_cast<std::uint32_t>(&traceCall) - reinterpret_cast<std::uint32_t>(c) - 4);
-    *c++ = 0x83; *c++ = 0xc4; *c++ = 8;
+    *c++ = 0x68;
+    put(reinterpret_cast<std::uint32_t>(name));
+    *c++ = 0xe8;
+    put(reinterpret_cast<std::uint32_t>(&traceCall) - reinterpret_cast<std::uint32_t>(c) - 4);
+    *c++ = 0x83;
+    *c++ = 0xc4;
+    *c++ = 8;
     *c++ = 0x61;
-    *c++ = 0xe9; put(reinterpret_cast<std::uint32_t>(to) - reinterpret_cast<std::uint32_t>(c) - 4);
+    *c++ = 0xe9;
+    put(reinterpret_cast<std::uint32_t>(to) - reinterpret_cast<std::uint32_t>(c) - 4);
     room = c;
     return reinterpret_cast<std::uint32_t>(c - 25);
 }
+
 #else
 std::uint32_t watched(const char*, const char*, const void* to)
 {
     return reinterpret_cast<std::uint32_t>(to);
 }
+
 #endif
+
+}
 
 bool Loader::link(char* at, const IMAGE_NT_HEADERS32& head)
 {
     const std::uint32_t where = head.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress;
-
     for (auto* d = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(at + where); d->Name; ++d)
     {
         for (auto* slot = reinterpret_cast<std::uint32_t*>(at + d->FirstThunk); *slot; ++slot)
@@ -184,7 +195,9 @@ bool Loader::run()
     s_thread[2] = 0;
     s_thread[6] = reinterpret_cast<std::uint32_t>(s_thread);
     Near::call(b.setBase, base, 2);
+
     asm volatile("fninit");
+
     standardFiles();
     std::strcpy(line, b.name);
     std::strcat(line, " ");
@@ -223,8 +236,6 @@ bool Loader::run()
     Near::trace("start", head.OptionalHeader.AddressOfEntryPoint);
     reinterpret_cast<void (*)()>(image + head.OptionalHeader.AddressOfEntryPoint)();
     return true;
-}
-
 }
 
 } // namespace updraft::win16

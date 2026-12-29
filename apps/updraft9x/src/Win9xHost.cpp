@@ -593,8 +593,8 @@ RunResult Win9xHost::runScript(const RunRequest& request)
     if (NtSystem::win31())
     {
         const std::string pif = folder + "\\RUN.PIF";
-        const std::string name = request.output.empty() ? "RUN.BAT" : "OUTER.BAT";
 
+        const std::string name = request.output.empty() ? "RUN.BAT" : "OUTER.BAT";
         if (!Files::write(host, pif, PifFile::text(commandCom(), "/E:4096 /C " + name, folder), &why))
         {
             return failed(why);

@@ -11,9 +11,9 @@ set(_watcom ${CMAKE_COMMAND} -E env "WATCOM=${UPDRAFT_WATCOM}" "PATH=${_tools}:$
 
 # The 32-bit side: no library of any kind, and at a fixed place.
 enable_language(ASM)
-add_library(flat16 OBJECT win16/flat/door.S win16/flat/Near.cpp win16/flat/Libc.cpp win16/flat/Kernel.cpp win16/flat/User.cpp win16/flat/Gdi.cpp win16/flat/Dialogs.cpp win16/flat/Loader.cpp win16/flat/Controls.cpp win16/flat/Controls.h win16/flat/Near.h win16/flat/Files.h win16/boot.h)
+add_library(flat16 OBJECT win16/flat/door.S win16/flat/Arg.h win16/flat/Bar.h win16/flat/Block.h win16/flat/ControlParts.h win16/flat/Controls.cpp win16/flat/Controls.h win16/flat/Dialogs.cpp win16/flat/Export.h win16/flat/Exports.h win16/flat/Files.cpp win16/flat/Files.h win16/flat/Function.cpp win16/flat/Function.h win16/flat/Gdi.cpp win16/flat/Holds.h win16/flat/Kernel.cpp win16/flat/Kind.h win16/flat/Libc.cpp win16/flat/List.cpp win16/flat/List.h win16/flat/Loader.cpp win16/flat/Loader.h win16/flat/Near.cpp win16/flat/Near.h win16/flat/Now.h win16/flat/Object.h win16/flat/Out.cpp win16/flat/Out.h win16/flat/Owner.h win16/flat/Pictures.h win16/flat/Piece.h win16/flat/Point16.h win16/flat/Rect16.h win16/flat/Registers.h win16/flat/Row.h win16/flat/Said.h win16/flat/Set16.h win16/flat/User.cpp win16/boot.h)
 target_compile_features(flat16 PRIVATE cxx_std_20)
-target_compile_definitions(flat16 PRIVATE _KERNEL32_= _USER32_= _GDI32_= $<$<BOOL:${UPDRAFT_TRACE31}>:UPDRAFT_TRACE=${UPDRAFT_TRACE31}>)
+target_compile_definitions(flat16 PRIVATE _KERNEL32_= _USER32_= _GDI32_= WINCOMMCTRLAPI= _CRTIMP= $<$<BOOL:${UPDRAFT_TRACE31}>:UPDRAFT_TRACE=${UPDRAFT_TRACE31}>)
 target_compile_options(flat16 PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Os -fno-exceptions -fno-rtti -fno-builtin -fno-tree-loop-distribute-patterns -fno-asynchronous-unwind-tables
   -fno-threadsafe-statics -mno-stack-arg-probe -ffunction-sections -Wall -Wno-attributes -Wno-cast-function-type>)
 add_custom_command(OUTPUT flat16.bin VERBATIM COMMAND_EXPAND_LISTS DEPENDS flat16 $<TARGET_OBJECTS:flat16> win16/flat/flat.ld

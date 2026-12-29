@@ -3,7 +3,7 @@
 // | Description: Build switches for what only the Windows NT client has, apart from the one for      |
 // |              Windows 3.1 to Me.                                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-28                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 
@@ -36,7 +36,8 @@
 #define UPDRAFT_NT_BALLOONS UPDRAFT_NT
 #endif
 
-// Windows 3.1 runs the same three programs through small 16-bit ones that lie beside them (win16/): it starts no others.
+// Windows 3.1 runs the same three programs through small 16-bit ones that lie beside them (win16/): it starts no
+// others.
 #ifndef UPDRAFT_WINDOWS31
 #define UPDRAFT_WINDOWS31 (!UPDRAFT_NT)
 #endif

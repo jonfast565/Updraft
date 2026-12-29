@@ -14,7 +14,6 @@ static void waitFor(DWORD time)
 {
     const DWORD began = GetTickCount();
     MSG message;
-
     while (GetTickCount() - began < time)
     {
         if (PeekMessage(&message, 0, 0, 0, PM_REMOVE))

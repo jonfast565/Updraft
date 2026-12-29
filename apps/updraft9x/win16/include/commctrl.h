@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        commctrl.h                                                                          |
+// | Description: What belongs to commctrl                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-28                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 /* For the 16-bit resource compiler: Windows 95's control classes, which this program makes itself (flat/). */
 #include <ver.h>
 #define PROGRESS_CLASS "msctls_progress32"

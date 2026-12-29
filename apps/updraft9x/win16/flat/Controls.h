@@ -1,7 +1,18 @@
-// The controls that came with Windows 95, put together from those that 3.1 has: the list with columns is its list box below a row of labels,
-// or of buttons where a click sorts, and the bar is a black rectangle in a frame.
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Controls.h                                                                          |
+// | Description: The class Controls                                                                  |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-28                                                                          |
+// +--------------------------------------------------------------------------------------------------+
+// The controls that came with Windows 95, put together from those that 3.1 has: the list with columns is its list box
+// below a row of labels, or of buttons where a click sorts, and the bar is a black rectangle in a frame.
 #pragma once
+#include "Arg.h"
+#include "Export.h"
+#include "Exports.h"
+#include "Function.h"
 #include "Near.h"
+#include "Registers.h"
 
 #include <windows.h>
 

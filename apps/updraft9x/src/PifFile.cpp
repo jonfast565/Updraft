@@ -1,8 +1,6 @@
 #include "PifFile.h"
 
-#include <initializer_list>
-#include <string_view>
-#include <utility>
+#include "Bytes.h"
 
 namespace updraft::win9x
 {
@@ -15,37 +13,7 @@ constexpr unsigned kEnd = 0xffff;
 constexpr unsigned kInBackground = 0x0002;
 constexpr unsigned kFindsIdle = 0x1000; // gives its time away while it waits
 
-// The file, which is a row of parts with fixed places.
-class Bytes
-{
-public:
-    explicit Bytes(std::size_t size) : m_all(size, '\0') { }
-
-    void put(std::size_t at, std::string_view text) { m_all.replace(at, text.size(), text); }
-
-    void numbers(std::size_t at, std::initializer_list<unsigned> all)
-    {
-        for (const unsigned n : all)
-        {
-            m_all[at++] = char(n & 255);
-            m_all[at++] = char(n >> 8);
-        }
-    }
-
-    // The head of a part: where the next one begins, and where its own data are.
-    void part(std::size_t at, std::string_view name, unsigned next, unsigned data, unsigned size)
-    {
-        put(at, name);
-        numbers(at + 16, { next, data, size });
-    }
-
-    std::string take() { return std::move(m_all); }
-
-private:
-    std::string m_all;
-};
-
-} // namespace
+}
 
 std::string PifFile::text(const std::string& program, const std::string& arguments, const std::string& folder)
 {

@@ -1,14 +1,25 @@
 #include "Near.h"
 
+#include "Arg.h"
+#include "Export.h"
+#include "Registers.h"
+
 #include <cstring>
 
 extern "C"
 {
-Boot s_bootPlace;
-struct __attribute__((packed)) { std::uint32_t offset; std::uint16_t selector; } s_gate;
-void near_call(void* frame);
-}
+    Boot s_bootPlace;
 
+    struct __attribute__((packed))
+    {
+        std::uint32_t offset;
+        std::uint16_t selector;
+    }
+
+    s_gate;
+
+    void near_call(void* frame);
+}
 static_assert(__builtin_offsetof(Boot, data) == 44, "door.S has this number");
 
 namespace updraft::win16
@@ -23,12 +34,18 @@ struct __attribute__((packed)) Frame
     std::uint16_t words;
     std::uint16_t pointers;
     std::uint32_t result;
-    struct __attribute__((packed)) { std::uint32_t linear; std::uint16_t word; std::uint16_t selector; } pointer[8];
+
+    struct __attribute__((packed))
+    {
+        std::uint32_t linear;
+        std::uint16_t word;
+        std::uint16_t selector;
+    } pointer[8];
+
     std::uint16_t word[32];
 };
 
 static_assert(offsetof(Frame, word) == 76);
-
 constexpr int kBlocks = 200;
 std::uint32_t s_block[kBlocks];
 int s_blocks = 0;
@@ -93,7 +110,6 @@ std::uint32_t Near::module(const char* name)
     }
 
     static bool quiet = false;
-
     if (!quiet)
     {
         quiet = true;
@@ -102,7 +118,6 @@ std::uint32_t Near::module(const char* name)
 
     const Arg which[] = { P(name) };
     const std::uint32_t there = call(handle, which, 1) & 0xffff;
-
     if (there)
     {
         return there;
@@ -117,30 +132,6 @@ std::uint32_t Near::module(const char* name)
     const std::uint32_t loaded = call(load, from, 1) & 0xffff;
 
     return loaded > 32 ? loaded : 0;
-}
-
-std::uint32_t Function::find() const
-{
-    if (!m_at)
-    {
-        const std::uint32_t module = Near::module(m_module);
-        const Arg args[] = { W(module), P(m_name) };
-
-        m_at = module ? Near::call(Near::boot().getProc, args, 2) : 0;
-    }
-
-    return m_at;
-}
-
-std::uint32_t Function::go(const Arg* args, std::size_t count) const
-{
-    if (!find())
-    {
-        Near::trace(m_name, 0xdead);
-        return 0;
-    }
-
-    return Near::call(m_at, args, count);
 }
 
 std::uint32_t Near::through(const void* p, int which)
@@ -166,8 +157,15 @@ bool Near::dos(Registers& r, const void* path, const void* second)
         r.di = 0;
     }
 
-    if (!r.ds) r.ds = boot().data;
-    if (!r.es) r.es = boot().data;
+    if (!r.ds)
+    {
+        r.ds = boot().data;
+    }
+
+    if (!r.es)
+    {
+        r.es = boot().data;
+    }
 
     const Arg args[] = { W(0x21), P(&r) };
 
@@ -177,8 +175,15 @@ bool Near::dos(Registers& r, const void* path, const void* second)
 
 bool Near::dpmi(Registers& r)
 {
-    if (!r.ds) r.ds = boot().data;
-    if (!r.es) r.es = boot().data;
+    if (!r.ds)
+    {
+        r.ds = boot().data;
+    }
+
+    if (!r.es)
+    {
+        r.es = boot().data;
+    }
 
     const Arg args[] = { W(0x31), P(&r) };
 
@@ -196,6 +201,7 @@ void* Near::flat(std::uint32_t far16)
     Registers r = {};
     r.ax = 6;
     r.bx = std::uint16_t(far16 >> 16);
+
     dpmi(r);
     return reinterpret_cast<void*>((std::uint32_t(r.cx) << 16 | r.dx) + (far16 & 0xffff) - boot().linear);
 }
@@ -226,11 +232,11 @@ void Near::quit(int code)
         r.ax = 0x502;
         r.si = std::uint16_t(handle >> 16);
         r.di = std::uint16_t(handle);
+
         dpmi(r);
     }
 
     const Arg args[] = { W(std::uint32_t(code) & 255) };
-
     for (;;)
     {
         call(boot().quit, args, 1);
@@ -246,9 +252,18 @@ void Near::trace(const char* text, std::uint32_t n)
     std::size_t at = 0;
     Registers r = {};
 
-    for (; text[at] && at < 120; ++at) line[at] = text[at];
+    for (; text[at] && at < 120; ++at)
+    {
+        line[at] = text[at];
+    }
+
     line[at++] = ' ';
-    for (int s = 28; s >= 0; s -= 4) line[at++] = "0123456789abcdef"[n >> s & 15];
+
+    for (int s = 28; s >= 0; s -= 4)
+    {
+        line[at++] = "0123456789abcdef"[n >> s & 15];
+    }
+
     line[at++] = '\r';
     line[at++] = '\n';
 

@@ -35,6 +35,7 @@ bool Uninstaller::goOnAsCopy()
     const std::string copy = WinComputer().places(true)["TEMP"] + "\\UPDUNIN.EXE";
 
     const auto duplicate = SystemDll::find<decltype(::CopyFileA)>("kernel32.dll", "CopyFileA");
+
     if (!duplicate || !duplicate(self().c_str(), copy.c_str(), FALSE))
     {
         return false;
@@ -44,7 +45,6 @@ bool Uninstaller::goOnAsCopy()
     {
         const std::string program = copy.substr(0, copy.size() - 3) + "32";
         const std::string starter = SetupSystem::programFolder() + "\\" + NtSystem::remover();
-
         if (!duplicate(self().c_str(), program.c_str(), FALSE) || !duplicate(starter.c_str(), copy.c_str(), FALSE))
         {
             return false;

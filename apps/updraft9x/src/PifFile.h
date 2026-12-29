@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        PifFile.h                                                                           |
+// | Description: What tells Windows 3.1 how to run a DOS program: without one, a program that isn't  |
+// |              in front stands still.                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-28                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 
 #include <string>
