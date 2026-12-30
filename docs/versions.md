@@ -16,9 +16,9 @@ After that, `tools/release/release.sh` builds and releases it: [releases.md](rel
 ## Where it shows
 
 - Every program: `--version`. `updraftctl version`, too.
-- Windows: at **This computer** in the agent, at the end of **Settings** in the console, in a corner of packager, IDE and setup.
+- Windows: at the bottom of the sidebar in the agent, the console, the IDE and the help, in the title of the packager, in a corner of setup. The agent has it at **This computer**, too.
 - The systems: a Mac's **Get Info**, the **Details** of a program on Windows, the package's own version on Linux.
-- Old systems: **About Updraft**, and `status`.
+- Old systems: the title of the window, **About Updraft**, and `status`.
 - In the fleet: the agent's reports, the server's metrics.
 
 Setup shows Updraft's version, not the version of what it installs.

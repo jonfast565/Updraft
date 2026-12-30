@@ -3,7 +3,7 @@
 // | Description: Checks a Qt Quick window as a person sees it: screenshots, named controls,          |
 // |              contrast, and clicks on items.                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // How a Qt Quick window looks and whether everyone can use it: pictures in light and dark, a name on every control,
@@ -33,6 +33,15 @@ public:
         const QQuickItem* quickItem = item(w, name);
 
         return quickItem ? quickItem->property("text").toString() : QStringLiteral("(not shown)");
+    }
+
+    // Updraft's version, where the window shows it and it fits in.
+    static QString version(QQuickWindow* w)
+    {
+        const QQuickItem* shown = item(w, QStringLiteral("updraftVersion"));
+        const bool fits = shown && shown->x() >= 0 && shown->x() + shown->width() <= shown->parentItem()->width();
+
+        return fits ? shown->property("text").toString() : QStringLiteral("(not shown)");
     }
 
     static bool enabled(QQuickWindow* w, const QString& name)

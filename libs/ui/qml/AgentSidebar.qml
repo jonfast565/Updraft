@@ -76,5 +76,6 @@ Item {
             Accessible.role: Accessible.Button
             onClicked: side.desk.togglePause()
         }
+        UVersion { x: side.narrow ? (parent.width - width) / 2 : 14; topPadding: 2; narrow: side.narrow }
     }
 }

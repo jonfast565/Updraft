@@ -7,7 +7,7 @@ T.ApplicationWindow {
     id: win
     required property PackagerDesk desk
     signal quitAsked
-    title: qsTr("Updraft Packager")
+    title: qsTr("Updraft Packager %1").arg(Theme.version)
     width: 640
     height: 600
     minimumWidth: 480

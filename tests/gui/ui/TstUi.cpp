@@ -1224,8 +1224,10 @@ public:
     {
         Desk desk("updraft-none-small");
 
+        UPDRAFT_COMPARE(QuickLook::version(desk.w), "Updraft " + quick_style::Theme::version());
         desk.w->resize(desk.w->minimumSize());
         test::Wait::wait(100);
+        UPDRAFT_COMPARE(QuickLook::version(desk.w), quick_style::Theme::version());
         UPDRAFT_COMPARE(QuickLook::unnamed(desk.w), QString());
 
         for (const char* place : { "place1", "place2", "place0" })

@@ -141,7 +141,7 @@ resource 'DITL' (130) {
 };
 
 resource 'WIND' (128) {
-	{ 42, 20, 444, 620 }, noGrowDocProc, invisible, goAway, 0, "Updraft", centerMainScreen
+	{ 42, 20, 444, 620 }, noGrowDocProc, invisible, goAway, 0, UPDRAFT_VERSION_NAME, centerMainScreen
 };
 
 resource 'vers' (1) { UPDRAFT_VERSION_MAJOR, UPDRAFT_VERSION_MINOR, release, 0x00, verUS, UPDRAFT_VERSION_TEXT, UPDRAFT_VERSION_NAME };

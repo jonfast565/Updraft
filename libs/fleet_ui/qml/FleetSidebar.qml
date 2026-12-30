@@ -104,5 +104,6 @@ Item {
                 UMenuItem { objectName: "signOut"; text: qsTr("Sign out"); onTriggered: side.desk.signOut() }
             }
         }
+        UVersion { x: side.narrow ? (parent.width - width) / 2 : 14; topPadding: 2; narrow: side.narrow }
     }
 }

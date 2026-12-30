@@ -5,6 +5,7 @@
 #include "Question.h"
 #import "SettingsPanel.h"
 #include "ShelfView.h"
+#include "updraft/base/BuildVersion.h"
 #include "updraft/base/Time.h"
 
 using updraft::legacy::Contents;
@@ -26,7 +27,7 @@ using Action = updraft::legacy::Contents::Action;
                                     styleMask:NSTitledWindowMask | NSClosableWindowMask | NSMiniaturizableWindowMask
                                       backing:NSBackingStoreBuffered
                                         defer:NO];
-    [m_window setTitle:@"Updraft"];
+    [m_window setTitle:[MainView string:std::string("Updraft ") + updraft::base::BuildVersion::text()]];
     [m_window setContentView:m_view];
     [[m_view tabs] setDelegate:(id)self];
     [m_window setDefaultButtonCell:[[m_view defaultButton] cell]];

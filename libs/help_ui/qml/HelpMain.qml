@@ -43,10 +43,11 @@ T.ApplicationWindow {
             Keys.onReturnPressed: topics.go(0)
             Keys.onEscapePressed: win.desk.search = ""
         }
+        UVersion { id: version; anchors { left: parent.left; leftMargin: Theme.pad; bottom: parent.bottom; bottomMargin: 8 } }
         UList {
             id: topics
             objectName: "topics"
-            anchors { left: parent.left; right: parent.right; rightMargin: 1; top: parent.top; topMargin: Theme.header; bottom: parent.bottom }
+            anchors { left: parent.left; right: parent.right; rightMargin: 1; top: parent.top; topMargin: Theme.header; bottom: version.top; bottomMargin: 6 }
             name: qsTr("Articles")
             model: win.desk.topics
             chosen: win.desk.topic

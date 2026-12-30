@@ -24,6 +24,7 @@ public:
     {
         PackagerUiBench bench;
 
+        CHECK(bench.w->title().endsWith(quick_style::Theme::version()));
         bench.look("packager-1-drop");
         bench.answers << bench.put("notes.exe",
                                    ProgramSamples::windows(0x8664, 2, { "Acme Notes", "2.1.0", "Acme Ltd" }));

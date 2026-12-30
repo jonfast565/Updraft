@@ -48,8 +48,10 @@ void IdeUiBench::snap(const char* name, bool small) const
 
     const QSize was = w->size();
 
+    UPDRAFT_COMPARE(test::QuickLook::version(w), "Updraft " + quick_style::Theme::version());
     w->resize(w->minimumSize());
     test::Wait::wait(80);
+    UPDRAFT_COMPARE(test::QuickLook::version(w), quick_style::Theme::version());
     test::QuickLook::snapBoth(w, QLatin1String(name) + QStringLiteral("-small"));
     w->resize(was);
     test::Wait::wait(80);

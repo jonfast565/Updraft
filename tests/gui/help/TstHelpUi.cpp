@@ -91,6 +91,7 @@ public:
         UPDRAFT_COMPARE(desk->topics()->rows().first().value("key").toString(), QString("second-factor"));
         QuickLook::settle();
         QuickLook::snapBoth(w, "help-search");
+        UPDRAFT_COMPARE(QuickLook::version(w), "Updraft " + quick_style::Theme::version());
         QTest::keyClick(w, Qt::Key_Return);
         UPDRAFT_COMPARE(desk->topic(), QString("second-factor"));
         desk->setSearch("zzzz");

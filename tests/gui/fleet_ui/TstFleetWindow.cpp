@@ -1478,8 +1478,10 @@ public:
         FleetWindowWorld world;
 
         world.enter("alice");
+        UPDRAFT_COMPARE(QuickLook::version(world.w()), "Updraft " + quick_style::Theme::version());
         world.w()->resize(world.w()->minimumSize());
         test::Wait::wait(100);
+        UPDRAFT_COMPARE(QuickLook::version(world.w()), quick_style::Theme::version());
         world.look("console-16-smallest-overview");
         world.desk()->setPlace(ConsoleDesk::Settings);
         world.desk()->settings()->choose("colors");
