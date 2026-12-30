@@ -1,5 +1,7 @@
 #include "PendingCommands.h"
 
+#include "AbilityStore.h"
+
 #include "updraft/base/Crypto.h"
 #include "updraft/db/Transaction.h"
 #include "updraft/fleet/CommandCodec.h"
@@ -110,6 +112,11 @@ std::string PendingCommands::add(const Json& body, TimePoint now, std::string* i
     if (decoded->expires <= now)
     {
         return "command already expired";
+    }
+
+    if (why = AbilityStore(m_db).refusal(*decoded); !why.empty())
+    {
+        return why;
     }
 
     if (decoded->serial > updraft::fleet::CommandVerifier::highestAllowedSerial(now))

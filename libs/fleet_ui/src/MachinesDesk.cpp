@@ -4,6 +4,7 @@
 #include "updraft/fleet/RuleCompletion.h"
 #include "updraft/fleet/RuleLanguage.h"
 #include "updraft/fleet_ui/AsOf.h"
+#include "updraft/fleet_ui/MachineLimits.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 #include "updraft/qt_convert/QtJson.h"
@@ -731,6 +732,18 @@ QStringList MachinesDesk::sleepers() const
 QString MachinesDesk::whyNot() const
 {
     return m_core->session()->gate()->may("operator") ? QString() : m_core->session()->gate()->why("operator");
+}
+
+QString MachinesDesk::whyNotOne(fleet::CommandAction a) const
+{
+    const QStringList ids = m_list.chosen();
+
+    if (ids.size() != 1)
+    {
+        return tr("For one machine at a time.");
+    }
+
+    return whyNot().isEmpty() ? MachineLimits::why(machine(ids.first()), a) : whyNot();
 }
 
 QString MachinesDesk::whyNotForget() const

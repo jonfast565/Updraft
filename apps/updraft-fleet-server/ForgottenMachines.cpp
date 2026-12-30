@@ -22,10 +22,10 @@ bool ForgottenMachines::forget(const std::string& machine, updraft::base::TimePo
     for (const char* table :
          {
              "machine_telemetry", "telemetry_history", "machine_state", "machine_names", "machine_details",
-             "machine_trust", "machine_wake", "machine_disks", "machine_system", "help_requests", "machine_accounts",
-             "machine_admin_terms", "machine_known", "machine_changes", "machine_software", "software_requests",
-             "software_declined", "assignment_machines", "machine_about", "enrolled_machines", "settings_files",
-             "settings_seen", "rule_exceptions", "alerts", "alert_silences", "machine_lines"
+             "machine_trust", "machine_wake", "machine_disks", "machine_system", "machine_lacks", "help_requests",
+             "machine_accounts", "machine_admin_terms", "machine_known", "machine_changes", "machine_software",
+             "software_requests", "software_declined", "assignment_machines", "machine_about", "enrolled_machines",
+             "settings_files", "settings_seen", "rule_exceptions", "alerts", "alert_silences", "machine_lines"
          })
     {
         if (!m_db.execute(std::string("DELETE FROM ") + table + " WHERE machine = ?", { machine }))

@@ -1,5 +1,6 @@
 #include "MachineStore.h"
 
+#include "AbilityStore.h"
 #include "AccountStore.h"
 #include "AdminTermStore.h"
 #include "ComplianceHistory.h"
@@ -125,8 +126,9 @@ bool MachineStore::createTables(std::string* err) const
         m_db.execute(
             "CREATE TABLE IF NOT EXISTS rules (id TEXT PRIMARY KEY, position INTEGER NOT NULL, json TEXT NOT NULL)") &&
         MachineAbout(m_db).createTables() && WakeStore(m_db).createTables() && DiskStore(m_db).createTables() &&
-        SystemStore(m_db).createTables() && AccountStore(m_db).createTables() && SoftwareStore(m_db).createTables() &&
-        ExceptionStore(m_db).createTables() && ComplianceHistory(m_db).createTables();
+        SystemStore(m_db).createTables() && AbilityStore(m_db).createTables() && AccountStore(m_db).createTables() &&
+        SoftwareStore(m_db).createTables() && ExceptionStore(m_db).createTables() &&
+        ComplianceHistory(m_db).createTables();
 
     if (!ok && err)
     {
@@ -341,6 +343,17 @@ void MachineStore::addDisks(std::map<std::string, Row>& rows, const std::string&
         }
 
         row->second.disks = disks.toJson();
+    }
+}
+
+void MachineStore::addAbilities(std::map<std::string, Row>& rows, const std::string& only) const
+{
+    for (const auto& [id, abilities] : AbilityStore(m_db).all(only))
+    {
+        if (const auto row = rows.find(id); row != rows.end())
+        {
+            row->second.lacks = abilities.toJson();
+        }
     }
 }
 
@@ -745,6 +758,7 @@ std::vector<MachineStore::Row> MachineStore::loadRows(const std::string& only) c
     addTrust(rows, only);
     addDisks(rows, only);
     addSystem(rows, only);
+    addAbilities(rows, only);
     addAccounts(rows, only);
     addSoftware(rows, only);
     addAbout(rows, only);
@@ -901,6 +915,11 @@ Json MachineStore::toJson(const Row& r, TimePoint now, const std::vector<Complia
     if (!r.label.empty())
     {
         json.set("label", r.label);
+    }
+
+    if (!r.lacks.isNull())
+    {
+        json.set("lacks", r.lacks);
     }
 
     json.set("last_seen", r.lastSeen)

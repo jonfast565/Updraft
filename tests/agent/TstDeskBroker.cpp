@@ -10,6 +10,7 @@
 #include "updraft/agent/CommandTarget.h"
 #include "updraft/agent/DeskBroker.h"
 #include "updraft/agent/DeskEndpoint.h"
+#include "updraft/agent/SystemLimits.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/model/SettingsSchema.h"
 
@@ -514,8 +515,90 @@ public:
 
         UPDRAFT_COMPARE(refused.outcome + "/" + refused.code, std::string("refused/desktop-off"));
     }
+
+    // What the fleet is told the screen can't do: only what no setting and no person there could change.
+    void saysWhatTheScreenCanNot()
+    {
+        const auto said = [](const DeskBrokerRig& rig)
+        {
+            fleet::Abilities out;
+
+            rig.broker->describe(&out);
+            return out.toJson().dump();
+        };
+
+        const AgentConfig::Desktop asks
+        {
+            true,
+            true,
+            true,
+            true,
+            60,
+            60
+        };
+
+        DeskBrokerRig rig(asks);
+
+        UPDRAFT_COMPARE(said(rig), std::string("{}")); // the app is installed, and may be opened
+        rig.window = false;
+        UPDRAFT_COMPARE(said(rig), std::string(R"({"desktop":"no-window","macro":"no-window"})"));
+        rig.hello(); // started from somewhere else
+        UPDRAFT_COMPARE(said(rig), std::string("{}"));
+        UPDRAFT_COMPARE(rig.able, 1);
+        rig.hello();
+        UPDRAFT_COMPARE(rig.able, 1); // the same again is no news
+        rig.hello("active", "", "unsupported: no portal");
+        UPDRAFT_COMPARE(said(rig), std::string(R"({"macro":"no-screen"})"));
+        rig.hello("active", "unsupported: no graphical session", "unsupported: no graphical session");
+        UPDRAFT_COMPARE(said(rig), std::string(R"({"desktop":"no-screen","macro":"no-screen"})"));
+        UPDRAFT_COMPARE(rig.able, 3);
+        rig.hello("active", "allow Updraft in the system's settings", "allow Updraft in the system's settings");
+        UPDRAFT_COMPARE(said(rig), std::string("{}")); // a person can change that
+        rig.hello("locked", "unsupported: it is locked");
+        UPDRAFT_COMPARE(said(rig), std::string("{}")); // it passes
+        rig.hello("active", "unsupported: no graphical session");
+        rig.clock += std::chrono::minutes(1);
+        UPDRAFT_COMPARE(said(rig), std::string("{}")); // whoever signs in next may have another kind of session
+
+        AgentConfig::Desktop alone = asks;
+        alone.unattended = true;
+        DeskBrokerRig server(alone);
+        server.window = false;
+
+        UPDRAFT_COMPARE(said(server), std::string(R"({"macro":"no-window"})")); // the helper needs no window
+    }
+
+    void eachSystemsLimits()
+    {
+        using Os = base::Os;
+
+        const auto of = [](Os os)
+        {
+            return SystemLimits::of(os).toJson().dump();
+        };
+
+        UPDRAFT_COMPARE(of(Os::MacOS), std::string("{}"));
+        UPDRAFT_COMPARE(of(Os::Linux), std::string("{}"));
+        UPDRAFT_COMPARE(of(Os::Windows), std::string(R"({"netboot":"system"})"));
+
+        const fleet::Abilities haiku = SystemLimits::of(Os::Haiku);
+
+        for (const auto a :
+        {
+            fleet::CommandAction::Netboot, fleet::CommandAction::Vm, fleet::CommandAction::Manage,
+            fleet::CommandAction::LocalAccount
+        })
+        {
+            REQUIRE(haiku.lacks(a));
+        }
+
+        REQUIRE(!haiku.lacks(fleet::CommandAction::Terminal));
+        REQUIRE(!haiku.lacks(fleet::CommandAction::Packages));
+    }
 };
 
+UPDRAFT_CASE(TstDeskBroker, saysWhatTheScreenCanNot)
+UPDRAFT_CASE(TstDeskBroker, eachSystemsLimits)
 UPDRAFT_CASE(TstDeskBroker, ownersSettingsDecide)
 UPDRAFT_CASE(TstDeskBroker, opensTheAppWhenItIsNotRunning)
 UPDRAFT_CASE(TstDeskBroker, trayAppMustBeThereAndAble)

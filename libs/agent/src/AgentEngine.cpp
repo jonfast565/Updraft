@@ -25,6 +25,7 @@
 #include "updraft/agent/OwnParts.h"
 #include "updraft/agent/OwnUpdate.h"
 #include "updraft/agent/PackageCache.h"
+#include "updraft/agent/PackageManager.h"
 #include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/ServicePart.h"
 #include "updraft/agent/ServiceSpec.h"
@@ -32,6 +33,7 @@
 #include "updraft/agent/SessionApp.h"
 #include "updraft/agent/SessionHelper.h"
 #include "updraft/agent/StoredValues.h"
+#include "updraft/agent/SystemLimits.h"
 #include "updraft/agent/SystemParts.h"
 #include "updraft/agent/SystemServices.h"
 #include "updraft/agent/TelemetryCollector.h"
@@ -61,6 +63,7 @@
 #include "updraft/settings/OwnSettings.h"
 #include "updraft/setup/SetupSession.h"
 #include "updraft/swap/SwapPlan.h"
+#include "updraft/terminal/Pty.h"
 #include "updraft/uds/Files.h"
 #include "updraft/uds/Journal.h"
 #include "updraft/uds/StateJournalSink.h"
@@ -4856,6 +4859,16 @@ void AgentEngine::startDeskBroker()
 
     host.nobody = &ConsoleUser::nobody;
 
+    host.able = [this]
+    {
+        m_outbox->flushFresh();
+    };
+
+    host.window = []
+    {
+        return !SessionApp::program(base::Process::executableDir()).empty();
+    };
+
     host.openApp = [this]
     {
         return SessionApp::start(m_config.scope, m_config.ipcName);
@@ -5997,7 +6010,9 @@ std::unique_ptr<ReportOutbox> AgentEngine::makeOutbox()
 
     hooks.fields = [this]
     {
-        return commandFields();
+        base::Json fields = commandFields();
+
+        return fields.set("lacks", abilities().toJson()).object();
     };
 
     hooks.onTrust = [this](const std::string& json, const std::string& sigFile, const std::string& roots)
@@ -6483,6 +6498,37 @@ void AgentEngine::hinted(std::optional<std::chrono::steady_clock::time_point> ch
     {
         checkNow();
     }
+}
+
+// Only what the system can't do: what its owner switched off is in the settings.
+fleet::Abilities AgentEngine::abilities() const
+{
+    using fleet::CommandAction;
+    using Why = fleet::Abilities::Why;
+    const auto os = base::Platform::currentOs();
+    fleet::Abilities out = SystemLimits::of(os);
+
+    if (!m_relay || !terminal::Pty::possible())
+    {
+        out.lack(CommandAction::Terminal, Why::System);
+    }
+
+    if (!m_relay)
+    {
+        out.lack(CommandAction::Manage, Why::System);
+    }
+
+    if (os == base::Os::Linux && !PackageManager::detect(m_config.osPackages.manager))
+    {
+        out.lack(CommandAction::Packages, Why::NoManager);
+    }
+
+    if (m_desk)
+    {
+        m_desk->describe(&out);
+    }
+
+    return out;
 }
 
 base::Json::Object AgentEngine::commandFields() const

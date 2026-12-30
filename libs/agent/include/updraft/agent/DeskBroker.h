@@ -2,13 +2,14 @@
 // | File:        DeskBroker.h                                                                        |
 // | Description: The agent's half of screen sharing, control and macros.                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
 #include "updraft/agent/MachineIdentity.h"
 #include "updraft/agent/ScriptChunk.h"
+#include "updraft/fleet/Abilities.h"
 #include "updraft/fleet/ApprovedBy.h"
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet/CommandAction.h"
@@ -64,6 +65,11 @@ public:
         {
             return base::Json(base::Json::Object{});
         };
+        std::function<void()> able = [] {}; // what describe() says is different now
+        std::function<bool()> window = []
+        {
+            return true;
+        }; // the tray app is installed beside the agent
         std::function<bool()> nobody = []
         {
             return false;
@@ -96,6 +102,8 @@ public:
     // `by`: who signed it, as this machine verified it.
     std::string start(const fleet::Command& c, const std::string& envelope = {}, const fleet::ApprovedBy& by = {});
     ipc::Reply handle(const std::string& method, const base::Json& params);
+
+    void describe(fleet::Abilities* out) const; // adds what the screen here can't do, whatever its owner allows
 
     bool active() const { return m_offer.has_value(); }
 

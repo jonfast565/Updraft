@@ -11,6 +11,7 @@
 #include "updraft/fleet_ui/FleetTray.h"
 #include "updraft/fleet_ui/LocalAccountForm.h"
 #include "updraft/fleet_ui/MessageForm.h"
+#include "updraft/fleet_ui/TerminalDesk.h"
 #include "updraft/fleet_ui/VmListForm.h"
 #include "updraft/help/HelpPages.h"
 #include "updraft/quick_style/HelpDoor.h"
@@ -714,6 +715,54 @@ public:
         world.look("console-8-condition-wrong");
         world.machines()->clearFilters();
         UPDRAFT_COMPARE(world.machines()->list()->count(), 3);
+    }
+
+    // What the system of the machine has not got can't be asked of it: the button says why.
+    void whatAMachineCanNotDoIsOff()
+    {
+        FleetWindowWorld world;
+
+        UPDRAFT_COMPARE(
+            test::Fetch::run(
+                "POST", world.s.base() + "/v1/report", "",
+                R"({"machine":")" + FleetWindowWorld::kLow.toStdString() +
+                    R"(","lacks":{"terminal":"old-system","manage":"system","desktop":"no-window","local-account":"system"},"reports":[]})")
+                .status,
+            200);
+        world.enter("oscar");
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        QuickLook::settle();
+        world.clickRow(FleetWindowWorld::kLow);
+
+        auto* window = world.w();
+
+        for (const char* button : { "terminal", "desktop", "manage" })
+        {
+            REQUIRE(!QuickLook::enabled(window, button));
+        }
+
+        REQUIRE(QuickLook::enabled(window, "runScript"));
+        REQUIRE(QuickLook::enabled(window, "send"));
+        REQUIRE(world.machines()->whyNotTerminal().contains("too old"));
+        REQUIRE(world.machines()->whyNotDesktop().contains("window"));
+        REQUIRE(!world.machines()->whyNotAccounts().isEmpty());
+        UPDRAFT_COMPARE(world.machines()->whyNotVms(), QString());
+        world.look("console-9-cannot");
+
+        // a window that is open for it, or opened some other way, says the same
+        TerminalDesk terminal(&world.core, FleetWindowWorld::kLow, "Build Mac", nullptr);
+
+        UPDRAFT_COMPARE(terminal.whyNot(), world.machines()->whyNotTerminal());
+
+        world.clickRow(FleetWindowWorld::kRoomy); // said nothing: it is asked
+
+        for (const char* button : { "terminal", "desktop", "manage" })
+        {
+            REQUIRE(QuickLook::enabled(window, button));
+        }
+
+        world.clickRow(FleetWindowWorld::kLow, Qt::ControlModifier);
+        REQUIRE(world.machines()->whyNotTerminal().contains("one machine"));
     }
 
     void aViewerSeesWhatIsOffAndWhy()
@@ -1829,6 +1878,7 @@ public:
     }
 };
 
+UPDRAFT_CASE(TstFleetWindow, whatAMachineCanNotDoIsOff)
 UPDRAFT_CASE(TstFleetWindow, signingInAndOut)
 UPDRAFT_CASE(TstFleetWindow, itGoesWhileItIsInFront)
 UPDRAFT_CASE(TstFleetWindow, aViewerLooksAtRolloutsOnly)

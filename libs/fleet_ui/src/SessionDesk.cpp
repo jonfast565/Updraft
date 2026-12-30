@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/SessionDesk.h"
 
+#include "updraft/fleet_ui/MachineLimits.h"
+
 #include "updraft/desk_net/RelayLink.h"
 #include "updraft/fleet/CommandContext.h"
 #include "updraft/fleet/CommandSigner.h"
@@ -43,7 +45,8 @@ SessionDesk::SessionDesk(fleet::CommandAction action, ConsoleCore* core, const Q
     }
 
     connect(&m_key, &packager_ui::KeyModel::changed, this, &SessionDesk::changed);
-    connect(core->session(), &SessionController::changed, this, &SessionDesk::changed); // the role
+    connect(core->session(), &SessionController::changed, this, &SessionDesk::changed);    // the role
+    connect(core->client(), &QtFleetClient::machinesChanged, this, &SessionDesk::changed); // what it can do
     m_poll.setInterval(2000);
     connect(&m_poll, &LiveTimer::timeout, this, &SessionDesk::pollCommand);
 }
@@ -84,6 +87,11 @@ QString SessionDesk::whyNot() const
     if (const RoleGate* gate = m_core->session()->gate(); !gate->may("operator"))
     {
         return gate->why("operator");
+    }
+
+    if (const QString why = MachineLimits::why(m_core->client()->machine(m_machine), m_action); !why.isEmpty())
+    {
+        return why;
     }
 
     if (!minutesProblem().isEmpty() || !waitProblem().isEmpty())

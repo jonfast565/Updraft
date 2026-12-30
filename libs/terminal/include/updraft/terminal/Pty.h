@@ -3,7 +3,7 @@
 // | Description: A program on a pseudoterminal of its own. read() and write() block and are for one  |
 // |              thread each; the rest is for any thread.                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Environment.h"
@@ -34,6 +34,7 @@ public:
         int rows = 24;
     };
 
+    static bool possible(); // Windows has pseudoterminals since 10 (1809)
     static std::unique_ptr<Pty> start(const Options& o, std::string* why);
     virtual ~Pty() = default;
 

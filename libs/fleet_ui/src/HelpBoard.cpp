@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/HelpBoard.h"
 
+#include "updraft/fleet_ui/MachineLimits.h"
+
 #include "updraft/fleet/AccountChange.h"
 #include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/model/ApproverLabel.h"
@@ -238,19 +240,25 @@ QStringList HelpBoard::problems() const
 
 QString HelpBoard::whyNotAnswer() const
 {
-    return whyNotThere({ "report.commands", "messages.enabled" });
+    return whyNotThere(fleet::CommandAction::Message, { "report.commands", "messages.enabled" });
 }
 
 QString HelpBoard::whyNotAllow() const
 {
-    return whyNotThere({ "report.commands", "accounts.enabled" });
+    return whyNotThere(fleet::CommandAction::LocalAccount, { "report.commands", "accounts.enabled" });
 }
 
-QString HelpBoard::whyNotThere(std::initializer_list<const char*> settings) const
+QString HelpBoard::whyNotThere(fleet::CommandAction action, std::initializer_list<const char*> settings) const
 {
     if (!whyNot().isEmpty())
     {
         return whyNot();
+    }
+
+    const QJsonObject machine = m_core->client()->machine(q(one()["machine"].asString()));
+    if (const QString why = MachineLimits::why(machine, action); !why.isEmpty())
+    {
+        return why;
     }
 
     const Json& all = m_settings.machine();

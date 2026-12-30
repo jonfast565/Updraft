@@ -69,6 +69,15 @@ class TstOldCommands
             };
         }
 
+        // The server doesn't look at each of all machines: so it comes to one that can't do it.
+        static Command toAll(Command c)
+        {
+            c.allMachines = true;
+            c.machines.clear();
+
+            return c;
+        }
+
         Command about(CommandAction action, const std::string& version = {})
         {
             Command currentCommand = command(action);
@@ -252,12 +261,13 @@ public:
         UPDRAFT_COMPARE(bench.after(bench.script("echo 1", "bash")),
                         std::string("refused no-bash")); // allowed, but not on Windows
         UPDRAFT_COMPARE(bench.after(bench.script("echo 1", "python3")), std::string("refused interpreter"));
-        UPDRAFT_COMPARE(bench.after(bench.command(CommandAction::Restart)), std::string("refused old-system"));
+        UPDRAFT_COMPARE(bench.after(bench.toAll(bench.command(CommandAction::Restart))),
+                        std::string("refused old-system"));
 
         Command account = bench.command(CommandAction::LocalAccount);
         account.localAccount.name = "anna";
 
-        UPDRAFT_COMPARE(bench.after(account), std::string("refused old-system"));
+        UPDRAFT_COMPARE(bench.after(bench.toAll(account)), std::string("refused old-system"));
         UPDRAFT_COMPARE(bench.after(bench.command(CommandAction::CheckNow)), std::string("applied"));
 
         Command collect = bench.command(CommandAction::Collect);
@@ -430,7 +440,7 @@ public:
         // A client can't say of itself that it was replaced: the next one does, by its version.
         const auto replacedBy = [&](const std::string& version)
         {
-            const std::string id = bench.send(bench.command(CommandAction::Restart));
+            const std::string id = bench.send(bench.toAll(bench.command(CommandAction::Restart)));
             Json all = bench.pc.state();
             Json commands = all["commands"];
 
@@ -800,10 +810,51 @@ public:
 
         command = none.command(CommandAction::Message);
         command.message = { "Lunch", "Soup today.", false };
-        UPDRAFT_COMPARE(none.after(command), std::string("refused old-system"));
+        UPDRAFT_COMPARE(none.after(none.toAll(command)), std::string("refused old-system"));
+    }
+
+    // What the client says it can't do is what it refuses, no more and no less, and the server lets nobody ask it.
+    void saysWhatItCanNotDo()
+    {
+        Bench bench;
+        const Json said = bench.s->call("GET", "/admin/machines/" + bench.machine, bench.admin).body["lacks"];
+
+        REQUIRE_MESSAGE(said.isObject(), said.dump());
+        UPDRAFT_COMPARE(said["terminal"].asString(), std::string("old-system"));
+        UPDRAFT_COMPARE(said["desktop"].asString(), std::string("old-system")); // no screen to show here
+        REQUIRE(!said.contains("message"));
+
+        const auto refused = [&](const Command& c)
+        {
+            return bench.post("/admin/commands", *Json::parse(fleet::CommandSigner::sign(c, bench.kim)));
+        };
+
+        const auto answer = refused(bench.command(CommandAction::Restart));
+
+        UPDRAFT_COMPARE(answer.status, 400);
+        REQUIRE_MESSAGE(Text::contains(answer.text, "too old"), answer.text);
+
+        Command two = bench.command(CommandAction::Restart);
+
+        two.machines.push_back(std::string(64, 'b')); // nobody knows what that one can do
+
+        UPDRAFT_COMPARE(refused(two).status, 200);
+
+        for (const auto& entry : fleet::Rights::table())
+        {
+            Command command = Bench::toAll(bench.command(entry.action));
+            const bool bare = entry.action == CommandAction::Restart || entry.action == CommandAction::CheckNow;
+            if (bare)
+            {
+                const bool old = bench.after(command) == "refused old-system";
+
+                UPDRAFT_COMPARE(old, said.contains(fleet::CommandCodec::actionName(entry.action)));
+            }
+        }
     }
 };
 
+UPDRAFT_CASE(TstOldCommands, saysWhatItCanNotDo)
 UPDRAFT_CASE(TstOldCommands, runsAScriptOnASchedule)
 UPDRAFT_CASE(TstOldCommands, runsAScriptOnAScheduleInWords)
 UPDRAFT_CASE(TstOldCommands, showsAMessageOnceSomebodyIsThere)

@@ -49,7 +49,7 @@ ln -s /boot/system/non-packaged/apps/Updraft/bin/updraft ~/config/settings/boot/
 - **Restarting** from the console works as in [restarts.md](restarts.md). A program with unsaved work holds it up until the person answers.
 - **Its windows** are drawn without OpenGL, because Haiku's driver for it crashes now and then.
 - **[Self-service](self-service.md):** the computer's health without that of its disks, programs, and asking for help. No services, and no administrator for a time, as its one user has all rights.
-- **Not on Haiku:** environment variables set by a package's script (`EnvSet` and `EnvPath…` fail, and the install is undone), scheduled tasks, firewall rules, file types, disk encryption and Secure Boot (reported as *unsupported*, never as passed), virtual machines, the boot server, and a list of waiting system updates.
+- **Not on Haiku:** environment variables set by a package's script (`EnvSet` and `EnvPath…` fail, and the install is undone), scheduled tasks, firewall rules, file types, disk encryption and Secure Boot (reported as *unsupported*, never as passed), virtual machines, the boot server, and a list of waiting system updates. What a command could ask for of these is [switched off in the console](fleet-console.md#what-a-machine-cant-do) for a machine with Haiku.
 
 Screen sharing: see [docs/desktop.md](desktop.md).
 

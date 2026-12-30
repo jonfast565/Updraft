@@ -4,7 +4,9 @@
 #include "support/Operators.h"
 #include "support/Test.h"
 #include "updraft/base/Text.h"
+#include "updraft/fleet/Abilities.h"
 #include "updraft/fleet/CommandDoor.h"
+#include "updraft/fleet/Rights.h"
 
 using namespace updraft;
 using namespace updraft::fleet;
@@ -202,8 +204,42 @@ public:
         CHECK_EQ(holds(Kind::FileExists, "/gone", true, 0), std::optional<bool>(false));
         CHECK_EQ(holds(Kind::Program, "/there", true, 0), std::nullopt);
     }
+
+    // Only what is said counts: a word from a newer agent, or nonsense, is as if nothing had been said.
+    void whatASystemCanNotDo()
+    {
+        using Why = Abilities::Why;
+        Abilities all;
+
+        CHECK(!all.lacks(CommandAction::Terminal));
+
+        for (const auto& entry : Rights::table())
+        {
+            all.lack(entry.action, Why::OldSystem);
+        }
+
+        all.lack(CommandAction::Desktop, Why::NoWindow);
+        all.lack(CommandAction::Macro, Why::NoScreen);
+        all.lack(CommandAction::Packages, Why::NoManager);
+        all.lack(CommandAction::Netboot, Why::System);
+        CHECK(Abilities::read(all.toJson()) == all);
+        CHECK_EQ(all.toJson()["desktop"].asString(), "no-window");
+
+        const Abilities odd =
+            Abilities::read(*Json::parse(R"({"terminal":"system","fly":"system","desktop":"tired","vm":7})"));
+
+        CHECK_EQ(odd.toJson().dump(), R"({"terminal":"system"})");
+        CHECK(Abilities::read(Json("terminal")).empty());
+        CHECK(Abilities::read(Json()).empty());
+
+        for (const Why why : { Why::OldSystem, Why::System, Why::NoScreen, Why::NoWindow, Why::NoManager })
+        {
+            CHECK(!Abilities::words(why).empty());
+        }
+    }
 };
 
+UPDRAFT_CASE(TstCommandDoor, whatASystemCanNotDo)
 UPDRAFT_CASE(TstCommandDoor, noneRunsTwice)
 UPDRAFT_CASE(TstCommandDoor, whatIsNotKeptDoesNotRun)
 UPDRAFT_CASE(TstCommandDoor, whatTheOwnerKeepsOutStaysOut)

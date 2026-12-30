@@ -3,7 +3,7 @@
 // | Description: Sending an approved command, in three steps: what it does, who it is for, and a     |
 // |              review.                                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/ConsoleCore.h"
@@ -25,7 +25,8 @@ class UPDRAFT_FLEET_UI_EXPORT SendDesk : public QObject
     QML_ELEMENT
     QML_UNCREATABLE("made by ConsoleDesk")
     Q_PROPERTY(int step READ step NOTIFY changed FINAL)
-    Q_PROPERTY(QVariantList actions READ actions CONSTANT FINAL)                // [{key, group, text}]
+    Q_PROPERTY(QVariantList actions READ actions CONSTANT FINAL)            // [{key, group, text}]
+    Q_PROPERTY(QStringList actionWhys READ actionWhys NOTIFY changed FINAL) // beside each: why nobody meant can do it
     Q_PROPERTY(QString action READ action WRITE setAction NOTIFY changed FINAL) // a key of `actions`
     Q_PROPERTY(updraft::fleet_ui::SendForm* form READ form NOTIFY changed FINAL)
     Q_PROPERTY(updraft::fleet_ui::TargetModel* target READ target CONSTANT FINAL)
@@ -86,6 +87,7 @@ public:
     int step() const { return m_step; }
 
     QVariantList actions() const;
+    QStringList actionWhys() const;
     QString action() const;
     void setAction(const QString& key);
 
@@ -165,6 +167,9 @@ private:
     QString whyNotLeave(int step) const;
     QString whyNotApprove() const;
     PushPlan plan() const;
+    QJsonArray meant() const; // the machines it is for, empty = not chosen yet
+    static QString impossible(fleet::CommandAction a,
+                              const QJsonArray& machines); // why none of these can do it; "" = one may
     BuiltCommand build() const;
     void send();
 

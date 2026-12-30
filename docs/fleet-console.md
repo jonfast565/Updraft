@@ -806,6 +806,23 @@ send each entry to a webhook or syslog (README, "Sending the record on").
 
 ![Server record](screenshots/activity-2-record-light.png)
 
+## What a machine can't do
+
+A machine says what its system can't do, and the console switches that off for it, with the reason beside it. It holds for **Terminal…**, **Desktop…**, **Services and logs…**, accounts, virtual machines, the actions of **Send…**, and the answer to a request for help.
+
+| Reason | Where |
+|---|---|
+| *Its system is too old for this.* | [the clients for old systems](old-systems.md): terminal, services and logs, macros, accounts, packages, virtual machines, downloads, network boot, restart, waking others; the screen where theirs can't be shown |
+| *Not possible with its system.* | Windows: network boot. [Haiku](haiku.md): network boot, services and logs, accounts, virtual machines. Windows before 10 (1809): the terminal |
+| *Its screen can't be shared.* | the session that is open there has no way to, such as Wayland without its portal. On Linux the script template **Prepare a Linux desktop for remote control** can help |
+| *The Updraft window isn't installed there.* | a server without a desktop, unless `desktop.unattended` is on |
+| *It has no package manager that Updraft knows.* | Linux without one |
+
+- **Send…** to several machines leaves out those that can't, and names them. An action that none of them can do is off in the list.
+- The server refuses such a command, too, when it names only machines that can't do it. So `updraftctl` and AI clients get the reason at once.
+- What a machine's owner has **switched off** isn't in here, and neither is what passes, such as a locked screen: the machine answers with that when it is asked.
+- A machine that says nothing, because its agent is older than 0.39, is offered everything as before.
+
 ## Desktop
 
 **Desktop…** among a machine's buttons, or in its **⋯** menu, opens a window for that machine's screen. It asks first: see or control, for how

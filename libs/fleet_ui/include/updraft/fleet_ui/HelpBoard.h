@@ -3,7 +3,7 @@
 // | Description: Who asked for help at a machine, on the Overview: what about, since when, and who   |
 // |              has taken it.                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -90,7 +90,7 @@ private:
     void put(const base::Json& answer);
     void send(const QString& key, const char* state);
     QString nameOf(const std::string& machine) const;
-    QString whyNotThere(std::initializer_list<const char*> settings) const;
+    QString whyNotThere(fleet::CommandAction action, std::initializer_list<const char*> settings) const;
     static QString subjectOf(const base::Json& request);
     ConsoleCore* m_core;
     base::Json m_all; // the server's "requests"

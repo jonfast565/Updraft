@@ -768,6 +768,7 @@ private:
     void handleCommands(const base::Json& envelopes);
     void handleCommand(const std::string& envelope);
     void flushSoon();                         // on the next turn of the loop
+    fleet::Abilities abilities() const;       // what no command can do here
     base::Json::Object commandFields() const; // what this machine tells the server so it knows which commands to send
     void startWakeLine();
     void hinted(std::optional<std::chrono::steady_clock::time_point>
