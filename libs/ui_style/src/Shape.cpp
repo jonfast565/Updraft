@@ -219,6 +219,59 @@ Shape Shape::shapeFor(Glyph g)
         path.cubicTo(14.8, 11.8, 12, 11.8, 12, 14);
         dot(shape.fill, 12, 16.8, 1.15);
         break;
+    case Glyph::Terminal:
+        path.addRect(QRectF(3, 4.5, 18, 15));
+        poly(path, { { 7, 9 }, { 10, 12 }, { 7, 15 } });
+        poly(path, { { 12, 15 }, { 17, 15 } });
+        break;
+    case Glyph::Screen:
+        path.addRect(QRectF(3, 4, 18, 12.5));
+        poly(path, { { 8, 20 }, { 16, 20 } });
+        poly(shape.fill, { { 9.5, 6.5 }, { 9.5, 14 }, { 11.5, 12.2 }, { 15, 12 } }, true);
+        break;
+    case Glyph::Script:
+        poly(path, { { 5.5, 3.5 }, { 14.5, 3.5 }, { 18.5, 7.5 }, { 18.5, 20.5 }, { 5.5, 20.5 } }, true);
+        poly(path, { { 8.5, 11 }, { 15.5, 11 } });
+        poly(path, { { 8.5, 15 }, { 15.5, 15 } });
+        break;
+    case Glyph::Tag:
+        poly(path, { { 4, 4 }, { 12, 4 }, { 20, 12 }, { 12, 20 }, { 4, 12 } }, true);
+        dot(shape.fill, 8.2, 8.2, 1.4);
+        break;
+    case Glyph::Trash:
+        poly(path, { { 4, 7 }, { 20, 7 } });
+        poly(path, { { 9, 7 }, { 9, 4 }, { 15, 4 }, { 15, 7 } });
+        poly(path, { { 6, 7 }, { 7, 20 }, { 17, 20 }, { 18, 7 } });
+        poly(path, { { 10.5, 10.5 }, { 10.5, 16.5 } });
+        poly(path, { { 13.5, 10.5 }, { 13.5, 16.5 } });
+        break;
+    case Glyph::Stop:
+        shape.fill.addRect(QRectF(6, 6, 12, 12)); // filled: an outline looks like a box to tick
+        break;
+    case Glyph::Resume:
+        poly(path, { { 6, 5.5 }, { 6, 18.5 } });
+        poly(path, { { 10, 6 }, { 19, 12 }, { 10, 18 } }, true);
+        break;
+    case Glyph::Camera:
+        poly(path,
+             {
+                 { 3.5, 7.5 },
+                 { 7.5, 7.5 },
+                 { 9, 4.5 },
+                 { 15, 4.5 },
+                 { 16.5, 7.5 },
+                 { 20.5, 7.5 },
+                 { 20.5, 19 },
+                 { 3.5, 19 }
+             },
+             true);
+        circle(path, 12, 13, 3.4);
+        break;
+    case Glyph::Picture:
+        path.addRect(QRectF(3.5, 5, 17, 14));
+        poly(path, { { 4, 17 }, { 9, 11.5 }, { 13, 15.5 }, { 15.5, 13 }, { 20, 17 } });
+        dot(shape.fill, 15.5, 9, 1.4);
+        break;
     case Glyph::Search:
         circle(path, 10.5, 10.5, 6);
         poly(path, { { 15, 15 }, { 20, 20 } });

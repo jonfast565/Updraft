@@ -8,6 +8,6 @@ UText {
     text: narrow ? Theme.version : full
     Accessible.name: full
     color: Theme.muted
-    font.pixelSize: 10
+    font.pixelSize: Theme.fine
     wrapMode: Text.NoWrap
 }

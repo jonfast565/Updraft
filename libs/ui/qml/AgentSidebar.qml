@@ -12,7 +12,7 @@ Item {
         y: 8
         spacing: 8
         UBrand { width: 24; height: 24 }
-        UText { visible: !side.narrow; text: "Updraft"; font.pixelSize: Theme.lead; font.weight: Font.Bold; anchors.verticalCenter: parent.verticalCenter }
+        UText { visible: !side.narrow; text: "Updraft"; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
     }
     Column {
         id: places
@@ -35,23 +35,25 @@ Item {
         }
     }
     Column {
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 6 }
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 2 }
         spacing: 2
+        Rectangle { width: parent.width; height: 1; color: Theme.line }
         Item {
             width: parent.width
-            height: side.narrow ? 28 : Math.max(words.height, 28)   // unseen, the words would still wrap
+            height: side.narrow ? 28 : Math.max(words.height + 8, 28)   // unseen, the words would still wrap
             Accessible.role: Accessible.StaticText
             Accessible.name: side.desk.state
             HoverHandler { id: over }
             UTip { aside: true; shown: side.narrow && over.hovered; text: side.desk.state }
-            Rectangle { x: side.narrow ? 18 : 14; y: side.narrow ? 10 : 5; width: 8; height: 8; color: Theme.tones[side.desk.tone] }
+            Rectangle { x: side.narrow ? 18 : 14; y: side.narrow ? 10 : 7; width: 8; height: 8; color: Theme.tones[side.desk.tone] }
             Column {
                 id: words
                 visible: !side.narrow
                 x: 30
+                y: 4
                 width: parent.width - x - 8
-                UText { objectName: "state"; width: parent.width; text: side.desk.state; font.weight: Font.DemiBold }
-                UText { width: parent.width; visible: text !== ""; text: side.desk.lastCheck; font.pixelSize: Theme.small; color: Theme.muted }
+                UText { objectName: "state"; width: parent.width; text: side.desk.state; font.pixelSize: Theme.small; font.weight: Font.DemiBold }
+                UText { width: parent.width; visible: text !== ""; text: side.desk.lastCheck; font.pixelSize: Theme.fine; color: Theme.muted }
             }
         }
         Rectangle { width: parent.width; height: 1; color: Theme.line }
@@ -76,6 +78,5 @@ Item {
             Accessible.role: Accessible.Button
             onClicked: side.desk.togglePause()
         }
-        UVersion { x: side.narrow ? (parent.width - width) / 2 : 14; topPadding: 2; narrow: side.narrow }
     }
 }

@@ -20,6 +20,12 @@ The sidebar of Updraft Fleet has everything in three groups.
 - **Keys** has every key: who may approve, access keys, and what to do when one is lost.
 - **Accounts** has the people who sign in. Only admins see it.
 
+## Make room
+
+- Pull the edge between two parts of a window to make them wider, narrower, higher or lower. A double click on it gives the usual size back.
+- **Show only icons**, at the bottom of the sidebar, folds it. **Show names** opens it again.
+- With the keyboard, go to an edge with Tab and move it with the arrow keys.
+
 ## Keys
 
 - F1 opens the help about the page you are on.

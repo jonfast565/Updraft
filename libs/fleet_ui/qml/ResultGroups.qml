@@ -22,7 +22,7 @@ Item {
         id: list
         objectName: "resultsGroups"
         anchors { top: ignoring.bottom; topMargin: 1; bottom: parent.bottom }
-        width: Math.max(260, parent.width * 0.38)
+        width: edge.size
         name: qsTr("Groups of machines")
         model: view.board.groups
         chosen: view.board.group
@@ -30,6 +30,7 @@ Item {
         delegate: UListRow { required text; required line; required tone; selected: key === (ListView.view as UList)?.chosen }
     }
     Rectangle { x: list.width; anchors { top: ignoring.bottom; bottom: parent.bottom } width: 1; color: Theme.line }
+    UGrip { id: edge; objectName: "groupsEdge"; keptAs: "result-groups"; about: qsTr("Width of the groups"); at: list.width; standard: Math.max(260, view.width * 0.38); least: 180; most: Math.max(standard, view.width - 260) }
     Column {
         id: facts
         anchors { left: list.right; right: parent.right; top: ignoring.bottom; leftMargin: 11; rightMargin: Theme.pad; topMargin: 8 }

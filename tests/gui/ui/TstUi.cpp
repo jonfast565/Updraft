@@ -10,6 +10,7 @@
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/qt_convert/QtTime.h"
 #include "updraft/quick_style/Engine.h"
+#include "updraft/quick_style/PaneSizes.h"
 #include "updraft/quick_style/ReleaseNotes.h"
 #include "updraft/ui/AgentWindow.h"
 #include "updraft/ui/AppLife.h"
@@ -36,6 +37,7 @@
 #include <cmath>
 
 using namespace updraft;
+using quick_style::PaneSizes;
 using updraft::test::QuickLook;
 
 class TstUi : public QObject
@@ -1219,6 +1221,78 @@ public:
         theme->force({});
     }
 
+    // The edges between the panes are pulled, moved with the arrow keys and put back; the sidebar folds.
+    void panesTakeTheSizeAPersonGivesThem()
+    {
+        PaneSizes* sizes = PaneSizes::instance();
+
+        sizes->keepIn(nullptr);
+
+        Desk desk("updraft-none-panes");
+
+        QuickLook::pull(desk.w, "sidebarEdge", { 30, 0 });
+        UPDRAFT_COMPARE(sizes->sizes().value("sidebar").toInt(), 194);
+        QuickLook::pull(desk.w, "sidebarEdge", { 300, 0 });
+        UPDRAFT_COMPARE(sizes->sizes().value("sidebar").toInt(), 224); // the page needs the rest
+        QuickLook::snapBoth(desk.w, "16-wide-sidebar");
+        QuickLook::pull(desk.w, "listEdge", { 40, 0 });
+        UPDRAFT_COMPARE(sizes->sizes().value("list").toInt(), 276);
+
+        REQUIRE(desk.click("foldSidebar"));
+        QuickLook::settle();
+        UPDRAFT_COMPARE(QuickLook::version(desk.w), quick_style::Theme::version());
+        QuickLook::snapBoth(desk.w, "16-folded");
+        UPDRAFT_COMPARE(QuickLook::unnamed(desk.w), QString());
+        REQUIRE(desk.click("foldSidebar"));
+        QuickLook::settle();
+        UPDRAFT_COMPARE(QuickLook::version(desk.w), "Updraft " + quick_style::Theme::version());
+        UPDRAFT_COMPARE(sizes->sizes().value("sidebar").toInt(), 224); // as before
+
+        QuickLook::pull(desk.w, "sidebarEdge", { -180, 0 });
+        UPDRAFT_COMPARE(sizes->folded(), QStringList{ "sidebar" });
+        QuickLook::item(desk.w, "sidebarEdge")->forceActiveFocus();
+        QTest::keyClick(desk.w, Qt::Key_Right);
+        UPDRAFT_COMPARE(sizes->folded(), QStringList());
+        QTest::keyClick(desk.w, Qt::Key_Left);
+        UPDRAFT_COMPARE(sizes->sizes().value("sidebar").toInt(), 208);
+
+        const QQuickItem* edge = QuickLook::item(desk.w, "sidebarEdge");
+
+        QTest::mouseDClick(desk.w, Qt::LeftButton, {}, edge->mapToScene(QPointF(3, 200)).toPoint());
+        REQUIRE(!sizes->sizes().contains("sidebar"));
+        sizes->keepIn(nullptr);
+    }
+
+    void paneSizesAreKept()
+    {
+        const QTemporaryDir dir;
+        const QString file = dir.filePath("look.ini");
+
+        const auto open = [&]
+        {
+            return std::make_unique<QSettings>(file, QSettings::IniFormat);
+        };
+
+        PaneSizes* sizes = PaneSizes::instance();
+
+        sizes->keepIn(open());
+        sizes->set("list", 301.6);
+        sizes->set("detail", 5);
+        sizes->fold("sidebar", true);
+        sizes->save();
+        sizes->keepIn(nullptr);
+        REQUIRE((sizes->sizes().isEmpty() && sizes->folded().isEmpty()));
+
+        const auto stored = open();
+
+        stored->setValue("panes/" + QCoreApplication::applicationName() + "/size/runs", "wide");
+        stored->sync();
+        sizes->keepIn(open());
+        UPDRAFT_COMPARE(sizes->sizes(), QVariantMap({ { "list", 302 }, { "detail", PaneSizes::kLeast } }));
+        UPDRAFT_COMPARE(sizes->folded(), QStringList{ "sidebar" });
+        sizes->keepIn(nullptr);
+    }
+
     // Nothing is cut off or unreachable at the smallest size, where the sidebar shows only its icons.
     void theSmallestWindowHasEverything()
     {
@@ -1564,6 +1638,8 @@ UPDRAFT_CASE(TstUi, productWords)
 UPDRAFT_CASE(TstUi, thePageBelongsToTheSelectedProduct)
 UPDRAFT_CASE(TstUi, coloursCanBeRead)
 UPDRAFT_CASE(TstUi, theSmallestWindowHasEverything)
+UPDRAFT_CASE(TstUi, panesTakeTheSizeAPersonGivesThem)
+UPDRAFT_CASE(TstUi, paneSizesAreKept)
 UPDRAFT_CASE(TstUi, lookingForAnUpdate)
 UPDRAFT_CASE(TstUi, historyPutsInstallsAndNotesTogether)
 UPDRAFT_CASE(TstUi, timesAreChecked)

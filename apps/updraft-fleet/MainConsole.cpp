@@ -10,6 +10,7 @@
 #include "updraft/fleet_ui/ServerKeeper.h"
 #include "updraft/fleet_ui/SignInModel.h"
 #include "updraft/help_ui/HelpViewer.h"
+#include "updraft/quick_style/PaneSizes.h"
 #include "updraft/quick_style/Theme.h"
 #include "updraft/secret_store/SecretStore.h"
 #include "updraft/ui_style/Icons.h"
@@ -40,6 +41,7 @@ int MainConsole::main(QApplication& app)
     QSettings settings;
 
     quick_style::Theme::instance()->keepIn(quick_style::Theme::sharedSettings());
+    quick_style::PaneSizes::instance()->keepIn(quick_style::Theme::sharedSettings());
     keys::KeyRing::useSystem();
     keys::KnownFleet::useSystem();
     fleet_ui::Recent::setSettings(&settings);

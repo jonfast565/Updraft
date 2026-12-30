@@ -22,7 +22,7 @@ FocusScope {
             topPadding: 8
             bottomPadding: 4
             spacing: 8
-            UText { height: Theme.control; verticalAlignment: Text.AlignVCenter; rightPadding: 8; text: qsTr("Settings"); font.pixelSize: Theme.title; font.weight: Font.DemiBold; Accessible.role: Accessible.Heading }
+            UText { height: Theme.control; verticalAlignment: Text.AlignVCenter; rightPadding: 8; text: qsTr("Settings"); font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading }
             USelect { objectName: "settingsAgent"; visible: page.desk.agents.length > 1; width: 150; model: page.desk.agents; currentIndex: page.desk.agent; Accessible.name: qsTr("Whose settings"); onActivated: index => page.desk.agent = index }
             UField { id: seek; objectName: "settingSearch"; visible: page.there; width: 180; placeholderText: qsTr("Search"); text: page.desk.search; Accessible.name: qsTr("Search settings"); onTextEdited: page.desk.search = text; Keys.onEscapePressed: page.desk.search = ""; Keys.onDownPressed: list.forceActiveFocus(Qt.TabFocusReason) }
             UButton { objectName: "joinFleet"; visible: page.desk.whyNotJoin === ""; text: qsTr("Join a fleet…"); onClicked: page.desk.beginJoin() }

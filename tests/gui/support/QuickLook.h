@@ -44,6 +44,22 @@ public:
         return fits ? shown->property("text").toString() : QStringLiteral("(not shown)");
     }
 
+    // Pulls an item by its middle, as a person does with the edge between two panes.
+    static void pull(QQuickWindow* w, const QString& name, QPoint by)
+    {
+        const QQuickItem* edge = item(w, name);
+
+        REQUIRE_MESSAGE(edge, name.toStdString());
+
+        const QPoint from = edge->mapToScene(QPointF(edge->width() / 2, edge->height() / 2)).toPoint();
+
+        QTest::mousePress(w, Qt::LeftButton, {}, from);
+        QTest::mouseMove(w, from + by / 2);
+        QTest::mouseMove(w, from + by);
+        QTest::mouseRelease(w, Qt::LeftButton, {}, from + by);
+        settle();
+    }
+
     static bool enabled(QQuickWindow* w, const QString& name)
     {
         const QQuickItem* quickItem = item(w, name);

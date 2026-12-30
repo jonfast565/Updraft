@@ -46,12 +46,13 @@ Item {
     SoftwareDetail {
         id: page
         anchors { right: parent.right; top: notice.visible ? notice.bottom : parent.top; bottom: parent.bottom }
-        width: view.beside ? Math.max(300, Math.min(420, view.width * 0.38)) : view.width
+        width: view.beside ? edge.size : view.width
         visible: view.software.open
         beside: view.beside
         software: view.software
         onClosed: { view.software.close(); browser.begin(); }
         onVisibleChanged: if (visible && !view.beside) begin()
     }
+    UGrip { id: edge; objectName: "packageEdge"; visible: view.beside && view.software.open; after: true; keptAs: "package"; about: qsTr("Width of the package"); at: page.x; standard: Math.max(300, Math.min(420, view.width * 0.38)); least: 260; most: Math.max(standard, view.width - 300) }
     SoftwareQuestions { software: view.software }
 }

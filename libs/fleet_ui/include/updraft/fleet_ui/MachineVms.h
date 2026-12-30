@@ -3,7 +3,7 @@
 // | Description: The virtual machines a machine's agent made, those ticked, and what can be done     |
 // |              with them.                                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/VmEntry.h"
@@ -27,7 +27,7 @@ class UPDRAFT_FLEET_UI_EXPORT MachineVms : public QObject
     QML_UNCREATABLE("made by MachineDetail")
     Q_PROPERTY(updraft::quick_style::RowsModel* rows READ rows CONSTANT FINAL)           // name, line, ticked
     Q_PROPERTY(updraft::quick_style::RowsModel* snapshots READ snapshots CONSTANT FINAL) // name, line, ticked
-    Q_PROPERTY(QVariantList acts READ acts NOTIFY changed FINAL)                         // [{op, text, on, why}]
+    Q_PROPERTY(QVariantList acts READ acts NOTIFY changed FINAL) // [{op, text, reach, glyph, on, why}]
     Q_PROPERTY(int total READ total NOTIFY changed FINAL)
     Q_PROPERTY(QString one READ one NOTIFY changed FINAL) // the only one ticked, or ""
     Q_PROPERTY(updraft::fleet_ui::VmCopy* copy READ copy CONSTANT FINAL)
@@ -84,6 +84,7 @@ private:
         const char* verb;
         bool VmFacts::Allowed::* can;
         bool asks;
+        int glyph;
     };
 
     static const QList<Act>& all();

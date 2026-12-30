@@ -31,7 +31,7 @@ FocusScope {
             textFormat: TextEdit.PlainText
             wrapMode: TextEdit.Wrap
             font.family: Theme.mono
-            font.pixelSize: 13
+            font.pixelSize: Theme.body
             color: Theme.ink
             selectionColor: Theme.accent
             selectedTextColor: Theme.onAccent
@@ -47,7 +47,7 @@ FocusScope {
             onActiveFocusChanged: if (!activeFocus) doc.dismiss()
         }
     }
-    UText { x: 9; y: 7; visible: written.length === 0 && !doc.onlyCondition; text: "rule disk-space \"10 GB free\": disk.free >= 10 GB"; font.family: Theme.mono; font.pixelSize: 13; color: Theme.muted; Accessible.ignored: true }
+    UText { x: 9; y: 7; visible: written.length === 0 && !doc.onlyCondition; text: "rule disk-space \"10 GB free\": disk.free >= 10 GB"; font.family: Theme.mono; font.pixelSize: Theme.body; color: Theme.muted; Accessible.ignored: true }
     Rectangle {
         id: offer
         objectName: "ruleWords"

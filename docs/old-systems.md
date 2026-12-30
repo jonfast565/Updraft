@@ -2,6 +2,7 @@
 
 Small clients for computers the agent cannot run on. They share the approved formats, the policy rules and most of their code
 (`libs/legacy`) with the agent. Each has a window of its system's own controls; what it shows and allows is the same everywhere (`legacy::Contents`).
+Their windows have a fixed layout with tabs, so there is no sidebar to fold and no edge to pull, and texts have the system's own sizes.
 
 | System | Program | Platform | Runs | State |
 |---|---|---|---|---|

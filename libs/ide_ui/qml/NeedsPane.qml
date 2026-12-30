@@ -9,7 +9,7 @@ FocusScope {
     required property NeedsForm form
     function begin(): void { forceActiveFocus(); (systems.itemAt(0) as NeedLine)?.nextItemInFocusChain().forceActiveFocus(); }
 
-    component Heading: UText { font.weight: Font.Bold; anchors.verticalCenter: parent?.verticalCenter; Accessible.role: Accessible.Heading; Accessible.name: text }
+    component Heading: UText { font.weight: Font.DemiBold; anchors.verticalCenter: parent?.verticalCenter; Accessible.role: Accessible.Heading; Accessible.name: text }
     component Rule: Rectangle { width: parent.width; height: 1; color: Theme.line }
     FormScroll {
         anchors.fill: parent

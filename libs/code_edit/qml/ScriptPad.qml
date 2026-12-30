@@ -9,7 +9,7 @@ FocusScope {
     property alias script: doc
     property alias area: words
     property alias interpreter: doc.interpreter
-    property int size: 13
+    property int size: Theme.body
     readonly property int usual: 13
     implicitWidth: 560
     implicitHeight: 320

@@ -28,7 +28,7 @@ FocusScope {
         id: side
         visible: pane.some
         anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
-        width: Math.max(260, Math.min(340, pane.width * 0.38))
+        width: edge.size
         color: Theme.page
         Rectangle { z: 1; width: 1; height: parent.height; color: Theme.line }
         FormScroll {
@@ -36,4 +36,5 @@ FocusScope {
             PropertyForm { id: form; width: parent.width; pages: pane.pages; onCanvasWanted: canvas.forceActiveFocus() }
         }
     }
+    UGrip { id: edge; objectName: "propertiesEdge"; visible: pane.some; after: true; keptAs: "page-properties"; about: qsTr("Width of the properties"); at: side.x; standard: Math.max(260, Math.min(340, parent.width * 0.38)); least: 220; most: Math.max(standard, parent.width - 260) }
 }

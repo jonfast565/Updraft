@@ -88,6 +88,8 @@ T.ApplicationWindow {
                 visible: win.onMachines && space.listShown && !win.onJoining && !win.onMachineSettings
                 desk: win.desk.machines
                 onMenuAsked: (from, x, y) => actions.popup(from, x, y)
+                onPastScriptsAsked: win.desk.showPastScripts()
+                onSettingsAsked: win.desk.openMachineSettings()
             }
             JoiningPane { anchors.fill: parent; visible: win.onJoining; desk: win.desk.joining }
             MachineSettingsPane { id: machineSettings; anchors.fill: parent; visible: win.onMachineSettings; desk: win.desk.machineSettings }
@@ -119,7 +121,7 @@ T.ApplicationWindow {
     UBanner {
         id: message
         objectName: "message"
-        x: space.narrow ? 44 : 164
+        x: space.width - space.room
         anchors.bottom: parent.bottom                   // what is above it stays where it is
         width: parent.width - x
         text: win.desk.message

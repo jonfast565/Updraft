@@ -20,7 +20,7 @@ FocusScope {
         width: Math.min(360, parent.width - 60)
         spacing: 6
         UIcon { anchors.horizontalCenter: parent.horizontalCenter; width: 32; height: 32; name: UIcon.Package; color: place.inviting ? Theme.accent : Theme.muted }
-        UText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: qsTr("Drop a file or folder"); font.pixelSize: Theme.title; font.weight: Font.DemiBold }
+        UText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: qsTr("Drop a file or folder"); font.pixelSize: Theme.title; font.weight: Font.Bold }
         UText { width: parent.width; horizontalAlignment: Text.AlignHCenter; color: Theme.muted; text: qsTr("Installer, disk image, app, archive, script or plain files") }
         Item { width: 1; height: 4 }
         Row {

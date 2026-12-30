@@ -110,7 +110,7 @@ USheet {
         required property shades tone
         width: parent?.width ?? 0
         spacing: 6
-        UText { text: mode.name; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
+        UText { text: mode.name; font.weight: Font.DemiBold; Accessible.role: Accessible.Heading; Accessible.name: text }
         Row {
             width: parent.width
             spacing: 12

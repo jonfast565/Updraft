@@ -15,7 +15,7 @@ FocusScope {
         x: Theme.pad
         y: 8
         spacing: 8
-        UText { height: Theme.control; verticalAlignment: Text.AlignVCenter; text: qsTr("Programs"); font.pixelSize: Theme.title; font.weight: Font.DemiBold; Accessible.role: Accessible.Heading; rightPadding: 8 }
+        UText { height: Theme.control; verticalAlignment: Text.AlignVCenter; text: qsTr("Programs"); font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading; rightPadding: 8 }
         UField { id: search; objectName: "programSearch"; visible: view.desk.programs; width: 180; placeholderText: qsTr("Search"); text: view.desk.search; Accessible.name: qsTr("Search your programs"); onTextEdited: view.desk.search = text; Keys.onEscapePressed: view.desk.search = "" }
         USelect { objectName: "programSort"; visible: view.desk.programs; width: 150; model: [qsTr("Memory first"), qsTr("Processor first"), qsTr("By name")]; currentIndex: view.desk.sort; Accessible.name: qsTr("Order"); onActivated: index => view.desk.sort = index }
     }

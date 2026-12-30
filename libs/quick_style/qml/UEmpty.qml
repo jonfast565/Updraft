@@ -17,7 +17,7 @@ Item {
         width: Math.min(300, empty.width - 32)
         spacing: 6
         UIcon { anchors.horizontalCenter: parent.horizontalCenter; width: 28; height: 28; name: empty.glyph; color: Theme.muted }
-        UText { id: heading; width: parent.width; horizontalAlignment: Text.AlignHCenter; font.pixelSize: Theme.lead; font.weight: Font.DemiBold }
+        UText { id: heading; width: parent.width; horizontalAlignment: Text.AlignHCenter; font.weight: Font.DemiBold }
         UText { id: words; width: parent.width; horizontalAlignment: Text.AlignHCenter; color: Theme.muted }
         UButton { objectName: "emptyAction"; visible: empty.action !== ""; anchors.horizontalCenter: parent.horizontalCenter; text: empty.action; onClicked: empty.triggered() }
         UButton { objectName: "emptySecond"; visible: empty.second !== ""; anchors.horizontalCenter: parent.horizontalCenter; kind: "quiet"; text: empty.second; onClicked: empty.secondTriggered() }

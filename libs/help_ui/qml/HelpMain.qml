@@ -25,7 +25,7 @@ T.ApplicationWindow {
 
     Rectangle {
         id: side
-        width: Math.max(220, Math.min(280, win.width * 0.3))
+        width: edge.size
         height: parent.height
         color: Theme.ground
         Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.line }
@@ -43,11 +43,11 @@ T.ApplicationWindow {
             Keys.onReturnPressed: topics.go(0)
             Keys.onEscapePressed: win.desk.search = ""
         }
-        UVersion { id: version; anchors { left: parent.left; leftMargin: Theme.pad; bottom: parent.bottom; bottomMargin: 8 } }
+        SidebarFoot { id: version; folds: false; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } }
         UList {
             id: topics
             objectName: "topics"
-            anchors { left: parent.left; right: parent.right; rightMargin: 1; top: parent.top; topMargin: Theme.header; bottom: version.top; bottomMargin: 6 }
+            anchors { left: parent.left; right: parent.right; rightMargin: 1; top: parent.top; topMargin: Theme.header; bottom: version.top }
             name: qsTr("Articles")
             model: win.desk.topics
             chosen: win.desk.topic
@@ -68,6 +68,8 @@ T.ApplicationWindow {
         }
     }
 
+    UGrip { id: edge; objectName: "topicsEdge"; keptAs: "help-topics"; about: qsTr("Width of the articles"); at: side.width; standard: Math.max(220, Math.min(280, win.width * 0.3)); least: 160; most: Math.max(standard, win.width - 340) }
+
     Item {
         id: header
         anchors { left: side.right; right: parent.right }
@@ -83,8 +85,7 @@ T.ApplicationWindow {
             objectName: "articleTitle"
             anchors { left: ways.right; leftMargin: 6; right: parent.right; rightMargin: Theme.pad; verticalCenter: parent.verticalCenter }
             text: win.desk.title
-            font.pixelSize: Theme.title
-            font.weight: Font.Bold
+            font.pixelSize: Theme.title; font.weight: Font.Bold
             elide: Text.ElideRight
             wrapMode: Text.NoWrap
             Accessible.role: Accessible.Heading

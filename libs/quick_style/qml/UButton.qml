@@ -1,19 +1,23 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// kind: main (one per view), plain, quiet (no outline), danger.
+// kind: main (one per view), plain, quiet (no outline), danger. With a `tip` it can do without text: an icon that says on
+// hover what it is.
 T.Button {
     id: control
     property string kind: "plain"
     property int glyph: UIcon.None
     property bool menu: false      // opens one
     property string why            // while it is off: the reason, shown on hover and read out
+    property string tip            // its name, where the text leaves it out
+    property bool used: false      // pressed since the pointer came: the tip would lie over the menu it opens
+    onPressed: used = true
     readonly property bool filled: kind === "main" || kind === "danger"
     readonly property color letters: !enabled ? Theme.muted : kind === "main" ? Theme.onAccent : kind === "danger" ? Theme.page : kind === "quiet" ? Theme.accent : Theme.ink
 
     implicitWidth: Math.max(implicitHeight, row.implicitWidth + leftPadding + rightPadding)
     implicitHeight: Theme.control
-    leftPadding: kind === "quiet" ? 7 : 11
+    leftPadding: text === "" ? 5 : kind === "quiet" ? 7 : tip !== "" ? 8 : 11
     rightPadding: leftPadding
     font.pixelSize: Theme.body
     font.weight: filled ? Font.DemiBold : Font.Medium
@@ -21,7 +25,7 @@ T.Button {
     hoverEnabled: true
     Keys.onReturnPressed: event => { if (!event.isAutoRepeat) click(); }   // Qt Quick presses only on Space
     Keys.onEnterPressed: event => { if (!event.isAutoRepeat) click(); }
-    Accessible.name: text
+    Accessible.name: tip !== "" ? tip : text
     Accessible.description: enabled ? "" : why
 
     contentItem: Item {
@@ -67,6 +71,10 @@ T.Button {
         }
         UFocus { shown: control.visualFocus }
     }
-    UTip { shown: !control.enabled && control.why !== "" && reason.hovered; text: control.why }
-    HoverHandler { id: reason }
+    UTip {
+        readonly property string off: control.enabled ? "" : control.why
+        shown: reason.hovered && text !== "" && !control.used
+        text: control.tip !== "" && off !== "" ? control.tip + "\n" + off : control.tip + off
+    }
+    HoverHandler { id: reason; onHoveredChanged: if (!hovered) control.used = false }
 }

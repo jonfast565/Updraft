@@ -4,6 +4,7 @@
 #include "updraft/base/AppPaths.h"
 #include "updraft/base/BuildVersion.h"
 #include "updraft/help_ui/HelpViewer.h"
+#include "updraft/quick_style/PaneSizes.h"
 #include "updraft/quick_style/Theme.h"
 #include "updraft/ui_style/Icons.h"
 
@@ -37,6 +38,7 @@ int AgentApp::run()
     }
 
     quick_style::Theme::instance()->keepIn(quick_style::Theme::sharedSettings());
+    quick_style::PaneSizes::instance()->keepIn(quick_style::Theme::sharedSettings());
 
     const auto places = quick_style::Theme::sharedSettings(); // where the help window was
     const help_ui::HelpViewer help(places.get());             // before the window, which offers it

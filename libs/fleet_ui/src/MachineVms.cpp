@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/MachineVms.h"
 
+#include "updraft/quick_style/IconItem.h"
+
 #include <QDateTime>
 
 #include <algorithm>
@@ -24,25 +26,29 @@ const QList<MachineVms::Act>& MachineVms::all()
             Op::Start,
             QT_TR_NOOP("Start"),
             &A::start,
-            false
+            false,
+            quick_style::IconItem::Play
         },
         {
             Op::Stop,
             QT_TR_NOOP("Stop"),
             &A::stop,
-            true
+            true,
+            quick_style::IconItem::Stop
         },
         {
             Op::Suspend,
             QT_TR_NOOP("Suspend"),
             &A::suspend,
-            false
+            false,
+            quick_style::IconItem::Pause
         },
         {
             Op::Resume,
             QT_TR_NOOP("Resume"),
             &A::resume,
-            false
+            false,
+            quick_style::IconItem::Resume
         }
     };
 
@@ -171,8 +177,8 @@ QVariantList MachineVms::acts() const
         const auto size = fit(a.can).size();
         const auto ticked = m_ticked.size();
         const QString reach = size == 0 || ticked < 2 ? QString()
-                              : size == ticked        ? QStringLiteral(" %1").arg(size)
-                                                      : tr(" %1 of %2").arg(size).arg(ticked);
+                              : size == ticked        ? QString::number(size)
+                                                      : tr("%1 of %2").arg(size).arg(ticked);
         out << QVariantMap
         {
             {
@@ -181,7 +187,16 @@ QVariantList MachineVms::acts() const
             },
             {
                 "text",
-                tr(a.verb) + reach + (a.asks ? QStringLiteral("…") : QString())
+                tr(a.verb) + (reach.isEmpty() ? QString() : u' ' + reach) +
+                    (a.asks ? QStringLiteral("…") : QString())
+            },
+            {
+                "reach",
+                reach
+            },
+            {
+                "glyph",
+                a.glyph
             },
             {
                 "on",

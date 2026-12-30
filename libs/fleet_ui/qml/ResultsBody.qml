@@ -58,7 +58,7 @@ Item {
             objectName: "resultsMachines"
             visible: view.board.tab === ResultsBoard.Machines
             width: parent.width
-            height: parent.height * 0.5
+            height: edge.size
             name: qsTr("Results per machine")
             columns: view.board.machineColumns
             rows: view.board.machines
@@ -69,6 +69,7 @@ Item {
             onPicked: key => view.board.machine = key
             onSortAsked: column => view.board.sortMachines(column)
         }
+        UGrip { id: edge; objectName: "resultsEdge"; visible: machines.visible; flat: true; keptAs: "results-machines"; about: qsTr("Height of the machines"); at: machines.height + 3; standard: page.height * 0.5; least: 90; most: Math.max(standard, page.height - 90) }
         PlainPane { objectName: "resultsOutput"; visible: machines.visible; anchors { left: parent.left; right: parent.right; top: machines.bottom; bottom: parent.bottom; leftMargin: Theme.pad; rightMargin: Theme.pad; topMargin: 8; bottomMargin: 10 } text: view.board.machineText; about: view.board.machine; name: qsTr("Output of the machine") }
         CellTable {
             objectName: "resultsValues"

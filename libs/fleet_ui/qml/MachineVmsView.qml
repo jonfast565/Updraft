@@ -35,13 +35,13 @@ Column {
         x: Theme.pad
         width: parent.width - 2 * x
         topPadding: 8
-        spacing: 6
+        spacing: 4
         Repeater {
             model: view.vms.acts
-            UButton { required property var modelData; objectName: "vmAct" + modelData.op; text: modelData.text; enabled: modelData.on && view.why === ""; why: view.why !== "" ? view.why : modelData.why; onClicked: view.vms.act(modelData.op) }
+            UButton { required property var modelData; objectName: "vmAct" + modelData.op; glyph: modelData.glyph; tip: modelData.text; text: modelData.reach; enabled: modelData.on && view.why === ""; why: view.why !== "" ? view.why : modelData.why; onClicked: view.vms.act(modelData.op) }
         }
-        UButton { objectName: "copyVm"; text: qsTr("Copy…"); enabled: view.vms.whyNotCopy === "" && view.why === ""; why: view.why !== "" ? view.why : view.vms.whyNotCopy; onClicked: { view.vms.beginCopy(); copying.open(); } }
-        UButton { objectName: "picture"; text: qsTr("Picture"); enabled: view.vms.pictures && view.why === ""; why: view.why !== "" ? view.why : qsTr("Tick one that may be running."); onClicked: view.vms.picture() }
+        UButton { objectName: "copyVm"; glyph: UIcon.Copy; tip: qsTr("Copy…"); enabled: view.vms.whyNotCopy === "" && view.why === ""; why: view.why !== "" ? view.why : view.vms.whyNotCopy; onClicked: { view.vms.beginCopy(); copying.open(); } }
+        UButton { objectName: "picture"; glyph: UIcon.Picture; tip: qsTr("Picture"); enabled: view.vms.pictures && view.why === ""; why: view.why !== "" ? view.why : qsTr("Tick one that may be running."); onClicked: view.vms.picture() }
     }
     GroupHeading { visible: view.vms.one !== ""; text: qsTr("Snapshots of %1").arg(view.vms.one) }
     UText { visible: text !== ""; x: Theme.pad; width: parent.width - 2 * x; bottomPadding: 4; text: view.vms.snapshotNote; font.pixelSize: Theme.small; color: Theme.muted }
@@ -51,10 +51,10 @@ Column {
         x: Theme.pad
         width: parent.width - 2 * x
         topPadding: 8
-        spacing: 6
-        UButton { objectName: "newSnapshot"; text: qsTr("New snapshot…"); enabled: view.why === ""; why: view.why; onClicked: take.open() }
-        UButton { objectName: "revert"; text: qsTr("Revert…"); enabled: view.vms.snapshot !== "" && view.why === ""; why: view.why !== "" ? view.why : qsTr("Choose a snapshot first."); onClicked: view.vms.revert() }
-        UButton { objectName: "dropSnapshot"; text: qsTr("Delete…"); enabled: view.vms.snapshot !== "" && view.why === ""; why: view.why !== "" ? view.why : qsTr("Choose a snapshot first."); onClicked: view.vms.drop() }
+        spacing: 4
+        UButton { objectName: "newSnapshot"; glyph: UIcon.Camera; tip: qsTr("New snapshot…"); enabled: view.why === ""; why: view.why; onClicked: take.open() }
+        UButton { objectName: "revert"; glyph: UIcon.Rollback; tip: qsTr("Revert…"); enabled: view.vms.snapshot !== "" && view.why === ""; why: view.why !== "" ? view.why : qsTr("Choose a snapshot first."); onClicked: view.vms.revert() }
+        UButton { objectName: "dropSnapshot"; glyph: UIcon.Trash; tip: qsTr("Delete…"); enabled: view.vms.snapshot !== "" && view.why === ""; why: view.why !== "" ? view.why : qsTr("Choose a snapshot first."); onClicked: view.vms.drop() }
     }
     USheet {
         id: copying

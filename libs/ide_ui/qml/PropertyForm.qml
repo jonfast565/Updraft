@@ -15,7 +15,7 @@ Column {
     Connections { target: form.pages; function onFieldAdded(): void { Qt.callLater(form.begin); } }
     Keys.onEscapePressed: { field.revert(); canvasWanted(); }
 
-    component Heading: UText { font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
+    component Heading: UText { font.weight: Font.DemiBold; Accessible.role: Accessible.Heading; Accessible.name: text }
     component Line: FormField {
         id: line
         property int slot

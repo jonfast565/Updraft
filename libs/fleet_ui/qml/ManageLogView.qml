@@ -47,7 +47,7 @@ Item {
         width: Math.min(300, table.width - 32)
         visible: view.log.state === ManageList.Loading
         spacing: 8
-        UText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: qsTr("Searching"); font.pixelSize: Theme.lead; font.weight: Font.DemiBold }
+        UText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: qsTr("Searching"); font.weight: Font.DemiBold }
         UBar { objectName: "logProgress"; width: parent.width; opacity: view.log.progress < 0 ? 0 : 1; Accessible.ignored: view.log.progress < 0; value: Math.max(0, view.log.progress); name: qsTr("Searched") }
         UText { objectName: "logReached"; width: parent.width; horizontalAlignment: Text.AlignHCenter; text: view.log.reached; color: Theme.muted }
         UButton { objectName: "logFinish"; anchors.horizontalCenter: parent.horizontalCenter; text: qsTr("Stop"); onClicked: view.log.finish() }

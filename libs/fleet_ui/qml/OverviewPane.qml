@@ -128,8 +128,8 @@ Item {
     Item {
         id: attention
         anchors { left: parent.left; top: rule.bottom; bottom: pane.wide ? parent.bottom : undefined }
-        width: pane.wide ? Math.round(parent.width / 2) : parent.width
-        height: Math.round((parent.height - rule.y) / 2)
+        width: pane.wide ? across.size : parent.width
+        height: down.size
         GroupHeading { id: heading; text: qsTr("Needs attention") }
         UList {
             objectName: "attention"
@@ -150,6 +150,8 @@ Item {
         UText { x: Theme.pad; anchors.top: heading.bottom; anchors.topMargin: 4; visible: pane.facts.needing === 0; text: pane.facts.total > 0 ? qsTr("Nothing needs you.") : qsTr("No machines yet."); color: Theme.muted }
     }
     Rectangle { x: pane.wide ? attention.width : 0; y: pane.wide ? rule.y : attention.y + attention.height; width: pane.wide ? 1 : parent.width; height: pane.wide ? parent.height - y : 1; color: Theme.line }
+    UGrip { id: across; objectName: "attentionEdge"; visible: pane.wide; y: rule.y; height: parent.height - y; keptAs: "overview-attention"; about: qsTr("Width of what needs attention"); at: attention.width; standard: pane.width / 2; least: 200; most: Math.max(standard, pane.width - 220) }
+    UGrip { id: down; objectName: "attentionEdgeFlat"; visible: !pane.wide; flat: true; keptAs: "overview-attention-height"; about: qsTr("Height of what needs attention"); at: attention.y + attention.height; standard: (pane.height - rule.y) / 2; least: 70; most: Math.max(standard, pane.height - rule.y - 70) }
     Flickable {
         id: versions
         anchors { left: pane.wide ? attention.right : parent.left; leftMargin: pane.wide ? 1 : 0; right: parent.right; top: pane.wide ? rule.bottom : attention.bottom; topMargin: pane.wide ? 0 : 1; bottom: parent.bottom }
@@ -181,8 +183,8 @@ Item {
                 floor: Theme.line
                 Accessible.role: Accessible.Graphic
                 Accessible.name: summary
-                HoverHandler { id: at }
-                UTip { shown: at.hovered; text: passed.textAt(at.point.position.x) }
+                HoverHandler { id: pointer }
+                UTip { shown: pointer.hovered; text: passed.textAt(pointer.point.position.x) }
             }
         }
     }

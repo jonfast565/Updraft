@@ -14,6 +14,7 @@
 #include "updraft/fleet_ui/VmListForm.h"
 #include "updraft/help/HelpPages.h"
 #include "updraft/quick_style/HelpDoor.h"
+#include "updraft/quick_style/PaneSizes.h"
 #include "updraft/ui_style/Icons.h"
 
 #include <QApplication>
@@ -356,13 +357,27 @@ public:
         UPDRAFT_COMPARE(QuickLook::text(window, "machineName"), QString("Build Mac"));
         UPDRAFT_TRY(world.machines()->detail()->known(), 5000);
         world.look("console-5-machine");
+
+        const auto width = [&]
+        {
+            return QuickLook::item(window, "tabs")->width();
+        };
+
+        const qreal usual = width();
+
+        QuickLook::pull(window, "detailEdge", { -60, 0 }); // to the left: the details get wider
+        UPDRAFT_COMPARE(qRound(width() - usual), 60);
+        quick_style::PaneSizes::instance()->reset("detail");
+        QuickLook::settle();
+        UPDRAFT_COMPARE(qRound(width() - usual), 0);
         world.clickRow(FleetWindowWorld::kSilent, Qt::ShiftModifier);
         UPDRAFT_COMPARE(world.machines()->chosen(), 3);
         world.clickRow(FleetWindowWorld::kRoomy, Qt::ControlModifier);
         UPDRAFT_COMPARE(world.machines()->list()->chosen(),
                         (QStringList{ FleetWindowWorld::kLow, FleetWindowWorld::kSilent }));
         UPDRAFT_COMPARE(world.machines()->detail()->machine(), QString()); // nobody's details with two
-        REQUIRE(!QuickLook::item(window, "terminal"));
+        REQUIRE(!QuickLook::enabled(window, "terminal"));                  // for one at a time
+        REQUIRE(QuickLook::enabled(window, "runScript"));
         REQUIRE(!QuickLook::item(window, "tabs"));
         world.look("console-6-several");
 
@@ -710,7 +725,7 @@ public:
         QuickLook::settle();
         world.clickRow(FleetWindowWorld::kLow);
 
-        for (const char* button : { "send", "runScript", "terminal", "manage" })
+        for (const char* button : { "send", "runScript", "terminal", "desktop", "manage", "wake", "tags", "forget" })
         {
             REQUIRE(QuickLook::item(world.w(), button));
             REQUIRE(!QuickLook::enabled(world.w(), button));
@@ -1057,7 +1072,9 @@ public:
         REQUIRE(QuickLook::click(world.w(), "no"));
         one->vms()->toggle("lab02");
         QuickLook::settle();
-        UPDRAFT_COMPARE(act(fleet::VmEntry::Op::Stop)->property("text").toString(), QString("Stop 1 of 2…"));
+        UPDRAFT_COMPARE(act(fleet::VmEntry::Op::Stop)->property("text").toString(), QString("1 of 2"));
+        UPDRAFT_COMPARE(act(fleet::VmEntry::Op::Stop)->property("tip").toString(), QString("Stop 1 of 2…"));
+        world.look("console-14-vms-two");
         REQUIRE(!QuickLook::item(world.w(), "newSnapshot"));
         REQUIRE(!QuickLook::enabled(world.w(), "copyVm")); // one at a time
 
@@ -1498,7 +1515,10 @@ public:
         world.look("console-17-smallest-machine");
 
         for (const char* name :
-             { "send", "runScript", "terminal", "results", "more", "search", "filters", "export", "closeDetail" })
+             {
+                 "send", "terminal", "desktop", "manage", "runScript", "pastScripts", "results", "wake", "tags",
+                 "machineSettings", "forget", "more", "search", "filters", "export", "closeDetail"
+             })
         {
             const QQuickItem* item = QuickLook::item(world.w(), name);
 

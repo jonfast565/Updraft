@@ -9,6 +9,8 @@ Everything about one machine is on its page: how it is, what is installed, what 
 3. Press **Send…** to have it do something: check for updates, restart, install a version, show a message, lock an account.
 4. Look at what you are about to approve, and press **Send**.
 
+The buttons under its name have an icon each. Point at one to read what it does. The ⋯ menu has the same with names.
+
 **Services and logs…** shows what runs there and what its log says, for one machine at a time.
 
 ## Questions

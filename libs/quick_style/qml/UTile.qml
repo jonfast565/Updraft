@@ -16,7 +16,7 @@ Rectangle {
         visible: tile.glyph === UIcon.None
         text: tile.name.charAt(0).toUpperCase()
         color: Theme.hues[tile.hue]
-        font.pixelSize: Math.round(tile.width * 0.5)
+        font.pixelSize: Math.round(tile.width * 0.5)   // a picture of a letter: it goes by the tile
         font.weight: Font.DemiBold
         Accessible.ignored: true
     }

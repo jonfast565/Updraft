@@ -6,6 +6,7 @@
 #include "ScriptWorld.h"
 #include "updraft/fleet/TaskRun.h"
 #include "updraft/fleet_ui/SchedulesDesk.h"
+#include "updraft/quick_style/PaneSizes.h"
 
 #include <QJsonDocument>
 
@@ -75,6 +76,13 @@ public:
         bench.d->chooseRun(QString::fromStdString(run + "@" + ScriptWorld::kMac));
         UPDRAFT_TRY(QuickLook::text(bench.w(), "output").contains("clean"), 10000);
         bench.look("schedules-1-runs");
+
+        const qreal room = QuickLook::item(bench.w(), "scheduleRuns")->height();
+
+        QuickLook::pull(bench.w(), "scheduleEdge", { 0, -80 }); // what is above scrolls, the runs get its room
+        UPDRAFT_COMPARE(qRound(QuickLook::item(bench.w(), "scheduleRuns")->height() - room), 80);
+        bench.look("schedules-1-runs-higher");
+        quick_style::PaneSizes::instance()->reset("schedule-facts");
         bench.d->setTab(SchedulesDesk::Machines);
         UPDRAFT_COMPARE(bench.d->tabs()[1], QString("Machines (2)"));
         bench.look("schedules-2-machines");

@@ -14,7 +14,7 @@ Item {
         objectName: "resultMachines"
         visible: view.shown
         anchors { top: heading.visible ? heading.bottom : parent.top; topMargin: heading.visible ? 4 : 1; bottom: parent.bottom }
-        width: heading.text !== "" ? Math.max(200, Math.min(280, parent.width * 0.4)) : Math.max(150, Math.min(220, parent.width * 0.32))
+        width: edge.size
         bottomMargin: 0
         name: heading.visible ? heading.text : qsTr("Machines")
         model: view.results.machines
@@ -23,8 +23,18 @@ Item {
         delegate: UListRow { required text; required line; required tone; required property string when; end: when; objectName: "result-" + key; selected: key === (ListView.view as UList)?.chosen }
     }
     Rectangle { visible: view.shown; x: list.width; width: 1; height: parent.height; color: Theme.line }
-    UText { id: about; objectName: "resultAbout"; visible: view.shown && text !== ""; anchors { left: list.right; leftMargin: 10; right: parent.right; rightMargin: Theme.pad; top: parent.top; topMargin: 6 } text: view.results.about; color: Theme.muted; font.pixelSize: Theme.small }
-    OutputText { visible: view.shown; anchors { left: list.right; leftMargin: 10; right: parent.right; rightMargin: Theme.pad; top: about.visible ? about.bottom : parent.top; topMargin: 6; bottom: parent.bottom; bottomMargin: 8 } feed: view.results.feed }
+    UGrip {
+        id: edge
+        objectName: "resultMachinesEdge"
+        visible: view.shown
+        keptAs: "result-machines"
+        about: qsTr("Width of the machines")
+        at: list.width
+        standard: heading.text !== "" ? Math.max(200, Math.min(280, view.width * 0.4)) : Math.max(150, Math.min(220, view.width * 0.32))
+        most: Math.max(standard, view.width - 180)
+    }
+    UText { id: told; objectName: "resultAbout"; visible: view.shown && text !== ""; anchors { left: list.right; leftMargin: 10; right: parent.right; rightMargin: Theme.pad; top: parent.top; topMargin: 6 } text: view.results.about; color: Theme.muted; font.pixelSize: Theme.small }
+    OutputText { visible: view.shown; anchors { left: list.right; leftMargin: 10; right: parent.right; rightMargin: Theme.pad; top: told.visible ? told.bottom : parent.top; topMargin: 6; bottom: parent.bottom; bottomMargin: 8 } feed: view.results.feed }
     UEmpty {
         objectName: "noResults"
         anchors.fill: parent

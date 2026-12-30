@@ -43,7 +43,7 @@ Item {
                     width: parent.width
                     topPadding: 2
                     spacing: 5
-                    UText { text: qsTr("What's new"); font.pixelSize: Theme.lead; font.weight: Font.DemiBold; Accessible.role: Accessible.Heading; Accessible.name: text }
+                    UText { text: qsTr("What's new"); font.weight: Font.DemiBold; Accessible.role: Accessible.Heading; Accessible.name: text }
                     UNotes { width: Math.min(parent.width, 620); visible: view.page.notes !== ""; markdown: view.page.notes }
                     UText { visible: view.page.notes === ""; text: qsTr("The publisher gave no release notes."); color: Theme.muted }
                 }

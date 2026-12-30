@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Templates as T
 import Updraft.Style
 import Updraft.Code
 
@@ -15,15 +14,14 @@ FocusScope {
     function askLine(): void { sheets.askLine(); }
     Component.onCompleted: desk.source.attach(script.script)
 
-    EditorTargets { id: side; anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 372; desk: view.desk }
-    T.SplitView {
+    EditorTargets { id: side; anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: sideEdge.size; desk: view.desk }
+    UGrip { id: sideEdge; objectName: "targetsEdge"; after: true; keptAs: "editor-targets"; about: qsTr("Width of the machines to run it on"); at: side.x; standard: 372; least: 320; most: Math.max(standard, view.width - 360) }
+    Item {
+        id: work
         anchors { left: parent.left; right: side.left; top: parent.top; bottom: parent.bottom }
-        orientation: Qt.Vertical
-        handle: Rectangle { implicitHeight: 5; color: T.SplitHandle.hovered || T.SplitHandle.pressed ? Theme.hover : Theme.page; Rectangle { width: parent.width; height: 1; color: Theme.line } }
         FocusScope {
             focus: true
-            T.SplitView.fillHeight: true
-            T.SplitView.minimumHeight: 200
+            anchors { left: parent.left; right: parent.right; top: parent.top; bottom: below.top; bottomMargin: 4 }
             EditorBar { id: over; width: parent.width; desk: view.desk; acts: view.acts }
             ToneNote { id: origin; objectName: "editorOrigin"; anchors { left: parent.left; right: parent.right; top: over.bottom; margins: visible ? 6 : 0; leftMargin: Theme.pad; rightMargin: Theme.pad } text: view.desk.source.origin; tone: 2 }
             ScriptPad { id: script; focus: true; anchors { left: parent.left; right: parent.right; top: origin.bottom; topMargin: origin.visible ? 6 : 0; bottom: finder.top } }
@@ -44,7 +42,9 @@ FocusScope {
                 }
             }
         }
-        EditorBottom { T.SplitView.preferredHeight: 270; T.SplitView.minimumHeight: 120; desk: view.desk }
+        Rectangle { anchors { bottom: below.top; bottomMargin: 4 } width: parent.width; height: 1; color: Theme.line }
+        EditorBottom { id: below; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: edge.size; desk: view.desk }
+        UGrip { id: edge; objectName: "editorBottomEdge"; flat: true; after: true; keptAs: "editor-bottom"; about: qsTr("Height of the results"); at: below.y - 4; standard: 270; most: Math.max(least, work.height - 204) }
     }
     EditorSheets { id: sheets; title: view.title; desk: view.desk; pad: script }
 }

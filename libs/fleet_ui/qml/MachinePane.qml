@@ -11,6 +11,8 @@ Item {
     readonly property MachineDetail one: desk.detail
     readonly property bool single: desk.chosen === 1
     signal menuAsked(Item from, real x, real y)
+    signal pastScriptsAsked
+    signal settingsAsked
     Column {
         id: head
         x: Theme.pad
@@ -39,16 +41,23 @@ Item {
         }
         Flow {
             id: buttons
-            readonly property bool tight: width < 440      // shorter there: at most two lines
-            readonly property int side: tight ? 7 : 11
+            readonly property string why: pane.desk.whyNot
+            readonly property string whyOne: pane.single ? why : qsTr("For one machine at a time.")
             width: parent.width
-            spacing: tight ? 4 : 6
-            UButton { objectName: "send"; leftPadding: buttons.side; kind: "main"; text: qsTr("Send…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.send() }
-            UButton { objectName: "runScript"; leftPadding: buttons.side; text: qsTr("Run script…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.runScript() }
-            UButton { objectName: "terminal"; leftPadding: buttons.side; visible: pane.single; text: qsTr("Terminal…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.terminal() }
-            UButton { objectName: "manage"; leftPadding: buttons.side; visible: pane.single; text: buttons.tight ? qsTr("Services…") : qsTr("Services and logs…"); Accessible.name: qsTr("Services and logs…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.manage() }
-            UButton { id: results; objectName: "results"; leftPadding: buttons.side; text: qsTr("Results"); menu: true; onClicked: past.popup(results, 0, results.height + 2) }
-            UButton { id: more; objectName: "more"; leftPadding: 5; glyph: UIcon.More; Accessible.name: qsTr("More actions"); onClicked: pane.menuAsked(more, 0, more.height + 2) }
+            spacing: 4
+            component Tool: UButton { enabled: why === "" }
+            UButton { objectName: "send"; kind: "main"; text: qsTr("Send…"); enabled: buttons.why === ""; why: buttons.why; onClicked: pane.desk.send() }
+            Tool { objectName: "terminal"; glyph: UIcon.Terminal; tip: qsTr("Terminal…"); why: buttons.whyOne; onClicked: pane.desk.terminal() }
+            Tool { objectName: "desktop"; glyph: UIcon.Screen; tip: qsTr("Desktop…"); why: buttons.whyOne; onClicked: pane.desk.desktop() }
+            Tool { objectName: "manage"; glyph: UIcon.Activity; tip: qsTr("Services and logs…"); why: buttons.whyOne; onClicked: pane.desk.manage() }
+            Tool { objectName: "runScript"; glyph: UIcon.Script; tip: qsTr("Run script…"); why: buttons.why; onClicked: pane.desk.runScript() }
+            Tool { objectName: "pastScripts"; glyph: UIcon.Clock; tip: qsTr("Past scripts"); why: pane.single ? "" : buttons.whyOne; onClicked: pane.pastScriptsAsked() }
+            Tool { id: results; objectName: "results"; glyph: UIcon.Details; tip: qsTr("Results"); menu: true; onClicked: past.popup(results, 0, results.height + 2) }
+            Tool { objectName: "wake"; glyph: UIcon.Power; tip: pane.desk.wakeText; why: buttons.why !== "" ? buttons.why : pane.desk.asleep > 0 ? "" : qsTr("Online already."); onClicked: pane.desk.wake() }
+            Tool { objectName: "tags"; glyph: UIcon.Tag; tip: pane.single ? qsTr("Tags and note…") : qsTr("Tags…"); why: buttons.why; onClicked: pane.desk.editAbout() }
+            Tool { objectName: "machineSettings"; glyph: UIcon.Settings; tip: qsTr("Settings"); why: pane.single ? "" : buttons.whyOne; onClicked: pane.settingsAsked() }
+            Tool { objectName: "forget"; glyph: UIcon.Trash; tip: qsTr("Forget…"); why: pane.desk.whyNotForget; onClicked: pane.desk.askToForget() }
+            Tool { id: more; objectName: "more"; glyph: UIcon.More; tip: qsTr("More actions"); onClicked: pane.menuAsked(more, 0, more.height + 2) }
         }
         StaleNote { visible: pane.single && text !== ""; what: pane.desk.chosenText; text: pane.one.stale; onAgain: pane.one.ask() }
         UText { objectName: "whyNot"; width: parent.width; visible: text !== ""; text: pane.desk.whyNot; font.pixelSize: Theme.small; color: Theme.muted }

@@ -56,7 +56,7 @@ FocusScope {
                             Accessible.role: Accessible.StaticText
                             Accessible.name: day?.about ?? ""
                             Accessible.ignored: !on
-                            UText { anchors.centerIn: parent; text: place.day?.day ?? ""; font.pixelSize: Theme.small; font.weight: place.on ? Font.Bold : Font.Normal; color: place.on ? Theme.onAccent : Theme.muted; Accessible.ignored: true }
+                            UText { anchors.centerIn: parent; text: place.day?.day ?? ""; font.pixelSize: Theme.small; font.weight: place.on ? Font.DemiBold : Font.Normal; color: place.on ? Theme.onAccent : Theme.muted; Accessible.ignored: true }
                         }
                     }
                 }

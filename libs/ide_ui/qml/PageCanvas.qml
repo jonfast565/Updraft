@@ -84,7 +84,7 @@ FocusScope {
                         border.color: Theme.accent
                         UIcon { anchors.centerIn: parent; width: 18; height: 18; name: UIcon.Package; color: Theme.accent }
                     }
-                    UText { id: heading; objectName: "heading"; anchors { left: tile.right; leftMargin: 10; right: parent.right; rightMargin: Theme.pad; verticalCenter: parent.verticalCenter } text: canvas.pages.heading; font.pixelSize: Theme.title; font.weight: Font.DemiBold }
+                    UText { id: heading; objectName: "heading"; anchors { left: tile.right; leftMargin: 10; right: parent.right; rightMargin: Theme.pad; verticalCenter: parent.verticalCenter } text: canvas.pages.heading; font.pixelSize: Theme.title; font.weight: Font.Bold }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
                 }
                 Column {

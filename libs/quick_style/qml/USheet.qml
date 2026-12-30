@@ -55,7 +55,7 @@ T.Dialog {
             height: 0
             UWaiting { objectName: "sheetWorking"; x: 1 - sheet.padding; y: 1 - sheet.padding; width: sheet.width - 2; on: sheet.busy && sheet.visible; name: qsTr("Working") }
         }
-        UText { width: parent.width; text: sheet.title; font.pixelSize: Theme.title; font.weight: Font.DemiBold }
+        UText { width: parent.width; text: sheet.title; font.pixelSize: Theme.title; font.weight: Font.Bold }
         UText { width: parent.width; visible: text !== ""; text: sheet.words; color: Theme.muted }
         Column { id: slot; width: parent.width; spacing: 8 }
         Item { visible: !sheet.bare; width: 1; height: 2 }

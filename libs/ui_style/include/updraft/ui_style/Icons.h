@@ -2,7 +2,7 @@
 // | File:        Icons.h                                                                             |
 // | Description: Line icons on a 24×24 grid, stroked with round caps.                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui_style/Export.h"
@@ -50,7 +50,16 @@ enum class Glyph
     Lock,
     Back,
     Forward,
-    Help
+    Help,
+    Terminal, // a prompt in a window
+    Screen,   // a screen with a pointer on it
+    Script,   // a page of lines
+    Tag,
+    Trash,
+    Stop,   // a square
+    Resume, // a bar and a triangle
+    Camera,
+    Picture // a landscape in a frame
 };
 
 // An icon that takes its colour from the application palette when it is painted (WindowText; PlaceholderText when

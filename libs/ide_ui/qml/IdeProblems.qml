@@ -10,13 +10,14 @@ Item {
     property int most: 160
     height: found.height + line.height
     Rectangle { width: parent.width; height: 1; color: Theme.line }
+    UGrip { id: edge; objectName: "problemsEdge"; visible: found.visible; flat: true; after: true; keptAs: "problems"; about: qsTr("Height of the problems"); at: 0; standard: Math.min(found.contentHeight, foot.most); least: 26; most: Math.min(found.contentHeight, 2.5 * foot.most) }
     ListView {
         id: found
         objectName: "problems"
         y: 1
         visible: count > 0
         width: parent.width
-        height: visible ? Math.min(contentHeight, foot.most) : 0
+        height: visible ? edge.size : 0
         clip: true
         activeFocusOnTab: visible
         boundsBehavior: Flickable.StopAtBounds

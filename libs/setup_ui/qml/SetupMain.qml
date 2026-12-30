@@ -62,7 +62,7 @@ T.ApplicationWindow {
             Column {
                 id: said
                 anchors { left: tile.right; leftMargin: 10; right: parent.right; rightMargin: Theme.pad; verticalCenter: parent.verticalCenter }
-                UText { objectName: "pageTitle"; width: parent.width; text: win.wizard.heading; font.pixelSize: Theme.title; font.weight: Font.DemiBold; Accessible.role: Accessible.Heading; Accessible.name: text }
+                UText { objectName: "pageTitle"; width: parent.width; text: win.wizard.heading; font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
                 UText { objectName: "pageWords"; width: parent.width; visible: text !== ""; text: win.wizard.words; color: Theme.muted }
             }
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }

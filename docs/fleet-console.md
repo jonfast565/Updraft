@@ -56,6 +56,9 @@ A server you signed in to goes on the list by itself. **Remove** also forgets th
 
 Type the server's address, then your user name and password, and a code when your account has a second factor. If the server's owner
 set up company sign-in, **Sign in with …** opens your browser instead; the sheet waits, and **Cancel** stops waiting.
+The edges between the parts of a window can be pulled, or moved with Tab and the arrow keys; a double click gives the usual size back. The sidebar folds to its icons.
+The sizes are kept per program and computer.
+
 The bottom of the sidebar says who is signed in and with which role. Its menu has **My account…** (password, second factor,
 recovery codes, sessions, the fingerprint of your approval key) and **Sign out**.
 
@@ -74,7 +77,7 @@ a rule change or a command was refused because of that, it asks whether to send 
 | Section | What it is for |
 |---|---|
 | Overview | Online, needs attention, compliant, commands in progress, open [alerts](alerts.md), [help requests](self-service.md#asking-for-help), how each product's versions are spread, who needs a person |
-| Machines | Searchable (⌘F) and filterable table. Select one for its load, security facts, software with the logs of recent installs, compliance findings, [local accounts](#local-accounts), [history](#history) and VMs; **Send…**, **Run script…**, **Terminal…** and, behind **⋯**, **Desktop…**, **Past scripts**, tags and the rest. Two more views: [**Joining** and **Settings**](#machines-that-join-and-their-settings) |
+| Machines | Searchable (⌘F) and filterable table. Select one for its load, security facts, software with the logs of recent installs, compliance findings, [local accounts](#local-accounts), [history](#history) and VMs; **Send…** and a button with an icon for each other action (terminal, desktop, services and logs, scripts, results, wake, tags, settings, forget); the tooltip has its name, and **⋯** lists them with names. Two more views: [**Joining** and **Settings**](#machines-that-join-and-their-settings) |
 | Software | The [**Catalogue**](#the-software-page) that people can install from, what sorts it (**Categories**), what machines have (**Installed**: how the versions are spread, **Send to 12 behind…**) and what is put where (**Assigned**). **Add…** opens the [packager](packager.md), **Script IDE** the [IDE](ide.md); both work without a server |
 | Rollouts | **Staged** rollouts ring by ring; **Commands** sent, with a search, how far each is ("28 of 40 finished"), who sent it, how many gave no answer, until when it is valid, a warning at a high failure rate, a script's output and an install's log per machine, **Results**, **Send again…**, **Retry failed…** and **Roll back…**; **Waiting** for a second approval, and [drafts](mcp.md#drafts-of-commands) of AI clients |
 | Scripts | Every script and job the console's approved commands ran, across the fleet or for one machine, with a search: when, where, state, exit code and checks. Select one for its script (coloured for its language) and its output; **New** and **Open in editor** open the [script editor](#script-editor) |
@@ -548,7 +551,7 @@ See the README's table of what each kind of work supports on each platform.
 Both are behind the switch on **Machines**, which counts what waits for a person: machines to vouch for, and machines whose settings wait for an approval.
 
 - *Vouch for … with your code…* shows the names first, and approves those that stay ticked. *Vouch for … changed names…* lists the machines whose name is not the one vouched for; there none is ticked.
-- **Settings** on a machine is in its **⋯** menu; *For…* opens a category, a group or a machine that nothing is set for yet. Every setting is a form, a product or a VM network too, and is checked as it is typed.
+- **Settings** on a machine is among its buttons and in its **⋯** menu; *For…* opens a category, a group or a machine that nothing is set for yet. Every setting is a form, a product or a VM network too, and is checked as it is typed.
 - The settings of a machine show where each value comes from. A small figure marks those that a person approves.
 
 **Operating system** in the same list keeps the firewall, the screen lock, updates, services, files, registry values and Mac preferences as set, once *These settings* is on *Keep as set*. Beside each one stands where it isn't in place; choose it for the machines and the reasons.
@@ -805,7 +808,7 @@ send each entry to a webhook or syslog (README, "Sending the record on").
 
 ## Desktop
 
-**Desktop…** in a machine's **⋯** menu opens a window for that machine's screen. It asks first: see or control, for how
+**Desktop…** among a machine's buttons, or in its **⋯** menu, opens a window for that machine's screen. It asks first: see or control, for how
 long, how long to wait for the machine, and the approval key. The person there sees the name of your account. Then it waits until the
 machine has the request and the person there allowed it, and says why when either does not happen.
 

@@ -91,6 +91,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   QML holds layout only: what may be done, why not, and every text that depends on something is a property of a C++ model, tested without a window.
 - **Text from outside is never markup**: every text goes through `UText`, `USelectable` or `UNotes`. The QML engine (`quick_style::Engine`) loads only what is
   compiled in. `tests/qml_lint.cmake` checks both, and that `qmllint` has no warning. No `QtQuick.Controls`: installed apps carry no QML folders.
+- Text has one of five sizes, each with its job: `Theme.display`, `title`, `body`, `small`, `fine` (`quick_style/Theme.h`). Only a title is bold, whatever else stands out is semi-bold. `tests/qml_lint.cmake` checks it.
 - Windows must work without a GPU (Qt's software renderer): no effect carries meaning. A desktop app's `main()` starts with `quick_style::Graphics`.
 - One main action per view. What cannot be undone asks first, names its verb on the button, and has Cancel as default.
 - Every list has four states: loading, empty, no match, failed.

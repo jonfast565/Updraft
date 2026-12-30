@@ -5,7 +5,7 @@ You can use a command line on a machine, or see and control its screen. Both are
 ## Do it
 
 1. In Updraft Fleet, open **Machines** and choose one.
-2. Press **Terminal…** For the screen, choose **Desktop…** in its ⋯ menu.
+2. Press the button **Terminal…**, or **Desktop…** for the screen. Point at a button to read its name.
 3. Choose how long, and approve with your key.
 4. If nobody has vouched for the machine yet, compare the fingerprint you are shown with the one read on the machine itself.
 5. Wait for the machine. For the screen, the person there is asked first.

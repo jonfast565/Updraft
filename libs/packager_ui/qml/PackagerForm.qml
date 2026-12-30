@@ -20,7 +20,7 @@ Column {
             id: titles
             anchors { left: parent.left; right: other.left; rightMargin: 12 }
             spacing: 2
-            UText { objectName: "what"; width: parent.width; text: form.desk.what; font.pixelSize: Theme.title; font.weight: Font.DemiBold; Accessible.role: Accessible.Heading; Accessible.name: text }
+            UText { objectName: "what"; width: parent.width; text: form.desk.what; font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
             UText { objectName: "about"; width: parent.width; text: form.desk.about; color: Theme.muted; wrapMode: Text.WrapAtWordBoundaryOrAnywhere }
         }
         UButton { id: other; objectName: "startOver"; anchors.right: parent.right; text: qsTr("Start over"); onClicked: form.desk.startOver() }
