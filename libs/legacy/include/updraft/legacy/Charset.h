@@ -23,7 +23,8 @@ public:
     {
         Ascii,
         Windows1252,
-        MacRoman
+        MacRoman,
+        RiscOsLatin1
     };
     static std::string fromUtf8(std::string_view text, Name to); // what it has no character for becomes "?"
     static std::string toUtf8(std::string_view text,

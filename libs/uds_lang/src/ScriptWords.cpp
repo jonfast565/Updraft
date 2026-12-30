@@ -168,6 +168,7 @@ const Words& ScriptWords::predicates()
         "IsMacOS",
         "IsLinux",
         "IsHaiku",
+        "IsRiscOS",
         "FileExists",
         "DirExists",
         "Silent"

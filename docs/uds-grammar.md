@@ -1,7 +1,7 @@
 # UDS, the Updraft installer script language (M2 subset)
 
 NSIS-inspired, line oriented. A script is **compiled per target platform**
-(`updraftctl package --platform macos-arm64`; the [old systems](old-systems.md) are `windows9x-x86`, `windowsnt-x86`, `macosx-ppc`, `macosx-x86`, `macos9-ppc` and `macos9-m68k`): `${IsWindows}`, `${Arch}`, `.windows`-style
+(`updraftctl package --platform macos-arm64`; the [old systems](old-systems.md) are `windows9x-x86`, `windowsnt-x86`, `macosx-ppc`, `macosx-x86`, `macos9-ppc`, `macos9-m68k` and `riscos-arm`): `${IsWindows}`, `${Arch}`, `.windows`-style
 suffixes and `File` globs are resolved at compile time, so dead branches vanish from the IR and
 a macOS package never contains registry ops. `updraftctl lint` compiles for all three OSes.
 
@@ -35,13 +35,13 @@ a macOS package never contains registry ops. `updraftctl lint` compiles for all 
 `!define N [value]`, `!undef`, `!ifdef/!ifndef/!if a ==|!= b/!else/!endif`, `!include "f"` (relative to the
 including file, must stay inside the include root), `!macro name p1 p2 ... / !macroend`,
 `!insertmacro name args...` (params referenced as `${p1}`), `!error "msg"`, `!warning "msg"`.
-Predefined: `${OS}` (`windows|macos|linux`), `${ARCH}` (`x64|arm64|x86`), plus `-D NAME=value` from the CLI.
+Predefined: `${OS}` (`windows|macos|linux|haiku|riscos`), `${ARCH}` (`x64|arm64|x86`), plus `-D NAME=value` from the CLI.
 **Resolution order for `${X}`:** logic keywords (`If ElseIf Else EndIf While EndWhile ForEach EndForEach`),
-then built-in predicates (`IsWindows IsMacOS IsLinux IsHaiku FileExists DirExists Silent`), then `!define`s.
+then built-in predicates (`IsWindows IsMacOS IsLinux IsHaiku IsRiscOS FileExists DirExists Silent`), then `!define`s.
 Anything else is an "undefined constant" error.
 
 ## Header
-`Product "id"`, `Name "Display"`, `Version "1.2.3"`, `InstallDir "path"` (+ `InstallDir.windows|macos|linux`),
+`Product "id"`, `Name "Display"`, `Version "1.2.3"`, `InstallDir "path"` (+ `InstallDir.windows|macos|linux|haiku|riscos`),
 `RequestExecutionLevel admin|user`, `Var [/GLOBAL] name`, `Page <welcome|license|directory|components|instfiles|finish|custom> [args]`
 (shown by the setup wizard; nothing runs before a button says so, so a script that starts with `instfiles` gets a Welcome page first).
 
@@ -104,7 +104,7 @@ On any failure the journal is rolled back, then `.onInstFailed` runs. Uninstall:
 `${ForEach} $v from to` / `${EndForEach}` (inclusive, step +1), `Goto label`, `label:`, `Call fn`, `Return`,
 `Abort ["msg"]` (fail + roll back), `Quit` (stop now, keep what was installed).
 Conditions: `a == b`, `!=`, `<`, `<=`, `>`, `>=` (numeric when both sides are integers), `V==`, `V!=`, `V<`, `V<=`, `V>`, `V>=`
-(semver compare), `${IsWindows}`, `${IsMacOS}`, `${IsLinux}`, `${IsHaiku}`, `${FileExists} p`, `${DirExists} p`, `${Silent}`,
+(semver compare), `${IsWindows}`, `${IsMacOS}`, `${IsLinux}`, `${IsHaiku}`, `${IsRiscOS}`, `${FileExists} p`, `${DirExists} p`, `${Silent}`,
 prefix `!`, combined with `&&` (binds tighter) and `||`.
 Conditions that are constant at compile time are folded and dead branches are not emitted (they are still checked).
 

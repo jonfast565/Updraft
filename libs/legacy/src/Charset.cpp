@@ -34,6 +34,14 @@ constexpr std::uint16_t kWindows1252[] =
     0x0000, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014,
     0x02dc, 0x2122, 0x0161, 0x203a, 0x0153, 0x0000, 0x017e, 0x0178
 };
+constexpr std::uint16_t kRiscOs[] =
+{
+    // 0x80 to 0x9f; the rest is Latin-1
+    0x20ac, 0x0174, 0x0175, 0x0000, 0x0000, 0x0176, 0x0177, 0x0000,
+    0x21e6, 0x21e8, 0x21e9, 0x21e7, 0x2026, 0x2122, 0x2030, 0x2022,
+    0x2018, 0x2019, 0x2039, 0x203a, 0x201c, 0x201d, 0x201e, 0x2013,
+    0x2014, 0x2212, 0x0152, 0x0153, 0x2020, 0x2021, 0xfb01, 0xfb02
+};
 
 template <std::size_t N>
 char find(const std::uint16_t (&table)[N], char32_t c)
@@ -97,9 +105,11 @@ char Charset::encode(char32_t c, Name to)
         return find(kMacRoman, c);
     }
 
-    if (to == Name::Windows1252)
+    if (to == Name::Windows1252 || to == Name::RiscOsLatin1)
     {
-        return c >= 0xa0 && c <= 0xff ? char(c) : find(kWindows1252, c);
+        const bool latin = c >= 0xa0 && c <= 0xff;
+
+        return latin ? char(c) : to == Name::Windows1252 ? find(kWindows1252, c) : find(kRiscOs, c);
     }
 
     return '?';
@@ -118,6 +128,11 @@ char32_t Charset::decode(char c, Name from)
     if (b >= 0x80 && from == Name::Windows1252)
     {
         found = b < 0xa0 ? kWindows1252[b - 0x80] : b;
+    }
+
+    if (b >= 0x80 && from == Name::RiscOsLatin1)
+    {
+        found = b < 0xa0 ? kRiscOs[b - 0x80] : b;
     }
 
     return found == 0 ? U'?' : found;
@@ -186,7 +201,7 @@ std::string Charset::display(std::string_view text, Name on)
 {
     const std::string all = toUtf8(text, on);
 
-    return fromUtf8(on == Name::MacRoman ? all : plainSigns(all), on);
+    return fromUtf8(on == Name::MacRoman || on == Name::RiscOsLatin1 ? all : plainSigns(all), on);
 }
 
 std::string Charset::fromUtf8(std::string_view text, Name to)

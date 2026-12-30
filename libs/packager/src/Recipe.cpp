@@ -409,6 +409,12 @@ std::string Recipe::usualFolder(const Finding& found) const
         return (leftBehind ? "/Library/Application Support/" : "/Applications/") + name;
     }
 
+    // A folder's path begins with its disc there; this is the one of the Raspberry Pi's card.
+    if (os == "riscos")
+    {
+        return (leftBehind ? "/SDFS::RISCOSpi.$/Public/" : "/SDFS::RISCOSpi.$/Apps/") + name;
+    }
+
     return (leftBehind ? "/var/lib/" : "/opt/") + name;
 }
 

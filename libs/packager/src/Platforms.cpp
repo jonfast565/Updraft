@@ -48,7 +48,8 @@ std::string Platforms::os(const std::string& id)
 
 bool Platforms::old(const std::string& id)
 {
-    return os(id) == "windows9x" || os(id) == "windowsnt" || os(id) == "macosx" || os(id) == "macos9";
+    return os(id) == "windows9x" || os(id) == "windowsnt" || os(id) == "macosx" || os(id) == "macos9" ||
+           os(id) == "riscos";
 }
 
 std::string Platforms::title(const std::string& id)
@@ -110,6 +111,10 @@ std::string Platforms::title(const std::string& id)
         {
             "macos9-m68k",
             "System 6 to Mac OS 8.1 (68K)"
+        },
+        {
+            "riscos-arm",
+            "RISC OS 5"
         }
     };
 

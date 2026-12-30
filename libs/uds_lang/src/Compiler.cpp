@@ -1103,7 +1103,7 @@ std::string Compiler::platformSuffix(std::string* cmd)
 {
     std::string suffixOs;
 
-    for (const char* os : { "windows", "macos", "linux", "haiku" })
+    for (const char* os : { "windows", "macos", "linux", "haiku", "riscos" })
     {
         const std::string suf = std::string(".") + os;
         const std::u16string wide = base::Text::toUtf16(*cmd);
@@ -2632,7 +2632,16 @@ std::optional<Cond> Compiler::parseAtom(const Line& l, Words t)
 
 std::optional<Cond> Compiler::predicate(const Line& l, const Words& t, const std::string& n)
 {
-    if (n == "IsWindows" || n == "IsMacOS" || n == "IsLinux" || n == "IsHaiku")
+    static const std::map<std::string, std::string> kSystems =
+    {
+        { "IsWindows", "windows" },
+        { "IsMacOS", "macos" },
+        { "IsLinux", "linux" },
+        { "IsHaiku", "haiku" },
+        { "IsRiscOS", "riscos" }
+    };
+
+    if (const auto system = kSystems.find(n); system != kSystems.end())
     {
         if (t.size() != 1)
         {
@@ -2640,10 +2649,7 @@ std::optional<Cond> Compiler::predicate(const Line& l, const Words& t, const std
             return std::nullopt;
         }
 
-        const bool v = targetOs == (n == "IsWindows" ? "windows"
-                                    : n == "IsMacOS" ? "macos"
-                                    : n == "IsLinux" ? "linux"
-                                                     : "haiku");
+        const bool v = targetOs == system->second;
         return Cond
         {
             constJson(v),

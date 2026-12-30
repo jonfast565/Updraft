@@ -17,7 +17,7 @@ const std::set<Processor::U16>& Processor::reserved()
     static const std::set<U16> all =
     {
         u"If", u"ElseIf", u"Else", u"EndIf", u"While", u"EndWhile", u"ForEach", u"EndForEach", u"IsWindows", u"IsMacOS",
-        u"IsLinux", u"IsHaiku", u"FileExists", u"DirExists", u"Silent"
+        u"IsLinux", u"IsHaiku", u"IsRiscOS", u"FileExists", u"DirExists", u"Silent"
     };
 
     return all;

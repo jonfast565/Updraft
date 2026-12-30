@@ -26,7 +26,8 @@ std::optional<Target> Target::parse(std::string_view id)
 
     static constexpr std::string_view kOld[] =
     {
-        "windows9x-x86", "windowsnt-x86", "macosx-x86", "macosx-ppc", "macos9-ppc", "macos9-m68k"
+        "windows9x-x86", "windowsnt-x86", "macosx-x86", "macosx-ppc", "macos9-ppc", "macos9-m68k",
+        "riscos-arm"
     };
 
     if (std::find(std::begin(kOld), std::end(kOld), id) != std::end(kOld))

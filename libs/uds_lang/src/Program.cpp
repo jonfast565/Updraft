@@ -469,7 +469,9 @@ std::string Program::family(std::string_view platform)
 
 bool Program::forOldSystem(std::string_view platform)
 {
-    return family(platform) != platform.substr(0, platform.find('-'));
+    const std::string_view os = platform.substr(0, platform.find('-'));
+
+    return family(platform) != os || os == "riscos";
 }
 
 int Program::functionIndex(std::string_view n) const

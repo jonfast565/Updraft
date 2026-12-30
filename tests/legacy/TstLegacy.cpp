@@ -1565,6 +1565,9 @@ public:
         UPDRAFT_COMPARE(C::display(text, C::Name::Windows1252), std::string("Caf\xe9 - \"x\" - ?"));
         UPDRAFT_COMPARE(C::toUtf8("Caf\x8e \xd2x\xd3", C::Name::MacRoman), std::string("Caf\u00e9 \u201cx\u201d"));
         UPDRAFT_COMPARE(C::toUtf8("Caf\xe9 \x80\x81", C::Name::Windows1252), std::string("Caf\u00e9 \u20ac?"));
+        UPDRAFT_COMPARE(C::fromUtf8(text, C::Name::RiscOsLatin1), std::string("Caf\xe9 \x8f \x94x\x95 \x98 ?"));
+        UPDRAFT_COMPARE(C::display(text, C::Name::RiscOsLatin1), std::string("Caf\xe9 \x8f \x94x\x95 \x98 ?"));
+        UPDRAFT_COMPARE(C::toUtf8("Caf\xe9 \x80\x83", C::Name::RiscOsLatin1), std::string("Caf\u00e9 \u20ac?"));
         UPDRAFT_COMPARE(C::toUtf8("Caf\u00e9", C::Name::MacRoman), std::string("Caf\u00e9")); // UTF-8 already
         UPDRAFT_COMPARE(C::toUtf8("Caf\x8e", C::Name::Ascii), std::string("Caf?"));
         UPDRAFT_COMPARE(C::fromUtf8("a\xc3", C::Name::MacRoman), std::string("a?"));

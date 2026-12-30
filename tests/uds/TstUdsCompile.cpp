@@ -531,7 +531,7 @@ Var /GLOBAL B
     void oldSystemsAreTargets()
     {
         const std::string text =
-            "Function f\n${If} ${IsWindows}\nDetailPrint \"win\"\n${ElseIf} ${IsMacOS}\nDetailPrint \"mac\"\n${EndIf}\nFunctionEnd\n";
+            "Function f\n${If} ${IsWindows}\nDetailPrint \"win\"\n${ElseIf} ${IsMacOS}\nDetailPrint \"mac\"\n${ElseIf} ${IsRiscOS}\nDetailPrint \"riscos\"\n${EndIf}\nFunctionEnd\n";
 
         const std::map<std::string, std::string> systems
         {
@@ -558,6 +558,10 @@ Var /GLOBAL B
             {
                 "macos9-m68k",
                 "mac"
+            },
+            {
+                "riscos-arm",
+                "riscos"
             }
         };
 
