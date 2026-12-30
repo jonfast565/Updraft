@@ -69,7 +69,7 @@ by the trust file **and** by each machine:
 - **`automation.enabled`** in the machine's settings has to be on. It is off by default, protected (the fleet server can't set it) and can be locked. Otherwise the machine refuses with `automation-off`, for good: turning it on later runs nothing that was refused before.
 - In the mode `people` it loses its rights.
 
-Grant it in the console under **Accounts, Approvals** with the kind *Automation*, or with `updraftctl cert issue bot.csr --fingerprint … --automation --may command:run-script --machine ID`. `cert allow ID --may … --machine ID` changes both later. `cert revoke` ends it for good.
+Grant it in the console under **Keys** with the kind *Automation*, or with `updraftctl cert issue bot.csr --fingerprint … --automation --may command:run-script --machine ID`. `cert allow ID --may … --machine ID` changes both later. `cert revoke` ends it for good.
 
 ### On the fleet server
 
@@ -81,7 +81,7 @@ Grant it in the console under **Accounts, Approvals** with the kind *Automation*
 - **It reaches only machines that a person [vouched for](#machines), key and name**, with every action and not only scripts: whoever asks picks a machine by what it calls itself. One that has another name or key since, or is shut out, gets nothing until a person looked at it.
   Only the work of automation's own commands can be stopped, paused and resumed anywhere.
 - A script is encrypted for its machines, for automation, and for everybody who may approve scripts, so that people can read what ran. If they are more than 64, it approves none.
-- **Stop automation** (console: at each such command, and under **Accounts, Approvals**; `updraftctl fleet automation stop`; or an AI client): from the role operator. It holds across a restart, works also when the option was removed since, and takes back for good what no machine has fetched yet. What already runs goes on.
+- **Stop automation** (console: at each such command, and under **Keys, Everyday work**; `updraftctl fleet automation stop`; or an AI client): from the role operator. It holds across a restart, works also when the option was removed since, and takes back for good what no machine has fetched yet. What already runs goes on.
   Only an admin turns it on again. Stopping is a matter of the server: whoever took that over is stopped only by `cert revoke`, or by the machines' owners.
 - The record names the person, their key and the reason. In the lists of commands it is marked **Automatic**.
 
@@ -196,7 +196,7 @@ and laid over its `agent.json`.
 
 ## How much needs a person
 
-`updraftctl cert mode central|two-people|people`, or the box at the top of the console's **Accounts, Approvals**. It is a starting point: it changes rights in the trust file, and each account can be changed afterwards.
+`updraftctl cert mode central|two-people|people`, or the box under **Keys, Everyday work** in the console. It is a starting point: it changes rights in the trust file, and each account can be changed afterwards.
 
 | Mode | Versions, rollouts, recalls | What runs code on a machine |
 |---|---|---|
@@ -293,7 +293,7 @@ After 30 days it is forgotten by itself; until then the Overview says that it is
 - A machine that can't reach a newer trust file goes on believing the old key until its certificate ends. The console and `updraftctl` name that day when a key is taken away.
 
 ### Which machines know it
-- **Accounts, Approvals, Trust file** in the console counts the machines that are behind and names them; `updraftctl cert status --server URL` does, too. It needs `report.state` on the machines, otherwise they count as "don't say".
+- **Keys, Trust file** in the console counts the machines that are behind and names them; `updraftctl cert status --server URL` does, too. It needs `report.state` on the machines, otherwise they count as "don't say".
 - An [alert](alerts.md) comes when a machine refuses a trust file, and when one still reports an old one more than a day after the new one was published. A machine that is off raises none of these.
 - **Limit:** these figures come through the server, and a stolen one can hide them. It can't move the day the certificate ends.
 

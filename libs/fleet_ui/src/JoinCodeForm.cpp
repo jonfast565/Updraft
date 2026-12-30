@@ -36,18 +36,18 @@ QString JoinCodeForm::fixedIn() const
 {
     if (!keys::KnownFleet::shared().root())
     {
-        return QStringLiteral("fleet");
+        return QStringLiteral("main");
     }
 
-    return keys::KeyRing::shared().approver() ? QString() : QStringLiteral("keys");
+    return keys::KeyRing::shared().approver() ? QString() : QStringLiteral("mine");
 }
 
 QString JoinCodeForm::missing() const
 {
     const QString where = fixedIn();
 
-    return where == u"fleet"  ? tr("Choose the fleet's root certificate first.")
-           : where == u"keys" ? tr("Choose your approval key first.")
+    return where == u"main"   ? tr("Choose the fleet's root certificate first.")
+           : where == u"mine" ? tr("Choose your approval key first.")
                               : QString();
 }
 

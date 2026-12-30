@@ -33,7 +33,6 @@ AccountsDesk::AccountsDesk(ConsoleCore* core, QObject* parent)
     : QObject(parent),
       m_core(core),
       m_form(core->client()),
-      m_approvers(core),
       m_sessions(core->client()),
       m_list({ "group", "text", "line", "tone" }),
       m_facts({ "name", "value" }),
@@ -73,9 +72,7 @@ void AccountsDesk::empty()
     m_search.clear();
     m_wanted.clear();
     m_chosen = kRules;
-    m_view = SigningIn;
     m_form.close();
-    m_approvers.empty();
     show();
     emit emptied();
 }
@@ -112,13 +109,6 @@ void AccountsDesk::load()
     };
 
     m_core->client()->request("GET", kSettings, {}, std::move(onSettings));
-    m_approvers.load();
-}
-
-void AccountsDesk::setView(int view)
-{
-    m_view = view;
-    emit changed();
 }
 
 QString AccountsDesk::stateOf(const QJsonObject& a)

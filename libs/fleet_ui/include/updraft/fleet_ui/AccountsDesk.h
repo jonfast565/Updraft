@@ -1,20 +1,19 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        AccountsDesk.h                                                                      |
-// | Description: Who may use this fleet server: the accounts, what the server asks of a sign-in, and |
-// |              (approvers()) who may approve.                                                      |
+// | Description: Who may use this fleet server: the accounts, what the server asks of a sign-in.     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/AccountForm.h"
-#include "updraft/fleet_ui/ApproversDesk.h"
+#include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/SessionsList.h"
 #include "updraft/fleet_ui/SureQuestion.h"
 
 namespace updraft::fleet_ui
 {
 
-// Who may use this fleet server: the accounts, what the server asks of a sign-in, and (approvers()) who may approve. A
+// Who may use this fleet server: the accounts, what the server asks of a sign-in. A
 // role, "disabled" and the rules for signing in are only marked by a click; "Apply…" says what it ends before anything
 // happens.
 class UPDRAFT_FLEET_UI_EXPORT AccountsDesk : public QObject
@@ -22,7 +21,6 @@ class UPDRAFT_FLEET_UI_EXPORT AccountsDesk : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by ConsoleDesk")
-    Q_PROPERTY(int view READ view WRITE setView NOTIFY changed FINAL)
     Q_PROPERTY(updraft::quick_style::RowsModel* list READ list CONSTANT FINAL) // group, text, line, tone
     Q_PROPERTY(QString chosen READ chosen WRITE setChosen NOTIFY changed FINAL)
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY changed FINAL)
@@ -52,15 +50,7 @@ class UPDRAFT_FLEET_UI_EXPORT AccountsDesk : public QObject
     Q_PROPERTY(QString company READ company NOTIFY changed FINAL)
     Q_PROPERTY(updraft::quick_style::RowsModel* companyFacts READ companyFacts CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::AccountForm* form READ form CONSTANT FINAL)
-    Q_PROPERTY(updraft::fleet_ui::ApproversDesk* approvers READ approvers CONSTANT FINAL)
 public:
-    enum View
-    {
-        SigningIn,
-        Approvals
-    };
-    Q_ENUM(View)
-
     enum State
     {
         Shown,
@@ -76,10 +66,6 @@ public:
     void setShown(bool on); // the page is on screen
     void empty();           // signed out: nothing of it stays
     void load();
-
-    int view() const { return m_view; }
-
-    void setView(int view);
 
     RowsModel* list() { return &m_list; }
 
@@ -130,8 +116,6 @@ public:
     RowsModel* companyFacts() { return &m_companyFacts; }
 
     AccountForm* form() { return &m_form; }
-
-    ApproversDesk* approvers() { return &m_approvers; }
 
     Q_INVOKABLE void retry() { load(); }
 
@@ -191,7 +175,6 @@ private:
     ConsoleCore* m_core;
     SureQuestion::Ask m_ask;
     AccountForm m_form;
-    ApproversDesk m_approvers;
     SessionsList m_sessions;
     RowsModel m_list;
     RowsModel m_facts;
@@ -208,7 +191,6 @@ private:
     QString m_problem;
     QString m_policyProblem;
     QString m_wanted;
-    int m_view = SigningIn;
     int m_turn = 0;
     bool m_known = false;
     bool m_shown = false;

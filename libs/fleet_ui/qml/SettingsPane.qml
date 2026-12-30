@@ -34,8 +34,6 @@ Item {
             width: flick.width
             bottomPadding: 16
             SettingsServer { visible: pane.settings.chosen === "server"; width: parent.width; desk: pane.desk }
-            SettingsFleet { visible: pane.settings.chosen === "fleet"; width: parent.width; desk: pane.settings.trust }
-            SettingsKeys { visible: pane.settings.chosen === "keys"; width: parent.width; desk: pane.settings.keys }
             SettingsPublishing { visible: pane.settings.chosen === "publishing"; width: parent.width; form: pane.settings.publishing }
             SettingsAlerts { visible: pane.settings.chosen === "alerts"; width: parent.width; form: pane.settings.alerts }
             SettingsScreens { visible: pane.settings.chosen === "screens"; width: parent.width; desk: pane.settings }

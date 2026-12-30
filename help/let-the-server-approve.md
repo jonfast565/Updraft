@@ -7,16 +7,16 @@ A fleet that the console set up can do this already. For a server that somebody 
 ## Before you begin
 
 - You are an admin with [a second factor](help:second-factor).
-- You have the root key.
+- You have the main key.
 - You can read the server's log, or ask somebody who can. It prints the fingerprint of the server's key at each start.
 
 ## Do it
 
-1. In Updraft Fleet, open **Accounts** and choose **Approvals**.
-2. Choose the request that has the server's name, and press **Grant…**
+1. In Updraft Fleet, open **Keys**.
+2. Under **Needs you**, choose the request that has the server's name, and press **Grant…**
 3. For **Kind**, take Service. Tick policy, settings and software.
 4. Type the fingerprint from the server's log: at least its first 8 characters.
-5. Compare the rest of the fingerprint, choose the root key, and confirm.
+5. Compare the rest of the fingerprint, choose the main key, and confirm.
 
 ![Granting the key of a server](pictures/grant.png)
 
@@ -34,7 +34,7 @@ The server has no key of its own yet. It gets one when its settings name an acco
 
 ### I want a person to approve everything
 
-Under **Approvals**, choose **Everyday work**, take the one with people only, and press **Change…**
+Under **Keys**, choose **Everyday work**, take the one with people only, and press **Change…**
 
 ## See also
 

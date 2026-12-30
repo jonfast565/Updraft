@@ -410,7 +410,7 @@ void NewFleetDesk::backFromAccount()
 
 void NewFleetDesk::saveCopy()
 {
-    const QString file = m_step == Ready ? m_pick(tr("Copy of the root key"), true) : QString();
+    const QString file = m_step == Ready ? m_pick(tr("Copy of the main key"), true) : QString();
 
     if (file.isEmpty())
     {

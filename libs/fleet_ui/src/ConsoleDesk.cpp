@@ -33,8 +33,9 @@ ConsoleDesk::ConsoleDesk(ConsoleCore* core, QObject* parent)
       m_accounts(core),
       m_me(core),
       m_accessKeys(core),
+      m_keys(core, &m_savedRoot, &m_accessKeys, &m_joining),
       m_newFleet(core, &m_me),
-      m_certificates(core->client(), m_accounts.approvers()->work()),
+      m_certificates(core->client(), m_keys.approvers()->work()),
       m_settings(core),
       m_confirm(core->client()),
       m_review(core),
@@ -46,13 +47,14 @@ ConsoleDesk::ConsoleDesk(ConsoleCore* core, QObject* parent)
     connectHelp();
     connectMachines();
     connectSoftware();
+    connectKeys();
     connectSession();
     connectClient();
     connectNotices();
     connectOutput();
     connectCertificates();
     connect(this, &ConsoleDesk::changed, this, &ConsoleDesk::lookAtSteps);
-    connect(m_accounts.approvers()->work(), &ApprovalsDesk::changed, this, &ConsoleDesk::lookAtSteps);
+    connect(m_keys.approvers()->work(), &ApprovalsDesk::changed, this, &ConsoleDesk::lookAtSteps);
     connect(m_core->client(), &QtFleetClient::connectionChanged, this, &ConsoleDesk::askForSteps);
     connect(m_software.catalog()->store(), &CatalogStore::changed, this, &ConsoleDesk::lookAtSteps);
     m_goodNews.setObjectName(QStringLiteral("goodNews"));
@@ -144,7 +146,7 @@ void ConsoleDesk::askWhenSure()
 
     m_compliance.setAsk(ask);
     m_savedRoot.setAsk(ask);
-    m_settings.setAsk(ask);
+    m_keys.setAsk(ask);
     m_software.setAsk(ask);
     m_accounts.setAsk(ask);
     m_rollouts.commands()->setAsk(ask);
@@ -224,12 +226,29 @@ void ConsoleDesk::connectSoftware()
 {
     const auto onPublishingWanted = [this]
     {
-        m_settings.choose(QStringLiteral("publishing"));
-        setPlace(Settings);
+        openSettings(QStringLiteral("publishing"));
     };
 
     connect(m_software.catalog(), &CatalogDesk::publishingWanted, this, onPublishingWanted);
     connect(m_software.assigned(), &AssignDesk::machineWanted, this, &ConsoleDesk::openMachine);
+}
+
+void ConsoleDesk::connectKeys()
+{
+    const auto onJoiningWanted = [this]
+    {
+        setMachinesView(JoiningMachines);
+        setPlace(Machines);
+    };
+
+    connect(&m_keys, &KeysDesk::joiningWanted, this, onJoiningWanted);
+
+    const auto onAccountsWanted = [this]
+    {
+        setPlace(Accounts);
+    };
+
+    connect(&m_keys, &KeysDesk::accountsWanted, this, onAccountsWanted);
 }
 
 void ConsoleDesk::connectSession()
@@ -271,6 +290,7 @@ void ConsoleDesk::onForgotten()
     m_rollouts.schedules()->empty();
     m_accounts.empty();
     m_accessKeys.empty();
+    m_keys.empty();
     m_confirm.close();
     say({});
 }
@@ -328,7 +348,7 @@ void ConsoleDesk::connectNotices()
     connect(m_core, &ConsoleCore::answersExpected, this, &ConsoleDesk::offerResults);
     connect(m_machines.detail(), &MachineDetail::ruleWanted, this, &ConsoleDesk::openRule);
     connect(&m_compliance, &ComplianceDesk::machineWanted, this, &ConsoleDesk::openMachine);
-    connect(m_accounts.approvers(), &ApproversDesk::machineWanted, this, &ConsoleDesk::openMachine);
+    connect(m_keys.approvers(), &ApproversDesk::machineWanted, this, &ConsoleDesk::openMachine);
 }
 
 void ConsoleDesk::connectOutput()
@@ -353,10 +373,10 @@ void ConsoleDesk::connectOutput()
 }
 
 // Certificates that end: asked for again, named on the overview, and renewed by themselves only where a person keeps
-// the root's key.
+// the main key.
 void ConsoleDesk::connectCertificates()
 {
-    ApprovalsDesk* approving = m_accounts.approvers()->work();
+    ApprovalsDesk* approving = m_keys.approvers()->work();
 
     const auto admin = [this]
     {
@@ -392,7 +412,7 @@ void ConsoleDesk::connectCertificates()
     connect(&m_certificates, &CertificateKeeper::dueChanged, this, &ConsoleDesk::showEnding);
     connect(&m_newFleet, &NewFleetDesk::changed, &m_savedRoot, &SavedRoot::look);
     connect(&m_certificates, &CertificateKeeper::looked, &m_savedRoot, &SavedRoot::look);
-    connect(m_accounts.approvers()->root(), &RootKeyForm::ringChanged, &m_savedRoot, &SavedRoot::look);
+    connect(m_keys.approvers()->root(), &RootKeyForm::ringChanged, &m_savedRoot, &SavedRoot::look);
 
     auto onChanged = [this, approving]
     {
@@ -465,7 +485,7 @@ SetupSteps::Facts ConsoleDesk::setupFacts()
 // Whether the server approves what an admin asks for. In a fleet where people approve everything it is not meant to.
 SetupSteps::State ConsoleDesk::serverState()
 {
-    const ApprovalsDesk* work = m_accounts.approvers()->work();
+    const ApprovalsDesk* work = m_keys.approvers()->work();
     const QJsonObject& approver = work->approver();
 
     if (approver.isEmpty() ||
@@ -483,12 +503,12 @@ void ConsoleDesk::lookAtSteps()
     m_steps.hide(m_stepsHidden.contains(server()));
 }
 
-// Whether the server may approve is otherwise asked for by the page Accounts only.
+// Whether the server may approve is otherwise asked for by the page Keys only.
 void ConsoleDesk::askForSteps()
 {
     if (m_place == Overview && admin() && m_core->client()->connected())
     {
-        m_accounts.approvers()->work()->load();
+        m_keys.approvers()->work()->load();
     }
 }
 
@@ -517,8 +537,7 @@ void ConsoleDesk::takeStep(const QString& key)
     }
     else if (step == u"server")
     {
-        m_accounts.setView(AccountsDesk::Approvals);
-        setPlace(Accounts);
+        openKey(QStringLiteral("fleet"));
     }
     else if (step == u"package")
     {
@@ -527,7 +546,7 @@ void ConsoleDesk::takeStep(const QString& key)
     }
     else
     {
-        openSettings(step);
+        openKey(step == u"fleet" ? QStringLiteral("main") : QStringLiteral("mine"));
     }
 }
 
@@ -536,7 +555,8 @@ QString ConsoleDesk::helpPage() const
 {
     static const char* const places[PlaceCount] =
     {
-        "overview", "machines", "software", "rollouts", "scripts", "compliance", "activity", "settings", "accounts"
+        "overview", "machines", "software", "rollouts", "scripts", "compliance", "activity", "settings", "accounts",
+        "keys"
     };
 
     static const char* const machines[] = { "machines", "joining", "machine-settings" };
@@ -547,6 +567,12 @@ QString ConsoleDesk::helpPage() const
     if (m_place == Settings)
     {
         page += u'.' + m_settings.chosen();
+    }
+    else if (m_place == Keys)
+    {
+        static const char* const panes[] = { "main", "mine", "approving", "programs", "github", "machines", "lost" };
+
+        page += u'.' + QLatin1String(panes[m_keys.pane()]);
     }
     else if (adding())
     {
@@ -568,10 +594,6 @@ QString ConsoleDesk::helpPage() const
     {
         page = QLatin1String(rollouts[m_rollouts.view()]);
     }
-    else if (m_place == Accounts && m_accounts.view() == AccountsDesk::Approvals)
-    {
-        page = QStringLiteral("approvals");
-    }
 
     return QStringLiteral("console.") + page;
 }
@@ -580,6 +602,12 @@ void ConsoleDesk::openSettings(const QString& section)
 {
     m_settings.choose(section);
     setPlace(Settings);
+}
+
+void ConsoleDesk::openKey(const QString& key)
+{
+    m_keys.choose(key);
+    setPlace(Keys);
 }
 
 void ConsoleDesk::addMachine()
@@ -602,16 +630,17 @@ void ConsoleDesk::setPlace(int place)
     m_rollouts.setShown(place == Rollouts);
     m_accounts.setShown(place == Accounts);
     m_settings.setShown(place == Settings);
+    m_keys.setShown(place == Keys);
     tellShown();
     askForSteps();
     emit placeChanged();
     emit changed();
 }
 
-// Both are kept up to date on the whole page: the switch says how much waits there.
+// Both are kept up to date on the whole page: the switch says how much waits there, and so does the page Keys.
 void ConsoleDesk::tellShown()
 {
-    m_joining.setShown(m_place == Machines);
+    m_joining.setShown(m_place == Machines || m_place == Keys);
     m_machineSettings.setShown(m_place == Machines);
 }
 
@@ -1032,6 +1061,10 @@ void ConsoleDesk::handleAction(const QString& action)
         {
             "page:accounts",
             Accounts
+        },
+        {
+            "page:keys",
+            Keys
         }
     };
 

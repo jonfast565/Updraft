@@ -1,10 +1,10 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        RootKeyForm.h                                                                       |
-// | Description: Asks for the root's key for one change to the trust file, with what will be         |
-// |              approved in plain words, and for the fingerprint of a key that nothing proves: it   |
-// |              is typed as its owner reads it out, and shown only once that fits.                  |
+// | Description: Asks for the main key for one change to the trust file, with what will be approved  |
+// |              in plain words, and for the fingerprint of a key that nothing proves: it is typed   |
+// |              as its owner reads it out, and shown only once that fits.                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/certs/ReadOut.h"
@@ -16,7 +16,7 @@
 namespace updraft::fleet_ui
 {
 
-// Asks for the root's key for one change to the trust file, with what will be approved in plain words, and for the
+// Asks for the main key for one change to the trust file, with what will be approved in plain words, and for the
 // fingerprint of a key that nothing proves: it is typed as its owner reads it out, and shown only once that fits. The
 // key is held only while it is handed to whoever asked, unless a person chooses to keep it in this computer's key
 // store.
@@ -113,7 +113,7 @@ signals:
     void changed();
     void asked();
     void finished();
-    void ringChanged(); // the root's key is kept here now, or no longer
+    void ringChanged(); // the main key is kept here now, or no longer
 
 private:
     static std::string rootKeyId();

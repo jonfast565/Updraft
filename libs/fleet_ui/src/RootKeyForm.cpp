@@ -32,7 +32,7 @@ RootKeyForm::RootKeyForm(QObject* parent)
       m_pick(
           [this]
           {
-              return QFileDialog::getOpenFileName(nullptr, tr("Root key file"), m_file);
+              return QFileDialog::getOpenFileName(nullptr, tr("Main key file"), m_file);
           })
 {}
 
@@ -81,7 +81,7 @@ QString RootKeyForm::whyNot() const
         return printProblem().isEmpty() ? tr("Type the fingerprint first.") : tr("Something above is not right.");
     }
 
-    return saved() || !m_file.isEmpty() ? QString() : tr("Choose the root's key.");
+    return saved() || !m_file.isEmpty() ? QString() : tr("Choose the main key.");
 }
 
 // Too short is no mistake while somebody types.

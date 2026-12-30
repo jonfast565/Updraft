@@ -30,7 +30,7 @@ Item {
                 text: modelData.name
                 glyph: modelData.glyph
                 narrow: side.narrow
-                count: modelData.place === ConsoleDesk.Machines ? side.desk.overview.needing : modelData.place === ConsoleDesk.Rollouts ? side.desk.rollouts.commands.waiting.count : modelData.place === ConsoleDesk.Software ? side.desk.software.assigned.waiting : 0
+                count: modelData.place === ConsoleDesk.Machines ? side.desk.overview.needing : modelData.place === ConsoleDesk.Rollouts ? side.desk.rollouts.commands.waiting.count : modelData.place === ConsoleDesk.Software ? side.desk.software.assigned.waiting : modelData.place === ConsoleDesk.Keys ? side.desk.keys.needing : 0
                 checked: side.desk.place === modelData.place
                 onClicked: side.desk.place = modelData.place
             }
@@ -50,7 +50,7 @@ Item {
         Group {
             name: qsTr("Admin")
             places: [{ place: ConsoleDesk.Activity, name: qsTr("Activity"), glyph: UIcon.Activity }, { place: ConsoleDesk.Settings, name: qsTr("Settings"), glyph: UIcon.Settings },
-                     ...(side.desk.admin ? [{ place: ConsoleDesk.Accounts, name: qsTr("Accounts"), glyph: UIcon.Person }] : [])]
+                     ...(side.desk.admin ? [{ place: ConsoleDesk.Accounts, name: qsTr("Accounts"), glyph: UIcon.Person }] : []), { place: ConsoleDesk.Keys, name: qsTr("Keys"), glyph: UIcon.Lock }]
         }
     }
     Column {

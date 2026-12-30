@@ -4,9 +4,9 @@ For actions that can do harm, a fleet can ask for the approval of two people.
 
 ## Do it
 
-To switch it on, with the root key:
+To switch it on, with the main key:
 
-1. In Updraft Fleet, open **Accounts**, choose **Approvals** and then **Everyday work**.
+1. In Updraft Fleet, open **Keys** and choose **Everyday work**.
 2. Take the one with two people for code, and press **Change…**
 
 To approve as the second person:

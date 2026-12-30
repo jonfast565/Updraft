@@ -3,7 +3,7 @@
 // | Description: Who may approve: the people and services of the trust file, the requests that wait, |
 // |              and how much needs a person.                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/TrustReach.h"
@@ -15,16 +15,15 @@ namespace updraft::fleet_ui
 {
 
 // Who may approve: the people and services of the trust file, the requests that wait, and how much needs a person.
-// Every change is a new trust file, so each one asks for the root's key. The server only passes all this on: what this
+// Every change is a new trust file, so each one asks for the main key. The server only passes all this on: what this
 // computer could not check itself is shown as such.
 class UPDRAFT_FLEET_UI_EXPORT ApproversDesk : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("made by AccountsDesk")
+    QML_UNCREATABLE("made by KeysDesk")
     Q_PROPERTY(updraft::quick_style::RowsModel* list READ list CONSTANT FINAL) // group, text, line, tone
     Q_PROPERTY(QString chosen READ chosen WRITE setChosen NOTIFY changed FINAL)
-    Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY changed FINAL)
     Q_PROPERTY(int state READ state NOTIFY changed FINAL)
     Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)
     Q_PROPERTY(QString doubt READ doubt NOTIFY changed FINAL)   // "" = the root chosen here approved what is shown
@@ -67,7 +66,6 @@ public:
     {
         Shown,
         Loading,
-        NoMatch,
         Failed
     };
     Q_ENUM(State)
@@ -97,9 +95,6 @@ public:
 
     void setChosen(const QString& key);
 
-    QString search() const { return m_search; }
-
-    void setSearch(const QString& s);
     int state() const;
 
     QString problem() const { return m_work.problem(); }
@@ -139,6 +134,9 @@ public:
     QString serverKey() const;
 
     bool serverApproves() const { return !m_work.approver().isEmpty(); }
+
+    // The fingerprint of a key of this server that waits to be granted, "" when none does.
+    QString waitingOf(const QJsonObject& account) const;
 
     QString automationText() const { return ApproverChange::automationText(m_work.automation()); }
 
@@ -207,8 +205,7 @@ private:
 
     QString listedKey(const QJsonObject& account) const;
     void show();
-    void look();                                // for what is chosen
-    bool isFound(const QVariantMap& row) const; // by the search
+    void look(); // for what is chosen
     QList<QVariantMap> fleetRows() const;
     QList<QVariantMap> requestRows() const;
     QList<QVariantMap> approverRows(Account::Kind kind) const;
@@ -239,7 +236,6 @@ private:
     fleet::TrustReach m_reach;
     Pick m_pick;
     QString m_chosen;
-    QString m_search;
     QString m_doubt;
     QString m_newName;
     bool m_forAutomation = false; // the new name

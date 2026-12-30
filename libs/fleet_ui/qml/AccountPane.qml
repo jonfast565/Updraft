@@ -8,7 +8,6 @@ Item {
     id: pane
     required property AccountsDesk desk
     signal linkAsked
-    signal keysAsked
     Flickable {
         id: flick
         visible: pane.desk.state === AccountsDesk.Shown || pane.desk.state === AccountsDesk.NoMatch
@@ -94,7 +93,6 @@ Item {
                 UButton { objectName: "putBackPolicy"; visible: pane.desk.whyNotPolicy === ""; kind: "quiet"; text: qsTr("Put back"); onClicked: pane.desk.putBackPolicy() }
                 UText { visible: text !== ""; height: Theme.control; verticalAlignment: Text.AlignVCenter; text: pane.desk.whyNotPolicy; color: Theme.muted; font.pixelSize: Theme.small }
             }
-            UButton { objectName: "allAccessKeys"; visible: pane.desk.policy.count > 0; text: qsTr("Access keys…"); onClicked: pane.keysAsked() }
         }
     }
 }

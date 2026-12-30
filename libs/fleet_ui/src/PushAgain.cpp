@@ -171,7 +171,7 @@ void PushAgain::offer(fleet::Command sent, const PushTarget& target, const QStri
         if (sent.needsTwo && !m_console.needsTwo(sent.action))
         {
             return m_console.notice(
-                QStringLiteral("Two people approved it. Choose the root certificate in Settings first."), Tone::Danger);
+                QStringLiteral("Two people approved it. Choose the root certificate under Keys first."), Tone::Danger);
         }
 
         const int minutes = int(std::chrono::duration_cast<std::chrono::minutes>(sent.expires - sent.issued).count());

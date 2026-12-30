@@ -2,10 +2,13 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
 
-// The root certificate this computer goes by, and who may approve.
+// The main key: the certificate this computer goes by, whether the key is kept here, and who may approve.
 Column {
     id: page
     required property FleetDesk desk
+    required property SavedRoot root
+    required property ApproversDesk approvers
+    required property bool admin   // sees them in the list
     UFact { objectName: "fleetName"; visible: page.desk.known; name: qsTr("Fleet"); value: page.desk.fleet }
     UFact { visible: page.desk.known; name: qsTr("Root certificate until"); value: page.desk.until }
     UFact { objectName: "trustFile"; visible: page.desk.file !== ""; name: qsTr("Trust file"); value: page.desk.file }
@@ -14,6 +17,7 @@ Column {
         width: parent.width - 2 * x
         topPadding: 10
         spacing: 8
+        SavedRootNote { visible: page.root.text !== "" || page.root.problem !== ""; width: parent.width; root: page.root }
         Column {
             visible: page.desk.known
             width: parent.width
@@ -30,10 +34,19 @@ Column {
         }
         ToneNote { objectName: "rootProblem"; width: parent.width; text: page.desk.problem; tone: 5 }
         ToneNote { objectName: "rootSaid"; width: parent.width; text: page.desk.said; tone: 2 }
+        GroupHeading { visible: page.admin; x: -Theme.pad; text: qsTr("Main key on another computer") }
+        Flow {
+            visible: page.admin
+            width: parent.width
+            spacing: 8
+            UButton { objectName: "saveRequests"; text: qsTr("Save requests…"); onClicked: page.approvers.saveRequests() }
+            UButton { objectName: "openAnswer"; text: qsTr("Open its answer…"); onClicked: page.approvers.openAnswer() }
+            UInfo { about: qsTr("a main key on another computer"); words: qsTr("Save the requests here, renew them there with updraftctl, and open what it made.") }
+        }
     }
     Column {
         width: parent.width
-        visible: page.desk.file !== ""
+        visible: page.desk.file !== "" && !page.admin
         topPadding: 6
         Row {
             GroupHeading { id: who; text: qsTr("Accounts that may approve") }

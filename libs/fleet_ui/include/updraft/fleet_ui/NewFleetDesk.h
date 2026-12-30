@@ -3,7 +3,7 @@
 // | Description: "Set up a fleet": a few names and a password, and there is a fleet server on this   |
 // |              computer, a root, an approval key and an admin, who is approved in.                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_client/SignIn.h"
@@ -20,7 +20,7 @@ namespace updraft::fleet_ui
 class MyAccountDesk;
 
 // "Set up a fleet": a few names and a password, and there is a fleet server on this computer, a root, an approval key
-// and an admin, who is approved in. The last page keeps a copy of the root's key, recommends a second factor and adds a
+// and an admin, who is approved in. The last page keeps a copy of the main key, recommends a second factor and adds a
 // machine. When something goes wrong before the end, nothing is left. Passwords come in with the call that uses them;
 // this one is kept until the person is signed in.
 class UPDRAFT_FLEET_UI_EXPORT NewFleetDesk : public QObject
@@ -49,7 +49,7 @@ class UPDRAFT_FLEET_UI_EXPORT NewFleetDesk : public QObject
     Q_PROPERTY(QString doing READ doing NOTIFY changed FINAL)
     Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)
     Q_PROPERTY(QString address READ address NOTIFY changed FINAL)        // of the server that is there now
-    Q_PROPERTY(QString copy READ copy NOTIFY changed FINAL)              // where the root's key was copied to
+    Q_PROPERTY(QString copy READ copy NOTIFY changed FINAL)              // where the main key was copied to
     Q_PROPERTY(bool secondFactor READ secondFactor NOTIFY changed FINAL) // the admin has one
     Q_PROPERTY(QString copyProblem READ copyProblem NOTIFY changed FINAL)
 public:
@@ -137,7 +137,7 @@ public:
     Q_INVOKABLE QString passwordProblem(const QString& password) const;
     Q_INVOKABLE QString whyNot(const QString& password, const QString& again) const;
     Q_INVOKABLE void make(const QString& password, const QString& again);
-    Q_INVOKABLE void saveCopy();    // of the root's key
+    Q_INVOKABLE void saveCopy();    // of the main key
     Q_INVOKABLE void setUpFactor(); // under My account, and back here
     Q_INVOKABLE void addMachine();
     Q_INVOKABLE void close();

@@ -233,7 +233,7 @@ QString ApproverChange::atTheLatest(const Account& a, base::TimePoint now)
                      .arg(day(a.until()));
 }
 
-// The root's key is asked for with this in sight.
+// The main key is asked for with this in sight.
 ApproverChange ApproverChange::automation(ApproverChange c, const QString& machines, const QString& doubt)
 {
     c.summary += QStringLiteral(" On %1, without a person.").arg(machines);

@@ -16,8 +16,9 @@ The sidebar of Updraft Fleet has everything in three groups.
 ## Admin
 
 - **Activity** is the server's record: who did what, and when.
-- **Settings** has the server, your approval keys, alerts and colors.
-- **Accounts** has the people who sign in, and who may approve. Only admins see it.
+- **Settings** has the server, alerts and colors.
+- **Keys** has every key: who may approve, access keys, and what to do when one is lost.
+- **Accounts** has the people who sign in. Only admins see it.
 
 ## Keys
 

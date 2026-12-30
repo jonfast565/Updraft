@@ -1,9 +1,9 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        FleetDesk.h                                                                         |
-// | Description: "Fleet" in Settings: the root certificate a person chose for this computer, and who |
-// |              may approve by the newest trust file it approved.                                   |
+// | Description: "Main key" on the page Keys: the root certificate a person chose for this computer, |
+// |              and who may approve by the newest trust file it approved.                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/FleetTrust.h"
@@ -14,13 +14,13 @@
 namespace updraft::fleet_ui
 {
 
-// "Fleet" in Settings: the root certificate a person chose for this computer, and who may approve by the newest trust
-// file it approved. What is shown is what keys::KnownFleet checked, never what a server only says.
+// "Main key" on the page Keys: the root certificate a person chose for this computer, and who may approve by the newest
+// trust file it approved. What is shown is what keys::KnownFleet checked, never what a server only says.
 class UPDRAFT_FLEET_UI_EXPORT FleetDesk : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("made by SettingsDesk")
+    QML_UNCREATABLE("made by KeysDesk")
     Q_PROPERTY(bool known READ known NOTIFY changed FINAL)    // there is a root certificate
     Q_PROPERTY(QString fleet READ fleet NOTIFY changed FINAL) // its name
     Q_PROPERTY(QString print READ print NOTIFY changed FINAL) // its fingerprint, to be compared

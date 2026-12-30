@@ -1,9 +1,9 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        ApproverChange.h                                                                    |
 // | Description: One change to who may approve, whichever window asks for it: what a person reads    |
-// |              before the root's key approves, and what is changed then.                           |
+// |              before the main key approves, and what is changed then.                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/ApprovalMode.h"
@@ -16,7 +16,7 @@
 namespace updraft::fleet_ui
 {
 
-// One change to who may approve, whichever window asks for it: what a person reads before the root's key approves, and
+// One change to who may approve, whichever window asks for it: what a person reads before the main key approves, and
 // what is changed then.
 struct UPDRAFT_FLEET_UI_EXPORT ApproverChange
 {
@@ -27,7 +27,7 @@ struct UPDRAFT_FLEET_UI_EXPORT ApproverChange
     QString done;
     ApprovalsDesk::Edit edit; // none: ApprovalsDesk::renewAll()
     bool lossy = false;       // something that counts now counts no longer
-    // For a new certificate of a person who runs code: how long it lasts is chosen where the root's key is asked for.
+    // For a new certificate of a person who runs code: how long it lasts is chosen where the main key is asked for.
     // It makes the edit then.
     std::function<ApprovalsDesk::Edit(bool shorter)> lasting;
     bool shorter = false; // what is suggested

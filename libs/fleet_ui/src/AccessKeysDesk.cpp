@@ -59,16 +59,6 @@ QString AccessKeysDesk::role() const
     return session ? QString::fromStdString(session->role) : QString();
 }
 
-void AccessKeysDesk::begin()
-{
-    forget();
-    m_state = Loading;
-    m_rows.put({});
-    go(List);
-    load();
-    emit asked();
-}
-
 void AccessKeysDesk::forget()
 {
     ++m_turn;
@@ -80,8 +70,15 @@ void AccessKeysDesk::forget()
 
 void AccessKeysDesk::close()
 {
+    const bool made = m_step == Made;
+
     forget();
     go(List);
+
+    if (made && m_core->session()->person() && !m_core->session()->ended())
+    {
+        load(); // the new one is in it
+    }
 }
 
 void AccessKeysDesk::empty()
@@ -91,6 +88,7 @@ void AccessKeysDesk::empty()
         forget(); // a new key is shown only once: it stays until it is kept
     }
 
+    ++m_loads;
     m_rows.put({});
     m_state = Loading;
     m_problem.clear();
@@ -115,9 +113,9 @@ void AccessKeysDesk::load()
 
     emit changed();
 
-    auto done = [this, self = QPointer(this), turn = m_turn](int status, const QJsonObject& body)
+    auto done = [this, self = QPointer(this), turn = ++m_loads](int status, const QJsonObject& body)
     {
-        if (!self || turn != m_turn)
+        if (!self || turn != m_loads)
         {
             return;
         }
@@ -260,7 +258,8 @@ void AccessKeysDesk::end(const QString& id)
             }
             : SureQuestion
             {
-                tr("End the access key “%1”?").arg(name), tr("Whatever uses it is refused from then on."), tr("End")
+                tr("Revoke the access key “%1”?").arg(name), tr("Whatever uses it is refused from then on."),
+                tr("Revoke")
             };
 
     auto endKey = [this, id, name]
@@ -272,7 +271,7 @@ void AccessKeysDesk::end(const QString& id)
                 return;
             }
 
-            m_core->showNotice(status == 200 ? tr("%1 has ended.").arg(name)
+            m_core->showNotice(status == 200 ? tr("%1 is revoked.").arg(name)
                                              : ServerReason::text(status, body.value(u"message").toString()),
                                status == 200 ? Tone::Success : Tone::Danger);
             load();
@@ -297,6 +296,7 @@ void AccessKeysDesk::start()
     m_ticked = { QStringLiteral("read") };
     showScopes();
     go(New);
+    emit asked();
 }
 
 void AccessKeysDesk::back()
@@ -306,15 +306,7 @@ void AccessKeysDesk::back()
         return; // the key would be made and never seen
     }
 
-    forget();
-
-    if (!m_core->session()->person() || m_core->session()->ended())
-    {
-        return emit finished();
-    }
-
-    go(List);
-    load();
+    emit finished();
 }
 
 void AccessKeysDesk::setName(const QString& name)

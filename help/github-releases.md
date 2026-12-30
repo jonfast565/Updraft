@@ -19,7 +19,7 @@ Only those that somebody who may release has approved with their key, for this v
 
 ### The repository is private
 
-The server needs a token that may read it. An admin gives it under **Settings**, **Server**, with **GitHub token…**
+The server needs a token that may read it. An admin gives it under **Keys**, **GitHub token**, with **Set token…**
 
 ### A release I removed doesn't come back
 

@@ -13,26 +13,20 @@ using ui_style::Tone;
 SettingsDesk::SettingsDesk(ConsoleCore* core, QObject* parent)
     : QObject(parent),
       m_core(core),
-      m_trust(core->fleetTrust(), core->client()),
-      m_github(core),
       m_alerts(core),
       m_sections({ "text", "line", "tone" })
 {
     using C = QtFleetClient;
 
-    connect(&m_trust, &FleetDesk::changed, this, &SettingsDesk::look);
-    connect(&m_keys, &SavedKeysDesk::changed, this, &SettingsDesk::look);
     connect(&m_publishing, &PublishingForm::changed, this, &SettingsDesk::look);
     connect(&m_notices, &NoticesDesk::changed, this, &SettingsDesk::look);
     connect(&m_alerts, &AlertsForm::changed, this, &SettingsDesk::look);
     connect(core->session(), &SessionController::forgotten, &m_alerts, &AlertsForm::empty);
-    connect(core->session(), &SessionController::forgotten, &m_github, &GitHubTokenForm::empty);
 
     const auto onConnectionChanged = [this](bool on)
     {
         if (on && m_shown)
         {
-            m_github.load();
             m_alerts.load();
         }
     };
@@ -43,17 +37,7 @@ SettingsDesk::SettingsDesk(ConsoleCore* core, QObject* parent)
     connect(core, &ConsoleCore::connecting, this, &SettingsDesk::look);
     connect(core->session(), &SessionController::changed, this, &SettingsDesk::look);
     connect(core->session(), &SessionController::forgotten, &m_publishing, &PublishingForm::forget);
-    connect(core->fleetTrust(), &FleetTrust::changed, &m_keys, &SavedKeysDesk::refresh); // whose they are
-    connect(core->fleetTrust(), &FleetTrust::keySwitched, &m_keys, &SavedKeysDesk::refresh);
-    connect(&m_keys, &SavedKeysDesk::saved, core->privateScripts(), &PrivateScripts::savedKeysChanged);
     look();
-}
-
-void SettingsDesk::setAsk(const SureQuestion::Ask& ask)
-{
-    m_trust.setAsk(ask);
-    m_keys.setAsk(ask);
-    m_github.setAsk(ask);
 }
 
 void SettingsDesk::setShown(bool on)
@@ -62,8 +46,6 @@ void SettingsDesk::setShown(bool on)
 
     if (on)
     {
-        m_keys.refresh();
-        m_github.load();
         m_alerts.load();
     }
     else
@@ -155,14 +137,6 @@ void SettingsDesk::look()
         : problem().isEmpty() ? tr("Not connected")
                               : tr("Can't be reached"),
         client->connected() || problem().isEmpty() ? Tone::Neutral : Tone::Danger);
-    row("fleet", tr("Fleet"),
-        !m_trust.trouble().isEmpty() ? tr("Something is wrong")
-        : m_trust.known()            ? m_trust.fleet()
-                                     : tr("No root certificate"),
-        !m_trust.trouble().isEmpty() ? Tone::Danger
-        : m_trust.known()            ? Tone::Neutral
-                                     : Tone::Warning);
-    row("keys", tr("Your approval keys"), m_keys.inUse(), m_keys.trouble().isEmpty() ? Tone::Neutral : Tone::Danger);
     row("publishing", tr("Publishing"), m_publishing.edited() ? tr("Not saved yet") : m_publishing.now(),
         m_publishing.edited() ? Tone::Warning : Tone::Neutral);
     row("alerts", tr("Alerts"),
@@ -202,16 +176,6 @@ void SettingsDesk::choose(const QString& section)
     m_alerts.forget();
     m_chosen = section;
     emit chosenChanged();
-
-    if (section == u"keys")
-    {
-        m_keys.refresh();
-    }
-
-    if (section == u"server")
-    {
-        m_github.load();
-    }
 
     if (section == u"alerts")
     {

@@ -51,6 +51,15 @@ struct SettingsQuickWorld : Computer
 
     fleet_ui::SettingsDesk* desk() const { return made->desk()->settings(); }
 
+    KeysDesk* keys() const { return made->desk()->keys(); }
+
+    void openKey(const QString& key) const
+    {
+        made->desk()->openKey(key);
+        test::QuickLook::settle();
+        UPDRAFT_COMPARE(test::QuickLook::text(w(), "keyTitle"), keys()->title());
+    }
+
     void open(const QString& section) const
     {
         REQUIRE(test::QuickLook::click(w(), "section-" + section));

@@ -10,7 +10,7 @@ admin API and shows what the fleet looks like, whether it is compliant, and lets
 **Set up a fleet…**, on the page that shows when nobody is signed in, makes a fleet on this computer (macOS and Linux):
 
 1. Name the fleet and yourself, and choose a password.
-2. Save a copy of the root's key somewhere else, then add the first machine. A second factor is offered there, too: the server approves settings, versions and software for you only with one.
+2. Save a copy of the main key (the root's key) somewhere else, then add the first machine. A second factor is offered there, too: the server approves settings, versions and software for you only with one.
 
 It makes the root, your approval key and the server's own, the trust file and the first admin, and starts `updraftfleetd` as a
 service of your user account (launchd, or systemd's user services): it runs while you are logged in. Its files are in `fleet-server` in Updraft's
@@ -80,8 +80,9 @@ a rule change or a command was refused because of that, it asks whether to send 
 | Scripts | Every script and job the console's approved commands ran, across the fleet or for one machine, with a search: when, where, state, exit code and checks. Select one for its script (coloured for its language) and its output; **New** and **Open in editor** open the [script editor](#script-editor) |
 | Compliance | Rules with their pass, fail and unknown counts, the failing machines with evidence (**Open** goes to the machine, and a machine's findings go to their rule), exceptions, the history, and the rule editor |
 | Activity | **This session**: what happened in this console since it started (connections, commands, rule changes). **Server record**: what the server says every admin did |
-| Settings | The server, the [fleet's root certificate](central-control.md) and accounts, [your saved approval keys](approval-keys.md), where approved policies are [published](#publishing), whom the server [alerts](alerts.md), notifications, colors |
-| Accounts | Admins only. **Signing in**: people, their roles and sessions, second factors, company sign-in ([accounts.md](accounts.md)). **Approving**: whose approval counts, requests that wait, **Renew all**, replacing a key ([central-control.md](central-control.md)) |
+| Settings | The server, where approved policies are [published](#publishing), whom the server [alerts](alerts.md), notifications, colors |
+| Accounts | Admins only. People, their roles and sessions, second factors, company sign-in ([accounts.md](accounts.md)) |
+| Keys | Every key, what **Needs you** first: the main key and its [root certificate](central-control.md), [your saved approval keys](approval-keys.md), who may approve and requests that wait ([central-control.md](central-control.md)), [access keys](mcp.md), the GitHub token, and whether keys of machines have to be looked at. **New key…** makes one or says how, **Lost or stolen** shows the steps. Whoever isn't an admin sees their own |
 
 ![Machines](screenshots/console-5-machine-light.png) ![Software](screenshots/catalogue-07-installed-light.png)
 ![Rollouts](screenshots/rollouts-6-commands-light.png) ![Compliance](screenshots/compliance-3-failing-light.png)
@@ -225,7 +226,7 @@ A script's machines are picked by the console from the hashed ids it knows. The 
 
 ### Publishing
 
-**Settings, Server** has the GitHub token that the *fleet server* fetches releases with. It is another one than the token below, and nobody can read it back.
+**Keys, GitHub token** has the GitHub token that the *fleet server* fetches releases with. It is another one than the token below, and nobody can read it back.
 
 **Settings, Publishing** says where approved policies go: **By hand** (the default), **A folder** your web server hands out, or
 **GitHub**. After a ring or a recall is approved, the console puts `channels.json` and its `.sig` there, reads them back and compares.

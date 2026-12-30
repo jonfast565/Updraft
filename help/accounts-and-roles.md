@@ -20,7 +20,7 @@ To change a role later, choose the account, take the new one and press **Apply�
 
 ### Somebody left
 
-Choose the account, tick **Disabled** and press **Apply…** If they could approve, choose **Approvals** too, and press **Revoke…**
+Choose the account, tick **Disabled** and press **Apply…** If they could approve, open **Keys**, choose them, and press **Revoke…**
 
 ### Somebody lost their phone
 

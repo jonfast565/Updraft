@@ -4,7 +4,7 @@
 // |              (accounts::AccessKey) and programs that somebody connected by signing in            |
 // |              (accounts::ClientGrant).                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/ConsoleCore.h"
@@ -106,7 +106,6 @@ public:
 
     void setKept(bool on);
 
-    Q_INVOKABLE void begin();
     Q_INVOKABLE void close();
     Q_INVOKABLE void load();
     Q_INVOKABLE void start(); // a new one
@@ -146,6 +145,7 @@ private:
     State m_state = Loading;
     int m_period = 1;
     int m_turn = 0;
+    int m_loads = 0;
     bool m_on = true;
     bool m_offered = true;
     bool m_busy = false;

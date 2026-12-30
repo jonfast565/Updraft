@@ -110,6 +110,9 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/RuleHighlighter.h include/updraft/fleet_ui/RuleSpan.h include/updraft/fleet_ui/RuleToken.h src/RuleHighlighter.cpp
           include/updraft/fleet_ui/RunReview.h src/RunReview.cpp
           include/updraft/fleet_ui/SavedKeysDesk.h src/SavedKeysDesk.cpp
+          include/updraft/fleet_ui/KeysDesk.h src/KeysDesk.cpp
+          include/updraft/fleet_ui/NewKeyForm.h src/NewKeyForm.cpp
+          include/updraft/fleet_ui/LostKeyGuide.h src/LostKeyGuide.cpp
           include/updraft/fleet_ui/ScriptDesk.h src/ScriptDesk.cpp
           include/updraft/fleet_ui/ScriptDraft.h include/updraft/fleet_ui/ScriptDrafts.h src/ScriptDrafts.cpp
           include/updraft/fleet_ui/ScriptEditorDesk.h src/ScriptEditorDesk.cpp

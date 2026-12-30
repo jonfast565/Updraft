@@ -25,6 +25,7 @@ T.ApplicationWindow {
     readonly property bool onScripts: desk.place === ConsoleDesk.Scripts
     readonly property bool onCompliance: desk.place === ConsoleDesk.Compliance
     readonly property bool onAccounts: desk.place === ConsoleDesk.Accounts
+    readonly property bool onKeys: desk.place === ConsoleDesk.Keys
     readonly property bool onSettings: desk.place === ConsoleDesk.Settings
     readonly property bool shelves: onSoftware && desk.configured && !desk.adding && (desk.software.view === SoftwareDesk.Catalogue || desk.software.view === SoftwareDesk.Installed)   // it takes the room
     function find(): void {
@@ -32,6 +33,7 @@ T.ApplicationWindow {
         if (win.onJoining) return joining.find();
         if (win.onMachineSettings) return machineSettings.find();
         if (win.onRollouts && desk.configured && rollouts.find() || win.onScripts && desk.configured && scripts.find() || win.onCompliance && desk.configured && rules.find()) return;
+        if (win.onKeys && keys.find()) return;
         if (win.onAccounts && desk.configured && accounts.find() || desk.place === ConsoleDesk.Activity && activity.find()) return;
         desk.place = ConsoleDesk.Machines;   // a page with nothing to search
         desk.machinesView = ConsoleDesk.AllMachines;
@@ -52,7 +54,7 @@ T.ApplicationWindow {
         id: space
         anchors.fill: parent
         narrowBelow: 960
-        listShown: win.onMachines ? win.desk.machines.total > 0 || win.desk.configured : win.onSettings || win.onSoftware || (win.onRollouts || win.onScripts || win.onCompliance || win.onAccounts) && win.desk.configured
+        listShown: win.onMachines ? win.desk.machines.total > 0 || win.desk.configured : win.onSettings || win.onKeys || win.onSoftware || (win.onRollouts || win.onScripts || win.onCompliance || win.onAccounts) && win.desk.configured
         listFills: win.onTable || !win.desk.configured && win.onMachines || win.shelves
         detailShown: win.shelves ? win.desk.software.detail : !win.onMachines || !listShown || win.onJoining || win.onMachineSettings || win.desk.machines.chosen > 0
         sidebar: FleetSidebar { anchors.fill: parent; desk: win.desk; narrow: space.narrow }
@@ -75,7 +77,8 @@ T.ApplicationWindow {
             SettingsList { anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onSettings; desk: win.desk.settings },
             RuleList { id: rules; anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onCompliance; desk: win.desk.compliance },
             ScriptsList { id: scripts; anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onScripts; desk: win.desk.scripts },
-            AccountsList { id: accounts; anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onAccounts; desk: win.desk.accounts }
+            AccountsList { id: accounts; anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onAccounts; desk: win.desk.accounts },
+            KeysList { id: keys; anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onKeys; desk: win.desk.keys }
         ]
         detail: Item {
             anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 }
@@ -96,8 +99,8 @@ T.ApplicationWindow {
             ActivityPane { id: activity; anchors.fill: parent; visible: win.desk.place === ConsoleDesk.Activity; desk: win.desk.activity }
             SettingsPane { anchors.fill: parent; visible: win.onSettings; desk: win.desk; onColorsAsked: colors.open() }
             RulePane { anchors.fill: parent; visible: win.onCompliance && space.listShown; desk: win.desk.compliance }
-            AccountPane { anchors.fill: parent; visible: win.onAccounts && space.listShown && win.desk.accounts.view === AccountsDesk.SigningIn; desk: win.desk.accounts; onLinkAsked: accountSheets.link(); onKeysAsked: win.desk.accessKeys.begin() }
-            ApproverPane { anchors.fill: parent; visible: win.onAccounts && space.listShown && win.desk.accounts.view === AccountsDesk.Approvals; desk: win.desk.accounts.approvers }
+            AccountPane { anchors.fill: parent; visible: win.onAccounts && space.listShown; desk: win.desk.accounts; onLinkAsked: accountSheets.link() }
+            KeysPane { anchors.fill: parent; visible: win.onKeys; desk: win.desk.keys }
             CatalogPane { anchors.fill: parent; visible: win.shelves && win.desk.software.view === SoftwareDesk.Catalogue; desk: win.desk.software.catalog; assigning: win.desk.software.assigned }
             SortingPane { anchors.fill: parent; visible: win.onSoftware && win.desk.configured && !win.desk.adding && win.desk.software.view === SoftwareDesk.Categories; desk: win.desk.software.sorting }
             AssignPane { anchors.fill: parent; visible: win.onSoftware && win.desk.configured && !win.desk.adding && win.desk.software.view === SoftwareDesk.Assigned; desk: win.desk.software.assigned }
@@ -128,7 +131,7 @@ T.ApplicationWindow {
     MachineActions { id: actions; desk: win.desk.machines; onSettingsAsked: win.desk.openMachineSettings(); onPastScriptsAsked: win.desk.showPastScripts(); onResultsAsked: shared.ask() }
     SharedResults { id: shared; desk: win.desk }
     MachineSheets { desk: win.desk.machines }
-    JoiningSheets { desk: win.desk.joining; onSettingsAsked: section => win.desk.openSettings(section) }
+    JoiningSheets { desk: win.desk.joining; onKeysAsked: key => win.desk.openKey(key) }
     SettingSheets { desk: win.desk.machineSettings }
     SendSheet { desk: win.desk.sending }
     PlanSheet { form: win.desk.plan }
@@ -140,7 +143,8 @@ T.ApplicationWindow {
     SortingSheet { form: win.desk.software.sorting.form }
     AssignSheet { form: win.desk.software.assigned.form }
     AccountSheets { id: accountSheets; desk: win.desk.accounts }
-    MyAccountSheet { desk: win.desk.me; onKeysAsked: win.desk.accessKeys.begin() }
+    KeySheets { desk: win.desk.keys }
+    MyAccountSheet { desk: win.desk.me; onKeysAsked: win.desk.openKey("programs") }
     AccessKeysSheet { desk: win.desk.accessKeys }
     RunSheet { desk: win.desk.review; here: !win.desk.inEditor }
     SureSheet { desk: win.desk.sure; here: !win.desk.inEditor }
@@ -148,7 +152,6 @@ T.ApplicationWindow {
     ApproveSheet { desk: win.desk.approving; here: !win.desk.inEditor }
     UColors { id: colors }
     SignInSheet { model: win.desk.signIn; onNewFleetAsked: win.desk.newFleet.begin(); onServersAsked: win.desk.servers.begin() }
-    GitHubTokenSheet { form: win.desk.settings.github }
     ServersSheet { desk: win.desk.servers }
     NewFleetSheet { desk: win.desk.newFleet }
 }

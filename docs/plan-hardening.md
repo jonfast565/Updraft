@@ -49,7 +49,7 @@ How it works now: [accounts.md](accounts.md#a-fresh-code-for-what-the-server-app
 ### 3. Revocation that can be seen (built)
 How it works now: [central-control.md](central-control.md#which-machines-know-it).
 No end date for the trust file: certificates already end, and a second date would let a lost root stop a whole fleet.
-- Machines already report the serial of their trust file (`MachineStore::storeTrust`). The console shows on **Accounts, Approvals** how many are behind, and which.
+- Machines already report the serial of their trust file (`MachineStore::storeTrust`). The console shows on **Keys** how many are behind, and which.
 - Revoking says what is left: "14 of 210 machines don't know yet. For them the key ends on 3 March at the latest."
 - An alert when a machine is behind for more than a day although it reports, and when one refuses a trust file.
 - Shorter certificates are the real lever. The renewal form offers 30 days for accounts that may run code, with 90 as it is today.

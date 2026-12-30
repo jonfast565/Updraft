@@ -367,12 +367,12 @@ public:
         REQUIRE(!approvals.approvers()->whyNotRenew().isEmpty()); // it is not one of "all"
         approvals.pick("bot");
         test::ThisComputer::forget();
-        approvals.approvers()->setSearch("bot");
+        emit approvals.approvers()->work()->changed();
         UPDRAFT_COMPARE(approvals.waitsAs("bot"), QString("Renewal, not checked"));
         UPDRAFT_COMPARE(approvals.approvers()->about(), QString("Renewal, not checked"));
         REQUIRE(approvals.approvers()->advice().contains("The server says so"));
         test::ThisComputer::know(approvals.fleet);
-        approvals.approvers()->setSearch({});
+        emit approvals.approvers()->work()->changed();
         REQUIRE((approvals.waitsAs("bot") == "Renewal of automation" &&
                  approvals.approvers()->advice().contains("still needed")));
         approvals.approvers()->setChosen("ask:" + QString::fromStdString(asked.fingerprint()));
@@ -733,12 +733,6 @@ public:
         world.type("accountSearch", "oper");
         UPDRAFT_COMPARE(world.accounts()->list()->count(), 1);
         world.type("accountSearch", "");
-        UPDRAFT_COMPARE(world.accounts()->approvers()->state(),
-                        int(ApproversDesk::Failed)); // this server hands out no updates
-        world.click("choice1");
-        REQUIRE(world.accounts()->approvers()->problem().contains("no updates"));
-        world.look("accounts-10-no-trust-file");
-        world.click("choice0");
         world.s.stop();
         world.accounts()->load();
         UPDRAFT_TRY_COMPARE(world.accounts()->state(), int(AccountsDesk::Failed), 10000);
@@ -806,7 +800,7 @@ public:
         approvals.look("accounts-20-small-rules");
         approvals.choose("vera");
         approvals.look("accounts-21-small-person");
-        approvals.click("choice1");
+        approvals.desk()->openKey("fleet");
         approvals.look("accounts-22-small-signing");
         approvals.pick("server-berlin");
         approvals.look("accounts-23-small-request");
@@ -919,7 +913,7 @@ public:
         UPDRAFT_COMPARE(approvals.known().find("alex")->may, approvals.rights);
         REQUIRE(!approvals.known().find("server-berlin")); // a new account is never among them
         UPDRAFT_TRY(approvals.told("Renewed: alex.") && approvals.waitsAs("alex").isEmpty() &&
-                        !QuickLook::enabled(approvals.w(), "renewAll"),
+                        !QuickLook::item(approvals.w(), "renewAll"),
                     10000);
         UPDRAFT_COMPARE(AccountsQuickWorld::line(approvals.approvers()->list(), "Alex from IT"),
                         QString("Old and new both count"));
@@ -985,7 +979,7 @@ public:
         approvals.look("accounts-28-trust-behind");
         approvals.click("late-" + QString::fromStdString(behind));
         UPDRAFT_TRY(approvals.desk()->place() == ConsoleDesk::Machines, 5000);
-        approvals.desk()->setPlace(ConsoleDesk::Accounts);
+        approvals.desk()->setPlace(ConsoleDesk::Keys);
         approvals.pick("Alex from IT");
         approvals.click("revoke");
         UPDRAFT_TRY(QuickLook::item(approvals.w(), "rootWarning"), 5000);
@@ -1836,13 +1830,13 @@ public:
         UPDRAFT_TRY_COMPARE(approvals.waitsAs("alex"), QString("Renewal, not checked"), 10000);
         REQUIRE(approvals.approvers()->doubt().contains("no root certificate"));
         REQUIRE((!QuickLook::enabled(approvals.w(), "renewAll") &&
-                 approvals.approvers()->whyNotRenew().contains("Choose the root certificate in Settings first.")));
+                 approvals.approvers()->whyNotRenew().contains("Choose the root certificate under Keys first.")));
         approvals.look("accounts-19-not-checked");
 
         const TestFleet other;
 
         test::ThisComputer::know(other);
-        approvals.accounts()->load();
+        approvals.approvers()->load();
         UPDRAFT_TRY(approvals.approvers()->doubt().contains("did not vouch"), 10000);
         approvals.pick("alex");
         approvals.click("grant");
@@ -1870,6 +1864,8 @@ public:
         };
 
         approvals.approvers()->setPick(pick);
+        approvals.desk()->openKey("main");
+        QuickLook::settle();
         approvals.click("saveRequests");
         REQUIRE(approvals.told("updraftctl cert renew"));
 
@@ -2263,8 +2259,7 @@ public:
 
         REQUIRE_MESSAGE(made.status == 200, made.text);
         world.enter("alice");
-        world.open();
-        world.click("allAccessKeys");
+        world.desk()->openKey("programs");
 
         AccessKeysDesk* keys = world.desk()->accessKeys();
 
@@ -2288,8 +2283,7 @@ public:
         world.click("scope-approve");
         REQUIRE(ticked("approve"));
         world.click("no");
-        world.click("leaveKeys");
-        UPDRAFT_TRY(!QuickLook::item(world.w(), "newAccessKey"), 5000);
+        world.open();
         world.click("rule-access_keys");
         world.click("applyPolicy");
         REQUIRE(world.sure().contains("No access key and no connected program works"));

@@ -58,7 +58,7 @@ USheet {
             UButton { id: change; objectName: "changePassword"; text: qsTr("Change password…"); enabled: why === ""; why: sheet.desk.whyNotPassword; onClicked: sheet.desk.go(MyAccountDesk.Password) }
             UButton { objectName: "changeFactor"; text: sheet.desk.secondFactor ? qsTr("Turn off second factor…") : qsTr("Set up second factor…"); enabled: why === ""; why: sheet.desk.whyNotPassword; onClicked: sheet.desk.go(sheet.desk.secondFactor ? MyAccountDesk.TurnOff : MyAccountDesk.Factor) }
             UButton { objectName: "newCodes"; visible: sheet.desk.secondFactor; text: qsTr("New recovery codes…"); enabled: why === ""; why: sheet.desk.whyNotPassword; onClicked: sheet.desk.go(MyAccountDesk.NewCodes) }
-            UButton { objectName: "accessKeys"; text: qsTr("Access keys…"); onClicked: { sheet.close(); sheet.keysAsked(); } }
+            UButton { objectName: "accessKeys"; text: qsTr("Access keys"); onClicked: { sheet.close(); sheet.keysAsked(); } }
         }
         UText { objectName: "whyNotPassword"; visible: text !== ""; width: parent.width; text: sheet.desk.whyNotPassword; color: Theme.muted; font.pixelSize: Theme.small }
         GroupHeading { x: -Theme.pad; text: qsTr("Sessions") }

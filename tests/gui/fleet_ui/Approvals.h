@@ -3,7 +3,7 @@
 // | Description: A server with a service account and the console's page of approvers, up to choosing |
 // |              the root key's file.                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AccountsQuickWorld.h"
@@ -34,7 +34,7 @@ struct Approvals : TrustFolder, AccountsQuickWorld
               })
     {}
 
-    ApproversDesk* approvers() const { return accounts()->approvers(); }
+    ApproversDesk* approvers() const { return desk()->keys()->approvers(); }
 
     void ask(const std::string& request)
     {
@@ -46,8 +46,7 @@ struct Approvals : TrustFolder, AccountsQuickWorld
     void openApprovals()
     {
         enterTwice("alice");
-        open();
-        click("choice1");
+        desk()->openKey("fleet");
         UPDRAFT_TRY_COMPARE(approvers()->state(), int(ApproversDesk::Shown), 10000);
         UPDRAFT_TRY(!key(approvers()->list(), "Alex from IT").isEmpty(), 5000);
     }

@@ -1,9 +1,9 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        SavedRoot.h                                                                         |
-// | Description: The root's key while this computer keeps it: until when, or that there is no other  |
+// | Description: The main key while this computer keeps it: until when, or that there is no other    |
 // |              copy.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/SureQuestion.h"
@@ -18,7 +18,7 @@
 namespace updraft::fleet_ui
 {
 
-// The root's key while this computer keeps it: until when, or that there is no other copy. Whoever gets into this
+// The main key while this computer keeps it: until when, or that there is no other copy. Whoever gets into this
 // computer has the whole fleet with it, so the overview says so for as long as it is here.
 class UPDRAFT_FLEET_UI_EXPORT SavedRoot : public QObject
 {

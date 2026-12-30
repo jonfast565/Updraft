@@ -23,7 +23,7 @@ std::optional<fleet::Command> PushController::stamp(QtFleetClient* client, fleet
 
     if (!trust.file())
     {
-        *why = fleet.root() ? "The fleet has no trust file yet." : "Choose the root certificate in Settings first.";
+        *why = fleet.root() ? "The fleet has no trust file yet." : "Choose the root certificate under Keys first.";
 
         return std::nullopt;
     }

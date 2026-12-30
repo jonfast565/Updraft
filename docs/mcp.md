@@ -8,7 +8,7 @@ The fleet server can offer its console API to AI clients such as Claude Code, ov
 
 There are two ways: with an access key, below, or by [signing in](#signing-in-instead-of-a-key) without one. Both end up with the same ticks.
 
-1. Make an access key: **My account, Access keys…** in the console, or
+1. Make an access key: **Keys, New key…** in the console, or
 
    ```
    updraftctl fleet access-keys --make "Claude on my laptop" --days 30 --server https://fleet.example.com
@@ -37,7 +37,7 @@ It acts in the name of the person who made it, and never does more than that per
 
 - A key ends after at most 366 days, when somebody ends it, and with all other keys of its account when that account's password, role or company
   sign-in changes, its second factor is turned on or off, or it is disabled.
-- A person has at most 20. An admin sees and ends everybody's (**Accounts, Access keys…**) and can switch all of them off with one rule there.
+- A person has at most 20. An admin sees and ends everybody's (**Keys, Access keys**) and can switch all of them off with one rule there.
 - Accounts that sign in through a company have none: a key would outlive losing access at the provider. They can [sign in](#signing-in-instead-of-a-key).
 - A key works at `/mcp` only, and a session doesn't work there.
 

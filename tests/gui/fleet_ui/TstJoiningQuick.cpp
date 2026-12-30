@@ -185,8 +185,8 @@ public:
         REQUIRE((bench.text("codeMissing").contains("approval key") && !bench.on("yes")));
         bench.look("new-code-no-key");
         bench.click("codeFix");
-        UPDRAFT_COMPARE(bench.desk()->place(), int(ConsoleDesk::Settings));
-        UPDRAFT_COMPARE(bench.desk()->settings()->chosen(), QString("keys"));
+        UPDRAFT_COMPARE(bench.desk()->place(), int(ConsoleDesk::Keys));
+        UPDRAFT_COMPARE(bench.desk()->keys()->chosen(), QString("mine"));
         test::ThisComputer::forget();
         bench.desk()->addMachine();
         UPDRAFT_TRY(bench.text("codeMissing").contains("root certificate"), 5000);
@@ -984,7 +984,7 @@ public:
         UPDRAFT_COMPARE(step("factor"), QString("done"));
         UPDRAFT_COMPARE(step("machine"), QString("open"));
         bench.click("step-server");
-        REQUIRE(bench.desk()->place() == ConsoleDesk::Accounts);
+        REQUIRE(bench.desk()->place() == ConsoleDesk::Keys);
         bench.admit();
         bench.desk()->setPlace(ConsoleDesk::Overview); // asks again, without a visit to that page
         UPDRAFT_TRY_COMPARE(step("server"), QString("done"), 5000);

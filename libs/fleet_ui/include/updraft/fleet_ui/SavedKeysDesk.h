@@ -1,9 +1,9 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        SavedKeysDesk.h                                                                     |
-// | Description: "Your approval keys" in Settings: which are saved on this computer, whose they are  |
-// |              and since when; saving another and removing one.                                    |
+// | Description: "Your approval keys" on the page Keys: which are saved on this computer, whose they |
+// |              are and since when; saving another and removing one.                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/RowsModel.h"
@@ -16,14 +16,14 @@
 namespace updraft::fleet_ui
 {
 
-// "Your approval keys" in Settings: which are saved on this computer, whose they are and since when; saving another and
-// removing one. It says what is public about a key, never the key: a file is read when it is saved, and not kept while
-// a question is open.
+// "Your approval keys" on the page Keys: which are saved on this computer, whose they are and since when; saving
+// another and removing one. It says what is public about a key, never the key: a file is read when it is saved, and not
+// kept while a question is open.
 class UPDRAFT_FLEET_UI_EXPORT SavedKeysDesk : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("made by SettingsDesk")
+    QML_UNCREATABLE("made by KeysDesk")
     Q_PROPERTY(updraft::quick_style::RowsModel* rows READ rows CONSTANT FINAL)
     Q_PROPERTY(QString words READ words NOTIFY changed FINAL) // where they are, and what that means
     Q_PROPERTY(QString whyNotAdd READ whyNotAdd NOTIFY changed FINAL)

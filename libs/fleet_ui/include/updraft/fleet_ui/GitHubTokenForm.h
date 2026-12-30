@@ -19,7 +19,7 @@ class UPDRAFT_FLEET_UI_EXPORT GitHubTokenForm : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("made by SettingsDesk")
+    QML_UNCREATABLE("made by KeysDesk")
     Q_PROPERTY(bool there READ there NOTIFY changed FINAL)
     Q_PROPERTY(QString line READ line NOTIFY changed FINAL)     // whether there is one, "" = signed out
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL) // it can't be changed

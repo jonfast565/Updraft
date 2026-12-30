@@ -1,10 +1,10 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        ApprovalsDesk.h                                                                     |
 // | Description: The work behind "Who may approve": what the fleet server has of the trust file and  |
-// |              the requests that wait, and changes to it with the root's key, which stays on this  |
+// |              the requests that wait, and changes to it with the main key, which stays on this    |
 // |              computer.                                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/certs/RenewalRound.h"
@@ -24,7 +24,7 @@ namespace updraft::fleet_ui
 {
 
 // The work behind "Who may approve": what the fleet server has of the trust file and the requests that wait, and
-// changes to it with the root's key, which stays on this computer. Nothing the server says is believed:
+// changes to it with the main key, which stays on this computer. Nothing the server says is believed:
 // certs::RenewalRound checks it against the root chosen here.
 class UPDRAFT_FLEET_UI_EXPORT ApprovalsDesk : public QObject
 {

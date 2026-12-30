@@ -7,11 +7,8 @@
 #pragma once
 #include "updraft/fleet_ui/AlertsForm.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
-#include "updraft/fleet_ui/FleetDesk.h"
-#include "updraft/fleet_ui/GitHubTokenForm.h"
 #include "updraft/fleet_ui/NoticesDesk.h"
 #include "updraft/fleet_ui/PublishingForm.h"
-#include "updraft/fleet_ui/SavedKeysDesk.h"
 
 #include <QSettings>
 
@@ -30,10 +27,7 @@ class UPDRAFT_FLEET_UI_EXPORT SettingsDesk : public QObject
     Q_PROPERTY(QString title READ title NOTIFY chosenChanged FINAL)
     Q_PROPERTY(QString address READ address NOTIFY changed FINAL) // of the server, "None yet"
     Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL) // why it can't be reached
-    Q_PROPERTY(updraft::fleet_ui::FleetDesk* trust READ trust CONSTANT FINAL)
-    Q_PROPERTY(updraft::fleet_ui::SavedKeysDesk* keys READ keys CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::PublishingForm* publishing READ publishing CONSTANT FINAL)
-    Q_PROPERTY(updraft::fleet_ui::GitHubTokenForm* github READ github CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::AlertsForm* alerts READ alerts CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::NoticesDesk* notices READ notices CONSTANT FINAL)
     Q_PROPERTY(bool lighterSessions READ lighterSessions WRITE setLighterSessions NOTIFY changed
@@ -41,7 +35,6 @@ class UPDRAFT_FLEET_UI_EXPORT SettingsDesk : public QObject
     Q_PROPERTY(QVariantList colors READ colors NOTIFY changed FINAL) // {name, value, color}: what is in use
 public:
     explicit SettingsDesk(ConsoleCore* core, QObject* parent = nullptr);
-    void setAsk(const SureQuestion::Ask& ask);
 
     void setPublishing(Publishing* publishing) { m_publishing.setPublishing(publishing); }
 
@@ -60,13 +53,7 @@ public:
 
     QString problem() const { return m_core->client()->problem(); }
 
-    FleetDesk* trust() { return &m_trust; }
-
-    SavedKeysDesk* keys() { return &m_keys; }
-
     PublishingForm* publishing() { return &m_publishing; }
-
-    GitHubTokenForm* github() { return &m_github; }
 
     AlertsForm* alerts() { return &m_alerts; }
 
@@ -84,10 +71,7 @@ private:
     void look();
     static QVariantMap section(const char* key, const QString& text, const QString& line, ui_style::Tone tone);
     ConsoleCore* m_core;
-    FleetDesk m_trust;
-    SavedKeysDesk m_keys;
     PublishingForm m_publishing;
-    GitHubTokenForm m_github;
     AlertsForm m_alerts;
     NoticesDesk m_notices;
     RowsModel m_sections;

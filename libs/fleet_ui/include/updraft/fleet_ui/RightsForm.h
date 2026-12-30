@@ -3,7 +3,7 @@
 // | Description: What an account may approve: for one that is new, or in place of one whose key was  |
 // |              stolen, or to change it later.                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/ApproverChange.h"
@@ -17,7 +17,7 @@ namespace updraft::fleet_ui
 {
 
 // What an account may approve: for one that is new, or in place of one whose key was stolen, or to change it later.
-// Whose key a request is for is settled where the root's key is asked for (RootKeyForm).
+// Whose key a request is for is settled where the main key is asked for (RootKeyForm).
 class UPDRAFT_FLEET_UI_EXPORT RightsForm : public QObject
 {
     Q_OBJECT
@@ -98,7 +98,7 @@ signals:
     void changed();
     void asked();
     void finished();
-    void wanted(const updraft::fleet_ui::ApproverChange& change); // to be approved with the root's key
+    void wanted(const updraft::fleet_ui::ApproverChange& change); // to be approved with the main key
 
 private:
     static QString q(const std::string& s);

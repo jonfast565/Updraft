@@ -2,9 +2,9 @@
 // | File:        CertificateKeeper.h                                                                 |
 // | Description: Looks after certificates while the console runs: asks for this person's next one a  |
 // |              month before theirs ends, warns before any ends, and renews by itself when a person |
-// |              chose to keep the root's key here.                                                  |
+// |              chose to keep the main key here.                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-29                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/ApprovalsDesk.h"
@@ -22,7 +22,7 @@ namespace updraft::fleet_ui
 {
 
 // Looks after certificates while the console runs: asks for this person's next one a month before theirs ends, warns
-// before any ends, and renews by itself when a person chose to keep the root's key here. Certificates last 90 days, so
+// before any ends, and renews by itself when a person chose to keep the main key here. Certificates last 90 days, so
 // once an hour is often enough.
 class UPDRAFT_FLEET_UI_EXPORT CertificateKeeper : public QObject
 {

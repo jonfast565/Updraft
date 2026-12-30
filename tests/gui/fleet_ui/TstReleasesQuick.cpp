@@ -203,10 +203,10 @@ public:
     void theServersToken()
     {
         World world;
-        GitHubTokenForm* form = world.desk()->settings()->github();
+        GitHubTokenForm* form = world.desk()->keys()->github();
 
         world.go();
-        world.desk()->openSettings("server");
+        world.desk()->openKey("github");
         UPDRAFT_TRY_COMPARE(form->line(), QString("Not set"), 5000);
         REQUIRE(!QuickLook::item(world.w(), "removeGitHubToken"));
         world.look("releases-06-settings");
@@ -231,10 +231,10 @@ public:
         World world;
 
         world.go("oscar");
-        world.desk()->openSettings("server");
-        UPDRAFT_TRY(QuickLook::item(world.w(), "changeGitHubToken"), 5000);
-        REQUIRE(!QuickLook::enabled(world.w(), "changeGitHubToken"));
-        REQUIRE(!world.desk()->settings()->github()->whyNot().isEmpty());
+        world.desk()->openKey("main");
+        UPDRAFT_TRY(QuickLook::item(world.w(), "row-programs"), 5000);
+        REQUIRE(!QuickLook::item(world.w(), "row-github"));
+        REQUIRE(!world.desk()->keys()->github()->whyNot().isEmpty());
     }
 
     // A new release is chosen, not typed.

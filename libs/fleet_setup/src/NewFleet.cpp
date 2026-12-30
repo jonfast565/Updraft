@@ -120,12 +120,12 @@ std::string NewFleet::whyNot() const
     const auto root = m_known.root();
     if (root && m_ring.hasRootKey(root->key()))
     {
-        return "This computer keeps the root key of " + root->name() + ". It would be lost.";
+        return "This computer keeps the main key of " + root->name() + ". It would be lost.";
     }
 
     if (const auto saved = m_ring.savedRoot(); saved && !saved->copied)
     {
-        return "This computer has the only copy of another fleet's root key. It would be lost.";
+        return "This computer has the only copy of another fleet's main key. It would be lost.";
     }
 
     return {};

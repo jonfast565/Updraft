@@ -9,7 +9,7 @@ Item {
     required property ApproversDesk desk
     Flickable {
         id: flick
-        visible: pane.desk.state === ApproversDesk.Shown || pane.desk.state === ApproversDesk.NoMatch
+        visible: pane.desk.state === ApproversDesk.Shown
         anchors.fill: parent
         contentHeight: all.height + 12
         clip: true
@@ -110,14 +110,6 @@ Item {
                     UButton { objectName: "replaceAutomation"; text: qsTr("Replace automation's key…"); onClicked: pane.desk.askNewAutomationName() }
                 }
                 UText { objectName: "whyNotResume"; width: parent.width; visible: pane.desk.automationStopped && text !== ""; text: pane.desk.whyNotResume; color: Theme.muted; font.pixelSize: Theme.small }
-                GroupHeading { x: -Theme.pad; text: qsTr("Root on another computer") }
-                Flow {
-                    width: parent.width
-                    spacing: 8
-                    UButton { objectName: "saveRequests"; text: qsTr("Save requests…"); onClicked: pane.desk.saveRequests() }
-                    UButton { objectName: "openAnswer"; text: qsTr("Open its answer…"); onClicked: pane.desk.openAnswer() }
-                    UInfo { about: qsTr("a root on another computer"); words: qsTr("For a root key on another computer: save the requests here, renew them there with updraftctl, and open what it made.") }
-                }
             }
         }
     }

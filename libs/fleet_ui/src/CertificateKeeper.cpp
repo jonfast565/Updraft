@@ -238,7 +238,7 @@ void CertificateKeeper::tell(TimePoint now)
             urgent ? notify::Severity::Critical : notify::Severity::Warning,
             d.kind == Due::Kind::Policy || d.kind == Due::Kind::Expiry
                 ? QStringLiteral("page:rollouts")
-                : QStringLiteral("page:accounts")
+                : QStringLiteral("page:keys")
         });
     }
 }

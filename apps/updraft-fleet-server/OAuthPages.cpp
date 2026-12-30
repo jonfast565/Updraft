@@ -213,7 +213,7 @@ std::string OAuthPages::consent(const Consent& p)
     }
 
     currentText +=
-        "</fieldset><p><small>You can end this in the console under Access keys.</small></p>"
+        "</fieldset><p><small>You can end this in the console under Keys, Access keys.</small></p>"
         "<button class=\"main\" type=\"submit\" name=\"decision\" value=\"allow\">Allow</button><button type=\"submit\" name=\"decision\" value=\"deny\">Don't allow</button></form>";
     return page("Connect " + p.name + "?", currentText);
 }

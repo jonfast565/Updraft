@@ -84,11 +84,11 @@ const std::vector<HelpPages::Page>& HelpPages::all()
             "set-up-a-fleet"
         },
         {
-            "console.settings.fleet",
-            "set-up-a-fleet"
+            "console.keys.main",
+            "keys"
         },
         {
-            "console.settings.keys",
+            "console.keys.mine",
             "approval-key"
         },
         {
@@ -116,8 +116,24 @@ const std::vector<HelpPages::Page>& HelpPages::all()
             "accounts-and-roles"
         },
         {
-            "console.approvals",
+            "console.keys.approving",
             "let-the-server-approve"
+        },
+        {
+            "console.keys.programs",
+            "keys"
+        },
+        {
+            "console.keys.github",
+            "github-releases"
+        },
+        {
+            "console.keys.machines",
+            "keys"
+        },
+        {
+            "console.keys.lost",
+            "lost-or-stolen-key"
         },
         {
             "console.terminal",

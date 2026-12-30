@@ -416,7 +416,7 @@ void CommandsDesk::stopAutomation()
         }
 
         m_core->showNotice(status == 200
-                               ? tr("Automation is stopped. An admin turns it on again under Accounts, Approvals.")
+                               ? tr("Automation is stopped. An admin turns it on again under Keys, Everyday work.")
                                : ServerReason::text(status, answer.value(u"message").toString()),
                            status == 200 ? Tone::Success : Tone::Danger);
         m_core->client()->refresh();

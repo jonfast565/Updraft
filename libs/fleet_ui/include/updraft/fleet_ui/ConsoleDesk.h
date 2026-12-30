@@ -18,6 +18,7 @@
 #include "updraft/fleet_ui/FilesDesk.h"
 #include "updraft/fleet_ui/HelpBoard.h"
 #include "updraft/fleet_ui/JoiningDesk.h"
+#include "updraft/fleet_ui/KeysDesk.h"
 #include "updraft/fleet_ui/MachinesDesk.h"
 #include "updraft/fleet_ui/MachineSettingsDesk.h"
 #include "updraft/fleet_ui/MyAccountDesk.h"
@@ -65,6 +66,7 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject
     Q_PROPERTY(updraft::fleet_ui::AccountsDesk* accounts READ accounts CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MyAccountDesk* me READ me CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::AccessKeysDesk* accessKeys READ accessKeys CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::KeysDesk* keys READ keys CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::NewFleetDesk* newFleet READ newFleet CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::ComplianceDesk* compliance READ compliance CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::SoftwareDesk* software READ software CONSTANT FINAL)
@@ -109,6 +111,7 @@ public:
         Activity,
         Settings,
         Accounts,
+        Keys,
         PlaceCount
     };
     Q_ENUM(Place)
@@ -157,6 +160,8 @@ public:
     MyAccountDesk* me() { return &m_me; }
 
     AccessKeysDesk* accessKeys() { return &m_accessKeys; }
+
+    KeysDesk* keys() { return &m_keys; }
 
     NewFleetDesk* newFleet() { return &m_newFleet; }
 
@@ -253,7 +258,8 @@ public:
     Q_INVOKABLE void openMachineSettings(); // of the machine that is chosen
     Q_INVOKABLE void addMachine();          // asks for a new code on the Joining page
     Q_INVOKABLE QString helpPage() const;   // as help::HelpPages has it
-    Q_INVOKABLE void openSettings(const QString& section);
+    void openSettings(const QString& section);
+    Q_INVOKABLE void openKey(const QString& key);  // as KeysDesk has it: "main", "mine", "programs"
     Q_INVOKABLE void takeStep(const QString& key); // or the one that has to come first
     Q_INVOKABLE void hideSteps(bool on);           // for this server
     Q_INVOKABLE void newRollout();
@@ -283,6 +289,7 @@ private:
     void connectHelp();
     void connectMachines();
     void connectSoftware();
+    void connectKeys();
     void connectSession();
     void connectClient();
     void connectNotices();
@@ -340,6 +347,7 @@ private:
     AccountsDesk m_accounts;
     MyAccountDesk m_me;
     AccessKeysDesk m_accessKeys;
+    KeysDesk m_keys;
     NewFleetDesk m_newFleet;
     CertificateKeeper m_certificates;
     QPointer<Publishing> m_publishing;

@@ -25,6 +25,7 @@ virtual-machines
 old-computers
 # People and keys
 accounts-and-roles
+keys
 approval-key
 two-people
 lost-or-stolen-key

@@ -36,7 +36,7 @@ using test::QuickLook;
 namespace
 {
 
-const QStringList kSections{ "server", "fleet", "keys", "publishing", "alerts", "screens", "notifications", "colors" };
+const QStringList kSections{ "server", "publishing", "alerts", "screens", "notifications", "colors" };
 
 // Every text a desk hands to the window.
 QString everyText(const QObject* desk)
@@ -123,9 +123,9 @@ public:
         SettingsQuickWorld world;
 
         world.connect();
-        world.open("fleet");
+        world.openKey("main");
 
-        FleetDesk* desk = world.desk()->trust();
+        FleetDesk* desk = world.keys()->fleet();
 
         REQUIRE((desk->words().startsWith("No root certificate") && !desk->known() && desk->accounts()->count() == 0));
         world.look("settings-fleet-none");
@@ -214,7 +214,7 @@ public:
         REQUIRE(!KnownFleet::shared().holder(world.alex.pair.publicKey));
         UPDRAFT_TRY(QuickLook::item(world.w(), "fleetTrouble"), 10000); // the server is of the other fleet
         REQUIRE((desk->trouble().startsWith("The server's trust file is refused") && desk->words().isEmpty()));
-        UPDRAFT_COMPARE(world.desk()->sections()->rows()[1].value("line").toString(), QString("Something is wrong"));
+        UPDRAFT_COMPARE(world.keys()->list()->rows()[0].value("line").toString(), QString("Something is wrong"));
         world.look("settings-fleet-refused");
     }
 
@@ -289,9 +289,9 @@ public:
 
         test::ThisComputer::know(world.fleet);
         world.core.fleetTrust()->refresh();
-        world.open("keys");
+        world.openKey("mine");
 
-        SavedKeysDesk* desk = world.desk()->keys();
+        SavedKeysDesk* desk = world.keys()->mine();
         const auto other = Crypto::generateKeyPair();
 
         const auto brief = [](const std::string& pub)
@@ -456,9 +456,9 @@ public:
 
         REQUIRE(KeyRing::shared().addNext(next.secretKey, &world.why));
         world.connect();
-        world.open("keys"); // looks again at what is saved
+        world.openKey("mine"); // looks again at what is saved
 
-        SavedKeysDesk* desk = world.desk()->keys();
+        SavedKeysDesk* desk = world.keys()->mine();
 
         UPDRAFT_COMPARE(desk->rows()->rows()[0].value("name").toString(), QString("Alex from IT"));
         UPDRAFT_COMPARE(desk->rows()->rows()[1].value("name").toString(), QString("No account yet"));
@@ -565,7 +565,7 @@ public:
         form->setPick(pick);
         REQUIRE(QuickLook::click(world.w(), "pickFolder"));
         REQUIRE((form->edited() && !world.publishing.on()));
-        UPDRAFT_COMPARE(world.desk()->sections()->rows()[3].value("line").toString(), QString("Not saved yet"));
+        UPDRAFT_COMPARE(world.desk()->sections()->rows()[1].value("line").toString(), QString("Not saved yet"));
         REQUIRE(QuickLook::click(world.w(), "publishSave"));
         UPDRAFT_TRY_COMPARE(form->said(), QString("Saved. No policy is there yet."), 10000);
         UPDRAFT_COMPARE(form->now(), site);
@@ -717,7 +717,7 @@ public:
         REQUIRE(QuickLook::click(world.w(), "mute"));
         REQUIRE((world.notifier.muted() && !QuickLook::enabled(world.w(), name)));
         REQUIRE(desk->words().startsWith("All are muted.")); // why the others are off
-        UPDRAFT_COMPARE(world.desk()->sections()->rows()[6].value("line").toString(), QString("Muted"));
+        UPDRAFT_COMPARE(world.desk()->sections()->rows()[4].value("line").toString(), QString("Muted"));
         world.look("settings-notifications-muted");
         world.notifier.setMuted(false); // from the tray
         QuickLook::settle();
@@ -735,10 +735,10 @@ public:
         world.open("screens");
         REQUIRE((!world.desk()->lighterSessions() &&
                  !QuickLook::item(world.w(), "lighterSessions")->property("checked").toBool()));
-        UPDRAFT_COMPARE(world.desk()->sections()->rows()[5].value("line").toString(), QString("Standard"));
+        UPDRAFT_COMPARE(world.desk()->sections()->rows()[3].value("line").toString(), QString("Standard"));
         REQUIRE(QuickLook::click(world.w(), "lighterSessions"));
         REQUIRE((world.desk()->lighterSessions() && world.settings.value(DesktopDesk::kLighter).toBool()));
-        UPDRAFT_COMPARE(world.desk()->sections()->rows()[5].value("line").toString(), QString("Lighter sessions"));
+        UPDRAFT_COMPARE(world.desk()->sections()->rows()[3].value("line").toString(), QString("Lighter sessions"));
         world.look("settings-screens");
         REQUIRE(QuickLook::click(world.w(), "lighterSessions"));
         REQUIRE(!world.desk()->lighterSessions());
@@ -757,9 +757,9 @@ public:
         REQUIRE(QuickLook::click(world.w(), "yes"));
         UPDRAFT_TRY_COMPARE(fleet_ui::SettingsDesk::colors().first().toMap().value("value").toString(),
                             QString("#0b7285"), 5000);
-        UPDRAFT_COMPARE(world.desk()->sections()->rows()[7].value("line").toString(), QString("Your own"));
+        UPDRAFT_COMPARE(world.desk()->sections()->rows()[5].value("line").toString(), QString("Your own"));
         quick_style::Theme::instance()->choose(QList<QColor>(quick_style::Theme::Slots, QColor()));
-        UPDRAFT_COMPARE(world.desk()->sections()->rows()[7].value("line").toString(), QString("Standard"));
+        UPDRAFT_COMPARE(world.desk()->sections()->rows()[5].value("line").toString(), QString("Standard"));
     }
 
     void allOfItByKeyboard()
@@ -767,9 +767,7 @@ public:
         SettingsQuickWorld world;
 
         REQUIRE(KeyRing::shared().add(world.alex.pair.secretKey, &world.why));
-        QuickLook::item(world.w(), "sections")->forceActiveFocus(Qt::TabFocusReason);
-        QTest::keyClick(world.w(), Qt::Key_Down);
-        UPDRAFT_COMPARE(world.desk()->chosen(), QString("fleet"));
+        world.openKey("main");
 
         int picks = 0;
 
@@ -779,17 +777,24 @@ public:
             return world.root("root.pem", world.fleet);
         };
 
-        world.desk()->trust()->setPick(pick);
+        world.keys()->fleet()->setPick(pick);
         world.tabTo("chooseRoot");
         QTest::keyClick(world.w(), Qt::Key_Return);
         UPDRAFT_COMPARE(picks, 1);
         REQUIRE(KnownFleet::shared().root());
 
-        QuickLook::item(world.w(), "sections")->forceActiveFocus(Qt::TabFocusReason);
-        QTest::keyClick(world.w(), Qt::Key_Down);
-        UPDRAFT_COMPARE(world.desk()->chosen(), QString("keys"));
+        QuickLook::item(world.w(), "keys")->forceActiveFocus(Qt::TabFocusReason);
+
+        // a key without a certificate is among what needs somebody, above the main key
+        const int away = world.keys()->list()->rowOf("mine") - world.keys()->list()->rowOf("main");
+        for (int i = 0; i < qAbs(away); ++i)
+        {
+            QTest::keyClick(world.w(), away < 0 ? Qt::Key_Up : Qt::Key_Down);
+        }
+
+        UPDRAFT_COMPARE(world.keys()->chosen(), QString("mine"));
         QuickLook::settle();
-        world.tabTo("remove-" + world.desk()->keys()->rows()->rows()[0].value("brief").toString());
+        world.tabTo("remove-" + world.keys()->mine()->rows()->rows()[0].value("brief").toString());
         QTest::keyClick(world.w(), Qt::Key_Return);
         UPDRAFT_TRY_COMPARE(world.focused(), QString("no"), 5000);
         QTest::keyClick(world.w(), Qt::Key_Tab);
@@ -798,6 +803,8 @@ public:
         UPDRAFT_TRY(!KeyRing::shared().approver(), 5000);
         UPDRAFT_TRY(!QuickLook::item(world.w(), "yes"), 5000);
 
+        world.made->desk()->setPlace(ConsoleDesk::Settings);
+        QuickLook::settle();
         QuickLook::item(world.w(), "sections")->forceActiveFocus(Qt::TabFocusReason);
         QTest::keyClick(world.w(), Qt::Key_Down);
         UPDRAFT_COMPARE(world.desk()->chosen(), QString("publishing"));
@@ -881,9 +888,9 @@ public:
         }
 
         world.look("settings-small-publishing-end");
-        world.open("keys");
+        world.openKey("mine");
 
-        for (const QVariantMap& r : world.desk()->keys()->rows()->rows())
+        for (const QVariantMap& r : world.keys()->mine()->rows()->rows())
         {
             const QString name = "remove-" + r.value("brief").toString();
 
@@ -896,8 +903,8 @@ public:
             return world.root("rival.pem", test::Operators::fleet({}));
         };
 
-        world.desk()->trust()->setPick(pick);
-        world.open("fleet");
+        world.keys()->fleet()->setPick(pick);
+        world.openKey("main");
         REQUIRE(QuickLook::click(world.w(), "chooseRoot"));
         UPDRAFT_TRY(QuickLook::item(world.w(), "yes"), 5000);
         test::Wait::wait(200);

@@ -6,9 +6,12 @@ What to do depends on what is gone. If you aren't sure, treat it as stolen.
 
 If somebody's approval key is lost or stolen:
 
-1. In Updraft Fleet, open **Accounts** and choose **Approvals**.
-2. Choose that person, and press **Revoke…** You need the root key.
-3. Make a new key for them, as for [a new person](help:approval-key). The old name is never used again.
+1. In Updraft Fleet, open **Keys** and press **Lost or stolen**.
+2. Choose **A person's key or computer** and then the person.
+3. Press **Revoke…** You need the main key.
+4. They make a new key, as [a new person](help:approval-key) does. The old name is never used again.
+
+The page has the steps for the other cases, too.
 
 Machines take the new list with their next check. The Overview names those that don't have it yet.
 
@@ -20,21 +23,22 @@ Revoke the key of whoever used it, change their password, and end their sessions
 
 ### The server was broken into
 
-It can't make machines run anything of its own. Revoke the server's account in the same way, then set up a new server with new keys.
+It can't make machines run anything of its own. Choose **The fleet server's key** under **Lost or stolen** and press **Revoke…** If the server had automation, revoke that account, too. Then set the server up afresh, and go on with the steps there.
 
 ### A machine was stolen
 
 Open **Machines**, choose **Joining** and the machine, and press **Shut out…** Change the passwords that were in its scripts.
 
-### The root key is lost
+### The main key is lost
 
-Machines go on working, and those who may approve still can, until their certificates end. Nobody new can be added. Set up the machines with a new root before then.
+Machines go on working, and those who may approve still can, until their certificates end. Nobody new can be added. Use the copy. Without one, set up a new fleet before then.
 
-### The root key was stolen
+### The main key was stolen
 
-Whoever has it decides everything. Set up every machine again with a new root.
+Whoever has it decides everything. Set up a new fleet with a new main key, and join every machine again.
 
 ## See also
 
+- [Keys](help:keys)
 - [Your approval key](help:approval-key)
 - [Accounts and roles](help:accounts-and-roles)

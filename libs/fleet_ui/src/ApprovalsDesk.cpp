@@ -130,7 +130,7 @@ std::string ApprovalsDesk::rootProblem(const std::string& rootSecret)
 
     if (!root)
     {
-        return "Choose the root certificate in Settings first.";
+        return "Choose the root certificate under Keys first.";
     }
 
     return Issuer::with(*root, rootSecret, &why) ? std::string() : "That is not the key of " + root->name() + ".";
@@ -180,7 +180,7 @@ void ApprovalsDesk::make(const std::string& rootSecret, const Edit& edit, const 
 
     if (!root)
     {
-        return because("choose the root certificate in Settings first");
+        return because("choose the root certificate under Keys first");
     }
 
     std::string why;

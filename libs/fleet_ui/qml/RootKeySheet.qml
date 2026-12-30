@@ -3,7 +3,7 @@ import QtQuick
 import QtQml.Models
 import Updraft.Style
 
-// The root's key for one change to who may approve.
+// The main key for one change to who may approve.
 USheet {
     id: sheet
     required property RootKeyForm form
@@ -62,7 +62,7 @@ USheet {
     }
     FormField {
         width: parent.width
-        label: qsTr("Root key")
+        label: qsTr("Main key")
         problem: sheet.form.problem
         Item {
             width: parent.width
@@ -74,10 +74,10 @@ USheet {
                 anchors { right: tell.left; rightMargin: 4 }
                 text: sheet.form.saved ? qsTr("Forget") : qsTr("Choose…")
                 menu: !sheet.form.saved && sheet.form.recent.length > 0
-                Accessible.name: sheet.form.saved ? qsTr("Forget the saved root key") : qsTr("Choose the root key file")
+                Accessible.name: sheet.form.saved ? qsTr("Forget the saved main key") : qsTr("Choose the main key file")
                 onClicked: sheet.form.saved ? sheet.form.forget() : menu ? files.popup(pick, 0, pick.height + 2) : sheet.form.choose()
             }
-            UInfo { id: tell; anchors.right: parent.right; about: qsTr("the root key"); article: "lost-or-stolen-key"; words: qsTr("It controls who may do what, so keep it on a drive that is not always connected. It is not sent anywhere.") }
+            UInfo { id: tell; anchors.right: parent.right; about: qsTr("the main key"); article: "lost-or-stolen-key"; words: qsTr("It controls who may do what, so keep it on a drive that is not always connected. It is not sent anywhere.") }
             UMenu {
                 id: files
                 Instantiator {
@@ -95,6 +95,6 @@ USheet {
         width: parent.width
         height: keep.height
         UCheck { id: keep; objectName: "keepRoot"; width: parent.width - 32; text: qsTr("Keep it on this computer for 30 days"); on: sheet.form.keep; onClicked: sheet.form.keep = !sheet.form.keep }
-        UInfo { anchors { right: parent.right; verticalCenter: keep.verticalCenter } about: qsTr("keeping the root key"); article: "lost-or-stolen-key"; words: qsTr("Certificates then renew automatically while this console is open. But anyone who gets into this computer's key store controls the whole fleet.") }
+        UInfo { anchors { right: parent.right; verticalCenter: keep.verticalCenter } about: qsTr("keeping the main key"); article: "lost-or-stolen-key"; words: qsTr("Certificates then renew automatically while this console is open. But anyone who gets into this computer's key store controls the whole fleet.") }
     }
 }

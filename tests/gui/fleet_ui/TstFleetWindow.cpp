@@ -442,7 +442,7 @@ public:
         UPDRAFT_COMPARE(world.desk()->steps()->rows()->count(), 3);
         QuickLook::snapBoth(world.w(), "first-steps");
         REQUIRE(QuickLook::click(world.w(), "step-keys"));
-        REQUIRE((world.desk()->place() == ConsoleDesk::Settings && world.desk()->settings()->chosen() == u"keys"));
+        REQUIRE((world.desk()->place() == ConsoleDesk::Keys && world.desk()->keys()->chosen() == u"mine"));
         world.desk()->setPlace(ConsoleDesk::Machines);
         QuickLook::settle();
         REQUIRE(QuickLook::click(world.w(), "emptyAction"));
@@ -512,7 +512,6 @@ public:
                 desk->setMachinesView(qMin(view, 2));
                 desk->software()->setView(view);
                 desk->rollouts()->setView(view);
-                desk->accounts()->setView(qMin(view, 1));
                 pages << desk->helpPage();
             }
         }
@@ -522,6 +521,14 @@ public:
         for (const QVariantMap& section : desk->settings()->sections()->rows())
         {
             desk->settings()->choose(section.value("key").toString());
+            pages << desk->helpPage();
+        }
+
+        desk->setPlace(ConsoleDesk::Keys);
+
+        for (const char* key : { "main", "mine", "fleet", "programs", "github", "machines", "lost" })
+        {
+            desk->keys()->choose(key);
             pages << desk->helpPage();
         }
 
@@ -592,6 +599,7 @@ public:
 
         CHECK(finds(ConsoleDesk::Activity, "activitySearch"));
         CHECK(finds(ConsoleDesk::Accounts, "accountSearch"));
+        CHECK(finds(ConsoleDesk::Keys, "keySearch"));
         world.desk()->software()->setView(SoftwareDesk::Assigned);
         CHECK(finds(ConsoleDesk::Software, "assignedSearch"));
         world.desk()->setPlace(

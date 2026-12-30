@@ -7,7 +7,7 @@ import Updraft.Style
 Item {
     id: sheets
     required property JoiningDesk desk
-    signal settingsAsked(string section)
+    signal keysAsked(string key)
     readonly property JoinCodeForm form: desk.form
     readonly property real most: (T.Overlay.overlay?.width ?? 600) - 40
     USheet {
@@ -39,7 +39,7 @@ Item {
                 width: parent.width
                 spacing: 8
                 ToneNote { objectName: "codeMissing"; width: parent.width - fix.width - 8; anchors.verticalCenter: parent.verticalCenter; text: sheets.form.missing; tone: 4 }
-                UButton { id: fix; objectName: "codeFix"; text: qsTr("Settings"); onClicked: { const where = sheets.form.fixedIn; ask.close(); sheets.settingsAsked(where); } }
+                UButton { id: fix; objectName: "codeFix"; text: qsTr("Keys"); onClicked: { const where = sheets.form.fixedIn; ask.close(); sheets.keysAsked(where); } }
             }
             FormField {
                 width: parent.width

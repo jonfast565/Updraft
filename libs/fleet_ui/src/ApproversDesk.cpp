@@ -7,6 +7,7 @@
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/PushAgain.h"
 #include "updraft/fleet_ui/ServerReason.h"
+#include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/qt_convert/QtJson.h"
 
@@ -76,7 +77,6 @@ ApproversDesk::ApproversDesk(ConsoleCore* core, QObject* parent)
 
 void ApproversDesk::empty()
 {
-    m_search.clear();
     m_mode.reset();
     m_chosen = kFleet;
     m_root.close();
@@ -157,57 +157,40 @@ void ApproversDesk::show()
         }
     }
 
-    const auto isHidden = [this](const QVariantMap& row)
-    {
-        return !isFound(row);
-    };
-
-    rows.removeIf(isHidden);
     m_list.put(rows);
     look();
-}
-
-bool ApproversDesk::isFound(const QVariantMap& row) const
-{
-    const QString wanted = m_search.trimmed();
-
-    return m_search.isEmpty() || row.value(QStringLiteral("text")).toString().contains(wanted, Qt::CaseInsensitive) ||
-           row.value(QStringLiteral("line")).toString().contains(wanted, Qt::CaseInsensitive);
 }
 
 QList<QVariantMap> ApproversDesk::fleetRows() const
 {
     QList<QVariantMap> rows;
 
-    if (m_search.isEmpty())
+    const int at = present();
+    rows << QVariantMap
     {
-        const int at = present();
-        rows << QVariantMap
         {
-            {
-                "key",
-                kFleet
-            },
-            {
-                "group",
-                tr("Fleet")
-            },
-            {
-                "text",
-                tr("Everyday work")
-            },
-            {
-                "line",
-                at >= 0         ? modes()[at]
-                : m_work.file() ? tr("Set one by one")
-                                : tr("No trust file yet")
-            },
-            {
-                "tone",
-                int(Tone::Neutral)
-            }
-        };
-    }
+            "key",
+            kFleet
+        },
+        {
+            "group",
+            tr("Fleet")
+        },
+        {
+            "text",
+            tr("Everyday work")
+        },
+        {
+            "line",
+            at >= 0         ? modes()[at]
+            : m_work.file() ? tr("Set one by one")
+                            : tr("No trust file yet")
+        },
+        {
+            "tone",
+            int(Tone::Neutral)
+        }
+    };
 
     if (m_work.file())
     {
@@ -304,9 +287,7 @@ QVariantMap ApproversDesk::approverRow(const Account& account)
     {
         { "key", QStringLiteral("id:") + q(account.id) },
         {
-            "group", account.kind == Account::Kind::Person    ? tr("People")
-                     : account.kind == Account::Kind::Service ? tr("Services")
-                                                              : tr("Automation")
+            "group", account.kind == Account::Kind::Person ? tr("People") : tr("Servers and automation")
         },
         { "text", q(account.name()) },
         {
@@ -325,13 +306,7 @@ int ApproversDesk::state() const
         return m_work.problem().isEmpty() ? Loading : Failed;
     }
 
-    return m_list.count() > 0 ? Shown : NoMatch;
-}
-
-void ApproversDesk::setSearch(const QString& s)
-{
-    m_search = s;
-    show();
+    return Shown;
 }
 
 void ApproversDesk::setChosen(const QString& key)
@@ -648,6 +623,11 @@ QString ApproversDesk::advice() const
         break;
     }
 
+    if (keys::KeyRing::shared().holds(m_request->fingerprint()))
+    {
+        return tr("Made on this computer.");
+    }
+
     return tr("Nothing proves who asked. Have them read out the fingerprint, by phone for example.");
 }
 
@@ -658,7 +638,7 @@ QString ApproversDesk::whyNot() const
         return m_work.problem().isEmpty() ? tr("The list is not loaded.") : m_work.problem();
     }
 
-    return KnownFleet::shared().root() ? QString() : tr("Choose the root certificate in Settings first.");
+    return KnownFleet::shared().root() ? QString() : tr("Choose the root certificate under Keys first.");
 }
 
 // While it still waits, whoever runs the server reads it out.
@@ -758,7 +738,7 @@ QString ApproversDesk::whyNotMode() const
     return m_mode ? QString() : tr("Nothing is different.");
 }
 
-// A list this computer can't vouch for is said once more where the root's key is asked for.
+// A list this computer can't vouch for is said once more where the main key is asked for.
 void ApproversDesk::ask(ApproverChange change)
 {
     if (!m_doubt.isEmpty())
@@ -826,6 +806,28 @@ void ApproversDesk::grant()
     }
 
     ask(ApproverChange::renew(*m_request, *there, requestState(), m_doubt.isEmpty()));
+}
+
+// Its first key, or the one that takes the place of what it has.
+QString ApproversDesk::waitingOf(const QJsonObject& account) const
+{
+    if (!m_work.round())
+    {
+        return {};
+    }
+
+    const QString first = account.value(u"fingerprint").toString();
+    const QString next = account.value(u"next")[u"fingerprint"].toString();
+    for (const Renewal& request : m_work.round()->requests)
+    {
+        const QString print = q(request.fingerprint());
+        if (print == first || print == next)
+        {
+            return print;
+        }
+    }
+
+    return {};
 }
 
 void ApproversDesk::turnDown()

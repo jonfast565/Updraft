@@ -8,7 +8,7 @@ A fleet is a server, you as its admin, and the machines that join. The console m
 2. Name the fleet and yourself, and choose a password of at least 12 characters.
 3. If other computers will join, tick **Other computers can join**. Give this computer's address, and a certificate for that address with its private key.
 4. Press **Set up**.
-5. Press **Save a copy…** and put the copy of the root key on a drive that isn't always connected. This computer forgets the key after 30 days.
+5. Press **Save a copy…** and put the copy of the main key on a drive that isn't always connected. This computer forgets the key after 30 days.
 6. Press **Set up second factor…** The server approves things for you only with one.
 7. Press **Add a machine…**
 
@@ -16,7 +16,7 @@ Until all is done, the **Overview** lists what is left. Choose a line to do it.
 
 ## Questions
 
-### What is the root key for?
+### What is the main key for?
 
 It decides who may approve for the fleet. Whoever has it decides everything. Without it nobody can be added or renewed.
 
@@ -26,7 +26,7 @@ The server has an installer of its own there. Once it runs, sign in to it with t
 
 ### Somebody else runs the server
 
-Press **Sign in…**, then type its address, your name and your password. Under **Settings** › **Fleet**, press **Choose root certificate…** and take the file you were given by whoever set the fleet up.
+Press **Sign in…**, then type its address, your name and your password. Under **Keys** › **Main key**, press **Choose root certificate…** and take the file you were given by whoever set the fleet up.
 
 ## See also
 

@@ -15,7 +15,7 @@ SavedRoot::SavedRoot(QObject* parent)
       m_pick(
           []
           {
-              return QFileDialog::getSaveFileName(nullptr, tr("Copy of the root key"), QStringLiteral("root.key"));
+              return QFileDialog::getSaveFileName(nullptr, tr("Copy of the main key"), QStringLiteral("root.key"));
           })
 {}
 
@@ -46,16 +46,16 @@ void SavedRoot::show(const std::string& problem)
     }
     else if (!root->copied)
     {
-        m_text = tr("This computer has the only known copy of the root key.");
+        m_text = tr("This computer has the only known copy of the main key.");
     }
     else if (days <= 0)
     {
-        m_text = tr("The saved root key is still on this computer. Its time is up.");
+        m_text = tr("The saved main key is still on this computer. Its time is up.");
     }
     else
     {
-        m_text = days == 1 ? tr("The root key is saved on this computer for one more day.")
-                           : tr("The root key is saved on this computer for %1 more days.").arg(days);
+        m_text = days == 1 ? tr("The main key is saved on this computer for one more day.")
+                           : tr("The main key is saved on this computer for %1 more days.").arg(days);
     }
 
     emit changed();
@@ -82,7 +82,7 @@ void SavedRoot::forget()
 
     m_ask(
     {
-        tr("Forget the root key?"),
+        tr("Forget the main key?"),
         tr("After that, certificates are renewed only with its copy. Make sure that you can read it."), tr("Forget")
     },
           removeRoot);

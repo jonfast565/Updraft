@@ -1,6 +1,6 @@
 # Your key, your certificate, and two people
 
-Every person who approves has a key of their own. The fleet's **root certificate** says whose key it is, and the **trust file** what it may approve: [central-control.md](central-control.md) has the formats and the checks. This page is how to use them.
+Every person who approves has a key of their own. The fleet's **root certificate** says whose key it is, and the **trust file** what it may approve: [central-control.md](central-control.md) has the formats and the checks. This page is how to use them. In the windows the root's key is called the **main key**.
 
 ## Setting up a fleet
 On macOS and Linux the console does all of this at once: [**Set up a fleet…**](fleet-console.md#a-new-fleet). By hand it goes like this.
@@ -14,7 +14,8 @@ updraftctl cert issue alex.csr --fingerprint 1a2b3c4d --may policy,release,comma
 
 - Publish `trust.json` and `trust.json.sig` beside `channels.json`. **Without them a machine does nothing it is told.**
 - Machines get `root.pem` and nothing else: `updraftctl fleet init --root root.pem` puts it into `agent.json` as `root_certificate`. The fleet server takes it as `--root root.pem`.
-- Tell each console which fleet it works for: **Settings, Fleet, Choose root certificate…**, or `updraftctl fleet trust root.pem`. Take the file from a person, never from the server. The accounts then come from the server by themselves.
+- For another person, `cert request` is **Keys, New key…, Me, to approve** in the console on their own computer: the key is made and kept there, and the request goes to the server.
+- Tell each console which fleet it works for: **Keys, Main key, Choose root certificate…**, or `updraftctl fleet trust root.pem`. Take the file from a person, never from the server. The accounts then come from the server by themselves.
 - **To let the fleet server approve versions and rollouts**, start it with `--updates DIR --root root.pem --approve-as server-berlin --approval-keys DIR2`. It makes a key, leaves a request and prints the key's fingerprint when it starts. Read it there, then grant the key in the console (**Accounts, Approvals, Grant…**), which asks for at least its first 8 characters, or with
   `updraftctl cert issue server-berlin --fingerprint 1a2b3c4d --service --may policy,settings,software --server URL …`. Then nobody needs a key for those; a signed-in admin is enough.
 - **A key that nothing proves** is granted only with its fingerprint: `cert issue`, `cert replace` and a renewal without proof take `--fingerprint`, at least the first 8 characters. Have whoever made the key read them out, by phone for example: `cert request` and `updraftctl key show` print them.
@@ -40,7 +41,7 @@ updraftctl cert mode two-people            # how much needs a person
 
 Those that change something take `--root`, `--root-key`, and `--server URL` or `--trust FILE`, and make a file with a higher serial. A machine takes it at its next check. An account has one certificate, or two while it is being renewed.
 
-**In the console** this is **Accounts, Approvals**: who waits, people, services, and **Renew all**. Your own renewal is prepared 30 days before the end and left with the server by itself, when you are signed in as an operator or an admin. Limits to single machines are set with `--machine` only, and the root is changed in the terminal only.
+**In the console** this is **Keys**: who waits, people, services, and **Renew all**. Your own renewal is prepared 30 days before the end and left with the server by itself, when you are signed in as an operator or an admin. Limits to single machines are set with `--machine` only, and the root is changed in the terminal only.
 
 ![Who may approve](screenshots/accounts-11-signing-light.png)
 
@@ -50,7 +51,7 @@ A certificate that has ended approves nothing more; what is installed stays and 
 
 The console, the packager and `updraftctl` share one saved key, in the macOS Keychain, the Windows Credential Manager or, on Linux, the Secret Service. `cert request` puts it there. A key you have in a file:
 
-- **In the console:** leave **Remember on this computer** ticked in the first dialog that asks, or use **Settings, Your approval keys, Choose key file…**
+- **In the console:** leave **Remember on this computer** ticked in the first dialog that asks, or use **Keys, Your approval keys, Choose key file…**
 - **On the command line:** `updraftctl key import FILE`
 
 ```

@@ -77,6 +77,7 @@ if(TARGET Qt6::Widgets)
   updraft_add_qt_test(tst_setup_steps SOURCES gui/fleet_ui/TstSetupSteps.cpp LIBS Updraft::fleet_ui Updraft::help)
   updraft_add_qt_test(tst_fleet_window SOURCES gui/fleet_ui/FleetWindowWorld.cpp gui/fleet_ui/TstFleetWindow.cpp LIBS Updraft::fleet_ui Updraft::help updraft_fleetserver Qt6::Widgets Qt6::Quick)
   updraft_add_qt_test(tst_accounts_quick SOURCES gui/fleet_ui/AccountsQuickWorld.cpp gui/fleet_ui/Approvals.cpp gui/fleet_ui/Company.cpp gui/fleet_ui/TrustFolder.cpp gui/fleet_ui/TstAccountsQuick.cpp LIBS Updraft::fleet_ui Updraft::io_curl updraft_fleetserver updraft_testsupport OpenSSL::Crypto Qt6::Widgets Qt6::Quick)
+  updraft_add_qt_test(tst_keys_quick SOURCES gui/fleet_ui/AccountsQuickWorld.cpp gui/fleet_ui/Approvals.cpp gui/fleet_ui/TrustFolder.cpp gui/fleet_ui/TstKeysQuick.cpp LIBS Updraft::fleet_ui Updraft::io_curl updraft_fleetserver updraft_testsupport OpenSSL::Crypto Qt6::Widgets Qt6::Quick)
   if(NOT WIN32)   # there the fleet server has an installer of its own
     updraft_add_qt_test(tst_new_fleet_quick SOURCES gui/fleet_ui/NewFleetQuickWorld.cpp gui/fleet_ui/TstNewFleetQuick.cpp LIBS Updraft::fleet_ui Updraft::fleet_setup Updraft::accounts updraft_testsupport Qt6::Widgets Qt6::Quick)
     target_compile_definitions(tst_new_fleet_quick PRIVATE FLEET_SERVER_EXE="$<TARGET_FILE:updraft-fleet-server>")

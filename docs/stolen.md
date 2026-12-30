@@ -16,7 +16,7 @@ What somebody can do who gets hold of one part of a fleet, and what to do then. 
 ## What to do
 
 - **The server.** Revoke its account with the root's key: `updraftctl cert revoke ID`, and automation's, too. Until machines have the new trust file, the console's Overview names those that don't. Set up a new server with new keys.
-- **A session or an access key.** End it under Accounts. A changed password ends them all.
+- **A session or an access key.** End a session under Accounts, an access key under Keys. A changed password ends them all.
 - **A person's key.** [Replace it](central-control.md#replacing-a-stolen-key): `updraftctl cert replace alex new.csr --fingerprint …` ends the account and gives its rights to a new one.
 - **A machine.** Shut it out under Joining. It keeps what it was told; change the secrets that were in its scripts.
 - **The root's key.** Set up every machine again with a new root. `cert change-root` is for a root that is only being replaced: whoever has the old key could do the same. That is why this key belongs offline.
