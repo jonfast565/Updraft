@@ -54,7 +54,7 @@ GitHub's own machines are not used.
 - The installers for old systems hold the right clients, whole, in this version.
 - **Qt:** only parts under the LGPL. Virtual Keyboard, HTTP Server, Quick 3D, Charts and others are GPL or commercial, and Qt's own tools can put them into a package unasked. The list is `QT_MAY` in `check.py`.
 - The help is in them: a Help Book in the Mac's programs, a `.chm` in Windows', a `.hlp` for old Windows.
-- The licences of others are in it: `installer/licences`, which `tools/release/licences.py` writes. Run that again when a library is added.
+- Updraft's licence and those of others are in it: `installer/licences`, which `tools/release/licences.py` writes. Run that again when a library is added or `LICENSE` changes.
 
 What is under the LGPL comes as files of its own, never linked in: people have to be able to replace it. That is Qt, and libidn2 with libunistring and libintl.
 Windows programs have their libraries linked in, so they do without libidn2: Windows' own ICU turns host names into ASCII (`WindowsIcu`).

@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Writes installer/licences, which every package carries: what others wrote that Updraft is made with, and under which terms it may be passed on.
+"""Writes installer/licences, which every package carries: Updraft's own licence (LICENSE, LICENSE-EXCEPTIONS.md), then what others wrote that Updraft is made with, and under which terms it may be passed on.
 Reads the licences where Homebrew and Qt's own sources have them; run it again when a library is added or a major version changes.
   tools/release/licences.py [QT-SOURCES]      ~/Qt/6.11.0/Src if not given"""
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
+import textwrap
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 QT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path.home() / "Qt/6.11.0/Src")
@@ -39,6 +41,7 @@ PARTS = [
      "https://github.com/open-watcom/open-watcom-v2", SHARED / "build/watcom/license.txt"),
     ("SQLite", "public domain", "https://sqlite.org", None),
 ]
+LINE = "=" * 100
 HEAD = """What others wrote that is in Updraft. Not every package has all of it.
 
 Qt and the GNU libraries are under the GNU Lesser General Public License. Where they come with Updraft they are files of their own, unchanged,
@@ -49,6 +52,12 @@ Qt is Copyright (C) The Qt Company Ltd. and other contributors, and holds works 
 """
 
 
+def own():   # plain text, for people whose viewer knows no Markdown
+    beyond = re.sub(r"\[(.*?)\]\(.*?\)", r"\1", (ROOT / "LICENSE-EXCEPTIONS.md").read_text(encoding="utf-8"))
+    beyond = "\n".join(textwrap.fill(line, 100) for line in re.sub(r"[*`]|^# ", "", beyond).strip().splitlines())
+    return f"{beyond}\n\nThe source code: https://github.com/jonfast565/Updraft\nThe text of the GNU Affero General Public License is at the end.\n\n{LINE}\n"
+
+
 def main():
     missing = [str(p[3]) for p in PARTS if p[3] and not p[3].is_file()]
     if missing:
@@ -56,11 +65,12 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for name in ("LGPL-3.0", "GPL-3.0"):
         shutil.copyfile(QT / f"qtbase/LICENSES/{name}-only.txt", OUT / f"{name}.txt")
-    text = [HEAD] + [f"- {n}\n  {licence}\n  {source}" for n, licence, source, _ in PARTS]
+    text = [own(), HEAD] + [f"- {n}\n  {licence}\n  {source}" for n, licence, source, _ in PARTS]
     for n, _, _, file in PARTS:
         if file:
             body = file.read_text(encoding="utf-8", errors="replace").strip()
-            text.append(f"\n{'=' * 100}\n{n}\n{'=' * 100}\n\n{body}")
+            text.append(f"\n{LINE}\n{n}\n{LINE}\n\n{body}")
+    text.append(f"\n{LINE}\nUpdraft\n{LINE}\n\n{(ROOT / 'LICENSE').read_text(encoding='utf-8').strip()}")
     (OUT / "THIRD-PARTY.txt").write_text("\n".join(text) + "\n", encoding="utf-8")
     print(f"{OUT}: {len(PARTS)} parts")
 

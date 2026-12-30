@@ -1,6 +1,7 @@
 {
   "name": "updraft",
   "version-string": "0.34.1",
+  "license": "AGPL-3.0-only",
   "description": "Non-Qt dependencies only. Qt itself comes from the Qt installer / install-qt-action.",
   "dependencies": [
     "curl",

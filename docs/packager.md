@@ -114,3 +114,7 @@ The key never goes into the release or the app's settings.
 Packages for Windows and Linux were made and looked into on a Mac, not installed there: the `.msi`, PowerShell, `.deb` and `.rpm` commands and the menu entries. ([Installers without the agent](#installers-without-the-agent) say for themselves what was tried.)
 The app itself has run on macOS only.
 The Windows installers of the console carry it as `bin\updraft-packager.exe`, without a Start menu entry; they have not been built since.
+
+## Whose the installers are
+
+Yours. Updraft's licence doesn't extend to the software in them, whatever its terms: [LICENSE-EXCEPTIONS.md](../LICENSE-EXCEPTIONS.md).

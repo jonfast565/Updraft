@@ -1004,3 +1004,9 @@ Two flags, both off by default:
 - The terminal bar was watched in a real macOS terminal (a 480 MB silent install). It redraws with a carriage return and
   padding (no escape codes) and reads the terminal width, which should work in any console but was not seen on
   Windows (that code has never been compiled).
+
+## Licence
+
+[GNU AGPL, version 3](LICENSE), with [two exceptions](LICENSE-EXCEPTIONS.md): installers you make with Updraft are yours, for software under any terms, and the clients for old systems may be linked with their compilers' libraries.
+Whoever passes on a changed Updraft, or lets others use one over a network, has to offer its source under the same licence.
+What others wrote that is in Updraft keeps its own terms: [installer/licences](installer/licences/THIRD-PARTY.txt), and `libs/legacy/cross/zlib` in the source.
