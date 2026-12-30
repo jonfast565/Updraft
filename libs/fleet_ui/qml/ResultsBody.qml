@@ -45,7 +45,7 @@ Item {
             UButton { id: unlock; objectName: "resultsOpenKey"; visible: view.board.locked; anchors.right: parent.right; text: qsTr("Open with key…"); onClicked: view.board.openKey() }
         }
         ToneNote { objectName: "resultsNote"; width: parent.width; text: view.board.note; tone: view.board.noteTone }
-        UChoice { objectName: "resultsTabs"; visible: view.shown; x: -8; name: qsTr("Show"); options: view.board.tabs; current: view.board.tab; onPicked: index => view.board.tab = index }
+        UChoice { objectName: "resultsTabs"; beyond: Theme.pad; visible: view.shown; x: -8; name: qsTr("Show"); options: view.board.tabs; current: view.board.tab; onPicked: index => view.board.tab = index }
     }
     Item {
         id: page

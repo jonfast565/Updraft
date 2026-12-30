@@ -173,6 +173,7 @@ target_compile_definitions(tst_accounts_api PRIVATE FLEET_SERVER_BIN="$<TARGET_F
 add_dependencies(tst_accounts_api updraft-fleet-server)
 updraft_add_test(tst_accounts_joined SOURCES accounts/TstAccountsJoined.cpp LIBS updraft_fleetserver Updraft::io_curl updraft_testsupport)
 updraft_add_test(tst_sso SOURCES accounts/TstSso.cpp LIBS updraft_fleetserver Updraft::io_curl OpenSSL::Crypto Updraft::sodium)
+updraft_add_test(tst_vault SOURCES keys/TstVault.cpp keys/Store.h LIBS Updraft::secret_store updraft_testsupport)
 updraft_add_test(tst_keys SOURCES keys/TstKeys.cpp ${PROJECT_SOURCE_DIR}/apps/updraftctl/KeyCommand.cpp LIBS Updraft::keys Updraft::fleet updraft_testsupport)
 target_include_directories(tst_keys PRIVATE ${PROJECT_SOURCE_DIR}/apps/updraftctl)
 updraft_add_test(tst_known_fleet SOURCES keys/TstKnownFleet.cpp support/TestFleet.h LIBS Updraft::keys)

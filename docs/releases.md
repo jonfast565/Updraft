@@ -99,7 +99,7 @@ A GitHub release is for people. Agents install only what a person approved: take
 
 ## Still open
 
-- **Macs:** the apps have no Developer ID, so macOS warns the first time. `UPDRAFT_CODESIGN_IDENTITY` names a certificate; notarizing isn't built.
+- **Macs:** the apps have no Developer ID, so macOS warns the first time. They are signed with the certificate that `git config updraft.codesign "Apple Development"` names on the Mac releases are made on, so that macOS doesn't ask about the keychain again after an update; `UPDRAFT_CODESIGN_IDENTITY` names another. The name in the certificate can be read in every release. Notarizing isn't built.
   They need the macOS version that this Mac's Homebrew builds for. The table of downloads says which.
 - **Windows:** the installers have no code signature, so SmartScreen warns.
 - Mac OS X 10.4 to 10.8 isn't built: it needs Apple's old SDK.

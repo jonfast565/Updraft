@@ -2,7 +2,7 @@
 // | File:        KeychainStore.h                                                                     |
 // | Description: On a Mac, keeps secrets in the Keychain.                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Release.h"
@@ -45,6 +45,7 @@ public:
 
 private:
     static Dictionary query(const std::string& name);
+    static Owned<SecAccessRef> ours(CFStringRef label); // which programs may read an entry without a question
 };
 
 } // namespace updraft::secret_store

@@ -20,7 +20,7 @@ Item {
         width: parent.width
         height: Theme.header
         UText { id: heading; x: Theme.pad; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Activity"); font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
-        UChoice { id: views; objectName: "activityViews"; anchors { left: heading.right; leftMargin: 14; verticalCenter: parent.verticalCenter } name: qsTr("Show"); options: [qsTr("This session"), qsTr("Server record")]; current: pane.desk.view; onPicked: index => pane.desk.view = index }
+        UChoice { id: views; objectName: "activityViews"; height: parent.height; anchors { left: heading.right; leftMargin: 14 } name: qsTr("Show"); options: [qsTr("This session"), qsTr("Server record")]; current: pane.desk.view; onPicked: index => pane.desk.view = index }
         UField {
             id: seek
             objectName: "activitySearch"

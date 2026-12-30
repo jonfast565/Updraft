@@ -126,20 +126,22 @@ USheet {
                 visible: sheet.form.page === PackageForm.Source
                 width: parent.width
                 spacing: 8
-                Row {
-                    spacing: 4
-                    UChoice { objectName: "packageKind"; name: qsTr("Comes from"); options: [qsTr("Releases"), qsTr("Package manager")]; current: sheet.form.kind; onPicked: index => sheet.form.kind = index }
-                    UInfo { about: qsTr("what it may run"); article: "offer-a-package"; words: qsTr("This is the grant. Machines need one to install anything, and only a person's key can approve it.") }
+                Item {
+                    width: parent.width
+                    height: Theme.control
+                    UChoice { id: kinds; objectName: "packageKind"; name: qsTr("Comes from"); options: [qsTr("Releases"), qsTr("Package manager")]; current: sheet.form.kind; onPicked: index => sheet.form.kind = index }
+                    UInfo { anchors { left: kinds.right; leftMargin: 4; verticalCenter: parent.verticalCenter } about: qsTr("what it may run"); article: "offer-a-package"; words: qsTr("This is the grant. Machines need one to install anything, and only a person's key can approve it.") }
                 }
                 Column {
                     visible: sheet.form.kind === PackageForm.Release
                     width: parent.width
                     spacing: 8
-                    Row {
+                    Item {
                         visible: sheet.form.place === PackageForm.Server
-                        spacing: 4
-                        UChoice { objectName: "packageOrigin"; name: qsTr("Releases"); options: [qsTr("Uploaded"), qsTr("GitHub releases")]; current: sheet.form.origin; onPicked: index => sheet.form.origin = index }
-                        UInfo { about: qsTr("where releases come from"); article: "github-releases"; words: qsTr("Machines get them from the fleet server either way. From GitHub, the server fetches each new release that is approved. You still roll it out.") }
+                        width: parent.width
+                        height: Theme.control
+                        UChoice { id: origins; objectName: "packageOrigin"; name: qsTr("Releases"); options: [qsTr("Uploaded"), qsTr("GitHub releases")]; current: sheet.form.origin; onPicked: index => sheet.form.origin = index }
+                        UInfo { anchors { left: origins.right; leftMargin: 4; verticalCenter: parent.verticalCenter } about: qsTr("where releases come from"); article: "github-releases"; words: qsTr("Machines get them from the fleet server either way. From GitHub, the server fetches each new release that is approved. You still roll it out.") }
                     }
                     FormField {
                         visible: sheet.form.named

@@ -126,8 +126,8 @@ The other `fleet` commands, and `policy`, `release` and `cert` with a fleet serv
 It is a session like any other: it ends after 12 hours unused and after 7 days, and with the password or the role.
 
 The console and `updraftctl` keep the session in the macOS Keychain, the Windows Credential Manager or, on Linux, the Secret
-Service (GNOME Keyring, KWallet) through `libsecret`. They share it, so signing out in one signs out the other, and macOS may ask
-once whether the other program may read it. Without a store the console keeps the session in memory and says so, and
+Service (GNOME Keyring, KWallet) through `libsecret`. They share it, so signing out in one signs out the other, and macOS asks
+at most once about [all that is kept](approval-keys.md#keeping-the-key-on-your-computer). Without a store the console keeps the session in memory and says so, and
 `updraftctl fleet login` refuses. It is never written to a settings file.
 
 ## Company sign-in (single sign-on)

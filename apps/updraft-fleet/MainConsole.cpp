@@ -2,6 +2,7 @@
 
 #include "Presence.h"
 #include "updraft/base/BuildVersion.h"
+#include "updraft/fleet_client/SavedSession.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/fleet_ui/Publishing.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
@@ -19,6 +20,7 @@
 #include <QCommandLineParser>
 #include <QFileInfo>
 #include <QSettings>
+#include <QThread>
 #include <QTimer>
 
 using namespace updraft;
@@ -50,24 +52,60 @@ int MainConsole::main(QApplication& app)
     QUrl url = QUrl(parser.isSet("server") ? parser.value("server") : settings.value("server").toString());
     const auto store = secret_store::SecretStore::system();
 
-    return run(app, settings, url, store.get());
+    return run(app, settings, url, store);
 }
 
-// With the sign-in from last time, else the console asks.
-void MainConsole::signIn(fleet_ui::ConsoleCore& core, const QUrl& url)
+// With the sign-in from last time, else the console asks. macOS may ask its user before it hands that out, for as long
+// as they like: that happens on a thread of its own, and the window is there meanwhile and can be closed.
+QThread* MainConsole::signIn(fleet_ui::ConsoleCore& core, const QUrl& url,
+                             std::shared_ptr<secret_store::SecretStore> store)
 {
-    if (url.isEmpty() || !core.session()->resume(url))
+    const auto unlock = [store = std::move(store), server = url.toEncoded().toStdString()]
     {
-        core.session()->askToSignIn(url);
-    }
+        fleet_client::SavedSession::token(*store, server);
+    };
+
+    const auto explained = std::make_shared<bool>(false);
+
+    const auto resume = [&core, url, explained]
+    {
+        if (*explained)
+        {
+            core.showNotice({}, ui_style::Tone::None);
+        }
+
+        if (url.isEmpty() || !core.session()->resume(url))
+        {
+            core.session()->askToSignIn(url);
+        }
+    };
+
+    QThread* thread = QThread::create(unlock);
+
+    const auto explain = [&core, thread, explained]
+    {
+        if (thread->isRunning())
+        {
+            *explained = true;
+
+            core.showNotice(QObject::tr("Your computer asks whether Updraft may read its keys. Choose Always Allow."),
+                            ui_style::Tone::Accent);
+        }
+    };
+
+    QObject::connect(thread, &QThread::finished, &core, resume);
+    QTimer::singleShot(1500, &core, explain);
+    thread->start();
+    return thread;
 }
 
-int MainConsole::run(QApplication& app, QSettings& settings, const QUrl& url, secret_store::SecretStore* store)
+int MainConsole::run(QApplication& app, QSettings& settings, const QUrl& url,
+                     const std::shared_ptr<secret_store::SecretStore>& store)
 {
     fleet_ui::QtFleetClient client;
     fleet_ui::ConsoleCore core(&client);
 
-    core.session()->setStore(store);
+    core.session()->setStore(store.get());
 
     const auto onServerChosen = [&](const QUrl& u)
     {
@@ -118,6 +156,14 @@ int MainConsole::run(QApplication& app, QSettings& settings, const QUrl& url, se
 
     QObject::connect(&app, &QApplication::aboutToQuit, &window, onAboutToQuit);
     window.show();
-    signIn(core, url);
-    return app.exec();
+
+    QThread* asking = signIn(core, url, store);
+    const int code = app.exec();
+
+    if (asking->wait(0))
+    {
+        delete asking;
+    } // else the system still waits for an answer, and the thread ends with the program
+
+    return code;
 }

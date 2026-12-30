@@ -34,7 +34,7 @@ Item {
             }
         }
         UText { objectName: "actsNote"; width: parent.width; visible: text !== ""; text: pane.desk.whyNot !== "" ? pane.desk.whyNot : pane.desk.actsNote; color: Theme.muted; font.pixelSize: Theme.small }
-        UChoice { objectName: "scriptTabs"; visible: pane.one; x: -8; name: qsTr("Show"); options: [qsTr("Script"), qsTr("Output"), qsTr("Checks")]; current: pane.desk.tab; onPicked: index => pane.desk.tab = index }
+        UChoice { objectName: "scriptTabs"; beyond: Theme.pad; visible: pane.one; x: -8; name: qsTr("Show"); options: [qsTr("Script"), qsTr("Output"), qsTr("Checks")]; current: pane.desk.tab; onPicked: index => pane.desk.tab = index }
     }
     Item {
         id: page

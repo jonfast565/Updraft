@@ -75,7 +75,8 @@ Even those on the left are asked about when they need two people or come with a 
 
 **Anything that runs in your account can approve for your fleet while you are logged in.** If that is too much, don't save the key, or make dangerous actions need two people.
 
-On a Mac, macOS may ask once for each program whether it may read the key another one saved. A program you built yourself has a new signature after every build; `-DUPDRAFT_CODESIGN_IDENTITY="<your certificate>"` signs each build with the same certificate. A computer without a secret store can't save a key; choose the file each time.
+On a Mac, one entry of the Keychain (*Updraft keys and sign-ins*) opens all that is saved, which is encrypted in `~/Library/Application Support/updraft-fleet/secrets`. So macOS asks once, not once for each key, and not at all for the console, the packager and `updraftctl` where they were installed when the entry was made: choose **Always Allow**, because *Allow* is good for one time only.
+macOS knows a new version as the same program by its signature. A program without a certificate has another one after every build, and macOS asks again; `-DUPDRAFT_CODESIGN_IDENTITY="<your certificate>"` signs each build with yours. A computer without a secret store can't save a key; choose the file each time.
 
 ### The GitHub token
 

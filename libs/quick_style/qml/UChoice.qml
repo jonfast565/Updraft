@@ -2,19 +2,20 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 
-// A few choices side by side, one of them on.
+// A few choices side by side, one of them on. The line under them goes through the whole area they are in.
 Item {
     id: choice
     property var options: []
     property int current: 0
     property string name
     property string part: "choice"   // what its choices are found by, where two of these are on screen
+    property real beyond: 0          // how far that area reaches past the parent on each side: its margin
     signal picked(int index)
     implicitWidth: row.implicitWidth
     implicitHeight: Theme.control
     Accessible.role: Accessible.PageTabList
     Accessible.name: name
-    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
+    Rectangle { anchors.bottom: parent.bottom; x: -choice.x - choice.beyond; width: (choice.parent?.width ?? 0) + 2 * choice.beyond; height: 1; color: Theme.line }
     function go(to: int): void {
         if (to < 0 || to >= all.count) return;
         all.itemAt(to).forceActiveFocus(Qt.TabFocusReason);
@@ -32,6 +33,7 @@ Item {
                 text: choice.options[index] ?? ""
                 implicitWidth: words.implicitWidth + 16
                 implicitHeight: Theme.control
+                height: choice.height
                 focusPolicy: Qt.StrongFocus
                 checked: index === choice.current
                 onClicked: choice.picked(index)

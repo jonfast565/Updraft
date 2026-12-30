@@ -1,7 +1,11 @@
-// The macOS Keychain: a generic password per name in the user's default keychain, for this device only.
+// The macOS Keychain: a generic password in the user's default keychain, for this device only. macOS asks the user
+// about each entry and each program apart, so there is one entry (Vault), and all of Updraft's programs may read it.
 #include "KeychainStore.h"
 
+#include "updraft/base/AppPaths.h"
+#include "updraft/base/Fs.h"
 #include "updraft/secret_store/SecretStore.h"
+#include "updraft/secret_store/Vault.h"
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <Security/Security.h>
@@ -54,8 +58,55 @@ bool KeychainStore::keep(const std::string& name, const std::string& secret, con
     const auto label = text(title);
 
     CFDictionarySetValue(answer.get(), kSecAttrLabel, label.get());
+
+    const auto access = ours(label.get());
+    if (access)
+    {
+        CFDictionarySetValue(answer.get(), kSecAttrAccess, access.get());
+    }
+
     return SecItemAdd(answer.get(), nullptr) == errSecSuccess;
 }
+
+// The file keychain's access lists are deprecated, and the only ones for programs without a provisioning profile.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+
+KeychainStore::Owned<SecAccessRef> KeychainStore::ours(CFStringRef label)
+{
+    const Owned<CFMutableArrayRef> programs(CFArrayCreateMutable(nullptr, 0, &kCFTypeArrayCallBacks));
+
+    const auto trust = [&](const char* path)
+    {
+        SecTrustedApplicationRef program = nullptr;
+        if (SecTrustedApplicationCreateFromPath(path, &program) == errSecSuccess)
+        {
+            CFArrayAppendValue(programs.get(), program);
+            CFRelease(program);
+        }
+    };
+
+    trust(nullptr); // this one
+
+    for (const char* path :
+         {
+             "/Applications/Updraft Fleet.app", "/Applications/Updraft Fleet.app/Contents/MacOS/updraftctl",
+             "/Applications/Updraft Packager.app"
+         })
+    {
+        if (base::Fs::existsAny(path))
+        {
+            trust(path);
+        }
+    }
+
+    SecAccessRef access = nullptr;
+
+    SecAccessCreate(label, programs.get(), &access);
+    return Owned<SecAccessRef>(access);
+}
+
+#pragma clang diagnostic pop
 
 KeychainStore::Dictionary KeychainStore::query(const std::string& name)
 {
@@ -73,7 +124,8 @@ KeychainStore::Dictionary KeychainStore::query(const std::string& name)
 
 std::unique_ptr<SecretStore> SecretStore::native()
 {
-    return std::make_unique<KeychainStore>();
+    return std::make_unique<Vault>(std::make_unique<KeychainStore>(),
+                                   base::AppPaths::userDataHome() + "/updraft-fleet/secrets");
 }
 
 } // namespace updraft::secret_store

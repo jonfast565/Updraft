@@ -353,6 +353,7 @@ void KeyRing::askAgain()
     const std::lock_guard lock(m_mutex);
 
     m_failed.clear();
+    m_store->askAgain();
 }
 
 // The secret goes in before the list names it, so a crash in between leaves at worst a secret that nothing uses. It
@@ -420,6 +421,8 @@ bool KeyRing::add(const std::string& key, std::string* why)
 
 bool KeyRing::store(const std::string& key, std::string* why)
 {
+    m_store->askAgain(); // a person saves it: a no from before is over
+
     if (m_store->keep(entry(ApprovalKey::publicKeyOf(key)), Crypto::toBase64(key), "Updraft approval key"))
     {
         return true;
@@ -700,6 +703,8 @@ bool KeyRing::saveGithubToken(const std::string& api, const std::string& token, 
         return false;
     }
 
+    m_store->askAgain();
+
     if (!m_store->keep(githubEntry(api), token, "Updraft GitHub token"))
     {
         *why = "The token could not be saved in " + m_store->describe() + ".";
@@ -859,6 +864,8 @@ bool KeyRing::saveRootKey(const std::string& key, bool copied, std::string* why)
     {
         return false;
     }
+
+    m_store->askAgain();
 
     if (!m_store->keep(rootEntry(pub), Crypto::toBase64(key), "Updraft root key"))
     {

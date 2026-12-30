@@ -33,7 +33,7 @@ T.ApplicationWindow {
             id: bar
             width: parent.width
             height: Theme.header
-            UChoice { objectName: "manageTabs"; part: "manageTab"; visible: win.desk.live; x: Theme.pad - 8; anchors.verticalCenter: parent.verticalCenter; name: qsTr("What to show"); options: [qsTr("Services"), qsTr("Processes"), qsTr("Log")]; current: win.desk.tab; onPicked: index => win.desk.tab = index }
+            UChoice { objectName: "manageTabs"; part: "manageTab"; visible: win.desk.live; x: Theme.pad - 8; height: parent.height; name: qsTr("What to show"); options: [qsTr("Services"), qsTr("Processes"), qsTr("Log")]; current: win.desk.tab; onPicked: index => win.desk.tab = index }
             UText { visible: !win.desk.live; x: Theme.pad; anchors.verticalCenter: parent.verticalCenter; text: win.desk.machineName; font.weight: Font.DemiBold; wrapMode: Text.NoWrap }
             Row {
                 anchors { right: parent.right; rightMargin: Theme.pad; verticalCenter: parent.verticalCenter }

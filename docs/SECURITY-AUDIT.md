@@ -282,6 +282,10 @@ How it works: [central-control.md](central-control.md#at-the-computer).
   Anything with a warning, or that needs two signatures, is asked about too.
 - **What is written where.** Secrets go to the secret store only. A file beside it lists public keys, what they sign and since when. One that is damaged
   is reported and never written over. Deleting the file loses no secret, but the keys have to be saved again.
+- **On a Mac one entry opens everything** (`secret_store::Vault`): it holds a random key, and each secret is a file sealed with it (XChaCha20-Poly1305, bound to its name, mode 0600).
+  Given up: whoever may read that entry reads all secrets, a root key kept there, too, where each entry had its own list of programs before. In practice every Updraft program was allowed
+  every entry, and many questions teach people to click yes. The files alone, as in a backup without the Keychain, say nothing. Trusted from the start are the console, the packager and
+  `updraftctl` in Applications, by their signature and not by their path. Without a certificate that signature is the exact build, so nothing else gets in, and macOS asks again after an update.
 - **A releases key never signs commands.** The other way round it does, while only one is saved.
 - **In memory** a key stays until the program ends, and is overwritten then on a normal exit; copies made for one signature are not.
 

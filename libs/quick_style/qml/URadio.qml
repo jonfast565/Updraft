@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// One of several, of which one is on. A square on its corner, so it is not taken for a box to tick.
+// One of several, of which one is on: a square that is filled in. A box to tick has a tick.
 T.RadioButton {
     id: control
     implicitWidth: 300
@@ -15,13 +15,10 @@ T.RadioButton {
         width: 14; height: 14
         Rectangle {
             anchors.centerIn: parent
-            width: 10; height: 10
-            rotation: 45
-            antialiasing: true
-            color: control.enabled && control.hovered ? Theme.hover : "transparent"
-            border.width: 1
-            border.color: control.checked ? Theme.accent : Theme.edge
-            Rectangle { visible: control.checked; anchors.centerIn: parent; width: 6; height: 6; antialiasing: true; color: control.enabled ? Theme.accent : Theme.muted }
+            width: 14; height: 14
+            color: control.checked ? (control.enabled ? Theme.accent : Theme.muted) : control.enabled && control.hovered ? Theme.hover : "transparent"
+            border.width: control.checked ? 0 : 1
+            border.color: Theme.edge
         }
         UFocus { shown: control.visualFocus }
     }

@@ -6,17 +6,18 @@
 namespace updraft::secret_store
 {
 
-std::unique_ptr<SecretStore> SecretStore::system()
+std::shared_ptr<SecretStore> SecretStore::system()
 {
     if (base::Environment::system().value("UPDRAFT_SECRET_STORE") != "memory")
     {
-        if (auto currentNative = native())
+        static const std::shared_ptr<SecretStore> shared = native();
+        if (shared)
         {
-            return currentNative;
+            return shared;
         }
     }
 
-    return std::make_unique<MemoryStore>();
+    return std::make_shared<MemoryStore>();
 }
 
 #if !defined(__APPLE__) && !defined(_WIN32) && !defined(__linux__)

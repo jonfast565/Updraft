@@ -3,7 +3,7 @@
 // | Description: Short secrets by name, kept by the system: the macOS Keychain, the Windows          |
 // |              Credential Manager, the Secret Service on Linux (GNOME Keyring, KWallet).           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/secret_store/Export.h"
@@ -39,11 +39,15 @@ public:
     bool set(const std::string& name, const std::string& secret) { return keep(name, secret, "Updraft Fleet session"); }
 
     virtual bool remove(const std::string& name) = 0; // false: it may still be there
-    virtual bool persistent() const = 0;              // false: gone when the program ends
-    virtual std::string describe() const = 0;         // "the macOS Keychain"
 
-    // The system's store; one in memory when there is none, or when UPDRAFT_SECRET_STORE=memory asks for that.
-    static std::unique_ptr<SecretStore> system();
+    virtual void askAgain() {} // after a refusal, when a person tries once more
+
+    virtual bool persistent() const = 0;      // false: gone when the program ends
+    virtual std::string describe() const = 0; // "the macOS Keychain"
+
+    // The system's store, the same one for the whole program: it asks its user only once. One in memory when there is
+    // none, or when UPDRAFT_SECRET_STORE=memory asks for that.
+    static std::shared_ptr<SecretStore> system();
 
 private:
     static std::unique_ptr<SecretStore> native(); // per platform; null when there is none
