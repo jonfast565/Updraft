@@ -101,6 +101,14 @@ bool Process::startDetached(const std::string& program, const std::vector<std::s
 Process::Outcome Process::run(const std::string& program, const std::vector<std::string>& args, const Options& options)
 {
 #ifdef _WIN32
+    if (!options.input.empty())
+    {
+        Outcome none;
+        none.error = "cannot start " + program + ": it can't be given an input here";
+
+        return none;
+    }
+
     return WinChild(options).run(program, args);
 #else
     return PosixChild(options).run(program, args);

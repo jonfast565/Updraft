@@ -104,12 +104,11 @@ command that was running when the agent stopped is reported as failed (`interrup
 
 ### Removing
 
-Before a removal the agent asks what would go along: `apt-get -s remove`, or `rpm -e --test` for dnf, yum and zypper.
+Before a removal the agent asks what would go along: `apt-get -s remove`, `rpm -e --test` for dnf, yum and zypper, or `pkgman uninstall` on Haiku, which lists its changes and then asks; the agent answers no.
 
 - **If a package that nobody named would go too, nothing is removed.** The result is `takes-along`, and its output has the names. To remove them all, name them all; each needs its grant.
 - An answer the agent can't read removes nothing either (`output`).
 - dnf doesn't clear unused dependencies on the side (`clean_requirements_on_remove=False`).
-- **Haiku removes nothing** (`no-preview`): `pkgman` has no documented way to ask first. Remove the package there by hand.
 
 Installs keep configuration files that somebody changed, as upgrades do.
 
@@ -126,7 +125,7 @@ An `.upkg` runs as root, so it could write anywhere. Before it changes a file, t
 
 Systems without `dpkg` and `rpm` (Arch, Alpine) aren't checked: there nobody is known to own anything.
 
-**Tried** on Arm, in containers: Debian 13, Fedora 45, Rocky 9 and openSUSE Leap, each with a script that wanted to overwrite and delete `/usr/bin/cat`. **Not tried:** Haiku.
+**Tried** on Arm, in containers: Debian 13, Fedora 45, Rocky 9 and openSUSE Leap, each with a script that wanted to overwrite and delete `/usr/bin/cat`. On Haiku R1/beta6 the same with `/bin/cat`, and with the files in `/boot/system/packages`.
 
 ## The operating system's own updates
 

@@ -127,6 +127,8 @@ class TstPackagedFiles
         CompileOptions compile;
 #ifdef __APPLE__
         compile.target = *Target::parse("macos-arm64");
+#elif defined(__HAIKU__)
+        compile.target = *Target::parse("haiku-x64");
 #else
         compile.target = *Target::parse("linux-x64");
 #endif

@@ -234,10 +234,6 @@ std::string RefusalWords::of(const std::string& code)
             "other packages would go along"
         },
         {
-            "no-preview",
-            "it can't tell what would go along"
-        },
-        {
             "output",
             "its package manager's answer was not understood"
         },

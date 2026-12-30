@@ -76,10 +76,28 @@ bool PosixChild::spawn(const std::string& program, const std::vector<std::string
     m_readFd = fds[0];
     m_errFd = errFds[0];
 
+    const int input = m_options.input.empty() ? -1 : inputPipe();
+
+    if (input < 0 && !m_options.input.empty())
+    {
+        closeOpen(fds[1]);
+        closeOpen(errFds[1]);
+        return false;
+    }
+
     posix_spawn_file_actions_t fa;
 
     posix_spawn_file_actions_init(&fa);
-    posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
+
+    if (input >= 0)
+    {
+        posix_spawn_file_actions_adddup2(&fa, input, 0);
+    }
+    else
+    {
+        posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
+    }
+
     addOutput(&fa, fds[1], errFds[1]);
 
     if (!m_options.workingDir.empty())
@@ -104,6 +122,7 @@ bool PosixChild::spawn(const std::string& program, const std::vector<std::string
 
     posix_spawnattr_destroy(&attr);
     posix_spawn_file_actions_destroy(&fa);
+    closeOpen(input);
     closeOpen(fds[1]);
     closeOpen(errFds[1]);
 
@@ -168,6 +187,35 @@ void PosixChild::addOutput(posix_spawn_file_actions_t* fa, int outputFd, int err
     {
         posix_spawn_file_actions_addopen(fa, 2, "/dev/null", O_WRONLY, 0);
     }
+}
+
+int PosixChild::inputPipe()
+{
+    int fds[2] = { -1, -1 };
+
+    if (m_options.input.size() > Process::kMaxInput)
+    {
+        m_out.error = "the input is too long";
+        return -1;
+    }
+
+    if (!openPipe(fds, &m_out.error))
+    {
+        return -1;
+    }
+
+    const ssize_t written = ::write(fds[1], m_options.input.data(), m_options.input.size());
+
+    ::close(fds[1]);
+
+    if (written != ssize_t(m_options.input.size()))
+    {
+        ::close(fds[0]);
+        m_out.error = "the input could not be written";
+        return -1;
+    }
+
+    return fds[0];
 }
 
 void PosixChild::closeOpen(int fd)
@@ -277,15 +325,18 @@ void PosixChild::readFrom(int* fd, const std::function<void(std::string_view)>& 
         return;
     }
 
+    m_printed += std::size_t(n);
+
     if (sink)
     {
         sink(std::string_view(buf, std::size_t(n)));
-        return;
+    }
+    else
+    {
+        into->append(buf, std::size_t(n));
     }
 
-    into->append(buf, std::size_t(n));
-
-    if (m_options.maxOutput && m_out.output.size() + m_out.errorOutput.size() > m_options.maxOutput)
+    if (m_options.maxOutput && m_printed > m_options.maxOutput)
     {
         kill(SIGKILL);
         m_out.outputTooLarge = true;

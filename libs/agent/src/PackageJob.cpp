@@ -40,7 +40,8 @@ base::Environment PackageJob::macEnvironment()
     return env;
 }
 
-PackageJob::Step PackageJob::exec(const PackageManager::Argv& argv, const Options& o, OutputChunker* out)
+PackageJob::Step PackageJob::exec(const PackageManager::Argv& argv, const Options& o, OutputChunker* out,
+                                  const std::string& answer)
 {
     const std::string program = PackageManager::find(argv.at(0), PackageManager::toolDirs(o.kind, o.dirs));
 
@@ -50,12 +51,14 @@ PackageJob::Step PackageJob::exec(const PackageManager::Argv& argv, const Option
     }
 
     out->add("out", shown(argv));
-    return execute(program, { argv.begin() + 1, argv.end() }, PackageManager::environment(o.kind), o, out);
+    return execute(program, { argv.begin() + 1, argv.end() }, PackageManager::environment(o.kind), o, out, answer);
 }
 
 PackageJob::Step PackageJob::execute(const std::string& program, const std::vector<std::string>& args,
-                                     const base::Environment& env, const Options& o, OutputChunker* out)
+                                     const base::Environment& env, const Options& o, OutputChunker* out,
+                                     const std::string& answer)
 {
+    static constexpr std::size_t kTail = 256 * 1024;
     Step step;
     base::Process::Options options;
     options.timeoutMs = o.timeoutMs;
@@ -65,6 +68,8 @@ PackageJob::Step PackageJob::execute(const std::string& program, const std::vect
     options.workingDir = "/"; // dnf and zypper take a name ending .rpm as a file: never one in the agent's folder
 #endif
     options.environment = env;
+    options.input = answer;
+    options.maxOutput = answer.empty() ? 0 : kTail;
 
     options.cancelled = [&]
     {
@@ -85,7 +90,7 @@ PackageJob::Step PackageJob::execute(const std::string& program, const std::vect
     options.onOutput = [&](std::string_view d)
     {
         out->add("out", d);
-        keep(&step.outputTail, d, 256 * 1024);
+        keep(&step.outputTail, d, kTail);
     };
 
     options.onErrorOutput = [&](std::string_view d)
@@ -363,15 +368,6 @@ bool PackageJob::goesAlone(const Versions& asked, const Options& o, OutputChunke
         }
     }
 
-    if (!here.empty() && o.kind == PackageManager::Kind::Pkgman)
-    {
-        r->outcome = "failed";
-        r->code = "no-preview";
-        r->detail = "pkgman has no way to show first what would go along, so nothing was removed";
-        out->add("err", r->detail + "\n");
-        return false;
-    }
-
     const auto argv = here.empty() ? PackageManager::Argv() : RemovalPreview::ask(o.kind, here);
 
     if (argv.empty())
@@ -379,17 +375,20 @@ bool PackageJob::goesAlone(const Versions& asked, const Options& o, OutputChunke
         return true; // nothing to remove, or brew and winget, which take nothing along
     }
 
-    const Step step = exec(argv, o, out);
+    const Step step = exec(argv, o, out, RemovalPreview::answer(o.kind));
 
     const base::Process::Outcome& outcome = step.outcome;
+
     const bool ended = outcome.started && !outcome.timedOut && !outcome.cancelled && !outcome.crashed;
-    if (!ended || !RemovalPreview::answered(o.kind, outcome.exitCode))
+    if (!ended || (!outcome.outputTooLarge && !RemovalPreview::answered(o.kind, outcome.exitCode)))
     {
         failed(step, o.kind, r);
         return false;
     }
 
-    const auto others = RemovalPreview::alongside(o.kind, step.outputTail, step.errorTail, here);
+    const auto others = outcome.outputTooLarge
+                            ? std::nullopt
+                            : RemovalPreview::alongside(o.kind, step.outputTail, step.errorTail, here);
 
     if (others && others->empty())
     {

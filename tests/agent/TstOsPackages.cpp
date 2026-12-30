@@ -1087,6 +1087,44 @@ public:
         UPDRAFT_COMPARE(result.detail, std::string("updates still waiting: 0"));
     }
 
+    // Removes packages from this very system, by its own package manager: "NAME OTHER", where OTHER needs NAME.
+    void aRealRemoval()
+    {
+        const char* wanted = std::getenv("UPDRAFT_TEST_REAL_REMOVAL");
+        const auto names = base::Text::split(wanted ? wanted : "", ' ');
+
+        if (names.size() != 2)
+        {
+            UPDRAFT_SKIP("set UPDRAFT_TEST_REAL_REMOVAL=\"oniguruma jq\", as root on a throwaway system with both");
+        }
+
+        PackageJob::Options options;
+        const auto kind = PackageManager::detect("auto");
+
+        REQUIRE(kind);
+        options.kind = *kind;
+
+        const auto version = [&](const std::string& name)
+        {
+            return PackageJob::installed(options.kind, name, {}).value_or("?");
+        };
+
+        const std::string before = version(names[0]);
+
+        REQUIRE((!before.empty() && !version(names[1]).empty()));
+
+        auto result = PackageJob::run({ Packages::Op::Remove, { { names[0], "" } } }, options);
+
+        UPDRAFT_COMPARE(result.code, std::string("takes-along"));
+        REQUIRE_MESSAGE(base::Text::contains(result.detail, names[1]), result.detail);
+        UPDRAFT_COMPARE(version(names[0]), before);
+        REQUIRE(!version(names[1]).empty());
+
+        result = PackageJob::run({ Packages::Op::Remove, { { names[0], "" }, { names[1], "" } } }, options);
+        REQUIRE_MESSAGE(result.outcome == "applied", result.code, " ", result.detail);
+        REQUIRE((version(names[0]).empty() && version(names[1]).empty()));
+    }
+
     void aJobNamesTheToolsFailure()
     {
 #ifdef _WIN32
@@ -1545,31 +1583,100 @@ public:
         UPDRAFT_COMPARE(rig.apt.held(), std::string());
     }
 
-    // pkgman can't say what would go along, so it is only asked for the version.
-    void haikuRemovesNothing()
+    // pkgman has no dry run: it is asked, told no, and only then told to remove. Its default is yes, and at the end of
+    // its input it asks without end, as the real one does (Haiku R1/beta6).
+    void haikuAsksFirst()
     {
 #ifdef _WIN32
         UPDRAFT_SKIP("the fake tools are shell scripts");
 #endif
 
         FakeApt apt;
-        const std::string tool = apt.dirs().front() + "/pkgman";
+        const std::string at = apt.dirs().front();
 
-        REQUIRE(updraft::test::writeFile(
-            tool, "#!/bin/sh\n[ \"$1\" = search ] || touch \"$0.changed\"\n"
-                  "printf 'Repository  Name  Version  Arch\\n-----\\n<system>    htop  3.3.0-1  x86_64\\n'\n"));
-        std::filesystem::permissions(tool, std::filesystem::perms::owner_all);
+        apt.tool("pkgman",
+                 "cd " + at +
+                     "\n"
+                     "if [ $1 = search ]; then\n"
+                     "  [ -f here.$6 ] || { echo 'No matching packages found.'; exit 0; }\n"
+                     "  printf 'Repository  Name  Version  Arch\\n-----\\n<system>    %s  1.8-1  x86_64\\n' $6\n"
+                     "  exit 0\nfi\n"
+                     "[ $2 = -y ] && { shift 2; for a; do rm here.$a; done; exit 0; }\n"
+                     "shift; [ -f loop ] && exec yes 'Please select a solution'\n"
+                     "echo 'The following changes will be made:'; echo '  in system:'\n"
+                     "[ $1 = oniguruma ] && [ -z \"$2\" ] && echo '    uninstall package jq-1.8-1'\n"
+                     "for a; do echo \"    uninstall package $a-6.9.8-1\"; done\n"
+                     "printf 'Continue? [yes/no] (yes) : '\n"
+                     "read said; [ \"$said\" = no ] && exit 1\nrm here.*\n");
+        apt.set("here.jq", "");
+        apt.set("here.oniguruma", "");
 
         PackageJob::Options options;
         options.kind = Kind::Pkgman;
         options.dirs = apt.dirs();
         options.timeoutMs = 20000;
 
-        const auto result = PackageJob::run({ Packages::Op::Remove, { { "htop", "" } } }, options);
+        const auto remove = [&](const std::vector<updraft::fleet::PackageRef>& what)
+        {
+            return PackageJob::run({ Packages::Op::Remove, what }, options);
+        };
 
-        UPDRAFT_COMPARE(result.outcome, std::string("failed"));
-        UPDRAFT_COMPARE(result.code, std::string("no-preview"));
-        REQUIRE(!std::filesystem::exists(tool + ".changed"));
+        const auto isHere = [&](const std::string& name)
+        {
+            return std::filesystem::exists(at + "/here." + name);
+        };
+
+        auto result = remove({ { "oniguruma", "" } });
+
+        UPDRAFT_COMPARE(result.code, std::string("takes-along"));
+        UPDRAFT_COMPARE(result.detail, std::string("jq"));
+        REQUIRE((isHere("jq") && isHere("oniguruma")));
+
+        apt.set("loop", "");
+        result = remove({ { "jq", "" } });
+        UPDRAFT_COMPARE(result.code, std::string("output"));
+        REQUIRE(isHere("jq"));
+        std::filesystem::remove(at + "/loop");
+
+        result = remove({ { "jq", "" } });
+        UPDRAFT_COMPARE(result.outcome, std::string("applied"));
+        REQUIRE((!isHere("jq") && isHere("oniguruma")));
+    }
+
+    // As pkgman of Haiku R1/beta6 says it.
+    void whatWouldGoAlongOnHaiku()
+    {
+        using Names = std::set<std::string>;
+
+        const std::string head = "The following changes will be made:\n  in system:\n";
+        const std::string jq = "    uninstall package jq-1.8.1-1\n";
+        const std::string ask = "Continue? [yes/no] (yes) : ";
+        const std::string both = head + jq + "    uninstall package oniguruma-6.9.8-1\n" + ask;
+
+        const auto also = [](const std::string& text)
+        {
+            return RemovalPreview::alongside(Kind::Pkgman, text, "", { "oniguruma" });
+        };
+
+        REQUIRE(also(both) == Names{ "jq" });
+        REQUIRE(also(head + "    uninstall package webpositive-r1~beta6_hrev59866_79-1\n" + ask) ==
+                Names{ "webpositive" });
+
+        for (const std::string& odd :
+             {
+                 std::string(), head + ask, head + jq, jq + ask, both + "\n",
+                 head + jq + "    install package jq-1.9-1 from repository HaikuPorts\n" + ask,
+                 head + "    uninstall package jq\n" + ask, head + "    uninstall package -1\n" + ask,
+                 "The following changes will be made:\n  in home:\n" + jq + ask
+             })
+        {
+            REQUIRE_MESSAGE(!also(odd), odd);
+        }
+
+        REQUIRE(RemovalPreview::ask(Kind::Pkgman, { "jq" }) == PackageManager::Argv{ "pkgman", "uninstall", "jq" });
+        REQUIRE(RemovalPreview::answer(Kind::Pkgman).starts_with("no\n"));
+        REQUIRE(RemovalPreview::answer(Kind::Apt).empty());
+        REQUIRE((RemovalPreview::answered(Kind::Pkgman, 1) && !RemovalPreview::answered(Kind::Pkgman, 0)));
     }
 
     // A removal that comes to nothing leaves the hold; one that succeeds leaves none.
@@ -1799,6 +1906,7 @@ UPDRAFT_CASE(TstOsPackages, theRealWaitingCountIsUnderstood)
 UPDRAFT_CASE(TstOsPackages, thePauseLeavesOtherPeoplesSettingsAlone)
 #endif
 UPDRAFT_CASE(TstOsPackages, aRealUpgrade)
+UPDRAFT_CASE(TstOsPackages, aRealRemoval)
 UPDRAFT_CASE(TstOsPackages, aJobNamesTheToolsFailure)
 UPDRAFT_CASE(TstOsPackages, theOwnersGate)
 UPDRAFT_CASE(TstOsPackages, commandsRunOneAtATime)
@@ -1808,7 +1916,8 @@ UPDRAFT_CASE(TstOsPackages, packageProductsFollowThePolicy)
 UPDRAFT_CASE(TstOsPackages, aWaitingPackageIsAskedAgain)
 UPDRAFT_CASE(TstOsPackages, whatIsHeld)
 UPDRAFT_CASE(TstOsPackages, aPinnedPackageIsHeld)
-UPDRAFT_CASE(TstOsPackages, haikuRemovesNothing)
+UPDRAFT_CASE(TstOsPackages, haikuAsksFirst)
+UPDRAFT_CASE(TstOsPackages, whatWouldGoAlongOnHaiku)
 UPDRAFT_CASE(TstOsPackages, aHoldComesBackAfterAFailure)
 UPDRAFT_CASE(TstOsPackages, epochsAreCompared)
 UPDRAFT_CASE(TstOsPackages, aFailedHealthCheckRollsBack)

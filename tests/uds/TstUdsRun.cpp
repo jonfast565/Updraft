@@ -44,6 +44,8 @@ std::string hostTarget()
     return std::string("macos-arm64");
 #elif defined(__linux__)
     return std::string("linux-x64");
+#elif defined(__HAIKU__)
+    return std::string("haiku-x64");
 #else
     return std::string("windows-x64");
 #endif

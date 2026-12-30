@@ -3,7 +3,7 @@
 // | Description: Runs other programs with limits on time and output, and can cancel, pause or leave  |
 // |              them.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Environment.h"
@@ -24,17 +24,22 @@ namespace updraft::base
 class UPDRAFT_BASE_EXPORT Process
 {
 public:
+    static constexpr std::size_t kMaxInput = 512; // what every pipe takes at once, before anybody reads it
+
     struct Options
     {
-        int timeoutMs = 10 * 60 * 1000;  // then the child is killed
-        bool mergeStderr = true;         // stderr joins stdout in `output`; otherwise it is the parent's stderr
-        bool discardOutput = false;      // stdout and stderr go to the null device (`output` stays empty)
-        bool discardStderr = false;      // with mergeStderr off: stderr goes to the null device, not the parent's
-        bool captureStderr = false;      // with mergeStderr off: stderr is kept apart, in `errorOutput`
-        bool forwardOutput = false;      // stdout and stderr are the parent's (`output` stays empty)
-        std::size_t maxOutput = 0;       // more output than this kills the child (outputTooLarge); 0 = no limit
-        std::string workingDir;          // "" = the parent's
-        std::function<bool()> cancelled; // polled while the child runs; true kills it
+        int timeoutMs = 10 * 60 * 1000; // then the child is killed
+        bool mergeStderr = true;        // stderr joins stdout in `output`; otherwise it is the parent's stderr
+        bool discardOutput = false;     // stdout and stderr go to the null device (`output` stays empty)
+        bool discardStderr = false;     // with mergeStderr off: stderr goes to the null device, not the parent's
+        bool captureStderr = false;     // with mergeStderr off: stderr is kept apart, in `errorOutput`
+        bool forwardOutput = false;     // stdout and stderr are the parent's (`output` stays empty)
+        std::size_t maxOutput = 0;      // more output than this kills the child (outputTooLarge); 0 = no limit
+        std::string workingDir;         // "" = the parent's
+        // What the child reads from stdin, then its end; "" = the null device. Only short answers to a tool that asks
+        // (kMaxInput), and not on Windows: there a child that needs them doesn't start.
+        std::string input;
+        std::function<bool()> cancelled;                // polled while the child runs; true kills it
         std::optional<Environment> environment;         // replaces the parent's whole environment
         std::function<void(std::string_view)> onOutput; // gets each piece of output as it arrives; `output` stays empty
         std::function<void(std::string_view)> onErrorOutput; // the same for captured stderr; `errorOutput` stays empty

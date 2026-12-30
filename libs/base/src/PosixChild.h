@@ -3,7 +3,7 @@
 // | Description: One child process: spawned with its output on a pipe, drained while it runs, reaped |
 // |              on every path.                                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "PauseClock.h"
@@ -74,6 +74,9 @@ private:
     // The pipes the options ask for; -1 stays in the ends of one that isn't needed.
     bool openPipes(int fds[2], int errFds[2]);
 
+    // The read end of a pipe that holds Options::input whole and is closed behind it; -1 with an error.
+    int inputPipe();
+
     // Where the child's stdout and stderr go.
     void addOutput(posix_spawn_file_actions_t* fa, int outputFd, int errorFd) const;
 
@@ -122,6 +125,7 @@ private:
     Process::Options m_options;
     Process::Outcome m_out;
     PauseClock m_clock{ m_options.timeoutMs };
+    std::size_t m_printed = 0; // on both pipes
     pid_t m_pid = -1;
     int m_readFd = -1;
     int m_errFd = -1;

@@ -54,7 +54,6 @@ public:
         std::string
             // "" | exit | timeout | locked | missing | health | cancelled | start | restart-needed | output |
             // not-offered | managed | takes-along (a removal would take others with it: `detail` names them) |
-            // no-preview (pkgman can't say what a removal takes along) |
             // held-here (a person holds it at its version) | no-holds (what `detail` names is missing for that)
             code;
         std::string detail;
@@ -93,9 +92,11 @@ private:
     static base::Process::Options quiet();
     static base::Environment macEnvironment();
 
-    static Step exec(const PackageManager::Argv& argv, const Options& o, OutputChunker* out);
+    // `answer`: what to tell a tool that asks; it then may print only what fits into Step::outputTail.
+    static Step exec(const PackageManager::Argv& argv, const Options& o, OutputChunker* out,
+                     const std::string& answer = {});
     static Step execute(const std::string& program, const std::vector<std::string>& args, const base::Environment& env,
-                        const Options& o, OutputChunker* out);
+                        const Options& o, OutputChunker* out, const std::string& answer = {});
     static fleet::Packages onlyInstalled(const fleet::Packages& p, const Options& o, OutputChunker* out, Result* r);
     static bool goesAlone(const Versions& asked, const Options& o, OutputChunker* out, Result* r);
     static void upgradeByWinget(const fleet::Packages& p, const Options& o, OutputChunker* out, Result* r);
