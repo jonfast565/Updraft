@@ -137,6 +137,15 @@ CommandLine PublishCommands::releaseOptions()
             {},
             true
         })
+        .add(
+        {
+            "linux-installer",
+            "spec",
+            "PLATFORM=FILE.deb: the same product for agents that dpkg installed (repeatable)",
+            "",
+            {},
+            true
+        })
         .add({ "delta-last", "n", "The same for the last N releases in the --to folder", "" })
         .add({ "out-dir", "dir", "Instead of uploading, write manifest.json(+.sig) here", "" })
         .add(
@@ -370,6 +379,18 @@ int PublishCommands::readInput(const CommandLine& line, const std::vector<std::s
         in->windowsInstallers.push_back({ spec.substr(0, eq), spec.substr(eq + 1) });
     }
 
+    for (const std::string& spec : line.values("linux-installer"))
+    {
+        const std::size_t eq = spec.find('=');
+
+        if (eq == 0 || eq == std::string::npos)
+        {
+            return ReleaseUpload::usage("--linux-installer expects PLATFORM=FILE.deb");
+        }
+
+        in->linuxInstallers.push_back({ spec.substr(0, eq), spec.substr(eq + 1) });
+    }
+
     for (const std::string& spec : line.values("delta"))
     {
         const std::size_t eq = spec.find('=');
@@ -398,6 +419,11 @@ std::vector<std::string> PublishCommands::filesOf(const publish::ManifestInput& 
     }
 
     for (const auto& installer : in.windowsInstallers)
+    {
+        files.push_back(installer.second);
+    }
+
+    for (const auto& installer : in.linuxInstallers)
     {
         files.push_back(installer.second);
     }

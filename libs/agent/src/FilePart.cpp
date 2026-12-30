@@ -7,6 +7,7 @@
 #include "updraft/base/TrustedPath.h"
 #include "updraft/bundle/OwnFile.h"
 #include "updraft/uds/Files.h"
+#include "updraft/uds/PackagedFiles.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -139,7 +140,18 @@ SystemPart::Seen FilePart::look(const SystemItem& item)
 
     const Json now = Access::json(rights).set("sha256", hash(text));
 
-    return { { text == item.text && Access::fits(item.readers, now) ? Is::InPlace : Is::Differs, "" }, now };
+    if (text == item.text && Access::fits(item.readers, now))
+    {
+        return { { Is::InPlace, "" }, now };
+    }
+
+    uds::PackagedFiles packaged = uds::PackagedFiles::ofThisSystem();
+    if (const auto package = packaged.keeper(item.path, uds::PackagedFiles::Change::Edit))
+    {
+        return { { Is::Impossible, "of-package: " + (package->empty() ? "?" : *package) }, {} };
+    }
+
+    return { { Is::Differs, "" }, now };
 }
 
 SystemPart::Done FilePart::keep(const SystemItem& item, const Json& now)

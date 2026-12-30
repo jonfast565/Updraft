@@ -28,6 +28,7 @@ fi
 # Not while a system is being installed: it starts at the first boot.
 [ -d /run/systemd/system ] || exit 0
 systemctl daemon-reload
+[ -z "$UPDRAFT_SELF_UPDATE" ] || exit 0   # updraft-swap stops and starts the agent itself, and goes back if it doesn't come up
 if [ "$FIRST" = no ]; then
     service try-restart
 elif [ -f "$CONFIG" ]; then

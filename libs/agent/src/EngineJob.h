@@ -3,7 +3,7 @@
 // | Description: The agent engine's record of one install job, from resolving the release to the     |
 // |              health check.                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The engine's job record, shared by AgentEngine.cpp and the work control in WorkControl.cpp. Private to the agent
@@ -44,6 +44,7 @@ struct AgentEngine::Job
     bool trustAsked = false; // its manifest's signature failed once, and a newer trust file was looked for
     bool unvouched = false;  // nobody in the trust file signed its release
     bool nearby = false;     // set while a machine nearby is asked for the package
+    std::string wayBack;     // set while the package of the agent's installed version is downloaded: its SHA-256
     std::string deltaPath;   // set while a delta (not the full package) is being downloaded
     std::string phase = "resolve";
     // one clock per job: every client shows the same elapsed time and time left

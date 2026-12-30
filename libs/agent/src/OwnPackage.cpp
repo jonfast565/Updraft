@@ -1,9 +1,11 @@
 #include "updraft/agent/OwnPackage.h"
 
 #include "updraft/agent/OwnUpdate.h"
+#include "updraft/agent/PackageHolds.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/ScratchDir.h"
+#include "updraft/uds/PackagedFiles.h"
 #include "updraft/uds/Registry.h"
 #include "updraft/uds/RegValue.h"
 #include "updraft/uds/SystemProbe.h"
@@ -40,11 +42,63 @@ bool OwnPackage::isIt(const AgentConfig& c)
     return value(c, kAgent, "InstalledBy") == "msi";
 }
 
+std::string OwnPackage::toolsDir(const AgentConfig& c)
+{
+    return c.system.sysRoot + "/usr/bin";
+}
+
+bool OwnPackage::dpkgHasIt(const AgentConfig& c)
+{
+    uds::PackagedFiles::Where where;
+
+    if (!c.system.sysRoot.empty())
+    {
+        where.tools = { toolsDir(c) };
+        where.dpkg = c.system.sysRoot + "/var/lib/dpkg/status";
+        where.rpm.clear();
+    }
+
+    uds::PackagedFiles files("linux", where);
+
+    return files.keeper(OwnUpdate::installDir(c) + "/bin/updraftd", uds::PackagedFiles::Change::Remove) == kDeb;
+}
+
+// It is asked for often, and what brought the program that runs doesn't change while it does.
+bool OwnPackage::isDeb(const AgentConfig& c)
+{
+    if (!c.platform.starts_with("linux-"))
+    {
+        return false;
+    }
+
+    if (!c.system.sysRoot.empty())
+    {
+        return dpkgHasIt(c);
+    }
+
+    static const bool has = dpkgHasIt(c);
+
+    return has;
+}
+
+bool OwnPackage::debIsHeld(const AgentConfig& c)
+{
+    const std::vector<std::string> dirs =
+        c.system.sysRoot.empty() ? std::vector<std::string>() : std::vector{ toolsDir(c) };
+
+    return PackageHolds(PackageManager::Kind::Apt, dirs).now().value_or(std::set<std::string>()).contains(kDeb);
+}
+
 std::string OwnPackage::installer(const AgentConfig& c)
 {
     if (!c.ownUpdate.installer.empty())
     {
         return c.ownUpdate.installer;
+    }
+
+    if (isDeb(c))
+    {
+        return toolsDir(c) + "/apt-get";
     }
 
 #ifdef _WIN32

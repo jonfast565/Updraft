@@ -47,8 +47,13 @@ void Shop::ownPackage()
     REQUIRE(registry->set("HKLM\\Software\\Updraft", "LocalPackage", { "sz", kept }, &why));
     REQUIRE(registry->set("HKLM\\Software\\Updraft", "PackageName", { "sz", "updraft-1.msi" }, &why));
 
-    const std::string package = target + "\n2\n0\n";
+    releaseOwn("9.0.0", "-msi", "Updraft.msi", target + "\n2\n0\n");
+}
+#endif
 
+void Shop::releaseOwn(const std::string& version, const std::string& kind, const std::string& name,
+                      const std::string& package)
+{
     const auto artifact = [](const std::string& platform, const std::string& asset, const std::string& bytes)
     {
         return updraft::base::Json()
@@ -60,23 +65,51 @@ void Shop::ownPackage()
 
     const std::string manifest = updraft::base::Json()
                                      .set("product", OwnUpdate::kId)
-                                     .set("version", "9.0.0")
+                                     .set("version", version)
                                      .set("released", "2026-12-01T10:00:00Z")
                                      .set("artifacts", updraft::base::Json(updraft::base::Json::Array
                                      {
                                          artifact(cfg.platform, "Updraft.upkg", "for the others"),
-                                         artifact(cfg.platform + "-msi", "Updraft.msi", package)
+                                         artifact(cfg.platform + kind, name, package)
                                      }))
                                      .dump();
 
-    f.gh.addAsset("acme", "app", "v9.0.0", "Updraft.msi", package);
-    f.gh.addAsset("acme", "app", "v9.0.0", "Updraft.upkg", "for the others");
-    f.gh.addAsset("acme", "app", "v9.0.0", "updraft.manifest.json", manifest);
-    f.gh.addAsset("acme", "app", "v9.0.0", "updraft.manifest.json.sig",
+    f.gh.addAsset("acme", "app", "v" + version, name, package);
+    f.gh.addAsset("acme", "app", "v" + version, "Updraft.upkg", "for the others");
+    f.gh.addAsset("acme", "app", "v" + version, "updraft.manifest.json", manifest);
+    f.gh.addAsset("acme", "app", "v" + version, "updraft.manifest.json.sig",
                   std::string(Signatures::file(DocumentKind::Release, std::string_view(manifest),
                                                std::string_view(f.keys.secretKey))));
 }
-#endif
+
+void Shop::ownDeb(bool kept)
+{
+    ownAgent();
+    cfg.platform = "linux-x64";
+
+    const std::string target = f.instDir() + "/version";
+    const std::string tools = cfg.system.sysRoot + "/usr/bin/";
+    const std::string running = OwnUpdate::running().toString();
+
+    const auto script = [&](const std::string& name, const std::string& text)
+    {
+        REQUIRE(writeFile(tools + name, "#!/bin/sh\n" + text));
+        fs::permissions(tools + name, fs::perms::owner_all);
+    };
+
+    // each package is a text file: the file to write and what goes into it
+    script("apt-get", "for f; do :; done\n{ read -r at; read -r is; } < \"$f\"\nprintf %s \"$is\" > \"$at\"\n");
+    script("apt-mark", "[ -e " + f.root + "/held ] && echo updraft-agent\nexit 0\n");
+    script("dpkg-query", "shift 2; for p; do echo \"updraft-agent: $p\"; done\n");
+    REQUIRE(writeFile(cfg.system.sysRoot + "/var/lib/dpkg/status", "Package: updraft-agent\n"));
+    REQUIRE((writeFile(target, "1") && writeFile(f.instDir() + "/bin/updraftd", "program")));
+    releaseOwn("9.0.0", "-deb", "updraft-agent_9.deb", target + "\n2\n");
+
+    if (kept)
+    {
+        releaseOwn(running, "-deb", "updraft-agent_1.deb", target + "\n1\n");
+    }
+}
 
 void Shop::desktop() const
 {

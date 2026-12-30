@@ -310,6 +310,14 @@ void AgentEngine::onDownloadFinished(int id)
         return;
     }
 
+    if (!m_job->wayBack.empty())
+    {
+        noteOwnDeb(m_job->from, m_job->wayBack, {});
+        m_job->phase = "install";
+        handOffSelfUpdate(*m_job, installMode(m_job->from, m_job->target));
+        return;
+    }
+
     phasePreflight(*m_job);
 }
 
@@ -330,6 +338,12 @@ void AgentEngine::onDownloadFailed(int id, const base::Error& error)
         failJob("download", "cancelled");
         return;
     } // stopped: no fallback to the full package
+
+    if (!m_job->wayBack.empty())
+    {
+        noWayBack(error.message);
+        return;
+    }
 
     if (!m_job->deltaPath.empty())
     {
@@ -659,6 +673,85 @@ void AgentEngine::requestRestart(const std::string& product)
     }
 }
 
+// The agent's own .deb can be replaced only when the one that is installed is here, to put it back: from its own
+// update, or else from its approved release.
+void AgentEngine::phaseWayBack(Job& j, const std::string& mode)
+{
+    if (OwnPackage::debIsHeld(m_config))
+    {
+        return failJob("install", std::string("somebody holds the package ") + OwnPackage::kDeb + " at its version");
+    }
+
+    if (ownDebIsHere(j))
+    {
+        return handOffSelfUpdate(j, mode);
+    }
+
+    progress(j, "resolve", 1, "Looking for " + j.from + ", to be able to go back to it");
+
+    const ProductConfig* pc = productConfig(j.spec.product);
+
+    const auto verify = [this](const std::string& bytes, const std::string& signature)
+    {
+        return m_trust->trust().verifyRelease(bytes, signature, machineHash(), m_now());
+    };
+
+    const auto onFound = [this, id = j.id](const base::Result<ApprovedPackage::Found>& found)
+    {
+        if (!m_job || m_job->id != id)
+        {
+            return;
+        }
+
+        return found ? downloadWayBack(*m_job, *found) : noWayBack(found.error().message);
+    };
+
+    ApprovedPackage(*m_source, verify)
+        .find({ pc->name, pc->repo, pc->tagPrefix + j.from, j.from, platformFor(pc->name) }, onFound);
+}
+
+bool AgentEngine::ownDebIsHere(const Job& j) const
+{
+    const auto known = base::Json::parse(m_db.setting(kOwnDebs));
+    const std::string& sha = known ? (*known)[j.from].asString() : std::string();
+
+    return !sha.empty() &&
+           base::Crypto::toHex(base::Sha256::file(cachePath(j.spec.product, j.from)).value_or("")) == sha;
+}
+
+void AgentEngine::noteOwnDeb(const std::string& version, const std::string& sha256, const std::string& other)
+{
+    const auto known = base::Json::parse(m_db.setting(kOwnDebs));
+    base::Json now = base::Json::Object{};
+
+    if (known && !other.empty() && known->contains(other))
+    {
+        now.set(other, (*known)[other]);
+    }
+
+    m_db.setSetting(kOwnDebs, now.set(version, base::Text::lower(sha256)).dump());
+}
+
+void AgentEngine::downloadWayBack(Job& j, const ApprovedPackage::Found& found)
+{
+    DownloadRequest request;
+    request.request = m_source->downloadRequest(found.asset);
+    request.destPath = cachePath(j.spec.product, j.from);
+    request.expectedSize = found.artifact.size;
+    request.expectedSha256 = found.artifact.sha256;
+
+    j.wayBack = found.artifact.sha256;
+    base::Fs::remove(request.destPath);
+    progress(j, "download", 0, "Downloading " + j.from + ", to be able to go back to it");
+    j.downloadId = m_downloads.enqueue(request);
+}
+
+void AgentEngine::noWayBack(const std::string& why)
+{
+    failJob("install", "the package of the installed version can't be got, so there would be no way back (" + why +
+                           "). Nothing was changed: install the newer .deb by hand");
+}
+
 void AgentEngine::handOffSelfUpdate(Job& j, const std::string& mode)
 {
     std::string err;
@@ -666,6 +759,11 @@ void AgentEngine::handOffSelfUpdate(Job& j, const std::string& mode)
     {
         failJob("install", err);
         return;
+    }
+
+    if (OwnPackage::isDeb(m_config))
+    {
+        noteOwnDeb(j.spec.version, j.artifact.sha256, j.from); // the way back of the update after this one
     }
 
     record("info", j.spec.product, "handing " + j.from + " -> " + j.spec.version + " to updraft-swap; restarting");
@@ -827,6 +925,12 @@ selfswap::SwapPlan AgentEngine::swapPlan(const Job& j, const std::string& mode) 
     {
         plan.installer = OwnPackage::installer(m_config);
         plan.previous = OwnPackage::installed(m_config);
+    }
+
+    if (OwnPackage::isDeb(m_config) && !plan.installer.empty())
+    {
+        plan.format = "deb";
+        plan.previous = cachePath(j.spec.product, j.from);
     }
 
     plan.system = m_config.system;
@@ -2745,6 +2849,12 @@ void AgentEngine::phaseInstall(Job& j)
 
     if (pc->self)
     {
+        if (platformFor(j.spec.product) != m_config.platform && OwnPackage::isDeb(m_config))
+        {
+            phaseWayBack(j, mode);
+            return;
+        }
+
         handOffSelfUpdate(j, mode);
         return;
     }

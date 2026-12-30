@@ -270,6 +270,41 @@ public:
         }
     }
 
+    // The swap has got this far, and the next agent takes over.
+    static void follow(Shop& shop, bool works)
+    {
+        const std::string said = shop.e->history(20).dump();
+
+        shop.e.reset();
+
+        const updraft::selfswap::SwapDir swap(updraft::selfswap::SwapDir::forStateDir(shop.cfg.stateDir));
+        const std::string wanted = works ? "starting" : "rolledBack";
+
+        const auto done = [&]
+        {
+            const auto st = swap.readState();
+
+            return st && updraft::selfswap::Phases::name(st->phase) == wanted;
+        };
+
+        REQUIRE_MESSAGE(updraft::test::Wait::waitFor(done, 30000), said);
+        CHECK_EQ(readAll(shop.f.instDir() + "/version"), works ? "2" : "1");
+        CHECK_EQ(shop.file(), "old"); // nothing touched the files that the system's installer keeps
+        shop.e = std::make_unique<TestEngine>(shop.cfg);
+
+        std::string why;
+
+        REQUIRE_MESSAGE(shop.e->start(&why), why);
+
+        const auto isSwapGone = [&]
+        {
+            return !fs::exists(swap.path);
+        };
+
+        REQUIRE(updraft::test::Wait::waitFor(isSwapGone, 30000));
+        CHECK_EQ(shop.f.installed(shop.e->db(), OwnUpdate::kId), works ? "9.0.0" : OwnUpdate::running().toString());
+    }
+
     void theAgentFromItsPackage()
     {
         for (const bool works : { true, false })
@@ -280,34 +315,49 @@ public:
             shop.f.setPolicy(1, "9.0.0");
             shop.cfg.ownUpdate.timeoutMs = works ? 30000 : 1500;
             shop.start();
-            shop.e.reset();
+            follow(shop, works);
+        }
+    }
 
-            const updraft::selfswap::SwapDir swap(updraft::selfswap::SwapDir::forStateDir(shop.cfg.stateDir));
-            const std::string wanted = works ? "starting" : "rolledBack";
+    // From its .deb: the newer .deb, and the approved one of the version that runs is fetched first, to go back to.
+    void theAgentFromItsDeb()
+    {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the stand-ins are shell scripts");
+#endif
 
-            const auto done = [&]
-            {
-                const auto st = swap.readState();
+        for (const bool works : { true, false })
+        {
+            Shop shop;
 
-                return st && updraft::selfswap::Phases::name(st->phase) == wanted;
-            };
+            shop.ownDeb(true);
+            shop.f.setPolicy(1, "9.0.0");
+            shop.cfg.ownUpdate.timeoutMs = works ? 30000 : 1500;
+            shop.start();
+            follow(shop, works);
+        }
+    }
 
-            REQUIRE(updraft::test::Wait::waitFor(done, 30000));
-            CHECK_EQ(readAll(shop.f.instDir() + "/version"), works ? "2" : "1");
-            CHECK_EQ(shop.file(), "old"); // nothing touched the files that Windows Installer keeps
-            shop.e = std::make_unique<TestEngine>(shop.cfg);
+    void theDebStaysWithoutAWayBack()
+    {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the stand-ins are shell scripts");
+#endif
 
-            std::string why;
+        for (const bool held : { true, false })
+        {
+            Shop shop;
 
-            REQUIRE_MESSAGE(shop.e->start(&why), why);
+            shop.ownDeb(held); // held by a person, or the release of the version that runs is gone
+            REQUIRE((!held || writeFile(shop.f.root + "/held", "yes")));
+            shop.f.setPolicy(1, "9.0.0");
+            shop.start();
+            CHECK_EQ(readAll(shop.f.instDir() + "/version"), "1");
+            CHECK(!fs::exists(updraft::selfswap::SwapDir::forStateDir(shop.cfg.stateDir)));
 
-            const auto isSwapGone = [&]
-            {
-                return !fs::exists(swap.path);
-            };
+            const std::string said = shop.e->history(20).dump();
 
-            REQUIRE(updraft::test::Wait::waitFor(isSwapGone, 30000));
-            CHECK_EQ(shop.f.installed(shop.e->db(), OwnUpdate::kId), works ? "9.0.0" : OwnUpdate::running().toString());
+            CHECK_MESSAGE(updraft::base::Text::contains(said, held ? "somebody holds" : "by hand"), said);
         }
     }
 
@@ -1311,6 +1361,8 @@ UPDRAFT_CASE(TstPortal, whyNot)
 UPDRAFT_CASE(TstPortal, theAgentItself)
 UPDRAFT_CASE(TstPortal, theConsoleFromTheAgentsPackage)
 UPDRAFT_CASE(TstPortal, theAgentFromItsPackage)
+UPDRAFT_CASE(TstPortal, theAgentFromItsDeb)
+UPDRAFT_CASE(TstPortal, theDebStaysWithoutAWayBack)
 UPDRAFT_CASE(TstPortal, whenTheAgentStaysAsItIs)
 UPDRAFT_CASE(TstPortal, agentJsonsProductsAreNotThePortals)
 UPDRAFT_CASE(TstPortal, withdrawn)

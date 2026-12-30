@@ -3,7 +3,7 @@
 // | Description: What a release manifest is built from: packages, vendor downloads, notes, deltas    |
 // |              and requirements.                                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/publish/Export.h"
@@ -25,6 +25,7 @@ struct UPDRAFT_PUBLISH_EXPORT ManifestInput
     std::vector<std::string> packages; // .upkg files, one per platform; product+version must agree
     // {platform, .msi file}: the package as Windows Installer has it, for agents that came that way (OwnPackage)
     std::vector<std::pair<std::string, std::string>> windowsInstallers;
+    std::vector<std::pair<std::string, std::string>> linuxInstallers; // the same with a .deb
     std::string notesMarkdown;
     std::string minAgent;    // optional semver
     std::string upgradeFrom; // optional version range, e.g. ">=1.0.0"

@@ -205,6 +205,13 @@ std::string SystemWords::reason(const std::string& why)
         return "it would cut off " + why.substr(9);
     }
 
+    if (why.starts_with("of-package: "))
+    {
+        const std::string package = why.substr(12);
+
+        return package == "?" ? "a system package may own the file" : "it belongs to the system package " + package;
+    }
+
     if (why.starts_with("needs-package: "))
     {
         return "it needs the package " + why.substr(15);

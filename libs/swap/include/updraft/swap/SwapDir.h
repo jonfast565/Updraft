@@ -2,7 +2,7 @@
 // | File:        SwapDir.h                                                                           |
 // | Description: Files of a swap directory.                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -55,12 +55,13 @@ struct UPDRAFT_SWAP_EXPORT SwapDir
 
     std::string confirmed() const { return path + "/confirmed"; } // written by the new agent
 
-    std::string newPackage() const { return path + "/new.msi"; } // updates by Windows Installer only
+    // Updates by the system's own installer only, which goes by the ending: "msi" or "deb".
+    std::string newPackage(const std::string& format) const { return path + "/new." + format; }
 
-    std::string previousPackage() const { return path + "/previous.msi"; }
+    std::string previousPackage(const std::string& format) const { return path + "/previous." + format; }
 
     // Beside this directory, so that it stays for whoever looks into a failure.
-    std::string packageLog(bool goingBack) const;
+    std::string packageLog(const std::string& format, bool goingBack) const;
 
     std::string helperCopy() const; // where the agent copies updraft-swap
 

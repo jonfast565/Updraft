@@ -29,6 +29,7 @@
 #include "updraft/uds/Compiler.h"
 #include "updraft/uds/Target.h"
 
+#include <filesystem>
 #include <map>
 #include <string>
 #include <vector>
@@ -369,16 +370,68 @@ public:
     }
 #endif
 
-    // An update by Windows Installer: 1 is installed, the package of 2 ends with `code`.
-    std::string packages(const std::string& name, int code, bool healthy, SwapState* state)
+    // apt-get and dpkg as shell scripts, with the same text files as msi_stand_in.cpp for packages. After a "9" apt-get
+    // does nothing any more, like the real one after a dpkg that was cut short.
+    static std::string aptStandIn(const std::string& folder)
     {
-        const std::string folder = root + "/msi-" + name;
+        const std::string text =
+            "#!/bin/sh\nfor f; do :; done\n{ read -r at; read -r is; read -r code; } < \"$f\"\n"
+            "echo \"${0##*/} self=$UPDRAFT_SELF_UPDATE $*\" | sed \"s|/[^ ]*/||g\" >> \"$at.calls\"\n";
+        const std::string apt = folder + "/apt-get";
+
+        REQUIRE(writeFile(apt, text + "[ -e \"$at.cut\" ] && exit 100\n[ \"$code\" = 9 ] && touch \"$at.cut\" && "
+                                      "echo 5 > \"$at\" && exit 100\nprintf %s \"$is\" > \"$at\"\n"));
+        REQUIRE(writeFile(folder + "/dpkg", text + "printf %s \"$is\" > \"$at\"\n"));
+
+        for (const std::string& tool : { apt, folder + "/dpkg" })
+        {
+            std::filesystem::permissions(tool, std::filesystem::perms::owner_all);
+        }
+
+        return apt;
+    }
+
+    void aptUpdates()
+    {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the stand-ins are shell scripts");
+#endif
+
+        static const std::string options =
+            "-y -q -o DPkg::Lock::Timeout=0 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold ";
+        SwapState state;
+
+        UPDRAFT_COMPARE(packages("good", 0, true, &state, "deb"), std::string("2"));
+        UPDRAFT_COMPARE(Phases::name(state.phase), std::string("committed"));
+        UPDRAFT_COMPARE(calls, "apt-get self=1 " + options + "install new.deb\n");
+
+        UPDRAFT_COMPARE(packages("unhealthy", 0, false, &state, "deb"), std::string("1"));
+        UPDRAFT_COMPARE(Phases::name(state.phase), std::string("rolledBack"));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(calls, "--allow-downgrades --reinstall install previous.deb"),
+                        calls);
+
+        UPDRAFT_COMPARE(packages("cut", 9, true, &state, "deb"), std::string("1"));
+        UPDRAFT_COMPARE(Phases::name(state.phase), std::string("rolledBack"));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(state.error, "apt-get ended with 100"), state.error);
+        REQUIRE_MESSAGE(!::updraft::base::Text::contains(state.error, "incomplete"), state.error);
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(calls, "dpkg self=1 --force-downgrade"), calls);
+
+        UPDRAFT_COMPARE(packages("changed", 0, true, &state, "deb"), std::string("1"));
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(state.error, "not the approved one"), state.error);
+        REQUIRE_MESSAGE(!::updraft::base::Text::contains(calls, "new.deb"), calls);
+    }
+
+    // An update by Windows Installer: 1 is installed, the package of 2 ends with `code`.
+    std::string packages(const std::string& name, int code, bool healthy, SwapState* state,
+                         const std::string& format = "msi")
+    {
+        const std::string folder = root + "/" + format + "-" + name;
         const std::string target = folder + "/version";
         const SwapDir dir(folder + "/state/swap");
 
         REQUIRE(::updraft::test::Dir().mkpath(dir.path));
         REQUIRE(writeFile(target, "1"));
-        REQUIRE(writeFile(dir.previousPackage(), target + "\n1\n0\n"));
+        REQUIRE(writeFile(dir.previousPackage(format), target + "\n1\n0\n"));
 
         const std::string text = target + "\n2\n" + std::to_string(code) + "\n";
 
@@ -388,7 +441,8 @@ public:
         plan.product = "updraft";
         plan.package = folder + "/package.upkg";
         plan.to = "2.0.0";
-        plan.installer = MSI_STAND_IN;
+        plan.format = format;
+        plan.installer = format == "deb" ? aptStandIn(folder) : std::string(MSI_STAND_IN);
         plan.busyMs = 300;
         plan.sha256 = name == "changed" ? std::string(64, 'a') : ::updraft::base::Crypto::sha256Hex(text);
         plan.confirmTimeoutMs = 500;
@@ -642,6 +696,7 @@ UPDRAFT_CASE(TstSwap, untrustedSwapDirectoryIsNotFollowed)
 #endif
 UPDRAFT_CASE(TstSwap, windowsInstallerUpdates)
 UPDRAFT_CASE(TstSwap, windowsInstallerGoesBack)
+UPDRAFT_CASE(TstSwap, aptUpdates)
 UPDRAFT_CASE(TstSwap, agentThatDoesNotExitChangesNothing)
 UPDRAFT_CASE(TstSwap, crashAtEveryPhaseResumesToOldOrNew)
 UPDRAFT_CASE(TstSwap, helperBinaryResumesFromTheDirectory)

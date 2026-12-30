@@ -3,12 +3,13 @@
 // | Description: How a compiled script is to run: system, folders, mode, language, answers and       |
 // |              chosen sections.                                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/uds/FaultInjection.h"
 #include "updraft/uds/Host.h"
 #include "updraft/uds/JournalSink.h"
+#include "updraft/uds/PackagedFiles.h"
 #include "updraft/uds/SystemContext.h"
 #include "updraft/uds_runtime/Export.h"
 
@@ -51,6 +52,7 @@ struct UPDRAFT_UDS_RUNTIME_EXPORT RunOptions
     std::int64_t maxSteps = 50'000'000;
     JournalSink* journalSink = nullptr; // not owned; default: in memory
     Host* host = nullptr;               // not owned; default: headless
+    PackagedFiles* packaged = nullptr;  // not owned; default: this system's, and none in a sandbox
     FaultInjection fault;
 };
 

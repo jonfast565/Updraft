@@ -4,7 +4,7 @@
 // |              agent's parser accepts (the result is round-tripped through Manifest::fromJson      |
 // |              before being returned).                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Error.h"
@@ -35,6 +35,7 @@ private:
 
     std::string addPackage(const std::string& path); // "" or why it was refused
     std::string addWindowsInstaller(const std::string& platform, const std::string& path);
+    std::string addLinuxInstaller(const std::string& platform, const std::string& path);
     std::string addFile(const std::string& platform, const std::string& path);
     std::string addExternal(const ExternalInput& e);
     std::string addDelta(const std::string& fromVersion, const std::string& path);

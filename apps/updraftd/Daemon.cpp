@@ -53,7 +53,7 @@ base::CommandLine Daemon::commandLine()
     line.sayVersion();
     line.positionals(
         0, 1,
-        "[install-service | uninstall-service | restart-service | keep-updated | enrol | fingerprint | prepare-state | settings-apply | setting-choices | proxmox-setup | protect-dnsmasq]");
+        "[install-service | uninstall-service | restart-service | keep-updated | enrol | fingerprint | held-packages | prepare-state | settings-apply | setting-choices | proxmox-setup | protect-dnsmasq]");
     line.add({ "config", "file", "Agent configuration (JSON); default: " + base::AppPaths::configFile(Scope::System) })
         .add({ "foreground", "", "Run in the foreground (default; for launchd/systemd/dev)" })
         .add({ "daemonize", "", "Detach from the terminal (POSIX; for systems without a service manager)" })
@@ -163,6 +163,11 @@ int Daemon::command(const base::CommandLine& c, const std::string& name)
     if (name == "enrol")
     {
         return enrol(c, scope);
+    }
+
+    if (name == "held-packages")
+    {
+        return heldPackages(configFile(c));
     }
 
     if (name == "fingerprint")
@@ -711,22 +716,48 @@ int Daemon::writeService(Scope scope, const std::string& path, const std::string
 }
 #endif
 
-// Without the agent nobody would lift its holds, and those packages would get no updates ever again.
-void Daemon::letGoOfPackages(const std::string& configPath)
+// The state database of this configuration, if there is one.
+bool Daemon::openState(const std::string& configPath, StateDb* db, std::string* manager)
 {
     std::string why;
     const auto log = [](const std::string&, const std::string&) {};
     const auto cfg = CentralSettings::load(configPath, &why, log, false);
     const std::string file = cfg ? cfg->stateDir + "/updraft.db" : std::string();
+
+    *manager = cfg ? cfg->osPackages.manager : std::string();
+
+    return !file.empty() && base::Fs::existsAny(file) && db->open(file);
+}
+
+// Without the agent nobody would lift its holds, and those packages would get no updates ever again. Not while the
+// agent's own .deb is being removed: dpkg is busy then, and the package's script lifts them as soon as it isn't.
+void Daemon::letGoOfPackages(const std::string& configPath)
+{
+    StateDb db;
+    std::string manager;
+    if (openState(configPath, &db, &manager))
+    {
+        PackageHolds::liftAll(PackageRunner::readPins(db.setting(PackageRunner::kPins)), manager);
+        db.setSetting(PackageRunner::kPins, {});
+    }
+}
+
+int Daemon::heldPackages(const std::string& configPath)
+{
     StateDb db;
 
-    if (file.empty() || !base::Fs::existsAny(file) || !db.open(file))
+    std::string manager;
+    if (!openState(configPath, &db, &manager))
     {
-        return;
+        return 0;
     }
 
-    PackageHolds::liftAll(PackageRunner::readPins(db.setting(PackageRunner::kPins)), cfg->osPackages.manager);
-    db.setSetting(PackageRunner::kPins, {});
+    for (const std::string& name : PackageRunner::readPins(db.setting(PackageRunner::kPins)))
+    {
+        std::cout << name << "\n";
+    }
+
+    return 0;
 }
 
 int Daemon::installService(const std::string& configPath, Scope scope, bool remove)

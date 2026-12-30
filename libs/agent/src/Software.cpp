@@ -330,13 +330,12 @@ void AgentEngine::notePart(const std::string& id, const std::string& dir, const 
 
 std::string AgentEngine::platformFor(const std::string& product) const
 {
-    return product == OwnUpdate::kId && m_own && OwnPackage::isIt(m_config) ? OwnPackage::platform(m_config)
-                                                                            : m_config.platform;
+    return product == OwnUpdate::kId && m_own ? OwnPackage::platform(m_config) : m_config.platform;
 }
 
 std::optional<ExternalResult> AgentEngine::openPart(const std::string& product) const
 {
-    if (platformFor(product) != m_config.platform)
+    if (product == OwnUpdate::kId && m_own && OwnPackage::isIt(m_config))
     {
         return openOwnProgram();
     }

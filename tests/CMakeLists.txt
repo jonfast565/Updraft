@@ -360,6 +360,7 @@ updraft_add_test(tst_fuzz_terminal SOURCES fuzz/TstFuzzTerminal.cpp LIBS Updraft
 updraft_add_test(tst_manage SOURCES manage/TstManage.cpp manage/FakeMachine.h manage/Rig.h manage/World.h LIBS Updraft::manage Updraft::desk_net Updraft::desk_relay updraft_testsupport)
 updraft_add_test(tst_manage_broker SOURCES manage/AgentRig.cpp manage/TstManageBroker.cpp manage/FakeMachine.h manage/Rig.h manage/World.h LIBS Updraft::manage Updraft::agent Updraft::desk_net Updraft::desk_relay updraft_testsupport)
 updraft_add_test(tst_managed_system SOURCES agent/Heard.cpp agent/ManagedSystemFake.cpp agent/TstManagedSystem.cpp LIBS Updraft::agent updraft_testsupport)
+updraft_add_test(tst_fuzz_tools SOURCES fuzz/TstFuzzTools.cpp LIBS Updraft::agent Updraft::uds_runtime Updraft::fleet)
 updraft_add_test(tst_fuzz_manage SOURCES fuzz/TstFuzzManage.cpp LIBS Updraft::manage Updraft::agent Updraft::fleet)
 updraft_add_test(tst_terminal SOURCES terminal/TstTerminal.cpp LIBS Updraft::terminal Updraft::agent Updraft::desk_net Updraft::desk_relay updraft_testsupport)
 if(TARGET updraft_terminal_screen)   # with the console, which needs libvterm
@@ -445,6 +446,7 @@ updraft_add_test(tst_fuzz_uds_form SOURCES fuzz/tst_fuzz_uds_form.cpp LIBS Updra
 updraft_add_test(tst_uds_lexer SOURCES uds/TstUdsLexer.cpp LIBS Updraft::uds_lang)
 updraft_add_test(tst_uds_run SOURCES uds/TstUdsRun.cpp uds/UdsRunRecordingHost.cpp LIBS Updraft::uds_runtime Updraft::uds_persist)
 target_compile_definitions(tst_uds_run PRIVATE CMAKE_COMMAND_PATH="${CMAKE_COMMAND}")
+updraft_add_test(tst_packaged_files SOURCES uds/TstPackagedFiles.cpp LIBS Updraft::uds_runtime Updraft::uds_lang)
 updraft_add_test(tst_uds_probe SOURCES uds/TstUdsProbe.cpp LIBS Updraft::uds_runtime)
 updraft_add_test(tst_uds_textedit SOURCES uds/Ini.cpp uds/TstUdsTextEdit.cpp LIBS Updraft::uds_runtime)
 updraft_add_test(tst_uds_platform SOURCES uds/TstUdsPlatform.cpp LIBS Updraft::mac_apps Updraft::uds_runtime Updraft::uds_lang)

@@ -40,11 +40,14 @@ file() { [ -f "$OUT/$1/$2" ] && printf '%s\n' "$OUT/$1/$2" || true; }
 
 # One manifest over a product's files on every platform. Whatever fails here ends it all: a part left out would stay old unnoticed.
 manifest() {   # product
-  local product=$1 p system f spec args=()
+  local product=$1 p system arch f spec args=()
   for p in $PLATFORMS; do
     case $p in mac-arm64) system=macos-arm64 ;; old-systems) continue ;; *) system=$p ;; esac
+    case $p in *-arm64) arch=arm64 ;; *) arch=amd64 ;; esac
     f="$(file "$p" "$product-$VERSION-$system.upkg")"; [ -z "$f" ] || args+=("$f")
     f="$(file "$p" "Updraft-$VERSION-$p.msi")"; [ "$product" != updraft ] || [ -z "$f" ] || args+=(--windows-installer "$p=$f")
+    f="$(file "$p" "updraft-agent_${VERSION}_$arch.deb")"
+    [ "$product" != updraft ] || [ -z "$f" ] || args+=(--linux-installer "$p=$f")
     f="$(file "$p" "$product-$VERSION-$system.dmg")"; [ -n "$f" ] || continue
     spec="$MANIFESTS/$product-$p.json"
     "$CTL" external add "$f" --type dmg --platform "$system" -o "$spec" >/dev/null || die "$f can't be published"

@@ -221,6 +221,11 @@ OpOutcome opRMDir(OpEnv& env, const OpArgs& a)
         return OpOutcome::fail("refusing to recursively remove " + path);
     }
 
+    if (const std::string why = env.packaged().folderRefusal(path); !why.empty())
+    {
+        return OpOutcome::fail(why);
+    }
+
     const std::string backup = env.journal.newBackupPath(Files::fileName(path));
 
     if (!env.record("RMDir", { path }, Undo::List
@@ -242,6 +247,15 @@ OpOutcome opRMDir(OpEnv& env, const OpArgs& a)
     return {};
 }
 
+std::string moveRefusal(OpEnv& env, const std::string& from, const std::string& to)
+{
+    const bool folder = Files::isDir(from) && !Files::isLink(from);
+    const std::string why =
+        folder ? env.packaged().folderRefusal(from) : env.packaged().refusal(from, PackagedFiles::Change::Remove);
+
+    return why.empty() ? env.packaged().refusal(to, PackagedFiles::Change::Edit) : why;
+}
+
 OpOutcome opRename(OpEnv& env, const OpArgs& a)
 {
     const std::string from = env.path(a.a[0]);
@@ -261,6 +275,11 @@ OpOutcome opRename(OpEnv& env, const OpArgs& a)
     if (Files::existsAny(to))
     {
         return OpOutcome::fail("rename target " + to + " already exists");
+    }
+
+    if (const std::string why = moveRefusal(env, from, to); !why.empty())
+    {
+        return OpOutcome::fail(why);
     }
 
     Undo::List undo;
@@ -425,6 +444,14 @@ OpOutcome opChmod(OpEnv& env, const OpArgs& a)
         return OpOutcome::fail(path + " does not exist");
     }
 
+    // rights are those of what a link leads to
+    std::error_code ec;
+    const std::string meant = Files::isLink(path) ? Fs::utf8(fs::canonical(Fs::path(path), ec)) : path;
+    if (const std::string why = env.packaged().refusal(meant, PackagedFiles::Change::Edit); !why.empty())
+    {
+        return OpOutcome::fail(why);
+    }
+
     if (!env.record("Chmod", { path, a.a[1] }, Undo::List
     {
         Undo::chmod(path, Files::modeOf(path))
@@ -559,6 +586,16 @@ bool removePathJournaled(OpEnv& env, const std::string& op, const std::string& p
     if (!Files::existsAny(path))
     {
         return true;
+    }
+
+    if (const std::string why = env.packaged().refusal(path, PackagedFiles::Change::Remove); !why.empty())
+    {
+        if (err)
+        {
+            *err = why;
+        }
+
+        return false;
     }
 
     Undo::List undo;

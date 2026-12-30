@@ -5,13 +5,14 @@
 // |              resolve -> download -> verify -> preflight -> install -> health check -> commit (or |
 // |              automatic rollback).                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AccountKeeper.h"
 #include "updraft/agent/AdminTerms.h"
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/AgentIo.h"
+#include "updraft/agent/ApprovedPackage.h"
 #include "updraft/agent/BackgroundFact.h"
 #include "updraft/agent/BootServer.h"
 #include "updraft/agent/BundleRunner.h"
@@ -358,6 +359,7 @@ public:
     void removeListener(int id);
 
 private:
+    static constexpr const char* kOwnDebs = "own.debs"; // version -> SHA-256 of the agent's packages in the cache
     struct Job;
 
     struct Spec
@@ -817,6 +819,11 @@ private:
         m_cpuAtLastReport; // processor load is measured between two reports, so the first report has none
     void requestRestart(const std::string& product);
     // Self-update hand-off to updraft-swap (see updraft/swap/Swap.h)
+    void phaseWayBack(Job& j, const std::string& mode);
+    void downloadWayBack(Job& j, const ApprovedPackage::Found& found);
+    void noWayBack(const std::string& why);
+    bool ownDebIsHere(const Job& j) const;
+    void noteOwnDeb(const std::string& version, const std::string& sha256, const std::string& other);
     void handOffSelfUpdate(Job& j, const std::string& mode);
     void selfUpdateLog(const std::string& level, const std::string& product, const std::string& message) override;
     void selfUpdateEvent(const std::string& name, const base::Json& params) override;

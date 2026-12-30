@@ -137,12 +137,13 @@ bool SelfUpdate::prepareDir(const SwapDir& d, std::string* err) const
     return true;
 }
 
-// Windows Installer forgets its copy of the old package as soon as the new one is installed.
+// The way back must not depend on the system: Windows Installer forgets its copy of the old package as soon as the new
+// one is installed, and dpkg has none.
 bool SelfUpdate::keepPrevious(const SwapPlan& plan, const SwapDir& d, std::string* err)
 {
     std::error_code ec;
 
-    std::filesystem::copy_file(base::Fs::path(plan.previous), base::Fs::path(d.previousPackage()), ec);
+    std::filesystem::copy_file(base::Fs::path(plan.previous), base::Fs::path(d.previousPackage(plan.format)), ec);
 
     if (ec)
     {

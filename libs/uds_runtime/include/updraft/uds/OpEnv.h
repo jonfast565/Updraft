@@ -3,13 +3,14 @@
 // | Description: What a script operation works with: options, program, journal, variables, install   |
 // |              log and warnings.                                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/uds/Host.h"
 #include "updraft/uds/InstallLogEntry.h"
 #include "updraft/uds/Journal.h"
 #include "updraft/uds/OpOutcome.h"
+#include "updraft/uds/PackagedFiles.h"
 #include "updraft/uds/Program.h"
 #include "updraft/uds/RunOptions.h"
 #include "updraft/uds/Undo.h"
@@ -34,7 +35,8 @@ public:
           journal(j),
           sys(s),
           vars(v),
-          installLog(log)
+          installLog(log),
+          m_packaged(s.sysRoot.empty() ? PackagedFiles::ofThisSystem() : PackagedFiles::none())
     {}
 
     const RunOptions& opt;
@@ -102,6 +104,10 @@ public:
     // Whether p (any slashes) is the install folder or in it. Such an entry is this product's own, also when an
     // earlier version made it, so an upgrade records it again.
     bool insideInstDir(const std::string& p) const;
+
+    // Which files are a system package's, and so not for a script to change.
+    PackagedFiles& packaged() { return opt.packaged ? *opt.packaged : m_packaged; }
+
     // First unused "<path>.updraft-old-<n>" name for moving a locked file aside.
     static std::string asideName(const std::string& p);
     // Delete a file that was moved aside; when it is still locked, keep it in the install log (`pending_delete`),
@@ -109,6 +115,7 @@ public:
     void deferCleanup(const std::string& aside);
 
 private:
+    PackagedFiles m_packaged;
     int lastSeq = 0;
     std::vector<std::string> pendingDirs; // directories created by beginWrite(), logged once the op completes
     std::string journalError;

@@ -2,6 +2,7 @@
 
 #include "updraft/base/Fs.h"
 #include "updraft/uds/Files.h"
+#include "updraft/uds/PackagedFiles.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -72,6 +73,14 @@ int InstallLogs::removeStale(const InstallLog& oldLog, const InstallLog& newLog)
         keep.insert({ entry.kind, entry.target });
     }
 
+    uds::PackagedFiles packaged = uds::PackagedFiles::ofThisSystem();
+
+    // one that a system package brought since then isn't this product's any more
+    const auto isOurs = [&](const std::string& path)
+    {
+        return packaged.refusal(path, uds::PackagedFiles::Change::Remove).empty();
+    };
+
     std::vector<std::string> dirs;
     int removed = 0;
 
@@ -83,7 +92,7 @@ int InstallLogs::removeStale(const InstallLog& oldLog, const InstallLog& newLog)
         }
 
         const bool isFile = entry.kind == "file" || entry.kind == "symlink" || entry.kind == "pending_delete";
-        if (isFile && uds::Files::removeFileOrLink(entry.target))
+        if (isFile && isOurs(entry.target) && uds::Files::removeFileOrLink(entry.target))
         {
             ++removed;
         }

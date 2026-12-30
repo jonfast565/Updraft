@@ -74,6 +74,16 @@ std::string ManifestBuilder::addWindowsInstaller(const std::string& platform, co
     return addFile(platform + "-msi", path);
 }
 
+std::string ManifestBuilder::addLinuxInstaller(const std::string& platform, const std::string& path)
+{
+    if (!platform.starts_with("linux-") || !path.ends_with(".deb"))
+    {
+        return path + ": a .deb for a Linux platform is expected";
+    }
+
+    return addFile(platform + "-deb", path);
+}
+
 std::string ManifestBuilder::addFile(const std::string& platform, const std::string& path)
 {
     if (!m_platforms.insert(platform).second)
@@ -274,6 +284,14 @@ base::Result<BuiltManifest> ManifestBuilder::build(const ManifestInput& in, std:
     for (const auto& [platform, path] : in.windowsInstallers)
     {
         if (std::string why = builder.addWindowsInstaller(platform, path); !why.empty())
+        {
+            return refuse(why);
+        }
+    }
+
+    for (const auto& [platform, path] : in.linuxInstallers)
+    {
+        if (std::string why = builder.addLinuxInstaller(platform, path); !why.empty())
         {
             return refuse(why);
         }

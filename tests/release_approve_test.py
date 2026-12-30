@@ -77,7 +77,7 @@ class Place:
         self.git("push", "-q", "origin", "updates")
         self.git("checkout", "-q", "main")
 
-    def files(self):   # packages with one small file, and an .msi and a .dmg that nobody opens
+    def files(self):   # packages with one small file, and an .msi, a .deb and a .dmg that nobody opens
         for platform, system in (("linux-x64", "linux-x64"), ("windows-x64", "windows-x64"), ("mac-arm64", "macos-arm64")):
             to = self.out / platform
             to.mkdir(parents=True)
@@ -87,6 +87,7 @@ class Place:
                     continue
                 self.package(product, system, to / f"{product}-{VERSION}-{system}.upkg")
         (self.out / f"windows-x64/Updraft-{VERSION}-windows-x64.msi").write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"x" * 500)
+        (self.out / f"linux-x64/updraft-agent_{VERSION}_amd64.deb").write_bytes(b"!<arch>\n" + b"x" * 500)
         (self.out / "SHA256SUMS").write_text("".join(f"{'0' * 64}  {f.name}\n" for f in sorted(self.out.rglob("*")) if f.is_file()))
 
     def package(self, product, system, to):
@@ -123,7 +124,7 @@ def main():
         place.approve()
         manifests = place.out / "manifests"
         agent = json.loads((manifests / "updraft.manifest.json").read_text())
-        assert {a["platform"] for a in agent["artifacts"]} == {"linux-x64", "windows-x64", "windows-x64-msi", "macos-arm64"}, agent
+        assert {a["platform"] for a in agent["artifacts"]} == {"linux-x64", "linux-x64-deb", "windows-x64", "windows-x64-msi", "macos-arm64"}, agent
         fleet = json.loads((manifests / "updraft-fleet.manifest.json").read_text())
         assert {a["platform"] for a in fleet["artifacts"]} == {"linux-x64", "windows-x64", "macos-arm64"}, fleet
         assert "updraft-fleet.manifest.json.sig" in (place.at / "gh.log").read_text()

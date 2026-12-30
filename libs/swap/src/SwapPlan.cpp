@@ -52,7 +52,7 @@ Json SwapPlan::toJson() const
 
     if (!installer.empty())
     {
-        json.set("installer", installer).set("previous", previous).set("busyMs", busyMs);
+        json.set("installer", installer).set("format", format).set("previous", previous).set("busyMs", busyMs);
     }
 
     if (system)
@@ -81,6 +81,7 @@ std::optional<SwapPlan> SwapPlan::fromJson(const Json& o, std::string* err)
     plan.sha256 = Read::str(o["sha256"]);
 
     plan.installer = Read::str(o["installer"]);
+    plan.format = Read::str(o["format"]) == "deb" ? "deb" : "msi";
     plan.previous = Read::str(o["previous"]);
     plan.busyMs = Read::toInt(o["busyMs"], plan.busyMs);
 

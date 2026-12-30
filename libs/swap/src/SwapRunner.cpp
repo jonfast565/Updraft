@@ -215,7 +215,7 @@ bool SwapRunner::waitAndInstall(SwapState& s, const SwapPlan& plan)
 
 bool SwapRunner::installPackage(SwapState& s, const SwapPlan& plan)
 {
-    s.error = PackageRun(m_dir, plan).install(&s.warnings);
+    s.error = PackageRun::of(m_dir, plan)->install(&s.warnings);
 
     if (!s.error.empty())
     {
@@ -230,7 +230,7 @@ bool SwapRunner::installPackage(SwapState& s, const SwapPlan& plan)
 
 void SwapRunner::putPackageBack(SwapState& s, const SwapPlan& plan)
 {
-    if (const std::string why = PackageRun(m_dir, plan).putBack(&s.warnings); !why.empty())
+    if (const std::string why = PackageRun::of(m_dir, plan)->putBack(&s.warnings); !why.empty())
     {
         s.error += "; rollback incomplete: " + why;
     }

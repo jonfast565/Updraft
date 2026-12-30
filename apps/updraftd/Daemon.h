@@ -11,6 +11,7 @@
 #include "updraft/agent/TerminalBroker.h"
 #include "updraft/base/CommandLine.h"
 #include "updraft/io/EventLoop.h"
+#include "updraft/state/StateDb.h"
 
 #include <csignal>
 #include <functional>
@@ -64,7 +65,9 @@ private:
     static bool putBack(const std::string& configPath, Lives* lives, const std::string& why);
     static int runLoop(io::EventLoop& loop, const std::function<int()>& serve, bool underScm);
     static int installService(const std::string& configPath, Scope scope, bool remove);
+    static bool openState(const std::string& configPath, StateDb* db, std::string* manager);
     static void letGoOfPackages(const std::string& configPath);
+    static int heldPackages(const std::string& configPath); // those the agent holds at their version, one on each line
     static int writeService(Scope scope, const std::string& path, const std::string& text); // and says how to enable it
     static std::string serviceText(const ServiceSpec& s);
     static void watchSignals(io::EventLoop& loop);

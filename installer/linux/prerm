@@ -13,4 +13,12 @@ service() {
 }
 if [ -d /run/systemd/system ]; then service stop || true; fi
 systemctl disable updraftd.service >/dev/null 2>&1 || true
+# What the agent holds at its version would get no updates ever again. dpkg is busy until this removal is done, so they are let go after it.
+HELD=$(/usr/lib/updraft/agent/bin/updraftd held-packages --config /etc/updraft/agent.json 2>/dev/null) || HELD=
+if [ -n "$HELD" ]; then
+    LIFT='n=0; until apt-mark unhold "$@" >/dev/null 2>&1; do n=$((n + 1)); [ $n -lt 120 ] || exit 1; sleep 5; done'
+    if [ -d /run/systemd/system ]; then systemd-run --quiet --collect --no-block sh -c "$LIFT" sh $HELD || true
+    else setsid sh -c "$LIFT" sh $HELD >/dev/null 2>&1 </dev/null & fi
+fi
 /usr/lib/updraft/agent/bin/updraftd uninstall-service --config /etc/updraft/agent.json || true
+rm -rf /usr/lib/updraft/agent/window   # the agent put its window there; dpkg does not know of it

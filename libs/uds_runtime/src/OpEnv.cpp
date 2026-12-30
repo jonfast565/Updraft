@@ -160,6 +160,16 @@ bool OpEnv::protectFile(const std::string& path, Undo::List* undo, std::string* 
         return fail(" is a directory");
     }
 
+    if (const std::string why = packaged().refusal(path, PackagedFiles::Change::Edit); !why.empty())
+    {
+        if (err)
+        {
+            *err = why;
+        }
+
+        return false;
+    }
+
     if (!Files::exists(path))
     {
         undo->push_back(Undo::removeFile(path));
