@@ -53,13 +53,13 @@ void SettingsBook::read(std::string_view shown)
 {
     const Json parsed = Json::parse(shown).value_or(Json());
 
+    const base::PathBuilder* paths = base::PathBuilder::named(parsed["paths"].asString());
+
     m_root = parsed["root"].asString();
     m_problem = parsed.isNull() ? "The settings show here once Updraft has checked." : parsed["problem"].asString();
     m_fleet = parsed["fleet"].asBool();
     m_https = parsed["https"].asBool();
-    m_paths = Paths(parsed["paths"].asString() == "windows"   ? Paths::Style::Windows
-                    : parsed["paths"].asString() == "classic" ? Paths::Style::Classic
-                                                              : Paths::Style::Posix);
+    m_paths = Paths(paths ? paths->style() : Paths::Style::Posix);
     m_drafts.rows(SettingRows::fromJson(parsed["settings"]));
 
     if (m_level != Level::Settings && !m_drafts.find(entry()->path))

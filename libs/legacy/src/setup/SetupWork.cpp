@@ -85,7 +85,7 @@ std::string SetupWork::write(Host& host, const std::string& folder) const
     }
 
     const Paths::Style style = host.paths().style();
-    const char* end = style == Paths::Style::Windows ? "\r\n" : style == Paths::Style::Posix ? "\n" : "\r";
+    const char* end = style == Paths::Style::Windows ? "\r\n" : style == Paths::Style::Classic ? "\r" : "\n";
     const std::string path = host.paths().join(folder, kFile);
     const auto out = host.open(path, true);
     const std::string text = Charset::fromUtf8(this->text(end), host.charset());

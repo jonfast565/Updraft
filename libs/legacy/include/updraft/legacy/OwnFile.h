@@ -2,7 +2,7 @@
 // | File:        OwnFile.h                                                                           |
 // | Description: config.jsn as a window shows and changes it.                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -47,7 +47,6 @@ private:
     static base::Json list(const std::vector<std::string>& all);
     static SettingsKeeper keeperOf(Host& host, const std::string& folder);
     static base::Json ownOf(Host& host, const std::string& folder, std::string* why);
-    static const char* styleOf(const Paths& p);
 
     static std::vector<std::string> paths(const Host& host);
     static Json inForce(const Config& c, const std::string& path);

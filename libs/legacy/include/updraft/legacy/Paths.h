@@ -1,11 +1,12 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        Paths.h                                                                             |
-// | Description: Paths as each old system writes them. std::filesystem is not used: Windows 95 and   |
-// |              Mac OS 9 cannot run it.                                                             |
+// | Description: Paths as each old system writes them, on base::PathBuilder. std::filesystem is not  |
+// |              used: Windows 95 and Mac OS 9 cannot run it.                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/PathBuilder.h"
 #include "updraft/legacy/Export.h"
 
 #include <optional>
@@ -15,36 +16,32 @@
 namespace updraft::legacy
 {
 
-// Paths as each old system writes them. std::filesystem is not used: Windows 95 and Mac OS 9 cannot run it.
+// Paths as each old system writes them, on base::PathBuilder. std::filesystem is not used: Windows 95 and Mac OS 9
+// cannot run it.
 class UPDRAFT_LEGACY_EXPORT Paths
 {
 public:
-    enum class Style
-    {
-        Posix,
-        Windows,
-        Classic
-    }; // /a/b, C:\a\b, Disk:a:b
+    using Style = base::PathStyle;
 
     explicit Paths(Style style)
-        : m_style(style)
+        : m_builder(&base::PathBuilder::of(style))
     {}
 
-    Style style() const { return m_style; }
+    const base::PathBuilder& builder() const { return *m_builder; }
 
-    std::string join(std::string_view folder, std::string_view name) const;
+    Style style() const { return m_builder->style(); }
 
-    std::string name(std::string_view path) const
-    {
-        return std::string(path.substr(path.rfind(separator()) + 1));
-    } // the last part
+    std::string join(std::string_view folder, std::string_view name) const { return m_builder->join(folder, name); }
+
+    std::string name(std::string_view path) const { return m_builder->nameOf(path); } // the last part
 
     // The folder a file: URL names: file:///D:/updates, file://server/share (Windows), file:///Macintosh%20HD/Updates
-    // (Classic). nullopt with *why when it names none.
+    // (Classic), file:///SDFS::RISCOSpi.$/Updates (RISC OS). nullopt with *why when it names none.
     std::optional<std::string> fromFileUrl(std::string_view url, std::string* why) const;
 
-    // Names a place whatever folder is the current one: /a/b, C:\a, Disk:a. Never one with a way up in it.
-    bool absolute(std::string_view path) const;
+    // Names a place whatever folder is the current one: /a/b, C:\a, Disk:a, ADFS::Disc.$.a. Never one with a way up in
+    // it.
+    bool absolute(std::string_view path) const { return m_builder->absolute(path); }
 
     // One file or folder name that means the same on all of them: printable ASCII, no separator or wildcard, not a DOS
     // device ("CON" would hang Windows 95), no dot or space at the end.
@@ -55,15 +52,16 @@ public:
     // names.
     bool pattern(std::string_view path) const;
     bool matches(std::string_view pattern,
-                 std::string_view name) const;         // without a difference of case, as these systems do it
-    std::string folderOf(std::string_view path) const; // "C:\\" for "C:\\a.log"
-    std::string nameOf(std::string_view path) const;
+                 std::string_view name) const; // without a difference of case, as these systems do it
+
+    std::string folderOf(std::string_view path) const { return m_builder->folderOf(path); } // "C:\\" for "C:\\a.log"
+
+    std::string nameOf(std::string_view path) const { return m_builder->nameOf(path); }
+
     bool within(std::string_view folder, std::string_view other) const; // it is `other`, or below it
 
 private:
-    static bool deviceName(std::string_view name);
-    char separator() const;
-    Style m_style;
+    const base::PathBuilder* m_builder;
 };
 
 } // namespace updraft::legacy

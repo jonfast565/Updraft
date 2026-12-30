@@ -59,11 +59,6 @@ Json OwnFile::ownOf(Host& host, const std::string& folder, std::string* why)
     return own && own->isObject() ? *own : Json();
 }
 
-const char* OwnFile::styleOf(const Paths& p)
-{
-    return p.style() == Paths::Style::Windows ? "windows" : p.style() == Paths::Style::Classic ? "classic" : "posix";
-}
-
 std::vector<std::string> OwnFile::paths(const Host& host)
 {
     std::vector<std::string> all =
@@ -361,7 +356,7 @@ Json OwnFile::view(Host& host, const std::string& folder)
     Json json = Json()
                     .set("root", root && !root->empty() ? base::Crypto::sha256Hex(*root) : std::string())
                     .set("fleet", !own["report"]["url"].isNull())
-                    .set("paths", styleOf(host.paths()))
+                    .set("paths", std::string(host.paths().builder().name()))
                     .set("https", host.speaksHttps())
                     .set("problem", now ? std::string() : why);
 

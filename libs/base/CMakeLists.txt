@@ -14,6 +14,7 @@ updraft_add_library(base STATIC_TWIN
           src/Chars.cpp src/Reference.cpp src/Url.cpp include/updraft/base/Url.h src/HostNameLetters.cpp src/Idn.cpp src/WindowsIcu.cpp include/updraft/base/Idn.h src/Redirect.cpp include/updraft/base/Redirect.h
           src/MappedFile.cpp include/updraft/base/MappedFile.h
           src/TrustedPath.cpp include/updraft/base/TrustedPath.h
+          src/ClassicMacPaths.cpp src/PathBuilder.cpp src/PosixPaths.cpp src/RiscOsPaths.cpp src/WindowsPaths.cpp include/updraft/base/PathBuilder.h include/updraft/base/PathStyle.h
           src/AppPaths.cpp include/updraft/base/AppPaths.h
           src/Platform.cpp include/updraft/base/Arch.h include/updraft/base/Os.h include/updraft/base/Platform.h
           src/ConsoleProgress.cpp src/ProgressClock.cpp src/ProgressText.cpp src/ProgressThrottle.cpp include/updraft/base/ConsoleProgress.h include/updraft/base/ProgressClock.h include/updraft/base/ProgressText.h include/updraft/base/ProgressThrottle.h

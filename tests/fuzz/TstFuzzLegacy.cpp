@@ -9,6 +9,7 @@
 #include "FuzzSupport.h"
 #include "support/RootText.h"
 #include "support/Test.h"
+#include "updraft/base/PathBuilder.h"
 #include "updraft/legacy/Config.h"
 #include "updraft/legacy/Download.h"
 #include "updraft/legacy/InstallerBox.h"
@@ -145,6 +146,47 @@ public:
         }
 
         REQUIRE(refused > kTextIters / 2);
+    }
+
+    // A name a system can have comes back out of a path as it went in, and a full path of RISC OS is the sum of its
+    // parts.
+    void pathsOfAllSystems()
+    {
+        using base::PathBuilder;
+        using base::PathStyle;
+
+        test::Random rng(0x3a);
+        int taken = 0;
+
+        for (int i = 0; i < kTextIters; ++i)
+        {
+            const std::string name = mutate(rng, "Read me.v1.txt");
+            const std::string text = mutate(rng, "SDFS::RISCOSpi.$.Apps.!Updraft.config/jsn");
+
+            for (const PathStyle style :
+                 { PathStyle::Posix, PathStyle::Windows, PathStyle::Classic, PathStyle::RiscOs })
+            {
+                const PathBuilder& paths = PathBuilder::of(style);
+
+                paths.fromScript(text);
+                paths.toScript(text);
+
+                if (paths.problemOf(name).empty())
+                {
+                    ++taken;
+                    REQUIRE(paths.nameOf(paths.join("top", name)) == name);
+                }
+            }
+
+            const PathBuilder& riscos = PathBuilder::of(PathStyle::RiscOs);
+            if (riscos.absolute(text) && !riscos.isTop(text))
+            {
+                REQUIRE(riscos.join(riscos.folderOf(text), riscos.nameOf(text)) == text);
+                REQUIRE(riscos.fromScript(riscos.toScript(text)) == text);
+            }
+        }
+
+        REQUIRE(taken > kTextIters / 2);
     }
 
     // What a server says before a file, and the address the owner typed.
@@ -364,6 +406,7 @@ private:
 
 UPDRAFT_CASE(TstFuzzLegacy, settings)
 UPDRAFT_CASE(TstFuzzLegacy, settingsWindow)
+UPDRAFT_CASE(TstFuzzLegacy, pathsOfAllSystems)
 UPDRAFT_CASE(TstFuzzLegacy, answers)
 UPDRAFT_CASE(TstFuzzLegacy, record)
 UPDRAFT_CASE(TstFuzzLegacy, installers)

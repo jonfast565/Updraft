@@ -12,6 +12,8 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   `software_ui` (software as icons or a list with search and filters: agent and console share it), `code_edit` (the text editor for scripts, QML module `Updraft.Code`), `ide_ui` (the script IDE, an app and a console window), `help_ui` (the help window, QML module `Updraft.Help`) and `setup_ui` (the setup wizard, QML module `Updraft.Setup`), in the Qt adapters (`io_qt`,
   `qt_convert`) and in the desktop apps. The network clients (`client`, `fleet_client`) are std C++; `ui::QtAgentClient` and
   `fleet_ui::QtFleetClient` bridge them to signals.
+- `base::PathBuilder` builds the text of a path as each system writes it and takes it apart (one class per way: Posix, Windows, Mac OS 9, RISC OS). It never looks at a disk, so all of them are tested everywhere.
+  The old clients' `legacy::Paths` and the setup scripts' `Ground` are built on it: a new system gets a class there and a line in `forPlatform`, never another `if` on the style.
 - `libs/fleet/RuleSchema`: the single definition of rule objects, fields, types and operators. The parser, completion, highlighter and
   `docs/rule-language.md` all read it; change it there, then regenerate the table with `updraftctl fleet rules reference` (a test checks).
 - `libs/fleet/DayRule`: the language for schedules in words (BasicBudget's, with times of day). One function per grammar rule, the grammar is in `docs/schedule-rules.md` and a test parses its examples.

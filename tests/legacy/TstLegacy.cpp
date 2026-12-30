@@ -1086,7 +1086,19 @@ public:
         UPDRAFT_COMPARE(url(Paths::Style::Classic, "file://server/a"), std::string("refused"));
         UPDRAFT_COMPARE(url(Paths::Style::Posix, "file:///a/%2e%2e/b"), std::string("refused"));
         UPDRAFT_COMPARE(url(Paths::Style::Posix, "https://a.example/b"), std::string("refused"));
+        UPDRAFT_COMPARE(url(Paths::Style::RiscOs, "file:///SDFS::RISCOSpi.$/Updates/v1.2"),
+                        std::string("SDFS::RISCOSpi.$.Updates.v1/2"));
+        UPDRAFT_COMPARE(url(Paths::Style::RiscOs, "file:///Updates"), std::string("refused"));
+        UPDRAFT_COMPARE(url(Paths::Style::RiscOs, "file:///SDFS::RISCOSpi.$/a%5Eb"), std::string("refused"));
+        UPDRAFT_COMPARE(url(Paths::Style::RiscOs, "file://server/SDFS::RISCOSpi.$"), std::string("refused"));
         UPDRAFT_COMPARE(Paths(Paths::Style::Windows).join("D:", "a"), std::string("D:\\a"));
+
+        const Paths riscos(Paths::Style::RiscOs);
+
+        REQUIRE((riscos.pattern("SDFS::RISCOSpi.$.Logs.*/log") && !riscos.pattern("SDFS::RISCOSpi.$.*.a/log")));
+        REQUIRE(riscos.matches(riscos.nameOf("SDFS::RISCOSpi.$.Logs.*/log"), "Today.log"));
+        REQUIRE((riscos.within("ADFS::4.$.Apps.!Acme", "adfs::4.$.apps") &&
+                 !riscos.within("ADFS::4.$.Apps2", "ADFS::4.$.Apps")));
 
         const auto absolute = [](Paths::Style s, const char* path)
         {

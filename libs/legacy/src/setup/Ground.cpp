@@ -73,19 +73,7 @@ bool Ground::inside(const std::string& path, const std::string& folder)
 
 std::string Ground::written(const std::string& path) const
 {
-    const Style style = host.paths().style();
-
-    if (style == Style::Posix)
-    {
-        return path;
-    }
-
-    if (style == Style::Windows)
-    {
-        return Text::replaceAll(path, "/", "\\");
-    }
-
-    return Text::replaceAll(path.rfind('/', 0) == 0 ? path.substr(1) : path, "/", ":");
+    return host.paths().builder().fromScript(path);
 }
 
 std::string Ground::native(const std::string& path) const
@@ -95,25 +83,16 @@ std::string Ground::native(const std::string& path) const
 
 std::string Ground::script(const std::string& native) const
 {
-    const Style style = host.paths().style();
+    const bool plain = host.paths().style() == Style::Posix;
 
-    if (style == Style::Posix)
-    {
-        return clean(native);
-    }
-
-    const std::string text = Charset::toUtf8(native, host.charset());
-
-    return clean(style == Style::Windows ? text : "/" + Text::replaceAll(text, ":", "/"));
+    return clean(host.paths().builder().toScript(plain ? native : Charset::toUtf8(native, host.charset())));
 }
 
 std::string Ground::impossible(const std::string& name) const
 {
-    const Style style = host.paths().style();
-
-    if (style == Style::Posix)
+    if (host.paths().style() == Style::Posix)
     {
-        return name.size() > 255 ? "is too long for this system" : "";
+        return host.paths().builder().problemOf(name);
     }
 
     const std::string own = Charset::fromUtf8(name, host.charset());
@@ -123,26 +102,7 @@ std::string Ground::impossible(const std::string& name) const
         return "has a character this system does not have";
     }
 
-    constexpr std::size_t kLongestOnMacOS9 = 31;
-    if (style == Style::Classic)
-    {
-        return own.size() > kLongestOnMacOS9 ? "is longer than the 31 characters Mac OS 9 allows" : "";
-    }
-
-    if (own.find_first_of("<>:\"|?*") != std::string::npos || own.back() == '.' || own.back() == ' ')
-    {
-        return "cannot be a file's name on Windows";
-    }
-
-    const auto odd = [](char c)
-    {
-        return static_cast<unsigned char>(c) >= 0x80;
-    };
-
-    std::string plain = own;
-
-    std::replace_if(plain.begin(), plain.end(), odd, 'x');
-    return Paths::validName(plain) ? "" : "cannot be a file's name on Windows";
+    return host.paths().builder().problemOf(own);
 }
 
 std::optional<std::vector<std::string>> Ground::list(const std::string& folder) const
