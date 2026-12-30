@@ -231,22 +231,9 @@ public:
     }
 
     // A console left open is nobody using it: its timers must not keep the session alive, on any page.
-    void anUnattendedConsoleSignsOut()
+    static void signsOutAt(const std::vector<std::pair<ConsoleDesk::Place, int>>& places)
     {
-        using D = ConsoleDesk;
-
-        for (const auto& [place, view] :
-        {
-            std::pair(D::Overview, 0),
-            { D::Machines, 0 },
-            { D::Machines, int(D::JoiningMachines) },
-            { D::Machines, int(D::SettingsOfMachines) },
-            { D::Software, 0 },
-            { D::Rollouts, 0 },
-            { D::Scripts, 0 },
-            { D::Activity, 0 },
-            { D::Accounts, 0 }
-        })
+        for (const auto& [place, view] : places)
         {
             const auto setUp = [](AccountsServer& s)
             {
@@ -265,7 +252,7 @@ public:
             world.desk()->setPlace(place);
             world.desk()->setMachinesView(view);
 
-            if (place == D::Machines)
+            if (place == ConsoleDesk::Machines)
             {
                 world.desk()->machines()->open("0123456789abcdef");
             }
@@ -278,6 +265,27 @@ public:
             world.s.clock += 2 * 3600; // had one of them counted, this would be the second hour
             UPDRAFT_TRY_MESSAGE(world.core.session()->ended(), int(place) << " " << view, 5000);
         }
+    }
+
+    // Every page has timers of its own, and each of them takes seconds to show: three cases, which run side by side.
+    void anUnattendedConsoleSignsOut()
+    {
+        signsOutAt({ { ConsoleDesk::Overview, 0 }, { ConsoleDesk::Software, 0 }, { ConsoleDesk::Rollouts, 0 } });
+    }
+
+    void anUnattendedConsoleSignsOutOfMachines()
+    {
+        signsOutAt(
+        {
+            { ConsoleDesk::Machines, 0 },
+            { ConsoleDesk::Machines, int(ConsoleDesk::JoiningMachines) },
+            { ConsoleDesk::Machines, int(ConsoleDesk::SettingsOfMachines) }
+        });
+    }
+
+    void anUnattendedConsoleSignsOutOfTheRest()
+    {
+        signsOutAt({ { ConsoleDesk::Scripts, 0 }, { ConsoleDesk::Activity, 0 }, { ConsoleDesk::Accounts, 0 } });
     }
 
     void someoneWhoUsesItStays()
@@ -450,6 +458,8 @@ UPDRAFT_CASE(TstSessionQuick, aRoleHoldsWhateverAsks)
 UPDRAFT_CASE(TstSessionQuick, whatASessionRefusedIsOfferedNotRepeated)
 UPDRAFT_CASE(TstSessionQuick, anEndedSessionWaitsForAnOpenSheet)
 UPDRAFT_CASE(TstSessionQuick, anUnattendedConsoleSignsOut)
+UPDRAFT_CASE(TstSessionQuick, anUnattendedConsoleSignsOutOfMachines)
+UPDRAFT_CASE(TstSessionQuick, anUnattendedConsoleSignsOutOfTheRest)
 UPDRAFT_CASE(TstSessionQuick, someoneWhoUsesItStays)
 UPDRAFT_CASE(TstSessionQuick, aRequestShowsWhileItRuns)
 UPDRAFT_CASE(TstSessionQuick, noTokenIsEverInTheSettingsFile)

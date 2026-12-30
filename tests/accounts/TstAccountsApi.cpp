@@ -702,7 +702,9 @@ public:
     }
 
     // Every row of the table against every kind of caller, and nothing that is not in the table.
-    void everyEndpointAgainstEveryRole()
+    // Each sign-in costs a password check, which is slow on purpose: the table goes in four parts, which run side by
+    // side.
+    static void endpointsAgainstEveryRole(std::size_t part)
     {
         AccountsServer server;
 
@@ -715,8 +717,14 @@ public:
 
         server.enrol(server.token("admin"));
 
+        std::size_t at = 0;
         for (const accounts::Endpoint& e : accounts::EndpointTable::all())
         {
+            if (at++ % 4 != part)
+            {
+                continue;
+            }
+
             const std::string method(e.method);
             const std::string path = concrete(e.pattern);
             const std::string name = method + " " + path;
@@ -778,6 +786,14 @@ public:
 
         UPDRAFT_COMPARE(server.call("DELETE", "/admin/rules", admin).status, 405);
     }
+
+    void everyEndpointAgainstEveryRole() { endpointsAgainstEveryRole(0); }
+
+    void everySecondEndpoint() { endpointsAgainstEveryRole(1); }
+
+    void everyThirdEndpoint() { endpointsAgainstEveryRole(2); }
+
+    void everyFourthEndpoint() { endpointsAgainstEveryRole(3); }
 
     // The server's sources name no /admin/ path that the table does not know.
     void everyPathInTheSourcesIsInTheTable()
@@ -1409,6 +1425,9 @@ UPDRAFT_CASE(TstAccountsApi, whatIsOwedComesFirst)
 UPDRAFT_CASE(TstAccountsApi, sessionsEnd)
 UPDRAFT_CASE(TstAccountsApi, signingTakesAFreshCode)
 UPDRAFT_CASE(TstAccountsApi, everyEndpointAgainstEveryRole)
+UPDRAFT_CASE(TstAccountsApi, everySecondEndpoint)
+UPDRAFT_CASE(TstAccountsApi, everyThirdEndpoint)
+UPDRAFT_CASE(TstAccountsApi, everyFourthEndpoint)
 UPDRAFT_CASE(TstAccountsApi, everyPathInTheSourcesIsInTheTable)
 UPDRAFT_CASE(TstAccountsApi, aTokenWithoutASessionIsRefused)
 UPDRAFT_CASE(TstAccountsApi, theLastAdminWithAPasswordStays)
