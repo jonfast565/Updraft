@@ -2,7 +2,7 @@
 // | File:        ProductStatus.h                                                                     |
 // | Description: One product, ready to show.                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Export.h"
@@ -44,6 +44,7 @@ struct UPDRAFT_LEGACY_EXPORT ProductStatus
     bool skipped = false;
     bool attended = false; // it asks questions: not one for "install all"
     bool restart = false;  // the computer has to restart to finish
+    bool renewed = false;  // it is this client, and the newer one is in its place: open that
 };
 
 } // namespace updraft::legacy

@@ -499,6 +499,11 @@ bool Script::makeRoom(const std::string& path, std::string* why)
 
     if (m_ground.there(path))
     {
+        if (*why = m_ground.computer.keeper(m_ground.native(path)); !why->empty())
+        {
+            return false;
+        }
+
         takesAway(path, &undo, &backups);
     }
     else

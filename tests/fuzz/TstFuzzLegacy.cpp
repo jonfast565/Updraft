@@ -14,7 +14,9 @@
 #include "updraft/legacy/Download.h"
 #include "updraft/legacy/InstallerBox.h"
 #include "updraft/legacy/OwnFile.h"
+#include "updraft/legacy/PackManFiles.h"
 #include "updraft/legacy/Product.h"
+#include "updraft/legacy/RiscOsFileType.h"
 #include "updraft/legacy/SettingsBook.h"
 #include "updraft/legacy/State.h"
 
@@ -150,6 +152,35 @@ public:
 
     // A name a system can have comes back out of a path as it went in, and a full path of RISC OS is the sum of its
     // parts.
+    void packMansRecords()
+    {
+        using Files = legacy::PackManFiles;
+
+        test::Random rng(0x3b);
+        for (int i = 0; i < kTextIters; ++i)
+        {
+            const std::string status = mutate(rng, "SciCalc\t2.10\tinstalled\t\ta\n");
+            const std::string paths = mutate(rng, "Apps = <Boot$Dir>.^.Apps\nRiscPkg = <Packages$Dir>.Info.@\n");
+            const std::string list = mutate(rng, "Apps.\nApps.!SciCalc.!Run\nRiscPkg.Copyright\n");
+            Files files;
+
+            const auto l1 = [&](const std::string& name)
+            {
+                return std::optional(name == "Status" ? status : name == "Paths" ? paths : list);
+            };
+
+            const auto l2 = [](const std::string& path)
+            {
+                return path;
+            };
+
+            const bool read = files.load({ l1, l2 });
+
+            REQUIRE((read || !files.refusal("anything").empty()));
+            legacy::RiscOsFileType::of(legacy::RiscOsFileType::plain(mutate(rng, "!Run,feb")));
+        }
+    }
+
     void pathsOfAllSystems()
     {
         using base::PathBuilder;
@@ -406,6 +437,7 @@ private:
 
 UPDRAFT_CASE(TstFuzzLegacy, settings)
 UPDRAFT_CASE(TstFuzzLegacy, settingsWindow)
+UPDRAFT_CASE(TstFuzzLegacy, packMansRecords)
 UPDRAFT_CASE(TstFuzzLegacy, pathsOfAllSystems)
 UPDRAFT_CASE(TstFuzzLegacy, answers)
 UPDRAFT_CASE(TstFuzzLegacy, record)

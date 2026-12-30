@@ -2634,11 +2634,26 @@ std::optional<Cond> Compiler::predicate(const Line& l, const Words& t, const std
 {
     static const std::map<std::string, std::string> kSystems =
     {
-        { "IsWindows", "windows" },
-        { "IsMacOS", "macos" },
-        { "IsLinux", "linux" },
-        { "IsHaiku", "haiku" },
-        { "IsRiscOS", "riscos" }
+        {
+            "IsWindows",
+            "windows"
+        },
+        {
+            "IsMacOS",
+            "macos"
+        },
+        {
+            "IsLinux",
+            "linux"
+        },
+        {
+            "IsHaiku",
+            "haiku"
+        },
+        {
+            "IsRiscOS",
+            "riscos"
+        }
     };
 
     if (const auto system = kSystems.find(n); system != kSystems.end())

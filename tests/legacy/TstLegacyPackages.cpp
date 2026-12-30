@@ -554,6 +554,29 @@ FunctionEnd
         UPDRAFT_COMPARE(computer.text("letter.txt") + computer.text("fix.exe"), std::string("Dear-"));
     }
 
+    void whatAnotherPackageManagerOwnsStays()
+    {
+        Computer c;
+
+        UpdateFolder::put(c.root() + "/programs/Fix/theirs.txt", "theirs");
+        c.c.packaged = c.root() + "/programs/Fix/theirs.txt";
+
+        for (const char* body :
+             {
+                 "Section \"A\" A\n  SetOutPath \"$INSTDIR\"\n  File \"new.txt\"\n  File \"theirs.txt\"\nSectionEnd\n",
+                 "Section \"A\" A\n  Delete \"$INSTDIR/theirs.txt\"\nSectionEnd\n",
+                 "Section \"A\" A\n  Rename \"$INSTDIR/theirs.txt\" \"$INSTDIR/ours.txt\"\nSectionEnd\n"
+             })
+        {
+            c.offer("1.2.0", body, { { "new.txt", "new" }, { "theirs.txt", "ours" } });
+            CHECK(!c.run({ "install", "fix" }));
+            CHECK_MESSAGE(contains(c.why, "belongs to a package"), c.why);
+            CHECK(c.text("theirs.txt") == "theirs");
+            CHECK(c.text("new.txt") == "-");
+            CHECK(c.text("ours.txt") == "-");
+        }
+    }
+
     void aRemovalThatFailsChangesNothing()
     {
         Computer computer;
@@ -1009,5 +1032,6 @@ UPDRAFT_CASE(TstLegacyPackages, aSecondBarForAll)
 UPDRAFT_CASE(TstLegacyPackages, damagedPackages)
 UPDRAFT_CASE(TstLegacyPackages, removesAllOfIt)
 UPDRAFT_CASE(TstLegacyPackages, aPersonsFilesStay)
+UPDRAFT_CASE(TstLegacyPackages, whatAnotherPackageManagerOwnsStays)
 UPDRAFT_CASE(TstLegacyPackages, aRemovalThatFailsChangesNothing)
 UPDRAFT_CASE(TstLegacyPackages, aRemovalCutOffAnywhere)

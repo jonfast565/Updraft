@@ -22,6 +22,7 @@ updraft_add_library(legacy
           src/InstallerBox.cpp include/updraft/legacy/InstallerBox.h src/JoinFile.cpp include/updraft/legacy/JoinFile.h include/updraft/legacy/InstallerSystem.h src/setup/ClientFolder.cpp src/setup/ClientFolder.h src/setup/Installation.cpp include/updraft/legacy/Installation.h src/setup/SetupWork.cpp include/updraft/legacy/SetupWork.h src/setup/Removal.cpp include/updraft/legacy/Removal.h
           src/Contents.cpp include/updraft/legacy/Contents.h
           src/MacBinary.cpp include/updraft/legacy/MacBinary.h
+          src/RiscOsFileType.cpp include/updraft/legacy/RiscOsFileType.h src/PackManFiles.cpp include/updraft/legacy/PackManFiles.h
           src/Payload.cpp include/updraft/legacy/Payload.h
           src/StuffIt.cpp src/Unpacker.cpp include/updraft/legacy/StuffIt.h src/StuffItWriter.cpp include/updraft/legacy/StuffItWriter.h src/stuffit/Archive.cpp src/stuffit/ClassicArchive.cpp src/stuffit/StuffIt5Archive.cpp src/stuffit/Archive.h src/stuffit/PackedFile.h src/stuffit/ForkWriter.cpp src/stuffit/PackedFork.cpp src/stuffit/ForkWriter.h src/stuffit/PackedFork.h
           src/stuffit/PrefixCode.cpp src/stuffit/PrefixCode.h src/stuffit/Arsenic.h src/stuffit/Huffman.h src/stuffit/Lzw.h src/stuffit/Method13.h src/stuffit/Rle90.h src/stuffit/Stored.h src/stuffit/Huffman.cpp src/stuffit/HuffmanTree.cpp src/stuffit/Lzw.cpp src/stuffit/LzwWords.cpp src/stuffit/Rle90.cpp src/stuffit/Stored.cpp src/stuffit/CodeReader.cpp src/stuffit/Method13.cpp

@@ -3,7 +3,7 @@
 // | Description: A pretend old computer in a folder, with a registry and shortcuts, whose power can  |
 // |              go off mid-change.                                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "FakeRegistry.h"
@@ -69,6 +69,13 @@ public:
     std::int64_t free = 1'000'000'000;
 
     legacy::Registry* registry() override { return &values; }
+
+    std::string packaged; // what belongs to the system's own package manager
+
+    std::string keeper(const std::string& path) const override
+    {
+        return !packaged.empty() && path.starts_with(packaged) ? path + " belongs to a package" : std::string();
+    }
 
     bool hasShortcuts = true;
 

@@ -3,7 +3,7 @@
 // | Description: What installing an Updraft package changes on a computer, beyond the files and      |
 // |              programs of legacy::Host.                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Export.h"
@@ -77,6 +77,10 @@ public:
     // A file with all that belongs to it: on Mac OS 9 that is more than its bytes. `fromPackage`: it comes from one,
     // where a classic Mac file is wrapped as MacBinary. nullopt = nothing special here, copy the bytes.
     virtual std::optional<bool> copy(const std::string&, const std::string&, bool) { return std::nullopt; }
+
+    // "" or why this file, or something in this folder, has to be left alone: it belongs to the system's own package
+    // manager.
+    virtual std::string keeper(const std::string&) const { return {}; }
 
     // "" or why this command of a script cannot work on this system.
     virtual std::string lacks(std::string_view) const { return {}; }

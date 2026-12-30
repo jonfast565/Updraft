@@ -106,6 +106,11 @@ std::string Script::plan(const std::vector<Place>& files, Json::Array* undo,
 
         if (m_ground.there(place.to))
         {
+            if (const std::string why = m_ground.computer.keeper(m_ground.native(place.to)); !why.empty())
+            {
+                return why;
+            }
+
             takesAway(place.to, undo, backups);
         }
         else
@@ -293,10 +298,17 @@ bool Script::remove(const std::vector<std::string>& paths, std::string* why)
 
     for (const std::string& p : paths)
     {
-        if (m_ground.there(p) && !isFolder(p))
+        if (!m_ground.there(p) || isFolder(p))
         {
-            takesAway(p, &undo, &backups);
+            continue;
         }
+
+        if (*why = m_ground.computer.keeper(m_ground.native(p)); !why->empty())
+        {
+            return false;
+        }
+
+        takesAway(p, &undo, &backups);
     }
 
     if (!m_journal.record(std::move(undo), why))
@@ -529,6 +541,11 @@ std::string Script::rename(const Call& c)
     if (m_ground.there(to))
     {
         return to + " exists already";
+    }
+
+    if (const std::string why = m_ground.computer.keeper(m_ground.native(from)); !why.empty())
+    {
+        return why;
     }
 
     if (const std::string why = folder(Ground::folderOf(to)); !why.empty())

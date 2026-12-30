@@ -1,10 +1,13 @@
 // The small client's rules, on a pretend old machine: what it accepts, runs, remembers and refuses.
 #include "FakeMachine.h"
 #include "UpdateFolder.h"
+#include "updraft/base/Text.h"
 #include "updraft/legacy/Cli.h"
 #include "updraft/legacy/Contents.h"
 #include "updraft/legacy/Files.h"
 #include "updraft/legacy/MacBinary.h"
+#include "updraft/legacy/PackManFiles.h"
+#include "updraft/legacy/RiscOsFileType.h"
 
 #include <filesystem>
 
@@ -1624,8 +1627,104 @@ public:
             REQUIRE(!legacy::MacBinary::parse(bad, 512, &why));
         }
     }
+
+    void riscOsFileTypes()
+    {
+        using Type = legacy::RiscOsFileType;
+
+        CHECK(Type::of("!Run,feb") == 0xfeb);
+        CHECK(Type::of("data,FfD") == 0xffd);
+        CHECK(Type::plain("!Run,feb") == "!Run");
+        CHECK(Type::plain("Sums,2024") == "Sums,2024");
+        CHECK(Type::plain("one,two") == "one,two");
+        CHECK(Type::written(",feb") == -1);
+        CHECK(Type::of("!RunImage") == Type::kProgram);
+        CHECK(Type::of("Read me.TXT") == Type::kText);
+        CHECK(Type::of(".txt") == Type::kData);
+        CHECK(Type::of("whatever") == Type::kData);
+    }
+
+    // As PackMan writes them on RISC OS 5.30.
+    void packMansFiles()
+    {
+        using Files = legacy::PackManFiles;
+
+        std::map<std::string, std::string> texts =
+        {
+            {
+                "Status",
+                "SciCalc\t2.10\tinstalled\t\ta\nCountDown\t0.24-1\tremoved\t\tu\n"
+            },
+            {
+                "Paths",
+                "# places\nApps = <Boot$Dir>.^.Apps\nApps.Desk.!Snap = <Boot$Dir>.^.Utilities.!Snap\n"
+                "RiscPkg = <Packages$Dir>.Info.@\n"
+            },
+            {
+                "Info.SciCalc.Files",
+                "Apps.\nApps.!SciCalc.!Run\nApps.Desk.!Snap.Read/me\nRiscPkg.Copyright\n"
+            }
+        };
+
+        bool real = true;
+
+        const Files::Reader reader
+        {
+            [&](const std::string& name)
+            {
+                const auto found = texts.find(name);
+
+                return found == texts.end() ? std::nullopt : std::optional(found->second);
+            },
+            [&](const std::string& path)
+            {
+                return real ? base::Text::replaceAll(path, "<Boot$Dir>.^", "SDFS::Pi.$")
+                            : std::string();
+            }
+        };
+
+        Files files;
+
+        CHECK(!files.refusal("SDFS::Pi.$.Apps.!Other.!Run").empty()); // nothing was read yet
+        REQUIRE(files.load(reader));
+        CHECK(files.refusal("SDFS::Pi.$.Apps.!Other.!Run").empty());
+        CHECK(files.refusal("sdfs::Pi.$.APPS.!SciCalc.!Run").find("SciCalc") != std::string::npos);
+        CHECK(!files.refusal("SDFS::Pi.$.Apps.!SciCalc").empty()); // the folder it is in
+        CHECK(files.refusal("SDFS::Pi.$.Apps.!Sci").empty());
+        CHECK(!files.refusal("SDFS::Pi.$.Utilities.!Snap.Read/me").empty());
+        CHECK(!files.refusal("<Packages$Dir>.Info.SciCalc.Copyright").empty());
+
+        const auto good = texts;
+
+        const auto refuses = [&]
+        {
+            const bool refused = !files.load(reader) && !files.refusal("SDFS::Pi.$.Apps.!Other.!Run").empty();
+
+            texts = good;
+            return refused;
+        };
+
+        for (const auto& [name, text] : good)
+        {
+            texts.erase(name);
+            CHECK_MESSAGE(refuses(), name);
+        }
+
+        texts["Status"] = "SciCalc\t2.10\tthinking\t\ta\n";
+        CHECK(refuses());
+        texts["Status"] = "Sci.Calc\t2.10\tinstalled\n";
+        CHECK(refuses());
+        texts["Paths"] = "Apps\n";
+        CHECK(refuses());
+        texts["Info.SciCalc.Files"] = "Nowhere.!Run\n";
+        CHECK(refuses());
+        real = false;
+        CHECK(refuses());
+    }
 };
 
+UPDRAFT_CASE(TstLegacy, riscOsFileTypes)
+UPDRAFT_CASE(TstLegacy, packMansFiles)
 UPDRAFT_CASE(TstLegacy, followsTheTrustFile)
 UPDRAFT_CASE(TstLegacy, nothingCountsWithoutATrustFile)
 UPDRAFT_CASE(TstLegacy, followsTheRootsOfItsFleet)

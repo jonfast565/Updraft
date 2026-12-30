@@ -2779,6 +2779,8 @@ void Engine::describeOffer(ProductStatus& status, const Product& product, const 
 
     if (product.self && state.installed && *state.installed != kVersion)
     {
+        status.renewed = true;
+
         return tell(&status, K::Restart, "Restart", "Open Updraft again to finish", "Quit Updraft and open it again.");
     }
 

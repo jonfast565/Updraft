@@ -22,7 +22,7 @@ set(RISCOS_ELF2AIF "${_tools}/bin/elf2aif" CACHE FILEPATH "")
 
 # VFPv3: the processors of the BeagleBoard and the PandaBoard have no newer one. RISC OS gives a program its stack page by page and
 # stops one that jumps over a page, which the last option prevents.
-set(CMAKE_C_FLAGS_INIT "-mfpu=vfpv3 -mfloat-abi=hard -fstack-clash-protection")
+set(CMAKE_C_FLAGS_INIT "-mfpu=vfpv3 -mfloat-abi=hard -fstack-clash-protection -Wno-psabi")
 set(CMAKE_CXX_FLAGS_INIT "${CMAKE_C_FLAGS_INIT} -include ${CMAKE_CURRENT_LIST_DIR}/riscos_first.h")
 set(CMAKE_EXE_LINKER_FLAGS_INIT "-static")
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
