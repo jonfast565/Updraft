@@ -336,8 +336,9 @@ public:
 };
 
 UPDRAFT_CASE(TstPackagedFiles, answersAreRead)
-UPDRAFT_CASE(TstPackagedFiles, haikuGoesByPath)
 #ifndef _WIN32
+// Windows puts a drive before such paths
+UPDRAFT_CASE(TstPackagedFiles, haikuGoesByPath)
 UPDRAFT_CASE(TstPackagedFiles, aPackagesFilesStay)
 UPDRAFT_CASE(TstPackagedFiles, rpmsFilesStay)
 UPDRAFT_CASE(TstPackagedFiles, anUnknownAnswerRefuses)
