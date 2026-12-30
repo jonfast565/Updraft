@@ -670,6 +670,9 @@ public:
         UPDRAFT_COMPARE(contents.rows(Contents::Tab::History).size(), std::size_t(1));
         REQUIRE(contains(contents.copied(0), "fix 2.0.0  Failed  Ended with code 9"));
         REQUIRE(contents.copied(1).empty());
+        REQUIRE((contents.aboutEvent(0).title == "fix 2.0.0: Failed" &&
+                 contains(contents.aboutEvent(0).text, "Ended with code 9")));
+        REQUIRE((contents.aboutEvent(1).title == "Nothing is selected" && contents.aboutEvent(1).text.empty()));
         contents.filter(Contents::Filter::Installs);
         UPDRAFT_COMPARE(contents.rows(Contents::Tab::History).size(), std::size_t(2));
     }

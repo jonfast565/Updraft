@@ -142,7 +142,7 @@ bool MainWindow::hasText() const
 {
     if (m_tab == Tab::History)
     {
-        return false;
+        return !m_contents.rows(m_tab).empty();
     }
 
     const Contents::Detail said = m_contents.detail(m_tab);
@@ -163,8 +163,13 @@ void MainWindow::arrange()
     const bool two = m_tab == Tab::Software;
     const int text = std::clamp(m_text.needs(), 72, 6 * TextPane::kLine);
     const int inside = std::max({ text, act.title.empty() ? 0 : kButton, two ? 2 * kButton + 8 : 0 });
-    const int high = 32 + inside + 16 + (hasNotes() ? kNotesHigh + 12 : 0);
-    const int top = box ? kBottom - high : kBottom;
+    const int least = 32 + inside + 16 + (hasNotes() ? kNotesHigh + 12 : 0);
+    const int gap = box ? 28 : 0;
+    const int room = box ? kBottom - least : kBottom;
+    const int listTop = Contents::canSeek(m_tab) ? kListTop : kFindTop;
+    const int listHigh = asIcons() ? room - gap - listTop : ListPane::height(ListPane::rowsIn(room - gap - listTop));
+    const int top = listTop + listHigh + gap;
+    const int high = kBottom - top;
 
     show(m_group, box);
     show(m_title, box);
@@ -198,22 +203,13 @@ void MainWindow::arrange()
         m_notes.close();
     }
 
-    arrangeList(top - (box ? 28 : 0));
+    arrangeList({ kEdge, listTop, kInside, listHigh });
 }
 
-void MainWindow::arrangeList(int bottom)
+void MainWindow::arrangeList(const Box& at)
 {
     const bool seeks = Contents::canSeek(m_tab);
     const bool shelf = m_tab == Tab::Software;
-
-    const int top = seeks ? kListTop : kFindTop;
-    const Box at =
-    {
-        kEdge,
-        top,
-        kInside,
-        bottom - top
-    };
 
     show(m_findLabel, seeks);
     show(m_find, seeks);
@@ -314,7 +310,7 @@ void MainWindow::showList()
     const int chosen = m_tab == Tab::Updates    ? m_contents.row()
                        : m_tab == Tab::Software ? m_contents.shelf().row()
                        : m_tab == Tab::Programs ? m_contents.running().row()
-                       : m_tab == Tab::History  ? 0
+                       : m_tab == Tab::History  ? std::clamp(m_event, 0, std::max(0, int(rows.size()) - 1))
                                                 : -1;
 
     m_list.fill(columns, rows, m_tab == Tab::Updates && m_contents.selected().empty() ? -1 : chosen);
@@ -344,7 +340,8 @@ void MainWindow::showShelf()
 
 void MainWindow::showDetail()
 {
-    const Contents::Detail said = m_contents.detail(m_tab);
+    const Contents::Detail said =
+        m_tab == Tab::History ? m_contents.aboutEvent(m_list.chosen()) : m_contents.detail(m_tab);
     const int tone = said.tone == View::Tone::Danger ? 2 : said.tone == View::Tone::Warning ? 1 : 0;
 
     text(m_title, said.title.empty() ? "About" : said.title);
@@ -354,7 +351,7 @@ void MainWindow::showDetail()
 
     for (int i = 0; i < 3; ++i)
     {
-        show(m_tones[i], hasText() && i == tone);
+        show(m_tones[i], hasText() && !said.text.empty() && i == tone);
     }
 }
 
@@ -438,6 +435,10 @@ void MainWindow::selected(int row)
     else if (m_tab == Tab::Programs)
     {
         m_contents.running().choose(row);
+    }
+    else if (m_tab == Tab::History)
+    {
+        m_event = row;
     }
     else
     {

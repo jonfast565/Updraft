@@ -43,6 +43,7 @@ private:
     void show();
     void showField();
     void showButtons();
+    std::vector<Book::Button> foot() const; // from the right; the last one stands on the left
     void showLines();
     void press(Do what);
     void open();
@@ -58,6 +59,7 @@ private:
     TextPane m_said;
     int m_view;
     int m_viewMenu;
+    int m_group;
     int m_label;
     int m_check;
     int m_choice;

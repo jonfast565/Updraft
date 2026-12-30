@@ -72,6 +72,17 @@ fleet::Abilities Commands::abilities() const
         out.lack(CommandAction::Message, Why::OldSystem);
     }
 
+    const auto runsHere = [here = m_host.platform()](const auto& language)
+    {
+        return language.runsOn(here);
+    };
+
+    const auto& languages = fleet::ScriptLanguages::all();
+    if (std::none_of(languages.begin(), languages.end(), runsHere))
+    {
+        out.lack(CommandAction::RunScript, Why::System);
+    }
+
     return out;
 }
 

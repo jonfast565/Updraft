@@ -591,6 +591,68 @@ public:
         live.orders("failed exit", "the disk is full", "Note", "it was me");
     }
 
+    // UPDRAFT_RISCOS=<program>: it is given the settings file and has a RISC OS that reaches this Mac as 10.0.2.2 join
+    // with it, installs the package and ends. docs/old-systems.md has an example.
+    void aRealRiscOs()
+    {
+        const char* program = std::getenv("UPDRAFT_RISCOS");
+
+        if (!program)
+        {
+            return;
+        }
+
+        test::OrdersBench b;
+        const std::string server = "http://10.0.2.2:" + std::to_string(b.s->server().oldClientsPort());
+        const std::string file = b.dir.path() + "/config.jsn";
+        const Json config = Json()
+                                .set("root_certificate", Crypto::toBase64(b.fleet.root.front().der()))
+                                .set("source", Json().set("url", server + "/updates"))
+                                .set("report", Json().set("url", server).set("telemetry", true).set("commands", true))
+                                .set("enrol_code", b.code())
+                                .set("proxy", "none");
+
+        REQUIRE(Fs::writeFileAtomic(file, config.dump()));
+        b.set(json(
+            R"({"host_groups":["old"],"self_service.help":true,"collect.enabled":true,"collect.entries":{"logs":["*:nothing"]}})"));
+
+        const auto step = [&](const std::string& name)
+        {
+            base::Process::Options options;
+            options.timeoutMs = 400000;
+            options.captureStderr = true;
+
+            const auto r = base::Process::run(program, { name, file }, options);
+
+            REQUIRE_MESSAGE(r.exitCode == 0, (name + ": " + r.output + r.errorOutput));
+        };
+
+        step("join");
+        b.sign();
+        b.machine = b.OldBench::machine().machine;
+        CHECK(b.OldBench::machine().standing == Standing::Fits);
+
+        fleet::Command message = b.command(fleet::CommandAction::Message);
+        message.message = { "Lunch", "Soup today.", false };
+
+        const std::string shown = b.send(message);
+        const std::string checked = b.send(b.command(fleet::CommandAction::CheckNow));
+
+        step("check");
+        UPDRAFT_COMPARE(b.result(shown), std::string("applied"));
+        UPDRAFT_COMPARE(b.result(checked), std::string("applied"));
+
+        const Json known = b.s->call("GET", "/admin/machines/" + b.machine, b.admin).body;
+
+        CHECK_MESSAGE(Text::contains(known.dump(), "riscos-arm"), known.dump());
+        UPDRAFT_COMPARE(known["lacks"]["run-script"].asString(), std::string("system"));
+        UPDRAFT_COMPARE(known["lacks"]["desktop"].asString(), std::string("old-system"));
+        CHECK_MESSAGE(b.settings(b.machine)["seen"]["everyday"].asInt() > 0, b.settings(b.machine).dump());
+
+        step("ask");
+        UPDRAFT_COMPARE(b.s->call("GET", "/admin/help", b.admin).body["requests"].size(), std::size_t(1));
+    }
+
     void theListenerLearnsNothing()
     {
         Bench bench;
@@ -1084,6 +1146,7 @@ UPDRAFT_CASE(TstOldMembers, aRequestIsAnswered)
 UPDRAFT_CASE(TstOldMembers, helpsWhoeverSitsThere)
 UPDRAFT_CASE(TstOldMembers, aRealWindows95)
 UPDRAFT_CASE(TstOldMembers, aRealMacOs9)
+UPDRAFT_CASE(TstOldMembers, aRealRiscOs)
 UPDRAFT_CASE(TstOldMembers, theListenerLearnsNothing)
 UPDRAFT_CASE(TstOldMembers, talksOnlyToTheFleetsServer)
 UPDRAFT_CASE(TstOldMembers, renewsItsKeyWithoutRandomNumbers)

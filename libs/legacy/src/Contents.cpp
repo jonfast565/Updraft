@@ -820,6 +820,24 @@ const View::Event* Contents::event(int row) const
     return nullptr;
 }
 
+Contents::Detail Contents::aboutEvent(int row) const
+{
+    const View::Event* e = event(row);
+
+    if (!e)
+    {
+        return { View::Tone::Neutral, "Nothing is selected", {}, {} };
+    }
+
+    return
+    {
+        e->result.tone,
+        e->product + " " + e->version + ": " + e->result.text,
+        e->note.empty() ? e->when : e->when + "\n" + e->note,
+        {}
+    };
+}
+
 std::string Contents::copied(int row) const
 {
     const View::Event* currentEvent = event(row);

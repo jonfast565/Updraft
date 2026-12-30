@@ -2,7 +2,7 @@
 // | File:        Contents.h                                                                          |
 // | Description: What the small clients' windows show and what can be done in them now.              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Bars.h"
@@ -187,6 +187,7 @@ public:
     static bool canSeek(Tab tab) { return tab != Tab::Computer; }
 
     std::string narrowed(Tab tab) const;      // "Problems", "Design, Installed": what the filters show of this tab
+    Detail aboutEvent(int historyRow) const;  // for a window that shows more of an entry than fits into its line
     std::string copied(int historyRow) const; // one entry of the history as text; "" = there is none
 
     int row() const { return m_row; } // of the Updates tab, among those that are shown

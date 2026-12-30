@@ -8,6 +8,8 @@
 #include "updraft/legacy/Files.h"
 #include "updraft/legacy/OwnFile.h"
 
+#include <algorithm>
+
 namespace updraft::riscos
 {
 
@@ -20,16 +22,23 @@ namespace
 {
 
 constexpr int kWide = 1320;
-constexpr int kHigh = 940;
+constexpr int kHigh = 980;
 constexpr int kEdge = 20;
 constexpr int kInside = kWide - 2 * kEdge;
 constexpr int kField = 52;
 constexpr int kButton = 60;
-constexpr int kActWide = 280;
-constexpr int kActLeft = kWide - kEdge - kActWide;
-constexpr int kFieldTop = 620;
-constexpr int kFieldWide = kActLeft - 2 * kEdge;
+constexpr int kFootWide = 204;
 constexpr int kFootTop = kHigh - kEdge - kButton;
+constexpr int kListTop = 88;
+constexpr int kListHigh = ListPane::height(11);
+constexpr int kGroupTop = kListTop + kListHigh + 40; // the chosen setting, as in the main window
+constexpr int kGroupHigh = kFootTop - kEdge - kGroupTop;
+constexpr int kIn = kEdge + 20;
+constexpr int kActWide = 280;
+constexpr int kActLeft = kWide - kIn - kActWide;
+constexpr int kFieldTop = kGroupTop + 28;
+constexpr int kFieldWide = kActLeft - kIn - 40;
+constexpr int kSaidEnd = kGroupTop + kGroupHigh - 8;
 constexpr Box kViewAt =
 {
     kEdge,
@@ -40,16 +49,9 @@ constexpr Box kViewAt =
 constexpr Box kListAt =
 {
     kEdge,
-    88,
+    kListTop,
     kInside,
-    kFieldTop - 88 - 56
-};
-constexpr Box kSaidAt =
-{
-    kEdge,
-    kFieldTop + kField + 12,
-    kFieldWide,
-    kFootTop - kFieldTop - kField - 24
+    kListHigh
 };
 
 } // namespace
@@ -61,24 +63,28 @@ SettingsWindow::SettingsWindow(legacy::Cli& cli, legacy::Host& host, const std::
       m_folder(folder),
       m_book(host.charset()),
       m_list(*this, kInside),
-      m_said(*this, kSaidAt.wide, true, 1),
+      m_said(*this, kFieldWide, false, 1),
       m_view(add(Look::Well, kViewAt)),
       m_viewMenu(add(Look::PopUp, { kViewAt.x + kViewAt.wide + 8, kEdge + 4, 44, 44 })),
-      m_label(add(Look::Label, { kEdge, kFieldTop - 48, kFieldWide, 44 })),
-      m_check(add(Look::Check, { kEdge, kFieldTop, kFieldWide, kField })),
-      m_choice(add(Look::Well, { kEdge, kFieldTop, kFieldWide - 60, kField })),
-      m_choiceMenu(add(Look::PopUp, { kEdge + kFieldWide - 52, kFieldTop + 4, 44, 44 })),
-      m_typed(add(Look::Field, { kEdge, kFieldTop, kFieldWide, kField })),
-      m_secret(add(Look::Secret, { kEdge, kFieldTop, kFieldWide, kField }))
+      m_group(add(Look::Group, { kEdge, kGroupTop, kInside, kGroupHigh })),
+      m_label(add(Look::Title, { kIn, kGroupTop - 20, 400, 40 })),
+      m_check(add(Look::Check, { kIn, kFieldTop, kFieldWide, kField })),
+      m_choice(add(Look::Well, { kIn, kFieldTop, kFieldWide - 60, kField })),
+      m_choiceMenu(add(Look::PopUp, { kIn + kFieldWide - 52, kFieldTop + 4, 44, 44 })),
+      m_typed(add(Look::Field, { kIn, kFieldTop, kFieldWide, kField })),
+      m_secret(add(Look::Secret, { kIn, kFieldTop, kFieldWide, kField }))
 {
     for (int i = 0; i < Book::kMostButtons; ++i)
     {
-        m_do.push_back(add(Look::Button, { kActLeft, kFieldTop + i * (kButton + 8) - 4, kActWide, kButton }));
+        m_do.push_back(add(Look::Button, { kActLeft, kFieldTop + i * (kButton + 8), kActWide, kButton }));
     }
 
     for (int i = 0; i < Book::kMostButtons + 1; ++i)
     {
-        m_foot.push_back(add(Look::Button, { kWide - kEdge - (i + 1) * 220 + 16, kFootTop, 204, kButton }));
+        const bool last = i == Book::kMostButtons; // joining is no answer to the changes, so it stands apart
+        const int x = last ? kEdge : kWide - kEdge - kFootWide - i * (kFootWide + 16);
+
+        m_foot.push_back(add(Look::Button, { x, kFootTop, kFootWide, kButton }));
     }
 
     m_list.onChoose = [this](int row)
@@ -96,7 +102,6 @@ SettingsWindow::SettingsWindow(legacy::Cli& cli, legacy::Host& host, const std::
     Window::open();
     m_list.visible(true);
     m_list.place(kListAt);
-    m_said.place(kSaidAt);
     takeKeys();
     show();
 }
@@ -126,6 +131,18 @@ void SettingsWindow::show()
     showField();
     showButtons();
     m_said.show(m_book.about());
+}
+
+std::vector<SettingsWindow::Book::Button> SettingsWindow::foot() const
+{
+    auto out = m_book.foot(); // from the right
+
+    if (m_book.first())
+    {
+        out.insert(out.begin() + 1, { Do::Cancel, "Close", true });
+    }
+
+    return out;
 }
 
 void SettingsWindow::showLines()
@@ -176,7 +193,13 @@ void SettingsWindow::showField()
     const bool check = field.control == Control::Check;
     const bool choice = field.control == Control::Choice;
 
-    text(m_label, check ? "" : field.label);
+    const auto lines = m_book.lines();
+    const int chosen = m_book.chosen();
+    const std::string name = chosen >= 0 && std::size_t(chosen) < lines.size() ? lines[std::size_t(chosen)].name : "";
+
+    text(m_label, name);
+    move(m_label, { kIn, kGroupTop - 20, std::min(Desktop::width(name) + 24, kFieldWide), 40 });
+    Window::show(m_label, !name.empty());
     text(m_check, field.label);
     select(m_check, field.on);
     text(m_choice, field.choice >= 0 && std::size_t(field.choice) < field.choices.size()
@@ -203,12 +226,16 @@ void SettingsWindow::showField()
         Window::show(icon, there);
         enable(icon, field.can);
     }
+
+    const int top = typing || check || choice ? kFieldTop + kField + 8 : kFieldTop;
+
+    m_said.place({ kIn, top, kFieldWide, kSaidEnd - top });
 }
 
 void SettingsWindow::showButtons()
 {
     const auto acts = m_book.buttons();
-    const auto foot = m_book.foot();
+    const auto below = foot();
 
     for (std::size_t i = 0; i < m_do.size(); ++i)
     {
@@ -221,15 +248,15 @@ void SettingsWindow::showButtons()
         }
     }
 
-    const std::size_t close = m_book.first() ? 1 : 0; // on the right, then the others from the last one on
     for (std::size_t i = 0; i < m_foot.size(); ++i)
     {
-        const bool other = i >= close && i - close < foot.size();
-        const Book::Button* button = other ? &foot[foot.size() - 1 - (i - close)] : nullptr;
+        Window::show(m_foot[i], i < below.size());
 
-        Window::show(m_foot[i], button || i < close);
-        text(m_foot[i], button ? button->title : "Close");
-        enable(m_foot[i], !button || button->can);
+        if (i < below.size())
+        {
+            text(m_foot[i], below[i].title);
+            enable(m_foot[i], below[i].can);
+        }
     }
 }
 
@@ -283,7 +310,7 @@ void SettingsWindow::clicked(int icon, int button, int, int)
     }
 
     const auto acts = m_book.buttons();
-    const auto foot = m_book.foot();
+    const auto below = foot();
 
     for (std::size_t i = 0; i < acts.size() && i < m_do.size(); ++i)
     {
@@ -293,12 +320,11 @@ void SettingsWindow::clicked(int icon, int button, int, int)
         }
     }
 
-    const std::size_t close = m_book.first() ? 1 : 0;
-    for (std::size_t i = 0; i < m_foot.size(); ++i)
+    for (std::size_t i = 0; i < below.size() && i < m_foot.size(); ++i)
     {
         if (icon == m_foot[i])
         {
-            return i < close ? leave() : press(foot[foot.size() - 1 - (i - close)].what);
+            return press(below[i].what);
         }
     }
 }

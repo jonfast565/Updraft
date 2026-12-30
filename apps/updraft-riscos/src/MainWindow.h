@@ -63,7 +63,7 @@ private:
     void addIcons();
     void openTab(int tab);
     void arrange();
-    void arrangeList(int bottom);
+    void arrangeList(const Box& at);
     void showAll();
     void showList();
     void showShelf();
@@ -126,6 +126,7 @@ private:
     std::uint32_t m_nextLook = 0;
     std::uint32_t m_nextCheck = 0;
     bool m_renewed = false;
+    int m_event = 0; // the chosen line of the history
     bool m_quiet = false;
 };
 

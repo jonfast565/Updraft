@@ -27,8 +27,13 @@ public:
         int percent = 0;
     };
 
+    static constexpr int kRow = 40;
     static constexpr int kHeading = 44; // the height of the headings
     static constexpr int kMostColumns = 5;
+
+    static constexpr int height(int rows) { return kHeading + rows * kRow; }
+
+    static constexpr int rowsIn(int high) { return (high - kHeading) / kRow; } // whole ones
 
     ListPane(Window& in, int wide);
 
@@ -51,8 +56,6 @@ protected:
     void clicked(int icon, int button, int x, int y) override;
 
 private:
-    static constexpr int kRow = 40;
-
     void headings();
 
     int m_wide;
