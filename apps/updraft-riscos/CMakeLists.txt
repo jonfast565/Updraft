@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.24)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/UpdraftVersion.cmake")
+project(UpdraftRiscOS VERSION ${UPDRAFT_RELEASE} LANGUAGES C CXX)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE MinSizeRel)
+endif()
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/LegacyCore.cmake")

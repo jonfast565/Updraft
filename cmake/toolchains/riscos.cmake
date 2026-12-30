@@ -1,0 +1,30 @@
+# RISC OS 5 on 32-bit ARM, with the compiler tools/riscos/get-toolchain.sh fetches. tools/riscos/build.sh uses it.
+include("${CMAKE_CURRENT_LIST_DIR}/Shared.cmake")
+if(DEFINED ENV{RISCOS_TOOLCHAIN_DIR})
+  set(_tools "$ENV{RISCOS_TOOLCHAIN_DIR}")
+else()
+  updraft_shared_tools(riscos-toolchain _tools)
+endif()
+if(NOT EXISTS "${_tools}/built")
+  message(FATAL_ERROR "no compiler in ${_tools}: run tools/riscos/get-toolchain.sh")
+endif()
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}")
+set(CMAKE_SYSTEM_NAME RISCOS)   # Platform/RISCOS.cmake
+set(CMAKE_SYSTEM_PROCESSOR arm)
+set(_ro "${_tools}/bin/arm-riscos-gnueabihf-")
+set(CMAKE_C_COMPILER "${_ro}gcc")
+set(CMAKE_CXX_COMPILER "${_ro}g++")
+set(CMAKE_AR "${_ro}ar" CACHE FILEPATH "")
+set(CMAKE_RANLIB "${_ro}ranlib" CACHE FILEPATH "")
+set(CMAKE_NM "${_ro}nm" CACHE FILEPATH "")
+set(CMAKE_STRIP "${_ro}strip" CACHE FILEPATH "")
+set(RISCOS_ELF2AIF "${_tools}/bin/elf2aif" CACHE FILEPATH "")
+
+# VFPv3: the processors of the BeagleBoard and the PandaBoard have no newer one. RISC OS gives a program its stack page by page and
+# stops one that jumps over a page, which the last option prevents.
+set(CMAKE_C_FLAGS_INIT "-mfpu=vfpv3 -mfloat-abi=hard -fstack-clash-protection")
+set(CMAKE_CXX_FLAGS_INIT "${CMAKE_C_FLAGS_INIT} -include ${CMAKE_CURRENT_LIST_DIR}/riscos_first.h")
+set(CMAKE_EXE_LINKER_FLAGS_INIT "-static")
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)

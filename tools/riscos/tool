@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Runs the RISC OS compiler's program of the name this was started with (tools/riscos/get-toolchain.sh makes the links).
+# On Linux (x86-64) directly, elsewhere in the container that tools/riscos/build.sh started. That one has no network, and the sources are read-only in it.
+set -euo pipefail
+NAME="$(basename "$0")"
+TOOLS="$(cat "$(dirname "$0")/where")"
+[ "$(uname -sm)" != "Linux x86_64" ] || exec "$TOOLS/bin/$NAME" "$@"
+[ -n "${UPDRAFT_RISCOS_CONTAINER:-}" ] || { echo "$NAME: start it with tools/riscos/build.sh" >&2; exit 1; }
+exec docker exec -w "$PWD" "$UPDRAFT_RISCOS_CONTAINER" "$TOOLS/bin/$NAME" "$@"
