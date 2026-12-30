@@ -109,6 +109,7 @@ It says **Updraft Fleet 1.4.0 is available** on the overview when the approved p
 - An agent that runs as root, the usual one, on a fresh macOS 27.3 without Homebrew: agent, console in `/Applications` and window in `/opt/updraft`, twice in a row. That was a virtual machine with System Integrity Protection off.
   There macOS kept no program from changing an app, so it doesn't show whether it would elsewhere. The agent of one person ran with it on.
 - **Linux** (Debian 13, arm64, `systemd`): the agent from its `.deb`, window, console and server from their packages, all from 0.27.0 to 0.28.0. The server's database was copied first.
+- **An agent by its `.deb`** (Debian 13, arm64, `systemd` in a container): from 0.38.0 to two newer versions and, after 3 minutes, back from one that didn't start. `dpkg -l` and `dpkg -V` agreed each time.
 - A server set up with the console's own code, but not from its window: updated with its database, and one that ended at once gave way.
 
 - **Windows 11** (arm64, the agent as a service): agent with its window, console and server from their installers, all from 0.27.0 to 0.28.0. The window was open and came back by itself; the console waited until it was closed.

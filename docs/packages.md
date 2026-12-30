@@ -126,6 +126,8 @@ An `.upkg` runs as root, so it could write anywhere. Before it changes a file, t
 
 Systems without `dpkg` and `rpm` (Arch, Alpine) aren't checked: there nobody is known to own anything.
 
+**Tried** on Arm, in containers: Debian 13, Fedora 45, Rocky 9 and openSUSE Leap, each with a script that wanted to overwrite and delete `/usr/bin/cat`. **Not tried:** Haiku.
+
 ## The operating system's own updates
 
 `--system-update` needs `os_updates` on the machine and the system agent (`os-updates-off` and `needs-system` otherwise). It
@@ -230,3 +232,5 @@ holds it with the system's own means: `apt-mark hold`, `dnf versionlock add` or 
 - **dnf** needs its plugin for this. Without it nothing is held (`no-holds`): `dnf install python3-dnf-plugin-versionlock`. The agent doesn't install it by itself.
 - **yum 3** (CentOS 7), brew, winget and pkgman hold nothing.
 - A `packages` command for such a package is refused (`pinned`): change the policy instead.
+
+**Tried** on Debian 13 with the agent as a service: a pinned version stayed through `apt-get upgrade`, `latest` let it go, a person's hold stayed, and removing the agent lifted its own. On Fedora, Rocky and openSUSE only the commands and their output were tried, not the agent.
