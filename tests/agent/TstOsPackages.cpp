@@ -1545,6 +1545,33 @@ public:
         UPDRAFT_COMPARE(rig.apt.held(), std::string());
     }
 
+    // pkgman can't say what would go along, so it is only asked for the version.
+    void haikuRemovesNothing()
+    {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the fake tools are shell scripts");
+#endif
+
+        FakeApt apt;
+        const std::string tool = apt.dirs().front() + "/pkgman";
+
+        REQUIRE(updraft::test::writeFile(
+            tool, "#!/bin/sh\n[ \"$1\" = search ] || touch \"$0.changed\"\n"
+                  "printf 'Repository  Name  Version  Arch\\n-----\\n<system>    htop  3.3.0-1  x86_64\\n'\n"));
+        std::filesystem::permissions(tool, std::filesystem::perms::owner_all);
+
+        PackageJob::Options options;
+        options.kind = Kind::Pkgman;
+        options.dirs = apt.dirs();
+        options.timeoutMs = 20000;
+
+        const auto result = PackageJob::run({ Packages::Op::Remove, { { "htop", "" } } }, options);
+
+        UPDRAFT_COMPARE(result.outcome, std::string("failed"));
+        UPDRAFT_COMPARE(result.code, std::string("no-preview"));
+        REQUIRE(!std::filesystem::exists(tool + ".changed"));
+    }
+
     // A removal that comes to nothing leaves the hold; one that succeeds leaves none.
     void aHoldComesBackAfterAFailure()
     {
@@ -1781,6 +1808,7 @@ UPDRAFT_CASE(TstOsPackages, packageProductsFollowThePolicy)
 UPDRAFT_CASE(TstOsPackages, aWaitingPackageIsAskedAgain)
 UPDRAFT_CASE(TstOsPackages, whatIsHeld)
 UPDRAFT_CASE(TstOsPackages, aPinnedPackageIsHeld)
+UPDRAFT_CASE(TstOsPackages, haikuRemovesNothing)
 UPDRAFT_CASE(TstOsPackages, aHoldComesBackAfterAFailure)
 UPDRAFT_CASE(TstOsPackages, epochsAreCompared)
 UPDRAFT_CASE(TstOsPackages, aFailedHealthCheckRollsBack)

@@ -442,6 +442,10 @@ A manifest's `signer` is checked before a vendor's installer runs. What cannot b
 
 Few authorities for programs are in `roots.pem`, which is made for servers. Put the certificate of the vendor's authority into `signers.pem` beside the client.
 
+### Package managers
+
+What the agent does to get along with a system's package manager ([packages.md](packages.md#who-decides-what)) isn't in these clients: their systems have none.
+
 ## Using them
 
 An [installer](#installing) does what is said here for each system.

@@ -27,6 +27,10 @@ An `.exe` works on Windows 95 to 11 and can be made on every computer; `/S` inst
 
 ## Questions
 
+### It says that a file belongs to a system package
+
+On Linux and Haiku, Updraft leaves the system's own files alone. Install into a folder of its own, such as `/opt/NAME`.
+
 ### Someone clicks through it
 
 This installer has no silent way that the packager knows. If you know its arguments, give them and untick the box.

@@ -212,9 +212,7 @@ std::string Row::stateText() const
         return "Failed (exit code " + std::to_string(*exitCode) + ")";
     }
 
-    return reason.empty()
-               ? stateLabel(state)
-               : stateLabel(state) + " (" + (state == State::Refused ? RefusalWords::of(reason) : reason) + ")";
+    return reason.empty() ? stateLabel(state) : stateLabel(state) + " (" + RefusalWords::of(reason) + ")";
 }
 
 std::string Row::textNote() const

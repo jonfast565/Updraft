@@ -16,6 +16,20 @@ updates are a third thing, with a yes of their own (`os_updates`, [below](#the-o
 | `--force-update KB`: named updates, now | no | no | Windows Update |
 | `--hold-updates`, `--hold-update KB`: not before a day | no | no | Windows Update |
 
+## Who decides what
+
+A computer's package manager expects to be the only one that changes its files. So there is one owner for each file and one decider for each version:
+
+| | |
+|---|---|
+| A file of a system package | is the package's. An Updraft package can't overwrite, move or delete it: [below](#files-of-a-package) |
+| A version the policy names | is held, so the system's own updates leave it there: [below](#a-version-the-policy-names-is-held) |
+| Everything else | is the system's. Updraft changes it only when somebody asks |
+| Other packages that a removal would take along | stay, and so does the package: [below](#removing) |
+| The agent, when it came as a `.deb` | is updated by the next `.deb`, through `apt-get`: [self-update.md](self-update.md) |
+
+macOS and Windows have no such owner, so none of this applies there.
+
 ## The owner's settings
 
 ```json
@@ -87,6 +101,30 @@ package database), `exit`, `timeout` and `start`. The result record carries `ver
 
 Commands run one at a time; one that arrives while another runs is `queued`, up to 16. The queue survives a restart. A
 command that was running when the agent stopped is reported as failed (`interrupted`): what it changed is not known.
+
+### Removing
+
+Before a removal the agent asks what would go along: `apt-get -s remove`, or `rpm -e --test` for dnf, yum and zypper.
+
+- **If a package that nobody named would go too, nothing is removed.** The result is `takes-along`, and its output has the names. To remove them all, name them all; each needs its grant.
+- An answer the agent can't read removes nothing either (`output`).
+- dnf doesn't clear unused dependencies on the side (`clean_requirements_on_remove=False`).
+- **Haiku removes nothing** (`no-preview`): `pkgman` has no documented way to ask first. Remove the package there by hand.
+
+Installs keep configuration files that somebody changed, as upgrades do.
+
+## Files of a package
+
+An `.upkg` runs as root, so it could write anywhere. Before it changes a file, the agent asks whose it is: `dpkg-query -S`, `rpm -qf`, and on Haiku the path says it.
+
+- **Refused:** to overwrite, move, delete or `chmod` a file of a package, and to delete a folder with one in it. The message names the file and the package, and the install is undone like after every failed step.
+- **Allowed:** to edit a configuration file (`conffiles`, rpm's `%config`), because package managers keep such changes. Moving or deleting it is refused.
+- **Unknown is refused,** for example when `dpkg` doesn't answer.
+- Uninstalling leaves a file that a package owns by now, and says so.
+- The fleet's [kept files](system-settings.md) go by the same rule.
+- A script has no switch for it. Put the program into a folder of its own, such as `/opt/NAME`.
+
+Systems without `dpkg` and `rpm` (Arch, Alpine) aren't checked: there nobody is known to own anything.
 
 ## The operating system's own updates
 
@@ -179,3 +217,16 @@ The approved policy versions it in its own section, because distro versions are 
 - The version shows as the `package.<name>.version` fact, which rules compare as dpkg or rpm does. Without a version
   `package.<name>.state` says why: `absent`, or `unknown` when the agent cannot tell. See [vulnerabilities.md](vulnerabilities.md). Package products do
   not appear in the release products' state reports, whose versions are semver.
+
+### A version the policy names is held
+
+Otherwise the system's nightly updates would move past it, and the agent would go back, every day. So once a version the policy names is installed, the agent
+holds it with the system's own means: `apt-mark hold`, `dnf versionlock add` or `zypper addlock`.
+
+> **A held package gets no security updates from the system** until the policy names a newer version. Name `latest` where that matters more.
+
+- The agent writes down which holds are its own before it sets them, and lifts only those: for its own install, when the policy says `latest` or no longer names the package, when `os_packages` is switched off, and when the agent's `.deb` is removed.
+- **A hold that a person set stays.** The package is left as it is, and the agent says why (`held-here`).
+- **dnf** needs its plugin for this. Without it nothing is held (`no-holds`): `dnf install python3-dnf-plugin-versionlock`. The agent doesn't install it by itself.
+- **yum 3** (CentOS 7), brew, winget and pkgman hold nothing.
+- A `packages` command for such a package is refused (`pinned`): change the policy instead.

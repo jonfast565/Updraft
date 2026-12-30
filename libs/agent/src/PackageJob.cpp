@@ -363,11 +363,20 @@ bool PackageJob::goesAlone(const Versions& asked, const Options& o, OutputChunke
         }
     }
 
+    if (!here.empty() && o.kind == PackageManager::Kind::Pkgman)
+    {
+        r->outcome = "failed";
+        r->code = "no-preview";
+        r->detail = "pkgman has no way to show first what would go along, so nothing was removed";
+        out->add("err", r->detail + "\n");
+        return false;
+    }
+
     const auto argv = here.empty() ? PackageManager::Argv() : RemovalPreview::ask(o.kind, here);
 
     if (argv.empty())
     {
-        return true; // nothing to remove, or a tool that has no dry run
+        return true; // nothing to remove, or brew and winget, which take nothing along
     }
 
     const Step step = exec(argv, o, out);
@@ -391,6 +400,7 @@ bool PackageJob::goesAlone(const Versions& asked, const Options& o, OutputChunke
     r->code = others ? "takes-along" : "output";
     r->detail = others ? Text::join(std::vector<std::string>(others->begin(), others->end()), ", ")
                        : "what would go along was not understood, so nothing was removed";
+    out->add("err", (others ? "Not removed, because these would go along: " : "") + r->detail + "\n");
     return false;
 }
 

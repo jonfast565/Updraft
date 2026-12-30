@@ -22,6 +22,14 @@ What stands under **May run** can run code on machines. The server alone may nev
 
 **Withdraw…** keeps the entry, and nobody can install it any more. **Remove…** takes the entry away. What is installed stays in both cases.
 
+### Does Linux update a system package past my version?
+
+Not while the policy names a version: the machine holds it there. It then gets no security updates from the system either, until you choose a newer one.
+
+### Why wasn't a system package removed?
+
+Other packages need it and would have gone, too. The command's output names them. Remove those as well, or leave it.
+
 ### The page says that nowhere is set to publish to
 
 Open **Settings** and choose **Publishing**. On a server that approves, there is nothing to choose.

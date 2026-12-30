@@ -516,6 +516,10 @@ How it works: [central-control.md](central-control.md#at-the-computer).
 - **Planted tools.** apt, dnf, yum, zypper, rpm and dpkg are taken only from the root-owned system folders, which are
   also their whole `PATH`. Homebrew's prefixes, which their owner can write to, are used only for brew, and brew never
   runs as root.
+- **One owner for each file.** An `.upkg` can't overwrite, move or delete a file of a system package, so it can't replace `sudo` or a library behind the package manager's back. That guards against
+  mistakes, not against a package that means harm: it runs as root and could start a program that does it.
+- **Holds keep updates away.** A version the policy names gets no security updates from the system until the policy moves on. The agent lifts only holds it wrote down as its own.
+- **Removing takes only what was named.** The dry run comes first; an answer that can't be read removes nothing.
 - **Facts, not verdicts.** A result is what the package manager says is installed afterwards. A failed health check on a
   package product goes back, and a version gone from the repositories is reported as `rollback-unavailable`.
 - **Open points.** `package.<name>.version` is collected on the engine's thread

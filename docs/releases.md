@@ -93,6 +93,8 @@ After the end it still works, but `updraftctl` shows the policy and the catalogu
 
 **The repository is public** since 2026-12-29, so computers need no token, and all of its history can be read: never commit a key, a token or personal data, not even for a moment.
 
+The `.deb` of the agent is approved with the packages, because agents that came as a `.deb` [update by it](self-update.md#an-agent-from-its-deb). Keep old releases on GitHub: a machine's way back may be fetched from there.
+
 ## Approving it for a fleet
 
 A GitHub release is for people. Agents install only what a person approved: take the `.upkg` files from `build/release/<version>` and go on with [self-update.md](self-update.md).

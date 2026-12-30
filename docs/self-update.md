@@ -69,6 +69,15 @@ The installer with [Updraft Fleet as a tick box](screenshots/setup-parts-light.p
 
 A version that failed isn't tried again until the policy changes or somebody asks. Every other way to an older version needs a person, as always.
 
+## An agent from its .deb
+
+`apt-get` installs the new `.deb`, with whatever it needs, and the helper waits for the new agent as always.
+
+- The release needs the `.deb` beside the `.upkg`: `updraftctl release create … --linux-installer linux-x64=updraft-agent_1.3.0_amd64.deb`. `release.sh approve` does that by itself.
+- **The way back** is the `.deb` of the version before. The agent keeps the one it installed last. If it has none, it first fetches the approved one of the version that runs.
+  If there is none, it changes nothing and says so: install the newer `.deb` by hand.
+- **From 0.37 or older** the first update still goes the old way, so `dpkg` names the old version until the update after it.
+
 ## The server's database
 
 - **SQLite** is copied before a newer server first opens it: `fleet.sqlite.before-<version>`, beside it. The last two are kept.
@@ -88,7 +97,8 @@ It says **Updraft Fleet 1.4.0 is available** on the overview when the approved p
 | It came with an `.msi` | a newer `.msi` updates it. Windows Installer would undo anything else |
 | The agent isn't in a folder named `bin` | nothing: such an agent wasn't installed by a package |
 | `agent.json` has a product with `"self": true`, or one called `updraft` | that one counts |
-| The agent came as a `.deb` | it updates itself all the same; `dpkg` keeps naming the old version |
+| It came as a `.deb` | a newer `.deb` updates it, so `dpkg` always names the version that runs: [below](#an-agent-from-its-deb) |
+| Somebody holds that `.deb` (`apt-mark hold updraft-agent`) | nothing, until the hold is lifted |
 | Other people are signed in to the machine | only the window at the screen comes back. The others' open at their next sign-in |
 | The Mac app isn't signed with one stable certificate | macOS may forget its switches in Privacy & Security after an update, and unattended screens stop until they are set again |
 | The packager and the IDE as apps of their own | not covered. The console has both |

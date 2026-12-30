@@ -31,6 +31,10 @@ Press **Skip…** beside **Later**. The next one is offered again.
 
 Whoever makes the program, or looks after this computer, has set a last day. Save your work and let it run.
 
+### A system package stays at its version
+
+On Linux, whoever looks after this computer may have fixed its version. The system's own updates leave it alone then.
+
 ### A program is missing from the list
 
 It isn't one that Updraft looks after. Perhaps it is offered under [Get software](help:get-software).

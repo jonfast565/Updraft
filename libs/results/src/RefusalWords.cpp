@@ -224,6 +224,30 @@ std::string RefusalWords::of(const std::string& code)
         {
             "copy-off",
             "copying any VM is off there"
+        },
+        {
+            "pinned",
+            "the policy decides that package's version"
+        },
+        {
+            "takes-along",
+            "other packages would go along"
+        },
+        {
+            "no-preview",
+            "it can't tell what would go along"
+        },
+        {
+            "output",
+            "its package manager's answer was not understood"
+        },
+        {
+            "held-here",
+            "somebody holds that package there"
+        },
+        {
+            "no-holds",
+            "its package manager can't hold a version yet"
         }
     };
 

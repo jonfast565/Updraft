@@ -584,7 +584,7 @@ What may be named is what a person let in with a grant ([docs/software-portal.md
 `{"op": "system-update"}` installs the operating system's own updates (Windows Update, macOS' `softwareupdate`, or the Linux package manager) and needs
 `"os_updates": {"enabled": true}`; it never restarts the machine. On Windows it can name KB numbers to install now, and `hold-updates` and
 `release-updates` hold updates back until a day and let them go (`"os_updates": {"hold": true}`). The result is what the package manager says is installed afterwards, not what the tool printed. Refusals
-are `packages-off`, `not-granted`, `remove-off`, `upgrade-off`, `os-updates-off`, `no-manager`, `needs-system` (apt, dnf and zypper run as root) and
+are `packages-off`, `not-granted`, `remove-off`, `upgrade-off`, `pinned` (the policy decides that package), `os-updates-off`, `no-manager`, `needs-system` (apt, dnf and zypper run as root) and
 `needs-user` (brew never runs as root), and on Windows `windows-only`, `hold-off`, `hold-ended`, `hold-too-long` and `updates-held`; failures are `locked`, `exit`, `timeout`, `missing`, `health`, `output`, `restart-needed`, `managed` and `not-offered`. Commands run one at
 a time (`queued` while one runs). A package product follows the approved policy's `"packages"` section (one version string or
 `"latest"` per channel, pins and platform overrides, no rollout) and goes back to the version before when its health check
@@ -829,6 +829,7 @@ still show the version that was packaged.
 `updraft-agent_<version>_<arch>.deb` with `updraftd`, `updraftctl` and the self-update helper (no Qt, no window; everything in
 `/usr/lib/updraft/agent`). Build it on the oldest release it is for. It needs `dpkg-dev` and `file` there. It starts the service once there is an
 `/etc/updraft/agent.json`, which it never replaces; removing the package keeps that and `/var/lib/updraft`, purging deletes both.
+An agent that came by it updates by the next one ([docs/self-update.md](docs/self-update.md#an-agent-from-its-deb)).
 It is the package a netboot profile's `agent` names for Debian and Ubuntu machines. There is no `.rpm` of it yet.
 
 ## Vendor installers

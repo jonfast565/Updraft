@@ -54,6 +54,7 @@ public:
         std::string
             // "" | exit | timeout | locked | missing | health | cancelled | start | restart-needed | output |
             // not-offered | managed | takes-along (a removal would take others with it: `detail` names them) |
+            // no-preview (pkgman can't say what a removal takes along) |
             // held-here (a person holds it at its version) | no-holds (what `detail` names is missing for that)
             code;
         std::string detail;

@@ -42,7 +42,8 @@ ln -s /boot/system/non-packaged/apps/Updraft/bin/updraft ~/config/settings/boot/
 ## What is different
 
 - **One person.** Haiku has one user, who may do everything. Nothing on it keeps that person out of the agent's files: treat such a computer as its user's.
-- **Packages** go through `pkgman`: the newest version only, and always with its dependencies. Installing a package can ask for a restart.
+- **Packages** go through `pkgman`: the newest version only, and always with its dependencies. Installing a package can ask for a restart. Updraft **removes none**, because `pkgman` can't show first what would go along.
+- **Files of a package** are left alone: `/boot/system` and `~/config`, except their `non-packaged`, `settings`, `var` and `cache`. Not tried on Haiku yet.
 - **Updating the agent** works as elsewhere, see [self-update.md](self-update.md). A package carries no symbolic links and never writes over one, so it holds plain files: what `cmake --install` makes.
 - **Services** that a package installs become jobs of `launch_daemon`. They start through `/bin/env`, because Haiku hands a job its own path again as the first argument.
 - **Restarting** from the console works as in [restarts.md](restarts.md). A program with unsaved work holds it up until the person answers.
