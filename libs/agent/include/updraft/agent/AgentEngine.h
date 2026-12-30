@@ -31,6 +31,7 @@
 #include "updraft/agent/HomeUpdates.h"
 #include "updraft/agent/InstallLogStream.h"
 #include "updraft/agent/Joining.h"
+#include "updraft/agent/MachineReports.h"
 #include "updraft/agent/ManageBroker.h"
 #include "updraft/agent/MessageKeeper.h"
 #include "updraft/agent/NearbyFetch.h"
@@ -742,18 +743,10 @@ private:
     // What this machine has and what it is about to do, for the fleet view (sent when it changes, and at least daily)
     void maybeQueueState();
     bool awaitsFirstPolicy(const base::Error& e) const;
-    void maybeQueueWake();
-    void
-    // report.telemetry, report.posture: scalar facts for the console, at most once per check interval
-    maybeQueueTelemetry();
-    void maybeQueueDisks();
-    void maybeQueueSystem();
-    void maybeQueueAccounts();
+    void startReports();
+    void telemetryFacts(TelemetryCollector::Inputs* in);
     void queueAdminTerms(); // those there are or were lately; nothing on a machine that never had any
-    void
-    // report.disks: every volume and the health of the disks, at most hourly; once more, empty, after it was turned off
-    startAccountKeeper();
-    bool postureReady(base::TimePoint now); // false while it is being collected; the report waits for it
+    void startAccountKeeper();
     // Looks for a newer trust file at the update source, then goes on, whatever came of it.
     void fetchTrust(std::function<void()> then);
     // Asks for the files without the token, and goes on without it when everybody may have them.
@@ -761,7 +754,6 @@ private:
     void takeTrust(const FetchedFile& file, const std::string& sig, std::function<void()> then);
     std::optional<Policy> storedPolicy() const;
     void fetchPolicy();
-    void maybeQueueTrust();
     base::Json stateOf(const ProductConfig& pc) const;
     // report.commands: envelopes from the server's reply; each is verified (accounts and rights, expiry, serial,
     // target) before it runs
@@ -815,9 +807,6 @@ private:
     void reportPackages(const std::string& commandId, const PackageJob::Result& result);
     void installGuestTools();
     void finishSavedNetboot(const base::Json& saved, const std::string& outcome, const std::string& code);
-    base::TimePoint m_startedAt = base::Time::now();
-    base::SystemStats::CpuTimes
-        m_cpuAtLastReport; // processor load is measured between two reports, so the first report has none
     void requestRestart(const std::string& product);
     // Self-update hand-off to updraft-swap (see updraft/swap/Swap.h)
     void phaseWayBack(Job& j, const std::string& mode);
@@ -900,20 +889,16 @@ private:
     void systemLooked();
     bool settingsProven() const;
     void settingsReached();
-    SystemRunner::Make m_systemMake;                 // empty: this machine
-    std::vector<SystemReport::Event> m_systemEvents; // not reported yet
-    std::unique_ptr<SystemRunner> m_system;          // while there is something to keep, or to put back
+    SystemRunner::Make m_systemMake;         // empty: this machine
+    std::unique_ptr<SystemRunner> m_system;  // while there is something to keep, or to put back
     std::optional<int> m_looked;             // how many exchanges with the server had begun when the last pass was over
     PostureRunner::Collect m_postureCollect; // empty: the machine's own
-    std::unique_ptr<PostureRunner> m_posture; // while report.posture is on
+    std::unique_ptr<MachineReports> m_reports; // from start() on
     BackgroundFact<DiskReport>::Collect m_diskCollect = &DiskCollector::collect;
-    std::unique_ptr<BackgroundFact<AccountReport>> m_accounts; // with report.accounts, made at the first report
     AccountKeeper::Make m_accountSystem = &AccountSystem::host;
     std::unique_ptr<AccountKeeper> m_accountKeeper;
     std::unique_ptr<AdminTerms> m_adminTerms; // also without accounts.enabled: what was given ends all the same
     std::optional<bool> m_mayChangeAccounts;
-    std::unique_ptr<BackgroundFact<DiskReport>> m_disks; // while report.disks is on
-    DiskReport m_disksBefore;                            // the last that was sent
     mutable std::optional<std::string> m_consoleLacks;   // consoleLacks(), as last found out
     std::unique_ptr<HomeUpdates> m_home;                 // of a machine without a fleet
     std::unique_ptr<TrustKeeper> m_trust;                // whose signatures count

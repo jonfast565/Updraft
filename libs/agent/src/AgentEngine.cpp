@@ -370,10 +370,8 @@ AgentEngine::~AgentEngine()
     m_packageProducts.reset();
     m_packages.reset();
     m_vms.reset();
-    m_posture.reset();
+    m_reports.reset();
     m_system.reset();
-    m_disks.reset();
-    m_accounts.reset();
     m_self.reset();
     m_adminTerms.reset();
     m_accountKeeper.reset();
@@ -498,6 +496,7 @@ bool AgentEngine::start(std::string* err)
         return false;
     }
 
+    startReports(); // before anything that has something to tell
     recoverInterrupted();
     dropUnfinishedChoices();
     m_secrecy = std::make_unique<ScriptSecrecy>(*m_identity, machineHash());
@@ -514,6 +513,65 @@ bool AgentEngine::start(std::string* err)
     }
 
     return true;
+}
+
+void AgentEngine::startReports()
+{
+    MachineReports::Host host;
+
+    host.queue = [this](const base::Json& report)
+    {
+        queueRecord(report);
+    };
+
+    host.machine = [this]
+    {
+        return machineHash();
+    };
+
+    host.trust = [this]
+    {
+        return m_trust->report();
+    };
+
+    host.facts = [this](TelemetryCollector::Inputs* in)
+    {
+        telemetryFacts(in);
+    };
+
+    host.systemStates = [this]
+    {
+        return m_system && m_system->last() ? std::optional(m_system->last()->states) : std::nullopt;
+    };
+
+    m_reports =
+        std::make_unique<MachineReports>(m_config, m_db, *m_scheduler, std::move(host),
+                                         MachineReports::Collect
+                                         {
+                                             m_postureCollect,
+                                             m_diskCollect,
+                                             m_accountSystem
+                                         });
+}
+
+void AgentEngine::telemetryFacts(TelemetryCollector::Inputs* in)
+{
+    if (m_config.report.posture && OsUpdates::here() == OsUpdates::Os::Windows)
+    {
+        (m_packages ? m_packages->holds() : UpdateHolds()).addFacts(&in->posture);
+    }
+
+    for (const auto& [name, id] : m_catalogue->systemNames(systemManager(), m_now()))
+    {
+        in->packages.push_back(name);
+    }
+
+    if (m_vms)
+    {
+        in->vms = m_vms->owned();
+        in->otherVms = m_vms->others();
+        m_vms->look(); // for the next report
+    }
 }
 
 bool AgentEngine::openState(std::string* err)
@@ -3713,140 +3771,9 @@ void AgentEngine::queueReport(const Job& j, const std::string& outcome, const st
     queueRecord(json);
 }
 
-// A snapshot of this machine, not an event: per product what is installed and what is downloaded and waiting (and until
-// when). It is only sent when it differs from the last one, or after a day. Same privacy rules as job reports; the host
-// groups are the admin's own labels for rings and are what lets a fleet view roll machines up.
 std::string AgentEngine::machineHash() const
 {
     return m_trust->machineHash();
-}
-
-bool AgentEngine::postureReady(base::TimePoint now)
-{
-    if (!m_config.report.posture)
-    {
-        return true;
-    }
-
-    if (!m_posture)
-    {
-        const auto onPostureRead = [this]
-        {
-            maybeQueueTelemetry();
-        };
-
-        m_posture = std::make_unique<PostureRunner>(*m_scheduler, onPostureRead, m_postureCollect);
-    }
-
-    return m_posture->refresh(now);
-}
-
-void AgentEngine::maybeQueueTelemetry()
-{
-    if (m_config.report.url.empty() || !(m_config.report.telemetry || m_config.report.posture))
-    {
-        return;
-    }
-
-    const base::TimePoint now = base::Time::now();
-
-    const auto last = StoredValues::time(m_db.setting("telemetry.report.ts"));
-    const int everyMinutes = std::min(60, std::max(1, m_config.checkIntervalMinutes));
-    if (last && now - *last < std::chrono::minutes(everyMinutes))
-    {
-        return;
-    }
-
-    if (!postureReady(now))
-    {
-        return; // it calls this again when it is done
-    }
-
-    TelemetryCollector::Inputs in;
-
-    if (m_posture)
-    {
-        in.posture = m_posture->facts(now);
-    }
-
-    if (m_posture && OsUpdates::here() == OsUpdates::Os::Windows)
-    {
-        (m_packages ? m_packages->holds() : UpdateHolds()).addFacts(&in.posture);
-    }
-
-    in.uptimeSeconds = std::chrono::duration_cast<std::chrono::seconds>(now - m_startedAt).count();
-    in.queuedReports = m_db.pendingReportCount();
-
-    const base::SystemStats::CpuTimes cpu = base::SystemStats::cpuTimes();
-
-    in.cpuPercent = base::SystemStats::cpuPercent(m_cpuAtLastReport, cpu);
-    m_cpuAtLastReport = cpu;
-    in.machineHash = machineHash();
-
-    for (const auto& [name, id] : m_catalogue->systemNames(systemManager(), m_now()))
-    {
-        in.packages.push_back(name);
-    }
-
-    in.agentVersion = OwnUpdate::running().toString();
-
-    if (m_vms)
-    {
-        in.vms = m_vms->owned();
-        in.otherVms = m_vms->others();
-        m_vms->look(); // for the next report
-    }
-
-    base::Json collected = TelemetryCollector::collect(m_config, in);
-
-    collected.set("ts", StoredValues::timeText(now));
-    m_db.setSetting("telemetry.report.ts", StoredValues::timeText(now));
-    queueRecord(collected);
-}
-
-void AgentEngine::maybeQueueDisks()
-{
-    constexpr std::chrono::minutes kEvery{ 60 };
-    const std::string sent = "disks.report.ts";
-    const auto last = StoredValues::time(m_db.setting(sent));
-
-    if (m_config.report.url.empty() || (!m_config.report.disks && !last))
-    {
-        return;
-    }
-
-    const base::TimePoint now = base::Time::now();
-    base::Json json = base::Json().set("type", "disks").set("machine", machineHash());
-
-    if (m_config.report.disks)
-    {
-        if (last && now >= *last &&
-            now - *last < std::chrono::minutes(std::min(60, std::max(1, m_config.checkIntervalMinutes))))
-        {
-            return;
-        }
-
-        if (!m_disks)
-        {
-            const auto onDisksRead = [this]
-            {
-                maybeQueueDisks();
-            };
-
-            m_disks = std::make_unique<BackgroundFact<DiskReport>>(*m_scheduler, kEvery, onDisksRead, m_diskCollect);
-        }
-
-        if (!m_disks->refresh(now))
-        {
-            return; // it calls this again when it is done
-        }
-
-        m_disksBefore = DiskCollector::keepAsleep(*m_disks->last(), m_disksBefore);
-        json.set("report", m_disksBefore.toJson());
-    }
-
-    m_db.setSetting(sent, m_config.report.disks ? StoredValues::timeText(now) : std::string());
-    queueRecord(json);
 }
 
 SystemReport::States AgentEngine::systemStates() const
@@ -3856,186 +3783,12 @@ SystemReport::States AgentEngine::systemStates() const
     return kept ? m_system->last()->states : SystemReport::States{};
 }
 
-// When it changed, when something was put back, and once a day. Once more, without a report, when none of it is kept
-// any longer.
-void AgentEngine::maybeQueueSystem()
-{
-    const std::string kSent = "system.report.ts";
-    const std::string kSig = "system.report.sig";
-    const auto last = StoredValues::time(m_db.setting(kSent));
-    const bool on = m_config.systemItems.apply != SystemItems::Apply::Off;
-
-    if (m_config.report.url.empty() || (!on && !last))
-    {
-        return;
-    }
-
-    if (on && (!m_system || !m_system->last()))
-    {
-        return; // systemLooked() comes back here
-    }
-
-    const base::TimePoint now = base::Time::now();
-    const SystemReport report{ base::Time::toIso(now), systemStates(), m_systemEvents };
-    const std::string sig =
-        on ? base::Crypto::sha256Hex(m_config.report.url + SystemReport::toJson(report.states).dump()) : std::string();
-
-    if (on && m_systemEvents.empty() && sig == m_db.setting(kSig) && last && now >= *last &&
-        now - *last < std::chrono::hours(24))
-    {
-        return;
-    }
-
-    base::Json json = base::Json().set("type", "system").set("machine", machineHash());
-
-    if (on)
-    {
-        json.set("report", report.toJson());
-    }
-
-    m_systemEvents.clear();
-    m_db.setSetting(kSig, sig);
-    m_db.setSetting(kSent, on ? StoredValues::timeText(now) : std::string());
-    queueRecord(json);
-}
-
-// When it changed and once a day. After the owner turned it off once more, without a report: the server then forgets
-// what it had.
-void AgentEngine::maybeQueueAccounts()
-{
-    constexpr std::chrono::minutes kEvery{ 60 };
-    const std::string kSent = "accounts.report.ts";
-    const std::string kSig = "accounts.report.sig";
-    const auto last = StoredValues::time(m_db.setting(kSent));
-
-    if (m_config.report.url.empty() || (!m_config.report.accounts && !last))
-    {
-        return;
-    }
-
-    const base::TimePoint now = base::Time::now();
-    base::Json json = base::Json().set("type", "accounts").set("machine", machineHash());
-
-    if (m_config.report.accounts)
-    {
-        if (!m_accounts)
-        {
-            const auto onAccountsRead = [this]
-            {
-                maybeQueueAccounts();
-            };
-
-            const auto readAccounts = [this](const auto& cancelled)
-            {
-                return m_accountSystem(cancelled)->read();
-            };
-
-            m_accounts =
-                std::make_unique<BackgroundFact<AccountReport>>(*m_scheduler, kEvery, onAccountsRead, readAccounts);
-        }
-
-        if (!m_accounts->refresh(now))
-        {
-            return; // it calls this again when it is done
-        }
-
-        json.set("report", m_accounts->last()->toJson());
-    }
-
-    const std::string sig = base::Crypto::sha256Hex(m_config.report.url + json.dump());
-
-    if (m_config.report.accounts && sig == m_db.setting(kSig) && last && now >= *last &&
-        now - *last < std::chrono::hours(24))
-    {
-        return;
-    }
-
-    m_db.setSetting(kSig, sig);
-    m_db.setSetting(kSent, m_config.report.accounts ? StoredValues::timeText(now) : std::string());
-    queueRecord(json);
-}
-
-// How this machine can be woken (report.wake): when that changed and once a day; once more, empty, after the owner
-// turned it off.
-void AgentEngine::maybeQueueWake()
-{
-    const std::string& network = m_config.report.wakeNetwork;
-    const std::string before = m_db.setting("wake.report.sig");
-
-    if (m_config.report.url.empty() || (network.empty() && before.empty()))
-    {
-        return;
-    }
-
-    base::Json macs = base::Json::Array{};
-
-    if (!network.empty())
-    {
-        for (const NetworkCard& c : NetworkCard::all())
-        {
-            macs.push(c.mac);
-        }
-    }
-
-    const base::Json json = base::Json()
-                                .set("type", "machine_wake")
-                                .set("machine", machineHash())
-                                .set("network", network)
-                                .set("macs", std::move(macs))
-                                .set("send", m_config.wakeSend);
-    const std::string sig =
-        network.empty() ? std::string() : base::Crypto::sha256Hex(m_config.report.url + json.dump());
-    const base::TimePoint now = base::Time::now();
-
-    const auto last = StoredValues::time(m_db.setting("wake.report.ts"));
-    if (sig == before && last && now - *last < std::chrono::hours(24))
-    {
-        return;
-    }
-
-    m_db.setSetting("wake.report.sig", sig);
-    m_db.setSetting("wake.report.ts", StoredValues::timeText(now));
-    queueRecord(json);
-}
-
-// Which trust file this machine has, when that changed and once a day: an old certificate is dropped only when all
-// machines are past it.
-void AgentEngine::maybeQueueTrust()
-{
-    if (m_config.report.url.empty() || !m_config.report.state)
-    {
-        return;
-    }
-
-    base::Json json = m_trust->report().set("type", "trust").set("machine", machineHash());
-
-    if (const auto serial = m_db.currentPolicySerial())
-    {
-        json.set("policy", *serial); // the last it accepted
-    }
-
-    const std::string sig = base::Crypto::sha256Hex(m_config.report.url + json.dump());
-    const base::TimePoint now = base::Time::now();
-
-    const auto last = StoredValues::time(m_db.setting("trust.report.ts"));
-    if (sig == m_db.setting("trust.report.sig") && last && now - *last < std::chrono::hours(24))
-    {
-        return;
-    }
-
-    m_db.setSetting("trust.report.sig", sig);
-    m_db.setSetting("trust.report.ts", StoredValues::timeText(now));
-    queueRecord(json);
-}
-
+// A snapshot of this machine, not an event: per product what is installed and what is downloaded and waiting (and until
+// when). It is only sent when it differs from the last one, or after a day. Same privacy rules as job reports; the host
+// groups are the admin's own labels for rings and are what lets a fleet view roll machines up.
 void AgentEngine::maybeQueueState()
 {
-    maybeQueueTrust();
-    maybeQueueWake();
-    maybeQueueTelemetry();
-    maybeQueueDisks();
-    maybeQueueSystem();
-    maybeQueueAccounts();
+    m_reports->all();
     queueAdminTerms();
     maybeQueueSoftware();
 
@@ -4772,7 +4525,7 @@ void AgentEngine::startVmRunner()
         queueRecord(json);
         m_db.setSetting("telemetry.report.ts",
                         {}); // the console's list of VMs is out of date: telemetry goes with the next report
-        maybeQueueTelemetry();
+        m_reports->telemetry();
     };
 
     host.save = [this](const std::string& registry)
@@ -5437,12 +5190,7 @@ void AgentEngine::startAccountKeeper()
                "command " + id + " (local-account): " + o.outcome + (o.code.empty() ? "" : " (" + o.code + ")"));
         reportSession(id, o.outcome, o.code);
 
-        if (m_accounts)
-        {
-            m_accounts->forget();
-        }
-
-        maybeQueueAccounts();
+        m_reports->accountsChanged();
     };
 
     m_accountKeeper = std::make_unique<AccountKeeper>(*m_scheduler, std::move(host), m_accountSystem);
@@ -5474,12 +5222,7 @@ void AgentEngine::startAccountKeeper()
 
     terms.changed = [this]
     {
-        if (m_accounts)
-        {
-            m_accounts->forget();
-        }
-
-        maybeQueueAccounts();
+        m_reports->accountsChanged();
         queueAdminTerms();
 
         if (m_self)
@@ -6024,7 +5767,7 @@ std::unique_ptr<ReportOutbox> AgentEngine::makeOutbox()
 
         if (m_trust->trust().serial() != before)
         {
-            maybeQueueTrust(); // only then: what is queued here goes out at once
+            m_reports->trust(); // only then: what is queued here goes out at once
         }
     };
 
@@ -6163,13 +5906,13 @@ void AgentEngine::systemLooked()
 
     for (const auto& c : m_system->last()->changes)
     {
-        if (SystemReport::tells(c.what) && m_systemEvents.size() < SystemReport::kMostEvents)
+        if (SystemReport::tells(c.what))
         {
-            m_systemEvents.push_back({ c.id, c.what, c.why });
+            m_reports->happened({ c.id, c.what, c.why });
         }
     }
 
-    maybeQueueSystem();
+    m_reports->system();
     emitEvent("systemChanged", base::Json(base::Json::Object{}));
 
     if (!m_settings->onTrial())
