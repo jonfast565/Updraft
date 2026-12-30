@@ -16,6 +16,7 @@
 #include "updraft/agent/PackageJob.h"
 #include "updraft/agent/PackageProducts.h"
 #include "updraft/agent/PackageRunner.h"
+#include "updraft/agent/RemovalPreview.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/ScratchDir.h"
@@ -27,6 +28,7 @@
 #include <cstdlib>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -96,17 +98,19 @@ public:
 
         using V = std::vector<std::string>;
 
-        UPDRAFT_COMPARE(PackageManager::install(Kind::Apt, refs),
-                        (V
-                        {
-                            "apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "install",
-                            "open-vm-tools=2:12.5.0-1", "htop"
-                        }));
+        UPDRAFT_COMPARE(
+            PackageManager::install(Kind::Apt, refs),
+            (V
+            {
+                "apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "-o", "Dpkg::Options::=--force-confdef", "-o",
+                "Dpkg::Options::=--force-confold", "install", "open-vm-tools=2:12.5.0-1", "htop"
+            }));
         UPDRAFT_COMPARE(PackageManager::install(Kind::Apt, refs, true),
                         (V
                         {
-                            "apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "--allow-downgrades", "install",
-                            "open-vm-tools=2:12.5.0-1", "htop"
+                            "apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "-o",
+                            "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
+                            "--allow-downgrades", "install", "open-vm-tools=2:12.5.0-1", "htop"
                         }));
         UPDRAFT_COMPARE(PackageManager::install(Kind::Dnf, refs),
                         (V{ "dnf", "-y", "install", "open-vm-tools-2:12.5.0-1", "htop" }));
@@ -126,6 +130,9 @@ public:
             PackageManager::remove(Kind::Apt, refs),
             (V{ "apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "remove", "open-vm-tools", "htop" }));
         UPDRAFT_COMPARE(PackageManager::remove(Kind::Brew, { { "cowsay", "" } }), (V{ "brew", "uninstall", "cowsay" }));
+        UPDRAFT_COMPARE(
+            PackageManager::remove(Kind::Dnf, refs),
+            (V{ "dnf", "-y", "--setopt=clean_requirements_on_remove=False", "remove", "open-vm-tools", "htop" }));
         UPDRAFT_COMPARE(PackageManager::refresh(Kind::Zypper), (V{ "zypper", "-n", "refresh" }));
         UPDRAFT_COMPARE(
             PackageManager::upgrade(Kind::Apt),
@@ -301,7 +308,7 @@ public:
 
         UPDRAFT_COMPARE(result.result.outcome, std::string("applied"));
         UPDRAFT_COMPARE(result.result.versions["htop"], std::string("9.9-1"));
-        REQUIRE(base::Text::contains(result.out, "$ apt-get -y -q -o DPkg::Lock::Timeout=300 install htop\n"));
+        REQUIRE(base::Text::contains(result.out, "--force-confold install htop\n"));
         REQUIRE(base::Text::contains(result.out, "Setting up htop (9.9-1)"));
         REQUIRE(base::Text::contains(result.out, "htop: 9.9-1\n"));
         result = runJob(apt, install({ { "htop", "9.9-1" } })); // already at that version
@@ -322,6 +329,80 @@ public:
         result = runJob(apt, { Packages::Op::Refresh, {} });
         UPDRAFT_COMPARE(result.result.outcome, std::string("applied"));
         REQUIRE(base::Text::contains(apt.log(), "-q -o DPkg::Lock::Timeout=300 update\n"));
+    }
+
+    // As real tools say it (Debian 13, Fedora 45). Whatever isn't understood is no answer.
+    void whatWouldGoAlong()
+    {
+        using Names = std::set<std::string>;
+
+        const std::string apt = "The following packages will be REMOVED:\n  curl libcurl4t64\n"
+                                "0 upgraded, 0 newly installed, 2 to remove and 0 not upgraded.\n"
+                                "Remv curl [8.14.1-2+deb13u7]\nRemv libcurl4t64:i386 [8.14.1-2+deb13u7]\n";
+        const std::string rpm =
+            "error: Failed dependencies:\n"
+            "\tlibcurl(aarch-64) >= 7.52.0 is needed by (installed) librepo-1.21.2-2.fc45.aarch64\n"
+            "\tlibcurl.so.4()(64bit) is needed by (installed) dnf5-plugins-5.4.6.0-3.fc45.aarch64\n";
+
+        const auto also = [](Kind k, const std::string& text, const std::vector<std::string>& named)
+        {
+            return RemovalPreview::alongside(k, text, text, named);
+        };
+
+        REQUIRE(also(Kind::Apt, apt, { "libcurl4t64" }) == Names{ "curl" });
+        REQUIRE(also(Kind::Apt, apt, { "libcurl4t64", "curl" }) == Names{});
+        REQUIRE(also(Kind::Dnf, rpm, { "libcurl" }) == Names{ "librepo", "dnf5-plugins" });
+        REQUIRE(also(Kind::Zypper, "", { "tree" }) == Names{});
+
+        for (const std::string& odd :
+             {
+                 std::string(), std::string("Remv curl [8.14]\n"), apt + "Remv -x [1]\n", apt + "Remv more [1]\n",
+                 std::string("0 upgraded, 0 newly installed, x to remove and 0 not upgraded.\n")
+             })
+        {
+            REQUIRE_MESSAGE(!also(Kind::Apt, odd, { "libcurl4t64" }), odd);
+        }
+
+        for (const char* odd :
+             { "error: package nosuch is not installed", "\tx is needed by (installed) odd", "warning: rpmdb" })
+        {
+            REQUIRE_MESSAGE(!also(Kind::Dnf, odd, { "x" }), odd);
+        }
+
+        REQUIRE(RemovalPreview::ask(Kind::Winget, { "x" }).empty());
+        REQUIRE((RemovalPreview::answered(Kind::Dnf, 1) && !RemovalPreview::answered(Kind::Apt, 1) &&
+                 !RemovalPreview::answered(Kind::Dnf, 2)));
+    }
+
+    // Nothing goes that nobody named.
+    void aRemovalTakesNothingAlong()
+    {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the fake tools are shell scripts");
+#endif
+
+        FakeApt apt;
+
+        apt.set("state.libcurl", "8-1\n");
+        apt.set("state.curl", "8-1\n");
+        apt.set("needs.libcurl", "curl\n");
+
+        auto result = runJob(apt, { Packages::Op::Remove, { { "libcurl", "" } } });
+
+        UPDRAFT_COMPARE(result.result.outcome, std::string("failed"));
+        UPDRAFT_COMPARE(result.result.code, std::string("takes-along"));
+        UPDRAFT_COMPARE(result.result.detail, std::string("curl"));
+        REQUIRE(!base::Text::contains(apt.log(), "-y -q"));
+        UPDRAFT_COMPARE(PackageJob::installed(Kind::Apt, "libcurl", apt.dirs()), std::optional<std::string>("8-1"));
+
+        apt.set("mode", "odd");
+        UPDRAFT_COMPARE(runJob(apt, { Packages::Op::Remove, { { "libcurl", "" } } }).result.code,
+                        std::string("output"));
+        apt.set("mode", "ok");
+        result = runJob(apt, { Packages::Op::Remove, { { "libcurl", "" }, { "curl", "" } } });
+        UPDRAFT_COMPARE(result.result.outcome, std::string("applied"));
+        UPDRAFT_COMPARE(runJob(apt, { Packages::Op::Remove, { { "nothing", "" } } }).result.outcome,
+                        std::string("applied")); // isn't here: nothing to ask
     }
 
     // Refresh, upgrade, then what is still waiting: counted, never guessed.
@@ -1512,6 +1593,8 @@ UPDRAFT_CASE(TstOsPackages, installedVersionsFromEachTool)
 UPDRAFT_CASE(TstOsPackages, systemToolsComeOnlyFromSystemFolders)
 UPDRAFT_CASE(TstOsPackages, detectsTheManager)
 UPDRAFT_CASE(TstOsPackages, aJobJudgesByWhatIsInstalled)
+UPDRAFT_CASE(TstOsPackages, whatWouldGoAlong)
+UPDRAFT_CASE(TstOsPackages, aRemovalTakesNothingAlong)
 UPDRAFT_CASE(TstOsPackages, anUpgradeSaysWhatIsLeft)
 UPDRAFT_CASE(TstOsPackages, aNamedUpdateInstallsNothingNew)
 UPDRAFT_CASE(TstOsPackages, wingetUpdatesOneByOne)

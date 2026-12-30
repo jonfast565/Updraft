@@ -2,7 +2,7 @@
 // | File:        FakeApt.h                                                                           |
 // | Description: A folder of fake tools.                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/TempDir.h"
@@ -38,6 +38,14 @@ public:
                 "while [ \"$mode\" = hold ]; do sleep 0.05; mode=$(cat " +
                 text +
                 "/mode 2>/dev/null); done\n"
+                "case \"$*\" in *-s*remove*)\n"
+                "  [ \"$mode\" = odd ] && { echo what; exit 0; }\n"
+                "  gone=; on=; for a; do [ -n \"$on\" ] && gone=\"$gone $a $(cat " +
+                text +
+                "/needs.$a 2>/dev/null)\"; [ \"$a\" = remove ] && on=1; done\n"
+                "  gone=$(printf '%s\\n' $gone | sort -u)\n"
+                "  echo \"0 upgraded, 0 newly installed, $(echo \"$gone\" | wc -l | tr -d ' ') to remove and 0 not upgraded.\"\n"
+                "  for a in $gone; do echo \"Remv $a [1]\"; done; exit 0;; esac\n"
                 // as the real one
                 "case \"$*\" in *--with-new-pkgs*install*) echo 'E: --with-new-pkgs is not understood' >&2; exit 100;; esac\n"
                 "op=; for a; do\n"

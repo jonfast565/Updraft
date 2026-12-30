@@ -1,6 +1,7 @@
 #include "updraft/agent/PackageJob.h"
 
 #include "updraft/agent/HyperVHost.h"
+#include "updraft/agent/RemovalPreview.h"
 #include "updraft/base/Result.h"
 #include "updraft/base/Text.h"
 
@@ -221,6 +222,11 @@ void PackageJob::perform(const fleet::Packages& asked, const Options& options, O
         {
             (*before)[ref.name] = installed(options.kind, ref.name, options.dirs).value_or("");
         }
+
+        if (!goesAlone(*before, options, out, result))
+        {
+            return;
+        }
     }
 
     const bool byName = upgrade && options.kind == PackageManager::Kind::Winget && !packages.packages.empty();
@@ -259,6 +265,50 @@ void PackageJob::perform(const fleet::Packages& asked, const Options& options, O
     {
         healthCheck(options, out, result);
     }
+}
+
+// Whether nothing goes but what was asked for. What else would go is said by name: whoever wants that asks for it, too.
+bool PackageJob::goesAlone(const Versions& asked, const Options& o, OutputChunker* out, Result* r)
+{
+    std::vector<std::string> here;
+
+    for (const auto& [name, version] : asked)
+    {
+        if (!version.empty())
+        {
+            here.push_back(name);
+        }
+    }
+
+    const auto argv = here.empty() ? PackageManager::Argv() : RemovalPreview::ask(o.kind, here);
+
+    if (argv.empty())
+    {
+        return true; // nothing to remove, or a tool that has no dry run
+    }
+
+    const Step step = exec(argv, o, out);
+
+    const base::Process::Outcome& outcome = step.outcome;
+    const bool ended = outcome.started && !outcome.timedOut && !outcome.cancelled && !outcome.crashed;
+    if (!ended || !RemovalPreview::answered(o.kind, outcome.exitCode))
+    {
+        failed(step, o.kind, r);
+        return false;
+    }
+
+    const auto others = RemovalPreview::alongside(o.kind, step.outputTail, step.errorTail, here);
+
+    if (others && others->empty())
+    {
+        return true;
+    }
+
+    r->outcome = "failed";
+    r->code = others ? "takes-along" : "output";
+    r->detail = others ? Text::join(std::vector<std::string>(others->begin(), others->end()), ", ")
+                       : "what would go along was not understood, so nothing was removed";
+    return false;
 }
 
 // byName: the packages are upgraded one by one after these (upgradeByWinget).

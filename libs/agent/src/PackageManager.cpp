@@ -85,6 +85,8 @@ const Backend& backend(Kind k)
 }
 
 const Argv kAptLock = { "-o", "DPkg::Lock::Timeout=300" };
+// nobody is there to answer: the owner's edited configuration files stay
+const Argv kKeepConfig = { "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold" };
 
 }
 
@@ -312,6 +314,8 @@ Argv PackageManager::install(Kind k, const std::vector<fleet::PackageRef>& refs,
 
         argv.insert(argv.end(), kAptLock.begin(), kAptLock.end());
 
+        argv.insert(argv.end(), kKeepConfig.begin(), kKeepConfig.end());
+
         if (downgrade)
         {
             argv.push_back("--allow-downgrades");
@@ -375,7 +379,8 @@ Argv PackageManager::remove(Kind k, const std::vector<fleet::PackageRef>& refs)
     }
     case Kind::Dnf:
     case Kind::Yum:
-        return withRefs({ backend(k).tool, "-y", "remove" }, k, names);
+        // as apt does: what nobody needs any more stays, because nobody saw that it would go
+        return withRefs({ backend(k).tool, "-y", "--setopt=clean_requirements_on_remove=False", "remove" }, k, names);
     case Kind::Zypper:
         return withRefs({ "zypper", "-n", "remove" }, k, names);
     case Kind::Brew:
@@ -435,8 +440,7 @@ Argv PackageManager::upgrade(Kind k, const std::vector<fleet::PackageRef>& refs)
 
         argv.insert(argv.end(), kAptLock.begin(), kAptLock.end());
 
-        // nobody is there to answer: the owner's edited configuration files stay
-        argv.insert(argv.end(), { "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold" });
+        argv.insert(argv.end(), kKeepConfig.begin(), kKeepConfig.end());
 
         const Argv what = refs.empty() ? Argv{ "--with-new-pkgs", "upgrade" } : Argv{ "--only-upgrade", "install" };
 

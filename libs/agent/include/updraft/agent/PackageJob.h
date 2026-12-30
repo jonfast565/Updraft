@@ -3,7 +3,7 @@
 // | Description: One packages command run to the end, with its output and a result checked against   |
 // |              installed versions.                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // One packages command (or package-product install) run to the end on the caller's thread: the tool's output as
@@ -48,7 +48,7 @@ public:
         std::string outcome; // applied | failed
         std::string
             // "" | exit | timeout | locked | missing | health | cancelled | start | restart-needed | output |
-            // not-offered | managed
+            // not-offered | managed | takes-along (a removal would take others with it: `detail` names them)
             code;
         std::string detail;
         std::map<std::string, std::string> versions; // name -> version installed after ("" = not installed)
@@ -87,6 +87,7 @@ private:
     static Step execute(const std::string& program, const std::vector<std::string>& args, const base::Environment& env,
                         const Options& o, OutputChunker* out);
     static fleet::Packages onlyInstalled(const fleet::Packages& p, const Options& o, OutputChunker* out, Result* r);
+    static bool goesAlone(const Versions& asked, const Options& o, OutputChunker* out, Result* r);
     static void upgradeByWinget(const fleet::Packages& p, const Options& o, OutputChunker* out, Result* r);
     static void updateMac(const Options& options, OutputChunker* out, Result* result);
     // `args`: what softwareupdate was asked for; `items`: what is still listed after it.
