@@ -3,6 +3,7 @@
 the windows and the keychain, and throwaway keys.
   release_keys_test.py UPDRAFTCTL"""
 import base64
+import hashlib
 import importlib.util
 import json
 import pathlib
@@ -69,7 +70,7 @@ def main(approving):
             assert not list(stick.iterdir()) and not public.exists(), list(stick.iterdir())
             assert not keychain.exists() or json.loads(keychain.read_text()) == {}
 
-        assert keys("publish", ok=False)[0] and keys("renew", ok=False)[0]
+        assert keys("publish", ok=False)[0] and "run release.sh renew" in keys("renew", ok=False)[1]
         assert keys(ok=False, REFUSE="This makes the keys")[0]
         nothing()
         assert keys(ok=False, LOCKED="1")[0]   # the keychain takes nothing: the main key goes again, too
@@ -105,12 +106,52 @@ def main(approving):
 
         (place.at / "wrong.txt").write_text(first)
         before = (public / "trust.json").read_bytes()
-        assert keys("renew", ok=False, CHOSEN=str(place.at / "wrong.txt"))[0]
+        there = place.published("trust.json")
+        manifests = place.out / "manifests"
+        manifest = manifests / "updraft.manifest.json"
+        approved = manifest.read_bytes()
+
+        def renew(chosen, ok=True, **more):
+            return place.run("bash", place.repo / "tools/release/approve.sh", "renew", ok=ok, CHOSEN=str(chosen), **more)
+
+        assert renew(place.at / "wrong.txt", ok=False)[0]
+        manifest.write_bytes(approved.replace(b"1.2.3", b"1.2.4"))   # not what was approved: the main key vouches for nothing else
+        assert renew(stick / FILE, ok=False)[0]
+        manifest.write_bytes(approved)
+        manifest.rename(place.at / "away")
+        manifest.with_name(manifest.name + ".sig").rename(place.at / "away.sig")   # neither here nor on GitHub: it would end unnoticed
+        code, said = renew(stick / FILE, ok=False)
+        assert code and "nothing was changed" in said, said
+        (place.at / "away").rename(manifest)
+        (place.at / "away.sig").rename(manifest.with_name(manifest.name + ".sig"))
+        place.git("fetch", "-q", "origin")
+        assert place.published("trust.json") == there
         assert (public / "trust.json").read_bytes() == before and next(iter(json.loads(keychain.read_text()).values())) == first
-        keys("renew", CHOSEN=str(stick / FILE))
-        assert next(iter(json.loads(keychain.read_text()).values())) != first
-        keys("publish")
-        good()   # what was approved before stays good
+
+        old = place.published("catalog.json")
+        origin = place.at / "origin.git"
+        hook = origin / "hooks/pre-receive"   # renewed, but not published ...
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        assert renew(stick / FILE, ok=False)[0]
+        second = next(iter(json.loads(keychain.read_text()).values()))
+        assert second != first and place.published("trust.json") == there
+        hook.unlink()
+        asked = (place.at / "asked").read_text()
+        _, said = renew(place.at / "wrong.txt")   # ... so it goes on, and asks for no key again
+        assert "Going on from there" in said and (place.at / "asked").read_text() == asked, said
+        assert next(iter(json.loads(keychain.read_text()).values())) == second
+        place.git("fetch", "-q", "origin")
+        good()
+
+        def signers(text):
+            return {s["key"] for s in text["signatures"]}
+
+        now = signers(place.published("channels.json.sig"))
+        assert not now & signers(old["packages"][0]["grant"])
+        assert all(signers(p["grant"]) == now for p in place.published("catalog.json")["packages"])
+        kept = place.published("trust.json")["kept"]["release"]   # so the release counts after the old certificate, too
+        assert hashlib.sha256(approved).hexdigest() in kept and len(kept) == len(list(manifests.glob("*.manifest.json"))), kept
         shutil.rmtree(place.out / "manifests")
         place.approve()
         good()

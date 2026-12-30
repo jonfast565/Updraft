@@ -113,6 +113,16 @@ public:
         }
     }
 
+    // 0.28.0 and 0.29.0 wrote it into every file: an update must not stop a server because of it.
+    void aRetiredKeyIsNoReasonNotToStart()
+    {
+        FleetServer::Options options;
+        std::string why;
+
+        REQUIRE_MESSAGE(ServerConfig::parse(R"({"admin_token":"A","port":8449})", "/d", &options, &why), why);
+        UPDRAFT_COMPARE(int(options.http.port), 8449);
+    }
+
     void refusesTheWholeFileWithAReason()
     {
         const std::pair<const char*, const char*> bad[] =
@@ -130,8 +140,8 @@ public:
                 "github_api"
             },
             {
-                R"({"admin_token":"A"})",
-                "unknown key 'admin_token'"
+                R"({"admin_tokens":"A"})",
+                "unknown key 'admin_tokens'"
             },
             {
                 R"({"port":"8444"})",
@@ -190,5 +200,6 @@ public:
 UPDRAFT_CASE(TstServerConfig, readsEveryKeyAndResolvesPathsBesideTheFile)
 UPDRAFT_CASE(TstServerConfig, readsWhatItApprovesAs)
 UPDRAFT_CASE(TstServerConfig, readsTheHousekeepingKeys)
+UPDRAFT_CASE(TstServerConfig, aRetiredKeyIsNoReasonNotToStart)
 UPDRAFT_CASE(TstServerConfig, refusesTheWholeFileWithAReason)
 UPDRAFT_CASE(TstServerConfig, firstConfigIsPrivateAndIsKept)

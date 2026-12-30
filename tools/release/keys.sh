@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # The two keys behind Updraft's own updates, made in windows, once (docs/releases.md): keys.sh [create|renew|publish]
 #   create    the main key (the root) goes to a place that the person chooses, never to stay on this Mac; the approval key into this Mac's keychain
-#   renew     a new approval key for the next 90 days. It asks for the main key's file
+#   renew     a new approval key for the next 90 days. It asks for the main key's file. `release.sh renew` runs it, with a copy of the branch
+#             and the manifests that have to stay good
 #   publish   puts who may approve on the branch `updates`
 # The approval key is kept apart from those of people's own fleets (updraftctl key), so that neither takes the other's place.
 source "$(dirname "$0")/common.sh"
 umask 077
-ITEM="Updraft releases: approval key"
-KEEP="$RELEASE/keys"   # what is public: root.pem, trust.json, trust.json.sig
+ITEM="$KEYCHAIN_ITEM"
+KEEP="$KEYS"
 FILE="Updraft main key.txt"
-CTL="${UPDRAFT_CTL:-$WORK/mac-arm64/apps/updraftctl/updraftctl}"
-[ -x "$CTL" ] || CTL="/Applications/Updraft Fleet.app/Contents/MacOS/updraftctl"
+the_ctl
 
 window() { osascript - "$@" 2>/dev/null; }
 tell() {   # text, the button that goes on, the other one or nothing: fails for the other one
@@ -105,19 +105,23 @@ Anyone who has it decides what Updraft installs." "OK" "" >/dev/null || true
   say "Made. What is public is in $KEEP"
 }
 
-renew() {
-  local file print
-  [ -s "$KEEP/root.pem" ] && [ -s "$KEEP/trust.json" ] || stop "There are no keys to renew on this Mac."
-  tell "This renews your approval key for 90 days. You need the main key." "Choose Main Key…" "Cancel" >/dev/null || die "nothing was changed"
+renew() {   # a copy of the branch `updates`, then manifests
+  local file print from="${1:-}"
+  [ -n "$from" ] || die "run release.sh renew"
+  shift
+  [ -s "$KEEP/root.pem" ] && [ -s "$from/trust.json" ] || stop "There are no keys to renew on this Mac."
+  tell "This renews everything for 90 days: your approval key, what you approved, and what may be installed. You need the main key." "Choose Main Key…" "Cancel" >/dev/null || die "nothing was changed"
   file="$(key_file "Choose ${FILE}")" || die "nothing was changed"
-  AT="$(mktemp -d)"; cp "$KEEP/root.pem" "$KEEP/trust.json" "$KEEP/trust.json.sig" "$AT/"
+  AT="$(mktemp -d)"; cp "$KEEP/root.pem" "$from/trust.json" "$from/trust.json.sig" "$AT/"
+  python3 "$HERE/approvals.py" round "$AT" "$@" > "$AT/round.json" || stop "What is approved can't be read. Nothing was changed."
   print="$(request)"; [ -n "$print" ] || stop "The key could not be renewed. Nothing was changed."
-  "$CTL" cert renew "$AT/owner.csr" --fingerprint "$print" --root "$AT/root.pem" --root-key "$file" --trust "$AT/trust.json" >/dev/null \
+  "$CTL" cert renew "$AT/owner.csr" --fingerprint "$print" --root "$AT/root.pem" --root-key "$file" \
+      --round "$AT/round.json" --out "$AT/answer.json" >/dev/null \
     || stop "That is not the main key, or it could not be read. Nothing was changed."
+  python3 "$HERE/approvals.py" answer "$AT/answer.json" "$AT" "$@" || stop "A release is not what you approved. Nothing was changed."
   DONE=1; save owner "$AT/owner.key" || stop "The keychain did not take the new key. Nothing was changed."
   keep
-  tell "Your approval key is good for another 90 days. Put the main key away again." "OK" "" >/dev/null || true
-  say "Renewed. Next: release.sh keys publish"
+  tell "Your approval key is good for another 90 days, and the rest is renewed now. Put the main key away again." "OK" "" >/dev/null || true
 }
 
 publish() {
@@ -140,4 +144,4 @@ publish() {
   say "The branch updates says who may approve"
 }
 
-case "${1:-create}" in create) create ;; renew) renew ;; publish) publish ;; *) sed -n 2,5p "$0"; exit 2 ;; esac
+case "${1:-create}" in create) create ;; renew) shift; renew "$@" ;; publish) publish ;; *) sed -n 2,6p "$0"; exit 2 ;; esac

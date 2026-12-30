@@ -35,16 +35,16 @@ On a computer that belongs to a fleet it doesn't ask.
 |---|---|
 | Whom it believes | the root certificate that this version has built in (`cmake/UpdraftHome.cmake`). A build without one offers nothing |
 | Where the versions are | GitHub: the releases, and the branch `updates` with who may approve, what is approved and which packages may be installed |
-| Token | only while the repository is private: one with "Contents: read" on it. **It can read the source code, too**, because GitHub has no narrower right |
+| Token | none: the repository is public. Only a copy of the project in a private repository needs one, with "Contents: read". **It can read the source code, too**, because GitHub has no narrower right |
 | Where the token is | in `agent.json`, which only its owner can read. Another one goes into **Settings** |
 | What it sends | nothing about the computer. GitHub sees its address |
 
 - All of it is checked before anything is written. When the updater doesn't start, it is as before.
 - `updraftd keep-updated --look` says what is there. The window hands the token over in a private file that is removed as it is read: an administrator's prompt has no other way that others can't see.
-- **When the repository becomes public,** the agent notices within a day, and at once when GitHub refuses the token. It then takes the token out of its settings. If it becomes private again, a new one is needed; what is installed stays.
+- **A computer that was given a token before** the repository became public notices within a day, and at once when GitHub refuses the token. It then takes the token out of its settings.
 - **Joining a fleet later** replaces all of this: from then on the fleet decides.
 - Updraft Fleet can be added later in **Get software**, where the system is new enough for it.
-- Approvals run out. Without a new one, computers stay on the version they have.
+- Approvals run out after 90 days, unless they are [renewed](releases.md#approving-it-for-computers-without-a-fleet). Without a new one, computers stay on the version they have.
 
 The installer with [Updraft Fleet as a tick box](screenshots/setup-parts-light.png).
 

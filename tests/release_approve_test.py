@@ -17,6 +17,7 @@ VERSION = "1.2.3"
 GH = """#!/bin/sh
 # What approve.sh wants of GitHub: `gh release upload TAG --repo R --clobber FILES`
 echo "$@" >> "$GH_LOG"
+[ "$2" != download ]   # there is nothing to fetch
 """
 
 
@@ -131,7 +132,15 @@ def main():
         for name in ("channels.json", "catalog.json"):
             place.run(CTL, "verify", place.at / "release/updates" / name, "--root", place.at / "root.pem", "--trust", place.at / "trust.json")
 
+        def grants():
+            return {p["id"]: p["grant"] for p in place.published("catalog.json")["packages"]}
+
+        first, serial = grants(), place.published("channels.json")["serial"]
+        place.approve()   # once more: the policy is new, the grants are those from before
+        assert grants() == first and place.published("channels.json")["serial"] > serial, grants()
+
         _, said = place.approve("show")
+        assert "All of it ends on 20" in said, said
         assert VERSION in said, said
         place.env["UPDRAFT_HOME_ROOT"] = "AAAA"   # programs with another root would believe nothing of it
         code, _ = place.approve(ok=False)

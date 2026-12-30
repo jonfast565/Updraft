@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <functional>
+#include <iostream>
 #include <map>
 
 using updraft::base::Fs;
@@ -332,6 +333,13 @@ bool ServerConfig::sso(const Json& v, FleetServer::Options* o, std::string* why)
     return true;
 }
 
+// 0.29.0 and before made one in every new file. This may go with the first release after 2027-03-29.
+std::string ServerConfig::retired(const std::string& key)
+{
+    return key == "admin_token" ? "'admin_token' opens nothing any more: people sign in with an account. Take it out"
+                                : std::string();
+}
+
 bool ServerConfig::fail(std::string* why, const std::string& msg)
 {
     if (why)
@@ -345,6 +353,11 @@ bool ServerConfig::fail(std::string* why, const std::string& msg)
 bool ServerConfig::set(const std::string& key, const Json& value, const std::string& dir, FleetServer::Options* options,
                        std::string* why)
 {
+    if (!retired(key).empty())
+    {
+        return true;
+    }
+
     if (key == "sso")
     {
         return sso(value, options, why); // a group of keys with their own reasons
@@ -449,6 +462,15 @@ bool ServerConfig::load(const std::string& file, FleetServer::Options* o, std::s
     }
 
     *o = parsed;
+
+    const auto config = Json::parse(*bytes, &err);
+    for (const auto& [key, value] : config->object())
+    {
+        if (const std::string note = retired(key); !note.empty())
+        {
+            std::cerr << "note: " << file << ": " << note << "\n";
+        }
+    }
 
     return true;
 }

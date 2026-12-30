@@ -16,7 +16,8 @@
 // transports of the live channel, best first), desk, desk_port, desk_url, updates (a folder), github_api, root (a
 // file), old_clients_port, updates_port, gopher_port, updates_bind, sso (accounts::SsoConfig), and the housekeeping
 // ones: keep_output_days, max_output_mib, keep_reports_days, keep_commands_days, keep_audit_days, webhook,
-// webhook_secret_file, metrics_token_file, syslog. A relative path is beside the file.
+// webhook_secret_file, metrics_token_file, syslog. A relative path is beside the file. A key that an earlier version
+// wrote by itself is ignored and named at the start: an update must not stop a server.
 //
 //   {"bind": "127.0.0.1", "port": 8444, "data": "fleet.sqlite"}
 class ServerConfig
@@ -38,6 +39,9 @@ private:
     static bool housekeeping(const std::string& key, const updraft::base::Json& v, const std::string& dir,
                              FleetServer::Options* o, std::string* why);
     static bool sso(const updraft::base::Json& v, FleetServer::Options* o, std::string* why);
+
+    // Why a key that an earlier version wrote into the file by itself is of no use any more, "" for every other key.
+    static std::string retired(const std::string& key);
 
     static bool fail(std::string* why, const std::string& msg);
 };

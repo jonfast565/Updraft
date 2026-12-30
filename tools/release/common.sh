@@ -12,12 +12,20 @@ WORK="$RELEASE/work"
 LOGS="$RELEASE/logs"
 PLATFORMS="mac-arm64 linux-arm64 linux-x64 windows-arm64 windows-x64 old-systems"
 
+KEYCHAIN_ITEM="Updraft releases: approval key"
+KEYS="$RELEASE/keys"   # what is public of the keys: root.pem, trust.json, trust.json.sig
+
 say() { printf '\033[1m%s\033[0m\n' "$*"; }
 die() { echo "error: $*" >&2; exit 1; }
 is_platform() { case " $PLATFORMS " in *" $1 "*) ;; *) die "$1 is no platform. There are: $PLATFORMS" ;; esac; }
 
 version_of() {   # commit
   git -C "$MAIN" show "$1:cmake/UpdraftVersion.cmake" | sed -nE 's/^set\(UPDRAFT_RELEASE ([0-9]+\.[0-9]+\.[0-9]+)\)$/\1/p'
+}
+
+the_ctl() {   # the updraftctl of the last build, else the installed one
+  CTL="${UPDRAFT_CTL:-$WORK/mac-arm64/apps/updraftctl/updraftctl}"
+  [ -x "$CTL" ] || CTL="/Applications/Updraft Fleet.app/Contents/MacOS/updraftctl"
 }
 
 room() {   # GiB that must be free

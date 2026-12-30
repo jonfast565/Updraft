@@ -17,7 +17,8 @@ Raise the version first ([versions.md](versions.md)). Each step also runs alone:
 | `draft` | makes or replaces the draft. Only who may write to the repository sees it, and there is no tag yet |
 | `publish` | compares GitHub's files with the checked ones, then makes the draft and its tag `v<version>` public |
 | `approve` | approves it for the computers that keep Updraft up to date by themselves. It shows the files and asks first |
-| `keys` | the keys behind `approve`, made in windows, once. `keys renew` every 90 days, `keys publish` after either |
+| `renew` | every 90 days: renews the approval key, the policy, the grants and what is released. It asks for the main key |
+| `keys` | the keys behind `approve`, made in windows, once. `keys publish` after that |
 | `status` | what there is, and what is approved until when |
 
 `--without windows-x64,linux-x64` releases without them, and the notes say so. `--no-tests` leaves the tests out. `--commit REF` tries a commit that isn't on `main`; it can't be released.
@@ -81,9 +82,16 @@ Windows lead through it. It makes two keys:
 Then put the text of `build/release/keys/root.pem` between BEGIN and END, on one line, into `UPDRAFT_HOME_ROOT` (`cmake/UpdraftHome.cmake`), and run `release.sh keys publish`: it puts who may approve on the branch `updates`.
 Only versions built after that offer to keep themselves up to date.
 
-**Every 90 days:** `release.sh keys renew`, which asks for the main key, then `release.sh keys publish`. The policy runs out as `updraftctl policy expire` says.
+**Every 90 days:** `release.sh renew`. It asks for the main key's file once, and then all of it is good for another 90 days:
 
-**Making the repository public** shows its whole history. Search that for keys, tokens and personal data first. Computers with a token change over by themselves.
+- a new approval key, and the policy approved with it
+- which packages may be installed. Between two renewals `approve` leaves these alone
+- the released versions the policy names, now and before. The main key's owner vouches for them, so nothing is built or approved anew; a manifest that isn't what was approved ends it all
+
+From 30 days before the end, every `release.sh` says so. If it is interrupted after the key was made, run it again: it goes on from there and doesn't ask again.
+After the end it still works, but `updraftctl` shows the policy and the catalogue and asks once whether they are what you approved. Until then computers stay on the version they have.
+
+**The repository is public** since 2026-12-29, so computers need no token, and all of its history can be read: never commit a key, a token or personal data, not even for a moment.
 
 ## Approving it for a fleet
 

@@ -8,7 +8,8 @@
 #   release.sh publish               make that draft public
 #   release.sh approve               approve it for the computers that keep Updraft up to date by themselves; asks first
 #   release.sh status                what there is
-#   release.sh keys [renew|publish]  the keys behind `approve`, made in windows, once; renewed every 90 days
+#   release.sh renew                 everything that `approve` needs, for the next 90 days; asks for the main key
+#   release.sh keys [publish]        the keys behind `approve`, made in windows, once
 # Options, before or after:
 #   --commit REF      not origin/main. A commit that isn't on main can be built and checked, not released
 #   --without LIST    platforms to release without, with commas; the notes say so
@@ -17,7 +18,7 @@
 source "$(dirname "$0")/common.sh"
 if [ "${1:-}" = keys ]; then shift; exec "$HERE/keys.sh" "$@"; fi
 
-usage() { sed -n '2,16p' "$0"; exit "${1:-2}"; }
+usage() { sed -n '2,17p' "$0"; exit "${1:-2}"; }
 
 COMMAND="" REF=origin/main WITHOUT="${WITHOUT:-}" SINCE="${SINCE:-}" TESTS=1 ONLY=()
 while [ $# -gt 0 ]; do
@@ -103,6 +104,17 @@ status() {
   if [ -n "$(git -C "$MAIN" ls-remote --heads origin updates)" ]; then "$HERE/approve.sh" show || true; else echo "  approved: nothing yet"; fi
 }
 
+# A month ahead, whatever this was run for.
+soon() {
+  local at day; at="$(mktemp -d)"
+  if git -C "$MAIN" fetch -q origin "+refs/heads/updates:refs/remotes/origin/updates" 2>/dev/null &&
+    git -C "$MAIN" archive origin/updates | tar -x -C "$at" && [ -s "$at/channels.json" ]; then
+    day="$(python3 "$HERE/approvals.py" ends "$at" 30 2>/dev/null || true)"
+    [ -z "$day" ] || say "What is approved ends on $day. Renew it for 90 days: tools/release/release.sh renew"
+  fi
+  rm -rf "$at"
+}
+
 may_release() {
   on_main || die "commit ${COMMIT:0:8} isn't on main"
   the_repo
@@ -110,6 +122,7 @@ may_release() {
 }
 
 {   # read as a whole before it runs: somebody may edit this file meanwhile
+[ "$COMMAND" = renew ] || soon
 case "${COMMAND:-all}" in
   build) build ${ONLY[@]+"${ONLY[@]}"} ;;
   check) check ;;
@@ -117,6 +130,7 @@ case "${COMMAND:-all}" in
   draft) may_release; check; "$HERE/github.sh" draft ;;
   publish) may_release; "$HERE/github.sh" publish ;;
   approve) the_repo; released || die "$VERSION isn't released yet: release.sh publish"; check; "$HERE/approve.sh" ;;
+  renew) the_repo; "$HERE/approve.sh" renew ;;
   status) status ;;
   all)
     the_repo
