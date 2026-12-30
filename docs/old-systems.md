@@ -247,6 +247,7 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 | `message` | shown over everything at the next check, for a minute. When nobody closes it, it comes again at the next check until the command expires. `messages.enabled` switches it off |
 | everything else | refused with `old-system`: macros, terminals, services and logs, and changes to accounts are not written for them (nor do they report accounts), and there is nothing here to run VMs, network boot (nor its boot helper) or OS packages with |
 
+- The client tells the server what it can't do (`lacks`), so [the console switches it off](fleet-console.md#what-a-machine-cant-do) for this computer.
 - Commands that [no person approved](central-control.md#automation) need `automation.enabled`, as with the agent. It is off.
 - Scripts, their output and collected files are [encrypted](encrypted-scripts.md) as everywhere, so the machine has to be vouched for.
 - **The output comes when the script has ended**, in one go. Mac OS 9 gives a script's error text and nothing else; Windows 95 to Me leaves out what programs write as errors.

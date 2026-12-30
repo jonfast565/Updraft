@@ -1,5 +1,7 @@
 #include "CommandQueue.h"
 
+#include "AbilityStore.h"
+
 #include "ScheduleList.h"
 
 #include "updraft/base/Crypto.h"
@@ -252,6 +254,11 @@ std::string CommandQueue::enqueue(std::string_view envelope, TimePoint now, std:
     if (opened->expires <= now)
     {
         return "command already expired";
+    }
+
+    if (why = AbilityStore(m_db).refusal(*opened); !why.empty())
+    {
+        return why;
     }
 
     if (const bool own = automatic(opened->id); !acceptsMore(own))

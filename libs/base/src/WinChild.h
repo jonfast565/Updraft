@@ -3,7 +3,7 @@
 // | Description: Windows: CreateProcessW with a pipe for the output (written, not yet verified on    |
 // |              Windows).                                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "PauseClock.h"
@@ -103,6 +103,7 @@ private:
     Process::Outcome m_out;
     PauseClock m_clock{ m_options.timeoutMs };
     WinSuspender m_suspended;
+    std::size_t m_printed = 0; // on both pipes
     HANDLE m_read = nullptr;
     HANDLE m_readErr = nullptr;
     HANDLE m_job = nullptr;

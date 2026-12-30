@@ -21,6 +21,10 @@ PackageManager::Argv RemovalPreview::ask(Kind k, const std::vector<std::string>&
     {
         argv = { "rpm", "-e", "--test" };
     }
+    else if (k == Kind::Pkgman)
+    {
+        argv = { "pkgman", "uninstall" }; // without -y, so that it asks
+    }
     else
     {
         return {};
@@ -30,8 +34,20 @@ PackageManager::Argv RemovalPreview::ask(Kind k, const std::vector<std::string>&
     return argv;
 }
 
+// "q" is for its other question, how to solve a conflict, which takes no "no". At the end of its input it would ask
+// again without end.
+std::string RemovalPreview::answer(Kind k)
+{
+    return k == Kind::Pkgman ? "no\nq\n" : "";
+}
+
 bool RemovalPreview::answered(Kind k, int exitCode)
 {
+    if (k == Kind::Pkgman)
+    {
+        return exitCode == 1;
+    }
+
     return exitCode == 0 || (k != Kind::Apt && exitCode == 1);
 }
 
@@ -39,7 +55,7 @@ std::optional<std::set<std::string>> RemovalPreview::alongside(Kind k, const std
                                                                const std::string& errors,
                                                                const std::vector<std::string>& named)
 {
-    auto all = k == Kind::Apt ? fromApt(output) : fromRpm(errors);
+    auto all = k == Kind::Apt ? fromApt(output) : k == Kind::Pkgman ? fromPkgman(output) : fromRpm(errors);
 
     if (!all)
     {
@@ -113,6 +129,39 @@ std::optional<std::set<std::string>> RemovalPreview::fromRpm(const std::string& 
         const std::string name = at == std::string::npos ? std::string() : rpmName(text.substr(at + needed.size()));
 
         if (name.empty())
+        {
+            return std::nullopt;
+        }
+
+        all.insert(name);
+    }
+
+    return all;
+}
+
+// Between "The following changes will be made:" and its question "    uninstall package jq-1.8.1-1" for each. Another
+// kind of change, or none, is not the removal that was asked for.
+std::optional<std::set<std::string>> RemovalPreview::fromPkgman(const std::string& output)
+{
+    static const std::string gone = "    uninstall package ";
+    const auto lines = Text::split(output, '\n');
+    std::set<std::string> all;
+
+    if (lines.size() < 4 || lines[0] != "The following changes will be made:" || lines[1] != "  in system:" ||
+        !lines.back().starts_with("Continue? [yes/no]"))
+    {
+        return std::nullopt;
+    }
+
+    for (std::size_t i = 2; i + 1 < lines.size(); ++i)
+    {
+        // no name of a package has a hyphen there: the version starts after the first
+        const auto hyphen = lines[i].find('-');
+        const std::string name = lines[i].starts_with(gone) && hyphen != std::string::npos && hyphen > gone.size()
+                                     ? lines[i].substr(gone.size(), hyphen - gone.size())
+                                     : std::string();
+
+        if (!fleet::Packages::validName(name))
         {
             return std::nullopt;
         }

@@ -373,15 +373,18 @@ bool WinChild::readFrom(HANDLE* pipe, const std::function<void(std::string_view)
         return false;
     }
 
+    m_printed += n;
+
     if (sink)
     {
         sink(std::string_view(buf, n));
-        return true;
+    }
+    else
+    {
+        into->append(buf, n);
     }
 
-    into->append(buf, n);
-
-    if (m_options.maxOutput && m_out.output.size() + m_out.errorOutput.size() > m_options.maxOutput)
+    if (m_options.maxOutput && m_printed > m_options.maxOutput)
     {
         kill();
         m_out.outputTooLarge = true;

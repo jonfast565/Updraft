@@ -187,6 +187,46 @@ std::string DeskBroker::trayRefusal(const fleet::Command& c) const
     return control && !m_tray.control.empty() ? lacks(m_tray.control, "control-unsupported") : "";
 }
 
+// Only of a session that is there to be asked: the next one may be another kind. A helper finds out by itself.
+void DeskBroker::describe(fleet::Abilities* out) const
+{
+    using Why = fleet::Abilities::Why;
+    using fleet::CommandAction;
+    const bool helped = m_opt.config.unattended && m_host.openHelper;
+
+    if (!present(m_tray))
+    {
+        const bool known = m_tray.seen != Clock::time_point{} || m_host.window();
+
+        if (!known)
+        {
+            out->lack(CommandAction::Macro, Why::NoWindow);
+        }
+
+        if (!known && !helped)
+        {
+            out->lack(CommandAction::Desktop, Why::NoWindow);
+        }
+
+        return;
+    }
+
+    const auto never = [this](const std::string& why)
+    {
+        return m_tray.state == "active" && !why.empty() && lacks(why, "never") == "never";
+    };
+
+    if (never(m_tray.view) || never(m_tray.control))
+    {
+        out->lack(CommandAction::Macro, Why::NoScreen);
+    }
+
+    if (never(m_tray.view) && !helped)
+    {
+        out->lack(CommandAction::Desktop, Why::NoScreen);
+    }
+}
+
 // Locked or not, signed in or not: only what the system can't do stands in the way.
 std::string DeskBroker::helperRefusal(const fleet::Command& c) const
 {
@@ -432,6 +472,11 @@ Reply DeskBroker::hello(const Json& p)
         return Reply::fail("refused: this session is over");
     }
 
+    fleet::Abilities before;
+    fleet::Abilities after;
+
+    describe(&before);
+
     (helper ? m_helper : m_tray) =
         Tray
         {
@@ -444,6 +489,13 @@ Reply DeskBroker::hello(const Json& p)
     if (helper)
     {
         look(p["state"].asString());
+    }
+
+    describe(&after);
+
+    if (before != after)
+    {
+        m_host.able();
     }
 
     const bool mine = m_offer && m_offer->helper() == helper;

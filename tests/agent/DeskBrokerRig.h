@@ -3,7 +3,7 @@
 // | Description: A test setup for remote desktop sessions that plays the agent's surroundings and    |
 // |              the unattended helper.                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/Joined.h"
@@ -33,6 +33,8 @@ struct DeskBrokerRig
     int helpers = 0;
     int locks = 0;
     int attentions = 0;
+    int able = 0;       // how often what it can do was said to be different
+    bool window = true; // the app is installed
     base::Crypto::KeyPair machine = base::Crypto::generateKeyPair();
     std::unique_ptr<MachineIdentity> me = test::Joined::in(dir.path(), std::string(64, 'a'), machine);
     std::unique_ptr<DeskBroker> broker;

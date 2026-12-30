@@ -8,6 +8,7 @@
 #include "updraft/fleet_ui/CollectForm.h"
 #include "updraft/fleet_ui/FetchForm.h"
 #include "updraft/fleet_ui/LocalAccountForm.h"
+#include "updraft/fleet_ui/MachineLimits.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/MessageForm.h"
 #include "updraft/fleet_ui/PackagesForm.h"
@@ -17,6 +18,7 @@
 #include "updraft/keys/KeyRef.h"
 
 #include <QCoreApplication>
+#include <QSet>
 
 #include <algorithm>
 #include <iterator>
@@ -227,6 +229,59 @@ QVariantList SendDesk::actions() const
     return out;
 }
 
+QStringList SendDesk::actionWhys() const
+{
+    const QJsonArray machines = meant();
+    QStringList out;
+
+    for (const Kind& k : m_kinds)
+    {
+        out << impossible(k.action, machines);
+    }
+
+    return out;
+}
+
+QJsonArray SendDesk::meant() const
+{
+    if (m_target.target().isEmpty())
+    {
+        return {};
+    }
+
+    const PushPlan everyone = PushPlanner::plan(m_machines, CommandAction::CheckNow, {}, {}, m_target.target());
+    const QSet<QString> ids = QSet<QString>(everyone.receive.begin(), everyone.receive.end())
+                                  .unite(QSet<QString>(everyone.waiting.begin(), everyone.waiting.end()));
+    QJsonArray out;
+
+    for (const QJsonValue& v : m_machines)
+    {
+        if (ids.contains(v[u"id"].toString()))
+        {
+            out.append(v);
+        }
+    }
+
+    return out;
+}
+
+QString SendDesk::impossible(CommandAction a, const QJsonArray& machines)
+{
+    QString why;
+
+    for (const QJsonValue& v : machines)
+    {
+        why = MachineLimits::why(v.toObject(), a);
+
+        if (why.isEmpty())
+        {
+            return {};
+        }
+    }
+
+    return why;
+}
+
 QString SendDesk::action() const
 {
     return QString::fromStdString(fleet::CommandCodec::actionName(m_form->action()));
@@ -271,7 +326,8 @@ PushPlan SendDesk::plan() const
             continue;
         }
 
-        const QString why = m_form->refusal(object);
+        const QString limit = MachineLimits::why(object, m_form->action());
+        const QString why = limit.isEmpty() ? m_form->refusal(object) : limit;
 
         if (why.isEmpty())
         {
@@ -446,6 +502,11 @@ QString SendDesk::whyNotApprove() const
 
 QString SendDesk::whyNotLeave(int step) const
 {
+    if (const QString why = impossible(m_form->action(), meant()); !why.isEmpty())
+    {
+        return why;
+    }
+
     if (step == What)
     {
         return m_form->problem();

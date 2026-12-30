@@ -580,8 +580,64 @@ public:
         UPDRAFT_TRY(!form->reading(), 10000);
         UPDRAFT_COMPARE(form->sha(), QString()); // stopped: nothing of it is taken
     }
+
+    // What a machine's system can't do is off for it, with the reason beside it, and on for one that can.
+    void whatASystemCanNotDoIsOff()
+    {
+        SendWorld world;
+        const QString lab = SendWorld::kLab;
+
+        UPDRAFT_COMPARE(
+            test::Fetch::run("POST", world.base().toStdString() + "/v1/report", "",
+                             R"({"machine":")" + lab.toStdString() +
+                                 R"(","lacks":{"packages":"no-manager","fetch":"old-system"},"reports":[]})")
+                .status,
+            200);
+        world.client.refresh();
+        UPDRAFT_TRY(world.client.machine(lab).contains(u"lacks"), 5000);
+        world.desk.begin({ CommandAction::Packages, {}, {}, std::nullopt, SendWorld::only(lab) });
+
+        const QVariantList actions = world.desk.actions();
+
+        const auto why = [&](const QString& key)
+        {
+            const auto matches = [&](const QVariant& a)
+            {
+                return a.toMap()["key"] == key;
+            };
+
+            const auto it = std::ranges::find_if(actions, matches);
+
+            REQUIRE(it != actions.end());
+            return world.desk.actionWhys().at(it - actions.begin());
+        };
+
+        UPDRAFT_COMPARE(actions.size(), world.desk.actionWhys().size());
+        REQUIRE(why("packages").contains("package manager"));
+        REQUIRE(why("fetch").contains("too old"));
+        UPDRAFT_COMPARE(why("install"), QString());
+        UPDRAFT_COMPARE(world.desk.whyNot(), why("packages"));
+        world.desk.setAction("fetch");
+        UPDRAFT_COMPARE(world.desk.whyNot(), why("fetch"));
+        world.desk.close();
+
+        // for two of which one can't: that one is left out, and it says so
+        world.desk.begin(
+        {
+            CommandAction::CheckNow,
+            {},
+            {},
+            std::nullopt,
+            { false, {}, { lab.toStdString(), QString(SendWorld::kLobby).toStdString() } }
+        });
+        UPDRAFT_COMPARE(why("fetch"), QString());
+        world.desk.setAction("fetch");
+        UPDRAFT_COMPARE(world.desk.refusals().size(), 1);
+        REQUIRE(world.desk.refusals()[0].toMap()["why"].toString().contains("too old"));
+    }
 };
 
+UPDRAFT_CASE(TstSend, whatASystemCanNotDoIsOff)
 UPDRAFT_CASE(TstSend, accountsAreChosenNotTyped)
 UPDRAFT_CASE(TstSend, eachStepSaysWhatItNeeds)
 UPDRAFT_CASE(TstSend, aMessageIsCheckedAndArrives)

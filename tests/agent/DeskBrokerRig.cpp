@@ -44,6 +44,16 @@ DeskBrokerRig::DeskBrokerRig(AgentConfig::Desktop config)
 
     host.changed = [] {};
 
+    host.able = [this]
+    {
+        ++able;
+    };
+
+    host.window = [this]
+    {
+        return window;
+    };
+
     host.openApp = [this]
     {
         ++opened;

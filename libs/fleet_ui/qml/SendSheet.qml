@@ -62,6 +62,7 @@ USheet {
                         objectName: "action"
                         width: parent.width
                         model: sheet.desk.actions.map(a => qsTr("%1: %2").arg(a.group).arg(a.text))
+                        whys: sheet.desk.actionWhys
                         currentIndex: sheet.desk.actions.findIndex(a => a.key === sheet.desk.action)
                         Accessible.name: qsTr("Action")
                         onActivated: index => sheet.desk.action = sheet.desk.actions[index].key

@@ -16,7 +16,7 @@ Each of these codes is for one computer.
 
 ### What can they do?
 
-They install and roll back what you approve, report, and show messages. They have no terminal and share no screen.
+They install and roll back what you approve, report, and show messages. They have no terminal. Most can show their screen. What a computer can't do is switched off for it in the console.
 
 ### It is slow
 

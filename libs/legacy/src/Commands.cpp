@@ -47,6 +47,34 @@ std::string Commands::fileBytes(const std::string& interpreter, const std::strin
     return base::Text::replaceAll(base::Text::replaceAll(body, "\r\n", "\n"), "\n", "\r\n");
 }
 
+fleet::Abilities Commands::abilities() const
+{
+    using Why = fleet::Abilities::Why;
+    fleet::Abilities out;
+
+    for (const CommandAction a :
+         {
+             CommandAction::Fetch, CommandAction::Netboot, CommandAction::Packages, CommandAction::Vm,
+             CommandAction::Macro, CommandAction::Terminal, CommandAction::Restart, CommandAction::Wake,
+             CommandAction::LocalAccount, CommandAction::Manage
+         })
+    {
+        out.lack(a, Why::OldSystem);
+    }
+
+    if (!m_host.screen())
+    {
+        out.lack(CommandAction::Desktop, Why::OldSystem);
+    }
+
+    if (!m_host.tellsPeople())
+    {
+        out.lack(CommandAction::Message, Why::OldSystem);
+    }
+
+    return out;
+}
+
 void Commands::describe(Json* report) const
 {
     report->set("commands", m_config.report.commands);
@@ -56,6 +84,7 @@ void Commands::describe(Json* report) const
         return;
     }
 
+    report->set("lacks", abilities().toJson());
     m_door.describe(report, m_state.commands.used, m_state.commands.usedByTwo);
 }
 

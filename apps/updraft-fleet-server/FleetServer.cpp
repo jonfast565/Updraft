@@ -1,5 +1,7 @@
 #include "FleetServer.h"
 
+#include "AbilityStore.h"
+
 #include "AdminTermStore.h"
 #include "DataCopies.h"
 
@@ -1378,6 +1380,8 @@ void FleetServer::answerFor(const std::string& machine, const Json& sent, Json* 
     {
         groups.clear();
     }
+
+    AbilityStore(*m_db).store(machine, sent["lacks"]);
 
     const Json& seen = sent["settings_seen"];
     if (Json settings = seen.isObject() ? m_settings->forMachine(machine, groups, seen, Time::now()) : Json();

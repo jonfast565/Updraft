@@ -42,13 +42,18 @@ ln -s /boot/system/non-packaged/apps/Updraft/bin/updraft ~/config/settings/boot/
 ## What is different
 
 - **One person.** Haiku has one user, who may do everything. Nothing on it keeps that person out of the agent's files: treat such a computer as its user's.
-- **Packages** go through `pkgman`: the newest version only, and always with its dependencies. Installing a package can ask for a restart. Updraft **removes none**, because `pkgman` can't show first what would go along.
-- **Files of a package** are left alone: `/boot/system` and `~/config`, except their `non-packaged`, `settings`, `var` and `cache`. Not tried on Haiku yet.
+- **Packages** go through `pkgman`: the newest version only, and always with its dependencies. Installing a package can ask for a restart. Before a [removal](packages.md#removing) the agent asks `pkgman` what would go along, and removes nothing when that is more than was asked for: taking `zlib` away would take most of the system with it.
+- **Files of a package** are left alone: `/boot/system` and `~/config`, except their `non-packaged`, `settings`, `var` and `cache`. That includes `packages`: a file put there installs software, and one deleted there removes it.
 - **Updating the agent** works as elsewhere, see [self-update.md](self-update.md). A package carries no symbolic links and never writes over one, so it holds plain files: what `cmake --install` makes.
 - **Services** that a package installs become jobs of `launch_daemon`. They start through `/bin/env`, because Haiku hands a job its own path again as the first argument.
 - **Restarting** from the console works as in [restarts.md](restarts.md). A program with unsaved work holds it up until the person answers.
 - **Its windows** are drawn without OpenGL, because Haiku's driver for it crashes now and then.
 - **[Self-service](self-service.md):** the computer's health without that of its disks, programs, and asking for help. No services, and no administrator for a time, as its one user has all rights.
-- **Not on Haiku:** scheduled tasks, firewall rules, file types, disk encryption and Secure Boot (reported as *unsupported*, never as passed), virtual machines, the boot server, and a list of waiting system updates.
+- **Not on Haiku:** environment variables set by a package's script (`EnvSet` and `EnvPath…` fail, and the install is undone), scheduled tasks, firewall rules, file types, disk encryption and Secure Boot (reported as *unsupported*, never as passed), virtual machines, the boot server, and a list of waiting system updates. What a command could ask for of these is [switched off in the console](fleet-console.md#what-a-machine-cant-do) for a machine with Haiku.
 
 Screen sharing: see [docs/desktop.md](desktop.md).
+
+## Tried
+
+On R1/beta6 in emulation, for 0.38.0: scripts that wanted to overwrite, delete, move or add files of packages, each refused, and a program in its own folders, installed and deleted; a removal through `pkgman`, refused while another package would go along and done once both were named.
+The agent itself was only built and started this time. Its test suites don't all pass there: those of scripts with `EnvSet` fail, and one that asks `ps` for something Haiku's doesn't know.

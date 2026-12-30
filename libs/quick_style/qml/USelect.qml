@@ -4,6 +4,7 @@ import QtQuick.Templates as T
 
 T.ComboBox {
     id: box
+    property var whys: [] // beside each choice: why it can't be taken, "" when it can
     implicitWidth: 240
     implicitHeight: Theme.control
     leftPadding: 8
@@ -21,12 +22,14 @@ T.ComboBox {
         id: choice
         required property int index
         required property var modelData
+        readonly property string why: box.whys[index] ?? ""
         width: ListView.view.width
         implicitHeight: 26
-        text: modelData
+        text: why === "" ? modelData : modelData + " · " + why
+        enabled: why === ""
         highlighted: box.highlightedIndex === index
         Accessible.name: text
-        contentItem: UText { leftPadding: 6; text: choice.text; verticalAlignment: Text.AlignVCenter; wrapMode: Text.NoWrap; elide: Text.ElideRight; font.weight: box.currentIndex === choice.index ? Font.DemiBold : Font.Normal }
+        contentItem: UText { leftPadding: 6; text: choice.text; color: choice.enabled ? Theme.ink : Theme.muted; verticalAlignment: Text.AlignVCenter; wrapMode: Text.NoWrap; elide: Text.ElideRight; font.weight: box.currentIndex === choice.index ? Font.DemiBold : Font.Normal }
         background: Rectangle { color: choice.highlighted ? Theme.selected : "transparent" }
     }
     popup: T.Popup {

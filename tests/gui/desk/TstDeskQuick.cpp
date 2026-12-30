@@ -4,9 +4,11 @@
 #include "Borrowed.h"
 #include "DeskQuickSink.h"
 #include "Rig.h"
+#include "support/Fetch.h"
 #include "support/Operator.h"
 #include "support/Operators.h"
 #include "support/Test.h"
+#include "support/TestAdmin.h"
 #include "support/TestMachines.h"
 #include "support/TestUtil.h"
 #include "support/Wait.h"
@@ -62,15 +64,39 @@ public:
     {
         Rig rig(kAll, true, true, true, false);
 
-        rig.ask(true);
+        const QString tip = "Prepare a Linux desktop for remote control";
 
-        const QString why = DesktopDesk::reasonText("view-unsupported");
+        REQUIRE(DesktopDesk::reasonText("view-unsupported").contains(tip));
 
-        REQUIRE(why.contains("Prepare a Linux desktop for remote control"));
-        UPDRAFT_TRY(rig.desk()->problem() == why, 10000);
+        // The machine says so by itself: the server turns the request away, or the button is off already.
+        const std::string machine = rig.agent->engine().machineId();
+
+        const auto lacks = [&]
+        {
+            const auto answer = test::Fetch::run(
+                "GET", "http://127.0.0.1:" + std::to_string(rig.server->port()) + "/admin/machines/" + machine,
+                test::TestAdmin::kToken, "");
+            const auto parsed = base::Json::parse(answer.body);
+
+            return parsed && (*parsed)["lacks"].contains("desktop");
+        };
+
+        UPDRAFT_TRY(lacks(), 10000);
+
+        if (rig.desk()->whyNot().isEmpty())
+        {
+            rig.ask(true);
+            UPDRAFT_TRY(rig.desk()->problem().contains(tip), 10000);
+        }
+        else
+        {
+            REQUIRE(rig.desk()->whyNot().contains(tip));
+        }
+
         REQUIRE(!rig.tray->consent());
         rig.prepared = true;
-        test::Wait::wait(800);
+        UPDRAFT_TRY(!lacks(), 10000);
+        UPDRAFT_TRY(rig.desk()->whyNot().isEmpty(), 10000);
         rig.live(true);
     }
 

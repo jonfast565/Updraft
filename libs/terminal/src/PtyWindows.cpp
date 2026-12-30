@@ -1,3 +1,4 @@
+#include "Api.h"
 #include "WindowsPty.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -81,6 +82,11 @@ base::Environment Shell::environment(base::Environment clean) const
     }
 
     return clean;
+}
+
+bool Pty::possible()
+{
+    return Api::get().ok();
 }
 
 std::unique_ptr<Pty> Pty::start(const Options& o, std::string* why)

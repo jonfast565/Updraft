@@ -36,11 +36,16 @@ public:
                                 "Remv curl [8.14.1-2]\nRemv libcurl4t64:i386 [8.14.1-2]\n";
         const std::string rpm = "error: Failed dependencies:\n"
                                 "\tlibcurl >= 7.52.0 is needed by (installed) librepo-1.21.2-2.fc45.aarch64\n";
+        const std::string pkgman = "The following changes will be made:\n  in system:\n"
+                                   "    uninstall package jq-1.8.1-1\n    uninstall package oniguruma-6.9.8-1\n"
+                                   "Continue? [yes/no] (yes) : ";
         for (int i = 0; i < kRounds; ++i)
         {
+            const std::string h = mutate(rng, pkgman);
             const std::string a = mutate(rng, apt);
             const std::string r = mutate(rng, rpm);
 
+            valid(RemovalPreview::alongside(Kind::Pkgman, h, h, { "jq" }).value_or(std::set<std::string>()));
             valid(RemovalPreview::alongside(Kind::Apt, a, a, { "curl" }).value_or(std::set<std::string>()));
             valid(RemovalPreview::alongside(Kind::Dnf, r, r, { "libcurl" }).value_or(std::set<std::string>()));
         }

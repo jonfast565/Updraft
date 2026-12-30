@@ -3,10 +3,11 @@
 // | Description: Signed commands for this computer, which come with its fleet server's answer to a   |
 // |              report.                                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
+#include "updraft/fleet/Abilities.h"
 #include "updraft/fleet/CommandDoor.h"
 #include "updraft/fleet/ScheduledTask.h"
 #include "updraft/fleet/TaskBook.h"
@@ -64,7 +65,8 @@ public:
     } // a damaged record is none: nothing of it runs
 
     void interrupted(
-        const std::string& version); // after a start of this version: what was not finished before is reported so
+        const std::string& version);    // after a start of this version: what was not finished before is reported so
+    fleet::Abilities abilities() const; // what obey() refuses here whatever is asked
     void describe(base::Json* report) const; // what the server has to know to send the right ones
     void take(const base::Json& envelopes);  // each is remembered before it runs, so none runs twice
 

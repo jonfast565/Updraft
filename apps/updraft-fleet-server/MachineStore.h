@@ -4,7 +4,7 @@
 // |              opted in (report.telemetry, report.posture), the compliance rules admins edit, and  |
 // |              the views built from them.                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ExceptionStore.h"
@@ -113,6 +113,7 @@ private:
         Json software;   // what was chosen from the catalogue, null when it never said
         Json disks;      // DiskReport, null when it sends none
         Json system;     // SystemReport::States, the same
+        Json lacks;      // fleet::Abilities: what its system can't do; null when it never said
         Json accounts;   // AccountReport, the same
         Json adminTerms; // [AdminTerm], the newest first; null when there never was one
         Facts facts;     // reported facts plus the ones derived from the snapshot
@@ -133,6 +134,7 @@ private:
     static void addComputerFacts(const Json& details, Facts* facts);
     void addNames(std::map<std::string, Row>& rows, const std::string& only) const;
     void addDisks(std::map<std::string, Row>& rows, const std::string& only) const;
+    void addAbilities(std::map<std::string, Row>& rows, const std::string& only) const;
     void addSystem(std::map<std::string, Row>& rows, const std::string& only) const;
     void addAccounts(std::map<std::string, Row>& rows, const std::string& only) const;
     void addSoftware(std::map<std::string, Row>& rows, const std::string& only) const;

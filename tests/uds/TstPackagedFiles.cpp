@@ -127,6 +127,8 @@ class TstPackagedFiles
         CompileOptions compile;
 #ifdef __APPLE__
         compile.target = *Target::parse("macos-arm64");
+#elif defined(__HAIKU__)
+        compile.target = *Target::parse("haiku-x64");
 #else
         compile.target = *Target::parse("linux-x64");
 #endif
@@ -334,8 +336,9 @@ public:
 };
 
 UPDRAFT_CASE(TstPackagedFiles, answersAreRead)
-UPDRAFT_CASE(TstPackagedFiles, haikuGoesByPath)
 #ifndef _WIN32
+// Windows puts a drive before such paths
+UPDRAFT_CASE(TstPackagedFiles, haikuGoesByPath)
 UPDRAFT_CASE(TstPackagedFiles, aPackagesFilesStay)
 UPDRAFT_CASE(TstPackagedFiles, rpmsFilesStay)
 UPDRAFT_CASE(TstPackagedFiles, anUnknownAnswerRefuses)

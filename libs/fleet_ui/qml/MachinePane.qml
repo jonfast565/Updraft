@@ -47,9 +47,9 @@ Item {
             spacing: 4
             component Tool: UButton { enabled: why === "" }
             UButton { objectName: "send"; kind: "main"; text: qsTr("Send…"); enabled: buttons.why === ""; why: buttons.why; onClicked: pane.desk.send() }
-            Tool { objectName: "terminal"; glyph: UIcon.Terminal; tip: qsTr("Terminal…"); why: buttons.whyOne; onClicked: pane.desk.terminal() }
-            Tool { objectName: "desktop"; glyph: UIcon.Screen; tip: qsTr("Desktop…"); why: buttons.whyOne; onClicked: pane.desk.desktop() }
-            Tool { objectName: "manage"; glyph: UIcon.Activity; tip: qsTr("Services and logs…"); why: buttons.whyOne; onClicked: pane.desk.manage() }
+            Tool { objectName: "terminal"; glyph: UIcon.Terminal; tip: qsTr("Terminal…"); why: pane.desk.whyNotTerminal; onClicked: pane.desk.terminal() }
+            Tool { objectName: "desktop"; glyph: UIcon.Screen; tip: qsTr("Desktop…"); why: pane.desk.whyNotDesktop; onClicked: pane.desk.desktop() }
+            Tool { objectName: "manage"; glyph: UIcon.Activity; tip: qsTr("Services and logs…"); why: pane.desk.whyNotManage; onClicked: pane.desk.manage() }
             Tool { objectName: "runScript"; glyph: UIcon.Script; tip: qsTr("Run script…"); why: buttons.why; onClicked: pane.desk.runScript() }
             Tool { objectName: "pastScripts"; glyph: UIcon.Clock; tip: qsTr("Past scripts"); why: pane.single ? "" : buttons.whyOne; onClicked: pane.pastScriptsAsked() }
             Tool { id: results; objectName: "results"; glyph: UIcon.Details; tip: qsTr("Results"); menu: true; onClicked: past.popup(results, 0, results.height + 2) }
@@ -105,7 +105,7 @@ Item {
     Component { id: summary; MachineSummary { one: pane.one } }
     Component { id: software; MachineSoftware { one: pane.one } }
     Component { id: compliance; MachineCompliance { one: pane.one } }
-    Component { id: people; MachineAccountsView { accounts: pane.one.accounts; why: pane.desk.whyNot } }
+    Component { id: people; MachineAccountsView { accounts: pane.one.accounts; why: pane.desk.whyNotAccounts } }
     Component { id: history; MachineChanges { one: pane.one } }
-    Component { id: virtuals; MachineVmsView { vms: pane.one.vms; why: pane.desk.whyNot } }
+    Component { id: virtuals; MachineVmsView { vms: pane.one.vms; why: pane.desk.whyNotVms } }
 }

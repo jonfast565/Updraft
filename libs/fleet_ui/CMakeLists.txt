@@ -56,7 +56,7 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/MachineAbout.h src/MachineAbout.cpp
           include/updraft/fleet_ui/MachineDetail.h src/MachineDetail.cpp
           include/updraft/fleet_ui/MachineFilterModel.h src/MachineFilterModel.cpp
-          include/updraft/fleet_ui/MachineInstalls.h include/updraft/fleet_ui/MachineHistory.h src/MachineInstalls.cpp src/MachineHistory.cpp
+          include/updraft/fleet_ui/MachineInstalls.h include/updraft/fleet_ui/MachineHistory.h src/MachineInstalls.cpp src/MachineHistory.cpp src/MachineLimits.cpp include/updraft/fleet_ui/MachineLimits.h
           include/updraft/fleet_ui/MachineList.h src/MachineList.cpp
           include/updraft/fleet_ui/MachineMetrics.h
           include/updraft/fleet_ui/MachineSettingsDesk.h src/MachineSettingsDesk.cpp src/Plain.cpp

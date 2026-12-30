@@ -28,6 +28,8 @@ In a terminal every key goes to the machine. Ctrl+Alt+Shift+Esc brings you back.
 
 ### It says that two people are needed
 
+A button is grey when the machine can't do it: its system is too old, or has no way to show its screen. Point at the button to read why.
+
 Where any action needs two people, there is no terminal: one person with a command line could do it all alone.
 
 ## See also

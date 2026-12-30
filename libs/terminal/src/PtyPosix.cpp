@@ -145,6 +145,11 @@ base::Environment Shell::environment(base::Environment clean) const
     return clean;
 }
 
+bool Pty::possible()
+{
+    return true;
+}
+
 std::unique_ptr<Pty> Pty::start(const Options& o, std::string* why)
 {
     Fd master;

@@ -3,7 +3,7 @@
 // | Description: The Machines page without its window: the list with its filters, the machine or     |
 // |              machines chosen, and what can be done with them.                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/MachineAbout.h"
@@ -53,6 +53,11 @@ class UPDRAFT_FLEET_UI_EXPORT MachinesDesk : public QObject
     Q_PROPERTY(int asleep READ asleep NOTIFY chosenChanged FINAL)              // of the chosen, those not online
     Q_PROPERTY(QString wakeText READ wakeText NOTIFY chosenChanged FINAL)
     Q_PROPERTY(QString whyNotForget READ whyNotForget NOTIFY chosenChanged FINAL)
+    Q_PROPERTY(QString whyNotTerminal READ whyNotTerminal NOTIFY chosenChanged FINAL)
+    Q_PROPERTY(QString whyNotManage READ whyNotManage NOTIFY chosenChanged FINAL)
+    Q_PROPERTY(QString whyNotDesktop READ whyNotDesktop NOTIFY chosenChanged FINAL)
+    Q_PROPERTY(QString whyNotAccounts READ whyNotAccounts NOTIFY chosenChanged FINAL)
+    Q_PROPERTY(QString whyNotVms READ whyNotVms NOTIFY chosenChanged FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY chosenChanged FINAL) // the role doesn't allow changes; "" when it does
 public:
     enum State
@@ -150,6 +155,17 @@ public:
     QString whyNotForget() const;
     QString whyNot() const;
 
+    // The same for one machine, and what its system can't do.
+    QString whyNotTerminal() const { return whyNotOne(fleet::CommandAction::Terminal); }
+
+    QString whyNotManage() const { return whyNotOne(fleet::CommandAction::Manage); }
+
+    QString whyNotDesktop() const { return whyNotOne(fleet::CommandAction::Desktop); }
+
+    QString whyNotAccounts() const { return whyNotOne(fleet::CommandAction::LocalAccount); }
+
+    QString whyNotVms() const { return whyNotOne(fleet::CommandAction::Vm); }
+
     Q_INVOKABLE void sortBy(int column);
     Q_INVOKABLE void setValue(const QString& category, const QString& tag);
     Q_INVOKABLE void find(const QString& condition, bool now);        // now: not after a pause in the typing
@@ -202,6 +218,8 @@ private:
     void setFound(const QString& text, bool wrong, bool stale = false);
     void follow();
     QStringList sleepers() const;
+
+    QString whyNotOne(fleet::CommandAction a) const;
 
     QJsonObject machine(const QString& id) const { return m_machines.machineAt(m_machines.rowOfId(id)); }
 

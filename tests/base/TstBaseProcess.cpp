@@ -140,6 +140,24 @@ public:
         REQUIRE(result.output.empty());
     }
 
+    // The answer arrives whole and then ends; too long a one starts nothing.
+    void stdinHoldsAnAnswer()
+    {
+        Process::Options options;
+        options.input = "no\nq\n";
+        const auto result = Process::run(child(), { "cat" }, options);
+
+#ifdef _WIN32
+        REQUIRE((!result.started && !result.error.empty()));
+#else
+        REQUIRE_MESSAGE(result.ok(), result.error.c_str());
+        UPDRAFT_COMPARE(result.output, options.input);
+
+        options.input.assign(Process::kMaxInput + 1, 'x');
+        REQUIRE(!Process::run(child(), { "cat" }, options).started);
+#endif
+    }
+
     void timeoutKillsAndSignalsAreCrashes()
     {
         Process::Options options;
@@ -210,6 +228,10 @@ public:
         REQUIRE(big.outputTooLarge);
         REQUIRE(!big.crashed);
         REQUIRE(!big.ok());
+
+        // the same for output that a sink takes
+        cap.onOutput = [](std::string_view) {};
+        REQUIRE(Process::run(child(), { "flood" }, cap).outputTooLarge);
 
         // a detached child runs on after the call returns, in the folder it was given
         std::string err;
@@ -532,6 +554,7 @@ UPDRAFT_CASE(TstBaseProcess, environmentRemovesAVariable)
 UPDRAFT_CASE(TstBaseProcess, stderrCanBeCapturedApart)
 UPDRAFT_CASE(TstBaseProcess, largeOutputDoesNotDeadlock)
 UPDRAFT_CASE(TstBaseProcess, stdinIsEmpty)
+UPDRAFT_CASE(TstBaseProcess, stdinHoldsAnAnswer)
 UPDRAFT_CASE(TstBaseProcess, timeoutKillsAndSignalsAreCrashes)
 UPDRAFT_CASE(TstBaseProcess, discardedOutputAndCancel)
 UPDRAFT_CASE(TstBaseProcess, workingDirStderrCapAndDetached)
