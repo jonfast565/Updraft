@@ -1658,11 +1658,12 @@ public:
             {
                 "Paths",
                 "# places\nApps = <Boot$Dir>.^.Apps\nApps.Desk.!Snap = <Boot$Dir>.^.Utilities.!Snap\n"
-                "RiscPkg = <Packages$Dir>.Info.@\n"
+                "RiscPkg = <Packages$Dir>.Info.@\nBoot = <Boot$Dir>.^.!Boot\n"
             },
             {
                 "Info.SciCalc.Files",
-                "Apps.\nApps.!SciCalc.!Run\nApps.Desk.!Snap.Read/me\nRiscPkg.Copyright\n"
+                "Apps.\nApps.!SciCalc.!Run\nApps.Desk.!Snap.Read/me\nRiscPkg.Copyright\n!Boot.\n"
+                "!Boot.Resources.!Net.!Run\n"
             }
         };
 
@@ -1691,6 +1692,7 @@ public:
         CHECK(files.refusal("sdfs::Pi.$.APPS.!SciCalc.!Run").find("SciCalc") != std::string::npos);
         CHECK(!files.refusal("SDFS::Pi.$.Apps.!SciCalc").empty()); // the folder it is in
         CHECK(files.refusal("SDFS::Pi.$.Apps.!Sci").empty());
+        CHECK(!files.refusal("SDFS::Pi.$.!Boot.Resources.!Net").empty()); // a place Paths doesn't name so
         CHECK(!files.refusal("SDFS::Pi.$.Utilities.!Snap.Read/me").empty());
         CHECK(!files.refusal("<Packages$Dir>.Info.SciCalc.Copyright").empty());
 

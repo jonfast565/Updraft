@@ -1,0 +1,3 @@
+| Updraft: what the Filer does when it first sees this application
+Set Updraft$Dir <Obey$Dir>
+IconSprites <Obey$Dir>.!Sprites

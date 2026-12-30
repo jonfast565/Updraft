@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""make_icons.py ICONS16.png ICONS32.png [48.png 128.png] OUT.r | OUT.ico | OUT.icns: the brand icon for the old systems.
+"""make_icons.py ICONS16.png ICONS32.png [48.png 128.png] OUT.r | OUT.ico | OUT.icns | OUT,ff9: the brand icon for the old systems.
 
 The PNGs come from `updraft-icongen --png-dir`. OUT.r is a Mac OS 9 icon family (Rez source: black and white, 256 colours and
 masks); OUT.ico is a Windows 95 icon in 16 colours, which every display there can show, and 256.
 OUT.icns is a Mac OS X icon as 10.0 to 10.4 read it: full colour and an 8-bit mask, no PNG inside.
+OUT,ff9 is a sprite file of RISC OS 5 from pictures of 34 and 17 pixels: !updraft and, for small icons, sm!updraft.
 """
 import struct
 import sys
@@ -121,9 +122,22 @@ def icns(sizes):
     return b"icns" + struct.pack(">I", len(out) + 8) + out
 
 
+def sprites(sizes):
+    out = b""
+    for width, px in sizes:
+        name = b"!updraft" if width == 34 else b"sm!updraft"
+        image = b"".join(struct.pack("<BBBB", r, g, b, 0) for r, g, b, _ in px)
+        words = (width + 31) // 32   # of a row of the mask, whose first pixel is the lowest bit
+        rows = [px[y * width:(y + 1) * width] for y in range(width)]
+        mask = b"".join(sum(1 << x for x, p in enumerate(row) if p[3] >= 128).to_bytes(4 * words, "little") for row in rows)
+        mode = 6 << 27 | 90 << 14 | 90 << 1 | 1   # 32 bits a pixel, 90 dots an inch
+        out += struct.pack("<I12s7I", 44 + len(image) + len(mask), name, width - 1, width - 1, 0, 31, 44, 44 + len(image), mode) + image + mask
+    return struct.pack("<3I", len(sizes), 16, 16 + len(out)) + out
+
+
 def main():
     *pictures, target = sys.argv[1:]
-    make = {".ico": ico, ".icns": icns}.get(target[target.rfind("."):], rez)
+    make = {".ico": ico, ".icns": icns, ",ff9": sprites}.get(target[max(target.rfind("."), target.rfind(",")):], rez)
     with open(target, "wb") as f:
         f.write(make([pixels(p) for p in pictures]))
 

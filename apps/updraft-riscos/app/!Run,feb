@@ -1,0 +1,9 @@
+| Updraft for RISC OS 5
+Set Updraft$Dir <Obey$Dir>
+IconSprites <Updraft$Dir>.!Sprites
+RMEnsure SharedUnixLibrary 1.16 IfThere System:Modules.SharedULib Then RMLoad System:Modules.SharedULib
+RMEnsure SharedUnixLibrary 1.16 Error Updraft needs SharedUnixLibrary 1.16 or later. Install it with PackMan.
+RMEnsure ARMEABISupport 0 IfThere System:Modules.ARMEABISupport Then RMLoad System:Modules.ARMEABISupport
+RMEnsure ARMEABISupport 0 Error Updraft needs the module ARMEABISupport. Install it with PackMan.
+WimpSlot -min 24M -max 24M
+Run <Updraft$Dir>.!RunImage %*0

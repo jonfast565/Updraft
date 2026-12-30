@@ -1,0 +1,11 @@
+Updraft keeps the software of this computer up to date.
+
+Copy !Updraft out of its archive to a place of its own, for example the directory Apps,
+and double-click it. Its icon comes to the icon bar: Select opens the window, Menu
+has the settings, the help, and "Start with the Desktop".
+
+Its settings and records are in the application's own directory. To remove Updraft, switch
+"Start with the Desktop" off, quit it, and delete !Updraft.
+
+It needs RISC OS 5 on a computer with VFPv3 (a Raspberry Pi 2 or later, for example), and the
+module ARMEABISupport, which PackMan installs.

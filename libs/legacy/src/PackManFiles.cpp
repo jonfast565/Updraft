@@ -208,11 +208,17 @@ bool PackManFiles::load(const Reader& reader)
     }
 
     const auto paths = reader.read("Paths");
-    const auto places = paths ? readPaths(*paths) : std::nullopt;
+    auto places = paths ? readPaths(*paths) : std::nullopt;
 
     if (!places)
     {
         return fail("Paths");
+    }
+
+    // Some packages of RISC OS 5.30 itself (Internet, PrintDefs) say !Boot, which Paths only knows as Boot.
+    if (const auto boot = places->find("boot"); boot != places->end())
+    {
+        places->emplace("!boot", boot->second);
     }
 
     for (const std::string& package : *packages)
