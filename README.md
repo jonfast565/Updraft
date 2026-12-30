@@ -174,6 +174,8 @@ Requires Qt 6.8+ (with Qt Quick) for the desktop apps (preset expects `~/Qt/6.11
 ```bash
 cmake --preset mac-debug && cmake --build --preset mac-debug && ctest --preset mac-debug
 ```
+
+With [ccache](https://ccache.dev) installed, the build uses it, and a new worktree takes what another one compiled. `-DUPDRAFT_COMPILER_CACHE=OFF` does without.
 Without Qt (or with `-DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON`) the configure builds the backend only: the daemon, `updraftctl`,
 the servers, the swap helper, the static setup stub and the std test suites. The GUI, the Qt adapters (`io_qt`,
 `qt_convert`, `db_qt`, `httpserver_qt`) and the suites in `tests/gui` and `tests/parity` are left out.

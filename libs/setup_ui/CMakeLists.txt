@@ -16,7 +16,7 @@ list(APPEND _sources
   include/updraft/setup_ui/SetupWizard.h src/SetupWizard.cpp
   include/updraft/setup_ui/Mode.h include/updraft/setup_ui/SetupWords.h src/SetupWords.cpp
   include/updraft/setup_ui/Translations.h src/Translations.cpp)
-updraft_add_library(setup_ui
+updraft_add_library(setup_ui MOC
   SOURCES ${_sources}
   PUBLIC_LIBS Updraft::setup Updraft::ui_style Updraft::quick_style Updraft::io Qt6::Network Qt6::Quick
   PRIVATE_LIBS Updraft::io_qt Updraft::qt_convert Qt6::Widgets)   # Widgets: the system's file dialogs

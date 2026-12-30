@@ -7,7 +7,7 @@ if(APPLE)
 else()
   set(_motion src/Motion.cpp)
 endif()
-updraft_add_library(quick_style
+updraft_add_library(quick_style MOC
   SOURCES include/updraft/quick_style/Activity.h src/Activity.cpp include/updraft/quick_style/RowsModel.h src/RowsModel.cpp include/updraft/quick_style/PickModel.h src/PickModel.cpp include/updraft/quick_style/Palette.h src/Palette.cpp include/updraft/quick_style/Look.h src/Look.cpp
           include/updraft/quick_style/Theme.h src/Theme.cpp include/updraft/quick_style/Motion.h ${_motion}
           include/updraft/quick_style/BrandItem.h include/updraft/quick_style/IconItem.h src/BrandItem.cpp src/IconItem.cpp include/updraft/quick_style/ReleaseNotes.h src/NotesStyle.cpp src/ReleaseNotes.cpp include/updraft/quick_style/ArticleText.h src/ArticleText.cpp include/updraft/quick_style/HelpDoor.h src/HelpDoor.cpp

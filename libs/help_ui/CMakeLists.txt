@@ -8,7 +8,7 @@ if(APPLE)
 elseif(WIN32)
   set(_native src/SystemHelpWindows.cpp)
 endif()
-updraft_add_library(help_ui
+updraft_add_library(help_ui MOC
   SOURCES include/updraft/help_ui/HelpDesk.h src/HelpDesk.cpp include/updraft/help_ui/HelpFiles.h src/HelpFiles.cpp include/updraft/help_ui/HelpViewer.h src/HelpViewer.cpp
           include/updraft/help_ui/HelpWindow.h src/HelpWindow.cpp include/updraft/help_ui/SystemHelp.h ${_native}
   PUBLIC_LIBS Updraft::help Updraft::quick_style Qt6::Quick

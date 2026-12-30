@@ -1,6 +1,6 @@
 # The fleet console: its core, the desks its pages show, and the windows (QML module Updraft.Fleet), on top of the std
 # FleetClient (QtFleetClient bridges it to signals). Qt6::Widgets is for the tray icon and the system's file dialogs only.
-updraft_add_library(fleet_ui
+updraft_add_library(fleet_ui MOC
   SOURCES include/updraft/fleet_ui/AccessKeysDesk.h src/AccessKeysDesk.cpp
           include/updraft/fleet_ui/AccountForm.h src/AccountForm.cpp
           include/updraft/fleet_ui/AccountsDesk.h src/AccountsDesk.cpp

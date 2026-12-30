@@ -21,6 +21,9 @@ function(updraft_add_qml name)
     IMPORT_PATH "${root}"
     DEPENDENCIES QtQuick ${Q_USES}   # its C++ types have colours and items
     NO_PLUGIN)
+  if(CMAKE_BUILD_TYPE STREQUAL "Debug")   # a debug build compiles the QML to byte code only; a release compiles it to C++, too
+    set_target_properties(${target} PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--only-bytecode")
+  endif()
   foreach(need IN LISTS Q_NEEDS)
     add_dependencies(${target} updraft_${need})
   endforeach()

@@ -1,6 +1,6 @@
 # The packager's screen: models and QML (module Updraft.Packager), shown by the updraft-packager app in a window of its own and
 # by the fleet console as a page.
-updraft_add_library(packager_ui
+updraft_add_library(packager_ui MOC
   SOURCES include/updraft/packager_ui/PathPicker.h src/PathPicker.cpp include/updraft/packager_ui/KeyModel.h src/KeyModel.cpp
           include/updraft/packager_ui/RecipeModel.h src/RecipeModel.cpp include/updraft/packager_ui/OutputModel.h src/OutputModel.cpp
           include/updraft/packager_ui/Maker.h src/Maker.cpp include/updraft/packager_ui/PackagerDesk.h src/PackagerDesk.cpp

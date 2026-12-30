@@ -9,7 +9,7 @@ if(APPLE)
   set_source_files_properties(src/TrayClicksMac.mm src/OpenedAgainMac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
   set(_ui_style_private "-framework AppKit" "-framework ApplicationServices")
 endif()
-updraft_add_library(ui_style
+updraft_add_library(ui_style MOC
   SOURCES include/updraft/ui_style/Icons.h include/updraft/ui_style/Theme.h
           include/updraft/ui_style/TraySink.h include/updraft/ui_style/Notification.h include/updraft/ui_style/NotificationCategory.h include/updraft/ui_style/NotificationSink.h include/updraft/ui_style/Notifier.h
           include/updraft/ui_style/BackgroundJob.h src/BackgroundJob.cpp include/updraft/ui_style/Working.h src/Working.cpp

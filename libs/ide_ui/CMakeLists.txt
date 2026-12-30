@@ -14,7 +14,7 @@ list(APPEND _sources
   include/updraft/ide_ui/PagesDesk.h src/PagesDesk.cpp
   include/updraft/ide_ui/ScriptBuild.h src/ScriptBuild.cpp
   include/updraft/ide_ui/UdsLanguage.h src/LineColours.cpp src/UdsLanguage.cpp)
-updraft_add_library(ide_ui
+updraft_add_library(ide_ui MOC
   SOURCES ${_sources}
   PUBLIC_LIBS Updraft::code_edit Updraft::uds_lang Updraft::uds_runtime Updraft::setup Updraft::ui_style Updraft::quick_style Qt6::Quick
   PRIVATE_LIBS Updraft::package Updraft::packager Updraft::setup_ui Qt6::Widgets)   # Widgets: the system's file dialogs

@@ -7,8 +7,8 @@ updraft_add_library(uds_runtime STATIC_TWIN
 # Native macOS LaunchServices (file associations / default apps)
 if(APPLE)
   set_source_files_properties(src/PlatformMac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_sources(updraft_uds_runtime PRIVATE src/PlatformMac.mm)   # the static one takes its objects
   foreach(t updraft_uds_runtime updraft_uds_runtime_static)
-    target_sources(${t} PRIVATE src/PlatformMac.mm)
     target_link_libraries(${t} PRIVATE "-framework AppKit" "-framework UniformTypeIdentifiers")
   endforeach()
 endif()
