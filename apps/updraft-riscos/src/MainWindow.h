@@ -68,6 +68,7 @@ private:
     void showList();
     void showShelf();
     void showDetail();
+    legacy::Contents::Detail detail() const;
     void showState();
     void showProgress();
     void look();
@@ -127,6 +128,7 @@ private:
     std::uint32_t m_nextCheck = 0;
     bool m_renewed = false;
     int m_event = 0; // the chosen line of the history
+    int m_fact = -1; // and of This Computer
     bool m_quiet = false;
 };
 

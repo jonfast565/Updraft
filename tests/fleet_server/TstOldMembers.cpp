@@ -639,7 +639,7 @@ public:
         const std::string checked = b.send(b.command(fleet::CommandAction::CheckNow));
 
         step("check");
-        UPDRAFT_COMPARE(b.result(shown), std::string("applied"));
+        UPDRAFT_COMPARE(b.result(shown), std::string("applied shown"));
         UPDRAFT_COMPARE(b.result(checked), std::string("applied"));
 
         const Json known = b.s->call("GET", "/admin/machines/" + b.machine, b.admin).body;

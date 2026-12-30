@@ -35,6 +35,19 @@ std::vector<std::string> TextPane::broken(const std::string& text, int wide)
             line = longer;
         }
 
+        while (Desktop::width(line) > wide) // a key, or a long path
+        {
+            std::size_t fits = 1;
+
+            while (fits + 1 < line.size() && Desktop::width(line.substr(0, fits + 1)) <= wide)
+            {
+                ++fits;
+            }
+
+            out.push_back(line.substr(0, fits));
+            line.erase(0, fits);
+        }
+
         if (end < text.size() && text[end] == '\n')
         {
             out.push_back(line);

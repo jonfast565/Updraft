@@ -27,6 +27,7 @@ One installer for each system, on the [releases page](https://github.com/jonfast
 | Windows 2000 to 8.1 | `Updraft-<version>-windows-2000-to-8.1.msi` |
 | Windows 95 to Me, NT 3.1 to 4 | `Updraft-Setup-<version>-windows-95-to-nt4.exe` |
 | Windows 3.1 | `Updraft-Setup-<version>-windows-3.1.exe` |
+| RISC OS 5 | `Updraft-<version>-riscos-5.zip`: drag `!Updraft` out of it |
 | System 6 to Mac OS 9, Mac OS X on Intel | [docs/old-systems.md](docs/old-systems.md#installing) |
 
 Updraft then asks once whether to keep itself up to date ([docs/self-update.md](docs/self-update.md)).
@@ -117,7 +118,7 @@ still untested (see "Not verified" below).
 | `apps/updraft` | tray / menu-bar app + main window |
 | `libs/fleet` (rules) | compliance rules as JSON or as the typed [rule language](docs/rule-language.md): schema, strict parser, completion |
 | `libs/notify` | desktop notifications decided in one place (`notify::Gate`, standard C++): categories, mute, de-duplication, a rate cap, grouping; the Qt `Notifier` (in `ui_style`) wraps it; delivered by `ui_style::TraySink` (system tray: native on macOS and Windows, D-Bus on Linux) |
-| `libs/legacy`, `apps/updraft9x`, `apps/updraft-macos9`, `apps/updraft-macosx` | small clients for [old systems](docs/old-systems.md): Windows 3.1 to Me, NT 3.1 to 8.1, System 6 to Mac OS 9 (68K and PowerPC), Mac OS X on PowerPC and Intel. They read an approved update folder (also over HTTPS, HTTP and gopher), install Updraft packages and run installers and scripts, on Macs also install applications from `.sit` and `.dmg`, each with a window of its system's own controls; no Qt |
+| `libs/legacy`, `apps/updraft9x`, `apps/updraft-macos9`, `apps/updraft-macosx`, `apps/updraft-riscos` | small clients for [old systems](docs/old-systems.md): Windows 3.1 to Me, NT 3.1 to 8.1, System 6 to Mac OS 9 (68K and PowerPC), Mac OS X on PowerPC and Intel, RISC OS 5. They read an approved update folder (also over HTTPS, HTTP and gopher), install Updraft packages and run installers and scripts, on Macs also install applications from `.sit` and `.dmg`, each with a window of its system's own controls; no Qt |
 | `apps/updraft-icongen` | build-time helper: renders the brand mark into `Updraft.icns` (macOS bundle icon); `--preview <png>` draws every glyph |
 | `apps/updraft-setup` | installer runtime (wizard or `/S` silent), also the SFX stub and the uninstaller |
 | `apps/updraft-activation-server` | license activation server for installers that use `Activation` (approved answers, seats, expiry, revocation; admin and fault-injection API for tests; links no Qt) |
@@ -251,7 +252,7 @@ updraftctl fleet enrol-code --server https://fleet.example.com --uses 20 --label
 updraftd enrol --code CODE [--server URL --root ROOT.pem]          # on the machine
 updraftctl fleet enrolled | vouch | vouch ID --name NAME | shut-out ID | join-again ID --server https://fleet.example.com
 updraftctl fleet settings set --group kiosks terminal.enabled=false install_mode=auto --server https://fleet.example.com
-#   --old-clients-port 8081 on the server lets Windows 3.1 to 8.1, System 6 to Mac OS 9 and old Mac OS X join too (docs/old-systems.md)
+#   --old-clients-port 8081 on the server lets Windows 3.1 to 8.1, System 6 to Mac OS 9, old Mac OS X and RISC OS join too (docs/old-systems.md)
 updraftctl cert status --server https://fleet.example.com                                    # who may approve, until when, what waits
 updraftctl cert renew  --server https://fleet.example.com --root root.pem --root-key root.key   # every waiting renewal, about four times a year
 # each person signs in with an account of their own (docs/accounts.md); the first one is made on the server's machine:

@@ -391,6 +391,7 @@ void Desktop::say(const std::string& text)
 
 void Desktop::busy(bool busy)
 {
+    s_busy += busy ? 1 : -1;
     _swix(busy ? Hourglass_On : Hourglass_Off, 0);
 }
 

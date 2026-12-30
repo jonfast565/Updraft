@@ -52,7 +52,10 @@ public:
     static std::string cut(const std::string& text, int wide); // what fits, with an ellipsis
     static void say(const std::string& text);                  // in a box of the system
     static void copy(const std::string& text);                 // to the clipboard
-    static void busy(bool busy);                               // the hourglass
+
+    static bool isBusy() { return s_busy > 0; }
+
+    static void busy(bool busy); // the hourglass
 
     static inline std::function<void(int button)> onIcon;                // on the icon bar
     static inline std::function<void(const void*, std::size_t)> onEvent; // everything that happens
@@ -70,6 +73,7 @@ private:
     static int size(const int* block); // of a message
 
     static inline int s_task = 0;
+    static inline int s_busy = 0;
     static inline bool s_ends = false;
     static inline bool s_owns = false; // the clipboard
     static inline std::string s_copied;

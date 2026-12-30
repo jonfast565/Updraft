@@ -145,7 +145,7 @@ bool MainWindow::hasText() const
         return !m_contents.rows(m_tab).empty();
     }
 
-    const Contents::Detail said = m_contents.detail(m_tab);
+    const Contents::Detail said = detail();
 
     return m_tab != Tab::Computer || !said.text.empty() || !m_contents.mainButton(m_tab).title.empty();
 }
@@ -235,6 +235,7 @@ void MainWindow::arrangeList(const Box& at)
 
 void MainWindow::openTab(int tab)
 {
+    m_fact = -1;
     m_tab = Tab(tab);
 
     for (std::size_t i = 0; i < m_tabs.size(); ++i)
@@ -311,6 +312,7 @@ void MainWindow::showList()
                        : m_tab == Tab::Software ? m_contents.shelf().row()
                        : m_tab == Tab::Programs ? m_contents.running().row()
                        : m_tab == Tab::History  ? std::clamp(m_event, 0, std::max(0, int(rows.size()) - 1))
+                       : m_tab == Tab::Computer ? m_fact
                                                 : -1;
 
     m_list.fill(columns, rows, m_tab == Tab::Updates && m_contents.selected().empty() ? -1 : chosen);
@@ -338,10 +340,30 @@ void MainWindow::showShelf()
     m_icons.fill(std::move(items), shelf.row());
 }
 
+// What the chosen line has no room for. A key of this computer has to be read out, so it must be there whole.
+Contents::Detail MainWindow::detail() const
+{
+    if (m_tab == Tab::History)
+    {
+        return m_contents.aboutEvent(m_list.chosen());
+    }
+
+    const auto facts = m_tab == Tab::Computer ? m_contents.rows(m_tab) : std::vector<std::vector<std::string>>();
+    const bool one = m_fact >= 0 && std::size_t(m_fact) < facts.size() && facts[std::size_t(m_fact)].size() > 1;
+
+    return one ? Contents::Detail
+    {
+        View::Tone::Neutral,
+        facts[std::size_t(m_fact)][0],
+        facts[std::size_t(m_fact)][1],
+        {}
+    }
+               : m_contents.detail(m_tab);
+}
+
 void MainWindow::showDetail()
 {
-    const Contents::Detail said =
-        m_tab == Tab::History ? m_contents.aboutEvent(m_list.chosen()) : m_contents.detail(m_tab);
+    const Contents::Detail said = detail();
     const int tone = said.tone == View::Tone::Danger ? 2 : said.tone == View::Tone::Warning ? 1 : 0;
 
     text(m_title, said.title.empty() ? "About" : said.title);
@@ -439,6 +461,10 @@ void MainWindow::selected(int row)
     else if (m_tab == Tab::History)
     {
         m_event = row;
+    }
+    else if (m_tab == Tab::Computer)
+    {
+        m_fact = row;
     }
     else
     {
@@ -589,6 +615,11 @@ void MainWindow::shelfAsIcons(bool icons)
 
 void MainWindow::copy()
 {
+    if (m_tab == Tab::Computer && m_fact >= 0)
+    {
+        return Desktop::copy(detail().text);
+    }
+
     if (const std::string text = m_contents.copied(m_list.chosen()); m_tab == Tab::History && !text.empty())
     {
         Desktop::copy(text);

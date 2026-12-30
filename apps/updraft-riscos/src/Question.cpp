@@ -126,10 +126,21 @@ bool Question::wait(int seconds)
 {
     const std::uint32_t start = RiscSystem::ticks();
     Window* before = Desktop::only(this);
+    const bool busy = Desktop::isBusy(); // it waits for a person now
+
+    if (busy)
+    {
+        Desktop::busy(false);
+    }
 
     while (!m_done && !Desktop::ends() && (seconds == 0 || RiscSystem::ticks() - start < std::uint32_t(seconds) * 100))
     {
         Desktop::poll(20);
+    }
+
+    if (busy)
+    {
+        Desktop::busy(true);
     }
 
     Desktop::only(before);

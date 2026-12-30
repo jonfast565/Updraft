@@ -7,7 +7,7 @@ In a fleet somebody looks after this computer from another one: they see its upd
 1. Get the file config.jsn from whoever looks after the fleet. It is made for this computer alone.
 2. Copy it to this computer.
 3. Open the settings and choose **Join a Fleet...**
-4. Choose the file.
+4. Choose the file. On RISC OS, drag it to the settings window.
 5. Compare the fingerprint with the one you were told, and go on only if they are the same.
 
 ## Questions

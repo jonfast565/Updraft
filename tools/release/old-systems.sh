@@ -3,10 +3,12 @@
 # Their compilers have to be there; nothing is left out quietly. release.sh runs it, after the Mac's build, whose updraftctl makes the packages.
 #   WIN9X_TOOLCHAIN_DIR   tools/win9x/build-toolchain.sh made it; build/windows-toolchain
 #   RETRO68               Retro68's toolchain for PowerPC and 68K, with our patch; build/macos9-toolchain/toolchain
+#   RISCOS_TOOLCHAIN_DIR  tools/riscos/get-toolchain.sh made it; build/riscos-toolchain
 source "$(dirname "$0")/common.sh"
 : "${VERSION:?run release.sh}" "${COMMIT:?run release.sh}"
 W="$WORK/old-systems"; GOT="$W/files"
 export WIN9X_TOOLCHAIN_DIR="${WIN9X_TOOLCHAIN_DIR:-$MAIN/build/windows-toolchain}"
+export RISCOS_TOOLCHAIN_DIR="${RISCOS_TOOLCHAIN_DIR:-$MAIN/build/riscos-toolchain}"
 RETRO68="${RETRO68:-$MAIN/build/macos9-toolchain/toolchain}"
 export CTL="${CTL:-$WORK/mac-arm64/apps/updraftctl/updraftctl}"
 export HELPBOOK="${HELPBOOK:-$WORK/mac-arm64/apps/updraft-helpbook/updraft-helpbook}"
@@ -14,6 +16,7 @@ JOBS="${JOBS:-$(( $(sysctl -n hw.ncpu) * 5 / 8 ))}"
 [ -x "$WIN9X_TOOLCHAIN_DIR/prefix/bin/i686-w64-mingw32-g++" ] || die "no compiler for old Windows: run tools/win9x/build-toolchain.sh"
 [ -f "$MAIN/build/watcom/license.txt" ] || die "no compiler for Windows 3.1: run tools/win9x/get-watcom.sh"
 [ -d "$RETRO68/powerpc-apple-macos/cmake" ] && [ -d "$RETRO68/m68k-apple-macos/cmake" ] || die "no Retro68 for PowerPC and 68K in $RETRO68"
+[ -f "$RISCOS_TOOLCHAIN_DIR/built" ] || die "no compiler for RISC OS: run tools/riscos/get-toolchain.sh"
 [ -x "$HELPBOOK" ] || die "no $HELPBOOK: build mac-arm64 first, with md4c"
 [ "$("$CTL" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)" = "$VERSION" ] || die "build mac-arm64 first: its updraftctl makes these packages"
 rm -rf "$GOT" "$W/folders"; mkdir -p "$GOT" "$W/folders"
@@ -52,4 +55,8 @@ M="$SRC/build/macosx"
 (cd "$M/Updraft for Mac OS X" && folder macosx-intel ./*)
 package macosx-x86 "$M/x86_64"
 "$SRC/apps/updraft-macosx/setup/make-package.sh" "$M/Updraft for Mac OS X" x86_64 "$VERSION" "$GOT/Updraft-$VERSION-macosx-intel.pkg"
+
+JOBS="$JOBS" "$SRC/tools/riscos/build.sh" "$W/riscos"
+"$SRC/tools/riscos/make_zip.py" "$GOT/Updraft-$VERSION-riscos-5.zip" "!Updraft=$W/riscos/!Updraft" "licences.txt=$SRC/installer/licences/THIRD-PARTY.txt"
+package riscos-arm "$W/riscos"
 deliver old-systems "$GOT"/*

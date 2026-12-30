@@ -1,10 +1,10 @@
 # Old computers
 
-Updraft has small clients for computers that newer software has left behind: Windows 3.1 to 8.1, System 6 to Mac OS 9, and early Mac OS X.
+Updraft has small clients for computers that newer software has left behind: Windows 3.1 to 8.1, System 6 to Mac OS 9, and early Mac OS X. One for RISC OS 5 works the same way.
 
 ## Do it
 
-1. Copy the installer for that system to the computer, and start it.
+1. Copy the installer for that system to the computer, and start it. On RISC OS, drag !Updraft out of the .zip file.
 2. In Updraft Fleet, open **Machines**, choose **Joining** and press **New code…**
 3. Tick **Old system**, and press **Make code**.
 4. Press **Save settings file…** and copy the file to the old computer.
@@ -16,7 +16,7 @@ Each of these codes is for one computer.
 
 ### What can they do?
 
-They install and roll back what you approve, report, and show messages. They have no terminal. Most can show their screen. What a computer can't do is switched off for it in the console.
+They install and roll back what you approve, report, and show messages. They have no terminal. Most can show their screen, but not RISC OS. What a computer can't do is switched off for it in the console.
 
 ### It is slow
 

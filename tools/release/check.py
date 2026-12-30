@@ -41,8 +41,9 @@ ALL = {   # platform: (what the notes call it, {file: what it is})
         "Updraft-{v}-windows-3.1-to-me.zip": "Windows 3.1, 95, 98, Me, the files alone", "Updraft-{v}-windows-nt-3.1-to-8.1.zip": "Windows NT 3.1 to 8.1, the files alone",
         "Updraft-{v}-macos-6-to-8-68k.zip": "System 6 to Mac OS 8.1, 68K, the files alone", "Updraft-{v}-macos-7-to-9-powerpc.zip": "Mac OS 7.1.2 to 9, PowerPC, the files alone",
         "Updraft-{v}-macosx-intel.zip": "Mac OS X 10.9 and later, Intel, the files alone",
+        "Updraft-{v}-riscos-5.zip": "RISC OS 5",
         "updraft-{v}-windows9x-x86.upkg": "", "updraft-{v}-windowsnt-x86.upkg": "", "updraft-{v}-macos9-ppc.upkg": "",
-        "updraft-{v}-macos9-m68k.upkg": "", "updraft-{v}-macosx-x86.upkg": ""}),
+        "updraft-{v}-macos9-m68k.upkg": "", "updraft-{v}-macosx-x86.upkg": "", "updraft-{v}-riscos-arm.upkg": ""}),
 }
 # The parts of Qt that Updraft ships are all under the LGPL. Others (Virtual Keyboard, HTTP Server, Quick 3D, Charts, ...) are GPL or commercial only,
 # and Qt's own tools put some of them into a package unasked. A new one is looked up at https://doc.qt.io/qt-6/licensing.html before it gets in here.

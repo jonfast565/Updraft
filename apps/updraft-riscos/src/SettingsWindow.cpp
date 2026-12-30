@@ -461,7 +461,14 @@ void SettingsWindow::dropped(const std::string& path)
         return Desktop::say(joining.problem);
     }
 
-    if (Question::confirm("Join a Fleet", joining.question, "Join", m_host))
+    std::string question = joining.question;
+
+    if (const auto end = question.find("? "); end != std::string::npos)
+    {
+        question.replace(end, 2, "?\n\n"); // the fingerprint is compared: it begins a line
+    }
+
+    if (Question::confirm("Join a Fleet", question, "Join", m_host))
     {
         save("join", *file);
     }

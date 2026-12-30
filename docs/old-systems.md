@@ -14,6 +14,10 @@ Their windows have a fixed layout with tabs, so there is no sidebar to fold and 
 | Mac OS X 10.9 and later (Intel) | `updraft-client`, window `Updraft.app` (`apps/updraft-macosx`) | `macosx-x86` | Updraft packages, `.pkg`, applications in `.sit` and `.dmg`, `.sh`, `.applescript` | tested **only under Rosetta** on a new Mac |
 | Mac OS X 10.4 to 10.8 (PowerPC, Intel) | the same | `macosx-ppc`, `macosx-x86` | the same | written, **not built yet**: needs Apple's old SDK |
 
+| RISC OS 5 (32-bit ARM) | `!Updraft` (`apps/updraft-riscos`). [How](#risc-os) | `riscos-arm` | Updraft packages | tested on 5.30 in QEMU. **Never run on a real Raspberry Pi** |
+
+RISC OS 5 isn't old, but it has no Qt, no users and no preemptive multitasking for programs with windows, so it belongs here and not with the agent.
+
 Everything newer runs the agent: Windows 10 and later, Macs with Apple silicon, Linux. Windows 7, 8 and 8.1 are here because the Qt 6 of the agent's window needs
 Windows 10. Windows RT (8 on ARM) is out: it starts no programs but Microsoft's.
 
@@ -31,6 +35,8 @@ Nothing older works: Windows 1 and 2 and System 1 to 5 have neither the memory n
 | System 7 on 68K | any processor, 4 MB of memory for Updraft (2 MB at least). [A 68000 with 8 MHz is slow](#slow-computers), and too slow to show its screen |
 | System 6 | 6.0.4 or later, any processor, the same memory, MacTCP for updates from a network |
 
+| RISC OS 5 | a processor with VFPv3: Raspberry Pi 2 and later, BeagleBoard, PandaBoard, not the first Pi or the Zero; 24 MB of memory for Updraft; the modules SharedUnixLibrary and ARMEABISupport, which PackMan has |
+
 These numbers come from how the programs are built, not from such computers.
 
 ## Installing
@@ -44,6 +50,7 @@ One file for each kind of system. Only Updraft itself is in it; Updraft Fleet ne
 | Windows 2000 to 8.1 | `Updraft-<version>-windows-2000-to-8.1.msi` | `%ProgramFiles%\Updraft` | with its service, every hour |
 | System 6 to Mac OS 9 | `Updraft-Installer-<version>-….bin`, one for PowerPC and one for 68K | the folder Updraft in a disk's Applications folder, or on the disk itself | at every start, with an alias in Startup Items |
 | Mac OS X 10.9 and later, Intel | `Updraft-<version>-macosx-intel.pkg` | `/Library/Application Support/Updraft`, the window in Applications | every hour |
+| RISC OS 5 | none: open `Updraft-<version>-riscos-5.zip` and drag `!Updraft` to where your applications are | that place | when it opens and every hour, with *Start with the Desktop* in the menu of its icon |
 
 [Windows 95](screenshots/setup-windows95.png), [Windows 3.1](screenshots/setup-windows31.png), [Mac OS 9](screenshots/setup-macos9.png), [Mac OS X](screenshots/setup-macosx.png).
 
@@ -141,6 +148,7 @@ An install is refused before anything changes when its script needs what the cli
   other people's links are treated as in the newer agents. On Mac OS X the client looks at a path and then uses it, so somebody who swaps a folder at
   just that moment is not noticed; the newer agents hold the folder open instead.
 - on Windows: `Symlink`. On old Macs: `MacApplication`, `Symlink`, `Chmod`, the registry, environment variables, and arguments for scripts and programs.
+- on RISC OS: the same as on old Macs, and shortcuts.
 - a file name the system cannot have (31 characters on Mac OS 9).
 
 `CreateShortcut` does nothing on Windows 3.1, NT 3.x and System 6, which have no shortcuts: the program is installed without one.
@@ -159,6 +167,7 @@ tools/oldsystems/make-self-package.sh windows9x-x86 build/win9x-next 99.0.0 updr
 
 The new program first has to answer with its version from its own folder; then it takes the place of the old one, with the window. An open window closes and comes back. The old
 program stays until the new one ran. On NT the service starts again. On Mac OS 9 the new program cannot be tried first, and the person is asked to quit Updraft and open it again.
+On RISC OS a second copy says its version first, as on Windows; then the open Updraft starts the new one and quits.
 Two files are renamed one after the other: if the power goes just between them, the program has to be copied back by hand.
 
 **Where the client came by the `.msi`**, it updates itself with the newer `.msi` and never with a `.upkg`, which Windows Installer would undo. Put it into the same release, for the platform `windowsnt-x86-msi`:
@@ -240,7 +249,7 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 | `check-now`, `pause`, `resume` | as the agent. Paused, it installs nothing by itself and refuses an install (`held`) |
 | `install`, `rollback` | for the products in its settings, and `install` for any release in the [catalogue](#software-from-the-catalogue); an install outside the maintenance window needs `--override-window` |
 | `uninstall` | what was chosen from the catalogue, or sent |
-| `run-script` | `.bat` and `.cmd` on Windows, AppleScript on Macs, `sh`, `bash` and `zsh` on Mac OS X. `scripts.enabled` and `scripts.interpreters` have to allow it |
+| `run-script` | `.bat` and `.cmd` on Windows, AppleScript on Macs, `sh`, `bash` and `zsh` on Mac OS X, none on RISC OS, which the console says beforehand. `scripts.enabled` and `scripts.interpreters` have to allow it |
 | `collect` | the files that `collect.entries` names |
 | `desktop` | the screen, seen and controlled from the console, on Windows and Mac OS 9: [below](#seeing-and-controlling-the-screen) |
 | `run-script` with a schedule | runs at the first check after its time, while `--catch-up` lasts: a client that checks once an hour can be an hour late. `job` stops, pauses and resumes it. [Days in words](schedule-rules.md) work here too. The window lists each with its next run, under *This computer* |
@@ -275,6 +284,7 @@ The machine must have [joined](#joining-a-fleet), and the server needs the relay
 | Windows 95 to 8.1 | see and control |
 | Windows 3.1 | see, and control with `updinput.exe` beside the client; without it `control-unsupported` |
 | All of them | the computer's own mouse and keyboard [can't be locked](desktop.md#their-mouse-and-keyboard-wait) meanwhile: the client does everything in one thread, so it would keep them waiting, and the systems' own means hide the key that ends the session |
+| RISC OS | refused with `view-unsupported`: not written |
 | Mac OS X | refused with `view-unsupported`: the hourly job runs outside anyone's session, and capturing would need code for each generation of the system |
 
 - **It starts at the next check**, so let the console wait long enough, or have somebody press Check Now. Nothing else is checked or installed while a session runs.
@@ -369,6 +379,7 @@ What [people can do at their own computer](self-service.md), with the same setti
 | Windows 3.1 | those with a window | no |
 | Mac OS X | what has a place in the Dock | yes |
 | Mac OS 7 to 9 | the open applications. One that takes no requests from others has to be quit by hand | no: they share their memory, so it could take the Mac down |
+| RISC OS | the open applications with a name of their own | no |
 | System 6 | no such tab: a program can't ask there what else runs | |
 
 - **Services** (`self_service.services`): NT to 8.1 only. The window restarts them with the person's rights, so an ordinary user is usually refused.
@@ -423,7 +434,7 @@ As the agent does ([system-settings.md](system-settings.md)), with the same code
 | Windows 95 to Me | yes; nobody can be kept from reading one | yes | there are none | not possible |
 | Windows NT 3.1 to 8.1 | yes | yes | yes | not possible |
 | Mac OS X 10.4 on | yes, but it can't restart a service afterwards | | not possible | not possible |
-| Windows 3.1, System 6 to Mac OS 9 | not possible | | | |
+| Windows 3.1, System 6 to Mac OS 9, RISC OS | not possible | | | |
 
 - The console shows what a computer can't do as *Not possible there*, and the rest still counts. In `config.jsn` itself it is an error.
 - On NT and Mac OS X it takes an administrator: the service, or the hourly job.
@@ -445,7 +456,7 @@ Few authorities for programs are in `roots.pem`, which is made for servers. Put 
 
 ### Package managers
 
-What the agent does to get along with a system's package manager ([packages.md](packages.md#who-decides-what)) isn't in these clients: their systems have none.
+What the agent does to get along with a system's package manager ([packages.md](packages.md#who-decides-what)) isn't in these clients: their systems have none. RISC OS has one, PackMan, and [Updraft leaves its files alone](#packman).
 
 ## Using them
 
@@ -458,6 +469,7 @@ product. The Product menu has the rest: in the next window, later, skip, channel
 |---|---|---|
 | Windows | a dialog with menu bar, list view and tabs; built to keep the Windows 95 look on XP to 8.1 (not tried there) | F5 checks, Ctrl+I installs, Ctrl+U updates, Ctrl+Tab changes the tab, Tab and Alt+letter as in any dialog |
 | Mac OS 8, 9 | Platinum controls of the Appearance Manager; the list's rows are drawn, since it has no control for them. Where there is no Appearance Manager, in System 6 and 7 and in the 68K build, the same controls drawn by Updraft, in black and white if the Mac has no Color QuickDraw | Command-K, -I, -U; arrows choose, left and right change the tab, Return updates |
+| RISC OS | the Wimp's own icons and windows, in the 3D look and the font of the desktop; the list's rows are drawn, since it has no control for them | F5 checks, F4 searches, Ctrl+C copies the chosen line, Tab changes the page, arrows choose |
 | Mac OS X | a header with logo, name and last check above Aqua controls, drawn by whichever version it runs on (seen only on a new Mac so far) | Command-K, -I, -U, and Full Keyboard Access |
 
 **The bars** lie where the last check is said, so that the window keeps its size. The first one is the package: downloading or copying, checking, installing. It shows how far it is, except while a vendor's installer or script runs or a disk image is copied: those never say, so it only
@@ -473,6 +485,7 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 | Windows Vista to 8.1 | HTML Help, from `Updraft.chm` beside the program: WinHelp is gone there | F1, or the Help menu |
 | Mac OS 7 to 9 | a window of Updraft's, from texts in the program | the system's Help menu, Command-?, or the Help key |
 | System 6 | the same window | the Apple menu, Command-?, or the Help key |
+| RISC OS | the same window | the menu, F1 |
 | Mac OS X | the same as a panel that stays open | the Help menu, Command-? |
 
 - **Verbs**, on Windows and Mac OS X: `check`, `status`, `install PRODUCT`, `install-all`, `pause`, `resume`, `skip PRODUCT`, `unskip PRODUCT`, `later PRODUCT window|2026-12-20T02:00`, `channel PRODUCT NAME`, `rollback PRODUCT`, `reinstall PRODUCT`, `software`, `get PACKAGE`, `remove PACKAGE`, `ask PACKAGE [NOTE]`, `ask-help SUBJECT [NOTE]` (`slow`, `program`, `device`, `network`, `account`, `other`).
@@ -481,6 +494,7 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 - **Windows 3.1**: put `updraft9x.exe`, `Updraft.exe`, `updraft3.exe`, `updrwin3.exe`, `updinput.exe`, `Updraft.hlp` and `roots.pem` in a folder with a short name, and `updrwin3.exe` in the StartUp group. The commands have no screen to write to there: use the window.
 - **Windows NT 3.1 to 8.1**: `updraftnt.exe service-install` checks every hour, whoever is signed in; `service-remove` ends that. From Vista on take the service, not a shortcut: a program that needs an administrator is not started from StartUp.
 - **Mac OS 9**: put Updraft in a folder of its own; it checks when it opens, so an alias in Startup Items is enough.
+- **RISC OS**: [`!Updraft`](#risc-os) goes anywhere on the disk; `config.jsn` lies in it.
 - **Mac OS X**: `sudo ./setup.sh config.jsn` picks the programs for that Mac, installs the client so that only root can change it, and a launchd job that checks every hour. The window asks for an administrator's password before it changes anything.
 
 ## Limits
@@ -537,6 +551,32 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 **Tried** on Windows 3.1 in an emulator (enhanced mode, 640 by 480, Microsoft's TCP/IP): all pages, checking over HTTP, the catalogue with its pictures, installers that succeed, fail and are refused, a script, an Updraft package that is put back, the settings, and the client replacing itself.
 **Not tried:** a real computer, Windows for Workgroups 3.11, other TCP/IP programs, more than 256 colours, joining a fleet, seeing and controlling the screen, a 386 without a coprocessor.
 
+## RISC OS
+
+![Updraft on RISC OS](screenshots/riscos.png)
+
+- **`!Updraft`** holds everything: the program, its settings (`config/jsn`), what it remembers, what it needs to go back. RISC OS has no users, so there is nowhere better: move the application, and all of it comes along.
+- **Paths** are RISC OS's own, `SDFS::RISCOSpi.$.Apps`, as is `source.url`: `file:///SDFS::RISCOSpi.$/Updates`. In an Updraft package names have `/` between folders and a dot before the extension, and the client turns them round. A **file type** is in the name: `!Run,feb` becomes an Obey file `!Run`.
+- **Files are dragged:** drop the fleet's `config.jsn` on the settings window to join, and a folder on it to choose it. That takes the place of a file dialog, which RISC OS doesn't have.
+- **It works in turns.** Programs share the processor there by giving it up, so the client does so while it downloads, unpacks and checks. Other programs go on, with small stops.
+- **Start with the Desktop** puts a file into `Choices:Boot.Tasks`, and takes it away again. Updraft then starts as an icon on the icon bar.
+- Opened twice, the second one shows the window of the first and ends.
+- **The clock** starts in the past on a Raspberry Pi without a network, and then every approval looks too new. The client says so.
+- **This Computer** and **History** show the chosen line in full below the list.
+
+### PackMan
+
+What a package of PackMan (RiscPkg) owns stays as it is: an install that would write, change or remove such a file is refused with the package's name, before anything changes. The client reads PackMan's records in `!Packages` for that. A record that it can't read stops every install, because nobody then knows whose the files are.
+
+### What it doesn't do
+
+- Vendors' installers: a RISC OS application doesn't say how it ended. Pack it as an Updraft package.
+- Scripts, shortcuts, showing the screen, keeping [the system's settings](#the-operating-systems-settings).
+- An installer for itself. The `.zip` is one folder, and dragging it is how RISC OS installs.
+
+**Tried** on RISC OS 5.30 for the Raspberry Pi in QEMU: every page, checking over HTTP, installing, updating, removing, going back, a client that replaces itself and one that goes back because the new one is broken, starting with the desktop, a file of PackMan's that is left alone, and with a real fleet server joining, reporting, a message and asking for help. HTTPS reached a public server.
+**Not tried:** a real Raspberry Pi or any other board, gopher, an update folder on a disk, HTTPS through a proxy, collecting files, a processor older than the Cortex-A7.
+
 ## Building
 
 What the clients decide as the agent does is written once: `CatalogKeeper` (catalogue and grants), `InstallPermit` (whether a release may be installed), `UndoRule`, `PolicyTarget`, `AcceptedSerials` and `SettingsKeeper` in `libs/model`, `CommandDoor` in `libs/fleet`.
@@ -578,6 +618,9 @@ cmake -S apps/updraft-macos9 -B build/macos68k -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake
 Neither is on the build Mac. The SDK is in `xcode_3.2.6_and_ios_sdk_4.3.dmg`, for which Apple wants a developer's sign-in. The compiler has to be built: GCC 14 with the assembler and linker of `iains/darwin-xtools`. Its authors
 speak of 10.5 and later only, so 10.4 may need patches.
 
+**RISC OS**: `tools/riscos/get-toolchain.sh` once per computer: it fetches GCC 16 with UnixLib from [riscos-crossdev](https://github.com/adyoull/riscos-crossdev) into `build/riscos-toolchain` of the main checkout and checks its SHA-256. That is one person's build, not RISC OS Open's: their own compiler doesn't know today's C++.
+Then `tools/riscos/build.sh` makes `build/riscos/!Updraft`, on a Mac in a Docker container without a network. `tools/riscos/make_zip.py` packs it with its file types, which other zip programs lose.
+
 **The help for Windows:** `tools/oldsystems/make-help.sh build/win9x` puts `Updraft.hlp` and `Updraft.chm` beside the programs, and into `nt`. The scripts that make packages and installers want them there. It needs
 `updraft-helpbook` from the main build (which is made where md4c is: `brew install md4c`), Free Pascal's `chmcmd` (`brew install fpc`), Docker, and Open Watcom's help compiler, which `tools/win9x/get-watcom.sh` fetches; run that again if `build/watcom/binl64/whc` is missing.
 
@@ -609,5 +652,6 @@ The `.msi` is built in the Windows VM, from the client that the Mac built before
   After about 50 seconds the keyboard opens the client: `mac9.py MON key:meta_l-w type:Updraft key:meta_l-o wait:2 type:Client key:meta_l-o wait:2 type:Updraft key:meta_l-o wait:20 shot:FILE.png`.
 - `tst_old_members`: joining, reports and settings against the real fleet server. With `UPDRAFT_WINDOWS95=IMAGE`, or `UPDRAFT_MACOS9_CD=CD.toast UPDRAFT_MACOS9_DISK=DISK HFS=<Retro68's toolchain/bin>`, its cases `aRealWindows95` and
   `aRealMacOs9` run the real programs in QEMU, each in about 3 minutes (`tools/win9x/run-on-windows95.sh`, `tools/oldsystems/run-on-macos9.sh`). Without them those two do nothing.
+- `tst_old_members` with `UPDRAFT_RISCOS=PROGRAM`: its case `aRealRiscOs` starts the real server and calls `PROGRAM STEP CONFIG.JSN` for the steps `join`, `check` and `ask`. The program does each on a RISC OS that reaches this computer as 10.0.2.2, as in QEMU, and ends when it is done.
 - `apps/updraft-macosx/test/run.sh`: the client on this Mac, native or the Intel build under Rosetta, without administrator rights, from a folder and from the fleet server. `signer.py` checks signatures with authorities of its own; `SIGNED=` and `TEAM=` name a signed application. `setup.sh` and installing a package are not tested.
   `snap` (built with it) draws the window into a picture after steps like `tab:1 press`; the controls look as on this Mac, not as on the old system, and the open tab's name is missing.

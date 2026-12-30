@@ -43,7 +43,7 @@ All of it is in `build/release/` of the main checkout:
 | `linux-x64` | the same, emulated | Docker | run, but for seven cases that can't work emulated (`linux-build.sh`) |
 | `windows-arm64` | the Windows VM ([windows.md](windows.md)) | the VM; it is started and stopped by itself; `mac-arm64` first, which makes its help | run |
 | `windows-x64` | the same VM, with its compiler for x64. Also the `.msi` for Windows 2000 to 8.1, whose programs are built here first | the VM, `build/windows-toolchain`, Docker for the old help; `mac-arm64` first | not run |
-| `old-systems` | here ([old-systems.md](old-systems.md)) | `build/windows-toolchain`, Retro68 in `build/macos9-toolchain/toolchain` (`RETRO68`), Docker; `mac-arm64` first | not run |
+| `old-systems` | here ([old-systems.md](old-systems.md)) | `build/windows-toolchain`, Retro68 in `build/macos9-toolchain/toolchain` (`RETRO68`), `build/riscos-toolchain`, Docker; `mac-arm64` first | not run |
 
 GitHub's own machines are not used.
 

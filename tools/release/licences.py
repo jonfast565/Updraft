@@ -39,6 +39,8 @@ PARTS = [
     ("Open Watcom's run-time library (small parts, in the 16-bit programs for Windows 3.1)",
      "Sybase Open Watcom Public License 1.0. The source code of these parts is available under it, unchanged, at the address below",
      "https://github.com/open-watcom/open-watcom-v2", SHARED / "build/watcom/license.txt"),
+    ("UnixLib (client for RISC OS), whose licence is the one of PThreadTicker", "BSD, revised", "https://github.com/adyoull/riscos-crossdev",
+     SHARED / "build/riscos-toolchain/gcc/riscos-crossdev-toolchain-gcc16-1.21-x86_64-linux/riscos/PThreadTicker-Licence,fff"),
     ("SQLite", "public domain", "https://sqlite.org", None),
 ]
 LINE = "=" * 100

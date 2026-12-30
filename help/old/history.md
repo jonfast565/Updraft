@@ -21,7 +21,7 @@ Choose **Problems** in the **History** menu.
 
 ### Somebody else needs the details
 
-Choose the line and then **Copy**.
+Choose the line and then **Copy**. On RISC OS all of it is shown below the list, too.
 
 ## See also
 
