@@ -13,6 +13,7 @@
 #include "Target.h"
 #include "updraft/agent/CommandExecutor.h"
 #include "updraft/agent/HyperVHost.h"
+#include "updraft/agent/PackageHolds.h"
 #include "updraft/agent/PackageJob.h"
 #include "updraft/agent/PackageProducts.h"
 #include "updraft/agent/PackageRunner.h"
@@ -1348,8 +1349,9 @@ public:
         UPDRAFT_COMPARE(PackageJob::installed(Kind::Apt, "open-vm-tools", rig.apt.dirs()),
                         std::optional<std::string>("9.0-1"));
         log = rig.apt.log();
-        products.apply(policy("9.0-1"), ctx, { "", now + std::chrono::hours(10), 240 }); // already there: nothing to do
-        REQUIRE(!rig.runner->holdsLabel("vm-tools"));
+        products.apply(policy("9.0-1"), ctx,
+                       { "", now + std::chrono::hours(10), 240 }); // already there: at most a hold
+        settle();
         UPDRAFT_COMPARE(rig.apt.log(), log);
         REQUIRE(base::Text::contains(base::Text::join(logs, "\n"), "info: open-vm-tools is at 9.0-1 (was 9.9-1)"));
         pc.installSchedule.notBefore = now + std::chrono::hours(1);
@@ -1423,6 +1425,164 @@ public:
                         std::optional<std::string>("2.0-1"));
         REQUIRE(base::Text::contains(base::Text::join(logs, "\n"), "goes-back"));
         UPDRAFT_COMPARE(settings[PackageProducts::hadKey("vm-tools")], std::string("2.0-1"));
+    }
+
+    // As the real tools say it (Debian 13, Fedora 45, Rocky 9, openSUSE Leap 16.1).
+    void whatIsHeld()
+    {
+        using Names = std::set<std::string>;
+        using V = std::vector<std::string>;
+
+        const std::string dnf5 =
+            "# Added by 'versionlock add' command on 2026-12-30 17:12:21\nPackage name: curl\nevr = 8.21.0-8.fc45\n";
+        const std::string dnf4 =
+            "curl-minimal-0:7.76.1-43.el9.*\n!bash-0:5.1-1.*\nLast metadata expiration check: 0:00\n";
+        const std::string zypper =
+            "\n# | Name | Type    | Repository | Comment\n--+------+---------+------------+--------\n"
+            "1 | curl | package | (any)      | \n2 | vim* | package | (any)      | \n";
+
+        REQUIRE(PackageHolds::read(Kind::Apt, "curl\nhtop\n") == Names{ "curl", "htop" });
+        REQUIRE(PackageHolds::read(Kind::Dnf, dnf5) == Names{ "curl" });
+        REQUIRE(PackageHolds::read(Kind::Dnf, dnf4) == Names{ "curl-minimal" });
+        REQUIRE(PackageHolds::read(Kind::Zypper, zypper) == Names{ "curl" });
+        REQUIRE(PackageHolds::read(Kind::Zypper, "There are no package locks defined.\n") == Names{});
+        REQUIRE((!PackageHolds::read(Kind::Winget, "x") && !PackageHolds::can(Kind::Pkgman)));
+
+        // the exact version: with a name alone dnf 4 locks every version it finds
+        UPDRAFT_COMPARE(PackageHolds::hold(Kind::Dnf, { "curl", "7.76.1-43.el9" }),
+                        (V{ "dnf", "-y", "versionlock", "add", "curl-7.76.1-43.el9" }));
+        UPDRAFT_COMPARE(PackageHolds::hold(Kind::Apt, { "curl", "8.14.1-2" }), (V{ "apt-mark", "hold", "curl" }));
+        UPDRAFT_COMPARE(PackageHolds::letGo(Kind::Zypper, "curl"), (V{ "zypper", "-n", "removelock", "curl" }));
+        REQUIRE(PackageRunner::readPins(R"(["curl","-x",1])") == Names{ "curl" });
+        REQUIRE((PackageRunner::readPins("").empty() && PackageRunner::readPins("{").empty()));
+    }
+
+    // What the policy pins is held, and only the agent's own holds are ever lifted.
+    void aPinnedPackageIsHeld()
+    {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the fake tools are shell scripts");
+#endif
+
+        OsPackagesRig rig(gate({ "htop" }, true));
+
+        rig.apt.withHolds();
+
+        std::map<std::string, std::string> settings;
+        std::vector<std::string> logs;
+        PackageProducts::Host host;
+
+        host.log = [&](const std::string&, const std::string&, const std::string& m)
+        {
+            logs.push_back(m);
+        };
+
+        host.setting = [&](const std::string& k)
+        {
+            return settings[k];
+        };
+
+        host.setSetting = [&](const std::string& k, const std::string& v)
+        {
+            settings[k] = v;
+        };
+
+        ProductConfig pc;
+        pc.name = "top";
+        pc.package = "htop";
+        PackageProducts products(*rig.runner, { pc }, rig.apt.dirs(), host);
+
+        const auto ctx = [](const ProductConfig& p)
+        {
+            ResolveContext context;
+            context.product = p.name;
+            context.channel = p.channel;
+
+            return context;
+        };
+
+        base::TimePoint now = base::Time::now();
+
+        const auto follow = [&](const std::string& version)
+        {
+            now += std::chrono::hours(5);
+            products.apply(
+                *Policy::fromJson(R"({"serial":1,"packages":{"top":{"channels":{"stable":")" + version + R"("}}}})"),
+                ctx, { "", now, 240 });
+            UPDRAFT_TRY(rig.runner->idle(), 20000);
+        };
+
+        follow("1.0-1");
+        UPDRAFT_COMPARE(rig.apt.held(), std::string("htop\n"));
+        UPDRAFT_COMPARE(rig.pins, std::string(R"(["htop"])"));
+        UPDRAFT_COMPARE(rig.runner->refusal(install({ { "htop", "3.0-1" } })), std::string("pinned"));
+        UPDRAFT_COMPARE(rig.runner->refusal({ Packages::Op::Remove, { { "htop", "" } } }), std::string("pinned"));
+
+        follow("2.0-1"); // the hold gives way to the policy, and comes back
+        UPDRAFT_COMPARE(PackageJob::installed(Kind::Apt, "htop", rig.apt.dirs()), std::optional<std::string>("2.0-1"));
+        UPDRAFT_COMPARE(rig.apt.held(), std::string("htop\n"));
+
+        rig.apt.set("held", ""); // somebody lifted it: the policy still decides
+        follow("2.0-1");
+        UPDRAFT_COMPARE(rig.apt.held(), std::string("htop\n"));
+
+        follow("latest");
+        UPDRAFT_COMPARE(rig.apt.held(), std::string());
+        UPDRAFT_COMPARE(rig.pins, std::string());
+
+        rig.apt.set("held", "htop\n"); // a person's own
+        follow("9.99-1");
+        UPDRAFT_COMPARE(rig.apt.held(), std::string("htop\n"));
+        UPDRAFT_COMPARE(rig.pins, std::string());
+        REQUIRE(base::Text::contains(base::Text::join(logs, "\n"), "held-here"));
+        UPDRAFT_COMPARE(PackageJob::installed(Kind::Apt, "htop", rig.apt.dirs()), std::optional<std::string>("9.9-1"));
+
+        rig.apt.set("held", "");
+        follow("9.9-1"); // already there: only the hold is set
+        UPDRAFT_COMPARE(rig.apt.held(), std::string("htop\n"));
+        products.setProducts({});
+        follow("9.9-1"); // it isn't the policy's any more
+        UPDRAFT_COMPARE(rig.apt.held(), std::string());
+    }
+
+    // A removal that comes to nothing leaves the hold; one that succeeds leaves none.
+    void aHoldComesBackAfterAFailure()
+    {
+#ifdef _WIN32
+        UPDRAFT_SKIP("the fake tools are shell scripts");
+#endif
+
+        FakeApt apt;
+
+        apt.withHolds();
+        apt.set("held", "htop\n");
+        apt.set("state.htop", "1.0-1\n");
+
+        PackageJob::Options options;
+        options.kind = Kind::Apt;
+        options.dirs = apt.dirs();
+        options.timeoutMs = 20000;
+
+        const Packages remove
+        {
+            Packages::Op::Remove,
+            { { "htop", "" } }
+        };
+
+        UPDRAFT_COMPARE(PackageJob::run(remove, options).code, std::string("held-here"));
+        options.ours = options.pin = { "htop" };
+        apt.set("needs.htop", "other\n");
+
+        auto result = PackageJob::run(remove, options);
+
+        UPDRAFT_COMPARE(result.code, std::string("takes-along"));
+        REQUIRE((result.held && result.held->contains("htop")));
+        UPDRAFT_COMPARE(apt.held(), std::string("htop\n"));
+        apt.set("needs.htop", "");
+        result = PackageJob::run(remove, options);
+        UPDRAFT_COMPARE(result.outcome, std::string("applied"));
+        REQUIRE((result.held && result.held->empty()));
+        UPDRAFT_COMPARE(apt.held(), std::string());
     }
 
     // Whether a person has to allow it depends on the epoch, and an rpm before 4.16 doesn't look at that.
@@ -1619,6 +1779,9 @@ UPDRAFT_CASE(TstOsPackages, aSavedQueueResumes)
 UPDRAFT_CASE(TstOsPackages, wingetIsFoundInTheAppInstallerFolder)
 UPDRAFT_CASE(TstOsPackages, packageProductsFollowThePolicy)
 UPDRAFT_CASE(TstOsPackages, aWaitingPackageIsAskedAgain)
+UPDRAFT_CASE(TstOsPackages, whatIsHeld)
+UPDRAFT_CASE(TstOsPackages, aPinnedPackageIsHeld)
+UPDRAFT_CASE(TstOsPackages, aHoldComesBackAfterAFailure)
 UPDRAFT_CASE(TstOsPackages, epochsAreCompared)
 UPDRAFT_CASE(TstOsPackages, aFailedHealthCheckRollsBack)
 UPDRAFT_CASE(TstOsPackages, numbersAreCompared)

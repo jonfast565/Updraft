@@ -19,6 +19,8 @@
 #include <atomic>
 #include <functional>
 #include <map>
+#include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -39,6 +41,9 @@ public:
         bool refreshFirst = false;            // "latest": the repositories' lists are refreshed first
         std::vector<std::string> healthCheck; // run after a good install; failing it fails the job (code health)
         int healthCheckTimeoutMs = 60000;
+        std::set<std::string> ours; // packages whose hold is the agent's own: only these may be lifted
+        std::set<std::string> pin;  // to be held once this is done
+        bool holdsOnly = false;     // nothing is installed: only the holds change
         const std::atomic<bool>* cancel = nullptr;
         ScriptRunner::Options output; // onChunk, maxOutput and lastSeq for the command's output
     };
@@ -48,12 +53,14 @@ public:
         std::string outcome; // applied | failed
         std::string
             // "" | exit | timeout | locked | missing | health | cancelled | start | restart-needed | output |
-            // not-offered | managed | takes-along (a removal would take others with it: `detail` names them)
+            // not-offered | managed | takes-along (a removal would take others with it: `detail` names them) |
+            // held-here (a person holds it at its version) | no-holds (what `detail` names is missing for that)
             code;
         std::string detail;
         std::map<std::string, std::string> versions; // name -> version installed after ("" = not installed)
         std::int64_t seq = 0;                        // the last output number sent
         std::map<std::string, std::string> before;   // of a removal: name -> version it had
+        std::optional<std::set<std::string>> held;   // which of them are held now; nothing when that isn't known
     };
 
     static Result run(const fleet::Packages& packages, const Options& options);
@@ -77,6 +84,8 @@ private:
 
     static void perform(const fleet::Packages& asked, const Options& options, OutputChunker* out, Result* result,
                         Versions* before);
+    static void withHolds(const fleet::Packages& asked, const Options& options, OutputChunker* out, Result* result,
+                          Versions* before);
     static std::vector<PackageManager::Argv> steps(fleet::Packages::Op op, const fleet::Packages& packages,
                                                    const Options& options, bool byName);
     static std::string shown(const PackageManager::Argv& argv);

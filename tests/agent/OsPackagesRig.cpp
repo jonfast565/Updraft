@@ -45,5 +45,10 @@ OsPackagesRig::OsPackagesRig(Gate config, bool root)
         saved = s;
     };
 
+    host.savePins = [this](const std::string& s)
+    {
+        pins = s;
+    };
+
     runner = std::make_unique<PackageRunner>(test::TestLoop::loop(), std::move(options), std::move(host));
 }

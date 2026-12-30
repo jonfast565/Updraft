@@ -3,7 +3,7 @@
 // | Description: Runs signed packages commands one at a time on a worker thread, saving those that   |
 // |              wait.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Signed packages commands, one at a time on a worker thread, the rest waiting in order (saved, so a restart keeps
@@ -24,6 +24,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -35,6 +36,7 @@ class UPDRAFT_AGENT_EXPORT PackageRunner
 {
 public:
     static constexpr std::size_t kMaxWaiting = 16;
+    static constexpr const char* kPins = "packages.pins"; // where the state database has what savePins was given
 
     struct Host
     {
@@ -42,6 +44,7 @@ public:
         std::function<void(const std::string& commandId, const PackageJob::Result&)> result; // final
         std::function<void(const std::string& stateJson)> save;
         std::function<void(const std::string& holdsJson)> saveHolds;
+        std::function<void(const std::string& pinsJson)> savePins;
         std::function<void(const std::string& level, const std::string& message)> log;
         // A signed command has installed, updated or removed these; the agent's own work says so to `done`.
         std::function<void(const fleet::Packages&, const PackageJob::Result&)> changed;
@@ -58,6 +61,7 @@ public:
         std::vector<std::string> dirs; // "" = each backend's own folders; tests set it
         std::size_t maxOutput = 1024 * 1024;
         std::string holds; // what saveHolds was given last
+        std::string pins;  // what savePins was given last
     };
 
     PackageRunner(io::Scheduler& scheduler, Options options, Host host);
@@ -66,8 +70,9 @@ public:
     PackageRunner& operator=(const PackageRunner&) = delete;
 
     // "" or why not: packages-off, no-manager, needs-system, needs-user, not-granted, remove-off, upgrade-off,
-    // os-updates-off, version, busy; for Windows' updates also windows-only, hold-off, hold-ended, hold-too-long,
-    // updates-held (all are held back: release them, or name the ones to install).
+    // os-updates-off, version, pinned (the policy decides about its version), busy; for Windows' updates also
+    // windows-only, hold-off, hold-ended, hold-too-long, updates-held (all are held back: release them, or name the
+    // ones to install).
     // `ownYes`: the owner's settings allow these packages themselves, no grant is asked for.
     std::string refusal(const fleet::Packages& packages, bool ownYes = false) const;
     // Runs it now or after the ones before it; false when refused.
@@ -76,9 +81,18 @@ public:
     // The agent's own work (a package product, guest tools) in the same line: never saved, `done` gets the result.
     struct Extras
     {
+        enum class Pin
+        {
+            AsItIs, // what the agent held before is held afterwards, too
+            Hold,
+            LetGo
+        };
         bool refreshFirst = false;
         bool downgrade = false;
-        bool ownYes = false; // the owner's settings allow these packages themselves: no grant is asked for
+        bool ownYes = false;   // the owner's settings allow these packages themselves: no grant is asked for
+        bool byPolicy = false; // the policy's own work, which may change what it pins
+        Pin pin = Pin::AsItIs;
+        bool holdsOnly = false; // changes the holds and installs nothing
         std::vector<std::string> healthCheck;
         int healthCheckTimeoutMs = 60000;
         // Asked when its turn comes, if it had to wait: others may have changed the same package. "" or why it doesn't
@@ -105,6 +119,13 @@ public:
 
     const UpdateHolds& holds() const { return m_holds; }
 
+    // The packages the agent holds at their version, by its own notes. A hold that a person set isn't one of them.
+    const std::set<std::string>& pins() const { return m_pins; }
+
+    // Lifts these holds, also when the owner has turned packages off since. Others than its own are left alone.
+    void letGo(const std::set<std::string>& names);
+    static std::set<std::string> readPins(const std::string& pinsJson);
+
     bool idle() const { return !m_running && m_waiting.empty(); }
 
     // The saved state: waiting commands run again; one that was running when the agent stopped is reported as failed
@@ -129,6 +150,10 @@ private:
         bool waited = false;
     };
 
+    std::string packageRefusal(const fleet::Packages& p, const Extras& extras) const;
+    void claimPins(const Entry& e);
+    void settlePins(const Entry& e, const PackageJob::Result& r);
+    void savePins() const;
     std::string systemUpdateRefusal(const fleet::Packages& p) const;
     void beginHolds(const Entry& e, PackageJob::Options* o);
     void endHolds(const Entry& e, bool applied);
@@ -147,6 +172,7 @@ private:
     std::optional<PackageManager::Kind> m_kind;
     std::deque<Entry> m_waiting;
     std::optional<Entry> m_running;
+    std::set<std::string> m_pins; // written down before the hold is set, so that it is known whose it is
     UpdateHolds m_holds;
     UpdateHolds m_holdsBefore;
     std::optional<base::TimePoint> m_upkeptAt;

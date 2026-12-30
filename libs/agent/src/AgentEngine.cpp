@@ -4346,8 +4346,9 @@ void AgentEngine::startPackageRunner()
     const std::string saved = m_db.setting("packages.queue");
     const std::string holds =
         m_db.setting("updates.holds"); // these are lifted even when the owner has turned everything off
+    const bool on = m_config.osPackages.enabled || m_config.osUpdates.enabled || !holds.empty();
 
-    if (!m_config.osPackages.enabled && !m_config.osUpdates.enabled && holds.empty())
+    if (!on && m_db.setting(PackageRunner::kPins).empty())
     {
         // turned off since: what was waiting ends here
         abandonPackages(saved);
@@ -4356,9 +4357,23 @@ void AgentEngine::startPackageRunner()
 
     m_packages = std::make_unique<PackageRunner>(*m_scheduler, packageOptions(holds), packageHost());
 
-    if (!saved.empty())
+    if (!on)
+    {
+        abandonPackages(saved);
+    }
+    else if (!saved.empty())
     {
         m_packages->resume(saved);
+    }
+
+    if (!m_config.osPackages.enabled)
+    {
+        m_packages->letGo(m_packages->pins());
+    }
+
+    if (!on)
+    {
+        return;
     }
 
     m_packages->upkeep(base::Time::now());
@@ -4388,6 +4403,7 @@ PackageRunner::Options AgentEngine::packageOptions(const std::string& holds)
     options.config = m_config.osPackages;
     options.updates = m_config.osUpdates;
     options.holds = holds;
+    options.pins = m_db.setting(PackageRunner::kPins);
     options.dirs = m_packageDirs;
 
     options.granted = [this](const std::string& name)
@@ -4417,6 +4433,11 @@ PackageRunner::Host AgentEngine::packageHost()
     host.save = [this](const std::string& state)
     {
         m_db.setSetting("packages.queue", state);
+    };
+
+    host.savePins = [this](const std::string& pins)
+    {
+        m_db.setSetting(PackageRunner::kPins, pins);
     };
 
     host.saveHolds = [this](const std::string& state)

@@ -1,6 +1,7 @@
 #include "updraft/agent/PackageJob.h"
 
 #include "updraft/agent/HyperVHost.h"
+#include "updraft/agent/PackageHolds.h"
 #include "updraft/agent/RemovalPreview.h"
 #include "updraft/base/Result.h"
 #include "updraft/base/Text.h"
@@ -179,7 +180,17 @@ PackageJob::Result PackageJob::run(const fleet::Packages& asked, const Options& 
     OutputChunker out(options.output);
     Versions before;
 
-    perform(asked, options, &out, &result, &before);
+    using Op = fleet::Packages::Op;
+
+    const bool named = asked.op == Op::Install || asked.op == Op::Remove || asked.op == Op::Upgrade;
+    if (named && !asked.packages.empty() && PackageHolds::can(options.kind))
+    {
+        withHolds(asked, options, &out, &result, &before);
+    }
+    else
+    {
+        perform(asked, options, &out, &result, &before);
+    }
 
     if (result.outcome != "applied")
     {
@@ -190,6 +201,78 @@ PackageJob::Result PackageJob::run(const fleet::Packages& asked, const Options& 
     result.seq = out.seq();
     result.before = before;
     return result;
+}
+
+// The agent's own holds would be in its way, so they go first and come back at the end, whatever became of the rest. A
+// person's hold is respected.
+void PackageJob::withHolds(const fleet::Packages& asked, const Options& options, OutputChunker* out, Result* result,
+                           Versions* before)
+{
+    const PackageHolds holds(options.kind, options.dirs);
+    const std::set<std::string> held = holds.now().value_or(std::set<std::string>());
+
+    for (const fleet::PackageRef& ref : asked.packages)
+    {
+        if (held.contains(ref.name) && !options.ours.contains(ref.name))
+        {
+            result->outcome = "failed";
+            result->code = "held-here";
+            result->detail = ref.name;
+            return;
+        }
+    }
+
+    for (const fleet::PackageRef& ref : asked.packages)
+    {
+        if (held.contains(ref.name) && !(options.holdsOnly && options.pin.contains(ref.name)))
+        {
+            holds.lift(ref.name);
+        }
+    }
+
+    if (!options.holdsOnly)
+    {
+        perform(asked, options, out, result, before);
+    }
+
+    for (const std::string& name : options.pin)
+    {
+        const std::string version = installed(options.kind, name, options.dirs).value_or("");
+        const bool wanted = result->outcome == "applied" || held.contains(name);
+        if (!version.empty() && wanted && options.ours.contains(name)) // one that isn't written down is nobody's
+        {
+            holds.set({ name, version });
+        }
+    }
+
+    const auto now = holds.now();
+
+    const auto isHeld = [&now](const std::string& name)
+    {
+        return now && now->contains(name);
+    };
+
+    if (options.holdsOnly && result->outcome == "applied" && !std::ranges::all_of(options.pin, isHeld))
+    {
+        result->outcome = "failed";
+        result->code = "no-holds";
+        result->detail = PackageHolds::needs(options.kind);
+    }
+
+    if (!now)
+    {
+        return;
+    }
+
+    result->held.emplace();
+
+    for (const fleet::PackageRef& ref : asked.packages)
+    {
+        if (now->contains(ref.name))
+        {
+            result->held->insert(ref.name);
+        }
+    }
 }
 
 void PackageJob::perform(const fleet::Packages& asked, const Options& options, OutputChunker* out, Result* result,

@@ -3,7 +3,7 @@
 // | Description: Keeps OS packages at the version the signed policy names, going back when a health  |
 // |              check fails.                                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Package products: OS packages whose version the signed policy decides ("packages" in channels.json). Each policy
@@ -24,6 +24,7 @@
 
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -90,6 +91,9 @@ private:
         std::string held; // why the policy may not do this here, "" = it may
     };
 
+    static bool namesOne(const std::string& target) { return !target.empty() && target != "latest"; }
+
+    void keepHeld(const ProductConfig& pc, const Move& move, base::TimePoint now);
     std::string heldBack(const ProductConfig& pc, const Move& m) const;
     std::optional<std::string>
     installedNow(const ProductConfig& pc) const; // and remembers it; nothing when it is not known what is there
@@ -97,7 +101,7 @@ private:
     std::string submit(const ProductConfig& pc, const Move& move, base::TimePoint now, PackageRunner::Done done);
     void onInstalled(const ProductConfig& pc, const std::string& from, const std::string& target,
                      const PackageJob::Result& r);
-    void rollBack(const ProductConfig& pc, const std::string& from, const std::string& why);
+    void rollBack(const ProductConfig& pc, const std::string& from, bool hold, const std::string& why);
 
     PackageRunner& m_runner;
     std::vector<ProductConfig> m_products;

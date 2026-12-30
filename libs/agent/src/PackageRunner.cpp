@@ -1,5 +1,6 @@
 #include "updraft/agent/PackageRunner.h"
 
+#include "updraft/agent/PackageHolds.h"
 #include "updraft/base/Json.h"
 
 #include <algorithm>
@@ -19,6 +20,7 @@ PackageRunner::PackageRunner(io::Scheduler& scheduler, Options options, Host hos
       m_opt(std::move(options)),
       m_host(std::move(host)),
       m_kind(PackageManager::detect(m_opt.config.manager, m_opt.dirs)),
+      m_pins(readPins(m_opt.pins)),
       m_holds(UpdateHolds::read(m_opt.holds))
 {}
 
@@ -92,6 +94,16 @@ std::string PackageRunner::systemUpdateRefusal(const fleet::Packages& p) const
 
 std::string PackageRunner::refusal(const fleet::Packages& p, bool ownYes) const
 {
+    Extras extras;
+    extras.ownYes = ownYes;
+
+    return packageRefusal(p, extras);
+}
+
+std::string PackageRunner::packageRefusal(const fleet::Packages& p, const Extras& extras) const
+{
+    const bool ownYes = extras.ownYes;
+
     if (fleet::Packages::takesKbs(p.op))
     {
         return systemUpdateRefusal(p);
@@ -129,6 +141,11 @@ std::string PackageRunner::refusal(const fleet::Packages& p, bool ownYes) const
         if (!r.version.empty() && !PackageManager::takesVersions(*m_kind))
         {
             return "version";
+        }
+
+        if (!ownYes && !extras.byPolicy && m_pins.contains(r.name))
+        {
+            return "pinned";
         }
     }
 
@@ -173,7 +190,7 @@ bool PackageRunner::start(const std::string& id, const fleet::Packages& packages
 
 bool PackageRunner::submit(const std::string& label, const fleet::Packages& packages, Extras extras, Done done)
 {
-    if (!refusal(packages, extras.ownYes).empty())
+    if (!packageRefusal(packages, extras).empty())
     {
         return false;
     }
@@ -297,6 +314,18 @@ PackageJob::Options PackageRunner::jobOptions(const Entry& entry) const
     options.cancel = &m_cancel;
     options.refreshFirst = entry.extras.refreshFirst;
     options.downgrade = entry.extras.downgrade;
+    options.holdsOnly = entry.extras.holdsOnly;
+    options.ours = m_pins;
+
+    for (const fleet::PackageRef& ref : entry.packages.packages)
+    {
+        const bool asItWas = entry.extras.pin == Extras::Pin::AsItIs && m_pins.contains(ref.name);
+        if (asItWas || entry.extras.pin == Extras::Pin::Hold)
+        {
+            options.pin.insert(ref.name);
+        }
+    }
+
     options.healthCheck = entry.extras.healthCheck;
     options.healthCheckTimeoutMs = entry.extras.healthCheckTimeoutMs;
     options.output.maxOutput = m_opt.maxOutput;
@@ -307,7 +336,7 @@ PackageJob::Options PackageRunner::jobOptions(const Entry& entry) const
 
 void PackageRunner::sayStarted(const Entry& entry) const
 {
-    if (!m_host.log || entry.upkeep)
+    if (!m_host.log || entry.upkeep || entry.extras.holdsOnly)
     {
         return;
     }
@@ -361,6 +390,8 @@ void PackageRunner::runNext()
 
     save();
 
+    claimPins(*m_running);
+
     PackageJob::Options options = jobOptions(*m_running);
 
     beginHolds(*m_running, &options);
@@ -405,6 +436,7 @@ void PackageRunner::onDone(const std::string& id, const PackageJob::Result& r)
     if (m_running)
     {
         endHolds(*m_running, r.outcome == "applied");
+        settlePins(*m_running, r);
     }
 
     m_running.reset();
@@ -433,6 +465,136 @@ void PackageRunner::onDone(const std::string& id, const PackageJob::Result& r)
         }
     }
 
+    runNext();
+}
+
+std::set<std::string> PackageRunner::readPins(const std::string& pinsJson)
+{
+    std::set<std::string> all;
+    const auto saved = Json::parse(pinsJson);
+
+    if (!saved)
+    {
+        return all;
+    }
+
+    for (const Json& name : saved->array())
+    {
+        if (fleet::Packages::validName(name.asString()))
+        {
+            all.insert(name.asString());
+        }
+    }
+
+    return all;
+}
+
+void PackageRunner::savePins() const
+{
+    if (!m_host.savePins)
+    {
+        return;
+    }
+
+    Json all = Json::Array{};
+
+    for (const std::string& name : m_pins)
+    {
+        all.push(name);
+    }
+
+    m_host.savePins(m_pins.empty() ? std::string() : all.dump());
+}
+
+// A hold doesn't say whose it is. So the agent writes down that it is its own before it sets it, and only where there
+// is none yet.
+void PackageRunner::claimPins(const Entry& e)
+{
+    const auto isNew = [this](const fleet::PackageRef& ref)
+    {
+        return !m_pins.contains(ref.name);
+    };
+
+    if (e.extras.pin != Extras::Pin::Hold || !m_kind || !std::ranges::any_of(e.packages.packages, isNew))
+    {
+        return;
+    }
+
+    const auto held = PackageHolds(*m_kind, m_opt.dirs).now();
+
+    if (!held)
+    {
+        return;
+    }
+
+    for (const fleet::PackageRef& ref : e.packages.packages)
+    {
+        if (!held->contains(ref.name))
+        {
+            m_pins.insert(ref.name);
+        }
+    }
+
+    savePins();
+}
+
+void PackageRunner::settlePins(const Entry& e, const PackageJob::Result& r)
+{
+    if (!r.held)
+    {
+        return;
+    }
+
+    std::size_t gone = 0;
+
+    for (const fleet::PackageRef& ref : e.packages.packages)
+    {
+        gone += r.held->contains(ref.name) ? 0 : m_pins.erase(ref.name);
+    }
+
+    if (gone > 0)
+    {
+        savePins();
+    }
+}
+
+void PackageRunner::letGo(const std::set<std::string>& names)
+{
+    static const std::string label = "package-pins";
+    fleet::Packages packages;
+
+    for (const std::string& name : names)
+    {
+        if (m_pins.contains(name))
+        {
+            packages.packages.push_back({ name, {} });
+        }
+    }
+
+    if (packages.packages.empty() || !m_kind || holdsLabel(label))
+    {
+        return;
+    }
+
+    const auto done = [this](const PackageJob::Result& r)
+    {
+        if (m_host.log && r.outcome != "applied")
+        {
+            m_host.log("warn", "held packages: " + r.code + (r.detail.empty() ? "" : ": " + r.detail));
+        }
+    };
+
+    Entry entry
+    {
+        label,
+        packages,
+        {},
+        done
+    };
+
+    entry.extras.pin = Extras::Pin::LetGo;
+    entry.extras.holdsOnly = true;
+    m_waiting.push_back(std::move(entry));
     runNext();
 }
 

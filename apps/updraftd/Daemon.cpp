@@ -7,6 +7,8 @@
 #include "updraft/agent/CentralSettings.h"
 #include "updraft/agent/Enrolment.h"
 #include "updraft/agent/OwnFile.h"
+#include "updraft/agent/PackageHolds.h"
+#include "updraft/agent/PackageRunner.h"
 #include "updraft/agent/ServiceSpec.h"
 #include "updraft/agent/ServiceUnit.h"
 #include "updraft/agent/SettingChoices.h"
@@ -709,6 +711,24 @@ int Daemon::writeService(Scope scope, const std::string& path, const std::string
 }
 #endif
 
+// Without the agent nobody would lift its holds, and those packages would get no updates ever again.
+void Daemon::letGoOfPackages(const std::string& configPath)
+{
+    std::string why;
+    const auto log = [](const std::string&, const std::string&) {};
+    const auto cfg = CentralSettings::load(configPath, &why, log, false);
+    const std::string file = cfg ? cfg->stateDir + "/updraft.db" : std::string();
+    StateDb db;
+
+    if (file.empty() || !base::Fs::existsAny(file) || !db.open(file))
+    {
+        return;
+    }
+
+    PackageHolds::liftAll(PackageRunner::readPins(db.setting(PackageRunner::kPins)), cfg->osPackages.manager);
+    db.setSetting(PackageRunner::kPins, {});
+}
+
 int Daemon::installService(const std::string& configPath, Scope scope, bool remove)
 {
 #ifdef UPDRAFTD_SCM
@@ -742,6 +762,8 @@ int Daemon::installService(const std::string& configPath, Scope scope, bool remo
         {
             base::Process::run(stop.front(), { stop.begin() + 1, stop.end() }); // it may not run
         }
+
+        letGoOfPackages(configPath);
 
         if (!base::Fs::remove(path))
         {

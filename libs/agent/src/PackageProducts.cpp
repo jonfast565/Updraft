@@ -1,5 +1,7 @@
 #include "updraft/agent/PackageProducts.h"
 
+#include "updraft/agent/PackageHolds.h"
+
 #include <memory>
 #include <utility>
 
@@ -17,9 +19,24 @@ PackageProducts::PackageProducts(PackageRunner& runner, std::vector<ProductConfi
 void PackageProducts::apply(const Policy& policy, const std::function<ResolveContext(const ProductConfig&)>& contextFor,
                             const Gates& gates)
 {
+    std::vector<PackageTarget> targets;
+    std::set<std::string> over = m_runner.pins();
+
     for (const ProductConfig& pc : m_products)
     {
-        consider(pc, policy.packageTarget(contextFor(pc)), gates);
+        targets.push_back(policy.packageTarget(contextFor(pc)));
+
+        if (namesOne(targets.back().version))
+        {
+            over.erase(pc.package);
+        }
+    }
+
+    m_runner.letGo(over); // first: an install that follows would hold them again
+
+    for (std::size_t i = 0; i < m_products.size(); ++i)
+    {
+        consider(m_products[i], targets[i], gates);
     }
 }
 
@@ -64,9 +81,14 @@ void PackageProducts::consider(const ProductConfig& pc, const PackageTarget& tar
 
     const Move move = moveFor(pc, *installed, target.version);
 
-    if (!move.wanted || (!move.latest && PackageManager::sameVersion(move.from, move.to)))
+    if (!move.wanted)
     {
         return;
+    }
+
+    if (!move.latest && PackageManager::sameVersion(move.from, move.to))
+    {
+        return keepHeld(pc, move, gates.now);
     }
 
     if (!move.held.empty())
@@ -89,6 +111,47 @@ void PackageProducts::consider(const ProductConfig& pc, const PackageTarget& tar
     m_host.log("info", pc.name,
                std::string(move.downgrade ? "going back" : "updating") + " " + pc.package + " " +
                    (move.from.empty() ? "(none)" : move.from) + " -> " + target.version + " (" + target.reason + ")");
+}
+
+// It is where it should be. The system's own updates have to leave it there, also after somebody lifted the hold.
+void PackageProducts::keepHeld(const ProductConfig& pc, const Move& move, base::TimePoint now)
+{
+    if (!PackageHolds::can(*m_runner.kind()))
+    {
+        return;
+    }
+
+    PackageRunner::Extras extras;
+    extras.byPolicy = true;
+    extras.holdsOnly = true;
+    extras.pin = PackageRunner::Extras::Pin::Hold;
+
+    const fleet::Packages packages
+    {
+        fleet::Packages::Op::Install,
+        { { pc.package, move.to } }
+    };
+
+    auto done = [this, pc](const PackageJob::Result& r)
+    {
+        const std::string why = r.outcome == "applied" ? std::string() : r.code;
+
+        if (std::exchange(m_said[pc.name], why) == why || why.empty())
+        {
+            return;
+        }
+
+        m_host.log("warn", pc.name,
+                   why == "no-holds"
+                       ? "the system's own updates can move " + pc.package + " on: " +
+                             (r.detail.empty() ? std::string("holds can't be set here") : r.detail + " is missing")
+                       : pc.package + ": " + why);
+    };
+
+    if (m_runner.submit(pc.name, packages, extras, std::move(done)))
+    {
+        m_attempts[pc.name] = { move.to, now };
+    }
 }
 
 std::string PackageProducts::installNow(const ProductConfig& pc, const PackageTarget& target, base::TimePoint now,
@@ -183,6 +246,8 @@ std::string PackageProducts::submit(const ProductConfig& pc, const Move& move, b
                                     PackageRunner::Done done)
 {
     PackageRunner::Extras extras;
+    extras.byPolicy = true;
+    extras.pin = move.latest ? PackageRunner::Extras::Pin::AsItIs : PackageRunner::Extras::Pin::Hold;
     extras.refreshFirst = move.latest;
     extras.downgrade = move.downgrade;
     extras.healthCheck = pc.healthCheck;
@@ -264,11 +329,12 @@ void PackageProducts::onInstalled(const ProductConfig& pc, const std::string& fr
     }
 
     m_host.setSetting(badKey(pc.name), target);
-    rollBack(pc, from, r.detail);
+    rollBack(pc, from, namesOne(target), r.detail);
 }
 
 // Back to the version installed before, downgrade allowed and not health-gated (that could flap between two versions).
-void PackageProducts::rollBack(const ProductConfig& pc, const std::string& from, const std::string& why)
+// It is held there, or the system's next update would bring what just failed.
+void PackageProducts::rollBack(const ProductConfig& pc, const std::string& from, bool hold, const std::string& why)
 {
     if (from.empty())
     {
@@ -277,6 +343,8 @@ void PackageProducts::rollBack(const ProductConfig& pc, const std::string& from,
 
     PackageRunner::Extras extras;
     extras.downgrade = true;
+    extras.byPolicy = true;
+    extras.pin = hold ? PackageRunner::Extras::Pin::Hold : PackageRunner::Extras::Pin::AsItIs;
 
     const fleet::Packages packages
     {

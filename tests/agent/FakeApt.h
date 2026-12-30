@@ -85,6 +85,21 @@ public:
         std::filesystem::permissions(base::Fs::path(path), std::filesystem::perms::owner_all);
     }
 
+    // apt-mark, with its holds in the file `held`. Without it this system has no holds.
+    void withHolds() const
+    {
+        const std::string text = m_dir.path();
+
+        set("held", "");
+        tool("apt-mark",
+             "echo \"mark $@\" >> " + text + "/log\ncd " + text +
+                 "\n"
+                 "[ \"$1\" = showhold ] && { cat held; exit 0; }\n"
+                 "grep -vx \"$2\" held > held.new; [ \"$1\" = hold ] && echo \"$2\" >> held.new; mv held.new held\n");
+    }
+
+    std::string held() const { return base::Fs::readFile(m_dir.filePath("held"), 4096).value_or("none"); }
+
     void set(const std::string& file, const std::string& text) const
     {
         base::Fs::writeFileAtomic(m_dir.filePath(file), text);
