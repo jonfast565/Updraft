@@ -137,19 +137,18 @@ std::string Win9xHost::programFolder()
     return text.substr(0, text.rfind('\\'));
 }
 
-// NT lets a program that runs be renamed out of the way.
-bool Win9xHost::replacesRunning() const
-{
-    return NtSystem::version() > 0;
-}
-
-// installer/updraft-old.wxs writes this, where only administrators can.
-bool Win9xHost::cameByMsi() const
+// installer/updraft-old.wxs writes InstalledBy, where only administrators can. NT lets a program that runs be renamed
+// out of the way.
+legacy::Host::OwnWay Win9xHost::ownWay() const
 {
     const auto by =
         NtSystem::version() >= 5 ? WinRegistry().read("HKLM\\Software\\Updraft", "InstalledBy") : std::nullopt;
+    if (by && by->shown() == "msi")
+    {
+        return OwnWay::Msi;
+    }
 
-    return by && by->shown() == "msi";
+    return NtSystem::version() > 0 ? OwnWay::InPlace : OwnWay::Beside;
 }
 
 std::int64_t Win9xHost::uptimeSeconds() const
@@ -429,18 +428,18 @@ legacy::ProxySettings Win9xHost::proxies() const
     return SystemProxy::read();
 }
 
-bool Win9xHost::secure() const
+const legacy::WebAccess* Win9xHost::web() const
 {
-    return NtWeb::there();
+    return NtWeb::there() ? this : nullptr;
 }
 
 // Windows before Vista does not know the signatures of today, so programs are checked here.
-bool Win9xHost::checksSigner(const InstallerSpec::Signer& signer, const std::string& extension) const
+bool Win9xHost::checks(const InstallerSpec::Signer& signer, const std::string& extension) const
 {
     return !signer.subject.empty() && (extension == ".exe" || NtSigner::there());
 }
 
-std::string Win9xHost::signerProblem(const std::string& file, const InstallerSpec::Signer& signer)
+std::string Win9xHost::problem(const std::string& file, const InstallerSpec::Signer& signer)
 {
     constexpr int kVista = 6;
     const bool ours = legacy::Paths::extension(file) == ".exe" && !(NtSigner::there() && NtSystem::version() >= kVista);
@@ -450,7 +449,7 @@ std::string Win9xHost::signerProblem(const std::string& file, const InstallerSpe
 }
 
 std::unique_ptr<legacy::Stream> Win9xHost::fetch(const legacy::Address& file, const std::optional<legacy::Proxy>& proxy,
-                                                 Answer* answer, std::string* why)
+                                                 Answer* answer, std::string* why) const
 {
     return NtWeb::fetch(file, proxy, kPatience, answer, why);
 }

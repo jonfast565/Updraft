@@ -18,6 +18,7 @@
 #include "updraft/uds/Compiler.h"
 #include "updraft/uds/Target.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <map>
 #ifndef _WIN32
@@ -799,6 +800,18 @@ FunctionEnd
             UPDRAFT_COMPARE(step.of, 1); // one package: one bar
         }
 
+        const auto told = [&computer](int from, int to)
+        {
+            const auto same = [from, to](const legacy::Step& s)
+            {
+                return s.from == from && s.to == to;
+            };
+
+            return std::ranges::any_of(computer.m.steps, same);
+        };
+
+        REQUIRE((told(0, 45) && told(45, 55) && told(55, 100))); // fetched, checked, installed
+
         legacy::Bars bars; // two: the whole way, never back
         std::vector<int> way;
 
@@ -902,7 +915,7 @@ FunctionEnd
     void handsOverWhereItCannotBeReplaced()
     {
         Itself itself;
-        itself.m.replacesOpen = false;
+        itself.m.way = legacy::Host::OwnWay::Beside;
 
         itself.publish(kNext);
         REQUIRE_MESSAGE(itself.run({ "install", "fix" }), itself.why);
@@ -924,7 +937,7 @@ FunctionEnd
     void aTakeOverThatNeverCame()
     {
         Itself itself;
-        itself.m.replacesOpen = false;
+        itself.m.way = legacy::Host::OwnWay::Beside;
 
         itself.publish(kNext);
         REQUIRE(itself.run({ "install", "fix" }));

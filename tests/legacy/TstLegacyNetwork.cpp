@@ -39,17 +39,17 @@ class TstLegacyNetwork
         // "" when it was installed, else why not
         std::string install()
         {
-            legacy::Engine engine(m, u.config(settings), u.state());
+            const auto engine = legacy::Engine::make(m, u.config(settings), u.state());
             std::string why;
 
-            REQUIRE_MESSAGE(engine.open(&why), why);
+            REQUIRE_MESSAGE(engine->open(&why), why);
 
-            if (!engine.check(&why))
+            if (!engine->check(&why))
             {
                 return why;
             }
 
-            return engine.install("fix", &why) ? std::string() : why;
+            return engine->install("fix", &why) ? std::string() : why;
         }
 
         UpdateFolder u;
@@ -366,16 +366,16 @@ public:
 
             REQUIRE_MESSAGE(config, why);
 
-            legacy::Engine engine(machine, *config, folder.state());
+            const auto engine = legacy::Engine::make(machine, *config, folder.state());
 
-            REQUIRE(engine.open(&why));
+            REQUIRE(engine->open(&why));
 
-            if (!engine.check(&why))
+            if (!engine->check(&why))
             {
                 return why;
             }
 
-            return engine.install("fix", &why) ? std::string() : why;
+            return engine->install("fix", &why) ? std::string() : why;
         };
 
         REQUIRE(
@@ -414,10 +414,10 @@ public:
                 .set("external_installers", Json().set("without_grant", true));
 
             std::string why;
-            legacy::Engine engine(
+            const auto engine = legacy::Engine::make(
                 own, *legacy::Config::fromJson(settings.dump(), Paths(Paths::Style::Posix), &why, true), none.state());
 
-            REQUIRE_MESSAGE((engine.open(&why) && engine.check(&why) && engine.install("fix", &why)), why);
+            REQUIRE_MESSAGE((engine->open(&why) && engine->check(&why) && engine->install("fix", &why)), why);
             UPDRAFT_COMPARE(own.runs.size(), std::size_t(1));
         }
 
@@ -430,11 +430,11 @@ public:
         folder.policy(2);
 
         std::string why;
-        legacy::Engine again(machine, *legacy::Config::fromJson(json.dump(), Paths(Paths::Style::Posix), &why, true),
-                             folder.state());
+        const auto again = legacy::Engine::make(
+            machine, *legacy::Config::fromJson(json.dump(), Paths(Paths::Style::Posix), &why, true), folder.state());
 
-        REQUIRE((again.open(&why) && again.check(&why)));
-        REQUIRE(!again.reinstall("fix", &why));
+        REQUIRE((again->open(&why) && again->check(&why)));
+        REQUIRE(!again->reinstall("fix", &why));
         REQUIRE(contains(why, "not the file the publisher approved"));
     }
 

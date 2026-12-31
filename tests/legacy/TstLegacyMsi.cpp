@@ -28,7 +28,7 @@ class TstLegacyMsi
             settings = u.settings();
             settings.set("products", Json(Json::Array{ Json().set("name", "fix").set("self", true) }));
             m.client = u.state() + "/client";
-            m.byMsi = true;
+            m.way = legacy::Host::OwnWay::Msi;
             UpdateFolder::put(m.client, kMine);
             UpdateFolder::put(kept(kMine), kMine);
 
@@ -199,7 +199,7 @@ public:
         REQUIRE_MESSAGE(contains(plain.why, "windows9x-x86-msi"), plain.why);
 
         Computer other;
-        other.m.byMsi = false;
+        other.m.way = legacy::Host::OwnWay::InPlace;
 
         other.publish(kNext, kNext);
         REQUIRE(!other.run({ "install", "fix" }));

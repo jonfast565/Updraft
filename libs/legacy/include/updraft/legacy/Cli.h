@@ -2,7 +2,7 @@
 // | File:        Cli.h                                                                               |
 // | Description: What a person can ask for (kUsage in Cli.cpp).                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Engine.h"
@@ -102,7 +102,7 @@ private:
 
     Host& m_host;
     std::string m_folder;
-    std::optional<Engine> m_engine;
+    std::unique_ptr<Engine> m_engine;
     std::string m_error;
     bool m_listsSoftware = false; // output() is the catalogue
     std::string m_checked;        // when this run read the policy; "" = it did not

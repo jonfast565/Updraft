@@ -8,6 +8,7 @@
 #include "updraft/legacy/MacBinary.h"
 #include "updraft/legacy/PackManFiles.h"
 #include "updraft/legacy/RiscOsFileType.h"
+#include "updraft/legacy/StateFile.h"
 
 #include <filesystem>
 
@@ -25,7 +26,8 @@ class TstLegacy
     struct Session
     {
         Session(FakeMachine& m, const UpdateFolder& u, const Json& settings)
-            : engine(m, u.config(settings), u.state())
+            : made(legacy::Engine::make(m, u.config(settings), u.state())),
+              engine(*made)
         {
             REQUIRE_MESSAGE(engine.open(&why), why);
         }
@@ -41,7 +43,8 @@ class TstLegacy
         legacy::ProductStatus status() const { return engine.status().at(0); }
 
         std::string why;
-        legacy::Engine engine;
+        std::unique_ptr<legacy::Engine> made;
+        legacy::Engine& engine;
     };
 
     static bool contains(const std::string& s, std::string_view part) { return s.find(part) != std::string::npos; }
@@ -733,10 +736,10 @@ public:
         folder.put(current, "{\"format\":1");
         folder.put(backup, "");
 
-        legacy::Engine engine(machine, folder.config(folder.settings()), folder.state());
+        const auto engine = legacy::Engine::make(machine, folder.config(folder.settings()), folder.state());
         std::string why;
 
-        REQUIRE(!engine.open(&why));
+        REQUIRE(!engine->open(&why));
         REQUIRE(contains(why, "damaged"));
 
         // a damaged trust record trusts nobody, not even the good file in the folder

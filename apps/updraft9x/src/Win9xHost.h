@@ -13,7 +13,9 @@
 #include "updraft/legacy/ProgressFile.h"
 #include "updraft/legacy/RunRequest.h"
 #include "updraft/legacy/RunResult.h"
+#include "updraft/legacy/SignerCheck.h"
 #include "updraft/legacy/Step.h"
+#include "updraft/legacy/WebAccess.h"
 #include "updraft/stuffit/Stream.h"
 #include "WinComputer.h"
 #include "WinScreen.h"
@@ -28,7 +30,7 @@ namespace updraft::win9x
 
 // Windows 3.1 to Me (updraft9x.exe) and NT 3.1 to 8.1 (updraftnt.exe): programs through CreateProcess, scripts through
 // COMMAND.COM or, from NT on, cmd.exe.
-class Win9xHost : public legacy::Host
+class Win9xHost : public legacy::Host, private legacy::SignerCheck, private legacy::WebAccess
 {
 public:
     legacy::Paths paths() const override { return legacy::Paths(legacy::Paths::Style::Windows); }
@@ -57,8 +59,7 @@ public:
 
     std::string program() const override { return programFolder() + "\\" + NtSystem::client(); }
 
-    bool replacesRunning() const override;
-    bool cameByMsi() const override;
+    OwnWay ownWay() const override;
     std::string machineName() const override;
     ComputerDetails details() const override;
     std::vector<Volume> volumes() const override;
@@ -100,17 +101,15 @@ public:
     bool tellsHowItEnded(const std::string&) const override { return true; }
 
     legacy::ProxySettings proxies() const override;
-    bool secure() const override;
-    std::unique_ptr<legacy::Stream> fetch(const legacy::Address& file, const std::optional<legacy::Proxy>& proxy,
-                                          Answer* answer, std::string* why) override;
+    const legacy::WebAccess* web() const override;
 
     // 3.1 to NT 4 have no https of their own, and XP's is too old for today's servers.
     bool securesItself() const override { return true; }
 
     std::unique_ptr<legacy::Stream> secured(std::unique_ptr<legacy::Stream> plain, const std::string& server,
                                             std::string* why) override;
-    bool checksSigner(const InstallerSpec::Signer& signer, const std::string& extension) const override;
-    std::string signerProblem(const std::string& file, const InstallerSpec::Signer& signer) override;
+
+    legacy::SignerCheck* signers() override { return this; }
 
     static std::string programFolder(); // where updraft9x.exe is
     // An administrator runs what the settings say: "" when nobody else can change them, else why not.
@@ -120,6 +119,14 @@ protected:
     bool commit(std::FILE* file) override;
 
 private:
+    // SignerCheck
+    bool checks(const InstallerSpec::Signer& signer, const std::string& extension) const override;
+    std::string problem(const std::string& file, const InstallerSpec::Signer& signer) override;
+
+    // WebAccess
+    std::unique_ptr<legacy::Stream> fetch(const legacy::Address& file, const std::optional<legacy::Proxy>& proxy,
+                                          Answer* answer, std::string* why) const override;
+
     struct Ended
     {
         bool started = false;

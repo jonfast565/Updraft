@@ -3,12 +3,12 @@
 // | Description: On old Mac OS X, a server's answer to a download read as a stream through           |
 // |              CFNetwork, with a time limit.                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Owned.h"
 #include "updraft/legacy/Address.h"
-#include "updraft/legacy/Host.h"
+#include "updraft/legacy/WebAccess.h"
 
 #include <cstdlib>
 #include <CoreServices/CoreServices.h>
@@ -40,7 +40,7 @@ public:
 
     ~Answer() override;
 
-    bool ask(legacy::Host::Answer* answer, std::string* why);
+    bool ask(legacy::WebAccess::Answer* answer, std::string* why);
 
     std::ptrdiff_t read(char* to, std::size_t max) override
     {

@@ -157,7 +157,7 @@ void Application::run(bool quietly)
     }
 }
 
-// The new program was tried before the old one went (Engine::proof). It opens as this one was.
+// The new program was tried before the old one went (OwnChange::proof). It opens as this one was.
 void Application::handOver() const
 {
     const std::string how = std::string(kNew) + (m_window.isOpen() ? "" : std::string(" ") + Startup::kQuietly);

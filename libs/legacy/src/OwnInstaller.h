@@ -3,7 +3,7 @@
 // | Description: The client's own .msi, where Windows Installer put the client there: a newer one    |
 // |              replaces it, and the one before is put back when that doesn't work.                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Version.h"
@@ -23,7 +23,6 @@ public:
     OwnInstaller(Host& host, std::string folder);
 
     static constexpr const char* kSuffix = "-msi"; // as in updraftctl's --windows-installer
-    static std::string platform(const Host& host); // of the package that replaces this client
 
     std::string file(const base::Version& version) const;                             // where that one's is kept
     std::string keep(const std::string& package, const base::Version& version) const; // "" or why not

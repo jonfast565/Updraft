@@ -423,7 +423,7 @@ bool Cli::open(bool starting, bool takesOver)
         return false;
     }
 
-    m_engine.emplace(m_host, std::move(*config), m_folder);
+    m_engine = Engine::make(m_host, std::move(*config), m_folder);
 
     if (takesOver)
     {

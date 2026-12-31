@@ -49,7 +49,7 @@ class TstLegacyPortal
 
         legacy::Engine& start()
         {
-            engine = std::make_unique<legacy::Engine>(m, u.config(settings), u.state());
+            engine = legacy::Engine::make(m, u.config(settings), u.state());
             REQUIRE_MESSAGE(engine->open(&why), why);
             return *engine;
         }

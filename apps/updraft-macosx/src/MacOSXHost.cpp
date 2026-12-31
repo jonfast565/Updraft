@@ -380,7 +380,7 @@ std::string MacOSXHost::refusal(const InstallerSpec& spec, const std::string& ex
     return !script && !spec.args.empty() ? "Only scripts take arguments here" : std::string();
 }
 
-bool MacOSXHost::checksSigner(const InstallerSpec::Signer& signer, const std::string& extension) const
+bool MacOSXHost::checks(const InstallerSpec::Signer& signer, const std::string& extension) const
 {
     return CodeSign::isTeam(signer.teamId) &&
            (extension == ".pkg" ? CodeSign::readsPackages()
@@ -388,7 +388,7 @@ bool MacOSXHost::checksSigner(const InstallerSpec::Signer& signer, const std::st
 }
 
 // What is in an archive is checked by AppInstaller, after it is unpacked and before it is put in place.
-std::string MacOSXHost::signerProblem(const std::string& file, const InstallerSpec::Signer& signer)
+std::string MacOSXHost::problem(const std::string& file, const InstallerSpec::Signer& signer)
 {
     return legacy::Paths::extension(file) == ".pkg" ? CodeSign::package(file, signer.teamId) : std::string();
 }

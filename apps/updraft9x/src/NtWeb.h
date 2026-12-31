@@ -6,7 +6,7 @@
 // | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/legacy/Host.h"
+#include "updraft/legacy/WebAccess.h"
 #include "updraft/stuffit/Stream.h"
 
 #include <cstdint>
@@ -25,7 +25,7 @@ class NtWeb
 public:
     static bool there();
     static std::unique_ptr<legacy::Stream> fetch(const legacy::Address& file, const std::optional<legacy::Proxy>& own,
-                                                 int patience, legacy::Host::Answer* answer, std::string* why);
+                                                 int patience, legacy::WebAccess::Answer* answer, std::string* why);
 };
 
 } // namespace updraft::win9x

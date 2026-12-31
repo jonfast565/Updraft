@@ -11,6 +11,8 @@
 #include "updraft/legacy/Host.h"
 #include "updraft/legacy/Screen.h"
 #include "updraft/legacy/SetupWork.h"
+#include "updraft/legacy/SignerCheck.h"
+#include "updraft/legacy/WebAccess.h"
 #include "updraft/model/ComputerDetails.h"
 #include "updraft/stuffit/Charset.h"
 
@@ -29,7 +31,7 @@
 namespace updraft::test
 {
 
-class FakeMachine : public legacy::Host
+class FakeMachine : public legacy::Host, private legacy::SignerCheck, private legacy::WebAccess
 {
 public:
     legacy::SetupWork* setupWork() override { return work; }
@@ -118,13 +120,10 @@ public:
 
     std::string program() const override { return client; }
 
-    bool replacesRunning() const override { return replacesOpen; }
+    OwnWay ownWay() const override { return way; }
 
-    bool cameByMsi() const override { return byMsi; }
-
-    bool byMsi = false;
+    OwnWay way = OwnWay::InPlace;
     std::string client = "/opt/updraft/client";
-    bool replacesOpen = true;
 
     legacy::Screen* screen() override { return shown; }
 
@@ -146,7 +145,7 @@ public:
         {}
     };
     std::vector<legacy::RunRequest> installedRuns;
-    std::vector<std::string> fetched;
+    mutable std::vector<std::string> fetched;
     std::function<std::unique_ptr<legacy::Stream>(const legacy::Address&)> onFetch;
     std::string elsewhere;               // what the system's own fetch reports with its refusal
     std::vector<std::string> securedFor; // the servers whose certificate was asked for
@@ -156,7 +155,7 @@ public:
 
     bool replaces(const std::string&) const override { return replacesAll; }
 
-    bool secure() const override { return https; }
+    const legacy::WebAccess* web() const override { return https ? this : nullptr; }
 
     bool securesItself() const override { return ownHttps; }
 
@@ -202,9 +201,11 @@ public:
         }
     }
 
-    bool checksSigner(const InstallerSpec::Signer&, const std::string&) const override { return approvers; }
+    legacy::SignerCheck* signers() override { return approvers ? this : nullptr; }
 
-    std::string signerProblem(const std::string&, const InstallerSpec::Signer& by) override
+    bool checks(const InstallerSpec::Signer&, const std::string&) const override { return true; }
+
+    std::string problem(const std::string&, const InstallerSpec::Signer& by) override
     {
         return by.subject == signer ? "" : "It is signed by " + signer;
     }
@@ -220,7 +221,7 @@ public:
     std::function<legacy::RunResult(const legacy::RunRequest&)> onInstalled;
 
     std::unique_ptr<legacy::Stream> fetch(const legacy::Address& file, const std::optional<legacy::Proxy>& proxy,
-                                          Answer* answer, std::string* why) override
+                                          Answer* answer, std::string* why) const override
     {
         fetched.push_back((proxy ? proxy->text() + " " : "") + file.text());
         answer->length = -1;

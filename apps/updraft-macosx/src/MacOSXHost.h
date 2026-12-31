@@ -14,7 +14,9 @@
 #include "updraft/legacy/ProgressFile.h"
 #include "updraft/legacy/RunRequest.h"
 #include "updraft/legacy/RunResult.h"
+#include "updraft/legacy/SignerCheck.h"
 #include "updraft/legacy/Step.h"
+#include "updraft/legacy/WebAccess.h"
 #include "updraft/stuffit/Stream.h"
 
 #include <memory>
@@ -26,7 +28,7 @@ namespace updraft::macosx
 
 // Mac OS X on PowerPC and Intel: packages through installer, applications from StuffIt archives and disk images, shell
 // scripts and AppleScripts. Only calls that Mac OS X 10.4 has.
-class MacOSXHost : public legacy::Host
+class MacOSXHost : public legacy::Host, private legacy::SignerCheck, private legacy::WebAccess
 {
 public:
     legacy::Paths paths() const override { return legacy::Paths(legacy::Paths::Style::Posix); }
@@ -35,8 +37,7 @@ public:
 #else
     std::string platform() const override { return "macosx-x86"; } // 32 and 64 bit
 #endif
-    bool checksSigner(const InstallerSpec::Signer& signer, const std::string& extension) const override;
-    std::string signerProblem(const std::string& file, const InstallerSpec::Signer& signer) override;
+    legacy::SignerCheck* signers() override { return this; }
 
     void working(const std::string& what) override { m_progress.working(what); }
 
@@ -87,13 +88,7 @@ public:
     bool replaces(const std::string& extension) const override;
     legacy::ProxySettings proxies() const override;
 
-    bool secure() const override { return true; }
-
-    std::unique_ptr<legacy::Stream> fetch(const legacy::Address& file, const std::optional<legacy::Proxy>& own,
-                                          Answer* answer, std::string* why) override
-    {
-        return SystemWeb::fetch(file, own, kPatience, answer, why);
-    }
+    const legacy::WebAccess* web() const override { return this; }
 
     // Up to 10.8 the system speaks TLS 1.0 only, which today's servers refuse.
     bool securesItself() const override { return true; }
@@ -120,6 +115,17 @@ protected:
     bool commit(std::FILE* file) override;
 
 private:
+    // SignerCheck
+    bool checks(const InstallerSpec::Signer& signer, const std::string& extension) const override;
+    std::string problem(const std::string& file, const InstallerSpec::Signer& signer) override;
+
+    // WebAccess
+    std::unique_ptr<legacy::Stream> fetch(const legacy::Address& file, const std::optional<legacy::Proxy>& own,
+                                          Answer* answer, std::string* why) const override
+    {
+        return SystemWeb::fetch(file, own, kPatience, answer, why);
+    }
+
     static std::string person(); // who is at the screen, "" = nobody
     static std::vector<std::string> commandLine(const legacy::RunRequest& request);
     [[noreturn]] static void become(char* const* argv, const char* folder, int output);

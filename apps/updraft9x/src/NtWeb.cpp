@@ -18,7 +18,7 @@ bool NtWeb::there()
 }
 
 std::unique_ptr<legacy::Stream> NtWeb::fetch(const legacy::Address& file, const std::optional<legacy::Proxy>& own,
-                                             int patience, legacy::Host::Answer* answer, std::string* why)
+                                             int patience, legacy::WebAccess::Answer* answer, std::string* why)
 {
     const WinHttp* http = WinHttp::get();
 

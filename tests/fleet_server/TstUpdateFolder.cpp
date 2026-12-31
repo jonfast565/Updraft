@@ -128,12 +128,12 @@ public:
 
             settings.set("source", Json().set("url", url));
 
-            legacy::Engine engine(machine, fleet.u.config(settings), fleet.u.state());
+            const auto engine = legacy::Engine::make(machine, fleet.u.config(settings), fleet.u.state());
             std::string why;
 
-            REQUIRE_MESSAGE(engine.open(&why), why);
-            REQUIRE_MESSAGE(engine.check(&why), (url + ": " + why));
-            REQUIRE_MESSAGE(engine.install("fix", &why), (url + ": " + why));
+            REQUIRE_MESSAGE(engine->open(&why), why);
+            REQUIRE_MESSAGE(engine->check(&why), (url + ": " + why));
+            REQUIRE_MESSAGE(engine->install("fix", &why), (url + ": " + why));
             UPDRAFT_COMPARE(machine.runs.size(), std::size_t(1));
             REQUIRE(Fs::removeTree(fleet.u.state()));
         }

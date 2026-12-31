@@ -8,6 +8,7 @@
 #include "updraft/desk/ViewerSession.h"
 #include "updraft/desk_net/RelayLink.h"
 #include "updraft/fleet/DesktopGrant.h"
+#include "updraft/legacy/Commands.h"
 #include "updraft/legacy/Desk.h"
 #include "updraft/model/MachineProof.h"
 #include "updraft/model/SealedPost.h"

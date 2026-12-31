@@ -10,7 +10,7 @@ namespace updraft::macosx
 {
 
 std::unique_ptr<legacy::Stream> SystemWeb::fetch(const legacy::Address& file, const std::optional<legacy::Proxy>& own,
-                                                 int patience, legacy::Host::Answer* answer, std::string* why)
+                                                 int patience, legacy::WebAccess::Answer* answer, std::string* why)
 {
     if (own && !own->user.empty() && file.kind() == legacy::Address::Kind::Https)
     {

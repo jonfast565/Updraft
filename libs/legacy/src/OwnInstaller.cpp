@@ -14,11 +14,6 @@ OwnInstaller::OwnInstaller(Host& host, std::string folder)
       m_folder(std::move(folder))
 {}
 
-std::string OwnInstaller::platform(const Host& host)
-{
-    return host.platform() + (host.cameByMsi() ? kSuffix : "");
-}
-
 std::string OwnInstaller::file(const Version& version) const
 {
     const Paths paths = m_host.paths();

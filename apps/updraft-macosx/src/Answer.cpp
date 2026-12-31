@@ -22,7 +22,7 @@ Answer::~Answer()
     CFReadStreamClose(m_stream.get());
 }
 
-bool Answer::ask(legacy::Host::Answer* answer, std::string* why)
+bool Answer::ask(legacy::WebAccess::Answer* answer, std::string* why)
 {
     if (!m_stream || !CFReadStreamOpen(m_stream.get()) || !wait())
     {

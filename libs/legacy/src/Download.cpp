@@ -1,5 +1,7 @@
 #include "updraft/legacy/Download.h"
 
+#include "updraft/legacy/WebAccess.h"
+
 #include "updraft/base/Text.h"
 
 #include <algorithm>
@@ -56,7 +58,7 @@ std::unique_ptr<Stream> Download::ask(Host& host, const Address& file, const std
 {
     const bool https = file.kind() == Address::Kind::Https;
 
-    if (file.web() && host.secure() && !body)
+    if (file.web() && host.web() && !body)
     {
         auto currentFetched = fetched(host, file, elsewhere, why);
         if (currentFetched || !elsewhere->empty() || !https || !host.securesItself())
@@ -171,11 +173,11 @@ bool Download::tunnel(Host& host, Stream& proxy, const Address& file, const Prox
 std::unique_ptr<Stream> Download::fetched(Host& host, const Address& file, std::string* elsewhere, std::string* why)
 {
     std::string reason;
-    Host::Answer answer;
+    WebAccess::Answer answer;
 
     host.working({});
 
-    auto result = host.fetch(file, host.ownProxy(), &answer, &reason);
+    auto result = host.web()->fetch(file, host.ownProxy(), &answer, &reason);
 
     if (!result)
     {

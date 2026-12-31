@@ -33,7 +33,9 @@ namespace updraft::legacy
 class Computer;
 class Screen;
 class SetupWork;
+class SignerCheck;
 class SystemAccess;
+class WebAccess;
 
 // What the engine needs from the system it runs on.
 class UPDRAFT_LEGACY_EXPORT Host
@@ -52,12 +54,15 @@ public:
 
     virtual std::string program() const { return {}; } // this client's own file, "" = not known
 
-    virtual bool replacesRunning() const
+    // How a newer version of this client takes its place (engine/OwnChange.h has a class for each).
+    enum class OwnWay
     {
-        return true;
-    } // a file can be replaced while its program runs (not on Windows 95 to Me)
+        InPlace, // its file can be replaced while it runs
+        Beside,  // it can't: Windows 95 to Me
+        Msi      // Windows Installer keeps account of this client's files
+    };
 
-    virtual bool cameByMsi() const { return false; } // Windows Installer keeps account of this client's files
+    virtual OwnWay ownWay() const { return OwnWay::InPlace; }
 
     virtual Paths paths() const = 0;
     virtual std::string platform() const = 0;    // as in a manifest: "windows9x-x86"
@@ -177,19 +182,7 @@ public:
     // The proxy the system's own programs use.
     virtual ProxySettings proxies() const { return {}; }
 
-    // A system that fetches web addresses itself, proxies and all, and speaks https. Where it cannot, legacy::Download
-    // does, over connect().
-    virtual bool secure() const { return false; }
-
-    struct Answer
-    {
-        std::int64_t length = -1; // -1: not said
-        std::string elsewhere;    // null was returned, and this is where the server says the file is
-    };
-
-    // What it answered with 200. `proxy`: the owner's own, else the system's.
-    virtual std::unique_ptr<Stream> fetch(const Address& file, const std::optional<Proxy>& proxy, Answer* answer,
-                                          std::string* why);
+    virtual const WebAccess* web() const { return nullptr; } // null where the system's own https is none, or too old
 
     // This client's own https over a plain connection (libs/legacy/cross/Tls.h): for a system without any, or whose own
     // is too old for the server.
@@ -197,7 +190,7 @@ public:
 
     virtual std::unique_ptr<Stream> secured(std::unique_ptr<Stream> plain, const std::string& server, std::string* why);
 
-    bool speaksHttps() const { return secure() || securesItself(); }
+    bool speaksHttps() const { return web() || securesItself(); }
 
     // "" when this system can run a file with this extension (".exe") as `spec` asks, else why not.
     virtual std::string refusal(const InstallerSpec& spec, const std::string& extension) const = 0;
@@ -214,16 +207,7 @@ public:
     // An application put in place of the one before: going back to an older one needs no uninstaller.
     virtual bool replaces(const std::string&) const { return false; } // by extension
 
-    // Who signed a file: "" = this signer did, and the signature is good. Unknown is never good.
-    virtual bool checksSigner(const InstallerSpec::Signer&, const std::string&) const
-    {
-        return false;
-    } // in a file with this extension
-
-    virtual std::string signerProblem(const std::string&, const InstallerSpec::Signer&)
-    {
-        return "The vendor's signature cannot be checked here";
-    }
+    virtual SignerCheck* signers() { return nullptr; } // null where nothing can tell who signed a file
 
     virtual Charset::Name charset() const { return Charset::Name::Ascii; } // of the text its window draws
 
