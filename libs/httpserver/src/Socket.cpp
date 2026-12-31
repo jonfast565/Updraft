@@ -1,85 +1,12 @@
 #include "Socket.h"
 
-#include <cstring>
-#include <system_error>
+#include "system/SocketCalls.h"
 
-#ifdef _WIN32
-#pragma comment(lib, "ws2_32")
-#else
-#include <cerrno>
-#include <fcntl.h>
-#include <netdb.h>
-#include <netinet/in.h>
-#include <unistd.h>
-#endif
+#include <algorithm>
+#include <cstring>
 
 namespace updraft::http
 {
-
-void Socket::prepare(int fd)
-{
-#ifdef _WIN32
-    u_long nb = 1;
-
-    ioctlsocket(SOCKET(fd), FIONBIO, &nb);
-
-    // a program started from here would otherwise get the socket too, and keep the port busy after this one stops
-    SetHandleInformation(HANDLE(SOCKET(fd)), HANDLE_FLAG_INHERIT, 0);
-#else
-    ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) | O_NONBLOCK);
-    ::fcntl(fd, F_SETFD, FD_CLOEXEC);
-
-#ifdef SO_NOSIGPIPE
-    const int one = 1;
-
-    ::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one); // macOS; Linux passes MSG_NOSIGNAL to send()
-#endif
-#endif
-}
-
-bool Socket::wouldBlock()
-{
-#ifdef _WIN32
-    return WSAGetLastError() == WSAEWOULDBLOCK;
-#else
-    return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
-#endif
-}
-
-std::string Socket::lastError()
-{
-#ifdef _WIN32
-    return std::system_category().message(WSAGetLastError());
-#else
-    return std::strerror(errno);
-#endif
-}
-
-// Windows refuses an exclusive port while a connection of the program that had it before is still closing, as after a
-// restart of the server; that is over in seconds.
-bool Socket::bindTo(int fd, const addrinfo& where)
-{
-#ifdef _WIN32
-    for (int tries = 0; tries < 20; ++tries)
-    {
-        if (::bind(fd, where.ai_addr, socklen_t(where.ai_addrlen)) == 0)
-        {
-            return true;
-        }
-
-        if (WSAGetLastError() != WSAEADDRINUSE)
-        {
-            return false;
-        }
-
-        Sleep(250);
-    }
-
-    return false;
-#else
-    return ::bind(fd, where.ai_addr, socklen_t(where.ai_addrlen)) == 0;
-#endif
-}
 
 int Socket::listenOn(const std::string& address, std::uint16_t port, std::string* err)
 {
@@ -97,28 +24,22 @@ int Socket::listenOn(const std::string& address, std::uint16_t port, std::string
     }
 
     const int fd = int(::socket(found->ai_family, found->ai_socktype, found->ai_protocol));
+
     const int one = 1;
-
-#ifdef _WIN32
-    // There SO_REUSEADDR lets another program bind the very same port and take its connections.
-    constexpr int option = SO_EXCLUSIVEADDRUSE;
-#else
-    constexpr int option = SO_REUSEADDR; // only skips the wait after a restart
-#endif
-
     if (fd >= 0)
     {
-        ::setsockopt(fd, SOL_SOCKET, option, reinterpret_cast<const char*>(&one), sizeof one);
+        ::setsockopt(fd, SOL_SOCKET, SocketCalls::here().listenOption(), reinterpret_cast<const char*>(&one),
+                     sizeof one);
     }
 
-    const bool ok = fd >= 0 && bindTo(fd, *found) && ::listen(fd, 128) == 0;
-    const std::string why = ok ? std::string() : lastError(); // before anything else sets another
+    const bool ok = fd >= 0 && SocketCalls::here().bindTo(fd, *found) && ::listen(fd, 128) == 0;
+    const std::string why = ok ? std::string() : SocketCalls::here().lastError(); // before anything else sets another
 
     ::freeaddrinfo(found);
 
     if (ok)
     {
-        prepare(fd);
+        SocketCalls::here().prepare(fd);
         return fd;
     }
 
@@ -195,28 +116,22 @@ int Socket::accept(int listener, Peer* peer)
 {
     sockaddr_storage from{};
     socklen_t size = sizeof from;
-    const auto accepted = ::accept(listener, reinterpret_cast<sockaddr*>(&from), &size);
+    const int accepted =
+        int(::accept(listener, reinterpret_cast<sockaddr*>(&from), &size)); // Windows: INVALID_SOCKET is -1
 
-#ifdef _WIN32
-    if (accepted == INVALID_SOCKET)
-    {
-        return -1;
-    }
-#else
     if (accepted < 0)
     {
         return -1;
     }
-#endif
 
-    prepare(int(accepted));
+    SocketCalls::here().prepare(accepted);
 
     if (peer)
     {
         *peer = peerOf(from);
     }
 
-    return int(accepted);
+    return accepted;
 }
 
 long Socket::receive(int fd, char* buf, std::size_t size)
@@ -227,41 +142,28 @@ long Socket::receive(int fd, char* buf, std::size_t size)
         return long(result);
     }
 
-    return wouldBlock() ? -1 : -2;
+    return SocketCalls::here().wouldBlock() ? -1 : -2;
 }
 
 long Socket::send(int fd, const char* data, std::size_t size)
 {
-#ifdef MSG_NOSIGNAL
-    const auto n = ::send(fd, data, size, MSG_NOSIGNAL);
-#else
-    const auto n = ::send(fd, data, int(size), 0);
-#endif
-
+    const auto n = ::send(fd, data, int(std::min(size, kMostAtOnce)), SocketCalls::here().sendFlags());
     if (n >= 0)
     {
         return long(n);
     }
 
-    return wouldBlock() ? -1 : -2;
+    return SocketCalls::here().wouldBlock() ? -1 : -2;
 }
 
 void Socket::shutdownWrite(int fd)
 {
-#ifdef _WIN32
-    ::shutdown(SOCKET(fd), SD_SEND);
-#else
-    ::shutdown(fd, SHUT_WR);
-#endif
+    SocketCalls::here().shutdownWrite(fd);
 }
 
 void Socket::close(int fd)
 {
-#ifdef _WIN32
-    ::closesocket(SOCKET(fd));
-#else
-    ::close(fd);
-#endif
+    SocketCalls::here().close(fd);
 }
 
 } // namespace updraft::http

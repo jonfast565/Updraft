@@ -4,6 +4,7 @@
 
 #include "updraft/agent_install/InstallLogs.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/Platform.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/TrustedPath.h"
@@ -98,11 +99,8 @@ bool SelfUpdate::prepareDir(const SwapDir& d, std::string* err) const
         return false;
     }
 
-#ifdef _WIN32
-    const std::string exe = "/updraft-swap.exe";
-#else
-    const std::string exe = "/updraft-swap";
-#endif
+    const base::Os os = base::Platform::currentOs();
+    const std::string exe = os == base::Os::Windows ? "/updraft-swap.exe" : "/updraft-swap";
     const std::string helper = m_config.swapHelper.empty() ? base::Process::executableDir() + exe : m_config.swapHelper;
     std::error_code ec;
 
@@ -121,9 +119,11 @@ bool SelfUpdate::prepareDir(const SwapDir& d, std::string* err) const
                     ec);
 
     std::string from = base::Fs::utf8(base::Fs::path(helper).parent_path());
-#if defined(__APPLE__) || defined(__linux__)
-    from = base::Fs::utf8(base::Fs::path(from).parent_path() / "lib");
-#endif
+
+    if (os == base::Os::MacOS || os == base::Os::Linux)
+    {
+        from = base::Fs::utf8(base::Fs::path(from).parent_path() / "lib");
+    }
 
     for (const std::string& file : runtimeFiles(from))
     {
@@ -167,29 +167,31 @@ std::vector<std::string> SelfUpdate::runtimeFiles(const std::string& dir)
     for (std::filesystem::directory_iterator it(base::Fs::path(dir), ec), end; !ec && it != end; it.increment(ec))
     {
         const std::string file = base::Fs::utf8(it->path().filename());
-
-#if defined(_WIN32)
-        const std::string name = base::Text::lower(file);
-        if (name.ends_with(".dll") && (name.starts_with("vcruntime") || name.starts_with("msvcp")))
+        if (const std::string name = runtimeFile(base::Platform::currentOs(), file); !name.empty())
         {
             out.push_back(name);
         }
-#elif defined(__APPLE__)
-        if (file.ends_with(".dylib") && !file.starts_with("libupdraft_"))
-        {
-            out.push_back(file);
-        }
-#elif defined(__linux__)
-        if (base::Text::contains(file, ".so") && !file.starts_with("libupdraft_"))
-        {
-            out.push_back(file);
-        }
-#else
-        (void)file;
-#endif
     }
 
     return out;
+}
+
+std::string SelfUpdate::runtimeFile(base::Os os, const std::string& file)
+{
+    const bool ours = file.starts_with("libupdraft_");
+    const std::string name = base::Text::lower(file);
+    switch (os)
+    {
+    case base::Os::Windows:
+        return name.ends_with(".dll") && (name.starts_with("vcruntime") || name.starts_with("msvcp")) ? name
+                                                                                                      : std::string();
+    case base::Os::MacOS:
+        return file.ends_with(".dylib") && !ours ? file : std::string();
+    case base::Os::Linux:
+        return base::Text::contains(file, ".so") && !ours ? file : std::string();
+    default:
+        return {};
+    }
 }
 
 // Once the agent has ended for a helper that can't run, nothing is updated and the next check does the same again.

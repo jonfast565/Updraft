@@ -2,7 +2,7 @@
 // | File:        OpenPrograms.h                                                                      |
 // | Description: Which programs are open right now, by where their file is.                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent_run/Export.h"
@@ -26,9 +26,6 @@ public:
 
     // The path of one that is running there, other than the process `but`; "" when none is.
     static std::string first(const std::string& folder, std::int64_t but);
-
-private:
-    static std::string comparable(std::string path);
 };
 
 } // namespace updraft::agent

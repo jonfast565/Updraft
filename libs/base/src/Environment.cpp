@@ -7,7 +7,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
-extern char** environ;
+extern "C" char** environ;
 #endif
 namespace updraft::base
 {

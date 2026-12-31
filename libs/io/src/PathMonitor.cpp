@@ -2,23 +2,13 @@
 
 #include "updraft/io/Metered.h"
 
-#ifdef __APPLE__
 #include <Network/Network.h>
 #include <dispatch/dispatch.h>
 #include <atomic>
-#endif
-#if !(defined(__APPLE__)) && (defined(_WIN32))
-#include <windows.h>
-#include <netlistmgr.h>
-#endif
-#if !(defined(__APPLE__)) && !(defined(_WIN32)) && (defined(UPDRAFT_HAVE_SDBUS))
-#include <systemd/sd-bus.h>
-#endif
 
 namespace updraft::io
 {
 
-#ifdef __APPLE__
 PathMonitor::PathMonitor()
     : m_queue(dispatch_queue_create("updraft.metered", DISPATCH_QUEUE_SERIAL)),
       m_monitor(nw_path_monitor_create()),
@@ -35,7 +25,5 @@ PathMonitor::PathMonitor()
     });
     nw_path_monitor_start(m_monitor);
 }
-
-#endif
 
 } // namespace updraft::io

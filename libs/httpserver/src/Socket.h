@@ -2,7 +2,7 @@
 // | File:        Socket.h                                                                            |
 // | Description: The few socket calls the std transport makes, on POSIX and Windows.                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/httpserver/Peer.h"
@@ -16,6 +16,7 @@
 #include <ws2tcpip.h>
 #else
 #include <netdb.h>
+#include <netinet/in.h>
 #include <sys/socket.h>
 #endif
 
@@ -37,11 +38,9 @@ public:
     static void close(int fd);
 
 private:
+    static constexpr std::size_t kMostAtOnce = std::size_t(1) << 30; // Winsock counts in int
+
     static Peer peerOf(const sockaddr_storage& a);
-    static void prepare(int fd); // non-blocking, close-on-exec, no SIGPIPE
-    static bool wouldBlock();
-    static std::string lastError();
-    static bool bindTo(int fd, const addrinfo& where);
 };
 
 } // namespace updraft::http

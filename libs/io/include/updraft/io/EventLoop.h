@@ -3,7 +3,7 @@
 // | Description: A single-threaded run loop on poll(): file-descriptor watchers, one-shot timers and |
 // |              a thread-safe post().                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/io/Export.h"
@@ -21,6 +21,8 @@
 
 namespace updraft::io
 {
+
+class Waker;
 
 // A single-threaded run loop on poll(): file-descriptor watchers, one-shot timers and a thread-safe post().
 // Everything but post() and stop() must be called on the loop's thread (or before run()). poll() is enough for
@@ -53,7 +55,7 @@ private:
         int events;
         FdCallback cb;
     };
-    struct Waker;
+
     using Clock = std::chrono::steady_clock;
 
     int pollTimeoutMs() const;

@@ -1,28 +1,17 @@
 #include "updraft/uds/SystemProbe.h"
 
+#include "system/VersionSource.h"
+
 #include "updraft/uds/Files.h"
 #include "updraft/uds/Registry.h"
 #include "updraft/uds/RegValue.h"
 
-#include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 
 #include <algorithm>
 #include <charconv>
 #include <filesystem>
-
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#else
-#include <sys/utsname.h>
-#endif
-#ifdef __APPLE__
-#include <sys/sysctl.h>
-#endif
 
 namespace updraft::uds
 {
@@ -209,97 +198,12 @@ std::string SystemProbe::newestRuntime(std::string_view listing, const std::stri
 
 std::string SystemProbe::osVersion()
 {
-#if defined(__APPLE__)
-    char buf[64] = {};
-
-    std::size_t len = sizeof buf;
-    if (sysctlbyname("kern.osproductversion", buf, &len, nullptr, 0) != 0)
-    {
-        return {};
-    }
-
-    Segments currentSegments = segments(buf);
-
-    while (!currentSegments.empty() && currentSegments.size() < 3)
-    {
-        currentSegments.push_back(0); // major.minor.patch, as the OS reports it to apps
-    }
-
-    return format(currentSegments);
-#elif defined(_WIN32)
-    using RtlGetVersionFn = LONG(WINAPI*)(OSVERSIONINFOW*);
-    const auto fn = reinterpret_cast<RtlGetVersionFn>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"));
-    OSVERSIONINFOW info{};
-    info.dwOSVersionInfoSize = sizeof info;
-
-    if (!fn || fn(&info) != 0)
-    {
-        return {};
-    }
-
-    return format({ info.dwMajorVersion, info.dwMinorVersion, info.dwBuildNumber });
-#else
-    utsname u{};
-
-    return ::uname(&u) == 0 ? firstVersion(u.release) : std::string();
-#endif
+    return VersionSource::here().osVersion();
 }
-
-#if !defined(__APPLE__) && !defined(_WIN32) && !defined(__HAIKU__)
-namespace
-{
-
-// VERSION_ID from an os-release file, unquoted; "" when absent.
-std::string osReleaseVersion(const std::string& file)
-{
-    const auto text = base::Fs::readFile(file, 64 * 1024);
-
-    if (!text)
-    {
-        return {};
-    }
-
-    for (const std::string& line : base::Text::split(*text, '\n'))
-    {
-        if (!line.starts_with("VERSION_ID="))
-        {
-            continue;
-        }
-
-        std::string part = line.substr(11);
-
-        if (part.size() >= 2 && (part.front() == '"' || part.front() == '\'') && part.back() == part.front())
-        {
-            part = part.substr(1, part.size() - 2);
-        }
-
-        return part;
-    }
-
-    return {};
-}
-
-} // namespace
-#endif
 
 std::string SystemProbe::productVersion()
 {
-#if defined(__APPLE__)
-    const std::string v = osVersion();
-#elif defined(_WIN32)
-    const Segments s = segments(osVersion());
-    const std::string v = s.size() >= 3 && s[0] == 10 ? (s[2] >= 22000 ? "11" : "10") : osVersion();
-#elif defined(__HAIKU__)
-    utsname u{};
-    const std::string v = ::uname(&u) == 0 ? std::string(u.release) : std::string(); // R1~beta6
-#else
-    std::string v = osReleaseVersion("/etc/os-release");
-
-    if (v.empty())
-    {
-        v = osReleaseVersion("/usr/lib/os-release");
-    }
-#endif
+    const std::string v = VersionSource::here().productVersion();
 
     return v.empty() ? "unknown" : v;
 }

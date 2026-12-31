@@ -4,9 +4,9 @@ if(WIN32)
   set(_updraft_idn "")   # there the system does it (WindowsIcu)
 endif()
 # What only the operating system can answer: a class for each, built where it belongs (src/system/SystemCalls.h).
-set(_posix src/system/PosixCalls.cpp src/system/PosixFiles.cpp src/system/PosixProcesses.cpp src/PosixChild.cpp)
+set(_posix src/system/PosixCalls.cpp src/system/PosixFiles.cpp src/system/PosixProcesses.cpp src/system/PosixTrust.cpp src/PosixChild.cpp)
 if(WIN32)
-  set(_system src/system/WindowsCalls.cpp src/system/WindowsFiles.cpp src/system/WindowsProcesses.cpp src/SharedFile.cpp src/WinChild.cpp src/WinSuspender.cpp)
+  set(_system src/system/WindowsCalls.cpp src/system/WindowsFiles.cpp src/system/WindowsProcesses.cpp src/system/WindowsTrust.cpp src/SharedFile.cpp src/WinChild.cpp src/WinSuspender.cpp)
 elseif(APPLE)
   set(_system ${_posix} src/system/MacCalls.cpp)
 elseif(HAIKU)
@@ -15,7 +15,7 @@ else()
   set(_system ${_posix} src/system/LinuxCalls.cpp)
 endif()
 updraft_add_library(base STATIC_TWIN
-  SOURCES ${_system} src/system/SystemCalls.cpp src/Text.cpp src/CaseMap.cpp src/TextCase.cpp include/updraft/base/Text.h src/Regex.cpp src/Wildcard.cpp include/updraft/base/Regex.h include/updraft/base/Checked.h src/Grammar.cpp src/Version.cpp src/VersionRange.cpp include/updraft/base/Version.h include/updraft/base/VersionRange.h
+  SOURCES ${_system} src/system/SystemCalls.cpp src/system/PathTrust.cpp src/Text.cpp src/CaseMap.cpp src/TextCase.cpp include/updraft/base/Text.h src/Regex.cpp src/Wildcard.cpp include/updraft/base/Regex.h include/updraft/base/Checked.h src/Grammar.cpp src/Version.cpp src/VersionRange.cpp include/updraft/base/Version.h include/updraft/base/VersionRange.h
           src/BuildVersion.cpp include/updraft/base/BuildVersion.h
           src/Decimal.cpp src/Json.cpp src/Parser.cpp src/Writer.cpp include/updraft/base/Json.h include/updraft/base/JsonParseOptions.h
           src/Fs.cpp src/ScratchDir.cpp include/updraft/base/Fs.h include/updraft/base/ScratchDir.h src/Time.cpp include/updraft/base/Time.h

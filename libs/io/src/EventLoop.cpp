@@ -1,120 +1,15 @@
 #include "updraft/io/EventLoop.h"
 
+#include "system/Waker.h"
+
 #include <algorithm>
-#include <stdexcept>
 #include <utility>
-
-#ifdef _WIN32
-#include <winsock2.h>
-#include <ws2tcpip.h>
-using PollFd = WSAPOLLFD;
-
-static int pollFds(PollFd* fds, std::size_t n, int timeout)
-{
-    return WSAPoll(fds, ULONG(n), timeout);
-}
-#else
-#include <cerrno>
-#include <fcntl.h>
-#include <poll.h>
-#include <unistd.h>
-using PollFd = pollfd;
-
-static int pollFds(PollFd* fds, std::size_t n, int timeout)
-{
-    return ::poll(fds, nfds_t(n), timeout);
-}
-#endif
 
 namespace updraft::io
 {
 
-// Wakes a blocked poll() from another thread: a self-pipe on POSIX, a loopback UDP socket on Windows.
-struct EventLoop::Waker
-{
-    int readFd = -1;
-    int writeFd = -1;
-
-    Waker()
-    {
-#ifdef _WIN32
-        WSADATA wsa;
-
-        WSAStartup(MAKEWORD(2, 2), &wsa);
-
-        SOCKET result = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-        sockaddr_in address{};
-        address.sin_family = AF_INET;
-        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        int len = sizeof address;
-
-        ::bind(result, reinterpret_cast<sockaddr*>(&address), sizeof address);
-        ::getsockname(result, reinterpret_cast<sockaddr*>(&address), &len);
-        ::connect(result, reinterpret_cast<sockaddr*>(&address), sizeof address);
-
-        u_long nb = 1;
-
-        ioctlsocket(result, FIONBIO, &nb);
-        readFd = writeFd = int(result);
-#else
-        int fds[2];
-
-        if (::pipe(fds) != 0)
-        {
-            throw std::runtime_error("cannot create the event loop's wake pipe");
-        }
-
-        for (int fd : fds)
-        {
-            ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) | O_NONBLOCK);
-            ::fcntl(fd, F_SETFD, FD_CLOEXEC);
-        }
-
-        readFd = fds[0];
-        writeFd = fds[1];
-#endif
-    }
-
-    ~Waker()
-    {
-#ifdef _WIN32
-        ::closesocket(SOCKET(readFd));
-        WSACleanup();
-#else
-        ::close(readFd);
-        ::close(writeFd);
-#endif
-    }
-
-    void wake() const
-    {
-        const char b = 1;
-
-#ifdef _WIN32
-        ::send(SOCKET(writeFd), &b, 1, 0);
-#else
-        [[maybe_unused]] const auto n = ::write(writeFd, &b, 1); // a full pipe already wakes the loop
-#endif
-    }
-
-    void drain() const
-    {
-        char buf[64];
-
-#ifdef _WIN32
-        while (::recv(SOCKET(readFd), buf, sizeof buf, 0) > 0)
-        {
-        }
-#else
-        while (::read(readFd, buf, sizeof buf) > 0)
-        {
-        }
-#endif
-    }
-};
-
 EventLoop::EventLoop()
-    : m_waker(std::make_unique<Waker>())
+    : m_waker(Waker::make())
 {}
 
 EventLoop::~EventLoop() = default;
@@ -260,7 +155,7 @@ void EventLoop::run()
     while (!m_stop)
     {
         fds.assign(1, PollFd{});
-        fds[0].fd = decltype(fds[0].fd)(m_waker->readFd);
+        fds[0].fd = decltype(fds[0].fd)(m_waker->readFd());
         fds[0].events = POLLIN;
         ids.assign(1, 0);
 
@@ -274,7 +169,7 @@ void EventLoop::run()
             ids.push_back(id);
         }
 
-        const int n = pollFds(fds.data(), fds.size(), pollTimeoutMs());
+        const int n = m_waker->poll(fds.data(), fds.size(), pollTimeoutMs());
         if (n < 0)
         {
             continue; // EINTR; anything else shows up again on the next round

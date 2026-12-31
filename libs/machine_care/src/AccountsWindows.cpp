@@ -1,14 +1,9 @@
 #include "NetList.h"
-#include "WindowsAccounts.h"
-#ifdef _WIN32
 #include "updraft/base/Text.h"
 #include "updraft/machine_care/AccountSystem.h"
-#endif
+#include "WindowsAccounts.h"
 
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
-#endif
 #include <windows.h>
 #include <lm.h>
 #include <sddl.h>
@@ -17,28 +12,20 @@
 #include <set>
 #include <string>
 #include <vector>
-#endif
 
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
 // The Windows part of AccountSystem: the local accounts, and who is in Administrators, a group found by its SID because
 // its name is translated.
 
-#endif
-#endif
 namespace updraft::agent
 {
 
-#ifdef _WIN32
 using Is = AccountReport::Is;
 using Op = fleet::AccountChange::Op;
 using Fixed = AccountReport::Fixed;
-#endif
 
 namespace
 {
 
-#ifdef _WIN32
 std::string narrow(const wchar_t* s)
 {
     return s ? base::Text::fromUtf16(std::u16string(reinterpret_cast<const char16_t*>(s))) : std::string();
@@ -175,11 +162,8 @@ bool domainController()
     return (info.begin()->sv101_type & (SV_TYPE_DOMAIN_CTRL | SV_TYPE_DOMAIN_BAKCTRL)) != 0;
 }
 
-#endif
-
 }
 
-#ifdef _WIN32
 AccountReport WindowsAccounts::read()
 {
     AccountReport out;
@@ -276,7 +260,5 @@ std::unique_ptr<AccountSystem> AccountSystem::host(const Cancelled&)
 {
     return std::make_unique<WindowsAccounts>();
 }
-
-#endif
 
 } // namespace updraft::agent

@@ -6,6 +6,9 @@
 #include "updraft/io/ProxyRules.h"
 #include "updraft/io/SystemProxy.h"
 #ifdef __APPLE__
+#include "updraft/io/MacProxy.h"
+#endif
+#ifdef __APPLE__
 #include "support/ElapsedTimer.h"
 #endif
 
@@ -225,7 +228,7 @@ public:
         CFRelease(items[0]);
         CFRelease(items[1]);
 
-        const ProxySettings settings = io::SystemProxy::fromDictionary(dictionary);
+        const ProxySettings settings = io::MacProxy::fromDictionary(dictionary);
 
         CFRelease(dictionary);
         UPDRAFT_COMPARE(settings.http, std::optional(httpProxy("web.corp", 3128)));
@@ -236,7 +239,7 @@ public:
         REQUIRE(settings.pacUrl.empty());
         UPDRAFT_COMPARE(ProxyRules::choose(settings, "https://example.com/"),
                         ProxyChoice::via(socks("socks.corp", 1080)));
-        UPDRAFT_COMPARE(io::SystemProxy::fromDictionary(nullptr), ProxySettings{});
+        UPDRAFT_COMPARE(io::MacProxy::fromDictionary(nullptr), ProxySettings{});
     }
 
     // This machine's own settings, whatever they are, decide consistently with the rules.
@@ -246,7 +249,7 @@ public:
 
         REQUIRE(dictionary);
 
-        const ProxySettings settings = io::SystemProxy::fromDictionary(dictionary);
+        const ProxySettings settings = io::MacProxy::fromDictionary(dictionary);
 
         CFRelease(dictionary);
 
@@ -269,15 +272,15 @@ public:
     {
         const std::string pac = url("/proxy.pac");
 
-        UPDRAFT_COMPARE(io::SystemProxy::runPac(pac, "http://via.example/a", std::chrono::seconds(10)),
+        UPDRAFT_COMPARE(io::MacProxy::runPac(pac, "http://via.example/a", std::chrono::seconds(10)),
                         ProxyChoice::via(httpProxy("10.1.2.3", 3128)));
-        UPDRAFT_COMPARE(io::SystemProxy::runPac(pac, "https://socks.example/a", std::chrono::seconds(10)),
+        UPDRAFT_COMPARE(io::MacProxy::runPac(pac, "https://socks.example/a", std::chrono::seconds(10)),
                         ProxyChoice::via(socks("10.1.2.4", 1080)));
-        UPDRAFT_COMPARE(io::SystemProxy::runPac(pac, "http://other.example/", std::chrono::seconds(10)),
+        UPDRAFT_COMPARE(io::MacProxy::runPac(pac, "http://other.example/", std::chrono::seconds(10)),
                         ProxyChoice::direct());
-        UPDRAFT_COMPARE(io::SystemProxy::runPac(url("/missing.pac"), "http://via.example/", std::chrono::seconds(10)),
+        UPDRAFT_COMPARE(io::MacProxy::runPac(url("/missing.pac"), "http://via.example/", std::chrono::seconds(10)),
                         ProxyChoice::direct());
-        UPDRAFT_COMPARE(io::SystemProxy::runPac("not a url", "http://via.example/", std::chrono::seconds(10)),
+        UPDRAFT_COMPARE(io::MacProxy::runPac("not a url", "http://via.example/", std::chrono::seconds(10)),
                         ProxyChoice::direct());
     }
 
@@ -286,9 +289,8 @@ public:
         ::updraft::test::ElapsedTimer t;
 
         t.start();
-        UPDRAFT_COMPARE(
-            io::SystemProxy::runPac(url("/slow.pac"), "http://via.example/", std::chrono::milliseconds(300)),
-            ProxyChoice::direct());
+        UPDRAFT_COMPARE(io::MacProxy::runPac(url("/slow.pac"), "http://via.example/", std::chrono::milliseconds(300)),
+                        ProxyChoice::direct());
         REQUIRE_MESSAGE(t.elapsed() < 3000, (std::to_string(t.elapsed())).c_str());
     }
 #endif

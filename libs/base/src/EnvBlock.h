@@ -13,7 +13,7 @@
 #include <vector>
 
 #ifndef _WIN32
-extern char** environ;
+extern "C" char** environ;
 #endif
 namespace updraft::base
 {

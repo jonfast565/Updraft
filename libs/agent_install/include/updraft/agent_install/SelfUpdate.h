@@ -10,6 +10,7 @@
 #pragma once
 #include "updraft/agent_install/Export.h"
 #include "updraft/base/Json.h"
+#include "updraft/base/Os.h"
 #include "updraft/io/Timer.h"
 #include "updraft/state/JobRecord.h"
 #include "updraft/state/ProductRecord.h"
@@ -59,6 +60,7 @@ private:
     bool prepareDir(const selfswap::SwapDir& dir, std::string* err) const;
     static bool keepPrevious(const selfswap::SwapPlan& plan, const selfswap::SwapDir& dir, std::string* err);
     static std::vector<std::string> runtimeFiles(const std::string& dir);
+    static std::string runtimeFile(base::Os os, const std::string& file); // what it is copied as; "" for others
     static bool runsHere(const selfswap::SwapDir& dir, std::string* err);
     static bool startHelper(const selfswap::SwapDir& dir);
     bool trusted(const selfswap::SwapDir& dir);

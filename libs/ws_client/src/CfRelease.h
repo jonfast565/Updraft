@@ -3,21 +3,14 @@
 // | Description: On a Mac, the deleter that releases the Core Foundation objects used by the         |
 // |              WebSocket client.                                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#ifdef __APPLE__
 #include <Security/Security.h>
-#endif
-#if !(defined(__APPLE__)) && (defined(_WIN32))
-#include <windows.h>
-#include <wincrypt.h>
-#endif
 
 namespace updraft::ws
 {
 
-#ifdef __APPLE__
 struct CfRelease
 {
     void operator()(const void* p) const
@@ -28,7 +21,5 @@ struct CfRelease
         }
     }
 };
-
-#endif
 
 } // namespace updraft::ws

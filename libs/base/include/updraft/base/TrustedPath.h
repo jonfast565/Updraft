@@ -3,7 +3,7 @@
 // | Description: Files and directories that a privileged agent reads configuration from, keeps state |
 // |              in, or executes from must be controlled by that agent alone.                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
@@ -40,10 +40,6 @@ public:
     // Whether a program there is safe to start as the administrator: links followed, neither it nor a folder above it
     // can be changed by anybody else. Only for POSIX; on Windows always true.
     static bool onlyAdministratorsChange(const std::string& path);
-
-private:
-    static bool fail(std::string* why, std::string m);
-    static bool createDirs(const std::string& dir);
 };
 
 } // namespace updraft::base

@@ -70,7 +70,7 @@ add_executable(updraft-testchild support/TestChild.cpp)
 
 find_package(OpenSSL 3 REQUIRED)   # TlsSockets.h, the suites' TLS client; found once in libs/tls_openssl
 add_library(updraft_testsupport STATIC support/TestHttpServer.cpp support/TestHttpServer.h support/FakeGitHub.cpp support/FakeGitHub.h support/StaticHost.cpp support/StaticHost.h support/TestUtil.h support/TestDownloads.cpp support/TestDownloads.h
-            ${PROJECT_SOURCE_DIR}/libs/httpserver/src/Socket.cpp)
+            ${PROJECT_SOURCE_DIR}/libs/httpserver/src/Socket.cpp ${PROJECT_SOURCE_DIR}/libs/httpserver/src/system/SocketCalls.cpp ${PROJECT_SOURCE_DIR}/libs/httpserver/src/system/$<IF:$<BOOL:${WIN32}>,WindowsSockets,PosixSockets>.cpp)
 # The test server uses httpserver's portable socket calls, which the library keeps private.
 target_include_directories(updraft_testsupport PRIVATE ${PROJECT_SOURCE_DIR}/libs/httpserver/src)
 target_link_libraries(updraft_testsupport PUBLIC updraft_doctest Updraft::base Updraft::io Updraft::io_curl Updraft::httpserver Updraft::transfer Updraft::certs Updraft::sealed_script)

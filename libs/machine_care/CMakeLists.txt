@@ -1,7 +1,7 @@
 updraft_add_library(machine_care
   SOURCES
  src/ServiceManager.cpp src/services/HaikuService.cpp src/services/LaunchdService.cpp src/services/SystemdService.cpp src/services/WindowsService.cpp src/StoredValues.cpp include/updraft/machine_care/StoredValues.h include/updraft/machine_care/ServiceSpec.h include/updraft/machine_care/ServiceManager.h
-          src/AccountSystem.cpp src/MacAccounts.cpp src/LinuxAccounts.cpp src/AccountsWindows.cpp include/updraft/machine_care/AccountSystem.h include/updraft/machine_care/LinuxAccounts.h include/updraft/machine_care/MacAccounts.h src/SudoRules.cpp include/updraft/machine_care/SudoRules.h src/AccountKeeper.cpp include/updraft/machine_care/AdminTerms.h src/AdminTerms.cpp include/updraft/machine_care/AccountKeeper.h
+          src/AccountSystem.cpp src/MacAccounts.cpp src/LinuxAccounts.cpp include/updraft/machine_care/AccountSystem.h include/updraft/machine_care/LinuxAccounts.h include/updraft/machine_care/MacAccounts.h src/SudoRules.cpp include/updraft/machine_care/SudoRules.h src/AccountKeeper.cpp include/updraft/machine_care/AdminTerms.h src/AdminTerms.cpp include/updraft/machine_care/AccountKeeper.h
 
 
 
@@ -14,5 +14,6 @@ updraft_add_library(machine_care
               Updraft::io Updraft::manage
   PRIVATE_LIBS Updraft::bundle)
 if(WIN32)
+  target_sources(updraft_machine_care PRIVATE src/AccountsWindows.cpp)
   target_link_libraries(updraft_machine_care PRIVATE ole32 oleaut32 advapi32 iphlpapi ws2_32 netapi32 wevtapi)
 endif()

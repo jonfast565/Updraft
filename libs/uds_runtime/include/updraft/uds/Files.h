@@ -2,7 +2,7 @@
 // | File:        Files.h                                                                             |
 // | Description: Filesystem steps shared by ops and undo actions.                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/uds_runtime/Export.h"
@@ -96,21 +96,15 @@ public:
     // A folder for that: one that somebody else put there under the name is thrown away first.
     static bool makeRootOwnedDir(const std::string& dir, std::string* err);
     static void guardForTests(bool on); // as if this process were root and its user somebody else
+    static std::string absoluteFolderOf(const std::string& path);
+    static bool fail(std::string* err, const std::string& why); // false, with the reason in *err
 
 private:
-    static bool fail(std::string* err, const std::string& why);
-    static std::string absoluteFolderOf(const std::string& path);
     static std::string canonical(const std::string& p);
 
     static bool renameOver(const std::string& from, const std::string& to, std::string* err);
-#ifndef _WIN32
-    static void emptyAndRemove(const std::string& path);
-#endif
-    class Source;
-    static std::string doubtAbout(const Source& in, const std::string& path);
     static bool read(const std::string& path, std::int64_t maxBytes, bool rootOwned, std::string* out,
                      std::string* err);
-    static bool copy(const std::string& from, const std::string& to, bool rootOwned, std::string* err);
 };
 
 } // namespace updraft::uds
