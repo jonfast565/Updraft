@@ -1,9 +1,14 @@
 #include "FactSource.h"
 
-#include "HaikuFacts.h"
-#include "LinuxFacts.h"
-#include "MacFacts.h"
+#if defined(_WIN32)
 #include "WindowsFacts.h"
+#elif defined(__APPLE__)
+#include "MacFacts.h"
+#elif defined(__HAIKU__)
+#include "HaikuFacts.h"
+#else
+#include "LinuxFacts.h"
+#endif
 
 namespace updraft::agent
 {

@@ -1,9 +1,14 @@
 #include "ProcessSource.h"
 
-#include "HaikuProcesses.h"
-#include "LinuxProcesses.h"
-#include "MacProcesses.h"
+#if defined(_WIN32)
 #include "WindowsProcesses.h"
+#elif defined(__APPLE__)
+#include "MacProcesses.h"
+#elif defined(__HAIKU__)
+#include "HaikuProcesses.h"
+#else
+#include "LinuxProcesses.h"
+#endif
 
 namespace updraft::manage
 {
