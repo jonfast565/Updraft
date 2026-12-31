@@ -1,24 +1,18 @@
 #include "FleetServer.h"
 
-#include "AbilityStore.h"
-
 #include "AdminTermStore.h"
 #include "DataCopies.h"
 
-#include "FleetFields.h"
+#include "HelpStore.h"
 #include "MachineSorting.h"
-#include "RolloutResults.h"
+#include "Replies.h"
 #include "updraft/accounts/OAuthAddress.h"
 #include "updraft/base/BuildVersion.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/ServiceLog.h"
-#include "updraft/base/Text.h"
 #include "updraft/base/TrustedPath.h"
-#include "updraft/fleet/RuleLanguage.h"
-#include "updraft/fleet/RuleParser.h"
 
-#include <cstdlib>
 #include <iostream>
 
 using updraft::base::Json;
@@ -163,6 +157,7 @@ bool FleetServer::start(std::string* err)
     }
 
     startLive();
+    makeApis();
 
     if (!startListening(err))
     {
@@ -215,7 +210,7 @@ bool FleetServer::startApprovers(std::string* err)
     {
         std::string id;
 
-        return push(envelope, {}, now, &id);
+        return m_commandsApi->push(envelope, {}, now, &id);
     };
 
     m_automation = std::make_unique<AutomationApprover>(*m_db, m_trust, *m_audit, *m_commands,
@@ -336,6 +331,83 @@ void FleetServer::startLive()
     m_metrics = std::make_unique<FleetMetrics>(m_opt.metricsToken, m_lock, *m_db, *m_machines, countAgents);
 }
 
+// What answers the requests, once there is all that it needs
+void FleetServer::makeApis()
+{
+    const auto oldPort = [this]
+    {
+        return oldClientsPort();
+    };
+
+    const auto keep = [this](const std::string& body)
+    {
+        const std::lock_guard lock(m_bodiesLock);
+
+        m_bodies.push_back(body);
+    };
+
+    m_machineDoor = std::make_unique<MachineDoor>(MachineDoor::Around
+    {
+        *m_db,
+        *m_register,
+        *m_machines,
+        *m_reports,
+        *m_removed,
+        *m_commands,
+        *m_settings,
+        *m_alerts,
+        m_desk,
+        m_updates,
+        *m_live,
+        m_opt.keepBodies ? keep : std::function<void(const std::string&)>()
+    });
+    m_machinesApi = std::make_unique<MachinesApi>(MachinesApi::Around
+    {
+        *m_db,
+        *m_accounts,
+        *m_register,
+        *m_machines,
+        *m_care,
+        *m_assignments,
+        *m_audit,
+        *m_alerts,
+        *m_live,
+        m_opt.retention,
+        oldPort
+    });
+    m_commandsApi = std::make_unique<CommandsApi>(CommandsApi::Around
+    {
+        *m_commands,
+        *m_pending,
+        *m_drafts,
+        *m_automation,
+        *m_removed,
+        m_trust,
+        *m_audit,
+        m_desk,
+        *m_live,
+        m_opt.retention
+    });
+    m_resultsApi = std::make_unique<ResultsApi>(ResultsApi::Around
+    {
+        *m_db,
+        *m_commands,
+        *m_removed,
+        *m_audit
+    });
+    m_signingApi = std::make_unique<SigningApi>(
+        SigningApi::Around
+        {
+            *m_approver,
+            *m_trustDesk,
+            *m_settings,
+            *m_repository,
+            m_follower,
+            *m_news,
+            *m_live
+        });
+}
+
 bool FleetServer::startListening(std::string* err)
 {
     if (!m_updates.start(m_opt.updates, m_opt.http, err))
@@ -347,7 +419,7 @@ bool FleetServer::startListening(std::string* err)
 
     const auto onMachineAnswer = [this](const Request& request)
     {
-        return answerMachine(request);
+        return m_machineDoor->answer(request);
     };
 
     m_old = std::make_unique<OldClients>(m_lock, *m_approver, *m_register, m_updates, m_desk, onMachineAnswer);
@@ -414,8 +486,8 @@ void FleetServer::startHousekeeper()
         m_approver->tick(Time::now());
         m_automation->tick(Time::now());
         m_repository->tick(Time::now());
-        tellOfUpdates(); // updraftctl may have written there itself
-        followAssignments();
+        m_signingApi->tellOfUpdates(); // updraftctl may have written there itself
+        m_machinesApi->followAssignments();
     };
 
     m_housekeeper = std::make_unique<Housekeeper>(m_lock, *m_retention, *m_audit, m_export.get(), onHousekeeping);
@@ -579,14 +651,6 @@ void FleetServer::exclusively(const std::function<void()>& f)
     f();
 }
 
-Json FleetServer::message(bool ok, const std::string& text)
-{
-    Json json;
-
-    json.set("message", text).set("ok", ok);
-    return json;
-}
-
 void FleetServer::handle(const ResponderPtr& s, const Request& r)
 {
     if (r.path == "/health")
@@ -609,7 +673,7 @@ void FleetServer::handle(const ResponderPtr& s, const Request& r)
 
     std::lock_guard lock(m_lock);
 
-    if (r.path.starts_with("/v1/") && handleMachine(s, r))
+    if (r.path.starts_with("/v1/") && m_machineDoor->handle(s, r))
     {
         return;
     }
@@ -617,7 +681,7 @@ void FleetServer::handle(const ResponderPtr& s, const Request& r)
     if (r.path == "/metrics" && m_metrics)
     {
         m_audit->requestRefused(AuditLog::Refusal::Token, r.path, "wrong or missing metrics token", Time::now());
-        return s->sendJson(401, message(false, "metrics token required"));
+        return s->sendJson(401, Replies::message(false, "metrics token required"));
     }
 
     if (r.path == McpDoor::kPath && m_mcp)
@@ -637,7 +701,7 @@ void FleetServer::handle(const ResponderPtr& s, const Request& r)
 
     if (r.path.rfind("/admin/", 0) != 0)
     {
-        return s->sendJson(404, message(false, "not found"));
+        return s->sendJson(404, Replies::message(false, "not found"));
     }
 
     handleCaller(s, r, m_accounts->whoIs(r));
@@ -690,148 +754,27 @@ void FleetServer::handleAdmitted(const ResponderPtr& s, const Request& r, const 
         return handleDeskTicket(s, r, caller);
     }
 
-    if (handleEnrolment(s, r, caller) || m_alerts->handle(s, r, caller.label()) ||
-        m_help->handle(s, r, caller.label()) || handleCare(s, r, caller) || handleAssignments(s, r, caller) ||
-        handleSorting(s, r, caller) || handleSigning(s, r, caller) || handleSettings(s, r, caller) ||
-        handleRepository(s, r, caller))
+    if (m_machinesApi->handle(s, r, caller) || m_alerts->handle(s, r, caller.label()) ||
+        m_help->handle(s, r, caller.label()) || m_signingApi->handle(s, r, caller) ||
+        m_commandsApi->handle(s, r, caller) || m_resultsApi->handle(s, r))
     {
         return;
     }
 
-    if (r.path.rfind("/admin/", 0) == 0 && r.path != "/admin/fleet" && handleAdmin(s, r, caller))
+    if (r.path == "/admin/trust" && r.method == "GET")
     {
-        return;
+        // for the consoles, which check it against the root they were given
+        const Json trust = m_updates.trustAfter(r.query.value("seen"));
+
+        return s->sendJson(200, trust.isNull() ? Json(Json::Object{}) : Json().set("trust", trust));
     }
 
-    if (r.path == "/admin/fleet")
+    if (r.path == "/admin/desk")
     {
-        return handleFleet(s, r);
+        return handleDesk(s, r);
     }
 
-    s->sendJson(404, message(false, "not found"));
-}
-
-// Everything a machine sends but its first request is signed with its key: what it may do depends on who it is.
-bool FleetServer::handleMachine(const ResponderPtr& s, const Request& r)
-{
-    const bool mine = r.path == "/v1/report" || r.path == "/v1/live" || r.path == "/v1/renew";
-    if (!mine && r.path != "/v1/enrol")
-    {
-        return false;
-    }
-
-    if (r.method != "POST" && r.path != "/v1/live")
-    {
-        s->sendJson(405, message(false, "use POST"));
-        return true;
-    }
-
-    const auto answer = [&s](const ServerApprover::Answer& a)
-    {
-        s->sendJson(a.status, a.body, { { "Cache-Control", "no-store" } });
-        return true;
-    };
-
-    if (r.path != "/v1/live")
-    {
-        return answer(answerMachine(r));
-    }
-
-    const auto who = m_register->admit(r, Time::now());
-
-    if (who.machine.empty())
-    {
-        return answer(who.answer);
-    }
-
-    handleLive(s, r, who.machine);
-    return true;
-}
-
-ServerApprover::Answer FleetServer::answerMachine(const Request& r)
-{
-    const auto now = Time::now();
-
-    const auto body = [&r]
-    {
-        return HttpServer::parseObject(r.body).value_or(Json());
-    };
-
-    if (r.path == "/v1/enrol")
-    {
-        return m_register->enrol(body(), now);
-    }
-
-    const auto who = m_register->admit(r, now);
-
-    if (who.machine.empty())
-    {
-        return who.answer;
-    }
-
-    return r.path == "/v1/renew" ? m_register->renew(who.machine, body(), now) : takeReport(r, who.machine);
-}
-
-// Who may join, and which key each machine has (MachineRegister.h).
-bool FleetServer::handleEnrolment(const ResponderPtr& s, const Request& r, const Caller& caller)
-{
-    static const std::string codes = "/admin/enrolment/codes";
-    static const std::string machines = "/admin/machines/";
-    const auto body = r.method == "POST" ? HttpServer::parseObject(r.body).value_or(Json()) : Json();
-    const auto now = Time::now();
-    std::optional<ServerApprover::Answer> answer;
-
-    if (r.path == "/admin/enrolment")
-    {
-        answer = m_register->list(now);
-
-        if (oldClientsPort())
-        {
-            answer->body.set("old_port", std::int64_t(oldClientsPort())); // where a console sends old systems
-        }
-    }
-    else if (r.path == codes)
-    {
-        answer = m_register->addCode(body, caller.label(), now);
-    }
-    else if (r.path.starts_with(codes + '/'))
-    {
-        answer = m_register->removeCode(r.path.substr(codes.size() + 1), now);
-    }
-    else if (r.method == "POST" && r.path.starts_with(machines))
-    {
-        const std::string rest = r.path.substr(machines.size());
-        const std::string machine = rest.substr(0, rest.find('/'));
-        const std::string what = rest.substr(std::min(rest.size(), machine.size() + 1));
-
-        if (what == "vouch")
-        {
-            answer = m_register->vouch(machine, body, now);
-        }
-
-        // Whoever joins under this id next gets a certificate that the server signs, and what this machine was to get.
-        const MayApprove approves = m_accounts->mayApprove(caller);
-        if (what == "access" && body["access"].asString() == "again" && !approves.why.empty())
-        {
-            answer = { 403, Json(approves.hint).set("message", approves.why).set("ok", false) };
-        }
-        else if (what == "access")
-        {
-            answer = m_register->access(machine, body, now);
-        }
-
-        if (what == "access")
-        {
-            m_live->machineChanged();
-        }
-    }
-
-    if (answer)
-    {
-        s->sendJson(answer->status, answer->body, { { "Cache-Control", "no-store" } });
-    }
-
-    return answer.has_value();
+    s->sendJson(404, Replies::message(false, "not found"));
 }
 
 AccountsApi::Options FleetServer::accountOptions()
@@ -992,249 +935,11 @@ void FleetServer::recheckDesktops()
     m_desk.recheck(stillAllowed);
 }
 
-// What the server signs, and who may (ServerApprover.h, TrustDesk.h). Who may ask was decided at the door.
-bool FleetServer::handleSigning(const ResponderPtr& s, const Request& r, const Caller& caller)
-{
-    static const std::string one = "/admin/requests/";
-    const auto body = r.method == "POST" ? HttpServer::parseObject(r.body).value_or(Json()) : Json();
-    const auto now = Time::now();
-    std::optional<ServerApprover::Answer> answer;
-
-    if (r.path == "/admin/signer")
-    {
-        answer = r.method == "GET"
-                     ? ServerApprover::Answer{ 200, Json().set("signer", m_approver->state(now)).set("ok", true) }
-                     : m_approver->replace(body["replace"].asString(), now);
-    }
-    else if (r.path == "/admin/policy")
-    {
-        answer = m_approver->changePolicy(body, caller.label(), now);
-    }
-    else if (r.path == "/admin/catalog")
-    {
-        const std::string missing = m_repository->missingIcon(body["changes"]);
-
-        answer = missing.empty() ? m_approver->changeCatalog(body, caller.label(), now)
-                                 : ServerApprover::Answer{ 400, message(false, missing) };
-
-        if (answer->status == 200)
-        {
-            m_live->changed({ "software" });
-        }
-    }
-    else if (r.path == "/admin/requests")
-    {
-        answer = r.method == "GET" ? m_trustDesk->round() : m_trustDesk->ask(body, caller.label(), now);
-    }
-    else if (r.path.starts_with(one))
-    {
-        answer = m_trustDesk->withdraw(r.path.substr(one.size()), now);
-    }
-    else if (r.path == "/admin/trust" && r.method == "POST")
-    {
-        answer = m_trustDesk->publish(body, now);
-    }
-
-    if (answer && r.method != "GET" && answer->status == 200)
-    {
-        tellOfUpdates();
-    }
-
-    if (answer)
-    {
-        s->sendJson(answer->status, answer->body, { { "Cache-Control", "no-store" } });
-    }
-
-    return answer.has_value();
-}
-
 void FleetServer::lookForUpdates()
 {
     const std::lock_guard guard(m_lock);
 
-    tellOfUpdates();
-}
-
-void FleetServer::tellOfUpdates()
-{
-    if (!m_news->look())
-    {
-        return;
-    }
-
-    m_live->updatesChanged();
-
-    if (m_follower)
-    {
-        m_follower->look();
-    }
-}
-
-// Tags and notes of machines, and what else looks after them. Tags can decide who gets which software.
-bool FleetServer::handleCare(const ResponderPtr& s, const Request& r, const Caller& caller)
-{
-    if (!m_care->handle(s, r, { caller.label(), m_accounts->mayApprove(caller) }))
-    {
-        return false;
-    }
-
-    if (r.method != "GET")
-    {
-        followAssignments();
-    }
-
-    return true;
-}
-
-// The machines are told by their settings, which the server signs when they ask for them.
-bool FleetServer::handleAssignments(const ResponderPtr& s, const Request& r, const Caller& caller)
-{
-    if (!Assignments::owns(r.path))
-    {
-        return false;
-    }
-
-    const auto body = r.method == "GET" ? Json() : HttpServer::parseObject(r.body).value_or(Json());
-    const auto handle = m_assignments->handle(r.method, r.path, body, caller.label(), Time::now());
-
-    if (r.method != "GET" && handle.status == 200 && r.path != "/admin/assignments/preview")
-    {
-        m_live->changed({ "assignments" });
-        m_live->settingsChanged();
-    }
-
-    s->sendJson(handle.status, handle.body, { { "Cache-Control", "no-store" } });
-    return true;
-}
-
-void FleetServer::followAssignments()
-{
-    if (!m_assignments->tick(Time::now()))
-    {
-        return;
-    }
-
-    m_live->changed({ "assignments" });
-    m_live->settingsChanged();
-}
-
-// What the machines are sorted by. Their settings follow from it.
-bool FleetServer::handleSorting(const ResponderPtr& s, const Request& r, const Caller& caller)
-{
-    if (!MachineSorting::owns(r.path))
-    {
-        return false;
-    }
-
-    const bool read = r.method == "GET";
-    const auto body = read ? Json() : HttpServer::parseObject(r.body).value_or(Json());
-    const auto handle =
-        MachineSorting(*m_db, *m_audit)
-            .handle(r.method, r.path, body, caller.label(), read ? std::set<std::string>() : m_machines->known(),
-                    m_accounts->mayApprove(caller), Time::now());
-
-    if (!read && handle.status == 200)
-    {
-        m_live->changed({ "machines", "compliance", "sorting" });
-        m_alerts->lookAgain();
-        followAssignments();
-        m_live->settingsChanged();
-    }
-
-    s->sendJson(handle.status, handle.body, { { "Cache-Control", "no-store" } });
-    return true;
-}
-
-// Releases and icons (Repository.h), and where releases are fetched from (ReleaseFollower.h).
-bool FleetServer::handleRepository(const ResponderPtr& s, const Request& r, const Caller& caller)
-{
-    const auto now = Time::now();
-    auto handle = std::optional<Repository::Answer>();
-
-    if (r.path == "/admin/releases/check" || r.path == "/admin/releases/source")
-    {
-        handle = m_follower ? m_follower->handle(r.method, r.path, HttpServer::parseObject(r.body).value_or(Json()),
-                                                 caller.label(), now)
-                            : Repository::Answer
-                            {
-                                409, message(false, "This server hands out no updates, or has no "
-                                                    "root certificate (--updates, --root).")
-                            };
-    }
-
-    if (!handle)
-    {
-        handle = m_repository->handle(r.method, r.path, r.query.value("at"), r.body, now);
-    }
-
-    if (handle && m_follower && handle->status == 200 && r.path == "/admin/releases")
-    {
-        handle->body.set("followed", m_follower->state(now));
-    }
-
-    if (const auto parts = updraft::base::Text::split(r.path, '/'); handle && m_follower && handle->status == 200 &&
-                                                                    r.method == "DELETE" && parts.size() == 5 &&
-                                                                    parts[2] == "releases")
-    {
-        m_follower->removed(parts[3], parts[4]);
-    }
-
-    if (handle)
-    {
-        s->sendJson(handle->status, handle->body, { { "Cache-Control", "no-store" } });
-    }
-
-    return handle.has_value();
-}
-
-// What the machines are set to (SettingsDesk.h).
-bool FleetServer::handleSettings(const ResponderPtr& s, const Request& r, const Caller& caller)
-{
-    static const std::string all = "/admin/machine-settings";
-    static const std::string one = all + "/machines/";
-
-    if (r.path != all && !r.path.starts_with(all + '/'))
-    {
-        return false;
-    }
-
-    const auto body = r.method == "GET" ? Json() : HttpServer::parseObject(r.body).value_or(Json());
-    const auto now = Time::now();
-
-    ServerApprover::Answer answer
-    {
-        404,
-        message(false, "not found")
-    };
-
-    if (r.path == all)
-    {
-        answer = r.method == "GET" ? m_settings->list(now) : m_settings->change(body, caller.label(), now);
-    }
-    else if (r.path == all + "/states")
-    {
-        answer = m_settings->states();
-    }
-    else if (r.path == all + "/waiting")
-    {
-        answer = m_settings->waiting(now);
-    }
-    else if (r.path == all + "/signed")
-    {
-        answer = m_settings->takeApproved(body, caller.label(), now);
-    }
-    else if (r.path.starts_with(one))
-    {
-        answer = m_settings->machine(r.path.substr(one.size()));
-    }
-
-    if (r.method != "GET" && answer.status == 200)
-    {
-        m_live->settingsChanged();
-    }
-
-    s->sendJson(answer.status, answer.body, { { "Cache-Control", "no-store" } });
-    return true;
+    m_signingApi->tellOfUpdates();
 }
 
 // POST /admin/desk/ticket {"session"} -> {"ticket"}: only to the one whose command asked for that session.
@@ -1246,7 +951,7 @@ void FleetServer::handleDeskTicket(const ResponderPtr& s, const Request& r, cons
 
     if (ticket.empty())
     {
-        return s->sendJson(404, message(false, "you have no such desktop session"));
+        return s->sendJson(404, Replies::message(false, "you have no such desktop session"));
     }
 
     s->sendJson(200, Json().set("ticket", ticket).set("ok", true), { { "Cache-Control", "no-store" } });
@@ -1257,7 +962,7 @@ void FleetServer::handleAudit(const ResponderPtr& s, const Request& r)
 {
     if (r.method != "GET")
     {
-        return s->sendJson(405, message(false, "use GET"));
+        return s->sendJson(405, Replies::message(false, "use GET"));
     }
 
     std::string why;
@@ -1265,14 +970,14 @@ void FleetServer::handleAudit(const ResponderPtr& s, const Request& r)
 
     if (!query)
     {
-        return s->sendJson(400, message(false, why));
+        return s->sendJson(400, Replies::message(false, why));
     }
 
     auto page = m_audit->page(*query);
 
     if (!page)
     {
-        return s->sendJson(500, message(false, "the server could not read its record"));
+        return s->sendJson(500, Replies::message(false, "the server could not read its record"));
     }
 
     page->keptDays = m_opt.retention.auditDays.value_or(0);
@@ -1282,873 +987,14 @@ void FleetServer::handleAudit(const ResponderPtr& s, const Request& r)
     s->sendJson(200, out.set("ok", true));
 }
 
-// Agents say so in their config (report.live). What a hello says is checked like the same fields of a report.
-void FleetServer::handleLive(const ResponderPtr& s, const Request& r, const std::string& machine)
+void FleetServer::handleDesk(const ResponderPtr& s, const Request& r)
 {
-    m_live->serveAgent(s, r, machine);
-}
-
-void FleetServer::wake(std::string_view envelope)
-{
-    std::string why;
-    if (const auto queue = CommandQueue::open(envelope, &why))
+    if (!Replies::isGet(s, r))
     {
-        m_live->queued(*queue);
-    }
-}
-
-ServerApprover::Answer FleetServer::takeReport(const Request& r, const std::string& machine)
-{
-    const auto object = HttpServer::parseObject(r.body);
-
-    if (!object || !(*object)["reports"].isArray())
-    {
-        return { 400, message(false, "expected {\"reports\":[...]}") };
-    }
-
-    if ((*object)["reports"].size() > 100)
-    {
-        return { 413, message(false, "at most 100 reports per request") };
-    }
-
-    if (m_opt.keepBodies)
-    {
-        std::lock_guard lock(m_bodiesLock);
-
-        m_bodies.push_back(r.body);
-    }
-
-    Json answer = takeReports(machine, *object).set("ok", true);
-
-    m_alerts->heard(machine, Time::now());
-
-    if (!r.client.loopback)
-    {
-        m_machines->seenFrom(machine, r.client.address, Time::toIso(Time::now()));
-    }
-
-    m_live->reported(machine, *object);
-    return { 200, std::move(answer) };
-}
-
-// A machine speaks for itself only: what it says about another one is left out, like anything malformed.
-Json FleetServer::takeReports(const std::string& machine, const Json& sent)
-{
-    Json answer;
-    Json reports = Json::Array{};
-
-    for (const Json& one : sent["reports"].array())
-    {
-        if (one["machine"].asString() == machine)
-        {
-            reports.push(one);
-        }
-    }
-
-    int late = 0; // about something the sweep removed: accepted, so the agent stops sending it, and not stored
-    const Json current = m_removed->withoutLate(reports, &late);
-
-    answer.set("accepted", m_reports->store(current, Time::now()) + late);
-
-    if (sent["machine"].asString() == machine)
-    {
-        answerFor(machine, sent, &answer);
-    }
-
-    if (sent["trust_seen"].isString())
-    {
-        if (Json trust = m_updates.trustAfter(sent["trust_seen"].asString()); !trust.isNull())
-        {
-            answer.set("trust", std::move(trust));
-        }
-    }
-
-    if (const std::string fresh = m_register->freshCertificate(machine, Time::now()); !fresh.empty())
-    {
-        answer.set("certificate", fresh);
-    }
-
-    return answer;
-}
-
-// What the machine gets when it speaks for itself: its settings, its commands and what goes with them.
-void FleetServer::answerFor(const std::string& machine, const Json& sent, Json* answer)
-{
-    std::vector<std::string> groups;
-
-    if (!MachineStore::validGroups(sent["host_groups"], &groups))
-    {
-        groups.clear();
-    }
-
-    AbilityStore(*m_db).store(machine, sent["lacks"]);
-
-    const Json& seen = sent["settings_seen"];
-    if (Json settings = seen.isObject() ? m_settings->forMachine(machine, groups, seen, Time::now()) : Json();
-        !settings.isNull())
-    {
-        answer->set("settings", std::move(settings));
-    }
-
-    const Json commands = sent["commands"].isBool() && !sent["commands"].asBool()
-                              ? Json(Json::Array{})
-                              : m_commands->deliverable(machine, groups, CommandQueue::Seen::of(sent), Time::now());
-    Json tickets = ticketsFor(commands);
-
-    answer->set("commands", commands).set("advice", m_machines->advice(machine, Time::now()).toJson());
-
-    if (sent["help_seen"].isString())
-    {
-        answer->set("help", HelpStore(*m_db).states(machine));
-    }
-
-    if (tickets.size() > 0)
-    {
-        answer->set("tickets", std::move(tickets));
-    }
-}
-
-Json FleetServer::ticketsFor(const Json& commands)
-{
-    Json tickets = Json::Object{};
-
-    for (const Json& envelope : commands.array())
-    {
-        std::string why;
-        const auto command = CommandQueue::open(envelope.dump(), &why);
-        const auto* grant = command ? command->sessionGrant() : nullptr;
-        if (const std::string ticket = grant ? m_desk.machineTicket(grant->session) : std::string(); !ticket.empty())
-        {
-            tickets.set(grant->session, ticket);
-        }
-    }
-
-    return tickets;
-}
-
-// stale_days as QString::toInt read it (surrounding spaces allowed, a sign allowed); 7 when it is not a number.
-int FleetServer::staleDays(const std::string& text)
-{
-    const char* begin = text.c_str();
-    char* end = nullptr;
-    const long result = std::strtol(begin, &end, 10);
-
-    while (end && *end == ' ')
-    {
-        ++end;
-    }
-
-    const bool ok = end != begin && end && *end == '\0' && result >= INT32_MIN && result <= INT32_MAX;
-
-    return ok ? int(result) : 7;
-}
-
-void FleetServer::handleFleet(const ResponderPtr& s, const Request& r)
-{
-    if (r.method != "GET")
-    {
-        return s->sendJson(405, message(false, "use GET"));
-    }
-
-    const FleetSummary::Filter filter
-    {
-        r.query.value("product"),
-        r.query.value("channel"),
-        staleDays(r.query.value("stale_days"))
-    };
-
-    Json out = FleetSummary(*m_db).build(filter, Time::now());
-
-    if (RetentionPolicy::limited(m_opt.retention.reportsDays))
-    {
-        out.set("reports_kept_days", *m_opt.retention.reportsDays);
-    }
-
-    s->sendJson(200, out.set("ok", true));
-}
-
-std::optional<bool> FleetServer::handleAdminPart(const ResponderPtr& responder, const Request& request,
-                                                 const Caller& caller)
-{
-    const std::string& path = request.path;
-
-    if (path == "/admin/commands")
-    {
-        return handleCommands(responder, request, caller);
-    }
-
-    if (path == "/admin/trust" && request.method == "GET")
-    {
-        // for the consoles, which check it against the root they were given
-        const Json trust = m_updates.trustAfter(request.query.value("seen"));
-
-        responder->sendJson(200, trust.isNull() ? Json(Json::Object{}) : Json().set("trust", trust));
-        return true;
-    }
-
-    if (path == "/admin/pending" || path.starts_with("/admin/pending/"))
-    {
-        return handlePending(responder, request);
-    }
-
-    if (path == "/admin/automation" || path.starts_with("/admin/automation/"))
-    {
-        return handleAutomation(responder, request, caller);
-    }
-
-    if (path == "/admin/drafts" || path.starts_with("/admin/drafts/"))
-    {
-        return handleDrafts(responder, request, caller);
-    }
-
-    if (path == "/admin/jobs")
-    {
-        return handleJobs(responder, request);
-    }
-
-    if (path == "/admin/schedules")
-    {
-        return handleSchedules(responder, request);
-    }
-
-    if (path == "/admin/rollout")
-    {
-        return handleRollout(responder, request);
-    }
-
-    if (path == "/admin/desk")
-    {
-        return handleDesk(responder, request);
-    }
-
-    if (path.starts_with("/admin/commands/"))
-    {
-        return handleCommandDetail(responder, request);
-    }
-
-    if (path.starts_with("/admin/machines/") && path.find("/installs") != std::string::npos)
-    {
-        return handleInstallLogs(responder, request);
-    }
-
-    return std::nullopt;
-}
-
-bool FleetServer::changeRules(const ResponderPtr& responder, const Request& request)
-{
-    const auto object = HttpServer::parseObject(request.body);
-    std::string why;
-    const Json before = m_machines->rules();
-    const auto exceptions = ExceptionStore(*m_db).all();
-
-    if (!object || !(*object)["rules"].isArray() || !m_machines->setRules((*object)["rules"], &why))
-    {
-        const std::string reason = why.empty() ? "expected {\"rules\":[...]}" : why;
-
-        m_audit->rulesRefused(reason, Time::now());
-        responder->sendJson(400, message(false, reason));
-        return false;
-    }
-
-    m_audit->rulesChanged(before, m_machines->rules(), Time::now());
-    m_care->noteEnded(exceptions, Time::now());
-    m_live->changed({ "rules", "compliance", "machines" });
-    m_alerts->lookAgain();
-    return true;
-}
-
-// The console API. Returns false for paths it does not own (the caller then answers 404).
-bool FleetServer::handleAdmin(const ResponderPtr& responder, const Request& request, const Caller& caller)
-{
-    static const std::string machinePrefix = "/admin/machines/";
-
-    if (const auto handled = handleAdminPart(responder, request, caller))
-    {
-        return *handled;
-    }
-
-    const bool machinePath =
-        request.path.starts_with(machinePrefix) && FleetFields::machineId(request.path.substr(machinePrefix.size()));
-    const bool known = request.path == "/admin/machines" || request.path == "/admin/rules" ||
-                       request.path == "/admin/compliance" || machinePath;
-    if (!known)
-    {
-        return false;
-    }
-
-    const bool put = request.method == "PUT";
-
-    if (request.method != "GET" && !(put && request.path == "/admin/rules"))
-    {
-        responder->sendJson(405, message(false, "method not allowed"));
-        return true;
-    }
-
-    if (put && !changeRules(responder, request))
-    {
-        return true; // it has its answer
-    }
-
-    if (request.path == "/admin/machines" && request.query.has("where"))
-    {
-        return handleSearch(responder, request);
-    }
-
-    bool found = true;
-    Json out = adminView(request, caller, &found);
-
-    if (!found)
-    {
-        responder->sendJson(404, message(false, "unknown machine"));
-        return true;
-    }
-
-    responder->sendJson(200, out.set("ok", true));
-    return true;
-}
-
-// /admin/machines?where=: the condition comes back as "where", so a caller can tell this server understood it.
-bool FleetServer::handleSearch(const ResponderPtr& s, const Request& r) const
-{
-    const std::string where = r.query.value("where");
-    const auto search = updraft::fleet::RuleLanguage::parseCondition(where);
-
-    if (!search.ok())
-    {
-        s->sendJson(400, message(false, search.problem()));
-        return true;
-    }
-
-    const Json found = m_machines->matching(search.expr, Time::now());
-
-    s->sendJson(200, withLines(found).set("undetermined", found["undetermined"]).set("where", where).set("ok", true));
-    return true;
-}
-
-// Which machines can be reached at once, and how ("live": "websocket", "sse" or "poll").
-Json FleetServer::withLines(const Json& machines) const
-{
-    Json list = Json::Array{};
-
-    for (Json m : machines["machines"].array())
-    {
-        if (const std::string transport = m_live->transportOf(m["id"].asString()); !transport.empty())
-        {
-            m.set("live", transport);
-        }
-
-        list.push(std::move(m));
-    }
-
-    return Json().set("machines", std::move(list));
-}
-
-Json FleetServer::adminView(const Request& r, const Caller& caller, bool* found) const
-{
-    const auto now = Time::now();
-
-    if (r.path == "/admin/machines")
-    {
-        return withLines(m_machines->machines(now, r.query.value("facts") == "1"));
-    }
-
-    if (r.path == "/admin/compliance")
-    {
-        return m_machines->compliance(now);
-    }
-
-    if (r.path == "/admin/rules")
-    {
-        // a fix is script text, which is not for viewers
-        return caller.readsScripts() ? m_machines->rules()
-                                     : updraft::fleet::RuleParser::withoutScripts(m_machines->rules());
-    }
-
-    const std::string id = r.path.substr(std::string("/admin/machines/").size());
-    const std::string metric = r.query.value("history");
-    Json out = metric.empty() ? m_machines->machine(id, now) : m_machines->history(id, metric);
-    *found = !out.isNull();
-
-    return out;
-}
-
-bool FleetServer::handleDesk(const ResponderPtr& s, const Request& r)
-{
-    if (r.method != "GET")
-    {
-        s->sendJson(405, message(false, "use GET"));
-        return true;
+        return;
     }
 
     Json out = m_desk.describe(port());
 
     s->sendJson(200, out.set("ok", true));
-    return true;
-}
-
-// /admin/jobs[?machine=]
-bool FleetServer::handleJobs(const ResponderPtr& s, const Request& r)
-{
-    if (r.method != "GET")
-    {
-        s->sendJson(405, message(false, "use GET"));
-        return true;
-    }
-
-    const std::string machine = r.query.value("machine");
-
-    if (!machine.empty() && !FleetFields::machineId(machine))
-    {
-        s->sendJson(400, message(false, "machine must be a machine id"));
-        return true;
-    }
-
-    Json out = m_commands->jobs(machine);
-
-    m_removed->annotateJobs(&out);
-    s->sendJson(200, out.set("ok", true));
-    return true;
-}
-
-bool FleetServer::handleSchedules(const ResponderPtr& s, const Request& r)
-{
-    if (r.method != "GET")
-    {
-        s->sendJson(405, message(false, "use GET"));
-        return true;
-    }
-
-    s->sendJson(200, ScheduleList(*m_db).list(Time::now(), r.query.value("ended") == "1").set("ok", true));
-    return true;
-}
-
-// /admin/rollout?product=&version=&after= or ?commands=a,b
-bool FleetServer::handleRollout(const ResponderPtr& s, const Request& r)
-{
-    if (r.method != "GET")
-    {
-        s->sendJson(405, message(false, "use GET"));
-        return true;
-    }
-
-    const std::string product = r.query.value("product");
-    const std::string version = r.query.value("version");
-    const std::string commands = r.query.value("commands");
-    std::int64_t after = 0;
-
-    if (!r.query.value("after").empty() && !updraft::base::Text::toInt64(r.query.value("after"), &after))
-    {
-        s->sendJson(400, message(false, "after must be a number"));
-        return true;
-    }
-
-    const std::vector<std::string> ids =
-        commands.empty() ? std::vector<std::string>() : updraft::base::Text::split(commands, ',');
-
-    if (ids.size() > RolloutResults::kMaxCommands || product.empty() != version.empty())
-    {
-        s->sendJson(400, message(false, "expected product and version, or at most 100 commands"));
-        return true;
-    }
-
-    const RolloutResults results(*m_db);
-    Json out =
-        product.empty() ? results.commands(ids, Time::now()) : results.version(product, version, after, Time::now());
-
-    s->sendJson(200, out.set("ok", true));
-    return true;
-}
-
-// /admin/commands/<id>/machines, .../script, .../envelope, .../runs and /admin/commands/<id>/output?machine=&after=
-bool FleetServer::handleCommandDetail(const ResponderPtr& s, const Request& r)
-{
-    const std::vector<std::string> parts =
-        updraft::base::Text::split(r.path.substr(std::string("/admin/commands/").size()), '/');
-
-    if (parts.size() != 2 || (parts[1] != "machines" && parts[1] != "output" && parts[1] != "script" &&
-                              parts[1] != "envelope" && parts[1] != "runs"))
-    {
-        return false;
-    }
-
-    if (r.method != "GET")
-    {
-        s->sendJson(405, message(false, "use GET"));
-        return true;
-    }
-
-    const std::string machine = r.query.value("machine");
-
-    if ((parts[1] == "output" || (parts[1] == "runs" && !machine.empty())) && !FleetFields::machineId(machine))
-    {
-        s->sendJson(400, message(false, "machine must be a machine id"));
-        return true;
-    }
-
-    std::int64_t after = 0;
-
-    if (!r.query.value("after").empty() && !updraft::base::Text::toInt64(r.query.value("after"), &after))
-    {
-        s->sendJson(400, message(false, "after must be a number"));
-        return true;
-    }
-
-    auto out = parts[1] == "machines"   ? m_commands->machines(parts[0])
-               : parts[1] == "script"   ? m_commands->script(parts[0])
-               : parts[1] == "runs"     ? m_commands->runs(parts[0], machine)
-               : parts[1] == "envelope" ? m_commands->envelope(parts[0])
-                                        : m_commands->output(parts[0], machine, after);
-
-    if (out && parts[1] != "machines" && parts[1] != "runs")
-    {
-        m_audit->read(parts[1] + "-read", parts[0], parts[1] == "output" ? machine : std::string(), Time::now());
-    }
-
-    if (out && (parts[1] == "machines" || parts[1] == "output") && m_commands->automatic(parts[0]))
-    {
-        out->set("automatic", true);
-    }
-
-    if (!out)
-    {
-        out = m_removed->commandAnswer(parts[0]);
-    }
-
-    if (!out)
-    {
-        s->sendJson(404, message(false, "unknown command"));
-        return true;
-    }
-
-    if (parts[1] == "machines")
-    {
-        m_removed->annotateMachines(parts[0], &*out);
-    }
-
-    if (parts[1] == "output")
-    {
-        m_removed->annotateOutput(parts[0], machine, &*out);
-    }
-
-    s->sendJson(200, out->set("ok", true));
-    return true;
-}
-
-// /admin/machines/<id>/installs and /admin/machines/<id>/installs/<log>/output?after=
-bool FleetServer::handleInstallLogs(const ResponderPtr& s, const Request& r)
-{
-    const std::vector<std::string> parts =
-        updraft::base::Text::split(r.path.substr(std::string("/admin/machines/").size()), '/');
-    const bool list = parts.size() == 2 && parts[1] == "installs";
-    const bool output = parts.size() == 4 && parts[1] == "installs" && parts[3] == "output";
-
-    if ((!list && !output) || !FleetFields::machineId(parts[0]))
-    {
-        return false;
-    }
-
-    if (r.method != "GET")
-    {
-        s->sendJson(405, message(false, "use GET"));
-        return true;
-    }
-
-    std::int64_t after = 0;
-
-    if (!r.query.value("after").empty() && !updraft::base::Text::toInt64(r.query.value("after"), &after))
-    {
-        s->sendJson(400, message(false, "after must be a number"));
-        return true;
-    }
-
-    auto out = list ? std::optional<Json>(m_commands->installs(parts[0]))
-                    : m_commands->installOutput(parts[0], parts[2], after);
-
-    if (out && output)
-    {
-        m_audit->read("install-log-read", parts[2], parts[0], Time::now());
-    }
-
-    if (!out)
-    {
-        out = m_removed->installAnswer(parts[0], parts[2]);
-    }
-
-    if (!out)
-    {
-        s->sendJson(404, message(false, "unknown install log"));
-        return true;
-    }
-
-    if (list)
-    {
-        m_removed->annotateInstalls(parts[0], &*out);
-    }
-
-    if (output)
-    {
-        m_removed->annotateOutput(parts[2], parts[0], &*out);
-    }
-
-    s->sendJson(200, out->set("ok", true));
-    return true;
-}
-
-// /admin/pending, /admin/pending/<id>/cosign and /admin/pending/<id>/decline
-bool FleetServer::handlePending(const ResponderPtr& s, const Request& r)
-{
-    const std::vector<std::string> parts =
-        updraft::base::Text::split(r.path.substr(std::string("/admin/").size()), '/');
-    const bool one = parts.size() == 3 && (parts[2] == "cosign" || parts[2] == "decline");
-
-    if (parts.size() != 1 && !one)
-    {
-        return false;
-    }
-
-    const auto now = Time::now();
-
-    if (!one && r.method == "GET")
-    {
-        Json out = m_pending->list(now);
-
-        s->sendJson(200, out.set("ok", true));
-        return true;
-    }
-
-    if (r.method != "POST")
-    {
-        s->sendJson(405, message(false, one ? "use POST" : "use GET or POST"));
-        return true;
-    }
-
-    if (one && parts[2] == "decline")
-    {
-        const std::string denied = m_pending->envelope(parts[1]);
-        const bool gone = m_pending->deny(parts[1]);
-
-        if (gone)
-        {
-            m_audit->command("command-declined", denied, {}, now);
-        }
-
-        m_live->changed({ "pending", "commands" });
-        s->sendJson(gone ? 200 : 404, message(gone, gone ? "declined" : "no such command is waiting"));
-        return true;
-    }
-
-    const auto body = HttpServer::parseObject(r.body);
-    std::string id = one ? parts[1] : std::string();
-    const std::string waiting = one ? m_pending->envelope(id) : std::string();
-
-    const std::string why = !body ? "expected a JSON object"
-                            : one ? m_pending->approve(id, *body, now)
-                                  : m_pending->add(*body, now, &id);
-    if (!why.empty())
-    {
-        m_audit->commandRefused(why, now);
-        s->sendJson(400, message(false, why));
-        return true;
-    }
-
-    m_audit->command(one ? "command-cosigned" : "command-waiting", one ? waiting : m_pending->envelope(id),
-                     one ? (*body)["key"].asString() : std::string(), now);
-    s->sendJson(200, Json().set("id", id).set("ok", true));
-    m_live->changed({ "pending", "commands", "command:" + id });
-
-    if (one)
-    {
-        wake(waiting);
-    }
-
-    return true;
-}
-
-// /admin/drafts, /admin/drafts/<id> and /admin/drafts/<id>/decline or /sent
-bool FleetServer::handleDrafts(const ResponderPtr& s, const Request& r, const Caller& by)
-{
-    const auto parts = updraft::base::Text::split(r.path.substr(std::string("/admin/").size()), '/');
-    const std::string id = parts.size() > 1 ? parts[1] : std::string();
-    const std::string verb = parts.size() == 3 ? parts[2] : std::string();
-    const auto now = Time::now();
-
-    if (r.method == "GET")
-    {
-        const auto out = id.empty() ? std::optional<Json>(m_drafts->list(now)) : m_drafts->state(id, now);
-
-        s->sendJson(out ? 200 : 404, out ? Json(*out).set("ok", true) : message(false, "no such draft"));
-        return true;
-    }
-
-    const Json body = HttpServer::parseObject(r.body).value_or(Json());
-    if (id.empty())
-    {
-        std::string made;
-
-        const std::string why = m_drafts->add(body, by.label(), now, &made);
-        if (!why.empty())
-        {
-            s->sendJson(400, message(false, why));
-            return true;
-        }
-
-        m_audit->changed("draft-made", made, Json().set("action", body["command"]["action"].asString()), now);
-        s->sendJson(200, Json().set("id", made).set("ok", true));
-    }
-    else
-    {
-        const std::string command = body["command"].asString();
-        const bool sent = verb == "sent";
-
-        if (sent && !m_commands->envelope(command) && m_pending->envelope(command).empty())
-        {
-            s->sendJson(400, message(false, "the server has no such command"));
-            return true;
-        }
-
-        if (!(sent ? m_drafts->sent(id, command, now) : m_drafts->deny(id, now)))
-        {
-            s->sendJson(404, message(false, "that draft doesn't wait any more"));
-            return true;
-        }
-
-        m_audit->changed(sent ? "draft-sent" : "draft-declined", id,
-                         sent ? Json().set("command", command) : Json(Json::Object{}), now);
-        s->sendJson(200, message(true, sent ? "sent" : "declined"));
-    }
-
-    m_live->changed({ "drafts" });
-    return true;
-}
-
-bool FleetServer::handleCommands(const ResponderPtr& s, const Request& r, const Caller& by)
-{
-    const auto now = Time::now();
-
-    if (r.method == "GET")
-    {
-        Json out = m_commands->list(now);
-
-        m_automation->mark(&out, by.readsScripts());
-
-        if (RetentionPolicy::limited(m_opt.retention.commandsDays))
-        {
-            out.set("kept_days", *m_opt.retention.commandsDays);
-        }
-
-        s->sendJson(200, out.set("ok", true));
-        return true;
-    }
-
-    if (r.method != "POST")
-    {
-        s->sendJson(405, message(false, "use GET or POST"));
-        return true;
-    }
-
-    std::string id;
-
-    const std::string why = push(r.body, { by.account.id, by.session.id }, now, &id);
-    if (!why.empty())
-    {
-        m_audit->commandRefused(why, now);
-        s->sendJson(400, message(false, why));
-        return true;
-    }
-
-    s->sendJson(200, Json().set("id", id).set("ok", true));
-    return true;
-}
-
-std::string FleetServer::push(const std::string& envelope, const DeskRelay::Holder& holder,
-                              updraft::base::TimePoint now, std::string* id)
-{
-    std::string why;
-
-    // The relay must have room before a machine can be told to come to it, and gives a place only to a queued command.
-    // Requests are handled one at a time, so nothing comes between.
-    const auto queue = CommandQueue::open(envelope, &why);
-
-    if (queue && m_trust.now().file())
-    {
-        why = m_trust.approversOf(*updraft::fleet::CommandEnvelope::parse(envelope), now)
-                  .error; // no machine would take it
-    }
-
-    if (queue && why.empty())
-    {
-        why = m_desk.refusal(*queue, now);
-    }
-
-    if (why.empty())
-    {
-        why = m_commands->enqueue(envelope, now, id);
-    }
-
-    if (!why.empty())
-    {
-        return why;
-    }
-
-    m_desk.admit(*queue, holder);
-    m_audit->commandPushed(envelope, now);
-    m_live->changed({ "commands", "command:" + *id });
-    m_live->queued(*queue);
-    return {};
-}
-
-// Commands that no person signs (AutomationApprover.h). Who may ask was decided at the door.
-bool FleetServer::handleAutomation(const ResponderPtr& s, const Request& r, const Caller& by)
-{
-    const auto parts = updraft::base::Text::split(r.path.substr(std::string("/admin/").size()), '/');
-    const std::string verb = parts.size() > 1 ? parts[1] : std::string();
-    const auto now = Time::now();
-
-    if (r.method == "GET" && verb.empty())
-    {
-        s->sendJson(200, Json().set("automation", m_automation->state(now)).set("ok", true));
-        return true;
-    }
-
-    if (r.method == "GET")
-    {
-        const std::string machine = r.query.value("machine");
-        std::int64_t after = 0;
-
-        if (!FleetFields::machineId(machine))
-        {
-            s->sendJson(400, message(false, "machine must be a machine id"));
-            return true;
-        }
-
-        if (!r.query.value("after").empty() &&
-            (!updraft::base::Text::toInt64(r.query.value("after"), &after) || after < 0))
-        {
-            s->sendJson(400, message(false, "after must be a number"));
-            return true;
-        }
-
-        auto out = m_automation->output(parts[2], machine, after);
-
-        if (!out)
-        {
-            s->sendJson(404, message(false, "automation approved no such command"));
-            return true;
-        }
-
-        m_audit->read("output-read", parts[2], machine, now);
-        m_removed->annotateOutput(parts[2], machine, &*out);
-        s->sendJson(200, out->set("ok", true));
-        return true;
-    }
-
-    const Json body = HttpServer::parseObject(r.body).value_or(Json());
-    const auto a = verb == "run"      ? m_automation->run(body, by.label(), now)
-                   : verb == "stop"   ? m_automation->stop(by.label(), now)
-                   : verb == "resume" ? m_automation->resume(now)
-                                      : m_automation->replace(body["replace"].asString(), now);
-
-    s->sendJson(a.status, a.body);
-    m_live->changed({ "automation", "commands" });
-    return true;
 }

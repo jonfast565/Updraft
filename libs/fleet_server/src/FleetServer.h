@@ -2,7 +2,7 @@
 // | File:        FleetServer.h                                                                       |
 // | Description: Collects fleet reports from agents and summarises them for admins.                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AccountsApi.h"
@@ -14,14 +14,16 @@
 #include "Caller.h"
 #include "CommandDrafts.h"
 #include "CommandQueue.h"
+#include "CommandsApi.h"
 #include "DeskRelay.h"
 #include "FleetCare.h"
 #include "FleetMetrics.h"
-#include "FleetSummary.h"
 #include "HelpDesk.h"
 #include "Housekeeper.h"
 #include "LiveChannel.h"
+#include "MachineDoor.h"
 #include "MachineRegister.h"
+#include "MachinesApi.h"
 #include "MachineStore.h"
 #include "McpDoor.h"
 #include "OAuthDoor.h"
@@ -30,10 +32,11 @@
 #include "ReleaseFollower.h"
 #include "ReportStore.h"
 #include "Repository.h"
+#include "ResultsApi.h"
 #include "Retention.h"
-#include "ScheduleList.h"
 #include "ServerApprover.h"
 #include "SettingsDesk.h"
+#include "SigningApi.h"
 #include "TrustDesk.h"
 #include "TrustWatch.h"
 #include "UpdateFolder.h"
@@ -174,47 +177,12 @@ private:
     using Json = updraft::base::Json;
     using ResponderPtr = updraft::http::ResponderPtr;
     using Request = updraft::http::Request;
-    static Json message(bool ok, const std::string& text);
     friend class updraft::test::TestMachines;
-    Json takeReports(const std::string& machine, const Json& sent); // of a machine that proved who it is; the answer
-    void answerFor(const std::string& machine, const Json& sent, Json* answer);
-    Json ticketsFor(const Json& commands); // of the sessions these commands open
     void handle(const ResponderPtr& s, const Request& r);
-    bool handleMachine(const ResponderPtr& s, const Request& r);
-    ServerApprover::Answer answerMachine(const Request& r); // joining, renewing and reports, however they came
-    ServerApprover::Answer takeReport(const Request& r, const std::string& machine);
-    void handleLive(const ResponderPtr& s, const Request& r, const std::string& machine);
-    void wake(std::string_view envelope); // tells the agents a command was queued
-    void handleFleet(const ResponderPtr& s, const Request& r);
-    bool handleAdmin(const ResponderPtr& responder, const Request& request, const Caller& caller);
-    // The paths of handleAdmin() that have a handler of their own; nullopt for the others.
-    std::optional<bool> handleAdminPart(const ResponderPtr& responder, const Request& request, const Caller& caller);
-    bool changeRules(const ResponderPtr& responder, const Request& request); // false: refused, and answered
-    bool handleCommandDetail(const ResponderPtr& s, const Request& r);
-    bool handleInstallLogs(const ResponderPtr& s, const Request& r);
-    bool handleDesk(const ResponderPtr& s, const Request& r);
-    bool handleJobs(const ResponderPtr& s, const Request& r);
-    bool handleSchedules(const ResponderPtr& s, const Request& r);
-    bool handleRollout(const ResponderPtr& s, const Request& r);
-    bool handlePending(const ResponderPtr& s, const Request& r);
-    bool handleDrafts(const ResponderPtr& s, const Request& r, const Caller& by);
-    std::string push(const std::string& envelope, const DeskRelay::Holder& holder, updraft::base::TimePoint now,
-                     std::string* id); // the one way into the queue; "" or why not
-    bool handleAutomation(const ResponderPtr& s, const Request& r, const Caller& by);
-    bool handleCommands(const ResponderPtr& s, const Request& r, const Caller& by);
+    void handleDesk(const ResponderPtr& s, const Request& r);
     void handleAudit(const ResponderPtr& s, const Request& r);
-    bool handleEnrolment(const ResponderPtr& s, const Request& r, const Caller& caller);
     void handleCaller(const ResponderPtr& s, const Request& r, const Caller& caller);
     void handleAdmitted(const ResponderPtr& s, const Request& r, const Caller& caller);
-    bool handleCare(const updraft::http::ResponderPtr& s, const updraft::http::Request& r, const Caller& caller);
-    bool handleAssignments(const updraft::http::ResponderPtr& s, const updraft::http::Request& r, const Caller& caller);
-    void followAssignments(); // what changed about the machines may change who gets what
-    bool handleSorting(const updraft::http::ResponderPtr& s, const updraft::http::Request& r, const Caller& caller);
-    bool handleSigning(const updraft::http::ResponderPtr& s, const updraft::http::Request& r, const Caller& caller);
-    void
-    tellOfUpdates(); // the machines it concerns, when the update folder has another policy, catalogue or trust file
-    bool handleRepository(const ResponderPtr& s, const Request& r, const Caller& caller);
-    bool handleSettings(const updraft::http::ResponderPtr& s, const updraft::http::Request& r, const Caller& caller);
     void handleDeskTicket(const ResponderPtr& s, const Request& r, const Caller& caller);
     // The steps of start(), in this order.
     std::string optionsProblem() const; // "" = they go together
@@ -222,6 +190,7 @@ private:
     bool startApprovers(std::string* err);
     bool startDesks(std::string* err);
     void startLive();
+    void makeApis();
     bool startListening(std::string* err);
     void startHousekeeper();
     void startFollower();
@@ -240,10 +209,6 @@ private:
     void makeCare();
     void makeAlerts();
     bool sayReady(std::string* err) const;
-    Json withLines(const Json& machines) const;
-    bool handleSearch(const ResponderPtr& s, const Request& r) const;
-    Json adminView(const Request& r, const Caller& caller, bool* found) const;
-    static int staleDays(const std::string& text);
 
     Options m_opt;
     std::mutex
@@ -286,6 +251,11 @@ private:
     std::unique_ptr<OAuthDoor> m_oauth; // null: with access keys only
     std::unique_ptr<UpdateNews> m_news;
     std::unique_ptr<LiveChannel> m_live;
+    std::unique_ptr<MachineDoor> m_machineDoor;
+    std::unique_ptr<MachinesApi> m_machinesApi;
+    std::unique_ptr<CommandsApi> m_commandsApi;
+    std::unique_ptr<ResultsApi> m_resultsApi;
+    std::unique_ptr<SigningApi> m_signingApi;
     std::unique_ptr<OldClients> m_old;
     std::unique_ptr<updraft::http::HttpServer> m_http;
 };

@@ -18,7 +18,7 @@ using namespace updraft;
 
 class Requests
 {
-    // A whole decimal number, else 0 (as QString::toInt).
+    // A whole decimal number, else 0.
     static int toInt(const std::string& s)
     {
         int v = 0;

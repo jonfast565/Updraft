@@ -3,7 +3,7 @@
 // | Description: Machines that join an in-process fleet server and sign what they send, as a real    |
 // |              agent does.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Machines for suites that run the fleet server in process: each one joins with a code and signs what it sends, as a
@@ -194,7 +194,7 @@ public:
 
         const auto takeReport = [&]
         {
-            answer = s.takeReports(machine, sent);
+            answer = s.m_machineDoor->takeReports(machine, sent);
         };
 
         s.exclusively(takeReport);

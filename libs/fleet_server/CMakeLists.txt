@@ -16,6 +16,8 @@ add_library(updraft_fleet_server STATIC
   src/AutomationApprover.cpp
   src/AutomationApprover.h
   src/Caller.h
+  src/CommandsApi.cpp
+  src/CommandsApi.h
   src/DeskRelay.cpp
   src/DeskRelay.h
   src/EventLog.h
@@ -35,10 +37,14 @@ add_library(updraft_fleet_server STATIC
   src/LiveChannel.cpp
   src/LiveChannel.h
   src/LiveChannelAgent.cpp
+  src/MachineDoor.cpp
+  src/MachineDoor.h
   src/MachineRegister.cpp
   src/MachineRegister.h
   src/MachineSorting.cpp
   src/MachineSorting.h
+  src/MachinesApi.cpp
+  src/MachinesApi.h
   src/McpAnswer.cpp
   src/McpAnswer.h
   src/McpDoor.cpp
@@ -61,8 +67,12 @@ add_library(updraft_fleet_server STATIC
   src/ProofLedger.h
   src/ReleaseFollower.cpp
   src/ReleaseFollower.h
+  src/Replies.cpp
+  src/Replies.h
   src/Repository.cpp
   src/Repository.h
+  src/ResultsApi.cpp
+  src/ResultsApi.h
   src/RolloutResults.cpp
   src/RolloutResults.h
   src/ServerApprover.cpp
@@ -73,6 +83,8 @@ add_library(updraft_fleet_server STATIC
   src/SettingsDesk.h
   src/SetupCommand.cpp
   src/SetupCommand.h
+  src/SigningApi.cpp
+  src/SigningApi.h
   src/SystemLog.cpp
   src/SystemLog.h
   src/TrustDesk.cpp
