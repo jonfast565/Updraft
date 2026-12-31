@@ -8,14 +8,16 @@
 #include "support/TestLoop.h"
 #include "support/TestUtil.h"
 #include "TestService.h"
-#include "updraft/agent/CommandExecutor.h"
-#include "updraft/agent/CommandTarget.h"
+#include "updraft/agent/CommandResult.h"
 #include "updraft/agent/RestartEndpoint.h"
 #include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/LocalTime.h"
 #include "updraft/fleet/CommandCodec.h"
 #include "updraft/ipc/Client.h"
+
+#include <map>
+#include <string>
 
 using namespace updraft;
 using namespace updraft::agent;
@@ -319,6 +321,127 @@ public:
         REQUIRE_MESSAGE(why.find("cannot override") != std::string::npos, why);
     }
 
+    // Every action has somebody who obeys it, and what the owner has not switched on is refused with its own reason.
+    void everyActionHasItsHandler()
+    {
+        using fleet::CommandAction;
+
+        const std::map<CommandAction, std::string> expected
+        {
+            {
+                CommandAction::CheckNow,
+                ""
+            },
+            {
+                CommandAction::Pause,
+                ""
+            },
+            {
+                CommandAction::Resume,
+                ""
+            },
+            {
+                CommandAction::Install,
+                "no-product"
+            },
+            {
+                CommandAction::Rollback,
+                "rollback"
+            },
+            {
+                CommandAction::RunScript,
+                "scripts-off"
+            },
+            {
+                CommandAction::Fetch,
+                "downloads-off"
+            },
+            {
+                CommandAction::Netboot,
+                "netboot-off"
+            },
+            {
+                CommandAction::Packages,
+                "packages-off"
+            },
+            {
+                CommandAction::Vm,
+                "vms-off"
+            },
+            {
+                CommandAction::Job,
+                "no-job"
+            },
+            {
+                CommandAction::Desktop,
+                "desktop-off"
+            },
+            {
+                CommandAction::Macro,
+                "desktop-off"
+            },
+            {
+                CommandAction::Terminal,
+                "terminal-off"
+            },
+            {
+                CommandAction::Restart,
+                "restart-off"
+            },
+            {
+                CommandAction::Collect,
+                "collect-off"
+            },
+            {
+                CommandAction::Wake,
+                "wake-off"
+            },
+            {
+                CommandAction::Uninstall,
+                "not-installed"
+            },
+            {
+                CommandAction::Message,
+                "messages-off"
+            },
+            {
+                CommandAction::LocalAccount,
+                "accounts-off"
+            },
+            {
+                CommandAction::Manage,
+                "manage-off"
+            }
+        };
+
+        Fixture fixture;
+
+        REQUIRE(fixture.init());
+
+        AgentConfig config = fixture.config();
+        config.osPackages.enabled = false; // the two that are on from the start
+        config.messagesEnabled = false;
+
+        TestService service(config);
+        std::string err;
+
+        REQUIRE_MESSAGE(service.start(&err), err);
+        UPDRAFT_COMPARE(expected.size(), std::size_t(CommandAction::Manage) + 1); // the last one
+
+        for (const auto& [action, code] : expected)
+        {
+            fleet::Command command;
+            command.id = "cmd-1";
+            command.action = action;
+            command.product = "nothing";
+
+            const CommandResult result = service.engine().commands().run({ command, {}, {}, false });
+
+            CHECK_MESSAGE(result.code == code, fleet::CommandCodec::actionName(action), " said ", result.code);
+            CHECK((result.outcome == "applied") == code.empty());
+        }
+    }
+
     // The agent as a whole: off, planned, seen and put off on the person's own socket, stopped by a job command,
     // resumed.
     void inTheAgent()
@@ -352,7 +475,7 @@ public:
 
             fake(off);
             REQUIRE_MESSAGE(off.start(&err), err);
-            UPDRAFT_COMPARE(off.engine().startRestart(command()), std::string("restart-off"));
+            UPDRAFT_COMPARE(off.engine().commands().run({ command() }).code, std::string("restart-off"));
             REQUIRE(off.restartEndpoint() == nullptr);
         }
 
@@ -364,8 +487,8 @@ public:
             fake(svc);
             REQUIRE_MESSAGE(svc.start(&err), err);
             REQUIRE(svc.restartEndpoint() != nullptr);
-            UPDRAFT_COMPARE(svc.engine().startRestart(command()), std::string());
-            UPDRAFT_COMPARE(svc.engine().startRestart(command("cmd-2")), std::string("already-planned"));
+            UPDRAFT_COMPARE(svc.engine().commands().run({ command() }).code, std::string("queued"));
+            UPDRAFT_COMPARE(svc.engine().commands().run({ command("cmd-2") }).code, std::string("already-planned"));
 
             updraft::test::IpcSession person(updraft::test::TestLoop::loop());
 
@@ -387,7 +510,7 @@ public:
                             std::string("not-pausable"));
             UPDRAFT_COMPARE(svc.engine().controlWork(fleet::JobControl::Op::Stop, "cmd-1").refusal, std::string());
             REQUIRE(!svc.engine().status().contains("restart"));
-            UPDRAFT_COMPARE(svc.engine().startRestart(command("cmd-3")), std::string());
+            UPDRAFT_COMPARE(svc.engine().commands().run({ command("cmd-3") }).code, std::string("queued"));
         }
 
         cfg.restart.enabled = false; // the owner turned it off while one was planned
@@ -416,4 +539,5 @@ UPDRAFT_CASE(TstRestart, anotherBoot)
 UPDRAFT_CASE(TstRestart, thePersonsSocket)
 UPDRAFT_CASE(TstRestart, theOwnersSettings)
 UPDRAFT_CASE(TstRestart, theCommand)
+UPDRAFT_CASE(TstRestart, everyActionHasItsHandler)
 UPDRAFT_CASE(TstRestart, inTheAgent)

@@ -2,19 +2,32 @@
 
 #include "updraft/agent_config/AgentConfig.h"
 
-#include "EngineCommands.h"
+#include "commands/AccountCommand.h"
+#include "commands/CollectCommand.h"
+#include "commands/FetchCommand.h"
+#include "commands/MessageCommand.h"
+#include "commands/NetbootCommand.h"
+#include "commands/PackagesCommand.h"
+#include "commands/RestartCommand.h"
+#include "commands/ScriptCommand.h"
+#include "commands/VmCommand.h"
+#include "commands/WakeCommand.h"
+#include "CommandSide.h"
 #include "InstallSide.h"
 #include "Lookup.h"
 #include "PolicySide.h"
 #include "ReleaseSide.h"
 #include "StateDbReportStore.h"
 #include "updraft/agent/AgentIo.h"
-#include "updraft/agent/CommandExecutor.h"
 #include "updraft/agent/Enrollment.h"
+#include "updraft/agent/GeneralCommands.h"
+#include "updraft/agent/InstallCommands.h"
+#include "updraft/agent/JobCommand.h"
 #include "updraft/agent/MachineCopy.h"
 #include "updraft/agent/NearbyPass.h"
 #include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/ScriptThread.h"
+#include "updraft/agent/SessionCommands.h"
 #include "updraft/agent/SystemLimits.h"
 #include "updraft/agent_install/CachedFile.h"
 #include "updraft/agent_install/HoldRule.h"
@@ -121,6 +134,7 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
 
     m_releases = std::make_unique<ReleaseDesk>(around, *m_releaseSide);
     makeWorkControl();
+    makeCommandDesk();
 
     const auto state = [this]
     {
@@ -172,6 +186,26 @@ void AgentEngine::makeWorkControl()
     control.add(std::make_unique<CollectWork>(m_bundles));
     control.add(std::make_unique<RestartWork>(m_restarts));
     control.add(std::make_unique<TaskWork>(m_tasks));
+}
+
+// The one table of what this agent obeys. Commands come here only from handleCommand, which has them checked.
+void AgentEngine::makeCommandDesk()
+{
+    m_commandSide = std::make_unique<CommandSide>(*this);
+    m_commands.add(std::make_shared<GeneralCommands>(*m_commandSide));
+    m_commands.add(std::make_shared<InstallCommands>(*m_commandSide));
+    m_commands.add(std::make_shared<JobCommand>(*m_work));
+    m_commands.add(std::make_shared<ScriptCommand>(m_scripts, m_tasks));
+    m_commands.add(std::make_shared<FetchCommand>(m_fetches));
+    m_commands.add(std::make_shared<NetbootCommand>(m_netboot));
+    m_commands.add(std::make_shared<PackagesCommand>(m_packages));
+    m_commands.add(std::make_shared<VmCommand>(m_vms));
+    m_commands.add(std::make_shared<SessionCommands>(m_sessions));
+    m_commands.add(std::make_shared<RestartCommand>(m_restarts));
+    m_commands.add(std::make_shared<CollectCommand>(m_bundles, m_voice));
+    m_commands.add(std::make_shared<WakeCommand>(m_wakeSender, m_voice));
+    m_commands.add(std::make_shared<MessageCommand>(m_messages));
+    m_commands.add(std::make_shared<AccountCommand>(m_config, m_adminTerms, m_voice));
 }
 
 void AgentEngine::makeCatalogue()
@@ -828,10 +862,11 @@ void AgentEngine::applyPolicy(const Policy& policy)
 
 bool AgentEngine::install(const std::string& product, const std::string& version, std::string* err)
 {
-    return installFor(m_commandLogId.empty() ? Chosen::By::Person : Chosen::By::Fleet, product, version, err);
+    return installFor(Chosen::By::Person, product, version, err);
 }
 
-bool AgentEngine::installFor(Chosen::By by, const std::string& product, const std::string& version, std::string* err)
+bool AgentEngine::installFor(Chosen::By by, const std::string& product, const std::string& version, std::string* err,
+                             const std::string& command)
 {
     const auto rec = m_db.product(product);
     const auto target = Version::parse(version);
@@ -888,12 +923,18 @@ bool AgentEngine::installFor(Chosen::By by, const std::string& product, const st
         kind = cur && *target < *cur ? "rollback" : "update";
     }
 
-    return enqueue({ product, target->toString(), kind, false }, err);
+    InstallSpec spec;
+    spec.product = product;
+    spec.version = target->toString();
+    spec.kind = kind;
+    spec.logId = command;
+
+    return enqueue(spec, err);
 }
 
 bool AgentEngine::rollback(const std::string& product, const std::string& version, std::string* err)
 {
-    return m_installs->rollback(product, version, m_commandLogId, err);
+    return m_installs->rollback(product, version, {}, err);
 }
 
 bool AgentEngine::cancel(int jobId)
@@ -901,13 +942,8 @@ bool AgentEngine::cancel(int jobId)
     return m_installs->cancel(jobId);
 }
 
-bool AgentEngine::enqueue(InstallSpec spec, std::string* err)
+bool AgentEngine::enqueue(const InstallSpec& spec, std::string* err)
 {
-    if (spec.logId.empty())
-    {
-        spec.logId = m_commandLogId;
-    }
-
     return m_installs->enqueue(spec, err);
 }
 
@@ -1298,77 +1334,6 @@ bool AgentEngine::streamsInstallLog(const std::string& commandId) const
     return std::ranges::any_of(m_installs->queue(), hasLogId);
 }
 
-std::string AgentEngine::fetchRefusal(const fleet::Fetch& fetch) const
-{
-    return m_fetches->refusal(fetch);
-}
-
-bool AgentEngine::startFetch(const fleet::Command& command)
-{
-    if (!m_fetches->refusal(command.fetch).empty())
-    {
-        return false;
-    }
-
-    m_fetches->start(command.id, command.fetch);
-    return true;
-}
-
-std::string AgentEngine::scriptRefusal(const fleet::Script& script) const
-{
-    return m_scripts->refusal(script);
-}
-
-bool AgentEngine::startScript(const fleet::Command& command)
-{
-    return m_scripts->start(command, m_commandApprovedBy);
-}
-
-std::string AgentEngine::packagesRefusal(const fleet::Packages& packages) const
-{
-    return m_packages->refusal(packages);
-}
-
-bool AgentEngine::startPackages(const fleet::Command& command)
-{
-    return m_packages->start(command);
-}
-
-std::string AgentEngine::vmsRefusal(const fleet::Vms& vms) const
-{
-    return m_vms->refusal(vms);
-}
-
-bool AgentEngine::startVms(const fleet::Command& command)
-{
-    return m_vms->start(command);
-}
-
-std::string AgentEngine::netbootRefusal(const fleet::Netboot& netboot) const
-{
-    return m_netboot->refusal(netboot);
-}
-
-bool AgentEngine::startNetboot(const fleet::Command& command)
-{
-    return m_netboot->start(command);
-}
-
-std::string AgentEngine::startDesk(const fleet::Command& command, const std::string& envelope)
-{
-    return m_sessions->startDesk(command, envelope, m_commandApprovedBy);
-}
-
-std::string AgentEngine::startTerminal(const fleet::Command& command)
-{
-    return m_sessions->startTerminal(command, m_commandApprovedBy);
-}
-
-std::string AgentEngine::startManage(const fleet::Command& command)
-{
-    return m_sessions->startManage(command, m_commandApprovedBy);
-}
-
 PackageRunner* AgentEngine::packageWork() const
 {
     return m_packages ? m_packages->runner() : nullptr;
@@ -1397,11 +1362,6 @@ const BootServer* AgentEngine::bootServer() const
 DeskBroker* AgentEngine::deskBroker()
 {
     return m_sessions ? m_sessions->desk() : nullptr;
-}
-
-bool AgentEngine::packagesWait(const std::string& commandId) const
-{
-    return packageWork() && packageWork()->waits(commandId);
 }
 
 void AgentEngine::makeCommandReports()
@@ -1630,51 +1590,6 @@ bool AgentEngine::wantsTwoPeople() const
     return m_trust->trust().file() && !m_trust->trust().file()->twoPersonActions.empty();
 }
 
-std::string AgentEngine::startRestart(const fleet::Command& command)
-{
-    if (!m_restarts)
-    {
-        return "restart-off";
-    }
-
-    if (const std::string why = m_restarts->refusal(); !why.empty())
-    {
-        return why;
-    }
-
-    return m_restarts->start(command.id, m_commandApprovedBy.describe()) ? "" : "start";
-}
-
-std::string AgentEngine::startCollect(const fleet::Command& command)
-{
-    if (!m_bundles)
-    {
-        return "collect-off";
-    }
-
-    const std::string why = m_bundles->start(command.id, command.collect, m_commandApprovedBy.keys());
-
-    if (why.empty())
-    {
-        record("info", {},
-               "command " + command.id + ": collecting " + command.collect.describe() + " for " +
-                   m_commandApprovedBy.describe());
-    }
-
-    return why;
-}
-
-std::string AgentEngine::sendWake(const fleet::Command& command)
-{
-    const std::string why = m_wakeSender ? m_wakeSender->send(command.wake) : "wake-off";
-
-    record(why.empty() ? "info" : "warn", {},
-           "command " + command.id + ": wake packets for " + std::to_string(command.wake.macs.size()) +
-               " address(es) " + (why.empty() ? "sent" : "not sent (" + why + ")") + ", asked by " +
-               m_commandApprovedBy.describe());
-    return why;
-}
-
 void AgentEngine::startBundleRunner()
 {
     const std::string cutOff = m_db.setting("collect.running");
@@ -1796,17 +1711,6 @@ void AgentEngine::startRestartKeeper()
     }
 }
 
-std::string AgentEngine::scheduleScript(const fleet::Command& command)
-{
-    const std::string why = scriptRefusal(command.script);
-    if (!why.empty() && why != "busy")
-    {
-        return why;
-    }
-
-    return m_tasks ? m_tasks->add(command, m_commandApprovedBy) : "start";
-}
-
 void AgentEngine::startTaskRunner()
 {
     TaskRunner::Host host;
@@ -1824,16 +1728,12 @@ void AgentEngine::startTaskRunner()
     // an owner who takes no commands any more wants no scripts from earlier ones either
     host.refusal = [this](const fleet::Script& s)
     {
-        return m_config.report.commands ? scriptRefusal(s) : std::string("commands-off");
+        return m_config.report.commands ? m_scripts->refusal(s) : std::string("commands-off");
     };
 
     host.start = [this](const fleet::Command& run, const fleet::ApprovedBy& by)
     {
-        const fleet::ApprovedBy current = std::exchange(m_commandApprovedBy, by);
-        const bool started = startScript(run);
-
-        m_commandApprovedBy = current;
-        return started;
+        return m_scripts->start(run, by);
     };
 
     host.result = [this](const std::string& id, const std::string& outcome, const std::string& code)
@@ -1880,32 +1780,6 @@ base::Json AgentEngine::schedules() const
     }
 
     return list;
-}
-
-std::string AgentEngine::takeMessage(const fleet::Command& command)
-{
-    return m_messages ? m_messages->add(command.id, m_commandApprovedBy.describe(), command.message, command.expires)
-                      : "messages-off";
-}
-
-std::string AgentEngine::changeAccount(const fleet::Command& command)
-{
-    if (!m_config.accountsEnabled)
-    {
-        return "accounts-off";
-    }
-
-    const fleet::AccountChange& change = command.localAccount;
-    const std::string why =
-        change.forATime()
-            ? m_adminTerms->give({ change.name, *change.minutes, "command", m_commandApprovedBy.describe(), {} },
-                                 command.id)
-            : m_adminTerms->change(command.id, change);
-
-    record(why.empty() ? "info" : "warn", {},
-           "command " + command.id + ": " + command.localAccount.describe() + ", asked by " +
-               m_commandApprovedBy.describe() + (why.empty() ? "" : " (" + why + ")"));
-    return why;
 }
 
 void AgentEngine::startSelfService()
@@ -2223,13 +2097,11 @@ void AgentEngine::handleCommand(const std::string& envelope)
         return;
     }
 
-    EngineCommands target(*this, envelope);
-    const auto result = CommandExecutor(target).run(taken);
+    const auto result = m_commands.runVerified(taken, envelope);
 
     record("info", taken.command->product,
            "command " + taken.command->id + " (" + fleet::CommandCodec::actionName(taken.command->action) + ")" +
                " approved by " + taken.approvedBy.describe() + ": " + result.outcome);
-    setCommandApprovedBy({});
     queueCommandResult(taken.command->id, result.outcome, result.code, taken.approvedBy);
     flushSoon();
 }
@@ -2269,24 +2141,9 @@ void AgentEngine::settleLateInstalls()
 
     for (const LateInstall& l : now)
     {
-        EngineCommands target(*this, {}, false);
+        const bool late = base::Time::now() >= l.command.expires;
+        const auto result = late ? CommandResult::refused("expired") : m_commands.run({ l.command, l.by, {}, false });
 
-        CommandExecutor::Result result
-        {
-            "refused",
-            "expired"
-        };
-
-        if (base::Time::now() < l.command.expires)
-        {
-            result = CommandExecutor(target).run(fleet::VerifiedCommand
-            {
-                .command = l.command,
-                .approvedBy = l.by
-            });
-        }
-
-        setCommandApprovedBy({});
         record("info", l.command.product,
                "command " + l.command.id + " (install), after a look at the catalogue: " + result.outcome +
                    (result.code.empty() ? "" : " (" + result.code + ")"));

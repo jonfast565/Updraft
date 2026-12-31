@@ -3,7 +3,9 @@
 #include "support/TempDir.h"
 #include "support/Test.h"
 #include "TelemetryFakeTarget.h"
-#include "updraft/agent/CommandExecutor.h"
+#include "updraft/agent/CommandDesk.h"
+#include "updraft/agent/GeneralCommands.h"
+#include "updraft/agent/InstallCommands.h"
 #include "updraft/agent/ReportFacts.h"
 #include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Arch.h"
@@ -490,26 +492,31 @@ public:
     void commandsUseTheTargetsOperations()
     {
         TelemetryFakeTarget target;
+        CommandDesk desk;
+
+        desk.add(std::make_shared<GeneralCommands>(target));
+        desk.add(std::make_shared<InstallCommands>(target));
+
         fleet::Command command;
         command.action = fleet::CommandAction::Install;
         command.product = "other";
         command.version = "2.0.0";
 
-        UPDRAFT_COMPARE(CommandExecutor(target).run(command).code, std::string("no-product"));
+        UPDRAFT_COMPARE(desk.run({ command }).code, std::string("no-product"));
         command.product = "app";
         target.deferral = "outside the maintenance window";
-        UPDRAFT_COMPARE(CommandExecutor(target).run(command).code, std::string("held"));
+        UPDRAFT_COMPARE(desk.run({ command }).code, std::string("held"));
         command.overrideWindow = true;
         command.acceptLicense = "EULA";
-        UPDRAFT_COMPARE(CommandExecutor(target).run(command).outcome, std::string("applied"));
+        UPDRAFT_COMPARE(desk.run({ command }).outcome, std::string("applied"));
         target.ok = false;
         command.action = fleet::CommandAction::Rollback;
 
-        const auto result = CommandExecutor(target).run(command);
+        const auto result = desk.run({ command });
 
         UPDRAFT_COMPARE(result.outcome + " " + result.code, std::string("failed rollback"));
         command.action = fleet::CommandAction::Pause;
-        CommandExecutor(target).run(command);
+        desk.run({ command });
         UPDRAFT_COMPARE(target.calls, (std::vector<std::string>
         {
             "licence app EULA", "install app 2.0.0", "rollback app 2.0.0", "pause"

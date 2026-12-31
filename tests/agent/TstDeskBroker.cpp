@@ -5,8 +5,6 @@
 #include "support/Test.h"
 #include "support/TestLoop.h"
 #include "support/TestUtil.h"
-#include "updraft/agent/CommandExecutor.h"
-#include "updraft/agent/CommandTarget.h"
 #include "updraft/agent/DeskEndpoint.h"
 #include "updraft/agent/SystemLimits.h"
 #include "updraft/agent_config/AgentConfig.h"
@@ -492,28 +490,6 @@ public:
         REQUIRE(parse(R"(,"desktop":{"enabled":true,"ask":"no"})", &err)->desktop.ask); // anything but false asks
         REQUIRE(!parse(R"(,"desktop":{"max_fps":61})", &err));
         REQUIRE(!parse(R"(,"desktop":{"max_minutes":0})", &err));
-
-        struct Plain : CommandTarget
-        {
-            void checkNow() override {}
-
-            void setPaused(bool) override {}
-
-            std::string deferralReason() const override { return {}; }
-
-            std::vector<std::string> productNames() const override { return {}; }
-
-            void acceptLicense(const std::string&, const std::string&) override {}
-
-            bool install(const std::string&, const std::string&) override { return false; }
-
-            bool rollback(const std::string&, const std::string&) override { return false; }
-        } plain;
-
-        DeskBrokerRig rig;
-        const auto refused = CommandExecutor(plain).run(rig.session());
-
-        UPDRAFT_COMPARE(refused.outcome + "/" + refused.code, std::string("refused/desktop-off"));
     }
 
     // What the fleet is told the screen can't do: only what no setting and no person there could change.

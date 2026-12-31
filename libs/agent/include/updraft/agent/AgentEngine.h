@@ -14,6 +14,7 @@
 #include "updraft/agent/Catalogue.h"
 #include "updraft/agent/CentralSettings.h"
 #include "updraft/agent/Chosen.h"
+#include "updraft/agent/CommandDesk.h"
 #include "updraft/agent/CommandIntake.h"
 #include "updraft/agent/ConsoleNeeds.h"
 #include "updraft/agent/Export.h"
@@ -147,21 +148,6 @@ public:
     // Attended vendor installers: start the held, verified installer in the user's session (per-user agent only).
     // A signed command accepted this licence for `product` (until the agent restarts); it adds to those of the grant.
     void acceptLicense(const std::string& product, const std::string& licence);
-    // run-script commands: why one may not start now ("" = it may: scripts-off | interpreter | busy), then start it on
-    // its own thread. Its output is reported as it arrives and its result when it ends.
-    std::string scriptRefusal(const fleet::Script& script) const;
-    bool startScript(const fleet::Command& command);
-    // A signed fetch: downloads-off, host, size or busy (the queue is full; "" = it may start). startFetch runs it in
-    // the background, or queues it behind the fetch already running.
-    std::string fetchRefusal(const fleet::Fetch& fetch) const;
-    bool startFetch(const fleet::Command& command);
-
-    bool fetchWaits(const std::string& commandId) const { return m_fetches->waits(commandId); }
-
-    // A signed netboot: netboot-off, the boot server's problem (needs-system, boot-helper, interface, dnsmasq...) or
-    // file.
-    std::string netbootRefusal(const fleet::Netboot& netboot) const;
-    bool startNetboot(const fleet::Command& command);
 
     const NearbyServer* nearbyServer() const { return m_nearbyServer.get(); }
 
@@ -196,7 +182,6 @@ public:
     // An install of something the catalogue lets in is a choice of it. "" = it does; no-product, not-granted or
     // system-package.
     std::string offerRefusal(const std::string& product) const;
-    bool installLater(const fleet::Command& command); // after the next look at the catalogue, which may be newer
     std::vector<std::string> productNames() const;
     // Takes a product off this machine: "" when it is under way, else why not. `command`: the signed one that asked,
     // whose result then follows for a system package (*later).
@@ -208,33 +193,19 @@ public:
 
     void setPackageTools(std::vector<std::string> dirs) { m_packageDirs = std::move(dirs); } // before start(); tests
 
-    std::string packagesRefusal(const fleet::Packages& packages) const;
-    bool startPackages(const fleet::Command& command);
-
-    bool packagesWait(const std::string& commandId) const;
     const PackageRunner* packageRunner() const;
-
-    std::string vmsRefusal(const fleet::Vms& vms) const;
-    bool startVms(const fleet::Command& command);
 
     const VmRunner* vmRunner() const;
 
     std::string machineId() const { return machineHash(); } // as the fleet server knows this machine
 
-    std::string startDesk(const fleet::Command& command, const std::string& envelope);
-    std::string startTerminal(const fleet::Command& command);
-    std::string startManage(const fleet::Command& command);
-    std::string startRestart(const fleet::Command& command);
-    std::string startCollect(const fleet::Command& command);
-    std::string sendWake(const fleet::Command& command);
-    // A signed script with times of its own: scripts-off, interpreter or too-many ("" = it is planned).
-    std::string scheduleScript(const fleet::Command& command);
+    // Obeys commands that have been verified. Those of the fleet get there through handleCommands, which has them
+    // checked.
+    const CommandDesk& commands() const { return m_commands; }
 
     TaskRunner* tasks() { return m_tasks.get(); }
 
     base::Json schedules() const; // [{id, name, next?}]: what runs by itself here, without `next` while it is paused
-    std::string takeMessage(const fleet::Command& command);
-    std::string changeAccount(const fleet::Command& command);
 
     MessageKeeper* messages() { return m_messages.get(); } // null while the owner's messages setting is off
 
@@ -264,17 +235,9 @@ public:
 
     DeskBroker* deskBroker(); // null while the owner's desktop setting is off
 
-    // While set, an install or rollback queued streams its log under this fleet command's id (report.install_logs).
-    // Who signed the fleet command being started, while it is being started: what a prompt or notice names.
     std::string machineHash() const; // what reports call this machine
 
     const Trust& trust() const { return m_trust->trust(); }
-
-    const fleet::ApprovedBy& commandApprovedBy() const { return m_commandApprovedBy; }
-
-    void setCommandApprovedBy(const fleet::ApprovedBy& by) { m_commandApprovedBy = by; }
-
-    void setCommandLogId(const std::string& id) { m_commandLogId = id; }
 
     bool launchInstaller(const std::string& product, const std::string& version, std::string* err);
     bool skip(const std::string& product, const std::string& version, std::string* err);
@@ -364,6 +327,7 @@ public:
     void removeListener(int id) { m_voice.removeListener(id); }
 
 private:
+    class CommandSide;
     class InstallSide;
     class PolicySide;
     class ReleaseSide;
@@ -415,7 +379,8 @@ private:
     std::string installedOf(const std::string& id) const;
     std::string systemManager() const;
     std::string choose(const std::string& product, Chosen::By by);
-    bool installFor(Chosen::By by, const std::string& product, const std::string& version, std::string* err);
+    bool installFor(Chosen::By by, const std::string& product, const std::string& version, std::string* err,
+                    const std::string& command = {}); // the signed one that asked
     // What the fleet puts on this machine (AssignedSoftware): installs what is missing, a few times at most.
     void followAssigned();
     void keepAssigned(const std::string& id); // it is here: from now on it is the fleet's choice
@@ -468,7 +433,7 @@ private:
     // While a job waited, another may have installed something newer, or the policy changed: what nobody chose is asked
     // again before it starts.
     bool stillWanted(const InstallSpec& spec) const;
-    bool enqueue(InstallSpec spec, std::string* err);
+    bool enqueue(const InstallSpec& spec, std::string* err);
     // What follows once the InstallDesk is done with a job.
     void onJobEnded(const InstallHost::Ended& end);
     void onJobHeld(const std::string& reason);
@@ -491,7 +456,9 @@ private:
     }
 
     void makeWorkControl();
-    bool downloadsBlocked() const; // paused, or on a metered connection
+    void makeCommandDesk();
+    bool installLater(const CommandOrder& order); // after the next look at the catalogue, which may be newer
+    bool downloadsBlocked() const;                // paused, or on a metered connection
     void watchOpenApps();
     void queueReport(const InstallJob& j, const std::string& outcome, const std::string& error);
     void flushReports();
@@ -623,7 +590,6 @@ private:
     std::vector<LateInstall>
         m_late; // signed installs of something not known here yet; a restart loses them, and they are sent again
     std::unique_ptr<CommandIntake> m_intake; // checks fleet commands before anything else sees them
-    fleet::ApprovedBy m_commandApprovedBy;
     Restarter m_restarter;
     std::unique_ptr<RestartKeeper> m_restarts;
     std::unique_ptr<SelfService> m_self;
@@ -631,7 +597,6 @@ private:
     std::unique_ptr<MessageKeeper> m_messages;
     std::unique_ptr<BundleRunner> m_bundles; // while the owner's collect is on
     std::unique_ptr<WakeLine> m_wake;        // while report.live is on; after the outbox and the intake it uses
-    std::string m_commandLogId;              // set while a fleet command calls install or rollback
     std::string m_lastDeferral;
     std::function<bool()> m_metered;
     RelayConnector m_relay;
@@ -649,7 +614,9 @@ private:
     std::unique_ptr<ReleaseSide> m_releaseSide;
     std::unique_ptr<InstallDesk> m_installs; // installs, updates, rolls back and removes, one job after the other
     std::unique_ptr<ReleaseDesk> m_releases; // which release this machine gets, and when
-    std::unique_ptr<WorkControl> m_work;     // stops, pauses and resumes what the parts above do
+    std::unique_ptr<CommandSide> m_commandSide;
+    CommandDesk m_commands;              // obeys the fleet's commands, once they are checked
+    std::unique_ptr<WorkControl> m_work; // stops, pauses and resumes what the parts above do
 };
 
 } // namespace updraft::agent

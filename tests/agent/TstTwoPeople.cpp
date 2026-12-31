@@ -15,8 +15,8 @@
 #include "support/TestUtil.h"
 #include "TestEngine.h"
 #include "TwoPeopleMachine.h"
-#include "updraft/agent/CommandExecutor.h"
-#include "updraft/agent/CommandTarget.h"
+#include "updraft/agent/CommandDesk.h"
+#include "updraft/agent/CommandHandler.h"
 #include "updraft/fleet/CommandCodec.h"
 #include "updraft/fleet/CommandReview.h"
 #include "updraft/fleet/CommandTarget.h"
@@ -1204,27 +1204,23 @@ public:
     // far.
     void handlersAreToldWhoApproved()
     {
-        struct Target : CommandTarget
+        struct Target : CommandHandler
         {
-            std::string by;
             std::vector<std::string> seen;
 
-            void beginSigned(const fleet::ApprovedBy& b) override { by = b.describe(); }
+            std::vector<fleet::CommandAction> actions() const override { return { fleet::CommandAction::CheckNow }; }
 
-            void checkNow() override { seen.push_back("check-now for " + by); }
+            CommandResult run(const CommandOrder& order) override
+            {
+                seen.push_back("check-now for " + order.by.describe());
+                return CommandResult::applied();
+            }
+        };
 
-            void setPaused(bool) override {}
+        const auto target = std::make_shared<Target>();
+        CommandDesk desk;
 
-            std::string deferralReason() const override { return {}; }
-
-            std::vector<std::string> productNames() const override { return {}; }
-
-            void acceptLicense(const std::string&, const std::string&) override {}
-
-            bool install(const std::string&, const std::string&) override { return false; }
-
-            bool rollback(const std::string&, const std::string&) override { return false; }
-        } target;
+        desk.add(target);
 
         const Operator kim
         {
@@ -1254,16 +1250,16 @@ public:
         const Trust trust = Operators::trust({ &kim, &lee });
         const auto both = fleet::CommandVerifier::verify(Operators::envelope(command, { &lee, &kim }), trust, ctx);
 
-        UPDRAFT_COMPARE(CommandExecutor(target).run(both).outcome, std::string("applied"));
+        UPDRAFT_COMPARE(desk.runVerified(both).outcome, std::string("applied"));
 
         const auto single = fleet::CommandVerifier::verify(Operators::sign(command, kim), trust, ctx);
 
-        UPDRAFT_COMPARE(CommandExecutor(target).run(single).outcome, std::string("applied"));
+        UPDRAFT_COMPARE(desk.runVerified(single).outcome, std::string("applied"));
 
         const auto refused = fleet::CommandVerifier::verify(Operators::envelope(command, { &kim }), trust, ctx);
 
-        UPDRAFT_COMPARE(CommandExecutor(target).run(refused).code, std::string("unverified"));
-        REQUIRE((target.seen == std::vector<std::string>{ "check-now for Kim and " + lee.id(), "check-now for Kim" }));
+        UPDRAFT_COMPARE(desk.runVerified(refused).code, std::string("unverified"));
+        REQUIRE((target->seen == std::vector<std::string>{ "check-now for Kim and " + lee.id(), "check-now for Kim" }));
     }
 
     // Damaged state lets nothing in, for either kind.

@@ -11,7 +11,6 @@
 #include "support/TestUtil.h"
 #include "support/Wait.h"
 #include "Target.h"
-#include "updraft/agent/CommandExecutor.h"
 #include "updraft/agent_work/PackageJob.h"
 #include "updraft/agent_work/PackageProducts.h"
 #include "updraft/agent_work/PackageRunner.h"
@@ -1250,8 +1249,7 @@ public:
 #endif
 
         OsPackagesRig rig(gate({ "htop", "tmux" }));
-        Target target(*rig.runner);
-        CommandExecutor ex(target);
+        Target ex(*rig.runner);
         fleet::Command command;
         fleet::Command otherCommand;
         fleet::Command nextCommand;
@@ -1265,11 +1263,11 @@ public:
         nextCommand.action = fleet::CommandAction::Packages;
         nextCommand.packages = install({ { "curl", "" } });
 
-        UPDRAFT_COMPARE(ex.run(command).code, std::string("started"));
-        UPDRAFT_COMPARE(ex.run(otherCommand).code, std::string("queued"));
+        UPDRAFT_COMPARE(ex.run({ command }).code, std::string("started"));
+        UPDRAFT_COMPARE(ex.run({ otherCommand }).code, std::string("queued"));
         REQUIRE(base::Text::contains(rig.saved, "cmd-b"));
 
-        const auto refused = ex.run(nextCommand);
+        const auto refused = ex.run({ nextCommand });
 
         UPDRAFT_COMPARE(refused.outcome, std::string("refused"));
         UPDRAFT_COMPARE(refused.code, std::string("not-granted"));

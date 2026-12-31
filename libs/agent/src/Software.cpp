@@ -435,7 +435,7 @@ std::string AgentEngine::offerRefusal(const std::string& product) const
     return grant->kind == Grant::Kind::System ? "system-package" : "";
 }
 
-bool AgentEngine::installLater(const fleet::Command& command)
+bool AgentEngine::installLater(const CommandOrder& order)
 {
     constexpr std::size_t kMost = 32;
     if (m_late.size() >= kMost)
@@ -443,7 +443,7 @@ bool AgentEngine::installLater(const fleet::Command& command)
         return false;
     }
 
-    m_late.push_back({ command, m_commandApprovedBy, m_policy->checking() });
+    m_late.push_back({ order.command, order.by, m_policy->checking() });
 
     const auto path = [this]
     {
@@ -1246,7 +1246,13 @@ std::string AgentEngine::uninstall(const std::string& product, const std::string
 
     std::string why;
 
-    if (enqueue({ product, installedOf(product), "uninstall" }, &why))
+    InstallSpec spec;
+    spec.product = product;
+    spec.version = installedOf(product);
+    spec.kind = "uninstall";
+    spec.logId = command;
+
+    if (enqueue(spec, &why))
     {
         return {};
     }

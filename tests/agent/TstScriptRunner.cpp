@@ -4,8 +4,13 @@
 #include "ScriptRunnerFakeTarget.h"
 #include "ScriptRunnerRun.h"
 #include "support/Env.h"
+#include "support/TempDir.h"
 #include "support/Test.h"
-#include "updraft/agent/CommandExecutor.h"
+#include "support/TestLoop.h"
+#include "updraft/agent/JobCommand.h"
+#include "updraft/agent/Voice.h"
+#include "updraft/agent/WorkControl.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_install/InstallLogStream.h"
 #include "updraft/agent_run/ScriptChunk.h"
 #include "updraft/agent_run/ScriptResult.h"
@@ -14,6 +19,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
+#include "updraft/state/StateDb.h"
 
 #include <algorithm>
 #include <atomic>
@@ -387,25 +393,55 @@ public:
         UPDRAFT_COMPARE(std::ranges::count(out, 't'), kTicks);
     }
 
-    // Stop, pause and resume reach the target with the command they name; a refusal is the command's answer.
-    void theExecutorPassesJobControlOn()
+    // Stop, pause and resume reach the work of the command they name; a refusal is the command's answer.
+    void jobCommandsReachTheWorkTheyName()
     {
+        struct FakeWork : Work
+        {
+            WorkAnswer answer
+            {
+                "not-pausable"
+            };
+
+            const char* name() const override { return "fake"; }
+
+            bool holds(const WorkRef& work) const override { return work.command == "cmd-1"; }
+
+            WorkAnswer pause(const WorkRef&) override { return answer; }
+        };
+
+        test::TempDir dir;
+        StateDb db;
+
+        REQUIRE(db.open(dir.filePath("s.db")));
+
+        const AgentConfig config;
+        Voice voice(config, db);
+        const auto tell = [](const std::string&, const std::string&) {};
+        WorkControl control(voice, test::TestLoop::loop(), tell);
+        auto owned = std::make_unique<FakeWork>();
+        FakeWork& work = *owned;
+
+        control.add(std::move(owned));
+
+        JobCommand handler(control);
         fleet::Command command;
         command.action = fleet::CommandAction::Job;
         command.job = { fleet::JobControl::Op::Pause, "cmd-1" };
-        ScriptRunnerFakeTarget target;
-        target.job = { "not-pausable", false };
-        auto result = CommandExecutor(target).run(command);
+        auto result = handler.run({ command });
 
         UPDRAFT_COMPARE(result.outcome, std::string("refused"));
         UPDRAFT_COMPARE(result.code, std::string("not-pausable"));
-        UPDRAFT_COMPARE(target.asked.command, std::string("cmd-1"));
-        target.job = { "", true };
-        result = CommandExecutor(target).run(command);
+        work.answer = { "", true };
+        result = handler.run({ command });
         UPDRAFT_COMPARE(result.outcome, std::string("applied"));
         UPDRAFT_COMPARE(result.code, std::string("pending"));
-        target.job = {};
-        UPDRAFT_COMPARE(CommandExecutor(target).run(command).code, std::string());
+        work.answer = {};
+        UPDRAFT_COMPARE(handler.run({ command }).code, std::string());
+        command.job.op = fleet::JobControl::Op::Stop; // a kind that says nothing about it can't be stopped
+        UPDRAFT_COMPARE(handler.run({ command }).code, std::string("not-stoppable"));
+        command.job.command = "cmd-2";
+        UPDRAFT_COMPARE(handler.run({ command }).code, std::string("no-job"));
     }
 
     void theExecutorRefusesWhatTheOwnerHasNotAllowed()
@@ -417,18 +453,18 @@ public:
 
         for (const char* why : { "scripts-off", "interpreter", "busy" })
         {
-            target.refusal = why;
+            target.why = why;
 
-            const auto result = CommandExecutor(target).run(command);
+            const auto result = target.run({ command });
 
             UPDRAFT_COMPARE(result.outcome, std::string("refused"));
             UPDRAFT_COMPARE(result.code, std::string(why));
             REQUIRE(!target.started);
         }
 
-        target.refusal.clear();
+        target.why.clear();
 
-        const auto result = CommandExecutor(target).run(command);
+        const auto result = target.run({ command });
 
         UPDRAFT_COMPARE(result.outcome, std::string("applied"));
         UPDRAFT_COMPARE(result.code, std::string("started"));
@@ -513,6 +549,6 @@ UPDRAFT_CASE(TstScriptRunner, argumentsArriveAsWordsWithoutAShell)
 UPDRAFT_CASE(TstScriptRunner, anInterpreterNotInstalledDoesNotStart)
 UPDRAFT_CASE(TstScriptRunner, cancellingStopsTheScript)
 UPDRAFT_CASE(TstScriptRunner, aPausedScriptHoldsAndItsTimeLimitWaits)
-UPDRAFT_CASE(TstScriptRunner, theExecutorPassesJobControlOn)
+UPDRAFT_CASE(TstScriptRunner, jobCommandsReachTheWorkTheyName)
 UPDRAFT_CASE(TstScriptRunner, theExecutorRefusesWhatTheOwnerHasNotAllowed)
 UPDRAFT_CASE(TstScriptRunner, anInstallLogStreamsBetweenItsStartAndEndRecords)

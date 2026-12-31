@@ -8,7 +8,6 @@
 #include "support/Test.h"
 #include "support/TestLoop.h"
 #include "support/Wait.h"
-#include "updraft/agent/CommandExecutor.h"
 #include "updraft/agent/FetchQueue.h"
 #include "updraft/agent/FileFetcher.h"
 #include "updraft/agent/QueuedFetch.h"
@@ -295,24 +294,24 @@ public:
 
         for (const char* why : { "downloads-off", "host", "size", "busy" })
         {
-            target.refusal = why;
+            target.why = why;
 
-            const auto res = CommandExecutor(target).run(command);
+            const auto res = target.run({ command });
 
             UPDRAFT_COMPARE(res.outcome, std::string("refused"));
             UPDRAFT_COMPARE(res.code, std::string(why));
             REQUIRE(!target.started);
         }
 
-        target.refusal.clear();
+        target.why.clear();
 
-        const auto res = CommandExecutor(target).run(command);
+        const auto res = target.run({ command });
 
         UPDRAFT_COMPARE(res.code, std::string("started"));
         REQUIRE(target.started);
-        target.waits = true; // behind another fetch: applied, and not final until its turn comes and it ends
+        target.behind = true; // behind another fetch: applied, and not final until its turn comes and it ends
 
-        const auto waiting = CommandExecutor(target).run(command);
+        const auto waiting = target.run({ command });
 
         UPDRAFT_COMPARE(waiting.outcome, std::string("applied"));
         UPDRAFT_COMPARE(waiting.code, std::string("queued"));

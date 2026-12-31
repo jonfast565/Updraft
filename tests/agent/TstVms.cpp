@@ -5,8 +5,7 @@
 #include "support/TempDir.h"
 #include "support/Test.h"
 #include "support/TestLoop.h"
-#include "updraft/agent/CommandExecutor.h"
-#include "updraft/agent/CommandTarget.h"
+#include "updraft/agent/BackgroundCommand.h"
 #include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_work/VmRunner.h"
 #include "updraft/base/Fs.h"
@@ -1859,45 +1858,32 @@ public:
     {
         VmsRig rig;
 
-        class Target : public CommandTarget
+        class Target : public BackgroundCommand
         {
         public:
             explicit Target(VmRunner& r)
                 : m_r(r)
             {}
 
-            void checkNow() override {}
-
-            void setPaused(bool) override {}
-
-            std::string deferralReason() const override { return {}; }
-
-            std::vector<std::string> productNames() const override { return {}; }
-
-            void acceptLicense(const std::string&, const std::string&) override {}
-
-            bool install(const std::string&, const std::string&) override { return false; }
-
-            bool rollback(const std::string&, const std::string&) override { return false; }
-
-            std::string vmsRefusal(const Vms& v) const override { return m_r.refusal(v); }
-
-            bool startVms(const fleet::Command& c) override { return m_r.start(c.id, c.vms); }
+            std::vector<fleet::CommandAction> actions() const override { return { fleet::CommandAction::Vm }; }
 
         private:
-            VmRunner& m_r;
-        } target(*rig.runner);
+            std::string refusal(const CommandOrder& o) const override { return m_r.refusal(o.command.vms); }
 
-        CommandExecutor ex(target);
+            bool start(const CommandOrder& o) override { return m_r.start(o.command.id, o.command.vms); }
+
+            VmRunner& m_r;
+        } ex(*rig.runner);
+
         fleet::Command command;
         command.id = "c-x";
         command.action = fleet::CommandAction::Vm;
         command.vms.vms = { named(VmEntry::Op::Start, "nobody") };
-        const auto refused = ex.run(command);
+        const auto refused = ex.run({ command });
 
         UPDRAFT_COMPARE(refused.code, std::string("not-ours"));
         command.vms.vms = { createEntry("lab09") };
-        UPDRAFT_COMPARE(ex.run(command).code, std::string("started"));
+        UPDRAFT_COMPARE(ex.run({ command }).code, std::string("started"));
         UPDRAFT_TRY(rig.results.contains("c-x"), 20000);
 
         std::string err;

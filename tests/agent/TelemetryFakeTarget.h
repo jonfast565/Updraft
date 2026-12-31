@@ -2,15 +2,15 @@
 // | File:        TelemetryFakeTarget.h                                                               |
 // | Description: A command target for the telemetry tests that writes down every call made on it.    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/CommandTarget.h"
+#include "updraft/agent/CommandHost.h"
 
 using namespace updraft;
 using namespace updraft::agent;
 
-class TelemetryFakeTarget : public CommandTarget
+class TelemetryFakeTarget : public CommandHost
 {
 public:
     std::vector<std::string> calls;
@@ -30,15 +30,21 @@ public:
         calls.push_back("licence " + p + " " + l);
     }
 
-    bool install(const std::string& p, const std::string& v) override
+    bool install(const std::string& p, const std::string& v, const std::string&) override
     {
         calls.push_back("install " + p + " " + v);
         return ok;
     }
 
-    bool rollback(const std::string& p, const std::string& v) override
+    bool rollback(const std::string& p, const std::string& v, const std::string&) override
     {
         calls.push_back("rollback " + p + " " + v);
         return ok;
     }
+
+    std::string offerRefusal(const std::string&) const override { return "no-product"; }
+
+    bool installLater(const CommandOrder&) override { return false; }
+
+    std::string uninstall(const std::string&, const std::string&, bool*) override { return "no-product"; }
 };

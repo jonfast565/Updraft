@@ -79,7 +79,7 @@ public:
         cmd.id = "cmd-1";
         cmd.action = fleet::CommandAction::Restart;
 
-        UPDRAFT_COMPARE(service.engine().startRestart(cmd), std::string());
+        UPDRAFT_COMPARE(service.engine().commands().run({ cmd }).code, std::string("queued"));
         UPDRAFT_TRY(restarts.notice() != nullptr, 5000); // any time is allowed, so the last warning comes at once
 
         ui::RestartNotice* notice = restarts.notice();

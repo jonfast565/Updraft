@@ -3,10 +3,10 @@
 // | Description: The agent as the file fetching tests see it: refuses a download or notes that one   |
 // |              started.                                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/CommandTarget.h"
+#include "updraft/agent/BackgroundCommand.h"
 
 #include <cmath>
 #include <string>
@@ -15,31 +15,19 @@
 using namespace updraft;
 using namespace updraft::agent;
 
-class FileFetcherFakeTarget : public CommandTarget
+class FileFetcherFakeTarget : public BackgroundCommand
 {
 public:
-    std::string refusal = "downloads-off";
+    std::string why = "downloads-off";
     bool started = false;
+    bool behind = false;
 
-    void checkNow() override {}
+    std::vector<fleet::CommandAction> actions() const override { return { fleet::CommandAction::Fetch }; }
 
-    void setPaused(bool) override {}
+private:
+    std::string refusal(const CommandOrder&) const override { return why; }
 
-    std::string deferralReason() const override { return {}; }
+    bool start(const CommandOrder&) override { return started = true; }
 
-    std::vector<std::string> productNames() const override { return {}; }
-
-    void acceptLicense(const std::string&, const std::string&) override {}
-
-    bool install(const std::string&, const std::string&) override { return false; }
-
-    bool rollback(const std::string&, const std::string&) override { return false; }
-
-    std::string fetchRefusal(const fleet::Fetch&) const override { return refusal; }
-
-    bool startFetch(const fleet::Command&) override { return started = true; }
-
-    bool fetchWaits(const std::string&) const override { return waits; }
-
-    bool waits = false;
+    bool waits(const std::string&) const override { return behind; }
 };

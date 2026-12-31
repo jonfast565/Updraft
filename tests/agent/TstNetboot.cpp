@@ -10,8 +10,6 @@
 #include "support/Test.h"
 #include "support/TestLoop.h"
 #include "support/Wait.h"
-#include "updraft/agent/CommandExecutor.h"
-#include "updraft/agent/CommandTarget.h"
 #include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_work/BootFiles.h"
 #include "updraft/agent_work/BootServer.h"
@@ -1333,34 +1331,6 @@ public:
         REQUIRE(!BootDisk::write(disk, BootProfile::Arch::Arm64, dir.filePath("missing.efi"), "http://h/").empty());
 #endif
     }
-
-    void theExecutorRefusesUnlessTheOwnerAllows()
-    {
-        struct Target : CommandTarget
-        {
-            void checkNow() override {}
-
-            void setPaused(bool) override {}
-
-            std::string deferralReason() const override { return {}; }
-
-            std::vector<std::string> productNames() const override { return {}; }
-
-            void acceptLicense(const std::string&, const std::string&) override {}
-
-            bool install(const std::string&, const std::string&) override { return false; }
-
-            bool rollback(const std::string&, const std::string&) override { return false; }
-        } off;
-
-        CommandExecutor ex(off);
-        fleet::Command command;
-        command.action = fleet::CommandAction::Netboot;
-        const auto result = ex.run(command);
-
-        UPDRAFT_COMPARE(result.outcome, std::string("refused"));
-        UPDRAFT_COMPARE(result.code, std::string("netboot-off"));
-    }
 };
 
 UPDRAFT_CASE(TstNetboot, readsTheOwnersSettings)
@@ -1374,7 +1344,6 @@ UPDRAFT_CASE(TstNetboot, aRestartPicksThePlanUpAgain)
 UPDRAFT_CASE(TstNetboot, refusesWhatItCannotServe)
 UPDRAFT_CASE(TstNetboot, dnsmasqCanReadItsFilesAfterDroppingRoot)
 UPDRAFT_CASE(TstNetboot, aPlanItCannotServeStillGetsAResult)
-UPDRAFT_CASE(TstNetboot, theExecutorRefusesUnlessTheOwnerAllows)
 UPDRAFT_CASE(TstNetboot, arm64ClientsGetTheirOwnIpxe)
 UPDRAFT_CASE(TstNetboot, guestToolsAndTheAgentComeWithTheInstall)
 UPDRAFT_CASE(TstNetboot, aBootDiskChainsToTheBootServer)

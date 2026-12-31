@@ -2,8 +2,6 @@
 
 #include "support/TestLoop.h"
 #include "support/TestUtil.h"
-#include "updraft/agent/CommandExecutor.h"
-#include "updraft/agent/CommandTarget.h"
 #include "updraft/agent/RestartKeeper.h"
 
 using namespace updraft;
