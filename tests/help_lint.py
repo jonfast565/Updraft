@@ -15,7 +15,7 @@ WINDOWS = ("libs/fleet_ui", "libs/fleet_forms", "libs/console_core", "libs/sessi
            "libs/ui", "libs/ui_style", "libs/quick_style", "libs/packager_ui", "libs/ide_ui", "libs/settings_ui", "libs/software_ui", "libs/help_ui", "libs/code_edit",
            "libs/setup_ui", "apps/updraft", "apps/updraft-fleet")
 SETTINGS = "libs/settings/src"   # their names are plain texts there
-UNSEEN = re.compile(r'\b(?:Accessible\.\w+|name|about):\s*qsTr\("[^"]*"\)(?!, glyph)')   # for screen readers only: nobody finds a button by it
+UNSEEN = re.compile(r'\b(?:Accessible\.\w+|name|about):\s*qsTr\("[^"]*"\)(?!,\s*glyph)')   # for screen readers only: nobody finds a button by it
 LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 
 
