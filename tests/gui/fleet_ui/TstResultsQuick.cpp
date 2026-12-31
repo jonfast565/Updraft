@@ -4,6 +4,8 @@
 #include "Refresher.h"
 #include "ScriptWorld.h"
 #include "Shown.h"
+#include "updraft/console_core/ResultsDesk.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/rollout/PlanCodec.h"
 
 #include <QClipboard>

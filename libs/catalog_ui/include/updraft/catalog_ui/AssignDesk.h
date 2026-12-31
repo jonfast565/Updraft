@@ -8,6 +8,8 @@
 #pragma once
 #include "updraft/catalog_ui/AssignForm.h"
 #include "updraft/catalog_ui/Export.h"
+#include "updraft/fleet_forms/FleetSorting.h"
+#include "updraft/keys/State.h"
 
 namespace updraft::fleet_ui
 {

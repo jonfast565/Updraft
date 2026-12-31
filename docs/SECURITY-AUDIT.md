@@ -278,7 +278,7 @@ How it works: [central-control.md](central-control.md#at-the-computer).
   Credential Manager and the Linux Secret Service do not. For whoever that is too much, `require_cosign` keeps one computer from being enough, and not saving
   a key keeps the console as it was.
 - **What is asked about.** One click sends only work that loses nothing, on exactly one machine: start, resume, suspend or snapshot a VM, its picture,
-  pause or resume a job, wake a machine (`ConsoleCore::harmless`). It is a list of what may, so a new action is asked about until someone adds it.
+  pause or resume a job, wake a machine (`CommandSender::harmless`). It is a list of what may, so a new action is asked about until someone adds it.
   Anything with a warning, or that needs two signatures, is asked about too.
 - **What is written where.** Secrets go to the secret store only. A file beside it lists public keys, what they sign and since when. One that is damaged
   is reported and never written over. Deleting the file loses no secret, but the keys have to be saved again.
@@ -290,7 +290,7 @@ How it works: [central-control.md](central-control.md#at-the-computer).
 - **In memory** a key stays until the program ends, and is overwritten then on a normal exit; copies made for one signature are not.
 
 ## Script editor and results (design review, not an audit of the code)
-- **One place signs.** The editor hands a command to `ConsoleCore::sendCommand`, the way every other command goes. It names a key
+- **One place signs.** The editor hands a command to `CommandSender::sendCommand`, the way every other command goes. It names a key
   (the saved one, or a file) and never holds it; the key is read where it signs.
 - **What is confirmed is what is signed.** Pressing Run copies the text, targets and limits; the confirmation shows that copy with its SHA-256 and
   the signature covers it. Names in the dialog are shown as plain text. Invisible and direction-changing characters are pointed out.

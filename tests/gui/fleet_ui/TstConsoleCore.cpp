@@ -15,13 +15,24 @@
 #include "support/Wait.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/console_core/CommandSender.h"
 #include "updraft/console_core/ConsoleCore.h"
+#include "updraft/console_core/DraftWatcher.h"
 #include "updraft/console_core/FleetEvents.h"
+#include "updraft/console_core/JoinDesk.h"
+#include "updraft/console_core/MachineOrders.h"
+#include "updraft/console_core/PendingWatcher.h"
+#include "updraft/console_core/PushAgain.h"
+#include "updraft/console_core/ResultsDesk.h"
+#include "updraft/console_core/ScriptDesk.h"
+#include "updraft/console_core/ServerCalls.h"
 #include "updraft/fleet_forms/ApproverText.h"
+#include "updraft/fleet_forms/FleetTrust.h"
 #include "updraft/fleet_forms/PrivateScripts.h"
 #include "updraft/fleet_forms/Recent.h"
 #include "updraft/fleet_forms/RuleForm.h"
 #include "updraft/fleet_forms/ServerReason.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/fleet_ui/ActivityDesk.h"
 #include "updraft/fleet_ui/ReviewDesk.h"
 #include "updraft/fleet_ui/RunRules.h"
@@ -128,8 +139,8 @@ public:
         {
             const auto stopJob = [&]
             {
-                world.core.requestControl(
-                    ConsoleCore::jobCommand(op, "cmd-1a2b3c4d5e6f7a8b", { ConsoleCoreWorld::kId }, world.next()),
+                world.core.sender()->requestControl(
+                    MachineOrders::jobCommand(op, "cmd-1a2b3c4d5e6f7a8b", { ConsoleCoreWorld::kId }, world.next()),
                     "Pause it.");
             };
 
@@ -138,7 +149,7 @@ public:
 
         const auto askPicture = [&]
         {
-            world.core.requestPicture(ConsoleCoreWorld::kId, "lab02");
+            world.core.orders()->requestPicture(ConsoleCoreWorld::kId, "lab02");
         };
 
         goes(askPicture);                      // last: it counts its own serial
@@ -157,18 +168,18 @@ public:
         world.vm(VmOp::Delete, "lab02");
         world.vm(VmOp::Revert, "lab02", "x1");
         world.vm(VmOp::DeleteSnapshot, "lab02", "x1");
-        world.core.requestControl(
-            ConsoleCore::jobCommand(JobOp::Stop, "cmd-1a2b3c4d5e6f7a8b", { ConsoleCoreWorld::kId }, 0), "Stop it.");
+        world.core.sender()->requestControl(
+            MachineOrders::jobCommand(JobOp::Stop, "cmd-1a2b3c4d5e6f7a8b", { ConsoleCoreWorld::kId }, 0), "Stop it.");
         UPDRAFT_COMPARE(int(world.asked.size()), 5);
-        world.core.requestControl(ConsoleCore::vmCommand(VmOp::Start, { "lab01" }, ConsoleCoreWorld::kId, 0),
-                                  "Start it.",
-                                  "Something to know."); // a warning
+        world.core.sender()->requestControl(
+            MachineOrders::vmCommand(VmOp::Start, { "lab01" }, ConsoleCoreWorld::kId, 0), "Start it.",
+            "Something to know."); // a warning
         UPDRAFT_COMPARE(int(world.asked.size()), 6);
 
         // more than one machine, everyone, and a script are never harmless
-        fleet::Command command = *ConsoleCore::vmCommand(VmOp::Start, { "lab01" }, ConsoleCoreWorld::kId, 0).command;
+        fleet::Command command = *MachineOrders::vmCommand(VmOp::Start, { "lab01" }, ConsoleCoreWorld::kId, 0).command;
 
-        REQUIRE(ConsoleCore::harmless(command));
+        REQUIRE(CommandSender::harmless(command));
 
         auto two = command;
 
@@ -183,7 +194,7 @@ public:
 
         for (const auto& x : { two, group, all, script })
         {
-            REQUIRE(!ConsoleCore::harmless(x));
+            REQUIRE(!CommandSender::harmless(x));
         }
 
         // two signatures needed: a person has to see that
@@ -205,13 +216,14 @@ public:
 
         ConsoleCoreWorld world;
 
-        world.core.setAskToApprove({});
+        world.core.sender()->setAskToApprove({});
         world.vm(VmOp::Stop, "lab02");
-        world.core.controlJobs(JobOp::Stop,
-                               {
-                                   QJsonObject{ { "command", "cmd-1" }, { "machine", ConsoleCoreWorld::kId } },
-                                   QJsonObject{ { "command", "cmd-2" }, { "machine", ConsoleCoreWorld::kId } }
-                               });
+        world.core.orders()->controlJobs(
+            JobOp::Stop,
+            {
+                QJsonObject{ { "command", "cmd-1" }, { "machine", ConsoleCoreWorld::kId } },
+                QJsonObject{ { "command", "cmd-2" }, { "machine", ConsoleCoreWorld::kId } }
+            });
         world.core.openPush(CommandAction::CheckNow, {}, { ConsoleCoreWorld::kId });
         world.core.openTerminal(ConsoleCoreWorld::kId, "Lab host");
         world.core.openDesktop(ConsoleCoreWorld::kId, "Lab host");
@@ -349,10 +361,10 @@ public:
         ConsoleCoreWorld world;
 
         world.vouched(ring);
-        world.core.vmOp(ConsoleCoreWorld::kId, VmOp::Resume, { "lab01" }, {});
-        world.core.vmOp(ConsoleCoreWorld::kId, VmOp::Resume, { "lab01" }, {});
-        world.core.vmOp(ConsoleCoreWorld::kId, VmOp::Suspend, { "lab02" },
-                        {}); // something else goes, with a higher serial than the one still on its way
+        world.core.orders()->vmOp(ConsoleCoreWorld::kId, VmOp::Resume, { "lab01" }, {});
+        world.core.orders()->vmOp(ConsoleCoreWorld::kId, VmOp::Resume, { "lab01" }, {});
+        world.core.orders()->vmOp(ConsoleCoreWorld::kId, VmOp::Suspend, { "lab02" },
+                                  {}); // something else goes, with a higher serial than the one still on its way
         UPDRAFT_TRY(world.sent() == 2, 10000);
         test::Wait::wait(200);
         UPDRAFT_COMPARE(world.sent(), 2);
@@ -370,15 +382,15 @@ public:
         world.vouched(ring);
 
         const test::Operator other = test::Operator::everything("Somebody");
-        fleet::Command command = *ConsoleCore::vmCommand(VmOp::Start, { "lab02" }, ConsoleCoreWorld::kId, 0).command;
+        fleet::Command command = *MachineOrders::vmCommand(VmOp::Start, { "lab02" }, ConsoleCoreWorld::kId, 0).command;
         command.serial = fleet::CommandVerifier::highestAllowedSerial(base::Time::now()) - 1000;
 
         UPDRAFT_COMPARE(world.call("POST", "/admin/commands", test::Operators::sign(command, other)).status, 200);
         world.client.refresh();
         UPDRAFT_TRY(PushPlanner::highestSerial(world.client.commands(), other.id()) == command.serial, 10000);
         UPDRAFT_COMPARE(PushPlanner::highestSerial(world.client.commands(), ring.alex.id()), qint64(0));
-        world.core.requestControl(ConsoleCore::vmCommand(VmOp::Start, { "lab01" }, ConsoleCoreWorld::kId, 0),
-                                  "Start it.");
+        world.core.sender()->requestControl(
+            MachineOrders::vmCommand(VmOp::Start, { "lab01" }, ConsoleCoreWorld::kId, 0), "Start it.");
         UPDRAFT_TRY(world.sent() == 2, 10000);
 
         for (const Json& one : world.commands().array())
@@ -422,7 +434,7 @@ public:
             found = ids;
         };
 
-        core.findMachines("disk.free < 10 GB", done);
+        core.calls()->findMachines("disk.free < 10 GB", done);
         UPDRAFT_TRY(!problem.isEmpty(), 10000);
         REQUIRE_MESSAGE(problem.contains("another condition"), qPrintable(problem));
         REQUIRE(found.isEmpty());
@@ -530,7 +542,7 @@ public:
         ConsoleCoreWorld world;
         world.answer = KeyRef::saved();
 
-        world.core.vmCopies(ConsoleCoreWorld::kId, made);
+        world.core.orders()->vmCopies(ConsoleCoreWorld::kId, made);
         UPDRAFT_COMPARE(world.asked,
                         QStringList{ "Copy the VM “lab01” on Lab host to “web1”, “web2” and start them." });
         UPDRAFT_TRY(world.sent() == 1, 10000);
@@ -545,9 +557,9 @@ public:
         ConsoleCoreWorld world;
 
         world.vouched(ring);
-        world.core.vmOp(ConsoleCoreWorld::kId, VmOp::Stop, { "lab02" }, {});
+        world.core.orders()->vmOp(ConsoleCoreWorld::kId, VmOp::Stop, { "lab02" }, {});
         UPDRAFT_COMPARE(world.asked, QStringList{ "Stop the VM “lab02” on Lab host." });
-        world.core.vmOp(ConsoleCoreWorld::kId, VmOp::Stop, { "lab01", "lab02" }, {});
+        world.core.orders()->vmOp(ConsoleCoreWorld::kId, VmOp::Stop, { "lab01", "lab02" }, {});
         REQUIRE_MESSAGE(world.asked.last().contains("the VMs “lab01”, “lab02” on Lab host"),
                         qPrintable(world.asked.last()));
         UPDRAFT_COMPARE(world.sent(), 0);
@@ -565,11 +577,11 @@ public:
             };
         };
 
-        world.core.controlJobs(JobOp::Pause, { job("cmd-1") }); // one, with a saved key: at once
+        world.core.orders()->controlJobs(JobOp::Pause, { job("cmd-1") }); // one, with a saved key: at once
         UPDRAFT_TRY(world.sent() == 1, 10000);
         UPDRAFT_TRY(world.heard("24 hours"), 5000);
         world.answer = KeyRef::saved();
-        world.core.controlJobs(JobOp::Stop, { job("cmd-1"), job("cmd-2") });
+        world.core.orders()->controlJobs(JobOp::Stop, { job("cmd-1"), job("cmd-2") });
         UPDRAFT_TRY(world.sent() == 3, 10000);
         UPDRAFT_COMPARE(world.asked.size(), 1);
 
@@ -603,17 +615,17 @@ public:
         }
 
         world.refresh(3);
-        world.core.askHowToWake({ sleepers[0] });
+        world.core.orders()->askHowToWake({ sleepers[0] });
         UPDRAFT_TRY(world.heard("Lobby has not reported how to wake it (report.wake)."), 10000);
         wakes(ConsoleCoreWorld::kId, "office", "[]", "true");
         wakes(sleepers[0], "office", R"(["a4:83:e7:01:02:03"])", "false");
         wakes(sleepers[1], "office", R"(["a4:83:e7:01:02:04"])", "false");
-        world.core.askHowToWake(sleepers);
+        world.core.orders()->askHowToWake(sleepers);
         UPDRAFT_TRY(world.asked.size() == 1, 10000);
         test::Wait::wait(200);
         UPDRAFT_COMPARE(world.sent(), 0);
         world.asked.clear();
-        world.core.askHowToWake({ sleepers[0] });
+        world.core.orders()->askHowToWake({ sleepers[0] });
         UPDRAFT_TRY(world.sent() == 1, 10000);
         REQUIRE(world.asked.isEmpty());
         UPDRAFT_TRY(world.heard("Waiting for Lobby to report."), 5000);
@@ -629,7 +641,7 @@ public:
         world.lastSeenAMonthAgo(den.toStdString());
         world.refresh(5);
         world.answer = KeyRef::saved();
-        world.core.askHowToWake({ sleepers[0], den });
+        world.core.orders()->askHowToWake({ sleepers[0], den });
         UPDRAFT_TRY(world.sent() == 3, 10000);
         UPDRAFT_COMPARE(world.asked.size(), 1);
         REQUIRE_MESSAGE((world.asked[0].contains("Wake Lobby through Lab host.") &&
@@ -875,9 +887,9 @@ public:
             ++offered;
         };
 
-        QObject::connect(&world.core, &ConsoleCore::answersExpected, &world.core, onAnswersExpected);
-        world.core.requestControl(ConsoleCore::jobCommand(JobOp::Stop, "cmd-1", { ConsoleCoreWorld::kId }, 0),
-                                  "Stop it.");
+        QObject::connect(world.core.sender(), &CommandSender::answersExpected, &world.core, onAnswersExpected);
+        world.core.sender()->requestControl(
+            MachineOrders::jobCommand(JobOp::Stop, "cmd-1", { ConsoleCoreWorld::kId }, 0), "Stop it.");
         REQUIRE(world.asked.last().contains("Needs two approvals"));
         UPDRAFT_TRY(world.heard("Approved first"), 10000);
         UPDRAFT_TRY_COMPARE(int(world.core.pending()->waiting().size()), 1, 10000);
@@ -910,7 +922,7 @@ public:
         fleet::Command command = test::Operators::script(world.next(), ConsoleCoreWorld::kId.toStdString());
         command.needsTwo = true;
 
-        world.core.sendCommand(command, KeyRef::file(ring.file("signing.key", ring.key).toStdString()));
+        world.core.sender()->sendCommand(command, KeyRef::file(ring.file("signing.key", ring.key).toStdString()));
         REQUIRE_MESSAGE(world.heard("Choose the root certificate"), qPrintable(world.said.join('|')));
 
         test::ThisComputer::know(ring.fleet);
@@ -928,8 +940,8 @@ public:
             }
         };
 
-        world.core.sendCommand(command, KeyRef::file(ring.file("stranger.key", stranger.pair.secretKey).toStdString()),
-                               done);
+        world.core.sender()->sendCommand(
+            command, KeyRef::file(ring.file("stranger.key", stranger.pair.secretKey).toStdString()), done);
         UPDRAFT_TRY_MESSAGE(why.contains("belongs to no account"), qPrintable(why), 5000);
         command.account = stranger.id();
 
@@ -1446,7 +1458,7 @@ public:
         ConsoleCoreWorld world;
 
         world.lastSeenAMonthAgo(ConsoleCoreWorld::kId.toStdString());
-        world.core.forget({ ConsoleCoreWorld::kId });
+        world.core.calls()->forget({ ConsoleCoreWorld::kId });
         REQUIRE(world.heard("Sign in as an admin"));
         world.refresh(1);
     }

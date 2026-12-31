@@ -1,5 +1,9 @@
 #include "Colleague.h"
 
+#include "updraft/console_core/ResultsDesk.h"
+#include "updraft/console_core/ScriptDesk.h"
+#include "updraft/fleet_forms/PrivateScripts.h"
+
 #include "support/AdminSession.h"
 
 #include "../support/GuiTestNetwork.h"

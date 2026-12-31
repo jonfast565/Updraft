@@ -3,15 +3,19 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/certs/ReadOut.h"
+#include "updraft/console_core/JoinDesk.h"
 #include "updraft/console_core/PushAgain.h"
 #include "updraft/fleet_forms/FleetTrust.h"
 #include "updraft/fleet_forms/MachinesModel.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/ServerReason.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/qt_convert/QtJson.h"
 
 #include <QFileDialog>
+#include <QPointer>
 
 #include <algorithm>
 

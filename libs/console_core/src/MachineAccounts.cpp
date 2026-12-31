@@ -1,5 +1,7 @@
 #include "updraft/console_core/MachineAccounts.h"
 
+#include "updraft/console_core/MachineOrders.h"
+
 #include "updraft/fleet/BuiltCommand.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandTarget.h"
@@ -447,7 +449,7 @@ void MachineAccounts::act(const QString& op)
     }
     else
     {
-        m_core->changeAccount(m_machine, change);
+        m_core->orders()->changeAccount(m_machine, change);
     }
 }
 

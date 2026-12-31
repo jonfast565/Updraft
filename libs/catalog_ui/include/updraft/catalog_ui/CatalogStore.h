@@ -6,14 +6,20 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/catalog_ui/Export.h"
+#include "updraft/console_core/ApprovalQuestion.h"
 #include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/Publishing.h"
+#include "updraft/fleet_forms/LiveTimer.h"
+#include "updraft/keys/KeyRef.h"
+#include "updraft/keys/State.h"
 #include "updraft/model/Catalog.h"
 #include "updraft/model/Grant.h"
 #include "updraft/model/Policy.h"
 #include "updraft/pictures/IconFiles.h"
 #include "updraft/publish/CatalogChanges.h"
 #include "updraft/quick_style/PictureShelf.h"
+
+#include <QPointer>
 
 namespace updraft::fleet_ui
 {

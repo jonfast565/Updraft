@@ -10,6 +10,7 @@
 #include "TerminalQuickRig.h"
 #include "Typed.h"
 #include "updraft/base/Crypto.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/session_ui/TerminalDesk.h"
 #include "updraft/session_ui/TerminalItem.h"
 #include "updraft/ui/QtAgentClient.h"

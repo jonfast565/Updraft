@@ -1,10 +1,17 @@
 #include "updraft/fleet_ui/MachinesDesk.h"
 
+#include "updraft/console_core/MachineOrders.h"
+#include "updraft/console_core/ResultsDesk.h"
+#include "updraft/console_core/ScriptDesk.h"
+#include "updraft/console_core/ServerCalls.h"
 #include "updraft/fleet/Completion.h"
 #include "updraft/fleet/RuleCompletion.h"
 #include "updraft/fleet/RuleLanguage.h"
+#include "updraft/fleet_forms/FleetSorting.h"
 #include "updraft/fleet_forms/MachinesModel.h"
 #include "updraft/fleet_forms/PushPlanner.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/fleet_ui/AsOf.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/qt_convert/QtText.h"
@@ -62,7 +69,7 @@ MachinesDesk::MachinesDesk(ConsoleCore* core, QObject* parent)
         }
     };
 
-    connect(core, &ConsoleCore::machinesTouched, this, onMachinesTouched);
+    connect(core->calls(), &ServerCalls::touched, this, onMachinesTouched);
     connect(core->session(), &SessionController::changed, this, &MachinesDesk::changed);
     connect(core->session(), &SessionController::changed, this, &MachinesDesk::chosenChanged);
     connect(&m_list, &MachineList::chosenChanged, this, &MachinesDesk::follow);
@@ -603,7 +610,7 @@ void MachinesDesk::judge()
         putFound(problem, ids, undetermined);
     };
 
-    m_core->findMachines(m_where, onFound);
+    m_core->calls()->findMachines(m_where, onFound);
 }
 
 void MachinesDesk::putFound(const QString& problem, const QStringList& ids, int undetermined)
@@ -748,7 +755,7 @@ QString MachinesDesk::whyNotOne(fleet::CommandAction a) const
 
 QString MachinesDesk::whyNotForget() const
 {
-    if (const QString why = m_core->whyNotForget(); !why.isEmpty())
+    if (const QString why = m_core->calls()->whyNotForget(); !why.isEmpty())
     {
         return why;
     }
@@ -793,7 +800,7 @@ void MachinesDesk::wake()
 {
     if (asleep() > 0)
     {
-        m_core->askHowToWake(sleepers());
+        m_core->orders()->askHowToWake(sleepers());
     }
 }
 
@@ -865,7 +872,7 @@ void MachinesDesk::askToForget()
 
     m_forgetting = m_list.chosen();
 
-    const QString all = ConsoleCore::forgetQuestion(names(m_forgetting));
+    const QString all = ServerCalls::forgetQuestion(names(m_forgetting));
     const QString title = tr("Forget %1?").arg(chosenText());
 
     emit forgetAsked(title, all.startsWith(title) ? all.mid(title.size()).trimmed() : all);
@@ -873,7 +880,7 @@ void MachinesDesk::askToForget()
 
 void MachinesDesk::forget()
 {
-    m_core->forget(std::exchange(m_forgetting, {}));
+    m_core->calls()->forget(std::exchange(m_forgetting, {}));
 }
 
 void MachinesDesk::exportCsv()

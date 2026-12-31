@@ -7,6 +7,8 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/ConsoleCore.h"
+#include "updraft/console_core/PendingWatcher.h"
+#include "updraft/fleet/CommandReview.h"
 #include "updraft/fleet_forms/RowsModel.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/packager_ui/KeyModel.h"

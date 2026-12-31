@@ -4,7 +4,10 @@
 #include "../../accounts/FakeProvider.h"
 #include "SessionQuickLasting.h"
 #include "SessionQuickWorld.h"
+#include "updraft/console_core/CommandSender.h"
+#include "updraft/console_core/MachineOrders.h"
 #include "updraft/fleet_client/SavedSession.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/ui_style/Working.h"
 
 #include <QSettings>
@@ -161,9 +164,9 @@ public:
             ++asked;
         };
 
-        world.core.setAskToApprove(ask);
-        world.core.requestControl(
-            ConsoleCore::jobCommand(fleet::JobControl::Op::Stop, "cmd-1", { "0123456789abcdef" }, 0), "Stop it.");
+        world.core.sender()->setAskToApprove(ask);
+        world.core.sender()->requestControl(
+            MachineOrders::jobCommand(fleet::JobControl::Op::Stop, "cmd-1", { "0123456789abcdef" }, 0), "Stop it.");
         world.core.openTerminal("0123456789abcdef", "Lobby");
         world.core.openDesktop("0123456789abcdef", "Lobby");
         UPDRAFT_COMPARE(asked, 0);

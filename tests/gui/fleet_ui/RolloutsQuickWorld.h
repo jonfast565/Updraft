@@ -17,6 +17,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/console_core/RolloutPlans.h"
+#include "updraft/fleet_forms/FleetTrust.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 
 #include <QDir>

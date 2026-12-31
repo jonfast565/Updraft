@@ -1,5 +1,6 @@
 #include "updraft/fleet_ui/MachineVms.h"
 
+#include "updraft/console_core/MachineOrders.h"
 #include "updraft/quick_style/IconItem.h"
 
 #include <QDateTime>
@@ -246,7 +247,7 @@ void MachineVms::act(int op)
 
         if (const QStringList vms = fit(a.can); !vms.isEmpty())
         {
-            return m_core->vmOp(m_machine, a.op, vms, {});
+            return m_core->orders()->vmOp(m_machine, a.op, vms, {});
         }
     }
 }
@@ -260,7 +261,7 @@ void MachineVms::picture()
 {
     if (pictures())
     {
-        m_core->requestPicture(m_machine, one());
+        m_core->orders()->requestPicture(m_machine, one());
     }
 }
 
@@ -276,7 +277,7 @@ void MachineVms::makeCopy()
 {
     if (m_copy.ready())
     {
-        m_core->vmCopies(m_machine, m_copy.vms());
+        m_core->orders()->vmCopies(m_machine, m_copy.vms());
     }
 }
 
@@ -318,7 +319,7 @@ void MachineVms::take(const QString& name)
 {
     if (snapshotable() && nameProblem(name).isEmpty())
     {
-        m_core->vmOp(m_machine, Op::Snapshot, { one() }, name);
+        m_core->orders()->vmOp(m_machine, Op::Snapshot, { one() }, name);
     }
 }
 
@@ -326,7 +327,7 @@ void MachineVms::revert()
 {
     if (snapshotable() && !m_snapshot.isEmpty())
     {
-        m_core->vmOp(m_machine, Op::Revert, { one() }, m_snapshot);
+        m_core->orders()->vmOp(m_machine, Op::Revert, { one() }, m_snapshot);
     }
 }
 
@@ -334,7 +335,7 @@ void MachineVms::drop()
 {
     if (snapshotable() && !m_snapshot.isEmpty())
     {
-        m_core->vmOp(m_machine, Op::DeleteSnapshot, { one() }, m_snapshot);
+        m_core->orders()->vmOp(m_machine, Op::DeleteSnapshot, { one() }, m_snapshot);
     }
 }
 

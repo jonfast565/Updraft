@@ -1,7 +1,9 @@
 #include "updraft/fleet_ui/MachineDetail.h"
 
 #include "updraft/console_core/MachineMetrics.h"
+#include "updraft/console_core/ServerCalls.h"
 #include "updraft/fleet_forms/ChartItem.h"
+#include "updraft/fleet_forms/FleetSorting.h"
 #include "updraft/fleet_ui/AsOf.h"
 #include "updraft/fleet_ui/SecurityFacts.h"
 #include "updraft/model/SystemReport.h"
@@ -149,7 +151,7 @@ void MachineDetail::ask()
         }
     };
 
-    m_core->loadMachine(id, onMachine, onHistory, onFailed);
+    m_core->calls()->loadMachine(id, onMachine, onHistory, onFailed);
 }
 
 void MachineDetail::took(const QJsonObject& detail)

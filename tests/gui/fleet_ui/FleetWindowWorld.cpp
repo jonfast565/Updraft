@@ -3,6 +3,7 @@
 #include "../support/QtKeys.h"
 #include "../support/QtTestUtil.h"
 #include "../support/QuickLook.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 
 #include <QApplication>

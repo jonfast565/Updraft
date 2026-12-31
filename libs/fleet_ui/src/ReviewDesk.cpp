@@ -1,6 +1,8 @@
 #include "updraft/fleet_ui/ReviewDesk.h"
 
+#include "updraft/console_core/PendingWatcher.h"
 #include "updraft/fleet_forms/ApproverText.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/fleet_ui/ReviewKey.h"
 #include "updraft/keys/ApprovalKey.h"
 

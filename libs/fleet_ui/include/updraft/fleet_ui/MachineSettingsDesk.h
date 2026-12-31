@@ -9,6 +9,7 @@
 #pragma once
 #include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/FleetSettings.h"
+#include "updraft/fleet_forms/FleetSorting.h"
 #include "updraft/fleet_forms/RowsModel.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/settings_ui/SettingForm.h"

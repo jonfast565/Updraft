@@ -1,7 +1,10 @@
 #include "updraft/catalog_ui/AssignDesk.h"
 
+#include "updraft/console_core/ServerCalls.h"
 #include "updraft/fleet_forms/MachinesModel.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/ServerReason.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/model/SoftwareOffer.h"
 
 #include <QJsonDocument>
@@ -211,7 +214,7 @@ QString AssignDesk::packageName(const QString& id) const
 
 QString AssignDesk::machineName(const QString& id) const
 {
-    const QJsonObject machine = m_core->machineById(id);
+    const QJsonObject machine = m_core->calls()->machineById(id);
 
     return machine.isEmpty() ? id.left(12) : MachinesModel::displayName(machine);
 }

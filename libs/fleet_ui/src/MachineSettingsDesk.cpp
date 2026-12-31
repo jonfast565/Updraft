@@ -1,7 +1,12 @@
 #include "updraft/fleet_ui/MachineSettingsDesk.h"
 
 #include "Plain.h"
+#include "updraft/console_core/JoinDesk.h"
+#include "updraft/console_core/ServerCalls.h"
+#include "updraft/fleet_forms/FleetSorting.h"
 #include "updraft/fleet_forms/PushPlanner.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/keys/MachineDesk.h"
 #include "updraft/model/SystemWords.h"
 #include "updraft/settings/SettingShape.h"
@@ -1030,7 +1035,7 @@ void MachineSettingsDesk::change()
         }
     };
 
-    m_core->loadFacts(std::move(offerFacts));
+    m_core->calls()->loadFacts(std::move(offerFacts));
 }
 
 QStringList MachineSettingsDesk::reportedGroups() const

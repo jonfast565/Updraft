@@ -1,7 +1,9 @@
 #include "updraft/people_ui/AccountsDesk.h"
 
 #include "updraft/fleet_forms/MachinesModel.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/ServerReason.h"
+#include "updraft/fleet_forms/SessionController.h"
 
 #include <QJsonDocument>
 

@@ -11,7 +11,9 @@
 #include "support/TestAdmin.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
+#include "updraft/console_core/CommandSender.h"
 #include "updraft/console_core/Publishing.h"
+#include "updraft/console_core/ServerAccount.h"
 #include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/model/CarriedStepBack.h"
@@ -350,8 +352,8 @@ public:
 
         RolloutsQuickWorld world;
 
-        world.core.sendCommand(world.command(CommandAction::Install, "acme-app", "2.0.0"),
-                               keys::KeyRef::file(world.path("publisher.key")));
+        world.core.sender()->sendCommand(world.command(CommandAction::Install, "acme-app", "2.0.0"),
+                                         keys::KeyRef::file(world.path("publisher.key")));
         UPDRAFT_TRY_COMPARE(world.commands()->list()->count(), 1, 10000);
         REQUIRE(QuickLook::click(world.w(), "bannerAction")); // the notice leads to them
         UPDRAFT_TRY(world.desk()->message().isEmpty(), 5000);
@@ -412,7 +414,8 @@ public:
         world.desk()->rollouts()->setView(RolloutsDesk::Commands);
         REQUIRE(QuickLook::item(world.w(), "noCommands"));
         REQUIRE(KeyRing::shared().add(world.pair.secretKey, nullptr)); // only what a known key signed is sent again
-        world.core.sendCommand(world.command(CommandAction::Install, "acme-app", "2.0.0"), keys::KeyRef::saved());
+        world.core.sender()->sendCommand(world.command(CommandAction::Install, "acme-app", "2.0.0"),
+                                         keys::KeyRef::saved());
         UPDRAFT_TRY_COMPARE(world.commands()->list()->count(), 1, 10000);
         UPDRAFT_TRY_COMPARE(QuickLook::text(world.w(), "commandTitle"), QString("Install acme-app 2.0.0"), 5000);
         UPDRAFT_COMPARE(world.commands()->status(), QString("In progress"));
@@ -480,8 +483,8 @@ public:
         world.commands()->chooseWaiting(install);
         UPDRAFT_COMPARE(world.commands()->waitingTitle(), QString("Install acme-app 2.1.0"));
         REQUIRE(!world.commands()->draftCaution().isEmpty()); // the server alone says which machine that is
-        world.core.sendCommand(world.command(CommandAction::Install, "acme-app", "2.1.0"),
-                               keys::KeyRef::file(world.path("publisher.key")));
+        world.core.sender()->sendCommand(world.command(CommandAction::Install, "acme-app", "2.1.0"),
+                                         keys::KeyRef::file(world.path("publisher.key")));
         UPDRAFT_TRY_COMPARE(world.commands()->list()->count(), 1, 10000);
         UPDRAFT_COMPARE(state(install), QString("waiting")); // sent by hand, not from the draft
         REQUIRE(QuickLook::click(world.w(), "approveDraft"));
@@ -502,8 +505,8 @@ public:
     {
         RolloutsQuickWorld world;
 
-        world.core.sendCommand(world.command(CommandAction::Install, "acme-app", "2.1.0"),
-                               keys::KeyRef::file(world.path("publisher.key")));
+        world.core.sender()->sendCommand(world.command(CommandAction::Install, "acme-app", "2.1.0"),
+                                         keys::KeyRef::file(world.path("publisher.key")));
         world.desk()->rollouts()->setView(RolloutsDesk::Commands);
         UPDRAFT_TRY_COMPARE(world.commands()->list()->count(), 1, 10000);
         REQUIRE((!world.commands()->automatic() && !QuickLook::item(world.w(), "stopAutomation")));

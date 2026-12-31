@@ -7,6 +7,8 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/ConsoleCore.h"
+#include "updraft/fleet_forms/SessionController.h"
+#include "updraft/keys/KeyRef.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/people_ui/Export.h"
 #include "updraft/people_ui/SessionsList.h"

@@ -1,5 +1,6 @@
 #include "updraft/fleet_ui/EditorWindow.h"
 
+#include "updraft/console_core/ScriptDesk.h"
 #include "updraft/quick_style/Engine.h"
 #include "updraft/quick_style/WindowPlace.h"
 #include "updraft/ui_style/Icons.h"

@@ -1,5 +1,7 @@
 #include "updraft/session_ui/TerminalDesk.h"
 
+#include "updraft/model/ApproverLabel.h"
+
 #include <QClipboard>
 #include <QDateTime>
 #include <QGuiApplication>
@@ -13,7 +15,7 @@ namespace updraft::fleet_ui
 // Text the machine sent, safe to read.
 QString TerminalDesk::clean(const std::string& s)
 {
-    return QString::fromStdString(fleet::ApproverLabel::revealed(s));
+    return QString::fromStdString(ApproverLabel::revealed(s));
 }
 
 TerminalDesk::TerminalDesk(ConsoleCore* core, const QString& machine, const QString& machineName, QSettings* settings,

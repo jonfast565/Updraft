@@ -11,6 +11,7 @@
 #include "updraft/fleet_ui/MachineHistory.h"
 #include "updraft/fleet_ui/MachineInstalls.h"
 #include "updraft/fleet_ui/MachineVms.h"
+#include "updraft/results/Summary.h"
 
 #include <QElapsedTimer>
 #include <QJsonArray>

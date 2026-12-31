@@ -1,7 +1,9 @@
 #include "updraft/catalog_ui/ReleaseLibrary.h"
 
 #include "updraft/base/Version.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/ServerReason.h"
+#include "updraft/fleet_forms/SessionController.h"
 
 #include <QDateTime>
 #include <QLocale>

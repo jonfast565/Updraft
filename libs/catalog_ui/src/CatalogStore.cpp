@@ -1,7 +1,12 @@
 #include "updraft/catalog_ui/CatalogStore.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/console_core/CommandSender.h"
+#include "updraft/fleet_forms/FleetSorting.h"
+#include "updraft/fleet_forms/FleetTrust.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/ServerReason.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/keys/ApprovalKey.h"
 #include "updraft/model/Signatures.h"
 #include "updraft/model/SoftwareIcon.h"
@@ -321,7 +326,7 @@ void CatalogStore::submit(Edit edit, Done done)
         }
     };
 
-    m_core->askKey(question, std::move(then));
+    m_core->sender()->askKey(question, std::move(then));
 }
 
 void CatalogStore::approveAgain(Done done)
@@ -350,12 +355,12 @@ void CatalogStore::approveAgain(Done done)
         }
     };
 
-    m_core->askKey(
+    m_core->sender()->askKey(
     {
         tr("Approve the catalogue again"), tr("Everything in it: %1 packages.").arg(catalog().packages.size()),
         tr("Review it before you approve."), tr("Approve")
     },
-                   std::move(then));
+                             std::move(then));
 }
 
 void CatalogStore::finish(const QString& why, const Done& done)

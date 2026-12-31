@@ -1,15 +1,21 @@
 #include "updraft/fleet_ui/SendDesk.h"
 
 #include "Period.h"
+#include "updraft/console_core/CommandSender.h"
+#include "updraft/console_core/JoinDesk.h"
+#include "updraft/console_core/ResultsDesk.h"
+#include "updraft/console_core/ServerCalls.h"
 #include "updraft/fleet/CommandCodec.h"
 #include "updraft/fleet/Rights.h"
 #include "updraft/fleet_forms/ActionForm.h"
 #include "updraft/fleet_forms/BootProfilesForm.h"
 #include "updraft/fleet_forms/CollectForm.h"
 #include "updraft/fleet_forms/FetchForm.h"
+#include "updraft/fleet_forms/FleetTrust.h"
 #include "updraft/fleet_forms/MachinesModel.h"
 #include "updraft/fleet_forms/MessageForm.h"
 #include "updraft/fleet_forms/PackagesForm.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/VmListForm.h"
 #include "updraft/fleet_ui/LocalAccountForm.h"
 #include "updraft/fleet_ui/RunRules.h"
@@ -168,7 +174,7 @@ void SendDesk::begin(const Request& r)
         }
     };
 
-    m_core->loadFacts(std::move(config));
+    m_core->calls()->loadFacts(std::move(config));
 }
 
 // The list the console polls does not say what machines report about themselves; that comes a moment later, for the
@@ -601,7 +607,7 @@ BuiltCommand SendDesk::build() const
     {
         m_target.target(),
         QDateTime::currentDateTimeUtc(),
-        m_core->lastSerial(),
+        m_core->sender()->lastSerial(),
         kPeriods[period()].minutes
     };
 
@@ -669,7 +675,7 @@ void SendDesk::send()
         }
     };
 
-    m_core->sendCommand(*built.command, key, openResults);
+    m_core->sender()->sendCommand(*built.command, key, openResults);
 }
 
 } // namespace updraft::fleet_ui

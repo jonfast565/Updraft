@@ -1,5 +1,7 @@
 #include "updraft/catalog_ui/SoftwareDesk.h"
 
+#include "updraft/fleet_forms/QtFleetClient.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/qt_convert/QtBytes.h"
 #include "updraft/qt_convert/QtText.h"
 

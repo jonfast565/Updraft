@@ -9,6 +9,7 @@
 #include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet/TrustReach.h"
 #include "updraft/fleet_forms/RightsForm.h"
+#include "updraft/keys/State.h"
 #include "updraft/people_ui/Export.h"
 #include "updraft/people_ui/RootKeyForm.h"
 

@@ -1,9 +1,15 @@
 #include "updraft/fleet_ui/SchedulesDesk.h"
 
 #include "updraft/base/LocalTime.h"
+#include "updraft/console_core/MachineOrders.h"
+#include "updraft/console_core/PushAgain.h"
+#include "updraft/console_core/ServerCalls.h"
+#include "updraft/fleet_forms/FleetTrust.h"
 #include "updraft/fleet_forms/JobControls.h"
 #include "updraft/fleet_forms/MachinesModel.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/ResultText.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/fleet_ui/AsOf.h"
 #include "updraft/fleet_ui/SearchWords.h"
 #include "updraft/qt_convert/QtJson.h"
@@ -510,7 +516,7 @@ void SchedulesDesk::rebuildChosen()
 
 QString SchedulesDesk::nameOf(const QString& machine) const
 {
-    const QJsonObject object = m_core->machineById(machine);
+    const QJsonObject object = m_core->calls()->machineById(machine);
 
     return object.isEmpty() ? machine.left(12) : MachinesModel::displayName(object);
 }
@@ -884,7 +890,7 @@ QString SchedulesDesk::note() const
 
 void SchedulesDesk::act(int op)
 {
-    m_core->controlFitting(op, jobs());
+    m_core->orders()->controlFitting(op, jobs());
 }
 
 void SchedulesDesk::sendAgain()

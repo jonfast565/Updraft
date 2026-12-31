@@ -1,5 +1,8 @@
 #include "Ran.h"
 
+#include "updraft/console_core/CommandSender.h"
+#include "updraft/fleet_forms/PrivateScripts.h"
+
 #include "../../agent/AgentFixture.h"
 #include "../../agent/TestEngine.h"
 #include "../support/GuiTestNetwork.h"
@@ -71,7 +74,7 @@ Ran::Ran()
         sent = true;
     };
 
-    w.core.sendCommand(script, keys::KeyRef::file(w.path("signing.key")), done, { true, {} });
+    w.core.sender()->sendCommand(script, keys::KeyRef::file(w.path("signing.key")), done, { true, {} });
     UPDRAFT_TRY(sent, 10000);
     command = QString::fromStdString(script.id);
     w.desk()->setPlace(ConsoleDesk::Scripts);

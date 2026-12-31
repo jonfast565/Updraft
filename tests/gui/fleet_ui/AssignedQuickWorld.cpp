@@ -1,5 +1,7 @@
 #include "AssignedQuickWorld.h"
 
+#include "updraft/fleet_forms/FleetSorting.h"
+
 using namespace updraft;
 using namespace updraft::fleet_ui;
 

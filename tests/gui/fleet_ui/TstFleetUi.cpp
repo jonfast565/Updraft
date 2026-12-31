@@ -15,11 +15,14 @@
 #include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/FleetEvents.h"
 #include "updraft/console_core/FleetHealth.h"
+#include "updraft/console_core/MachineOrders.h"
+#include "updraft/console_core/ScriptDesk.h"
 #include "updraft/console_core/ScriptOrigin.h"
 #include "updraft/fleet/Unit.h"
 #include "updraft/fleet_forms/AnsiText.h"
 #include "updraft/fleet_forms/JobControls.h"
 #include "updraft/fleet_forms/MachinesModel.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/RemovedText.h"
 #include "updraft/fleet_forms/ResultText.h"
 #include "updraft/fleet_forms/RuleForm.h"
@@ -573,12 +576,12 @@ public:
         UPDRAFT_COMPARE(ResultText::outcome(O{ { "outcome", "applied" }, { "code", "paused" } }), QString("Paused"));
         UPDRAFT_COMPARE(ResultText::install("paused"), QString("Paused"));
 
-        const auto built = ConsoleCore::jobCommand(fleet::JobControl::Op::Pause, "cmd-1", { "0123456789abcdef" }, 5);
+        const auto built = MachineOrders::jobCommand(fleet::JobControl::Op::Pause, "cmd-1", { "0123456789abcdef" }, 5);
 
         REQUIRE(built.command);
         UPDRAFT_COMPARE(built.command->machines, (std::vector<std::string>{ "0123456789abcdef" }));
         REQUIRE(built.command->serial > 5);
-        REQUIRE(!ConsoleCore::vmCommand(fleet::VmEntry::Op::Create, { "lab01" }, "0123456789abcdef", 0).command);
+        REQUIRE(!MachineOrders::vmCommand(fleet::VmEntry::Op::Create, { "lab01" }, "0123456789abcdef", 0).command);
     }
 
     // The snapshot facts as the panel reads them: what is not known is said, and odd values are never shown as facts.

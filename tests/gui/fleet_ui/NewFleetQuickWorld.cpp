@@ -5,6 +5,7 @@
 #include "../support/QuickLook.h"
 #include "updraft/base/Base32.h"
 #include "updraft/base/Totp.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 
 #include <QTemporaryDir>

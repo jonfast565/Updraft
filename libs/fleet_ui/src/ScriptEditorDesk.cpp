@@ -5,7 +5,11 @@
 #include "updraft/fleet/CommandCodec.h"
 #include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/fleet_forms/JobControls.h"
+#include "updraft/fleet_forms/PrivateScripts.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/fleet_ui/LimitsText.h"
+#include "updraft/keys/State.h"
 #include "updraft/qt_convert/QtText.h"
 
 #include <cmath>

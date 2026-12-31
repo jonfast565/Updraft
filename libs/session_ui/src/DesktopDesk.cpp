@@ -1,7 +1,10 @@
 #include "updraft/session_ui/DesktopDesk.h"
 
+#include "updraft/console_core/CommandSender.h"
 #include "updraft/desk/Codecs.h"
 #include "updraft/fleet_forms/PushPlanner.h"
+#include "updraft/fleet_forms/SessionController.h"
+#include "updraft/model/ApproverLabel.h"
 
 #include <QDateTime>
 
@@ -15,7 +18,7 @@ using fleet::DesktopGrant;
 
 QString DesktopDesk::clean(const std::string& s)
 {
-    return QString::fromStdString(fleet::ApproverLabel::revealed(s));
+    return QString::fromStdString(ApproverLabel::revealed(s));
 }
 
 QString DesktopDesk::spaced(const QString& code)
@@ -663,8 +666,8 @@ void DesktopDesk::send()
 
     PushTarget target;
     target.machines = { m_machine.toStdString() };
-    const auto built =
-        fleet::CommandBuilder::buildMacro(*macro, target, base::Time::now(), m_core->lastSerial(), waitMinutes());
+    const auto built = fleet::CommandBuilder::buildMacro(*macro, target, base::Time::now(),
+                                                         m_core->sender()->lastSerial(), waitMinutes());
 
     if (!built.command)
     {

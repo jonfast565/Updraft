@@ -1,5 +1,9 @@
 #include "updraft/session_ui/ManageDesk.h"
 
+#include "updraft/fleet_forms/FleetSorting.h"
+#include "updraft/model/ApproverLabel.h"
+#include "updraft/results/Sources.h"
+
 #include <QDateTime>
 
 #include <algorithm>
@@ -392,7 +396,7 @@ void ManageDesk::letPeople(bool on)
         return;
     }
 
-    const QString name = QString::fromStdString(fleet::ApproverLabel::revealed(one->name));
+    const QString name = QString::fromStdString(ApproverLabel::revealed(one->name));
 
     const auto go = [this, on, id = QString::fromStdString(one->name)]
     {
@@ -466,7 +470,7 @@ void ManageDesk::actOnService(const QString& op)
         return;
     }
 
-    const QString name = QString::fromStdString(fleet::ApproverLabel::revealed(one->name));
+    const QString name = QString::fromStdString(ApproverLabel::revealed(one->name));
 
     const QHash<QString, ServiceAct> kinds = serviceActs();
     const auto it = kinds.find(op);
@@ -536,8 +540,7 @@ void ManageDesk::actOnProcess(bool force)
         return;
     }
 
-    const QString name =
-        tr("%1 (%2)").arg(QString::fromStdString(fleet::ApproverLabel::revealed(one->name))).arg(one->pid);
+    const QString name = tr("%1 (%2)").arg(QString::fromStdString(ApproverLabel::revealed(one->name))).arg(one->pid);
 
     const auto endProcess = [this, force, name, pid = one->pid, started = one->started]
     {

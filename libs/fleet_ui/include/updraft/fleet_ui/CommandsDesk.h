@@ -7,10 +7,14 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/ConsoleCore.h"
+#include "updraft/console_core/DraftWatcher.h"
+#include "updraft/fleet/CommandReview.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/RowsModel.h"
 #include "updraft/fleet_forms/SureQuestion.h"
 #include "updraft/fleet_ui/CommandOutput.h"
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/keys/State.h"
 
 namespace updraft::fleet_ui
 {

@@ -1,8 +1,11 @@
 #include "updraft/fleet_ui/AlertsForm.h"
 
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/ServerReason.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/qt_convert/QtJson.h"
 
+#include <QPointer>
 #include <QRegularExpression>
 
 #include <algorithm>

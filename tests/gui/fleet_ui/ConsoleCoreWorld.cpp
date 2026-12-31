@@ -6,7 +6,9 @@
 #include "../support/FleetServerTest.h"
 #include "../support/QtTestUtil.h"
 #include "updraft/base/Fs.h"
+#include "updraft/console_core/CommandSender.h"
 #include "updraft/console_core/ConsoleCore.h"
+#include "updraft/console_core/MachineOrders.h"
 
 #include <QDir>
 #include <QSettings>
@@ -69,7 +71,7 @@ ConsoleCoreWorld::ConsoleCoreWorld(const test::TestFleet* fleet)
         }
     };
 
-    core.setAskToApprove(ask);
+    core.sender()->setAskToApprove(ask);
     REQUIRE(client.setSession(QUrl(QString::fromStdString(base())), ::updraft::test::AdminSession::get()).isEmpty());
     refresh(1);
 }
@@ -81,6 +83,7 @@ void ConsoleCoreWorld::vm(VmOp op, const QString& name, const QString& snapshot)
     entry.name = name.toStdString();
     entry.snapshot = snapshot.toStdString();
 
-    core.requestControl(ConsoleCore::vmCommand(op, { name }, kId, next(), snapshot),
-                        ConsoleCore::vmSummary(entry, "Lab host"), QString::fromStdString(fleet::Vms::warning(entry)));
+    core.sender()->requestControl(MachineOrders::vmCommand(op, { name }, kId, next(), snapshot),
+                                  MachineOrders::vmSummary(entry, "Lab host"),
+                                  QString::fromStdString(fleet::Vms::warning(entry)));
 }

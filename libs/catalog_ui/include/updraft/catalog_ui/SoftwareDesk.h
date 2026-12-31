@@ -11,6 +11,7 @@
 #include "updraft/catalog_ui/Export.h"
 #include "updraft/catalog_ui/ProductList.h"
 #include "updraft/catalog_ui/SortingDesk.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 
 namespace updraft::fleet_ui
 {

@@ -10,6 +10,7 @@
 #include "updraft/catalog_ui/PackageForm.h"
 #include "updraft/catalog_ui/ProductList.h"
 #include "updraft/catalog_ui/ReleaseLibrary.h"
+#include "updraft/fleet_forms/SureQuestion.h"
 #include "updraft/software_ui/SoftwareShelf.h"
 
 namespace updraft::fleet_ui

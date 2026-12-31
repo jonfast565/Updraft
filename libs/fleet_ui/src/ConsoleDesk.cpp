@@ -1,8 +1,15 @@
 #include "updraft/fleet_ui/ConsoleDesk.h"
 
+#include "updraft/console_core/CommandSender.h"
 #include "updraft/console_core/Publishing.h"
+#include "updraft/console_core/ResultsDesk.h"
 #include "updraft/console_core/RolloutView.h"
+#include "updraft/console_core/ScriptDesk.h"
+#include "updraft/console_core/ServerAccount.h"
+#include "updraft/console_core/ServerCalls.h"
 #include "updraft/fleet_forms/MessageForm.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/fleet_ui/LocalAccountForm.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
@@ -112,7 +119,7 @@ void ConsoleDesk::connectQuestions()
         (there ? there : &m_approving)->ask(question, std::move(answer));
     };
 
-    m_core->setAskToApprove(askToApprove);
+    m_core->sender()->setAskToApprove(askToApprove);
 
     const auto open = [this](fleet::CommandAction kind, const QString& machine, const QString& name)
     {
@@ -328,7 +335,7 @@ void ConsoleDesk::connectClient()
             }
         };
 
-        m_core->loadComplianceHistory({}, std::move(done));
+        m_core->calls()->loadComplianceHistory({}, std::move(done));
     };
 
     connect(client, &C::complianceChanged, this, onComplianceChanged);
@@ -345,7 +352,7 @@ void ConsoleDesk::connectNotices()
     };
 
     connect(m_core, &ConsoleCore::notice, this, onNotice);
-    connect(m_core, &ConsoleCore::answersExpected, this, &ConsoleDesk::offerResults);
+    connect(m_core->sender(), &CommandSender::answersExpected, this, &ConsoleDesk::offerResults);
     connect(m_machines.detail(), &MachineDetail::ruleWanted, this, &ConsoleDesk::openRule);
     connect(&m_compliance, &ComplianceDesk::machineWanted, this, &ConsoleDesk::openMachine);
     connect(m_keys.approvers(), &ApproversDesk::machineWanted, this, &ConsoleDesk::openMachine);

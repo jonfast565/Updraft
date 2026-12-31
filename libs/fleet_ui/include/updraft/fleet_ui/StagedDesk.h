@@ -11,6 +11,7 @@
 #include "updraft/console_core/RolloutView.h"
 #include "updraft/fleet_forms/RowsModel.h"
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/keys/State.h"
 
 namespace updraft::fleet_ui
 {

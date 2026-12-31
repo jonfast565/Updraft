@@ -2,8 +2,10 @@
 
 #include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_forms/ApproverText.h"
+#include "updraft/fleet_forms/FleetTrust.h"
 #include "updraft/fleet_forms/JobControls.h"
 #include "updraft/fleet_forms/MachinesModel.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/RemovedText.h"
 #include "updraft/fleet_forms/ResultText.h"
 

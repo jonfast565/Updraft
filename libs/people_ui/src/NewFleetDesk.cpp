@@ -1,7 +1,9 @@
 #include "updraft/people_ui/NewFleetDesk.h"
 
 #include "updraft/fleet_forms/FleetTrust.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/Recent.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/people_ui/MyAccountDesk.h"
 
 #include <QFileDialog>

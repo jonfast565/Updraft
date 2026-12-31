@@ -2,7 +2,10 @@
 
 #include "updraft/catalog_ui/ProductList.h"
 
+#include "updraft/console_core/ServerCalls.h"
+#include "updraft/fleet_forms/FleetSorting.h"
 #include "updraft/fleet_forms/PushPlanner.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/RuleForm.h"
 #include "updraft/packager/AppPicture.h"
 #include "updraft/qt_convert/QtText.h"
@@ -154,7 +157,7 @@ void PackageForm::offer()
         emit changed();
     };
 
-    m_core->loadFacts(std::move(config));
+    m_core->calls()->loadFacts(std::move(config));
 }
 
 void PackageForm::fill(const Catalog::Package& p)

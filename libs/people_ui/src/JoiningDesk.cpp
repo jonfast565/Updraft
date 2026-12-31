@@ -1,5 +1,8 @@
 #include "updraft/people_ui/JoiningDesk.h"
 
+#include "updraft/fleet_forms/QtFleetClient.h"
+#include "updraft/fleet_forms/SessionController.h"
+
 #include <algorithm>
 
 namespace updraft::fleet_ui

@@ -6,6 +6,7 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/ConsoleCore.h"
+#include "updraft/console_core/PushController.h"
 #include "updraft/fleet/BuiltCommand.h"
 #include "updraft/fleet_forms/LiveTimer.h"
 #include "updraft/packager_ui/KeyModel.h"

@@ -2,8 +2,11 @@
 
 #include "updraft/session_ui/MachineLimits.h"
 
+#include "updraft/console_core/ServerCalls.h"
 #include "updraft/fleet/AccountChange.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/ServerReason.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/model/ApproverLabel.h"
 #include "updraft/model/HelpRequest.h"
 #include "updraft/qt_convert/QtJson.h"
@@ -95,7 +98,7 @@ void HelpBoard::fetch()
 
 QString HelpBoard::nameOf(const std::string& machine) const
 {
-    const QJsonObject object = m_core->machineById(q(machine));
+    const QJsonObject object = m_core->calls()->machineById(q(machine));
     const QString label = object[u"label"].toString();
     const QString host = object[u"hostname"].toString();
 

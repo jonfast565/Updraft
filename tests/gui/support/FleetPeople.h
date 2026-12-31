@@ -3,7 +3,7 @@
 // | Description: The console window on a real server with an admin, an operator and a viewer, used   |
 // |              with clicks and keys.                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The console's Qt Quick window against a real in-process fleet server with accounts: alice (admin), oscar (operator)
@@ -12,6 +12,7 @@
 #include "QtKeys.h"
 #include "QtTestUtil.h"
 #include "QuickLook.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/secret_store/MemoryStore.h"

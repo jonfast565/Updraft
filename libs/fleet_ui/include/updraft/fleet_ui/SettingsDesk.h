@@ -6,6 +6,7 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/ConsoleCore.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_ui/AlertsForm.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/NoticesDesk.h"

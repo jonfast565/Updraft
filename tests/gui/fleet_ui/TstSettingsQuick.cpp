@@ -15,6 +15,8 @@
 #include "updraft/base/Fs.h"
 #include "updraft/console_core/FleetEvents.h"
 #include "updraft/console_core/Publishing.h"
+#include "updraft/fleet_forms/FleetTrust.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/keys/ApprovalKey.h"
 #include "updraft/keys/KeyRef.h"
 #include "updraft/publish/PolicyEditor.h"

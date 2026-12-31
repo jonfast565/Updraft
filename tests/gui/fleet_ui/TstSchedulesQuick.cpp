@@ -4,6 +4,7 @@
 #include "Refresher.h"
 #include "SchedulesQuickBench.h"
 #include "ScriptWorld.h"
+#include "updraft/console_core/ScriptDesk.h"
 #include "updraft/fleet/TaskRun.h"
 #include "updraft/fleet_ui/SchedulesDesk.h"
 #include "updraft/quick_style/PaneSizes.h"

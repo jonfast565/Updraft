@@ -6,6 +6,7 @@
 // | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/MachineAbout.h"
 #include "updraft/fleet_ui/MachineDetail.h"

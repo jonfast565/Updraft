@@ -1,5 +1,6 @@
 #include "updraft/session_ui/ManageList.h"
 
+#include "updraft/results/Row.h"
 #include "updraft/session_ui/ManageDesk.h"
 
 #include <QCollator>

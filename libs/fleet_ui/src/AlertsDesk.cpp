@@ -1,7 +1,10 @@
 #include "updraft/fleet_ui/AlertsDesk.h"
 
+#include "updraft/console_core/ServerCalls.h"
 #include "updraft/fleet_forms/MachinesModel.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/ServerReason.h"
+#include "updraft/fleet_forms/SessionController.h"
 
 #include <QJsonDocument>
 #include <QLocale>
@@ -79,7 +82,7 @@ void AlertsDesk::fetch()
 
 QString AlertsDesk::nameOf(const QString& machine) const
 {
-    const QJsonObject object = m_core->machineById(machine);
+    const QJsonObject object = m_core->calls()->machineById(machine);
     const QString label = object[u"label"].toString();
     const QString host = object[u"hostname"].toString();
 
@@ -255,7 +258,7 @@ void AlertsDesk::askToSilence(const QString& key)
     m_name = nameOf(m_machine);
     m_tags.clear();
 
-    for (const QJsonValue& t : m_core->machineById(m_machine)[u"tags"].toArray())
+    for (const QJsonValue& t : m_core->calls()->machineById(m_machine)[u"tags"].toArray())
     {
         m_tags << t.toString();
     }

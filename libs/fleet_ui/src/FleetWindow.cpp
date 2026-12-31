@@ -1,5 +1,6 @@
 #include "updraft/fleet_ui/FleetWindow.h"
 
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/quick_style/Engine.h"
 #include "updraft/quick_style/WindowPlace.h"
 #include "updraft/ui_style/Icons.h"

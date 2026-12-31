@@ -1,11 +1,20 @@
 #include "updraft/fleet_ui/ScriptsDesk.h"
 
 #include "updraft/code_edit/ScriptText.h"
+#include "updraft/console_core/CommandSender.h"
+#include "updraft/console_core/MachineOrders.h"
+#include "updraft/console_core/PendingWatcher.h"
+#include "updraft/console_core/ResultsDesk.h"
+#include "updraft/console_core/ScriptDesk.h"
+#include "updraft/console_core/ServerCalls.h"
 #include "updraft/fleet/ScriptLanguages.h"
+#include "updraft/fleet_forms/FleetTrust.h"
 #include "updraft/fleet_forms/JobControls.h"
 #include "updraft/fleet_forms/MachinesModel.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/RemovedText.h"
 #include "updraft/fleet_forms/ResultText.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/fleet_ui/AsOf.h"
 #include "updraft/fleet_ui/CheckKinds.h"
 #include "updraft/fleet_ui/SearchWords.h"
@@ -220,7 +229,7 @@ void ScriptsDesk::moveToChosen(const QList<QVariantMap>& rows)
 
 QString ScriptsDesk::nameOf(const QString& machine) const
 {
-    const QJsonObject object = m_core->machineById(machine);
+    const QJsonObject object = m_core->calls()->machineById(machine);
 
     return object.isEmpty() ? machine.left(12) : MachinesModel::displayName(object);
 }
@@ -588,7 +597,7 @@ QString ScriptsDesk::actsNote() const
 
 void ScriptsDesk::act(int op)
 {
-    m_core->controlFitting(op, jobs());
+    m_core->orders()->controlFitting(op, jobs());
 }
 
 void ScriptsDesk::showResults()
@@ -645,7 +654,7 @@ void ScriptsDesk::fetchScript()
 
         if (status == 200)
         {
-            return showScript(body, m_core->approvedScripts().find(m_command));
+            return showScript(body, m_core->sender()->approvedScripts().find(m_command));
         }
 
         const QString message = body.value(u"message").toString();

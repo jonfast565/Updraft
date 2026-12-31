@@ -3,11 +3,12 @@
 // | Description: The console's sign-in against a real server: password, a browser played by a thread |
 // |              and sessions that end.                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../support/FleetPeople.h"
 #include "SessionQuickLasting.h"
+#include "updraft/fleet_forms/SessionController.h"
 
 #include <QSettings>
 

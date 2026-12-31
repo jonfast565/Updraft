@@ -6,6 +6,7 @@
 // | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/console_core/CommandSender.h"
 #include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_forms/SendForm.h"
 #include "updraft/fleet_forms/TargetModel.h"
@@ -125,7 +126,7 @@ public:
 
     void setSecond(bool on);
 
-    bool secondNeeded() const { return m_core->needsTwo(m_form->action()); }
+    bool secondNeeded() const { return m_core->sender()->needsTwo(m_form->action()); }
 
     bool showResults() const { return m_showResults; }
 

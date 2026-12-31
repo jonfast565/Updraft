@@ -1,5 +1,7 @@
 #include "updraft/people_ui/LostKeyGuide.h"
 
+#include "updraft/fleet_forms/SessionController.h"
+
 #include <algorithm>
 
 namespace updraft::fleet_ui

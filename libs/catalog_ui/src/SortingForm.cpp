@@ -1,7 +1,9 @@
 #include "updraft/catalog_ui/SortingForm.h"
 
 #include "updraft/base/Text.h"
+#include "updraft/fleet_forms/FleetSorting.h"
 #include "updraft/fleet_forms/RuleForm.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/qt_convert/QtText.h"
 
 #include <algorithm>

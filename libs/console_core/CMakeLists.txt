@@ -2,6 +2,7 @@
 # and sends (QML module Updraft.Fleet.Core, types only).
 updraft_add_library(console_core MOC
   SOURCES
+          include/updraft/console_core/CommandSender.h src/CommandSender.cpp include/updraft/console_core/MachineOrders.h src/MachineOrders.cpp include/updraft/console_core/ServerCalls.h src/ServerCalls.cpp src/ConsoleLinks.h src/ConsoleLinks.cpp
           include/updraft/console_core/ConsoleCore.h src/ConsoleCore.cpp
           include/updraft/console_core/FleetEvents.h include/updraft/console_core/FleetSnapshot.h src/FleetEvents.cpp
           include/updraft/console_core/FleetHealth.h src/FleetHealth.cpp

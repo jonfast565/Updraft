@@ -1,6 +1,7 @@
 #include "updraft/session_ui/ProcessList.h"
 
 #include "MachineText.h"
+#include "updraft/results/Row.h"
 #include "updraft/session_ui/ManageDesk.h"
 #include "updraft/session_ui/ManageList.h"
 

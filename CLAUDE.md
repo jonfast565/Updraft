@@ -12,7 +12,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   `software_ui` (software as icons or a list with search and filters: agent and console share it), `code_edit` (the text editor for scripts, QML module `Updraft.Code`), `ide_ui` (the script IDE, an app and a console window), `help_ui` (the help window, QML module `Updraft.Help`) and `setup_ui` (the setup wizard, QML module `Updraft.Setup`), in the Qt adapters (`io_qt`,
   `qt_convert`) and in the desktop apps. The network clients (`client`, `fleet_client`) are std C++; `ui::QtAgentClient` and
   `fleet_ui::QtFleetClient` bridge them to signals.
-- The console is six libraries with one namespace, `updraft::fleet_ui`, each with a QML module: `fleet_forms` (`Updraft.Fleet.Forms`: forms, lists and results that don't know who is signed in), `console_core` (`.Core`: `ConsoleCore`, scripts, results, rollouts), then side by side
+- The console is six libraries with one namespace, `updraft::fleet_ui`, each with a QML module: `fleet_forms` (`Updraft.Fleet.Forms`: forms, lists and results that don't know who is signed in), `console_core` (`.Core`: `ConsoleCore`, scripts, results, rollouts. Only its `CommandSender` approves and sends commands, `MachineOrders` makes them for jobs, VMs and waking, `ServerCalls` asks the server), then side by side
   `session_ui` (`.Sessions`), `catalog_ui` (`.Catalog`) and `people_ui` (`.People`), and on top `fleet_ui` with the other pages, the windows, the tray and all QML files. A class goes into the lowest one that has all it needs; `cppherd move <old library> <new library> <class>...` moves some into a new library.
 - `base::PathBuilder` builds the text of a path as each system writes it and takes it apart (one class per way: Posix, Windows, Mac OS 9, RISC OS). It never looks at a disk, so all of them are tested everywhere.
   The old clients' `legacy::Paths` and the setup scripts' `Ground` are built on it: a new system gets a class there and a line in `forPlatform`, never another `if` on the style.
@@ -32,7 +32,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   `notify::Notifier` wrapping it and the delivery (`ui_style::TraySink`) live in `ui_style`.
   Anything that wants to tell the user something goes through `notify::Notifier`, never `QSystemTrayIcon::showMessage` directly.
 - `libs/keys`: the only place that finds a signing key. Name it with a `KeyRef`, never pass a path or keep a copy; tests get a ring in memory
-  (`KeyRing::use`), and only `main()` calls `useSystem()`. A new one-click action goes into `ConsoleCore::harmless` only if it loses nothing.
+  (`KeyRing::use`), and only `main()` calls `useSystem()`. A new one-click action goes into `CommandSender::harmless` only if it loses nothing.
 - `help/*.md` is the help in the windows, one set of articles for all programs (`docs/` is the reference). `libs/help` reads it; `help::HelpPages` says which page has which article. macOS shows it as a Help Book, Windows as a `.chm`, Linux in `help_ui`'s window,
   which also opens where the system's viewer can't; the old clients have `help/old`, in ASCII. **Who changes a page changes its article in the same piece of work**, and a new page gets one: `tests/help_lint.py` finds names the windows no longer have.
 - `libs/fleet_setup`: founds a fleet on this computer (`NewFleet`: keys, trust file, first admin, server as a service of the user). All or nothing: until `adopt()`, `undo()` leaves nothing.

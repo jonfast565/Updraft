@@ -8,7 +8,9 @@
 #include "LargeFleetWorld.h"
 #include "support/AdminSession.h"
 #include "support/Test.h"
+#include "updraft/console_core/ResultsDesk.h"
 #include "updraft/fleet_forms/LiveTimer.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 
 #include <QElapsedTimer>

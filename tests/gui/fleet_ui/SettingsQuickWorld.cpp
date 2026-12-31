@@ -6,6 +6,7 @@
 #include "support/AdminSession.h"
 #include "support/Test.h"
 #include "updraft/console_core/FleetEvents.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/keys/ApprovalKey.h"
 #include "updraft/keys/KeyRef.h"

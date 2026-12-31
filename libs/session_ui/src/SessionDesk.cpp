@@ -2,14 +2,20 @@
 
 #include "updraft/session_ui/MachineLimits.h"
 
+#include "updraft/console_core/CommandSender.h"
 #include "updraft/desk_net/RelayLink.h"
 #include "updraft/fleet/CommandContext.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/CommandVerifier.h"
+#include "updraft/fleet/Rights.h"
 #include "updraft/fleet/SentCommand.h"
 #include "updraft/fleet/SerialsJson.h"
 #include "updraft/fleet/VerifiedCommand.h"
+#include "updraft/fleet_forms/FleetTrust.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/keys/ApprovalKey.h"
+#include "updraft/model/KeyFingerprint.h"
 
 #include <QFileInfo>
 #include <QJsonArray>
@@ -235,7 +241,7 @@ QString SessionDesk::whyNotApprove() const
         return {}; // sending says what is missing
     }
 
-    if (m_core->needsTwo(m_action))
+    if (m_core->sender()->needsTwo(m_action))
     {
         return tr("This needs two approvals, and a session can't wait for the second.");
     }
@@ -267,7 +273,7 @@ void SessionDesk::askFor(const std::string& relay, const std::string& knownKey)
     grant.minutes = m_minutes.toInt();
     grant.viewerKey = keys.publicKey;
     grant.relay = relay;
-    const auto built = command(grant, m_core->lastSerial());
+    const auto built = command(grant, m_core->sender()->lastSerial());
 
     if (!built.command)
     {
@@ -310,7 +316,7 @@ void SessionDesk::askFor(const std::string& relay, const std::string& knownKey)
         m_core->client()->request("POST", QStringLiteral("/admin/desk/ticket"), body, std::move(onTicket));
     };
 
-    m_core->sendCommand(*built.command, m_approver, std::move(done));
+    m_core->sender()->sendCommand(*built.command, m_approver, std::move(done));
 }
 
 void SessionDesk::join(const fleet::SessionGrant& g, sealed::Handshake::KeyPair keys, const std::string& knownKey,
@@ -476,7 +482,7 @@ void SessionDesk::onEnded(const QString& reason)
 void SessionDesk::requestHere(const fleet::BuiltCommand& built, const QString& summary, PushController::Done done)
 {
     m_approvesHere = true;
-    m_core->requestControl(built, summary, {}, std::move(done));
+    m_core->sender()->requestControl(built, summary, {}, std::move(done));
     m_approvesHere = false;
 }
 

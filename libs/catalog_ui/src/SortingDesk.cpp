@@ -1,5 +1,8 @@
 #include "updraft/catalog_ui/SortingDesk.h"
 
+#include "updraft/fleet_forms/FleetSorting.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
+
 #include <algorithm>
 
 namespace updraft::fleet_ui

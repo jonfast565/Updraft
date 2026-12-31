@@ -7,11 +7,13 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/ConsoleCore.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/RowsModel.h"
 #include "updraft/fleet_forms/RuleForm.h"
 #include "updraft/fleet_forms/SureQuestion.h"
 #include "updraft/fleet_ui/ExceptionForm.h"
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/keys/State.h"
 
 #include <QSet>
 

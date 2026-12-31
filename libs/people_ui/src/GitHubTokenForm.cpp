@@ -1,8 +1,11 @@
 #include "updraft/people_ui/GitHubTokenForm.h"
 
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/ServerReason.h"
+#include "updraft/fleet_forms/SessionController.h"
 
 #include <QJsonDocument>
+#include <QPointer>
 
 #include <algorithm>
 

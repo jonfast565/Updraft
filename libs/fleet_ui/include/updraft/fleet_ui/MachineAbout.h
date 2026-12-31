@@ -9,8 +9,10 @@
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_forms/RowsModel.h"
+#include "updraft/fleet_forms/FleetSorting.h"
 
 #include <QtQml/qqmlregistration.h>
+#include "updraft/keys/State.h"
 
 namespace updraft::fleet_ui
 {

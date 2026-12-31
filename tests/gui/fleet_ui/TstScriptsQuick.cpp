@@ -5,6 +5,8 @@
 #include "support/TestAdmin.h"
 #include "updraft/bundle/BundleMaker.h"
 #include "updraft/console_core/ApprovedScripts.h"
+#include "updraft/console_core/CommandSender.h"
+#include "updraft/console_core/ScriptDesk.h"
 #include "updraft/fleet/TaskRun.h"
 #include "updraft/fleet_forms/JobControls.h"
 
@@ -458,7 +460,7 @@ public:
         REQUIRE(!world.made->editor()->made());
         UPDRAFT_TRY((test::Refresher::again(world.client), commands->list()->count() == 2), 10000);
 
-        const auto again = world.core.approvedScripts().find(world.core.scriptDesk()->lastCommand());
+        const auto again = world.core.sender()->approvedScripts().find(world.core.scriptDesk()->lastCommand());
 
         REQUIRE((again && again->whole));
         UPDRAFT_COMPARE(again->whole->body, kBash);
@@ -552,7 +554,7 @@ public:
         UPDRAFT_TRY(!world.core.scriptDesk()->lastCommand().isEmpty(), 10000);
 
         const std::string task = world.core.scriptDesk()->lastCommand().toStdString();
-        const auto approvedHere = world.core.approvedScripts().find(QString::fromStdString(task));
+        const auto approvedHere = world.core.sender()->approvedScripts().find(QString::fromStdString(task));
 
         REQUIRE(approvedHere);
 

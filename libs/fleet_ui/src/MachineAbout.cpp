@@ -1,7 +1,10 @@
 #include "updraft/fleet_ui/MachineAbout.h"
 
+#include "updraft/console_core/ServerCalls.h"
 #include "updraft/fleet/MachineTags.h"
+#include "updraft/fleet_forms/FleetSorting.h"
 #include "updraft/fleet_forms/MachinesModel.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 
 #include <algorithm>
 
@@ -25,7 +28,7 @@ void MachineAbout::begin(const QStringList& machines)
 
     for (const QString& id : machines)
     {
-        m_machines << m_core->machineById(id);
+        m_machines << m_core->calls()->machineById(id);
     }
 
     for (const QString& tag : MachinesModel::tagsOf(m_machines))
@@ -388,7 +391,8 @@ void MachineAbout::saveTags(const QString& note)
             body.insert(QStringLiteral("note"), note.trimmed());
         }
 
-        return m_core->send("PUT", QStringLiteral("/admin/machines/%1/about").arg(ids().first()), body, tr("Saved."));
+        return m_core->calls()->send("PUT", QStringLiteral("/admin/machines/%1/about").arg(ids().first()), body,
+                                     tr("Saved."));
     }
 
     if (body.isEmpty())
@@ -397,7 +401,7 @@ void MachineAbout::saveTags(const QString& note)
     }
 
     body.insert(QStringLiteral("machines"), QJsonArray::fromStringList(ids()));
-    m_core->send("POST", QStringLiteral("/admin/tags"), body, tr("Saved."));
+    m_core->calls()->send("POST", QStringLiteral("/admin/tags"), body, tr("Saved."));
 }
 
 } // namespace updraft::fleet_ui

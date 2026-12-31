@@ -2,6 +2,7 @@
 
 #include "updraft/fleet/AuditPage.h"
 #include "updraft/fleet/Removed.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/qt_convert/QtJson.h"
 
 #include <QLocale>

@@ -8,6 +8,8 @@
 #include "LargeFleet.h"
 #include "support/Test.h"
 #include "support/TestHttpServer.h"
+#include "updraft/console_core/JoinDesk.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/keys/KeyRing.h"
 

@@ -1,5 +1,7 @@
 #include "SessionQuickWorld.h"
 
+#include "updraft/fleet_forms/SessionController.h"
+
 #include "../support/FleetPeople.h"
 
 #include <QSettings>

@@ -9,6 +9,7 @@
 #include "updraft/catalog_ui/SoftwareDesk.h"
 #include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_forms/PlanForm.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_ui/ActivityDesk.h"
 #include "updraft/fleet_ui/AlertsDesk.h"
 #include "updraft/fleet_ui/CertificateKeeper.h"

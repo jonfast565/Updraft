@@ -7,6 +7,7 @@
 #pragma once
 #include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_forms/SureQuestion.h"
+#include "updraft/keys/State.h"
 #include "updraft/people_ui/AccountForm.h"
 #include "updraft/people_ui/Export.h"
 #include "updraft/people_ui/SessionsList.h"

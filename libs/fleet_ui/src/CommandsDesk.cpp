@@ -1,11 +1,20 @@
 #include "updraft/fleet_ui/CommandsDesk.h"
 
+#include "updraft/console_core/DraftWatcher.h"
+#include "updraft/console_core/JoinDesk.h"
+#include "updraft/console_core/PendingWatcher.h"
+#include "updraft/console_core/PushAgain.h"
+#include "updraft/console_core/ResultsDesk.h"
 #include "updraft/fleet_forms/ApproverText.h"
+#include "updraft/fleet_forms/FleetTrust.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/RemovedText.h"
 #include "updraft/fleet_forms/SentCommand.h"
 #include "updraft/fleet_forms/ServerReason.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/fleet_ui/ReviewDesk.h"
 #include "updraft/fleet_ui/SearchWords.h"
+#include "updraft/model/ApproverLabel.h"
 
 #include <QPointer>
 
@@ -215,7 +224,7 @@ void CommandsDesk::putFacts(const QJsonObject& c)
             const auto shown = [&value](const char* name)
             {
                 return QString::fromStdString(
-                    fleet::ApproverLabel::revealed(value[QLatin1String(name)].toString().toStdString()));
+                    ApproverLabel::revealed(value[QLatin1String(name)].toString().toStdString()));
             };
 
             fact("asked", tr("Asked by"), shown("by"));

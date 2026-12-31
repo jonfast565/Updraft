@@ -1,5 +1,9 @@
 #include "updraft/catalog_ui/CatalogDesk.h"
 
+#include "updraft/fleet_forms/FleetSorting.h"
+#include "updraft/fleet_forms/FleetTrust.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/qt_convert/QtText.h"
 
 #include <QLocale>

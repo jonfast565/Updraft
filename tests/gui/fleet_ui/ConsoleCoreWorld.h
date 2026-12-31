@@ -15,7 +15,9 @@
 #include "support/Vouching.h"
 #include "updraft/base/Fs.h"
 #include "updraft/console_core/ConsoleCore.h"
+#include "updraft/console_core/JoinDesk.h"
 #include "updraft/db/Database.h"
+#include "updraft/keys/KeyRef.h"
 
 #include <QDir>
 #include <QSettings>

@@ -3,10 +3,13 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Secret.h"
 #include "updraft/fleet/Approver.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/ServerReason.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/keys/ApprovalKey.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
+#include "updraft/model/KeyFingerprint.h"
 
 #include <QPointer>
 
@@ -16,7 +19,6 @@ namespace updraft::fleet_ui
 {
 
 using certs::Renewal;
-using fleet::KeyFingerprint;
 using keys::ApprovalKey;
 using keys::KeyRing;
 using keys::KnownFleet;

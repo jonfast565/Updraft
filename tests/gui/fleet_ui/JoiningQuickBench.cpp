@@ -4,6 +4,8 @@
 #include "../support/QuickLook.h"
 #include "support/TestMachines.h"
 #include "support/ThisComputer.h"
+#include "updraft/console_core/JoinDesk.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/keys/KeyRing.h"
 

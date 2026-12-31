@@ -1,6 +1,8 @@
 #include "updraft/catalog_ui/AssignForm.h"
 
+#include "updraft/fleet_forms/FleetSorting.h"
 #include "updraft/fleet_forms/MachinesModel.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/ServerReason.h"
 #include "updraft/qt_convert/QtText.h"
 

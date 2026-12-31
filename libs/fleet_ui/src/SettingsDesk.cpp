@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/SettingsDesk.h"
 
+#include "updraft/fleet_forms/QtFleetClient.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/quick_style/Look.h"
 #include "updraft/session_ui/DesktopDesk.h"
 

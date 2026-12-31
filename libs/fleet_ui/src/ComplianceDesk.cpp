@@ -2,10 +2,13 @@
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/ScratchDir.h"
+#include "updraft/console_core/ServerCalls.h"
 #include "updraft/fleet/RuleLanguage.h"
 #include "updraft/fleet/RuleParser.h"
 #include "updraft/fleet_forms/ChartItem.h"
 #include "updraft/fleet_forms/MachinesModel.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/fleet_ui/ComplianceFigures.h"
 #include "updraft/fleet_ui/RuleList.h"
 #include "updraft/qt_convert/QtBytes.h"
@@ -18,6 +21,7 @@
 #include <QFileDialog>
 #include <QGuiApplication>
 #include <QJsonDocument>
+#include <QPointer>
 
 #include <algorithm>
 
@@ -494,7 +498,7 @@ QString ComplianceDesk::whyNotEnd() const
 
 QString ComplianceDesk::names(const QStringList& machines) const
 {
-    return machines.size() == 1 ? MachinesModel::displayName(m_core->machineById(machines.first()))
+    return machines.size() == 1 ? MachinesModel::displayName(m_core->calls()->machineById(machines.first()))
                                 : count(machines.size());
 }
 
@@ -526,13 +530,13 @@ void ComplianceDesk::except()
 
     for (const QString& id : machines)
     {
-        names << MachinesModel::displayName(m_core->machineById(id));
+        names << MachinesModel::displayName(m_core->calls()->machineById(id));
     }
 
     auto now = [this, rule = m_chosen, machines](const QJsonObject& body)
     {
-        m_core->sendEach("PUT", QStringLiteral("/admin/exceptions/%1/").arg(rule), machines, body, tr("Excepted"),
-                         tr(" until %1").arg(body.value(u"until").toString()));
+        m_core->calls()->sendEach("PUT", QStringLiteral("/admin/exceptions/%1/").arg(rule), machines, body,
+                                  tr("Excepted"), tr(" until %1").arg(body.value(u"until").toString()));
     };
 
     m_exception.begin(name(), names, std::move(now));
@@ -549,8 +553,8 @@ void ComplianceDesk::endException()
 
     const auto endExceptions = [this, rule = m_chosen, machines]
     {
-        m_core->sendEach("DELETE", QStringLiteral("/admin/exceptions/%1/").arg(rule), machines, {},
-                         tr("Ended the exception of"));
+        m_core->calls()->sendEach("DELETE", QStringLiteral("/admin/exceptions/%1/").arg(rule), machines, {},
+                                  tr("Ended the exception of"));
     };
 
     m_ask(
@@ -580,7 +584,7 @@ void ComplianceDesk::loadHistory()
         putDays(days);
     };
 
-    m_core->loadComplianceHistory(m_chosen, onDays);
+    m_core->calls()->loadComplianceHistory(m_chosen, onDays);
 }
 
 void ComplianceDesk::putDays(const QJsonArray& days)
@@ -653,7 +657,7 @@ void ComplianceDesk::openForm(const QJsonObject& rule)
         }
     };
 
-    m_core->loadFacts(std::move(config));
+    m_core->calls()->loadFacts(std::move(config));
 }
 
 void ComplianceDesk::add()

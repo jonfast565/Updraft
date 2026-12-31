@@ -1,5 +1,8 @@
 #include "updraft/fleet_ui/StagedDesk.h"
 
+#include "updraft/console_core/ResultsDesk.h"
+#include "updraft/fleet_forms/SessionController.h"
+
 namespace updraft::fleet_ui
 {
 

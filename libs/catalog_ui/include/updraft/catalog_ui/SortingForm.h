@@ -8,6 +8,7 @@
 #pragma once
 #include "updraft/catalog_ui/CatalogStore.h"
 #include "updraft/catalog_ui/Export.h"
+#include "updraft/fleet/MachineCategories.h"
 #include "updraft/fleet_forms/RowsModel.h"
 
 namespace updraft::fleet_ui

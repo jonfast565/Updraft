@@ -1,14 +1,18 @@
 #include "updraft/people_ui/MyAccountDesk.h"
 
 #include "updraft/accounts/AccountRules.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/ServerReason.h"
+#include "updraft/fleet_forms/SessionController.h"
 #include "updraft/keys/ApprovalKey.h"
 #include "updraft/keys/KeyRef.h"
+#include "updraft/model/KeyFingerprint.h"
 
 #include <QClipboard>
 #include <QFileDialog>
 #include <QGuiApplication>
 #include <QJsonDocument>
+#include <QPointer>
 
 namespace updraft::fleet_ui
 {

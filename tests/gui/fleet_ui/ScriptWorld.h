@@ -23,7 +23,10 @@
 #include "support/Wait.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
+#include "updraft/console_core/CommandSender.h"
 #include "updraft/console_core/RolloutPlans.h"
+#include "updraft/console_core/ScriptDesk.h"
+#include "updraft/fleet_forms/PrivateScripts.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 
 #include <QTemporaryDir>
@@ -282,7 +285,7 @@ struct ScriptWorld
             sent = true;
         };
 
-        core.sendCommand(
+        core.sender()->sendCommand(
             c, keys::KeyRef::file(path("publisher.key")), done,
             { false, core.privateScripts()->offer({ c.allMachines, c.hostGroups, c.machines }, false).ids });
         UPDRAFT_TRY(sent, 10000);

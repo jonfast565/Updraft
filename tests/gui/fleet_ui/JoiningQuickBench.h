@@ -3,13 +3,14 @@
 // | Description: Sam, who may let machines in and sign protected settings, at a console signed in as |
 // |              the admin.                                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../fleet_server/ApprovalBench.h"
 #include "../support/QtTestUtil.h"
 #include "../support/QuickLook.h"
 #include "support/ThisComputer.h"
+#include "updraft/console_core/JoinDesk.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/keys/KeyRing.h"
 
