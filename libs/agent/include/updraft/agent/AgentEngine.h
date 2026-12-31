@@ -10,86 +10,32 @@
 #pragma once
 #include "updraft/agent/AgentAnswers.h"
 #include "updraft/agent/AgentIo.h"
-#include "updraft/agent/BundleRunner.h"
-#include "updraft/agent/Catalogue.h"
-#include "updraft/agent/CentralSettings.h"
 #include "updraft/agent/Chosen.h"
 #include "updraft/agent/CommandDesk.h"
-#include "updraft/agent/CommandIntake.h"
-#include "updraft/agent/ConsoleNeeds.h"
 #include "updraft/agent/Export.h"
-#include "updraft/agent/FetchDesk.h"
-#include "updraft/agent/HomeUpdates.h"
-#include "updraft/agent/Joining.h"
-#include "updraft/agent/MachineReports.h"
-#include "updraft/agent/MessageKeeper.h"
-#include "updraft/agent/NearbyServer.h"
-#include "updraft/agent/PolicyDesk.h"
-#include "updraft/agent/Reboot.h"
-#include "updraft/agent/ReleaseDesk.h"
-#include "updraft/agent/ReportOutbox.h"
-#include "updraft/agent/RestartKeeper.h"
-#include "updraft/agent/SelfService.h"
-#include "updraft/agent/SoftwareDesk.h"
-#include "updraft/agent/SoftwareIcons.h"
+#include "updraft/agent/Restarter.h"
+#include "updraft/agent/SoftwarePortal.h"
 #include "updraft/agent/SystemRunner.h"
-#include "updraft/agent/TaskRunner.h"
-#include "updraft/agent/TrustKeeper.h"
 #include "updraft/agent/Voice.h"
 #include "updraft/agent/WakeSender.h"
-#include "updraft/agent/WorkControl.h"
 #include "updraft/agent_config/AgentConfig.h"
-#include "updraft/agent_config/ProductConfig.h"
-#include "updraft/agent_config/WakeLine.h"
-#include "updraft/agent_install/ApprovedPackage.h"
-#include "updraft/agent_install/HoldRule.h"
 #include "updraft/agent_install/InstallHost.h"
-#include "updraft/agent_install/InstallLogStream.h"
-#include "updraft/agent_install/NearbyFetch.h"
-#include "updraft/agent_install/PackageCache.h"
-#include "updraft/agent_install/PendingRelease.h"
-#include "updraft/agent_install/Removal.h"
+#include "updraft/agent_install/InstallSpec.h"
 #include "updraft/agent_install/SelfUpdate.h"
 #include "updraft/agent_install/WorkAnswer.h"
-#include "updraft/agent_run/ExternalInstaller.h"
-#include "updraft/agent_run/ExternalResult.h"
-#include "updraft/agent_run/ScriptChunk.h"
-#include "updraft/agent_work/PackageRunner.h"
-#include "updraft/base/SystemStats.h"
-#include "updraft/base/Version.h"
-#include "updraft/fleet/Abilities.h"
 #include "updraft/github/GitHubClient.h"
-#include "updraft/github/ReleaseDocuments.h"
-#include "updraft/github/ReleaseSource.h"
 #include "updraft/io/HttpClient.h"
 #include "updraft/io/ScopedHttpClient.h"
 #include "updraft/io/ScopedScheduler.h"
 #include "updraft/io/Timer.h"
 #include "updraft/machine_care/AccountKeeper.h"
-#include "updraft/machine_care/AdminTerms.h"
 #include "updraft/machine_facts/BackgroundFact.h"
 #include "updraft/machine_facts/DiskCollector.h"
 #include "updraft/machine_facts/PostureRunner.h"
-#include "updraft/model/AcceptedSerials.h"
-#include "updraft/model/Artifact.h"
-#include "updraft/model/AssignedRecord.h"
-#include "updraft/model/GoingBack.h"
-#include "updraft/model/InstallGate.h"
-#include "updraft/model/InstallPermit.h"
-#include "updraft/model/Manifest.h"
-#include "updraft/model/PackageTarget.h"
-#include "updraft/model/Policy.h"
-#include "updraft/model/PolicyTarget.h"
-#include "updraft/model/Resolution.h"
-#include "updraft/model/ResolveContext.h"
-#include "updraft/model/SoftwareOffer.h"
+#include "updraft/machine_facts/TelemetryCollector.h"
 #include "updraft/model/SystemReport.h"
-#include "updraft/state/ProductRecord.h"
 #include "updraft/state/StateDb.h"
-#include "updraft/swap/SwapPlan.h"
-#include "updraft/transfer/DownloadManager.h"
 #include "updraft/uds/Host.h"
-#include "updraft/uds/RunResult.h"
 
 #include <atomic>
 #include <deque>
@@ -102,10 +48,47 @@
 #include <thread>
 #include <utility>
 
+namespace updraft
+{
+
+class Trust;
+class ReleaseSource;
+struct Policy;
+
+}
+
 namespace updraft::agent
 {
 
 class BootServer;
+class AdminTerms;
+class BundleRunner;
+class Catalogue;
+class CentralSettings;
+class FetchDesk;
+class HomeUpdates;
+class MachineReports;
+class MessageKeeper;
+class NearbyServer;
+class PackageRunner;
+class PolicyDesk;
+class ReleaseDesk;
+class RestartKeeper;
+class SelfService;
+class SoftwareDesk;
+class SoftwareIcons;
+class TaskRunner;
+class TrustKeeper;
+class WorkControl;
+class CommandInbox;
+class CommandResults;
+class FleetLink;
+class InstallGrants;
+class MachineState;
+class NearbyDesk;
+class SettingsRounds;
+class SystemDesk;
+struct PartContext;
 class CommandReports;
 class DeskBroker;
 class InstallDesk;
@@ -134,7 +117,7 @@ public:
 
     void ownFileChanged(); // somebody here changed the settings: read them again when idle
 
-    bool waitsWithSettings() const { return m_reloadWanted; }
+    bool waitsWithSettings() const;
 
     SystemReport::States systemStates() const; // how the operating system's settings stand; empty while nothing is kept
     void checkNow();                           // fetch policy now, enqueue what it requires
@@ -150,9 +133,8 @@ public:
     // A signed command accepted this licence for `product` (until the agent restarts); it adds to those of the grant.
     void acceptLicense(const std::string& product, const std::string& licence);
 
-    const NearbyServer* nearbyServer() const { return m_nearbyServer.get(); }
-
-    const BootServer* bootServer() const; // null while the owner has it off
+    const NearbyServer* nearbyServer() const; // while the owner shares the cache
+    const BootServer* bootServer() const;     // null while the owner has it off
 
     SoftwarePortal& portal() const; // what the catalogue offers this machine, for whoever sits at it
 
@@ -186,15 +168,7 @@ public:
 
     base::TimePoint now() const { return m_voice.now(); }
 
-    // How this machine is restarted, and as whom the agent runs: tests replace it before start(), so none ever restarts
-    // one.
-    struct Restarter
-    {
-        std::function<std::string()> restart = &Reboot::run;
-        std::function<BootMark()> boot = &BootMark::now;
-        bool root = PackageRunner::isRoot();
-    };
-
+    // Before start(); tests.
     void setRestarter(Restarter r) { m_restarter = std::move(r); }
 
     void note(const std::string& level, const std::string& message)
@@ -206,7 +180,7 @@ public:
 
     std::string machineHash() const; // what reports call this machine
 
-    const Trust& trust() const { return m_trust->trust(); }
+    const Trust& trust() const;
 
     bool launchInstaller(const std::string& product, const std::string& version, std::string* err);
     bool skip(const std::string& product, const std::string& version, std::string* err);
@@ -230,14 +204,13 @@ public:
     void setClock(std::function<base::TimePoint()> now) { m_voice.setClock(std::move(now)); }
 
     // How often to look whether an application that keeps its update waiting was closed.
-    void setSettingsInterval(std::chrono::milliseconds ms) { m_settingsEvery = ms; }
-
+    void setSettingsInterval(std::chrono::milliseconds ms);
     void setOpenAppInterval(std::chrono::milliseconds ms);
 
     void setWindowOpener(std::function<std::string()> open);
 
     // How often a paused piece of work checks whether its pause has run out (with setClock, tests need not wait 30 s).
-    void setPauseCheckEvery(std::chrono::milliseconds every) { m_work->setCheckEvery(every); }
+    void setPauseCheckEvery(std::chrono::milliseconds every);
 
     // Self-update: invoked (after the install and its health check) when this process must be restarted to run the
     // code it just installed. updraftd quits with exit code 75 so its service manager restarts it.
@@ -258,10 +231,7 @@ public:
         m_diskCollect = std::move(collect);
     } // before start()
 
-    void setSystemKeeper(SystemRunner::Make make)
-    {
-        m_systemMake = std::move(make);
-    } // before start(); tests: another machine than this
+    void setSystemKeeper(SystemRunner::Make make); // before start(); tests: another machine than this
 
     void setPostureCollector(PostureRunner::Collect collect)
     {
@@ -306,23 +276,17 @@ private:
 
     bool installFor(Chosen::By by, const std::string& product, const std::string& version, std::string* err,
                     const std::string& command = {}); // the signed one that asked
-    void settleLateInstalls();
-    std::string grantRefusal(const std::string& product, const Artifact& art, bool rollback = false) const;
-    InstallPermit::Facts permitFacts(const std::string& product, const Artifact& art, bool rollback) const;
-    std::string cachePath(const std::string& product, const std::string& version) const;
 
     std::string dbPath() const { return m_config.stateDir + "/updraft.db"; }
 
     // steps of the constructor, in this order
     void makeCatalogue();
     void makeSoftware();
-    void makeMembership();
     void makeSource();
     void connectTimers();
 
     // steps of start(), in this order
     bool openState(std::string* err);
-    void addProductRecords();
     void checkIdentity();
     bool restoreAccepted(std::string* err);
     void rememberBadVersions();
@@ -330,8 +294,6 @@ private:
     static bool refused(std::string* err, const std::string& why); // always false, for the caller to return
 
     void scheduleNext();
-    void dropOriginalsWork();
-    void recoverInterrupted();
     void applyPolicy(const Policy& policy);
 
     // While a job waited, another may have installed something newer, or the policy changed: what nobody chose is asked
@@ -347,8 +309,6 @@ private:
 
     void emitEvent(const std::string& name, const base::Json& params) { m_voice.event(name, params); }
 
-    std::map<std::string, std::set<std::string>> m_acceptedLicenses; // product -> licences signed commands accepted
-
     void record(const std::string& level, const std::string& product, const std::string& message)
     {
         m_voice.record(level, product, message);
@@ -361,56 +321,20 @@ private:
 
     void makeWorkControl();
     void makeCommandDesk();
-    bool installLater(const CommandOrder& order); // after the next look at the catalogue, which may be newer
-    bool downloadsBlocked() const;                // paused, or on a metered connection
+    bool downloadsBlocked() const; // paused, or on a metered connection
     void watchOpenApps();
-    void queueReport(const InstallJob& j, const std::string& outcome, const std::string& error);
-    void flushReports();
-    void joinFleet();
-    bool serverRefused(const base::Json& answer);
     void serverAnswered(const base::Json& answer);
-    void startSelfService();
-    std::vector<HelpRequest::Problem> problemsForHelp() const;
-    void settingsRound();  // tries the server again while settings are on trial, and goes back when it stays away
-    void reloadWhenIdle(); // "reloadPending": the host starts the agent anew with its new settings
-    void queueRecord(const base::Json& r); // into the outbox, then a flush on the next turn of the loop
-    std::unique_ptr<ReportOutbox> makeOutbox();
-    // What this machine has and what it is about to do, for the fleet view (sent when it changes, and at least daily)
-    void maybeQueueState();
-    void startReports();
-    void telemetryFacts(TelemetryCollector::Inputs* in);
-    void queueAdminTerms(); // those there are or were lately; nothing on a machine that never had any
-    void startAccountKeeper();
-    base::Json stateOf(const ProductConfig& pc) const;
-    // report.commands: envelopes from the server's reply; each is verified (accounts and rights, expiry, serial,
-    // target) before it runs
-    void handleCommands(const base::Json& envelopes);
-    void handleCommand(const std::string& envelope);
-    void flushSoon();                         // on the next turn of the loop
-    fleet::Abilities abilities() const;       // what no command can do here
-    base::Json::Object commandFields() const; // what this machine tells the server so it knows which commands to send
-    void startWakeLine();
+    void reportState();   // to the fleet, when something changed
+    void startPersonal(); // accounts and self-service
+    void checkSoon();     // on the next turn of the loop
+    bool metered() const; // the network costs money, and the owner wants to wait
+    void makeLink();
+    void makeSettings();
+    void makeInbox();
     void hinted(std::optional<std::chrono::steady_clock::time_point>
-                    check); // the server said that there is something for this machine
-    void queueCommandResult(const std::string& commandId, const std::string& outcome, const std::string& code,
-                            const fleet::ApprovedBy& by = {});
-    bool streamsInstallLog(const std::string& commandId) const;
-    std::unique_ptr<FetchDesk> makeFetches();
-    void startBootServer();
-    void startNearby();
-    void shareWithFleet(); // the machines nearby whose certificates count
-    void startPackageRunner();
-    void startVmRunner();
-    void startSessions();
-    void makeCommandReports();
-    void makeScripts();
+                    check);             // the server said that there is something for this machine
     PackageRunner* packageWork() const; // null while there is nothing for it to do
     VmRunner* vmWork() const;           // null while vms are off
-    bool wantsTwoPeople() const;        // for anything
-    void startRestartKeeper();
-    void startTaskRunner();
-    void startMessageKeeper();
-    void startBundleRunner();
     void requestRestart(const std::string& product);
     void selfUpdateLog(const std::string& level, const std::string& product, const std::string& message) override;
     void selfUpdateEvent(const std::string& name, const base::Json& params) override;
@@ -428,18 +352,16 @@ private:
     std::unique_ptr<ReleaseSource> m_source; // GitHub (through m_client) or a static host
     mutable StateDb m_db;
     Voice m_voice;
-    std::unique_ptr<MachineIdentity>
-        m_identity; // this machine's key, which signs what it sends; before the outbox and the wake line
-    std::unique_ptr<Joining> m_joining;
+    std::unique_ptr<FleetLink> m_link; // the line to the fleet server
+    std::unique_ptr<CommandResults> m_results;
+    std::unique_ptr<NearbyDesk> m_nearby;
+    std::unique_ptr<PartContext> m_context;   // what the parts are started with
+    std::unique_ptr<CommandInbox> m_inbox;    // the commands in the server's answers
+    std::unique_ptr<MachineState> m_state;    // what the fleet is told of this machine
+    std::unique_ptr<SystemDesk> m_system;     // keeps the operating system as set
+    std::unique_ptr<SettingsRounds> m_rounds; // new settings, until they count
+    std::unique_ptr<InstallGrants> m_grants;
     std::unique_ptr<CentralSettings> m_settings; // what the fleet decided for this machine
-    io::Timer m_settingsTimer;                   // new settings are on trial, or wait for the agent to be idle
-    std::chrono::milliseconds m_settingsEvery{ 5 * 60 * 1000 };
-    int m_settingsRounds = 0;
-    bool m_reloadWanted = false;
-    bool m_ownFileChanged = false; // by somebody here: the reload is no start that counts for the fleet's settings
-    std::chrono::steady_clock::time_point m_joinNotBefore{}; // after a code that did not work
-    std::string m_serverRefusal;                             // why the server turned the last request down, said once
-    std::unique_ptr<ReportOutbox> m_outbox;                  // fleet reports, on the same network manager
     io::Timer m_timer;
     std::unique_ptr<SoftwareSide> m_softwareSide;
     std::unique_ptr<SoftwareDesk> m_software; // what this machine has and what the catalogue offers it
@@ -451,20 +373,11 @@ private:
     std::unique_ptr<FetchDesk> m_fetches;     // files the fleet has this machine fetch
     std::unique_ptr<WakeSender> m_wakeSender; // while the owner's wake.send is on
     WakeSender::Destinations m_wakeTo = &WakeSender::broadcasts;
-    std::unique_ptr<NearbyServer> m_nearbyServer; // while the owner shares the cache
-    std::unique_ptr<NetbootDesk> m_netboot;       // the boot server role
-    std::unique_ptr<PackageDesk> m_packages;      // the packages of the operating system
-    std::unique_ptr<VmDesk> m_vms;                // virtual machines
-    std::unique_ptr<LiveSessions> m_sessions;     // screen, terminal and tools, live
-    void startSystemKeeper();
-    SystemKeeper systemKeeper(const SystemKeeper::Cancelled& cancelled) const;
-    void systemLooked();
-    bool settingsProven() const;
-    void settingsReached();
-    SystemRunner::Make m_systemMake;         // empty: this machine
-    std::unique_ptr<SystemRunner> m_system;  // while there is something to keep, or to put back
-    std::optional<int> m_looked;             // how many exchanges with the server had begun when the last pass was over
-    PostureRunner::Collect m_postureCollect; // empty: the machine's own
+    std::unique_ptr<NetbootDesk> m_netboot;    // the boot server role
+    std::unique_ptr<PackageDesk> m_packages;   // the packages of the operating system
+    std::unique_ptr<VmDesk> m_vms;             // virtual machines
+    std::unique_ptr<LiveSessions> m_sessions;  // screen, terminal and tools, live
+    PostureRunner::Collect m_postureCollect;   // empty: the machine's own
     std::unique_ptr<MachineReports> m_reports; // from start() on
     BackgroundFact<DiskReport>::Collect m_diskCollect = &DiskCollector::collect;
     AccountKeeper::Make m_accountSystem = &AccountSystem::host;
@@ -478,23 +391,12 @@ private:
     std::unique_ptr<SoftwareIcons> m_icons; // the pictures of it that somebody looked at
     std::vector<std::string> m_packageDirs;
 
-    struct LateInstall
-    {
-        fleet::Command command;
-        fleet::ApprovedBy by;
-        bool nextCheck = false; // it came during a check, which may have looked too early
-    };
-
-    std::vector<LateInstall>
-        m_late; // signed installs of something not known here yet; a restart loses them, and they are sent again
-    std::unique_ptr<CommandIntake> m_intake; // checks fleet commands before anything else sees them
     Restarter m_restarter;
     std::unique_ptr<RestartKeeper> m_restarts;
     std::unique_ptr<SelfService> m_self;
     std::unique_ptr<TaskRunner> m_tasks; // scripts with times of their own
     std::unique_ptr<MessageKeeper> m_messages;
     std::unique_ptr<BundleRunner> m_bundles; // while the owner's collect is on
-    std::unique_ptr<WakeLine> m_wake;        // while report.live is on; after the outbox and the intake it uses
     std::string m_lastDeferral;
     std::function<bool()> m_metered;
     RelayConnector m_relay;

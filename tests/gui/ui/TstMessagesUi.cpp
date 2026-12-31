@@ -5,6 +5,7 @@
 #include "support/Test.h"
 #include "support/TestUtil.h"
 #include "support/Wait.h"
+#include "updraft/agent/MessageKeeper.h"
 
 #include <QApplication>
 

@@ -1,5 +1,7 @@
 #include "updraft/agent/PortalEndpoint.h"
 
+#include "updraft/agent/SelfService.h"
+
 #include "updraft/agent/SoftwarePortal.h"
 
 #include "updraft/agent/AgentEngine.h"

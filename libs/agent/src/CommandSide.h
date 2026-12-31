@@ -5,10 +5,12 @@
 // | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "fleet/CommandInbox.h"
 #include "software/ProductList.h"
 #include "software/SoftwareChoices.h"
 #include "updraft/agent/AgentEngine.h"
 #include "updraft/agent/CommandHost.h"
+#include "updraft/agent/SoftwareDesk.h"
 #include "updraft/agent/SoftwarePortal.h"
 #include "updraft/agent_install/InstallDesk.h"
 
@@ -54,7 +56,7 @@ public:
         return m_engine.m_software->choices().refusal(product);
     }
 
-    bool installLater(const CommandOrder& order) override { return m_engine.installLater(order); }
+    bool installLater(const CommandOrder& order) override { return m_engine.m_inbox->later(order); }
 
     std::string uninstall(const std::string& product, const std::string& command, bool* later) override
     {

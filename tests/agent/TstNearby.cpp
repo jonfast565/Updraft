@@ -11,7 +11,9 @@
 #include "support/RootText.h"
 #include "TestEngine.h"
 #include "updraft/agent/NearbyPass.h"
+#include "updraft/agent/NearbyServer.h"
 #include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_install/NearbyFetch.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 

@@ -3,7 +3,7 @@
 // | Description: An agent service with its message window logic, for sending messages to whoever     |
 // |              sits at the machine.                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../support/GuiTestNetwork.h"
@@ -11,6 +11,7 @@
 #include "support/TempDir.h"
 #include "support/Test.h"
 #include "updraft/agent/AgentService.h"
+#include "updraft/agent/MessageKeeper.h"
 #include "updraft/ui/MessageController.h"
 
 #include <QApplication>

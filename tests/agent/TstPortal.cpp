@@ -20,6 +20,8 @@
 #include "updraft/base/Text.h"
 #include "updraft/client/PortalClient.h"
 #include "updraft/ipc/Client.h"
+#include "updraft/model/AssignedRecord.h"
+#include "updraft/model/AssignedSoftware.h"
 #include "updraft/pictures/IconFiles.h"
 #include "updraft/swap/Phases.h"
 #include "updraft/swap/SwapDir.h"

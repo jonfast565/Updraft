@@ -28,6 +28,7 @@
 #include "UndoSetup.h"
 #include "updraft/agent/AgentService.h"
 #include "updraft/agent/StatePrep.h"
+#include "updraft/agent/WorkControl.h"
 #include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_install/Removal.h"
 #include "updraft/base/Crypto.h"

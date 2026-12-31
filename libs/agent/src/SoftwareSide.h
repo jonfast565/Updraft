@@ -5,6 +5,7 @@
 // | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "fleet/FleetLink.h"
 #include "software/SoftwareHost.h"
 #include "updraft/agent/AgentEngine.h"
 
@@ -33,7 +34,7 @@ public:
 
     std::string machine() const override { return m_engine.machineHash(); }
 
-    void send(const base::Json& record) override { m_engine.queueRecord(record); }
+    void send(const base::Json& record) override { m_engine.m_link->queue(record); }
 
 private:
     AgentEngine& m_engine;
