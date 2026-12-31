@@ -374,6 +374,18 @@ std::string Platform::tempDir()
 #endif
 }
 
+std::string Platform::powerShell()
+{
+    std::string root;
+
+    if (!envVar("SystemRoot", &root) || root.empty())
+    {
+        root = "C:\\Windows";
+    }
+
+    return root + "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+}
+
 std::string Platform::localeName()
 {
     std::string id;

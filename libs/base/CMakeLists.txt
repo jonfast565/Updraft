@@ -11,7 +11,7 @@ updraft_add_library(base STATIC_TWIN
           src/CTime.cpp src/LocalDateTime.cpp src/LocalTime.cpp src/Zone.cpp include/updraft/base/LocalDateTime.h include/updraft/base/LocalTime.h
           src/Crypto.cpp src/Sha256.cpp src/Sha256File.cpp include/updraft/base/Crypto.h include/updraft/base/Sha256.h
           src/Xml.cpp src/XmlElement.cpp include/updraft/base/Xml.h include/updraft/base/XmlElement.h src/Plist.cpp include/updraft/base/Plist.h
-          src/Chars.cpp src/Reference.cpp src/Url.cpp include/updraft/base/Url.h src/HostNameLetters.cpp src/Idn.cpp src/WindowsIcu.cpp include/updraft/base/Idn.h src/Redirect.cpp include/updraft/base/Redirect.h
+          src/Chars.cpp src/Reference.cpp src/RegistryKey.cpp include/updraft/base/RegistryKey.h src/Url.cpp include/updraft/base/Url.h src/HostNameLetters.cpp src/Idn.cpp src/WindowsIcu.cpp include/updraft/base/Idn.h src/Redirect.cpp include/updraft/base/Redirect.h
           src/MappedFile.cpp include/updraft/base/MappedFile.h
           src/TrustedPath.cpp include/updraft/base/TrustedPath.h
           src/ClassicMacPaths.cpp src/PathBuilder.cpp src/PosixPaths.cpp src/RiscOsPaths.cpp src/WindowsPaths.cpp include/updraft/base/PathBuilder.h include/updraft/base/PathStyle.h

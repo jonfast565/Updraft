@@ -3,7 +3,7 @@
 // | Description: What the computer is: system, processor, hashed machine id, folders, environment    |
 // |              and locale.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Arch.h"
@@ -40,6 +40,7 @@ public:
     static std::string tempDir();
     // An environment variable as UTF-8 (Windows: read as UTF-16); false when it is not set.
     static bool envVar(const std::string& name, std::string* value);
+    static std::string powerShell(); // Windows' own, by its full path
     // The user's locale as QLocale::system().name() gave it, "language_TERRITORY" ("en_US", "de_DE"): the macOS
     // current locale, the Windows user locale, else LC_ALL / LC_MESSAGES / LANG; "C" when none is set.
     static std::string localeName();

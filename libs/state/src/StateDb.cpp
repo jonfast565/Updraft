@@ -233,6 +233,14 @@ bool StateDb::upsertProduct(const ProductRecord& p)
         { p.name, p.installDir, p.channel, p.installedVersion, p.previousVersion, p.state, now() });
 }
 
+ProductRecord StateDb::productOrNew(const std::string& name) const
+{
+    ProductRecord record = product(name).value_or(ProductRecord{});
+    record.name = name;
+
+    return record;
+}
+
 std::optional<ProductRecord> StateDb::product(const std::string& name) const
 {
     const auto rows = select(std::string(kProductCols) + " WHERE name = ?", { name });

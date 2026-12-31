@@ -1,9 +1,9 @@
 // The software portal's side of the engine: what the catalogue offers this machine, choosing, removing and asking for
 // it.
-#include "EngineJob.h"
 
 #include "updraft/agent/AgentEngine.h"
 #include "updraft/agent/AppImage.h"
+#include "updraft/agent/InstallDesk.h"
 #include "updraft/agent/OpenPrograms.h"
 #include "updraft/agent/OwnPackage.h"
 #include "updraft/agent/OwnParts.h"
@@ -231,7 +231,7 @@ void AgentEngine::refreshOwn()
     const std::string bad = m_db.setting(std::string("self.bad.") + OwnUpdate::kId);
     if (!bad.empty())
     {
-        m_failedTarget[OwnUpdate::kId] = bad; // it was put back once: not tried again by itself
+        m_installs->noteFailure(OwnUpdate::kId, bad); // it was put back once: not tried again by itself
     }
 }
 
@@ -294,10 +294,10 @@ void AgentEngine::refreshParts()
 
         if (const std::string bad = m_db.setting("self.bad." + id); !bad.empty())
         {
-            m_failedTarget[id] = bad;
+            m_installs->noteFailure(id, bad);
         }
 
-        if (!hasJobFor(id))
+        if (!m_installs->has(id))
         {
             notePart(id, place->dir, place->version);
         }
@@ -417,8 +417,8 @@ void AgentEngine::bringWindowBack()
         return;
     } // it was open when its update came
 
-    const bool updating = hasJobFor(OwnParts::kWindow) || hasJobFor(OwnUpdate::kId) || m_selfUpdate->holding() ||
-                          pending(OwnUpdate::kId).reason() == "in-use";
+    const bool updating = m_installs->has(OwnParts::kWindow) || m_installs->has(OwnUpdate::kId) ||
+                          m_selfUpdate->holding() || pending(OwnUpdate::kId).reason() == "in-use";
     if (m_db.setting(kBack).empty() || updating)
     {
         return;
@@ -437,42 +437,6 @@ void AgentEngine::bringWindowBack()
     {
         log("info", OwnParts::kWindow, "its window was not opened again: " + why);
     }
-}
-
-// One and the same process has to be there for a while: a service that ends is started again and again by the system.
-std::string AgentEngine::staysUp(const std::string& folder, const std::atomic<bool>& stop) const
-{
-    using Clock = std::chrono::steady_clock;
-    const auto lasts = std::chrono::milliseconds(m_config.ownUpdate.confirmMs);
-    const auto most = std::chrono::milliseconds(m_config.ownUpdate.timeoutMs);
-    const auto start = Clock::now();
-    auto since = start;
-    std::vector<std::int64_t> before;
-
-    while (!stop && Clock::now() - start < most)
-    {
-        const std::vector<std::int64_t> now = OpenPrograms::in(folder);
-
-        const auto matches = [&](std::int64_t pid)
-        {
-            return std::ranges::find(before, pid) != before.end();
-        };
-
-        const bool same = std::ranges::any_of(now, matches);
-        if (!same)
-        {
-            since = Clock::now();
-        }
-        else if (Clock::now() - since >= lasts)
-        {
-            return {};
-        }
-
-        before = now;
-        std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    }
-
-    return before.empty() ? "it does not start" : "it does not stay up";
 }
 
 void AgentEngine::softwareFailed(const std::string& product, const std::string& kind)
@@ -566,7 +530,7 @@ void AgentEngine::dropUnfinishedChoices()
     for (std::filesystem::directory_iterator it(base::Fs::path(m_config.stateDir + "/applications"), ec), end;
          !ec && it != end; it.increment(ec))
     {
-        if (vendorRecord(base::Fs::utf8(it->path().filename())).size() == 0)
+        if (m_installs->vendors().record(base::Fs::utf8(it->path().filename())).size() == 0)
         {
             base::Fs::removeTree(base::Fs::utf8(it->path()) + "/removed");
         }
@@ -576,7 +540,8 @@ void AgentEngine::dropUnfinishedChoices()
 // The first install of something chosen did not work out: it is offered again, not tried again and again.
 void AgentEngine::forgetFailedChoice(const std::string& product)
 {
-    if (m_chosen->find(product) && installedOf(product).empty() && pending(product).empty() && !hasJobFor(product))
+    if (m_chosen->find(product) && installedOf(product).empty() && pending(product).empty() &&
+        !m_installs->has(product))
     {
         m_chosen->forget(product);
     }
@@ -818,7 +783,7 @@ SoftwareOffer::Facts AgentEngine::removalFacts(const std::string& id) const
     const Chosen::Entry* mine = m_chosen->find(id);
     SoftwareOffer::Facts facts;
     facts.portal = m_config.portal.enabled;
-    facts.working = hasJobFor(id) || (packageWork() && packageWork()->holdsLabel(id));
+    facts.working = m_installs->has(id) || (packageWork() && packageWork()->holdsLabel(id));
     facts.managed = managed(id);
     facts.chosen = mine != nullptr;
     const auto assigned = m_settings->assigned();
@@ -865,35 +830,6 @@ bool AgentEngine::isInOwnPackage(const std::string& product) const
     const auto place = OwnParts::place(*OwnParts::find(product), m_config);
 
     return place && !place->here();
-}
-
-// Nothing is fetched: it gets the version of this agent, and both are updated together from then on.
-void AgentEngine::phaseFeature(Job& j)
-{
-    if (!consoleLacks().empty())
-    {
-        failJob("verify", SoftwareOffer::text(consoleLacks()));
-        return;
-    }
-
-    j.phase = "install";
-    progress(j, "install", 0, "Windows Installer adds it");
-
-    auto install = [this, id = j.id, config = m_config]
-    {
-        uds::RunResult result;
-        result.error = OwnPackage::addFleet(config);
-        result.ok = result.error.empty();
-
-        auto report = [this, id, result]
-        {
-            onInstallDone(id, result);
-        };
-
-        m_scheduler->post(std::move(report));
-    };
-
-    j.thread = std::thread(std::move(install));
 }
 
 // Asked again with each check: somebody may have installed a desktop or updated the system.
@@ -1403,123 +1339,6 @@ void AgentEngine::removeSystem(const std::string& product, const std::string& co
 
     packageWork()->submit(product, packages, extras, std::move(done));
     softwareChanged();
-}
-
-bool AgentEngine::removing(const std::string& product) const
-{
-    const auto it = [&](const Spec& s)
-    {
-        return s.product == product && s.kind == "uninstall";
-    };
-
-    return (m_job && it(m_job->spec)) || std::ranges::any_of(m_queue, it);
-}
-
-void AgentEngine::phaseRemove(Job& j)
-{
-    j.phase = "remove";
-    progress(j, "remove", 0, "Removing " + j.spec.product);
-
-    Removal::Work otherWork
-    {
-        j.id,
-        j.spec.product,
-        j.spec.version,
-        dbPath(),
-        m_config.platform.substr(0, m_config.platform.find('-')),
-        m_config,
-        &j.cancel
-    };
-
-    auto work = [this, otherWork = std::move(otherWork)]
-    {
-        Removal::Host host;
-
-        host.line = [this, id = otherWork.job](const std::string& l)
-        {
-            auto showLine = [this, l](Job& j)
-            {
-                jobLine(j, l);
-            };
-
-            postToJob(id, std::move(showLine));
-        };
-
-        host.progress = [this, id = otherWork.job](int i, int n, const std::string& d)
-        {
-            auto showOperation = [this, i, n, d](Job& j)
-            {
-                progress(j, "remove", n > 0 ? double(i) / n : 0, d, Json().set("opIndex", i).set("opCount", n));
-            };
-
-            postToJob(id, std::move(showOperation));
-        };
-
-        const Removal::Result result = Removal::run(otherWork, host);
-
-        auto finishJobNow = [this, result](Job&)
-        {
-            finishRemoval(result);
-        };
-
-        postToJob(otherWork.job, std::move(finishJobNow));
-    };
-
-    j.thread = std::thread(std::move(work));
-}
-
-// When it worked, the worker has already forgotten the product, in one step with the job: here it is only said.
-void AgentEngine::finishRemoval(const Removal::Result& r)
-{
-    if (!r.ok)
-    {
-        return finishJob(false, r.rolledBack ? "rolledback" : "failed", r.error);
-    }
-
-    Job& job = *m_job;
-
-    job.joinWorker();
-
-    const std::string product = job.spec.product;
-
-    m_db.updateJob(job.id, "succeeded", "done", 1); // progress may have been written after the worker's last word
-
-    for (const std::string& w : r.warnings)
-    {
-        log("warn", product, w);
-    }
-
-    m_pauseUntil.erase(leaseKey({ job.spec.logId, 0 }));
-    m_pauseUntil.erase(leaseKey({ {}, job.id }));
-
-    const auto hasProduct = [&](const Spec& s)
-    {
-        return s.product == product;
-    };
-
-    std::erase_if(m_queue, hasProduct);
-    m_targetInfo.erase(product);
-    m_lastResolution.erase(product);
-    m_failedTarget.erase(product);
-    packageCache().prune(product, {}, 0);
-    queueReport(job, "succeeded", {});
-
-    const double seconds = job.clock.elapsedMs() / 1000.0;
-
-    record("info", product, job.spec.version + " removed in " + base::ProgressText::duration(seconds));
-    emitEvent("jobFinished", jobFinishedEvent(job, true, "succeeded", {}, seconds));
-    endInstallLog(job, "succeeded");
-    jobGone();
-    m_chosen->forget(product);
-    softwareChanged();
-    emitEvent("stateChanged", status());
-    maybeQueueState();
-    pump();
-
-    if (!busy())
-    {
-        notifyIdle();
-    }
 }
 
 // What was chosen here and which catalogue this machine has, when that changed and once a day.

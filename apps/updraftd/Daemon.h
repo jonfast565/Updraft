@@ -8,7 +8,7 @@
 #pragma once
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/ServiceSpec.h"
-#include "updraft/agent/TerminalBroker.h"
+#include "updraft/agent/SessionAccess.h"
 #include "updraft/base/CommandLine.h"
 #include "updraft/io/EventLoop.h"
 #include "updraft/state/StateDb.h"

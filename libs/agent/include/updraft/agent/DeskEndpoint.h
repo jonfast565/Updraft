@@ -4,7 +4,7 @@
 // |              main one: it exists only while the owner's desktop setting is on, carries nothing   |
 // |              else, and on a machine-wide agent serves the user at the screen.                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
@@ -29,6 +29,9 @@ public:
     // "" = allowed. A per-user agent: its own user. A machine-wide one: the user at the screen (or an administrator).
     static std::string authorize(Scope scope, const ipc::Peer& peer,
                                  const std::function<bool(const ipc::Peer&)>& atScreen);
+    // Lets nobody else in, and says no more than that. Strangers are not even kept connected; one tray app needs one
+    // connection, and a restarted one briefly two.
+    static void onlyAtTheScreen(ipc::Server* server, Scope scope);
 
 private:
     Scope m_scope;

@@ -2,10 +2,10 @@
 // | File:        ServiceIo.h                                                                         |
 // | Description: What the service runs on, from its host; all of it must outlive the service.        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/TerminalBroker.h"
+#include "updraft/agent/SessionAccess.h"
 #include "updraft/io/HttpClient.h"
 #include "updraft/io/Reactor.h"
 #include "updraft/manage/Machine.h"

@@ -14,20 +14,22 @@ void AgentRig::make()
     ManageBroker::Options options
     {
         config,
-        reportUrl,
-        machineId,
-        (me = test::Joined::in(home.filePath("state"), machineId, machine)).get(),
-        [](const std::string& s)
         {
-            return fleet::RelayTicket::agent("report", s);
-        },
-        [this]
-        {
-            return twoPeople;
+            reportUrl,
+            machineId,
+            (me = test::Joined::in(home.filePath("state"), machineId, machine)).get(),
+            [](const std::string& s)
+            {
+                return fleet::RelayTicket::agent("report", s);
+            },
+            [this]
+            {
+                return twoPeople;
+            }
         }
     };
 
-    options.connect = [this](const std::string&, const std::string&, const std::string&)
+    options.access.connect = [this](const std::string&, const std::string&, const std::string&)
     {
         return link(true);
     };

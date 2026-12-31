@@ -61,6 +61,8 @@ public:
 
 private:
     void startDeskBroker();
+    SessionAccess access();
+    SessionBroker::Host hostFor(const std::string& kind); // "terminal", "manage"
     void startTerminalBroker();
     void startManageBroker();
     std::string ticketFor(const std::string& session) const;

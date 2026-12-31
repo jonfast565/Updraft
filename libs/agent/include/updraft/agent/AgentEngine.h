@@ -26,6 +26,7 @@
 #include "updraft/agent/FetchDesk.h"
 #include "updraft/agent/HoldRule.h"
 #include "updraft/agent/HomeUpdates.h"
+#include "updraft/agent/InstallHost.h"
 #include "updraft/agent/InstallLogStream.h"
 #include "updraft/agent/Joining.h"
 #include "updraft/agent/MachineReports.h"
@@ -50,6 +51,7 @@
 #include "updraft/agent/TrustKeeper.h"
 #include "updraft/agent/WakeLine.h"
 #include "updraft/agent/WakeSender.h"
+#include "updraft/agent/WorkAnswer.h"
 #include "updraft/base/SystemStats.h"
 #include "updraft/base/Version.h"
 #include "updraft/fleet/Abilities.h"
@@ -98,13 +100,13 @@ namespace updraft::agent
 class BootServer;
 class CommandReports;
 class DeskBroker;
+class InstallDesk;
 class NetbootDesk;
 class PackageDesk;
 class ScriptThread;
 class LiveSessions;
 class VmDesk;
 class VmRunner;
-struct WorkerHost;
 
 // The update engine: polls the signed policy, resolves what each product should run, then executes install /
 // update / rollback jobs one at a time through the phases
@@ -279,12 +281,7 @@ public:
     // `jobId`. Only what can be undone is stopped (an install rolls back; a vendor installer, a package manager or a
     // hypervisor tool already running is not cut off). A pause lasts until resume or stop, or until `until` (at most
     // kMaxPauseHours away), when the work goes on by itself; it does not outlive the agent.
-    struct WorkAnswer
-    {
-        std::string refusal; // "" | no-job | not-stoppable | not-pausable | not-paused | already-paused | cannot-pause
-        bool pending =
-            false; // it takes effect at the work's next safe point (a script's next poll, an install's next step)
-    };
+    using WorkAnswer = agent::WorkAnswer;
 
     static constexpr int kMaxPauseHours = 24;
     WorkAnswer controlWork(fleet::JobControl::Op op, const std::string& commandId,
@@ -341,7 +338,7 @@ public:
     // connection".
     std::string deferralReason() const;
 
-    bool busy() const { return m_job != nullptr || !m_queue.empty() || m_checking; }
+    bool busy() const;
 
     base::Json status() const;
     base::Json products() const;         // an array
@@ -360,24 +357,8 @@ public:
     void removeListener(int id);
 
 private:
-    static constexpr const char* kOwnDebs = "own.debs"; // version -> SHA-256 of the agent's packages in the cache
-    struct Job;
+    class InstallSide;
 
-    struct Spec
-    {
-        std::string product;
-        std::string version;
-        std::string kind; // install | update | rollback | uninstall
-        bool automatic = false;
-        bool approved = false;    // ask mode: the user approved it (or the policy's grace period ran out)
-        int forceAfterHours = -1; // from the policy's channel: how long it may wait for approval
-        std::string
-            // "rollout" | "next": fetched ahead of time, it is not (yet) this machine's target: download, verify, hold
-            prestage;
-        std::string logId;  // report.install_logs: the fleet command that asked for it ("" = a log id of its own)
-        bool held = false;  // paused by a signed command while it waits: pump() passes over it
-        std::string undoes; // goes back from this version, whose health check failed
-    };
     // Work control (WorkControl.cpp): what a command id names here, and a handler for each op on each kind.
     enum class WorkKind
     {
@@ -448,12 +429,9 @@ private:
     WorkAnswer queuedPackagesGo(const WorkRef& w);
     WorkAnswer restartStop(const WorkRef& w);
     WorkAnswer collectStop(const WorkRef& w);
-    Spec* queuedSpec(const std::string& commandId);
-    std::string installSafety(const Job& j) const; // "" when the running install can be stopped and rolled back
-    base::Json installWork(const Job& j) const;
+    base::Json installWork(const InstallJob& j) const;
     static base::Json canDo(bool stop, bool pause, bool resume);
     void onScriptPaused(const std::string& commandId, bool paused);
-    void onInstallHolding(Job& j, bool holding);
     void reportPaused(const std::string& commandId, bool paused, const std::string& goingCode);
     void expirePauses();
 
@@ -469,8 +447,6 @@ private:
     void notePart(const std::string& id, const std::string& dir, const std::string& version);
     std::optional<ExternalResult>
     openPart(const std::string& product) const; // one that has to be closed before it is replaced, and isn't
-    std::string staysUp(const std::string& folder,
-                        const std::atomic<bool>& stop) const; // "" or why not; on a worker thread
     std::chrono::milliseconds openAppInterval() const;
     std::string platformFor(const std::string& product) const; // which of a release's artifacts is this machine's
     std::optional<ExternalResult> openOwnProgram() const;
@@ -498,8 +474,7 @@ private:
 
     std::string systemRefusal(const Grant& g) const;
     bool isInOwnPackage(const std::string& product) const; // Updraft Fleet, before it is there
-    void phaseFeature(Job& j);
-    const std::string& consoleLacks() const; // why Updraft Fleet can't be on this computer
+    const std::string& consoleLacks() const;               // why Updraft Fleet can't be on this computer
     bool askedLately(const std::string& id) const;
     std::vector<std::string> shownPackages(const Here& machine) const;
     void addShown(const Catalog& catalog, const Here& machine, std::vector<std::string>* ids) const;
@@ -534,11 +509,7 @@ private:
     void settleLateInstalls();
     std::string grantRefusal(const std::string& product, const Artifact& art, bool rollback = false) const;
     InstallPermit::Facts permitFacts(const std::string& product, const Artifact& art, bool rollback) const;
-    void phaseRemove(Job& j);
-    void finishRemoval(const Removal::Result& r);
-    bool removing(const std::string& product) const;
     std::string cachePath(const std::string& product, const std::string& version) const;
-    PackageCache packageCache() const;
 
     std::string dbPath() const { return m_config.stateDir + "/updraft.db"; }
 
@@ -547,10 +518,6 @@ private:
     void makeMembership();
     void makeSource();
     void connectTimers();
-    void connectDownloads();
-    void onDownloadProgress(const DownloadProgress& download);
-    void onDownloadFinished(int id);
-    void onDownloadFailed(int id, const base::Error& error);
 
     // steps of start(), in this order
     bool openState(std::string* err);
@@ -581,122 +548,35 @@ private:
         return { m_trust->trust(), policy, m_policySerials.newestBy(), machineHash(), m_now() };
     }
 
-    bool hasJobFor(const std::string& product) const;
     // While a job waited, another may have installed something newer, or the policy changed: what nobody chose is asked
     // again before it starts.
-    bool stillWanted(const Spec& spec) const;
-    void dropUnwanted();
+    bool stillWanted(const InstallSpec& spec) const;
     static std::string jobKind(const Resolution& res); // install, update, rollback or "" for the policy's answer
     bool scheduleTarget(const ProductConfig& pc, const Resolution& res, const PolicyTarget& ti,
                         const std::string& deferral, bool blocked, std::set<std::string>& wanted);
-    bool releaseHeld(const std::string& product, const std::string& v, const PolicyTarget& ti, Spec& spec);
+    bool releaseHeld(const std::string& product, const std::string& v, const PolicyTarget& ti, InstallSpec& spec);
     void scheduleFetchAhead(const ProductConfig& pc, const std::optional<PolicyTarget::Ahead>& pre, bool blocked,
                             bool enqueued, std::set<std::string>& wanted);
     void releaseUnwanted(const std::string& product, const std::set<std::string>& wanted);
-    bool enqueue(const Spec& spec, std::string* err);
-    std::string refusedByPolicy(const std::string& product, const base::Version& v) const;
-    // Empty when going from `from` back to `to` is undoing a recent update (see AgentConfig::undoWindowHours), else why
-    // not.
-    std::string undoRefusal(const std::string& product, const base::Version& from, const base::Version& to) const;
-    void pump();
-    int waitingJobs() const;
-    void jobGone();
+    bool enqueue(InstallSpec spec, std::string* err);
+    // What follows once the InstallDesk is done with a job.
+    void onJobEnded(const InstallHost::Ended& end);
+    void onJobHeld(const std::string& reason);
+    void onRemoved(const InstallHost::Ended& end);
+    void onHandedOff(const std::string& product);
+    void dropLeases(const InstallHost::Ended& end);
+    void idleWhenDone();
 
-    // job phases
-    void phaseResolve(Job& j);
-    void phaseDownload(Job& j);
-    void phasePreflight(Job& job);
-    void downloadFromSource(Job& j);
-    void downloadFull(Job& j);
-    void finishDelta(Job& j);
-    void onRelease(Job& j, base::Result<Release> rel);
-    void acceptManifest(Job& job, const std::string& bytes, const std::string& sig);
-    std::string versionRefusal(const Job& j, const Manifest& m);
-    std::string manifestRefusal(const Job& job, const Manifest& manifest);
-    Gate preflightGate(const Job& job) const; // why an automatic job may not go on to its installation
-    void phaseInstall(Job& j);
-    PendingRelease holdRecord(const Job& job, const std::string& reason, const std::optional<base::TimePoint>& until,
-                              const PendingRelease& old, const HoldRule::Merge& merge) const;
-    static std::string holdMessage(const std::string& version, const std::string& reason,
-                                   const std::optional<base::TimePoint>& until);
     bool approveNow(const std::string& product, const std::string& v, PendingRelease p, std::string* err);
     bool approveForWindow(const std::string& product, const std::string& v, PendingRelease p, std::string* err);
     bool approveAt(const std::string& product, const std::string& v, PendingRelease p, base::TimePoint at,
                    std::string* err);
 
-    // A copy of what the install worker thread needs: it shares nothing with the engine but the cancel flag.
-    struct InstallWork
-    {
-        int id;
-        std::string pkg;
-        std::string sha;
-        std::string from;
-        std::string instDir;
-        std::string dbFile;
-        std::string stateDir;
-        std::string mode;
-        AgentConfig cfg;
-        std::atomic<bool>* cancel;
-        std::atomic<bool>* pause;
-    };
-
-    static std::string installMode(const std::string& from,
-                                   const base::Version& target); // install, upgrade, downgrade or repair
-
-    // The same for the thread that runs a vendor's installer.
-    struct ExternalWork
-    {
-        int id;
-        std::string product;
-        InstallerSpec spec;
-        std::string file;
-        std::string sha;
-        std::int64_t size;
-        std::string os;
-        std::atomic<bool>* cancel;
-        base::Json old; // what to remove before going back
-        ExternalInstaller::Applications apps;
-    };
-
-    uds::RunResult runInstall(const InstallWork& work);
-    // On the worker thread: each hands what it is told to the engine's thread.
-    void connectHost(WorkerHost& host, int id);
-    void postPreparing(int id, double fraction, const std::string& stage);
-    void postOperation(int id, int index, int count, const std::string& text);
-    void postStep(int id, std::int64_t done, std::int64_t total, const std::string& item);
-    ExternalResult runExternal(const ExternalWork& work);
-    void onExternalDone(int id, const std::string& product, const ExternalResult& external);
-    void postToJob(int id, std::function<void(Job&)> f);
-    void phaseExternal(Job& job);
-    ExternalInstaller::Applications applicationsFor(const std::string& product) const;
-    void onApplicationOpen(int jobId, const ExternalResult& r);
-    base::Json vendorRecord(const std::string& product) const;
-    static base::Json vendorRecordFor(const Job& j);
     base::Json productJson(const ProductConfig& pc) const;
     std::string changeableDir(const ProductConfig& pc) const; // where its setup can change it; "" = it can't
     void emitEvent(const std::string& name, const base::Json& params);
     void notifyIdle();
-    ProductRecord productRecord(const std::string& name) const;
-    static base::Json jobFinishedEvent(const Job& j, bool ok, const std::string& state, const std::string& error,
-                                       double seconds);
-    std::string vendorRollbackRefusal(const std::string& product) const;
-    static ExternalResult removeVendorInstall(const base::Json& old, const std::string& os,
-                                              const ExternalInstaller::Host& host);
-    void forgetVendorInstall(const std::string& product);
     std::map<std::string, std::set<std::string>> m_acceptedLicenses; // product -> licences signed commands accepted
-    void phaseHealthCheck(Job& j);
-    void onInstallDone(int jobId, const uds::RunResult& r);
-    void probeHealth(int id, const std::vector<std::string>& cmd, int timeoutMs,
-                     const std::atomic<bool>& stop); // on a worker thread
-    void onHealthDone(Job& j, bool ok, const std::string& why);
-    void finishJob(bool ok, const std::string& state, const std::string& error);
-    void settleSucceeded(const Job& job);
-    void settleFailed(const Job& job);
-    void tellFinished(Job& job, bool ok, const std::string& state, const std::string& error);
-    void failJob(const std::string& phase, const std::string& error);
-    static std::pair<double, double> shareOf(const std::string& phase);
-    void progress(Job& j, const std::string& phase, double phaseFraction, const std::string& detail,
-                  base::Json extra = {});
 
 protected: // for tests
     // record: what was done to this machine, by whom, and what came of it; always kept. log: the rest, from the owner's
@@ -706,14 +586,8 @@ protected: // for tests
     void log(const std::string& level, const std::string& product, const std::string& message);
 
 private:
-    static std::string downloadName(const std::string& url);
-
-    void pruneCache(const std::string& product);
     PendingRelease pending(const std::string& product) const; // the release waiting for approval (empty = none)
     void setPending(const std::string& product, const PendingRelease& p);
-    // The package is downloaded and verified but must not be installed yet. reason: approval | window | scheduled |
-    // rollout | next.
-    void holdReady(Job& j, const std::string& reason, const std::optional<base::TimePoint>& until);
 
     // What the policy says about a product's target (kept from the last time the policy was applied)
     base::TimePoint publisherNext(const std::string& product,
@@ -728,7 +602,7 @@ private:
     void updatePendingGate(const std::string& product, PendingRelease p, const Gate& g);
     void armDueTimer();
     void watchOpenApps();
-    void queueReport(const Job& j, const std::string& outcome, const std::string& error);
+    void queueReport(const InstallJob& j, const std::string& outcome, const std::string& error);
     void flushReports();
     void joinFleet();
     bool serverRefused(const base::Json& answer);
@@ -767,16 +641,11 @@ private:
     bool fleetHasUpdates() const; // the update source is the fleet's own server
     void queueCommandResult(const std::string& commandId, const std::string& outcome, const std::string& code,
                             const fleet::ApprovedBy& by = {});
-    void jobLine(Job& j, const std::string& line,
-                 bool error = false); // the UI's jobLog event, and the streamed install log
-    void beginInstallLog(Job& j);
-    void endInstallLog(Job& j, const std::string& state);
     bool streamsInstallLog(const std::string& commandId) const;
     std::unique_ptr<FetchDesk> makeFetches();
     void startBootServer();
     void startNearby();
     void shareWithFleet(); // the machines nearby whose certificates count
-    void stopDownload(Job& j);
     void startPackageRunner();
     void startVmRunner();
     void startSessions();
@@ -791,18 +660,10 @@ private:
     void startBundleRunner();
     std::string workInTheWay() const; // what a restart waits for
     void requestRestart(const std::string& product);
-    // Self-update hand-off to updraft-swap (see updraft/swap/Swap.h)
-    void phaseWayBack(Job& j, const std::string& mode);
-    void downloadWayBack(Job& j, const ApprovedPackage::Found& found);
-    void noWayBack(const std::string& why);
-    bool ownDebIsHere(const Job& j) const;
-    void noteOwnDeb(const std::string& version, const std::string& sha256, const std::string& other);
-    void handOffSelfUpdate(Job& j, const std::string& mode);
     void selfUpdateLog(const std::string& level, const std::string& product, const std::string& message) override;
     void selfUpdateEvent(const std::string& name, const base::Json& params) override;
     void selfUpdateBadVersion(const std::string& product, const std::string& version) override;
     void selfUpdateSettled() override;
-    selfswap::SwapPlan swapPlan(const Job& j, const std::string& mode) const;
 
     AgentConfig m_config;
     io::HttpClient& m_sharedHttp; // the host's; the outbox gets a scoped view of its own
@@ -813,7 +674,6 @@ private:
         m_http; // the host's client: calls still in flight are aborted with the engine
     GitHubClient m_client;
     std::unique_ptr<ReleaseSource> m_source; // GitHub (through m_client) or a static host
-    DownloadManager m_downloads;
     mutable StateDb m_db;
     std::unique_ptr<MachineIdentity>
         m_identity; // this machine's key, which signs what it sends; before the outbox and the wake line
@@ -837,13 +697,6 @@ private:
     io::Timer m_openTimer; // runs while an update waits for its application to be closed
     std::chrono::milliseconds m_openAppInterval{ 60000 };
     std::map<std::string, PolicyTarget> m_targetInfo;
-    std::deque<Spec> m_queue;
-    std::unique_ptr<Job> m_job;
-    int m_inARow = 0; // which job this is since the queue was last empty
-    std::map<std::string, std::string>
-        m_failedTarget; // product -> version that failed automatically (not retried until a manual action)
-    std::map<std::string, std::int64_t>
-        m_unvouched; // product -> the trust file that did not vouch for it: tried again with another one
     std::map<std::string, Resolution> m_lastResolution;
     bool m_paused = false;
     std::unique_ptr<CommandReports> m_told;  // what the fleet hears of its commands; made in start(), as the desks are
@@ -854,7 +707,6 @@ private:
     std::unique_ptr<FetchDesk> m_fetches;     // files the fleet has this machine fetch
     std::unique_ptr<WakeSender> m_wakeSender; // while the owner's wake.send is on
     WakeSender::Destinations m_wakeTo = &WakeSender::broadcasts;
-    std::unique_ptr<NearbyFetch> m_nearby;        // while the owner names machines nearby
     std::unique_ptr<NearbyServer> m_nearbyServer; // while the owner shares the cache
     std::unique_ptr<NetbootDesk> m_netboot;       // the boot server role
     std::unique_ptr<PackageDesk> m_packages;      // the packages of the operating system
@@ -905,7 +757,6 @@ private:
     std::unique_ptr<BundleRunner> m_bundles; // while the owner's collect is on
     std::unique_ptr<WakeLine> m_wake;        // while report.live is on; after the outbox and the intake it uses
     std::string m_commandLogId;              // set while a fleet command calls install or rollback
-    io::Timer m_logTimer;                    // sends a quiet install log's waiting lines
     std::string m_lastDeferral;
     std::function<base::TimePoint()> m_now = []
     {
@@ -930,7 +781,9 @@ private:
     bool m_started = false;
     std::optional<base::TimePoint> m_lastCheck;
     std::string m_lastCheckError;
-    bool m_nothingYet = false; // the last check found a fleet that has published nothing so far
+    std::unique_ptr<InstallSide> m_installSide;
+    std::unique_ptr<InstallDesk> m_installs; // installs, updates, rolls back and removes, one job after the other
+    bool m_nothingYet = false;               // the last check found a fleet that has published nothing so far
 };
 
 } // namespace updraft::agent

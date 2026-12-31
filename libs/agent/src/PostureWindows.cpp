@@ -1,11 +1,11 @@
 #include "Machine.h"
 #include "updraft/agent/PostureParser.h"
+#include "updraft/base/Platform.h"
 #ifdef _WIN32
 #include "ComApartment.h"
 #include "updraft/agent/OsUpdates.h"
 #include "updraft/agent/Posture.h"
 #include "updraft/agent/PostureCollector.h"
-#include "updraft/vm_hosts/HyperVHost.h"
 #include "Wmi.h"
 #endif
 
@@ -224,7 +224,7 @@ static void addWaitingUpdates(std::map<std::string, PostureFact>* facts, const P
     };
 
     (*facts)["os.updates_pending"] = PostureCollector::run(
-        exec, vm_hosts::HyperVHost::defaultPowerShell(), OsUpdates::powerShellArgs(OsUpdates::kWindowsWaiting), prompt);
+        exec, base::Platform::powerShell(), OsUpdates::powerShellArgs(OsUpdates::kWindowsWaiting), prompt);
     (*facts)["os.updates_waiting"] = kbs;
 }
 

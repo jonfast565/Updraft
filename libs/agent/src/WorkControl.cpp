@@ -2,8 +2,8 @@
 // a handler for each op; what a kind cannot do safely it refuses with a reason, so a command never claims more than
 // happened. An install stops only where it can roll back; a running package manager, vendor installer or hypervisor
 // tool is never cut off part-way.
-#include "EngineJob.h"
 #include "updraft/agent/AgentEngine.h"
+#include "updraft/agent/InstallDesk.h"
 #include "updraft/agent/PackageDesk.h"
 #include "updraft/agent/ScriptThread.h"
 #include "updraft/agent/VmDesk.h"
@@ -110,9 +110,11 @@ const char* AgentEngine::workKindName(WorkKind k)
 
 AgentEngine::WorkKind AgentEngine::workOf(const WorkRef& w) const
 {
+    const InstallJob* job = m_installs->job();
+
     if (w.job)
     {
-        return m_job && m_job->id == w.job ? WorkKind::Install : WorkKind::None;
+        return job && job->id == w.job ? WorkKind::Install : WorkKind::None;
     }
 
     const std::string& id = w.command;
@@ -137,17 +139,17 @@ AgentEngine::WorkKind AgentEngine::workOf(const WorkRef& w) const
         return WorkKind::FetchQueued;
     }
 
-    if (m_job && m_job->spec.logId == id)
+    if (job && job->spec.logId == id)
     {
         return WorkKind::Install;
     }
 
-    const auto hasLogId = [&](const Spec& s)
+    const auto hasLogId = [&](const InstallSpec& s)
     {
         return s.logId == id;
     };
 
-    if (std::ranges::any_of(m_queue, hasLogId))
+    if (std::ranges::any_of(m_installs->queue(), hasLogId))
     {
         return WorkKind::InstallQueued;
     }
@@ -392,161 +394,24 @@ AgentEngine::WorkAnswer AgentEngine::queuedFetchGo(const WorkRef& w)
     return {};
 }
 
-// A vendor installer, a self-update hand-off and a health check cannot be undone from here once they run.
-std::string AgentEngine::installSafety(const Job& j) const
-{
-    if (j.phase == "health")
-    {
-        return "not-stoppable";
-    }
-
-    const ProductConfig* pc = productConfig(j.spec.product);
-
-    if (j.spec.kind == "uninstall")
-    {
-        return vendorRecord(j.spec.product).size() > 0 ? "not-stoppable" : "";
-    }
-
-    const bool started = j.phase != "resolve" && j.phase != "download";
-    if (started && (j.artifact.external() || (pc && pc->self)))
-    {
-        return "not-stoppable";
-    }
-
-    return {};
-}
-
-// Before the install phase nothing has changed; in it, the interpreter stops before its next op and rolls back.
 AgentEngine::WorkAnswer AgentEngine::installStop(const WorkRef&)
 {
-    Job& job = *m_job;
-
-    if (const std::string why = installSafety(job); !why.empty())
-    {
-        return { why };
-    }
-
-    job.cancel = true;
-
-    if (job.phase == "download" && !job.downloadPaused)
-    {
-        stopDownload(job);
-    }
-
-    if (job.phase == "download" || job.phase == "resolve")
-    {
-        failJob(job.phase, "cancelled");
-        return {};
-    }
-
-    return { "", true };
+    return m_installs->stop();
 }
 
 AgentEngine::WorkAnswer AgentEngine::installPause(const WorkRef&)
 {
-    Job& job = *m_job;
-
-    if (job.pause || job.downloadPaused)
-    {
-        return { "already-paused" };
-    }
-
-    if (job.phase == "download")
-    {
-        job.downloadPaused = true;
-        stopDownload(job);
-        jobLine(job, "Paused: the download stops; what it fetched is kept and checked again when it goes on");
-        onInstallHolding(job, true);
-        return {};
-    }
-
-    if (job.phase != "install" || !installSafety(job).empty())
-    {
-        return { "not-pausable" };
-    }
-
-    job.pause = true;
-    return { "", true };
+    return m_installs->pause();
 }
 
 AgentEngine::WorkAnswer AgentEngine::installGo(const WorkRef&)
 {
-    Job& job = *m_job;
-
-    if (job.downloadPaused)
-    {
-        job.downloadPaused = false;
-        jobLine(job, "Resumed: the download goes on from where it stopped");
-        onInstallHolding(job, false);
-
-        if (job.nearby)
-        {
-            phaseDownload(job); // what a machine nearby sent was not kept
-        }
-        else if (!m_downloads.resume(job.downloadId))
-        {
-            failJob("download", "the download could not resume");
-        }
-
-        return {};
-    }
-
-    if (!job.pause)
-    {
-        return { "not-paused" };
-    }
-
-    job.pause = false;
-    return { "", true };
-}
-
-// The install log, the job record and the tray app all say so once the install really holds (or goes on).
-void AgentEngine::onInstallHolding(Job& j, bool holding)
-{
-    if (j.holding == holding)
-    {
-        return;
-    }
-
-    j.holding = holding;
-
-    if (j.phase == "install")
-    {
-        jobLine(j, holding ? "Paused before the next step" : "Resumed");
-    }
-
-    m_db.updateJob(j.id, holding ? "paused" : "running", j.phase, j.shown, {});
-
-    if (j.logStream)
-    {
-        j.logStream->setPaused(holding);
-    }
-
-    emitEvent("jobPaused", base::Json().set("job", j.id).set("paused", holding).set("product", j.spec.product));
-    emitEvent("workChanged",
-              base::Json().set("command", j.spec.logId).set("job", j.id).set("state", holding ? "paused" : "running"));
-}
-
-AgentEngine::Spec* AgentEngine::queuedSpec(const std::string& commandId)
-{
-    const auto hasLogId = [&](const Spec& s)
-    {
-        return s.logId == commandId;
-    };
-
-    const auto it = std::ranges::find_if(m_queue, hasLogId);
-
-    return it == m_queue.end() ? nullptr : &*it;
+    return m_installs->resume();
 }
 
 AgentEngine::WorkAnswer AgentEngine::queuedInstallStop(const WorkRef& w)
 {
-    const auto hasLogId = [&](const Spec& s)
-    {
-        return s.logId == w.command;
-    };
-
-    std::erase_if(m_queue, hasLogId);
+    m_installs->drop(w.command);
     queueCommandResult(w.command, "failed", "cancelled");
 
     const auto path = [this]
@@ -561,7 +426,7 @@ AgentEngine::WorkAnswer AgentEngine::queuedInstallStop(const WorkRef& w)
 
 AgentEngine::WorkAnswer AgentEngine::queuedInstallPause(const WorkRef& w)
 {
-    Spec* spec = queuedSpec(w.command);
+    InstallSpec* spec = m_installs->queued(w.command);
 
     if (spec->held)
     {
@@ -575,7 +440,7 @@ AgentEngine::WorkAnswer AgentEngine::queuedInstallPause(const WorkRef& w)
 
 AgentEngine::WorkAnswer AgentEngine::queuedInstallGo(const WorkRef& w)
 {
-    Spec* spec = queuedSpec(w.command);
+    InstallSpec* spec = m_installs->queued(w.command);
 
     if (!spec->held)
     {
@@ -584,7 +449,7 @@ AgentEngine::WorkAnswer AgentEngine::queuedInstallGo(const WorkRef& w)
 
     spec->held = false;
     reportPaused(w.command, false, "queued");
-    pump();
+    m_installs->pump();
     return {};
 }
 
@@ -671,9 +536,9 @@ base::Json AgentEngine::canDo(bool stop, bool pause, bool resume)
     return ops;
 }
 
-base::Json AgentEngine::installWork(const Job& j) const
+base::Json AgentEngine::installWork(const InstallJob& j) const
 {
-    const bool safe = installSafety(j).empty();
+    const bool safe = m_installs->stopRefusal(j).empty();
     const bool held = j.holding || j.downloadPaused;
     const bool pausable = !j.pause && !j.downloadPaused && (j.phase == "download" || (j.phase == "install" && safe));
     base::Json json;
@@ -715,7 +580,7 @@ base::Json AgentEngine::work() const
         list.push(entry(m_fetches->running(), "fetch", m_fetches->paused(), "running", true));
     }
 
-    for (const Spec& s : m_queue)
+    for (const InstallSpec& s : m_installs->queue())
     {
         if (!s.logId.empty())
         {
@@ -726,9 +591,9 @@ base::Json AgentEngine::work() const
         }
     }
 
-    if (m_job)
+    if (const InstallJob* job = m_installs->job())
     {
-        list.push(installWork(*m_job));
+        list.push(installWork(*job));
     }
 
     return list;

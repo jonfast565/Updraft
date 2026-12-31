@@ -2,10 +2,10 @@
 // | File:        AgentIo.h                                                                           |
 // | Description: What the engine runs on, from its host: both must outlive the engine.               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/TerminalBroker.h"
+#include "updraft/agent/SessionAccess.h"
 #include "updraft/io/HttpClient.h"
 #include "updraft/io/Reactor.h"
 #include "updraft/manage/Machine.h"

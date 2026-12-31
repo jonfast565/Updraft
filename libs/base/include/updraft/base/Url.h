@@ -3,7 +3,7 @@
 // | Description: An absolute URL (RFC 3986) parsed strictly: ASCII only, valid percent escapes, no   |
 // |              spaces or control characters.                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
@@ -39,7 +39,8 @@ public:
     static std::string forCommand(std::string_view text);
 
     std::string toString() const;
-    int effectivePort() const; // the explicit port, else 80 / 443, else -1
+    bool isPlainServer() const; // http or https and a host, maybe a port, and nothing else
+    int effectivePort() const;  // the explicit port, else 80 / 443, else -1
 
     const std::string& scheme() const { return m_scheme; }
 

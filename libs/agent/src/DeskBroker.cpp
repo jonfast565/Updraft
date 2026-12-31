@@ -1,7 +1,8 @@
 #include "updraft/agent/DeskBroker.h"
 
+#include "updraft/agent/SessionBroker.h"
+
 #include "updraft/base/Crypto.h"
-#include "updraft/base/Url.h"
 #include "updraft/fleet/DeskEnding.h"
 #include "updraft/fleet/SessionProof.h"
 
@@ -242,10 +243,7 @@ std::string DeskBroker::helperRefusal(const fleet::Command& c) const
 
 bool DeskBroker::relayIsOurs(const std::string& relay) const
 {
-    const auto url = base::Url::parse(relay);
-    const auto parsedUrl = base::Url::parse(m_opt.reportUrl);
-
-    return url && parsedUrl && !parsedUrl->host().empty() && url->host() == parsedUrl->host();
+    return SessionBroker::relayIsOurs(relay, m_opt.reportUrl);
 }
 
 bool DeskBroker::present(const Tray& t) const

@@ -3,7 +3,7 @@
 // | Description: Local state on a db::Database (SQLite by default; WAL mode + foreign keys are       |
 // |              enabled on open).                                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
@@ -66,6 +66,7 @@ public:
     // products
     bool upsertProduct(const ProductRecord& p);
     std::optional<ProductRecord> product(const std::string& name) const;
+    ProductRecord productOrNew(const std::string& name) const; // a new one has only its name
     std::vector<ProductRecord> products() const;
 
     // downloads (resume across restarts). Request headers (auth) are never persisted.

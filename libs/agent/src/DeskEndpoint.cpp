@@ -52,6 +52,25 @@ void DeskEndpoint::announce()
     m_server.broadcast("deskChanged", base::Json::Object());
 }
 
+void DeskEndpoint::onlyAtTheScreen(ipc::Server* server, Scope scope)
+{
+    const auto who = [scope](const ipc::Peer& peer)
+    {
+        return authorize(scope, peer, &ConsoleUser::is).empty()
+                   ? std::string()
+                   : std::string("refused: only the user at this machine's screen");
+    };
+
+    server->setAdmission(who, 4, 16);
+
+    auto authorizer = [who](const std::string&, const ipc::Peer& peer)
+    {
+        return who(peer);
+    };
+
+    server->setAuthorizer(std::move(authorizer));
+}
+
 std::string DeskEndpoint::authorize(Scope scope, const ipc::Peer& peer,
                                     const std::function<bool(const ipc::Peer&)>& atScreen)
 {

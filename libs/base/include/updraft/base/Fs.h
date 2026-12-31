@@ -2,7 +2,7 @@
 // | File:        Fs.h                                                                                |
 // | Description: Filesystem helpers on std::filesystem.                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
@@ -67,6 +67,10 @@ public:
     // be (one that cannot be, as in "/.." or "../a", stays), no trailing '/' except the root; "" stays "". Unlike Qt,
     // the result is always clean ("/.///x" is "/x"; Qt gave "//x").
     static std::string cleanPath(std::string_view path);
+    // The same, and nothing is above the root: "/../x" is "/x".
+    static std::string cleanFromRoot(std::string_view path);
+    // The folder part of a name with '/': "." when there is none, "/" for "/x".
+    static std::string folderOf(const std::string& path);
     // A relative path taken from the current folder, then cleaned (QFileInfo::absoluteFilePath, always cleaned).
     static std::string absolutePath(std::string_view path);
 

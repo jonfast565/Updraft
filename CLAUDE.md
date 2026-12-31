@@ -23,6 +23,8 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   The program may load only the system's libraries (`tests/system_links.cmake`), so what it uses of `base` must not need Homebrew's (why `TextCase.cpp` is apart). Which dnsmasq root runs is `DnsmasqProgram`'s to say.
 - `libs/os_packages` (`PackageManager`: apt, dnf, brew, ...) and `libs/vm_hosts` (`VmHost`: Fusion, libvirt, Proxmox, ...): one interface, a class for each, one list of them all (`PackageManagers`, `VmHosts`).
   What one of them can't do or does in another way is a method of the interface with a default, **never a comparison with its name outside of its class**. A new one gets a class and a line in the list; tests compare the names with `Grant::managers` and `fleet::Vms::hypervisors`.
+- Installing, rolling back and removing is `agent::InstallDesk`'s (queue, phases, health check, way back), with `PackageFetch`, `InstallWorker`, `VendorInstalls` and `HealthProbe` for the parts. It knows the agent only as an `InstallHost`: whether something may be installed at all is `AgentEngine`'s to say.
+  A session with a console (terminal, services and logs) is a class of its own on `agent::SessionBroker`, which has what they share: never copy a broker.
 - `libs/terminal_screen` hands libvterm only what `Guard` lets through: libvterm trusts its input, and a machine's output is untrusted.
 - `libs/notify`: notification policy (`notify::Gate`: categories, mute, de-duplication, rate cap), standard C++ only; the Qt
   `notify::Notifier` wrapping it and the delivery (`ui_style::TraySink`) live in `ui_style`.

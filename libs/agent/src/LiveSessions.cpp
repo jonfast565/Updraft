@@ -157,16 +157,10 @@ void LiveSessions::startDeskBroker()
     m_desk = std::make_unique<DeskBroker>(m_scheduler, std::move(options), std::move(host));
 }
 
-void LiveSessions::startTerminalBroker()
+SessionAccess LiveSessions::access()
 {
-    if (!m_config.terminal.enabled)
+    return
     {
-        return;
-    }
-
-    TerminalBroker::Options options
-    {
-        m_config.terminal,
         m_config.report.url,
         m_host.machine(),
         &m_identity,
@@ -177,8 +171,11 @@ void LiveSessions::startTerminalBroker()
         m_host.twoPeople,
         m_relay
     };
+}
 
-    TerminalBroker::Host host;
+SessionBroker::Host LiveSessions::hostFor(const std::string& kind)
+{
+    SessionBroker::Host host;
 
     host.chunk = [this](const std::string& id, const ScriptChunk& c)
     {
@@ -192,12 +189,28 @@ void LiveSessions::startTerminalBroker()
 
     host.log = m_host.record;
 
-    host.notice = [this](const std::string& text)
+    host.notice = [this, kind](const std::string& text)
     {
-        m_host.event("sessionNotice", base::Json().set("kind", "terminal").set("text", text));
+        m_host.event("sessionNotice", base::Json().set("kind", kind).set("text", text));
     };
 
-    m_terminal = std::make_unique<TerminalBroker>(m_scheduler, std::move(options), std::move(host));
+    return host;
+}
+
+void LiveSessions::startTerminalBroker()
+{
+    if (!m_config.terminal.enabled)
+    {
+        return;
+    }
+
+    TerminalBroker::Options options
+    {
+        m_config.terminal,
+        access()
+    };
+
+    m_terminal = std::make_unique<TerminalBroker>(m_scheduler, std::move(options), hostFor("terminal"));
 }
 
 void LiveSessions::startManageBroker()
@@ -210,38 +223,11 @@ void LiveSessions::startManageBroker()
     ManageBroker::Options options
     {
         m_config.manage,
-        m_config.report.url,
-        m_host.machine(),
-        &m_identity,
-        [this](const std::string& session)
-        {
-            return ticketFor(session);
-        },
-        m_host.twoPeople,
-        m_relay,
+        access(),
         m_machine
     };
 
-    ManageBroker::Host host;
-
-    host.chunk = [this](const std::string& id, const ScriptChunk& c)
-    {
-        m_reports.output(id, c);
-    };
-
-    host.result = [this](const std::string& id, const std::string& outcome, const std::string& code)
-    {
-        m_reports.ended(id, outcome, code);
-    };
-
-    host.log = m_host.record;
-
-    host.notice = [this](const std::string& text)
-    {
-        m_host.event("sessionNotice", base::Json().set("kind", "manage").set("text", text));
-    };
-
-    m_manage = std::make_unique<ManageBroker>(m_scheduler, std::move(options), std::move(host));
+    m_manage = std::make_unique<ManageBroker>(m_scheduler, std::move(options), hostFor("manage"));
 }
 
 } // namespace updraft::agent

@@ -85,9 +85,7 @@ bool NearbyConfig::readPeer(const Json& v, NearbyConfig* out, std::string* why)
 {
     const auto url = base::Url::parse(v.asString());
 
-    const bool plain = url && (url->scheme() == "http" || url->scheme() == "https") && !url->host().empty() &&
-                       url->userInfo().empty() && (url->path().empty() || url->path() == "/") && !url->hasQuery() &&
-                       !url->hasFragment() && url->port() != 0;
+    const bool plain = url && url->isPlainServer();
     if (!plain)
     {
         *why = "nearby.from must be addresses like http://10.0.0.5:8071";

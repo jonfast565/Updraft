@@ -14,22 +14,24 @@ void AgentRig::make(bool canJoin)
     TerminalBroker::Options options
     {
         config,
-        reportUrl,
-        machineId,
-        (me = test::Joined::in(home.filePath("state"), machineId, machine)).get(),
-        [](const std::string& s)
         {
-            return fleet::RelayTicket::agent("report", s);
-        },
-        [this]
-        {
-            return twoPeople;
+            reportUrl,
+            machineId,
+            (me = test::Joined::in(home.filePath("state"), machineId, machine)).get(),
+            [](const std::string& s)
+            {
+                return fleet::RelayTicket::agent("report", s);
+            },
+            [this]
+            {
+                return twoPeople;
+            }
         }
     };
 
     if (canJoin)
     {
-        options.connect = [this](const std::string&, const std::string&, const std::string& ticket)
+        options.access.connect = [this](const std::string&, const std::string&, const std::string& ticket)
         {
             REQUIRE(ticket == fleet::RelayTicket::agent("report", session));
             return link(true);

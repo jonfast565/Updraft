@@ -284,6 +284,14 @@ std::string Url::toString() const
     return text;
 }
 
+bool Url::isPlainServer() const
+{
+    const bool web = m_scheme == "http" || m_scheme == "https";
+
+    return web && !m_host.empty() && m_userInfo.empty() && (m_path.empty() || m_path == "/") && !m_hasQuery &&
+           !m_hasFragment && m_port != 0;
+}
+
 int Url::effectivePort() const
 {
     if (m_port >= 0)

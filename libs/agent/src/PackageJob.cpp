@@ -1,11 +1,12 @@
 #include "updraft/agent/PackageJob.h"
 
+#include "updraft/base/Platform.h"
+
 #include "updraft/base/Result.h"
 #include "updraft/base/Text.h"
 #include "updraft/os_packages/PackageHolds.h"
 #include "updraft/os_packages/PackageManager.h"
 #include "updraft/os_packages/PackageQuery.h"
-#include "updraft/vm_hosts/HyperVHost.h"
 
 #include <algorithm>
 
@@ -614,7 +615,7 @@ std::optional<std::string> PackageJob::windowsSays(const char* script, std::map<
                                                    const Options& o, OutputChunker* out, Result* r)
 {
     const std::string program =
-        o.dirs.empty() ? vm_hosts::HyperVHost::defaultPowerShell() : PackageManager::find("powershell", o.dirs);
+        o.dirs.empty() ? base::Platform::powerShell() : PackageManager::find("powershell", o.dirs);
 
     if (program.empty())
     {

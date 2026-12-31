@@ -1074,13 +1074,8 @@ std::optional<VmRunner::Step> VmRunner::preflight(const std::vector<fleet::VmEnt
             continue;
         }
 
-        const auto hasName = [&](const OwnedVm& v)
-        {
-            return v.name == e.name;
-        };
-
-        const auto it = std::ranges::find_if(m_workerView, hasName);
-        vm_hosts::VmHost* host = it == m_workerView.end() ? nullptr : hostFor(it->hypervisor);
+        const OwnedVm* known = seen(e.name);
+        vm_hosts::VmHost* host = known ? hostFor(known->hypervisor) : nullptr;
 
         if (!host)
         {
@@ -1093,7 +1088,7 @@ std::optional<VmRunner::Step> VmRunner::preflight(const std::vector<fleet::VmEnt
         }
 
         const vm_hosts::VmSnapshots::Step step =
-            vm_hosts::VmSnapshots(*host, m_opt.config, it->id, it->snapshots).check(e);
+            vm_hosts::VmSnapshots(*host, m_opt.config, known->id, known->snapshots).check(e);
 
         if (step.code.empty())
         {
@@ -1122,20 +1117,15 @@ std::optional<VmRunner::Step> VmRunner::preflight(const std::vector<fleet::VmEnt
 // come back claiming to know them.
 VmRunner::Step VmRunner::snapshotOp(const fleet::VmEntry& e, OutputChunker& out)
 {
-    const auto hasName = [&](const OwnedVm& v)
-    {
-        return v.name == e.name;
-    };
-
-    const auto it = std::ranges::find_if(m_workerView, hasName);
-    vm_hosts::VmHost* host = it == m_workerView.end() ? nullptr : hostFor(it->hypervisor);
+    const OwnedVm* owned = seen(e.name);
+    vm_hosts::VmHost* host = owned ? hostFor(owned->hypervisor) : nullptr;
 
     if (!host)
     {
         return { "failed", "not-ours", e.name + " was not created by this agent" };
     }
 
-    OwnedVm vm = *it;
+    OwnedVm vm = *owned;
     const std::string lastOp = vm.lastOp;
     const auto known = vm.snapshots;
 
@@ -1176,23 +1166,18 @@ VmRunner::Step VmRunner::snapshotOp(const fleet::VmEntry& e, OutputChunker& out)
 
 VmRunner::Step VmRunner::simpleOp(const fleet::VmEntry& e, OutputChunker& out)
 {
-    const auto hasName = [&](const OwnedVm& v)
-    {
-        return v.name == e.name;
-    };
+    const OwnedVm* known = seen(e.name);
 
-    const auto it = std::ranges::find_if(m_workerView, hasName);
-
-    if (it == m_workerView.end())
+    if (!known)
     {
         return { "failed", "not-ours", e.name + " was not created by this agent" };
     }
 
-    vm_hosts::VmHost* host = hostFor(it->hypervisor);
+    vm_hosts::VmHost* host = hostFor(known->hypervisor);
 
     if (!host)
     {
-        return { "failed", "hypervisor-off", it->hypervisor + " is not available here" };
+        return { "failed", "hypervisor-off", known->hypervisor + " is not available here" };
     }
 
     const auto isAsked = [&](const SimpleOp& s)
@@ -1207,14 +1192,14 @@ VmRunner::Step VmRunner::simpleOp(const fleet::VmEntry& e, OutputChunker& out)
         return { "failed", "op", "not an op on an existing VM" };
     }
 
-    if (const std::string why = (host->*op->call)(it->id); !why.empty())
+    if (const std::string why = (host->*op->call)(known->id); !why.empty())
     {
         return { "failed", "tool", why };
     }
 
     out.add("out", e.name + ": " + op->done + "\n");
 
-    OwnedVm vm = *it;
+    OwnedVm vm = *known;
     vm.lastOp = op->done;
 
     record(vm, e.op != Op::Delete);

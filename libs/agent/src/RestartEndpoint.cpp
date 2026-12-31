@@ -1,6 +1,5 @@
 #include "updraft/agent/RestartEndpoint.h"
 
-#include "updraft/agent/ConsoleUser.h"
 #include "updraft/agent/DeskEndpoint.h"
 #include "updraft/agent/RestartKeeper.h"
 #include "updraft/ipc/Client.h"
@@ -21,21 +20,7 @@ RestartEndpoint::RestartEndpoint(io::Reactor& reactor, RestartKeeper& keeper, st
                    return handle(m_keeper, now(), m, p);
                })
 {
-    const auto who = [this](const ipc::Peer& peer)
-    {
-        return DeskEndpoint::authorize(m_scope, peer, &ConsoleUser::is).empty()
-                   ? std::string()
-                   : std::string("refused: only the user at this machine's screen");
-    };
-
-    m_server.setAdmission(who, 4, 16);
-
-    auto authorizer = [who](const std::string&, const ipc::Peer& peer)
-    {
-        return who(peer);
-    };
-
-    m_server.setAuthorizer(std::move(authorizer));
+    DeskEndpoint::onlyAtTheScreen(&m_server, m_scope);
 }
 
 bool RestartEndpoint::listen(const std::string& agentName, std::string* err)

@@ -1,7 +1,6 @@
 #include "updraft/agent/PortalEndpoint.h"
 
 #include "updraft/agent/AgentEngine.h"
-#include "updraft/agent/ConsoleUser.h"
 #include "updraft/agent/DeskEndpoint.h"
 #include "updraft/ipc/Client.h"
 
@@ -22,21 +21,7 @@ PortalEndpoint::PortalEndpoint(io::Reactor& reactor, AgentEngine& engine)
                    return handle(m_engine, m, p, peer);
                })
 {
-    const auto who = [this](const ipc::Peer& peer)
-    {
-        return DeskEndpoint::authorize(m_engine.config().scope, peer, &ConsoleUser::is).empty()
-                   ? std::string()
-                   : std::string("refused: only the user at this machine's screen");
-    };
-
-    m_server.setAdmission(who, 4, 16);
-
-    auto authorizer = [who](const std::string&, const ipc::Peer& peer)
-    {
-        return who(peer);
-    };
-
-    m_server.setAuthorizer(std::move(authorizer));
+    DeskEndpoint::onlyAtTheScreen(&m_server, m_engine.config().scope);
 }
 
 bool PortalEndpoint::listen(const std::string& agentName, std::string* err)

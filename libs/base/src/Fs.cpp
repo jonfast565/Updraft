@@ -420,6 +420,30 @@ std::string Fs::cleanPath(std::string_view in)
 }
 
 // "/", "//" (UNC on Windows), or "C:/"; "" for a relative path. `*start` is where the segments begin.
+std::string Fs::cleanFromRoot(std::string_view path)
+{
+    std::string clean = cleanPath(path);
+
+    while (clean.starts_with("/../"))
+    {
+        clean.erase(0, 3);
+    }
+
+    return clean == "/.." ? "/" : clean;
+}
+
+std::string Fs::folderOf(const std::string& path)
+{
+    const std::size_t slash = path.rfind('/');
+
+    if (slash == std::string::npos)
+    {
+        return ".";
+    }
+
+    return slash == 0 ? "/" : path.substr(0, slash);
+}
+
 std::string Fs::rootOf(const std::string& text, bool isUnc, std::size_t* start)
 {
     if (isUnc)
