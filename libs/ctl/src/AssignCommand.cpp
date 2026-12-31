@@ -1,7 +1,7 @@
 #include "AssignCommand.h"
 
 #include "Chooser.h"
-#include "FleetCommand.h"
+#include "fleet/FleetApi.h"
 #include "FleetProfile.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/AuditEntry.h"
@@ -130,7 +130,7 @@ std::optional<int> AssignCommand::readArguments(const std::vector<std::string>& 
         return *code;
     }
 
-    if (!FleetCommand::completeIds(line, { "machine", "except-machine" }, &why))
+    if (!FleetApi::completeIds(line, { "machine", "except-machine" }, &why))
     {
         return fail(why);
     }
@@ -214,8 +214,8 @@ std::optional<Json> AssignCommand::call(const std::string& method, const std::st
 {
     const std::string server = m_p.value("server");
 
-    return FleetCommand::call(server, FleetCommand::tokenFor(server), method, path,
-                              body.isNull() ? std::string() : body.dump(), why);
+    return FleetApi::call(server, FleetApi::tokenFor(server), method, path, body.isNull() ? std::string() : body.dump(),
+                          why);
 }
 
 bool AssignCommand::agreed(const std::string& question) const
@@ -508,8 +508,8 @@ int AssignCommand::requests() const
 {
     std::string why;
     const std::string server = m_p.value("server");
-    const auto answer = FleetCommand::callRaw(server, FleetCommand::tokenFor(server), "GET", kRequests, {},
-                                              &why); // the notes have line breaks
+    const auto answer = FleetApi::callRaw(server, FleetApi::tokenFor(server), "GET", kRequests, {},
+                                          &why); // the notes have line breaks
 
     if (!answer)
     {

@@ -1,6 +1,6 @@
 #include "HelpCommand.h"
 
-#include "FleetCommand.h"
+#include "fleet/FleetApi.h"
 #include "FleetProfile.h"
 
 #include "updraft/base/CommandLine.h"
@@ -116,8 +116,8 @@ int HelpCommand::change(const CommandLine& line, const std::string& server, cons
         return bad("\"" + number + "\" is not the number of a request");
     }
 
-    if (!FleetCommand::call(server, token, "POST", "/admin/help/" + std::to_string(id),
-                            Json().set("state", state).dump(), &why))
+    if (!FleetApi::call(server, token, "POST", "/admin/help/" + std::to_string(id), Json().set("state", state).dump(),
+                        &why))
     {
         return fail(why);
     }
@@ -130,9 +130,8 @@ int HelpCommand::list(const CommandLine& line, const std::string& server, const 
 {
     std::string why;
     const std::string path = line.isSet("closed") ? "/admin/help?closed=1" : "/admin/help";
-    const auto all = line.isSet("json")
-                         ? FleetCommand::call(server, token, "GET", path, {}, &why)
-                         : FleetCommand::callRaw(server, token, "GET", path, {}, &why); // a note has lines
+    const auto all = line.isSet("json") ? FleetApi::call(server, token, "GET", path, {}, &why)
+                                        : FleetApi::callRaw(server, token, "GET", path, {}, &why); // a note has lines
 
     if (!all)
     {
@@ -168,7 +167,7 @@ int HelpCommand::run(const std::vector<std::string>& args)
     }
 
     const std::string server = line.value("server");
-    const std::string token = FleetCommand::tokenFor(server);
+    const std::string token = FleetApi::tokenFor(server);
 
     return line.isSet("take") || line.isSet("close") ? change(line, server, token) : list(line, server, token);
 }

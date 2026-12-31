@@ -1,6 +1,6 @@
 #include "MachinesCommand.h"
 
-#include "FleetCommand.h"
+#include "fleet/FleetApi.h"
 #include "FleetProfile.h"
 #include "NamedMachines.h"
 #include "Question.h"
@@ -242,8 +242,8 @@ std::optional<Json> MachinesCommand::call(const std::string& method, const std::
 {
     const std::string server = m_p.value("server");
 
-    return FleetCommand::call(server, FleetCommand::tokenFor(server), method, path,
-                              body.isNull() ? std::string() : body.dump(), why);
+    return FleetApi::call(server, FleetApi::tokenFor(server), method, path, body.isNull() ? std::string() : body.dump(),
+                          why);
 }
 
 int MachinesCommand::code()
@@ -576,7 +576,7 @@ int MachinesCommand::showMachine(const std::string& given)
 {
     std::string why;
     const std::string server = m_p.value("server");
-    const auto ids = FleetCommand::machineIds(server, FleetCommand::tokenFor(server), { given }, &why);
+    const auto ids = FleetApi::machineIds(server, FleetApi::tokenFor(server), { given }, &why);
     const auto answer = ids ? call("GET", "/admin/machine-settings/machines/" + ids->front(), {}, &why) : std::nullopt;
 
     if (!answer)
@@ -719,8 +719,7 @@ int MachinesCommand::setSettings(const std::vector<std::string>& pairs)
     if (m_p.isSet("machine"))
     {
         const std::string server = m_p.value("server");
-        const auto ids =
-            FleetCommand::machineIds(server, FleetCommand::tokenFor(server), { m_p.value("machine") }, &why);
+        const auto ids = FleetApi::machineIds(server, FleetApi::tokenFor(server), { m_p.value("machine") }, &why);
 
         if (!ids)
         {
@@ -769,8 +768,8 @@ int MachinesCommand::approveSettings()
 {
     std::string why;
     const std::string server = m_p.value("server");
-    const auto answer = FleetCommand::callRaw(server, FleetCommand::tokenFor(server), "GET",
-                                              "/admin/machine-settings/waiting", {}, &why); // signed as it is
+    const auto answer = FleetApi::callRaw(server, FleetApi::tokenFor(server), "GET", "/admin/machine-settings/waiting",
+                                          {}, &why); // signed as it is
     const auto all = answer ? MachineDesk::waiting(*answer, &why) : std::nullopt;
 
     if (!all)

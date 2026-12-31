@@ -1,6 +1,6 @@
 #include "RulesCommand.h"
 
-#include "FleetCommand.h"
+#include "fleet/FleetApi.h"
 #include "FleetProfile.h"
 
 #include "updraft/base/CommandLine.h"
@@ -240,10 +240,10 @@ int RulesCommand::put(const std::vector<std::string>& args)
     }
 
     const std::string server = line.value("server");
-    const std::string token = FleetCommand::tokenFor(server);
+    const std::string token = FleetApi::tokenFor(server);
 
     // as the server sent it: what is cleaned for a terminal would change the scripts of the rules that stay
-    const auto now = FleetCommand::callRaw(server, token, "GET", "/admin/rules", {}, &why);
+    const auto now = FleetApi::callRaw(server, token, "GET", "/admin/rules", {}, &why);
 
     if (!now)
     {
@@ -258,7 +258,7 @@ int RulesCommand::put(const std::vector<std::string>& args)
     int replaced = 0;
     const Json all = merged((*now)["rules"], *rules, &replaced);
 
-    if (!FleetCommand::callRaw(server, token, "PUT", "/admin/rules", Json().set("rules", all).dump(), &why))
+    if (!FleetApi::callRaw(server, token, "PUT", "/admin/rules", Json().set("rules", all).dump(), &why))
     {
         return fail(why);
     }

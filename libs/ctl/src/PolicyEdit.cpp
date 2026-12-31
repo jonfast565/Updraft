@@ -1,6 +1,7 @@
 #include "PolicyEdit.h"
 
-#include "FleetCommand.h"
+#include "fleet/FleetApi.h"
+#include "fleet/StatusVerb.h"
 #include "GitHub.h"
 #include "HttpSync.h"
 #include "Question.h"
@@ -278,8 +279,8 @@ void PolicyEdit::warnFromFleet() const
     }
 
     std::string why;
-    const auto summary = FleetCommand::summary(
-        m_p.value("fleet-server"), FleetCommand::tokenFor(m_p.value("fleet-server")), m_args[0], m_channel, 7, &why);
+    const auto summary = FleetApi::summary(m_p.value("fleet-server"), FleetApi::tokenFor(m_p.value("fleet-server")),
+                                           m_args[0], m_channel, 7, &why);
 
     if (!summary)
     {
@@ -291,7 +292,7 @@ void PolicyEdit::warnFromFleet() const
     for (const base::Json& pv : (*summary)["products"].array())
     {
         bool above = false;
-        const std::string line = FleetCommand::newestVersionLine(pv, maxRate, &above);
+        const std::string line = StatusVerb::newestVersionLine(pv, maxRate, &above);
         if (above)
         {
             std::cerr << "warning: " << m_args[0] << " " << line
@@ -615,8 +616,7 @@ int PolicyEdit::ask(const std::string& madeFor, const PolicyChanges& changes) co
     const base::Json body = base::Json()
                                 .set("base", madeFor.empty() ? std::string() : base::Crypto::sha256Hex(madeFor))
                                 .set("changes", changes.toJson());
-    const auto answer =
-        FleetCommand::call(server, FleetCommand::tokenFor(server), "POST", "/admin/policy", body.dump(), &why);
+    const auto answer = FleetApi::call(server, FleetApi::tokenFor(server), "POST", "/admin/policy", body.dump(), &why);
 
     if (!answer)
     {

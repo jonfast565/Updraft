@@ -1,6 +1,6 @@
 #include "DoctorCommand.h"
 
-#include "FleetCommand.h"
+#include "fleet/FleetApi.h"
 #include "FleetProfile.h"
 #include "updraft/base/Time.h"
 #include "updraft/fleet/ApprovedBy.h"
@@ -75,7 +75,7 @@ std::optional<Json> DoctorCommand::get(const std::string& path, std::string* why
 {
     const std::string server = m_p.value("server");
 
-    return FleetCommand::call(server, FleetCommand::tokenFor(server), "GET", path, {}, why);
+    return FleetApi::call(server, FleetApi::tokenFor(server), "GET", path, {}, why);
 }
 
 int DoctorCommand::look()
@@ -90,7 +90,7 @@ int DoctorCommand::look()
     }
 
     const std::string server = m_p.value("server");
-    const auto ids = FleetCommand::machineIds(server, FleetCommand::tokenFor(server), { m_p.positional()[0] }, &why);
+    const auto ids = FleetApi::machineIds(server, FleetApi::tokenFor(server), { m_p.positional()[0] }, &why);
 
     for (const Json& m : (*all)["machines"].array())
     {

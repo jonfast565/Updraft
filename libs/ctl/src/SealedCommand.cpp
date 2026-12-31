@@ -1,6 +1,6 @@
 #include "SealedCommand.h"
 
-#include "FleetCommand.h"
+#include "fleet/FleetApi.h"
 #include "MachinesCommand.h"
 #include "Question.h"
 #include "TrustOption.h"
@@ -22,9 +22,8 @@ std::optional<SealedCommand::Enrolled> SealedCommand::enrolled(const base::Comma
 {
     const auto fleet = TrustOption::fleet(p, TrustOption::fromServer(server), why);
     const auto ring = fleet ? MachinesCommand::ringFor(p, why) : nullptr;
-    const auto list =
-        ring ? FleetCommand::callRaw(server, FleetCommand::tokenFor(server), "GET", "/admin/enrollment", {}, why)
-             : std::nullopt;
+    const auto list = ring ? FleetApi::callRaw(server, FleetApi::tokenFor(server), "GET", "/admin/enrollment", {}, why)
+                           : std::nullopt;
 
     return list ? std::optional(keys::MachineDesk(*ring, *fleet).read(*list)) : std::nullopt;
 }
@@ -35,8 +34,7 @@ std::shared_ptr<SealedCommand> SealedCommand::prepare(const base::CommandLine& p
     auto command = std::make_shared<SealedCommand>();
     auto joined = enrolled(p, server, why);
     const auto machines =
-        joined ? FleetCommand::call(server, FleetCommand::tokenFor(server), "GET", "/admin/machines", {}, why)
-               : std::nullopt;
+        joined ? FleetApi::call(server, FleetApi::tokenFor(server), "GET", "/admin/machines", {}, why) : std::nullopt;
 
     if (!machines)
     {

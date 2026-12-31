@@ -2,11 +2,11 @@
 // | File:        ResultsCommandRunner.h                                                              |
 // | Description: One run: rounds until everything is in (with --wait), then the report.              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AdminLoop.h"
-#include "FleetCommand.h"
+#include "fleet/FleetApi.h"
 #include "updraft/results/Collector.h"
 #include "updraft/sealed_script/PageReader.h"
 
@@ -27,7 +27,7 @@ public:
                          std::shared_ptr<sealed_script::PageReader> reader)
         : m_p(p),
           m_groupOption(groupOption),
-          m_admin(p.value("server"), FleetCommand::tokenFor(p.value("server"))),
+          m_admin(p.value("server"), FleetApi::tokenFor(p.value("server"))),
           m_collector(
               [get = m_admin.get(), reader](const std::string& path, results::Collector::Reply done)
               {

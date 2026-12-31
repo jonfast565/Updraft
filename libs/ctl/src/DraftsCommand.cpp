@@ -2,7 +2,7 @@
 
 #include "Question.h"
 
-#include "FleetCommand.h"
+#include "fleet/FleetApi.h"
 #include "FleetProfile.h"
 #include "SealedCommand.h"
 #include "SecondApproval.h"
@@ -58,19 +58,19 @@ int DraftsCommand::fail(const std::string& why)
 DraftsCommand::DraftsCommand(const CommandLine& p)
     : m_p(p),
       m_server(p.value("server")),
-      m_token(FleetCommand::tokenFor(m_server))
+      m_token(FleetApi::tokenFor(m_server))
 {}
 
 std::optional<Json> DraftsCommand::call(const std::string& method, const std::string& path, const std::string& body,
                                         std::string* why) const
 {
-    return FleetCommand::call(m_server, m_token, method, path, body, why);
+    return FleetApi::call(m_server, m_token, method, path, body, why);
 }
 
 std::optional<std::vector<DraftsCommand::Draft>> DraftsCommand::waiting(std::string* why) const
 {
-    const auto answer = FleetCommand::callRaw(m_server, m_token, "GET", kPath, {},
-                                              why); // as it is: what is cleaned for a terminal is another script
+    const auto answer = FleetApi::callRaw(m_server, m_token, "GET", kPath, {},
+                                          why); // as it is: what is cleaned for a terminal is another script
 
     if (!answer)
     {

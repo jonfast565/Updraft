@@ -1,6 +1,6 @@
 #include "RolloutVerbs.h"
 
-#include "FleetCommand.h"
+#include "fleet/FleetApi.h"
 #include "NamedMachines.h"
 #include "PackagesOption.h"
 #include "Question.h"
@@ -378,7 +378,7 @@ int RolloutVerbs::saveNew(rollout::Plan* p, const char* what)
 
     std::cout << what << " " << p->id << "  " << p->name << "\n";
 
-    if (FleetCommand::tokenFor(p->server).empty())
+    if (FleetApi::tokenFor(p->server).empty())
     {
         std::cerr << "note: not signed in, so the fleet was not checked (updraftctl fleet login)\n";
         return kOk;
@@ -426,11 +426,10 @@ bool RolloutVerbs::observe(const rollout::Plan& p, std::string* why)
         return false;
     }
 
-    const auto machines =
-        FleetCommand::call(p.server, FleetCommand::tokenFor(p.server), "GET", "/admin/machines", {}, why);
-    const auto results = machines ? FleetCommand::call(p.server, FleetCommand::tokenFor(p.server), "GET",
-                                                       rollout::Evidence::path(p), {}, why)
-                                  : std::nullopt;
+    const auto machines = FleetApi::call(p.server, FleetApi::tokenFor(p.server), "GET", "/admin/machines", {}, why);
+    const auto results =
+        machines ? FleetApi::call(p.server, FleetApi::tokenFor(p.server), "GET", rollout::Evidence::path(p), {}, why)
+                 : std::nullopt;
 
     if (!results)
     {
@@ -461,7 +460,7 @@ int RolloutVerbs::approveRing(const rollout::Plan& p, const std::optional<publis
 
     std::string why;
     const auto commands =
-        p.command ? FleetCommand::call(p.server, FleetCommand::tokenFor(p.server), "GET", "/admin/commands", {}, &why)
+        p.command ? FleetApi::call(p.server, FleetApi::tokenFor(p.server), "GET", "/admin/commands", {}, &why)
                   : std::optional<base::Json>(base::Json());
 
     if (!commands)
@@ -543,8 +542,8 @@ int RolloutVerbs::send(rollout::Plan* p, const std::vector<std::string>& envelop
         std::string why;
         bool refused = false;
 
-        if (FleetCommand::call(p->server, FleetCommand::tokenFor(p->server), "POST", "/admin/commands", envelopes[i],
-                               &why, &refused))
+        if (FleetApi::call(p->server, FleetApi::tokenFor(p->server), "POST", "/admin/commands", envelopes[i], &why,
+                           &refused))
         {
             p->confirm(ids[i]);
             std::cout << "queued " << ids[i] << "\n";

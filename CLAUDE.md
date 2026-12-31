@@ -77,6 +77,8 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
 - `libs/live` + `libs/live_server`: the one live channel for agents and console (`docs/live.md`). It carries hints, never data or commands, and every feature must
   work over a WebSocket, server-sent events and long polling: a new one gets a test on each.
 - `apps/*`: thin `main.cpp` + CMake per executable. The fleet server is `libs/fleet_server` on `libs/server_stores` (its tables and what reads them: no requests, no signatures), `updraftctl` is `libs/ctl`: static, headers beside the sources, for that one program and the tests.
+- In `updraftctl` (`libs/ctl`) a verb of `fleet` that asks one server is a class on `FleetVerb` (`src/fleet`) and a line in `FleetCommand::verbs()`; what `push` sends for an action is a class on `PushAction` (`src/push`) and a line in `PushActions`; a verb of `cert` is one on `CertVerb` (`src/cert`), or on `TrustChange` when it changes the trust file.
+  Whoever wants to ask the server uses `FleetApi`, never `FleetCommand`: nobody below knows the list.
 - In the fleet server, `FleetServer` starts, stops and lets requests in, and one class for each area answers them: `MachineDoor` (`/v1/`), `MachinesApi`, `CommandsApi` (its `push` is the one way into the queue), `ResultsApi`, `SigningApi`, and
   for accounts `AccountsApi` (the one door: `admit` asks `EndpointTable` before anything runs) with `Callers` (who asks and what they may), `SignIns`, `OwnAccountApi`, `AccessKeysApi` and `AccountAdminApi`. What they answer with is in `Replies`.
 - There is more than one agent: `updraftd` (`libs/agent`), and the clients for old systems on `libs/legacy`: `apps/updraft9x` (two programs: Windows 3.1 to Me, and NT 3.1 to 8.1),

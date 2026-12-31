@@ -1,6 +1,6 @@
 #include "AlertsCommand.h"
 
-#include "FleetCommand.h"
+#include "fleet/FleetApi.h"
 #include "FleetProfile.h"
 
 #include "updraft/base/CommandLine.h"
@@ -119,7 +119,7 @@ int AlertsCommand::acknowledge(const Json& ids, const std::string& server, const
 {
     std::string why;
     const auto answer =
-        FleetCommand::call(server, token, "POST", "/admin/alerts/acknowledge", Json().set("alerts", ids).dump(), &why);
+        FleetApi::call(server, token, "POST", "/admin/alerts/acknowledge", Json().set("alerts", ids).dump(), &why);
 
     if (!answer)
     {
@@ -154,10 +154,10 @@ int AlertsCommand::run(const std::vector<std::string>& args)
     }
 
     const std::string server = line.value("server");
-    const std::string token = FleetCommand::tokenFor(server);
+    const std::string token = FleetApi::tokenFor(server);
     std::string why;
     const auto all = line.isSet("acknowledge") ? std::optional(Json())
-                                               : FleetCommand::call(server, token, "GET", "/admin/alerts", {}, &why);
+                                               : FleetApi::call(server, token, "GET", "/admin/alerts", {}, &why);
 
     if (!all)
     {

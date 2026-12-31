@@ -1,6 +1,6 @@
 #include "ChangesCommand.h"
 
-#include "FleetCommand.h"
+#include "fleet/FleetApi.h"
 #include "FleetProfile.h"
 
 #include "updraft/base/CommandLine.h"
@@ -71,7 +71,7 @@ std::optional<int> ChangesCommand::readArguments(const std::vector<std::string>&
 std::optional<Json> ChangesCommand::fetch(const CommandLine& line, std::int64_t limit, std::string* why)
 {
     const std::string server = line.value("server");
-    const std::string token = FleetCommand::tokenFor(server);
+    const std::string token = FleetApi::tokenFor(server);
     const std::string machine =
         line.isSet("machine") ? "&machine=" + updraft::base::Url::percentEncode(line.value("machine")) : std::string();
     std::int64_t before = 0;
@@ -79,11 +79,11 @@ std::optional<Json> ChangesCommand::fetch(const CommandLine& line, std::int64_t 
 
     for (bool more = true; more && std::int64_t(all.size()) < limit;)
     {
-        const auto answer = FleetCommand::call(
-            server, token, "GET",
-            "/admin/changes?limit=" + std::to_string(std::min(kPage, limit - std::int64_t(all.size()))) +
-                (before > 0 ? "&before=" + std::to_string(before) : std::string()) + machine,
-            {}, why);
+        const auto answer =
+            FleetApi::call(server, token, "GET",
+                           "/admin/changes?limit=" + std::to_string(std::min(kPage, limit - std::int64_t(all.size()))) +
+                               (before > 0 ? "&before=" + std::to_string(before) : std::string()) + machine,
+                           {}, why);
 
         if (!answer)
         {

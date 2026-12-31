@@ -1,6 +1,6 @@
 #include "SchedulesCommand.h"
 
-#include "FleetCommand.h"
+#include "fleet/FleetApi.h"
 #include "FleetProfile.h"
 
 #include "updraft/base/CommandLine.h"
@@ -105,8 +105,8 @@ int SchedulesCommand::run(const std::vector<std::string>& args)
 
     const std::string server = commandLine.value("server");
     const auto answer =
-        FleetCommand::call(server, FleetCommand::tokenFor(server), "GET",
-                           commandLine.isSet("ended") ? "/admin/schedules?ended=1" : "/admin/schedules", {}, &why);
+        FleetApi::call(server, FleetApi::tokenFor(server), "GET",
+                       commandLine.isSet("ended") ? "/admin/schedules?ended=1" : "/admin/schedules", {}, &why);
 
     if (!answer)
     {

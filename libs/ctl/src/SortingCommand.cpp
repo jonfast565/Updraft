@@ -1,6 +1,6 @@
 #include "SortingCommand.h"
 
-#include "FleetCommand.h"
+#include "fleet/FleetApi.h"
 #include "FleetProfile.h"
 
 #include "updraft/fleet/MachineCategories.h"
@@ -126,7 +126,7 @@ int SortingCommand::run(const std::vector<std::string>& args)
         return *code;
     }
 
-    if (!FleetCommand::completeIds(&line, { "machine" }, &why))
+    if (!FleetApi::completeIds(&line, { "machine" }, &why))
     {
         return fail(why);
     }
@@ -141,8 +141,8 @@ std::optional<Json> SortingCommand::call(const std::string& method, const std::s
 {
     const std::string server = m_p.value("server");
 
-    return FleetCommand::call(server, FleetCommand::tokenFor(server), method, path,
-                              body.isNull() ? std::string() : body.dump(), why);
+    return FleetApi::call(server, FleetApi::tokenFor(server), method, path, body.isNull() ? std::string() : body.dump(),
+                          why);
 }
 
 int SortingCommand::edit(const std::string& path, const char* name, const std::function<std::string(Json*)>& edit) const
@@ -331,9 +331,9 @@ int SortingCommand::setValue(const std::string& id, const std::string& value) co
     if (ids.empty())
     {
         const std::string server = m_p.value("server");
-        const auto found = FleetCommand::find(
-            server, FleetCommand::tokenFor(server),
-            m_p.isSet("where") ? m_p.value("where") : MachineTags::condition(m_p.values("tag")), &why);
+        const auto found =
+            FleetApi::find(server, FleetApi::tokenFor(server),
+                           m_p.isSet("where") ? m_p.value("where") : MachineTags::condition(m_p.values("tag")), &why);
 
         if (!found)
         {

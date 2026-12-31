@@ -1,6 +1,6 @@
 #include "AccessKeysCommand.h"
 
-#include "FleetCommand.h"
+#include "fleet/FleetApi.h"
 #include "FleetProfile.h"
 
 #include "updraft/base/CommandLine.h"
@@ -97,7 +97,7 @@ int AccessKeysCommand::make(const CommandLine& p, const std::string& server, con
                           .set("name", p.value("make"))
                           .set("scopes", Json(std::move(scopes)))
                           .set("days", days);
-    const auto made = FleetCommand::call(server, token, "POST", kPath, body.dump(), &why);
+    const auto made = FleetApi::call(server, token, "POST", kPath, body.dump(), &why);
 
     if (!made)
     {
@@ -128,7 +128,7 @@ int AccessKeysCommand::end(const std::string& id, const std::string& server, con
     }
 
     std::string why;
-    if (!FleetCommand::call(server, token, "DELETE", kPath + ("/" + id), {}, &why))
+    if (!FleetApi::call(server, token, "DELETE", kPath + ("/" + id), {}, &why))
     {
         return fail(why);
     }
@@ -158,7 +158,7 @@ void AccessKeysCommand::printNote(const Json& all)
 int AccessKeysCommand::list(const CommandLine& line, const std::string& server, const std::string& token)
 {
     std::string why;
-    const auto all = FleetCommand::call(server, token, "GET", kPath, {}, &why);
+    const auto all = FleetApi::call(server, token, "GET", kPath, {}, &why);
 
     if (!all)
     {
@@ -238,7 +238,7 @@ int AccessKeysCommand::run(const std::vector<std::string>& args)
     }
 
     const std::string server = line.value("server");
-    const std::string token = FleetCommand::tokenFor(server);
+    const std::string token = FleetApi::tokenFor(server);
 
     if (line.isSet("make"))
     {

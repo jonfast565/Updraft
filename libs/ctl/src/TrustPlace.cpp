@@ -1,6 +1,6 @@
 #include "TrustPlace.h"
 
-#include "FleetCommand.h"
+#include "fleet/FleetApi.h"
 
 #include "updraft/base/Fs.h"
 #include "updraft/model/Catalog.h"
@@ -34,7 +34,7 @@ std::optional<Json> TrustPlace::ask(const std::string& method, const std::string
 {
     const std::string server = m_p.value("server");
 
-    return FleetCommand::callRaw(server, FleetCommand::tokenFor(server), method, path, body, why);
+    return FleetApi::callRaw(server, FleetApi::tokenFor(server), method, path, body, why);
 }
 
 std::optional<RenewalRound> TrustPlace::read(std::string* why) const

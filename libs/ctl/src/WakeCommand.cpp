@@ -1,5 +1,6 @@
 #include "WakeCommand.h"
 
+#include "fleet/FleetApi.h"
 #include "FleetCommand.h"
 #include "FleetProfile.h"
 
@@ -104,8 +105,8 @@ int WakeCommand::run(const std::vector<std::string>& args)
     }
 
     const std::string server = line.value("server");
-    const std::string token = FleetCommand::tokenFor(server);
-    const auto machines = FleetCommand::machineIds(server, token, line.positional(), &why);
+    const std::string token = FleetApi::tokenFor(server);
+    const auto machines = FleetApi::machineIds(server, token, line.positional(), &why);
 
     if (!machines)
     {
@@ -113,8 +114,8 @@ int WakeCommand::run(const std::vector<std::string>& args)
     }
 
     const std::string ids = updraft::base::Text::join(*machines, ",");
-    const auto answer = FleetCommand::call(server, token, "GET",
-                                           "/admin/wake?machines=" + updraft::base::Url::percentEncode(ids), {}, &why);
+    const auto answer = FleetApi::call(server, token, "GET",
+                                       "/admin/wake?machines=" + updraft::base::Url::percentEncode(ids), {}, &why);
 
     if (!answer)
     {

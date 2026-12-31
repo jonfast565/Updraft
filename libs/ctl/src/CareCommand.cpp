@@ -1,6 +1,6 @@
 #include "CareCommand.h"
 
-#include "FleetCommand.h"
+#include "fleet/FleetApi.h"
 #include "FleetProfile.h"
 
 #include "updraft/base/Url.h"
@@ -107,7 +107,7 @@ int CareCommand::run(const std::vector<std::string>& args)
         return bad("unexpected " + line.positional()[1]);
     }
 
-    if (!FleetCommand::completeIds(&line, { "machine" }, &why))
+    if (!FleetApi::completeIds(&line, { "machine" }, &why))
     {
         return fail(why);
     }
@@ -122,8 +122,8 @@ std::optional<Json> CareCommand::call(const std::string& method, const std::stri
 {
     const std::string server = m_p.value("server");
 
-    return FleetCommand::call(server, FleetCommand::tokenFor(server), method, path,
-                              body.isNull() ? std::string() : body.dump(), why);
+    return FleetApi::call(server, FleetApi::tokenFor(server), method, path, body.isNull() ? std::string() : body.dump(),
+                          why);
 }
 
 std::vector<std::string> CareCommand::chosen() const
@@ -137,7 +137,7 @@ std::vector<std::string> CareCommand::chosen() const
 
     std::string why;
     const std::string server = m_p.value("server");
-    const auto found = FleetCommand::find(server, FleetCommand::tokenFor(server), where, &why);
+    const auto found = FleetApi::find(server, FleetApi::tokenFor(server), where, &why);
 
     if (!found)
     {

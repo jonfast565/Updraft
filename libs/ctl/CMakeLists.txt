@@ -1,6 +1,56 @@
 # updraftctl without its main(): one class for each command. Standard C++20 only.
 # Static and with its headers beside the sources: only updraftctl and the tests use it.
 add_library(updraft_ctl STATIC
+  src/cert/CertAllow.cpp
+  src/cert/CertChangeRoot.cpp
+  src/cert/CertDrop.cpp
+  src/cert/CertIssue.cpp
+  src/cert/CertMode.cpp
+  src/cert/CertPublish.cpp
+  src/cert/CertRenew.cpp
+  src/cert/CertReplace.cpp
+  src/cert/CertRequest.cpp
+  src/cert/CertRevoke.cpp
+  src/cert/CertRoot.cpp
+  src/cert/CertShow.cpp
+  src/cert/CertStatus.cpp
+  src/cert/CertTwoPeople.cpp
+  src/cert/CertVerb.cpp
+  src/cert/TrustChange.cpp
+  src/cert/TrustCommand.cpp
+  src/cert/TrustText.cpp
+  src/fleet/ApprovalVerb.cpp
+  src/fleet/AuditVerb.cpp
+  src/fleet/ComplianceVerb.cpp
+  src/fleet/ExampleFiles.cpp
+  src/fleet/FilesVerb.cpp
+  src/fleet/FleetApi.cpp
+  src/fleet/FleetVerb.cpp
+  src/fleet/InstallsVerb.cpp
+  src/fleet/MachinesVerb.cpp
+  src/fleet/MacroCommand.cpp
+  src/fleet/NetbootCommand.cpp
+  src/fleet/OutputFollower.cpp
+  src/fleet/OutputVerb.cpp
+  src/fleet/PushVerb.cpp
+  src/fleet/RunsVerb.cpp
+  src/fleet/StatusVerb.cpp
+  src/fleet/VmCommand.cpp
+  src/push/AccountPush.cpp
+  src/push/CollectPush.cpp
+  src/push/FetchPush.cpp
+  src/push/GuardedPush.cpp
+  src/push/JobPush.cpp
+  src/push/MacroPush.cpp
+  src/push/MessagePush.cpp
+  src/push/NetbootPush.cpp
+  src/push/PackagesPush.cpp
+  src/push/PushAction.cpp
+  src/push/PushActions.cpp
+  src/push/ReleasePush.cpp
+  src/push/ScriptPush.cpp
+  src/push/VmPush.cpp
+  src/push/WakePush.cpp
   src/AccessKeysCommand.cpp
   src/AccessKeysCommand.h
   src/Admin.cpp
@@ -112,7 +162,6 @@ add_library(updraft_ctl STATIC
   src/TrustOption.h
   src/TrustPlace.cpp
   src/TrustPlace.h
-  src/Verbs.cpp
   src/WakeCommand.cpp
   src/WakeCommand.h
   src/WindowsFiles.cpp

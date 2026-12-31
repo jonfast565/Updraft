@@ -1,6 +1,6 @@
 #include "ReleasesCommand.h"
 
-#include "FleetCommand.h"
+#include "fleet/FleetApi.h"
 #include "FleetProfile.h"
 #include "TokenFile.h"
 #include "updraft/base/CommandLine.h"
@@ -143,21 +143,21 @@ int ReleasesCommand::releases(const std::vector<std::string>& args)
     }
 
     const std::string server = line.value("server");
-    const std::string token = FleetCommand::tokenFor(server);
+    const std::string token = FleetApi::tokenFor(server);
     std::string why;
 
-    if (line.isSet("check") && !FleetCommand::call(server, token, "POST", "/admin/releases/check", "{}", &why))
+    if (line.isSet("check") && !FleetApi::call(server, token, "POST", "/admin/releases/check", "{}", &why))
     {
         return fail(why);
     }
 
     const auto until = std::chrono::steady_clock::now() + kLongest;
-    auto answer = FleetCommand::call(server, token, "GET", "/admin/releases", {}, &why);
+    auto answer = FleetApi::call(server, token, "GET", "/admin/releases", {}, &why);
 
     while (line.isSet("check") && answer && isBusy(*answer) && std::chrono::steady_clock::now() < until)
     {
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
-        answer = FleetCommand::call(server, token, "GET", "/admin/releases", {}, &why);
+        answer = FleetApi::call(server, token, "GET", "/admin/releases", {}, &why);
     }
 
     if (!answer)
@@ -220,8 +220,8 @@ int ReleasesCommand::githubToken(const std::vector<std::string>& args)
         return fail("that is no token; to remove the one there is, use --forget");
     }
 
-    const auto answer = FleetCommand::call(server, FleetCommand::tokenFor(server), "PUT", "/admin/releases/source",
-                                           Json().set("token", *token).dump(), &why);
+    const auto answer = FleetApi::call(server, FleetApi::tokenFor(server), "PUT", "/admin/releases/source",
+                                       Json().set("token", *token).dump(), &why);
 
     if (!answer)
     {

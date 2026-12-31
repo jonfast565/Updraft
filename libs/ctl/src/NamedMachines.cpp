@@ -1,6 +1,6 @@
 #include "NamedMachines.h"
 
-#include "FleetCommand.h"
+#include "fleet/FleetApi.h"
 #include "Question.h"
 #include "updraft/model/ApproverLabel.h"
 #include "updraft/model/MachineName.h"
@@ -15,7 +15,7 @@ NamedMachines NamedMachines::read(const base::CommandLine& p, const std::string&
     NamedMachines machines;
     std::string why;
 
-    const auto listed = FleetCommand::call(server, FleetCommand::tokenFor(server), "GET", "/admin/machines", {}, &why);
+    const auto listed = FleetApi::call(server, FleetApi::tokenFor(server), "GET", "/admin/machines", {}, &why);
     if (listed)
     {
         for (const base::Json& m : (*listed)["machines"].array())

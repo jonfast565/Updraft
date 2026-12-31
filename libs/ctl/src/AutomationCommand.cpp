@@ -1,6 +1,6 @@
 #include "AutomationCommand.h"
 
-#include "FleetCommand.h"
+#include "fleet/FleetApi.h"
 #include "FleetProfile.h"
 
 #include "updraft/base/CommandLine.h"
@@ -87,10 +87,10 @@ int AutomationCommand::run(const std::vector<std::string>& args)
     }
 
     const std::string server = line.value("server");
-    const std::string token = FleetCommand::tokenFor(server);
+    const std::string token = FleetApi::tokenFor(server);
     const auto answer = words.empty()
-                            ? FleetCommand::call(server, token, "GET", "/admin/automation", {}, &why)
-                            : FleetCommand::call(server, token, "POST", "/admin/automation/" + words[0], "{}", &why);
+                            ? FleetApi::call(server, token, "GET", "/admin/automation", {}, &why)
+                            : FleetApi::call(server, token, "POST", "/admin/automation/" + words[0], "{}", &why);
 
     if (!answer)
     {
