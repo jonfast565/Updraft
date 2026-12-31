@@ -41,6 +41,8 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
 - Installing, rolling back and removing is `agent::InstallDesk`'s (queue, phases, health check, way back), with `ReleaseLookup`, `PackageFetch`, `InstallWorker`, `VendorInstalls` and `HealthProbe` for the parts.
   How something gets on or off the machine is a class on `InstallWay` (`src/ways`: package, vendor's installer, system feature, removal, the agent's own update) and a line in `InstallWays`; it tells the desk through `InstallCourse` and everyone else through `JobTeller`. It knows the agent only as an `InstallHost`: whether something may be installed at all is `AgentEngine`'s to say.
   A session with a console (terminal, services and logs) is a class of its own on `agent::SessionBroker`, which has what they share: never copy a broker.
+- A class of the console that a page or window sees stays a thin front, with the work in classes of its own in a folder beside it: `RolloutPlans` has `console_core/src/rollouts` (publishing, approving a ring, recalling, what a person is asked, all on `RolloutPart`, knowing the console only as a `RolloutHost`),
+  `MachineSettingsDesk` has `fleet_ui/src/settings` (offers of places, how settings stand, what waits for approval). In `libs/desk`, `HostSession` holds the locks and threads, and pictures, pointer and macro are parts that know it only as a `PictureHost`.
 - `libs/terminal_screen` hands libvterm only what `Guard` lets through: libvterm trusts its input, and a machine's output is untrusted.
 - `libs/notify`: notification policy (`notify::Gate`: categories, mute, de-duplication, rate cap), standard C++ only; the Qt
   `notify::Notifier` wrapping it and the delivery (`ui_style::TraySink`) live in `ui_style`.
