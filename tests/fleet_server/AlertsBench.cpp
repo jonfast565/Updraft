@@ -1,7 +1,7 @@
 #include "AlertsBench.h"
 
-#include "../../apps/updraft-fleet-server/AlertDesk.h"
-#include "../../apps/updraft-fleet-server/FleetServer.h"
+#include "../../libs/fleet_server/src/AlertDesk.h"
+#include "../../libs/fleet_server/src/FleetServer.h"
 #include "support/Bytes.h"
 #include "support/DeadlineTimer.h"
 #include "support/ElapsedTimer.h"

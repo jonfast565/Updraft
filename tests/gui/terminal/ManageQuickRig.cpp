@@ -1,6 +1,6 @@
 #include "ManageQuickRig.h"
 
-#include "../../../apps/updraft-fleet-server/FleetServer.h"
+#include "../../../libs/fleet_server/src/FleetServer.h"
 #include "../../manage/FakeMachine.h"
 #include "../../manage/Rig.h"
 #include "../support/GuiTestNetwork.h"

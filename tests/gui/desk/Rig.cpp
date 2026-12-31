@@ -1,6 +1,6 @@
 #include "Rig.h"
 
-#include "../../../apps/updraft-fleet-server/FleetServer.h"
+#include "../../../libs/fleet_server/src/FleetServer.h"
 #include "../support/GuiTestNetwork.h"
 #include "../support/SessionConsole.h"
 #include "Borrowed.h"

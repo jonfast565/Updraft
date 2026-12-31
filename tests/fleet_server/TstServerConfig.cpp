@@ -1,6 +1,6 @@
 // The fleet server's settings file: every key read, anything else refused with a reason, paths beside the file, and a
 // first file made private with fresh tokens and never overwritten.
-#include "../../apps/updraft-fleet-server/ServerConfig.h"
+#include "../../libs/fleet_server/src/ServerConfig.h"
 #include "support/TempDir.h"
 #include "support/Test.h"
 #include "updraft/base/Fs.h"

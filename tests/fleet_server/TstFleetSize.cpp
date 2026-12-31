@@ -1,8 +1,8 @@
 // What the console waits for, on a fleet of a thousand machines: the answers are checked against the tables themselves,
 // and how long each took is written down with UPDRAFT_TIMES=1. UPDRAFT_ANSWERS=<dir> keeps the answers, to compare them
 // with another version's.
-#include "../../apps/updraft-fleet-server/AlertDesk.h"
-#include "../../apps/updraft-fleet-server/FleetSummary.h"
+#include "../../libs/fleet_server/src/AlertDesk.h"
+#include "../../libs/fleet_server/src/FleetSummary.h"
 #include "Fleet.h"
 #include "Store.h"
 

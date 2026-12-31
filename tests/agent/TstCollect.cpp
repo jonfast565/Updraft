@@ -1,6 +1,6 @@
 // Files sent back for a signed collect command: only the owner's listed ones, never through a link, readable by nobody
 // but the one who signed, and all the way from the agent over the relay to updraftctl.
-#include "../../apps/updraft-fleet-server/FleetServer.h"
+#include "../../libs/fleet_server/src/FleetServer.h"
 #include "Fixture.h"
 #include "Folder.h"
 #include "support/Fetch.h"

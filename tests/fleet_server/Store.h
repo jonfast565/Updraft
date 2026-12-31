@@ -3,18 +3,18 @@
 // | Description: The fleet server's stores on one database, SQLite in memory or PostgreSQL, on a     |
 // |              fixed clock.                                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "../../apps/updraft-fleet-server/AlertStore.h"
-#include "../../apps/updraft-fleet-server/Assignments.h"
-#include "../../apps/updraft-fleet-server/AuditLog.h"
-#include "../../apps/updraft-fleet-server/CommandQueue.h"
-#include "../../apps/updraft-fleet-server/MachineRegister.h"
-#include "../../apps/updraft-fleet-server/MachineStore.h"
-#include "../../apps/updraft-fleet-server/ReportStore.h"
-#include "../../apps/updraft-fleet-server/Retention.h"
-#include "../../apps/updraft-fleet-server/SettingsDesk.h"
+#include "../../libs/fleet_server/src/AlertStore.h"
+#include "../../libs/fleet_server/src/Assignments.h"
+#include "../../libs/fleet_server/src/AuditLog.h"
+#include "../../libs/fleet_server/src/CommandQueue.h"
+#include "../../libs/fleet_server/src/MachineRegister.h"
+#include "../../libs/fleet_server/src/MachineStore.h"
+#include "../../libs/fleet_server/src/ReportStore.h"
+#include "../../libs/fleet_server/src/Retention.h"
+#include "../../libs/fleet_server/src/SettingsDesk.h"
 #include "support/Operator.h"
 #include "support/SealedScripts.h"
 #include "updraft/db/Database.h"

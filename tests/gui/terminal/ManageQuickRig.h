@@ -3,10 +3,10 @@
 // | Description: The console managing a machine's services and processes through a real server and   |
 // |              agent.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "../../../apps/updraft-fleet-server/FleetServer.h"
+#include "../../../libs/fleet_server/src/FleetServer.h"
 #include "../../manage/World.h"
 #include "../support/GuiTestNetwork.h"
 #include "../support/SessionConsole.h"

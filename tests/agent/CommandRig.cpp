@@ -2,8 +2,8 @@
 
 #include "support/TestAdmin.h"
 
-#include "../../apps/updraft-fleet-server/FleetServer.h"
-#include "../../apps/updraft-fleet-server/FleetSummary.h"
+#include "../../libs/fleet_server/src/FleetServer.h"
+#include "../../libs/fleet_server/src/FleetSummary.h"
 #include "Http.h"
 #include "support/FleetServerTest.h"
 #include "support/SealedScripts.h"

@@ -1,10 +1,10 @@
 // Fleet reports: agents report each job to updraftfleetd (queued while it is unreachable), admins read the
 // summary with updraftctl fleet status, and policy promote/rollout warn when the newest version fails too often.
-#include "../../../apps/updraft-fleet-server/CommandQueue.h"
-#include "../../../apps/updraft-fleet-server/FleetServer.h"
-#include "../../../apps/updraft-fleet-server/FleetSummary.h"
-#include "../../../apps/updraft-fleet-server/MachineStore.h"
-#include "../../../apps/updraft-fleet-server/ReportStore.h"
+#include "../../../libs/fleet_server/src/CommandQueue.h"
+#include "../../../libs/fleet_server/src/FleetServer.h"
+#include "../../../libs/fleet_server/src/FleetSummary.h"
+#include "../../../libs/fleet_server/src/MachineStore.h"
+#include "../../../libs/fleet_server/src/ReportStore.h"
 #include "../../gui/support/FleetServerTest.h"
 #include "../../gui/support/QtTestUtil.h"
 #include "support/TestUtil.h"

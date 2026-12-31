@@ -1,7 +1,7 @@
 // Signing in to /mcp on the server's own pages (OAuth), as a browser and a program see it: the whole way, then every
 // way it must be refused. No real client, provider or browser is involved.
-#include "../../apps/updraft-fleet-server/OAuthDoor.h"
-#include "../../apps/updraft-fleet-server/OAuthPages.h"
+#include "../../libs/fleet_server/src/OAuthDoor.h"
+#include "../../libs/fleet_server/src/OAuthPages.h"
 #include "../accounts/AccountsServer.h"
 #include "../accounts/FakeProvider.h"
 #include "updraft/accounts/ClientGrant.h"

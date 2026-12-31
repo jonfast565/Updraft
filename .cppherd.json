@@ -70,7 +70,7 @@
     "tests/gui/support/GuiTestNetwork.h": "stands in for tests/support/TestNetwork.h, whose class has the same name; only one of the two is ever compiled"
   },
   "sharedHelpers": {
-    "apps/updraft-fleet-server/ReportStore.cpp": "ReportFields",
+    "libs/fleet_server/src/ReportStore.cpp": "ReportFields",
     "apps/updraft-macos9/src/MacSystem.cpp": "MacFolders",
     "apps/updraft-macosx/window/PackageGrid.mm": "GridSize",
     "apps/updraft9x/src/NtSystem.cpp": "NtCalls",
@@ -118,7 +118,7 @@
     "tests/support/Runner.cpp": "RunnerState"
   },
   "newNames": {
-    "apps/updraft-fleet-server/McpTools.cpp:Kind": "ToolEffect",
+    "libs/fleet_server/src/McpTools.cpp:Kind": "ToolEffect",
     "tests/boot_helper/tst_boot_helper.cpp:Agent": "StandInAgent",
     "tests/agent/tst_task_runner.cpp:Runner": "TaskRunnerTrial"
   },

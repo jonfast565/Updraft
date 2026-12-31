@@ -1,7 +1,7 @@
 // The fleet server's update folder over HTTP and gopher: what it hands out, what it never does, and that an old
 // system's client installs from it.
-#include "../../apps/updraft-fleet-server/FleetServer.h"
-#include "../../apps/updraft-fleet-server/ServerConfig.h"
+#include "../../libs/fleet_server/src/FleetServer.h"
+#include "../../libs/fleet_server/src/ServerConfig.h"
 #include "../legacy/FakeMachine.h"
 #include "../legacy/SocketStream.h"
 #include "../legacy/UpdateFolder.h"

@@ -1,7 +1,7 @@
 // The fleet server's admin API with accounts, over HTTP: signing in, the second factor, sessions and how they end,
 // every endpoint against every role, a token nobody has, guessing, plain HTTP, upgrading a database, and what must
 // never leak.
-#include "../../apps/updraft-fleet-server/AccountsApi.h"
+#include "../../libs/fleet_server/src/AccountsApi.h"
 #include "AccountsServer.h"
 #include "support/Process.h"
 #include "support/TempDir.h"

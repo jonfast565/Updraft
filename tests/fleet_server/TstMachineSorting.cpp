@@ -1,5 +1,5 @@
 // What machines are sorted by: categories with fixed values, smart groups, and what follows from them for a machine.
-#include "../../apps/updraft-fleet-server/MachineSorting.h"
+#include "../../libs/fleet_server/src/MachineSorting.h"
 #include "ApprovalBench.h"
 #include "support/CtlSession.h"
 #include "support/Process.h"

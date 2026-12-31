@@ -1,6 +1,6 @@
 #include "TerminalQuickRig.h"
 
-#include "../../../apps/updraft-fleet-server/FleetServer.h"
+#include "../../../libs/fleet_server/src/FleetServer.h"
 #include "../../terminal/Rig.h"
 #include "../../terminal/Shells.h"
 #include "../support/GuiTestNetwork.h"

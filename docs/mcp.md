@@ -70,7 +70,7 @@ The server fetches the description after you signed in, so it needs a direct way
 
 ## What is offered
 
-One table, `apps/updraft-fleet-server/McpTools.cpp`: each tool is one request of the console API, so rights, checks and the server's record are the
+One table, `libs/fleet_server/src/McpTools.cpp`: each tool is one request of the console API, so rights, checks and the server's record are the
 same as for the console. A client is shown only the tools its key may use. Long lists come in pages, and an answer that was cut says so.
 
 Not offered, each with its reason in `McpTools::leftOut()`: signing in, accounts, keys and settings of the server (a leaked key must not turn itself into a lasting way

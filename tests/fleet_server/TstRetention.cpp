@@ -1,7 +1,7 @@
 // Ageing data out of the fleet server: what goes, what never does, in which batches, and what the admin API says about
 // it afterwards. Each case runs on SQLite, and on PostgreSQL when UPDRAFT_TEST_PG_URL is set.
-#include "../../apps/updraft-fleet-server/FleetServer.h"
-#include "../../apps/updraft-fleet-server/HousekeepingOptions.h"
+#include "../../libs/fleet_server/src/FleetServer.h"
+#include "../../libs/fleet_server/src/HousekeepingOptions.h"
 #include "Store.h"
 #include "StoreFixture.h"
 #include "support/Fetch.h"

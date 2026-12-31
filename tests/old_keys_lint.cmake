@@ -4,7 +4,7 @@ cmake_policy(SET CMP0057 NEW)   # if(... IN_LIST ...), which a script has only w
 set(names "\"public_key\"|command_keys|publisherKeys|publisher-key|trusted_keys|TrustedKeys|KeyKeeper|KeyChain|SignedDocument(::|\\.)|CommandKeys|KeyRotation|keys::Role|UPDRAFT_COMMAND_KEYS|key-chain\\.md|operator-keys\\.md|key rotation|/pubkey|--public-key|SETUP_PUBLIC_KEY|builtInPublicKey|`keygen`|updraftctl keygen|desk\\.key([^(a-zA-Z]|$)|machine-keys\\.json|DeskIdentity|SealedScriptPolicy|`keys\\.json`")
 set(exempt
   "libs/keys/src/KeyRing.cpp"            # its own list of saved keys
-  "apps/updraftctl/KeyCommand.cpp"       # key show --json
+  "libs/ctl/src/KeyCommand.cpp"       # key show --json
   "tests/legacy/TstLegacy.cpp"              # refuses the old setting
   "tests/keys/TstKeys.cpp"
   "docs/feature-ideas.md"                # history

@@ -1,6 +1,6 @@
 // Company sign-in (OpenID Connect) against a stand-in provider on loopback: the whole flow, then every way it must be
 // refused, one at a time. No browser is opened and no real provider is contacted.
-#include "../../apps/updraft-fleet-server/ServerConfig.h"
+#include "../../libs/fleet_server/src/ServerConfig.h"
 #include "AccountsServer.h"
 #include "ApprovalKey.h"
 #include "FakeProvider.h"

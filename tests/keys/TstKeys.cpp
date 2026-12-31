@@ -1,6 +1,6 @@
 // The signing keys saved on an operator's computer: which one signs, what a refusing or damaged store does, and
 // `updraftctl key`. Never the real Keychain: the store is in memory, and says it lasts.
-#include "../../apps/updraftctl/KeyCommand.h"
+#include "../../libs/ctl/src/KeyCommand.h"
 #include "Bench.h"
 #include "Store.h"
 #include "support/RootText.h"

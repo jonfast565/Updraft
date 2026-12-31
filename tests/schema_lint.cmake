@@ -1,6 +1,6 @@
 # Lint: the fleet server's tables only ever gain columns. Usage: cmake -DSRC=<source> -P schema_lint.cmake
 # An update that doesn't work is taken back, and then the server before opens the same database (docs/self-update.md).
-file(GLOB_RECURSE files "${SRC}/apps/updraft-fleet-server/*.cpp" "${SRC}/libs/accounts/*.cpp")
+file(GLOB_RECURSE files "${SRC}/libs/fleet_server/src/*.cpp" "${SRC}/libs/accounts/*.cpp")
 if(NOT files)
   message(SEND_ERROR "no sources of the server found")
 endif()

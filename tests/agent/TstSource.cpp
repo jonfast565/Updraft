@@ -1,6 +1,6 @@
 // The agent against a static host (an HTTPS folder or bucket) and a file: mirror instead of GitHub: the same signed
 // policy and manifests, the same verification, a different place for the bytes.
-#include "../../apps/updraft-fleet-server/FleetServer.h"
+#include "../../libs/fleet_server/src/FleetServer.h"
 #include "AgentFixture.h"
 #include "EventSpy.h"
 #include "Fixture.h"

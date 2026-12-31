@@ -2,7 +2,7 @@
 
 #include "support/AdminSession.h"
 
-#include "../../../apps/updraft-fleet-server/FleetServer.h"
+#include "../../../libs/fleet_server/src/FleetServer.h"
 #include "../support/FleetServerTest.h"
 #include "../support/QtTestUtil.h"
 #include "updraft/base/Fs.h"

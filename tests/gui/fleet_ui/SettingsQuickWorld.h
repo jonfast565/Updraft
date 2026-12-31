@@ -3,10 +3,10 @@
 // | Description: The console's settings page on a computer of its own, walked through by clicks and  |
 // |              keys.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "../../../apps/updraft-fleet-server/FleetServer.h"
+#include "../../../libs/fleet_server/src/FleetServer.h"
 #include "../support/QuickLook.h"
 #include "Computer.h"
 #include "SettingsQuickSink.h"

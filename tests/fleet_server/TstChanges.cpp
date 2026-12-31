@@ -1,8 +1,8 @@
 // What the server writes down as a change of a machine, and what it doesn't: a value nobody knows, load, or a source
 // that was switched off.
-#include "../../apps/updraft-fleet-server/FleetServer.h"
-#include "../../apps/updraft-fleet-server/ForgottenMachines.h"
-#include "../../apps/updraft-fleet-server/MachineChanges.h"
+#include "../../libs/fleet_server/src/FleetServer.h"
+#include "../../libs/fleet_server/src/ForgottenMachines.h"
+#include "../../libs/fleet_server/src/MachineChanges.h"
 #include "../accounts/AccountsServer.h"
 #include "ChangesBench.h"
 #include "Store.h"

@@ -1,5 +1,5 @@
 // What the fleet console is made of, without its window: models, the planner, words, news and the tray.
-#include "../../../apps/updraft-fleet-server/FleetServer.h"
+#include "../../../libs/fleet_server/src/FleetServer.h"
 #include "../support/FleetServerTest.h"
 #include "../support/Me.h"
 #include "../support/QtTestUtil.h"

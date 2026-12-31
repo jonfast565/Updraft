@@ -1,8 +1,8 @@
 // The fleet server's own record: what goes in (and what never does), paging, the refusal limit, and its export to a
 // webhook (a receiver on 127.0.0.1 only) and to syslog (a stand-in: nothing is written to this machine's log).
-#include "../../apps/updraft-fleet-server/AuditExport.h"
-#include "../../apps/updraft-fleet-server/FleetServer.h"
-#include "../../apps/updraft-fleet-server/HousekeepingOptions.h"
+#include "../../libs/fleet_server/src/AuditExport.h"
+#include "../../libs/fleet_server/src/FleetServer.h"
+#include "../../libs/fleet_server/src/HousekeepingOptions.h"
 #include "FleetFolder.h"
 #include "Receiver.h"
 #include "Store.h"

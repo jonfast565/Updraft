@@ -56,7 +56,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   a person from approving a lie in it. What is approved is what was on the screen: no `--yes` for the server's words, a machine's unvouched name is said (`JoinDesk::doubts`), and `tests/support/LyingServer.h` tries it.
 - `libs/live` + `libs/live_server`: the one live channel for agents and console (`docs/live.md`). It carries hints, never data or commands, and every feature must
   work over a WebSocket, server-sent events and long polling: a new one gets a test on each.
-- `apps/*`: thin `main.cpp` + CMake per executable.
+- `apps/*`: thin `main.cpp` + CMake per executable. The fleet server is `libs/fleet_server`, `updraftctl` is `libs/ctl`: static, headers beside the sources, for that one program and the tests.
 - There is more than one agent: `updraftd` (`libs/agent`), and the clients for old systems on `libs/legacy`: `apps/updraft9x` (two programs: Windows 3.1 to Me, and NT 3.1 to 8.1),
   `apps/updraft-macos9` (System 6 to Mac OS 9, for 68K and PowerPC), `apps/updraft-macosx` and `apps/updraft-riscos` (RISC OS 5). **A change to one is ported to the others as far as they can take it**, in the same piece of work:
   put it in code they share (`libs/model`, `libs/legacy`) where that works, with a test in `tests/legacy`. Their windows have the same pages in the same order (`ui::AgentDesk`, `legacy::Contents`); a page with nothing to show stays and says why. What can't be ported (they have no

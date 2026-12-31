@@ -1,7 +1,7 @@
 // .deb and .rpm written by updraftctl: our own readers check the container formats (structure, digests, payload), and
 // /bin/sh runs the maintainer scripts against a scratch root so removal vs upgrade is proven, not assumed.
-#include "../../apps/updraftctl/LinuxPackage.h"
-#include "../../apps/updraftctl/Spec.h"
+#include "../../libs/ctl/src/LinuxPackage.h"
+#include "../../libs/ctl/src/Spec.h"
 #include "ArMember.h"
 #include "Ent.h"
 #include "Hdr.h"

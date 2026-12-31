@@ -1,10 +1,10 @@
 // Requests for help from people at the machines: what is stored and what isn't, who may take and close them, what goes
 // back to the machine, and that an alert about one names no word of its note.
-#include "../../apps/updraft-fleet-server/AdminTermStore.h"
-#include "../../apps/updraft-fleet-server/AlertDesk.h"
-#include "../../apps/updraft-fleet-server/HelpDesk.h"
-#include "../../apps/updraft-fleet-server/HelpStore.h"
-#include "../../apps/updraft-fleet-server/MachineChanges.h"
+#include "../../libs/fleet_server/src/AdminTermStore.h"
+#include "../../libs/fleet_server/src/AlertDesk.h"
+#include "../../libs/fleet_server/src/HelpDesk.h"
+#include "../../libs/fleet_server/src/HelpStore.h"
+#include "../../libs/fleet_server/src/MachineChanges.h"
 #include "../accounts/AccountsServer.h"
 #include "Store.h"
 #include "support/Bytes.h"

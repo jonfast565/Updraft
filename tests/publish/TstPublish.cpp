@@ -1,7 +1,7 @@
 // M6: the publisher side. Unit tests for the policy editor / manifest builder, then the full control-plane loop through
 // the real updraftctl binary against the fake GitHub: cert request -> release create -> policy promote (staged) ->
 // agent installs -> rollout 100 -> recall -> agent rolls back. Everything the agent consumes was produced by the CLI.
-#include "../../apps/updraftctl/HttpSync.h"
+#include "../../libs/ctl/src/HttpSync.h"
 #include "../agent/AgentFixture.h"
 #include "../agent/Fixture.h"
 #include "../agent/TestEngine.h"

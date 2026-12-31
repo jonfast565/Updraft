@@ -1,7 +1,7 @@
 // Signing in from the client's side (libs/fleet_client) against a real in-process server and the stand-in provider: the
 // steps, renewal on the way to a request, a session that ends, the listener for the browser, and what is remembered.
-#include "../../apps/updraftctl/FleetProfile.h"
-#include "../../apps/updraftctl/LoginCommand.h"
+#include "../../libs/ctl/src/FleetProfile.h"
+#include "../../libs/ctl/src/LoginCommand.h"
 #include "AccountsServer.h"
 #include "FakeProvider.h"
 #include "support/Process.h"

@@ -110,7 +110,7 @@ still untested (see "Not verified" below).
 | `help`, `libs/help`, `libs/help_ui` | the help: articles in Markdown with their contents (`help/old`: shorter ones for old systems) / reading, checking and searching them, and which page has which article (std C++) / Updraft's own help window (QML module `Updraft.Help`) and what opens the system's viewer instead |
 | `libs/help_book`, `apps/updraft-helpbook` | build tool: makes the articles into a Help Book for macOS, a `.chm` and a `.hlp` for Windows (`cmake/UpdraftHelpBook.cmake`, `tools/oldsystems/make-help.sh`) |
 | `libs/mac_apps` | Mac applications, disk images and code signatures, through the system's own tools (std C++; agent and packager share it) |
-| `apps/updraftctl` | CLI: `compile`, `lint`, `package`, `inspect`, `run`, `uninstall`, `sfx`, `cert …`, `release create`, `policy …`, `verify`, `agent …` |
+| `apps/updraftctl`, `libs/ctl` | CLI: `compile`, `lint`, `package`, `inspect`, `run`, `uninstall`, `sfx`, `cert …`, `release create`, `policy …`, `verify`, `agent …` |
 | `apps/updraftd` | the daemon, on `io::EventLoop` and libcurl (links no Qt); `install-service` / `uninstall-service` write a launchd plist, a systemd unit or a `launch_daemon` job (Haiku), or on Windows register the `UpdraftAgent` service (and the tray app, when it sits beside the agent) |
 | `apps/updraft-boot-helper`, `libs/boot_helper` | root's part of a [boot server](docs/netboot.md) whose agent runs as a user: dnsmasq on one network, and its setup (std C++, macOS and Linux) |
 | `libs/boot_net` | what agent and boot helper share: the network, dnsmasq's config, dnsmasq itself and which one root may run |
@@ -125,7 +125,7 @@ still untested (see "Not verified" below).
 | `libs/fleet` | fleet model: presence (online/stale/offline), compliance rules + engine, approved agent commands (Ed25519), who may approve them, second approvals and their review |
 | `libs/rollout` | staged rollouts: the plan file, who is in each ring, and the state machine that says whether the next ring may be approved (std C++, no I/O); `libs/publish` approves a ring and stores the plans |
 | `libs/results` | what a push came to on every machine together: outcomes, groups of equal output, a table of values, text/CSV/JSON (std C++; the console and `updraftctl` share it) |
-| `apps/updraft-fleet-server` | collects agents' job reports, snapshots and telemetry (SQLite); answers `updraftctl fleet status` and the fleet console API |
+| `apps/updraft-fleet-server`, `libs/fleet_server` | collects agents' job reports, snapshots and telemetry (SQLite); answers `updraftctl fleet status` and the fleet console API |
 | `libs/fleet_client` | async client for the fleet server's admin API on `io::HttpClient` (https, or http on localhost only; polls, caches, reports connection problems; std C++) |
 | `libs/accounts` | who may use the fleet server's admin API: accounts, roles and the endpoint table, sessions, limits, sign-in by password (Argon2id, TOTP) or through an OpenID Connect provider (std C++). See [docs/accounts.md](docs/accounts.md) |
 | `libs/certs` | X.509 certificates with Ed25519 keys: makes the root, issues and checks the others, edits the trust file (std C++, OpenSSL) |
