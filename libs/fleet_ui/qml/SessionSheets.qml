@@ -1,4 +1,5 @@
 import QtQuick
+import Updraft.Fleet.Sessions
 
 // The questions a session's window asks, and its closing.
 Item {

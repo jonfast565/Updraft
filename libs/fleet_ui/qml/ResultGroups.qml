@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.Forms
 
 // Machines that came to the same thing, and what one of them printed.
 Item {

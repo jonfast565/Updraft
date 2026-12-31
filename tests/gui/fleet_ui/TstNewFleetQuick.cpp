@@ -6,7 +6,7 @@
 #include "NewFleetQuickWorld.h"
 #include "support/ThisComputer.h"
 #include "updraft/base/Fs.h"
-#include "updraft/fleet_ui/NewFleetDesk.h"
+#include "updraft/people_ui/NewFleetDesk.h"
 
 using namespace updraft;
 using namespace updraft::fleet_ui;

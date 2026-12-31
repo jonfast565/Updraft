@@ -3,13 +3,13 @@
 // | Description: The list of fleet servers without its window: their names and addresses, whether    |
 // |              each can be reached, and the form that adds or changes one.                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_client/SignIn.h"
 #include "updraft/fleet_ui/Export.h"
-#include "updraft/fleet_ui/KnownServers.h"
-#include "updraft/fleet_ui/QtFleetClient.h"
+#include "updraft/fleet_forms/KnownServers.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/quick_style/RowsModel.h"
 
 #include <QObject>

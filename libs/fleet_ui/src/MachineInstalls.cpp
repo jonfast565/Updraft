@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/MachineInstalls.h"
 
-#include "updraft/fleet_ui/RemovedText.h"
-#include "updraft/fleet_ui/ResultText.h"
+#include "updraft/fleet_forms/RemovedText.h"
+#include "updraft/fleet_forms/ResultText.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QLocale>

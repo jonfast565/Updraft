@@ -1,11 +1,11 @@
 #include "updraft/fleet_ui/CommandOutput.h"
 
-#include "updraft/fleet_ui/ApproverText.h"
-#include "updraft/fleet_ui/ConsoleCore.h"
-#include "updraft/fleet_ui/JobControls.h"
-#include "updraft/fleet_ui/MachinesModel.h"
-#include "updraft/fleet_ui/RemovedText.h"
-#include "updraft/fleet_ui/ResultText.h"
+#include "updraft/console_core/ConsoleCore.h"
+#include "updraft/fleet_forms/ApproverText.h"
+#include "updraft/fleet_forms/JobControls.h"
+#include "updraft/fleet_forms/MachinesModel.h"
+#include "updraft/fleet_forms/RemovedText.h"
+#include "updraft/fleet_forms/ResultText.h"
 
 #include <QLocale>
 #include <QSet>

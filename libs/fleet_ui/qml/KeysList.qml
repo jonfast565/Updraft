@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.People
 
 // Every key of the fleet, what needs somebody first.
 Item {

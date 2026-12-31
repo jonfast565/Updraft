@@ -4,9 +4,9 @@
 #include "ScriptWorld.h"
 #include "support/TestAdmin.h"
 #include "updraft/bundle/BundleMaker.h"
+#include "updraft/console_core/ApprovedScripts.h"
 #include "updraft/fleet/TaskRun.h"
-#include "updraft/fleet_ui/ApprovedScripts.h"
-#include "updraft/fleet_ui/JobControls.h"
+#include "updraft/fleet_forms/JobControls.h"
 
 #include <QBuffer>
 #include <QVariant>

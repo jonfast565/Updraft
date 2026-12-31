@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/ExceptionForm.h"
 
 #include "updraft/fleet/RuleException.h"
-#include "updraft/fleet_ui/RuleForm.h"
+#include "updraft/fleet_forms/RuleForm.h"
 
 #include <QDateTime>
 

@@ -8,8 +8,8 @@
 #include "Probe.h"
 #include "Refresher.h"
 #include "ScriptWorld.h"
+#include "updraft/console_core/ScriptOrigin.h"
 #include "updraft/fleet/ScriptLanguages.h"
-#include "updraft/fleet_ui/ScriptOrigin.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/quick_style/Engine.h"
 

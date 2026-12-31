@@ -3,14 +3,15 @@
 // | Description: The compliance rules: which one is chosen, the machines that fail it or are allowed |
 // |              to, how it went by day, and what can be done about it.                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet_ui/ConsoleCore.h"
+#include "updraft/console_core/ConsoleCore.h"
+#include "updraft/fleet_forms/RowsModel.h"
+#include "updraft/fleet_forms/RuleForm.h"
+#include "updraft/fleet_forms/SureQuestion.h"
 #include "updraft/fleet_ui/ExceptionForm.h"
-#include "updraft/fleet_ui/RowsModel.h"
-#include "updraft/fleet_ui/RuleForm.h"
-#include "updraft/fleet_ui/SureQuestion.h"
+#include "updraft/fleet_ui/Export.h"
 
 #include <QSet>
 

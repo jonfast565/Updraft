@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.People
 
 // What is gone, and what to do about it, in order.
 Column {

@@ -1,5 +1,6 @@
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.Forms
 
 // One field of the chosen entry, by its name in the file: shown while the entry has it.
 FormField {

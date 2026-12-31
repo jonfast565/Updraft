@@ -3,17 +3,18 @@
 // | Description: One tab of the script editor without its window: the script, who to run it on, what |
 // |              can be said about it and what came of it.                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet_ui/BackgroundJob.h"
+#include "updraft/console_core/ResultsWatcher.h"
+#include "updraft/console_core/ScriptDesk.h"
+#include "updraft/fleet_forms/BackgroundJob.h"
+#include "updraft/fleet_forms/ResultsBoard.h"
+#include "updraft/fleet_forms/TargetModel.h"
 #include "updraft/fleet_ui/ChecksModel.h"
 #include "updraft/fleet_ui/CommandOutput.h"
-#include "updraft/fleet_ui/ResultsBoard.h"
-#include "updraft/fleet_ui/ResultsWatcher.h"
-#include "updraft/fleet_ui/ScriptDesk.h"
+#include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/ScriptSource.h"
-#include "updraft/fleet_ui/TargetModel.h"
 
 namespace updraft::fleet_ui
 {

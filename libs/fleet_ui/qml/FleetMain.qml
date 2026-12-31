@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
 import Updraft.Packager
+import Updraft.Fleet.Catalog
 
 T.ApplicationWindow {
     id: win

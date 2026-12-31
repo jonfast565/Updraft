@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
+import Updraft.Fleet.Catalog
 
 // One package of the catalogue: what people read about it, who gets it, and what can be done with it.
 Item {

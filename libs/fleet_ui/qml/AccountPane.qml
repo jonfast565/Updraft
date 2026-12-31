@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
+import Updraft.Fleet.People
 
 // One account of the fleet server, or what the server asks of whoever signs in.
 Item {

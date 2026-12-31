@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.Forms
 
 // Groups, categories, tags and machines to tick, found by typing.
 Column {

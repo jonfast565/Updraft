@@ -2,8 +2,8 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/code_edit/ScriptText.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet/ScriptLanguages.h"
-#include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/LimitsText.h"
 
 #include <QClipboard>

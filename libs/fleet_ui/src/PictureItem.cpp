@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/PictureItem.h"
 
-#include "updraft/fleet_ui/ApprovalQuestion.h"
-#include "updraft/fleet_ui/SureQuestion.h"
+#include "updraft/console_core/ApprovalQuestion.h"
+#include "updraft/fleet_forms/SureQuestion.h"
 
 #include <QDir>
 #include <QFileDialog>

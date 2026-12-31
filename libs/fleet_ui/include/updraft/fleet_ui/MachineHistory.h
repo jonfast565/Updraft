@@ -2,11 +2,12 @@
 // | File:        MachineHistory.h                                                                    |
 // | Description: What changed on one machine, newest first, asked for while it is looked at.         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet_ui/LiveTimer.h"
-#include "updraft/fleet_ui/RowsModel.h"
+#include "updraft/fleet_ui/Export.h"
+#include "updraft/fleet_forms/LiveTimer.h"
+#include "updraft/fleet_forms/RowsModel.h"
 
 #include <QtQml/qqmlregistration.h>
 

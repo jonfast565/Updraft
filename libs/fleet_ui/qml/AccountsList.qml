@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.People
 
 // Who may use the fleet server.
 Item {

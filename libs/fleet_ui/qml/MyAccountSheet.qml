@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
+import Updraft.Fleet.People
 
 // One's own account, and one step of changing it at a time. What the server wants settled opens at that step.
 USheet {

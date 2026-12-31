@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.Forms
 
 // Install, roll back and the like: a product and a version at most.
 Column {

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
+import Updraft.Fleet.Catalog
 
 // One product that machines have: how many of them which version, newest first.
 Item {

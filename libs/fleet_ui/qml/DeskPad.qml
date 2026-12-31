@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
+import Updraft.Fleet.Sessions
 
 // The other machine's screen, whole or at its own size.
 Flickable {

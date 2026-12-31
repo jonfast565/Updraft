@@ -1,5 +1,6 @@
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.People
 
 // The token the fleet server reads private releases on GitHub with.
 Column {

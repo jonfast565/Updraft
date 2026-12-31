@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Packager
 import Updraft.Style
+import Updraft.Fleet.Forms
 
 Column {
     id: review

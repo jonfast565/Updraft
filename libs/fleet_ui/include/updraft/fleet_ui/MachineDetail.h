@@ -2,13 +2,14 @@
 // | File:        MachineDetail.h                                                                     |
 // | Description: Everything the console says about the one machine that is chosen.                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet_ui/MachineAccounts.h"
+#include "updraft/console_core/MachineAccounts.h"
+#include "updraft/fleet_forms/MachinesModel.h"
+#include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/MachineHistory.h"
 #include "updraft/fleet_ui/MachineInstalls.h"
-#include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/MachineVms.h"
 
 #include <QElapsedTimer>

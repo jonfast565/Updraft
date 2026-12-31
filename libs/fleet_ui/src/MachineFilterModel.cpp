@@ -1,6 +1,6 @@
 #include "updraft/fleet_ui/MachineFilterModel.h"
 
-#include "updraft/fleet_ui/MachinesModel.h"
+#include "updraft/fleet_forms/MachinesModel.h"
 
 #include <algorithm>
 

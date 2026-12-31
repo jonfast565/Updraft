@@ -3,11 +3,12 @@
 // | Description: Tags and category values of one machine or several, and for one its note, while     |
 // |              they are being changed.                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet_ui/ConsoleCore.h"
-#include "updraft/fleet_ui/RowsModel.h"
+#include "updraft/fleet_ui/Export.h"
+#include "updraft/console_core/ConsoleCore.h"
+#include "updraft/fleet_forms/RowsModel.h"
 
 #include <QtQml/qqmlregistration.h>
 

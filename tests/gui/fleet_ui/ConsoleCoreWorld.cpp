@@ -6,7 +6,7 @@
 #include "../support/FleetServerTest.h"
 #include "../support/QtTestUtil.h"
 #include "updraft/base/Fs.h"
-#include "updraft/fleet_ui/ConsoleCore.h"
+#include "updraft/console_core/ConsoleCore.h"
 
 #include <QDir>
 #include <QSettings>

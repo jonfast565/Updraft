@@ -3,10 +3,11 @@
 // | Description: What must hold after a script, a row each, checked as it is typed by what reads the |
 // |              finished list.                                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet_ui/RowsModel.h"
+#include "updraft/fleet_forms/RowsModel.h"
+#include "updraft/fleet_ui/Export.h"
 
 #include <QStringList>
 

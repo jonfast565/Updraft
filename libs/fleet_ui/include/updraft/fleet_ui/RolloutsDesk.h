@@ -3,10 +3,11 @@
 // | Description: The Rollouts page: the staged rollouts, the commands sent, the scripts that run by  |
 // |              themselves, and what is waiting for a second signature.                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/CommandsDesk.h"
+#include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/ReviewDesk.h"
 #include "updraft/fleet_ui/SchedulesDesk.h"
 #include "updraft/fleet_ui/StagedDesk.h"

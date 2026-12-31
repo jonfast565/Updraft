@@ -2,12 +2,13 @@
 // | File:        AlertsForm.h                                                                        |
 // | Description: "Alerts" in Settings: what the fleet server raises an alert for and whom it tells.  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet/AlertSettings.h"
-#include "updraft/fleet_ui/ConsoleCore.h"
-#include "updraft/fleet_ui/RowsModel.h"
+#include "updraft/fleet_forms/RowsModel.h"
+#include "updraft/fleet_ui/Export.h"
 
 #include <QSet>
 

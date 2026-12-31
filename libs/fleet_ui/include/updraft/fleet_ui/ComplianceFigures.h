@@ -2,11 +2,11 @@
 // | File:        ComplianceFigures.h                                                                 |
 // | Description: How many machines keep a rule, as shares.                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/fleet_forms/TimeSample.h"
 #include "updraft/fleet_ui/Export.h"
-#include "updraft/fleet_ui/TimeSample.h"
 
 #include <QJsonArray>
 #include <QJsonObject>

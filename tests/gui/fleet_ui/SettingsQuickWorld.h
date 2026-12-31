@@ -13,8 +13,8 @@
 #include "support/Test.h"
 #include "support/Wait.h"
 #include "updraft/base/Fs.h"
+#include "updraft/console_core/Publishing.h"
 #include "updraft/fleet_ui/FleetWindow.h"
-#include "updraft/fleet_ui/Publishing.h"
 #include "updraft/secret_store/MemoryStore.h"
 
 #include <QDir>

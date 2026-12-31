@@ -1,6 +1,6 @@
 #include "updraft/fleet_ui/MachineList.h"
 
-#include "updraft/fleet_ui/FleetHealth.h"
+#include "updraft/console_core/FleetHealth.h"
 
 #include <algorithm>
 

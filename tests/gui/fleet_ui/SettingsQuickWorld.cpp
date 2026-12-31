@@ -5,7 +5,7 @@
 #include "../support/QuickLook.h"
 #include "support/AdminSession.h"
 #include "support/Test.h"
-#include "updraft/fleet_ui/FleetEvents.h"
+#include "updraft/console_core/FleetEvents.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/keys/ApprovalKey.h"
 #include "updraft/keys/KeyRef.h"

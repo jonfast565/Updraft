@@ -11,7 +11,7 @@
 #include "../support/GuiTestNetwork.h"
 #include "../support/SessionConsole.h"
 #include "updraft/agent/AgentService.h"
-#include "updraft/fleet_ui/ManageDesk.h"
+#include "updraft/session_ui/ManageDesk.h"
 
 #include <QGuiApplication>
 #include <QTimer>

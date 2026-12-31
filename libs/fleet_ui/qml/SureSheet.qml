@@ -1,5 +1,6 @@
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.Sessions
 
 USheet {
     id: sheet

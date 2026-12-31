@@ -3,11 +3,12 @@
 // | Description: One local account of the machines: lock or unlock it, give or take administrator    |
 // |              rights.                                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet_ui/HowLong.h"
-#include "updraft/fleet_ui/SendForm.h"
+#include "updraft/console_core/HowLong.h"
+#include "updraft/fleet_forms/SendForm.h"
+#include "updraft/fleet_ui/Export.h"
 
 #include <QJsonObject>
 #include <QSet>

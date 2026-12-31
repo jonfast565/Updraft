@@ -2,7 +2,7 @@
 
 #include "updraft/base/Version.h"
 #include "updraft/base/VersionRange.h"
-#include "updraft/fleet_ui/MachineAccounts.h"
+#include "updraft/console_core/MachineAccounts.h"
 #include "updraft/qt_convert/QtTime.h"
 
 #include <QLocale>

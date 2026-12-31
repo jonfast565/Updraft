@@ -6,11 +6,12 @@
 // | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet/VmEntry.h"
-#include "updraft/fleet_ui/ConsoleCore.h"
-#include "updraft/fleet_ui/RowsModel.h"
+#include "updraft/console_core/ConsoleCore.h"
+#include "updraft/fleet_forms/RowsModel.h"
 #include "updraft/fleet_ui/VmCopy.h"
-#include "updraft/fleet_ui/VmFacts.h"
+#include "updraft/fleet_forms/VmFacts.h"
 
 #include <QSet>
 #include <QtQml/qqmlregistration.h>

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.Forms
 
 // One ring of a staged rollout: who, how long it is watched, and when it stops.
 Column {

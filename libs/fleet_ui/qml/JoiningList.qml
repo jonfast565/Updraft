@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.People
 
 // Who came in, sorted by what a person has to do about it, and the codes.
 Item {

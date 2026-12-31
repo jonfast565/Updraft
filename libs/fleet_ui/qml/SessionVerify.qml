@@ -1,5 +1,6 @@
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.Sessions
 
 // Nobody has checked yet that this is the machine: what to compare, and the two answers.
 Rectangle {

@@ -14,8 +14,8 @@
 #include "support/TestAdmin.h"
 #include "support/Vouching.h"
 #include "updraft/base/Fs.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/db/Database.h"
-#include "updraft/fleet_ui/ConsoleCore.h"
 
 #include <QDir>
 #include <QSettings>

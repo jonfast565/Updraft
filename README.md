@@ -134,6 +134,7 @@ still untested (see "Not verified" below).
 | `libs/fleet_setup` | a new fleet on this computer: its keys, trust file, first admin and server, started as a service (std C++) |
 | `libs/keys` | the approval key saved on a person's computer and the fleet it works for (root certificate, trust file); the one place that finds a key: a file, `UPDRAFT_APPROVAL_KEY` or the saved one (std C++) |
 | `libs/secret_store` | keeps the console's and `updraftctl`'s session and approval keys in the macOS Keychain (one entry that opens encrypted files), the Windows Credential Manager or the Linux Secret Service (std C++; only macOS has been compiled) |
+| `libs/fleet_forms`, `libs/console_core`, `libs/session_ui`, `libs/catalog_ui`, `libs/people_ui` | what the console is made of, without its windows: forms, lists and results; who is signed in, approving and sending; sessions with a machine; the software catalogue; accounts, keys and joining |
 | `libs/fleet_ui` | the fleet console's Qt Quick windows (QML module `Updraft.Fleet`): what they show and allow are C++ models; `QtFleetClient` gives them the client's signals and QJson |
 | `apps/updraft-fleet` | the fleet console (`--server URL`, then sign in): machines, software, rollouts, scripts, compliance; commands are approved locally with that person's key |
 | `tools/vscode-uds` | VS Code extension for `.uds`: generated highlighting, `lint --json` diagnostics |

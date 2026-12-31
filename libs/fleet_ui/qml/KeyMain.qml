@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.People
 
 // The main key: the certificate this computer goes by, whether the key is kept here, and who may approve.
 Column {

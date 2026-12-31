@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
 import Updraft.Software
+import Updraft.Fleet.Catalog
 
 // The catalogue, what sorts it, what the machines have, or what is put on them; and making a package or a release of something new.
 Item {

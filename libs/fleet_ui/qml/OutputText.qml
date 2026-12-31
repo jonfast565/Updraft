@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
+import Updraft.Fleet.Forms
 
 // What a machine printed, as it comes in: it stays at the end for who is there.
 Item {

@@ -9,8 +9,8 @@
 #include "support/Test.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/fleet/CommandVerifier.h"
+#include "updraft/fleet_forms/VmListForm.h"
 #include "updraft/fleet_ui/SendDesk.h"
-#include "updraft/fleet_ui/VmListForm.h"
 #include "updraft/secret_store/MemoryStore.h"
 
 #include <QFile>

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
+import Updraft.Fleet.Forms
 
 // Network installation: the machines, and for the chosen one what it gets and the installer's answer file.
 Column {

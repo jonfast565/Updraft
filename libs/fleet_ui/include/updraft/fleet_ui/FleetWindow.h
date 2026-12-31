@@ -2,11 +2,12 @@
 // | File:        FleetWindow.h                                                                       |
 // | Description: The console's window (qml/FleetMain.qml) on a ConsoleCore.                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/ConsoleDesk.h"
 #include "updraft/fleet_ui/EditorWindow.h"
+#include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/ResultsWindows.h"
 #include "updraft/ide_ui/IdeWindow.h"
 

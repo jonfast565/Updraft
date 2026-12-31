@@ -7,10 +7,11 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
-#include "updraft/fleet_ui/ConsoleCore.h"
-#include "updraft/fleet_ui/FleetSettings.h"
-#include "updraft/fleet_ui/LiveTimer.h"
-#include "updraft/fleet_ui/RowsModel.h"
+#include "updraft/console_core/ConsoleCore.h"
+#include "updraft/console_core/FleetSettings.h"
+#include "updraft/fleet_forms/LiveTimer.h"
+#include "updraft/fleet_forms/RowsModel.h"
+#include "updraft/fleet_ui/Export.h"
 #include "updraft/model/HelpRequest.h"
 
 namespace updraft::fleet_ui

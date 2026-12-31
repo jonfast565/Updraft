@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.Sessions
 
 // The machine's log, searched there: the newest lines that match, and all of the one chosen.
 Item {

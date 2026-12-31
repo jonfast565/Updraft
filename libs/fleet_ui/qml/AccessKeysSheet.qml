@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
+import Updraft.Fleet.People
 
 // A new access key for an AI client or another program, and the key as it is shown once.
 USheet {

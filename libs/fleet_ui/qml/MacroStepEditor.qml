@@ -1,6 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.Forms
+import Updraft.Fleet.Sessions
 
 // The fields of the chosen step, and only its own.
 Item {

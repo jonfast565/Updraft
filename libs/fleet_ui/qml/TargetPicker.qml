@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.Forms
 
 // Who it is for: chosen machines, host groups or every machine, and nobody until one says so.
 Column {

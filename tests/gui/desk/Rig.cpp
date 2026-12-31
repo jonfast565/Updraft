@@ -12,7 +12,7 @@
 #include "updraft/agent/AgentService.h"
 #include "updraft/agent/ServiceIo.h"
 #include "updraft/desk/UnsupportedDesktop.h"
-#include "updraft/fleet_ui/DeskItem.h"
+#include "updraft/session_ui/DeskItem.h"
 #include "updraft/ui/DeskController.h"
 #include "updraft/ui/TrayController.h"
 

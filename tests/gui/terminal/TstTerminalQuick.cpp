@@ -10,8 +10,8 @@
 #include "TerminalQuickRig.h"
 #include "Typed.h"
 #include "updraft/base/Crypto.h"
-#include "updraft/fleet_ui/TerminalDesk.h"
-#include "updraft/fleet_ui/TerminalItem.h"
+#include "updraft/session_ui/TerminalDesk.h"
+#include "updraft/session_ui/TerminalItem.h"
 #include "updraft/ui/QtAgentClient.h"
 
 #include <QClipboard>

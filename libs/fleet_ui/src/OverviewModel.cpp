@@ -1,10 +1,10 @@
 #include "updraft/fleet_ui/OverviewModel.h"
 
 #include "updraft/base/BuildVersion.h"
-#include "updraft/fleet_ui/ChartItem.h"
+#include "updraft/console_core/FleetHealth.h"
+#include "updraft/console_core/ResultsDesk.h"
+#include "updraft/fleet_forms/ChartItem.h"
 #include "updraft/fleet_ui/ComplianceFigures.h"
-#include "updraft/fleet_ui/FleetHealth.h"
-#include "updraft/fleet_ui/ResultsDesk.h"
 #include "updraft/qt_convert/QtVersion.h"
 #include "updraft/ui_style/Theme.h"
 

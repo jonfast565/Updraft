@@ -1,5 +1,6 @@
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.People
 
 // Machines prove themselves with keys of their own. They are looked after where machines join.
 Column {

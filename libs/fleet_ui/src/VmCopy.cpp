@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/VmCopy.h"
 
-#include "updraft/fleet_ui/RecordForm.h"
-#include "updraft/fleet_ui/VmFacts.h"
+#include "updraft/fleet_forms/RecordForm.h"
+#include "updraft/fleet_forms/VmFacts.h"
 #include "updraft/qt_convert/QtText.h"
 
 #include <algorithm>

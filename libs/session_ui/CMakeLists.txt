@@ -1,0 +1,19 @@
+# The console's sessions with one machine: its screen, a terminal, its services, processes and log (QML module Updraft.Fleet.Sessions, types only).
+updraft_add_library(session_ui MOC
+  SOURCES
+          include/updraft/session_ui/DeskItem.h src/DeskItem.cpp
+          include/updraft/session_ui/DeskKeys.h include/updraft/session_ui/DeskPane.h src/DeskKeys.cpp src/DeskPane.cpp
+          include/updraft/session_ui/DesktopDesk.h src/DesktopDesk.cpp
+          include/updraft/session_ui/KeyRecorder.h src/KeyRecorder.cpp
+ src/MachineLimits.cpp include/updraft/session_ui/MachineLimits.h
+          include/updraft/session_ui/ManageDesk.h src/ManageDesk.cpp
+          include/updraft/session_ui/ManageList.h include/updraft/session_ui/ManageLog.h include/updraft/session_ui/ProcessList.h include/updraft/session_ui/ServiceList.h src/ManageList.cpp src/ManageLog.cpp src/ProcessList.cpp src/ServiceList.cpp
+          include/updraft/session_ui/SessionDesk.h src/SessionDesk.cpp
+          include/updraft/session_ui/SessionPeer.h src/SessionPeer.cpp
+          include/updraft/session_ui/SessionWindows.h src/SessionWindows.cpp
+          include/updraft/session_ui/ApproveDesk.h include/updraft/session_ui/SureDesk.h src/ApproveDesk.cpp src/SureDesk.cpp
+          include/updraft/session_ui/TerminalDesk.h src/TerminalDesk.cpp
+          include/updraft/session_ui/TerminalItem.h src/TerminalItem.cpp
+          include/updraft/session_ui/TerminalPane.h src/TerminalPane.cpp
+  PUBLIC_LIBS Updraft::base Updraft::model Updraft::sealed Updraft::console_core Updraft::fleet_forms Updraft::packager_ui Updraft::keys Updraft::certs Updraft::desk Updraft::desk_net Updraft::terminal Updraft::manage Updraft::terminal_screen Updraft::fleet Updraft::qt_convert Updraft::ui_style Updraft::quick_style Qt6::Widgets Qt6::Quick)
+updraft_add_qml(session_ui URI Updraft.Fleet.Sessions NEEDS console_core fleet_forms packager_ui quick_style USES Updraft.Style Updraft.Fleet.Core Updraft.Fleet.Forms Updraft.Packager)

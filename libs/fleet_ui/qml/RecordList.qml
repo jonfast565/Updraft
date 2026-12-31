@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.Forms
 
 // The entries of a form, each with what is wrong with it, and what can be done with the list.
 Column {

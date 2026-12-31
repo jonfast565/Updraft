@@ -4,7 +4,7 @@
 // |              and indentation, the file it is saved in, its draft, and the question about unsaved |
 // |              text.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/code_edit/ScriptDocument.h"
@@ -13,6 +13,7 @@
 #include "updraft/fleet/ScriptSyntax.h"
 #include "updraft/fleet/ScriptTemplate.h"
 #include "updraft/fleet/ScriptWarning.h"
+#include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/ScriptDrafts.h"
 #include "updraft/ui_style/Theme.h"
 

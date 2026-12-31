@@ -1,6 +1,6 @@
 #include "updraft/fleet_ui/FleetTray.h"
 
-#include "updraft/fleet_ui/ConsoleCore.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/ui_style/Icons.h"
 #include "updraft/ui_style/TrayMenu.h"
 

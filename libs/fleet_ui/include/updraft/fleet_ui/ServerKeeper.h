@@ -3,11 +3,12 @@
 // | Description: Brings the fleet server that was set up on this computer up to the version this     |
 // |              console comes with, once, when the console opens.                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/fleet_forms/BackgroundJob.h"
 #include "updraft/fleet_setup/OwnServer.h"
-#include "updraft/fleet_ui/BackgroundJob.h"
+#include "updraft/fleet_ui/Export.h"
 #include "updraft/ui_style/Theme.h"
 
 namespace updraft::fleet_ui

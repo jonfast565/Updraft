@@ -3,11 +3,12 @@
 // | Description: Saves what a machine sent back: with which key it opens, and where the archive      |
 // |              goes.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet_ui/CollectedFiles.h"
-#include "updraft/fleet_ui/OutputFeed.h"
+#include "updraft/fleet_forms/CollectedFiles.h"
+#include "updraft/fleet_forms/OutputFeed.h"
+#include "updraft/fleet_ui/Export.h"
 #include "updraft/packager_ui/KeyModel.h"
 
 #include <QQuickPaintedItem>

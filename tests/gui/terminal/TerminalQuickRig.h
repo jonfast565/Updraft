@@ -13,7 +13,7 @@
 #include "support/TestMachines.h"
 #include "support/Wait.h"
 #include "updraft/agent/AgentService.h"
-#include "updraft/fleet_ui/TerminalDesk.h"
+#include "updraft/session_ui/TerminalDesk.h"
 
 #include <QClipboard>
 #include <QGuiApplication>

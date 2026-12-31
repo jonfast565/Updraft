@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
+import Updraft.Fleet.Forms
 
 // What a push, or a staged rollout, came to on all its machines.
 T.ApplicationWindow {

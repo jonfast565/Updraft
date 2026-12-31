@@ -6,9 +6,10 @@
 // | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet_ui/ConsoleCore.h"
-#include "updraft/fleet_ui/SendForm.h"
-#include "updraft/fleet_ui/TargetModel.h"
+#include "updraft/console_core/ConsoleCore.h"
+#include "updraft/fleet_forms/SendForm.h"
+#include "updraft/fleet_forms/TargetModel.h"
+#include "updraft/fleet_ui/Export.h"
 #include "updraft/packager_ui/KeyModel.h"
 
 #include <QSettings>

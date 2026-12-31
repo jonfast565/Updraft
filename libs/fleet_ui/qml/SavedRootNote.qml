@@ -1,5 +1,6 @@
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.People
 
 // That the main key is kept on this computer, and what can be done about it.
 Column {

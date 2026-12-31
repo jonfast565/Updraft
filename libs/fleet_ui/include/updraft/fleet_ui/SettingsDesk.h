@@ -2,11 +2,12 @@
 // | File:        SettingsDesk.h                                                                      |
 // | Description: The Settings page: its sections, and which one is open.                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_ui/AlertsForm.h"
-#include "updraft/fleet_ui/ConsoleCore.h"
+#include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/NoticesDesk.h"
 #include "updraft/fleet_ui/PublishingForm.h"
 

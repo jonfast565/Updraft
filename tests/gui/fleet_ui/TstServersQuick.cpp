@@ -2,8 +2,8 @@
 // another, against two real in-process servers. UPDRAFT_SCREENSHOTS=<dir> saves the dialog in light and dark mode.
 #include "SessionQuickWorld.h"
 #include "updraft/fleet_client/SavedSession.h"
-#include "updraft/fleet_ui/KnownServers.h"
-#include "updraft/fleet_ui/Recent.h"
+#include "updraft/fleet_forms/KnownServers.h"
+#include "updraft/fleet_forms/Recent.h"
 #include "updraft/fleet_ui/ServersDesk.h"
 
 #include <QSettings>

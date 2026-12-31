@@ -1,8 +1,8 @@
 #include "updraft/fleet_ui/EditorTabs.h"
 
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/fleet/ScriptTemplate.h"
-#include "updraft/fleet_ui/ConsoleCore.h"
 
 #include <QDir>
 #include <QFileDialog>

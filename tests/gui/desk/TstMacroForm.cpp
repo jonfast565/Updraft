@@ -5,8 +5,8 @@
 #include "support/Test.h"
 #include "support/Wait.h"
 #include "updraft/base/Fs.h"
-#include "updraft/fleet_ui/KeyRecorder.h"
-#include "updraft/fleet_ui/MacroForm.h"
+#include "updraft/fleet_forms/MacroForm.h"
+#include "updraft/session_ui/KeyRecorder.h"
 
 #include <QTemporaryDir>
 

@@ -3,12 +3,12 @@
 // | Description: Signing in, without a window: which step it is at, what the server offers, and what |
 // |              went wrong.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_client/SignIn.h"
 #include "updraft/fleet_ui/Export.h"
-#include "updraft/fleet_ui/QtFleetClient.h"
+#include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/secret_store/SecretStore.h"
 
 #include <QObject>

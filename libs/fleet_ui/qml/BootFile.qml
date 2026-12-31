@@ -1,5 +1,6 @@
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.Forms
 
 // A file the boot server holds: its name there, and the hash that is its identity.
 FormField {

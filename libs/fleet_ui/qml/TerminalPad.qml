@@ -1,4 +1,5 @@
 import QtQuick
+import Updraft.Fleet.Sessions
 
 // A terminal and the bar for its history.
 FocusScope {

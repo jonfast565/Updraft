@@ -1,8 +1,8 @@
 #include "updraft/fleet_ui/MachineDetail.h"
 
+#include "updraft/console_core/MachineMetrics.h"
+#include "updraft/fleet_forms/ChartItem.h"
 #include "updraft/fleet_ui/AsOf.h"
-#include "updraft/fleet_ui/ChartItem.h"
-#include "updraft/fleet_ui/MachineMetrics.h"
 #include "updraft/fleet_ui/SecurityFacts.h"
 #include "updraft/model/SystemReport.h"
 #include "updraft/model/SystemWords.h"

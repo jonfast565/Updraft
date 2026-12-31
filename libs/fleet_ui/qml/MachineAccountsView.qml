@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.Core
 
 // The local accounts of the machine. The buttons are about the one that is chosen.
 Column {

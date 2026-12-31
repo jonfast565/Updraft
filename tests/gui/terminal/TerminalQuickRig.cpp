@@ -13,7 +13,7 @@
 #include "updraft/agent/AgentService.h"
 #include "updraft/agent/ServiceIo.h"
 #include "updraft/desk_net/RelayLink.h"
-#include "updraft/fleet_ui/TerminalItem.h"
+#include "updraft/session_ui/TerminalItem.h"
 
 #include <QClipboard>
 #include <QGuiApplication>

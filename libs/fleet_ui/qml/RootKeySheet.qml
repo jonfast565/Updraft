@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQml.Models
 import Updraft.Style
+import Updraft.Fleet.People
 
 // The main key for one change to who may approve.
 USheet {

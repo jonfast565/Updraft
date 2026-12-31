@@ -2,12 +2,12 @@
 // | File:        RolloutPlansConsole.h                                                               |
 // | Description: A connected console with the world's plans, and nobody at a window.                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "RolloutPlansWorld.h"
-#include "updraft/fleet_ui/ConsoleCore.h"
-#include "updraft/fleet_ui/RolloutPlans.h"
+#include "updraft/console_core/ConsoleCore.h"
+#include "updraft/console_core/RolloutPlans.h"
 #include "updraft/fleet_ui/StagedDesk.h"
 
 #include <QSettings>

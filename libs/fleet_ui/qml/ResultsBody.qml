@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.Forms
 
 // Combined results with their search, filters and tabs: all of the results window, and a tab of the script editor.
 Item {

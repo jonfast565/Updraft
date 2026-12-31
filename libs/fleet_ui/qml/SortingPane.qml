@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
+import Updraft.Fleet.Catalog
 
 // One category, collection or smart group: what is in it, and changing it.
 Item {

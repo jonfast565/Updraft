@@ -4,7 +4,7 @@
 #include "ComplianceQuickWorld.h"
 #include "Form.h"
 #include "updraft/db/Database.h"
-#include "updraft/fleet_ui/PackagesForm.h"
+#include "updraft/fleet_forms/PackagesForm.h"
 
 #include <QClipboard>
 #include <QFontInfo>

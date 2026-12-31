@@ -5,7 +5,7 @@
 #include "ProvisioningWorld.h"
 #include "support/Test.h"
 #include "updraft/base/Crypto.h"
-#include "updraft/fleet_ui/BootProfilesForm.h"
+#include "updraft/fleet_forms/BootProfilesForm.h"
 #include "updraft/fleet_ui/SendDesk.h"
 
 #include <QFile>

@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
 import Updraft.Code
+import Updraft.Fleet.Forms
 
 // A rule as fields or as text, and what fixes the machines that fail it.
 USheet {

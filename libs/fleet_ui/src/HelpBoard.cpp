@@ -1,9 +1,9 @@
 #include "updraft/fleet_ui/HelpBoard.h"
 
-#include "updraft/fleet_ui/MachineLimits.h"
+#include "updraft/session_ui/MachineLimits.h"
 
 #include "updraft/fleet/AccountChange.h"
-#include "updraft/fleet_ui/ServerReason.h"
+#include "updraft/fleet_forms/ServerReason.h"
 #include "updraft/model/ApproverLabel.h"
 #include "updraft/model/HelpRequest.h"
 #include "updraft/qt_convert/QtJson.h"

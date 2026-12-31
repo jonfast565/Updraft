@@ -14,7 +14,7 @@
 #include "support/Wait.h"
 #include "updraft/agent/AgentService.h"
 #include "updraft/desk/TestDesktop.h"
-#include "updraft/fleet_ui/DesktopDesk.h"
+#include "updraft/session_ui/DesktopDesk.h"
 #include "updraft/ui/DeskController.h"
 
 #include <QTimer>

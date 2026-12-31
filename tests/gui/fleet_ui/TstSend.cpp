@@ -6,15 +6,15 @@
 #include "support/Fetch.h"
 #include "support/Test.h"
 #include "updraft/base/Crypto.h"
-#include "updraft/fleet_ui/ActionForm.h"
-#include "updraft/fleet_ui/CollectForm.h"
-#include "updraft/fleet_ui/FetchForm.h"
+#include "updraft/fleet_forms/ActionForm.h"
+#include "updraft/fleet_forms/CollectForm.h"
+#include "updraft/fleet_forms/FetchForm.h"
+#include "updraft/fleet_forms/MessageForm.h"
+#include "updraft/fleet_forms/PackagesForm.h"
+#include "updraft/fleet_forms/SentCommand.h"
+#include "updraft/fleet_forms/TimesForm.h"
 #include "updraft/fleet_ui/LocalAccountForm.h"
-#include "updraft/fleet_ui/MessageForm.h"
-#include "updraft/fleet_ui/PackagesForm.h"
 #include "updraft/fleet_ui/SendDesk.h"
-#include "updraft/fleet_ui/SentCommand.h"
-#include "updraft/fleet_ui/TimesForm.h"
 
 #include <QDir>
 #include <QFile>

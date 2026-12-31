@@ -3,11 +3,12 @@
 // | Description: The Qt Quick windows with results (qml/ResultsMain.qml): takes over what            |
 // |              ResultsDesk opens.                                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet_ui/ResultsBoard.h"
-#include "updraft/fleet_ui/ResultsDesk.h"
+#include "updraft/console_core/ResultsDesk.h"
+#include "updraft/fleet_forms/ResultsBoard.h"
+#include "updraft/fleet_ui/Export.h"
 
 #include <QQuickWindow>
 #include <QSettings>

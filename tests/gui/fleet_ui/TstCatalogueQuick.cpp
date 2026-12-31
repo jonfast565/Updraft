@@ -1,7 +1,7 @@
 // The catalogue and the categories on the Software page of the Qt Quick console, against a real in-process fleet server
 // that signs, and once with a folder where only a person's key does. UPDRAFT_SCREENSHOTS=<dir> saves it in light and
 // dark mode.
-#include "updraft/fleet_ui/PackagesForm.h"
+#include "updraft/fleet_forms/PackagesForm.h"
 #include "updraft/pictures/Picture.h"
 #include "World.h"
 

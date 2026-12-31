@@ -3,11 +3,12 @@
 // | Description: One machine's recent installs and the chosen one's log, asked for from where the    |
 // |              last page ended while it is looked at.                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet_ui/LiveTimer.h"
-#include "updraft/fleet_ui/RowsModel.h"
+#include "updraft/fleet_ui/Export.h"
+#include "updraft/fleet_forms/LiveTimer.h"
+#include "updraft/fleet_forms/RowsModel.h"
 
 #include <QJsonArray>
 #include <QtQml/qqmlregistration.h>

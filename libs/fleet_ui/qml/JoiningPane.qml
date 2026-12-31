@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
+import Updraft.Fleet.People
 
 // One machine that joined, or one code: what is known of it, and what a person may do.
 Item {

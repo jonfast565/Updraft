@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
+import Updraft.Fleet.People
 
 // A new fleet on this computer: one page to fill in, and one at the end, which also recommends a second factor.
 USheet {

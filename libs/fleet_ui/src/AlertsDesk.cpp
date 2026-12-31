@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/AlertsDesk.h"
 
-#include "updraft/fleet_ui/MachinesModel.h"
-#include "updraft/fleet_ui/ServerReason.h"
+#include "updraft/fleet_forms/MachinesModel.h"
+#include "updraft/fleet_forms/ServerReason.h"
 
 #include <QJsonDocument>
 #include <QLocale>

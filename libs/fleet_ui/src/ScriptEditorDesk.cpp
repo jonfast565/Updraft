@@ -1,10 +1,10 @@
 #include "updraft/fleet_ui/ScriptEditorDesk.h"
 
 #include "updraft/base/Process.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet/CommandCodec.h"
 #include "updraft/fleet/ScriptLanguages.h"
-#include "updraft/fleet_ui/ConsoleCore.h"
-#include "updraft/fleet_ui/JobControls.h"
+#include "updraft/fleet_forms/JobControls.h"
 #include "updraft/fleet_ui/LimitsText.h"
 #include "updraft/qt_convert/QtText.h"
 

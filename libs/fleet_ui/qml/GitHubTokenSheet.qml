@@ -1,5 +1,6 @@
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.People
 
 // Takes the token the fleet server reads GitHub with. It is only in its field, until it is saved or this is closed.
 USheet {

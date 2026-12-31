@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/ChecksModel.h"
 
+#include "updraft/fleet_forms/PushPlanner.h"
 #include "updraft/fleet_ui/CheckKinds.h"
-#include "updraft/fleet_ui/PushPlanner.h"
 
 #include <algorithm>
 

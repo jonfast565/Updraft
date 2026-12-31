@@ -1,8 +1,8 @@
 // The Software page of the Qt Quick console, against a real in-process fleet server.
 // UPDRAFT_SCREENSHOTS=<dir> saves it in light and dark mode.
 #include "SoftwareQuickWorld.h"
-#include "updraft/fleet_ui/ActionForm.h"
-#include "updraft/fleet_ui/RolloutPlans.h"
+#include "updraft/console_core/RolloutPlans.h"
+#include "updraft/fleet_forms/ActionForm.h"
 
 using namespace updraft;
 using namespace updraft::fleet_ui;

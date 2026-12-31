@@ -2,11 +2,12 @@
 // | File:        EditorWindow.h                                                                      |
 // | Description: The Qt Quick window of the script editor (qml/EditorMain.qml).                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/ConsoleDesk.h"
 #include "updraft/fleet_ui/EditorTabs.h"
+#include "updraft/fleet_ui/Export.h"
 
 #include <QQuickWindow>
 

@@ -16,8 +16,8 @@
 #include "support/Wait.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
+#include "updraft/console_core/RolloutPlans.h"
 #include "updraft/fleet_ui/FleetWindow.h"
-#include "updraft/fleet_ui/RolloutPlans.h"
 
 #include <QDir>
 #include <QJsonDocument>

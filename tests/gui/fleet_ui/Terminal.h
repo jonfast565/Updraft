@@ -2,11 +2,11 @@
 // | File:        Terminal.h                                                                          |
 // | Description: The console's terminal view alone in a window, recording what is typed into it.     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../support/QuickLook.h"
-#include "updraft/fleet_ui/TerminalItem.h"
+#include "updraft/session_ui/TerminalItem.h"
 
 #include <QByteArray>
 #include <QClipboard>

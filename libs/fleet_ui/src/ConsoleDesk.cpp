@@ -1,9 +1,9 @@
 #include "updraft/fleet_ui/ConsoleDesk.h"
 
+#include "updraft/console_core/Publishing.h"
+#include "updraft/console_core/RolloutView.h"
+#include "updraft/fleet_forms/MessageForm.h"
 #include "updraft/fleet_ui/LocalAccountForm.h"
-#include "updraft/fleet_ui/MessageForm.h"
-#include "updraft/fleet_ui/Publishing.h"
-#include "updraft/fleet_ui/RolloutView.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
 

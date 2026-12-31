@@ -2,12 +2,12 @@
 
 #include "updraft/code_edit/ScriptText.h"
 #include "updraft/fleet/ScriptLanguages.h"
+#include "updraft/fleet_forms/JobControls.h"
+#include "updraft/fleet_forms/MachinesModel.h"
+#include "updraft/fleet_forms/RemovedText.h"
+#include "updraft/fleet_forms/ResultText.h"
 #include "updraft/fleet_ui/AsOf.h"
 #include "updraft/fleet_ui/CheckKinds.h"
-#include "updraft/fleet_ui/JobControls.h"
-#include "updraft/fleet_ui/MachinesModel.h"
-#include "updraft/fleet_ui/RemovedText.h"
-#include "updraft/fleet_ui/ResultText.h"
 #include "updraft/fleet_ui/SearchWords.h"
 
 #include <QGuiApplication>

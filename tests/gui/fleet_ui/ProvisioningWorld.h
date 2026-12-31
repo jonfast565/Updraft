@@ -10,9 +10,9 @@
 #include "../support/Me.h"
 #include "support/Fetch.h"
 #include "support/Test.h"
-#include "updraft/fleet_ui/BootProfilesForm.h"
+#include "updraft/fleet_forms/BootProfilesForm.h"
+#include "updraft/fleet_forms/VmListForm.h"
 #include "updraft/fleet_ui/SendDesk.h"
-#include "updraft/fleet_ui/VmListForm.h"
 
 #include <QFile>
 #include <QTemporaryDir>

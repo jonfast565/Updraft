@@ -3,41 +3,42 @@
 // | Description: What the console's window shows, without the window: where one is, who is signed    |
 // |              in, how the server is, one message at a time, and the pages.                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet_ui/AccessKeysDesk.h"
-#include "updraft/fleet_ui/AccountsDesk.h"
+#include "updraft/catalog_ui/SoftwareDesk.h"
+#include "updraft/console_core/ConsoleCore.h"
+#include "updraft/fleet_forms/PlanForm.h"
 #include "updraft/fleet_ui/ActivityDesk.h"
 #include "updraft/fleet_ui/AlertsDesk.h"
-#include "updraft/fleet_ui/ApproveDesk.h"
 #include "updraft/fleet_ui/CertificateKeeper.h"
 #include "updraft/fleet_ui/ComplianceDesk.h"
 #include "updraft/fleet_ui/ConfirmDesk.h"
-#include "updraft/fleet_ui/ConsoleCore.h"
+#include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/FilesDesk.h"
 #include "updraft/fleet_ui/HelpBoard.h"
-#include "updraft/fleet_ui/JoiningDesk.h"
-#include "updraft/fleet_ui/KeysDesk.h"
 #include "updraft/fleet_ui/MachinesDesk.h"
 #include "updraft/fleet_ui/MachineSettingsDesk.h"
-#include "updraft/fleet_ui/MyAccountDesk.h"
-#include "updraft/fleet_ui/NewFleetDesk.h"
 #include "updraft/fleet_ui/OverviewModel.h"
-#include "updraft/fleet_ui/PlanForm.h"
 #include "updraft/fleet_ui/RolloutsDesk.h"
 #include "updraft/fleet_ui/RunReview.h"
-#include "updraft/fleet_ui/SavedRoot.h"
 #include "updraft/fleet_ui/ScriptsDesk.h"
 #include "updraft/fleet_ui/SendDesk.h"
 #include "updraft/fleet_ui/ServersDesk.h"
-#include "updraft/fleet_ui/SessionWindows.h"
 #include "updraft/fleet_ui/SettingsDesk.h"
 #include "updraft/fleet_ui/SetupSteps.h"
 #include "updraft/fleet_ui/SignInModel.h"
-#include "updraft/fleet_ui/SoftwareDesk.h"
-#include "updraft/fleet_ui/SureDesk.h"
 #include "updraft/packager_ui/PackagerDesk.h"
+#include "updraft/people_ui/AccessKeysDesk.h"
+#include "updraft/people_ui/AccountsDesk.h"
+#include "updraft/people_ui/JoiningDesk.h"
+#include "updraft/people_ui/KeysDesk.h"
+#include "updraft/people_ui/MyAccountDesk.h"
+#include "updraft/people_ui/NewFleetDesk.h"
+#include "updraft/people_ui/SavedRoot.h"
+#include "updraft/session_ui/ApproveDesk.h"
+#include "updraft/session_ui/SessionWindows.h"
+#include "updraft/session_ui/SureDesk.h"
 
 namespace updraft::fleet_ui
 {

@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Templates as T
 import Updraft.Packager
 import Updraft.Style
+import Updraft.Fleet.Sessions
 
 // Who asks for a session, for how long, and with which key.
 Flickable {

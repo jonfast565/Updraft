@@ -3,13 +3,13 @@
 #include "updraft/fleet/Completion.h"
 #include "updraft/fleet/RuleCompletion.h"
 #include "updraft/fleet/RuleLanguage.h"
+#include "updraft/fleet_forms/MachinesModel.h"
+#include "updraft/fleet_forms/PushPlanner.h"
 #include "updraft/fleet_ui/AsOf.h"
-#include "updraft/fleet_ui/MachineLimits.h"
-#include "updraft/fleet_ui/MachinesModel.h"
-#include "updraft/fleet_ui/PushPlanner.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/qt_convert/QtText.h"
 #include "updraft/results/FleetCsv.h"
+#include "updraft/session_ui/MachineLimits.h"
 
 #include <QFileDialog>
 

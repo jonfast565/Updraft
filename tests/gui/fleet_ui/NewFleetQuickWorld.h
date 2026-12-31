@@ -2,7 +2,7 @@
 // | File:        NewFleetQuickWorld.h                                                                |
 // | Description: The console on a computer that works for no fleet yet, taken through founding one.  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../support/QuickLook.h"
@@ -10,7 +10,7 @@
 #include "support/ServerProcess.h"
 #include "support/ThisComputer.h"
 #include "updraft/fleet_ui/FleetWindow.h"
-#include "updraft/fleet_ui/NewFleetDesk.h"
+#include "updraft/people_ui/NewFleetDesk.h"
 
 #include <QTemporaryDir>
 

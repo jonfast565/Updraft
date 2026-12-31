@@ -1,11 +1,11 @@
 #include "updraft/fleet_ui/CommandsDesk.h"
 
-#include "updraft/fleet_ui/ApproverText.h"
-#include "updraft/fleet_ui/RemovedText.h"
+#include "updraft/fleet_forms/ApproverText.h"
+#include "updraft/fleet_forms/RemovedText.h"
+#include "updraft/fleet_forms/SentCommand.h"
+#include "updraft/fleet_forms/ServerReason.h"
 #include "updraft/fleet_ui/ReviewDesk.h"
 #include "updraft/fleet_ui/SearchWords.h"
-#include "updraft/fleet_ui/SentCommand.h"
-#include "updraft/fleet_ui/ServerReason.h"
 
 #include <QPointer>
 

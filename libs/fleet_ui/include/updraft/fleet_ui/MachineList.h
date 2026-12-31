@@ -2,11 +2,12 @@
 // | File:        MachineList.h                                                                       |
 // | Description: The machines a Qt Quick list shows, and which of them are chosen.                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/MachineFilterModel.h"
-#include "updraft/fleet_ui/MachinesModel.h"
+#include "updraft/fleet_forms/MachinesModel.h"
 
 #include <QSet>
 #include <QtQml/qqmlregistration.h>

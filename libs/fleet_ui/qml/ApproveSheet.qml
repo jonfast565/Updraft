@@ -1,6 +1,7 @@
 import QtQuick
 import Updraft.Packager
 import Updraft.Style
+import Updraft.Fleet.Sessions
 
 // What is about to be approved, what is lost by it, and which key.
 USheet {

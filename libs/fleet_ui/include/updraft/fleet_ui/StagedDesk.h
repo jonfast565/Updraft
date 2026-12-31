@@ -3,13 +3,14 @@
 // | Description: The staged rollouts: the chosen one's rings with their counts, and what can be done |
 // |              now.                                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet_ui/ConsoleCore.h"
-#include "updraft/fleet_ui/RolloutPlans.h"
-#include "updraft/fleet_ui/RolloutView.h"
-#include "updraft/fleet_ui/RowsModel.h"
+#include "updraft/console_core/ConsoleCore.h"
+#include "updraft/console_core/RolloutPlans.h"
+#include "updraft/console_core/RolloutView.h"
+#include "updraft/fleet_forms/RowsModel.h"
+#include "updraft/fleet_ui/Export.h"
 
 namespace updraft::fleet_ui
 {

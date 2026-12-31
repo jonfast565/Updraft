@@ -2,10 +2,11 @@
 // | File:        EditorTabs.h                                                                        |
 // | Description: The scripts open in the console's editor.                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/code_edit/OpenDocuments.h"
+#include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/ScriptEditorDesk.h"
 
 namespace updraft::fleet_ui

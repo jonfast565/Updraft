@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.People
 
 // The approval keys saved on this computer: whose they are, and which one approves. Only what is public about them.
 Column {

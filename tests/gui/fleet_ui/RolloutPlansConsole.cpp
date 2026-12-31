@@ -6,7 +6,7 @@
 #include "../support/QtTestUtil.h"
 #include "RolloutPlansWorld.h"
 #include "support/Test.h"
-#include "updraft/fleet_ui/RolloutPlans.h"
+#include "updraft/console_core/RolloutPlans.h"
 #include "updraft/publish/RingApproval.h"
 #include "updraft/rollout/PlanCodec.h"
 

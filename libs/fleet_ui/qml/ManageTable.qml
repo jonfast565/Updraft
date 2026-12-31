@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.Sessions
 
 // The services or the processes of a machine: found by a word, sorted by a heading, and what can be done with the one chosen.
 Item {

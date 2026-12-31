@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/MachineAbout.h"
 
 #include "updraft/fleet/MachineTags.h"
-#include "updraft/fleet_ui/MachinesModel.h"
+#include "updraft/fleet_forms/MachinesModel.h"
 
 #include <algorithm>
 

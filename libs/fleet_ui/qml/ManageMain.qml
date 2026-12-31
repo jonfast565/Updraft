@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
+import Updraft.Fleet.Sessions
 
 // The services, the processes and the log of one machine.
 T.ApplicationWindow {

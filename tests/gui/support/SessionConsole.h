@@ -3,7 +3,7 @@
 // | Description: The operator's side of an end-to-end session test: the console and the window it    |
 // |              opens for one machine.                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The operator's side of a session's end-to-end test: the Qt Quick console and the window it opens for one machine.
@@ -15,8 +15,8 @@
 #include "support/Vouching.h"
 
 #include "updraft/fleet_ui/FleetWindow.h"
-#include "updraft/fleet_ui/SessionWindows.h"
 #include "updraft/keys/MachineDesk.h"
+#include "updraft/session_ui/SessionWindows.h"
 
 #include <QSettings>
 

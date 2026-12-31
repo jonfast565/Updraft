@@ -3,12 +3,13 @@
 // | Description: How one command went on each of its machines, and what the chosen one printed, for  |
 // |              as long as it is looked at.                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet_ui/LiveTimer.h"
-#include "updraft/fleet_ui/OutputFeed.h"
-#include "updraft/fleet_ui/RowsModel.h"
+#include "updraft/fleet_forms/LiveTimer.h"
+#include "updraft/fleet_forms/OutputFeed.h"
+#include "updraft/fleet_forms/RowsModel.h"
+#include "updraft/fleet_ui/Export.h"
 #include "updraft/ui_style/Theme.h"
 
 namespace updraft::fleet_ui

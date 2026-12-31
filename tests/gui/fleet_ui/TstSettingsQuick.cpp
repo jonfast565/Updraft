@@ -13,12 +13,12 @@
 #include "support/Wait.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
-#include "updraft/fleet_ui/DesktopDesk.h"
-#include "updraft/fleet_ui/FleetEvents.h"
-#include "updraft/fleet_ui/Publishing.h"
+#include "updraft/console_core/FleetEvents.h"
+#include "updraft/console_core/Publishing.h"
 #include "updraft/keys/ApprovalKey.h"
 #include "updraft/keys/KeyRef.h"
 #include "updraft/publish/PolicyEditor.h"
+#include "updraft/session_ui/DesktopDesk.h"
 
 #include <QDir>
 #include <QMetaProperty>

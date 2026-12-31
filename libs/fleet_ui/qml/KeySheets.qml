@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.People
 
 // What the page Keys asks: who a new key is for, a new name, rights, and the main key.
 Item {

@@ -1,5 +1,6 @@
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.Forms
 
 // Operations on a host's virtual machines, and for the chosen one the fields it takes.
 Row {

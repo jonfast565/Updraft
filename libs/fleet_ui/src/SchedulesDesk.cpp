@@ -1,10 +1,10 @@
 #include "updraft/fleet_ui/SchedulesDesk.h"
 
 #include "updraft/base/LocalTime.h"
+#include "updraft/fleet_forms/JobControls.h"
+#include "updraft/fleet_forms/MachinesModel.h"
+#include "updraft/fleet_forms/ResultText.h"
 #include "updraft/fleet_ui/AsOf.h"
-#include "updraft/fleet_ui/JobControls.h"
-#include "updraft/fleet_ui/MachinesModel.h"
-#include "updraft/fleet_ui/ResultText.h"
 #include "updraft/fleet_ui/SearchWords.h"
 #include "updraft/qt_convert/QtJson.h"
 

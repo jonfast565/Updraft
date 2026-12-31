@@ -4,12 +4,13 @@
 // |              something (everyone, a category, a group, one machine), what holds there and where  |
 // |              it comes from, and what waits for a person's signature.                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet_ui/ConsoleCore.h"
-#include "updraft/fleet_ui/FleetSettings.h"
-#include "updraft/fleet_ui/RowsModel.h"
+#include "updraft/console_core/ConsoleCore.h"
+#include "updraft/console_core/FleetSettings.h"
+#include "updraft/fleet_forms/RowsModel.h"
+#include "updraft/fleet_ui/Export.h"
 #include "updraft/settings_ui/SettingForm.h"
 
 namespace updraft::fleet_ui

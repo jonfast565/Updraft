@@ -1,6 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Updraft.Style
+import Updraft.Fleet.Forms
+import Updraft.Fleet.Sessions
 
 // A macro as a form: what it is called, its steps, the chosen step's fields, and what to do with it.
 Item {

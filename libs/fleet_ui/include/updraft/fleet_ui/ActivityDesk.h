@@ -3,13 +3,14 @@
 // | Description: What happened: in this console since it started (in memory only), or what the       |
 // |              server says every admin did.                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet/AuditEntry.h"
-#include "updraft/fleet_ui/ConsoleCore.h"
-#include "updraft/fleet_ui/LiveTimer.h"
-#include "updraft/fleet_ui/RowsModel.h"
+#include "updraft/fleet_forms/LiveTimer.h"
+#include "updraft/fleet_forms/RowsModel.h"
+#include "updraft/fleet_ui/Export.h"
 
 #include <deque>
 

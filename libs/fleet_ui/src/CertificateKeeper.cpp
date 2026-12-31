@@ -1,9 +1,9 @@
 #include "updraft/fleet_ui/CertificateKeeper.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/console_core/FleetEvents.h"
 #include "updraft/fleet/ApprovalMode.h"
 #include "updraft/fleet/Rights.h"
-#include "updraft/fleet_ui/FleetEvents.h"
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/model/Signatures.h"
 #include "updraft/publish/PolicyEditor.h"
