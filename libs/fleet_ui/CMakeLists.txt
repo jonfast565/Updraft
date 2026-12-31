@@ -9,7 +9,7 @@ updraft_add_library(fleet_ui MOC
           include/updraft/fleet_ui/ChecksModel.h src/ChecksModel.cpp
           include/updraft/fleet_ui/CommandOutput.h src/CommandOutput.cpp
           include/updraft/fleet_ui/CommandsDesk.h src/CommandsDesk.cpp
-          include/updraft/fleet_ui/ComplianceDesk.h src/ComplianceDesk.cpp
+          include/updraft/fleet_ui/ComplianceDesk.h src/ComplianceDesk.cpp src/compliance/RuleFiles.cpp src/compliance/RuleFiles.h src/compliance/TickedMachines.cpp src/compliance/TickedMachines.h
           include/updraft/fleet_ui/ComplianceFigures.h include/updraft/fleet_ui/RuleList.h src/ComplianceFigures.cpp src/RuleList.cpp
           include/updraft/fleet_ui/ConfirmDesk.h src/ConfirmDesk.cpp
           include/updraft/fleet_ui/ConsoleDesk.h src/ConsoleDesk.cpp src/console/CertificateLinks.cpp src/console/CertificateLinks.h src/console/NoticeLine.cpp src/console/NoticeLine.h src/console/PageLinks.cpp src/console/PageLinks.h src/console/PageQuestions.cpp src/console/PageQuestions.h src/console/PlaceNames.cpp src/console/PlaceNames.h src/console/ServerStanding.cpp src/console/ServerStanding.h src/console/SetupGuide.cpp src/console/SetupGuide.h
@@ -30,7 +30,7 @@ updraft_add_library(fleet_ui MOC
           include/updraft/fleet_ui/MachineSettingsDesk.h src/MachineSettingsDesk.cpp src/settings/PlaceOffers.cpp src/settings/SettingPlaces.cpp src/settings/SettingsApproval.cpp src/settings/SettingStands.cpp src/Plain.cpp
           include/updraft/fleet_ui/MachineVms.h src/MachineVms.cpp
           include/updraft/fleet_ui/VmCopy.h src/VmCopy.cpp
-          include/updraft/fleet_ui/MachinesDesk.h src/MachinesDesk.cpp
+          include/updraft/fleet_ui/MachinesDesk.h src/MachinesDesk.cpp src/machines/ChosenMachines.cpp src/machines/ChosenMachines.h src/machines/ConditionSearch.cpp src/machines/ConditionSearch.h src/machines/ValueFilter.cpp src/machines/ValueFilter.h
           include/updraft/fleet_ui/NoticesDesk.h src/NoticesDesk.cpp
           include/updraft/fleet_ui/AlertsDesk.h src/AlertsDesk.cpp include/updraft/fleet_ui/HelpBoard.h src/HelpBoard.cpp
           include/updraft/fleet_ui/AlertsForm.h src/AlertsForm.cpp

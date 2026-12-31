@@ -17,8 +17,13 @@
 #include <QObject>
 #include <QSet>
 
+#include <memory>
+
 namespace updraft::fleet_ui
 {
+
+class RuleFiles;
+class TickedMachines;
 
 class ConsoleCore;
 
@@ -83,8 +88,8 @@ public:
     };
 
     using Ask = SureQuestion::Ask;
-    static constexpr qint64 kMaxImport = 4 * 1024 * 1024;
     explicit ComplianceDesk(ConsoleCore* core, QObject* parent = nullptr);
+    ~ComplianceDesk() override;
 
     void setAsk(Ask ask) { m_ask = std::move(ask); }
 
@@ -94,9 +99,9 @@ public:
 
     RowsModel* list() { return &m_list; }
 
-    RowsModel* failing() { return &m_failing; }
+    RowsModel* failing();
 
-    RowsModel* excepted() { return &m_excepted; }
+    RowsModel* excepted();
 
     RowsModel* days() { return &m_days; }
 
@@ -157,8 +162,6 @@ public:
 
     static std::optional<QJsonArray> readRules(const QByteArray& file,
                                                QString* why); // {"rules": [...]} or the rule language
-    // Theirs with ours put in by id. A rule that comes without a fix keeps the one it had.
-    static QJsonArray merged(const QJsonArray& theirs, const QJsonArray& ours, int* replaced);
 
     Q_INVOKABLE void openMachine(const QString& id) { emit machineWanted(id); }
 
@@ -169,10 +172,6 @@ signals:
 private:
     static QString count(qsizetype n) { return n == 1 ? tr("1 machine") : tr("%1 machines").arg(n); }
 
-    static QStringList keys(const RowsModel& rows);
-    static std::optional<QJsonArray> rulesOfJson(const base::Json& json, QString* why);
-    static std::optional<QJsonArray> rulesOfText(const QByteArray& file, QString* why); // in the rule language
-    static void keepActions(const QJsonObject& old, QJsonObject* mine);                 // that `mine` doesn't have
     void refresh();
     void show();
     static QVariantMap resultRow(const QJsonObject& object); // of a rule, as the server judged it
@@ -183,14 +182,14 @@ private:
     QJsonObject result() const;  // of the chosen rule, as the server judged it
     QJsonObject rule() const;    // itself
     QStringList targets() const; // those ticked, or all that fail
-    QStringList ticked(const QSet<QString>& set, const RowsModel& rows) const;
     QString names(const QStringList& machines) const;
     ConsoleCore* m_core;
     Ask m_ask;
     std::function<QString(File)> m_askPath;
     RowsModel m_list;
-    RowsModel m_failing;
-    RowsModel m_excepted;
+    std::unique_ptr<RuleFiles> m_files;
+    std::unique_ptr<TickedMachines> m_failing;
+    std::unique_ptr<TickedMachines> m_excepted;
     RowsModel m_days;
     RuleForm m_form;
     ExceptionForm m_exception;
@@ -198,8 +197,6 @@ private:
     QVariantList m_points;
     QString m_search;
     QString m_chosen;
-    QSet<QString> m_tickedFailing;
-    QSet<QString> m_tickedExcepted;
     int m_view = Failing;
     bool m_got = false;
     bool m_gotDays = false;

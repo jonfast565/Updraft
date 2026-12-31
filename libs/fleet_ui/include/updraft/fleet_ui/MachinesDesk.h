@@ -16,8 +16,14 @@
 #include <QSettings>
 #include <QTimer>
 
+#include <memory>
+
 namespace updraft::fleet_ui
 {
+
+class ChosenMachines;
+class ConditionSearch;
+class ValueFilter;
 
 // The Machines page without its window: the list with its filters, the machine or machines chosen, and what can be done
 // with them. Every action is about the machines chosen now, and says how many those are.
@@ -88,6 +94,7 @@ public:
     Q_ENUM(Column)
     static constexpr const char* kAttention = "Attention";
     explicit MachinesDesk(ConsoleCore* core, QObject* parent = nullptr);
+    ~MachinesDesk() override;
 
     MachineList* list() { return &m_list; }
 
@@ -119,27 +126,25 @@ public:
 
     const QStringList& groups() const { return m_groups; }
 
-    // The categories somebody gave values: [{id, name, values: [{tag, text}]}], where the tag is "" for any and "-" for
-    // not set.
     QVariantList categories() const;
 
-    QVariantMap values() const { return m_values; } // which value of each is looked for
+    QVariantMap values() const; // which value of each is looked for
 
     QVariantList smartGroups() const; // [{id, name}]
 
-    QString smartGroup() const { return m_smart; }
+    QString smartGroup() const;
 
     void setSmartGroup(const QString& id);
 
     const QStringList& tags() const { return m_tags; }
 
-    QString condition() const { return m_typed; }
+    QString condition() const;
 
-    QString found() const { return m_found; }
+    QString found() const;
 
-    bool wrong() const { return m_wrong; }
+    bool wrong() const;
 
-    bool stale() const { return m_stale; }
+    bool stale() const;
 
     QVariantList filters() const;
 
@@ -152,7 +157,7 @@ public:
     QString chosenText() const;
     QVariantList chosenBy() const;
 
-    int asleep() const { return int(sleepers().size()); }
+    int asleep() const;
 
     QString wakeText() const; // one machine is woken at once, several are asked about
     QString whyNotForget() const;
@@ -174,7 +179,7 @@ public:
     Q_INVOKABLE void find(const QString& condition, bool now);        // now: not after a pause in the typing
     Q_INVOKABLE QVariantMap completions(const QString& before) const; // {items, prefix}: what may come next
 
-    Q_INVOKABLE void again() { judge(); }
+    Q_INVOKABLE void again();
 
     Q_INVOKABLE void clearFilter(const QString& key);
     Q_INVOKABLE void clearFilters();
@@ -211,43 +216,24 @@ private:
     void refresh();
     void backAgain();
     void gather();
-    void judge();
-    void putFound(const QString& problem, const QStringList& ids, int undetermined); // the server's answer
-    QString asked() const; // the smart group and what was typed, as one condition
     void sortingChanged();
-    void applyValues();
-    void dropGoneValues();                       // of categories that are gone
-    QStringList tagsOf(const QString& id) const; // of a category
-    void setFound(const QString& text, bool wrong, bool stale = false);
     void follow();
-    QStringList sleepers() const;
-
     QString whyNotOne(fleet::CommandAction a) const;
 
     QJsonObject machine(const QString& id) const { return m_machines.machineAt(m_machines.rowOfId(id)); }
 
-    QStringList names(const QStringList& ids) const;
-
     ConsoleCore* m_core;
     MachinesModel m_machines;
     MachineList m_list;
+    std::unique_ptr<ConditionSearch> m_condition;
+    std::unique_ptr<ValueFilter> m_categories;
+    std::unique_ptr<ChosenMachines> m_chosen;
     MachineDetail m_detail;
     MachineAbout m_about;
-    QTimer m_typing;
     QString m_search;
     QString m_status;
     QString m_group;
     QString m_tag;
-    QString m_smart;
-    QVariantMap m_values; // category: tag, or "-"
-    // m_where: the condition the list is held to
-    QString m_typed;
-    QString m_where;
-    QString m_found;
-    QDateTime m_foundAt; // when the server last answered m_where
-    bool m_wrong = false;
-    bool m_stale = false;
-    bool m_searching = false;
     bool m_got = false;
     // in use, for the filters
     QStringList m_groups;

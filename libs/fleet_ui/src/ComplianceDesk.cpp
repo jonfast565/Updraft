@@ -2,8 +2,6 @@
 
 #include "updraft/console_core/ConsoleCore.h"
 
-#include "updraft/base/Fs.h"
-#include "updraft/base/ScratchDir.h"
 #include "updraft/console_core/ServerCalls.h"
 #include "updraft/fleet_forms/ChartItem.h"
 #include "updraft/fleet_forms/MachinesModel.h"
@@ -11,12 +9,13 @@
 #include "updraft/fleet_forms/SessionController.h"
 #include "updraft/fleet_ui/ComplianceFigures.h"
 #include "updraft/fleet_ui/RuleList.h"
-#include "updraft/qt_convert/QtBytes.h"
 #include "updraft/qt_convert/QtJson.h"
-#include "updraft/qt_convert/QtText.h"
 #include "updraft/results/FleetCsv.h"
 #include "updraft/rule_lang/RuleLanguage.h"
 #include "updraft/rule_lang/RuleParser.h"
+
+#include "compliance/RuleFiles.h"
+#include "compliance/TickedMachines.h"
 
 #include <QClipboard>
 #include <QFile>
@@ -24,8 +23,6 @@
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QPointer>
-
-#include <algorithm>
 
 namespace updraft::fleet_ui
 {
@@ -37,8 +34,9 @@ ComplianceDesk::ComplianceDesk(ConsoleCore* core, QObject* parent)
     : QObject(parent),
       m_core(core),
       m_list({ "text", "line", "tone", "rate" }),
-      m_failing({ "text", "line", "end", "ticked" }),
-      m_excepted({ "text", "line", "end", "ticked" }),
+      m_files(std::make_unique<RuleFiles>(core)),
+      m_failing(std::make_unique<TickedMachines>()),
+      m_excepted(std::make_unique<TickedMachines>()),
       m_days({ "name", "value" })
 {
     m_ask = [](const SureQuestion&, const std::function<void()>&) {}; // nobody to ask: nothing is given up
@@ -82,8 +80,8 @@ void ComplianceDesk::empty()
     m_days.put({});
     m_chosen.clear();
     m_search.clear();
-    m_tickedFailing.clear();
-    m_tickedExcepted.clear();
+    m_failing->clear();
+    m_excepted->clear();
     show();
 }
 
@@ -154,76 +152,6 @@ QVariantMap ComplianceDesk::resultRow(const QJsonObject& object)
     };
 }
 
-void ComplianceDesk::showMachines()
-{
-    const auto fill = [](RowsModel* into, const QJsonArray& machines, QSet<QString>* ticked, const auto& more)
-    {
-        QList<QVariantMap> rows;
-        QSet<QString> there;
-
-        for (const QJsonValue& v : machines)
-        {
-            const QJsonObject object = v.toObject();
-            const QString id = object.value(u"machine").toString();
-            const QString label = object.value(u"label").toString();
-
-            there << id;
-
-            QVariantMap row
-            {
-                {
-                    "key",
-                    id
-                },
-                {
-                    "text",
-                    label.isEmpty() ? tr("Machine %1").arg(id.left(8)) : label
-                },
-                {
-                    "ticked",
-                    ticked->contains(id)
-                }
-            };
-
-            row.insert(more(object));
-            rows << row;
-        }
-
-        ticked->intersect(there); // who is gone is not chosen any more
-        into->put(rows);
-    };
-
-    const QJsonObject object = result();
-
-    const auto all = [](const QJsonObject& o)
-    {
-        return QVariantMap{ { "line", o.value(u"evidence").toString() }, { "end", QString() } };
-    };
-
-    fill(&m_failing, object.value(u"failing").toArray(), &m_tickedFailing, all);
-
-    const auto showExcepted = [](const QJsonObject& o)
-    {
-        const QString by = o.value(u"by").toString();
-        QStringList line
-        {
-            o.value(u"reason").toString(), by.isEmpty() ? QString() : tr("allowed by %1").arg(by),
-            o.value(u"evidence").toString()
-        };
-
-        line.removeAll(QString());
-
-        return QVariantMap
-        {
-            { "line", line.join(QStringLiteral(" · ")) },
-            { "end", tr("Until %1").arg(o.value(u"until").toString()) }
-        };
-    };
-
-    fill(&m_excepted, object.value(u"excepted_machines").toArray(), &m_tickedExcepted, showExcepted);
-    emit changed();
-}
-
 QJsonObject ComplianceDesk::result() const
 {
     for (const QJsonValue& v : m_results)
@@ -250,6 +178,39 @@ QJsonObject ComplianceDesk::rule() const
     return {};
 }
 
+void ComplianceDesk::showMachines()
+{
+    const QJsonObject object = result();
+
+    const auto all = [](const QJsonObject& o)
+    {
+        return QVariantMap{ { "line", o.value(u"evidence").toString() }, { "end", QString() } };
+    };
+
+    m_failing->put(object.value(u"failing").toArray(), all);
+
+    const auto showExcepted = [](const QJsonObject& o)
+    {
+        const QString by = o.value(u"by").toString();
+        QStringList line
+        {
+            o.value(u"reason").toString(), by.isEmpty() ? QString() : tr("allowed by %1").arg(by),
+            o.value(u"evidence").toString()
+        };
+
+        line.removeAll(QString());
+
+        return QVariantMap
+        {
+            { "line", line.join(QStringLiteral(" · ")) },
+            { "end", tr("Until %1").arg(o.value(u"until").toString()) }
+        };
+    };
+
+    m_excepted->put(object.value(u"excepted_machines").toArray(), showExcepted);
+    emit changed();
+}
+
 void ComplianceDesk::setSearch(const QString& s)
 {
     m_search = s;
@@ -264,8 +225,8 @@ void ComplianceDesk::choose(const QString& rule)
     }
 
     m_chosen = rule;
-    m_tickedFailing.clear();
-    m_tickedExcepted.clear();
+    m_failing->clear();
+    m_excepted->clear();
     m_points.clear();
     m_days.put({});
     m_gotDays = false;
@@ -393,37 +354,12 @@ QStringList ComplianceDesk::views() const
         return n > 0 ? tr("%1 (%2)").arg(name).arg(n) : name;
     };
 
-    return { with(tr("Failing"), m_failing.count()), with(tr("Excepted"), m_excepted.count()), tr("History") };
-}
-
-QStringList ComplianceDesk::keys(const RowsModel& rows)
-{
-    QStringList out;
-
-    for (const QVariantMap& r : rows.rows())
-    {
-        out << r.value("key").toString();
-    }
-
-    return out;
-}
-
-QStringList ComplianceDesk::ticked(const QSet<QString>& set, const RowsModel& rows) const
-{
-    QStringList out = keys(rows);
-
-    const auto isGone = [&](const QString& id)
-    {
-        return !set.contains(id);
-    };
-
-    out.removeIf(isGone);
-    return out;
+    return { with(tr("Failing"), m_failing->count()), with(tr("Excepted"), m_excepted->count()), tr("History") };
 }
 
 QStringList ComplianceDesk::targets() const
 {
-    return m_tickedFailing.isEmpty() ? keys(m_failing) : ticked(m_tickedFailing, m_failing);
+    return m_failing->ticks() == 0 ? m_failing->all() : m_failing->ticked();
 }
 
 void ComplianceDesk::tick(const QString& machine)
@@ -433,45 +369,40 @@ void ComplianceDesk::tick(const QString& machine)
         return;
     }
 
-    QSet<QString>& set = m_view == Failing ? m_tickedFailing : m_tickedExcepted;
-    if (!set.remove(machine))
-    {
-        set << machine;
-    }
-
+    (m_view == Failing ? m_failing : m_excepted)->tick(machine);
     showMachines();
 }
 
 QString ComplianceDesk::fixText() const
 {
-    if (m_failing.count() == 0)
+    if (m_failing->count() == 0)
     {
         return tr("Run fix…");
     }
 
-    return m_tickedFailing.isEmpty() ? tr("Run fix on %1 failing…").arg(m_failing.count())
-                                     : tr("Run fix on %1 selected…").arg(m_tickedFailing.size());
+    return m_failing->ticks() == 0 ? tr("Run fix on %1 failing…").arg(m_failing->count())
+                                   : tr("Run fix on %1 selected…").arg(m_failing->ticks());
 }
 
 QString ComplianceDesk::sendText() const
 {
-    if (m_failing.count() == 0)
+    if (m_failing->count() == 0)
     {
         return tr("Send…");
     }
 
-    return m_tickedFailing.isEmpty() ? tr("Send to %1 failing…").arg(m_failing.count())
-                                     : tr("Send to %1 selected…").arg(m_tickedFailing.size());
+    return m_failing->ticks() == 0 ? tr("Send to %1 failing…").arg(m_failing->count())
+                                   : tr("Send to %1 selected…").arg(m_failing->ticks());
 }
 
 QString ComplianceDesk::exceptText() const
 {
-    return m_tickedFailing.isEmpty() ? tr("Except…") : tr("Except %1 selected…").arg(m_tickedFailing.size());
+    return m_failing->ticks() == 0 ? tr("Except…") : tr("Except %1 selected…").arg(m_failing->ticks());
 }
 
 QString ComplianceDesk::endText() const
 {
-    return m_tickedExcepted.size() < 2 ? tr("End exception…") : tr("End %1 exceptions…").arg(m_tickedExcepted.size());
+    return m_excepted->ticks() < 2 ? tr("End exception…") : tr("End %1 exceptions…").arg(m_excepted->ticks());
 }
 
 QString ComplianceDesk::whyNot() const
@@ -481,21 +412,21 @@ QString ComplianceDesk::whyNot() const
 
 QString ComplianceDesk::whyNotAct() const
 {
-    return !whyNot().isEmpty() ? whyNot() : m_failing.count() == 0 ? tr("No machine fails.") : QString();
+    return !whyNot().isEmpty() ? whyNot() : m_failing->count() == 0 ? tr("No machine fails.") : QString();
 }
 
 QString ComplianceDesk::whyNotExcept() const
 {
-    return !whyNotAct().isEmpty()      ? whyNotAct()
-           : m_tickedFailing.isEmpty() ? tr("Tick the machines to except.")
-                                       : QString();
+    return !whyNotAct().isEmpty()    ? whyNotAct()
+           : m_failing->ticks() == 0 ? tr("Tick the machines to except.")
+                                     : QString();
 }
 
 QString ComplianceDesk::whyNotEnd() const
 {
-    return !whyNot().isEmpty()          ? whyNot()
-           : m_tickedExcepted.isEmpty() ? tr("Tick the machines whose exception ends.")
-                                        : QString();
+    return !whyNot().isEmpty()        ? whyNot()
+           : m_excepted->ticks() == 0 ? tr("Tick the machines whose exception ends.")
+                                      : QString();
 }
 
 QString ComplianceDesk::names(const QStringList& machines) const
@@ -551,7 +482,7 @@ void ComplianceDesk::endException()
         return;
     }
 
-    const QStringList machines = ticked(m_tickedExcepted, m_excepted);
+    const QStringList machines = m_excepted->ticked();
 
     const auto endExceptions = [this, rule = m_chosen, machines]
     {
@@ -707,202 +638,6 @@ void ComplianceDesk::remove()
           std::move(removeRule));
 }
 
-std::optional<QJsonArray> ComplianceDesk::readRules(const QByteArray& file, QString* why)
-{
-    const auto json = file.trimmed().startsWith('{') ? base::Json::parse(file.toStdString()) : std::nullopt;
-    const auto rules = json ? rulesOfJson(*json, why) : rulesOfText(file, why);
-
-    if (!rules)
-    {
-        return std::nullopt;
-    }
-
-    if (rules->isEmpty())
-    {
-        *why = tr("There are no rules in it.");
-
-        return std::nullopt;
-    }
-
-    QSet<QString> ids;
-    for (const QJsonValue& rule : *rules)
-    {
-        const QString id = rule[u"id"].toString();
-
-        if (ids.contains(id))
-        {
-            *why = tr("It has two rules with the id %1.").arg(id);
-
-            return std::nullopt;
-        }
-
-        ids << id;
-    }
-
-    return rules;
-}
-
-std::optional<QJsonArray> ComplianceDesk::rulesOfJson(const base::Json& json, QString* why)
-{
-    if (!json["rules"].isArray())
-    {
-        *why = tr("There is no list of rules in it.");
-
-        return std::nullopt;
-    }
-
-    QJsonArray out;
-
-    for (const base::Json& rule : json["rules"].array())
-    {
-        std::string reason;
-        const auto parsed = RuleParser::fromJson(rule, &reason);
-
-        if (!parsed)
-        {
-            *why = tr("Rule %1 (%2): %3")
-                       .arg(out.size() + 1)
-                       .arg(QString::fromStdString(rule["id"].asString()), RuleForm::said(reason));
-
-            return std::nullopt;
-        }
-
-        out << QtJson::toQt(RuleParser::toJson(*parsed));
-    }
-
-    return out;
-}
-
-std::optional<QJsonArray> ComplianceDesk::rulesOfText(const QByteArray& file, QString* why)
-{
-    const auto parsed = fleet::RuleLanguage::parse(file.toStdString());
-
-    if (!parsed.ok())
-    {
-        *why = tr("Line %1, column %2: %3")
-                   .arg(parsed.errors.front().line)
-                   .arg(parsed.errors.front().column)
-                   .arg(QString::fromStdString(parsed.errors.front().message));
-
-        return std::nullopt;
-    }
-
-    QJsonArray out;
-
-    for (const auto& rule : parsed.rules)
-    {
-        out << QtJson::toQt(RuleParser::toJson(rule));
-    }
-
-    return out;
-}
-
-QJsonArray ComplianceDesk::merged(const QJsonArray& theirs, const QJsonArray& ours, int* replaced)
-{
-    QJsonArray out = theirs;
-
-    for (const QJsonValue& value : ours)
-    {
-        QJsonObject mine = value.toObject();
-
-        const auto matches = [&](const QJsonValue& rule)
-        {
-            return rule[u"id"] == mine.value(u"id");
-        };
-
-        const auto at = std::ranges::find_if(out, matches);
-
-        if (at == out.end())
-        {
-            out << mine;
-            continue;
-        }
-
-        keepActions((*at).toObject(), &mine);
-
-        *at = mine;
-
-        ++*replaced;
-    }
-
-    return out;
-}
-
-void ComplianceDesk::keepActions(const QJsonObject& old, QJsonObject* mine)
-{
-    for (const QString& kept : { QStringLiteral("fix"), QStringLiteral("notice") })
-    {
-        if (old.contains(kept) && !mine->contains(kept))
-        {
-            mine->insert(kept, old.value(kept));
-        }
-    }
-}
-
-void ComplianceDesk::importRules()
-{
-    if (!m_core->operatorOrSay())
-    {
-        return;
-    }
-
-    const QString path = m_askPath(ImportFile);
-
-    if (path.isEmpty())
-    {
-        return;
-    }
-
-    QFile file(path);
-
-    if (!file.open(QIODevice::ReadOnly))
-    {
-        return m_core->showNotice(tr("That file can't be read: %1").arg(file.errorString()), Tone::Danger);
-    }
-
-    if (file.size() > kMaxImport)
-    {
-        return m_core->showNotice(tr("That file is too large for rules."), Tone::Danger);
-    }
-
-    QString why;
-    const auto rules = readRules(file.readAll(), &why);
-
-    if (!rules)
-    {
-        return m_core->showNotice(tr("Those rules can't be imported. %1").arg(why), Tone::Danger);
-    }
-
-    int replaced = 0;
-
-    merged(m_core->rules(), *rules, &replaced);
-
-    const int added = int(rules->size()) - replaced;
-
-    const auto addRules = [this, mine = *rules]
-    {
-        int n = 0;
-
-        m_core->saveRules(merged(m_core->rules(), mine, &n)); // onto the rules as they are by now
-    };
-
-    m_ask(
-    {
-        rules->size() == 1 ? tr("Import 1 rule?") : tr("Import %1 rules?").arg(rules->size()),
-        tr("Adds %1 and replaces %2. The other rules stay.").arg(added).arg(replaced), tr("Import")
-    },
-          addRules);
-}
-
-void ComplianceDesk::exportRules()
-{
-    const QByteArray json = QJsonDocument(QJsonObject{ { "rules", m_core->rules() } }).toJson(QJsonDocument::Indented);
-    if (const QString path = m_askPath(RulesFile); !path.isEmpty())
-    {
-        m_core->saveCsv(path, json.toStdString());
-    }
-}
-
 void ComplianceDesk::exportResults()
 {
     const std::string csv = results::FleetCsv::compliance(QtJson::fromQt(m_results)); // as shown when it was asked for
@@ -912,16 +647,54 @@ void ComplianceDesk::exportResults()
     }
 }
 
-void ComplianceDesk::copyRules()
-{
-    QGuiApplication::clipboard()->setText(
-        QString::fromUtf8(QJsonDocument(QJsonObject{ { "rules", m_core->rules() } }).toJson(QJsonDocument::Indented)));
-    m_core->showNotice(tr("Copied the rules as JSON."), Tone::Success);
-}
-
 void ComplianceDesk::retry()
 {
     m_core->client()->refresh();
+}
+
+ComplianceDesk::~ComplianceDesk() = default;
+
+RowsModel* ComplianceDesk::failing()
+{
+    return m_failing->rows();
+}
+
+RowsModel* ComplianceDesk::excepted()
+{
+    return m_excepted->rows();
+}
+
+std::optional<QJsonArray> ComplianceDesk::readRules(const QByteArray& file, QString* why)
+{
+    return RuleFiles::read(file, why);
+}
+
+void ComplianceDesk::importRules()
+{
+    if (!m_core->operatorOrSay())
+    {
+        return;
+    }
+
+    if (const QString path = m_askPath(ImportFile); !path.isEmpty())
+    {
+        m_files->take(path, m_ask);
+    }
+}
+
+void ComplianceDesk::exportRules()
+{
+    const auto askPath = [this]
+    {
+        return m_askPath(RulesFile);
+    };
+
+    m_files->save(askPath);
+}
+
+void ComplianceDesk::copyRules()
+{
+    m_files->copy();
 }
 
 } // namespace updraft::fleet_ui
