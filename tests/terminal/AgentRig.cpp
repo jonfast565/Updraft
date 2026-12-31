@@ -3,7 +3,7 @@
 #include "support/Joined.h"
 #include "support/TestLoop.h"
 #include "support/TestUtil.h"
-#include "updraft/agent/TerminalBroker.h"
+#include "updraft/agent_sessions/TerminalBroker.h"
 #include "updraft/fleet/CommandBuilder.h"
 
 using namespace updraft;

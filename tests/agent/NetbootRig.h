@@ -3,13 +3,13 @@
 // | Description: A boot server on 127.0.0.1 with a downloads folder holding a kernel and an initrd,  |
 // |              and what it reported.                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/TempDir.h"
 #include "support/TestLoop.h"
 #include "support/Wait.h"
-#include "updraft/agent/BootServer.h"
+#include "updraft/agent_work/BootServer.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 

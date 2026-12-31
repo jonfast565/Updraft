@@ -4,11 +4,11 @@
 // |              owner's agent.json, which is never written, and the newest trust file of that root, |
 // |              or of one that followed it, which is kept in the state database.                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Json.h"
 #include "updraft/fleet/ApprovedBy.h"
 #include "updraft/model/Trust.h"

@@ -2,12 +2,12 @@
 // | File:        ProxmoxSetupServer.h                                                                |
 // | Description: A Proxmox VE server: its files in a folder, and what its tools say and do.          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/RootText.h"
 #include "support/TempDir.h"
-#include "updraft/agent/ProxmoxSetup.h"
+#include "updraft/agent_work/ProxmoxSetup.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 

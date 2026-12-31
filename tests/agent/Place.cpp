@@ -1,8 +1,8 @@
 #include "Place.h"
 
 #include "Fixture.h"
-#include "updraft/agent/ExternalInstaller.h"
-#include "updraft/agent/ExternalResult.h"
+#include "updraft/agent_run/ExternalInstaller.h"
+#include "updraft/agent_run/ExternalResult.h"
 
 #include <string>
 #include <vector>

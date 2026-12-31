@@ -2,7 +2,7 @@
 // | File:        OwnRights.h                                                                         |
 // | Description: Lets the person at the machine get or ask for administrator rights for a time.      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Whoever sits at this machine as its administrator for a time: at once when an administrator allowed that account
@@ -12,12 +12,13 @@
 //            becomeAdmin {minutes, reason}, endRights, askForRights {minutes, reason}
 //   event  : rightsChanged
 
-#include "updraft/agent/AdminTerms.h"
-#include "updraft/agent/AgentConfig.h"
-#include "updraft/agent/BackgroundFact.h"
+#include "updraft/agent/Export.h"
 #include "updraft/agent/HelpKeeper.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/ipc/Peer.h"
 #include "updraft/ipc/Server.h"
+#include "updraft/machine_care/AdminTerms.h"
+#include "updraft/machine_facts/BackgroundFact.h"
 
 #include <functional>
 #include <map>

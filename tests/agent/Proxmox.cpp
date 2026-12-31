@@ -1,10 +1,10 @@
 #include "Proxmox.h"
 
 #include "support/TestLoop.h"
-#include "updraft/agent/OwnedVm.h"
-#include "updraft/agent/VmRunner.h"
+#include "updraft/agent_work/VmRunner.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
+#include "updraft/machine_facts/OwnedVm.h"
 
 #include <cstdlib>
 #include <string>

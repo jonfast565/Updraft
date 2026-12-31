@@ -2,12 +2,12 @@
 // | File:        BootHelperAgent.h                                                                   |
 // | Description: An agent's boot server that works through root's boot helper on a given socket.     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/TempDir.h"
 #include "support/Wait.h"
-#include "updraft/agent/BootServer.h"
+#include "updraft/agent_work/BootServer.h"
 #include "updraft/base/Time.h"
 
 #include <optional>

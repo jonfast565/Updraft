@@ -4,7 +4,7 @@
 #include "MachineRegisterBench.h"
 #include "support/TempDir.h"
 #include "support/TestFleet.h"
-#include "updraft/agent/MachineIdentity.h"
+#include "updraft/agent_config/MachineIdentity.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/certs/EnrolledMachine.h"

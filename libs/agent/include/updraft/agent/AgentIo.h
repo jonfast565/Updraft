@@ -5,7 +5,7 @@
 // | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/SessionAccess.h"
+#include "updraft/agent_sessions/SessionAccess.h"
 #include "updraft/io/HttpClient.h"
 #include "updraft/io/Reactor.h"
 #include "updraft/manage/Machine.h"

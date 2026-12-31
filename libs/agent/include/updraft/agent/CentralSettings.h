@@ -3,12 +3,12 @@
 // | Description: The settings the fleet made for this machine (<state>/settings.json), over the ones |
 // |              in its own agent.json, whose `locks` win.                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
 #include "updraft/agent/MachineCopy.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/model/SettingsKeeper.h"

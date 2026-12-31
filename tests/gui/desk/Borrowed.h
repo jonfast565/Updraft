@@ -2,10 +2,10 @@
 // | File:        Borrowed.h                                                                          |
 // | Description: The controller owns its desktop; this one only passes everything on to the rig's.   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/AgentConfig.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/desk/TestDesktop.h"
 
 #include <cmath>

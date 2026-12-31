@@ -5,13 +5,13 @@
 #include "support/RootText.h"
 #include "support/TempDir.h"
 #include "support/Test.h"
-#include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/CentralSettings.h"
 #include "updraft/agent/Enrolment.h"
 #include "updraft/agent/OwnFile.h"
 #include "updraft/agent/SettingChoices.h"
 #include "updraft/agent/SettingsEndpoint.h"
 #include "updraft/agent/SettingValues.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -102,8 +102,8 @@ public:
         const auto known = knownWords();
         for (const char* file :
         {
-            "libs/agent/src/AgentConfig.cpp", "libs/agent/src/NetbootConfig.cpp", "libs/agent/src/NearbyConfig.cpp",
-            "libs/boot_net/src/BootNetwork.cpp"
+            "libs/agent_config/src/AgentConfig.cpp", "libs/agent_config/src/NetbootConfig.cpp",
+            "libs/agent_config/src/NearbyConfig.cpp", "libs/boot_net/src/BootNetwork.cpp"
         })
         {
             std::string text = read(std::string(UPDRAFT_SOURCE_DIR "/") + file);

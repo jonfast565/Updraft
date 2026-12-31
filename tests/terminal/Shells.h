@@ -3,10 +3,10 @@
 // | Description: The shells that terminal tests start: the system's plain one, with its home in a    |
 // |              given folder.                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/ExternalInstaller.h"
+#include "updraft/agent_run/ExternalInstaller.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Platform.h"
 #include "updraft/base/Text.h"

@@ -17,7 +17,7 @@
 #include "support/TestLoop.h"
 #include "support/TestUtil.h"
 #include "support/Wait.h"
-#include "updraft/agent/ScriptSecrecy.h"
+#include "updraft/agent_run/ScriptSecrecy.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/ScratchDir.h"
 #include "updraft/fleet/CommandCodec.h"

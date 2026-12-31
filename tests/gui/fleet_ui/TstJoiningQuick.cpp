@@ -5,7 +5,7 @@
 #include "JoiningQuickBench.h"
 #include "support/RootText.h"
 #include "support/ThisComputer.h"
-#include "updraft/agent/AgentConfig.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/console_core/JoinDesk.h"
 #include "updraft/fleet_forms/FleetSorting.h"
 #include "updraft/keys/KeyRing.h"

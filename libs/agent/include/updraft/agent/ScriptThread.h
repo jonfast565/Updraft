@@ -6,10 +6,10 @@
 // | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/AgentConfig.h"
-#include "updraft/agent/CommandReports.h"
 #include "updraft/agent/Export.h"
-#include "updraft/agent/ScriptResult.h"
+#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_run/CommandReports.h"
+#include "updraft/agent_run/ScriptResult.h"
 #include "updraft/fleet/ApprovedBy.h"
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet/Script.h"

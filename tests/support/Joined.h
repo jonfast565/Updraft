@@ -3,7 +3,7 @@
 // | Description: A machine that has joined its fleet without a server: its key is where an agent     |
 // |              looks for it.                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A machine that has joined its fleet, without a server: its key is in a state folder where an agent looks for it.
@@ -15,7 +15,7 @@
 #include "Suite.h"
 #include "Teardowns.h"
 #include "Test.h"
-#include "updraft/agent/MachineIdentity.h"
+#include "updraft/agent_config/MachineIdentity.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"

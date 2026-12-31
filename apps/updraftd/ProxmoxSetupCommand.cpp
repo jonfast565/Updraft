@@ -1,6 +1,6 @@
 #include "ProxmoxSetupCommand.h"
 
-#include "updraft/agent/ProxmoxSetup.h"
+#include "updraft/agent_work/ProxmoxSetup.h"
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/TrustedPath.h"

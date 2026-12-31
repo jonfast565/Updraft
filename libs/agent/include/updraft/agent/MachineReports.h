@@ -7,16 +7,16 @@
 // | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/AccountKeeper.h"
-#include "updraft/agent/AgentConfig.h"
-#include "updraft/agent/BackgroundFact.h"
 #include "updraft/agent/Export.h"
-#include "updraft/agent/PostureRunner.h"
-#include "updraft/agent/TelemetryCollector.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/SystemStats.h"
 #include "updraft/base/Time.h"
 #include "updraft/io/Scheduler.h"
+#include "updraft/machine_care/AccountKeeper.h"
+#include "updraft/machine_facts/BackgroundFact.h"
+#include "updraft/machine_facts/PostureRunner.h"
+#include "updraft/machine_facts/TelemetryCollector.h"
 #include "updraft/model/DiskReport.h"
 #include "updraft/model/SystemReport.h"
 

@@ -3,7 +3,7 @@
 // | Description: What the person at the machine may see and do for themselves, such as health,       |
 // |              services and help.                                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // What whoever sits at this machine may see and do for themselves, over the socket ordinary users reach
@@ -14,14 +14,14 @@
 //            and those of HelpKeeper and OwnRights
 //   events : healthChanged, servicesChanged, helpChanged, rightsChanged
 
-#include "updraft/agent/AgentConfig.h"
-#include "updraft/agent/BackgroundFact.h"
-#include "updraft/agent/DiskCollector.h"
 #include "updraft/agent/Export.h"
 #include "updraft/agent/HelpKeeper.h"
 #include "updraft/agent/OwnRights.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/SystemStats.h"
 #include "updraft/ipc/Server.h"
+#include "updraft/machine_facts/BackgroundFact.h"
+#include "updraft/machine_facts/DiskCollector.h"
 #include "updraft/manage/Machine.h"
 
 #include <functional>

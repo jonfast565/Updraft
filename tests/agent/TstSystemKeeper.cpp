@@ -13,11 +13,11 @@
 #include "updraft/agent/AgentEngine.h"
 #include "updraft/agent/AgentIo.h"
 #include "updraft/agent/CentralSettings.h"
-#include "updraft/agent/FilePart.h"
-#include "updraft/agent/ServicePart.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/io/EventLoop.h"
+#include "updraft/machine_care/FilePart.h"
+#include "updraft/machine_care/ServicePart.h"
 #include "updraft/uds/Files.h"
 
 #include <algorithm>

@@ -3,11 +3,11 @@
 // | Description: What the script runner gave back in a test: the result and the output chunks as     |
 // |              they came.                                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/ScriptChunk.h"
-#include "updraft/agent/ScriptResult.h"
+#include "updraft/agent_run/ScriptChunk.h"
+#include "updraft/agent_run/ScriptResult.h"
 
 #include <string>
 #include <vector>

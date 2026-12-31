@@ -2,8 +2,8 @@
 
 #include "updraft/agent/CentralSettings.h"
 #include "updraft/agent/Joining.h"
-#include "updraft/agent/MachineIdentity.h"
 #include "updraft/agent/OwnFile.h"
+#include "updraft/agent_config/MachineIdentity.h"
 #include "updraft/base/Arch.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"

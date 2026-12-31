@@ -5,9 +5,9 @@
 #include "OwnPartsMachine.h"
 #include "OwnPartsRunning.h"
 #include "updraft/agent/ConsoleNeeds.h"
-#include "updraft/agent/OpenPrograms.h"
-#include "updraft/agent/OwnParts.h"
-#include "updraft/agent/SessionApp.h"
+#include "updraft/agent_install/OwnParts.h"
+#include "updraft/agent_run/OpenPrograms.h"
+#include "updraft/agent_sessions/SessionApp.h"
 #include "updraft/base/Fs.h"
 #include "updraft/uds/Registry.h"
 

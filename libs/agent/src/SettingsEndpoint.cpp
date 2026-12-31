@@ -1,10 +1,10 @@
 #include "updraft/agent/SettingsEndpoint.h"
 
 #include "updraft/agent/CentralSettings.h"
-#include "updraft/agent/ConsoleUser.h"
 #include "updraft/agent/DeskEndpoint.h"
 #include "updraft/agent/OwnFile.h"
 #include "updraft/agent/SettingValues.h"
+#include "updraft/agent_sessions/ConsoleUser.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"

@@ -1,7 +1,7 @@
 #include "updraft/agent/AgentService.h"
 
-#include "updraft/agent/ComputerProbe.h"
 #include "updraft/agent/ServiceIo.h"
+#include "updraft/machine_facts/ComputerProbe.h"
 
 #include "updraft/ipc/ServerCheck.h"
 

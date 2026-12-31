@@ -4,14 +4,14 @@
 #include "FakeLinux.h"
 #include "support/TempDir.h"
 #include "support/Test.h"
-#include "updraft/agent/BlockDevices.h"
-#include "updraft/agent/Posture.h"
-#include "updraft/agent/PostureCollector.h"
-#include "updraft/agent/PostureParser.h"
-#include "updraft/agent/PostureRunner.h"
-#include "updraft/agent/TelemetryCollector.h"
 #include "updraft/base/Text.h"
 #include "updraft/io/EventLoop.h"
+#include "updraft/machine_facts/BlockDevices.h"
+#include "updraft/machine_facts/Posture.h"
+#include "updraft/machine_facts/PostureCollector.h"
+#include "updraft/machine_facts/PostureParser.h"
+#include "updraft/machine_facts/PostureRunner.h"
+#include "updraft/machine_facts/TelemetryCollector.h"
 
 #include <chrono>
 #include <map>

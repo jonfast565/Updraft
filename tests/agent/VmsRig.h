@@ -2,13 +2,13 @@
 // | File:        VmsRig.h                                                                            |
 // | Description: A virtual machine runner with pretend hosts in place of Fusion, UTM and Proxmox.    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "FakeHost.h"
 #include "support/TempDir.h"
 #include "support/Test.h"
-#include "updraft/agent/VmRunner.h"
+#include "updraft/agent_work/VmRunner.h"
 
 #include <map>
 #include <memory>

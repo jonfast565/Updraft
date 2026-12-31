@@ -1,6 +1,6 @@
 #include "FuzzSupport.h"
 #include "support/Test.h"
-#include "updraft/agent/PackageRunner.h"
+#include "updraft/agent_work/PackageRunner.h"
 #include "updraft/fleet/Packages.h"
 #include "updraft/os_packages/Apt.h"
 #include "updraft/os_packages/Dnf.h"

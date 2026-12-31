@@ -3,11 +3,9 @@
 #include "support/TempDir.h"
 #include "support/Test.h"
 #include "TelemetryFakeTarget.h"
-#include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/CommandExecutor.h"
-#include "updraft/agent/GuestProbe.h"
 #include "updraft/agent/ReportFacts.h"
-#include "updraft/agent/TelemetryCollector.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Arch.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
@@ -16,6 +14,8 @@
 #include "updraft/base/Platform.h"
 #include "updraft/base/SystemStats.h"
 #include "updraft/base/Text.h"
+#include "updraft/machine_facts/GuestProbe.h"
+#include "updraft/machine_facts/TelemetryCollector.h"
 
 #include <map>
 #include <string>

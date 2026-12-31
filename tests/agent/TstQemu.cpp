@@ -3,7 +3,7 @@
 #include "Qemu.h"
 #include "support/TempDir.h"
 #include "support/Test.h"
-#include "updraft/agent/VmRunner.h"
+#include "updraft/agent_work/VmRunner.h"
 #include "updraft/base/Arch.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"

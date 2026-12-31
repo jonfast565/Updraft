@@ -8,8 +8,8 @@
 #pragma once
 #include "FakeApt.h"
 #include "Gate.h"
-#include "updraft/agent/PackageJob.h"
-#include "updraft/agent/PackageRunner.h"
+#include "updraft/agent_work/PackageJob.h"
+#include "updraft/agent_work/PackageRunner.h"
 
 #include <cstdlib>
 #include <map>

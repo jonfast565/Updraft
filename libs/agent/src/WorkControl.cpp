@@ -3,10 +3,10 @@
 // happened. An install stops only where it can roll back; a running package manager, vendor installer or hypervisor
 // tool is never cut off part-way.
 #include "updraft/agent/AgentEngine.h"
-#include "updraft/agent/InstallDesk.h"
-#include "updraft/agent/PackageDesk.h"
 #include "updraft/agent/ScriptThread.h"
-#include "updraft/agent/VmDesk.h"
+#include "updraft/agent_install/InstallDesk.h"
+#include "updraft/agent_work/PackageDesk.h"
+#include "updraft/agent_work/VmDesk.h"
 
 #include "updraft/base/Process.h"
 

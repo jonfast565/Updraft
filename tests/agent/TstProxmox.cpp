@@ -6,10 +6,10 @@
 #include "support/Test.h"
 #include "support/TestHttpServer.h"
 #include "support/TestLoop.h"
-#include "updraft/agent/OwnedVm.h"
-#include "updraft/agent/VmRunner.h"
+#include "updraft/agent_work/VmRunner.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/machine_facts/OwnedVm.h"
 #include "updraft/vm_hosts/ProxmoxHost.h"
 
 #include <cstdlib>

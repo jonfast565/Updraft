@@ -3,14 +3,14 @@
 // | Description: A host serving one image, an agent's downloads folder and the fetcher's output and  |
 // |              result.                                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/StaticHost.h"
 #include "support/TempDir.h"
 #include "support/TestLoop.h"
-#include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/FileFetcher.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/io_curl/CurlHttpClient.h"
 
 #include <optional>

@@ -4,14 +4,14 @@
 // |              on a thread of its own, then handed over as chunks of the command's output (stream  |
 // |              "file", base64), which wait in the outbox like any other report.                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
-#include "updraft/agent/MachineIdentity.h"
-#include "updraft/agent/ScriptChunk.h"
-#include "updraft/agent/VmRunner.h"
+#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_config/MachineIdentity.h"
+#include "updraft/agent_run/ScriptChunk.h"
+#include "updraft/agent_work/VmRunner.h"
 #include "updraft/fleet/Collect.h"
 #include "updraft/io/EventLoop.h"
 

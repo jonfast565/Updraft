@@ -4,11 +4,11 @@
 // |              the screen, whatever else the owner switched off, since it is where they would      |
 // |              switch it on again.                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/ipc/Server.h"
 #include "updraft/model/SystemReport.h"
 

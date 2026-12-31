@@ -3,8 +3,8 @@
 #include "support/StaticHost.h"
 #include "support/TestLoop.h"
 #include "support/Wait.h"
-#include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/FileFetcher.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 

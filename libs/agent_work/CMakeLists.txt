@@ -1,0 +1,10 @@
+updraft_add_library(agent_work
+  SOURCES
+ src/VmDesk.cpp include/updraft/agent_work/VmDesk.h src/NetbootDesk.cpp include/updraft/agent_work/NetbootDesk.h src/PackageDesk.cpp include/updraft/agent_work/PackageDesk.h src/PackageJob.cpp include/updraft/agent_work/PackageJob.h src/PackageRunner.cpp include/updraft/agent_work/PackageRunner.h src/PackageProducts.cpp include/updraft/agent_work/PackageProducts.h src/VmRunner.cpp include/updraft/agent_work/VmRunner.h src/BootFiles.cpp src/NetbootPlan.cpp include/updraft/agent_work/BootFiles.h include/updraft/agent_work/NetbootPlan.h src/BootServer.cpp src/HelperLink.cpp include/updraft/agent_work/HelperLink.h include/updraft/agent_work/BootServer.h
+
+
+
+
+          src/ProxmoxSetup.cpp include/updraft/agent_work/ProxmoxSetup.h
+  PUBLIC_LIBS Updraft::base Updraft::agent_run Updraft::machine_facts Updraft::agent_config Updraft::fleet Updraft::os_packages Updraft::vm_hosts Updraft::model Updraft::state
+              Updraft::ipc Updraft::boot_net Updraft::io Updraft::httpserver)

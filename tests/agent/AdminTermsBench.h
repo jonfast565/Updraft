@@ -3,13 +3,13 @@
 // | Description: A test setup for timed administrator rights, with a made-up computer and a clock    |
 // |              and boot mark to move.                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "FakeComputer.h"
 #include "support/Test.h"
 #include "support/Wait.h"
-#include "updraft/agent/AdminTerms.h"
+#include "updraft/machine_care/AdminTerms.h"
 
 using namespace updraft;
 using namespace updraft::agent;

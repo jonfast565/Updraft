@@ -2,11 +2,11 @@
 // | File:        Enrolment.h                                                                         |
 // | Description: `updraftd enrol`: a machine joins its fleet by a code.                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/io/HttpClient.h"
 #include "updraft/model/HomeFleet.h"
 

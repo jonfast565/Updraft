@@ -3,10 +3,11 @@
 // | Description: Joins this machine to its fleet server with a code, and renews its key when it is   |
 // |              due.                                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/MachineIdentity.h"
+#include "updraft/agent/Export.h"
+#include "updraft/agent_config/MachineIdentity.h"
 #include "updraft/base/Result.h"
 #include "updraft/io/HttpClient.h"
 

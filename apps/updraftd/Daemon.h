@@ -6,11 +6,11 @@
 // | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/AgentConfig.h"
-#include "updraft/agent/ServiceSpec.h"
-#include "updraft/agent/SessionAccess.h"
+#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_sessions/SessionAccess.h"
 #include "updraft/base/CommandLine.h"
 #include "updraft/io/EventLoop.h"
+#include "updraft/machine_care/ServiceSpec.h"
 #include "updraft/state/StateDb.h"
 
 #include <csignal>

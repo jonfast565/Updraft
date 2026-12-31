@@ -164,6 +164,13 @@ add_subdirectory(libs/accounts)
 add_subdirectory(libs/mcp)
 add_subdirectory(libs/os_packages)   # apt, dnf, zypper, brew, winget, ...: a class for each
 add_subdirectory(libs/vm_hosts)   # Fusion, libvirt, Hyper-V, Proxmox, ...: a class for each
+add_subdirectory(libs/agent_config)   # the agent's file and who the machine is
+add_subdirectory(libs/machine_facts)   # what a machine reports
+add_subdirectory(libs/machine_care)   # accounts, services, kept settings
+add_subdirectory(libs/agent_run)   # scripts and vendors' installers
+add_subdirectory(libs/agent_install)   # InstallDesk and its parts
+add_subdirectory(libs/agent_work)   # network boot, VMs, system packages
+add_subdirectory(libs/agent_sessions)   # desktop, terminal, services and logs
 add_subdirectory(libs/agent)
 add_subdirectory(libs/client)
 add_subdirectory(libs/fleet)

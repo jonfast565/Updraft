@@ -2,10 +2,10 @@
 // | File:        ProxmoxSetupCommand.h                                                               |
 // | Description: updraftd proxmox-setup ...: takes the arguments after "proxmox-setup".              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/ProxmoxSetup.h"
+#include "updraft/agent_work/ProxmoxSetup.h"
 #include "updraft/base/CommandLine.h"
 
 #include <string>

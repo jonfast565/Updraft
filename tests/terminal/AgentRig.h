@@ -2,12 +2,12 @@
 // | File:        AgentRig.h                                                                          |
 // | Description: An agent's terminal broker on a test relay, with what it reported and noted down.   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Rig.h"
 #include "Shells.h"
-#include "updraft/agent/TerminalBroker.h"
+#include "updraft/agent_sessions/TerminalBroker.h"
 
 #include <cmath>
 #include <map>

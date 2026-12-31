@@ -1,6 +1,6 @@
 #include "ProxmoxSetupServer.h"
 
-#include "updraft/agent/ProxmoxSetup.h"
+#include "updraft/agent_work/ProxmoxSetup.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"

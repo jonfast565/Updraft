@@ -1,8 +1,8 @@
 // What the fleet hears of a command: the pieces of its output, its final result with what belongs to it, and the line
 // in the activity log.
 #include "support/Test.h"
-#include "updraft/agent/CommandReports.h"
-#include "updraft/agent/MachineIdentity.h"
+#include "updraft/agent_config/MachineIdentity.h"
+#include "updraft/agent_run/CommandReports.h"
 #include "updraft/base/Json.h"
 
 #include <string>

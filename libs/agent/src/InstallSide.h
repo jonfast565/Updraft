@@ -6,7 +6,7 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentEngine.h"
-#include "updraft/agent/InstallHost.h"
+#include "updraft/agent_install/InstallHost.h"
 
 namespace updraft::agent
 {

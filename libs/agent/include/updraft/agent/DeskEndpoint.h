@@ -7,9 +7,9 @@
 // | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/AgentConfig.h"
-#include "updraft/agent/DeskBroker.h"
 #include "updraft/agent/Export.h"
+#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_sessions/DeskBroker.h"
 #include "updraft/ipc/Server.h"
 
 #include <functional>

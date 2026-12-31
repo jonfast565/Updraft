@@ -2,13 +2,13 @@
 // | File:        OwnPartsMachine.h                                                                   |
 // | Description: A Linux machine with a system agent.                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Fixture.h"
 #include "TestEngine.h"
-#include "updraft/agent/OwnParts.h"
-#include "updraft/agent/PendingRelease.h"
+#include "updraft/agent_install/OwnParts.h"
+#include "updraft/agent_install/PendingRelease.h"
 #include "updraft/base/Fs.h"
 
 #include <filesystem>

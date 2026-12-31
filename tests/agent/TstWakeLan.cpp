@@ -15,7 +15,6 @@
 #include "support/Sys.h"
 #include "support/TestLoop.h"
 #include "support/Uuid.h"
-#include "updraft/agent/NetworkCard.h"
 #include "updraft/agent/WakeSender.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Sha256.h"
@@ -25,6 +24,7 @@
 #include "updraft/fleet/SentCommand.h"
 #include "updraft/fleet/SerialsJson.h"
 #include "updraft/fleet/VerifiedCommand.h"
+#include "updraft/machine_facts/NetworkCard.h"
 
 #include <set>
 #ifdef _WIN32

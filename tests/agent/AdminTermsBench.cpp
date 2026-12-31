@@ -2,7 +2,7 @@
 
 #include "support/Test.h"
 #include "support/TestLoop.h"
-#include "updraft/agent/AdminTerms.h"
+#include "updraft/machine_care/AdminTerms.h"
 
 using namespace updraft;
 using namespace updraft::agent;

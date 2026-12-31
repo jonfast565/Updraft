@@ -3,7 +3,7 @@
 // | Description: The common ground of the agent's tests: a fake GitHub, a test fleet, a folder and   |
 // |              published releases.                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Published.h"
@@ -19,14 +19,14 @@
 #include "support/TestCatalogue.h"
 #include "support/TestUtil.h"
 #include "support/TextOps.h"
-#include "updraft/agent/AgentConfig.h"
-#include "updraft/agent/ServiceSpec.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Platform.h"
 #include "updraft/base/Text.h"
 #include "updraft/github/Release.h"
 #include "updraft/github/StaticLayout.h"
 #include "updraft/ipc/ServerCheck.h"
+#include "updraft/machine_care/ServiceSpec.h"
 #include "updraft/model/Catalog.h"
 #include "updraft/model/DocumentKind.h"
 #include "updraft/model/Grant.h"

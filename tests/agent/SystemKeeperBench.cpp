@@ -2,7 +2,7 @@
 
 #include "support/File.h"
 #include "TablePart.h"
-#include "updraft/agent/SystemRecordFile.h"
+#include "updraft/machine_facts/SystemRecordFile.h"
 #include "updraft/model/SystemItems.h"
 #include "updraft/model/SystemKeeper.h"
 

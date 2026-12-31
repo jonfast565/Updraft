@@ -3,7 +3,7 @@
 #include "LinuxPackage.h"
 #include "PackageScript.h"
 #include "Spec.h"
-#include "updraft/agent/AgentConfig.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"

@@ -4,7 +4,7 @@
 #include "support/CtlSession.h"
 #include "support/Process.h"
 #include "support/TestUtil.h"
-#include "updraft/agent/AgentConfig.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Process.h"
 #include "updraft/fleet/MachineCategories.h"
 #include "updraft/fleet/SmartGroups.h"

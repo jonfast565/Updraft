@@ -4,9 +4,9 @@
 #include "ManagedSystemFake.h"
 #include "support/TempDir.h"
 #include "support/Test.h"
-#include "updraft/agent/LaunchdMachine.h"
-#include "updraft/agent/SystemdMachine.h"
 #include "updraft/base/Text.h"
+#include "updraft/machine_care/LaunchdMachine.h"
+#include "updraft/machine_care/SystemdMachine.h"
 #include "updraft/manage/Limits.h"
 #include "updraft/manage/ProcessTable.h"
 

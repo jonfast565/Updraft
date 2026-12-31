@@ -3,11 +3,11 @@
 // | Description: The local socket a person's tray app sees a planned restart on and puts it off      |
 // |              with.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/ipc/Server.h"
 
 #include <functional>

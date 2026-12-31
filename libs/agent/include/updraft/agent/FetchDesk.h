@@ -6,11 +6,11 @@
 // | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
 #include "updraft/agent/FetchQueue.h"
 #include "updraft/agent/FileFetcher.h"
-#include "updraft/agent/ScriptChunk.h"
+#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_run/ScriptChunk.h"
 #include "updraft/fleet/Fetch.h"
 #include "updraft/io/HttpClient.h"
 #include "updraft/io/Scheduler.h"

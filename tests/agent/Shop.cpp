@@ -6,8 +6,8 @@
 #include "updraft/agent/Catalogue.h"
 #include "updraft/agent/CentralSettings.h"
 #include "updraft/agent/Chosen.h"
-#include "updraft/agent/OwnUpdate.h"
 #include "updraft/agent/PortalEndpoint.h"
+#include "updraft/agent_install/OwnUpdate.h"
 #include "updraft/uds/Registry.h"
 #include "updraft/uds/RegValue.h"
 

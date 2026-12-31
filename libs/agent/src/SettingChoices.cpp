@@ -1,11 +1,11 @@
 #include "updraft/agent/SettingChoices.h"
 
-#include "updraft/agent/AccountSystem.h"
-#include "updraft/agent/ManagedSystem.h"
-#include "updraft/agent/NetworkCard.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
+#include "updraft/machine_care/AccountSystem.h"
+#include "updraft/machine_care/ManagedSystem.h"
+#include "updraft/machine_facts/NetworkCard.h"
 #include "updraft/os_packages/PackageManagers.h"
 
 namespace updraft::agent

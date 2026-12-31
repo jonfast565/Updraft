@@ -3,11 +3,11 @@
 // | Description: The local socket the tray app gets messages for the person at the screen from, and  |
 // |              says on that it has shown them.                                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/ipc/Server.h"
 
 #include <string>

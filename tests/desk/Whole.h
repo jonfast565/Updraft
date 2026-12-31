@@ -3,14 +3,14 @@
 // | Description: Unattended screen sharing end to end: the agent's broker, its desk helper and the   |
 // |              console's side of the session.                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Rig.h"
 #include "support/Operator.h"
 #include "support/TempDir.h"
-#include "updraft/agent/DeskBroker.h"
 #include "updraft/agent/DeskEndpoint.h"
+#include "updraft/agent_sessions/DeskBroker.h"
 #include "updraft/desk_helper/DeskHelper.h"
 
 using namespace desktest;

@@ -11,8 +11,8 @@
 #include "Http.h"
 #include "support/TestAdmin.h"
 #include "support/Url.h"
-#include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/AgentEngine.h"
+#include "updraft/agent_config/AgentConfig.h"
 
 #include <cstdint>
 #include <functional>

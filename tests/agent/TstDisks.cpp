@@ -2,9 +2,9 @@
 // tool output and a fake Linux. A disk nobody can judge is unknown, never healthy.
 #include "support/TempDir.h"
 #include "support/Test.h"
-#include "updraft/agent/DiskCollector.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/machine_facts/DiskCollector.h"
 
 using namespace updraft;
 using namespace updraft::agent;

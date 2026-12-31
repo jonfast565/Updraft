@@ -3,13 +3,13 @@
 // | Description: On a Mac, a temporary place with made applications to install vendors' disk images  |
 // |              into.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Fixture.h"
 #include "support/MacMaker.h"
-#include "updraft/agent/ExternalInstaller.h"
-#include "updraft/agent/ExternalResult.h"
+#include "updraft/agent_run/ExternalInstaller.h"
+#include "updraft/agent_run/ExternalResult.h"
 #include "updraft/base/Fs.h"
 
 #include <string>

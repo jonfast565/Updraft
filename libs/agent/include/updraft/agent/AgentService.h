@@ -2,11 +2,12 @@
 // | File:        AgentService.h                                                                      |
 // | Description: Facade: an AgentEngine plus its IPC endpoint.                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentEngine.h"
 #include "updraft/agent/DeskEndpoint.h"
+#include "updraft/agent/Export.h"
 #include "updraft/agent/MessageEndpoint.h"
 #include "updraft/agent/PortalEndpoint.h"
 #include "updraft/agent/RestartEndpoint.h"

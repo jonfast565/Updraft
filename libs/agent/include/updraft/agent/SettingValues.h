@@ -2,11 +2,11 @@
 // | File:        SettingValues.h                                                                     |
 // | Description: What the agent does with each setting, read from the configuration it works with.   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Json.h"
 
 #include <string>

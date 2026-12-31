@@ -3,11 +3,11 @@
 // | Description: The packages of the catalogue this machine has, or is about to get, because         |
 // |              somebody chose them: a person at it, or whoever signed an install.                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
-#include "updraft/agent/ProductConfig.h"
+#include "updraft/agent_config/ProductConfig.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/model/Catalog.h"

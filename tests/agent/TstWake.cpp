@@ -6,7 +6,7 @@
 #include "support/Fetch.h"
 #include "support/RootText.h"
 #include "TestEngine.h"
-#include "updraft/agent/WakeLine.h"
+#include "updraft/agent_config/WakeLine.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/fleet/CommandContext.h"
 #include "updraft/fleet/CommandSigner.h"

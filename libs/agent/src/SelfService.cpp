@@ -1,8 +1,8 @@
 #include "updraft/agent/SelfService.h"
 
-#include "updraft/agent/BootMark.h"
 #include "updraft/agent/Reboot.h"
 #include "updraft/base/Time.h"
+#include "updraft/machine_facts/BootMark.h"
 #include "updraft/manage/Limits.h"
 #include "updraft/model/FleetAdvice.h"
 

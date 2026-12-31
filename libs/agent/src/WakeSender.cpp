@@ -1,7 +1,7 @@
 #include "updraft/agent/WakeSender.h"
 
 #include "Broadcaster.h"
-#include "updraft/agent/NetworkCard.h"
+#include "updraft/machine_facts/NetworkCard.h"
 
 #include <algorithm>
 #include <numeric>

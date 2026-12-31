@@ -1,9 +1,9 @@
 #include "FakeLinux.h"
 
-#include "updraft/agent/BlockDevices.h"
-#include "updraft/agent/Posture.h"
-#include "updraft/agent/PostureCollector.h"
 #include "updraft/base/Text.h"
+#include "updraft/machine_facts/BlockDevices.h"
+#include "updraft/machine_facts/Posture.h"
+#include "updraft/machine_facts/PostureCollector.h"
 
 #include <map>
 

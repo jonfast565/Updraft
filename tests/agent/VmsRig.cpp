@@ -2,7 +2,7 @@
 
 #include "FakeHost.h"
 #include "support/TestLoop.h"
-#include "updraft/agent/VmRunner.h"
+#include "updraft/agent_work/VmRunner.h"
 #include "updraft/base/Fs.h"
 
 #include <memory>

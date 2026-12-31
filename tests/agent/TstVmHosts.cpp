@@ -7,7 +7,7 @@
 #include "support/Test.h"
 #include "support/TestLoop.h"
 #include "Tart.h"
-#include "updraft/agent/VmRunner.h"
+#include "updraft/agent_work/VmRunner.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Platform.h"
 #include "updraft/base/Text.h"

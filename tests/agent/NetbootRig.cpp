@@ -1,8 +1,8 @@
 #include "NetbootRig.h"
 
 #include "support/TestLoop.h"
-#include "updraft/agent/AgentConfig.h"
-#include "updraft/agent/BootServer.h"
+#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_work/BootServer.h"
 
 #include <string>
 

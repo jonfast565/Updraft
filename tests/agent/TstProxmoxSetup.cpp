@@ -2,8 +2,8 @@
 // config that comes out, and that nothing is changed when any check fails.
 #include "ProxmoxSetupServer.h"
 #include "support/Test.h"
-#include "updraft/agent/AgentConfig.h"
-#include "updraft/agent/ProxmoxSetup.h"
+#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_work/ProxmoxSetup.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"

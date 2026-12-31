@@ -3,11 +3,11 @@
 // | Description: An agent's wake line over scripted HTTP, counting what it asks and how often it is  |
 // |              woken.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ScriptedHttp.h"
-#include "updraft/agent/WakeLine.h"
+#include "updraft/agent_config/WakeLine.h"
 #include "updraft/io/EventLoop.h"
 
 using namespace updraft;

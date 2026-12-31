@@ -10,7 +10,7 @@
 #include "support/JsonOps.h"
 #include "support/TempDir.h"
 #include "TestEngine.h"
-#include "updraft/agent/ExternalInstaller.h"
+#include "updraft/agent_run/ExternalInstaller.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 #include "updraft/mac_apps/CodeSign.h"

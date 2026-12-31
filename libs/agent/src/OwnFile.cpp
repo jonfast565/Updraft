@@ -1,7 +1,7 @@
 #include "updraft/agent/OwnFile.h"
 
-#include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/CentralSettings.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/TrustedPath.h"

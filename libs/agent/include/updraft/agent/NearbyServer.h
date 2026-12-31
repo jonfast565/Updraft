@@ -4,11 +4,11 @@
 // |              /package/<sha256>, nothing else, and only to machines of the same fleet             |
 // |              (NearbyPass).                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
-#include "updraft/agent/NearbyConfig.h"
+#include "updraft/agent_config/NearbyConfig.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/io/Timer.h"
 #include "updraft/model/TrustFile.h"

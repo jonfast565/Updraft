@@ -2,11 +2,11 @@
 // UTC with Z) parse as QDateTime parsed them, what the std writer emits parses back in Qt, and a command serial that
 // cannot be read never reads as 0.
 #include "support/Test.h"
-#include "updraft/agent/PendingRelease.h"
-#include "updraft/agent/StoredValues.h"
+#include "updraft/agent_install/PendingRelease.h"
 #include "updraft/base/LocalTime.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
+#include "updraft/machine_care/StoredValues.h"
 
 #include <chrono>
 #include <map>

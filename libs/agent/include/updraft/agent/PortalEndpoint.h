@@ -3,12 +3,12 @@
 // | Description: The local socket "Get software" works through, for whoever sits at this machine: a  |
 // |              machine-wide agent's main socket is closed to ordinary users.                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
-#include "updraft/agent/ProductConfig.h"
+#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_config/ProductConfig.h"
 #include "updraft/ipc/Server.h"
 
 #include <string>

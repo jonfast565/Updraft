@@ -4,10 +4,10 @@
 #include "Linux.h"
 #include "support/Test.h"
 #include "support/TestLoop.h"
-#include "updraft/agent/AccountKeeper.h"
-#include "updraft/agent/MacAccounts.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/machine_care/AccountKeeper.h"
+#include "updraft/machine_care/MacAccounts.h"
 
 #ifndef _WIN32
 #include <sys/stat.h>

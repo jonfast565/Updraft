@@ -3,14 +3,14 @@
 // | Description: One signed fetch command: a file into the owner's downloads folder, checked against |
 // |              the signed size and SHA-256.                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
-#include "updraft/agent/OutputChunker.h"
-#include "updraft/agent/ScriptChunk.h"
-#include "updraft/agent/ScriptRunner.h"
+#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_run/OutputChunker.h"
+#include "updraft/agent_run/ScriptChunk.h"
+#include "updraft/agent_run/ScriptRunner.h"
 #include "updraft/base/Result.h"
 #include "updraft/fleet/Fetch.h"
 #include "updraft/io/Timer.h"

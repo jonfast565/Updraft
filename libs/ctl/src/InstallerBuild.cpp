@@ -3,7 +3,7 @@
 #include "AppBuild.h"
 #include "LinuxPackage.h"
 #include "Tools.h"
-#include "updraft/agent/AgentConfig.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/JsonParseOptions.h"

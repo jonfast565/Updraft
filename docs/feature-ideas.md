@@ -49,7 +49,7 @@ Built on 2026-12-25, not from this list: all disks and their health, alerts by m
 ### What it is for
 - **Watching a lab VM boot or install.** BIOS, iPXE, the Debian or Windows installer, a hang at "Waiting for network".
   Today the only signal is the netboot command's output and a `timeout` when the installer never calls back
-  ([netboot.md](netboot.md), `libs/agent/src/BootServer.cpp`). A picture of the stuck screen answers "why" in one look.
+  ([netboot.md](netboot.md), `libs/agent_work/src/BootServer.cpp`). A picture of the stuck screen answers "why" in one look.
 - **Watching a vendor install.** A vendor installer that shows a dialog and waits until it times out
   (`ExternalInstaller.cpp`, 1 MiB output tail) produces no useful output. A screenshot of the dialog does.
 - **A user's error dialog.** "It says something about a licence." A helpdesk wants to see the message, not run a script.

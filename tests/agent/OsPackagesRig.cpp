@@ -2,8 +2,8 @@
 
 #include "Gate.h"
 #include "support/TestLoop.h"
-#include "updraft/agent/PackageJob.h"
-#include "updraft/agent/PackageRunner.h"
+#include "updraft/agent_work/PackageJob.h"
+#include "updraft/agent_work/PackageRunner.h"
 
 #ifdef _WIN32
 #include <process.h>

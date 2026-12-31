@@ -1,13 +1,13 @@
 #include "updraft/agent/MachineCopy.h"
 
-#include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/CentralSettings.h"
-#include "updraft/agent/GuestProbe.h"
-#include "updraft/agent/MachineIdentity.h"
+#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_config/MachineIdentity.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Platform.h"
 #include "updraft/base/Text.h"
+#include "updraft/machine_facts/GuestProbe.h"
 
 #include <algorithm>
 #include <vector>

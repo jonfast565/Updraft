@@ -2,7 +2,7 @@
 
 #include "Rig.h"
 #include "support/Net.h"
-#include "updraft/agent/BootServer.h"
+#include "updraft/agent_work/BootServer.h"
 
 using namespace updraft;
 using namespace updraft::agent;

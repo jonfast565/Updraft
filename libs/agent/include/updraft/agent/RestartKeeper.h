@@ -3,15 +3,15 @@
 // | Description: One restart asked for by a signed command, from then until the machine has started  |
 // |              again.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/AgentConfig.h"
-#include "updraft/agent/BootMark.h"
 #include "updraft/agent/Export.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Json.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/io/Timer.h"
+#include "updraft/machine_facts/BootMark.h"
 
 #include <functional>
 #include <optional>

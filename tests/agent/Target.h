@@ -2,11 +2,11 @@
 // | File:        Target.h                                                                            |
 // | Description: A target that hands packages commands to a runner, for the executor's first result. |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/CommandTarget.h"
-#include "updraft/agent/PackageRunner.h"
+#include "updraft/agent_work/PackageRunner.h"
 
 #include <cmath>
 #include <cstdlib>

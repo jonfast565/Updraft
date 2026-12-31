@@ -1,6 +1,6 @@
 #include "updraft/agent/DeskEndpoint.h"
 
-#include "updraft/agent/ConsoleUser.h"
+#include "updraft/agent_sessions/ConsoleUser.h"
 #include "updraft/ipc/Client.h"
 #if !(defined(_WIN32)) && !(defined(__APPLE__))
 #include "updraft/base/Text.h"

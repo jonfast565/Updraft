@@ -3,13 +3,13 @@
 // | Description: A folder that stands in for / on a Linux machine, and tools that answer from a      |
 // |              table.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/TempDir.h"
-#include "updraft/agent/PostureFact.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
+#include "updraft/machine_facts/PostureFact.h"
 
 #include <map>
 #include <set>

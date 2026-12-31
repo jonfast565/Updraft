@@ -1,10 +1,10 @@
 #include "updraft/agent/MachineReports.h"
 
-#include "updraft/agent/DiskCollector.h"
-#include "updraft/agent/NetworkCard.h"
-#include "updraft/agent/OwnUpdate.h"
-#include "updraft/agent/StoredValues.h"
+#include "updraft/agent_install/OwnUpdate.h"
 #include "updraft/base/Crypto.h"
+#include "updraft/machine_care/StoredValues.h"
+#include "updraft/machine_facts/DiskCollector.h"
+#include "updraft/machine_facts/NetworkCard.h"
 #include "updraft/state/StateDb.h"
 
 #include <algorithm>

@@ -8,8 +8,8 @@
 #pragma once
 #include "support/Joined.h"
 #include "support/TempDir.h"
-#include "updraft/agent/AgentConfig.h"
-#include "updraft/agent/DeskBroker.h"
+#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_sessions/DeskBroker.h"
 #include "updraft/base/Crypto.h"
 
 #include <map>
