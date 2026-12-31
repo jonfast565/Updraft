@@ -234,11 +234,15 @@ public:
         REQUIRE(world.staged()->overrides());
         world.look("rollouts-4-halted");
 
-        // a roll back starts with the machines that got it
-        const PushTarget target = StagedDesk::received(world.plans->views().first().plan, world.plans->inventory());
+        // a roll back starts with the machines that got it; the list of machines is an answer of its own and may come
+        // later
+        const auto target = [&]
+        {
+            return StagedDesk::received(world.plans->views().first().plan, world.plans->inventory());
+        };
 
-        UPDRAFT_COMPARE(target.machines, std::vector<std::string>{ RolloutsQuickWorld::machine(1) });
-        REQUIRE(!target.all);
+        UPDRAFT_TRY_COMPARE(target().machines, std::vector<std::string>{ RolloutsQuickWorld::machine(1) }, 10000);
+        REQUIRE(!target().all);
         world.staged()->askToRollBack();
         UPDRAFT_TRY(QuickLook::item(world.w(), "steps"), 5000);
         UPDRAFT_COMPARE(world.desk()->sending()->target()->kind(), int(TargetModel::Chosen));

@@ -512,7 +512,8 @@ public:
         honest.TwoPeopleMachine::needsTwo.clear();
         REQUIRE(honest.init());
 
-        const std::string bot = honest.f.fleet.automation("bot", { "command:run-script" }, { honest.me });
+        const std::string bot = honest.f.fleet.automation("bot", { "command:run-script" }, { honest.me },
+                                                          base::Time::now() - std::chrono::minutes(5));
 
         ++honest.f.fleet.file.serial;
         honest.f.publishTrust();

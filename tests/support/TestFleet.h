@@ -25,6 +25,7 @@
 #include "Wait.h"
 
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -72,7 +73,9 @@ public:
         return add(id, Account::Kind::Service, std::move(may), label);
     }
 
-    std::string automation(const std::string& id, std::vector<std::string> may, std::vector<std::string> machines)
+    // Its certificate can't last longer than 30 days: a fleet with a fixed date gives the day it begins.
+    std::string automation(const std::string& id, std::vector<std::string> may, std::vector<std::string> machines,
+                           std::optional<base::TimePoint> from = {})
     {
         Account currentAccount;
         currentAccount.id = id;
@@ -82,7 +85,14 @@ public:
         currentAccount.machines = std::move(machines);
 
         file.accounts.push_back(std::move(currentAccount));
-        return certify(id, Account::lasts(Account::Kind::Automation));
+
+        const auto pair = base::Crypto::generateKeyPair();
+        const auto begins = from.value_or(start);
+
+        account(id).certificates.push_back(
+            certificate(account(id), pair, { begins, begins + Account::lasts(Account::Kind::Automation) })
+                .forTrustFile());
+        return pair.secretKey;
     }
 
     // The same for a key that is there already.
