@@ -175,6 +175,12 @@ public:
 #endif
 
             const Replay replay = Replay::prepare(r, trees, corpus);
+
+            if (windowsReadsItsPath(replay.source))
+            {
+                continue; // installersOnWindows()
+            }
+
             const uds::CompileResult got = uds::compileSource(replay.name, replay.source, replay.options);
             Json said = Json::Array();
 
@@ -210,7 +216,56 @@ public:
         UPDRAFT_COMPARE(failures, 0);
     }
 
+    // A drive and a backslash are part of a name on a Mac and on Linux; the answers were recorded there.
+    void installersOnWindows()
+    {
+#ifdef _WIN32
+        for (const char* outside : { "c:/x", "\u00e9:x", "..\\x" })
+        {
+            const uds::CompileResult got = withInstaller(outside);
+
+            REQUIRE_MESSAGE(got.diagnostics.size() == 1, outside);
+            REQUIRE(::updraft::base::Text::contains(got.diagnostics.front().toString(),
+                                                    "/installer must be a file in the payload"));
+        }
+
+        const uds::CompileResult got = withInstaller("sub\\c.txt");
+
+        REQUIRE(got.program);
+        REQUIRE(::updraft::base::Text::contains(got.program->dump(), "\"installer\":\"sub/c.txt\""));
+#else
+        UPDRAFT_SKIP("only Windows reads these paths in its own way");
+#endif
+    }
+
 private:
+    static uds::CompileResult withInstaller(const std::string& path)
+    {
+        return uds::compileSource(
+            "trap.uds", "Product \"p\"\nVersion \"1.0.0\"\nRequires runtime dotnet /installer \"" + path + "\"\n", {});
+    }
+
+    static bool windowsReadsItsPath([[maybe_unused]] const std::string& source)
+    {
+#ifdef _WIN32
+        static const std::string kFlag = "/installer \"";
+        const std::size_t at = source.find(kFlag);
+
+        if (at == std::string::npos)
+        {
+            return false;
+        }
+
+        const std::size_t from = at + kFlag.size();
+        const std::string path = source.substr(from, source.find('"', from) - from);
+        const std::u16string wide = ::updraft::base::Text::toUtf16(path);
+
+        return path.find('\\') != std::string::npos || (wide.size() > 1 && wide[1] == u':');
+#else
+        return false;
+#endif
+    }
+
     static void write(const std::string& file, const std::map<std::string, std::string>& blobs,
                       const std::vector<Json>& records)
     {
@@ -234,3 +289,4 @@ private:
 UPDRAFT_CASE(TstUdsCorpus, pack)
 UPDRAFT_CASE(TstUdsCorpus, replaysEveryRecordedCompile)
 UPDRAFT_CASE(TstUdsCorpus, alteredScriptsGetTheSameAnswers)
+UPDRAFT_CASE(TstUdsCorpus, installersOnWindows)

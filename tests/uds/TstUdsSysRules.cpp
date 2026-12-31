@@ -2,6 +2,7 @@
 #include "support/Test.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Process.h"
+#include "updraft/base/Text.h"
 #include "updraft/base/Xml.h"
 #include "updraft/base/XmlElement.h"
 #include "updraft/uds/FirewallRule.h"
@@ -121,7 +122,8 @@ public:
             std::string error;
 
             text += "## task " + task.name + ", " + task.command + " " + task.args + ", " + task.trigger + "\n";
-            text += lines(SystemRules::windowsTaskCreate(task)) + lines(SystemRules::windowsTaskDelete(task.name));
+            text += withSlashes(lines(SystemRules::windowsTaskCreate(task))) +
+                    lines(SystemRules::windowsTaskDelete(task.name));
             text += SystemRules::launchdTaskPlist(task, &error) + error + "\n";
             text += SystemRules::systemdTaskService(task) + "\n" + SystemRules::systemdTaskTimer(task) + "\n";
         }
@@ -194,6 +196,17 @@ public:
     }
 
 private:
+    // Windows writes a program's path in its own way: "/opt/a" is "\\opt\\a" there.
+    static std::string withSlashes(const std::string& text)
+    {
+#ifdef _WIN32
+        REQUIRE(text.find("/opt/") == std::string::npos);
+        return updraft::base::Text::replaceAll(text, R"(\\opt\\)", "/opt/");
+#else
+        return text;
+#endif
+    }
+
     static std::string lines(const SystemRules::Commands& commands)
     {
         std::string text;

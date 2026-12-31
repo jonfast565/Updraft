@@ -92,7 +92,8 @@ public:
             {
                 bool block = inside;
 
-                text += Json(Lexer::stripComments(line, &block)).dump() + (block ? " open" : "") + "\t";
+                text += Json(Lexer::stripComments(line, &block)).dump(); // first: it changes `block`
+                text += block ? " open\t" : "\t";
             }
 
             text += Lexer::endsWithContinuation(line) ? "yes\n" : "no\n";
