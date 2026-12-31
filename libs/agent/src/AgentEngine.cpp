@@ -123,6 +123,7 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
     makeCatalogue();
     makeMembership();
     m_outbox = makeOutbox();
+    m_fetches = makeFetches();
     makeSource();
     connectTimers();
     connectDownloads();
@@ -666,7 +667,7 @@ void AgentEngine::startParts()
 {
     m_selfUpdate->resume();
     refreshOwn();
-    resumeFetch();
+    m_fetches->resume();
     startBootServer();
     startNearby();
     startPackageRunner();
@@ -4031,148 +4032,51 @@ bool AgentEngine::startScript(const fleet::Command& command)
 
 std::string AgentEngine::fetchRefusal(const fleet::Fetch& fetch) const
 {
-    if (const std::string why = FileFetcher::refusal(m_config.downloads, fetch); !why.empty())
-    {
-        return why;
-    }
-
-    return m_fetcher && m_fetchQueue.full() ? "busy" : "";
+    return m_fetches->refusal(fetch);
 }
 
 bool AgentEngine::startFetch(const fleet::Command& command)
 {
-    if (!fetchRefusal(command.fetch).empty())
+    if (!m_fetches->refusal(command.fetch).empty())
     {
         return false;
     }
 
-    if (m_fetcher)
-    {
-        queueFetch(command);
-        return true;
-    }
-
-    record("info", {}, "command " + command.id + ": fetching " + command.fetch.name);
-    runFetch(command.id, command.fetch, 0);
+    m_fetches->start(command.id, command.fetch);
     return true;
 }
 
-// Behind the fetch that is running: one output line says so, and the numbering goes on from it when its turn comes.
-void AgentEngine::queueFetch(const fleet::Command& command)
+std::unique_ptr<FetchDesk> AgentEngine::makeFetches()
 {
-    const std::size_t ahead = m_fetchQueue.size() + 1;
+    FetchDesk::Host host;
 
-    m_fetchQueue.push({ command.id, command.fetch, 1 });
-    saveFetchQueue();
-    log("info", {},
-        "command " + command.id + ": " + command.fetch.name + " waits behind " + std::to_string(ahead) + " fetch(es)");
-    onScriptChunk(command.id,
+    host.chunk = [this](const std::string& command, const ScriptChunk& chunk)
     {
-        1, "out",
-        "queued: " + command.fetch.name + " starts after " + std::to_string(ahead) +
-            " download(s) ahead of it\n"
-    });
-}
-
-void AgentEngine::startNextFetch()
-{
-    if (m_fetcher)
-    {
-        return;
-    }
-
-    std::optional<QueuedFetch> next;
-
-    while ((next = m_fetchQueue.next()))
-    {
-        const std::string why = FileFetcher::refusal(m_config.downloads, next->fetch);
-
-        if (why.empty())
-        {
-            break;
-        }
-
-        reportFetch(next->command, { "refused", why, "the machine's download settings changed", 0 });
-    }
-
-    saveFetchQueue();
-
-    if (!next)
-    {
-        return;
-    }
-
-    log("info", {}, "command " + next->command + ": fetching " + next->fetch.name + " (its turn in the queue)");
-    queueCommandResult(next->command, "applied", "started");
-    runFetch(next->command, next->fetch, next->seq);
-}
-
-void AgentEngine::saveFetchQueue()
-{
-    m_db.setSetting("fetch.queue", m_fetchQueue.empty() ? std::string() : m_fetchQueue.toJson());
-}
-
-// The fetch in progress is kept in a setting (with the last output number), so a restart resumes its .part file and the
-// result still reaches the server under the command's id.
-void AgentEngine::runFetch(const std::string& commandId, const fleet::Fetch& fetch, std::int64_t lastSeq)
-{
-    const auto remember = [this, commandId, fetch](std::int64_t seq)
-    {
-        base::Json json;
-
-        json.set("command", commandId)
-            .set("name", fetch.name)
-            .set("url", fetch.url)
-            .set("sha256", fetch.sha256)
-            .set("size", fetch.size)
-            .set("seq", seq);
-        m_db.setSetting("fetch.active", json.dump());
+        onScriptChunk(command, chunk);
     };
 
-    remember(lastSeq);
-
-    FileFetcher::Options opt;
-    opt.maxBytesPerSec = m_config.maxBytesPerSec;
-    opt.maxOutput = std::size_t(m_config.scripts.maxOutputKib) * 1024;
-    opt.lastSeq = lastSeq;
-    FileFetcher::Host host;
-
-    host.chunk = [this, commandId, remember](const ScriptChunk& c)
+    host.started = [this](const std::string& command)
     {
-        onScriptChunk(commandId, c);
-        remember(c.seq);
+        queueCommandResult(command, "applied", "started");
     };
 
-    host.done = [this, commandId](const FileFetcher::Result& r)
+    host.ended = [this](const std::string& command, const FileFetcher::Result& result)
     {
-        onFetchDone(commandId, r);
+        m_pauseUntil.erase(command);
+        reportFetch(command, result);
     };
 
-    m_fetcher = std::make_unique<FileFetcher>(*m_http, *m_scheduler, m_config.downloads, opt, std::move(host));
-    m_fetchId = commandId;
-    m_fetcher->start(fetch);
-}
-
-void AgentEngine::onFetchDone(const std::string& commandId, const FileFetcher::Result& result)
-{
-    m_db.setSetting("fetch.active", {});
-    m_fetchId.clear();
-    m_pauseUntil.erase(commandId);
-    reportFetch(commandId, result);
-
-    // called from inside the fetcher's own events: it goes away once they have returned, and the next one starts
-    auto path = [this, done = m_fetcher.get()]
+    host.record = [this](const std::string& text)
     {
-        if (done && m_fetcher.get() != done)
-        {
-            return;
-        }
-
-        m_fetcher.reset();
-        startNextFetch();
+        record("info", {}, text);
     };
 
-    m_scheduler->post(std::move(path));
+    host.log = [this](const std::string& text)
+    {
+        log("info", {}, text);
+    };
+
+    return std::make_unique<FetchDesk>(m_config, m_db, *m_http, *m_scheduler, std::move(host));
 }
 
 void AgentEngine::reportFetch(const std::string& commandId, const FileFetcher::Result& result)
@@ -5473,48 +5377,6 @@ void AgentEngine::finishSavedNetboot(const base::Json& saved, const std::string&
         .set("final", true);
     record("warn", {}, "command " + id + " (netboot): " + outcome + " (" + code + ")");
     queueRecord(json);
-}
-
-void AgentEngine::resumeFetch()
-{
-    std::vector<std::string> dropped;
-
-    m_fetchQueue = FetchQueue::fromJson(m_db.setting("fetch.queue"), &dropped);
-
-    for (const std::string& id : dropped) // a saved entry that does not read back still ends
-    {
-        if (!id.empty())
-        {
-            reportFetch(id, { "failed", "state", "the saved queue entry could not be read", 0 });
-        }
-    }
-
-    const auto parsed = base::Json::parse(m_db.setting("fetch.active"));
-
-    if (!parsed || !parsed->isObject())
-    {
-        return startNextFetch();
-    }
-
-    fleet::Fetch fetch;
-    fetch.name = (*parsed)["name"].asString();
-    fetch.url = (*parsed)["url"].asString();
-    fetch.sha256 = (*parsed)["sha256"].asString();
-    fetch.size = (*parsed)["size"].integer().value_or(0);
-    const std::string id = (*parsed)["command"].asString();
-
-    if (!FileFetcher::refusal(m_config.downloads, fetch).empty() || !fleet::Fetch::validName(fetch.name))
-    {
-        // the owner has since turned it off
-        onFetchDone(id,
-        {
-            "refused", FileFetcher::refusal(m_config.downloads, fetch), "the machine's download settings changed", 0
-        });
-        return;
-    }
-
-    log("info", {}, "command " + id + ": resuming the fetch of " + fetch.name);
-    runFetch(id, fetch, (*parsed)["seq"].integer().value_or(0));
 }
 
 // Each chunk is its own record and goes out at once, so the console sees the output while the script runs.

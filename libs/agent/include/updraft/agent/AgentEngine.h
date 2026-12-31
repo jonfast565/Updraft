@@ -25,7 +25,7 @@
 #include "updraft/agent/DiskCollector.h"
 #include "updraft/agent/ExternalInstaller.h"
 #include "updraft/agent/ExternalResult.h"
-#include "updraft/agent/FetchQueue.h"
+#include "updraft/agent/FetchDesk.h"
 #include "updraft/agent/FileFetcher.h"
 #include "updraft/agent/HoldRule.h"
 #include "updraft/agent/HomeUpdates.h"
@@ -147,7 +147,7 @@ public:
     std::string fetchRefusal(const fleet::Fetch& fetch) const;
     bool startFetch(const fleet::Command& command);
 
-    bool fetchWaits(const std::string& commandId) const { return m_fetchQueue.holds(commandId); }
+    bool fetchWaits(const std::string& commandId) const { return m_fetches->waits(commandId); }
 
     // A signed netboot: netboot-off, the boot server's problem (needs-system, boot-helper, interface, dnsmasq...) or
     // file.
@@ -775,13 +775,8 @@ private:
     void endInstallLog(Job& j, const std::string& state);
     bool streamsInstallLog(const std::string& commandId) const;
     void onScriptDone(const std::string& commandId, const ScriptResult& result);
-    void runFetch(const std::string& commandId, const fleet::Fetch& fetch, std::int64_t lastSeq);
-    void onFetchDone(const std::string& commandId, const FileFetcher::Result& result);
+    std::unique_ptr<FetchDesk> makeFetches();
     void reportFetch(const std::string& commandId, const FileFetcher::Result& result); // its final result
-    void resumeFetch(); // a fetch the agent was in the middle of when it stopped, and the ones waiting behind it
-    void queueFetch(const fleet::Command& command);
-    void startNextFetch();
-    void saveFetchQueue();
     BootServer::Host bootServerHost();
     void startBootServer();
     void startNearby();
@@ -870,12 +865,10 @@ private:
     bool m_scriptRunning = false;                        // engine thread only
     std::string m_scriptId;                              // the command it runs for
     std::unique_ptr<ScriptSecrecy> m_secrecy;            // scripts.encryption; made in start()
-    std::string m_fetchId;                               // the command m_fetcher downloads for
     std::map<std::string, base::TimePoint> m_pauseUntil; // leaseKey -> when that pause ends by itself
     io::Timer m_pauseTimer;
     std::chrono::milliseconds m_pauseCheckEvery{ 30000 };
-    std::unique_ptr<FileFetcher> m_fetcher;   // the running fetch command; engine thread only
-    FetchQueue m_fetchQueue;                  // fetches waiting behind it, saved in the setting fetch.queue
+    std::unique_ptr<FetchDesk> m_fetches;     // files the fleet has this machine fetch
     std::unique_ptr<WakeSender> m_wakeSender; // while the owner's wake.send is on
     WakeSender::Destinations m_wakeTo = &WakeSender::broadcasts;
     std::unique_ptr<NearbyFetch> m_nearby;              // while the owner names machines nearby

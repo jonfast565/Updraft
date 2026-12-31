@@ -124,12 +124,12 @@ AgentEngine::WorkKind AgentEngine::workOf(const WorkRef& w) const
         return WorkKind::Script;
     }
 
-    if (m_fetcher && m_fetchId == id)
+    if (m_fetches->running() == id)
     {
         return WorkKind::Fetch;
     }
 
-    if (m_fetchQueue.holds(id))
+    if (m_fetches->waits(id))
     {
         return WorkKind::FetchQueued;
     }
@@ -332,18 +332,18 @@ void AgentEngine::onScriptPaused(const std::string& commandId, bool paused)
 // Ends as failed ("cancelled"); the .part file stays, so a later fetch of the same signed file resumes it.
 AgentEngine::WorkAnswer AgentEngine::fetchStop(const WorkRef&)
 {
-    m_fetcher->cancel();
+    m_fetches->cancel();
     return {};
 }
 
 AgentEngine::WorkAnswer AgentEngine::fetchPause(const WorkRef& w)
 {
-    if (m_fetcher->paused())
+    if (m_fetches->paused())
     {
         return { "already-paused" };
     }
 
-    if (!m_fetcher->pause())
+    if (!m_fetches->pause())
     {
         return { "not-pausable" }; // still checking a file already in place
     }
@@ -354,46 +354,44 @@ AgentEngine::WorkAnswer AgentEngine::fetchPause(const WorkRef& w)
 
 AgentEngine::WorkAnswer AgentEngine::fetchGo(const WorkRef& w)
 {
-    if (!m_fetcher->paused())
+    if (!m_fetches->paused())
     {
         return { "not-paused" };
     }
 
     reportPaused(w.command, false, "started");
-    m_fetcher->resume();
+    m_fetches->goOn();
     return {};
 }
 
 AgentEngine::WorkAnswer AgentEngine::queuedFetchStop(const WorkRef& w)
 {
-    m_fetchQueue.remove(w.command);
-    saveFetchQueue();
-    reportFetch(w.command, { "failed", "cancelled", "stopped before it started", 0 });
+    m_fetches->drop(w.command);
     return {};
 }
 
 AgentEngine::WorkAnswer AgentEngine::queuedFetchPause(const WorkRef& w)
 {
-    if (m_fetchQueue.held(w.command))
+    if (m_fetches->held(w.command))
     {
         return { "already-paused" };
     }
 
-    m_fetchQueue.hold(w.command, true);
+    m_fetches->hold(w.command, true);
     reportPaused(w.command, true, "queued");
     return {};
 }
 
 AgentEngine::WorkAnswer AgentEngine::queuedFetchGo(const WorkRef& w)
 {
-    if (!m_fetchQueue.held(w.command))
+    if (!m_fetches->held(w.command))
     {
         return { "not-paused" };
     }
 
-    m_fetchQueue.hold(w.command, false);
+    m_fetches->hold(w.command, false);
     reportPaused(w.command, false, "queued");
-    startNextFetch();
+    m_fetches->next();
     return {};
 }
 
@@ -715,9 +713,9 @@ base::Json AgentEngine::work() const
         list.push(entry(m_scriptId, "script", m_scriptPause, "running", base::Process::canPause()));
     }
 
-    if (m_fetcher)
+    if (!m_fetches->running().empty())
     {
-        list.push(entry(m_fetchId, "fetch", m_fetcher->paused(), "running", true));
+        list.push(entry(m_fetches->running(), "fetch", m_fetches->paused(), "running", true));
     }
 
     for (const Spec& s : m_queue)
