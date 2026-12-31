@@ -350,12 +350,12 @@ std::string AgentEngine::windowProgram() const
 
 bool AgentEngine::windowWaits() const
 {
-    if (pending(OwnParts::kWindow).reason() == "in-use")
+    if (m_releases->pending(OwnParts::kWindow).reason() == "in-use")
     {
         return true;
     }
 
-    return OwnPackage::isIt(m_config) && pending(OwnUpdate::kId).reason() == "in-use" &&
+    return OwnPackage::isIt(m_config) && m_releases->pending(OwnUpdate::kId).reason() == "in-use" &&
            OpenPrograms::under(windowProgram());
 }
 
@@ -378,7 +378,7 @@ void AgentEngine::bringWindowBack()
     } // it was open when its update came
 
     const bool updating = m_installs->has(OwnParts::kWindow) || m_installs->has(OwnUpdate::kId) ||
-                          m_selfUpdate->holding() || pending(OwnUpdate::kId).reason() == "in-use";
+                          m_selfUpdate->holding() || m_releases->pending(OwnUpdate::kId).reason() == "in-use";
     if (m_db.setting(kBack).empty() || updating)
     {
         return;
@@ -479,7 +479,7 @@ void AgentEngine::dropUnfinishedChoices()
 {
     for (const Chosen::Entry* e : m_chosen->all())
     {
-        if (installedOf(e->id).empty() && pending(e->id).empty())
+        if (installedOf(e->id).empty() && m_releases->pending(e->id).empty())
         {
             m_chosen->forget(e->id);
         }
@@ -500,7 +500,7 @@ void AgentEngine::dropUnfinishedChoices()
 // The first install of something chosen did not work out: it is offered again, not tried again and again.
 void AgentEngine::forgetFailedChoice(const std::string& product)
 {
-    if (m_chosen->find(product) && installedOf(product).empty() && pending(product).empty() &&
+    if (m_chosen->find(product) && installedOf(product).empty() && m_releases->pending(product).empty() &&
         !m_installs->has(product))
     {
         m_chosen->forget(product);
@@ -660,7 +660,7 @@ std::string AgentEngine::targetOf(const Catalog::Package& p, const Grant& g, con
 
     ProductConfig pc;
     pc.name = p.id;
-    const ResolveContext ctx = resolveContext(pc);
+    const ResolveContext ctx = m_releases->context(pc);
 
     if (g.kind == Grant::Kind::System)
     {
@@ -674,7 +674,7 @@ std::string AgentEngine::targetOf(const Catalog::Package& p, const Grant& g, con
         return version->empty() ? "no-version" : "";
     }
 
-    const Resolution res = resolved(*h.policy, ctx);
+    const Resolution res = m_releases->resolved(*h.policy, ctx);
 
     if (res.needsPerson)
     {
@@ -724,7 +724,7 @@ AgentEngine::Offer AgentEngine::offerOf(const std::string& id, const Here& h) co
     facts.asked = askedLately(id);
     facts.denied = m_settings->denied(id);
 
-    const PendingRelease ready = pending(id);
+    const PendingRelease ready = m_releases->pending(id);
 
     facts.waiting = !ready.empty() && !HoldRule::fetchedAhead(ready.reason());
 
@@ -1151,7 +1151,7 @@ void AgentEngine::followAssigned()
             continue;
         }
 
-        const bool due = !held && pending(id).empty() && record.due(id, item, m_now());
+        const bool due = !held && m_releases->pending(id).empty() && record.due(id, item, m_now());
         const Offer offer = due ? offerOf(id, currentHere) : Offer{};
 
         if (!due || !offer.assign.empty())

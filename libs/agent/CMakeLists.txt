@@ -1,6 +1,6 @@
 updraft_add_library(agent
   SOURCES include/updraft/agent/AgentEngine.h include/updraft/agent/AgentIo.h include/updraft/agent/AgentService.h include/updraft/agent/ServiceIo.h
- src/AgentEngine.cpp include/updraft/agent/PolicyDesk.h include/updraft/agent/PolicyHost.h src/PolicyDesk.cpp src/PolicySide.h src/AgentEngine.cpp src/EngineCommands.cpp src/InstallSide.h src/AgentEngine.cpp
+ src/AgentEngine.cpp include/updraft/agent/ReleaseDesk.h include/updraft/agent/ReleaseHost.h src/ReleaseDesk.cpp src/ReleaseSide.h src/AgentEngine.cpp include/updraft/agent/AgentAnswers.h src/AgentAnswers.cpp include/updraft/agent/PolicyDesk.h include/updraft/agent/PolicyHost.h src/PolicyDesk.cpp src/PolicySide.h src/AgentEngine.cpp src/EngineCommands.cpp src/InstallSide.h src/AgentEngine.cpp
  src/WorkControl.cpp src/AgentService.cpp src/ReportOutbox.cpp src/ReportFacts.cpp include/updraft/agent/ReportFacts.h include/updraft/agent/ReportOutbox.h src/StatePrep.cpp src/CommandExecutor.cpp src/FileFetcher.cpp src/FetchQueue.cpp src/FetchDesk.cpp include/updraft/agent/FetchDesk.h src/ScriptThread.cpp include/updraft/agent/ScriptThread.h src/QueuedReader.cpp include/updraft/agent/FetchQueue.h include/updraft/agent/QueuedFetch.h src/Reboot.cpp include/updraft/agent/Reboot.h src/RestartKeeper.cpp include/updraft/agent/RestartKeeper.h src/RestartEndpoint.cpp include/updraft/agent/RestartEndpoint.h include/updraft/agent/FileFetcher.h include/updraft/agent/CommandExecutor.h include/updraft/agent/CommandTarget.h include/updraft/agent/StatePrep.h
  src/OwnRights.cpp
          

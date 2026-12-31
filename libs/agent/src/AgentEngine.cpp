@@ -4,6 +4,7 @@
 #include "InstallSide.h"
 #include "Lookup.h"
 #include "PolicySide.h"
+#include "ReleaseSide.h"
 #include "StateDbReportStore.h"
 #include "updraft/agent/AgentIo.h"
 #include "updraft/agent/CommandExecutor.h"
@@ -57,8 +58,6 @@
 #include "updraft/uds/StateJournalSink.h"
 
 #include <algorithm>
-#include <filesystem>
-#include <set>
 #include <utility>
 
 namespace updraft::agent
@@ -80,7 +79,6 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
       m_client(m_config.github, *m_http),
       m_timer(*m_scheduler),
       m_selfUpdate(std::make_unique<SelfUpdate>(m_config, m_db, *m_scheduler, static_cast<SelfUpdate::Host&>(*this))),
-      m_dueTimer(*m_scheduler),
       m_settingsTimer(*m_scheduler),
       m_openTimer(*m_scheduler),
       m_pauseTimer(*m_scheduler),
@@ -96,6 +94,19 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
     connectTimers();
     m_installSide = std::make_unique<InstallSide>(*this);
     m_installs = std::make_unique<InstallDesk>(m_config, m_db, *m_http, *m_scheduler, *m_installSide);
+    m_releaseSide = std::make_unique<ReleaseSide>(*this);
+
+    const ReleaseDesk::Around around
+    {
+        m_config,
+        m_db,
+        *m_trust,
+        *m_policy,
+        *m_installs,
+        *m_scheduler
+    };
+
+    m_releases = std::make_unique<ReleaseDesk>(around, *m_releaseSide);
 }
 
 void AgentEngine::makeCatalogue()
@@ -194,14 +205,6 @@ void AgentEngine::connectTimers()
     };
 
     m_timer.setCallback(onCheckDue);
-
-    const auto onWorkDue = [this]
-    {
-        reevaluate();
-        armDueTimer();
-    };
-
-    m_dueTimer.setCallback(onWorkDue);
 
     const auto onOpenAppsDue = [this]
     {
@@ -342,7 +345,7 @@ bool AgentEngine::start(std::string* err)
     rememberBadVersions();
     startParts();
     m_timer.start(std::chrono::milliseconds(m_config.startupDelayMs));
-    armDueTimer(); // something may have been waiting for a time when the agent last stopped
+    m_releases->start();
     m_openTimer.start(m_openAppInterval);
 
     if (m_settings->onTrial())
@@ -753,118 +756,17 @@ bool AgentEngine::downloadsBlocked() const
     return m_paused || (m_config.deferOnMetered && m_metered && m_metered());
 }
 
-base::TimePoint AgentEngine::publisherNext(const std::string& product, base::TimePoint now) const
-{
-    return Lookup::value(m_targetInfo, product).nextAllowed(now);
-}
-
-AgentEngine::Gate AgentEngine::installGate(const std::string& product, const PendingRelease& p) const
-{
-    const ProductConfig* pc = productConfig(product);
-    const base::TimePoint now = m_now();
-    const PolicyTarget ti = Lookup::value(m_targetInfo, product);
-    InstallGate::Inputs in;
-    in.now = now;
-    in.publisherNext = publisherNext(product, now);
-    in.automatic = installModeFor(product) == "auto";
-    in.approved = p.flag("approved");
-    in.since = p.time("since");
-    in.floor = ti.floor;
-    in.forceAfterHours = ti.forceAfterHours;
-    in.chosen = p.time("when");
-    in.schedule = pc && !pc->installSchedule.empty() ? &pc->installSchedule : &m_config.installSchedule;
-    in.window = &m_config.maintenanceWindow;
-
-    return InstallGate::decide(in);
-}
-
-// The held release's reason or time changed (a schedule passed, the rollout reached this machine): remember it and tell
-// the UI.
-void AgentEngine::updatePendingGate(const std::string& product, PendingRelease p, const Gate& g)
-{
-    const std::string oldReason = p.reason();
-    const std::string oldAt = p.text("installAt");
-    const std::string at = g.until ? StoredValues::localTimeText(*g.until) : std::string();
-
-    if (oldReason == g.reason && oldAt == at)
-    {
-        return;
-    }
-
-    p.set("reason", g.reason);
-
-    if (at.empty())
-    {
-        p.erase("installAt");
-    }
-    else
-    {
-        p.set("installAt", at);
-    }
-
-    setPending(product, p);
-
-    ProductRecord rec = m_db.productOrNew(product);
-    rec.state = g.reason == "approval" ? "awaiting-approval" : "ready";
-
-    m_db.upsertProduct(rec);
-
-    if (g.reason == "approval" && oldReason != "approval")
-    {
-        // a package fetched ahead of time just became this machine's target and now asks: this is the moment to tell
-        // the user
-        base::Json ev = p.json();
-
-        ev.set("product", product).set("notify", installModeFor(product) == "ask");
-        emitEvent("approvalNeeded", ev);
-    }
-
-    emitEvent("stateChanged", status());
-}
-
-void AgentEngine::armDueTimer()
-{
-    m_dueTimer.stop();
-
-    if (!m_started)
-    {
-        return;
-    }
-
-    std::optional<base::TimePoint> next;
-
-    for (const ProductConfig& pc : allProducts())
-    {
-        const auto at = pending(pc.name).time("installAt");
-        if (at && (!next || *at < *next))
-        {
-            next = at;
-        }
-    }
-
-    if (!next)
-    {
-        return;
-    }
-
-    // a little late rather than a little early (a timer that fires just before the time would find nothing to do);
-    // at most 6 hours ahead, so a clock change or a sleep never leaves it far off: it is recomputed on every wake
-    const std::int64_t ms = std::clamp<std::int64_t>((*next - m_now()).count() + 1000, 1000, 6 * 3600 * 1000);
-
-    m_dueTimer.start(std::chrono::milliseconds(ms));
-}
-
 // Looks for an application that kept its update waiting and is closed now.
 void AgentEngine::watchOpenApps()
 {
     const auto waiting = [this](const ProductConfig& pc)
     {
-        return pending(pc.name).reason() == "in-use";
+        return m_releases->pending(pc.name).reason() == "in-use";
     };
 
     const auto closed = [&](const ProductConfig& pc)
     {
-        return waiting(pc) && !OpenPrograms::under(pending(pc.name).text("app"));
+        return waiting(pc) && !OpenPrograms::under(m_releases->pending(pc.name).text("app"));
     };
 
     const std::vector<ProductConfig> all = allProducts();
@@ -911,48 +813,7 @@ void AgentEngine::applyPolicy(const Policy& policy)
 
     refreshOwn(); // a grant ends by itself
 
-    for (const ProductConfig& pc : allProducts())
-    {
-        if (m_installs->removing(pc.name))
-        {
-            continue;
-        }
-
-        if (!managed(pc.name) && !m_catalogue->grant(pc.name, m_now()))
-        {
-            // it stays as it is, and gets nothing new
-            m_lastResolution.erase(pc.name);
-            m_targetInfo.erase(pc.name);
-            releaseUnwanted(pc.name, {});
-            continue;
-        }
-
-        const ResolveContext ctx = resolveContext(pc);
-        const Resolution res = resolved(policy, ctx);
-
-        m_lastResolution[pc.name] = res;
-
-        if (res.action == Resolution::Action::Blocked)
-        {
-            log("warn", pc.name, "blocked: " + res.reason);
-        }
-
-        const PolicyTarget ti = PolicyTarget::of(policy, ctx, res); // when this product may install
-
-        m_targetInfo[pc.name] = ti;
-
-        std::set<std::string> wanted; // versions that may keep waiting for this machine
-
-        const bool enqueued = scheduleTarget(pc, res, ti, deferral, blocked, wanted);
-        if (!pc.self)
-        {
-            scheduleFetchAhead(
-                pc, PolicyTarget::fetchAhead(policy, ctx, res, Lookup::value(m_installs->failures(), pc.name)), blocked,
-                enqueued, wanted);
-        }
-
-        releaseUnwanted(pc.name, wanted);
-    }
+    m_releases->apply(policy, deferral, blocked);
 
     if (PackageProducts* products = m_packages ? m_packages->products() : nullptr)
     {
@@ -960,252 +821,15 @@ void AgentEngine::applyPolicy(const Policy& policy)
 
         const auto fleet = [this](const ProductConfig& pc)
         {
-            return resolveContext(pc);
+            return m_releases->context(pc);
         };
 
         products->apply(policy, fleet, { deferral, m_now(), m_config.checkIntervalMinutes });
     }
 
     followAssigned();
-    armDueTimer();
+    m_releases->arm();
     maybeQueueState();
-}
-
-ResolveContext AgentEngine::resolveContext(const ProductConfig& pc) const
-{
-    const auto rec = m_db.product(pc.name);
-    ResolveContext ctx;
-    ctx.product = pc.name;
-    ctx.channel = rec && !rec->channel.empty() ? rec->channel : pc.channel;
-    ctx.platform = m_config.platform;
-    ctx.machineId = m_config.machineId;
-
-    ctx.hostGroups.insert(ctx.hostGroups.end(), m_config.hostGroups.begin(), m_config.hostGroups.end());
-
-    if (!m_config.own.empty())
-    {
-        ctx.ownGroups = ResolveContext::groupsIn(m_config.own);
-    }
-
-    if (rec && !rec->installedVersion.empty())
-    {
-        ctx.installed = base::Version::parse(rec->installedVersion);
-    }
-
-    return ctx;
-}
-
-Resolution AgentEngine::resolved(const Policy& policy, const ResolveContext& ctx) const
-{
-    const auto had = ctx.installed ? ctx.installed : Version::parse(m_db.setting(Removal::hadKey(ctx.product)));
-
-    return goingBack(policy).check(policy.resolve(ctx), ctx, had);
-}
-
-std::string AgentEngine::jobKind(const Resolution& res)
-{
-    if (!res.target)
-    {
-        return {};
-    }
-
-    switch (res.action)
-    {
-    case Resolution::Action::Install:
-        return "install";
-    case Resolution::Action::Upgrade:
-        return "update";
-    case Resolution::Action::Downgrade:
-        return "rollback";
-    default:
-        return {};
-    }
-}
-
-// The policy's target for this machine: queue it, or keep it waiting. Returns whether a job was queued.
-bool AgentEngine::scheduleTarget(const ProductConfig& pc, const Resolution& res, const PolicyTarget& ti,
-                                 const std::string& deferral, bool blocked, std::set<std::string>& wanted)
-{
-    const std::string& name = pc.name;
-    const std::string kind = jobKind(res);
-    const std::string target = res.target ? res.target->toString() : std::string();
-
-    // refused for its signature alone: another trust file may vouch for it
-    m_installs->retryWithNewTrust(name);
-
-    if (kind.empty() || Lookup::value(m_installs->failures(), name) == target)
-    {
-        return false; // failed before: wait for a manual action or a new target
-    }
-
-    std::string err;
-
-    if (pc.self ||
-        kind == "rollback") // the agent's own package and moves off a recalled version are never held, only deferred
-    {
-        return deferral.empty() && enqueue(InstallSpec
-        {
-            name,
-            target,
-            kind,
-            true
-        }, &err);
-    }
-
-    wanted.insert(target);
-
-    if (blocked || m_db.setting("skip." + name) == target)
-    {
-        return false;
-    }
-
-    InstallSpec spec
-    {
-        name,
-        target,
-        kind,
-        true
-    };
-
-    spec.forceAfterHours = ti.forceAfterHours;
-
-    if (!releaseHeld(name, target, ti, spec))
-    {
-        return false;
-    }
-
-    return enqueue(spec, &err);
-}
-
-// The target is already downloaded (fetched ahead of time, or waiting): false while something still holds it.
-bool AgentEngine::releaseHeld(const std::string& product, const std::string& v, const PolicyTarget& ti,
-                              InstallSpec& spec)
-{
-    PendingRelease release = pending(product);
-
-    if (release.version() != v)
-    {
-        return true;
-    }
-
-    if (HoldRule::fetchedAhead(release.reason()))
-    {
-        release.setTime("since", m_now()); // the grace period starts when it can first be installed here
-        release.set("reason", std::string());
-    }
-
-    if (release.reason() == "attended")
-    {
-        return false; // waits for the user; nothing to retry
-    }
-
-    if (release.reason() == "in-use")
-    {
-        if (OpenPrograms::under(release.text("app")))
-        {
-            return false;
-        }
-
-        if (release.text("when") == "now")
-        {
-            return spec.approved = true; // somebody asked for it: no window to wait for
-        }
-    }
-
-    const Gate gate = installGate(product, release);
-    if (!gate.reason.empty())
-    {
-        updatePendingGate(product, release, gate);
-        return false;
-    }
-
-    if (!release.flag("approved") && installModeFor(product) != "auto")
-    {
-        record("info", product,
-               "installing " + v + " without approval: the publisher requires it after " +
-                   std::to_string(ti.forceAfterHours) + " hours");
-    }
-
-    spec.approved = true; // released: nothing holds it any more
-    return true;
-}
-
-// Fetch ahead of time: a version that is not (yet) this machine's target.
-void AgentEngine::scheduleFetchAhead(const ProductConfig& pc, const std::optional<PolicyTarget::Ahead>& pre,
-                                     bool blocked, bool enqueued, std::set<std::string>& wanted)
-{
-    const std::string& name = pc.name;
-
-    if (!pre)
-    {
-        return;
-    }
-
-    const std::string pv = pre->version.toString();
-    const std::string& why = pre->why;
-
-    wanted.insert(pv);
-
-    PendingRelease release = pending(name);
-    const std::string pr = release.reason();
-
-    if (release.version() == pv)
-    {
-        if (pr != why && HoldRule::fetchedAhead(pr))
-        {
-            release.set("reason", why);
-            setPending(name, release);
-        }
-
-        return;
-    }
-
-    if (blocked || enqueued || m_installs->has(name) || m_db.setting("skip." + name) == pv)
-    {
-        return;
-    }
-
-    if (!release.empty() && !HoldRule::fetchedAhead(pr))
-    {
-        return;
-    }
-
-    InstallSpec spec
-    {
-        name,
-        pv,
-        "update",
-        true
-    };
-
-    spec.prestage = why;
-
-    std::string err;
-
-    enqueue(spec, &err);
-}
-
-// Something held for a version this machine no longer wants (recalled, retargeted, skipped): let it go.
-void AgentEngine::releaseUnwanted(const std::string& product, const std::set<std::string>& wanted)
-{
-    const PendingRelease release = pending(product);
-    if (release.empty() || wanted.contains(release.version()))
-    {
-        return;
-    }
-
-    setPending(product, {});
-
-    ProductRecord record = m_db.productOrNew(product);
-
-    if (record.state == "awaiting-approval" || record.state == "ready")
-    {
-        record.state = "idle";
-    }
-
-    m_db.upsertProduct(record);
-    m_installs->prune(product);
-    emitEvent("stateChanged", status());
 }
 
 bool AgentEngine::install(const std::string& product, const std::string& version, std::string* err)
@@ -1353,7 +977,7 @@ void AgentEngine::onJobEnded(const InstallHost::Ended& end)
 
 void AgentEngine::onJobHeld(const std::string& reason)
 {
-    armDueTimer();
+    m_releases->arm();
 
     if (reason == "in-use")
     {
@@ -1405,9 +1029,7 @@ bool AgentEngine::stillWanted(const InstallSpec& spec) const
         return false;
     }
 
-    const Resolution resolution = resolved(*policy, resolveContext(*pc));
-
-    return !jobKind(resolution).empty() && resolution.target->toString() == spec.version;
+    return !m_releases->kindNow(*policy, *pc, spec.version).empty();
 }
 
 void AgentEngine::startNearby()
@@ -1612,14 +1234,14 @@ base::Json AgentEngine::stateOf(const ProductConfig& pc) const
     json.set("product", pc.name)
         .set("installed", rec ? rec->installedVersion : std::string())
         .set("channel", rec && !rec->channel.empty() ? rec->channel : pc.channel)
-        .set("install_mode", installModeFor(pc.name));
+        .set("install_mode", m_releases->installMode(pc.name));
 
     if (m_db.setting("delivery." + pc.name) == "vendor")
     {
         json.set("delivery", "vendor"); // installed by the vendor's own installer
     }
 
-    if (const PendingRelease release = pending(pc.name); !release.empty())
+    if (const PendingRelease release = m_releases->pending(pc.name); !release.empty())
     {
         json.set("ready", release.version())
             .set("ready_reason", release.member("reason").isString() ? release.reason() : std::string("approval"));
@@ -1917,7 +1539,7 @@ void AgentEngine::startPackageRunner()
     {
         const auto policy = m_policy->stored();
 
-        return policy && goingBack(*policy).allowed(resolveContext(product), had, to, older);
+        return policy && m_releases->goingBack(*policy).allowed(m_releases->context(product), had, to, older);
     };
 
     host.record = [this](const std::string& level, const std::string& product, const std::string& text)
@@ -3296,23 +2918,6 @@ void AgentEngine::flushReports()
     m_outbox->flush();
 }
 
-std::string AgentEngine::installModeFor(const std::string& product) const
-{
-    const ProductConfig* pc = productConfig(product);
-
-    return pc && !pc->installMode.empty() ? pc->installMode : m_config.installMode;
-}
-
-PendingRelease AgentEngine::pending(const std::string& product) const
-{
-    return PendingRelease::load(m_db, product);
-}
-
-void AgentEngine::setPending(const std::string& product, const PendingRelease& p)
-{
-    PendingRelease::save(m_db, product, p);
-}
-
 // Starts a held attended installer in the signed-in user's session. It is verified again first; Updraft cannot see how
 // the vendor's installer ends, so nothing is recorded as installed.
 void AgentEngine::acceptLicense(const std::string& product, const std::string& licence)
@@ -3327,7 +2932,7 @@ void AgentEngine::acceptLicense(const std::string& product, const std::string& l
 
 bool AgentEngine::launchInstaller(const std::string& product, const std::string& version, std::string* err)
 {
-    const PendingRelease release = pending(product);
+    const PendingRelease release = m_releases->pending(product);
 
     const auto fail = [&](std::string m)
     {
@@ -3391,413 +2996,51 @@ bool AgentEngine::launchInstaller(const std::string& product, const std::string&
     PendingRelease np = release;
 
     np.setTime("launchedAt", m_now());
-    setPending(product, np);
+    m_releases->hold(product, np);
     record("info", product,
            ("started the " + parsedVersion->toString() + " installer; Updraft cannot see how it ends"));
     return true;
 }
 
+std::string AgentEngine::installModeFor(const std::string& product) const
+{
+    return m_releases->installMode(product);
+}
+
 bool AgentEngine::approve(const std::string& product, const std::string& version, const std::string& when,
                           std::string* err)
 {
-    const auto fail = [err](std::string m)
-    {
-        if (err)
-        {
-            *err = std::move(m);
-        }
-
-        return false;
-    };
-
-    PendingRelease release = pending(product);
-
-    if (release.empty())
-    {
-        return fail("nothing of " + product + " is waiting for approval");
-    }
-
-    const std::string text = version.empty() ? release.version() : version;
-
-    if (release.version() != text)
-    {
-        return fail(product + " " + text + " is not waiting for approval (" + release.version() + " is)");
-    }
-
-    if (HoldRule::fetchedAhead(release.reason()))
-    {
-        return fail(
-            product + " " + text +
-            " is downloaded ahead of time and is not this machine's update yet; to install it anyway use: agent install " +
-            product + " " + text);
-    }
-
-    if (when == "now" || when.empty())
-    {
-        return approveNow(product, text, release, err);
-    }
-
-    if (when == "window")
-    {
-        return approveForWindow(product, text, release, err);
-    }
-
-    // a time the user picked: install then, but never before the publisher's own date
-    if (const auto at = InstallSchedule::parseTime(when))
-    {
-        return approveAt(product, text, release, *at, err);
-    }
-
-    return fail("when must be \"now\", \"window\" or a date and time like 2026-12-20T02:00");
-}
-
-bool AgentEngine::approveNow(const std::string& product, const std::string& v, PendingRelease p, std::string* err)
-{
-    const base::TimePoint now = m_now();
-    if (const base::TimePoint fl = publisherNext(product, now); fl > now)
-    {
-        record("info", product,
-               ("installing " + v + " now although the publisher scheduled it for " + base::LocalTime::text(fl) +
-                " (a manual install)"));
-    }
-
-    if (!install(product, v, err))
-    {
-        return false; // a manual job: runs at once, outside any maintenance window
-    }
-
-    p.set("approved", true).set("when", "now");
-    setPending(product, p);
-    record("info", product, (v + " approved: installing now"));
-    return true;
-}
-
-bool AgentEngine::approveForWindow(const std::string& product, const std::string& v, PendingRelease p, std::string* err)
-{
-    const ProductConfig* pc = productConfig(product);
-    if (!m_config.maintenanceWindow.enabled && m_config.installSchedule.empty() &&
-        !(pc && !pc->installSchedule.empty()))
-    {
-        if (err)
-        {
-            *err = "no maintenance window or install schedule is configured; install it now instead";
-        }
-
-        return false;
-    }
-
-    p.set("approved", true).set("when", "window");
-    setPending(product, p);
-    record("info", product, (v + " approved: installing in the next maintenance window"));
-    reevaluate();
-    emitEvent("stateChanged", status());
-    return true;
-}
-
-bool AgentEngine::approveAt(const std::string& product, const std::string& v, PendingRelease p, base::TimePoint at,
-                            std::string* err)
-{
-    const base::TimePoint now = m_now();
-
-    if (at > StoredValues::addLocalYears(now, 1))
-    {
-        if (err)
-        {
-            *err = "that is more than a year away";
-        }
-
-        return false;
-    }
-
-    p.set("approved", true).setTime("when", at);
-    setPending(product, p);
-
-    const base::TimePoint floor = publisherNext(product, now);
-
-    record("info", product,
-           (v + " approved: installing at " + base::LocalTime::text(at) +
-            (floor > at ? " (not before " + base::LocalTime::text(floor) + ", the publisher's date)" : std::string())));
-    reevaluate();
-    emitEvent("stateChanged", status());
-    return true;
+    return m_releases->approve(product, version, when, err);
 }
 
 bool AgentEngine::skip(const std::string& product, const std::string& version, std::string* err)
 {
-    if (!productConfig(product))
-    {
-        if (err)
-        {
-            *err = "unknown product '" + product + "'";
-        }
-
-        return false;
-    }
-
-    const PendingRelease release = pending(product);
-    const std::string text = version.empty() ? release.version() : version;
-
-    if (!Version::parse(text))
-    {
-        if (err)
-        {
-            *err = "which version? nothing is waiting for approval";
-        }
-
-        return false;
-    }
-
-    m_db.setSetting("skip." + product, text);
-
-    if (release.version() == text)
-    {
-        setPending(product, {});
-
-        ProductRecord rec = m_db.productOrNew(product);
-
-        if (rec.state == "awaiting-approval")
-        {
-            rec.state = "idle";
-        }
-
-        m_db.upsertProduct(rec);
-    }
-
-    record("info", product, ("version " + text + " skipped; a newer version will be offered again"));
-    m_installs->prune(product);
-    emitEvent("stateChanged", status());
-    return true;
+    return m_releases->skip(product, version, err);
 }
 
-base::Json AgentEngine::products() const
+AgentAnswers AgentEngine::answers() const
 {
-    base::Json array = base::Json::Array{};
-
-    for (const ProductConfig& pc : allProducts())
-    {
-        array.push(productJson(pc));
-    }
-
-    return array;
-}
-
-// Its setup keeps a package only when its script offers Change. One of another version would put that version back.
-std::string AgentEngine::changeableDir(const ProductConfig& pc) const
-{
-    const auto product = m_db.product(pc.name);
-    std::string dir = m_db.setting("dir." + pc.name);
-
-    if (dir.empty())
-    {
-        dir = pc.installDir;
-    }
-
-    if (!product || product->installedVersion.empty() || pc.self || dir.empty())
-    {
-        return {};
-    }
-
-    const std::string record = dir + "/.updraft";
-
-    if (std::error_code ec; !std::filesystem::is_regular_file(base::Fs::path(record + "/setup.upkg"), ec))
-    {
-        return {};
-    }
-
-    const auto text = base::Fs::readRegular(record + "/state.json", 1 << 20);
-    const auto state = text ? base::Json::parse(*text) : std::nullopt;
-
-    return state && (*state)["version"].asString() == product->installedVersion ? dir : std::string();
-}
-
-base::Json AgentEngine::productJson(const ProductConfig& pc) const
-{
-    const auto rec = m_db.product(pc.name);
-    base::Json json;
-
-    json.set("name", pc.name)
-        .set("channel", rec && !rec->channel.empty() ? rec->channel : pc.channel)
-        .set("installed", rec ? rec->installedVersion : std::string())
-        .set("previous", rec ? rec->previousVersion : std::string())
-        .set("state", rec ? rec->state : std::string("idle"));
-
-    if (const auto it = m_lastResolution.find(pc.name); it != m_lastResolution.end())
-    {
-        const Resolution& resolution = it->second;
-        static const char* names[] = { "none", "install", "upgrade", "downgrade", "blocked" };
-
-        // The resolution is from the last check; what is installed may have changed since (a job has just
-        // installed the target). Compare the target with what is installed now, so the list never says
-        // "update available" for the version that is already there.
-        Resolution::Action action = resolution.action;
-
-        const auto installed =
-            rec && !rec->installedVersion.empty() ? Version::parse(rec->installedVersion) : std::nullopt;
-        if (resolution.target && action != Resolution::Action::Blocked)
-        {
-            action = !installed                         ? Resolution::Action::Install
-                     : *installed == *resolution.target ? Resolution::Action::None
-                     : *installed < *resolution.target  ? Resolution::Action::Upgrade
-                                                        : Resolution::Action::Downgrade;
-        }
-
-        json.set("action", names[int(action)]);
-
-        if (resolution.target)
-        {
-            json.set("target", resolution.target->toString());
-        }
-
-        json.set("reason", resolution.reason);
-
-        if (resolution.needsPerson)
-        {
-            json.set("needsPerson", true);
-        }
-    }
-
-    json.set("installMode", installModeFor(pc.name));
-    json.set("repairable", rec && !rec->installedVersion.empty() && !pc.self);
-
-    if (const std::string dir = changeableDir(pc); !dir.empty())
-    {
-        json.set("changeDir", dir);
-    }
-
-    if (const PendingRelease release = pending(pc.name); !release.empty())
-    {
-        json.set("pending", release.json());
-    }
-
-    if (const std::string setting = m_db.setting("skip." + pc.name); !setting.empty())
-    {
-        json.set("skipped", setting);
-    }
-
-    return json;
+    return AgentAnswers({ m_config, m_db, *m_policy, *m_releases, *m_installs, *m_identity, *m_source });
 }
 
 base::Json AgentEngine::status() const
 {
-    base::Json json;
+    return answers().status({ m_paused, deferralReason(), m_restarts ? m_restarts->view() : base::Json() });
+}
 
-    json.set("paused", m_paused)
-        .set("checking", m_policy->checking())
-        .set("queued", int(m_installs->queue().size()))
-        .set("state", m_installs->job() ? "working" : (m_policy->checking() ? "checking" : "idle"))
-        .set("machineId", m_config.machineId)
-        .set("platform", m_config.platform);
-
-    if (const auto serial = m_db.currentPolicySerial())
-    {
-        json.set("policySerial", double(*serial));
-    }
-
-    if (const auto policy = Policy::fromJson(m_db.currentPolicyJson()); policy && policy->expires)
-    {
-        json.set("policyExpires", StoredValues::timeText(*policy->expires));
-    }
-
-    if (const auto last = m_policy->last())
-    {
-        json.set("lastCheck", StoredValues::timeText(*last));
-    }
-
-    if (!m_policy->problem().empty())
-    {
-        json.set("lastCheckError", m_policy->problem());
-    }
-
-    if (m_policy->nothingYet())
-    {
-        json.set("nothingPublished", true);
-    }
-
-    if (const std::string text = deferralReason(); !text.empty())
-    {
-        json.set("deferred", text);
-    }
-
-    if (!m_identity->joined() && MachineCopy::isCopy(m_config.stateDir))
-    {
-        json.set("copiedVm", true); // why it has to join
-    }
-
-    json.set("maintenanceWindow", m_config.maintenanceWindow.enabled);
-    json.set("source", m_source->describe()); // never the credentials
-
-    if (!m_config.report.url.empty())
-    {
-        json.set("reportsQueued", double(m_db.pendingReportCount()));
-    }
-
-    if (m_restarts && !m_restarts->view().isNull())
-    {
-        json.set("restart", m_restarts->view());
-    }
-
-    if (const InstallJob* running = m_installs->job())
-    {
-        base::Json job;
-
-        job.set("id", running->id)
-            .set("product", running->spec.product)
-            .set("kind", running->spec.kind)
-            .set("version", running->spec.version)
-            .set("phase", running->phase);
-        json.set("job", std::move(job));
-    }
-
-    return json;
+base::Json AgentEngine::products() const
+{
+    return answers().products(allProducts());
 }
 
 base::Json AgentEngine::history(int limit) const
 {
-    base::Json array = base::Json::Array{};
-
-    for (const EventRecord& e : m_db.recentEvents(limit))
-    {
-        base::Json json;
-
-        json.set("ts", e.ts ? base::Time::toIso(*e.ts) : std::string())
-            .set("level", e.level)
-            .set("product", e.product)
-            .set("message", e.message);
-        array.push(std::move(json));
-    }
-
-    return array;
+    return answers().history(limit);
 }
 
 base::Json AgentEngine::jobs(int limit) const
 {
-    base::Json array = base::Json::Array{};
-
-    for (const JobRecord& j : m_db.recentJobs(limit))
-    {
-        base::Json json;
-
-        json.set("job", j.id)
-            .set("product", j.product)
-            .set("kind", j.kind)
-            .set("from", j.fromVer)
-            .set("version", j.toVer)
-            .set("state", j.state)
-            .set("phase", j.phase)
-            .set("progress", j.progress)
-            .set("error", j.error)
-            .set("started", j.started ? base::Time::toIso(*j.started, true) : std::string())
-            .set("seconds", j.seconds());
-
-        if (j.finished)
-        {
-            json.set("finished", base::Time::toIso(*j.finished, true));
-        }
-
-        array.push(std::move(json));
-    }
-
-    return array;
+    return answers().jobs(limit);
 }
 
 const ProductConfig* AgentEngine::InstallSide::productConfig(const std::string& product) const
@@ -3854,24 +3097,22 @@ std::vector<std::string> AgentEngine::InstallSide::servers(const std::string& pr
 InstallGate::Result AgentEngine::InstallSide::installGate(const std::string& product,
                                                           const PendingRelease& release) const
 {
-    return m_engine.installGate(product, release);
+    return m_engine.m_releases->gate(product, release);
 }
 
 std::string AgentEngine::InstallSide::installMode(const std::string& product) const
 {
-    return m_engine.installModeFor(product);
+    return m_engine.m_releases->installMode(product);
 }
 
 PolicyTarget AgentEngine::InstallSide::target(const std::string& product) const
 {
-    return Lookup::value(m_engine.m_targetInfo, product);
+    return m_engine.m_releases->target(product);
 }
 
 bool AgentEngine::InstallSide::isTarget(const std::string& product, const std::string& version) const
 {
-    const auto it = m_engine.m_lastResolution.find(product);
-
-    return it != m_engine.m_lastResolution.end() && it->second.target && it->second.target->toString() == version;
+    return m_engine.m_releases->isTarget(product, version);
 }
 
 bool AgentEngine::InstallSide::stillWanted(const InstallSpec& spec) const
@@ -3964,8 +3205,7 @@ void AgentEngine::InstallSide::removed(const Ended& end)
 
 void AgentEngine::InstallSide::dropTarget(const std::string& product)
 {
-    m_engine.m_targetInfo.erase(product);
-    m_engine.m_lastResolution.erase(product);
+    m_engine.m_releases->drop(product);
 }
 
 std::string AgentEngine::PolicySide::machineHash() const
@@ -4034,6 +3274,66 @@ void AgentEngine::PolicySide::checkEnded()
     m_engine.emitEvent("stateChanged", m_engine.status());
     m_engine.m_installs->pump();
     m_engine.idleWhenDone();
+}
+
+std::string AgentEngine::ReleaseSide::machineHash() const
+{
+    return m_engine.machineHash();
+}
+
+base::TimePoint AgentEngine::ReleaseSide::now() const
+{
+    return m_engine.m_now();
+}
+
+const ProductConfig* AgentEngine::ReleaseSide::productConfig(const std::string& product) const
+{
+    return m_engine.productConfig(product);
+}
+
+std::vector<ProductConfig> AgentEngine::ReleaseSide::products() const
+{
+    return m_engine.allProducts();
+}
+
+bool AgentEngine::ReleaseSide::mayChange(const std::string& product) const
+{
+    return m_engine.managed(product) || m_engine.m_catalogue->grant(product, m_engine.m_now());
+}
+
+bool AgentEngine::ReleaseSide::enqueue(const InstallSpec& spec, std::string* err)
+{
+    return m_engine.enqueue(spec, err);
+}
+
+bool AgentEngine::ReleaseSide::install(const std::string& product, const std::string& version, std::string* err)
+{
+    return m_engine.install(product, version, err);
+}
+
+void AgentEngine::ReleaseSide::reevaluate()
+{
+    m_engine.reevaluate();
+}
+
+void AgentEngine::ReleaseSide::record(const std::string& level, const std::string& product, const std::string& message)
+{
+    m_engine.record(level, product, message);
+}
+
+void AgentEngine::ReleaseSide::log(const std::string& level, const std::string& product, const std::string& message)
+{
+    m_engine.log(level, product, message);
+}
+
+void AgentEngine::ReleaseSide::event(const std::string& name, const base::Json& params)
+{
+    m_engine.emitEvent(name, params);
+}
+
+void AgentEngine::ReleaseSide::changed()
+{
+    m_engine.emitEvent("stateChanged", m_engine.status());
 }
 
 } // namespace updraft::agent

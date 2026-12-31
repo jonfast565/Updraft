@@ -8,6 +8,7 @@
 // | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/agent/AgentAnswers.h"
 #include "updraft/agent/AgentIo.h"
 #include "updraft/agent/BundleRunner.h"
 #include "updraft/agent/Catalogue.h"
@@ -24,6 +25,7 @@
 #include "updraft/agent/NearbyServer.h"
 #include "updraft/agent/PolicyDesk.h"
 #include "updraft/agent/Reboot.h"
+#include "updraft/agent/ReleaseDesk.h"
 #include "updraft/agent/ReportOutbox.h"
 #include "updraft/agent/RestartKeeper.h"
 #include "updraft/agent/SelfService.h"
@@ -361,6 +363,9 @@ public:
 private:
     class InstallSide;
     class PolicySide;
+    class ReleaseSide;
+
+    AgentAnswers answers() const;
 
     // Work control (WorkControl.cpp): what a command id names here, and a handler for each op on each kind.
     enum class WorkKind
@@ -393,8 +398,6 @@ private:
         WorkHandler pause;
         WorkHandler resume;
     };
-
-    using Gate = InstallGate::Result;
 
     static const std::map<WorkKind, WorkHandlers>& workHandlers();
     static const char* workKindName(WorkKind k);
@@ -534,25 +537,10 @@ private:
     void dropOriginalsWork();
     void recoverInterrupted();
     void applyPolicy(const Policy& policy);
-    ResolveContext resolveContext(const ProductConfig& pc) const;
-    // What the policy has for it, unless that takes this machine back without a person's word (StepBack.h).
-    Resolution resolved(const Policy& policy, const ResolveContext& ctx) const;
-
-    GoingBack goingBack(const Policy& policy) const
-    {
-        return { m_trust->trust(), policy, m_policy->newestBy(), machineHash(), m_now() };
-    }
 
     // While a job waited, another may have installed something newer, or the policy changed: what nobody chose is asked
     // again before it starts.
     bool stillWanted(const InstallSpec& spec) const;
-    static std::string jobKind(const Resolution& res); // install, update, rollback or "" for the policy's answer
-    bool scheduleTarget(const ProductConfig& pc, const Resolution& res, const PolicyTarget& ti,
-                        const std::string& deferral, bool blocked, std::set<std::string>& wanted);
-    bool releaseHeld(const std::string& product, const std::string& v, const PolicyTarget& ti, InstallSpec& spec);
-    void scheduleFetchAhead(const ProductConfig& pc, const std::optional<PolicyTarget::Ahead>& pre, bool blocked,
-                            bool enqueued, std::set<std::string>& wanted);
-    void releaseUnwanted(const std::string& product, const std::set<std::string>& wanted);
     bool enqueue(InstallSpec spec, std::string* err);
     // What follows once the InstallDesk is done with a job.
     void onJobEnded(const InstallHost::Ended& end);
@@ -562,13 +550,6 @@ private:
     void dropLeases(const InstallHost::Ended& end);
     void idleWhenDone();
 
-    bool approveNow(const std::string& product, const std::string& v, PendingRelease p, std::string* err);
-    bool approveForWindow(const std::string& product, const std::string& v, PendingRelease p, std::string* err);
-    bool approveAt(const std::string& product, const std::string& v, PendingRelease p, base::TimePoint at,
-                   std::string* err);
-
-    base::Json productJson(const ProductConfig& pc) const;
-    std::string changeableDir(const ProductConfig& pc) const; // where its setup can change it; "" = it can't
     void emitEvent(const std::string& name, const base::Json& params);
     void notifyIdle();
     std::map<std::string, std::set<std::string>> m_acceptedLicenses; // product -> licences signed commands accepted
@@ -581,21 +562,7 @@ protected: // for tests
     void log(const std::string& level, const std::string& product, const std::string& message);
 
 private:
-    PendingRelease pending(const std::string& product) const; // the release waiting for approval (empty = none)
-    void setPending(const std::string& product, const PendingRelease& p);
-
-    // What the policy says about a product's target (kept from the last time the policy was applied)
-    base::TimePoint publisherNext(const std::string& product,
-                                  base::TimePoint now) const; // the publisher's floor for the product, or now
-    // Why a release may not be installed yet ("" = go ahead), and until when if that is known. In this order:
-    //   1. the publisher's schedule (install_at / host-group schedule) is a floor: nothing installs before it;
-    //   2. in ask / download-only mode, approval (or the policy's force_after_hours running out);
-    //   3. a time the user chose;
-    //   4. otherwise the admin's install_schedule, else the maintenance window.
-    Gate installGate(const std::string& product, const PendingRelease& pending) const;
     bool downloadsBlocked() const; // paused, or on a metered connection
-    void updatePendingGate(const std::string& product, PendingRelease p, const Gate& g);
-    void armDueTimer();
     void watchOpenApps();
     void queueReport(const InstallJob& j, const std::string& outcome, const std::string& error);
     void flushReports();
@@ -679,11 +646,8 @@ private:
     std::function<std::string()> m_openWindow;    // for whoever is at the screen; "" or why not
     std::string m_ownSaid;                        // why it may not, as last logged
     std::unique_ptr<SelfUpdate> m_selfUpdate;     // after the db and scheduler it uses
-    io::Timer m_dueTimer;  // fires when a held release becomes installable (a schedule, a window)
-    io::Timer m_openTimer; // runs while an update waits for its application to be closed
+    io::Timer m_openTimer;                        // runs while an update waits for its application to be closed
     std::chrono::milliseconds m_openAppInterval{ 60000 };
-    std::map<std::string, PolicyTarget> m_targetInfo;
-    std::map<std::string, Resolution> m_lastResolution;
     bool m_paused = false;
     std::unique_ptr<CommandReports> m_told;  // what the fleet hears of its commands; made in start(), as the desks are
     std::unique_ptr<ScriptThread> m_scripts; // signed scripts
@@ -763,7 +727,9 @@ private:
     std::unique_ptr<PolicySide> m_policySide;
     std::unique_ptr<PolicyDesk> m_policy; // looks at the update source
     std::unique_ptr<InstallSide> m_installSide;
+    std::unique_ptr<ReleaseSide> m_releaseSide;
     std::unique_ptr<InstallDesk> m_installs; // installs, updates, rolls back and removes, one job after the other
+    std::unique_ptr<ReleaseDesk> m_releases; // which release this machine gets, and when
 };
 
 } // namespace updraft::agent
