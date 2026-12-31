@@ -11,10 +11,32 @@ UListRow {
     required property string machine
     required property bool fresh
     objectName: "alert-" + key
-    lead: UIcon { width: 16; height: 16; name: row.fresh ? UIcon.Alert : UIcon.Check; color: Theme.tones[row.tone] }
+    lead: UIcon {
+        width: 16
+        height: 16
+        name: row.fresh ? UIcon.Alert : UIcon.Check
+        color: Theme.tones[row.tone]
+    }
     tail: Row {
         spacing: 0
-        UButton { objectName: "acknowledge-" + row.key; visible: row.fresh; kind: "quiet"; text: qsTr("Acknowledge"); Accessible.name: qsTr("Acknowledge. %1").arg(row.text); enabled: row.desk.whyNot === ""; why: row.desk.whyNot; onClicked: row.desk.acknowledge(row.key) }
-        UButton { objectName: "silence-" + row.key; kind: "quiet"; text: qsTr("Silence…"); Accessible.name: qsTr("Silence… %1").arg(row.text); enabled: row.desk.whyNot === ""; why: row.desk.whyNot; onClicked: row.desk.askToSilence(row.key) }
+        UButton {
+            objectName: "acknowledge-" + row.key
+            visible: row.fresh
+            kind: "quiet"
+            text: qsTr("Acknowledge")
+            Accessible.name: qsTr("Acknowledge. %1").arg(row.text)
+            enabled: row.desk.whyNot === ""
+            why: row.desk.whyNot
+            onClicked: row.desk.acknowledge(row.key)
+        }
+        UButton {
+            objectName: "silence-" + row.key
+            kind: "quiet"
+            text: qsTr("Silence…")
+            Accessible.name: qsTr("Silence… %1").arg(row.text)
+            enabled: row.desk.whyNot === ""
+            why: row.desk.whyNot
+            onClicked: row.desk.askToSilence(row.key)
+        }
     }
 }

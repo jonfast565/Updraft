@@ -22,22 +22,73 @@ Item {
         Item {
             width: parent.width
             height: called.height
-            UText { id: called; objectName: "machineName"; width: parent.width - 30; text: pane.desk.chosenText + (pane.single ? "" : qsTr(" chosen")); font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
-            UIconButton { objectName: "closeDetail"; anchors { right: parent.right; rightMargin: -8; verticalCenter: parent.verticalCenter } text: qsTr("Close"); glyph: UIcon.Cancel; onClicked: pane.desk.list.clear() }
+            UText {
+                id: called
+                objectName: "machineName"
+                width: parent.width - 30
+                text: pane.desk.chosenText + (pane.single ? "" : qsTr(" chosen"))
+                font.pixelSize: Theme.title
+                font.weight: Font.Bold
+                Accessible.role: Accessible.Heading
+                Accessible.name: text
+            }
+            UIconButton {
+                objectName: "closeDetail"
+                anchors {
+                    right: parent.right
+                    rightMargin: -8
+                    verticalCenter: parent.verticalCenter
+                }
+                text: qsTr("Close")
+                glyph: UIcon.Cancel
+                onClicked: pane.desk.list.clear()
+            }
         }
         Flow {
             width: parent.width
             spacing: 8
             visible: pane.single
-            UBadge { objectName: "machineStatus"; text: pane.one.status; tone: pane.one.statusTone }
-            UText { visible: text !== ""; height: 18; verticalAlignment: Text.AlignVCenter; text: pane.one.lastSeen; font.pixelSize: Theme.small; color: Theme.muted; HoverHandler { id: overSeen } UTip { text: pane.one.seenAt; shown: overSeen.hovered && text !== "" } }
-            UText { visible: text !== ""; height: 18; verticalAlignment: Text.AlignVCenter; text: pane.one.about; font.pixelSize: Theme.small; color: Theme.muted }
+            UBadge {
+                objectName: "machineStatus"
+                text: pane.one.status
+                tone: pane.one.statusTone
+            }
+            UText {
+                visible: text !== ""
+                height: 18
+                verticalAlignment: Text.AlignVCenter
+                text: pane.one.lastSeen
+                font.pixelSize: Theme.small
+                color: Theme.muted
+                HoverHandler {
+                    id: overSeen
+                }
+                UTip {
+                    text: pane.one.seenAt
+                    shown: overSeen.hovered && text !== ""
+                }
+            }
+            UText {
+                visible: text !== ""
+                height: 18
+                verticalAlignment: Text.AlignVCenter
+                text: pane.one.about
+                font.pixelSize: Theme.small
+                color: Theme.muted
+            }
         }
         Flow {
             width: parent.width
             spacing: 12
             visible: !pane.single
-            Repeater { model: pane.desk.chosenBy; UBadge { required property var modelData; text: qsTr("%1 %2").arg(modelData.machines).arg(modelData.status); tone: modelData.tone } }
+            Repeater {
+                model: pane.desk.chosenBy
+                UBadge {
+                    required property var modelData
+                    text: qsTr("%1 %2").arg(modelData.machines).arg(modelData.status)
+                    tone: modelData.tone
+                }
+            }
         }
         Flow {
             id: buttons
@@ -45,41 +96,150 @@ Item {
             readonly property string whyOne: pane.single ? why : qsTr("For one machine at a time.")
             width: parent.width
             spacing: 4
-            component Tool: UButton { enabled: why === "" }
-            UButton { objectName: "send"; kind: "main"; text: qsTr("Send…"); enabled: buttons.why === ""; why: buttons.why; onClicked: pane.desk.send() }
-            Tool { objectName: "terminal"; glyph: UIcon.Terminal; tip: qsTr("Terminal…"); why: pane.desk.whyNotTerminal; onClicked: pane.desk.terminal() }
-            Tool { objectName: "desktop"; glyph: UIcon.Screen; tip: qsTr("Desktop…"); why: pane.desk.whyNotDesktop; onClicked: pane.desk.desktop() }
-            Tool { objectName: "manage"; glyph: UIcon.Activity; tip: qsTr("Services and logs…"); why: pane.desk.whyNotManage; onClicked: pane.desk.manage() }
-            Tool { objectName: "runScript"; glyph: UIcon.Script; tip: qsTr("Run script…"); why: buttons.why; onClicked: pane.desk.runScript() }
-            Tool { objectName: "pastScripts"; glyph: UIcon.Clock; tip: qsTr("Past scripts"); why: pane.single ? "" : buttons.whyOne; onClicked: pane.pastScriptsAsked() }
-            Tool { id: results; objectName: "results"; glyph: UIcon.Details; tip: qsTr("Results"); menu: true; onClicked: past.popup(results, 0, results.height + 2) }
-            Tool { objectName: "wake"; glyph: UIcon.Power; tip: pane.desk.wakeText; why: buttons.why !== "" ? buttons.why : pane.desk.asleep > 0 ? "" : qsTr("Online already."); onClicked: pane.desk.wake() }
-            Tool { objectName: "tags"; glyph: UIcon.Tag; tip: pane.single ? qsTr("Tags and note…") : qsTr("Tags…"); why: buttons.why; onClicked: pane.desk.editAbout() }
-            Tool { objectName: "machineSettings"; glyph: UIcon.Settings; tip: qsTr("Settings"); why: pane.single ? "" : buttons.whyOne; onClicked: pane.settingsAsked() }
-            Tool { objectName: "forget"; glyph: UIcon.Trash; tip: qsTr("Forget…"); why: pane.desk.whyNotForget; onClicked: pane.desk.askToForget() }
-            Tool { id: more; objectName: "more"; glyph: UIcon.More; tip: qsTr("More actions"); onClicked: pane.menuAsked(more, 0, more.height + 2) }
+            UButton {
+                objectName: "send"
+                kind: "main"
+                text: qsTr("Send…")
+                enabled: buttons.why === ""
+                why: buttons.why
+                onClicked: pane.desk.send()
+            }
+            Tool {
+                objectName: "terminal"
+                glyph: UIcon.Terminal
+                tip: qsTr("Terminal…")
+                why: pane.desk.whyNotTerminal
+                onClicked: pane.desk.terminal()
+            }
+            Tool {
+                objectName: "desktop"
+                glyph: UIcon.Screen
+                tip: qsTr("Desktop…")
+                why: pane.desk.whyNotDesktop
+                onClicked: pane.desk.desktop()
+            }
+            Tool {
+                objectName: "manage"
+                glyph: UIcon.Activity
+                tip: qsTr("Services and logs…")
+                why: pane.desk.whyNotManage
+                onClicked: pane.desk.manage()
+            }
+            Tool {
+                objectName: "runScript"
+                glyph: UIcon.Script
+                tip: qsTr("Run script…")
+                why: buttons.why
+                onClicked: pane.desk.runScript()
+            }
+            Tool {
+                objectName: "pastScripts"
+                glyph: UIcon.Clock
+                tip: qsTr("Past scripts")
+                why: pane.single ? "" : buttons.whyOne
+                onClicked: pane.pastScriptsAsked()
+            }
+            Tool {
+                id: results
+                objectName: "results"
+                glyph: UIcon.Details
+                tip: qsTr("Results")
+                menu: true
+                onClicked: past.popup(results, 0, results.height + 2)
+            }
+            Tool {
+                objectName: "wake"
+                glyph: UIcon.Power
+                tip: pane.desk.wakeText
+                why: buttons.why !== "" ? buttons.why : pane.desk.asleep > 0 ? "" : qsTr("Online already.")
+                onClicked: pane.desk.wake()
+            }
+            Tool {
+                objectName: "tags"
+                glyph: UIcon.Tag
+                tip: pane.single ? qsTr("Tags and note…") : qsTr("Tags…")
+                why: buttons.why
+                onClicked: pane.desk.editAbout()
+            }
+            Tool {
+                objectName: "machineSettings"
+                glyph: UIcon.Settings
+                tip: qsTr("Settings")
+                why: pane.single ? "" : buttons.whyOne
+                onClicked: pane.settingsAsked()
+            }
+            Tool {
+                objectName: "forget"
+                glyph: UIcon.Trash
+                tip: qsTr("Forget…")
+                why: pane.desk.whyNotForget
+                onClicked: pane.desk.askToForget()
+            }
+            Tool {
+                id: more
+                objectName: "more"
+                glyph: UIcon.More
+                tip: qsTr("More actions")
+                onClicked: pane.menuAsked(more, 0, more.height + 2)
+            }
         }
-        StaleNote { visible: pane.single && text !== ""; what: pane.desk.chosenText; text: pane.one.stale; onAgain: pane.one.ask() }
-        UText { objectName: "whyNot"; width: parent.width; visible: text !== ""; text: pane.desk.whyNot; font.pixelSize: Theme.small; color: Theme.muted }
+        StaleNote {
+            visible: pane.single && text !== ""
+            what: pane.desk.chosenText
+            text: pane.one.stale
+            onAgain: pane.one.ask()
+        }
+        UText {
+            objectName: "whyNot"
+            width: parent.width
+            visible: text !== ""
+            text: pane.desk.whyNot
+            font.pixelSize: Theme.small
+            color: Theme.muted
+        }
+    }
+    component Tool: UButton {
+        enabled: why === ""
     }
     UMenu {
         id: past
         property var all: []
         onAboutToShow: all = pane.desk.results()
-        UMenuItem { text: qsTr("None yet"); enabled: false; visible: past.all.length === 0; height: visible ? implicitHeight : 0 }
+        UMenuItem {
+            text: qsTr("None yet")
+            enabled: false
+            visible: past.all.length === 0
+            height: visible ? implicitHeight : 0
+        }
         Instantiator {
             model: past.all
-            delegate: UMenuItem { required property var modelData; text: modelData.text; onTriggered: pane.desk.showResults(modelData.command) }
+            delegate: UMenuItem {
+                required property var modelData
+                text: modelData.text
+                onTriggered: pane.desk.showResults(modelData.command)
+            }
             onObjectAdded: (at, item) => past.insertItem(at + 1, item as UMenuItem)
             onObjectRemoved: (at, item) => past.removeItem(item as UMenuItem)
         }
     }
-    Rectangle { anchors { top: head.bottom; topMargin: 9 } visible: !pane.single; width: parent.width; height: 1; color: Theme.line }
+    Rectangle {
+        anchors {
+            top: head.bottom
+            topMargin: 9
+        }
+        visible: !pane.single
+        width: parent.width
+        height: 1
+        color: Theme.line
+    }
     UChoice {
         id: tabs
         objectName: "tabs"
         visible: pane.single
-        anchors { top: head.bottom; topMargin: 6 }
+        anchors {
+            top: head.bottom
+            topMargin: 6
+        }
         width: parent.width
         name: qsTr("About this machine")
         readonly property var shown: [MachineDetail.Summary, MachineDetail.Software, MachineDetail.Compliance, ...(pane.one.accounts.told ? [MachineDetail.Accounts] : []), MachineDetail.History, ...(pane.one.vms.total > 0 ? [MachineDetail.Vms] : [])]
@@ -90,7 +250,12 @@ Item {
     Flickable {
         id: page
         visible: pane.single
-        anchors { left: parent.left; right: parent.right; top: tabs.bottom; bottom: parent.bottom }
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: tabs.bottom
+            bottom: parent.bottom
+        }
         clip: true
         contentHeight: part.implicitHeight + 12
         boundsBehavior: Flickable.StopAtBounds
@@ -102,10 +267,42 @@ Item {
             onSourceComponentChanged: page.contentY = 0
         }
     }
-    Component { id: summary; MachineSummary { one: pane.one } }
-    Component { id: software; MachineSoftware { one: pane.one } }
-    Component { id: compliance; MachineCompliance { one: pane.one } }
-    Component { id: people; MachineAccountsView { accounts: pane.one.accounts; why: pane.desk.whyNotAccounts } }
-    Component { id: history; MachineChanges { one: pane.one } }
-    Component { id: virtuals; MachineVmsView { vms: pane.one.vms; why: pane.desk.whyNotVms } }
+    Component {
+        id: summary
+        MachineSummary {
+            one: pane.one
+        }
+    }
+    Component {
+        id: software
+        MachineSoftware {
+            one: pane.one
+        }
+    }
+    Component {
+        id: compliance
+        MachineCompliance {
+            one: pane.one
+        }
+    }
+    Component {
+        id: people
+        MachineAccountsView {
+            accounts: pane.one.accounts
+            why: pane.desk.whyNotAccounts
+        }
+    }
+    Component {
+        id: history
+        MachineChanges {
+            one: pane.one
+        }
+    }
+    Component {
+        id: virtuals
+        MachineVmsView {
+            vms: pane.one.vms
+            why: pane.desk.whyNotVms
+        }
+    }
 }

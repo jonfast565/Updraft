@@ -18,22 +18,49 @@ USheet {
     onSubmitted: help.send()
     Connections {
         target: sheet.help
-        function onAsked(): void { note.text = ""; sheet.open(); }
-        function onSent(): void { sheet.close(); }
+        function onAsked(): void {
+            note.text = "";
+            sheet.open();
+        }
+        function onSent(): void {
+            sheet.close();
+        }
     }
     FormField {
         width: parent.width
         label: qsTr("About")
-        USelect { id: about; objectName: "helpSubject"; width: parent.width; model: sheet.help.subjects; currentIndex: sheet.help.subject; Accessible.name: qsTr("What it is about"); onActivated: index => sheet.help.subject = index }
+        USelect {
+            id: about
+            objectName: "helpSubject"
+            width: parent.width
+            model: sheet.help.subjects
+            currentIndex: sheet.help.subject
+            Accessible.name: qsTr("What it is about")
+            onActivated: index => sheet.help.subject = index
+        }
     }
     FormField {
         width: parent.width
         label: qsTr("Note")
         problem: sheet.help.noteProblem
         hint: sheet.help.room
-        UArea { id: note; objectName: "helpNote"; width: parent.width; implicitHeight: Math.min(160, Math.max(72, contentHeight + topPadding + bottomPadding)); wrong: sheet.help.noteProblem !== ""; Accessible.name: qsTr("Note"); onTextChanged: sheet.help.note = text }
+        UArea {
+            id: note
+            objectName: "helpNote"
+            width: parent.width
+            implicitHeight: Math.min(160, Math.max(72, contentHeight + topPadding + bottomPadding))
+            wrong: sheet.help.noteProblem !== ""
+            Accessible.name: qsTr("Note")
+            onTextChanged: sheet.help.note = text
+        }
     }
-    UCheck { objectName: "helpAttach"; width: parent.width; text: qsTr("Send Updraft's last problems along"); on: sheet.help.attach; onClicked: sheet.help.attach = !sheet.help.attach }
+    UCheck {
+        objectName: "helpAttach"
+        width: parent.width
+        text: qsTr("Send Updraft's last problems along")
+        on: sheet.help.attach
+        onClicked: sheet.help.attach = !sheet.help.attach
+    }
     Flickable {
         id: box
         visible: sheet.help.problems.length > 0
@@ -46,8 +73,24 @@ USheet {
         Column {
             id: lines
             width: box.width - 10
-            Repeater { model: sheet.help.problems; UText { required property string modelData; objectName: "helpProblem"; width: lines.width; text: modelData; font.pixelSize: Theme.small; color: Theme.muted } }
+            Repeater {
+                model: sheet.help.problems
+                UText {
+                    required property string modelData
+                    objectName: "helpProblem"
+                    width: lines.width
+                    text: modelData
+                    font.pixelSize: Theme.small
+                    color: Theme.muted
+                }
+            }
         }
     }
-    UText { objectName: "helpRefused"; width: parent.width; visible: text !== ""; text: sheet.help.refused; color: Theme.tones[5] }
+    UText {
+        objectName: "helpRefused"
+        width: parent.width
+        visible: text !== ""
+        text: sheet.help.refused
+        color: Theme.tones[5]
+    }
 }

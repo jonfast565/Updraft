@@ -12,14 +12,51 @@ Item {
     required property bool adding
     signal addAsked(bool on)
     signal ideAsked
-    function find(): void { if (side.desk.view === SoftwareDesk.Assigned) { seek.forceActiveFocus(Qt.ShortcutFocusReason); seek.selectAll(); } else (side.desk.view === SoftwareDesk.Installed ? installed : catalogue).find(); }
+    function find(): void {
+        if (side.desk.view === SoftwareDesk.Assigned) {
+            seek.forceActiveFocus(Qt.ShortcutFocusReason);
+            seek.selectAll();
+        } else {
+            (side.desk.view === SoftwareDesk.Installed ? installed : catalogue).find();
+        }
+    }
     Item {
         id: header
         width: parent.width
         height: Theme.header
-        UText { x: Theme.pad; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Software"); font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
-        UButton { objectName: "openIde"; kind: "quiet"; anchors { right: add.left; rightMargin: 2; verticalCenter: parent.verticalCenter } text: qsTr("Script IDE"); onClicked: side.ideAsked() }
-        UButton { id: add; objectName: "addSoftware"; anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } text: qsTr("Add…"); Accessible.name: qsTr("Add software"); enabled: !side.adding; onClicked: side.addAsked(true) }
+        UText {
+            x: Theme.pad
+            anchors.verticalCenter: parent.verticalCenter
+            text: qsTr("Software")
+            font.pixelSize: Theme.title
+            font.weight: Font.Bold
+            Accessible.role: Accessible.Heading
+            Accessible.name: text
+        }
+        UButton {
+            objectName: "openIde"
+            kind: "quiet"
+            anchors {
+                right: add.left
+                rightMargin: 2
+                verticalCenter: parent.verticalCenter
+            }
+            text: qsTr("Script IDE")
+            onClicked: side.ideAsked()
+        }
+        UButton {
+            id: add
+            objectName: "addSoftware"
+            anchors {
+                right: parent.right
+                rightMargin: 6
+                verticalCenter: parent.verticalCenter
+            }
+            text: qsTr("Add…")
+            Accessible.name: qsTr("Add software")
+            enabled: !side.adding
+            onClicked: side.addAsked(true)
+        }
     }
     readonly property list<string> places: [qsTr("Catalogue"), qsTr("Categories"), qsTr("Installed"), qsTr("Assigned")]
     readonly property bool tabs: choice.implicitWidth + choice.x <= width
@@ -57,7 +94,10 @@ Item {
         readonly property bool sorts: side.desk.view === SoftwareDesk.Categories
         readonly property bool assigns: side.desk.view === SoftwareDesk.Assigned
         objectName: sorts ? "newSorting" : assigns ? "newAssignment" : "offerPackage"
-        anchors { right: parent.right; rightMargin: 6 }
+        anchors {
+            right: parent.right
+            rightMargin: 6
+        }
         y: header.height + (side.beside ? 0 : Theme.control + 8)
         visible: side.configured && side.desk.view !== SoftwareDesk.Installed
         kind: "quiet"
@@ -69,23 +109,46 @@ Item {
         onClicked: sorts ? kinds.popup(fresh, 0, fresh.height + 2) : assigns ? side.desk.assigned.create() : side.desk.catalog.offer()
         UMenu {
             id: kinds
-            component Kind: UMenuItem {
-                required property int kind
-                why: { side.desk.sorting.list.count; return kinds.visible ? side.desk.sorting.whyNotNew(kind) : ""; }
-                enabled: why === ""
-                onTriggered: side.desk.sorting.create(kind)
+            Kind {
+                objectName: "newSoftwareCategory"
+                kind: SortingForm.Software
+                text: qsTr("Software category…")
             }
-            Kind { objectName: "newSoftwareCategory"; kind: SortingForm.Software; text: qsTr("Software category…") }
-            Kind { objectName: "newCollection"; kind: SortingForm.Collection; text: qsTr("Collection…") }
-            Kind { objectName: "newMachineCategory"; kind: SortingForm.Machines; text: qsTr("Machine category…") }
-            Kind { objectName: "newSmartGroup"; kind: SortingForm.Smart; text: qsTr("Smart group…") }
+            Kind {
+                objectName: "newCollection"
+                kind: SortingForm.Collection
+                text: qsTr("Collection…")
+            }
+            Kind {
+                objectName: "newMachineCategory"
+                kind: SortingForm.Machines
+                text: qsTr("Machine category…")
+            }
+            Kind {
+                objectName: "newSmartGroup"
+                kind: SortingForm.Smart
+                text: qsTr("Smart group…")
+            }
         }
+    }
+    component Kind: UMenuItem {
+        required property int kind
+        why: {
+            side.desk.sorting.list.count;
+            return kinds.visible ? side.desk.sorting.whyNotNew(kind) : "";
+        }
+        enabled: why === ""
+        onTriggered: side.desk.sorting.create(kind)
     }
     UBanner {
         id: doubt
         property string read
         objectName: "catalogueNotice"
-        anchors { left: parent.left; right: parent.right; top: views.bottom }
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: views.bottom
+        }
         visible: text !== "" && text !== read && side.configured && side.desk.view === SoftwareDesk.Catalogue
         text: side.desk.catalog.notice
         tone: 4
@@ -94,15 +157,28 @@ Item {
         onDismissed: read = text
     }
     component Shelf: SoftwareBrowser {
-        anchors { left: parent.left; right: parent.right; top: doubt.visible ? doubt.bottom : views.bottom; bottom: parent.bottom }
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: doubt.visible ? doubt.bottom : views.bottom
+            bottom: parent.bottom
+        }
     }
     Connections {
         target: side.desk.shelf
-        function onCurrentChanged(): void { if (side.desk.chosen !== "") side.addAsked(false); }
+        function onCurrentChanged(): void {
+            if (side.desk.chosen !== "") {
+                side.addAsked(false);
+            }
+        }
     }
     Connections {
         target: side.desk.catalog.shelf
-        function onCurrentChanged(): void { if (side.desk.catalog.chosen !== "") side.addAsked(false); }
+        function onCurrentChanged(): void {
+            if (side.desk.catalog.chosen !== "") {
+                side.addAsked(false);
+            }
+        }
     }
     Shelf {
         id: catalogue
@@ -131,15 +207,31 @@ Item {
     }
     UList {
         objectName: "sorting"
-        anchors { left: parent.left; right: parent.right; top: views.bottom; bottom: note.visible ? note.top : parent.bottom }
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: views.bottom
+            bottom: note.visible ? note.top : parent.bottom
+        }
         visible: side.configured && side.desk.view === SoftwareDesk.Categories
         name: qsTr("Categories")
         model: side.desk.sorting.list
         chosen: side.adding ? "" : side.desk.sorting.chosen
-        onPicked: key => { side.desk.sorting.chosen = key; side.addAsked(false); }
+        onPicked: key => {
+            side.desk.sorting.chosen = key;
+            side.addAsked(false);
+        }
         section.property: "group"
-        section.delegate: GroupHeading { required property string section; text: section }
-        delegate: UListRow { required text; required line; objectName: "sort-" + key; selected: key === (ListView.view as UList)?.chosen }
+        section.delegate: GroupHeading {
+            required property string section
+            text: section
+        }
+        delegate: UListRow {
+            required text
+            required line
+            objectName: "sort-" + key
+            selected: key === (ListView.view as UList)?.chosen
+        }
     }
     UField {
         id: seek
@@ -158,16 +250,34 @@ Item {
     UList {
         id: assigned
         objectName: "assigned"
-        anchors { left: parent.left; right: parent.right; top: views.bottom; topMargin: 8; bottom: parent.bottom }
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: views.bottom
+            topMargin: 8
+            bottom: parent.bottom
+        }
         visible: seek.visible
         focus: false
         name: qsTr("Assigned")
         model: side.desk.assigned.list
         chosen: side.adding ? "" : side.desk.assigned.chosen
-        onPicked: key => { side.desk.assigned.chosen = key; side.addAsked(false); }
+        onPicked: key => {
+            side.desk.assigned.chosen = key;
+            side.addAsked(false);
+        }
         section.property: "group"
-        section.delegate: GroupHeading { required property string section; text: section }
-        delegate: UListRow { required text; required line; required tone; objectName: "assigned-" + key; selected: key === (ListView.view as UList)?.chosen }
+        section.delegate: GroupHeading {
+            required property string section
+            text: section
+        }
+        delegate: UListRow {
+            required text
+            required line
+            required tone
+            objectName: "assigned-" + key
+            selected: key === (ListView.view as UList)?.chosen
+        }
     }
     UText {
         id: note

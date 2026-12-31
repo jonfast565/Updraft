@@ -22,17 +22,59 @@ USheet {
     ready: whyNot === ""
     why: whyNot
     closePolicy: made || desk.busy ? T.Popup.NoAutoClose : T.Popup.CloseOnEscape
-    function begin(): void { if (visible) (made ? copy : named).forceActiveFocus(Qt.TabFocusReason); }
+    function begin(): void {
+        if (visible) {
+            (made ? copy : named).forceActiveFocus(Qt.TabFocusReason);
+        }
+    }
     onSubmitted: desk.create(password.text)
-    onClosed: { password.text = ""; desk.close(); }
+    onClosed: {
+        password.text = "";
+        desk.close();
+    }
     Connections {
         target: sheet.desk
-        function onAsked(): void { sheet.open(); }
-        function onFinished(): void { sheet.close(); }
-        function onStepChanged(): void { password.text = ""; Qt.callLater(sheet.begin); }
+        function onAsked(): void {
+            sheet.open();
+        }
+        function onFinished(): void {
+            sheet.close();
+        }
+        function onStepChanged(): void {
+            password.text = "";
+            Qt.callLater(sheet.begin);
+        }
     }
-    FormField { visible: sheet.making; width: parent.width; label: qsTr("Name"); problem: sheet.desk.nameProblem; hint: qsTr("Where it is used, such as: Claude on my laptop"); UField { id: named; objectName: "keyName"; width: parent.width; text: sheet.desk.name; wrong: sheet.desk.nameProblem !== ""; Accessible.name: qsTr("Name"); onTextEdited: sheet.desk.name = text; onAccepted: password.forceActiveFocus(Qt.TabFocusReason) } }
-    FormField { visible: sheet.making; width: parent.width; label: qsTr("Works for"); USelect { objectName: "keyPeriod"; width: Math.min(200, parent.width); model: sheet.desk.periods; currentIndex: sheet.desk.period; Accessible.name: qsTr("Works for"); onActivated: index => sheet.desk.period = index } }
+    FormField {
+        visible: sheet.making
+        width: parent.width
+        label: qsTr("Name")
+        problem: sheet.desk.nameProblem
+        hint: qsTr("Where it is used, such as: Claude on my laptop")
+        UField {
+            id: named
+            objectName: "keyName"
+            width: parent.width
+            text: sheet.desk.name
+            wrong: sheet.desk.nameProblem !== ""
+            Accessible.name: qsTr("Name")
+            onTextEdited: sheet.desk.name = text
+            onAccepted: password.forceActiveFocus(Qt.TabFocusReason)
+        }
+    }
+    FormField {
+        visible: sheet.making
+        width: parent.width
+        label: qsTr("Works for")
+        USelect {
+            objectName: "keyPeriod"
+            width: Math.min(200, parent.width)
+            model: sheet.desk.periods
+            currentIndex: sheet.desk.period
+            Accessible.name: qsTr("Works for")
+            onActivated: index => sheet.desk.period = index
+        }
+    }
     Column {
         visible: sheet.making
         x: -2
@@ -53,24 +95,107 @@ USheet {
             }
         }
     }
-    FormField { visible: sheet.making; width: parent.width; label: qsTr("Your password"); UField { id: password; objectName: "keyPassword"; width: parent.width; echoMode: TextInput.Password; Accessible.name: qsTr("Your password"); onAccepted: if (sheet.ready) sheet.submitted() } }
-    UText { objectName: "keyRefused"; visible: sheet.making && text !== ""; width: parent.width; text: sheet.desk.refused; color: Theme.tones[5]; Accessible.role: Accessible.AlertMessage; Accessible.name: text }
+    FormField {
+        visible: sheet.making
+        width: parent.width
+        label: qsTr("Your password")
+        UField {
+            id: password
+            objectName: "keyPassword"
+            width: parent.width
+            echoMode: TextInput.Password
+            Accessible.name: qsTr("Your password")
+            onAccepted: {
+                if (sheet.ready) {
+                    sheet.submitted();
+                }
+            }
+        }
+    }
+    UText {
+        objectName: "keyRefused"
+        visible: sheet.making && text !== ""
+        width: parent.width
+        text: sheet.desk.refused
+        color: Theme.tones[5]
+        Accessible.role: Accessible.AlertMessage
+        Accessible.name: text
+    }
 
-    FormField { visible: sheet.made; width: parent.width; label: qsTr("Key"); USelectable { objectName: "keySecret"; width: parent.width; text: sheet.desk.secret; font.family: Theme.mono; Accessible.name: qsTr("Key") } }
-    FormField { visible: sheet.made; width: parent.width; label: qsTr("Address"); USelectable { objectName: "keyAddress"; width: parent.width; text: sheet.desk.address; font.family: Theme.mono; Accessible.name: qsTr("Address") } }
+    FormField {
+        visible: sheet.made
+        width: parent.width
+        label: qsTr("Key")
+        USelectable {
+            objectName: "keySecret"
+            width: parent.width
+            text: sheet.desk.secret
+            font.family: Theme.mono
+            Accessible.name: qsTr("Key")
+        }
+    }
+    FormField {
+        visible: sheet.made
+        width: parent.width
+        label: qsTr("Address")
+        USelectable {
+            objectName: "keyAddress"
+            width: parent.width
+            text: sheet.desk.address
+            font.family: Theme.mono
+            Accessible.name: qsTr("Address")
+        }
+    }
     Row {
         visible: sheet.made
         spacing: 4
-        UButton { id: copy; objectName: "copyAccessKey"; text: qsTr("Copy key"); onClicked: sheet.desk.copyKey() }
-        UButton { objectName: "copyCommand"; text: qsTr("Copy command for Claude Code"); onClicked: sheet.desk.copyCommand() }
+        UButton {
+            id: copy
+            objectName: "copyAccessKey"
+            text: qsTr("Copy key")
+            onClicked: sheet.desk.copyKey()
+        }
+        UButton {
+            objectName: "copyCommand"
+            text: qsTr("Copy command for Claude Code")
+            onClicked: sheet.desk.copyCommand()
+        }
     }
-    UCheck { objectName: "keptKey"; visible: sheet.made; width: parent.width; text: qsTr("I have kept the key somewhere safe"); on: sheet.desk.kept; onClicked: sheet.desk.kept = !sheet.desk.kept }
+    UCheck {
+        objectName: "keptKey"
+        visible: sheet.made
+        width: parent.width
+        text: qsTr("I have kept the key somewhere safe")
+        on: sheet.desk.kept
+        onClicked: sheet.desk.kept = !sheet.desk.kept
+    }
 
     Item {
         visible: sheet.bare
         width: parent.width
         height: Theme.control
-        UText { objectName: "whyNotKey"; visible: text !== ""; anchors { left: parent.left; right: leave.left; rightMargin: 10; verticalCenter: parent.verticalCenter } text: sheet.whyNot; color: Theme.muted; font.pixelSize: Theme.small }
-        UButton { id: leave; objectName: "leaveKeys"; anchors.right: parent.right; text: qsTr("Done"); kind: "main"; enabled: sheet.ready; why: sheet.whyNot; onClicked: sheet.desk.back() }
+        UText {
+            objectName: "whyNotKey"
+            visible: text !== ""
+            anchors {
+                left: parent.left
+                right: leave.left
+                rightMargin: 10
+                verticalCenter: parent.verticalCenter
+            }
+            text: sheet.whyNot
+            color: Theme.muted
+            font.pixelSize: Theme.small
+        }
+        UButton {
+            id: leave
+            objectName: "leaveKeys"
+            anchors.right: parent.right
+            text: qsTr("Done")
+            kind: "main"
+            enabled: sheet.ready
+            why: sheet.whyNot
+            onClicked: sheet.desk.back()
+        }
     }
 }

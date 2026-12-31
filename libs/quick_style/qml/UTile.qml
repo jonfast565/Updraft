@@ -20,5 +20,11 @@ Rectangle {
         font.weight: Font.DemiBold
         Accessible.ignored: true
     }
-    UIcon { anchors.centerIn: parent; width: tile.width * 0.55; height: width; name: tile.glyph; color: Theme.hues[tile.hue] }
+    UIcon {
+        anchors.centerIn: parent
+        width: tile.width * 0.55
+        height: width
+        name: tile.glyph
+        color: Theme.hues[tile.hue]
+    }
 }

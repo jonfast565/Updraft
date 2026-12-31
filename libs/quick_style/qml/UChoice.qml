@@ -15,9 +15,17 @@ Item {
     implicitHeight: Theme.control
     Accessible.role: Accessible.PageTabList
     Accessible.name: name
-    Rectangle { anchors.bottom: parent.bottom; x: -choice.x - choice.beyond; width: (choice.parent?.width ?? 0) + 2 * choice.beyond; height: 1; color: Theme.line }
+    Rectangle {
+        anchors.bottom: parent.bottom
+        x: -choice.x - choice.beyond
+        width: (choice.parent?.width ?? 0) + 2 * choice.beyond
+        height: 1
+        color: Theme.line
+    }
     function go(to: int): void {
-        if (to < 0 || to >= all.count) return;
+        if (to < 0 || to >= all.count) {
+            return;
+        }
         all.itemAt(to).forceActiveFocus(Qt.TabFocusReason);
         picked(to);
     }
@@ -37,8 +45,16 @@ Item {
                 focusPolicy: Qt.StrongFocus
                 checked: index === choice.current
                 onClicked: choice.picked(index)
-                Keys.onReturnPressed: event => { if (!event.isAutoRepeat) click(); }
-                Keys.onEnterPressed: event => { if (!event.isAutoRepeat) click(); }
+                Keys.onReturnPressed: event => {
+                    if (!event.isAutoRepeat) {
+                        click();
+                    }
+                }
+                Keys.onEnterPressed: event => {
+                    if (!event.isAutoRepeat) {
+                        click();
+                    }
+                }
                 Keys.onLeftPressed: choice.go(index - 1)
                 Keys.onRightPressed: choice.go(index + 1)
                 Accessible.role: Accessible.PageTab
@@ -54,8 +70,17 @@ Item {
                     color: option.checked ? Theme.ink : Theme.muted
                 }
                 background: Item {
-                    Rectangle { visible: option.checked; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent }
-                    UFocus { anchors.margins: 0; shown: option.visualFocus }
+                    Rectangle {
+                        visible: option.checked
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        height: 2
+                        color: Theme.accent
+                    }
+                    UFocus {
+                        anchors.margins: 0
+                        shown: option.visualFocus
+                    }
                 }
             }
         }

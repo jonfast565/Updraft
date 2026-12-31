@@ -27,7 +27,13 @@ Column {
         required property int now
         readonly property var options: ring.form.choices(what, now)
         spacing: 6
-        UText { height: Theme.control; verticalAlignment: Text.AlignVCenter; text: number.label; color: Theme.muted; wrapMode: Text.NoWrap }
+        UText {
+            height: Theme.control
+            verticalAlignment: Text.AlignVCenter
+            text: number.label
+            color: Theme.muted
+            wrapMode: Text.NoWrap
+        }
         USelect {
             objectName: number.what + ring.index
             width: 94
@@ -40,11 +46,48 @@ Column {
     Row {
         width: parent.width
         spacing: 8
-        UText { width: 48; height: Theme.control; verticalAlignment: Text.AlignVCenter; text: qsTr("Ring %1").arg(ring.index + 1); font.weight: Font.DemiBold }
-        USelect { objectName: "who" + ring.index; width: 120; model: [qsTr("Everyone"), qsTr("Percent"), qsTr("Host groups")]; currentIndex: ring.who; Accessible.name: qsTr("Who, ring %1").arg(ring.index + 1); onActivated: index => ring.form.setWho(ring.key, index) }
-        UField { objectName: "percent" + ring.index; visible: ring.who === PlanForm.Percent; width: 56; text: ring.percent; wrong: ring.problem !== ""; Accessible.name: qsTr("Percent, ring %1").arg(ring.index + 1); onTextEdited: ring.form.setPercent(ring.key, text) }
-        UText { objectName: "adds" + ring.index; height: Theme.control; width: ring.width - x - 40; verticalAlignment: Text.AlignVCenter; text: ring.adds !== "" ? qsTr("Adds %1").arg(ring.adds) : ""; color: Theme.muted; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-        UIconButton { objectName: "removeRing" + ring.index; x: ring.width - width; enabled: ring.form.rings.count > 1; text: qsTr("Remove ring %1").arg(ring.index + 1); glyph: UIcon.Cancel; onClicked: ring.form.removeRing(ring.key) }
+        UText {
+            width: 48
+            height: Theme.control
+            verticalAlignment: Text.AlignVCenter
+            text: qsTr("Ring %1").arg(ring.index + 1)
+            font.weight: Font.DemiBold
+        }
+        USelect {
+            objectName: "who" + ring.index
+            width: 120
+            model: [qsTr("Everyone"), qsTr("Percent"), qsTr("Host groups")]
+            currentIndex: ring.who
+            Accessible.name: qsTr("Who, ring %1").arg(ring.index + 1)
+            onActivated: index => ring.form.setWho(ring.key, index)
+        }
+        UField {
+            objectName: "percent" + ring.index
+            visible: ring.who === PlanForm.Percent
+            width: 56
+            text: ring.percent
+            wrong: ring.problem !== ""
+            Accessible.name: qsTr("Percent, ring %1").arg(ring.index + 1)
+            onTextEdited: ring.form.setPercent(ring.key, text)
+        }
+        UText {
+            objectName: "adds" + ring.index
+            height: Theme.control
+            width: ring.width - x - 40
+            verticalAlignment: Text.AlignVCenter
+            text: ring.adds !== "" ? qsTr("Adds %1").arg(ring.adds) : ""
+            color: Theme.muted
+            elide: Text.ElideRight
+            wrapMode: Text.NoWrap
+        }
+        UIconButton {
+            objectName: "removeRing" + ring.index
+            x: ring.width - width
+            enabled: ring.form.rings.count > 1
+            text: qsTr("Remove ring %1").arg(ring.index + 1)
+            glyph: UIcon.Cancel
+            onClicked: ring.form.removeRing(ring.key)
+        }
     }
     Flow {
         visible: ring.who === PlanForm.Groups
@@ -53,18 +96,54 @@ Column {
         spacing: 2
         Repeater {
             model: ring.form.groups
-            UCheck { required property string modelData; objectName: "group" + ring.index + "-" + modelData; text: modelData; on: ring.groups.includes(modelData); onClicked: ring.form.toggleGroup(ring.key, modelData) }
+            UCheck {
+                required property string modelData
+                objectName: "group" + ring.index + "-" + modelData
+                text: modelData
+                on: ring.groups.includes(modelData)
+                onClicked: ring.form.toggleGroup(ring.key, modelData)
+            }
         }
-        UText { visible: ring.form.groups.length === 0; text: qsTr("No machine reports a host group."); color: Theme.muted }
+        UText {
+            visible: ring.form.groups.length === 0
+            text: qsTr("No machine reports a host group.")
+            color: Theme.muted
+        }
     }
     Flow {
         x: 56
         width: parent.width - x
         spacing: 12
-        Number { what: "soak"; label: qsTr("Watch for"); now: ring.soak }
-        Number { what: "failures"; label: qsTr("Stop above"); now: ring.failures }
-        Number { what: "results"; label: qsTr("after results"); now: ring.results }
+        Number {
+            what: "soak"
+            label: qsTr("Watch for")
+            now: ring.soak
+        }
+        Number {
+            what: "failures"
+            label: qsTr("Stop above")
+            now: ring.failures
+        }
+        Number {
+            what: "results"
+            label: qsTr("after results")
+            now: ring.results
+        }
     }
-    UText { objectName: "ringProblem" + ring.index; visible: text !== ""; x: 56; width: parent.width - x; text: ring.problem; color: Theme.tones[5]; font.pixelSize: Theme.small; Accessible.role: Accessible.AlertMessage; Accessible.name: text }
-    Rectangle { width: parent.width; height: 1; color: Theme.line }
+    UText {
+        objectName: "ringProblem" + ring.index
+        visible: text !== ""
+        x: 56
+        width: parent.width - x
+        text: ring.problem
+        color: Theme.tones[5]
+        font.pixelSize: Theme.small
+        Accessible.role: Accessible.AlertMessage
+        Accessible.name: text
+    }
+    Rectangle {
+        width: parent.width
+        height: 1
+        color: Theme.line
+    }
 }

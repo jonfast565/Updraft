@@ -12,7 +12,12 @@ FocusScope {
         id: view
         objectName: "terminal"
         focus: true
-        anchors { left: pad.left; right: rail.left; top: pad.top; bottom: pad.bottom }
+        anchors {
+            left: pad.left
+            right: rail.left
+            top: pad.top
+            bottom: pad.bottom
+        }
         ring: "#8db4ff"
         Accessible.role: Accessible.Terminal
         Accessible.name: qsTr("Terminal")
@@ -20,7 +25,11 @@ FocusScope {
     Rectangle {
         id: rail
         width: 12
-        anchors { right: pad.right; top: pad.top; bottom: pad.bottom }
+        anchors {
+            right: pad.right
+            top: pad.top
+            bottom: pad.bottom
+        }
         color: "#171a1f"
         Rectangle {
             id: thumb
@@ -37,7 +46,9 @@ FocusScope {
             enabled: thumb.visible
             Accessible.role: Accessible.ScrollBar
             Accessible.name: qsTr("The terminal's history")
-            function to(y: real) { view.row = Math.round(Math.max(0, Math.min(1, (y - thumb.height / 2) / (rail.height - thumb.height))) * view.lastRow); }
+            function to(y: real) {
+                view.row = Math.round(Math.max(0, Math.min(1, (y - thumb.height / 2) / (rail.height - thumb.height))) * view.lastRow);
+            }
             onPressed: mouse => to(mouse.y)
             onPositionChanged: mouse => to(mouse.y)
         }

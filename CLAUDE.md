@@ -104,8 +104,9 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   `tests/fuzz` for every parser.
 
 ## Coding conventions
-- The rules are in `docs/conventions.md`, and `cppherd` applies those marked *tool*. **After every change to C++ code, before the build and the commit**: `cppherd fix .`, then `cppherd check .`, which must find nothing.
+- The rules are in `docs/conventions.md`, and `cppherd` applies those marked *tool*. **After every change to C++, Objective-C or QML, before the build and the commit**: `cppherd fix .`, then `cppherd check .`, which must find nothing.
   Commit what `fix` changed along with your change. It moves types and helpers into files of their own and updates the CMake lists, so read `git diff --stat` afterwards.
+- `.qmlformat.ini` says how QML is laid out (Qt's `qmlformat` 6.11, plus braces around every statement).
 - `cppherd` is at `~/Documents/GitHub/cppherd/build/cppherd` (https://github.com/jonfast565/cppherd; its README says how to build it, with LLVM 23). Where it can't run, say so to the user instead of imitating it by hand.
 - When it stops and says that a person has to decide, put the decision with its reason into `.cppherd.json`. A rule that does harm is changed in `cppherd`, with a test, never worked around here.
 - A new class gets a comment above it that says what it is for: its first sentence becomes the description in the header's box. The box itself is `cppherd`'s to write.

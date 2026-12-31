@@ -6,13 +6,34 @@ Item {
     id: work
     required property PackagerDesk desk
     implicitHeight: Math.max(said.height, cancel.height)
-    onVisibleChanged: if (visible) cancel.forceActiveFocus()
+    onVisibleChanged: {
+        if (visible) {
+            cancel.forceActiveFocus();
+        }
+    }
     Column {
         id: said
-        anchors { left: parent.left; right: cancel.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+        anchors {
+            left: parent.left
+            right: cancel.left
+            rightMargin: 12
+            verticalCenter: parent.verticalCenter
+        }
         spacing: 3
-        UText { objectName: "step"; width: parent.width; text: qsTr("%1…").arg(work.desk.step); elide: Text.ElideMiddle; wrapMode: Text.NoWrap }
-        UBar { objectName: "bar"; visible: work.desk.progress >= 0; width: parent.width; name: work.desk.step; value: work.desk.progress }
+        UText {
+            objectName: "step"
+            width: parent.width
+            text: qsTr("%1…").arg(work.desk.step)
+            elide: Text.ElideMiddle
+            wrapMode: Text.NoWrap
+        }
+        UBar {
+            objectName: "bar"
+            visible: work.desk.progress >= 0
+            width: parent.width
+            name: work.desk.step
+            value: work.desk.progress
+        }
         Item {   // nobody can tell how far it is
             objectName: "waiting"
             visible: work.desk.progress < 0
@@ -39,8 +60,22 @@ Item {
                     SequentialAnimation {
                         running: work.visible && work.desk.progress < 0 && Theme.calm > 0   // still when less movement is asked for
                         loops: Animation.Infinite
-                        NumberAnimation { target: runner; property: "x"; from: 2; to: frame.width - runner.width - 2; duration: 1400; easing.type: Easing.InOutQuad }
-                        NumberAnimation { target: runner; property: "x"; from: frame.width - runner.width - 2; to: 2; duration: 1400; easing.type: Easing.InOutQuad }
+                        NumberAnimation {
+                            target: runner
+                            property: "x"
+                            from: 2
+                            to: frame.width - runner.width - 2
+                            duration: 1400
+                            easing.type: Easing.InOutQuad
+                        }
+                        NumberAnimation {
+                            target: runner
+                            property: "x"
+                            from: frame.width - runner.width - 2
+                            to: 2
+                            duration: 1400
+                            easing.type: Easing.InOutQuad
+                        }
                     }
                 }
             }
@@ -49,7 +84,10 @@ Item {
     UButton {
         id: cancel
         objectName: "cancel"
-        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+        anchors {
+            right: parent.right
+            verticalCenter: parent.verticalCenter
+        }
         text: qsTr("Cancel")
         enabled: work.desk.stoppable
         why: qsTr("It can't be stopped any more")

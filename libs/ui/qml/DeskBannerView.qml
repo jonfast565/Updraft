@@ -13,7 +13,9 @@ Window {
         target: view.banner
         property bool was: false
         function onChanged() {
-            if (view.banner.paused && !was) view.since = Date.now();
+            if (view.banner.paused && !was) {
+                view.since = Date.now();
+            }
             was = view.banner.paused;
         }
     }
@@ -22,7 +24,10 @@ Window {
     color: "transparent"
     width: row.implicitWidth + 26
     height: Math.max(48, words.height + 20)
-    onClosing: close => { close.accepted = false; banner.endRequested(); }
+    onClosing: close => {
+        close.accepted = false;
+        banner.endRequested();
+    }
 
     component Answer: T.Button {
         id: answer
@@ -31,8 +36,18 @@ Window {
         focusPolicy: Qt.NoFocus
         hoverEnabled: true
         Accessible.name: text
-        contentItem: UText { id: label; text: answer.text; color: "#7a1a12"; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; wrapMode: Text.NoWrap }
-        background: Rectangle { color: answer.hovered ? "#ffe9e6" : "white" }
+        contentItem: UText {
+            id: label
+            text: answer.text
+            color: "#7a1a12"
+            font.weight: Font.DemiBold
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            wrapMode: Text.NoWrap
+        }
+        background: Rectangle {
+            color: answer.hovered ? "#ffe9e6" : "white"
+        }
     }
     Rectangle {
         anchors.fill: parent
@@ -47,7 +62,16 @@ Window {
             x: 16
             anchors.verticalCenter: parent.verticalCenter
             spacing: 14
-            UText { id: words; objectName: "text"; width: Math.min(implicitWidth, view.banner.room); text: view.banner.text; color: "white"; anchors.verticalCenter: parent.verticalCenter; Accessible.role: Accessible.StaticText; Accessible.name: text }
+            UText {
+                id: words
+                objectName: "text"
+                width: Math.min(implicitWidth, view.banner.room)
+                text: view.banner.text
+                color: "white"
+                anchors.verticalCenter: parent.verticalCenter
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
+            }
             UText {
                 objectName: "code"
                 visible: text !== ""
@@ -60,9 +84,30 @@ Window {
                 Accessible.name: text
                 Accessible.description: qsTr("The person connecting sees the same code. If it differs, press End.")
             }
-            UText { objectName: "clock"; visible: text !== ""; text: view.banner.clock; color: "white"; wrapMode: Text.NoWrap; anchors.verticalCenter: parent.verticalCenter }
-            Answer { objectName: "continue"; visible: view.banner.paused; text: qsTr("Continue"); Accessible.name: qsTr("Continue the macro"); onClicked: if (Date.now() - view.since > view.still) view.banner.continueRequested() }
-            Answer { objectName: "end"; text: qsTr("End"); onClicked: view.banner.endRequested() }
+            UText {
+                objectName: "clock"
+                visible: text !== ""
+                text: view.banner.clock
+                color: "white"
+                wrapMode: Text.NoWrap
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Answer {
+                objectName: "continue"
+                visible: view.banner.paused
+                text: qsTr("Continue")
+                Accessible.name: qsTr("Continue the macro")
+                onClicked: {
+                    if (Date.now() - view.since > view.still) {
+                        view.banner.continueRequested();
+                    }
+                }
+            }
+            Answer {
+                objectName: "end"
+                text: qsTr("End")
+                onClicked: view.banner.endRequested()
+            }
         }
     }
 }

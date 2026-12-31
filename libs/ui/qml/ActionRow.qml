@@ -24,8 +24,16 @@ Flow {
         onClicked: row.page.offersWindow ? times.popup(later, 0, later.height + 4) : row.page.begin(ProductPage.Later)
         UMenu {
             id: times
-            UMenuItem { objectName: "inWindow"; text: qsTr("In the next maintenance window"); onTriggered: row.page.installInWindow() }
-            UMenuItem { objectName: "atTime"; text: qsTr("Pick a time…"); onTriggered: row.page.begin(ProductPage.Later) }
+            UMenuItem {
+                objectName: "inWindow"
+                text: qsTr("In the next maintenance window")
+                onTriggered: row.page.installInWindow()
+            }
+            UMenuItem {
+                objectName: "atTime"
+                text: qsTr("Pick a time…")
+                onTriggered: row.page.begin(ProductPage.Later)
+            }
         }
     }
     UButton {
@@ -49,10 +57,38 @@ Flow {
         UMenu {
             id: rest
             objectName: "moreMenu"
-            UMenuItem { objectName: "rollBack"; glyph: UIcon.Rollback; text: row.page.rollBackText; enabled: row.page.rollBackHeld === ""; why: row.page.rollBackHeld; onTriggered: row.page.begin(ProductPage.RollBack) }
-            UMenuItem { objectName: "channel"; glyph: UIcon.Channel; text: qsTr("Channel…"); enabled: row.page.channelHeld === ""; why: row.page.channelHeld; onTriggered: row.page.begin(ProductPage.Channel) }
-            UMenuItem { objectName: "repair"; glyph: UIcon.Shield; text: qsTr("Repair"); enabled: row.page.canRepair; why: qsTr("Nothing that can be repaired is installed."); onTriggered: row.page.repair() }
-            UMenuItem { objectName: "change"; glyph: UIcon.Settings; text: qsTr("Change…"); enabled: row.page.canChange; why: qsTr("Its setup cannot change it."); onTriggered: row.page.change() }
+            UMenuItem {
+                objectName: "rollBack"
+                glyph: UIcon.Rollback
+                text: row.page.rollBackText
+                enabled: row.page.rollBackHeld === ""
+                why: row.page.rollBackHeld
+                onTriggered: row.page.begin(ProductPage.RollBack)
+            }
+            UMenuItem {
+                objectName: "channel"
+                glyph: UIcon.Channel
+                text: qsTr("Channel…")
+                enabled: row.page.channelHeld === ""
+                why: row.page.channelHeld
+                onTriggered: row.page.begin(ProductPage.Channel)
+            }
+            UMenuItem {
+                objectName: "repair"
+                glyph: UIcon.Shield
+                text: qsTr("Repair")
+                enabled: row.page.canRepair
+                why: qsTr("Nothing that can be repaired is installed.")
+                onTriggered: row.page.repair()
+            }
+            UMenuItem {
+                objectName: "change"
+                glyph: UIcon.Settings
+                text: qsTr("Change…")
+                enabled: row.page.canChange
+                why: qsTr("Its setup cannot change it.")
+                onTriggered: row.page.change()
+            }
         }
     }
 }

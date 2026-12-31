@@ -13,5 +13,8 @@ USelect {
     popup.width: 260
     popup.x: width - 260
     Accessible.name: qsTr("Known: %1").arg(about)
-    onActivated: { picked(currentText); currentIndex = -1; }
+    onActivated: {
+        picked(currentText);
+        currentIndex = -1;
+    }
 }

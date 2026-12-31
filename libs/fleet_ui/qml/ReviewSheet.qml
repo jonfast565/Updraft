@@ -20,8 +20,12 @@ USheet {
     onClosed: desk.close()
     Connections {
         target: sheet.desk
-        function onAsked(): void { sheet.open(); }
-        function onFinished(): void { sheet.close(); }
+        function onAsked(): void {
+            sheet.open();
+        }
+        function onFinished(): void {
+            sheet.close();
+        }
     }
     Flickable {
         width: parent.width
@@ -37,13 +41,39 @@ USheet {
             Item {
                 width: parent.width
                 height: who.height
-                UIcon { width: 16; height: 16; y: 1; name: sheet.desk.genuine ? UIcon.Check : UIcon.Alert; color: Theme.tones[sheet.desk.genuine ? 3 : 5] }
-                UText { id: who; objectName: "first"; x: 24; width: parent.width - x; text: sheet.desk.first }
+                UIcon {
+                    width: 16
+                    height: 16
+                    y: 1
+                    name: sheet.desk.genuine ? UIcon.Check : UIcon.Alert
+                    color: Theme.tones[sheet.desk.genuine ? 3 : 5]
+                }
+                UText {
+                    id: who
+                    objectName: "first"
+                    x: 24
+                    width: parent.width - x
+                    text: sheet.desk.first
+                }
             }
-            UText { objectName: "reviewNote"; width: parent.width; visible: text !== ""; text: sheet.desk.note; color: Theme.tones[4] }
+            UText {
+                objectName: "reviewNote"
+                width: parent.width
+                visible: text !== ""
+                text: sheet.desk.note
+                color: Theme.tones[4]
+            }
             Column {
                 width: parent.width
-                Repeater { model: sheet.desk.facts; UFact { required name; required value; required property string key; width: all.width } }
+                Repeater {
+                    model: sheet.desk.facts
+                    UFact {
+                        required name
+                        required value
+                        required property string key
+                        width: all.width
+                    }
+                }
             }
             Repeater {
                 model: sheet.desk.texts
@@ -56,14 +86,47 @@ USheet {
                         width: parent.width
                         height: body.height + 12
                         color: Theme.ground
-                        border { width: 1; color: Theme.line }
-                        USelectable { id: body; x: 8; y: 6; width: parent.width - 16; text: part.modelData.text; font.family: Theme.mono; font.pixelSize: Theme.small; wrapMode: TextEdit.WrapAnywhere; Accessible.name: part.modelData.name }
+                        border {
+                            width: 1
+                            color: Theme.line
+                        }
+                        USelectable {
+                            id: body
+                            x: 8
+                            y: 6
+                            width: parent.width - 16
+                            text: part.modelData.text
+                            font.family: Theme.mono
+                            font.pixelSize: Theme.small
+                            wrapMode: TextEdit.WrapAnywhere
+                            Accessible.name: part.modelData.name
+                        }
                     }
                 }
             }
-            KeyEntry { wanted: sheet.desk.whyNotDeny === "" && sheet.desk.genuine; width: parent.width; model: sheet.desk.key }
-            UButton { objectName: "decline"; x: -7; kind: "quiet"; text: qsTr("Deny…"); enabled: sheet.desk.whyNotDeny === ""; why: sheet.desk.whyNotDeny; onClicked: denying.open() }
-            UText { objectName: "reviewProblem"; width: parent.width; visible: text !== ""; text: sheet.desk.problem; color: Theme.tones[5]; Accessible.role: Accessible.AlertMessage; Accessible.name: text }
+            KeyEntry {
+                wanted: sheet.desk.whyNotDeny === "" && sheet.desk.genuine
+                width: parent.width
+                model: sheet.desk.key
+            }
+            UButton {
+                objectName: "decline"
+                x: -7
+                kind: "quiet"
+                text: qsTr("Deny…")
+                enabled: sheet.desk.whyNotDeny === ""
+                why: sheet.desk.whyNotDeny
+                onClicked: denying.open()
+            }
+            UText {
+                objectName: "reviewProblem"
+                width: parent.width
+                visible: text !== ""
+                text: sheet.desk.problem
+                color: Theme.tones[5]
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
+            }
         }
     }
     USheet {

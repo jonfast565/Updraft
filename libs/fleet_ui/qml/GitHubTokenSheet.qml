@@ -18,15 +18,32 @@ USheet {
     onClosed: token.clear()
     Connections {
         target: sheet.form
-        function onAsked(): void { sheet.open(); }
-        function onFinished(): void { sheet.close(); }
+        function onAsked(): void {
+            sheet.open();
+        }
+        function onFinished(): void {
+            sheet.close();
+        }
     }
     FormField {
         width: parent.width
         label: qsTr("Token")
         problem: sheet.wrong
         hint: qsTr("It only has to read the repositories.")
-        UField { id: token; objectName: "githubToken"; width: parent.width; echoMode: TextInput.Password; inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase; wrong: sheet.wrong !== ""; Accessible.name: qsTr("Token") }
+        UField {
+            id: token
+            objectName: "githubToken"
+            width: parent.width
+            echoMode: TextInput.Password
+            inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+            wrong: sheet.wrong !== ""
+            Accessible.name: qsTr("Token")
+        }
     }
-    ToneNote { objectName: "githubTokenRefused"; width: parent.width; text: sheet.form.refused; tone: 5 }
+    ToneNote {
+        objectName: "githubTokenRefused"
+        width: parent.width
+        text: sheet.form.refused
+        tone: 5
+    }
 }

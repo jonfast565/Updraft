@@ -18,15 +18,36 @@ Item {
         width: space.narrow ? sideEdge.foldedTo : sideEdge.size
         height: parent.height
         color: Theme.ground
-        Item { id: places; anchors { left: parent.left; right: parent.right; top: parent.top; bottom: foot.top } }
+        Item {
+            id: places
+            anchors {
+                left: parent.left
+                right: parent.right
+                top: parent.top
+                bottom: foot.top
+            }
+        }
         SidebarFoot {
             id: foot
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            anchors {
+                left: parent.left
+                right: parent.right
+                bottom: parent.bottom
+            }
             narrow: space.narrow
             folds: !space.cramped
-            onFoldAsked: { PaneSizes.fold(sideEdge.keptAs, !sideEdge.folded); PaneSizes.save(); }
+            onFoldAsked: {
+                PaneSizes.fold(sideEdge.keptAs, !sideEdge.folded);
+                PaneSizes.save();
+            }
         }
-        Rectangle { z: 1; anchors.right: parent.right; width: 1; height: parent.height; color: Theme.line }
+        Rectangle {
+            z: 1
+            anchors.right: parent.right
+            width: 1
+            height: parent.height
+            color: Theme.line
+        }
     }
     Rectangle {
         id: middle
@@ -35,12 +56,20 @@ Item {
         width: !space.listShown ? 0 : !space.listFills ? listEdge.size : space.room - (space.detailShown ? pageEdge.size : 0)
         height: parent.height
         color: Theme.panel
-        Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.line }
+        Rectangle {
+            anchors.right: parent.right
+            width: 1
+            height: parent.height
+            color: Theme.line
+        }
     }
     Rectangle {
         id: page
         visible: space.detailShown
-        anchors { left: middle.right; right: parent.right }
+        anchors {
+            left: middle.right
+            right: parent.right
+        }
         height: parent.height
         color: Theme.page
     }
@@ -80,5 +109,11 @@ Item {
         least: 300
         most: Math.max(standard, space.room - 240)
     }
-    UWaiting { objectName: "working"; z: 6; width: parent.width; on: Activity.on; name: qsTr("Working") }
+    UWaiting {
+        objectName: "working"
+        z: 6
+        width: parent.width
+        on: Activity.on
+        name: qsTr("Working")
+    }
 }

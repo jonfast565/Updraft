@@ -15,8 +15,12 @@ Flickable {
     T.ScrollBar.vertical: UScroll {}
     onHeldChanged: {
         let above = held;
-        while (above && above !== column) above = above.parent;
-        if (!above) return;
+        while (above && above !== column) {
+            above = above.parent;
+        }
+        if (!above) {
+            return;
+        }
         const top = held.mapToItem(column, 0, 0).y, bottom = top + held.height + 2 * Theme.pad;
         contentY = Math.max(0, top < contentY ? top : bottom > contentY + height ? Math.min(top, bottom - height) : contentY);
     }

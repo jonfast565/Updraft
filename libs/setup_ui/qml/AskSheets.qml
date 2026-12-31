@@ -22,8 +22,18 @@ Item {
         Row {
             anchors.right: parent.right
             spacing: 8
-            UButton { id: goOn; objectName: "goOn"; text: qsTranslate("QObject", "Continue"); onClicked: all.wizard.goOn() }
-            UButton { objectName: "stop"; kind: "danger"; text: qsTranslate("QObject", "Stop"); onClicked: all.wizard.stop() }
+            UButton {
+                id: goOn
+                objectName: "goOn"
+                text: qsTranslate("QObject", "Continue")
+                onClicked: all.wizard.goOn()
+            }
+            UButton {
+                objectName: "stop"
+                kind: "danger"
+                text: qsTranslate("QObject", "Stop")
+                onClicked: all.wizard.stop()
+            }
         }
     }
     USheet {
@@ -33,7 +43,12 @@ Item {
         title: all.wizard.title
         first: answers.itemAt(all.question.standard)
         onClosed: all.question.dismiss()
-        USelectable { objectName: "scriptText"; width: parent.width; text: all.question.text; activeFocusOnTab: false }
+        USelectable {
+            objectName: "scriptText"
+            width: parent.width
+            text: all.question.text
+            activeFocusOnTab: false
+        }
         Row {
             anchors.right: parent.right
             spacing: 8

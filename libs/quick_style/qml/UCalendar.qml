@@ -17,8 +17,16 @@ FocusScope {
     activeFocusOnTab: false
     Accessible.role: Accessible.Grouping
     Accessible.name: name
-    Keys.onLeftPressed: if (earlier) turned(-1)
-    Keys.onRightPressed: if (later) turned(1)
+    Keys.onLeftPressed: {
+        if (earlier) {
+            turned(-1);
+        }
+    }
+    Keys.onRightPressed: {
+        if (later) {
+            turned(1);
+        }
+    }
     Row {
         id: row
         spacing: 16
@@ -27,17 +35,68 @@ FocusScope {
             Column {
                 id: month
                 required property int index
-                readonly property var about: calendar.months[index] ?? ({ name: "", offset: 0, days: [] })
+                readonly property var about: calendar.months[index] ?? ({
+                        name: "",
+                        offset: 0,
+                        days: []
+                    })
                 spacing: 2
                 Item {
                     width: 7 * calendar.cell
                     height: Theme.slim
-                    UText { anchors.centerIn: parent; text: month.about.name; font.weight: Font.Medium; Accessible.role: Accessible.Heading; Accessible.name: text }
-                    UButton { objectName: "calendarBack"; visible: month.index === 0; anchors { left: parent.left; verticalCenter: parent.verticalCenter } width: 24; height: 24; kind: "quiet"; text: "‹"; Accessible.name: qsTr("Earlier months"); enabled: calendar.earlier; why: qsTr("There is no run before."); onClicked: calendar.turned(-1) }
-                    UButton { objectName: "calendarOn"; visible: month.index === calendar.months.length - 1; anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: 24; height: 24; kind: "quiet"; text: "›"; Accessible.name: qsTr("Later months"); enabled: calendar.later; why: qsTr("There is no run after."); onClicked: calendar.turned(1) }
+                    UText {
+                        anchors.centerIn: parent
+                        text: month.about.name
+                        font.weight: Font.Medium
+                        Accessible.role: Accessible.Heading
+                        Accessible.name: text
+                    }
+                    UButton {
+                        objectName: "calendarBack"
+                        visible: month.index === 0
+                        anchors {
+                            left: parent.left
+                            verticalCenter: parent.verticalCenter
+                        }
+                        width: 24
+                        height: 24
+                        kind: "quiet"
+                        text: "‹"
+                        Accessible.name: qsTr("Earlier months")
+                        enabled: calendar.earlier
+                        why: qsTr("There is no run before.")
+                        onClicked: calendar.turned(-1)
+                    }
+                    UButton {
+                        objectName: "calendarOn"
+                        visible: month.index === calendar.months.length - 1
+                        anchors {
+                            right: parent.right
+                            verticalCenter: parent.verticalCenter
+                        }
+                        width: 24
+                        height: 24
+                        kind: "quiet"
+                        text: "›"
+                        Accessible.name: qsTr("Later months")
+                        enabled: calendar.later
+                        why: qsTr("There is no run after.")
+                        onClicked: calendar.turned(1)
+                    }
                 }
                 Row {
-                    Repeater { model: calendar.weekdays; UText { required property string modelData; width: calendar.cell; horizontalAlignment: Text.AlignHCenter; text: modelData; color: Theme.muted; font.pixelSize: Theme.small; Accessible.ignored: true } }
+                    Repeater {
+                        model: calendar.weekdays
+                        UText {
+                            required property string modelData
+                            width: calendar.cell
+                            horizontalAlignment: Text.AlignHCenter
+                            text: modelData
+                            color: Theme.muted
+                            font.pixelSize: Theme.small
+                            Accessible.ignored: true
+                        }
+                    }
                 }
                 Grid {
                     columns: 7
@@ -52,11 +111,21 @@ FocusScope {
                             width: calendar.cell
                             height: calendar.cell
                             color: on ? Theme.accent : "transparent"
-                            border { width: on ? 1 : 0; color: Theme.raised }
+                            border {
+                                width: on ? 1 : 0
+                                color: Theme.raised
+                            }
                             Accessible.role: Accessible.StaticText
                             Accessible.name: day?.about ?? ""
                             Accessible.ignored: !on
-                            UText { anchors.centerIn: parent; text: place.day?.day ?? ""; font.pixelSize: Theme.small; font.weight: place.on ? Font.DemiBold : Font.Normal; color: place.on ? Theme.onAccent : Theme.muted; Accessible.ignored: true }
+                            UText {
+                                anchors.centerIn: parent
+                                text: place.day?.day ?? ""
+                                font.pixelSize: Theme.small
+                                font.weight: place.on ? Font.DemiBold : Font.Normal
+                                color: place.on ? Theme.onAccent : Theme.muted
+                                Accessible.ignored: true
+                            }
                         }
                     }
                 }

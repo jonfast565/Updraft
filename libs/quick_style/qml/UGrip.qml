@@ -17,8 +17,11 @@ Item {
     readonly property bool folded: PaneSizes.folded.includes(keptAs)
     readonly property real size: Math.round(Math.max(Math.min(least, standard), Math.min(most, PaneSizes.sizes[keptAs] ?? standard)))
     function to(wanted: real): void {
-        if (wanted < foldBelow) PaneSizes.fold(keptAs, true);
-        else PaneSizes.set(keptAs, Math.max(least, Math.min(most, wanted)));
+        if (wanted < foldBelow) {
+            PaneSizes.fold(keptAs, true);
+        } else {
+            PaneSizes.set(keptAs, Math.max(least, Math.min(most, wanted)));
+        }
     }
     function step(by: real): void {
         to(folded ? (by > 0 ? size : 0) : size + by);
@@ -35,7 +38,9 @@ Item {
     Accessible.focusable: true
     Keys.onPressed: event => {
         const forth = event.key === (flat ? Qt.Key_Down : Qt.Key_Right), back = event.key === (flat ? Qt.Key_Up : Qt.Key_Left);
-        if (!forth && !back) return;
+        if (!forth && !back) {
+            return;
+        }
         step(forth === after ? -16 : 16);
         event.accepted = true;
     }
@@ -53,22 +58,40 @@ Item {
         property real start
         property real before            // its size: what it opens to again after folding
         property bool moved: false
-        function place(event: var): real { const p = mapToItem(grip.parent, event.x, event.y); return grip.flat ? p.y : p.x; }
+        function place(event: var): real {
+            const p = mapToItem(grip.parent, event.x, event.y);
+            return grip.flat ? p.y : p.x;
+        }
         anchors.fill: parent
         hoverEnabled: true
         preventStealing: true
         cursorShape: grip.flat ? Qt.SplitVCursor : Qt.SplitHCursor
-        onPressed: event => { from = place(event); before = grip.size; start = grip.folded ? grip.foldedTo : grip.size; moved = false; }
+        onPressed: event => {
+            from = place(event);
+            before = grip.size;
+            start = grip.folded ? grip.foldedTo : grip.size;
+            moved = false;
+        }
         onPositionChanged: event => {
-            if (!pressed) return;
+            if (!pressed) {
+                return;
+            }
             const by = place(event) - from;
-            if (!moved && Math.abs(by) < 3) return;
+            if (!moved && Math.abs(by) < 3) {
+                return;
+            }
             moved = true;
             const wanted = start + (grip.after ? -by : by);
-            if (wanted < grip.foldBelow) PaneSizes.set(grip.keptAs, before);
+            if (wanted < grip.foldBelow) {
+                PaneSizes.set(grip.keptAs, before);
+            }
             grip.to(wanted);
         }
-        onReleased: if (moved) PaneSizes.save()
+        onReleased: {
+            if (moved) {
+                PaneSizes.save();
+            }
+        }
         onDoubleClicked: PaneSizes.reset(grip.keptAs)
     }
 }

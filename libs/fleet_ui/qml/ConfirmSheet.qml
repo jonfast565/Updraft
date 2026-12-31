@@ -15,12 +15,43 @@ USheet {
     first: digits
     onAboutToShow: digits.text = ""
     onSubmitted: desk.confirm(digits.text)
-    onClosed: { digits.text = ""; desk.close(); }
+    onClosed: {
+        digits.text = "";
+        desk.close();
+    }
     Connections {
         target: sheet.desk
-        function onAsked(): void { if (sheet.here) sheet.open(); }
-        function onFinished(): void { sheet.close(); }
+        function onAsked(): void {
+            if (sheet.here) {
+                sheet.open();
+            }
+        }
+        function onFinished(): void {
+            sheet.close();
+        }
     }
-    FormField { width: parent.width; label: qsTr("Code"); UField { id: digits; objectName: "confirmCode"; width: parent.width; Accessible.name: qsTr("Code"); onAccepted: if (sheet.ready) sheet.desk.confirm(text) } }
-    UText { objectName: "confirmProblem"; width: parent.width; visible: text !== ""; text: sheet.desk.problem; color: Theme.tones[5]; Accessible.role: Accessible.AlertMessage; Accessible.name: text }
+    FormField {
+        width: parent.width
+        label: qsTr("Code")
+        UField {
+            id: digits
+            objectName: "confirmCode"
+            width: parent.width
+            Accessible.name: qsTr("Code")
+            onAccepted: {
+                if (sheet.ready) {
+                    sheet.desk.confirm(text);
+                }
+            }
+        }
+    }
+    UText {
+        objectName: "confirmProblem"
+        width: parent.width
+        visible: text !== ""
+        text: sheet.desk.problem
+        color: Theme.tones[5]
+        Accessible.role: Accessible.AlertMessage
+        Accessible.name: text
+    }
 }

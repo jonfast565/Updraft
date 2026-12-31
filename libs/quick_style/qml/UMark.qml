@@ -9,6 +9,16 @@ Item {
     property int glyph: UIcon.None
     implicitWidth: 26
     implicitHeight: 26
-    UPicture { id: own; anchors.fill: parent; visible: !empty }
-    UTile { anchors.fill: parent; visible: own.empty; name: mark.name; hue: mark.hue; glyph: mark.glyph }
+    UPicture {
+        id: own
+        anchors.fill: parent
+        visible: !empty
+    }
+    UTile {
+        anchors.fill: parent
+        visible: own.empty
+        name: mark.name
+        hue: mark.hue
+        glyph: mark.glyph
+    }
 }

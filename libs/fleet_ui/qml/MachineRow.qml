@@ -4,7 +4,11 @@ import Updraft.Style
 
 Item {
     id: row
-    enum How { Only, Toggle, Extend }
+    enum How {
+        Only,
+        Toggle,
+        Extend
+    }
     required property string key
     required property string name
     required property string status
@@ -23,7 +27,9 @@ Item {
     property real tipAt: 0
     property int tipColumn: -1
     function tell(column: int, about: string, at: real): void {
-        if (about === "" && column !== tipColumn) return;   // another cell speaks by now
+        if (about === "" && column !== tipColumn) {
+            return;   // another cell speaks by now
+        }
         tipColumn = column;
         tipAt = at;
         tip = about;
@@ -37,16 +43,25 @@ Item {
     Accessible.onPressAction: picked(MachineRow.Only)
     function said(column: int): string {
         switch (column) {
-        case MachinesDesk.Name: return name;
-        case MachinesDesk.Status: return status;
-        case MachinesDesk.Groups: return groups;
-        case MachinesDesk.Tags: return tags;
-        case MachinesDesk.Software: return software;
-        case MachinesDesk.LastSeen: return lastSeen;
-        default: return compliance;
+        case MachinesDesk.Name:
+            return name;
+        case MachinesDesk.Status:
+            return status;
+        case MachinesDesk.Groups:
+            return groups;
+        case MachinesDesk.Tags:
+            return tags;
+        case MachinesDesk.Software:
+            return software;
+        case MachinesDesk.LastSeen:
+            return lastSeen;
+        default:
+            return compliance;
         }
     }
-    function toneOf(column: int): int { return column === MachinesDesk.Status ? statusTone : column === MachinesDesk.Compliance ? complianceTone : 0; }
+    function toneOf(column: int): int {
+        return column === MachinesDesk.Status ? statusTone : column === MachinesDesk.Compliance ? complianceTone : 0;
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -54,18 +69,40 @@ Item {
         border.width: row.ring ? 2 : 0
         border.color: Theme.accent
     }
-    Rectangle { visible: row.chosen; width: 2; height: parent.height; color: Theme.accent }
-    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
-    HoverHandler { id: over }
+    Rectangle {
+        visible: row.chosen
+        width: 2
+        height: parent.height
+        color: Theme.accent
+    }
+    Rectangle {
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: 1
+        color: Theme.line
+    }
+    HoverHandler {
+        id: over
+    }
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onClicked: event => {
-            if (event.button === Qt.RightButton) row.menuAsked(event.x, event.y);
-            else row.picked(event.modifiers & Qt.ShiftModifier ? MachineRow.Extend : event.modifiers & Qt.ControlModifier ? MachineRow.Toggle : MachineRow.Only);
+            if (event.button === Qt.RightButton) {
+                row.menuAsked(event.x, event.y);
+            } else {
+                row.picked(event.modifiers & Qt.ShiftModifier ? MachineRow.Extend : event.modifiers & Qt.ControlModifier ? MachineRow.Toggle : MachineRow.Only);
+            }
         }
     }
-    UTick { objectName: "tick-" + row.key; x: 9; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Choose %1").arg(row.name); on: row.chosen; onClicked: row.picked(MachineRow.Toggle) }
+    UTick {
+        objectName: "tick-" + row.key
+        x: 9
+        anchors.verticalCenter: parent.verticalCenter
+        text: qsTr("Choose %1").arg(row.name)
+        on: row.chosen
+        onClicked: row.picked(MachineRow.Toggle)
+    }
     Row {
         x: 34
         height: parent.height
@@ -81,7 +118,13 @@ Item {
                 onAboutChanged: row.tell(modelData.column, about, 34 + x)
                 width: modelData.width
                 height: row.height
-                Rectangle { visible: cell.marked; width: 7; height: 7; anchors.verticalCenter: parent.verticalCenter; color: Theme.tones[cell.tone] }
+                Rectangle {
+                    visible: cell.marked
+                    width: 7
+                    height: 7
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: Theme.tones[cell.tone]
+                }
                 UText {
                     id: words
                     x: cell.marked ? 12 : 0

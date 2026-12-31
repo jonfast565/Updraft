@@ -16,7 +16,11 @@ Item {
     UField {
         id: line
         objectName: input.key
-        anchors { left: parent.left; right: pick.left; rightMargin: 8 }
+        anchors {
+            left: parent.left
+            right: pick.left
+            rightMargin: 8
+        }
         text: input.path
         wrong: input.problem !== ""
         Accessible.name: input.name

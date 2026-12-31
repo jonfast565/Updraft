@@ -23,6 +23,12 @@ FormField {
             Accessible.name: entry.label
             onTextEdited: entry.form.set(entry.of, text)
         }
-        KnownNames { id: known; objectName: "known-" + entry.of; about: entry.label; model: entry.form.offers[entry.of] ?? []; onPicked: name => entry.form.set(entry.of, name) }
+        KnownNames {
+            id: known
+            objectName: "known-" + entry.of
+            about: entry.label
+            model: entry.form.offers[entry.of] ?? []
+            onPicked: name => entry.form.set(entry.of, name)
+        }
     }
 }

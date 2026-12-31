@@ -14,11 +14,27 @@ FocusScope {
     implicitWidth: 560
     implicitHeight: 320
 
-    ScriptDocument { id: doc; area: words; dark: Theme.dark; onLeave: forward => words.nextItemInFocusChain(forward).forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason) }
-    FontMetrics { id: letters; font: words.font }
+    ScriptDocument {
+        id: doc
+        area: words
+        dark: Theme.dark
+        onLeave: forward => words.nextItemInFocusChain(forward).forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason)
+    }
+    FontMetrics {
+        id: letters
+        font: words.font
+    }
 
-    Rectangle { anchors.fill: parent; color: Theme.page }
-    Rectangle { id: rail; width: numbers.width; height: pad.height; color: Theme.panel }
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.page
+    }
+    Rectangle {
+        id: rail
+        width: numbers.width
+        height: pad.height
+        color: Theme.panel
+    }
     LineNumbers {
         id: numbers
         width: 16 + letters.averageCharacterWidth * Math.max(3, String(doc.lines).length)
@@ -33,11 +49,19 @@ FocusScope {
     }
     Flickable {
         id: view
-        anchors { left: numbers.right; right: pad.right; top: pad.top; bottom: pad.bottom }
+        anchors {
+            left: numbers.right
+            right: pad.right
+            top: pad.top
+            bottom: pad.bottom
+        }
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         T.ScrollBar.vertical: UScroll {}
-        T.ScrollBar.horizontal: UScroll { orientation: Qt.Horizontal; implicitHeight: 10 }
+        T.ScrollBar.horizontal: UScroll {
+            orientation: Qt.Horizontal
+            implicitHeight: 10
+        }
         T.TextArea.flickable: T.TextArea {
             id: words
             objectName: "script"
@@ -58,16 +82,32 @@ FocusScope {
             persistentSelection: true
             Accessible.name: qsTr("Script")
             Accessible.description: qsTr("Tab indents. F6 moves on to the next part of the window.")
-            Keys.onPressed: event => { event.accepted = doc.key(event.key, event.modifiers); }
-            onActiveFocusChanged: if (!activeFocus) doc.dismiss()
+            Keys.onPressed: event => {
+                event.accepted = doc.key(event.key, event.modifiers);
+            }
+            onActiveFocusChanged: {
+                if (!activeFocus) {
+                    doc.dismiss();
+                }
+            }
             background: Item {
-                Rectangle { x: view.contentX; y: words.cursorRectangle.y; width: view.width; height: words.cursorRectangle.height; color: Theme.accent; opacity: Theme.dark ? 0.16 : 0.08 }
+                Rectangle {
+                    x: view.contentX
+                    y: words.cursorRectangle.y
+                    width: view.width
+                    height: words.cursorRectangle.height
+                    color: Theme.accent
+                    opacity: Theme.dark ? 0.16 : 0.08
+                }
                 Repeater {
                     model: doc.partner < 0 ? [] : [doc.bracket, doc.partner]
                     Rectangle {
                         required property int modelData
                         readonly property rect place: words.length > modelData ? words.positionToRectangle(modelData) : Qt.rect(0, 0, 0, 0)
-                        x: place.x; y: place.y; height: place.height; width: letters.advanceWidth("(")
+                        x: place.x
+                        y: place.y
+                        height: place.height
+                        width: letters.advanceWidth("(")
                         color: Theme.accent
                         opacity: 0.35
                     }
@@ -85,14 +125,20 @@ FocusScope {
     }
     HoverHandler {
         id: over
-        readonly property point at: { view.contentY; return pad.mapToItem(words, point.position.x, point.position.y); }
+        readonly property point at: {
+            view.contentY;
+            return pad.mapToItem(words, point.position.x, point.position.y);
+        }
         readonly property int place: hovered ? words.positionAt(at.x, at.y) : -1
         readonly property bool near: place >= 0 && Math.abs(words.positionToRectangle(place).x - at.x) < 16
     }
     UTip {
         objectName: "problemTip"
         shown: over.near && text !== "" && doc.words.length === 0
-        text: { doc.line; return over.place < 0 ? "" : doc.problemAt(over.place); }
+        text: {
+            doc.line;
+            return over.place < 0 ? "" : doc.problemAt(over.place);
+        }
         x: over.point.position.x
         y: over.point.position.y + 18
     }
@@ -110,10 +156,16 @@ FocusScope {
         width: 260
         height: Math.min(8, doc.words.length) * 24 + 8
         color: Theme.raised
-        border { width: 1; color: Theme.edge }
+        border {
+            width: 1
+            color: Theme.edge
+        }
         ListView {
             id: options
-            anchors { fill: parent; margins: 4 }
+            anchors {
+                fill: parent
+                margins: 4
+            }
             clip: true
             model: doc.words
             currentIndex: doc.choice
@@ -130,8 +182,18 @@ FocusScope {
                 Accessible.role: Accessible.ListItem
                 Accessible.name: modelData
                 Accessible.selected: index === doc.choice
-                UText { x: 8; width: parent.width - 16; anchors.verticalCenter: parent.verticalCenter; text: option.modelData; font.family: Theme.mono; wrapMode: Text.NoWrap; elide: Text.ElideRight }
-                TapHandler { onTapped: doc.take(option.modelData) }
+                UText {
+                    x: 8
+                    width: parent.width - 16
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: option.modelData
+                    font.family: Theme.mono
+                    wrapMode: Text.NoWrap
+                    elide: Text.ElideRight
+                }
+                TapHandler {
+                    onTapped: doc.take(option.modelData)
+                }
             }
         }
     }

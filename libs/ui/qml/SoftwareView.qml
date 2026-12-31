@@ -9,7 +9,10 @@ Item {
     required property AgentDesk desk
     readonly property SoftwareDesk software: desk.software
     readonly property bool beside: width >= 700
-    function find(): void { software.close(); browser.find(); }
+    function find(): void {
+        software.close();
+        browser.find();
+    }
 
     UBanner {
         id: notice
@@ -23,7 +26,13 @@ Item {
     SoftwareBrowser {
         id: browser
         objectName: "browser"
-        anchors { left: parent.left; right: parent.right; rightMargin: view.software.open && view.beside ? page.width : 0; top: notice.visible ? notice.bottom : parent.top; bottom: together.visible ? together.top : parent.bottom }
+        anchors {
+            left: parent.left
+            right: parent.right
+            rightMargin: view.software.open && view.beside ? page.width : 0
+            top: notice.visible ? notice.bottom : parent.top
+            bottom: together.visible ? together.top : parent.bottom
+        }
         visible: !view.software.open || view.beside
         shelf: view.software.shelf
         title: qsTr("Get software")
@@ -37,22 +46,63 @@ Item {
     }
     Item {   // for a collection
         id: together
-        anchors { left: parent.left; right: browser.right; bottom: parent.bottom }
+        anchors {
+            left: parent.left
+            right: browser.right
+            bottom: parent.bottom
+        }
         visible: browser.visible && view.software.allText !== ""
         height: 44
-        Rectangle { width: parent.width; height: 1; color: Theme.line }
-        UButton { objectName: "all"; anchors { right: parent.right; rightMargin: Theme.pad; verticalCenter: parent.verticalCenter } text: view.software.allText; onClicked: view.software.begin(SoftwareDesk.All) }
+        Rectangle {
+            width: parent.width
+            height: 1
+            color: Theme.line
+        }
+        UButton {
+            objectName: "all"
+            anchors {
+                right: parent.right
+                rightMargin: Theme.pad
+                verticalCenter: parent.verticalCenter
+            }
+            text: view.software.allText
+            onClicked: view.software.begin(SoftwareDesk.All)
+        }
     }
     SoftwareDetail {
         id: page
-        anchors { right: parent.right; top: notice.visible ? notice.bottom : parent.top; bottom: parent.bottom }
+        anchors {
+            right: parent.right
+            top: notice.visible ? notice.bottom : parent.top
+            bottom: parent.bottom
+        }
         width: view.beside ? edge.size : view.width
         visible: view.software.open
         beside: view.beside
         software: view.software
-        onClosed: { view.software.close(); browser.begin(); }
-        onVisibleChanged: if (visible && !view.beside) begin()
+        onClosed: {
+            view.software.close();
+            browser.begin();
+        }
+        onVisibleChanged: {
+            if (visible && !view.beside) {
+                begin();
+            }
+        }
     }
-    UGrip { id: edge; objectName: "packageEdge"; visible: view.beside && view.software.open; after: true; keptAs: "package"; about: qsTr("Width of the package"); at: page.x; standard: Math.max(300, Math.min(420, view.width * 0.38)); least: 260; most: Math.max(standard, view.width - 300) }
-    SoftwareQuestions { software: view.software }
+    UGrip {
+        id: edge
+        objectName: "packageEdge"
+        visible: view.beside && view.software.open
+        after: true
+        keptAs: "package"
+        about: qsTr("Width of the package")
+        at: page.x
+        standard: Math.max(300, Math.min(420, view.width * 0.38))
+        least: 260
+        most: Math.max(standard, view.width - 300)
+    }
+    SoftwareQuestions {
+        software: view.software
+    }
 }

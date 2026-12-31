@@ -15,21 +15,32 @@ USheet {
     backs: desk.editing
     first: list
     function go(): void {
-        if (!ready) return;
-        if (desk.editing) desk.save();
-        else desk.signIn();
+        if (!ready) {
+            return;
+        }
+        if (desk.editing) {
+            desk.save();
+        } else {
+            desk.signIn();
+        }
     }
     onSubmitted: go()
     onBack: desk.back()
     onClosed: desk.close()
     Connections {
         target: sheet.desk
-        function onWanted(): void { sheet.open(); }
-        function onFinished(): void { sheet.close(); }
+        function onWanted(): void {
+            sheet.open();
+        }
+        function onFinished(): void {
+            sheet.close();
+        }
         function onEditingChanged(): void {
             address.text = sheet.desk.address;
             naming.text = sheet.desk.name;
-            if (sheet.opened) (sheet.desk.editing ? naming : list).forceActiveFocus(Qt.TabFocusReason);
+            if (sheet.opened) {
+                (sheet.desk.editing ? naming : list).forceActiveFocus(Qt.TabFocusReason);
+            }
         }
     }
 
@@ -43,7 +54,10 @@ USheet {
         UList {
             id: list
             objectName: "serverList"
-            anchors { fill: parent; margins: 1 }
+            anchors {
+                fill: parent
+                margins: 1
+            }
             bottomMargin: 0
             name: qsTr("Fleet servers")
             model: sheet.desk.servers
@@ -62,18 +76,48 @@ USheet {
                 text: name
                 end: reach
                 selected: key === sheet.desk.chosen
-                onDoubleClicked: { sheet.desk.chosen = key; sheet.go(); }
-                lead: Rectangle { objectName: "light"; width: 10; height: 10; color: Theme.tones[row.model.tone] }   // the word at the end says the same
+                onDoubleClicked: {
+                    sheet.desk.chosen = key;
+                    sheet.go();
+                }
+                lead: Rectangle {
+                    objectName: "light"
+                    width: 10
+                    height: 10
+                    color: Theme.tones[row.model.tone]
+                }   // the word at the end says the same
             }
         }
-        UText { objectName: "noServers"; anchors.centerIn: parent; visible: list.count === 0; text: qsTr("No servers yet"); color: Theme.muted }
+        UText {
+            objectName: "noServers"
+            anchors.centerIn: parent
+            visible: list.count === 0
+            text: qsTr("No servers yet")
+            color: Theme.muted
+        }
     }
     Row {
         visible: !sheet.desk.editing
         spacing: 8
-        UButton { objectName: "addServer"; text: qsTr("Add…"); onClicked: sheet.desk.add() }
-        UButton { objectName: "editServer"; text: qsTr("Change…"); enabled: sheet.desk.whyNotSignIn === ""; why: sheet.desk.whyNotSignIn; onClicked: sheet.desk.edit() }
-        UButton { objectName: "removeServer"; text: qsTr("Remove"); enabled: sheet.desk.whyNotRemove === ""; why: sheet.desk.whyNotRemove; onClicked: sheet.desk.remove() }
+        UButton {
+            objectName: "addServer"
+            text: qsTr("Add…")
+            onClicked: sheet.desk.add()
+        }
+        UButton {
+            objectName: "editServer"
+            text: qsTr("Change…")
+            enabled: sheet.desk.whyNotSignIn === ""
+            why: sheet.desk.whyNotSignIn
+            onClicked: sheet.desk.edit()
+        }
+        UButton {
+            objectName: "removeServer"
+            text: qsTr("Remove")
+            enabled: sheet.desk.whyNotRemove === ""
+            why: sheet.desk.whyNotRemove
+            onClicked: sheet.desk.remove()
+        }
     }
     FormField {
         width: parent.width
@@ -81,13 +125,30 @@ USheet {
         label: qsTr("Name")
         problem: sheet.desk.nameProblem
         hint: qsTr("Empty: its address.")
-        UField { id: naming; objectName: "serverName"; width: parent.width; wrong: sheet.desk.nameProblem !== ""; Accessible.name: qsTr("Name"); onTextEdited: sheet.desk.name = text; onAccepted: sheet.go() }
+        UField {
+            id: naming
+            objectName: "serverName"
+            width: parent.width
+            wrong: sheet.desk.nameProblem !== ""
+            Accessible.name: qsTr("Name")
+            onTextEdited: sheet.desk.name = text
+            onAccepted: sheet.go()
+        }
     }
     FormField {
         width: parent.width
         visible: sheet.desk.editing
         label: qsTr("Address")
         problem: sheet.desk.addressProblem
-        UField { id: address; objectName: "serverAddressField"; width: parent.width; placeholderText: "fleet.example.com"; wrong: sheet.desk.addressProblem !== ""; Accessible.name: qsTr("Address"); onTextEdited: sheet.desk.address = text; onAccepted: sheet.go() }
+        UField {
+            id: address
+            objectName: "serverAddressField"
+            width: parent.width
+            placeholderText: "fleet.example.com"
+            wrong: sheet.desk.addressProblem !== ""
+            Accessible.name: qsTr("Address")
+            onTextEdited: sheet.desk.address = text
+            onAccepted: sheet.go()
+        }
     }
 }

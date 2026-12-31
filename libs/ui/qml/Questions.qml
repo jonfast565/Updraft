@@ -33,15 +33,40 @@ Item {
         verb: all.page.verb
         first: day
         ready: problem === ""
-        onAboutToShow: { day.model = all.page.days(); day.currentIndex = all.page.suggestedDay(); time.text = all.page.suggestedTime(); }
+        onAboutToShow: {
+            day.model = all.page.days();
+            day.currentIndex = all.page.suggestedDay();
+            time.text = all.page.suggestedTime();
+        }
         onAccepted: all.page.installAt(day.currentIndex, time.text)
         onRejected: all.page.forget()
-        FormField { width: parent.width; label: qsTr("Day"); USelect { id: day; objectName: "day"; width: parent.width; Accessible.name: qsTr("Day") } }
+        FormField {
+            width: parent.width
+            label: qsTr("Day")
+            USelect {
+                id: day
+                objectName: "day"
+                width: parent.width
+                Accessible.name: qsTr("Day")
+            }
+        }
         FormField {
             width: parent.width
             label: qsTr("Time")
             problem: later.problem
-            UField { id: time; objectName: "time"; width: 120; wrong: later.problem !== ""; Accessible.name: qsTr("Time"); Accessible.description: later.problem; onAccepted: if (later.ready) later.accept() }
+            UField {
+                id: time
+                objectName: "time"
+                width: 120
+                wrong: later.problem !== ""
+                Accessible.name: qsTr("Time")
+                Accessible.description: later.problem
+                onAccepted: {
+                    if (later.ready) {
+                        later.accept();
+                    }
+                }
+            }
         }
     }
     USheet {
@@ -55,14 +80,23 @@ Item {
         verb: all.page.verb
         first: list
         ready: problem === ""
-        onAboutToShow: { list.model = [...all.page.channels(), qsTr("Another one")]; list.currentIndex = Math.max(0, all.page.channels().indexOf(all.page.channel)); other.text = ""; }
+        onAboutToShow: {
+            list.model = [...all.page.channels(), qsTr("Another one")];
+            list.currentIndex = Math.max(0, all.page.channels().indexOf(all.page.channel));
+            other.text = "";
+        }
         onAccepted: all.page.changeChannel(chosen)
         onRejected: all.page.forget()
         FormField {
             width: parent.width
             label: qsTr("Channel")
             hint: channel.typed ? "" : channel.problem
-            USelect { id: list; objectName: "channelList"; width: parent.width; Accessible.name: qsTr("Channel") }
+            USelect {
+                id: list
+                objectName: "channelList"
+                width: parent.width
+                Accessible.name: qsTr("Channel")
+            }
         }
         FormField {
             id: named
@@ -71,7 +105,19 @@ Item {
             label: qsTr("Name")
             problem: other.text === "" ? "" : channel.problem
             hint: qsTr("As the publisher named it")
-            UField { id: other; objectName: "channelName"; width: parent.width; maximumLength: 64; wrong: named.problem !== ""; Accessible.name: qsTr("Name of the channel"); onAccepted: if (channel.ready) channel.accept() }
+            UField {
+                id: other
+                objectName: "channelName"
+                width: parent.width
+                maximumLength: 64
+                wrong: named.problem !== ""
+                Accessible.name: qsTr("Name of the channel")
+                onAccepted: {
+                    if (channel.ready) {
+                        channel.accept();
+                    }
+                }
+            }
         }
     }
 }

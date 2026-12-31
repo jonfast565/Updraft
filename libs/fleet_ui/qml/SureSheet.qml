@@ -15,7 +15,13 @@ USheet {
     onRejected: desk.close()
     Connections {
         target: sheet.desk
-        function onAsked(): void { if (sheet.here) sheet.open(); }
-        function onTakenBack(): void { sheet.close(); }
+        function onAsked(): void {
+            if (sheet.here) {
+                sheet.open();
+            }
+        }
+        function onTakenBack(): void {
+            sheet.close();
+        }
     }
 }

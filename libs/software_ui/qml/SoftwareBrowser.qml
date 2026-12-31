@@ -25,25 +25,31 @@ Item {
         search.forceActiveFocus(Qt.ShortcutFocusReason);
         search.selectAll();
     }
-    function begin(): void { grid.forceActiveFocus(Qt.TabFocusReason); }
+    function begin(): void {
+        grid.forceActiveFocus(Qt.TabFocusReason);
+    }
 
     Item {
         id: header
         width: parent.width
         height: Theme.header + (view.tight ? Theme.control + 8 : 0) + (view.filtering ? others.height + 8 : 0)
-        component Filter: USelect {
-            id: select
-            property int chosen: 0
-            currentIndex: chosen
-            // choosing breaks the binding, and new names set it back
-            Connections {
-                target: view.shelf
-                function onAskedChanged(): void { select.currentIndex = select.chosen; }
-                function onFiltersChanged(): void { Qt.callLater(() => select.currentIndex = select.chosen); }
-            }
+        Item {
+            id: line
+            width: parent.width
+            height: Theme.header
         }
-        Item { id: line; width: parent.width; height: Theme.header }
-        UText { id: heading; visible: text !== ""; x: Theme.pad; anchors.verticalCenter: line.verticalCenter; text: view.title; font.pixelSize: Theme.title; font.weight: Font.Bold; wrapMode: Text.NoWrap; Accessible.role: Accessible.Heading; Accessible.name: text }
+        UText {
+            id: heading
+            visible: text !== ""
+            x: Theme.pad
+            anchors.verticalCenter: line.verticalCenter
+            text: view.title
+            font.pixelSize: Theme.title
+            font.weight: Font.Bold
+            wrapMode: Text.NoWrap
+            Accessible.role: Accessible.Heading
+            Accessible.name: text
+        }
         UField {
             id: search
             objectName: "softwareSearch"
@@ -80,17 +86,29 @@ Item {
         }
         Row {
             id: ends
-            anchors { right: parent.right; rightMargin: 6; verticalCenter: line.verticalCenter }
-            spacing: 0
-            component Way: UIconButton {
-                property bool on: false
-                Accessible.role: Accessible.RadioButton
-                Accessible.checked: on
-                Rectangle { visible: parent.on; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent }
+            anchors {
+                right: parent.right
+                rightMargin: 6
+                verticalCenter: line.verticalCenter
             }
-            Way { objectName: "asIcons"; text: qsTr("Icon view"); glyph: UIcon.Overview; on: view.shelf.icons; onClicked: view.shelf.icons = true }
-            Way { objectName: "asList"; text: qsTr("List view"); glyph: UIcon.Details; on: !view.shelf.icons; onClicked: view.shelf.icons = false }
-            Row { id: extra }
+            spacing: 0
+            Way {
+                objectName: "asIcons"
+                text: qsTr("Icon view")
+                glyph: UIcon.Overview
+                on: view.shelf.icons
+                onClicked: view.shelf.icons = true
+            }
+            Way {
+                objectName: "asList"
+                text: qsTr("List view")
+                glyph: UIcon.Details
+                on: !view.shelf.icons
+                onClicked: view.shelf.icons = false
+            }
+            Row {
+                id: extra
+            }
         }
         Flow {
             id: others
@@ -101,18 +119,93 @@ Item {
             width: parent.width - 2 * x
             spacing: 6
             visible: view.filtering
-            Filter { objectName: "softwareState"; width: others.each; model: view.shelf.states; chosen: view.shelf.wanted; Accessible.name: qsTr("State"); onActivated: index => view.shelf.wanted = index }
-            Filter { objectName: "softwarePublisher"; width: others.each; model: view.shelf.publishers; chosen: view.shelf.publisher; Accessible.name: qsTr("Publisher"); onActivated: index => view.shelf.publisher = index }
-            Filter { objectName: "softwareTag"; width: others.each; model: view.shelf.tags; chosen: view.shelf.tag; Accessible.name: qsTr("Tag"); onActivated: index => view.shelf.tag = index }
-            UButton { id: clear; objectName: "softwareClear"; text: qsTr("Show all"); onClicked: { view.wide = false; view.shelf.clearFilters(); } }
+            Filter {
+                objectName: "softwareState"
+                width: others.each
+                model: view.shelf.states
+                chosen: view.shelf.wanted
+                Accessible.name: qsTr("State")
+                onActivated: index => view.shelf.wanted = index
+            }
+            Filter {
+                objectName: "softwarePublisher"
+                width: others.each
+                model: view.shelf.publishers
+                chosen: view.shelf.publisher
+                Accessible.name: qsTr("Publisher")
+                onActivated: index => view.shelf.publisher = index
+            }
+            Filter {
+                objectName: "softwareTag"
+                width: others.each
+                model: view.shelf.tags
+                chosen: view.shelf.tag
+                Accessible.name: qsTr("Tag")
+                onActivated: index => view.shelf.tag = index
+            }
+            UButton {
+                id: clear
+                objectName: "softwareClear"
+                text: qsTr("Show all")
+                onClicked: {
+                    view.wide = false;
+                    view.shelf.clearFilters();
+                }
+            }
         }
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: view.shelf.icons ? 1 : 0; color: Theme.line }
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: view.shelf.icons ? 1 : 0
+            color: Theme.line
+        }
     }
-    SoftwareTitles { id: titles; anchors.top: header.bottom; width: parent.width; height: visible ? implicitHeight : 0; visible: !view.shelf.icons; shelf: view.shelf }
+    component Filter: USelect {
+        id: select
+        property int chosen: 0
+        currentIndex: chosen
+        // choosing breaks the binding, and new names set it back
+        Connections {
+            target: view.shelf
+            function onAskedChanged(): void {
+                select.currentIndex = select.chosen;
+            }
+            function onFiltersChanged(): void {
+                Qt.callLater(() => select.currentIndex = select.chosen);
+            }
+        }
+    }
+    component Way: UIconButton {
+        property bool on: false
+        Accessible.role: Accessible.RadioButton
+        Accessible.checked: on
+        Rectangle {
+            visible: parent.on
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 2
+            color: Theme.accent
+        }
+    }
+    SoftwareTitles {
+        id: titles
+        anchors.top: header.bottom
+        width: parent.width
+        height: visible ? implicitHeight : 0
+        visible: !view.shelf.icons
+        shelf: view.shelf
+    }
     UGrid {
         id: grid
         objectName: view.listName
-        anchors { left: parent.left; right: parent.right; top: titles.bottom; bottom: parent.bottom; leftMargin: view.shelf.icons ? 6 : 0; topMargin: view.shelf.icons ? 6 : 0 }
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: titles.bottom
+            bottom: parent.bottom
+            leftMargin: view.shelf.icons ? 6 : 0
+            topMargin: view.shelf.icons ? 6 : 0
+        }
         rows: view.shelf
         name: view.name
         chosen: view.shelf.current
@@ -142,9 +235,18 @@ Item {
     }
     Component {
         id: row
-        SoftwareRow { objectName: view.rowNames + key; columns: titles.columns; selected: key === view.shelf.current }
+        SoftwareRow {
+            objectName: view.rowNames + key
+            columns: titles.columns
+            selected: key === view.shelf.current
+        }
     }
-    UText { anchors.centerIn: grid; visible: view.shelf.state === SoftwareShelf.Loading; text: qsTr("Loading"); color: Theme.muted }
+    UText {
+        anchors.centerIn: grid
+        visible: view.shelf.state === SoftwareShelf.Loading
+        text: qsTr("Loading")
+        color: Theme.muted
+    }
     UEmpty {
         objectName: "softwareEmpty"
         anchors.fill: grid

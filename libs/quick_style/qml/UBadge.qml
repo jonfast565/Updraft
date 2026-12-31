@@ -13,7 +13,18 @@ Item {
         id: row
         anchors.centerIn: parent
         spacing: 5
-        Rectangle { width: 7; height: 7; color: Theme.tones[badge.tone]; anchors.verticalCenter: parent.verticalCenter }
-        UText { id: words; font.pixelSize: Theme.small; font.weight: Font.Medium; color: Theme.tones[badge.tone]; wrapMode: Text.NoWrap }
+        Rectangle {
+            width: 7
+            height: 7
+            color: Theme.tones[badge.tone]
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        UText {
+            id: words
+            font.pixelSize: Theme.small
+            font.weight: Font.Medium
+            color: Theme.tones[badge.tone]
+            wrapMode: Text.NoWrap
+        }
     }
 }

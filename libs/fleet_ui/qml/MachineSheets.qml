@@ -10,13 +10,27 @@ Item {
     readonly property MachineAbout about: desk.about
     Connections {
         target: all.desk
-        function onForgetAsked(title: string, words: string): void { forgetting.title = title; forgetting.words = words; forgetting.open(); }
+        function onForgetAsked(title: string, words: string): void {
+            forgetting.title = title;
+            forgetting.words = words;
+            forgetting.open();
+        }
     }
     Connections {
         target: all.about
-        function onAsked(): void { tag.text = ""; note.text = all.about.note; sheet.open(); }
+        function onAsked(): void {
+            tag.text = "";
+            note.text = all.about.note;
+            sheet.open();
+        }
     }
-    USheet { id: forgetting; objectName: "forgetSheet"; verb: qsTr("Forget"); danger: true; onAccepted: all.desk.forget() }
+    USheet {
+        id: forgetting
+        objectName: "forgetSheet"
+        verb: qsTr("Forget")
+        danger: true
+        onAccepted: all.desk.forget()
+    }
     USheet {
         id: sheet
         objectName: "aboutSheet"
@@ -26,13 +40,32 @@ Item {
         verb: qsTr("Save")
         first: tag
         ready: tagProblem === "" && noteProblem === "" && (all.about.different || tag.text.trim() !== "" || note.text !== all.about.note)
-        onAccepted: { all.about.add(tag.text); all.about.save(note.text); }
+        onAccepted: {
+            all.about.add(tag.text);
+            all.about.save(note.text);
+        }
         FormField {
             width: parent.width
             label: qsTr("Tags")
             problem: sheet.tagProblem
             hint: qsTr("Return adds it.")
-            UField { id: tag; objectName: "newTag"; width: parent.width; placeholderText: qsTr("Add a tag"); wrong: sheet.tagProblem !== ""; Accessible.name: qsTr("Add a tag"); onAccepted: if (text.trim() === "") { if (sheet.ready) sheet.accept(); } else if (all.about.add(text)) text = "" }
+            UField {
+                id: tag
+                objectName: "newTag"
+                width: parent.width
+                placeholderText: qsTr("Add a tag")
+                wrong: sheet.tagProblem !== ""
+                Accessible.name: qsTr("Add a tag")
+                onAccepted: {
+                    if (text.trim() === "") {
+                        if (sheet.ready) {
+                            sheet.accept();
+                        }
+                    } else if (all.about.add(text)) {
+                        text = "";
+                    }
+                }
+            }
         }
         Flow {
             width: parent.width
@@ -41,7 +74,17 @@ Item {
             Repeater {
                 id: offered
                 model: all.about.tags.count >= 0 && sheet.visible ? all.about.suggestions(tag.text) : []
-                UChip { required property string modelData; text: modelData; glyph: UIcon.None; hint: qsTr("Add"); focusPolicy: Qt.NoFocus; onClicked: { all.about.add(modelData); tag.text = ""; } }
+                UChip {
+                    required property string modelData
+                    text: modelData
+                    glyph: UIcon.None
+                    hint: qsTr("Add")
+                    focusPolicy: Qt.NoFocus
+                    onClicked: {
+                        all.about.add(modelData);
+                        tag.text = "";
+                    }
+                }
             }
         }
         Flow {
@@ -101,13 +144,26 @@ Item {
                 }
             }
         }
-        UText { objectName: "whyNotValues"; width: parent.width; visible: kinds.count > 0 && text !== ""; text: all.about.whyNotValues; color: Theme.muted; font.pixelSize: Theme.small }
+        UText {
+            objectName: "whyNotValues"
+            width: parent.width
+            visible: kinds.count > 0 && text !== ""
+            text: all.about.whyNotValues
+            color: Theme.muted
+            font.pixelSize: Theme.small
+        }
         FormField {
             width: parent.width
             visible: !all.about.several
             label: qsTr("Note")
             problem: sheet.noteProblem
-            UArea { id: note; objectName: "note"; width: parent.width; wrong: sheet.noteProblem !== ""; Accessible.name: qsTr("Note") }
+            UArea {
+                id: note
+                objectName: "note"
+                width: parent.width
+                wrong: sheet.noteProblem !== ""
+                Accessible.name: qsTr("Note")
+            }
         }
     }
 }

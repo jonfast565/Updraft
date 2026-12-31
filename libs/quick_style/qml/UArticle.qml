@@ -21,6 +21,10 @@ TextEdit {
     Accessible.role: Accessible.StaticText
     Accessible.name: getText(0, length)
 
-    HoverHandler { cursorShape: article.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor }
-    UFocus { anchors.margins: -4 }
+    HoverHandler {
+        cursorShape: article.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor
+    }
+    UFocus {
+        anchors.margins: -4
+    }
 }

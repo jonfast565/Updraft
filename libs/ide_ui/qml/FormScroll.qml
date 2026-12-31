@@ -13,11 +13,22 @@ Flickable {
     T.ScrollBar.vertical: UScroll {}
     onHeldChanged: {
         let up = held;
-        while (up && up !== body) up = up.parent;
-        if (!visible || !up || held === body) return;
+        while (up && up !== body) {
+            up = up.parent;
+        }
+        if (!visible || !up || held === body) {
+            return;
+        }
         const top = held.mapToItem(body, 0, 0).y;
-        if (top < contentY + 24) contentY = Math.max(0, top - 24);
-        else if (top + held.height > contentY + height - 24) contentY = Math.min(Math.max(0, contentHeight - height), top + held.height + 24 - height);
+        if (top < contentY + 24) {
+            contentY = Math.max(0, top - 24);
+        } else if (top + held.height > contentY + height - 24) {
+            contentY = Math.min(Math.max(0, contentHeight - height), top + held.height + 24 - height);
+        }
     }
-    Item { id: body; width: flick.width; height: childrenRect.y + childrenRect.height }
+    Item {
+        id: body
+        width: flick.width
+        height: childrenRect.y + childrenRect.height
+    }
 }

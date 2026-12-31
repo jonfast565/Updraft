@@ -21,16 +21,58 @@ Item {
             width: parent.width - 2 * x
             topPadding: 10
             spacing: 8
-            UText { objectName: "waitingTitle"; width: parent.width; text: pane.desk.waitingTitle; font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
-            UBadge { objectName: "waitingLine"; text: pane.desk.waitingLine; tone: pane.desk.waitingTone }
-            UText { objectName: "draftReason"; width: parent.width; visible: pane.desk.drafted; text: pane.desk.draftReason }
-            UText { objectName: "draftCaution"; width: parent.width; visible: text !== ""; text: pane.desk.draftCaution; color: Theme.tones[4] }
-            UButton { objectName: "review"; visible: !pane.desk.drafted; kind: "main"; text: qsTr("Review…"); onClicked: pane.desk.review() }
+            UText {
+                objectName: "waitingTitle"
+                width: parent.width
+                text: pane.desk.waitingTitle
+                font.pixelSize: Theme.title
+                font.weight: Font.Bold
+                Accessible.role: Accessible.Heading
+                Accessible.name: text
+            }
+            UBadge {
+                objectName: "waitingLine"
+                text: pane.desk.waitingLine
+                tone: pane.desk.waitingTone
+            }
+            UText {
+                objectName: "draftReason"
+                width: parent.width
+                visible: pane.desk.drafted
+                text: pane.desk.draftReason
+            }
+            UText {
+                objectName: "draftCaution"
+                width: parent.width
+                visible: text !== ""
+                text: pane.desk.draftCaution
+                color: Theme.tones[4]
+            }
+            UButton {
+                objectName: "review"
+                visible: !pane.desk.drafted
+                kind: "main"
+                text: qsTr("Review…")
+                onClicked: pane.desk.review()
+            }
             Row {
                 visible: pane.desk.drafted
                 spacing: 8
-                UButton { objectName: "approveDraft"; kind: "main"; text: qsTr("Approve and send…"); enabled: pane.desk.whyNotApprove === ""; why: pane.desk.whyNotApprove; onClicked: pane.desk.approveDraft() }
-                UButton { objectName: "denyDraft"; text: qsTr("Deny…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.denyDraft() }
+                UButton {
+                    objectName: "approveDraft"
+                    kind: "main"
+                    text: qsTr("Approve and send…")
+                    enabled: pane.desk.whyNotApprove === ""
+                    why: pane.desk.whyNotApprove
+                    onClicked: pane.desk.approveDraft()
+                }
+                UButton {
+                    objectName: "denyDraft"
+                    text: qsTr("Deny…")
+                    enabled: pane.desk.whyNot === ""
+                    why: pane.desk.whyNot
+                    onClicked: pane.desk.denyDraft()
+                }
             }
             Repeater {
                 model: pane.desk.draftTexts
@@ -43,17 +85,45 @@ Item {
                         width: parent.width
                         height: body.height + 12
                         color: Theme.ground
-                        border { width: 1; color: Theme.line }
-                        USelectable { id: body; objectName: "draftText"; x: 8; y: 6; width: parent.width - 16; text: part.modelData.text; font.family: Theme.mono; font.pixelSize: Theme.small; wrapMode: TextEdit.WrapAnywhere; Accessible.name: part.modelData.name }
+                        border {
+                            width: 1
+                            color: Theme.line
+                        }
+                        USelectable {
+                            id: body
+                            objectName: "draftText"
+                            x: 8
+                            y: 6
+                            width: parent.width - 16
+                            text: part.modelData.text
+                            font.family: Theme.mono
+                            font.pixelSize: Theme.small
+                            wrapMode: TextEdit.WrapAnywhere
+                            Accessible.name: part.modelData.name
+                        }
                     }
                 }
             }
             Column {
                 x: -Theme.pad
                 width: parent.width + 2 * Theme.pad
-                Repeater { model: pane.desk.waitingFacts; UFact { required name; required value; required property string key; width: pane.width } }
+                Repeater {
+                    model: pane.desk.waitingFacts
+                    UFact {
+                        required name
+                        required value
+                        required property string key
+                        width: pane.width
+                    }
+                }
             }
         }
     }
-    UEmpty { objectName: "noneWaiting"; anchors.fill: parent; visible: pane.desk.chosenWaiting === ""; glyph: UIcon.Check; title: qsTr("Nothing waits for approval") }
+    UEmpty {
+        objectName: "noneWaiting"
+        anchors.fill: parent
+        visible: pane.desk.chosenWaiting === ""
+        glyph: UIcon.Check
+        title: qsTr("Nothing waits for approval")
+    }
 }

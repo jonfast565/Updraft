@@ -11,16 +11,41 @@ Item {
     readonly property SettingForm form: desk.form
     readonly property real most: (T.Overlay.overlay?.width ?? 600) - 40
     readonly property real tall: (T.Overlay.overlay?.height ?? 600) - 190
-    SettingSheet { form: sheets.form; most: sheets.most; tall: sheets.tall }
+    SettingSheet {
+        form: sheets.form
+        most: sheets.most
+        tall: sheets.tall
+    }
     USheet {
         id: whom
         objectName: "placeSheet"
         title: qsTr("Settings for")
         width: Math.min(460, sheets.most)
         first: seek
-        Connections { target: sheets.desk; function onOfferWanted(): void { whom.open(); } }
-        UChoice { objectName: "placeKinds"; width: parent.width; name: qsTr("Kind"); options: [qsTr("Categories"), qsTr("Groups"), qsTr("Machines")]; current: sheets.desk.offerKind; onPicked: index => sheets.desk.offerKind = index }
-        UField { id: seek; objectName: "placeSearch"; width: parent.width; placeholderText: qsTr("Search"); text: sheets.desk.offerSearch; Accessible.name: qsTr("Search"); onTextEdited: sheets.desk.offerSearch = text; Keys.onDownPressed: offers.forceActiveFocus(Qt.TabFocusReason) }
+        Connections {
+            target: sheets.desk
+            function onOfferWanted(): void {
+                whom.open();
+            }
+        }
+        UChoice {
+            objectName: "placeKinds"
+            width: parent.width
+            name: qsTr("Kind")
+            options: [qsTr("Categories"), qsTr("Groups"), qsTr("Machines")]
+            current: sheets.desk.offerKind
+            onPicked: index => sheets.desk.offerKind = index
+        }
+        UField {
+            id: seek
+            objectName: "placeSearch"
+            width: parent.width
+            placeholderText: qsTr("Search")
+            text: sheets.desk.offerSearch
+            Accessible.name: qsTr("Search")
+            onTextEdited: sheets.desk.offerSearch = text
+            Keys.onDownPressed: offers.forceActiveFocus(Qt.TabFocusReason)
+        }
         Item {
             width: parent.width
             height: Math.min(260, sheets.tall - 40)
@@ -35,12 +60,37 @@ Item {
                 Accessible.role: Accessible.List
                 Accessible.name: qsTr("For whom")
                 T.ScrollBar.vertical: UScroll {}
-                function pick(key: string): void { whom.accept(); sheets.desk.place = key; }
-                Keys.onReturnPressed: if (currentItem) pick((currentItem as UListRow).key)
-                Keys.onEnterPressed: if (currentItem) pick((currentItem as UListRow).key)
-                delegate: UListRow { required text; required line; required property int index; objectName: "offer-" + key; ring: offers.activeFocus; selected: offers.activeFocus && ListView.isCurrentItem; onClicked: offers.pick(key) }
+                function pick(key: string): void {
+                    whom.accept();
+                    sheets.desk.place = key;
+                }
+                Keys.onReturnPressed: {
+                    if (currentItem) {
+                        pick((currentItem as UListRow).key);
+                    }
+                }
+                Keys.onEnterPressed: {
+                    if (currentItem) {
+                        pick((currentItem as UListRow).key);
+                    }
+                }
+                delegate: UListRow {
+                    required text
+                    required line
+                    required property int index
+                    objectName: "offer-" + key
+                    ring: offers.activeFocus
+                    selected: offers.activeFocus && ListView.isCurrentItem
+                    onClicked: offers.pick(key)
+                }
             }
-            UText { objectName: "noOffer"; width: parent.width; visible: text !== ""; text: sheets.desk.noOffer; color: Theme.muted }
+            UText {
+                objectName: "noOffer"
+                width: parent.width
+                visible: text !== ""
+                text: sheets.desk.noOffer
+                color: Theme.muted
+            }
         }
     }
     USheet {
@@ -56,11 +106,26 @@ Item {
         onClosed: sheets.desk.dropApproving()
         Connections {
             target: sheets.desk
-            function onApproveWanted(): void { approve.open(); }
-            function onApproveDone(): void { approve.close(); }
+            function onApproveWanted(): void {
+                approve.open();
+            }
+            function onApproveDone(): void {
+                approve.close();
+            }
         }
-        UText { objectName: "approveRest"; width: parent.width; visible: text !== ""; text: sheets.desk.approveRest }
-        UText { objectName: "approveDoubt"; width: parent.width; visible: text !== ""; text: sheets.desk.approveDoubt; color: Theme.tones[4] }
+        UText {
+            objectName: "approveRest"
+            width: parent.width
+            visible: text !== ""
+            text: sheets.desk.approveRest
+        }
+        UText {
+            objectName: "approveDoubt"
+            width: parent.width
+            visible: text !== ""
+            text: sheets.desk.approveDoubt
+            color: Theme.tones[4]
+        }
         ListView {
             id: lines
             objectName: "toApprove"
@@ -87,10 +152,27 @@ Item {
                     id: said
                     y: 6
                     width: parent.width - 12
-                    UText { width: parent.width; text: one.line === "" ? one.text : qsTr("%1 (%2)").arg(one.text).arg(one.line); font.weight: Font.DemiBold; Accessible.ignored: true }
-                    UText { width: parent.width; text: one.value; font.family: Theme.mono; font.pixelSize: Theme.small; wrapMode: Text.WrapAtWordBoundaryOrAnywhere; Accessible.ignored: true }
+                    UText {
+                        width: parent.width
+                        text: one.line === "" ? one.text : qsTr("%1 (%2)").arg(one.text).arg(one.line)
+                        font.weight: Font.DemiBold
+                        Accessible.ignored: true
+                    }
+                    UText {
+                        width: parent.width
+                        text: one.value
+                        font.family: Theme.mono
+                        font.pixelSize: Theme.small
+                        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                        Accessible.ignored: true
+                    }
                 }
-                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: 1
+                    color: Theme.line
+                }
             }
         }
     }

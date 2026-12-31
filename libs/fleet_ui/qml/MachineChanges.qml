@@ -27,14 +27,54 @@ Column {
                 Item {
                     width: parent.width
                     height: what.height
-                    UText { id: what; width: when.x - 10; text: change.name; font.weight: Font.DemiBold; wrapMode: Text.WrapAtWordBoundaryOrAnywhere }
-                    UText { id: when; anchors { right: parent.right; baseline: what.baseline } text: change.time; font.pixelSize: Theme.small; color: Theme.muted }
+                    UText {
+                        id: what
+                        width: when.x - 10
+                        text: change.name
+                        font.weight: Font.DemiBold
+                        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                    }
+                    UText {
+                        id: when
+                        anchors {
+                            right: parent.right
+                            baseline: what.baseline
+                        }
+                        text: change.time
+                        font.pixelSize: Theme.small
+                        color: Theme.muted
+                    }
                 }
-                USelectable { width: parent.width; text: change.text; activeFocusOnTab: false; wrapMode: TextEdit.WrapAtWordBoundaryOrAnywhere }
+                USelectable {
+                    width: parent.width
+                    text: change.text
+                    activeFocusOnTab: false
+                    wrapMode: TextEdit.WrapAtWordBoundaryOrAnywhere
+                }
             }
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
+            Rectangle {
+                anchors.bottom: parent.bottom
+                width: parent.width
+                height: 1
+                color: Theme.line
+            }
         }
     }
-    UButton { objectName: "olderChanges"; visible: view.history.more; x: Theme.pad - 8; kind: "quiet"; text: qsTr("Show older"); onClicked: view.history.older() }
-    UText { objectName: "historyNote"; visible: text !== ""; x: Theme.pad; width: parent.width - 2 * x; topPadding: 10; text: view.history.note; color: Theme.muted }
+    UButton {
+        objectName: "olderChanges"
+        visible: view.history.more
+        x: Theme.pad - 8
+        kind: "quiet"
+        text: qsTr("Show older")
+        onClicked: view.history.older()
+    }
+    UText {
+        objectName: "historyNote"
+        visible: text !== ""
+        x: Theme.pad
+        width: parent.width - 2 * x
+        topPadding: 10
+        text: view.history.note
+        color: Theme.muted
+    }
 }

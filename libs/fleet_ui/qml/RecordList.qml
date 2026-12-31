@@ -11,7 +11,11 @@ Column {
     property real room: 400
     y: Math.max(0, Math.min(scrolled, parent.height - height))
     spacing: 4
-    UText { width: parent.width; text: side.form.listName; font.weight: Font.Medium }
+    UText {
+        width: parent.width
+        text: side.form.listName
+        font.weight: Font.Medium
+    }
     Rectangle {
         width: parent.width
         height: Math.max(Theme.row, Math.min(232, side.room - 130, list.contentHeight)) + 2
@@ -21,7 +25,10 @@ Column {
         UList {
             id: list
             objectName: "records"
-            anchors { fill: parent; margins: 1 }
+            anchors {
+                fill: parent
+                margins: 1
+            }
             bottomMargin: 0
             name: side.form.listName
             model: side.form.records
@@ -30,8 +37,14 @@ Column {
             onChosenChanged: Qt.callLater(show)
             onHeightChanged: Qt.callLater(show)
             function show(): void {
-                for (let i = 0; i < count; ++i) if ((itemAtIndex(i) as UListRow)?.key === chosen) return positionViewAtIndex(i, ListView.Contain);
-                if (side.form.record !== "") positionViewAtEnd();
+                for (let i = 0; i < count; ++i) {
+                    if ((itemAtIndex(i) as UListRow)?.key === chosen) {
+                        return positionViewAtIndex(i, ListView.Contain);
+                    }
+                }
+                if (side.form.record !== "") {
+                    positionViewAtEnd();
+                }
             }
             delegate: UListRow {
                 required text
@@ -41,17 +54,62 @@ Column {
                 selected: key === list.chosen
             }
         }
-        UText { visible: list.count === 0; anchors.centerIn: parent; text: qsTr("Nothing yet"); color: Theme.muted }
+        UText {
+            visible: list.count === 0
+            anchors.centerIn: parent
+            text: qsTr("Nothing yet")
+            color: Theme.muted
+        }
     }
     Flow {
         width: parent.width
-        UButton { objectName: "addRecord"; kind: "quiet"; text: qsTr("Add"); enabled: side.form.whyNotAdd === ""; why: side.form.whyNotAdd; onClicked: side.form.add() }
-        UButton { objectName: "duplicateRecord"; kind: "quiet"; visible: list.count > 0; text: qsTr("Duplicate"); enabled: side.form.whyNotAdd === ""; why: side.form.whyNotAdd; onClicked: side.form.duplicate() }
-        UButton { objectName: "removeRecord"; kind: "quiet"; visible: list.count > 0; text: qsTr("Remove"); onClicked: side.form.remove() }
-        UButton { objectName: "openFile"; kind: "quiet"; text: qsTr("Open…"); onClicked: side.form.open() }
-        UButton { objectName: "saveFile"; kind: "quiet"; text: qsTr("Save as…"); enabled: side.form.problem === ""; why: side.form.problem; onClicked: side.form.save() }
+        UButton {
+            objectName: "addRecord"
+            kind: "quiet"
+            text: qsTr("Add")
+            enabled: side.form.whyNotAdd === ""
+            why: side.form.whyNotAdd
+            onClicked: side.form.add()
+        }
+        UButton {
+            objectName: "duplicateRecord"
+            kind: "quiet"
+            visible: list.count > 0
+            text: qsTr("Duplicate")
+            enabled: side.form.whyNotAdd === ""
+            why: side.form.whyNotAdd
+            onClicked: side.form.duplicate()
+        }
+        UButton {
+            objectName: "removeRecord"
+            kind: "quiet"
+            visible: list.count > 0
+            text: qsTr("Remove")
+            onClicked: side.form.remove()
+        }
+        UButton {
+            objectName: "openFile"
+            kind: "quiet"
+            text: qsTr("Open…")
+            onClicked: side.form.open()
+        }
+        UButton {
+            objectName: "saveFile"
+            kind: "quiet"
+            text: qsTr("Save as…")
+            enabled: side.form.problem === ""
+            why: side.form.problem
+            onClicked: side.form.save()
+        }
     }
-    UText { objectName: "recordsFull"; width: parent.width; visible: text !== ""; text: side.form.whyNotAdd; color: Theme.muted; font.pixelSize: Theme.small }
+    UText {
+        objectName: "recordsFull"
+        width: parent.width
+        visible: text !== ""
+        text: side.form.whyNotAdd
+        color: Theme.muted
+        font.pixelSize: Theme.small
+    }
     UText {
         objectName: "recordsNote"
         width: parent.width
@@ -63,5 +121,11 @@ Column {
         Accessible.role: side.form.noteBad ? Accessible.AlertMessage : Accessible.StaticText
         Accessible.name: text
     }
-    UButton { objectName: "undoRecord"; visible: side.form.undoable; kind: "quiet"; text: qsTr("Undo"); onClicked: side.form.undo() }
+    UButton {
+        objectName: "undoRecord"
+        visible: side.form.undoable
+        kind: "quiet"
+        text: qsTr("Undo")
+        onClicked: side.form.undo()
+    }
 }

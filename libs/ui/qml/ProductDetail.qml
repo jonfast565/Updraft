@@ -29,25 +29,58 @@ Item {
         Column {
             id: column
             width: flick.width
-            ProductBand { width: parent.width; page: view.page }
+            ProductBand {
+                width: parent.width
+                page: view.page
+            }
             Column {
                 x: Theme.pad
                 width: parent.width - 2 * Theme.pad
                 topPadding: 10
                 spacing: 10
-                UText { objectName: "info"; width: parent.width; visible: text !== ""; text: view.page.info; color: Theme.muted }
-                WorkRow { width: parent.width; visible: view.page.working; page: view.page }
-                ActionRow { width: parent.width; visible: !view.page.working; page: view.page }
+                UText {
+                    objectName: "info"
+                    width: parent.width
+                    visible: text !== ""
+                    text: view.page.info
+                    color: Theme.muted
+                }
+                WorkRow {
+                    width: parent.width
+                    visible: view.page.working
+                    page: view.page
+                }
+                ActionRow {
+                    width: parent.width
+                    visible: !view.page.working
+                    page: view.page
+                }
                 Column {
                     visible: view.page.hasNotes
                     width: parent.width
                     topPadding: 2
                     spacing: 5
-                    UText { text: qsTr("What's new"); font.weight: Font.DemiBold; Accessible.role: Accessible.Heading; Accessible.name: text }
-                    UNotes { width: Math.min(parent.width, 620); visible: view.page.notes !== ""; markdown: view.page.notes }
-                    UText { visible: view.page.notes === ""; text: qsTr("The publisher gave no release notes."); color: Theme.muted }
+                    UText {
+                        text: qsTr("What's new")
+                        font.weight: Font.DemiBold
+                        Accessible.role: Accessible.Heading
+                        Accessible.name: text
+                    }
+                    UNotes {
+                        width: Math.min(parent.width, 620)
+                        visible: view.page.notes !== ""
+                        markdown: view.page.notes
+                    }
+                    UText {
+                        visible: view.page.notes === ""
+                        text: qsTr("The publisher gave no release notes.")
+                        color: Theme.muted
+                    }
                 }
-                InstallLog { width: parent.width; page: view.page }
+                InstallLog {
+                    width: parent.width
+                    page: view.page
+                }
             }
         }
     }

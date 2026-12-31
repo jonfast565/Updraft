@@ -15,11 +15,33 @@ T.ApplicationWindow {
     minimumHeight: 440
     color: Theme.page
     font.pixelSize: Theme.body
-    Shortcut { sequences: [StandardKey.Close]; onActivated: win.close() }
-    UHelpKey { where: "console.results" }
-    Shortcut { sequences: [StandardKey.Find]; onActivated: body.find() }
-    Shortcut { sequences: [StandardKey.Save]; enabled: win.board.canSave; onActivated: win.board.save() }
+    Shortcut {
+        sequences: [StandardKey.Close]
+        onActivated: win.close()
+    }
+    UHelpKey {
+        where: "console.results"
+    }
+    Shortcut {
+        sequences: [StandardKey.Find]
+        onActivated: body.find()
+    }
+    Shortcut {
+        sequences: [StandardKey.Save]
+        enabled: win.board.canSave
+        onActivated: win.board.save()
+    }
 
-    ResultsBody { id: body; anchors.fill: parent; board: win.board }
-    UWaiting { objectName: "working"; z: 2; width: parent.width; on: Activity.on; name: qsTr("Working") }
+    ResultsBody {
+        id: body
+        anchors.fill: parent
+        board: win.board
+    }
+    UWaiting {
+        objectName: "working"
+        z: 2
+        width: parent.width
+        on: Activity.on
+        name: qsTr("Working")
+    }
 }

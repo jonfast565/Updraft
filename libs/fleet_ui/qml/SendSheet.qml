@@ -22,8 +22,12 @@ USheet {
     onClosed: desk.close()
     Connections {
         target: sheet.desk
-        function onAsked(): void { sheet.open(); }
-        function onFinished(): void { sheet.close(); }
+        function onAsked(): void {
+            sheet.open();
+        }
+        function onFinished(): void {
+            sheet.close();
+        }
     }
     UChoice {
         objectName: "steps"
@@ -44,8 +48,17 @@ USheet {
         readonly property Item at: Window.activeFocusItem
         onAtChanged: Qt.callLater(show)
         function show(): void {
-            for (let i = at; i; i = i.parent) if (i === pages) break; else if (i.parent === null) return;
-            if (!at) return;
+            for (let i = at; i; i = i.parent) {
+                if (i === pages) {
+                    break;
+                }
+                if (i.parent === null) {
+                    return;
+                }
+            }
+            if (!at) {
+                return;
+            }
             const top = at.mapToItem(pages, 0, 0).y, end = top + Math.min(at.height, height);
             contentY = Math.max(0, Math.min(contentHeight - height, top - 24 < contentY ? top - 24 : end + 28 > contentY + height ? end + 28 - height : contentY));
         }
@@ -72,26 +85,79 @@ USheet {
                 Loader {
                     id: fields
                     width: parent.width
-                    sourceComponent: sheet.desk.form instanceof PackagesForm ? packages : sheet.desk.form instanceof FetchForm ? fetch : sheet.desk.form instanceof CollectForm ? collect : sheet.desk.form instanceof MessageForm ? message : sheet.desk.form instanceof LocalAccountForm ? account
-                                   : sheet.desk.form instanceof BootProfilesForm ? netboot : sheet.desk.form instanceof VmListForm ? vms : plain
+                    sourceComponent: sheet.desk.form instanceof PackagesForm ? packages : sheet.desk.form instanceof FetchForm ? fetch : sheet.desk.form instanceof CollectForm ? collect : sheet.desk.form instanceof MessageForm ? message : sheet.desk.form instanceof LocalAccountForm ? account : sheet.desk.form instanceof BootProfilesForm ? netboot : sheet.desk.form instanceof VmListForm ? vms : plain
                 }
-                Component { id: plain; SendAction { form: sheet.desk.form as ActionForm } }
-                Component { id: packages; SendPackages { form: sheet.desk.form as PackagesForm } }
-                Component { id: fetch; SendFetch { form: sheet.desk.form as FetchForm } }
-                Component { id: collect; SendCollect { form: sheet.desk.form as CollectForm } }
-                Component { id: message; SendMessage { form: sheet.desk.form as MessageForm } }
-                Component { id: account; SendAccount { form: sheet.desk.form as LocalAccountForm } }
-                Component { id: netboot; SendNetboot { scrolled: flick.contentY - fields.y; room: flick.height; form: sheet.desk.form as BootProfilesForm } }
-                Component { id: vms; SendVms { scrolled: flick.contentY - fields.y; room: flick.height; form: sheet.desk.form as VmListForm } }
+                Component {
+                    id: plain
+                    SendAction {
+                        form: sheet.desk.form as ActionForm
+                    }
+                }
+                Component {
+                    id: packages
+                    SendPackages {
+                        form: sheet.desk.form as PackagesForm
+                    }
+                }
+                Component {
+                    id: fetch
+                    SendFetch {
+                        form: sheet.desk.form as FetchForm
+                    }
+                }
+                Component {
+                    id: collect
+                    SendCollect {
+                        form: sheet.desk.form as CollectForm
+                    }
+                }
+                Component {
+                    id: message
+                    SendMessage {
+                        form: sheet.desk.form as MessageForm
+                    }
+                }
+                Component {
+                    id: account
+                    SendAccount {
+                        form: sheet.desk.form as LocalAccountForm
+                    }
+                }
+                Component {
+                    id: netboot
+                    SendNetboot {
+                        scrolled: flick.contentY - fields.y
+                        room: flick.height
+                        form: sheet.desk.form as BootProfilesForm
+                    }
+                }
+                Component {
+                    id: vms
+                    SendVms {
+                        scrolled: flick.contentY - fields.y
+                        room: flick.height
+                        form: sheet.desk.form as VmListForm
+                    }
+                }
             }
             Column {
                 visible: sheet.desk.step === SendDesk.For
                 width: parent.width
                 spacing: 8
-                TargetPicker { width: parent.width; model: sheet.desk.target }
-                SendReach { width: parent.width; desk: sheet.desk }
+                TargetPicker {
+                    width: parent.width
+                    model: sheet.desk.target
+                }
+                SendReach {
+                    width: parent.width
+                    desk: sheet.desk
+                }
             }
-            SendReview { visible: sheet.desk.step === SendDesk.Review; width: parent.width; desk: sheet.desk }
+            SendReview {
+                visible: sheet.desk.step === SendDesk.Review
+                width: parent.width
+                desk: sheet.desk
+            }
         }
     }
 }

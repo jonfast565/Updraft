@@ -33,7 +33,16 @@ T.AbstractButton {
     Accessible.name: cells.filter(s => s !== "").join(", ")
     Accessible.selected: selected
     contentItem: Item {
-        UMark { x: Theme.pad; anchors.verticalCenter: parent.verticalCenter; width: 18; height: 18; picture: row.picture; name: row.name; hue: row.hue; glyph: row.glyph }
+        UMark {
+            x: Theme.pad
+            anchors.verticalCenter: parent.verticalCenter
+            width: 18
+            height: 18
+            picture: row.picture
+            name: row.name
+            hue: row.hue
+            glyph: row.glyph
+        }
         Row {
             x: Theme.pad + 26
             height: parent.height
@@ -62,8 +71,24 @@ T.AbstractButton {
             border.width: row.selected && row.ring ? 2 : 0
             border.color: Theme.accent
         }
-        Rectangle { visible: row.selected; width: 2; height: parent.height; color: Theme.accent }
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
-        Rectangle { visible: row.progress >= 0; anchors.bottom: parent.bottom; width: parent.width * Math.min(1, row.progress); height: 2; color: Theme.accent }
+        Rectangle {
+            visible: row.selected
+            width: 2
+            height: parent.height
+            color: Theme.accent
+        }
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 1
+            color: Theme.line
+        }
+        Rectangle {
+            visible: row.progress >= 0
+            anchors.bottom: parent.bottom
+            width: parent.width * Math.min(1, row.progress)
+            height: 2
+            color: Theme.accent
+        }
     }
 }

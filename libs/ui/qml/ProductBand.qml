@@ -7,12 +7,38 @@ Rectangle {
     required property ProductPage page
     implicitHeight: Math.max(tile.height, words.height) + 20
     color: Theme.page
-    UTile { id: tile; x: Theme.pad; anchors.verticalCenter: parent.verticalCenter; width: 36; height: 36; name: band.page.name; hue: band.page.hue; glyph: band.page.product ? UIcon.None : UIcon.Activity }
+    UTile {
+        id: tile
+        x: Theme.pad
+        anchors.verticalCenter: parent.verticalCenter
+        width: 36
+        height: 36
+        name: band.page.name
+        hue: band.page.hue
+        glyph: band.page.product ? UIcon.None : UIcon.Activity
+    }
     Column {
         id: words
-        anchors { left: tile.right; leftMargin: 10; right: parent.right; rightMargin: Theme.pad; verticalCenter: parent.verticalCenter }
+        anchors {
+            left: tile.right
+            leftMargin: 10
+            right: parent.right
+            rightMargin: Theme.pad
+            verticalCenter: parent.verticalCenter
+        }
         spacing: 2
-        UText { objectName: "name"; width: parent.width; text: band.page.name; font.pixelSize: Theme.title; font.weight: Font.Bold; maximumLineCount: 3; elide: Text.ElideRight; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading; Accessible.name: text }
+        UText {
+            objectName: "name"
+            width: parent.width
+            text: band.page.name
+            font.pixelSize: Theme.title
+            font.weight: Font.Bold
+            maximumLineCount: 3
+            elide: Text.ElideRight
+            wrapMode: Text.Wrap
+            Accessible.role: Accessible.Heading
+            Accessible.name: text
+        }
         Flow {
             width: parent.width
             spacing: 8
@@ -24,9 +50,23 @@ Rectangle {
                 wrapMode: Text.NoWrap
                 Accessible.name: band.page.to === "" ? qsTr("Version %1").arg(band.page.from) : qsTr("From %1 to %2").arg(band.page.from).arg(band.page.to)
             }
-            UBadge { objectName: "badge"; text: band.page.state; tone: band.page.tone }
-            UText { visible: band.page.channel !== ""; text: qsTr("%1 channel").arg(band.page.channel); color: Theme.muted; wrapMode: Text.NoWrap }
+            UBadge {
+                objectName: "badge"
+                text: band.page.state
+                tone: band.page.tone
+            }
+            UText {
+                visible: band.page.channel !== ""
+                text: qsTr("%1 channel").arg(band.page.channel)
+                color: Theme.muted
+                wrapMode: Text.NoWrap
+            }
         }
     }
-    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
+    Rectangle {
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: 1
+        color: Theme.line
+    }
 }

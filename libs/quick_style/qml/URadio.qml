@@ -11,18 +11,30 @@ T.RadioButton {
     font.pixelSize: Theme.body
     Accessible.name: text
     indicator: Item {
-        x: 0; y: 5
-        width: 14; height: 14
+        x: 0
+        y: 5
+        width: 14
+        height: 14
         Rectangle {
             anchors.centerIn: parent
-            width: 14; height: 14
+            width: 14
+            height: 14
             color: control.checked ? (control.enabled ? Theme.accent : Theme.muted) : control.enabled && control.hovered ? Theme.hover : "transparent"
             border.width: control.checked ? 0 : 1
             border.color: Theme.edge
         }
-        UFocus { shown: control.visualFocus }
+        UFocus {
+            shown: control.visualFocus
+        }
     }
     contentItem: Item {
-        UText { id: words; x: 22; y: 3; width: parent.width - x; text: control.text; color: control.enabled ? Theme.ink : Theme.muted }
+        UText {
+            id: words
+            x: 22
+            y: 3
+            width: parent.width - x
+            text: control.text
+            color: control.enabled ? Theme.ink : Theme.muted
+        }
     }
 }

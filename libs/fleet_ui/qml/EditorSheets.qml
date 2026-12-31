@@ -9,7 +9,10 @@ Item {
     required property ScriptPad pad
     required property string title                     // of its tab
     readonly property ScriptSource source: desk.source
-    function askLine(): void { line.text = String(pad.script.line); going.open(); }
+    function askLine(): void {
+        line.text = String(pad.script.line);
+        going.open();
+    }
     USheet {
         id: unsaved
         objectName: "unsavedSheet"
@@ -19,8 +22,16 @@ Item {
         link: qsTr("Don't save")
         onAccepted: sheets.source.answer(ScriptSource.Save)
         onRejected: sheets.source.answer(ScriptSource.Cancel)
-        onLinked: { close(); sheets.source.answer(ScriptSource.Discard); }
-        Connections { target: sheets.source; function onUnsavedAsked(): void { unsaved.open(); } }
+        onLinked: {
+            close();
+            sheets.source.answer(ScriptSource.Discard);
+        }
+        Connections {
+            target: sheets.source
+            function onUnsavedAsked(): void {
+                unsaved.open();
+            }
+        }
     }
     USheet {
         id: going
@@ -32,7 +43,20 @@ Item {
         first: line
         ready: wanted >= 1 && wanted <= sheets.pad.script.lines && wanted === Math.floor(wanted)
         why: qsTr("1 to %1").arg(sheets.pad.script.lines)
-        onAccepted: { close(); sheets.pad.script.goToLine(wanted); }
-        UField { id: line; objectName: "lineNumber"; width: 120; Accessible.name: qsTr("Line"); onAccepted: if (going.ready) going.accept() }
+        onAccepted: {
+            close();
+            sheets.pad.script.goToLine(wanted);
+        }
+        UField {
+            id: line
+            objectName: "lineNumber"
+            width: 120
+            Accessible.name: qsTr("Line")
+            onAccepted: {
+                if (going.ready) {
+                    going.accept();
+                }
+            }
+        }
     }
 }

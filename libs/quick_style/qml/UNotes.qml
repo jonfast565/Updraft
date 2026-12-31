@@ -16,5 +16,7 @@ Text {
     Accessible.role: Accessible.StaticText
     Accessible.name: qsTr("What's new")
 
-    HoverHandler { cursorShape: notes.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
+    HoverHandler {
+        cursorShape: notes.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor
+    }
 }

@@ -11,6 +11,16 @@ UNotice {
     words: notice.words
     foot: notice.from
     onClosing: notice.close()
-    Shortcut { sequences: ["Escape"]; onActivated: view.notice.close() }
-    UButton { objectName: "close"; kind: "main"; focus: true; text: qsTr("Close"); Accessible.name: qsTr("Close this message"); onClicked: view.notice.close() }
+    Shortcut {
+        sequences: ["Escape"]
+        onActivated: view.notice.close()
+    }
+    UButton {
+        objectName: "close"
+        kind: "main"
+        focus: true
+        text: qsTr("Close")
+        Accessible.name: qsTr("Close this message")
+        onClicked: view.notice.close()
+    }
 }

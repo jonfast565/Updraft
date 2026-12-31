@@ -7,11 +7,18 @@ Item {
     property bool folds: true
     signal foldAsked
     implicitHeight: narrow && folds ? fold.height + 20 : Theme.control
-    Rectangle { width: parent.width; height: 1; color: Theme.line }
+    Rectangle {
+        width: parent.width
+        height: 1
+        color: Theme.line
+    }
     UVersion {
         narrow: foot.narrow
         x: foot.narrow ? (parent.width - width) / 2 : Theme.pad
-        anchors { bottom: parent.bottom; bottomMargin: (Theme.control - height) / 2 - (foot.narrow && foot.folds ? 4 : 0) }
+        anchors {
+            bottom: parent.bottom
+            bottomMargin: (Theme.control - height) / 2 - (foot.narrow && foot.folds ? 4 : 0)
+        }
     }
     UIconButton {
         id: fold

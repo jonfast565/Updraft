@@ -26,11 +26,17 @@ T.Dialog {
     x: Math.round(((T.Overlay.overlay?.width ?? width) - width) / 2)
     y: Math.round(Math.max(0, Math.min(top, over - height - 20)))
     parent: T.Overlay.overlay
-    function settle(): void { top = Math.max(20, (over - height) / 2); }
+    function settle(): void {
+        top = Math.max(20, (over - height) / 2);
+    }
     onAboutToShow: settle()
     onOpened: settle()
     onOverChanged: settle()
-    onHeightChanged: if (!opened) settle()
+    onHeightChanged: {
+        if (!opened) {
+            settle();
+        }
+    }
     popupType: T.Popup.Item
     modal: true
     dim: true
@@ -40,30 +46,81 @@ T.Dialog {
     implicitHeight: body.implicitHeight + 2 * padding
     closePolicy: T.Popup.CloseOnEscape
     // As soon as it is there, not when it has faded in: what is typed meanwhile would be lost.
-    onVisibleChanged: if (visible) Qt.callLater(begin)
-    function begin(): void {
-        if (visible) (first && !danger ? first : danger || slot.children.length === 0 ? (danger ? no : yes) : slot.children[0]).forceActiveFocus(Qt.TabFocusReason);
+    onVisibleChanged: {
+        if (visible) {
+            Qt.callLater(begin);
+        }
     }
-    T.Overlay.modal: Rectangle { color: Theme.dark ? "#99060b16" : "#6614233b" }
-    enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.quick } }
-    background: Rectangle { color: Theme.raised; border.width: 1; border.color: Theme.line }
+    function begin(): void {
+        if (visible) {
+            (first && !danger ? first : danger || slot.children.length === 0 ? (danger ? no : yes) : slot.children[0]).forceActiveFocus(Qt.TabFocusReason);
+        }
+    }
+    T.Overlay.modal: Rectangle {
+        color: Theme.dark ? "#99060b16" : "#6614233b"
+    }
+    enter: Transition {
+        NumberAnimation {
+            property: "opacity"
+            from: 0
+            to: 1
+            duration: Theme.quick
+        }
+    }
+    background: Rectangle {
+        color: Theme.raised
+        border.width: 1
+        border.color: Theme.line
+    }
     contentItem: Column {
         id: body
         spacing: 8
         Item {   // on the edge, so that nothing moves when it shows
             width: parent.width
             height: 0
-            UWaiting { objectName: "sheetWorking"; x: 1 - sheet.padding; y: 1 - sheet.padding; width: sheet.width - 2; on: sheet.busy && sheet.visible; name: qsTr("Working") }
+            UWaiting {
+                objectName: "sheetWorking"
+                x: 1 - sheet.padding
+                y: 1 - sheet.padding
+                width: sheet.width - 2
+                on: sheet.busy && sheet.visible
+                name: qsTr("Working")
+            }
         }
-        UText { width: parent.width; text: sheet.title; font.pixelSize: Theme.title; font.weight: Font.Bold }
-        UText { width: parent.width; visible: text !== ""; text: sheet.words; color: Theme.muted }
-        Column { id: slot; width: parent.width; spacing: 8 }
-        Item { visible: !sheet.bare; width: 1; height: 2 }
+        UText {
+            width: parent.width
+            text: sheet.title
+            font.pixelSize: Theme.title
+            font.weight: Font.Bold
+        }
+        UText {
+            width: parent.width
+            visible: text !== ""
+            text: sheet.words
+            color: Theme.muted
+        }
+        Column {
+            id: slot
+            width: parent.width
+            spacing: 8
+        }
+        Item {
+            visible: !sheet.bare
+            width: 1
+            height: 2
+        }
         Item {
             visible: !sheet.bare
             width: parent.width
             height: answers.height
-            UButton { objectName: "link"; visible: sheet.link !== ""; x: -7; kind: "quiet"; text: sheet.link; onClicked: sheet.linked() }
+            UButton {
+                objectName: "link"
+                visible: sheet.link !== ""
+                x: -7
+                kind: "quiet"
+                text: sheet.link
+                onClicked: sheet.linked()
+            }
             UText {
                 objectName: "why"
                 visible: text !== "" && !sheet.ready && sheet.link === ""
@@ -77,8 +134,21 @@ T.Dialog {
                 id: answers
                 anchors.right: parent.right
                 spacing: 8
-                UButton { id: no; objectName: "no"; text: sheet.backs ? qsTr("Back") : sheet.leave; onClicked: sheet.backs ? sheet.back() : sheet.reject() }
-                UButton { id: yes; objectName: "yes"; visible: text !== ""; kind: sheet.danger ? "danger" : "main"; text: sheet.verb; enabled: sheet.ready; onClicked: sheet.stays ? sheet.submitted() : sheet.accept() }
+                UButton {
+                    id: no
+                    objectName: "no"
+                    text: sheet.backs ? qsTr("Back") : sheet.leave
+                    onClicked: sheet.backs ? sheet.back() : sheet.reject()
+                }
+                UButton {
+                    id: yes
+                    objectName: "yes"
+                    visible: text !== ""
+                    kind: sheet.danger ? "danger" : "main"
+                    text: sheet.verb
+                    enabled: sheet.ready
+                    onClicked: sheet.stays ? sheet.submitted() : sheet.accept()
+                }
             }
         }
     }

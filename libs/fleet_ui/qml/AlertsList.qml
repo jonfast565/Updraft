@@ -14,10 +14,20 @@ Item {
         id: head
         width: parent.width
         height: Theme.control + 4
-        GroupHeading { id: heading; anchors.verticalCenter: parent.verticalCenter; topPadding: 0; bottomPadding: 0; text: list.desk.title }
+        GroupHeading {
+            id: heading
+            anchors.verticalCenter: parent.verticalCenter
+            topPadding: 0
+            bottomPadding: 0
+            text: list.desk.title
+        }
         UButton {
             objectName: "acknowledgeAll"
-            anchors { right: parent.right; rightMargin: Theme.pad - 7; verticalCenter: parent.verticalCenter }
+            anchors {
+                right: parent.right
+                rightMargin: Theme.pad - 7
+                verticalCenter: parent.verticalCenter
+            }
             visible: list.desk.fresh > 1
             kind: "quiet"
             text: qsTr("Acknowledge all %1").arg(list.desk.fresh)
@@ -30,7 +40,13 @@ Item {
         id: body
         anchors.top: head.bottom
         width: parent.width
-        ToneNote { objectName: "alertsNote"; x: Theme.pad; width: parent.width - 2 * x; text: list.desk.note; tone: 5 }
+        ToneNote {
+            objectName: "alertsNote"
+            x: Theme.pad
+            width: parent.width - 2 * x
+            text: list.desk.note
+            tone: 5
+        }
         UList {
             id: open
             objectName: "openAlerts"
@@ -40,13 +56,27 @@ Item {
             height: Math.min(contentHeight, Math.max(Theme.row * 2, list.most))
             name: qsTr("Open alerts")
             model: list.desk.rows
-            onPicked: key => { chosen = key; if (!keyed) go(key); }
+            onPicked: key => {
+                chosen = key;
+                if (!keyed) {
+                    go(key);
+                }
+            }
             function go(key: string): void {
                 const row = list.desk.rows.rowOf(key);
-                if (row >= 0) list.machineAsked((itemAtIndex(row) as AlertRow)?.machine ?? "");
+                if (row >= 0) {
+                    list.machineAsked((itemAtIndex(row) as AlertRow)?.machine ?? "");
+                }
             }
-            Keys.onReturnPressed: if (chosen !== "") go(chosen)
-            delegate: AlertRow { desk: list.desk; selected: key === (ListView.view as UList)?.chosen && ring }
+            Keys.onReturnPressed: {
+                if (chosen !== "") {
+                    go(chosen);
+                }
+            }
+            delegate: AlertRow {
+                desk: list.desk
+                selected: key === (ListView.view as UList)?.chosen && ring
+            }
         }
         Repeater {
             model: list.desk.silences
@@ -78,9 +108,33 @@ Item {
         onAccepted: list.desk.silence(whom.currentIndex, span.currentIndex)
         Connections {
             target: list.desk
-            function onSilenceAsked(): void { whom.currentIndex = 0; span.currentIndex = 1; sheet.open(); }
+            function onSilenceAsked(): void {
+                whom.currentIndex = 0;
+                span.currentIndex = 1;
+                sheet.open();
+            }
         }
-        FormField { width: parent.width; label: qsTr("What"); USelect { id: whom; objectName: "silenceWhom"; width: parent.width; model: list.desk.whom; Accessible.name: qsTr("What is silenced") } }
-        FormField { width: parent.width; label: qsTr("For"); USelect { id: span; objectName: "silenceFor"; width: parent.width; model: list.desk.spans; Accessible.name: qsTr("For how long") } }
+        FormField {
+            width: parent.width
+            label: qsTr("What")
+            USelect {
+                id: whom
+                objectName: "silenceWhom"
+                width: parent.width
+                model: list.desk.whom
+                Accessible.name: qsTr("What is silenced")
+            }
+        }
+        FormField {
+            width: parent.width
+            label: qsTr("For")
+            USelect {
+                id: span
+                objectName: "silenceFor"
+                width: parent.width
+                model: list.desk.spans
+                Accessible.name: qsTr("For how long")
+            }
+        }
     }
 }

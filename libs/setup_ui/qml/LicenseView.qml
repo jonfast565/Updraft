@@ -14,7 +14,10 @@ PageView {
         border.color: Theme.line
         Flickable {
             id: flick
-            anchors { fill: parent; margins: 8 }
+            anchors {
+                fill: parent
+                margins: 8
+            }
             clip: true
             contentHeight: terms.height
             boundsBehavior: Flickable.StopAtBounds

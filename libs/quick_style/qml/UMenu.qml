@@ -14,12 +14,18 @@ T.Menu {
         implicitHeight: contentHeight
         implicitWidth: {
             let widest = 0;
-            for (let i = 0; i < count; ++i) widest = Math.max(widest, menu.itemAt(i)?.implicitWidth ?? 0);
+            for (let i = 0; i < count; ++i) {
+                widest = Math.max(widest, menu.itemAt(i)?.implicitWidth ?? 0);
+            }
             return widest;
         }
         model: menu.contentModel
         interactive: false
         currentIndex: menu.currentIndex
     }
-    background: Rectangle { color: Theme.raised; border.width: 1; border.color: Theme.edge }
+    background: Rectangle {
+        color: Theme.raised
+        border.width: 1
+        border.color: Theme.edge
+    }
 }

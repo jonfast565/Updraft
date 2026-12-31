@@ -10,13 +10,53 @@ UMenu {
     signal resultsAsked
     signal settingsAsked
     objectName: "actions"
-    UMenuItem { objectName: "menuSend"; text: qsTr("Send…"); enabled: menu.desk.whyNot === ""; why: menu.desk.whyNot; onTriggered: menu.desk.send() }
-    UMenuItem { objectName: "menuScript"; text: qsTr("Run script…"); enabled: menu.desk.whyNot === ""; why: menu.desk.whyNot; onTriggered: menu.desk.runScript() }
-    UMenuItem { objectName: "menuPastScripts"; text: qsTr("Past scripts"); enabled: menu.one; why: qsTr("For one machine at a time."); onTriggered: menu.pastScriptsAsked() }
-    UMenuItem { objectName: "menuResults"; text: qsTr("Results…"); onTriggered: menu.resultsAsked() }
-    UMenuItem { objectName: "menuTerminal"; text: qsTr("Terminal…"); enabled: menu.desk.whyNotTerminal === ""; why: menu.desk.whyNotTerminal; onTriggered: menu.desk.terminal() }
-    UMenuItem { objectName: "menuManage"; text: qsTr("Services and logs…"); enabled: menu.desk.whyNotManage === ""; why: menu.desk.whyNotManage; onTriggered: menu.desk.manage() }
-    UMenuItem { objectName: "menuDesktop"; text: qsTr("Desktop…"); enabled: menu.desk.whyNotDesktop === ""; why: menu.desk.whyNotDesktop; onTriggered: menu.desk.desktop() }
+    UMenuItem {
+        objectName: "menuSend"
+        text: qsTr("Send…")
+        enabled: menu.desk.whyNot === ""
+        why: menu.desk.whyNot
+        onTriggered: menu.desk.send()
+    }
+    UMenuItem {
+        objectName: "menuScript"
+        text: qsTr("Run script…")
+        enabled: menu.desk.whyNot === ""
+        why: menu.desk.whyNot
+        onTriggered: menu.desk.runScript()
+    }
+    UMenuItem {
+        objectName: "menuPastScripts"
+        text: qsTr("Past scripts")
+        enabled: menu.one
+        why: qsTr("For one machine at a time.")
+        onTriggered: menu.pastScriptsAsked()
+    }
+    UMenuItem {
+        objectName: "menuResults"
+        text: qsTr("Results…")
+        onTriggered: menu.resultsAsked()
+    }
+    UMenuItem {
+        objectName: "menuTerminal"
+        text: qsTr("Terminal…")
+        enabled: menu.desk.whyNotTerminal === ""
+        why: menu.desk.whyNotTerminal
+        onTriggered: menu.desk.terminal()
+    }
+    UMenuItem {
+        objectName: "menuManage"
+        text: qsTr("Services and logs…")
+        enabled: menu.desk.whyNotManage === ""
+        why: menu.desk.whyNotManage
+        onTriggered: menu.desk.manage()
+    }
+    UMenuItem {
+        objectName: "menuDesktop"
+        text: qsTr("Desktop…")
+        enabled: menu.desk.whyNotDesktop === ""
+        why: menu.desk.whyNotDesktop
+        onTriggered: menu.desk.desktop()
+    }
     UMenuItem {
         objectName: "menuWake"
         text: menu.desk.wakeText
@@ -24,7 +64,25 @@ UMenu {
         why: menu.desk.whyNot !== "" ? menu.desk.whyNot : qsTr("Online already.")
         onTriggered: menu.desk.wake()
     }
-    UMenuItem { objectName: "menuTags"; text: menu.one ? qsTr("Tags and note…") : qsTr("Tags…"); enabled: menu.desk.whyNot === ""; why: menu.desk.whyNot; onTriggered: menu.desk.editAbout() }
-    UMenuItem { objectName: "menuSettings"; text: qsTr("Settings"); enabled: menu.one; why: qsTr("For one machine at a time."); onTriggered: menu.settingsAsked() }
-    UMenuItem { objectName: "menuForget"; text: qsTr("Forget…"); enabled: menu.desk.whyNotForget === ""; why: menu.desk.whyNotForget; onTriggered: menu.desk.askToForget() }
+    UMenuItem {
+        objectName: "menuTags"
+        text: menu.one ? qsTr("Tags and note…") : qsTr("Tags…")
+        enabled: menu.desk.whyNot === ""
+        why: menu.desk.whyNot
+        onTriggered: menu.desk.editAbout()
+    }
+    UMenuItem {
+        objectName: "menuSettings"
+        text: qsTr("Settings")
+        enabled: menu.one
+        why: qsTr("For one machine at a time.")
+        onTriggered: menu.settingsAsked()
+    }
+    UMenuItem {
+        objectName: "menuForget"
+        text: qsTr("Forget…")
+        enabled: menu.desk.whyNotForget === ""
+        why: menu.desk.whyNotForget
+        onTriggered: menu.desk.askToForget()
+    }
 }

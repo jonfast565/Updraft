@@ -20,7 +20,16 @@ FormField {
             color: Theme.page
             border.width: list.activeFocus ? 2 : 1
             border.color: list.activeFocus ? Theme.accent : Theme.line
-            TickList { id: list; anchors { fill: parent; margins: 1 } name: pick.label; model: pick.model.rows; onToggled: key => pick.model.toggle(key) }
+            TickList {
+                id: list
+                anchors {
+                    fill: parent
+                    margins: 1
+                }
+                name: pick.label
+                model: pick.model.rows
+                onToggled: key => pick.model.toggle(key)
+            }
         }
         Row {
             visible: pick.adds
@@ -35,7 +44,17 @@ FormField {
                 Accessible.name: qsTr("%1: %2").arg(pick.label).arg(pick.placeholder)
                 onAccepted: add.clicked()
             }
-            UButton { id: add; text: qsTr("Add"); Accessible.name: qsTr("Add to %1").arg(pick.label); enabled: typed.text.trim() !== "" && pick.typedProblem === ""; onClicked: if (pick.model.add(typed.text)) typed.text = "" }
+            UButton {
+                id: add
+                text: qsTr("Add")
+                Accessible.name: qsTr("Add to %1").arg(pick.label)
+                enabled: typed.text.trim() !== "" && pick.typedProblem === ""
+                onClicked: {
+                    if (pick.model.add(typed.text)) {
+                        typed.text = "";
+                    }
+                }
+            }
         }
     }
 }

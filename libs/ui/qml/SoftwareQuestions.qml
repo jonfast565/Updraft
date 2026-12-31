@@ -41,7 +41,14 @@ Item {
             label: qsTr("Note")
             hint: qsTr("Optional")
             problem: request.problem
-            UArea { id: note; objectName: "requestNote"; width: parent.width; wrong: request.problem !== ""; Accessible.name: qsTr("Note"); Accessible.description: request.problem }
+            UArea {
+                id: note
+                objectName: "requestNote"
+                width: parent.width
+                wrong: request.problem !== ""
+                Accessible.name: qsTr("Note")
+                Accessible.description: request.problem
+            }
         }
     }
 }

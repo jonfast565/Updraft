@@ -11,8 +11,20 @@ T.ComboBox {
     rightPadding: 28
     font.pixelSize: Theme.body
     focusPolicy: Qt.StrongFocus
-    contentItem: UText { text: box.displayText; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-    indicator: UIcon { x: box.width - 22; y: (box.height - height) / 2; width: 16; height: 16; name: UIcon.Down; color: Theme.muted }
+    contentItem: UText {
+        text: box.displayText
+        verticalAlignment: Text.AlignVCenter
+        elide: Text.ElideRight
+        wrapMode: Text.NoWrap
+    }
+    indicator: UIcon {
+        x: box.width - 22
+        y: (box.height - height) / 2
+        width: 16
+        height: 16
+        name: UIcon.Down
+        color: Theme.muted
+    }
     background: Rectangle {
         color: Theme.page
         border.width: box.activeFocus || box.popup.visible ? 2 : 1
@@ -29,8 +41,18 @@ T.ComboBox {
         enabled: why === ""
         highlighted: box.highlightedIndex === index
         Accessible.name: text
-        contentItem: UText { leftPadding: 6; text: choice.text; color: choice.enabled ? Theme.ink : Theme.muted; verticalAlignment: Text.AlignVCenter; wrapMode: Text.NoWrap; elide: Text.ElideRight; font.weight: box.currentIndex === choice.index ? Font.DemiBold : Font.Normal }
-        background: Rectangle { color: choice.highlighted ? Theme.selected : "transparent" }
+        contentItem: UText {
+            leftPadding: 6
+            text: choice.text
+            color: choice.enabled ? Theme.ink : Theme.muted
+            verticalAlignment: Text.AlignVCenter
+            wrapMode: Text.NoWrap
+            elide: Text.ElideRight
+            font.weight: box.currentIndex === choice.index ? Font.DemiBold : Font.Normal
+        }
+        background: Rectangle {
+            color: choice.highlighted ? Theme.selected : "transparent"
+        }
     }
     popup: T.Popup {
         y: box.height + 4
@@ -46,6 +68,10 @@ T.ComboBox {
             currentIndex: box.highlightedIndex
             T.ScrollBar.vertical: UScroll {}
         }
-        background: Rectangle { color: Theme.raised; border.width: 1; border.color: Theme.edge }
+        background: Rectangle {
+            color: Theme.raised
+            border.width: 1
+            border.color: Theme.edge
+        }
     }
 }

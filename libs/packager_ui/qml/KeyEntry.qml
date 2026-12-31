@@ -28,15 +28,40 @@ FormField {
             Row {
                 id: buttons
                 spacing: 8
-                UButton { objectName: "keyFile"; visible: !entry.model.saved; text: qsTr("Choose file…"); Accessible.name: qsTr("Choose the approval key file"); onClicked: entry.model.choose() }
-                UButton { objectName: "otherKey"; visible: text !== ""; kind: "quiet"; text: entry.model.other; onClicked: entry.model.switchOver() }
+                UButton {
+                    objectName: "keyFile"
+                    visible: !entry.model.saved
+                    text: qsTr("Choose file…")
+                    Accessible.name: qsTr("Choose the approval key file")
+                    onClicked: entry.model.choose()
+                }
+                UButton {
+                    objectName: "otherKey"
+                    visible: text !== ""
+                    kind: "quiet"
+                    text: entry.model.other
+                    onClicked: entry.model.switchOver()
+                }
             }
         }
         Row {
             visible: entry.model.mayRemember && entry.model.ready
             spacing: 6
-            UTick { id: keep; objectName: "rememberKey"; text: qsTr("Remember on this computer"); on: entry.model.remember; focusPolicy: Qt.StrongFocus; onClicked: entry.model.remember = !entry.model.remember }
-            UText { text: keep.text; Accessible.ignored: true; TapHandler { onTapped: keep.clicked() } }
+            UTick {
+                id: keep
+                objectName: "rememberKey"
+                text: qsTr("Remember on this computer")
+                on: entry.model.remember
+                focusPolicy: Qt.StrongFocus
+                onClicked: entry.model.remember = !entry.model.remember
+            }
+            UText {
+                text: keep.text
+                Accessible.ignored: true
+                TapHandler {
+                    onTapped: keep.clicked()
+                }
+            }
         }
     }
 }

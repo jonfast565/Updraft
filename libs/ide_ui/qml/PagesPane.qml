@@ -8,7 +8,11 @@ FocusScope {
     required property IdeDesk desk
     readonly property PagesDesk pages: desk.pages
     readonly property bool some: pages.page >= 0
-    function begin(): void { if (some) canvas.forceActiveFocus(); }
+    function begin(): void {
+        if (some) {
+            canvas.forceActiveFocus();
+        }
+    }
     UEmpty {
         anchors.fill: parent
         visible: !pane.some
@@ -20,21 +24,58 @@ FocusScope {
     }
     Rectangle {
         visible: pane.some
-        anchors { left: parent.left; right: side.left; top: parent.top; bottom: parent.bottom }
+        anchors {
+            left: parent.left
+            right: side.left
+            top: parent.top
+            bottom: parent.bottom
+        }
         color: Theme.ground
-        PageCanvas { id: canvas; objectName: "canvas"; anchors.fill: parent; focus: true; pages: pane.pages; onPropertiesWanted: form.begin() }
+        PageCanvas {
+            id: canvas
+            objectName: "canvas"
+            anchors.fill: parent
+            focus: true
+            pages: pane.pages
+            onPropertiesWanted: form.begin()
+        }
     }
     Rectangle {
         id: side
         visible: pane.some
-        anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+        anchors {
+            right: parent.right
+            top: parent.top
+            bottom: parent.bottom
+        }
         width: edge.size
         color: Theme.page
-        Rectangle { z: 1; width: 1; height: parent.height; color: Theme.line }
+        Rectangle {
+            z: 1
+            width: 1
+            height: parent.height
+            color: Theme.line
+        }
         FormScroll {
             anchors.fill: parent
-            PropertyForm { id: form; width: parent.width; pages: pane.pages; onCanvasWanted: canvas.forceActiveFocus() }
+            PropertyForm {
+                id: form
+                width: parent.width
+                pages: pane.pages
+                onCanvasWanted: canvas.forceActiveFocus()
+            }
         }
     }
-    UGrip { id: edge; objectName: "propertiesEdge"; visible: pane.some; after: true; keptAs: "page-properties"; about: qsTr("Width of the properties"); at: side.x; standard: Math.max(260, Math.min(340, parent.width * 0.38)); least: 220; most: Math.max(standard, parent.width - 260) }
+    UGrip {
+        id: edge
+        objectName: "propertiesEdge"
+        visible: pane.some
+        after: true
+        keptAs: "page-properties"
+        about: qsTr("Width of the properties")
+        at: side.x
+        standard: Math.max(260, Math.min(340, parent.width * 0.38))
+        least: 220
+        most: Math.max(standard, parent.width - 260)
+    }
 }

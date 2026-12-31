@@ -25,11 +25,19 @@ Item {
         first: codeName
         onSubmitted: sheets.form.make()
         onClosed: sheets.form.close()
-        onMadeChanged: if (made) Qt.callLater(() => copy.forceActiveFocus(Qt.TabFocusReason))
+        onMadeChanged: {
+            if (made) {
+                Qt.callLater(() => copy.forceActiveFocus(Qt.TabFocusReason));
+            }
+        }
         Connections {
             target: sheets.form
-            function onAsked(): void { ask.open(); }
-            function onFinished(): void { ask.close(); }
+            function onAsked(): void {
+                ask.open();
+            }
+            function onFinished(): void {
+                ask.close();
+            }
         }
         Column {
             visible: !ask.made
@@ -39,14 +47,38 @@ Item {
                 visible: sheets.form.missing !== ""
                 width: parent.width
                 spacing: 8
-                ToneNote { objectName: "codeMissing"; width: parent.width - fix.width - 8; anchors.verticalCenter: parent.verticalCenter; text: sheets.form.missing; tone: 4 }
-                UButton { id: fix; objectName: "codeFix"; text: qsTr("Keys"); onClicked: { const where = sheets.form.fixedIn; ask.close(); sheets.keysAsked(where); } }
+                ToneNote {
+                    objectName: "codeMissing"
+                    width: parent.width - fix.width - 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: sheets.form.missing
+                    tone: 4
+                }
+                UButton {
+                    id: fix
+                    objectName: "codeFix"
+                    text: qsTr("Keys")
+                    onClicked: {
+                        const where = sheets.form.fixedIn;
+                        ask.close();
+                        sheets.keysAsked(where);
+                    }
+                }
             }
             FormField {
                 width: parent.width
                 label: qsTr("Name")
                 problem: sheets.form.nameProblem
-                UField { id: codeName; objectName: "codeName"; width: parent.width; text: sheets.form.name; placeholderText: qsTr("Office laptops"); wrong: sheets.form.nameProblem !== ""; Accessible.name: qsTr("Name"); onTextEdited: sheets.form.name = text }
+                UField {
+                    id: codeName
+                    objectName: "codeName"
+                    width: parent.width
+                    text: sheets.form.name
+                    placeholderText: qsTr("Office laptops")
+                    wrong: sheets.form.nameProblem !== ""
+                    Accessible.name: qsTr("Name")
+                    onTextEdited: sheets.form.name = text
+                }
             }
             Row {
                 width: parent.width
@@ -55,47 +87,130 @@ Item {
                     width: (parent.width - 8) / 2
                     label: qsTr("Machines")
                     problem: sheets.form.usesProblem
-                    UField { objectName: "codeUses"; width: parent.width; text: sheets.form.uses; enabled: !sheets.form.old; wrong: sheets.form.usesProblem !== ""; Accessible.name: qsTr("For how many machines"); onTextEdited: sheets.form.uses = text }
+                    UField {
+                        objectName: "codeUses"
+                        width: parent.width
+                        text: sheets.form.uses
+                        enabled: !sheets.form.old
+                        wrong: sheets.form.usesProblem !== ""
+                        Accessible.name: qsTr("For how many machines")
+                        onTextEdited: sheets.form.uses = text
+                    }
                 }
                 FormField {
                     width: (parent.width - 8) / 2
                     label: qsTr("Days")
                     problem: sheets.form.daysProblem
-                    UField { objectName: "codeDays"; width: parent.width; text: sheets.form.days; wrong: sheets.form.daysProblem !== ""; Accessible.name: qsTr("For how many days"); onTextEdited: sheets.form.days = text }
+                    UField {
+                        objectName: "codeDays"
+                        width: parent.width
+                        text: sheets.form.days
+                        wrong: sheets.form.daysProblem !== ""
+                        Accessible.name: qsTr("For how many days")
+                        onTextEdited: sheets.form.days = text
+                    }
                 }
             }
             Row {
                 width: parent.width
-                UCheck { objectName: "codeOld"; width: parent.width - 28; text: qsTr("Old system"); hint: sheets.form.whyNotOld; on: sheets.form.old; enabled: sheets.form.whyNotOld === ""; onClicked: sheets.form.old = !sheets.form.old }
-                UInfo { about: qsTr("old systems"); article: "old-computers"; words: qsTr("Windows 3.1 to 8.1, System 6 to Mac OS 9 and Mac OS X up to 10.15. Their key is made from the code, so each code is for one machine.") }
+                UCheck {
+                    objectName: "codeOld"
+                    width: parent.width - 28
+                    text: qsTr("Old system")
+                    hint: sheets.form.whyNotOld
+                    on: sheets.form.old
+                    enabled: sheets.form.whyNotOld === ""
+                    onClicked: sheets.form.old = !sheets.form.old
+                }
+                UInfo {
+                    about: qsTr("old systems")
+                    article: "old-computers"
+                    words: qsTr("Windows 3.1 to 8.1, System 6 to Mac OS 9 and Mac OS X up to 10.15. Their key is made from the code, so each code is for one machine.")
+                }
             }
-            UText { objectName: "codeRefused"; width: parent.width; visible: text !== ""; text: sheets.form.refused; color: Theme.tones[5]; Accessible.role: Accessible.AlertMessage; Accessible.name: text }
+            UText {
+                objectName: "codeRefused"
+                width: parent.width
+                visible: text !== ""
+                text: sheets.form.refused
+                color: Theme.tones[5]
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
+            }
         }
         Column {
             visible: ask.made
             width: parent.width
             spacing: 8
-            ToneNote { width: parent.width; text: qsTr("Shown only once."); tone: 4 }
+            ToneNote {
+                width: parent.width
+                text: qsTr("Shown only once.")
+                tone: 4
+            }
             FormField {
                 width: parent.width
                 label: qsTr("Code")
-                USelectable { objectName: "code"; width: parent.width; text: sheets.form.code; font.family: Theme.mono; wrapMode: TextEdit.WrapAnywhere; Accessible.name: qsTr("The code") }
+                USelectable {
+                    objectName: "code"
+                    width: parent.width
+                    text: sheets.form.code
+                    font.family: Theme.mono
+                    wrapMode: TextEdit.WrapAnywhere
+                    Accessible.name: qsTr("The code")
+                }
             }
             FormField {
                 visible: sheets.form.command !== ""
                 width: parent.width
                 label: qsTr("On the machine, with the root certificate as root.pem")
-                USelectable { objectName: "command"; width: parent.width; text: sheets.form.command; font.family: Theme.mono; wrapMode: TextEdit.WrapAnywhere; Accessible.name: qsTr("The command for the machine") }
+                USelectable {
+                    objectName: "command"
+                    width: parent.width
+                    text: sheets.form.command
+                    font.family: Theme.mono
+                    wrapMode: TextEdit.WrapAnywhere
+                    Accessible.name: qsTr("The command for the machine")
+                }
             }
             Flow {
                 width: parent.width
                 spacing: 8
-                UButton { id: copy; objectName: "copyCode"; text: qsTr("Copy code"); onClicked: sheets.form.copyCode() }
-                UButton { objectName: "copyCommand"; visible: sheets.form.command !== ""; text: qsTr("Copy command"); onClicked: sheets.form.copyCommand() }
-                UButton { objectName: "saveCode"; text: qsTr("Save settings file…"); enabled: sheets.form.whyNotSave === ""; why: sheets.form.whyNotSave; onClicked: sheets.form.saveFile() }
-                UButton { objectName: "codeDone"; kind: "main"; text: qsTr("Done"); onClicked: ask.close() }
+                UButton {
+                    id: copy
+                    objectName: "copyCode"
+                    text: qsTr("Copy code")
+                    onClicked: sheets.form.copyCode()
+                }
+                UButton {
+                    objectName: "copyCommand"
+                    visible: sheets.form.command !== ""
+                    text: qsTr("Copy command")
+                    onClicked: sheets.form.copyCommand()
+                }
+                UButton {
+                    objectName: "saveCode"
+                    text: qsTr("Save settings file…")
+                    enabled: sheets.form.whyNotSave === ""
+                    why: sheets.form.whyNotSave
+                    onClicked: sheets.form.saveFile()
+                }
+                UButton {
+                    objectName: "codeDone"
+                    kind: "main"
+                    text: qsTr("Done")
+                    onClicked: ask.close()
+                }
             }
-            UText { objectName: "codeNote"; width: parent.width; visible: text !== ""; text: sheets.form.note !== "" ? sheets.form.note : sheets.form.whyNotSave; color: sheets.form.noteBad ? Theme.tones[5] : Theme.muted; font.pixelSize: Theme.small; Accessible.role: Accessible.AlertMessage; Accessible.name: text }
+            UText {
+                objectName: "codeNote"
+                width: parent.width
+                visible: text !== ""
+                text: sheets.form.note !== "" ? sheets.form.note : sheets.form.whyNotSave
+                color: sheets.form.noteBad ? Theme.tones[5] : Theme.muted
+                font.pixelSize: Theme.small
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
+            }
         }
     }
     USheet {
@@ -112,19 +227,40 @@ Item {
         onClosed: sheets.desk.closeAsked()
         Connections {
             target: sheets.desk
-            function onVouchWanted(): void { compare.open(); }
-            function onVouchDone(): void { compare.close(); }
+            function onVouchWanted(): void {
+                compare.open();
+            }
+            function onVouchDone(): void {
+                compare.close();
+            }
         }
         FormField {
             width: parent.width
             label: qsTr("Key the server has")
-            UText { objectName: "askedPrint"; width: parent.width; text: sheets.desk.askedPrint; font.family: Theme.mono; wrapMode: Text.WrapAnywhere; Accessible.role: Accessible.StaticText; Accessible.name: qsTr("Fingerprint of the key the server has: %1").arg(text) }
+            UText {
+                objectName: "askedPrint"
+                width: parent.width
+                text: sheets.desk.askedPrint
+                font.family: Theme.mono
+                wrapMode: Text.WrapAnywhere
+                Accessible.role: Accessible.StaticText
+                Accessible.name: qsTr("Fingerprint of the key the server has: %1").arg(text)
+            }
         }
         FormField {
             width: parent.width
             label: sheets.desk.fingerprintLabel
             problem: sheets.desk.givenProblem
-            UField { id: given; objectName: "givenPrint"; width: parent.width; text: sheets.desk.given; font.family: Theme.mono; wrong: sheets.desk.givenProblem !== ""; Accessible.name: sheets.desk.fingerprintLabel; onTextEdited: sheets.desk.given = text }
+            UField {
+                id: given
+                objectName: "givenPrint"
+                width: parent.width
+                text: sheets.desk.given
+                font.family: Theme.mono
+                wrong: sheets.desk.givenProblem !== ""
+                Accessible.name: sheets.desk.fingerprintLabel
+                onTextEdited: sheets.desk.given = text
+            }
         }
     }
     USheet {
@@ -141,9 +277,20 @@ Item {
         onClosed: sheets.desk.closeNames()
         Connections {
             target: sheets.desk
-            function onNamesWanted(): void { named.open(); }
-            function onNamesDone(): void { named.close(); }
+            function onNamesWanted(): void {
+                named.open();
+            }
+            function onNamesDone(): void {
+                named.close();
+            }
         }
-        PickList { objectName: "names"; width: parent.width; adds: false; tall: 220; label: qsTr("Machines"); model: sheets.desk.names }
+        PickList {
+            objectName: "names"
+            width: parent.width
+            adds: false
+            tall: 220
+            label: qsTr("Machines")
+            model: sheets.desk.names
+        }
     }
 }

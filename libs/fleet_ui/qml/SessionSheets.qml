@@ -8,11 +8,22 @@ Item {
     signal closeWanted
     // Whether the window may go now; if not, the question comes up.
     function mayClose(): bool {
-        if (desk.mayClose()) return true;
+        if (desk.mayClose()) {
+            return true;
+        }
         desk.askToClose();
         return false;
     }
-    Connections { target: sheets.desk; function onCloseWanted(): void { sheets.closeWanted(); } }
-    SureSheet { desk: sheets.desk.sure }
-    ApproveSheet { desk: sheets.desk.approving }
+    Connections {
+        target: sheets.desk
+        function onCloseWanted(): void {
+            sheets.closeWanted();
+        }
+    }
+    SureSheet {
+        desk: sheets.desk.sure
+    }
+    ApproveSheet {
+        desk: sheets.desk.approving
+    }
 }

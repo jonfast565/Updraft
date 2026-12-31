@@ -30,6 +30,11 @@ USheet {
         model: sheet.pushes
         chosen: sheet.picked
         onPicked: key => sheet.picked = key
-        delegate: UListRow { required property var modelData; key: modelData.command; text: modelData.title; selected: key === sheet.picked }
+        delegate: UListRow {
+            required property var modelData
+            key: modelData.command
+            text: modelData.title
+            selected: key === sheet.picked
+        }
     }
 }

@@ -23,8 +23,19 @@ PageView {
             }
         }
     }
-    UWaiting { objectName: "activation:waiting"; width: parent.width; on: view.page.checking; name: view.page.status }
-    UText { objectName: "activation:status"; width: parent.width; visible: text !== ""; text: view.page.status; color: Theme.muted }
+    UWaiting {
+        objectName: "activation:waiting"
+        width: parent.width
+        on: view.page.checking
+        name: view.page.status
+    }
+    UText {
+        objectName: "activation:status"
+        width: parent.width
+        visible: text !== ""
+        text: view.page.status
+        color: Theme.muted
+    }
     UText {
         objectName: "pageProblem"
         width: parent.width
@@ -34,5 +45,11 @@ PageView {
         Accessible.role: Accessible.AlertMessage
         Accessible.name: text
     }
-    UButton { objectName: "activation:retry"; visible: view.page.mayRetry; glyph: UIcon.Refresh; text: qsTranslate("QObject", "Retry"); onClicked: view.again() }
+    UButton {
+        objectName: "activation:retry"
+        visible: view.page.mayRetry
+        glyph: UIcon.Refresh
+        text: qsTranslate("QObject", "Retry")
+        onClicked: view.again()
+    }
 }

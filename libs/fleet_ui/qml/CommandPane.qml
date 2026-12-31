@@ -8,7 +8,18 @@ Item {
     id: pane
     required property CommandsDesk desk
     readonly property bool split: desk.chosen !== "" && desk.hasOutput
-    UGrip { id: edge; objectName: "commandEdge"; visible: pane.split; flat: true; keptAs: "command-facts"; about: qsTr("Height of the facts"); at: scroller.height; standard: head.height + 10; least: 60; most: Math.max(least, Math.min(standard, pane.height - 100)) }
+    UGrip {
+        id: edge
+        objectName: "commandEdge"
+        visible: pane.split
+        flat: true
+        keptAs: "command-facts"
+        about: qsTr("Height of the facts")
+        at: scroller.height
+        standard: head.height + 10
+        least: 60
+        most: Math.max(least, Math.min(standard, pane.height - 100))
+    }
     Flickable {
         id: scroller
         visible: pane.desk.chosen !== ""
@@ -24,28 +35,108 @@ Item {
             width: scroller.width - 2 * x
             topPadding: 10
             spacing: 8
-            UText { objectName: "commandTitle"; width: parent.width; text: pane.desk.title; font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
-            UBadge { objectName: "commandStatus"; text: pane.desk.status; tone: pane.desk.tone }
-            UText { objectName: "caution"; width: parent.width; visible: text !== ""; text: pane.desk.caution; color: Theme.tones[5] }
+            UText {
+                objectName: "commandTitle"
+                width: parent.width
+                text: pane.desk.title
+                font.pixelSize: Theme.title
+                font.weight: Font.Bold
+                Accessible.role: Accessible.Heading
+                Accessible.name: text
+            }
+            UBadge {
+                objectName: "commandStatus"
+                text: pane.desk.status
+                tone: pane.desk.tone
+            }
+            UText {
+                objectName: "caution"
+                width: parent.width
+                visible: text !== ""
+                text: pane.desk.caution
+                color: Theme.tones[5]
+            }
             Flow {
                 width: parent.width
                 spacing: 8
-                UButton { objectName: "results"; kind: "main"; text: qsTr("Results"); onClicked: pane.desk.showResults() }
-                UButton { objectName: "showSchedule"; visible: pane.desk.hasSchedule; text: qsTr("Schedule"); Accessible.name: qsTr("Show its schedule"); onClicked: pane.desk.showSchedule() }
-                UButton { objectName: "sendAgain"; visible: pane.desk.mayRepeat; text: qsTr("Send again…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.sendAgain() }
-                UButton { objectName: "retryFailed"; visible: pane.desk.mayRetry; text: qsTr("Retry failed…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.retryFailed() }
-                UButton { objectName: "rollBackCommand"; visible: pane.desk.mayRollBack; text: qsTr("Roll back…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.askToRollBack() }
-                UButton { objectName: "stopAutomation"; visible: pane.desk.automatic; text: qsTr("Stop automation"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.stopAutomation() }
+                UButton {
+                    objectName: "results"
+                    kind: "main"
+                    text: qsTr("Results")
+                    onClicked: pane.desk.showResults()
+                }
+                UButton {
+                    objectName: "showSchedule"
+                    visible: pane.desk.hasSchedule
+                    text: qsTr("Schedule")
+                    Accessible.name: qsTr("Show its schedule")
+                    onClicked: pane.desk.showSchedule()
+                }
+                UButton {
+                    objectName: "sendAgain"
+                    visible: pane.desk.mayRepeat
+                    text: qsTr("Send again…")
+                    enabled: pane.desk.whyNot === ""
+                    why: pane.desk.whyNot
+                    onClicked: pane.desk.sendAgain()
+                }
+                UButton {
+                    objectName: "retryFailed"
+                    visible: pane.desk.mayRetry
+                    text: qsTr("Retry failed…")
+                    enabled: pane.desk.whyNot === ""
+                    why: pane.desk.whyNot
+                    onClicked: pane.desk.retryFailed()
+                }
+                UButton {
+                    objectName: "rollBackCommand"
+                    visible: pane.desk.mayRollBack
+                    text: qsTr("Roll back…")
+                    enabled: pane.desk.whyNot === ""
+                    why: pane.desk.whyNot
+                    onClicked: pane.desk.askToRollBack()
+                }
+                UButton {
+                    objectName: "stopAutomation"
+                    visible: pane.desk.automatic
+                    text: qsTr("Stop automation")
+                    enabled: pane.desk.whyNot === ""
+                    why: pane.desk.whyNot
+                    onClicked: pane.desk.stopAutomation()
+                }
             }
-            UText { width: parent.width; visible: text !== ""; text: pane.desk.whyNot; color: Theme.muted; font.pixelSize: Theme.small }
+            UText {
+                width: parent.width
+                visible: text !== ""
+                text: pane.desk.whyNot
+                color: Theme.muted
+                font.pixelSize: Theme.small
+            }
             Column {
                 x: -Theme.pad
                 width: parent.width + 2 * Theme.pad
-                Repeater { model: pane.desk.facts; UFact { required name; required value; required property string key; width: pane.width } }
+                Repeater {
+                    model: pane.desk.facts
+                    UFact {
+                        required name
+                        required value
+                        required property string key
+                        width: pane.width
+                    }
+                }
             }
         }
     }
-    CommandResults { visible: pane.split; anchors { left: parent.left; right: parent.right; top: scroller.bottom; bottom: parent.bottom } results: pane.desk.output }
+    CommandResults {
+        visible: pane.split
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: scroller.bottom
+            bottom: parent.bottom
+        }
+        results: pane.desk.output
+    }
     UEmpty {
         objectName: "noCommands"
         anchors.fill: parent

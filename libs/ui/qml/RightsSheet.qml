@@ -16,19 +16,44 @@ USheet {
     onSubmitted: rights.send()
     Connections {
         target: sheet.rights
-        function onAsked(): void { sheet.open(); }
-        function onSent(): void { sheet.close(); }
+        function onAsked(): void {
+            sheet.open();
+        }
+        function onSent(): void {
+            sheet.close();
+        }
     }
     FormField {
         width: parent.width
         label: qsTr("What for")
         problem: sheet.rights.reasonProblem
-        UField { id: reason; objectName: "rightsReason"; width: parent.width; text: sheet.rights.reason; wrong: sheet.rights.reasonProblem !== ""; Accessible.name: qsTr("What for"); onTextEdited: sheet.rights.reason = text }
+        UField {
+            id: reason
+            objectName: "rightsReason"
+            width: parent.width
+            text: sheet.rights.reason
+            wrong: sheet.rights.reasonProblem !== ""
+            Accessible.name: qsTr("What for")
+            onTextEdited: sheet.rights.reason = text
+        }
     }
     FormField {
         width: parent.width
         label: qsTr("For how long")
-        USelect { objectName: "rightsLength"; width: parent.width; model: sheet.rights.lengths; currentIndex: sheet.rights.length; Accessible.name: qsTr("For how long"); onActivated: index => sheet.rights.length = index }
+        USelect {
+            objectName: "rightsLength"
+            width: parent.width
+            model: sheet.rights.lengths
+            currentIndex: sheet.rights.length
+            Accessible.name: qsTr("For how long")
+            onActivated: index => sheet.rights.length = index
+        }
     }
-    UText { objectName: "rightsRefused"; width: parent.width; visible: text !== ""; text: sheet.rights.refused; color: Theme.tones[5] }
+    UText {
+        objectName: "rightsRefused"
+        width: parent.width
+        visible: text !== ""
+        text: sheet.rights.refused
+        color: Theme.tones[5]
+    }
 }

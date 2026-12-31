@@ -8,5 +8,11 @@ Shortcut {
     sequences: Qt.platform.os === "osx" ? ["F1", "Ctrl+?"] : ["F1"]   // named: twice the same key would be neither
     context: Qt.WindowShortcut
     enabled: HelpDoor.there
-    onActivated: if (where === "") asked(); else HelpDoor.open(where)
+    onActivated: {
+        if (where === "") {
+            asked();
+        } else {
+            HelpDoor.open(where);
+        }
+    }
 }

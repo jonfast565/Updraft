@@ -11,7 +11,11 @@ Item {
     // The list gets narrower with the choice, and the keyboard goes to the control that is there then.
     function go(index: int): void {
         views.desk.machinesView = index;
-        Qt.callLater(() => { if (!views.tabs) narrow.forceActiveFocus(Qt.TabFocusReason); });
+        Qt.callLater(() => {
+            if (!views.tabs) {
+                narrow.forceActiveFocus(Qt.TabFocusReason);
+            }
+        });
     }
     UChoice {
         id: choice
@@ -33,6 +37,9 @@ Item {
         model: views.places
         currentIndex: views.desk.machinesView
         Accessible.name: qsTr("Show")
-        onActivated: index => { views.go(index); currentIndex = Qt.binding(() => views.desk.machinesView); }
+        onActivated: index => {
+            views.go(index);
+            currentIndex = Qt.binding(() => views.desk.machinesView);
+        }
     }
 }

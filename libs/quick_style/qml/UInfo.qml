@@ -23,7 +23,12 @@ UIconButton {
         closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
         contentItem: Column {
             spacing: 4
-            UText { width: parent.width; text: info.words; Accessible.role: Accessible.StaticText; Accessible.name: text }
+            UText {
+                width: parent.width
+                text: info.words
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
+            }
             UButton {
                 objectName: "bubbleMore"
                 visible: info.article !== "" && HelpDoor.there
@@ -31,9 +36,16 @@ UIconButton {
                 kind: "quiet"
                 text: qsTr("More")
                 Accessible.name: qsTr("More about %1").arg(info.about)
-                onClicked: { bubble.close(); HelpDoor.open(info.article); }
+                onClicked: {
+                    bubble.close();
+                    HelpDoor.open(info.article);
+                }
             }
         }
-        background: Rectangle { color: Theme.raised; border.width: 1; border.color: Theme.edge }
+        background: Rectangle {
+            color: Theme.raised
+            border.width: 1
+            border.color: Theme.edge
+        }
     }
 }

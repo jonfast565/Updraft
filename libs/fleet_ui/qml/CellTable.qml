@@ -19,8 +19,13 @@ Item {
     readonly property real letter: letters.averageCharacterWidth
     readonly property real needed: columns.reduce((sum, c) => sum + widthOf(c), 0)
     readonly property real full: Math.max(width, needed + 2 * Theme.pad)
-    function widthOf(column: var): real { return column.chars * letter * 1.15 + 20; }
-    FontMetrics { id: letters; font.pixelSize: Theme.body }
+    function widthOf(column: var): real {
+        return column.chars * letter * 1.15 + 20;
+    }
+    FontMetrics {
+        id: letters
+        font.pixelSize: Theme.body
+    }
     Flickable {
         id: flick
         anchors.fill: parent
@@ -28,7 +33,10 @@ Item {
         contentWidth: table.full
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.HorizontalFlick
-        T.ScrollBar.horizontal: UScroll { orientation: Qt.Horizontal; implicitHeight: 10 }
+        T.ScrollBar.horizontal: UScroll {
+            orientation: Qt.Horizontal
+            implicitHeight: 10
+        }
         Row {
             id: headings
             x: Theme.pad
@@ -50,12 +58,27 @@ Item {
                     Accessible.role: Accessible.ColumnHeader
                     Accessible.name: text
                     Accessible.description: sorted ? table.down ? qsTr("Sorted, largest first") : qsTr("Sorted, smallest first") : ""
-                    contentItem: UText { text: heading.text + (heading.sorted ? table.down ? " ↓" : " ↑" : ""); font.pixelSize: Theme.small; font.weight: Font.DemiBold; color: heading.sorted ? Theme.ink : Theme.muted; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-                    background: UFocus { shown: heading.visualFocus }
+                    contentItem: UText {
+                        text: heading.text + (heading.sorted ? table.down ? " ↓" : " ↑" : "")
+                        font.pixelSize: Theme.small
+                        font.weight: Font.DemiBold
+                        color: heading.sorted ? Theme.ink : Theme.muted
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
+                        wrapMode: Text.NoWrap
+                    }
+                    background: UFocus {
+                        shown: heading.visualFocus
+                    }
                 }
             }
         }
-        Rectangle { y: headings.height - 1; width: table.full; height: 1; color: Theme.line }
+        Rectangle {
+            y: headings.height - 1
+            width: table.full
+            height: 1
+            color: Theme.line
+        }
         UList {
             id: list
             objectName: table.objectName + "Rows"
@@ -78,7 +101,16 @@ Item {
                 lead: Row {
                     Repeater {
                         model: row.cells
-                        UText { required property string modelData; required property int index; width: table.columns[index] ? table.widthOf(table.columns[index]) - 12 : 0; rightPadding: 0; text: modelData; color: index === table.toned ? Theme.tones[row.tone] : Theme.ink; elide: Text.ElideRight; wrapMode: Text.NoWrap }
+                        UText {
+                            required property string modelData
+                            required property int index
+                            width: table.columns[index] ? table.widthOf(table.columns[index]) - 12 : 0
+                            rightPadding: 0
+                            text: modelData
+                            color: index === table.toned ? Theme.tones[row.tone] : Theme.ink
+                            elide: Text.ElideRight
+                            wrapMode: Text.NoWrap
+                        }
                     }
                     spacing: 12
                 }

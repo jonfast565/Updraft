@@ -21,13 +21,19 @@ Column {
         onClicked: wanted()
         Keys.onReturnPressed: wanted()
     }
-    GroupHeading { text: view.vms.total > view.vms.rows.count ? qsTr("%1 of %2 listed").arg(view.vms.rows.count).arg(view.vms.total) : qsTr("Made by this agent") }
+    GroupHeading {
+        text: view.vms.total > view.vms.rows.count ? qsTr("%1 of %2 listed").arg(view.vms.rows.count).arg(view.vms.total) : qsTr("Made by this agent")
+    }
     Repeater {
         model: view.vms.rows
         Entry {
             id: vm
             objectName: "vm-" + key
-            lead: UTick { text: qsTr("Tick %1").arg(vm.name); on: vm.ticked; onClicked: view.vms.toggle(vm.key) }
+            lead: UTick {
+                text: qsTr("Tick %1").arg(vm.name)
+                on: vm.ticked
+                onClicked: view.vms.toggle(vm.key)
+            }
             onWanted: view.vms.choose(key)
         }
     }
@@ -38,23 +44,87 @@ Column {
         spacing: 4
         Repeater {
             model: view.vms.acts
-            UButton { required property var modelData; objectName: "vmAct" + modelData.op; glyph: modelData.glyph; tip: modelData.text; text: modelData.reach; enabled: modelData.on && view.why === ""; why: view.why !== "" ? view.why : modelData.why; onClicked: view.vms.act(modelData.op) }
+            UButton {
+                required property var modelData
+                objectName: "vmAct" + modelData.op
+                glyph: modelData.glyph
+                tip: modelData.text
+                text: modelData.reach
+                enabled: modelData.on && view.why === ""
+                why: view.why !== "" ? view.why : modelData.why
+                onClicked: view.vms.act(modelData.op)
+            }
         }
-        UButton { objectName: "copyVm"; glyph: UIcon.Copy; tip: qsTr("Copy…"); enabled: view.vms.whyNotCopy === "" && view.why === ""; why: view.why !== "" ? view.why : view.vms.whyNotCopy; onClicked: { view.vms.beginCopy(); copying.open(); } }
-        UButton { objectName: "picture"; glyph: UIcon.Picture; tip: qsTr("Picture"); enabled: view.vms.pictures && view.why === ""; why: view.why !== "" ? view.why : qsTr("Tick one that may be running."); onClicked: view.vms.picture() }
+        UButton {
+            objectName: "copyVm"
+            glyph: UIcon.Copy
+            tip: qsTr("Copy…")
+            enabled: view.vms.whyNotCopy === "" && view.why === ""
+            why: view.why !== "" ? view.why : view.vms.whyNotCopy
+            onClicked: {
+                view.vms.beginCopy();
+                copying.open();
+            }
+        }
+        UButton {
+            objectName: "picture"
+            glyph: UIcon.Picture
+            tip: qsTr("Picture")
+            enabled: view.vms.pictures && view.why === ""
+            why: view.why !== "" ? view.why : qsTr("Tick one that may be running.")
+            onClicked: view.vms.picture()
+        }
     }
-    GroupHeading { visible: view.vms.one !== ""; text: qsTr("Snapshots of %1").arg(view.vms.one) }
-    UText { visible: text !== ""; x: Theme.pad; width: parent.width - 2 * x; bottomPadding: 4; text: view.vms.snapshotNote; font.pixelSize: Theme.small; color: Theme.muted }
-    Repeater { model: view.vms.snapshots; Entry { objectName: "snapshot-" + key; onWanted: view.vms.chooseSnapshot(key) } }
+    GroupHeading {
+        visible: view.vms.one !== ""
+        text: qsTr("Snapshots of %1").arg(view.vms.one)
+    }
+    UText {
+        visible: text !== ""
+        x: Theme.pad
+        width: parent.width - 2 * x
+        bottomPadding: 4
+        text: view.vms.snapshotNote
+        font.pixelSize: Theme.small
+        color: Theme.muted
+    }
+    Repeater {
+        model: view.vms.snapshots
+        Entry {
+            objectName: "snapshot-" + key
+            onWanted: view.vms.chooseSnapshot(key)
+        }
+    }
     Flow {
         visible: view.vms.one !== "" && view.vms.snapshotable
         x: Theme.pad
         width: parent.width - 2 * x
         topPadding: 8
         spacing: 4
-        UButton { objectName: "newSnapshot"; glyph: UIcon.Camera; tip: qsTr("New snapshot…"); enabled: view.why === ""; why: view.why; onClicked: take.open() }
-        UButton { objectName: "revert"; glyph: UIcon.Rollback; tip: qsTr("Revert…"); enabled: view.vms.snapshot !== "" && view.why === ""; why: view.why !== "" ? view.why : qsTr("Choose a snapshot first."); onClicked: view.vms.revert() }
-        UButton { objectName: "dropSnapshot"; glyph: UIcon.Trash; tip: qsTr("Delete…"); enabled: view.vms.snapshot !== "" && view.why === ""; why: view.why !== "" ? view.why : qsTr("Choose a snapshot first."); onClicked: view.vms.drop() }
+        UButton {
+            objectName: "newSnapshot"
+            glyph: UIcon.Camera
+            tip: qsTr("New snapshot…")
+            enabled: view.why === ""
+            why: view.why
+            onClicked: take.open()
+        }
+        UButton {
+            objectName: "revert"
+            glyph: UIcon.Rollback
+            tip: qsTr("Revert…")
+            enabled: view.vms.snapshot !== "" && view.why === ""
+            why: view.why !== "" ? view.why : qsTr("Choose a snapshot first.")
+            onClicked: view.vms.revert()
+        }
+        UButton {
+            objectName: "dropSnapshot"
+            glyph: UIcon.Trash
+            tip: qsTr("Delete…")
+            enabled: view.vms.snapshot !== "" && view.why === ""
+            why: view.why !== "" ? view.why : qsTr("Choose a snapshot first.")
+            onClicked: view.vms.drop()
+        }
     }
     USheet {
         id: copying
@@ -74,12 +144,32 @@ Column {
                 label: qsTr("Name")
                 problem: copying.form.nameProblem
                 hint: copying.form.made
-                UField { id: newName; objectName: "copyName"; width: parent.width; text: copying.form.name; wrong: copying.form.nameProblem !== ""; Accessible.name: qsTr("Name"); onTextEdited: copying.form.name = text; onAccepted: if (copying.ready) copying.accept() }
+                UField {
+                    id: newName
+                    objectName: "copyName"
+                    width: parent.width
+                    text: copying.form.name
+                    wrong: copying.form.nameProblem !== ""
+                    Accessible.name: qsTr("Name")
+                    onTextEdited: copying.form.name = text
+                    onAccepted: {
+                        if (copying.ready) {
+                            copying.accept();
+                        }
+                    }
+                }
             }
             FormField {
                 width: 100
                 label: qsTr("How many")
-                USelect { objectName: "copyCount"; width: parent.width; model: [1, 2, 3, 4, 5, 6, 7, 8]; currentIndex: copying.form.count - 1; Accessible.name: qsTr("How many"); onActivated: index => copying.form.count = index + 1 }
+                USelect {
+                    objectName: "copyCount"
+                    width: parent.width
+                    model: [1, 2, 3, 4, 5, 6, 7, 8]
+                    currentIndex: copying.form.count - 1
+                    Accessible.name: qsTr("How many")
+                    onActivated: index => copying.form.count = index + 1
+                }
             }
         }
         FormField {
@@ -95,7 +185,12 @@ Column {
                 onActivated: index => copying.form.network = copying.form.networks[index]
             }
         }
-        UCheck { objectName: "copyStart"; text: qsTr("Start afterwards"); on: copying.form.start; onClicked: copying.form.start = !on }
+        UCheck {
+            objectName: "copyStart"
+            text: qsTr("Start afterwards")
+            on: copying.form.start
+            onClicked: copying.form.start = !on
+        }
     }
     USheet {
         id: take
@@ -107,6 +202,22 @@ Column {
         ready: problem === ""
         onAboutToShow: called.text = view.vms.suggestedName()
         onAccepted: view.vms.take(called.text)
-        FormField { width: parent.width; label: qsTr("Name"); problem: take.problem; UField { id: called; objectName: "snapshotName"; width: parent.width; wrong: take.problem !== ""; Accessible.name: qsTr("Name"); onAccepted: if (take.ready) take.accept() } }
+        FormField {
+            width: parent.width
+            label: qsTr("Name")
+            problem: take.problem
+            UField {
+                id: called
+                objectName: "snapshotName"
+                width: parent.width
+                wrong: take.problem !== ""
+                Accessible.name: qsTr("Name")
+                onAccepted: {
+                    if (take.ready) {
+                        take.accept();
+                    }
+                }
+            }
+        }
     }
 }

@@ -17,7 +17,13 @@ Item {
     implicitHeight: Theme.header
     UField {
         id: field
-        anchors { left: parent.left; leftMargin: 8; right: ends.left; rightMargin: ends.width > 0 ? 4 : 2; verticalCenter: parent.verticalCenter }
+        anchors {
+            left: parent.left
+            leftMargin: 8
+            right: ends.left
+            rightMargin: ends.width > 0 ? 4 : 2
+            verticalCenter: parent.verticalCenter
+        }
         placeholderText: head.name
         text: head.search
         Accessible.name: head.name
@@ -26,5 +32,12 @@ Item {
         Keys.onReturnPressed: head.down()
         Keys.onEscapePressed: head.sought("")
     }
-    Row { id: ends; anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } }
+    Row {
+        id: ends
+        anchors {
+            right: parent.right
+            rightMargin: 6
+            verticalCenter: parent.verticalCenter
+        }
+    }
 }

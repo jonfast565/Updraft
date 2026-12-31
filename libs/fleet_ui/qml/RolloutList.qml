@@ -8,7 +8,9 @@ Item {
     required property RolloutsDesk desk
     function find(): bool {
         const field = search.visible ? search : times.visible ? times : null;
-        if (!field) return false;
+        if (!field) {
+            return false;
+        }
         field.forceActiveFocus(Qt.ShortcutFocusReason);
         field.selectAll();
         return true;
@@ -19,8 +21,31 @@ Item {
         id: header
         width: parent.width
         height: Theme.header
-        UText { x: Theme.pad; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Rollouts"); font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
-        UButton { objectName: "newRollout"; anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } text: qsTr("New…"); Accessible.name: qsTr("New staged rollout"); why: side.desk.staged.whyNot; enabled: side.desk.staged.whyNot === ""; onClicked: { side.desk.view = RolloutsDesk.Staged; side.desk.staged.create(); } }
+        UText {
+            x: Theme.pad
+            anchors.verticalCenter: parent.verticalCenter
+            text: qsTr("Rollouts")
+            font.pixelSize: Theme.title
+            font.weight: Font.Bold
+            Accessible.role: Accessible.Heading
+            Accessible.name: text
+        }
+        UButton {
+            objectName: "newRollout"
+            anchors {
+                right: parent.right
+                rightMargin: 6
+                verticalCenter: parent.verticalCenter
+            }
+            text: qsTr("New…")
+            Accessible.name: qsTr("New staged rollout")
+            why: side.desk.staged.whyNot
+            enabled: side.desk.staged.whyNot === ""
+            onClicked: {
+                side.desk.view = RolloutsDesk.Staged;
+                side.desk.staged.create();
+            }
+        }
     }
     UChoice {
         id: views
@@ -35,7 +60,10 @@ Item {
     UField {
         id: search
         objectName: "commandSearch"
-        anchors { top: views.bottom; topMargin: 6 }
+        anchors {
+            top: views.bottom
+            topMargin: 6
+        }
         x: Theme.pad
         width: parent.width - 2 * x
         visible: side.desk.view === RolloutsDesk.Commands && side.desk.commands.searching
@@ -49,7 +77,10 @@ Item {
     UField {
         id: times
         objectName: "scheduleSearch"
-        anchors { top: views.bottom; topMargin: 6 }
+        anchors {
+            top: views.bottom
+            topMargin: 6
+        }
         x: Theme.pad
         width: parent.width - 2 * x
         visible: side.onSchedules && side.desk.schedules.searching
@@ -60,13 +91,53 @@ Item {
         Keys.onDownPressed: schedules.forceActiveFocus(Qt.TabFocusReason)
         Keys.onEscapePressed: side.desk.schedules.search = ""
     }
-    UCheck { id: over; objectName: "showEnded"; visible: side.onSchedules; anchors { top: times.visible ? times.bottom : views.bottom; topMargin: 4 } x: Theme.pad; text: qsTr("Show ended"); on: side.desk.schedules.ended; onClicked: side.desk.schedules.ended = !on }
-    StaleNote { id: old; visible: side.onSchedules && text !== ""; anchors.top: over.bottom; height: visible ? implicitHeight : 0; x: Theme.pad; what: qsTr("the schedules"); text: side.desk.schedules.stale; onAgain: side.desk.schedules.retry() }
-    component Rows: UList {
-        anchors { left: parent.left; right: parent.right; top: search.visible ? search.bottom : views.bottom; topMargin: search.visible ? 6 : 0; bottom: foot.visible ? foot.top : parent.bottom }
-        delegate: UListRow { required text; required line; required tone; objectName: "row-" + key; selected: key === (ListView.view as UList)?.chosen }
+    UCheck {
+        id: over
+        objectName: "showEnded"
+        visible: side.onSchedules
+        anchors {
+            top: times.visible ? times.bottom : views.bottom
+            topMargin: 4
+        }
+        x: Theme.pad
+        text: qsTr("Show ended")
+        on: side.desk.schedules.ended
+        onClicked: side.desk.schedules.ended = !on
     }
-    Rows { objectName: "staged"; visible: side.desk.view === RolloutsDesk.Staged; name: qsTr("Staged rollouts"); model: side.desk.staged.list; chosen: side.desk.staged.chosen; onPicked: key => side.desk.staged.chosen = key }
+    StaleNote {
+        id: old
+        visible: side.onSchedules && text !== ""
+        anchors.top: over.bottom
+        height: visible ? implicitHeight : 0
+        x: Theme.pad
+        what: qsTr("the schedules")
+        text: side.desk.schedules.stale
+        onAgain: side.desk.schedules.retry()
+    }
+    component Rows: UList {
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: search.visible ? search.bottom : views.bottom
+            topMargin: search.visible ? 6 : 0
+            bottom: foot.visible ? foot.top : parent.bottom
+        }
+        delegate: UListRow {
+            required text
+            required line
+            required tone
+            objectName: "row-" + key
+            selected: key === (ListView.view as UList)?.chosen
+        }
+    }
+    Rows {
+        objectName: "staged"
+        visible: side.desk.view === RolloutsDesk.Staged
+        name: qsTr("Staged rollouts")
+        model: side.desk.staged.list
+        chosen: side.desk.staged.chosen
+        onPicked: key => side.desk.staged.chosen = key
+    }
     Rows {
         id: commands
         objectName: "commands"
@@ -75,20 +146,46 @@ Item {
         model: side.desk.commands.list
         chosen: side.desk.commands.chosen
         onPicked: key => side.desk.commands.chosen = key
-        delegate: UListRow { required text; required line; required tone; required property string when; objectName: "row-" + key; end: when; selected: key === (ListView.view as UList)?.chosen }
+        delegate: UListRow {
+            required text
+            required line
+            required tone
+            required property string when
+            objectName: "row-" + key
+            end: when
+            selected: key === (ListView.view as UList)?.chosen
+        }
     }
     Rows {
         id: schedules
         objectName: "schedules"
         visible: side.onSchedules
-        anchors { top: old.bottom; topMargin: 4 }
+        anchors {
+            top: old.bottom
+            topMargin: 4
+        }
         name: qsTr("Schedules")
         model: side.desk.schedules.list
         chosen: side.desk.schedules.chosen
         onPicked: key => side.desk.schedules.chosen = key
-        delegate: UListRow { required text; required line; required tone; required property string when; objectName: "row-" + key; end: when; selected: key === (ListView.view as UList)?.chosen }
+        delegate: UListRow {
+            required text
+            required line
+            required tone
+            required property string when
+            objectName: "row-" + key
+            end: when
+            selected: key === (ListView.view as UList)?.chosen
+        }
     }
-    Rows { objectName: "waiting"; visible: side.desk.view === RolloutsDesk.Waiting; name: qsTr("Waiting for approval"); model: side.desk.commands.waiting; chosen: side.desk.commands.chosenWaiting; onPicked: key => side.desk.commands.chosenWaiting = key }
+    Rows {
+        objectName: "waiting"
+        visible: side.desk.view === RolloutsDesk.Waiting
+        name: qsTr("Waiting for approval")
+        model: side.desk.commands.waiting
+        chosen: side.desk.commands.chosenWaiting
+        onPicked: key => side.desk.commands.chosenWaiting = key
+    }
     UText {
         id: foot
         objectName: "listNote"

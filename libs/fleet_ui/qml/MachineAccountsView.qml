@@ -8,8 +8,18 @@ Column {
     id: view
     required property MachineAccounts accounts
     required property string why       // the role does not allow it
-    GroupHeading { text: qsTr("Local accounts") }
-    UText { objectName: "accountsNote"; visible: text !== ""; x: Theme.pad; width: parent.width - 2 * x; bottomPadding: 4; text: view.accounts.note; color: Theme.muted }
+    GroupHeading {
+        text: qsTr("Local accounts")
+    }
+    UText {
+        objectName: "accountsNote"
+        visible: text !== ""
+        x: Theme.pad
+        width: parent.width - 2 * x
+        bottomPadding: 4
+        text: view.accounts.note
+        color: Theme.muted
+    }
     Repeater {
         model: view.accounts.rows
         UListRow {
@@ -36,7 +46,14 @@ Column {
         spacing: 6
         Repeater {
             model: view.accounts.acts
-            UButton { required property var modelData; objectName: "accountAct-" + modelData.op; text: modelData.text; enabled: modelData.on && view.why === ""; why: view.why !== "" ? view.why : modelData.why; onClicked: view.accounts.act(modelData.op) }
+            UButton {
+                required property var modelData
+                objectName: "accountAct-" + modelData.op
+                text: modelData.text
+                enabled: modelData.on && view.why === ""
+                why: view.why !== "" ? view.why : modelData.why
+                onClicked: view.accounts.act(modelData.op)
+            }
         }
     }
     USheet {
@@ -48,8 +65,20 @@ Column {
         stays: true
         ready: view.accounts.most.problem === ""
         why: view.accounts.most.problem
-        onSubmitted: { sheet.close(); view.accounts.let(); }
-        Connections { target: view.accounts; function onLetAsked(): void { sheet.open(); } }
-        HowLongField { width: parent.width; label: qsTr("At most, each time"); time: view.accounts.most }
+        onSubmitted: {
+            sheet.close();
+            view.accounts.let();
+        }
+        Connections {
+            target: view.accounts
+            function onLetAsked(): void {
+                sheet.open();
+            }
+        }
+        HowLongField {
+            width: parent.width
+            label: qsTr("At most, each time")
+            time: view.accounts.most
+        }
     }
 }

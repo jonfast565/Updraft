@@ -16,14 +16,45 @@ Item {
         id: header
         width: parent.width
         height: Theme.header
-        UText { id: heading; x: Theme.pad; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Keys"); font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
-        UInfo { anchors { left: heading.right; leftMargin: 4; verticalCenter: parent.verticalCenter } about: qsTr("keys"); article: "keys"; words: qsTr("The main key decides who may approve. Approval keys approve what machines do. Access keys let programs use this server.") }
-        UButton { objectName: "newKey"; kind: "main"; anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } text: qsTr("New key…"); onClicked: side.desk.fresh.begin() }
+        UText {
+            id: heading
+            x: Theme.pad
+            anchors.verticalCenter: parent.verticalCenter
+            text: qsTr("Keys")
+            font.pixelSize: Theme.title
+            font.weight: Font.Bold
+            Accessible.role: Accessible.Heading
+            Accessible.name: text
+        }
+        UInfo {
+            anchors {
+                left: heading.right
+                leftMargin: 4
+                verticalCenter: parent.verticalCenter
+            }
+            about: qsTr("keys")
+            article: "keys"
+            words: qsTr("The main key decides who may approve. Approval keys approve what machines do. Access keys let programs use this server.")
+        }
+        UButton {
+            objectName: "newKey"
+            kind: "main"
+            anchors {
+                right: parent.right
+                rightMargin: 6
+                verticalCenter: parent.verticalCenter
+            }
+            text: qsTr("New key…")
+            onClicked: side.desk.fresh.begin()
+        }
     }
     UField {
         id: seek
         objectName: "keySearch"
-        anchors { top: header.bottom; topMargin: 4 }
+        anchors {
+            top: header.bottom
+            topMargin: 4
+        }
         x: Theme.pad
         width: parent.width - 2 * x
         placeholderText: qsTr("Search")
@@ -36,14 +67,30 @@ Item {
     UList {
         id: rows
         objectName: "keys"
-        anchors { left: parent.left; right: parent.right; top: seek.bottom; topMargin: 8; bottom: foot.top; bottomMargin: 6 }
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: seek.bottom
+            topMargin: 8
+            bottom: foot.top
+            bottomMargin: 6
+        }
         name: qsTr("Keys")
         model: side.desk.list
         chosen: side.desk.chosen
         onPicked: key => side.desk.chosen = key
         section.property: "group"
-        section.delegate: GroupHeading { required property string section; text: section }
-        delegate: UListRow { required text; required line; required tone; objectName: "row-" + key; selected: key === (ListView.view as UList)?.chosen }
+        section.delegate: GroupHeading {
+            required property string section
+            text: section
+        }
+        delegate: UListRow {
+            required text
+            required line
+            required tone
+            objectName: "row-" + key
+            selected: key === (ListView.view as UList)?.chosen
+        }
     }
     UEmpty {
         objectName: "noKeyFound"
@@ -56,9 +103,27 @@ Item {
     }
     Flow {
         id: foot
-        anchors { left: parent.left; leftMargin: Theme.pad; right: parent.right; rightMargin: Theme.pad; bottom: parent.bottom; bottomMargin: 8 }
+        anchors {
+            left: parent.left
+            leftMargin: Theme.pad
+            right: parent.right
+            rightMargin: Theme.pad
+            bottom: parent.bottom
+            bottomMargin: 8
+        }
         spacing: 8
-        UButton { objectName: "lostKey"; text: qsTr("Lost or stolen"); onClicked: side.desk.showLost() }
-        UButton { objectName: "renewAll"; visible: side.desk.admin && side.desk.approvers.renewals > 0; text: side.desk.approvers.renewText; enabled: why === ""; why: side.desk.approvers.whyNotRenew; onClicked: side.desk.approvers.renewAll() }
+        UButton {
+            objectName: "lostKey"
+            text: qsTr("Lost or stolen")
+            onClicked: side.desk.showLost()
+        }
+        UButton {
+            objectName: "renewAll"
+            visible: side.desk.admin && side.desk.approvers.renewals > 0
+            text: side.desk.approvers.renewText
+            enabled: why === ""
+            why: side.desk.approvers.whyNotRenew
+            onClicked: side.desk.approvers.renewAll()
+        }
     }
 }

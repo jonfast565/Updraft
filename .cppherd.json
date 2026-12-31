@@ -1,4 +1,5 @@
 {
+  "qmlformat": "6.11",
   "noRanges": ["libs/base/", "libs/bundle/", "libs/desk/", "libs/fleet/", "libs/rule_lang/", "libs/script_text/", "libs/day_rules/", "libs/legacy/", "libs/stuffit/", "libs/live/", "libs/model/", "libs/package/",
                "libs/sealed/", "libs/settings/", "libs/uds_lang/", "libs/uds_runtime/", "apps/updraft9x/", "apps/updraft-macos9/",
                "apps/updraft-macosx/"],

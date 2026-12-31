@@ -16,5 +16,7 @@ TextEdit {
     Accessible.role: Accessible.StaticText
     Accessible.name: text
 
-    UFocus { anchors.margins: -4 }
+    UFocus {
+        anchors.margins: -4
+    }
 }

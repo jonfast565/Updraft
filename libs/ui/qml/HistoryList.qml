@@ -5,7 +5,9 @@ import Updraft.Style
 Item {
     id: view
     required property HistoryModel history
-    function find(): void { header.find(); }
+    function find(): void {
+        header.find();
+    }
     ListHeader {
         id: header
         width: parent.width
@@ -18,7 +20,11 @@ Item {
     UChoice {
         id: filter
         objectName: "filter"
-        anchors { left: parent.left; right: parent.right; top: header.bottom }
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: header.bottom
+        }
         name: qsTr("Show")
         options: [qsTr("Installs"), qsTr("Problems"), qsTr("Everything")]
         current: view.history.show
@@ -27,13 +33,22 @@ Item {
     UList {
         id: rows
         objectName: "entries"
-        anchors { left: parent.left; right: parent.right; top: filter.bottom; topMargin: 4; bottom: older.top }
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: filter.bottom
+            topMargin: 4
+            bottom: older.top
+        }
         name: qsTr("History")
         model: view.history
         chosen: view.history.current
         onPicked: key => view.history.current = key
         section.property: "day"
-        section.delegate: GroupHeading { required property string section; text: section }
+        section.delegate: GroupHeading {
+            required property string section
+            text: section
+        }
         delegate: UListRow {
             required property string title
             required property string result
@@ -47,16 +62,37 @@ Item {
     }
     Item {
         id: older
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        anchors {
+            left: parent.left
+            right: parent.right
+            bottom: parent.bottom
+        }
         height: view.history.hasOlder ? 36 : 0
         visible: view.history.hasOlder
-        UButton { objectName: "older"; anchors.centerIn: parent; kind: "quiet"; text: qsTr("Show older"); onClicked: view.history.loadOlder() }
+        UButton {
+            objectName: "older"
+            anchors.centerIn: parent
+            kind: "quiet"
+            text: qsTr("Show older")
+            onClicked: view.history.loadOlder()
+        }
     }
     Column {
         anchors.centerIn: parent
         visible: view.history.count === 0
         spacing: 8
-        UText { anchors.horizontalCenter: parent.horizontalCenter; text: view.history.anything ? qsTr("Nothing matches") : qsTr("Nothing has happened yet"); color: Theme.muted }
-        UButton { objectName: "allHistory"; anchors.horizontalCenter: parent.horizontalCenter; kind: "quiet"; visible: view.history.anything; text: qsTr("Show everything"); onClicked: view.history.showAll() }
+        UText {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: view.history.anything ? qsTr("Nothing matches") : qsTr("Nothing has happened yet")
+            color: Theme.muted
+        }
+        UButton {
+            objectName: "allHistory"
+            anchors.horizontalCenter: parent.horizontalCenter
+            kind: "quiet"
+            visible: view.history.anything
+            text: qsTr("Show everything")
+            onClicked: view.history.showAll()
+        }
     }
 }

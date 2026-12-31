@@ -20,16 +20,57 @@ USheet {
     onSubmitted: form.submit()
     Connections {
         target: sheet.form
-        function onAsked(): void { sheet.open(); }
-        function onFinished(): void { sheet.close(); }
+        function onAsked(): void {
+            sheet.open();
+        }
+        function onFinished(): void {
+            sheet.close();
+        }
     }
-    FormField { visible: sheet.form.granting; width: parent.width; label: qsTr("For"); hint: sheet.form.takes; USelect { objectName: "grantFor"; width: parent.width; model: sheet.form.places; currentIndex: sheet.form.place; Accessible.name: qsTr("What the certificate is for"); onActivated: index => sheet.form.place = index } }
+    FormField {
+        visible: sheet.form.granting
+        width: parent.width
+        label: qsTr("For")
+        hint: sheet.form.takes
+        USelect {
+            objectName: "grantFor"
+            width: parent.width
+            model: sheet.form.places
+            currentIndex: sheet.form.place
+            Accessible.name: qsTr("What the certificate is for")
+            onActivated: index => sheet.form.place = index
+        }
+    }
     Row {
         visible: sheet.form.granting && sheet.whole
         width: parent.width
         spacing: 8
-        FormField { width: (parent.width - 8) * 0.35; label: qsTr("Kind"); USelect { objectName: "grantKind"; width: parent.width; model: sheet.form.kinds; currentIndex: sheet.form.kind; Accessible.name: qsTr("Kind of account"); onActivated: index => sheet.form.kind = index } }
-        FormField { width: (parent.width - 8) * 0.65; label: qsTr("Shown name"); problem: sheet.form.labelProblem; UField { objectName: "grantLabel"; width: parent.width; text: sheet.form.label; placeholderText: sheet.form.account; wrong: sheet.form.labelProblem !== ""; Accessible.name: qsTr("Shown name"); onTextEdited: sheet.form.label = text } }
+        FormField {
+            width: (parent.width - 8) * 0.35
+            label: qsTr("Kind")
+            USelect {
+                objectName: "grantKind"
+                width: parent.width
+                model: sheet.form.kinds
+                currentIndex: sheet.form.kind
+                Accessible.name: qsTr("Kind of account")
+                onActivated: index => sheet.form.kind = index
+            }
+        }
+        FormField {
+            width: (parent.width - 8) * 0.65
+            label: qsTr("Shown name")
+            problem: sheet.form.labelProblem
+            UField {
+                objectName: "grantLabel"
+                width: parent.width
+                text: sheet.form.label
+                placeholderText: sheet.form.account
+                wrong: sheet.form.labelProblem !== ""
+                Accessible.name: qsTr("Shown name")
+                onTextEdited: sheet.form.label = text
+            }
+        }
     }
     Row {
         visible: sheet.whole
@@ -41,12 +82,48 @@ USheet {
             Item {
                 width: parent.width
                 height: may.height + rights.height + 2
-                UText { id: may; anchors.verticalCenter: tell.verticalCenter; text: qsTr("May"); font.weight: Font.Medium }
-                UInfo { id: tell; anchors.left: may.right; about: qsTr("rights"); article: "approval-key"; words: qsTr("release and grant let new software in. policy decides who gets which version. The others are commands to machines. A fleet server can hold policy, settings and software only. Automation approves commands on the fleet server without a person: only these, once and at once, for 30 days, and only where automation.enabled is on.") }
-                TickList { id: rights; objectName: "rights"; anchors.top: tell.bottom; width: parent.width; height: Math.min(contentHeight, sheet.form.automation ? sheet.lists + 64 : Math.max(84, sheet.tall - 390)); name: qsTr("What it may do"); model: sheet.form.rights; onToggled: key => sheet.form.toggle(key) }
+                UText {
+                    id: may
+                    anchors.verticalCenter: tell.verticalCenter
+                    text: qsTr("May")
+                    font.weight: Font.Medium
+                }
+                UInfo {
+                    id: tell
+                    anchors.left: may.right
+                    about: qsTr("rights")
+                    article: "approval-key"
+                    words: qsTr("release and grant let new software in. policy decides who gets which version. The others are commands to machines. A fleet server can hold policy, settings and software only. Automation approves commands on the fleet server without a person: only these, once and at once, for 30 days, and only where automation.enabled is on.")
+                }
+                TickList {
+                    id: rights
+                    objectName: "rights"
+                    anchors.top: tell.bottom
+                    width: parent.width
+                    height: Math.min(contentHeight, sheet.form.automation ? sheet.lists + 64 : Math.max(84, sheet.tall - 390))
+                    name: qsTr("What it may do")
+                    model: sheet.form.rights
+                    onToggled: key => sheet.form.toggle(key)
+                }
             }
         }
-        FormField { visible: sheet.form.automation; width: (parent.width - 12) * 0.64; label: qsTr("On"); TargetPicker { width: parent.width; model: sheet.form.machines; named: true; tall: sheet.lists } }
+        FormField {
+            visible: sheet.form.automation
+            width: (parent.width - 12) * 0.64
+            label: qsTr("On")
+            TargetPicker {
+                width: parent.width
+                model: sheet.form.machines
+                named: true
+                tall: sheet.lists
+            }
+        }
     }
-    ToneNote { objectName: "automationDoubt"; visible: text !== ""; width: parent.width; text: sheet.form.doubt; tone: 4 }
+    ToneNote {
+        objectName: "automationDoubt"
+        visible: text !== ""
+        width: parent.width
+        text: sheet.form.doubt
+        tone: 4
+    }
 }

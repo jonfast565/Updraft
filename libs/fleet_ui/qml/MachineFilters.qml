@@ -8,7 +8,10 @@ T.Popup {
     id: box
     required property MachinesDesk desk
     readonly property var statuses: ["", "Online", "Stale", "Offline", "Attention"]
-    property var offered: ({ items: [], prefix: 0 })
+    property var offered: ({
+            items: [],
+            prefix: 0
+        })
     width: 300
     implicitHeight: body.implicitHeight + 24
     padding: 12
@@ -16,10 +19,22 @@ T.Popup {
     popupType: T.Popup.Item
     focus: true
     closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutside
-    background: Rectangle { color: Theme.raised; border.width: 1; border.color: Theme.edge }
-    onAboutToShow: { condition.text = desk.condition; offer(); }
+    background: Rectangle {
+        color: Theme.raised
+        border.width: 1
+        border.color: Theme.edge
+    }
+    onAboutToShow: {
+        condition.text = desk.condition;
+        offer();
+    }
     onOpened: status.forceActiveFocus(Qt.TabFocusReason)
-    function offer(): void { offered = condition.activeFocus ? desk.completions(condition.text.slice(0, condition.cursorPosition)) : { items: [], prefix: 0 }; }
+    function offer(): void {
+        offered = condition.activeFocus ? desk.completions(condition.text.slice(0, condition.cursorPosition)) : {
+            items: [],
+            prefix: 0
+        };
+    }
     function take(word: string): void {
         const at = condition.cursorPosition;
         condition.remove(at - offered.prefix, at);
@@ -79,7 +94,10 @@ T.Popup {
                 USelect {
                     id: category
                     objectName: "category"
-                    readonly property var one: box.desk.categories[currentIndex] ?? { id: "", values: [] }
+                    readonly property var one: box.desk.categories[currentIndex] ?? {
+                        id: "",
+                        values: []
+                    }
                     width: (parent.width - 8) / 2
                     model: box.desk.categories.map(c => c.name)
                     Accessible.name: qsTr("Category")
@@ -120,9 +138,15 @@ T.Popup {
                 wrong: box.desk.wrong
                 Accessible.name: qsTr("Condition")
                 Accessible.description: box.desk.found
-                onTextEdited: { box.desk.find(text, false); box.offer(); }
+                onTextEdited: {
+                    box.desk.find(text, false);
+                    box.offer();
+                }
                 onCursorPositionChanged: box.offer()
-                onAccepted: { box.desk.find(text, true); box.close(); }
+                onAccepted: {
+                    box.desk.find(text, true);
+                    box.close();
+                }
             }
         }
         Flow {
@@ -130,14 +154,37 @@ T.Popup {
             spacing: 4
             Repeater {
                 model: box.offered.items.slice(0, 8)
-                UChip { required property string modelData; text: modelData; glyph: UIcon.None; hint: qsTr("Insert"); focusPolicy: Qt.TabFocus; onClicked: box.take(modelData) }
+                UChip {
+                    required property string modelData
+                    text: modelData
+                    glyph: UIcon.None
+                    hint: qsTr("Insert")
+                    focusPolicy: Qt.TabFocus
+                    onClicked: box.take(modelData)
+                }
             }
         }
         Item {
             width: parent.width
             height: clear.height
-            UButton { id: clear; objectName: "clearFilters"; kind: "quiet"; x: -7; text: qsTr("Clear filters"); enabled: box.desk.filters.length > 0; onClicked: { box.desk.clearFilters(); condition.text = ""; } }
-            UButton { objectName: "closeFilters"; anchors.right: parent.right; text: qsTr("Done"); onClicked: box.close() }
+            UButton {
+                id: clear
+                objectName: "clearFilters"
+                kind: "quiet"
+                x: -7
+                text: qsTr("Clear filters")
+                enabled: box.desk.filters.length > 0
+                onClicked: {
+                    box.desk.clearFilters();
+                    condition.text = "";
+                }
+            }
+            UButton {
+                objectName: "closeFilters"
+                anchors.right: parent.right
+                text: qsTr("Done")
+                onClicked: box.close()
+            }
         }
     }
 }

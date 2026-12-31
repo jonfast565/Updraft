@@ -10,7 +10,14 @@ Column {
         x: Theme.pad
         width: parent.width - 2 * x
         spacing: 4
-        USwitch { objectName: "lighterSessions"; width: Math.min(implicitWidth, parent.width - why.width - parent.spacing); text: qsTr("Lighter sessions"); checked: page.desk.lighterSessions; Keys.onReturnPressed: click(); onToggled: page.desk.lighterSessions = checked }
+        USwitch {
+            objectName: "lighterSessions"
+            width: Math.min(implicitWidth, parent.width - why.width - parent.spacing)
+            text: qsTr("Lighter sessions")
+            checked: page.desk.lighterSessions
+            Keys.onReturnPressed: click()
+            onToggled: page.desk.lighterSessions = checked
+        }
         UInfo {
             id: why
             anchors.verticalCenter: parent.verticalCenter

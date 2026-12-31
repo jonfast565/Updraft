@@ -23,8 +23,16 @@ T.Button {
     font.weight: filled ? Font.DemiBold : Font.Medium
     focusPolicy: Qt.StrongFocus
     hoverEnabled: true
-    Keys.onReturnPressed: event => { if (!event.isAutoRepeat) click(); }   // Qt Quick presses only on Space
-    Keys.onEnterPressed: event => { if (!event.isAutoRepeat) click(); }
+    Keys.onReturnPressed: event => {
+        if (!event.isAutoRepeat) {
+            click();
+        }
+    }   // Qt Quick presses only on Space
+    Keys.onEnterPressed: event => {
+        if (!event.isAutoRepeat) {
+            click();
+        }
+    }
     Accessible.name: tip !== "" ? tip : text
     Accessible.description: enabled ? "" : why
 
@@ -37,7 +45,8 @@ T.Button {
                 visible: control.glyph !== UIcon.None
                 name: control.glyph
                 color: control.letters
-                width: 16; height: 16
+                width: 16
+                height: 16
                 anchors.verticalCenter: parent.verticalCenter
             }
             UText {
@@ -52,29 +61,41 @@ T.Button {
                 visible: control.menu
                 name: UIcon.Down
                 color: control.letters
-                width: 14; height: 14
+                width: 14
+                height: 14
                 anchors.verticalCenter: parent.verticalCenter
             }
         }
     }
     background: Rectangle {
-        color: !control.enabled ? (control.kind === "quiet" ? "transparent" : Theme.tints[1])
-             : control.kind === "main" ? Theme.accent : control.kind === "danger" ? Theme.tones[5]
-             : control.down || control.hovered ? Theme.hover : "transparent"
+        color: !control.enabled ? (control.kind === "quiet" ? "transparent" : Theme.tints[1]) : control.kind === "main" ? Theme.accent : control.kind === "danger" ? Theme.tones[5] : control.down || control.hovered ? Theme.hover : "transparent"
         border.width: control.kind === "plain" && control.enabled ? 1 : 0
         border.color: Theme.edge
         Rectangle {   // pressed and hovered, over a filled button
             anchors.fill: parent
             color: Theme.dark ? "white" : "black"
             opacity: !control.filled || !control.enabled ? 0 : control.down ? 0.2 : control.hovered ? 0.1 : 0
-            Behavior on opacity { NumberAnimation { duration: Theme.quick } }
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Theme.quick
+                }
+            }
         }
-        UFocus { shown: control.visualFocus }
+        UFocus {
+            shown: control.visualFocus
+        }
     }
     UTip {
         readonly property string off: control.enabled ? "" : control.why
         shown: reason.hovered && text !== "" && !control.used
         text: control.tip !== "" && off !== "" ? control.tip + "\n" + off : control.tip + off
     }
-    HoverHandler { id: reason; onHoveredChanged: if (!hovered) control.used = false }
+    HoverHandler {
+        id: reason
+        onHoveredChanged: {
+            if (!hovered) {
+                control.used = false;
+            }
+        }
+    }
 }
