@@ -4,18 +4,15 @@
 // |              to the holder of the grant's key, and lets input through only when the grant and    |
 // |              the owner both say control.                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/Channel.h"
 #include "updraft/desk/Codec.h"
 #include "updraft/desk/Desktop.h"
-#include "updraft/desk/Encoder.h"
 #include "updraft/desk/Link.h"
 #include "updraft/desk/MacroPlayer.h"
 #include "updraft/desk/Messages.h"
-#include "updraft/desk/Pacer.h"
-#include "updraft/desk/Packet.h"
 #include "updraft/desk/Trail.h"
 #include "updraft/desk/Wire.h"
 
@@ -31,6 +28,10 @@
 
 namespace updraft::desk
 {
+
+class PictureSender;
+class PointerFeed;
+class SessionMacro;
 
 // The machine's side of one session: it proves which machine it is, shows the screen to the holder of the grant's key,
 // and lets input through only when the grant and the owner both say control. Whatever ends it, held keys and buttons
@@ -99,6 +100,8 @@ public:
     void resumeMacro();                  // the person chose Continue
 
 private:
+    class Showing;
+
     enum class State
     {
         Idle,
@@ -106,14 +109,6 @@ private:
         Waiting,
         Live,
         Ending
-    };
-
-    // A picture whose turn it is, and how it is to be sent.
-    struct DuePicture
-    {
-        Frame frame;
-        Pacer::Quality quality;
-        bool key = false;
     };
 
     void run(); // the session's thread: getting ready, pictures, limits
@@ -124,13 +119,6 @@ private:
     void holdLocal();                                                   // as long as somebody controls it and is there
     bool stillThere(SessionState s, bool letGo, Clock::time_point now); // ends it where it may not go on
     bool attends(const InputEvent& e); // it was the last key of Ctrl+Alt+Del, and the system has been asked
-    void sendPicture(Clock::time_point now);
-    std::optional<DuePicture> takeDue(Clock::time_point now); // nothing: none is wanted yet
-    bool usableOrKeyNext();                                   // when it isn't usable, the next picture is a key frame
-    static void shrink(Frame* frame, double scale);
-    void goOnWithTiles(); // the system's encoder gave up
-    void sendPacket(const Packet& p, Clock::time_point captured);
-    bool pictureDue(Clock::time_point now) const;
 
     bool linkFull() const { return m_link->queued() > 4 * Messages::kChunk; } // pictures wait here, not in the network
 
@@ -159,18 +147,17 @@ private:
     // The pointer apart from the picture. The viewer draws it where its own hand is, so it is told of a place only when
     // that is another.
     void pointed(Pointer p);              // the desktop's thread
-    void steered(double x, double y);     // the viewer put it there
     Clock::time_point pointerDue() const; // with m_lock held; max() = there is nothing to tell
     void sendPointer(Clock::time_point now);
 
-    void offer(Frame f); // the capture's thread: the newest picture wins
+    void offer(Frame f); // the capture's thread
     bool capture(int display);
     void send(const Wire::Any& m);
     void answer(const Wire::Any& m); // to something the viewer sent; left out when it does not take what it asks for
     bool usable();                   // the screen may be shown and controlled at this moment
-    void signalMacro(const std::string& reason); // stops it without waiting
     void welcome();
-    void stopMacro(const std::string& reason);
+    void makeMacro();
+    void tellMacro(const MacroPlayer::Progress& p);
 
     Desktop& m_desktop;
     std::unique_ptr<Link> m_link;
@@ -194,29 +181,10 @@ private:
     std::condition_variable m_wake;
     State m_state = State::Idle;
     std::string m_reason;
-    std::optional<Frame> m_slot;
-    std::unique_ptr<Pacer> m_pacer;
-    // in use; and which tiles this viewer takes
-    Codec m_codec = Codec::Tiles;
-    Codec m_tiles = Codec::Tiles;
     bool m_lighter = false;  // the viewer asked for it
     bool m_anyCodec = false; // whatever this computer offers
-    bool m_needKey = true;
     int m_display = 0;
-    int m_viewerFps = 60;
     std::optional<int> m_select;
-
-    struct Pointing
-    {
-        // the desktop tells of it; and it has, since the viewer was told
-        bool apart = false;
-        bool moved = false;
-        Pointer now;
-        Pointer told;
-        std::shared_ptr<const Pointer::Look> look; // not sent yet
-        Clock::time_point next{};
-        Clock::time_point steered{};
-    } m_pointer;
 
     Trail m_trail; // the link's thread
     Clock::time_point m_began{};
@@ -229,17 +197,10 @@ private:
     bool m_owesRelease = false;     // the session's thread: let go of everything once the desktop is back
     Summary m_summary;
 
-    std::unique_ptr<Encoder> m_encoder; // the session's thread only
-    ImagePtr m_last;                    // the picture sent last, for a key frame of an idle screen
-    int m_touchUps = 0;
-    std::uint32_t m_frame = 0;
-
-    std::mutex m_macroLock;
-    std::shared_ptr<MacroPlayer> m_player; // changed under m_macroLock and m_playerLock, so either is enough to read it
-    std::mutex m_playerLock;               // held only for a moment: end() may come from the macro's own thread
-    std::thread m_macroThread;
-    std::atomic<bool> m_macroRunning{ false };
-    std::atomic<bool> m_macroPaused{ false };
+    std::unique_ptr<Showing> m_showing;
+    std::unique_ptr<PictureSender> m_pictures;
+    std::unique_ptr<PointerFeed> m_pointer; // its calls need m_lock
+    std::unique_ptr<SessionMacro> m_macro;
     std::atomic<bool> m_silent{ false };
     std::atomic<bool> m_toldViewOnly{ false };
     std::thread m_thread;

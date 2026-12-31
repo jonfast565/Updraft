@@ -1,11 +1,14 @@
 #include "updraft/desk/HostSession.h"
 
-#include "updraft/desk/Picture.h"
+#include "PictureSender.h"
+#include "PointerFeed.h"
+#include "SessionMacro.h"
+#include "updraft/desk/Codecs.h"
 #include "updraft/desk/PointerPack.h"
 #include "updraft/fleet/SessionProof.h"
 
 #include <algorithm>
-#include <cmath>
+#include <utility>
 
 namespace updraft::desk
 {
@@ -16,14 +19,32 @@ using M = Messages;
 namespace
 {
 
-constexpr auto kPointerEvery = milliseconds(16);
-constexpr auto kSteering =
-    milliseconds(400);                // after the viewer's last movement the pointer may still be on its way there
-constexpr double kSamePlace = 0.0015; // of the display: about two pixels
 constexpr std::size_t kMaxQueued =
     M::kMaxVideo + 8 * 1024 * 1024; // one packet of the largest size, and what comes with it
 
 }
+
+// The session as its pictures know it.
+class HostSession::Showing final : public PictureHost
+{
+public:
+    explicit Showing(HostSession& session)
+        : m_session(session)
+    {}
+
+    bool live() const override { return m_session.m_state == State::Live; }
+
+    bool linkFull() const override { return m_session.linkFull(); }
+
+    bool usable() override { return m_session.usable(); }
+
+    void send(const Wire::Any& m) override { m_session.send(m); }
+
+    void end(const std::string& reason) override { m_session.end(reason); }
+
+private:
+    HostSession& m_session;
+};
 
 HostSession::HostSession(Desktop& desktop, Options options, Events events)
     : m_desktop(desktop),
@@ -44,6 +65,58 @@ HostSession::HostSession(Desktop& desktop, Options options, Events events)
     if (m_secure)
     {
         m_code = m_secure->code;
+    }
+
+    m_showing = std::make_unique<Showing>(*this);
+    m_pictures = std::make_unique<PictureSender>(*m_showing, m_lock);
+    m_pointer = std::make_unique<PointerFeed>();
+    makeMacro();
+}
+
+void HostSession::makeMacro()
+{
+    const auto over = [this]
+    {
+        return !m_reason.empty();
+    };
+
+    const auto count = [this](const MacroPlayer::Progress& p)
+    {
+        const std::lock_guard lock(m_lock);
+
+        m_summary.characters += p.characters;
+        m_summary.keys += p.keys;
+        m_summary.clicks += p.clicks;
+    };
+
+    const auto tell = [this](const MacroPlayer::Progress& p)
+    {
+        tellMacro(p);
+    };
+
+    m_macro = std::make_unique<SessionMacro>(m_desktop, SessionMacro::Host
+    {
+        m_lock,
+        over,
+        count,
+        tell
+    });
+}
+
+void HostSession::tellMacro(const MacroPlayer::Progress& p)
+{
+    send(M::MacroState
+    {
+        p.running,
+        p.paused,
+        std::uint32_t(p.steps),
+        std::uint32_t(p.of),
+        p.reason
+    });
+
+    if (m_events.macro)
+    {
+        m_events.macro(p);
     }
 }
 
@@ -92,7 +165,7 @@ void HostSession::end(const std::string& reason)
         m_reason = reason;
     }
 
-    signalMacro(reason); // at once, not when the session's thread comes round to it
+    m_macro->signal(reason); // at once, not when the session's thread comes round to it
     m_wake.notify_all();
     m_desktop.interrupt();
 }
@@ -174,21 +247,12 @@ void HostSession::loop()
             const auto now = Clock::now();
             auto until = now + milliseconds(100);
 
-            if (m_slot && m_pacer && m_pacer->nextAt() > now)
-            {
-                until = std::min(m_pacer->nextAt(), until);
-            }
-
-            if (m_slot && linkFull())
-            {
-                until = std::min(until, now + milliseconds(5)); // nothing tells us when it drains
-            }
-
+            until = std::min<Clock::time_point>(until, m_pictures->wakeAt(now));
             until = std::min(until, pointerDue());
 
             const auto hasWork = [this]
             {
-                return !m_reason.empty() || m_select || pictureDue(Clock::now()) || pointerDue() <= Clock::now();
+                return !m_reason.empty() || m_select || m_pictures->due(Clock::now()) || pointerDue() <= Clock::now();
             };
 
             m_wake.wait_until(lock, until, hasWork);
@@ -214,23 +278,15 @@ void HostSession::loop()
         }
 
         sendPointer(now);
-        sendPicture(now);
+        m_pictures->send(now);
     }
-}
-
-bool HostSession::pictureDue(Clock::time_point now) const
-{
-    return m_state == State::Live && m_slot && m_pacer && m_pacer->maySend(now) && !linkFull();
 }
 
 bool HostSession::tick(Clock::time_point now)
 {
     std::unique_lock lock(m_lock);
 
-    if (m_pacer)
-    {
-        m_pacer->check(now);
-    }
+    m_pictures->check(now);
 
     if (now - m_checked < milliseconds(400))
     {
@@ -293,7 +349,7 @@ void HostSession::holdLocal()
         there = !m_released;
     }
 
-    const bool want = there && m_holdWish && !m_macroPaused;
+    const bool want = there && m_holdWish && !m_macro->paused();
     LocalInput now = LocalInput::Free;
 
     if (want || m_holding)
@@ -372,10 +428,10 @@ bool HostSession::stillThere(SessionState s, bool letGo, Clock::time_point now)
 void HostSession::finish()
 {
     m_desktop.holdLocal(false); // first of all
-    stopMacro("ended");
+    m_macro->stop("ended");
     m_desktop.stopCapture();
 
-    if (m_pointer.apart)
+    if (m_pointer->apart())
     {
         m_desktop.pointerApart({});
     }
@@ -398,8 +454,9 @@ void HostSession::finish()
             m_summary.seconds = int(std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - m_joined).count());
         }
 
+        m_summary.frames = m_pictures->sent();
         summary = m_summary;
-        m_slot.reset();
+        m_pictures->drop();
     }
 
     if (live)
@@ -411,7 +468,7 @@ void HostSession::finish()
     }
 
     m_link->close();
-    stopMacro("ended"); // and one more time, for what was on its way while the link closed
+    m_macro->stop("ended"); // and one more time, for what was on its way while the link closed
     m_desktop.releaseAll();
     m_desktop.close();
 
@@ -499,9 +556,9 @@ void HostSession::on(const M::Ready& m)
 
         const bool keeps = m_lighter && std::find(m.codecs.begin(), m.codecs.end(), Codec::KeptTiles) != m.codecs.end();
 
-        m_tiles = keeps ? Codec::KeptTiles : Codec::Tiles;
-        m_codec = *common == Codec::Tiles ? m_tiles : *common;
-        m_viewerFps = std::min(m.fps, m_opt.maxFps);
+        const Codec tiles = keeps ? Codec::KeptTiles : Codec::Tiles;
+
+        m_pictures->agree(*common == Codec::Tiles ? tiles : *common, tiles, std::min(m.fps, m_opt.maxFps));
         m_state = State::Live;
         m_joined = Clock::now();
 
@@ -541,7 +598,7 @@ void HostSession::on(const InputEvent& e)
         return;
     }
 
-    if (m_macroRunning || !usable())
+    if (m_macro->running() || !usable())
     {
         return;
     }
@@ -557,7 +614,9 @@ void HostSession::on(const InputEvent& e)
 
     if (e.kind == InputEvent::Kind::Move)
     {
-        steered(e.x, e.y); // first: the system may tell of it before inject() is back
+        const std::lock_guard lock(m_lock);
+
+        m_pointer->steered(e.x, e.y); // first: the system may tell of it before inject() is back
     }
 
     if (!m_desktop.inject(e, &why))
@@ -598,10 +657,7 @@ void HostSession::on(const M::Ack& m)
     {
         const std::lock_guard lock(m_lock);
 
-        if (m_pacer)
-        {
-            m_pacer->acknowledged(m.frame, Clock::now());
-        }
+        m_pictures->acknowledged(m.frame, Clock::now());
     }
 
     m_wake.notify_all();
@@ -646,12 +702,7 @@ void HostSession::on(const M::Pace& m)
     {
         const std::lock_guard lock(m_lock);
 
-        m_viewerFps = std::min(m.fps, m_opt.maxFps);
-
-        if (m_pacer)
-        {
-            m_pacer->limit(m_viewerFps);
-        }
+        m_pictures->limit(std::min(m.fps, m_opt.maxFps));
     }
 
     m_wake.notify_all();
@@ -661,7 +712,7 @@ void HostSession::on(const M::NeedKey&)
 {
     const std::lock_guard lock(m_lock);
 
-    m_needKey = true;
+    m_pictures->needKey();
 }
 
 void HostSession::on(const M::Select& m)
@@ -690,7 +741,7 @@ void HostSession::on(const M::Ping& m)
 
 void HostSession::on(const M::StopMacro&)
 {
-    stopMacro("ended-by-viewer");
+    m_macro->stop("ended-by-viewer");
 }
 
 void HostSession::on(const M::Bye&)
@@ -708,7 +759,7 @@ void HostSession::on(const M::PlayMacro& m)
         });
     }
 
-    if (m_macroRunning)
+    if (m_macro->running())
     {
         return answer(M::Notice
         {
@@ -729,86 +780,12 @@ void HostSession::on(const M::PlayMacro& m)
         });
     }
 
-    stopMacro("replaced"); // joins the thread of the last one
-
-    const std::lock_guard lock(m_macroLock);
-
-    m_desktop.releaseAll();
-
-    const auto tell = [this](const MacroPlayer::Progress& p)
-    {
-        m_macroPaused = p.running && p.paused; // it waits for the person there, who needs the mouse to go on
-        send(M::MacroState
-        {
-            p.running,
-            p.paused,
-            std::uint32_t(p.steps),
-            std::uint32_t(p.of),
-            p.reason
-        });
-
-        if (m_events.macro)
-        {
-            m_events.macro(p);
-        }
-    };
-
-    {
-        // Made and announced in one step under the session's lock: an end either is seen here or finds the player.
-        const std::scoped_lock both(m_lock, m_playerLock);
-
-        if (!m_reason.empty())
-        {
-            return;
-        }
-
-        m_player = std::make_shared<MacroPlayer>(m_desktop, tell);
-        m_macroRunning = true;
-    }
-
-    auto work = [this, tell, player = m_player, macro = std::move(*macro)]
-    {
-        const MacroPlayer::Progress progress = player->play(macro);
-
-        {
-            const std::lock_guard counts(m_lock);
-
-            m_summary.characters += progress.characters;
-            m_summary.keys += progress.keys;
-            m_summary.clicks += progress.clicks;
-        }
-
-        m_macroRunning = false;
-        tell(progress);
-    };
-
-    m_macroThread = std::thread(std::move(work));
+    m_macro->play(std::move(*macro));
 }
 
-void HostSession::stopMacro(const std::string& reason)
+void HostSession::resumeMacro()
 {
-    const std::lock_guard lock(m_macroLock);
-
-    signalMacro(reason);
-
-    if (m_macroThread.joinable())
-    {
-        m_macroThread.join();
-    }
-
-    const std::lock_guard quick(m_playerLock);
-
-    m_player.reset();
-}
-
-void HostSession::signalMacro(const std::string& reason)
-{
-    const std::lock_guard lock(m_playerLock);
-
-    if (m_player)
-    {
-        m_player->stop(reason);
-    }
+    m_macro->resume();
 }
 
 bool HostSession::usable()
@@ -852,16 +829,6 @@ bool HostSession::attends(const InputEvent& e)
     return true;
 }
 
-void HostSession::resumeMacro()
-{
-    const std::lock_guard lock(m_playerLock);
-
-    if (m_player)
-    {
-        m_player->resume();
-    }
-}
-
 void HostSession::send(const Wire::Any& m)
 {
     const std::string plain = Wire::encode(m);
@@ -891,49 +858,19 @@ void HostSession::pointed(Pointer p)
     {
         const std::lock_guard lock(m_lock);
 
-        if (p.look)
-        {
-            m_pointer.look = std::move(p.look);
-        }
-
-        m_pointer.now = { p.visible, p.x, p.y, nullptr };
-        m_pointer.moved = true;
+        m_pointer->pointed(std::move(p));
     }
 
     m_wake.notify_all();
 }
 
-void HostSession::steered(double x, double y)
-{
-    const std::lock_guard lock(m_lock);
-
-    m_pointer.told.x = x;
-    m_pointer.told.y = y;
-    m_pointer.steered = Clock::now();
-}
-
 Clock::time_point HostSession::pointerDue() const
 {
-    const Pointing& pointing = m_pointer;
-
-    if (!pointing.apart || m_state != State::Live)
-    {
-        return Clock::time_point::max();
-    }
-
-    if (pointing.look || (pointing.moved && pointing.now.visible != pointing.told.visible))
-    {
-        return pointing.next;
-    }
-
-    return pointing.moved ? std::max(pointing.next, pointing.steered + kSteering) : Clock::time_point::max();
+    return m_state == State::Live ? m_pointer->due() : Clock::time_point::max();
 }
 
 void HostSession::sendPointer(Clock::time_point now)
 {
-    std::shared_ptr<const Pointer::Look> look;
-    std::optional<M::PointerAt> at;
-
     {
         const std::lock_guard lock(m_lock);
 
@@ -944,76 +881,31 @@ void HostSession::sendPointer(Clock::time_point now)
     }
 
     const bool shown = usable(); // while pictures are held back, so is this
+    PointerFeed::News news;
+
     {
         const std::lock_guard lock(m_lock);
-        Pointing& pointing = m_pointer;
-        pointing.next = now + (shown && !linkFull() ? kPointerEvery : milliseconds(100));
 
-        if (!shown || linkFull())
-        {
-            return;
-        }
-
-        look = std::exchange(pointing.look, nullptr);
-
-        const bool steering = now < pointing.steered + kSteering;
-
-        const bool moved =
-            !steering && std::hypot(pointing.now.x - pointing.told.x, pointing.now.y - pointing.told.y) > kSamePlace;
-        if (pointing.moved && (moved || pointing.now.visible != pointing.told.visible))
-        {
-            const Pointer& place = steering ? pointing.told : pointing.now;
-            at = M::PointerAt
-            {
-                pointing.now.visible,
-                place.x,
-                place.y
-            };
-
-            pointing.told = { at->visible, at->x, at->y, nullptr };
-        }
-
-        if (!steering)
-        {
-            pointing.moved = false;
-        }
+        news = m_pointer->take(now, shown && !linkFull());
     }
 
-    if (const auto pack = look ? PointerPack::pack(*look) : std::nullopt)
+    if (const auto pack = news.look ? PointerPack::pack(*news.look) : std::nullopt)
     {
         send(*pack);
     }
 
-    if (at)
+    if (news.at)
     {
-        send(*at);
+        send(*news.at);
     }
 }
 
-// Called by the capture. An unsent picture is replaced, and what changed in it is added to what changed since.
 void HostSession::offer(Frame f)
 {
     {
         const std::lock_guard lock(m_lock);
 
-        if (m_slot && !f.dirty.empty())
-        {
-            if (m_slot->dirty.empty())
-            {
-                f.dirty.clear();
-            }
-            else
-            {
-                f.dirty.insert(f.dirty.end(), m_slot->dirty.begin(), m_slot->dirty.end());
-            }
-        }
-
-        if (f.dirty.size() > 256)
-        {
-            f.dirty.clear();
-        }
-
-        m_slot = std::move(f);
+        m_pictures->offer(std::move(f));
     }
 
     m_wake.notify_all();
@@ -1029,17 +921,15 @@ bool HostSession::capture(int display)
         const std::lock_guard lock(m_lock);
 
         m_display = display;
-        m_slot.reset();
-        m_needKey = true;
-        m_pacer = std::make_unique<Pacer>(m_viewerFps, m_codec == Codec::H264);
+        m_pictures->begin();
         fps = m_opt.maxFps;
 
         if (!m_lighter)
         {
-            fps = m_viewerFps; // else it may ask for more again later
+            fps = m_pictures->fps(); // else it may ask for more again later
         }
 
-        m_pointer = {};
+        m_pointer->begin();
     }
 
     const auto sink = [this](Pointer p)
@@ -1051,11 +941,11 @@ bool HostSession::capture(int display)
     {
         const std::lock_guard lock(m_lock);
 
-        m_pointer.apart = apart;
+        m_pointer->setApart(apart);
     }
 
-    m_last.reset();
-    m_encoder = Codecs::encoder(m_codec);
+    const bool encodes = m_pictures->makeEncoder();
+
     welcome();
 
     const auto sizes = [this]
@@ -1078,7 +968,7 @@ bool HostSession::capture(int display)
         offer(std::move(f));
     };
 
-    if (m_encoder && m_desktop.startCapture(display, fps, offerFrame, &why))
+    if (encodes && m_desktop.startCapture(display, fps, offerFrame, &why))
     {
         if (sizes() != before)
         {
@@ -1113,169 +1003,10 @@ void HostSession::welcome()
             std::uint32_t(std::max<std::int64_t>(0, std::chrono::duration_cast<std::chrono::seconds>(left).count()));
         welcome.display = m_display;
         welcome.lighter = m_lighter;
-        welcome.pointerApart = m_pointer.apart;
+        welcome.pointerApart = m_pointer->apart();
     }
 
     send(welcome);
-}
-
-void HostSession::sendPicture(Clock::time_point now)
-{
-    auto due = takeDue(now);
-
-    // looked at again for every picture, not only now and then
-    if (!due || !usableOrKeyNext())
-    {
-        return;
-    }
-
-    Frame& frame = due->frame;
-    const Pacer::Quality& quality = due->quality;
-
-    m_last = frame.image;
-
-    if (quality.scale < 1)
-    {
-        shrink(&frame, quality.scale);
-    }
-
-    if (!frame.image)
-    {
-        return end("capture");
-    }
-
-    const double pixels = double(frame.image->width()) * frame.image->height() / (1920.0 * 1080);
-
-    m_encoder->configure({ int(quality.bitrate * std::clamp(pixels, 0.5, 2.5)), quality.fps });
-
-    std::string why;
-    const auto encoded = m_encoder->encode(frame, due->key, &why);
-
-    // locked while it was encoded: the viewer does not get it, so the next must stand alone
-    if (!usableOrKeyNext())
-    {
-        return;
-    }
-
-    if (encoded && !encoded->data.empty())
-    {
-        return sendPacket(*encoded, frame.captured);
-    }
-
-    if (encoded)
-    {
-        return; // nothing visible changed
-    }
-
-    if (m_codec != Codec::H264)
-    {
-        return end("capture");
-    }
-
-    goOnWithTiles();
-}
-
-std::optional<HostSession::DuePicture> HostSession::takeDue(Clock::time_point now)
-{
-    const std::lock_guard lock(m_lock);
-
-    if (m_state != State::Live || !m_pacer || !m_pacer->maySend(now) || linkFull())
-    {
-        return std::nullopt;
-    }
-
-    DuePicture due;
-    due.quality = m_pacer->quality();
-    due.key = m_needKey;
-
-    if (m_slot)
-    {
-        due.frame = std::move(*m_slot);
-        m_slot.reset();
-        m_touchUps = m_codec == Codec::H264 ? 3 : 0;
-    }
-    else if (m_last && (due.key || (m_touchUps > 0 && now >= m_pacer->nextAt() + milliseconds(100))))
-    {
-        // an idle screen: a key frame that was asked for, or a sharper copy of the last picture
-        due.frame.image = m_last;
-        due.frame.captured = now;
-        m_touchUps = std::max(0, m_touchUps - 1); // none is left when a key frame was asked for
-    }
-    else
-    {
-        return std::nullopt;
-    }
-
-    m_needKey = false;
-    m_pacer->began(now);
-    return due;
-}
-
-bool HostSession::usableOrKeyNext()
-{
-    if (usable())
-    {
-        return true;
-    }
-
-    const std::lock_guard lock(m_lock);
-
-    m_needKey = true;
-    return false;
-}
-
-void HostSession::shrink(Frame* frame, double scale)
-{
-    const int width = std::max(2, int(frame->image->width() * scale) & ~1);
-    const int height = std::max(2, int(frame->image->height() * scale) & ~1);
-
-    frame->image = Picture::scaled(*frame->image, width, height);
-    frame->dirty.clear();
-}
-
-void HostSession::goOnWithTiles()
-{
-    const std::lock_guard lock(m_lock);
-
-    m_codec = m_tiles;
-    m_encoder = Codecs::encoder(m_tiles);
-    m_pacer = std::make_unique<Pacer>(m_viewerFps, false);
-    m_needKey = true;
-}
-
-void HostSession::sendPacket(const Packet& p, Clock::time_point captured)
-{
-    if (p.data.size() > M::kMaxVideo)
-    {
-        return end("capture");
-    }
-
-    const std::uint32_t frame = ++m_frame;
-
-    {
-        const std::lock_guard lock(m_lock);
-
-        m_pacer->sent(frame, Clock::now());
-        ++m_summary.frames;
-    }
-
-    const auto stamp =
-        std::uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(captured.time_since_epoch()).count());
-    for (std::size_t at = 0; at < p.data.size(); at += M::kChunk)
-    {
-        send(M::Video
-        {
-            frame,
-            p.codec,
-            p.key,
-            p.width,
-            p.height,
-            stamp,
-            std::uint32_t(p.data.size()),
-            std::uint32_t(at),
-            std::string_view(p.data).substr(at, M::kChunk)
-        });
-    }
 }
 
 } // namespace updraft::desk
