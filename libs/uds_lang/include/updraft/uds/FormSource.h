@@ -3,14 +3,14 @@
 // | Description: The custom pages and the `Requires` lines of a script as text: where each is and    |
 // |              what it says, and which lines to change to change it.                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/uds/FieldIR.h"
 #include "updraft/uds_lang/Export.h"
 
 #include <cstddef>
-#include <map>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -18,6 +18,8 @@
 
 namespace updraft::uds
 {
+
+class FormLines;
 
 // The custom pages and the `Requires` lines of a script as text: where each is and what it says, and which lines to
 // change to change it. The script stays the only source: every other line, comments included, is left as it is.
@@ -59,12 +61,15 @@ public:
         std::vector<std::string> lines;
     };
 
-    struct Change
+    struct UPDRAFT_UDS_LANG_EXPORT Change
     {
         std::string error;       // why it can't be done; "" when it can
         std::vector<Edit> edits; // by line, each line at most once
 
         bool ok() const { return error.empty(); }
+
+        static Change refused(std::string why);
+        static Change byHand(); // the script says it in a way a form can't change
     };
 
     explicit FormSource(std::string_view script); // UTF-8, lines ending in '\n'
@@ -91,49 +96,14 @@ public:
 
     static std::string apply(std::string_view script, const std::vector<Edit>& edits);
 
-private:
-    struct Line;
-    class Draft;
-    void read();
-    void readPage(int line);
-    void readField(int line, Page* page) const;
-    void readRequirement(int line);
-    std::string header(const char* command) const; // its value, as written
-    bool declared(const std::string& variable) const;
-    std::string freeVariable(const std::string& kind) const;
-    std::string freePageId() const;
-    std::string checkField(const FieldIR& f) const;
-    const Page* pageAt(int page) const;
-    const Field* fieldAt(int page, int field) const;
-    void declare(const std::string& variable, Draft* d) const;
-    void undeclare(const std::string& variable, Draft* d) const;
-    // Adds the line once for each time it declares the variable; false: can't tell, or something else declares it.
-    bool declarationsAt(int number, const std::string& variable, const Draft& d, std::vector<int>* declarations) const;
-    static std::string otherVariables(const Line& declaration, const std::string& variable);
-    std::string filledIn(std::string text) const; // once: what comes in may have more to fill in
-    void rename(const std::string& from, const std::string& to, Draft* d) const;
-
-    std::vector<Line> m_lines;
-    std::vector<Page> m_pages;
-    std::vector<Requirement> m_requirements;
-
-public:
     ~FormSource();
     FormSource(const FormSource&) = delete;
     FormSource& operator=(const FormSource&) = delete;
 
 private:
-    static std::string utf8(std::u16string_view s);
-    static bool nameChar(char16_t c);
-    static bool validName(const std::string& s);
-    static std::string quoted(const std::string& text);
-    static std::vector<std::size_t> references(std::u16string_view code, const std::string& variable);
-    static FormSource::Change refused(std::string why);
-    static std::string fieldText(const std::string& command, const FieldIR& f);
-    static bool readsBack(const std::string& line, const std::vector<std::string>& words);
-    static std::vector<std::string> wordsOf(const FieldIR& f);
-    static std::string requirementText(const std::string& command, const FormSource::Requirement& r);
-    static std::string checkRequirement(const FormSource::Requirement& r);
+    std::unique_ptr<const FormLines> m_lines;
+    std::vector<Page> m_pages;
+    std::vector<Requirement> m_requirements;
 };
 
 } // namespace updraft::uds
