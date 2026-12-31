@@ -1,5 +1,5 @@
 updraft_add_library(uds_lang STATIC_TWIN
-  SOURCES src/Diagnostic.cpp src/Instr.cpp src/Program.cpp src/ProgramJson.cpp src/Field.cpp src/CommandLine.cpp src/Strings.cpp src/SystemFolders.cpp src/Lexer.cpp src/IncludePath.cpp src/PreprocessResult.cpp src/Preprocessor.cpp src/Processor.cpp src/Str.cpp src/OpTable.cpp src/Compiler.cpp src/CorpusTap.cpp src/Names.cpp src/Patterns.cpp src/Target.cpp
+  SOURCES src/Diagnostic.cpp src/Instr.cpp src/Program.cpp src/ProgramJson.cpp src/Field.cpp src/CommandLine.cpp src/Strings.cpp src/SystemFolders.cpp src/Lexer.cpp src/IncludePath.cpp src/PreprocessResult.cpp src/Preprocessor.cpp src/Processor.cpp src/Str.cpp src/OpTable.cpp src/Compiler.cpp src/compile/LineReader.cpp src/compile/RequirementReader.cpp src/compile/ActivationReader.cpp src/compile/PageReader.cpp src/compile/HeaderReader.cpp src/compile/ConditionReader.cpp src/compile/CodeBlock.cpp src/compile/FlowReader.cpp src/compile/CommandReader.cpp src/compile/ReadOnlyCheck.cpp src/CorpusTap.cpp src/Names.cpp src/Patterns.cpp src/Target.cpp
           src/CorpusRecorder.cpp src/CorpusRecorder.h src/PayloadDisk.cpp src/PayloadFiles.cpp src/PayloadDisk.h src/PayloadFiles.h src/ScriptText.h src/ScriptWords.cpp src/Completion.cpp src/Outline.cpp src/FormSource.cpp
   PUBLIC_LIBS Updraft::base)
 
