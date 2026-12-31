@@ -3,6 +3,9 @@
 `cppherd` (https://github.com/jonfast565/cppherd, `cppherd check`, `cppherd fix`) applies the rules marked *tool* to the whole repository; the others are for whoever writes or reviews code.
 The test `conventions` runs `cppherd check` where cppherd is built, and says that it was skipped elsewhere.
 
+How large things may be is in `.cppherd.json`, and `cppherd check` holds it (*tool*): 1000 lines for a class with its methods, 80 methods, and 4 `#if` lines about the system in a file. What is over that is in `overLimit` with its size and the reason. It may shrink and not grow:
+who has to add to such a class makes a class of its own for that instead of raising the number.
+
 ## Files and classes
 1. One class, struct or enum per file, and the file has its name (*tool*). A nested type stays in its class.
 2. `Foo.cpp` has all methods of `Foo` (*tool*). Exceptions are in `.cppherd.json`, each with its reason.

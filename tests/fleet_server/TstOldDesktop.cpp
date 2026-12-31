@@ -175,6 +175,12 @@ class TstOldDesktop
                 set(key);
             };
 
+            currentEvents.macro = [this](const desk::Messages::MacroState& m)
+            {
+                pointer("macro " + std::string(m.running ? "running" : "over: " + m.reason) + ", steps " +
+                        std::to_string(m.steps));
+            };
+
             currentEvents.ended = [this](const std::string& r)
             {
                 const auto key = [&]
@@ -370,6 +376,10 @@ class TstOldDesktop
             else if (parts[0] == "key")
             {
                 press(parts);
+            }
+            else if (parts[0] == "macro") // its JSON behind it, or nothing: stops the one that plays
+            {
+                parts.size() > 1 ? session->playMacro(line.substr(6)) : session->stopMacro();
             }
             else if (parts[0] == "end")
             {
