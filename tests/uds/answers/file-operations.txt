@@ -1,0 +1,841 @@
+# operation, from, to: whether it worked, then what is gone (-) and new or changed (+)
+removeTree f.txt: yes	-f.txt 644 "hello\n"
+removeFileOrLink f.txt: yes	-f.txt 644 "hello\n"
+removeEmptyDir f.txt: no
+writeFile f.txt: yes	-f.txt 644 "hello\n"	+f.txt 644 "new\n"
+writeFileKeep f.txt: yes	-f.txt 644 "hello\n"	+f.txt 751 "new\n"
+ensureParent f.txt: no
+copyFile f.txt dest: no
+copyFile f.txt out.txt: yes	+out.txt 644 "hello\n"
+copyFile f.txt existing.txt: yes	-existing.txt 600 "previous"	+existing.txt 644 "hello\n"
+copyFile f.txt ro.txt: yes	-ro.txt 444 "ro"	+ro.txt 644 "hello\n"
+copyFile f.txt new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file 644 "hello\n"
+copyFile f.txt link-file: yes	-link-file -> f.txt	+link-file 644 "hello\n"
+copyFile f.txt dangling: yes	-dangling -> nowhere	+dangling 644 "hello\n"
+copyFile f.txt f.txt/x: no
+copyTree f.txt dest: no
+copyTree f.txt out.txt: yes	+out.txt 644 "hello\n"
+copyTree f.txt existing.txt: yes	-existing.txt 600 "previous"	+existing.txt 644 "hello\n"
+copyTree f.txt ro.txt: yes	-ro.txt 444 "ro"	+ro.txt 644 "hello\n"
+copyTree f.txt new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file 644 "hello\n"
+copyTree f.txt link-file: yes	-link-file -> f.txt	+link-file 644 "hello\n"
+copyTree f.txt dangling: yes	-dangling -> nowhere	+dangling 644 "hello\n"
+copyTree f.txt f.txt/x: no
+moveTree f.txt dest: no
+moveTree f.txt out.txt: yes	-f.txt 644 "hello\n"	+out.txt 644 "hello\n"
+moveTree f.txt existing.txt: yes	-existing.txt 600 "previous"	-f.txt 644 "hello\n"	+existing.txt 644 "hello\n"
+moveTree f.txt ro.txt: yes	-f.txt 644 "hello\n"	-ro.txt 444 "ro"	+ro.txt 644 "hello\n"
+moveTree f.txt new/deep/file: yes	-f.txt 644 "hello\n"	+new/ 755	+new/deep/ 755	+new/deep/file 644 "hello\n"
+moveTree f.txt link-file: yes	-f.txt 644 "hello\n"	-link-file -> f.txt	+link-file 644 "hello\n"
+moveTree f.txt dangling: yes	-dangling -> nowhere	-f.txt 644 "hello\n"	+dangling 644 "hello\n"
+moveTree f.txt f.txt/x: no
+installFile f.txt dest: no
+installFile f.txt out.txt: yes	+out.txt 644 "hello\n"
+installFile f.txt existing.txt: yes	-existing.txt 600 "previous"	+existing.txt 644 "hello\n"
+installFile f.txt ro.txt: no
+installFile f.txt new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file 644 "hello\n"
+installFile f.txt link-file: yes
+installFile f.txt dangling: yes	+nowhere 644 "hello\n"
+installFile f.txt f.txt/x: no
+installFileMode f.txt dest: no
+installFileMode f.txt out.txt: yes	+out.txt 700 "hello\n"
+installFileMode f.txt existing.txt: yes	-existing.txt 600 "previous"	+existing.txt 700 "hello\n"
+installFileMode f.txt ro.txt: no
+installFileMode f.txt new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file 700 "hello\n"
+installFileMode f.txt link-file: yes	-f.txt 644 "hello\n"	+f.txt 700 "hello\n"
+installFileMode f.txt dangling: yes	+nowhere 700 "hello\n"
+installFileMode f.txt f.txt/x: no
+installFileBadSum f.txt dest: no
+installFileBadSum f.txt out.txt: no
+installFileBadSum f.txt existing.txt: no
+installFileBadSum f.txt ro.txt: no
+installFileBadSum f.txt new/deep/file: no	+new/ 755	+new/deep/ 755
+installFileBadSum f.txt link-file: no
+installFileBadSum f.txt dangling: no
+installFileBadSum f.txt f.txt/x: no
+makeSymlink f.txt dest: no
+makeSymlink f.txt out.txt: yes	+out.txt -> f.txt
+makeSymlink f.txt existing.txt: no
+makeSymlink f.txt ro.txt: no
+makeSymlink f.txt new/deep/file: no
+makeSymlink f.txt link-file: no
+makeSymlink f.txt dangling: no
+makeSymlink f.txt f.txt/x: no
+rename f.txt dest: no
+rename f.txt out.txt: yes	-f.txt 644 "hello\n"	+out.txt 644 "hello\n"
+rename f.txt existing.txt: no
+rename f.txt ro.txt: no
+rename f.txt new/deep/file: no
+rename f.txt link-file: no
+rename f.txt dangling: yes	-dangling -> nowhere	-f.txt 644 "hello\n"	+dangling 644 "hello\n"
+rename f.txt f.txt/x: no
+removeTree x.sh: yes	-x.sh 755 "#!/bin/sh\n"
+removeFileOrLink x.sh: yes	-x.sh 755 "#!/bin/sh\n"
+removeEmptyDir x.sh: no
+writeFile x.sh: yes	-x.sh 755 "#!/bin/sh\n"	+x.sh 755 "new\n"
+writeFileKeep x.sh: yes	-x.sh 755 "#!/bin/sh\n"	+x.sh 751 "new\n"
+ensureParent x.sh: no
+copyFile x.sh dest: no
+copyFile x.sh out.txt: yes	+out.txt 755 "#!/bin/sh\n"
+copyFile x.sh existing.txt: yes	-existing.txt 600 "previous"	+existing.txt 755 "#!/bin/sh\n"
+copyFile x.sh ro.txt: yes	-ro.txt 444 "ro"	+ro.txt 755 "#!/bin/sh\n"
+copyFile x.sh new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file 755 "#!/bin/sh\n"
+copyFile x.sh link-file: yes	-link-file -> f.txt	+link-file 755 "#!/bin/sh\n"
+copyFile x.sh dangling: yes	-dangling -> nowhere	+dangling 755 "#!/bin/sh\n"
+copyFile x.sh f.txt/x: no
+copyTree x.sh dest: no
+copyTree x.sh out.txt: yes	+out.txt 755 "#!/bin/sh\n"
+copyTree x.sh existing.txt: yes	-existing.txt 600 "previous"	+existing.txt 755 "#!/bin/sh\n"
+copyTree x.sh ro.txt: yes	-ro.txt 444 "ro"	+ro.txt 755 "#!/bin/sh\n"
+copyTree x.sh new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file 755 "#!/bin/sh\n"
+copyTree x.sh link-file: yes	-link-file -> f.txt	+link-file 755 "#!/bin/sh\n"
+copyTree x.sh dangling: yes	-dangling -> nowhere	+dangling 755 "#!/bin/sh\n"
+copyTree x.sh f.txt/x: no
+moveTree x.sh dest: no
+moveTree x.sh out.txt: yes	-x.sh 755 "#!/bin/sh\n"	+out.txt 755 "#!/bin/sh\n"
+moveTree x.sh existing.txt: yes	-existing.txt 600 "previous"	-x.sh 755 "#!/bin/sh\n"	+existing.txt 755 "#!/bin/sh\n"
+moveTree x.sh ro.txt: yes	-ro.txt 444 "ro"	-x.sh 755 "#!/bin/sh\n"	+ro.txt 755 "#!/bin/sh\n"
+moveTree x.sh new/deep/file: yes	-x.sh 755 "#!/bin/sh\n"	+new/ 755	+new/deep/ 755	+new/deep/file 755 "#!/bin/sh\n"
+moveTree x.sh link-file: yes	-link-file -> f.txt	-x.sh 755 "#!/bin/sh\n"	+link-file 755 "#!/bin/sh\n"
+moveTree x.sh dangling: yes	-dangling -> nowhere	-x.sh 755 "#!/bin/sh\n"	+dangling 755 "#!/bin/sh\n"
+moveTree x.sh f.txt/x: no
+installFile x.sh dest: no
+installFile x.sh out.txt: yes	+out.txt 755 "#!/bin/sh\n"
+installFile x.sh existing.txt: yes	-existing.txt 600 "previous"	+existing.txt 755 "#!/bin/sh\n"
+installFile x.sh ro.txt: no
+installFile x.sh new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file 755 "#!/bin/sh\n"
+installFile x.sh link-file: yes	-f.txt 644 "hello\n"	+f.txt 755 "#!/bin/sh\n"
+installFile x.sh dangling: yes	+nowhere 755 "#!/bin/sh\n"
+installFile x.sh f.txt/x: no
+installFileMode x.sh dest: no
+installFileMode x.sh out.txt: no
+installFileMode x.sh existing.txt: no
+installFileMode x.sh ro.txt: no
+installFileMode x.sh new/deep/file: no	+new/ 755	+new/deep/ 755
+installFileMode x.sh link-file: no
+installFileMode x.sh dangling: no
+installFileMode x.sh f.txt/x: no
+installFileBadSum x.sh dest: no
+installFileBadSum x.sh out.txt: no
+installFileBadSum x.sh existing.txt: no
+installFileBadSum x.sh ro.txt: no
+installFileBadSum x.sh new/deep/file: no	+new/ 755	+new/deep/ 755
+installFileBadSum x.sh link-file: no
+installFileBadSum x.sh dangling: no
+installFileBadSum x.sh f.txt/x: no
+makeSymlink x.sh dest: no
+makeSymlink x.sh out.txt: yes	+out.txt -> f.txt
+makeSymlink x.sh existing.txt: no
+makeSymlink x.sh ro.txt: no
+makeSymlink x.sh new/deep/file: no
+makeSymlink x.sh link-file: no
+makeSymlink x.sh dangling: no
+makeSymlink x.sh f.txt/x: no
+rename x.sh dest: no
+rename x.sh out.txt: yes	-x.sh 755 "#!/bin/sh\n"	+out.txt 755 "#!/bin/sh\n"
+rename x.sh existing.txt: no
+rename x.sh ro.txt: no
+rename x.sh new/deep/file: no
+rename x.sh link-file: no
+rename x.sh dangling: yes	-dangling -> nowhere	-x.sh 755 "#!/bin/sh\n"	+dangling 755 "#!/bin/sh\n"
+rename x.sh f.txt/x: no
+removeTree ro.txt: yes	-ro.txt 444 "ro"
+removeFileOrLink ro.txt: yes	-ro.txt 444 "ro"
+removeEmptyDir ro.txt: no
+writeFile ro.txt: no
+writeFileKeep ro.txt: no
+ensureParent ro.txt: no
+copyFile ro.txt dest: no
+copyFile ro.txt out.txt: yes	+out.txt 444 "ro"
+copyFile ro.txt existing.txt: yes	-existing.txt 600 "previous"	+existing.txt 444 "ro"
+copyFile ro.txt ro.txt: yes
+copyFile ro.txt new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file 444 "ro"
+copyFile ro.txt link-file: yes	-link-file -> f.txt	+link-file 444 "ro"
+copyFile ro.txt dangling: yes	-dangling -> nowhere	+dangling 444 "ro"
+copyFile ro.txt f.txt/x: no
+copyTree ro.txt dest: no
+copyTree ro.txt out.txt: yes	+out.txt 444 "ro"
+copyTree ro.txt existing.txt: yes	-existing.txt 600 "previous"	+existing.txt 444 "ro"
+copyTree ro.txt ro.txt: yes
+copyTree ro.txt new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file 444 "ro"
+copyTree ro.txt link-file: yes	-link-file -> f.txt	+link-file 444 "ro"
+copyTree ro.txt dangling: yes	-dangling -> nowhere	+dangling 444 "ro"
+copyTree ro.txt f.txt/x: no
+moveTree ro.txt dest: no
+moveTree ro.txt out.txt: yes	-ro.txt 444 "ro"	+out.txt 444 "ro"
+moveTree ro.txt existing.txt: yes	-existing.txt 600 "previous"	-ro.txt 444 "ro"	+existing.txt 444 "ro"
+moveTree ro.txt ro.txt: yes
+moveTree ro.txt new/deep/file: yes	-ro.txt 444 "ro"	+new/ 755	+new/deep/ 755	+new/deep/file 444 "ro"
+moveTree ro.txt link-file: yes	-link-file -> f.txt	-ro.txt 444 "ro"	+link-file 444 "ro"
+moveTree ro.txt dangling: yes	-dangling -> nowhere	-ro.txt 444 "ro"	+dangling 444 "ro"
+moveTree ro.txt f.txt/x: no
+installFile ro.txt dest: no
+installFile ro.txt out.txt: yes	+out.txt 644 "ro"
+installFile ro.txt existing.txt: yes	-existing.txt 600 "previous"	+existing.txt 644 "ro"
+installFile ro.txt ro.txt: no
+installFile ro.txt new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file 644 "ro"
+installFile ro.txt link-file: yes	-f.txt 644 "hello\n"	+f.txt 644 "ro"
+installFile ro.txt dangling: yes	+nowhere 644 "ro"
+installFile ro.txt f.txt/x: no
+installFileMode ro.txt dest: no
+installFileMode ro.txt out.txt: no
+installFileMode ro.txt existing.txt: no
+installFileMode ro.txt ro.txt: no
+installFileMode ro.txt new/deep/file: no	+new/ 755	+new/deep/ 755
+installFileMode ro.txt link-file: no
+installFileMode ro.txt dangling: no
+installFileMode ro.txt f.txt/x: no
+installFileBadSum ro.txt dest: no
+installFileBadSum ro.txt out.txt: no
+installFileBadSum ro.txt existing.txt: no
+installFileBadSum ro.txt ro.txt: no
+installFileBadSum ro.txt new/deep/file: no	+new/ 755	+new/deep/ 755
+installFileBadSum ro.txt link-file: no
+installFileBadSum ro.txt dangling: no
+installFileBadSum ro.txt f.txt/x: no
+makeSymlink ro.txt dest: no
+makeSymlink ro.txt out.txt: yes	+out.txt -> f.txt
+makeSymlink ro.txt existing.txt: no
+makeSymlink ro.txt ro.txt: no
+makeSymlink ro.txt new/deep/file: no
+makeSymlink ro.txt link-file: no
+makeSymlink ro.txt dangling: no
+makeSymlink ro.txt f.txt/x: no
+rename ro.txt dest: no
+rename ro.txt out.txt: yes	-ro.txt 444 "ro"	+out.txt 444 "ro"
+rename ro.txt existing.txt: no
+rename ro.txt ro.txt: no
+rename ro.txt new/deep/file: no
+rename ro.txt link-file: no
+rename ro.txt dangling: yes	-dangling -> nowhere	-ro.txt 444 "ro"	+dangling 444 "ro"
+rename ro.txt f.txt/x: no
+removeTree d: yes	-d/ 755	-d/.hidden 644 "h"	-d/link-in -> d/one	-d/one 600 "1"	-d/sub/ 755	-d/sub/two 640 "22"
+removeFileOrLink d: no
+removeEmptyDir d: no
+writeFile d: no
+writeFileKeep d: no
+ensureParent d: yes
+copyFile d dest: no
+copyFile d out.txt: no
+copyFile d existing.txt: no
+copyFile d ro.txt: no
+copyFile d new/deep/file: no
+copyFile d link-file: no
+copyFile d dangling: no
+copyFile d f.txt/x: no
+copyTree d dest: yes	+dest/.hidden 644 "h"	+dest/link-in -> d/one	+dest/one 600 "1"	+dest/sub/ 755	+dest/sub/two 640 "22"
+copyTree d out.txt: yes	+out.txt/ 755	+out.txt/.hidden 644 "h"	+out.txt/link-in -> d/one	+out.txt/one 600 "1"	+out.txt/sub/ 755	+out.txt/sub/two 640 "22"
+copyTree d existing.txt: no
+copyTree d ro.txt: no
+copyTree d new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file/ 755	+new/deep/file/.hidden 644 "h"	+new/deep/file/link-in -> d/one	+new/deep/file/one 600 "1"	+new/deep/file/sub/ 755	+new/deep/file/sub/two 640 "22"
+copyTree d link-file: no
+copyTree d dangling: no
+copyTree d f.txt/x: no
+moveTree d dest: yes	-d/ 755	-d/.hidden 644 "h"	-d/link-in -> d/one	-d/one 600 "1"	-d/sub/ 755	-d/sub/two 640 "22"	+dest/.hidden 644 "h"	+dest/link-in -> d/one	+dest/one 600 "1"	+dest/sub/ 755	+dest/sub/two 640 "22"
+moveTree d out.txt: yes	-d/ 755	-d/.hidden 644 "h"	-d/link-in -> d/one	-d/one 600 "1"	-d/sub/ 755	-d/sub/two 640 "22"	+out.txt/ 755	+out.txt/.hidden 644 "h"	+out.txt/link-in -> d/one	+out.txt/one 600 "1"	+out.txt/sub/ 755	+out.txt/sub/two 640 "22"
+moveTree d existing.txt: no
+moveTree d ro.txt: no
+moveTree d new/deep/file: yes	-d/ 755	-d/.hidden 644 "h"	-d/link-in -> d/one	-d/one 600 "1"	-d/sub/ 755	-d/sub/two 640 "22"	+new/ 755	+new/deep/ 755	+new/deep/file/ 755	+new/deep/file/.hidden 644 "h"	+new/deep/file/link-in -> d/one	+new/deep/file/one 600 "1"	+new/deep/file/sub/ 755	+new/deep/file/sub/two 640 "22"
+moveTree d link-file: no
+moveTree d dangling: no
+moveTree d f.txt/x: no
+installFile d dest: no
+installFile d out.txt: no
+installFile d existing.txt: no
+installFile d ro.txt: no
+installFile d new/deep/file: no
+installFile d link-file: no
+installFile d dangling: no
+installFile d f.txt/x: no
+installFileMode d dest: no
+installFileMode d out.txt: no
+installFileMode d existing.txt: no
+installFileMode d ro.txt: no
+installFileMode d new/deep/file: no
+installFileMode d link-file: no
+installFileMode d dangling: no
+installFileMode d f.txt/x: no
+installFileBadSum d dest: no
+installFileBadSum d out.txt: no
+installFileBadSum d existing.txt: no
+installFileBadSum d ro.txt: no
+installFileBadSum d new/deep/file: no
+installFileBadSum d link-file: no
+installFileBadSum d dangling: no
+installFileBadSum d f.txt/x: no
+makeSymlink d dest: no
+makeSymlink d out.txt: yes	+out.txt -> f.txt
+makeSymlink d existing.txt: no
+makeSymlink d ro.txt: no
+makeSymlink d new/deep/file: no
+makeSymlink d link-file: no
+makeSymlink d dangling: no
+makeSymlink d f.txt/x: no
+rename d dest: no
+rename d out.txt: yes	-d/ 755	-d/.hidden 644 "h"	-d/link-in -> d/one	-d/one 600 "1"	-d/sub/ 755	-d/sub/two 640 "22"	+out.txt/ 755	+out.txt/.hidden 644 "h"	+out.txt/link-in -> d/one	+out.txt/one 600 "1"	+out.txt/sub/ 755	+out.txt/sub/two 640 "22"
+rename d existing.txt: no
+rename d ro.txt: no
+rename d new/deep/file: no
+rename d link-file: no
+rename d dangling: no
+rename d f.txt/x: no
+removeTree link-file: yes	-link-file -> f.txt
+removeFileOrLink link-file: yes	-link-file -> f.txt
+removeEmptyDir link-file: no
+writeFile link-file: yes	-f.txt 644 "hello\n"	+f.txt 644 "new\n"
+writeFileKeep link-file: yes	-f.txt 644 "hello\n"	+f.txt 751 "new\n"
+ensureParent link-file: no
+copyFile link-file dest: no
+copyFile link-file out.txt: yes	+out.txt 644 "hello\n"
+copyFile link-file existing.txt: yes	-existing.txt 600 "previous"	+existing.txt 644 "hello\n"
+copyFile link-file ro.txt: yes	-ro.txt 444 "ro"	+ro.txt 644 "hello\n"
+copyFile link-file new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file 644 "hello\n"
+copyFile link-file link-file: yes	-link-file -> f.txt	+link-file 644 "hello\n"
+copyFile link-file dangling: yes	-dangling -> nowhere	+dangling 644 "hello\n"
+copyFile link-file f.txt/x: no
+copyTree link-file dest: yes	-dest/ 755	-dest/old 644 "old"	+dest -> f.txt
+copyTree link-file out.txt: yes	+out.txt -> f.txt
+copyTree link-file existing.txt: yes	-existing.txt 600 "previous"	+existing.txt -> f.txt
+copyTree link-file ro.txt: yes	-ro.txt 444 "ro"	+ro.txt -> f.txt
+copyTree link-file new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file -> f.txt
+copyTree link-file link-file: yes
+copyTree link-file dangling: yes	-dangling -> nowhere	+dangling -> f.txt
+copyTree link-file f.txt/x: no
+moveTree link-file dest: yes	-dest/ 755	-dest/old 644 "old"	-link-file -> f.txt	+dest -> f.txt
+moveTree link-file out.txt: yes	-link-file -> f.txt	+out.txt -> f.txt
+moveTree link-file existing.txt: yes	-existing.txt 600 "previous"	-link-file -> f.txt	+existing.txt -> f.txt
+moveTree link-file ro.txt: yes	-link-file -> f.txt	-ro.txt 444 "ro"	+ro.txt -> f.txt
+moveTree link-file new/deep/file: yes	-link-file -> f.txt	+new/ 755	+new/deep/ 755	+new/deep/file -> f.txt
+moveTree link-file link-file: yes
+moveTree link-file dangling: yes	-dangling -> nowhere	-link-file -> f.txt	+dangling -> f.txt
+moveTree link-file f.txt/x: no
+installFile link-file dest: no
+installFile link-file out.txt: yes	+out.txt 644 "hello\n"
+installFile link-file existing.txt: yes	-existing.txt 600 "previous"	+existing.txt 644 "hello\n"
+installFile link-file ro.txt: no
+installFile link-file new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file 644 "hello\n"
+installFile link-file link-file: yes
+installFile link-file dangling: yes	+nowhere 644 "hello\n"
+installFile link-file f.txt/x: no
+installFileMode link-file dest: no
+installFileMode link-file out.txt: yes	+out.txt 700 "hello\n"
+installFileMode link-file existing.txt: yes	-existing.txt 600 "previous"	+existing.txt 700 "hello\n"
+installFileMode link-file ro.txt: no
+installFileMode link-file new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file 700 "hello\n"
+installFileMode link-file link-file: yes	-f.txt 644 "hello\n"	+f.txt 700 "hello\n"
+installFileMode link-file dangling: yes	+nowhere 700 "hello\n"
+installFileMode link-file f.txt/x: no
+installFileBadSum link-file dest: no
+installFileBadSum link-file out.txt: no
+installFileBadSum link-file existing.txt: no
+installFileBadSum link-file ro.txt: no
+installFileBadSum link-file new/deep/file: no	+new/ 755	+new/deep/ 755
+installFileBadSum link-file link-file: no
+installFileBadSum link-file dangling: no
+installFileBadSum link-file f.txt/x: no
+makeSymlink link-file dest: no
+makeSymlink link-file out.txt: yes	+out.txt -> f.txt
+makeSymlink link-file existing.txt: no
+makeSymlink link-file ro.txt: no
+makeSymlink link-file new/deep/file: no
+makeSymlink link-file link-file: no
+makeSymlink link-file dangling: no
+makeSymlink link-file f.txt/x: no
+rename link-file dest: no
+rename link-file out.txt: yes	-link-file -> f.txt	+out.txt -> f.txt
+rename link-file existing.txt: no
+rename link-file ro.txt: no
+rename link-file new/deep/file: no
+rename link-file link-file: no
+rename link-file dangling: yes	-dangling -> nowhere	-link-file -> f.txt	+dangling -> f.txt
+rename link-file f.txt/x: no
+removeTree link-dir: yes	-link-dir -> d
+removeFileOrLink link-dir: yes	-link-dir -> d
+removeEmptyDir link-dir: no
+writeFile link-dir: no
+writeFileKeep link-dir: no
+ensureParent link-dir: yes
+copyFile link-dir dest: no
+copyFile link-dir out.txt: no
+copyFile link-dir existing.txt: no
+copyFile link-dir ro.txt: no
+copyFile link-dir new/deep/file: no
+copyFile link-dir link-file: no
+copyFile link-dir dangling: no
+copyFile link-dir f.txt/x: no
+copyTree link-dir dest: yes	-dest/ 755	-dest/old 644 "old"	+dest -> d
+copyTree link-dir out.txt: yes	+out.txt -> d
+copyTree link-dir existing.txt: yes	-existing.txt 600 "previous"	+existing.txt -> d
+copyTree link-dir ro.txt: yes	-ro.txt 444 "ro"	+ro.txt -> d
+copyTree link-dir new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file -> d
+copyTree link-dir link-file: yes	-link-file -> f.txt	+link-file -> d
+copyTree link-dir dangling: yes	-dangling -> nowhere	+dangling -> d
+copyTree link-dir f.txt/x: no
+moveTree link-dir dest: yes	-dest/ 755	-dest/old 644 "old"	-link-dir -> d	+dest -> d
+moveTree link-dir out.txt: yes	-link-dir -> d	+out.txt -> d
+moveTree link-dir existing.txt: yes	-existing.txt 600 "previous"	-link-dir -> d	+existing.txt -> d
+moveTree link-dir ro.txt: yes	-link-dir -> d	-ro.txt 444 "ro"	+ro.txt -> d
+moveTree link-dir new/deep/file: yes	-link-dir -> d	+new/ 755	+new/deep/ 755	+new/deep/file -> d
+moveTree link-dir link-file: yes	-link-dir -> d	-link-file -> f.txt	+link-file -> d
+moveTree link-dir dangling: yes	-dangling -> nowhere	-link-dir -> d	+dangling -> d
+moveTree link-dir f.txt/x: no
+installFile link-dir dest: no
+installFile link-dir out.txt: no
+installFile link-dir existing.txt: no
+installFile link-dir ro.txt: no
+installFile link-dir new/deep/file: no
+installFile link-dir link-file: no
+installFile link-dir dangling: no
+installFile link-dir f.txt/x: no
+installFileMode link-dir dest: no
+installFileMode link-dir out.txt: no
+installFileMode link-dir existing.txt: no
+installFileMode link-dir ro.txt: no
+installFileMode link-dir new/deep/file: no
+installFileMode link-dir link-file: no
+installFileMode link-dir dangling: no
+installFileMode link-dir f.txt/x: no
+installFileBadSum link-dir dest: no
+installFileBadSum link-dir out.txt: no
+installFileBadSum link-dir existing.txt: no
+installFileBadSum link-dir ro.txt: no
+installFileBadSum link-dir new/deep/file: no
+installFileBadSum link-dir link-file: no
+installFileBadSum link-dir dangling: no
+installFileBadSum link-dir f.txt/x: no
+makeSymlink link-dir dest: no
+makeSymlink link-dir out.txt: yes	+out.txt -> f.txt
+makeSymlink link-dir existing.txt: no
+makeSymlink link-dir ro.txt: no
+makeSymlink link-dir new/deep/file: no
+makeSymlink link-dir link-file: no
+makeSymlink link-dir dangling: no
+makeSymlink link-dir f.txt/x: no
+rename link-dir dest: no
+rename link-dir out.txt: yes	-link-dir -> d	+out.txt -> d
+rename link-dir existing.txt: no
+rename link-dir ro.txt: no
+rename link-dir new/deep/file: no
+rename link-dir link-file: no
+rename link-dir dangling: yes	-dangling -> nowhere	-link-dir -> d	+dangling -> d
+rename link-dir f.txt/x: no
+removeTree dangling: yes	-dangling -> nowhere
+removeFileOrLink dangling: yes	-dangling -> nowhere
+removeEmptyDir dangling: no
+writeFile dangling: yes	+nowhere 644 "new\n"
+writeFileKeep dangling: yes	+nowhere 751 "new\n"
+ensureParent dangling: no
+copyFile dangling dest: no
+copyFile dangling out.txt: no
+copyFile dangling existing.txt: no
+copyFile dangling ro.txt: no
+copyFile dangling new/deep/file: no
+copyFile dangling link-file: no
+copyFile dangling dangling: no
+copyFile dangling f.txt/x: no
+copyTree dangling dest: yes	-dest/ 755	-dest/old 644 "old"	+dest -> nowhere
+copyTree dangling out.txt: yes	+out.txt -> nowhere
+copyTree dangling existing.txt: yes	-existing.txt 600 "previous"	+existing.txt -> nowhere
+copyTree dangling ro.txt: yes	-ro.txt 444 "ro"	+ro.txt -> nowhere
+copyTree dangling new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file -> nowhere
+copyTree dangling link-file: yes	-link-file -> f.txt	+link-file -> nowhere
+copyTree dangling dangling: yes
+copyTree dangling f.txt/x: no
+moveTree dangling dest: yes	-dangling -> nowhere	-dest/ 755	-dest/old 644 "old"	+dest -> nowhere
+moveTree dangling out.txt: yes	-dangling -> nowhere	+out.txt -> nowhere
+moveTree dangling existing.txt: yes	-dangling -> nowhere	-existing.txt 600 "previous"	+existing.txt -> nowhere
+moveTree dangling ro.txt: yes	-dangling -> nowhere	-ro.txt 444 "ro"	+ro.txt -> nowhere
+moveTree dangling new/deep/file: yes	-dangling -> nowhere	+new/ 755	+new/deep/ 755	+new/deep/file -> nowhere
+moveTree dangling link-file: yes	-dangling -> nowhere	-link-file -> f.txt	+link-file -> nowhere
+moveTree dangling dangling: yes
+moveTree dangling f.txt/x: no
+installFile dangling dest: no
+installFile dangling out.txt: no
+installFile dangling existing.txt: no
+installFile dangling ro.txt: no
+installFile dangling new/deep/file: no
+installFile dangling link-file: no
+installFile dangling dangling: no
+installFile dangling f.txt/x: no
+installFileMode dangling dest: no
+installFileMode dangling out.txt: no
+installFileMode dangling existing.txt: no
+installFileMode dangling ro.txt: no
+installFileMode dangling new/deep/file: no
+installFileMode dangling link-file: no
+installFileMode dangling dangling: no
+installFileMode dangling f.txt/x: no
+installFileBadSum dangling dest: no
+installFileBadSum dangling out.txt: no
+installFileBadSum dangling existing.txt: no
+installFileBadSum dangling ro.txt: no
+installFileBadSum dangling new/deep/file: no
+installFileBadSum dangling link-file: no
+installFileBadSum dangling dangling: no
+installFileBadSum dangling f.txt/x: no
+makeSymlink dangling dest: no
+makeSymlink dangling out.txt: yes	+out.txt -> f.txt
+makeSymlink dangling existing.txt: no
+makeSymlink dangling ro.txt: no
+makeSymlink dangling new/deep/file: no
+makeSymlink dangling link-file: no
+makeSymlink dangling dangling: no
+makeSymlink dangling f.txt/x: no
+rename dangling dest: no
+rename dangling out.txt: yes	-dangling -> nowhere	+out.txt -> nowhere
+rename dangling existing.txt: no
+rename dangling ro.txt: no
+rename dangling new/deep/file: no
+rename dangling link-file: no
+rename dangling dangling: yes
+rename dangling f.txt/x: no
+removeTree missing: yes
+removeFileOrLink missing: no
+removeEmptyDir missing: no
+writeFile missing: yes	+missing 644 "new\n"
+writeFileKeep missing: yes	+missing 751 "new\n"
+ensureParent missing: yes	+missing/ 755
+copyFile missing dest: no
+copyFile missing out.txt: no
+copyFile missing existing.txt: no
+copyFile missing ro.txt: no
+copyFile missing new/deep/file: no
+copyFile missing link-file: no
+copyFile missing dangling: no
+copyFile missing f.txt/x: no
+copyTree missing dest: no
+copyTree missing out.txt: no
+copyTree missing existing.txt: no
+copyTree missing ro.txt: no
+copyTree missing new/deep/file: no
+copyTree missing link-file: no
+copyTree missing dangling: no
+copyTree missing f.txt/x: no
+moveTree missing dest: no
+moveTree missing out.txt: no
+moveTree missing existing.txt: no
+moveTree missing ro.txt: no
+moveTree missing new/deep/file: no
+moveTree missing link-file: no
+moveTree missing dangling: no
+moveTree missing f.txt/x: no
+installFile missing dest: no
+installFile missing out.txt: no
+installFile missing existing.txt: no
+installFile missing ro.txt: no
+installFile missing new/deep/file: no
+installFile missing link-file: no
+installFile missing dangling: no
+installFile missing f.txt/x: no
+installFileMode missing dest: no
+installFileMode missing out.txt: no
+installFileMode missing existing.txt: no
+installFileMode missing ro.txt: no
+installFileMode missing new/deep/file: no
+installFileMode missing link-file: no
+installFileMode missing dangling: no
+installFileMode missing f.txt/x: no
+installFileBadSum missing dest: no
+installFileBadSum missing out.txt: no
+installFileBadSum missing existing.txt: no
+installFileBadSum missing ro.txt: no
+installFileBadSum missing new/deep/file: no
+installFileBadSum missing link-file: no
+installFileBadSum missing dangling: no
+installFileBadSum missing f.txt/x: no
+makeSymlink missing dest: no
+makeSymlink missing out.txt: yes	+out.txt -> f.txt
+makeSymlink missing existing.txt: no
+makeSymlink missing ro.txt: no
+makeSymlink missing new/deep/file: no
+makeSymlink missing link-file: no
+makeSymlink missing dangling: no
+makeSymlink missing f.txt/x: no
+rename missing dest: no
+rename missing out.txt: no
+rename missing existing.txt: no
+rename missing ro.txt: no
+rename missing new/deep/file: no
+rename missing link-file: no
+rename missing dangling: no
+rename missing f.txt/x: no
+removeTree dest: yes	-dest/ 755	-dest/old 644 "old"
+removeFileOrLink dest: no
+removeEmptyDir dest: no
+writeFile dest: no
+writeFileKeep dest: no
+ensureParent dest: yes
+copyFile dest dest: no
+copyFile dest out.txt: no
+copyFile dest existing.txt: no
+copyFile dest ro.txt: no
+copyFile dest new/deep/file: no
+copyFile dest link-file: no
+copyFile dest dangling: no
+copyFile dest f.txt/x: no
+copyTree dest dest: yes
+copyTree dest out.txt: yes	+out.txt/ 755	+out.txt/old 644 "old"
+copyTree dest existing.txt: no
+copyTree dest ro.txt: no
+copyTree dest new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file/ 755	+new/deep/file/old 644 "old"
+copyTree dest link-file: no
+copyTree dest dangling: no
+copyTree dest f.txt/x: no
+moveTree dest dest: yes
+moveTree dest out.txt: yes	-dest/ 755	-dest/old 644 "old"	+out.txt/ 755	+out.txt/old 644 "old"
+moveTree dest existing.txt: no
+moveTree dest ro.txt: no
+moveTree dest new/deep/file: yes	-dest/ 755	-dest/old 644 "old"	+new/ 755	+new/deep/ 755	+new/deep/file/ 755	+new/deep/file/old 644 "old"
+moveTree dest link-file: no
+moveTree dest dangling: no
+moveTree dest f.txt/x: no
+installFile dest dest: no
+installFile dest out.txt: no
+installFile dest existing.txt: no
+installFile dest ro.txt: no
+installFile dest new/deep/file: no
+installFile dest link-file: no
+installFile dest dangling: no
+installFile dest f.txt/x: no
+installFileMode dest dest: no
+installFileMode dest out.txt: no
+installFileMode dest existing.txt: no
+installFileMode dest ro.txt: no
+installFileMode dest new/deep/file: no
+installFileMode dest link-file: no
+installFileMode dest dangling: no
+installFileMode dest f.txt/x: no
+installFileBadSum dest dest: no
+installFileBadSum dest out.txt: no
+installFileBadSum dest existing.txt: no
+installFileBadSum dest ro.txt: no
+installFileBadSum dest new/deep/file: no
+installFileBadSum dest link-file: no
+installFileBadSum dest dangling: no
+installFileBadSum dest f.txt/x: no
+makeSymlink dest dest: no
+makeSymlink dest out.txt: yes	+out.txt -> f.txt
+makeSymlink dest existing.txt: no
+makeSymlink dest ro.txt: no
+makeSymlink dest new/deep/file: no
+makeSymlink dest link-file: no
+makeSymlink dest dangling: no
+makeSymlink dest f.txt/x: no
+rename dest dest: no
+rename dest out.txt: yes	-dest/ 755	-dest/old 644 "old"	+out.txt/ 755	+out.txt/old 644 "old"
+rename dest existing.txt: no
+rename dest ro.txt: no
+rename dest new/deep/file: no
+rename dest link-file: no
+rename dest dangling: no
+rename dest f.txt/x: no
+removeTree existing.txt: yes	-existing.txt 600 "previous"
+removeFileOrLink existing.txt: yes	-existing.txt 600 "previous"
+removeEmptyDir existing.txt: no
+writeFile existing.txt: yes	-existing.txt 600 "previous"	+existing.txt 600 "new\n"
+writeFileKeep existing.txt: yes	-existing.txt 600 "previous"	+existing.txt 751 "new\n"
+ensureParent existing.txt: no
+copyFile existing.txt dest: no
+copyFile existing.txt out.txt: yes	+out.txt 600 "previous"
+copyFile existing.txt existing.txt: yes
+copyFile existing.txt ro.txt: yes	-ro.txt 444 "ro"	+ro.txt 600 "previous"
+copyFile existing.txt new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file 600 "previous"
+copyFile existing.txt link-file: yes	-link-file -> f.txt	+link-file 600 "previous"
+copyFile existing.txt dangling: yes	-dangling -> nowhere	+dangling 600 "previous"
+copyFile existing.txt f.txt/x: no
+copyTree existing.txt dest: no
+copyTree existing.txt out.txt: yes	+out.txt 600 "previous"
+copyTree existing.txt existing.txt: yes
+copyTree existing.txt ro.txt: yes	-ro.txt 444 "ro"	+ro.txt 600 "previous"
+copyTree existing.txt new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file 600 "previous"
+copyTree existing.txt link-file: yes	-link-file -> f.txt	+link-file 600 "previous"
+copyTree existing.txt dangling: yes	-dangling -> nowhere	+dangling 600 "previous"
+copyTree existing.txt f.txt/x: no
+moveTree existing.txt dest: no
+moveTree existing.txt out.txt: yes	-existing.txt 600 "previous"	+out.txt 600 "previous"
+moveTree existing.txt existing.txt: yes
+moveTree existing.txt ro.txt: yes	-existing.txt 600 "previous"	-ro.txt 444 "ro"	+ro.txt 600 "previous"
+moveTree existing.txt new/deep/file: yes	-existing.txt 600 "previous"	+new/ 755	+new/deep/ 755	+new/deep/file 600 "previous"
+moveTree existing.txt link-file: yes	-existing.txt 600 "previous"	-link-file -> f.txt	+link-file 600 "previous"
+moveTree existing.txt dangling: yes	-dangling -> nowhere	-existing.txt 600 "previous"	+dangling 600 "previous"
+moveTree existing.txt f.txt/x: no
+installFile existing.txt dest: no
+installFile existing.txt out.txt: yes	+out.txt 600 "previous"
+installFile existing.txt existing.txt: yes
+installFile existing.txt ro.txt: no
+installFile existing.txt new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file 600 "previous"
+installFile existing.txt link-file: yes	-f.txt 644 "hello\n"	+f.txt 600 "previous"
+installFile existing.txt dangling: yes	+nowhere 600 "previous"
+installFile existing.txt f.txt/x: no
+installFileMode existing.txt dest: no
+installFileMode existing.txt out.txt: no
+installFileMode existing.txt existing.txt: no
+installFileMode existing.txt ro.txt: no
+installFileMode existing.txt new/deep/file: no	+new/ 755	+new/deep/ 755
+installFileMode existing.txt link-file: no
+installFileMode existing.txt dangling: no
+installFileMode existing.txt f.txt/x: no
+installFileBadSum existing.txt dest: no
+installFileBadSum existing.txt out.txt: no
+installFileBadSum existing.txt existing.txt: no
+installFileBadSum existing.txt ro.txt: no
+installFileBadSum existing.txt new/deep/file: no	+new/ 755	+new/deep/ 755
+installFileBadSum existing.txt link-file: no
+installFileBadSum existing.txt dangling: no
+installFileBadSum existing.txt f.txt/x: no
+makeSymlink existing.txt dest: no
+makeSymlink existing.txt out.txt: yes	+out.txt -> f.txt
+makeSymlink existing.txt existing.txt: no
+makeSymlink existing.txt ro.txt: no
+makeSymlink existing.txt new/deep/file: no
+makeSymlink existing.txt link-file: no
+makeSymlink existing.txt dangling: no
+makeSymlink existing.txt f.txt/x: no
+rename existing.txt dest: no
+rename existing.txt out.txt: yes	-existing.txt 600 "previous"	+out.txt 600 "previous"
+rename existing.txt existing.txt: no
+rename existing.txt ro.txt: no
+rename existing.txt new/deep/file: no
+rename existing.txt link-file: no
+rename existing.txt dangling: yes	-dangling -> nowhere	-existing.txt 600 "previous"	+dangling 600 "previous"
+rename existing.txt f.txt/x: no
+removeTree new/deep/file: yes
+removeFileOrLink new/deep/file: no
+removeEmptyDir new/deep/file: no
+writeFile new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file 644 "new\n"
+writeFileKeep new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file 751 "new\n"
+ensureParent new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file/ 755
+copyFile new/deep/file dest: no
+copyFile new/deep/file out.txt: no
+copyFile new/deep/file existing.txt: no
+copyFile new/deep/file ro.txt: no
+copyFile new/deep/file new/deep/file: no
+copyFile new/deep/file link-file: no
+copyFile new/deep/file dangling: no
+copyFile new/deep/file f.txt/x: no
+copyTree new/deep/file dest: no
+copyTree new/deep/file out.txt: no
+copyTree new/deep/file existing.txt: no
+copyTree new/deep/file ro.txt: no
+copyTree new/deep/file new/deep/file: no
+copyTree new/deep/file link-file: no
+copyTree new/deep/file dangling: no
+copyTree new/deep/file f.txt/x: no
+moveTree new/deep/file dest: no
+moveTree new/deep/file out.txt: no
+moveTree new/deep/file existing.txt: no
+moveTree new/deep/file ro.txt: no
+moveTree new/deep/file new/deep/file: no
+moveTree new/deep/file link-file: no
+moveTree new/deep/file dangling: no
+moveTree new/deep/file f.txt/x: no
+installFile new/deep/file dest: no
+installFile new/deep/file out.txt: no
+installFile new/deep/file existing.txt: no
+installFile new/deep/file ro.txt: no
+installFile new/deep/file new/deep/file: no
+installFile new/deep/file link-file: no
+installFile new/deep/file dangling: no
+installFile new/deep/file f.txt/x: no
+installFileMode new/deep/file dest: no
+installFileMode new/deep/file out.txt: no
+installFileMode new/deep/file existing.txt: no
+installFileMode new/deep/file ro.txt: no
+installFileMode new/deep/file new/deep/file: no
+installFileMode new/deep/file link-file: no
+installFileMode new/deep/file dangling: no
+installFileMode new/deep/file f.txt/x: no
+installFileBadSum new/deep/file dest: no
+installFileBadSum new/deep/file out.txt: no
+installFileBadSum new/deep/file existing.txt: no
+installFileBadSum new/deep/file ro.txt: no
+installFileBadSum new/deep/file new/deep/file: no
+installFileBadSum new/deep/file link-file: no
+installFileBadSum new/deep/file dangling: no
+installFileBadSum new/deep/file f.txt/x: no
+makeSymlink new/deep/file dest: no
+makeSymlink new/deep/file out.txt: yes	+out.txt -> f.txt
+makeSymlink new/deep/file existing.txt: no
+makeSymlink new/deep/file ro.txt: no
+makeSymlink new/deep/file new/deep/file: no
+makeSymlink new/deep/file link-file: no
+makeSymlink new/deep/file dangling: no
+makeSymlink new/deep/file f.txt/x: no
+rename new/deep/file dest: no
+rename new/deep/file out.txt: no
+rename new/deep/file existing.txt: no
+rename new/deep/file ro.txt: no
+rename new/deep/file new/deep/file: no
+rename new/deep/file link-file: no
+rename new/deep/file dangling: no
+rename new/deep/file f.txt/x: no
+removeTree d/link-in: yes	-d/link-in -> d/one
+removeFileOrLink d/link-in: yes	-d/link-in -> d/one
+removeEmptyDir d/link-in: no
+writeFile d/link-in: no
+writeFileKeep d/link-in: no
+ensureParent d/link-in: no
+copyFile d/link-in dest: no
+copyFile d/link-in out.txt: no
+copyFile d/link-in existing.txt: no
+copyFile d/link-in ro.txt: no
+copyFile d/link-in new/deep/file: no
+copyFile d/link-in link-file: no
+copyFile d/link-in dangling: no
+copyFile d/link-in f.txt/x: no
+copyTree d/link-in dest: yes	-dest/ 755	-dest/old 644 "old"	+dest -> d/one
+copyTree d/link-in out.txt: yes	+out.txt -> d/one
+copyTree d/link-in existing.txt: yes	-existing.txt 600 "previous"	+existing.txt -> d/one
+copyTree d/link-in ro.txt: yes	-ro.txt 444 "ro"	+ro.txt -> d/one
+copyTree d/link-in new/deep/file: yes	+new/ 755	+new/deep/ 755	+new/deep/file -> d/one
+copyTree d/link-in link-file: yes	-link-file -> f.txt	+link-file -> d/one
+copyTree d/link-in dangling: yes	-dangling -> nowhere	+dangling -> d/one
+copyTree d/link-in f.txt/x: no
+moveTree d/link-in dest: yes	-d/link-in -> d/one	-dest/ 755	-dest/old 644 "old"	+dest -> d/one
+moveTree d/link-in out.txt: yes	-d/link-in -> d/one	+out.txt -> d/one
+moveTree d/link-in existing.txt: yes	-d/link-in -> d/one	-existing.txt 600 "previous"	+existing.txt -> d/one
+moveTree d/link-in ro.txt: yes	-d/link-in -> d/one	-ro.txt 444 "ro"	+ro.txt -> d/one
+moveTree d/link-in new/deep/file: yes	-d/link-in -> d/one	+new/ 755	+new/deep/ 755	+new/deep/file -> d/one
+moveTree d/link-in link-file: yes	-d/link-in -> d/one	-link-file -> f.txt	+link-file -> d/one
+moveTree d/link-in dangling: yes	-d/link-in -> d/one	-dangling -> nowhere	+dangling -> d/one
+moveTree d/link-in f.txt/x: no
+installFile d/link-in dest: no
+installFile d/link-in out.txt: no
+installFile d/link-in existing.txt: no
+installFile d/link-in ro.txt: no
+installFile d/link-in new/deep/file: no
+installFile d/link-in link-file: no
+installFile d/link-in dangling: no
+installFile d/link-in f.txt/x: no
+installFileMode d/link-in dest: no
+installFileMode d/link-in out.txt: no
+installFileMode d/link-in existing.txt: no
+installFileMode d/link-in ro.txt: no
+installFileMode d/link-in new/deep/file: no
+installFileMode d/link-in link-file: no
+installFileMode d/link-in dangling: no
+installFileMode d/link-in f.txt/x: no
+installFileBadSum d/link-in dest: no
+installFileBadSum d/link-in out.txt: no
+installFileBadSum d/link-in existing.txt: no
+installFileBadSum d/link-in ro.txt: no
+installFileBadSum d/link-in new/deep/file: no
+installFileBadSum d/link-in link-file: no
+installFileBadSum d/link-in dangling: no
+installFileBadSum d/link-in f.txt/x: no
+makeSymlink d/link-in dest: no
+makeSymlink d/link-in out.txt: yes	+out.txt -> f.txt
+makeSymlink d/link-in existing.txt: no
+makeSymlink d/link-in ro.txt: no
+makeSymlink d/link-in new/deep/file: no
+makeSymlink d/link-in link-file: no
+makeSymlink d/link-in dangling: no
+makeSymlink d/link-in f.txt/x: no
+rename d/link-in dest: no
+rename d/link-in out.txt: yes	-d/link-in -> d/one	+out.txt -> d/one
+rename d/link-in existing.txt: no
+rename d/link-in ro.txt: no
+rename d/link-in new/deep/file: no
+rename d/link-in link-file: no
+rename d/link-in dangling: yes	-d/link-in -> d/one	-dangling -> nowhere	+dangling -> d/one
+rename d/link-in f.txt/x: no

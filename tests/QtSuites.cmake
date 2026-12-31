@@ -22,7 +22,7 @@ updraft_add_test(tst_base_fstime_qt QT QT_APP SOURCES parity/base/TstBaseFsTime.
 updraft_add_test(tst_base_crypto_qt QT QT_APP SOURCES parity/base/TstBaseCrypto.cpp LIBS Updraft::base)
 updraft_add_test(tst_base_url_qt QT QT_APP SOURCES parity/base/TstBaseUrl.cpp LIBS Updraft::base Qt6::Core)
 updraft_add_test(tst_rule_parity_qt QT QT_APP SOURCES parity/fleet/TstRuleParity.cpp LIBS Updraft::fleet Updraft::qt_convert)
-updraft_add_qt_test(tst_qt_convert SOURCES gui/qt_convert/TstQtJson.cpp LIBS Updraft::qt_convert)
+updraft_add_qt_test(tst_qt_convert SOURCES gui/qt_convert/TstQtJson.cpp gui/qt_convert/TstQtVersion.cpp LIBS Updraft::qt_convert)
 target_compile_definitions(tst_qt_convert PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 updraft_add_qt_test(tst_qt_ipc SOURCES gui/ipc/Loops.cpp gui/ipc/QtLoop.cpp gui/ipc/TstIpcServer.cpp LIBS Updraft::ipc Updraft::io_qt)
 if(WIN32)

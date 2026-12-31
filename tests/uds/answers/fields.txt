@@ -1,0 +1,210 @@
+# kind, required, pattern or choices, what was typed, what is kept or why it is refused
+text	-		""	""
+text	-		" "	" "
+text	-		"on"	"on"
+text	-		"OFF"	"OFF"
+text	-		" Yes "	" Yes "
+text	-		"no"	"no"
+text	-		"true"	"true"
+text	-		"1"	"1"
+text	-		"0"	"0"
+text	-		"a"	"a"
+text	-		"b"	"b"
+text	-		"80"	"80"
+text	-		" 80\t"	no: contains a control character
+text	-		"x y"	"x y"
+text	-		"a|b"	"a|b"
+text	-		"%1"	"%1"
+text	-		"é"	"é"
+text	-		" a "	" a "
+text	-		"K"	"K"
+text	-		"ＯＮ"	"ＯＮ"
+text	-		"a\nb"	no: contains a control character
+text	-		""	no: contains a control character
+text	-		"\u0001"	no: contains a control character
+text	required		""	no: is required
+text	required		" "	no: is required
+text	required		"on"	"on"
+text	required		"OFF"	"OFF"
+text	required		" Yes "	" Yes "
+text	required		"no"	"no"
+text	required		"true"	"true"
+text	required		"1"	"1"
+text	required		"0"	"0"
+text	required		"a"	"a"
+text	required		"b"	"b"
+text	required		"80"	"80"
+text	required		" 80\t"	no: contains a control character
+text	required		"x y"	"x y"
+text	required		"a|b"	"a|b"
+text	required		"%1"	"%1"
+text	required		"é"	"é"
+text	required		" a "	" a "
+text	required		"K"	"K"
+text	required		"ＯＮ"	"ＯＮ"
+text	required		"a\nb"	no: contains a control character
+text	required		""	no: contains a control character
+text	required		"\u0001"	no: contains a control character
+text	-	[0-9]+	""	""
+text	-	[0-9]+	" "	no: ' ' does not match [0-9]+
+text	-	[0-9]+	"on"	no: 'on' does not match [0-9]+
+text	-	[0-9]+	"OFF"	no: 'OFF' does not match [0-9]+
+text	-	[0-9]+	" Yes "	no: ' Yes ' does not match [0-9]+
+text	-	[0-9]+	"no"	no: 'no' does not match [0-9]+
+text	-	[0-9]+	"true"	no: 'true' does not match [0-9]+
+text	-	[0-9]+	"1"	"1"
+text	-	[0-9]+	"0"	"0"
+text	-	[0-9]+	"a"	no: 'a' does not match [0-9]+
+text	-	[0-9]+	"b"	no: 'b' does not match [0-9]+
+text	-	[0-9]+	"80"	"80"
+text	-	[0-9]+	" 80\t"	no: contains a control character
+text	-	[0-9]+	"x y"	no: 'x y' does not match [0-9]+
+text	-	[0-9]+	"a|b"	no: 'a|b' does not match [0-9]+
+text	-	[0-9]+	"%1"	no: '%1' does not match [0-9]+
+text	-	[0-9]+	"é"	no: 'é' does not match [0-9]+
+text	-	[0-9]+	" a "	no: ' a ' does not match [0-9]+
+text	-	[0-9]+	"K"	no: 'K' does not match [0-9]+
+text	-	[0-9]+	"ＯＮ"	no: 'ＯＮ' does not match [0-9]+
+text	-	[0-9]+	"a\nb"	no: contains a control character
+text	-	[0-9]+	""	no: contains a control character
+text	-	[0-9]+	"\u0001"	no: contains a control character
+text	-	\p{L}+	""	""
+text	-	\p{L}+	" "	no: ' ' does not match \p{L}+
+text	-	\p{L}+	"on"	"on"
+text	-	\p{L}+	"OFF"	"OFF"
+text	-	\p{L}+	" Yes "	no: ' Yes ' does not match \p{L}+
+text	-	\p{L}+	"no"	"no"
+text	-	\p{L}+	"true"	"true"
+text	-	\p{L}+	"1"	no: '1' does not match \p{L}+
+text	-	\p{L}+	"0"	no: '0' does not match \p{L}+
+text	-	\p{L}+	"a"	"a"
+text	-	\p{L}+	"b"	"b"
+text	-	\p{L}+	"80"	no: '80' does not match \p{L}+
+text	-	\p{L}+	" 80\t"	no: contains a control character
+text	-	\p{L}+	"x y"	no: 'x y' does not match \p{L}+
+text	-	\p{L}+	"a|b"	no: 'a|b' does not match \p{L}+
+text	-	\p{L}+	"%1"	no: '%1' does not match \p{L}+
+text	-	\p{L}+	"é"	"é"
+text	-	\p{L}+	" a "	no: ' a ' does not match \p{L}+
+text	-	\p{L}+	"K"	"K"
+text	-	\p{L}+	"ＯＮ"	"ＯＮ"
+text	-	\p{L}+	"a\nb"	no: contains a control character
+text	-	\p{L}+	""	no: contains a control character
+text	-	\p{L}+	"\u0001"	no: contains a control character
+check	-		""	"0"
+check	-		" "	"0"
+check	-		"on"	"1"
+check	-		"OFF"	"0"
+check	-		" Yes "	"1"
+check	-		"no"	"0"
+check	-		"true"	"1"
+check	-		"1"	"1"
+check	-		"0"	"0"
+check	-		"a"	no: 'a' is not a yes/no value
+check	-		"b"	no: 'b' is not a yes/no value
+check	-		"80"	no: '80' is not a yes/no value
+check	-		" 80\t"	no: ' 80	' is not a yes/no value
+check	-		"x y"	no: 'x y' is not a yes/no value
+check	-		"a|b"	no: 'a|b' is not a yes/no value
+check	-		"%1"	no: '%1' is not a yes/no value
+check	-		"é"	no: 'é' is not a yes/no value
+check	-		" a "	no: ' a ' is not a yes/no value
+check	-		"K"	no: 'K' is not a yes/no value
+check	-		"ＯＮ"	no: 'ＯＮ' is not a yes/no value
+check	-		"a\nb"	no: 'a
+b' is not a yes/no value
+check	-		""	no: '' is not a yes/no value
+check	-		"\u0001"	no: '' is not a yes/no value
+check	required		""	no: must be ticked
+check	required		" "	no: must be ticked
+check	required		"on"	"1"
+check	required		"OFF"	no: must be ticked
+check	required		" Yes "	"1"
+check	required		"no"	no: must be ticked
+check	required		"true"	"1"
+check	required		"1"	"1"
+check	required		"0"	no: must be ticked
+check	required		"a"	no: 'a' is not a yes/no value
+check	required		"b"	no: 'b' is not a yes/no value
+check	required		"80"	no: '80' is not a yes/no value
+check	required		" 80\t"	no: ' 80	' is not a yes/no value
+check	required		"x y"	no: 'x y' is not a yes/no value
+check	required		"a|b"	no: 'a|b' is not a yes/no value
+check	required		"%1"	no: '%1' is not a yes/no value
+check	required		"é"	no: 'é' is not a yes/no value
+check	required		" a "	no: ' a ' is not a yes/no value
+check	required		"K"	no: 'K' is not a yes/no value
+check	required		"ＯＮ"	no: 'ＯＮ' is not a yes/no value
+check	required		"a\nb"	no: 'a
+b' is not a yes/no value
+check	required		""	no: '' is not a yes/no value
+check	required		"\u0001"	no: '' is not a yes/no value
+dir	required		""	no: is required
+dir	required		" "	no: is required
+dir	required		"on"	"on"
+dir	required		"OFF"	"OFF"
+dir	required		" Yes "	" Yes "
+dir	required		"no"	"no"
+dir	required		"true"	"true"
+dir	required		"1"	"1"
+dir	required		"0"	"0"
+dir	required		"a"	"a"
+dir	required		"b"	"b"
+dir	required		"80"	"80"
+dir	required		" 80\t"	no: contains a control character
+dir	required		"x y"	"x y"
+dir	required		"a|b"	"a|b"
+dir	required		"%1"	"%1"
+dir	required		"é"	"é"
+dir	required		" a "	" a "
+dir	required		"K"	"K"
+dir	required		"ＯＮ"	"ＯＮ"
+dir	required		"a\nb"	no: contains a control character
+dir	required		""	no: contains a control character
+dir	required		"\u0001"	no: contains a control character
+combo	-	a|80|é	""	""
+combo	-	a|80|é	" "	no: ' ' is not one of: a, 80, é
+combo	-	a|80|é	"on"	no: 'on' is not one of: a, 80, é
+combo	-	a|80|é	"OFF"	no: 'OFF' is not one of: a, 80, é
+combo	-	a|80|é	" Yes "	no: ' Yes ' is not one of: a, 80, é
+combo	-	a|80|é	"no"	no: 'no' is not one of: a, 80, é
+combo	-	a|80|é	"true"	no: 'true' is not one of: a, 80, é
+combo	-	a|80|é	"1"	no: '1' is not one of: a, 80, é
+combo	-	a|80|é	"0"	no: '0' is not one of: a, 80, é
+combo	-	a|80|é	"a"	"a"
+combo	-	a|80|é	"b"	no: 'b' is not one of: a, 80, é
+combo	-	a|80|é	"80"	"80"
+combo	-	a|80|é	" 80\t"	no: contains a control character
+combo	-	a|80|é	"x y"	no: 'x y' is not one of: a, 80, é
+combo	-	a|80|é	"a|b"	no: 'a|b' is not one of: a, 80, é
+combo	-	a|80|é	"%1"	no: '%1' is not one of: a, 80, é
+combo	-	a|80|é	"é"	"é"
+combo	-	a|80|é	" a "	no: ' a ' is not one of: a, 80, é
+combo	-	a|80|é	"K"	no: 'K' is not one of: a, 80, é
+combo	-	a|80|é	"ＯＮ"	no: 'ＯＮ' is not one of: a, 80, é
+combo	-	a|80|é	"a\nb"	no: contains a control character
+combo	-	a|80|é	""	no: contains a control character
+combo	-	a|80|é	"\u0001"	no: contains a control character
+radio	required	x y| 	""	no: is required
+radio	required	x y| 	" "	no: is required
+radio	required	x y| 	"on"	no: 'on' is not one of: x y,  
+radio	required	x y| 	"OFF"	no: 'OFF' is not one of: x y,  
+radio	required	x y| 	" Yes "	no: ' Yes ' is not one of: x y,  
+radio	required	x y| 	"no"	no: 'no' is not one of: x y,  
+radio	required	x y| 	"true"	no: 'true' is not one of: x y,  
+radio	required	x y| 	"1"	no: '1' is not one of: x y,  
+radio	required	x y| 	"0"	no: '0' is not one of: x y,  
+radio	required	x y| 	"a"	no: 'a' is not one of: x y,  
+radio	required	x y| 	"b"	no: 'b' is not one of: x y,  
+radio	required	x y| 	"80"	no: '80' is not one of: x y,  
+radio	required	x y| 	" 80\t"	no: contains a control character
+radio	required	x y| 	"x y"	"x y"
+radio	required	x y| 	"a|b"	no: 'a|b' is not one of: x y,  
+radio	required	x y| 	"%1"	no: '%1' is not one of: x y,  
+radio	required	x y| 	"é"	no: 'é' is not one of: x y,  
+radio	required	x y| 	" a "	no: ' a ' is not one of: x y,  
+radio	required	x y| 	"K"	no: 'K' is not one of: x y,  
+radio	required	x y| 	"ＯＮ"	no: 'ＯＮ' is not one of: x y,  
+radio	required	x y| 	"a\nb"	no: contains a control character
+radio	required	x y| 	""	no: contains a control character
+radio	required	x y| 	"\u0001"	no: contains a control character

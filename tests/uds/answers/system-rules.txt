@@ -1,0 +1,193 @@
+## windows: Acme "A", C:\x y\z.exe, 0
+add
+["netsh","advfirewall","firewall","add","rule","name=Acme \"A\"","dir=in","action=allow","enable=yes","program=C:\\x y\\z.exe"]
+note: 
+remove
+["netsh","advfirewall","firewall","delete","rule","name=Acme \"A\""]
+## windows: Acme, C:\x y\z.exe, 8080
+add
+["netsh","advfirewall","firewall","add","rule","name=Acme","dir=in","action=allow","enable=yes","program=C:\\x y\\z.exe","protocol=UDP","localport=8080"]
+note: 
+remove
+["netsh","advfirewall","firewall","delete","rule","name=Acme"]
+## windows: Acme, , 80
+add
+["netsh","advfirewall","firewall","add","rule","name=Acme","dir=in","action=allow","enable=yes","protocol=TCP","localport=80"]
+note: 
+remove
+["netsh","advfirewall","firewall","delete","rule","name=Acme"]
+## macos: Acme "A", /x y/z, 0
+add
+["/usr/libexec/ApplicationFirewall/socketfilterfw","--add","/x y/z"]
+["/usr/libexec/ApplicationFirewall/socketfilterfw","--unblockapp","/x y/z"]
+note: 
+remove
+["/usr/libexec/ApplicationFirewall/socketfilterfw","--remove","/x y/z"]
+## macos: Acme, /x y/z, 8080
+add
+["/usr/libexec/ApplicationFirewall/socketfilterfw","--add","/x y/z"]
+["/usr/libexec/ApplicationFirewall/socketfilterfw","--unblockapp","/x y/z"]
+note: the macOS application firewall filters by program, not port; the port was ignored
+remove
+["/usr/libexec/ApplicationFirewall/socketfilterfw","--remove","/x y/z"]
+## macos: Acme, , 80
+add
+note: macOS firewall rules need a program
+remove
+## linux: Acme "A", /x y/z, 0
+add
+note: Linux firewalls filter by port; give /port (program-only rule skipped)
+remove
+## task Acme <&> Sync, C:\x y\z.exe --flag "quoted arg" 100% $HOME, logon
+["schtasks","/Create","/TN","Acme <&> Sync","/TR","\"C:\\x y\\z.exe\" --flag \"quoted arg\" 100% $HOME","/F","/SC","ONLOGON"]
+["schtasks","/Delete","/TN","Acme <&> Sync","/F"]
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+	<dict>
+		<key>Label</key>
+		<string>Acme &lt;&amp;&gt; Sync</string>
+		<key>ProgramArguments</key>
+		<array>
+			<string>C:\x y\z.exe</string>
+			<string>--flag</string>
+			<string>quoted arg</string>
+			<string>100%</string>
+			<string>$HOME</string>
+		</array>
+		<key>RunAtLoad</key>
+		<true />
+	</dict>
+</plist>
+
+[Unit]
+Description=Acme <&> Sync
+
+[Service]
+Type=oneshot
+ExecStart="C:\\x y\\z.exe" "--flag" "quoted arg" "100%%" "$$HOME"
+
+[Unit]
+Description=Timer for Acme <&> Sync
+
+[Timer]
+OnBootSec=1min
+
+[Install]
+WantedBy=timers.target
+
+## task acme, /opt/a , boot
+["schtasks","/Create","/TN","acme","/TR","\"/opt/a\"","/F","/SC","ONSTART","/RU","SYSTEM"]
+["schtasks","/Delete","/TN","acme","/F"]
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+	<dict>
+		<key>Label</key>
+		<string>acme</string>
+		<key>ProgramArguments</key>
+		<array>
+			<string>/opt/a</string>
+		</array>
+		<key>RunAtLoad</key>
+		<true />
+	</dict>
+</plist>
+
+[Unit]
+Description=acme
+
+[Service]
+Type=oneshot
+ExecStart="/opt/a"
+
+[Unit]
+Description=Timer for acme
+
+[Timer]
+OnBootSec=1min
+
+[Install]
+WantedBy=timers.target
+
+## task acme, /opt/a  , daily
+["schtasks","/Create","/TN","acme","/TR","\"/opt/a\"","/F","/SC","DAILY","/ST","04:30"]
+["schtasks","/Delete","/TN","acme","/F"]
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+	<dict>
+		<key>Label</key>
+		<string>acme</string>
+		<key>ProgramArguments</key>
+		<array>
+			<string>/opt/a</string>
+		</array>
+		<key>StartCalendarInterval</key>
+		<dict>
+			<key>Hour</key>
+			<integer>4</integer>
+			<key>Minute</key>
+			<integer>30</integer>
+		</dict>
+	</dict>
+</plist>
+
+[Unit]
+Description=acme
+
+[Service]
+Type=oneshot
+ExecStart="/opt/a"
+
+[Unit]
+Description=Timer for acme
+
+[Timer]
+OnCalendar=*-*-* 04:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+
+## task acme, /opt/é a "a"b, daily
+["schtasks","/Create","/TN","acme","/TR","\"/opt/é a\" ab","/F","/SC","DAILY","/ST","23:05","/RU","SYSTEM"]
+["schtasks","/Delete","/TN","acme","/F"]
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+	<dict>
+		<key>Label</key>
+		<string>acme</string>
+		<key>ProgramArguments</key>
+		<array>
+			<string>/opt/é a</string>
+			<string>ab</string>
+		</array>
+		<key>StartCalendarInterval</key>
+		<dict>
+			<key>Hour</key>
+			<integer>23</integer>
+			<key>Minute</key>
+			<integer>5</integer>
+		</dict>
+	</dict>
+</plist>
+
+[Unit]
+Description=acme
+
+[Service]
+Type=oneshot
+ExecStart="/opt/é a" "ab"
+
+[Unit]
+Description=Timer for acme
+
+[Timer]
+OnCalendar=*-*-* 23:05:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+

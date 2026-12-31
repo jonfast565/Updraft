@@ -1,0 +1,44 @@
+# line, its words with column (q: starts with a quote), without comments (and inside of one), goes on
+""		""	"" open	no
+" "		" "	"" open	no
+"a"	1:"a" 	"a"	"" open	no
+"a b"	1:"a" 3:"b" 	"a b"	"" open	no
+"  File \"a b\" 'c d' `e f`"	3:"File" 8q"a b" 14q"c d" 20q"e f" 	"  File \"a b\" 'c d' `e f`"	"" open	no
+"a=\"b c\" d"	1:"a=b c" 9:"d" 	"a=\"b c\" d"	"" open	no
+"a\"b c\""	1:"a\"b" 5:"c\"" 	"a\"b c\""	"" open	no
+"\"a\"\"b\"c"	1q"a\"b\"c" 	"\"a\"\"b\"c"	"" open	no
+"\"a"	unterminated string starting at column 1	"\"a"	"" open	no
+"'a\"b'"	1q"a\"b" 	"'a\"b'"	"" open	no
+"x \"$\\\"q$\\\"\" y"	1:"x" 3q"$\\\"q$\\\"" 13:"y" 	"x \"$\\\"q$\\\"\" y"	"" open	no
+"\"$\\'\""	1q"$\\'" 	"\"$\\'\""	"" open	no
+"\"a$\\"	unterminated string starting at column 1	"\"a$\\"	"" open	no
+"$A ${If}"	1:"$A" 4:"${If}" 	"$A ${If}"	"" open	no
+"a ; b"	1:"a" 3:";" 5:"b" 	"a "	"" open	no
+"a;b"	1:"a;b" 	"a;b"	"" open	no
+";a"	1:";a" 	""	"" open	no
+"a # b"	1:"a" 3:"#" 5:"b" 	"a "	"" open	no
+"a#b"	1:"a#b" 	"a#b"	"" open	no
+"a /* b */ c"	1:"a" 3:"/*" 6:"b" 8:"*/" 11:"c" 	"a   c"	"  c"	no
+"a/* b */"	1:"a/*" 5:"b" 7:"*/" 	"a/* b */"	" "	no
+"/* a"	1:"/*" 4:"a" 	"" open	"" open	no
+"a */ b"	1:"a" 3:"*/" 6:"b" 	"a */ b"	"  b"	no
+"b */ c ; d"	1:"b" 3:"*/" 6:"c" 8:";" 10:"d" 	"b */ c "	"  c "	no
+"\"; #\" x"	1q"; #" 7:"x" 	"\"; #\" x"	"" open	no
+"\"/* a */\""	1q"/* a */" 	"\"/* a */\""	" \""	no
+"a \\"	1:"a" 3:"\\" 	"a \\"	"" open	yes
+"a\\"	1:"a\\" 	"a\\"	"" open	yes
+"\"a \\"	unterminated string starting at column 1	"\"a \\"	"" open	no
+"a \\ "	1:"a" 3:"\\" 	"a \\ "	"" open	yes
+"\\"	1:"\\" 	"\\"	"" open	yes
+"é 😀 x"	1:"é" 3:"😀" 6:"x" 	"é 😀 x"	"" open	no
+"a b　c d"	1:"a" 3:"b" 5:"c" 7:"d" 	"a b　c d"	"" open	no
+"a\tb\r"	1:"a" 3:"b" 	"a\tb\r"	"" open	no
+"😀\"a\""	1:"😀\"a\"" 	"😀\"a\""	"" open	no
+"a� b"	1:"a�" 4:"b" 	"a� b"	"" open	no
+"= \"\" ''"	1:"=" 3q"" 6q"" 	"= \"\" ''"	"" open	no
+"a==\"b\""	1:"a==b" 	"a==\"b\""	"" open	no
+"http://x/y"	1:"http://x/y" 	"http://x/y"	"" open	no
+"a /b"	1:"a" 3:"/b" 	"a /b"	"" open	no
+"/*/ a"	1:"/*/" 5:"a" 	"" open	"  a"	no
+"/**/a"	1:"/**/a" 	" a"	" a"	no
+"\"a\" ; \"b"	1q"a" 5:";" unterminated string starting at column 7	"\"a\" "	"" open	no

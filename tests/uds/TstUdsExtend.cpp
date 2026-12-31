@@ -2,6 +2,7 @@
 #include "support/TempDir.h"
 #include "support/Test.h"
 #include "support/TestUtil.h"
+#include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
 #include "updraft/uds/EnvBackend.h"
 #include "updraft/uds/Files.h"
@@ -180,6 +181,39 @@ public:
         registerEnvBackend("plan9", factory);
         REQUIRE(makeEnvBackend("plan9"));
     }
+
+    // Journals on people's disks hold these rows: an update has to undo what an earlier version did.
+    void undoRowsKeepTheirForm()
+    {
+        const std::string odd = "/tmp/a \"q\" \\b\t\x01/\u00e9\u2028\U0001F600/</x>";
+        const std::string text = base::Json(odd).dump();
+
+        const Undo::List rows =
+        {
+            Undo::removeFile(odd),
+            Undo::removeDir(odd),
+            Undo::restoreFile(odd, "/b.bak", 0755),
+            Undo::restoreMove(odd, "/x"),
+            Undo::chmod(odd, 0),
+            Undo::restoreSymlink(odd, "../t"),
+            Undo::makeDir(odd, -1)
+        };
+
+        const std::string want =
+            "[{\"k\":\"remove_file\",\"path\":" + text + "},{\"k\":\"remove_dir\",\"path\":" + text +
+            "},{\"backup\":\"/b.bak\",\"k\":\"restore_file\",\"mode\":493,\"path\":" + text + "},{\"from\":" + text +
+            ",\"k\":\"restore_move\",\"to\":\"/x\"},{\"k\":\"chmod\",\"mode\":0,\"path\":" + text +
+            "},{\"k\":\"restore_symlink\",\"path\":" + text +
+            ",\"target\":\"../t\"},{\"k\":\"make_dir\",\"mode\":-1,\"path\":" + text + "}]";
+
+        UPDRAFT_COMPARE(base::Json(rows).dump(), want);
+        UPDRAFT_COMPARE(text, std::string("\"/tmp/a \\\"q\\\" \\\\b\\t\\u0001/\u00e9\u2028\U0001F600/</x>\""));
+
+        const auto back = base::Json::parse(want);
+
+        REQUIRE(back);
+        REQUIRE(back->array() == rows);
+    }
 };
 
 UPDRAFT_CASE(TstUdsExtend, platformUndoKinds)
@@ -188,3 +222,4 @@ UPDRAFT_CASE(TstUdsExtend, builtinRegistryCoversEveryDeclaredOp)
 UPDRAFT_CASE(TstUdsExtend, registryIsCaseInsensitiveAndExtensible)
 UPDRAFT_CASE(TstUdsExtend, undoKindsCanBeRegistered)
 UPDRAFT_CASE(TstUdsExtend, envBackendsArePluggable)
+UPDRAFT_CASE(TstUdsExtend, undoRowsKeepTheirForm)

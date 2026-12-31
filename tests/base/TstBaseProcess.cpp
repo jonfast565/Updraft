@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <string>
 #include <thread>
+#include <vector>
 #ifndef _WIN32
 #include <unistd.h>
 #endif
@@ -545,6 +546,56 @@ public:
         REQUIRE((outcome.started && outcome.output.empty()));
         UPDRAFT_COMPARE(outcome.exitCode, 3);
     }
+
+    void commandsAreSplitIntoWords()
+    {
+        using Words = std::vector<std::string>;
+
+        UPDRAFT_COMPARE(Process::splitCommand("codesign -s \"Developer ID Application: A O'B (T)\" {file}"),
+                        (Words
+                        {
+                            "codesign",
+                            "-s",
+                            "Developer ID Application: A O'B (T)",
+                            "{file}"
+                        }));
+        UPDRAFT_COMPARE(Process::splitCommand("a \"\"\"b\"\"\" c"), (Words
+        {
+            "a",
+            "\"b\"",
+            "c"
+        }));
+        UPDRAFT_COMPARE(Process::splitCommand("a \"\" b \"\""), (Words
+        {
+            "a",
+            "",
+            "b",
+            ""
+        }));
+        UPDRAFT_COMPARE(Process::splitCommand("  a\tb\u00a0"
+                                              "c\u3000d\u2028"
+                                              "e\n"),
+                        (Words
+                        {
+                            "a",
+                            "b",
+                            "c",
+                            "d",
+                            "e"
+                        }));
+        UPDRAFT_COMPARE(Process::splitCommand("x\"a b\"y 'c d' e\\f"), (Words
+        {
+            "xa by",
+            "'c",
+            "d'",
+            "e\\f"
+        }));
+        UPDRAFT_COMPARE(Process::splitCommand("a\xff"), (Words
+        {
+            "a\xEF\xBF\xBD"
+        }));
+        UPDRAFT_COMPARE(Process::splitCommand(" \t"), Words());
+    }
 };
 
 UPDRAFT_CASE(TstBaseProcess, runsAndCollectsOutput)
@@ -567,3 +618,4 @@ UPDRAFT_CASE(TstBaseProcess, cancelEndsTheWholeGroup)
 UPDRAFT_CASE(TstBaseProcess, aPausedChildCanBeStopped)
 UPDRAFT_CASE(TstBaseProcess, pausedChildFinishesWhenResumed)
 UPDRAFT_CASE(TstBaseProcess, executableDirIsThisTestsFolder)
+UPDRAFT_CASE(TstBaseProcess, commandsAreSplitIntoWords)

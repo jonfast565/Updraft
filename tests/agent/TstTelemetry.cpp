@@ -3,11 +3,14 @@
 #include "support/TempDir.h"
 #include "support/Test.h"
 #include "TelemetryFakeTarget.h"
+#include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/CommandExecutor.h"
 #include "updraft/agent/GuestProbe.h"
+#include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/TelemetryCollector.h"
 #include "updraft/base/Arch.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/Json.h"
 #include "updraft/base/Os.h"
 #include "updraft/base/OsVersion.h"
 #include "updraft/base/Platform.h"
@@ -15,6 +18,7 @@
 #include "updraft/base/Text.h"
 
 #include <map>
+#include <string>
 
 using namespace updraft;
 using namespace updraft::agent;
@@ -510,6 +514,74 @@ public:
             "licence app EULA", "install app 2.0.0", "rollback app 2.0.0", "pause"
         }));
     }
+
+    void namesOfMacVersions()
+    {
+        using base::OsVersion;
+
+        UPDRAFT_COMPARE(OsVersion::macPrettyName(15, 2, 0), std::string("macOS Sequoia (15.2)"));
+        UPDRAFT_COMPARE(OsVersion::macPrettyName(26, 1, 3), std::string("macOS Tahoe (26.1.3)"));
+        UPDRAFT_COMPARE(OsVersion::macPrettyName(10, 15, 7), std::string("macOS Catalina (10.15.7)"));
+        UPDRAFT_COMPARE(OsVersion::macPrettyName(27, 2, 1), std::string("macOS 27.2.1"));
+        UPDRAFT_COMPARE(OsVersion::macPrettyName(28, 0, 0), std::string("macOS 28.0"));
+    }
+
+    void aReportHasNoNamesUnlessTheOwnerSaysSo()
+    {
+        AgentConfig config;
+
+        config.platform = "macos-arm64";
+        config.checkIntervalMinutes = 60;
+        config.hostGroups = { "lab" };
+        config.stateDir = base::Platform::tempDir();
+
+        const TelemetryCollector::Inputs in
+        {
+            120,
+            3,
+            "00ff",
+            "1.2.0"
+        };
+
+        const base::Json collected = TelemetryCollector::collect(config, in);
+
+        UPDRAFT_COMPARE(collected["type"].asString(), std::string("telemetry"));
+        UPDRAFT_COMPARE(collected["machine"].asString(), std::string("00ff"));
+        UPDRAFT_COMPARE(collected["host_groups"][std::size_t(0)].asString(), std::string("lab"));
+        UPDRAFT_COMPARE(collected["facts"]["agent.uptime_s"].asNumber(), 120.0);
+        UPDRAFT_COMPARE(collected["facts"]["os.version"].asString(), base::OsVersion::prettyName().substr(0, 100));
+        REQUIRE((!collected.contains("hostname") && !collected.contains("label")));
+        config.report.identify = true;
+        config.report.label = "Desk";
+
+        const base::Json named = TelemetryCollector::collect(config, in);
+
+        UPDRAFT_COMPARE(named["label"].asString(), std::string("Desk"));
+        UPDRAFT_COMPARE(named["hostname"].asString(), base::Platform::hostName().substr(0, 100));
+    }
+
+    // Only the phase goes to the fleet: the text can have paths and names in it.
+    void anErrorIsReportedByItsPhase()
+    {
+        for (const auto& [error, code] : std::map<std::string, std::string>
+        {
+            { "", "" },
+            { "resolve: no release", "resolve" },
+            { "verify: bad signature", "verify" },
+            { "download: HTTP 404", "download" },
+            { "preflight: disk", "preflight" },
+            { "health check failed", "health" },
+            { "cancelled", "cancelled" },
+            { "download: cancelled", "cancelled" },
+            { "resolve: cancelled", "cancelled" },
+            { "cancelled by user", "install" },
+            { "/Users/x/app: denied", "install" },
+            { "verifying", "install" }
+        })
+        {
+            UPDRAFT_COMPARE(ReportFacts::errorCode(error), code);
+        }
+    }
 };
 
 UPDRAFT_CASE(TstTelemetry, linuxReleaseFiles)
@@ -521,3 +593,6 @@ UPDRAFT_CASE(TstTelemetry, liveReadingsAreSane)
 UPDRAFT_CASE(TstTelemetry, telemetryCarriesLoadFacts)
 UPDRAFT_CASE(TstTelemetry, packagesWithoutAVersionSayWhy)
 UPDRAFT_CASE(TstTelemetry, vmFactsNameWhatWasLastDone)
+UPDRAFT_CASE(TstTelemetry, namesOfMacVersions)
+UPDRAFT_CASE(TstTelemetry, aReportHasNoNamesUnlessTheOwnerSaysSo)
+UPDRAFT_CASE(TstTelemetry, anErrorIsReportedByItsPhase)

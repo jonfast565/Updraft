@@ -8,6 +8,9 @@
 #include "updraft/base/Time.h"
 #include "updraft/base/TrustedPath.h"
 
+#include <map>
+#include <string>
+
 #ifndef _WIN32
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -310,6 +313,46 @@ public:
         REQUIRE(!TrustedPath::onlyAdministratorsChange(file + "x"));
 #endif
     }
+
+    void pathsAreMadeClean()
+    {
+        for (const auto& [path, want] : std::map<std::string, std::string>
+        {
+            { "/a/b/../c", "/a/c" },
+            { "a/./b", "a/b" },
+            { "a//b/", "a/b" },
+            { "./a", "a" },
+            { "a/..", "." },
+            { "../a", "../a" },
+            { "a/../../b", "../b" },
+            { "/..", "/.." },
+            { "/../x", "/../x" },
+            { "/", "/" },
+            { "...", "..." },
+            { ".a/a.", ".a/a." },
+            { "x y/\u00e9", "x y/\u00e9" },
+            { "", "" },
+            { ".", "." },
+            { "/x/../", "/" },
+            { "..//../x", "../../x" }
+        })
+        {
+            UPDRAFT_COMPARE(Fs::cleanPath(path), want);
+            UPDRAFT_COMPARE(Fs::cleanPath(want), want);
+        }
+
+        const std::string here = Fs::cleanPath(Fs::utf8(std::filesystem::current_path().generic_u8string()));
+
+        UPDRAFT_COMPARE(Fs::absolutePath("a/../b"), here + "/b");
+        UPDRAFT_COMPARE(Fs::absolutePath("."), here);
+#ifndef _WIN32
+        UPDRAFT_COMPARE(Fs::absolutePath("/x/./y"), std::string("/x/y"));
+#endif
+
+        // a folder that is not there yet is on the drive of the nearest one that is
+        REQUIRE((Fs::freeBytes("") > 0 && Fs::freeBytes(here + "/not/yet/there") > 0));
+        REQUIRE(Fs::freeBytes("no-such-folder/here") > 0);
+    }
 };
 
 UPDRAFT_CASE(TstBaseFsTime, onlyRegularFiles)
@@ -324,3 +367,4 @@ UPDRAFT_CASE(TstBaseFsTime, windowsPaths)
 #ifndef _WIN32
 UPDRAFT_CASE(TstBaseFsTime, aServicesOutputFileStaysSmall)
 #endif
+UPDRAFT_CASE(TstBaseFsTime, pathsAreMadeClean)

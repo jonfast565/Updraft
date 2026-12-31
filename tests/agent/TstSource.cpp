@@ -530,6 +530,27 @@ public:
         REQUIRE_MESSAGE(engine.db().recentJobs(1).at(0).error.find("not found") != std::string::npos,
                         engine.db().recentJobs(1).at(0).error.c_str());
     }
+
+    // Agents in the field ask for these addresses: a file with an odd name is still found.
+    void addressesOfFilesWithOddNames()
+    {
+        const auto url = [](const char* name, const char* base = "https://cdn.example/acme")
+        {
+            return StaticLayout::assetUrl(base, "acme-app", "v1.0 beta", name);
+        };
+
+        const std::string folder = "https://cdn.example/acme/releases/acme-app/v1.0%20beta/";
+
+        UPDRAFT_COMPARE(url("Acme 1.0.upkg"), folder + "Acme%201.0.upkg");
+        UPDRAFT_COMPARE(url("Caf\u00e9 \u2615.upkg"), folder + "Caf%C3%A9%20%E2%98%95.upkg");
+        UPDRAFT_COMPARE(url("a+b=c;d,e!f$g&h'i(j)k*l.zip"), folder + "a+b=c;d,e!f$g&h'i(j)k*l.zip");
+        UPDRAFT_COMPARE(url("x@y:z~_-.bin"), folder + "x@y:z~_-.bin");
+        UPDRAFT_COMPARE(url("q\"<>{}|^`[].pkg"), folder + "q%22%3C%3E%7B%7D%7C%5E%60%5B%5D.pkg");
+        UPDRAFT_COMPARE(url("a.zip", "https://cdn.example/a%20b/"),
+                        std::string("https://cdn.example/a%20b/releases/acme-app/v1.0%20beta/a.zip"));
+        UPDRAFT_COMPARE(url("a.zip", "file:///srv/mirror"),
+                        std::string("file:///srv/mirror/releases/acme-app/v1.0%20beta/a.zip"));
+    }
 };
 
 UPDRAFT_CASE(TstSource, layoutNamesAreChecked)
@@ -542,3 +563,4 @@ UPDRAFT_CASE(TstSource, tamperedFilesOnTheHostAreRefused)
 UPDRAFT_CASE(TstSource, credentialsStayOnTheUpdateServer)
 UPDRAFT_CASE(TstSource, publisherAndAgentAgreeOnTheLayout)
 UPDRAFT_CASE(TstSource, agentUpdatesFromAFileMirror)
+UPDRAFT_CASE(TstSource, addressesOfFilesWithOddNames)

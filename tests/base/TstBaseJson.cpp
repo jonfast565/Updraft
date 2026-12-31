@@ -1,6 +1,10 @@
 #include "../fuzz/FuzzSupport.h"
+#include "support/Random.h"
 #include "support/Test.h"
 #include "updraft/base/Json.h"
+
+#include <cstddef>
+#include <string>
 
 using updraft::base::Json;
 
@@ -162,6 +166,83 @@ public:
         num.set("k", 1); // a non-container ignores set()
         REQUIRE(num.isNumber());
     }
+
+    void indentedDump()
+    {
+        const auto parsed = Json::parse(R"({"d":{"e":[{"g":1}]},"c":[1,2.5,-3,null,false,"\u00e9\u0001"],"h":""})");
+
+        REQUIRE(parsed);
+        UPDRAFT_COMPARE(parsed->dump(4), std::string(R"({
+    "c": [
+        1,
+        2.5,
+        -3,
+        null,
+        false,
+        "é\u0001"
+    ],
+    "d": {
+        "e": [
+            {
+                "g": 1
+            }
+        ]
+    },
+    "h": ""
+})"));
+        UPDRAFT_COMPARE(Json(nullptr).dump(), std::string("null"));
+    }
+
+    // Records on people's disks: their bytes stay the same.
+    void compactDump()
+    {
+        for (
+            const char* text :
+            {
+                R"({"ctl":"\u0001\u001f","neg":-1.5,"nl":"x\ny","path":"C:\\Program Files\\Acme","q":"\"","slash":"a/b","tab":"a\tb"})",
+                R"({"empty":{},"list":[],"null":null,"size":123456789012,"t":true})", R"({"name":"café — 😀"})"
+            })
+        {
+            const auto parsed = Json::parse(text);
+
+            REQUIRE_MESSAGE(parsed, text);
+            UPDRAFT_COMPARE(parsed->dump(), std::string(text));
+        }
+    }
+
+    void damagedDocumentsRoundTripOrAreRefused()
+    {
+        const std::string seed =
+            R"({"a":[1,2.5,{"b":"c\n\u00e9"}],"d":{"e":null,"f":true},"g":-1e3,"h":"\ud83d\ude00"})";
+        updraft::test::Random random(20261218);
+        int accepted = 0;
+
+        for (int i = 0; i < 20000; ++i)
+        {
+            std::string text = seed;
+
+            for (int n = random.bounded(3); n >= 0; --n)
+            {
+                const auto at = std::size_t(random.bounded(int(text.size())));
+
+                random.bounded(2) ? text.erase(at, 1) : text.insert(at, 1, "{}[]\",:0e\\ u"[random.bounded(12)]);
+            }
+
+            const auto parsed = Json::parse(text);
+
+            if (!parsed)
+            {
+                continue;
+            }
+
+            const auto again = Json::parse(parsed->dump());
+
+            ++accepted;
+            REQUIRE_MESSAGE((again && *again == *parsed), text);
+        }
+
+        REQUIRE(accepted > 100);
+    }
 };
 
 UPDRAFT_CASE(TstBaseJson, parsesEveryType)
@@ -174,3 +255,6 @@ UPDRAFT_CASE(TstBaseJson, duplicateKeys)
 UPDRAFT_CASE(TstBaseJson, dumpIsCompactSortedAndStable)
 UPDRAFT_CASE(TstBaseJson, partsOfATemporaryLiveOn)
 UPDRAFT_CASE(TstBaseJson, building)
+UPDRAFT_CASE(TstBaseJson, indentedDump)
+UPDRAFT_CASE(TstBaseJson, compactDump)
+UPDRAFT_CASE(TstBaseJson, damagedDocumentsRoundTripOrAreRefused)

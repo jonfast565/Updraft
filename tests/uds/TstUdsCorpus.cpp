@@ -2,6 +2,8 @@
 // libs/uds_lang/src/CorpusRecorder.h) and requires the same program and diagnostics, with folder paths normalised.
 // To refresh: record into DIR with UPDRAFT_UDS_CORPUS=DIR ctest -E 'native|tst_uds_corpus', then run this suite with
 // UPDRAFT_UDS_CORPUS_PACK=DIR.
+// altered.jsonl.zst has broken and tricky scripts with the answers the compiler gave on 2026-12-30, when they were
+// still compared with those of its predecessor. After a change of the language on purpose: UPDRAFT_UDS_ALTERED_PACK=1.
 #include "../fuzz/FuzzSupport.h"
 #include "Corpus.h"
 #include "CorpusSupport.h"
@@ -69,20 +71,7 @@ public:
             records.push_back(rec);
         }
 
-        std::string text;
-
-        for (const auto& [h, data] : blobs)
-        {
-            text += Json().set("blob", h).set("data", base::Crypto::toBase64(data)).dump() + "\n";
-        }
-
-        for (const Json& r : records)
-        {
-            text += Json().set("record", r).dump() + "\n";
-        }
-
-        REQUIRE(base::Fs::writeFileAtomic(kCorpus, pkg::ZstdCompressor::compress(text, 19),
-                                          base::Fs::Access::KeepOrShared));
+        write(kCorpus, blobs, records);
         ::updraft::test::Log::info("packed %zu records, %zu blobs; dropped %d that name a home or temp folder",
                                    records.size(), blobs.size(), dropped);
     }
@@ -155,7 +144,86 @@ public:
 
         UPDRAFT_COMPARE(failures, 0);
     }
+
+    // Scripts the way authors and attackers get them wrong: each still gets the same messages, or the same program.
+    void alteredScriptsGetTheSameAnswers()
+    {
+        Corpus corpus;
+        std::string why;
+
+        REQUIRE_MESSAGE(readCorpus(&corpus, &why, kAltered), why.c_str());
+        REQUIRE(corpus.records.size() > 4000);
+
+        const bool packing = !::updraft::test::Env::get("UPDRAFT_UDS_ALTERED_PACK").empty();
+        Trees trees(corpus);
+        int failures = 0;
+
+        for (Json& r : corpus.records)
+        {
+#ifdef _WIN32
+            if (r["unix"].asBool())
+            {
+                continue; // names, links and modes in its payload that Windows does not have
+            }
+#endif
+
+            const Replay replay = Replay::prepare(r, trees, corpus);
+            const uds::CompileResult got = uds::compileSource(replay.name, replay.source, replay.options);
+            Json said = Json::Array();
+
+            for (const auto& d : got.diagnostics)
+            {
+                said.push(replay.newToToken.apply(d.toString()));
+            }
+
+            const Json program = got.program ? Json(replay.newToToken.apply(got.program->dump())) : Json();
+
+            if (said == r["diagnostics"] && program == r["program"])
+            {
+                continue;
+            }
+
+            if (++failures <= 5 && !packing)
+            {
+                ::updraft::test::Log::warning().noquote()
+                    << "MISMATCH\n source:" << replay.source.substr(0, 2000) << "\n want:" << r["diagnostics"].dump()
+                    << "\n have:" << said.dump()
+                    << "\n program:" << firstDifference(r["program"].asString(), program.asString());
+            }
+
+            r.set("diagnostics", said).set("program", program);
+        }
+
+        if (packing)
+        {
+            write(kAltered, corpus.blobs, corpus.records);
+            UPDRAFT_SKIP((std::to_string(failures) + " answers changed").c_str());
+        }
+
+        UPDRAFT_COMPARE(failures, 0);
+    }
+
+private:
+    static void write(const std::string& file, const std::map<std::string, std::string>& blobs,
+                      const std::vector<Json>& records)
+    {
+        std::string text;
+
+        for (const auto& [h, data] : blobs)
+        {
+            text += Json().set("blob", h).set("data", base::Crypto::toBase64(data)).dump() + "\n";
+        }
+
+        for (const Json& r : records)
+        {
+            text += Json().set("record", r).dump() + "\n";
+        }
+
+        REQUIRE(
+            base::Fs::writeFileAtomic(file, pkg::ZstdCompressor::compress(text, 19), base::Fs::Access::KeepOrShared));
+    }
 };
 
 UPDRAFT_CASE(TstUdsCorpus, pack)
 UPDRAFT_CASE(TstUdsCorpus, replaysEveryRecordedCompile)
+UPDRAFT_CASE(TstUdsCorpus, alteredScriptsGetTheSameAnswers)

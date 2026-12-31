@@ -14,6 +14,8 @@
 #include "support/TestUtil.h"
 #include "support/TextOps.h"
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
 #include "updraft/package/Package.h"
 #include "updraft/setup/SetupSession.h"
@@ -683,6 +685,75 @@ public:
         REQUIRE(sink.clear());
         REQUIRE(sink.load().empty());
     }
+
+    // What earlier versions wrote is read, whole or odd, and what is written has the same bytes as ever.
+    void theRecordOfAnInstallKeepsItsForm()
+    {
+        const InstallLog log =
+        {
+            {
+                "file",
+                "/opt/a b/\u00e9",
+                "",
+                "core"
+            },
+            {
+                "mime",
+                "C:\\Prog\\x",
+                "{\"mime\":\"text/x\"}\n\t\x7f",
+                ""
+            }
+        };
+
+        const std::string text =
+            "[{\"kind\":\"file\",\"meta\":\"\",\"section\":\"core\",\"target\":\"/opt/a b/\u00e9\"},"
+            "{\"kind\":\"mime\",\"meta\":\"{\\\"mime\\\":\\\"text/x\\\"}\\n\\t\x7f\","
+            "\"target\":\"C:\\\\Prog\\\\x\"}]";
+
+        UPDRAFT_COMPARE(InstallLogEntry::toJson(log).dump(), text);
+
+        const auto odd = base::Json::parse(text.substr(0, text.size() - 1) + ",7,{\"kind\":3,\"target\":[]}]");
+
+        REQUIRE(odd);
+
+        const InstallLog back = InstallLogEntry::fromJsonArray(*odd);
+
+        UPDRAFT_COMPARE(back.size(), std::size_t(4));
+        UPDRAFT_COMPARE(back[0].section, std::string("core"));
+        UPDRAFT_COMPARE(back[1].target, log[1].target);
+        UPDRAFT_COMPARE(back[1].meta, log[1].meta);
+        REQUIRE((back[2].kind.empty() && back[3].kind.empty() && back[3].target.empty()));
+    }
+
+    void aJournalFromBeforeIsRead()
+    {
+        updraft::test::TempDir dir;
+        const std::string path = dir.filePath("old.jsonl");
+
+        REQUIRE(updraft::test::writeFile(
+            path,
+            "{\"args\":\"[\\\"/opt/a b\\\"]\",\"op\":\"File\",\"seq\":1,\"status\":\"pending\",\"t\":\"e\",\"undo\":\"[{\\\"k\\\":\\\"rm\\\"}]\"}\n"
+            "{\"seq\":1,\"status\":\"done\",\"t\":\"s\"}\n"
+            "\n"
+            "{\"args\":\"[]\",\"op\":\"Exec\",\"seq\":2,\"status\":\"irreversible\",\"t\":\"e\",\"undo\":\"[]\"}\n"));
+
+        const auto loaded = FileJournalSink(path).load();
+
+        UPDRAFT_COMPARE(loaded.size(), std::size_t(2));
+        UPDRAFT_COMPARE(loaded[0].seq, 1);
+        UPDRAFT_COMPARE(loaded[0].op, std::string("File"));
+        UPDRAFT_COMPARE(loaded[0].argsJson, std::string("[\"/opt/a b\"]"));
+        UPDRAFT_COMPARE(loaded[0].undoJson, std::string("[{\"k\":\"rm\"}]"));
+        UPDRAFT_COMPARE(loaded[0].status, std::string("done"));
+        UPDRAFT_COMPARE(loaded[1].status, std::string("irreversible"));
+
+        FileJournalSink sink(dir.filePath("new.jsonl"));
+
+        REQUIRE(sink.append({ 0, 3, "D\u00e9lete", "[\"x\"]", "[]", "pending" }));
+        UPDRAFT_COMPARE(updraft::base::Fs::readFile(dir.filePath("new.jsonl"), 4096).value_or(""),
+                        std::string("{\"args\":\"[\\\"x\\\"]\",\"op\":\"D\u00e9lete\",\"seq\":3,\"status\":\"pending\","
+                                    "\"t\":\"e\",\"undo\":\"[]\"}\n"));
+    }
 };
 
 UPDRAFT_CASE(TstSwap, systemContextRoundTripsEveryField)
@@ -701,3 +772,5 @@ UPDRAFT_CASE(TstSwap, agentThatDoesNotExitChangesNothing)
 UPDRAFT_CASE(TstSwap, crashAtEveryPhaseResumesToOldOrNew)
 UPDRAFT_CASE(TstSwap, helperBinaryResumesFromTheDirectory)
 UPDRAFT_CASE(TstSwap, fileJournalSurvivesATornLine)
+UPDRAFT_CASE(TstSwap, theRecordOfAnInstallKeepsItsForm)
+UPDRAFT_CASE(TstSwap, aJournalFromBeforeIsRead)

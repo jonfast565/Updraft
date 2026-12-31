@@ -1,0 +1,10 @@
+# Managed by Updraft for 'acme.app'. Edits are overwritten.
+# updraft-model: {"append":["/opt/acme/bin","/it's"],"prepend":["/é first"],"vars":{"E":"","JAVA_HOME":"/opt/a b","Q":"it's\n$HOME"}}
+export E=''
+export JAVA_HOME='/opt/a b'
+export Q='it'\''s
+$HOME'
+__updraft_d='/é first'; case ":$PATH:" in *":$__updraft_d:"*) ;; *) PATH="$__updraft_d:$PATH" ;; esac
+__updraft_d='/opt/acme/bin'; case ":$PATH:" in *":$__updraft_d:"*) ;; *) PATH="$PATH:$__updraft_d" ;; esac
+__updraft_d='/it'\''s'; case ":$PATH:" in *":$__updraft_d:"*) ;; *) PATH="$PATH:$__updraft_d" ;; esac
+export PATH; unset __updraft_d

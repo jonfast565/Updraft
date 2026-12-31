@@ -1,0 +1,170 @@
+# path, what is there, and the document (without line breaks) once "v" is set there
+## {}
+a	-	{"a":"v"}
+a.b	-	{"a":{"b":"v"}}
+a.b[0]	-	{"a":{"b":["v"]}}
+a.b[1].c	-	no: array index 1 is past the end
+a.b[2]	-	no: array index 2 is past the end
+a.b[9]	-	no: array index 9 is past the end
+[0]	-	no: value is not an array at [0]
+[0][1]	-	no: value is not an array at [0]
+[2]	-	no: value is not an array at [2]
+n.x	-	{"n":{"x":"v"}}
+n[0]	-	{"n":["v"]}
+n[1]	-	no: array index 1 is past the end
+s.x	-	{"s":{"x":"v"}}
+s[0]	-	{"s":["v"]}
+t	-	{"t":"v"}
+d	-	{"d":"v"}
+a[0]	-	{"a":["v"]}
+é[0].k	-	{"é":[{"k":"v"}]}
+	no: empty JSON path
+a..b	no: invalid JSON path 'a..b'
+a[	no: invalid JSON path 'a['
+a[x]	no: invalid JSON path 'a[x]'
+a[-1]	no: invalid JSON path 'a[-1]'
+[100000]	-	no: value is not an array at [100000]
+a]	no: invalid JSON path 'a]'
+## []
+a	-	no: value is not an object at 'a'
+a.b	-	no: value is not an object at 'a'
+a.b[0]	-	no: value is not an object at 'a'
+a.b[1].c	-	no: value is not an object at 'a'
+a.b[2]	-	no: value is not an object at 'a'
+a.b[9]	-	no: value is not an object at 'a'
+[0]	-	["v"]
+[0][1]	-	no: array index 1 is past the end
+[2]	-	no: array index 2 is past the end
+n.x	-	no: value is not an object at 'n'
+n[0]	-	no: value is not an object at 'n'
+n[1]	-	no: value is not an object at 'n'
+s.x	-	no: value is not an object at 's'
+s[0]	-	no: value is not an object at 's'
+t	-	no: value is not an object at 't'
+d	-	no: value is not an object at 'd'
+a[0]	-	no: value is not an object at 'a'
+é[0].k	-	no: value is not an object at 'é'
+	no: empty JSON path
+a..b	no: invalid JSON path 'a..b'
+a[	no: invalid JSON path 'a['
+a[x]	no: invalid JSON path 'a[x]'
+a[-1]	no: invalid JSON path 'a[-1]'
+[100000]	-	no: array index 100000 is past the end
+a]	no: invalid JSON path 'a]'
+## {"a":{"b":[1,{"c":null}]},"n":null,"s":"x","t":true,"d":0.1}
+a	"{\"b\":[1,{\"c\":null}]}"	{"a":"v","d":0.1,"n":null,"s":"x","t":true}
+a.b	"[1,{\"c\":null}]"	{"a":{"b":"v"},"d":0.1,"n":null,"s":"x","t":true}
+a.b[0]	"1"	{"a":{"b":["v",{"c":null}]},"d":0.1,"n":null,"s":"x","t":true}
+a.b[1].c	""	{"a":{"b":[1,{"c":"v"}]},"d":0.1,"n":null,"s":"x","t":true}
+a.b[2]	-	{"a":{"b":[1,{"c":null},"v"]},"d":0.1,"n":null,"s":"x","t":true}
+a.b[9]	-	no: array index 9 is past the end
+[0]	-	no: value is not an array at [0]
+[0][1]	-	no: value is not an array at [0]
+[2]	-	no: value is not an array at [2]
+n.x	-	{"a":{"b":[1,{"c":null}]},"d":0.1,"n":{"x":"v"},"s":"x","t":true}
+n[0]	-	{"a":{"b":[1,{"c":null}]},"d":0.1,"n":["v"],"s":"x","t":true}
+n[1]	-	no: array index 1 is past the end
+s.x	-	no: value is not an object at 'x'
+s[0]	-	no: value is not an array at [0]
+t	"true"	{"a":{"b":[1,{"c":null}]},"d":0.1,"n":null,"s":"x","t":"v"}
+d	"0.10000000000000001"	{"a":{"b":[1,{"c":null}]},"d":"v","n":null,"s":"x","t":true}
+a[0]	-	no: value is not an array at [0]
+é[0].k	-	{"a":{"b":[1,{"c":null}]},"d":0.1,"n":null,"s":"x","t":true,"é":[{"k":"v"}]}
+	no: empty JSON path
+a..b	no: invalid JSON path 'a..b'
+a[	no: invalid JSON path 'a['
+a[x]	no: invalid JSON path 'a[x]'
+a[-1]	no: invalid JSON path 'a[-1]'
+[100000]	-	no: value is not an array at [100000]
+a]	no: invalid JSON path 'a]'
+## [[1,2],{"k":"v"}]
+a	-	no: value is not an object at 'a'
+a.b	-	no: value is not an object at 'a'
+a.b[0]	-	no: value is not an object at 'a'
+a.b[1].c	-	no: value is not an object at 'a'
+a.b[2]	-	no: value is not an object at 'a'
+a.b[9]	-	no: value is not an object at 'a'
+[0]	"[1,2]"	["v",{"k":"v"}]
+[0][1]	"2"	[[1,"v"],{"k":"v"}]
+[2]	-	[[1,2],{"k":"v"},"v"]
+n.x	-	no: value is not an object at 'n'
+n[0]	-	no: value is not an object at 'n'
+n[1]	-	no: value is not an object at 'n'
+s.x	-	no: value is not an object at 's'
+s[0]	-	no: value is not an object at 's'
+t	-	no: value is not an object at 't'
+d	-	no: value is not an object at 'd'
+a[0]	-	no: value is not an object at 'a'
+é[0].k	-	no: value is not an object at 'é'
+	no: empty JSON path
+a..b	no: invalid JSON path 'a..b'
+a[	no: invalid JSON path 'a['
+a[x]	no: invalid JSON path 'a[x]'
+a[-1]	no: invalid JSON path 'a[-1]'
+[100000]	-	no: array index 100000 is past the end
+a]	no: invalid JSON path 'a]'
+## 5
+a	no: the document is neither an object nor an array
+a.b	no: the document is neither an object nor an array
+a.b[0]	no: the document is neither an object nor an array
+a.b[1].c	no: the document is neither an object nor an array
+a.b[2]	no: the document is neither an object nor an array
+a.b[9]	no: the document is neither an object nor an array
+[0]	no: the document is neither an object nor an array
+[0][1]	no: the document is neither an object nor an array
+[2]	no: the document is neither an object nor an array
+n.x	no: the document is neither an object nor an array
+n[0]	no: the document is neither an object nor an array
+n[1]	no: the document is neither an object nor an array
+s.x	no: the document is neither an object nor an array
+s[0]	no: the document is neither an object nor an array
+t	no: the document is neither an object nor an array
+d	no: the document is neither an object nor an array
+a[0]	no: the document is neither an object nor an array
+é[0].k	no: the document is neither an object nor an array
+	no: empty JSON path
+a..b	no: invalid JSON path 'a..b'
+a[	no: invalid JSON path 'a['
+a[x]	no: invalid JSON path 'a[x]'
+a[-1]	no: invalid JSON path 'a[-1]'
+[100000]	no: the document is neither an object nor an array
+a]	no: invalid JSON path 'a]'
+## {bad
+a	no: expected a string key at byte 1
+a.b	no: expected a string key at byte 1
+a.b[0]	no: expected a string key at byte 1
+a.b[1].c	no: expected a string key at byte 1
+a.b[2]	no: expected a string key at byte 1
+a.b[9]	no: expected a string key at byte 1
+[0]	no: expected a string key at byte 1
+[0][1]	no: expected a string key at byte 1
+[2]	no: expected a string key at byte 1
+n.x	no: expected a string key at byte 1
+n[0]	no: expected a string key at byte 1
+n[1]	no: expected a string key at byte 1
+s.x	no: expected a string key at byte 1
+s[0]	no: expected a string key at byte 1
+t	no: expected a string key at byte 1
+d	no: expected a string key at byte 1
+a[0]	no: expected a string key at byte 1
+é[0].k	no: expected a string key at byte 1
+	no: empty JSON path
+a..b	no: invalid JSON path 'a..b'
+a[	no: invalid JSON path 'a['
+a[x]	no: invalid JSON path 'a[x]'
+a[-1]	no: invalid JSON path 'a[-1]'
+[100000]	no: expected a string key at byte 1
+a]	no: invalid JSON path 'a]'
+# a value as a script gives it, and as it is written
+"x"	"\"x\"\n"
+""	"\"\"\n"
+"5"	"\"5\"\n"
+"json:5"	"5\n"
+"json:0.1"	"0.1\n"
+"json:[1,{\"a\":null}]"	"[\n    1,\n    {\n        \"a\": null\n    }\n]\n"
+"json:{\"b\":1,\"a\":[]}"	"{\n    \"a\": [\n    ],\n    \"b\": 1\n}\n"
+"json:"	no: invalid JSON value after 'json:'
+"json:1,2"	no: invalid JSON value after 'json:'
+"json:{"	no: invalid JSON value after 'json:'
+"json: \"x\" "	"\"x\"\n"
+"é\n"	"\"é\\n\"\n"

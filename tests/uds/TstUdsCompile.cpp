@@ -1,3 +1,4 @@
+#include "support/AnswerFile.h"
 #include "support/Dir.h"
 #include "support/File.h"
 #include "support/JsonOps.h"
@@ -7,16 +8,19 @@
 #include "support/Test.h"
 #include "support/TestUtil.h"
 #include "support/TextOps.h"
+#include "updraft/base/Json.h"
 #include "updraft/base/Regex.h"
 #include "updraft/base/Text.h"
 #include "updraft/uds/CompileOptions.h"
 #include "updraft/uds/Compiler.h"
 #include "updraft/uds/CompileResult.h"
+#include "updraft/uds/FieldIR.h"
 #include "updraft/uds/Target.h"
 
 #include <map>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace updraft::uds;
@@ -1039,6 +1043,100 @@ FunctionEnd
         REQUIRE(!Program::fromJson(future, &err));
         REQUIRE(err.find("unsupported script format") != std::string::npos);
     }
+
+    // What a person may type into a field of a setup page, what is kept of it, and what they are told.
+    void answersToAField()
+    {
+        const std::vector<updraft::uds::FieldIR> fields =
+        {
+            field("text", false, "", {}), field("text", true, "", {}), field("text", false, "[0-9]+", {}),
+            field("text", false, "\\p{L}+", {}), field("check", false, "", {}), field("check", true, "", {}),
+            field("dir", true, "", {}), field("combo", false, "", { "a", "80", "\u00e9" }),
+            field("radio", true, "", { "x y", " " })
+        };
+
+        std::string text = "# kind, required, pattern or choices, what was typed, what is kept or why it is refused\n";
+
+        for (const updraft::uds::FieldIR& f : fields)
+        {
+            for (const char* value :
+            {
+                "",
+                " ",
+                "on",
+                "OFF",
+                " Yes ",
+                "no",
+                "true",
+                "1",
+                "0",
+                "a",
+                "b",
+                "80",
+                " 80\t",
+                "x y",
+                "a|b",
+                "%1",
+                "\u00e9",
+                "\u00a0"
+                "a\u2003",
+                "\u212a",
+                "\uff2f\uff2e",
+                "a\nb",
+                "\x7f",
+                "\x01"
+            })
+            {
+                std::string kept;
+                std::string why;
+                const bool good = updraft::uds::validateField(f, value, &kept, &why);
+
+                text += f.kind + "\t" + (f.required ? "required" : "-") + "\t" + f.pattern +
+                        updraft::base::Text::join(f.options, "|") + "\t" + updraft::base::Json(value).dump() + "\t" +
+                        (good ? updraft::base::Json(kept).dump() : "no: " + why) + "\n";
+            }
+        }
+
+        updraft::test::AnswerFile::compare(UDS_ANSWERS "/fields.txt", text);
+    }
+
+    // Lines that say less, or more, than they have to.
+    void incompleteLines()
+    {
+        for (const auto& [line, why] : std::vector<std::pair<std::string, std::string>>
+        {
+            { "Requires", "expected: Requires os|desktop" },
+            { "Activation \"https://a.example/x\" /page", "/page needs a value" },
+            { "Activation /page p /key K", "expected: Activation" },
+            { "WizardColor", "WizardColor expects 1 argument(s)" },
+            { "Page custom", "expected: Page custom" },
+            { "Page custom \"p\" /validat f", "unknown or incomplete Page flag '/validat'" },
+            { "Var V\nPage custom \"p\"\nField text V\nPageEnd", "expected: Field" },
+            { "Function f\nReturn 1\nFunctionEnd", "Return takes no arguments" },
+            { "Function f\nQuit now\nFunctionEnd", "Quit takes no arguments" }
+        })
+        {
+            const auto compiled = compile(line + "\n");
+
+            REQUIRE_MESSAGE(!compiled.ok(), line);
+            REQUIRE_MESSAGE(messages(compiled).find(why) != std::string::npos, messages(compiled));
+        }
+    }
+
+private:
+    static updraft::uds::FieldIR field(const char* kind, bool required, const char* pattern,
+                                       std::vector<std::string> options)
+    {
+        updraft::uds::FieldIR f;
+
+        f.kind = kind;
+        f.label = "Port";
+        f.required = required;
+        f.pattern = pattern;
+        f.options = std::move(options);
+
+        return f;
+    }
 };
 
 UPDRAFT_CASE(TstUdsCompile, columnsCountUtf16UnitsAfterNonAsciiText)
@@ -1069,3 +1167,5 @@ UPDRAFT_CASE(TstUdsCompile, activationUrlsAreReadStrictly)
 UPDRAFT_CASE(TstUdsCompile, irRoundTripsThroughJson)
 UPDRAFT_CASE(TstUdsCompile, formatIsRaisedOnlyForFeaturesThatMustNotBeSkipped)
 UPDRAFT_CASE(TstUdsCompile, oldSystemsAreTargets)
+UPDRAFT_CASE(TstUdsCompile, answersToAField)
+UPDRAFT_CASE(TstUdsCompile, incompleteLines)

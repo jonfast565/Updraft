@@ -20,7 +20,9 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <regex>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -995,6 +997,90 @@ public:
         REQUIRE(runUntilIdle(engine));
         REQUIRE(f.installed(engine.db()).empty());
     }
+
+    // An installer sees the system's own places and nothing that steers what it loads or where it connects.
+    void whatAnInstallerSeesOnEachSystem()
+    {
+        const std::map<std::string, std::string> vars =
+        {
+            {
+                "SystemRoot",
+                "C:\\Windows"
+            },
+            {
+                "ProgramData",
+                "PD"
+            },
+            {
+                "ProgramFiles(x86)",
+                "PF86"
+            },
+            {
+                "LC_ALL",
+                "de_DE.UTF-8"
+            },
+            {
+                "TMPDIR",
+                "/tmp/x"
+            },
+            {
+                "LD_PRELOAD",
+                "e"
+            },
+            {
+                "DYLD_FOO",
+                "e"
+            },
+            {
+                "http_proxy",
+                "http://u:p@proxy"
+            }
+        };
+
+        std::map<std::string, std::string> before;
+
+        for (const auto& [name, value] : vars)
+        {
+            if (updraft::test::Env::isSet(name))
+            {
+                before[name] = updraft::test::Env::get(name);
+            }
+
+            updraft::test::Env::set(name, value);
+        }
+
+        const auto sees = [](const char* os)
+        {
+            const auto list = ExternalInstaller::cleanEnvironment(os).entries();
+
+            return std::set<std::string>(list.begin(), list.end());
+        };
+
+        const auto windows = sees("windows");
+        const auto mac = sees("macos");
+        const auto linux_ = sees("linux");
+
+        for (const auto& [name, value] : vars)
+        {
+            before.contains(name) ? updraft::test::Env::set(name, before[name]) : updraft::test::Env::unset(name);
+        }
+
+        REQUIRE(windows.contains("PATH=C:\\Windows\\System32;C:\\Windows;C:\\Windows\\System32\\Wbem;"
+                                 "C:\\Windows\\System32\\WindowsPowerShell\\v1.0"));
+        REQUIRE((windows.contains("ProgramData=PD") && windows.contains("ProgramFiles(x86)=PF86")));
+        REQUIRE((!windows.contains("LC_ALL=de_DE.UTF-8") && !windows.contains("TMPDIR=/tmp/x")));
+#ifndef _WIN32
+        REQUIRE(mac == linux_);
+        REQUIRE((mac.contains("PATH=/usr/bin:/bin:/usr/sbin:/sbin") && mac.contains("LC_ALL=de_DE.UTF-8") &&
+                 mac.contains("TMPDIR=/tmp/x") && !mac.contains("ProgramData=PD")));
+#endif
+
+        for (const auto& seen : { windows, mac, linux_ })
+        {
+            REQUIRE((!seen.contains("LD_PRELOAD=e") && !seen.contains("DYLD_FOO=e") &&
+                     !seen.contains("http_proxy=http://u:p@proxy")));
+        }
+    }
 };
 
 UPDRAFT_CASE(TstExternal, exitCodesDecideTheOutcome)
@@ -1017,3 +1103,4 @@ UPDRAFT_CASE(TstExternal, aVendorInstallWithoutAnUninstallCannotBeRolledBack)
 UPDRAFT_CASE(TstExternal, aFailedUninstallLeavesTheInstalledVersionAlone)
 UPDRAFT_CASE(TstExternal, aFailingInstallerIsReportedAsFailed)
 UPDRAFT_CASE(TstExternal, windowsSignersAreChecked)
+UPDRAFT_CASE(TstExternal, whatAnInstallerSeesOnEachSystem)

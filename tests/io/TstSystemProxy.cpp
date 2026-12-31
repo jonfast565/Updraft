@@ -292,6 +292,20 @@ public:
         REQUIRE_MESSAGE(t.elapsed() < 3000, (std::to_string(t.elapsed())).c_str());
     }
 #endif
+
+    void exceptionsAndSimpleNames()
+    {
+        ProxySettings settings;
+        settings.exceptions = { "*.local", "169.254/16" };
+
+        REQUIRE(ProxyRules::excluded(settings, "printer.local"));
+        REQUIRE(ProxyRules::excluded(settings, "169.254.10.20"));
+        REQUIRE(!ProxyRules::excluded(settings, "example.com"));
+        REQUIRE(!ProxyRules::excluded(settings, "intranet")); // simple names only with the option
+        settings.excludeSimpleHosts = true;
+        REQUIRE(ProxyRules::excluded(settings, "intranet"));
+        REQUIRE(ProxyRules::excluded(settings, "")); // no host: nothing to proxy
+    }
 };
 
 UPDRAFT_CASE(TstSystemProxy, localHostsNeverUseAProxy)
@@ -304,3 +318,4 @@ UPDRAFT_CASE(TstSystemProxy, macLiveSettings)
 UPDRAFT_CASE(TstSystemProxy, pacScripts)
 UPDRAFT_CASE(TstSystemProxy, aPacThatNeverAnswersTimesOut)
 #endif
+UPDRAFT_CASE(TstSystemProxy, exceptionsAndSimpleNames)

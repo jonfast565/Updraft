@@ -3,7 +3,7 @@
 // | Description: Test cases for the HTTP server, plain and over TLS, run on each transport the suite |
 // |              names.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/ElapsedTimer.h"
@@ -25,6 +25,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -588,5 +589,27 @@ public:
 
         REQUIRE(!server.start(&err));
         REQUIRE(!err.empty());
+    }
+
+    // '+' is not a space, a name without "=" is there without a value, and the first of two counts.
+    void queriesAreDecoded()
+    {
+        for (const auto& [raw, want] :
+             std::map<std::string, std::string>
+             {
+                 { "product=a+b", "a+b" },
+                 { "product=a%2Bb", "a+b" },
+                 { "product=caf%C3%A9&channel=beta", "caf\u00e9" },
+                 { "channel=x&product=", "" },
+                 { "product", "" },
+                 { "product=1&product=2", "1" },
+                 { "a=%zz&product=%41%42", "AB" },
+                 { "product=%2", "%2" },
+                 { "&&product=x&&", "x" },
+                 { "pro%64uct=y", "y" }
+             })
+        {
+            UPDRAFT_COMPARE(updraft::http::Query::parse(raw).value("product"), want);
+        }
     }
 };

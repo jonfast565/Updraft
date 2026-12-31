@@ -2,7 +2,7 @@
 // | File:        Trees.h                                                                             |
 // | Description: Folder trees written once per distinct content.                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Corpus.h"
@@ -60,6 +60,12 @@ public:
             }
 
             ::updraft::test::Dir().mkpath(::updraft::test::FileInfo(path).path());
+
+            if (e.contains("to")) // a link inside the tree, also to what is not there
+            {
+                ::updraft::test::File::link(dir + '/' + e["to"].asString(), path);
+                continue;
+            }
 
             if (e.contains("link"))
             {

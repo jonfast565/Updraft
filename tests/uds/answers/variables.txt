@@ -1,0 +1,25 @@
+# text, filled in or why not, as a literal, whether it has variables, the names, what a check says
+""	""	""	no		good
+"plain"	"plain"	"plain"	no		good
+"$$"	"$"	"$"	no		good
+"$"	stray '$' at end of string (use $$ for a literal $)	-	no		bad: stray '$' at end of string (use $$ for a literal $)
+"a$"	stray '$' at end of string (use $$ for a literal $)	-	no		bad: stray '$' at end of string (use $$ for a literal $)
+"$A"	"<A>"	-	yes	A 	good
+"$abc_1 tail"	"<ABC_1> tail"	-	yes	ABC_1 	good
+"$(abc)"	"<ABC>"	-	yes	ABC 	good
+"$()"	unterminated or empty $(...) reference	-	no		bad: unterminated or empty $(...) reference
+"$(abc"	unterminated or empty $(...) reference	-	no		bad: unterminated or empty $(...) reference
+"$(a b)"	invalid variable name 'A B'	-	no		bad: invalid variable name 'A B'
+"$(straß)"	invalid variable name 'STRAß'	-	no		bad: invalid variable name 'STRAß'
+"$\\n$\\t$\\\"$\\\\"	"\n\t\"\\"	"\n\t\"\\"	no		good
+"$\\"	invalid escape '$\'	-	no		bad: invalid escape '$\'
+"$\\x"	invalid escape '$\x'	-	no		bad: invalid escape '$\x'
+"$\\é"	invalid escape '$\é'	-	no		bad: invalid escape '$\é'
+"x\\y"	"x\\y"	"x\\y"	no		good
+"$-"	stray '$' (use $$ for a literal $)	-	no		bad: stray '$' (use $$ for a literal $)
+"$é"	stray '$' (use $$ for a literal $)	-	no		bad: stray '$' (use $$ for a literal $)
+"$UNKNOWN"	undefined variable $UNKNOWN	-	yes	UNKNOWN 	bad: undefined variable $UNKNOWN
+"$known$KNOWN"	"<KNOWN><KNOWN>"	-	yes	KNOWN KNOWN 	good
+"😀$A😀"	"😀<A>😀"	-	yes	A 	good
+"$(A)$(B)"	undefined variable $B	-	yes	A B 	good
+"$$A"	"$A"	"$A"	no		good

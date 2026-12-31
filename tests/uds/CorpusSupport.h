@@ -3,7 +3,7 @@
 // | Description: Reads the packed collection of install scripts that the script language has to      |
 // |              compile the same as before.                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Corpus.h"
@@ -28,14 +28,16 @@ namespace updraft::test::corpus
 {
 
 inline const std::string kCorpus = std::string(UDS_CORPUS_FILE);
+// Scripts of the corpus with something changed at random, and short ones aimed at text, path and wildcard rules.
+inline const std::string kAltered = kCorpus.substr(0, kCorpus.rfind('/')) + "/altered.jsonl.zst";
 
-inline bool readCorpus(Corpus* c, std::string* why)
+inline bool readCorpus(Corpus* c, std::string* why, const std::string& file = kCorpus)
 {
-    ::updraft::test::File f(kCorpus);
+    ::updraft::test::File f(file);
 
     if (!f.open(::updraft::test::File::ReadOnly))
     {
-        *why = "cannot read " + kCorpus;
+        *why = "cannot read " + file;
 
         return false;
     }

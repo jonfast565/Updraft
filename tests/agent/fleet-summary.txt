@@ -1,0 +1,345 @@
+# product "", channel "", quiet after 7 days
+{
+  "products": [
+    {
+      "failures": [
+        {
+          "count": 2,
+          "error_code": "unknown",
+          "version": "2.0.0"
+        },
+        {
+          "count": 1,
+          "error_code": "verify",
+          "version": "2.0.0"
+        }
+      ],
+      "machines": 6,
+      "newest": {
+        "attempts": 4,
+        "failed": 3,
+        "failure_rate": 0.75,
+        "version": "2.0.0"
+      },
+      "outcomes": {
+        "awaiting-approval": 1,
+        "failed": 2,
+        "rolledback": 1,
+        "succeeded": 4
+      },
+      "product": "acme",
+      "ready": [
+        {
+          "machines": 1,
+          "reason": "approval",
+          "version": "2.0.0"
+        },
+        {
+          "machines": 1,
+          "reason": "scheduled",
+          "version": "2.0.0"
+        }
+      ],
+      "rollbacks": 1,
+      "scheduled": [
+        {
+          "install_at": "2026-03-29T03:00:00Z",
+          "machines": 1
+        }
+      ],
+      "stale": [],
+      "versions": [
+        {
+          "machines": 1,
+          "version": "(none)"
+        },
+        {
+          "machines": 4,
+          "version": "1.0.0"
+        },
+        {
+          "machines": 1,
+          "version": "2.0.0"
+        }
+      ]
+    },
+    {
+      "failures": [],
+      "machines": 1,
+      "newest": {
+        "attempts": 1,
+        "failed": 0,
+        "failure_rate": 0,
+        "version": "0.9.0"
+      },
+      "outcomes": {
+        "succeeded": 1
+      },
+      "product": "tool",
+      "rollbacks": 0,
+      "stale": [
+        {
+          "last_seen": "2026-01-01T10:00:00Z",
+          "machine": "aaaaaaaa04",
+          "version": "0.9.0"
+        }
+      ],
+      "versions": [
+        {
+          "machines": 1,
+          "version": "0.9.0"
+        }
+      ]
+    }
+  ]
+}
+# product "acme", channel "", quiet after 0 days
+{
+  "products": [
+    {
+      "failures": [
+        {
+          "count": 2,
+          "error_code": "unknown",
+          "version": "2.0.0"
+        },
+        {
+          "count": 1,
+          "error_code": "verify",
+          "version": "2.0.0"
+        }
+      ],
+      "machines": 6,
+      "newest": {
+        "attempts": 4,
+        "failed": 3,
+        "failure_rate": 0.75,
+        "version": "2.0.0"
+      },
+      "outcomes": {
+        "awaiting-approval": 1,
+        "failed": 2,
+        "rolledback": 1,
+        "succeeded": 4
+      },
+      "product": "acme",
+      "ready": [
+        {
+          "machines": 1,
+          "reason": "approval",
+          "version": "2.0.0"
+        },
+        {
+          "machines": 1,
+          "reason": "scheduled",
+          "version": "2.0.0"
+        }
+      ],
+      "rollbacks": 1,
+      "scheduled": [
+        {
+          "install_at": "2026-03-29T03:00:00Z",
+          "machines": 1
+        }
+      ],
+      "stale": [
+        {
+          "last_seen": "2026-03-28T10:00:00Z",
+          "machine": "aaaaaaaa01",
+          "version": "1.0.0"
+        },
+        {
+          "last_seen": "2026-03-28T10:00:00Z",
+          "machine": "aaaaaaaa02",
+          "version": "2.0.0"
+        },
+        {
+          "last_seen": "2026-03-28T10:00:00Z",
+          "machine": "aaaaaaaa03",
+          "version": "1.0.0"
+        },
+        {
+          "last_seen": "2026-03-28T10:00:00Z",
+          "machine": "aaaaaaaa05",
+          "version": "1.0.0"
+        },
+        {
+          "last_seen": "2026-03-28T10:00:00Z",
+          "machine": "aaaaaaaa06",
+          "version": "1.0.0"
+        },
+        {
+          "last_seen": "2026-03-28T10:00:00Z",
+          "machine": "aaaaaaaa07",
+          "version": ""
+        }
+      ],
+      "versions": [
+        {
+          "machines": 1,
+          "version": "(none)"
+        },
+        {
+          "machines": 4,
+          "version": "1.0.0"
+        },
+        {
+          "machines": 1,
+          "version": "2.0.0"
+        }
+      ]
+    }
+  ]
+}
+# product "acme", channel "stable", quiet after 7 days
+{
+  "products": [
+    {
+      "failures": [
+        {
+          "count": 2,
+          "error_code": "unknown",
+          "version": "2.0.0"
+        },
+        {
+          "count": 1,
+          "error_code": "verify",
+          "version": "2.0.0"
+        }
+      ],
+      "machines": 3,
+      "newest": {
+        "attempts": 4,
+        "failed": 3,
+        "failure_rate": 0.75,
+        "version": "2.0.0"
+      },
+      "outcomes": {
+        "awaiting-approval": 1,
+        "failed": 2,
+        "rolledback": 1,
+        "succeeded": 4
+      },
+      "product": "acme",
+      "ready": [
+        {
+          "machines": 1,
+          "reason": "scheduled",
+          "version": "2.0.0"
+        }
+      ],
+      "rollbacks": 1,
+      "scheduled": [
+        {
+          "install_at": "2026-03-29T03:00:00Z",
+          "machines": 1
+        }
+      ],
+      "stale": [],
+      "versions": [
+        {
+          "machines": 3,
+          "version": "1.0.0"
+        }
+      ]
+    }
+  ]
+}
+# product "acme", channel "beta", quiet after 0 days
+{
+  "products": [
+    {
+      "failures": [
+        {
+          "count": 2,
+          "error_code": "unknown",
+          "version": "2.0.0"
+        },
+        {
+          "count": 1,
+          "error_code": "verify",
+          "version": "2.0.0"
+        }
+      ],
+      "machines": 2,
+      "newest": {
+        "attempts": 4,
+        "failed": 3,
+        "failure_rate": 0.75,
+        "version": "2.0.0"
+      },
+      "outcomes": {
+        "awaiting-approval": 1,
+        "failed": 2,
+        "rolledback": 1,
+        "succeeded": 4
+      },
+      "product": "acme",
+      "ready": [
+        {
+          "machines": 1,
+          "reason": "approval",
+          "version": "2.0.0"
+        }
+      ],
+      "rollbacks": 1,
+      "stale": [
+        {
+          "last_seen": "2026-03-28T10:00:00Z",
+          "machine": "aaaaaaaa02",
+          "version": "2.0.0"
+        },
+        {
+          "last_seen": "2026-03-28T10:00:00Z",
+          "machine": "aaaaaaaa07",
+          "version": ""
+        }
+      ],
+      "versions": [
+        {
+          "machines": 1,
+          "version": "(none)"
+        },
+        {
+          "machines": 1,
+          "version": "2.0.0"
+        }
+      ]
+    }
+  ]
+}
+# product "tool", channel "", quiet after 400 days
+{
+  "products": [
+    {
+      "failures": [],
+      "machines": 1,
+      "newest": {
+        "attempts": 1,
+        "failed": 0,
+        "failure_rate": 0,
+        "version": "0.9.0"
+      },
+      "outcomes": {
+        "succeeded": 1
+      },
+      "product": "tool",
+      "rollbacks": 0,
+      "stale": [],
+      "versions": [
+        {
+          "machines": 1,
+          "version": "0.9.0"
+        }
+      ]
+    }
+  ]
+}
+# product "none", channel "", quiet after 7 days
+{
+  "products": []
+}
+# product "", channel "nightly", quiet after 7 days
+{
+  "products": []
+}

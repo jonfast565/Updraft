@@ -2,6 +2,8 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/LegacyDigest.h"
 
+#include <string>
+
 using updraft::base::Crypto;
 
 class TstBaseCrypto
@@ -79,6 +81,32 @@ public:
         UPDRAFT_COMPARE(Crypto::toHex(LegacyDigest::sha1("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")),
                         std::string("84983e441c3bd26ebaae4aa1f95129e5e54670f1"));
     }
+
+    // Every length around the 56 and 64 bytes where the padding changes, as a fingerprint of all the digests.
+    void legacyDigestsAtEveryLength()
+    {
+        using updraft::base::LegacyDigest;
+        std::string md5;
+        std::string sha1;
+
+        for (int n = 0; n < 300; ++n)
+        {
+            std::string data;
+
+            for (int i = 0; i < n; ++i)
+            {
+                data += char((i * 131 + n) & 0xff);
+            }
+
+            md5 += LegacyDigest::md5(data);
+            sha1 += LegacyDigest::sha1(data);
+        }
+
+        UPDRAFT_COMPARE(updraft::base::Crypto::sha256Hex(md5),
+                        std::string("253900b5bb958abebf0c25b8f3a1afb13a7690edf401fcf03245a199fcb3cfa2"));
+        UPDRAFT_COMPARE(updraft::base::Crypto::sha256Hex(sha1),
+                        std::string("195b6b62c5deef2bbca4d8da4060ccc031f0207c5aa858234bfb13f87a4865b6"));
+    }
 };
 
 UPDRAFT_CASE(TstBaseCrypto, sha256KnownVectors)
@@ -86,3 +114,4 @@ UPDRAFT_CASE(TstBaseCrypto, hmacSha256KnownVectors)
 UPDRAFT_CASE(TstBaseCrypto, base64IsStrict)
 UPDRAFT_CASE(TstBaseCrypto, signAndVerify)
 UPDRAFT_CASE(TstBaseCrypto, legacyDigests)
+UPDRAFT_CASE(TstBaseCrypto, legacyDigestsAtEveryLength)
