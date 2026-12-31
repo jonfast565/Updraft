@@ -3,7 +3,7 @@
 // | Description: The console's settings page on a computer of its own, walked through by clicks and  |
 // |              keys.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../../libs/fleet_server/src/FleetServer.h"
@@ -13,6 +13,7 @@
 #include "support/Test.h"
 #include "support/Wait.h"
 #include "updraft/base/Fs.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/Publishing.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/secret_store/MemoryStore.h"

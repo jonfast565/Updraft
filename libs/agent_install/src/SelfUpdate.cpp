@@ -1,5 +1,7 @@
 #include "updraft/agent_install/SelfUpdate.h"
 
+#include "updraft/agent_config/AgentConfig.h"
+
 #include "updraft/agent_install/InstallLogs.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
@@ -440,6 +442,11 @@ void SelfUpdate::removeStaleFiles(const std::string& product, const InstallLog& 
         m_host.selfUpdateLog("info", product,
                              "removed " + std::to_string(n) + " file(s) the new version no longer ships");
     }
+}
+
+selfswap::SwapDir SelfUpdate::dir() const
+{
+    return selfswap::SwapDir(selfswap::SwapDir::forStateDir(m_config.stateDir));
 }
 
 } // namespace updraft::agent

@@ -1,5 +1,7 @@
 #include "updraft/agent/AgentEngine.h"
 
+#include "updraft/agent_config/AgentConfig.h"
+
 #include "EngineCommands.h"
 #include "InstallSide.h"
 #include "Lookup.h"
@@ -8,7 +10,7 @@
 #include "StateDbReportStore.h"
 #include "updraft/agent/AgentIo.h"
 #include "updraft/agent/CommandExecutor.h"
-#include "updraft/agent/Enrolment.h"
+#include "updraft/agent/Enrollment.h"
 #include "updraft/agent/MachineCopy.h"
 #include "updraft/agent/NearbyPass.h"
 #include "updraft/agent/ReportFacts.h"
@@ -471,7 +473,7 @@ void AgentEngine::checkIdentity()
     if (!m_identity->belongsTo(machineHash()))
     {
         log("error", {},
-            "this machine's key was made for another machine id: it has to join the fleet again (updraftd enrol)");
+            "this machine's key was made for another machine id: it has to join the fleet again (updraftd enroll)");
     }
 }
 
@@ -560,7 +562,7 @@ void AgentEngine::dropOriginalsWork()
 
     MachineCopy::oldWorkGone(m_config.stateDir);
     log("warn", {},
-        "this virtual machine is a copy of another: it is a new machine and has to join its fleet by itself (updraftd enrol)");
+        "this virtual machine is a copy of another: it is a new machine and has to join its fleet by itself (updraftd enroll)");
 }
 
 void AgentEngine::requestRestart(const std::string& product)
@@ -2714,7 +2716,7 @@ void AgentEngine::serverAnswered(const base::Json& answer)
     m_joining->renewIfDue(base::Time::now(), done);
 }
 
-// Into the fleet with the code an installer left, or because someone ran `updraftd enrol` meanwhile.
+// Into the fleet with the code an installer left, or because someone ran `updraftd enroll` meanwhile.
 void AgentEngine::joinFleet()
 {
     if (m_config.report.url.empty() || m_identity->joined() || m_joining->busy() ||
@@ -2733,12 +2735,12 @@ void AgentEngine::joinFleet()
     const std::string file = m_config.stateDir + MachineIdentity::kCodeFile;
     const bool inFile = base::Fs::existsAny(file);
 
-    if (m_identity->joined() || (!inFile && m_config.enrolCode.empty()))
+    if (m_identity->joined() || (!inFile && m_config.enrollCode.empty()))
     {
         return;
     }
 
-    const auto code = inFile ? base::Fs::readFile(file, 256, &why) : std::optional(m_config.enrolCode);
+    const auto code = inFile ? base::Fs::readFile(file, 256, &why) : std::optional(m_config.enrollCode);
 
     if (!code)
     {
@@ -2757,13 +2759,13 @@ void AgentEngine::joinFleet()
         record("info", {}, "this machine has joined the fleet");
 
         const std::string left =
-            m_config.enrolCode.empty() || m_config.file.empty() ? std::string() : Enrolment::dropCode(m_config.file);
+            m_config.enrollCode.empty() || m_config.file.empty() ? std::string() : Enrollment::dropCode(m_config.file);
         if (!left.empty())
         {
-            log("warn", {}, "the enrolment code is still in " + m_config.file + ": " + left);
+            log("warn", {}, "the enrollment code is still in " + m_config.file + ": " + left);
         }
 
-        m_config.enrolCode.clear();
+        m_config.enrollCode.clear();
         startWakeLine();
         flushReports();
     };

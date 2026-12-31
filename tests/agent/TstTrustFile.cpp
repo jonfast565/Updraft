@@ -7,6 +7,7 @@
 #include "TrustFileMachine.h"
 #include "TrustFileServer.h"
 #include "updraft/agent/TrustKeeper.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/Rights.h"
 

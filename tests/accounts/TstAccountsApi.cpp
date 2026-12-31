@@ -153,7 +153,7 @@ public:
                         403);
 
         std::vector<std::string> recovery;
-        const std::string secret = server.enrol(first, &recovery);
+        const std::string secret = server.enroll(first, &recovery);
 
         UPDRAFT_COMPARE(recovery.size(), std::size_t(10));
         UPDRAFT_COMPARE(server.call("GET", "/admin/session", first).status, 200);
@@ -233,9 +233,9 @@ public:
         server.start();
         server.add("mallory", Role::Viewer);
         server.add("alice", Role::Admin);
-        server.enrol(server.token("mallory"));
+        server.enroll(server.token("mallory"));
 
-        const std::string secret = server.enrol(server.token("alice"));
+        const std::string secret = server.enroll(server.token("alice"));
 
         server.clock += 30;
 
@@ -271,7 +271,7 @@ public:
         server.add("root", Role::Admin);
 
         const std::string bob = server.add("bob", Role::Operator);
-        const std::string secret = server.enrol(server.token("bob"));
+        const std::string secret = server.enroll(server.token("bob"));
 
         const std::vector<std::function<std::string(accounts::AccountAdmin&)>> changes =
         {
@@ -347,7 +347,7 @@ public:
         server.add("alice", Role::Admin);
 
         const std::string token = server.token("alice");
-        const std::string secret = server.enrol(token);
+        const std::string secret = server.enroll(token);
 
         server.clock += 30;
 
@@ -653,7 +653,7 @@ public:
 
         refused("set_up");
         UPDRAFT_COMPARE(server.call("POST", "/admin/session/confirm", root, Json().set("code", "000000")).status, 409);
-        server.enrol(root);
+        server.enroll(root);
         UPDRAFT_COMPARE(server.call("POST", "/admin/policy", root).status,
                         409); // setting it up showed a code; this server has no signer
         server.clock += AccountsApi::kFresh - 1;
@@ -715,7 +715,7 @@ public:
             server.add(accounts::Roles::name(r), r);
         }
 
-        server.enrol(server.token("admin"));
+        server.enroll(server.token("admin"));
 
         std::size_t at = 0;
         for (const accounts::Endpoint& e : accounts::EndpointTable::all())
@@ -878,7 +878,7 @@ public:
         const std::string root = server.token("root");
         const std::string id = server.server().accounts().store().byName("root")->id;
 
-        server.enrol(root);
+        server.enroll(root);
         UPDRAFT_COMPARE(server.call("PUT", "/admin/accounts/" + id, root, Json().set("role", "viewer")).status, 409);
         UPDRAFT_COMPARE(server.call("PUT", "/admin/accounts/" + id, root, Json().set("enabled", false)).status, 409);
         UPDRAFT_COMPARE(server.call("PUT", "/admin/settings", root, Json().set("sso_only", true)).status,
@@ -1175,7 +1175,7 @@ public:
         std::string token = server.token("root");
         std::vector<std::string> recovery;
 
-        server.enrol(token, &recovery);
+        server.enroll(token, &recovery);
         server.signIn("root", "a wrong one, though");
         server.signIn("typed-my-password-here", "x y z x y z");
         server.call("POST", "/admin/session/password", token,
@@ -1401,7 +1401,7 @@ public:
         UPDRAFT_COMPARE(user("reset-password bob --data " + file, "yet another made up one"), 0);
         UPDRAFT_COMPARE(server.signIn("bob").status, 401);
         UPDRAFT_COMPARE(server.signIn("bob", "yet another made up one").status, 200);
-        server.enrol(token);
+        server.enroll(token);
         REQUIRE(server.signIn("root").body["code_required"].asBool());
         UPDRAFT_COMPARE(user("reset-2fa root --data " + file), 0);
         REQUIRE(server.signIn("root").body.contains("token"));

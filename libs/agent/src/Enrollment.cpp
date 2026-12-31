@@ -1,4 +1,6 @@
-#include "updraft/agent/Enrolment.h"
+#include "updraft/agent/Enrollment.h"
+
+#include "updraft/agent_config/AgentConfig.h"
 
 #include "updraft/agent/CentralSettings.h"
 #include "updraft/agent/Joining.h"
@@ -27,12 +29,12 @@ using base::Fs;
 using base::Json;
 using certs::Certificate;
 
-std::string Enrolment::machineOf(const AgentConfig& c)
+std::string Enrollment::machineOf(const AgentConfig& c)
 {
     return MachineKey::idFor(Certificate::trustIn(*Certificate::parse(c.rootCertificate, nullptr)).home(), c.machineId);
 }
 
-std::string Enrolment::reportUrl(std::string server)
+std::string Enrollment::reportUrl(std::string server)
 {
     while (server.ends_with('/'))
     {
@@ -42,7 +44,7 @@ std::string Enrolment::reportUrl(std::string server)
     return server.ends_with("/v1/report") ? server : server + "/v1/report";
 }
 
-bool Enrolment::read(const std::string& file, const std::string& sha256, Request* r, std::string* why)
+bool Enrollment::read(const std::string& file, const std::string& sha256, Request* r, std::string* why)
 {
     const auto fail = [why](const std::string& reason)
     {
@@ -84,7 +86,7 @@ bool Enrolment::read(const std::string& file, const std::string& sha256, Request
     return true;
 }
 
-std::optional<Json> Enrolment::ownFile(const Request& request, std::string* why)
+std::optional<Json> Enrollment::ownFile(const Request& request, std::string* why)
 {
     if (Fs::existsAny(request.config))
     {
@@ -114,7 +116,7 @@ std::optional<Json> Enrolment::ownFile(const Request& request, std::string* why)
     return object;
 }
 
-bool Enrolment::setRoot(const Request& request, Json* object, std::string* why)
+bool Enrollment::setRoot(const Request& request, Json* object, std::string* why)
 {
     if (request.rootFile.empty() && request.root.empty())
     {
@@ -151,7 +153,7 @@ bool Enrolment::setRoot(const Request& request, Json* object, std::string* why)
     return true;
 }
 
-void Enrolment::setServer(const std::string& server, Json* object)
+void Enrollment::setServer(const std::string& server, Json* object)
 {
     if (server.empty())
     {
@@ -173,7 +175,7 @@ void Enrolment::setServer(const std::string& server, Json* object)
     }
 }
 
-std::optional<AgentConfig> Enrolment::prepare(const Request& request, std::string* why)
+std::optional<AgentConfig> Enrollment::prepare(const Request& request, std::string* why)
 {
     const auto fail = [why](const std::string& reason)
     {
@@ -229,8 +231,8 @@ std::optional<AgentConfig> Enrolment::prepare(const Request& request, std::strin
     return config;
 }
 
-void Enrolment::join(const AgentConfig& config, const std::string& code, std::unique_ptr<io::HttpClient> http,
-                     std::function<void(const std::string&)> done)
+void Enrollment::join(const AgentConfig& config, const std::string& code, std::unique_ptr<io::HttpClient> http,
+                      std::function<void(const std::string&)> done)
 {
     // Held by the callback, which outlives this call.
     struct Run
@@ -250,7 +252,7 @@ void Enrolment::join(const AgentConfig& config, const std::string& code, std::un
     run->joining =
         std::make_unique<Joining>(run->identity, std::move(http), config.report.url, config.github.userAgent);
 
-    auto onJoined = [run, dir = config.stateDir, file = config.enrolCode.empty() ? std::string() : config.file,
+    auto onJoined = [run, dir = config.stateDir, file = config.enrollCode.empty() ? std::string() : config.file,
                      done = std::move(done)](const Joining::Result& r)
     {
         if (r.ok)
@@ -269,12 +271,12 @@ void Enrolment::join(const AgentConfig& config, const std::string& code, std::un
     run->joining->join(code, machineOf(config), std::move(onJoined));
 }
 
-std::string Enrolment::dropCode(const std::string& file)
+std::string Enrollment::dropCode(const std::string& file)
 {
-    return OwnFile::without(file, "enrol_code");
+    return OwnFile::without(file, "enroll_code");
 }
 
-std::string Enrolment::fingerprint(const AgentConfig& config, std::string* why)
+std::string Enrollment::fingerprint(const AgentConfig& config, std::string* why)
 {
     MachineIdentity identity(config.stateDir);
 

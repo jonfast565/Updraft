@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/MachineVms.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/console_core/MachineOrders.h"
 #include "updraft/quick_style/IconItem.h"
 

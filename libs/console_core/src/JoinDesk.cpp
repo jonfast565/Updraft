@@ -30,7 +30,7 @@ using Standing = certs::EnrolledMachine::Standing;
 namespace
 {
 
-const QString kEnrolment = QStringLiteral("/admin/enrolment");
+const QString kEnrollment = QStringLiteral("/admin/enrollment");
 
 }
 
@@ -61,7 +61,7 @@ void JoinDesk::load()
         }
     };
 
-    m_client->request("GET", kEnrolment, {}, std::move(done));
+    m_client->request("GET", kEnrollment, {}, std::move(done));
 }
 
 void JoinDesk::poll()
@@ -74,7 +74,7 @@ void JoinDesk::poll()
         }
     };
 
-    m_client->poll(kEnrolment, std::move(done));
+    m_client->poll(kEnrollment, std::move(done));
 }
 
 // Asked for in the background too, at each connection and each new trust file: the page says what went wrong, no notice
@@ -265,7 +265,7 @@ QString JoinDesk::otherKey(const Machine& m)
 
 QString JoinDesk::command(const QString& code) const
 {
-    return QStringLiteral("updraftd enrol --server %1 --root root.pem --code %2")
+    return QStringLiteral("updraftd enroll --server %1 --root root.pem --code %2")
         .arg(server().toString(QUrl::StripTrailingSlash), code);
 }
 
@@ -413,13 +413,14 @@ void JoinDesk::newCode(const MachineDesk::CodeFor& what, std::function<void(cons
         }
     };
 
-    m_client->request("POST", kEnrolment + QStringLiteral("/codes"), QByteArray::fromStdString(code->body.dump()),
+    m_client->request("POST", kEnrollment + QStringLiteral("/codes"), QByteArray::fromStdString(code->body.dump()),
                       giveCode);
 }
 
 void JoinDesk::removeCode(const QString& hash)
 {
-    inTurn({ { "DELETE", kEnrolment + QStringLiteral("/codes/") + hash, {} } }, QStringLiteral("The code is removed."));
+    inTurn({ { "DELETE", kEnrollment + QStringLiteral("/codes/") + hash, {} } },
+           QStringLiteral("The code is removed."));
 }
 
 } // namespace updraft::fleet_ui

@@ -23,7 +23,7 @@ std::optional<SealedCommand::Enrolled> SealedCommand::enrolled(const base::Comma
     const auto fleet = TrustOption::fleet(p, TrustOption::fromServer(server), why);
     const auto ring = fleet ? MachinesCommand::ringFor(p, why) : nullptr;
     const auto list =
-        ring ? FleetCommand::callRaw(server, FleetCommand::tokenFor(server), "GET", "/admin/enrolment", {}, why)
+        ring ? FleetCommand::callRaw(server, FleetCommand::tokenFor(server), "GET", "/admin/enrollment", {}, why)
              : std::nullopt;
 
     return list ? std::optional(keys::MachineDesk(*ring, *fleet).read(*list)) : std::nullopt;

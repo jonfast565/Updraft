@@ -3,11 +3,11 @@
 // | Description: One signed fetch command: a file into the owner's downloads folder, checked against |
 // |              the signed size and SHA-256.                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
-#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_config/DownloadsConfig.h"
 #include "updraft/agent_run/OutputChunker.h"
 #include "updraft/agent_run/ScriptChunk.h"
 #include "updraft/agent_run/ScriptRunner.h"
@@ -56,14 +56,13 @@ public:
         std::int64_t lastSeq = 0; // a fetch resumed after a restart goes on numbering its output
     };
 
-    FileFetcher(io::HttpClient& http, io::Scheduler& scheduler, AgentConfig::Downloads config, Options options,
-                Host host);
+    FileFetcher(io::HttpClient& http, io::Scheduler& scheduler, DownloadsConfig config, Options options, Host host);
     ~FileFetcher();
     FileFetcher(const FileFetcher&) = delete;
     FileFetcher& operator=(const FileFetcher&) = delete;
 
     // Why this machine will not take the fetch at all: downloads-off, host or size ("" = it will).
-    static std::string refusal(const AgentConfig::Downloads& config, const fleet::Fetch& fetch);
+    static std::string refusal(const DownloadsConfig& config, const fleet::Fetch& fetch);
     static std::string sizeText(std::int64_t bytes); // "4.7 GiB"
     void start(const fleet::Fetch& fetch);
     // Ends it as failed ("cancelled"); the .part file is kept, so a later fetch of the same signed file resumes it.
@@ -94,7 +93,7 @@ private:
     static ScriptRunner::Options chunkOptions(const Options& options, std::function<void(ScriptChunk)> onChunk);
 
     io::Scheduler& m_scheduler;
-    AgentConfig::Downloads m_config;
+    DownloadsConfig m_config;
     Host m_host;
     fleet::Fetch m_fetch;
     DownloadManager m_downloads;

@@ -2,7 +2,7 @@
 // | File:        MachineRegister.h                                                                   |
 // | Description: The machines of this fleet server: who may join, and which key each one has.        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AuditLog.h"
@@ -21,11 +21,11 @@
 // (MachineProof), so it can only speak for itself. Whether a key really is that machine's is not this server's word:
 // the console that made the code checks and vouches.
 //
-//   POST /v1/enrol {"code", "statement", "check"}   -> {"realm", "certificate"?}      code: the open half, base64
-//   (EnrolCode) POST /v1/renew {"statement"}                     -> {"certificate"?}              the next key, signed
-//   with the present one GET  /admin/enrolment                            -> {"codes": [...], "machines": [...]}
-//   POST /admin/enrolment/codes {"hash", "label", "uses", "until", "machine"?, "old"?}
-//   DELETE /admin/enrolment/codes/<hash>
+//   POST /v1/enroll {"code", "statement", "check"}   -> {"realm", "certificate"?}      code: the open half, base64
+//   (EnrollCode) POST /v1/renew {"statement"}                     -> {"certificate"?}              the next key, signed
+//   with the present one GET  /admin/enrollment                            -> {"codes": [...], "machines": [...]}
+//   POST /admin/enrollment/codes {"hash", "label", "uses", "until", "machine"?, "old"?}
+//   DELETE /admin/enrollment/codes/<hash>
 //   POST /admin/machines/<id>/vouch {"vouch"}        signed by a person; kept for the other consoles, which check it
 //   POST /admin/machines/<id>/access {"access": "open" | "shut" | "again"}            again: it may join anew with a
 //   code
@@ -69,7 +69,7 @@ public:
         return m_realm;
     } // a name for this server's database, which every proof is made for
 
-    Answer enrol(const Json& body, TimePoint now);
+    Answer enroll(const Json& body, TimePoint now);
     Answer renew(const std::string& machine, const Json& body, TimePoint now);
     // Its certificate when a better one is due than the one it was given last; "" = keep it.
     std::string freshCertificate(const std::string& machine, TimePoint now);
@@ -107,8 +107,8 @@ private:
     bool save(const Row& r) const;
     bool use(const std::string& hash, TimePoint now) const;
     std::string certify(Row* r, TimePoint now);
-    Answer notLetIn(int status, const char* code, const std::string& why, TimePoint now); // enrol() says no
-    // The last step of enrol(), after its checks: uses up the code and saves the machine. `body`: as it was sent.
+    Answer notLetIn(int status, const char* code, const std::string& why, TimePoint now); // enroll() says no
+    // The last step of enroll(), after its checks: uses up the code and saves the machine. `body`: as it was sent.
     Answer join(const updraft::MachineKey& statement, const std::string& code, const Json& body, TimePoint now);
 
     updraft::db::Database& m_db;

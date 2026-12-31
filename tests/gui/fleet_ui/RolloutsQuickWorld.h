@@ -3,7 +3,7 @@
 // | Description: The console's staged rollouts and commands on a real server, with three people who  |
 // |              may approve different things.                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../../libs/fleet_server/src/FleetServer.h"
@@ -16,6 +16,7 @@
 #include "support/Wait.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/RolloutPlans.h"
 #include "updraft/fleet_forms/FleetTrust.h"
 #include "updraft/fleet_ui/FleetWindow.h"

@@ -3,10 +3,9 @@
 // | Description: The other programs of Updraft on this machine: its window, the fleet console and    |
 // |              the fleet server.                                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_install/Export.h"
 #include "updraft/base/Version.h"
 #include "updraft/base/VersionRange.h"
@@ -18,6 +17,8 @@
 
 namespace updraft::agent
 {
+
+struct AgentConfig;
 
 // The other programs of Updraft on this machine: its window, the fleet console and the fleet server. One that is here
 // and granted is kept up to date like the agent itself (OwnUpdate), whoever put it there. What is special about them is

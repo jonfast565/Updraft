@@ -7,7 +7,7 @@ Out of scope here because they are in progress elsewhere:
 - the Windows `.exe` and MSI installers for the agent, server and console;
 - the live channel (WebSocket, then SSE, then long-poll) and everything else in [plan-live.md](plan-live.md), P1 to P9.
 
-Several ideas below *depend* on plan-live items (P2b live channel, P6c signed Cancel, P9 per-machine enrolment and the
+Several ideas below *depend* on plan-live items (P2b live channel, P6c signed Cancel, P9 per-machine enrollment and the
 Keychain). They are named as dependencies, not proposed again.
 
 ## Summary

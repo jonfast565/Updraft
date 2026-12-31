@@ -3,18 +3,21 @@
 // | Description: "Joining" on the Machines page without its window: which machines came in and whose |
 // |              keys a person is sure of, and the codes they come with.                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_forms/LiveTimer.h"
 #include "updraft/fleet_forms/RowsModel.h"
 #include "updraft/fleet_forms/SureQuestion.h"
 #include "updraft/people_ui/Export.h"
 #include "updraft/people_ui/JoinCodeForm.h"
 
+#include <QObject>
+
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // "Joining" on the Machines page without its window: which machines came in and whose keys a person is sure of, and the
 // codes they come with. What it says about a key was checked on this computer (JoinDesk); the server's word alone never
@@ -214,7 +217,7 @@ private:
     QString nameLine(const QString& id) const;
     void dropOutdated();
 
-    JoinDesk* desk() const { return m_core->joinDesk(); }
+    JoinDesk* desk() const;
 
     QString why(const char* role) const;
 

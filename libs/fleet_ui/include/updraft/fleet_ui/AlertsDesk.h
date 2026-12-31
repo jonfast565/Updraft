@@ -3,16 +3,19 @@
 // | Description: The server's open alerts, on the Overview: what is wrong since when, who has seen   |
 // |              it, and whom nobody is told about for a while.                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_forms/LiveTimer.h"
 #include "updraft/fleet_forms/RowsModel.h"
 #include "updraft/fleet_ui/Export.h"
 
+#include <QObject>
+
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // The server's open alerts, on the Overview: what is wrong since when, who has seen it, and whom nobody is told about
 // for a while.

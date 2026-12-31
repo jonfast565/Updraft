@@ -214,7 +214,7 @@ std::vector<std::string> Rights::possible(Account::Kind kind)
     }
     else
     {
-        for (const char* right : { Right::kGrant, Right::kEnrol, Right::kProtectedSettings, Right::kUnlimitedTime })
+        for (const char* right : { Right::kGrant, Right::kEnroll, Right::kProtectedSettings, Right::kUnlimitedTime })
         {
             can.emplace_back(right);
         }

@@ -33,7 +33,7 @@ std::string Joining::beside(const std::string& path) const
 void Joining::join(const std::string& codeText, const std::string& machine, Done done)
 {
     std::string why;
-    const auto code = EnrolCode::parse(codeText, &why);
+    const auto code = EnrollCode::parse(codeText, &why);
     const auto body = code ? m_identity.join(*code, machine, &why) : std::nullopt;
 
     if (!body)
@@ -46,7 +46,7 @@ void Joining::join(const std::string& codeText, const std::string& machine, Done
         return m_identity.accepted(answer, machine, w);
     };
 
-    send(beside("/v1/enrol"), *body, {}, std::move(take), std::move(done));
+    send(beside("/v1/enroll"), *body, {}, std::move(take), std::move(done));
 }
 
 void Joining::renewIfDue(base::TimePoint now, Done done)

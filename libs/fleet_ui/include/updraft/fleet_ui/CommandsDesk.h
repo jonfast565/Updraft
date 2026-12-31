@@ -3,10 +3,9 @@
 // | Description: The commands that were sent, and those waiting for a second person: which one is    |
 // |              chosen, how it went, and what can be done with it.                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/DraftWatcher.h"
 #include "updraft/fleet/CommandReview.h"
 #include "updraft/fleet_forms/QtFleetClient.h"
@@ -15,9 +14,14 @@
 #include "updraft/fleet_ui/CommandOutput.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/keys/State.h"
+#include "updraft/ui_style/Theme.h"
+
+#include <QObject>
 
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // The commands that were sent, and those waiting for a second person: which one is chosen, how it went, and what can be
 // done with it. Looking and saving results are for every role; sending is not.
@@ -140,7 +144,7 @@ public:
 
     void setAsk(SureQuestion::Ask ask) { m_ask = std::move(ask); }
 
-    Q_INVOKABLE void retry() { m_core->client()->refresh(); }
+    Q_INVOKABLE void retry();
 
     Q_INVOKABLE void showResults();
 
@@ -168,7 +172,7 @@ private:
     State state(const QJsonObject& c) const;
     const fleet::CommandReview* pendingOne() const;
 
-    const DraftWatcher::Draft* draft() const { return m_core->drafts()->find(m_chosenWaiting); }
+    const DraftWatcher::Draft* draft() const;
 
     void putDraftFacts(const DraftWatcher::Draft& draft);
     void refresh();

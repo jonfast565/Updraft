@@ -3,10 +3,9 @@
 // | Description: The live sessions people have with this machine: its screen, a terminal, and the    |
 // |              tools of the console.                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_config/MachineIdentity.h"
 #include "updraft/agent_run/CommandReports.h"
 #include "updraft/agent_sessions/DeskBroker.h"
@@ -27,6 +26,8 @@
 
 namespace updraft::agent
 {
+
+struct AgentConfig;
 
 // The live sessions people have with this machine: its screen, a terminal, and the tools of the console. Each kind has
 // a broker while the owner allows it, and each session a pass for the relay, which the fleet server hands out.

@@ -1,10 +1,10 @@
 // +--------------------------------------------------------------------------------------------------+
-// | File:        EnrolCommand.h                                                                      |
+// | File:        EnrollCommand.h                                                                     |
 // | Description: updraftctl fleet init: writes an agent.json an agent accepts (--old: a config.jsn   |
 // |              for the clients of old systems), with everything a machine's owner decides switched |
 // |              off.                                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
@@ -15,7 +15,7 @@
 
 // updraftctl fleet init: writes an agent.json an agent accepts (--old: a config.jsn for the clients of old systems),
 // with everything a machine's owner decides switched off.
-class EnrolCommand
+class EnrollCommand
 {
 public:
     static int run(const std::vector<std::string>& args); // the arguments after "init"
@@ -23,7 +23,7 @@ public:
 private:
     static updraft::base::CommandLine options();
 
-    explicit EnrolCommand(updraft::base::CommandLine p)
+    explicit EnrollCommand(updraft::base::CommandLine p)
         : m_p(std::move(p))
     {}
 

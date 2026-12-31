@@ -1,5 +1,7 @@
 #include "updraft/agent_work/NetbootDesk.h"
 
+#include "updraft/agent_config/AgentConfig.h"
+
 #include "updraft/agent_work/NetbootPlan.h"
 #include "updraft/state/StateDb.h"
 

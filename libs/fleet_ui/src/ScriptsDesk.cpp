@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/ScriptsDesk.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/code_edit/ScriptText.h"
 #include "updraft/console_core/CommandSender.h"
 #include "updraft/console_core/MachineOrders.h"

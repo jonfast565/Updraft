@@ -4,6 +4,7 @@
 #include "FakeLinux.h"
 #include "support/TempDir.h"
 #include "support/Test.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Text.h"
 #include "updraft/io/EventLoop.h"
 #include "updraft/machine_facts/BlockDevices.h"

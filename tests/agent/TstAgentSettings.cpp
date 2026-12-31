@@ -6,7 +6,7 @@
 #include "support/TempDir.h"
 #include "support/Test.h"
 #include "updraft/agent/CentralSettings.h"
-#include "updraft/agent/Enrolment.h"
+#include "updraft/agent/Enrollment.h"
 #include "updraft/agent/OwnFile.h"
 #include "updraft/agent/SettingChoices.h"
 #include "updraft/agent/SettingsEndpoint.h"
@@ -292,16 +292,16 @@ public:
         REQUIRE(Fs::writeFileAtomic(file, text, Fs::Access::Private));
 
         std::string why;
-        Enrolment::Request request;
+        Enrollment::Request request;
 
-        REQUIRE((!Enrolment::read(file, std::string(64, '0'), &request, &why) && request.server.empty()));
-        REQUIRE((Enrolment::read(file, base::Crypto::sha256Hex(text), &request, &why) &&
+        REQUIRE((!Enrollment::read(file, std::string(64, '0'), &request, &why) && request.server.empty()));
+        REQUIRE((Enrollment::read(file, base::Crypto::sha256Hex(text), &request, &why) &&
                  request.server == "https://f.example.org" && request.root == "pem" && request.code == "A-B"));
         request.config = dir.path() + "/agent.json";
-        REQUIRE((!Enrolment::prepare(request, &why) && Text::contains(why, "root certificate") &&
+        REQUIRE((!Enrollment::prepare(request, &why) && Text::contains(why, "root certificate") &&
                  !Fs::existsAny(request.config)));
         REQUIRE(Fs::writeFileAtomic(file, "{}", Fs::Access::Private));
-        REQUIRE(!Enrolment::read(file, base::Crypto::sha256Hex("{}"), &request, &why));
+        REQUIRE(!Enrollment::read(file, base::Crypto::sha256Hex("{}"), &request, &why));
     }
 
     void localChangesDoNotCountAsStarts()

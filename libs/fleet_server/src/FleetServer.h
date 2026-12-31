@@ -91,7 +91,7 @@ class TestMachines;
 //                       It may also bring "tickets" for the relay, a newer "trust" file and the machine's
 //                       "certificate".
 //   GET  /admin/help, POST /admin/help/<number>: people at the machines who asked for help (HelpDesk.h)
-//   POST /v1/enrol, /v1/renew: joining the fleet, and a machine's next key (MachineRegister.h)
+//   POST /v1/enroll, /v1/renew: joining the fleet, and a machine's next key (MachineRegister.h)
 //   GET|POST /v1/old: the same three for old systems, sealed, on a port of its own (OldClients.h)
 //   GET  /admin/audit?after=N&limit=M                                  the server's own record (see AuditLog.h)
 //   What the sweep removed (Retention.h) is said so: "removed" or "output_removed" {at, reason, days|cap_bytes} in

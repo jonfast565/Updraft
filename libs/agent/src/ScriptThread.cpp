@@ -1,5 +1,7 @@
 #include "updraft/agent/ScriptThread.h"
 
+#include "updraft/agent_config/AgentConfig.h"
+
 #include "updraft/agent_run/ScriptRunner.h"
 #include "updraft/base/Json.h"
 #include "updraft/model/SealedOutput.h"

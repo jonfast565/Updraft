@@ -3,19 +3,21 @@
 // | Description: Tags and category values of one machine or several, and for one its note, while     |
 // |              they are being changed.                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_forms/RowsModel.h"
 #include "updraft/fleet_forms/FleetSorting.h"
 
 #include <QtQml/qqmlregistration.h>
 #include "updraft/keys/State.h"
+#include <QObject>
 
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // Tags and category values of one machine or several, and for one its note, while they are being changed. Which
 // machines was fixed when it began.
@@ -59,7 +61,7 @@ public:
 
     RowsModel* values() { return &m_values; }
 
-    QString whyNotValues() const { return m_core->sorting()->whyNotApprove(); }
+    QString whyNotValues() const;
 
     Q_INVOKABLE QStringList suggestions(const QString& typed) const; // in use elsewhere, and not here
     Q_INVOKABLE QString tagProblem(const QString& typed) const;

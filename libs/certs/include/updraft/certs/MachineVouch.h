@@ -1,9 +1,9 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        MachineVouch.h                                                                      |
 // | Description: A person's word that a key is a certain machine's, and what that machine is called  |
-// |              (right `enrol`).                                                                    |
+// |              (right `enroll`).                                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/certs/Certificate.h"
@@ -16,7 +16,7 @@
 namespace updraft::certs
 {
 
-// A person's word that a key is a certain machine's, and what that machine is called (right `enrol`). It carries that
+// A person's word that a key is a certain machine's, and what that machine is called (right `enroll`). It carries that
 // person's certificate, so it goes on counting when the certificate has ended: the root issued it, and it was good on
 // the day. It ends when the account may not vouch any more.
 //

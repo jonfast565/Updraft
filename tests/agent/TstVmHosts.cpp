@@ -1099,7 +1099,7 @@ public:
     // The owner's gate for the new ones: their network must exist there, and Hyper-V runs the host's architecture only.
     void theRunnerKnowsThem()
     {
-        AgentConfig::Vms config;
+        vm_hosts::VmSettings config;
         config.enabled = true;
         config.hypervisors = { "libvirt", "hyperv" };
         config.networks["lab"].places["libvirt"] = "user";
@@ -1579,7 +1579,7 @@ public:
 
         hosts["fusion"] = [&]
         {
-            const AgentConfig::Vms vms;
+            const vm_hosts::VmSettings vms;
 
             return std::make_unique<FusionHost>(vms.vmcli, vms.vmrun, exec);
         };

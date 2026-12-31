@@ -314,7 +314,7 @@ std::string AuditLog::routeOf(const std::string& path)
     {
         "/v1/report", "/metrics", "/admin/fleet", "/admin/machines", "/admin/rules", "/admin/compliance", "/admin/jobs",
         "/admin/schedules", "/admin/commands", "/admin/audit", "/admin/rollout", "/admin/pending", "/admin/drafts",
-        "/admin/automation", "/admin/trust", "/admin/enrolment", "/admin/machine-settings", "/admin/policy",
+        "/admin/automation", "/admin/trust", "/admin/enrollment", "/admin/machine-settings", "/admin/policy",
         "/admin/catalog", "/admin/releases", "/admin/uploads", "/admin/icons", "/admin/requests", "/admin/signer",
         "/admin/desk", "/oauth", "/admin/session", "/admin/access-keys", "/mcp", "/admin/accounts", "/admin/settings",
         "/admin/sign-in", "/admin/tags", "/admin/wake", "/admin/software-requests", "/admin/assignments",

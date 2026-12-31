@@ -3,18 +3,24 @@
 // | Description: The staged rollouts: the chosen one's rings with their counts, and what can be done |
 // |              now.                                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/RolloutPlans.h"
 #include "updraft/console_core/RolloutView.h"
+#include "updraft/fleet_forms/PushPlanner.h"
 #include "updraft/fleet_forms/RowsModel.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/keys/State.h"
+#include "updraft/rollout/Plan.h"
+#include "updraft/ui_style/Theme.h"
+
+#include <QObject>
 
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // The staged rollouts: the chosen one's rings with their counts, and what can be done now. It shows what rollout::Judge
 // says and asks; RolloutPlans approves and saves.

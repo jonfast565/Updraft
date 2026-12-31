@@ -2,10 +2,10 @@
 // | File:        InstallHost.h                                                                       |
 // | Description: What the InstallDesk asks the agent, and what it tells it.                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_config/ProductConfig.h"
 #include "updraft/agent_install/InstallJob.h"
 #include "updraft/agent_install/InstallSpec.h"
 #include "updraft/agent_install/PendingRelease.h"

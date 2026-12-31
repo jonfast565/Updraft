@@ -570,7 +570,7 @@ public:
     {
         AccountsQuickWorld world;
 
-        world.s.enrol(world.s.token("vera"));
+        world.s.enroll(world.s.token("vera"));
         world.enter("alice");
         world.open();
         world.choose("oscar");

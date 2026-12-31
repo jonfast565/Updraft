@@ -1,5 +1,7 @@
 #include "updraft/session_ui/SessionWindows.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/quick_style/Engine.h"
 #include "updraft/quick_style/WindowPlace.h"
 #include "updraft/session_ui/DesktopDesk.h"

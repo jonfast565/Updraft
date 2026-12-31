@@ -3,10 +3,10 @@
 // | Description: What vendors' installers put on this machine, as this agent wrote it down: which    |
 // |              version, and how to take it off again.                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_config/ProductConfig.h"
 #include "updraft/agent_install/Export.h"
 #include "updraft/agent_install/InstallJob.h"
 #include "updraft/agent_run/ExternalInstaller.h"
@@ -18,6 +18,8 @@
 
 namespace updraft::agent
 {
+
+struct AgentConfig;
 
 // What vendors' installers put on this machine, as this agent wrote it down: which version, and how to take it off
 // again.

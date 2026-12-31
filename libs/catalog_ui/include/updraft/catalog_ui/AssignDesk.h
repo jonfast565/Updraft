@@ -3,13 +3,14 @@
 // | Description: What people at machines asked for, and which software is put on which machines: a   |
 // |              list, and the chosen one in detail.                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/catalog_ui/AssignForm.h"
 #include "updraft/catalog_ui/Export.h"
 #include "updraft/fleet_forms/FleetSorting.h"
 #include "updraft/keys/State.h"
+#include "updraft/ui_style/Theme.h"
 
 namespace updraft::fleet_ui
 {
@@ -91,7 +92,7 @@ public:
 
     int rowsInAll() const { return int(m_detail[u"rows"].toArray().size()); }
 
-    QString whyNot() const { return m_core->sorting()->whyNotApprove(); }
+    QString whyNot() const;
 
     Q_INVOKABLE void create(const QString& package = {}) { m_form.begin(package); }
 

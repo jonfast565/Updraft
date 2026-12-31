@@ -4,11 +4,11 @@
 // |              on a thread of its own, then handed over as chunks of the command's output (stream  |
 // |              "file", base64), which wait in the outbox like any other report.                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
-#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_config/CollectConfig.h"
 #include "updraft/agent_config/MachineIdentity.h"
 #include "updraft/agent_run/ScriptChunk.h"
 #include "updraft/agent_work/VmRunner.h"
@@ -35,7 +35,7 @@ public:
 
     struct Options
     {
-        AgentConfig::Collect config;
+        CollectConfig config;
         std::string machine;
         std::string stateDir;                      // nothing is ever taken from it
         const MachineIdentity* identity = nullptr; // signs what is sent; outlives this

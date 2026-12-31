@@ -4,6 +4,7 @@
 #include "support/Joined.h"
 #include "updraft/agent/CentralSettings.h"
 #include "updraft/agent/MachineCopy.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/certs/Certificate.h"
 
 MachineCopyMachine::MachineCopyMachine(const std::string& more)

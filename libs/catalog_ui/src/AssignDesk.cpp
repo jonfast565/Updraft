@@ -1,5 +1,7 @@
 #include "updraft/catalog_ui/AssignDesk.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/console_core/ServerCalls.h"
 #include "updraft/fleet_forms/MachinesModel.h"
 #include "updraft/fleet_forms/QtFleetClient.h"
@@ -719,6 +721,11 @@ void AssignDesk::end()
 
     m_ask({ tr("End “%1”?").arg(name()), tr("Installed copies stay. No other machine gets it."), tr("End") },
           std::move(endAssignment));
+}
+
+QString AssignDesk::whyNot() const
+{
+    return m_core->sorting()->whyNotApprove();
 }
 
 } // namespace updraft::fleet_ui

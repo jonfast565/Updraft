@@ -14,7 +14,7 @@ using base::Json;
 using base::Time;
 using base::TimePoint;
 
-RestartKeeper::RestartKeeper(io::Scheduler& scheduler, const AgentConfig::Restart& config, bool root, Host host)
+RestartKeeper::RestartKeeper(io::Scheduler& scheduler, const RestartConfig& config, bool root, Host host)
     : m_config(config),
       m_root(root),
       m_host(std::move(host)),

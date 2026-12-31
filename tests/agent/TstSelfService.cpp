@@ -8,6 +8,7 @@
 #include "updraft/agent/HelpKeeper.h"
 #include "updraft/agent/PortalEndpoint.h"
 #include "updraft/agent/SelfService.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/model/HelpState.h"
 
 #include <atomic>

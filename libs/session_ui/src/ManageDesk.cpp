@@ -1,5 +1,7 @@
 #include "updraft/session_ui/ManageDesk.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+#include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet_forms/FleetSorting.h"
 #include "updraft/model/ApproverLabel.h"
 #include "updraft/results/Sources.h"

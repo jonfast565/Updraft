@@ -5,6 +5,7 @@
 #include "support/Test.h"
 #include "support/TestUtil.h"
 #include "support/Wait.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandCodec.h"
 

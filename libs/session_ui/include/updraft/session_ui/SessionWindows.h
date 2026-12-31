@@ -3,14 +3,14 @@
 // | Description: The windows of the terminals and screens opened from the console: one a machine and |
 // |              kind.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet/CommandAction.h"
 #include "updraft/session_ui/Export.h"
 #include "updraft/session_ui/SessionDesk.h"
 
+#include <QObject>
 #include <QQuickWindow>
 
 #include <map>
@@ -18,6 +18,8 @@
 
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // The windows of the terminals and screens opened from the console: one a machine and kind. Closing one ends its
 // session.

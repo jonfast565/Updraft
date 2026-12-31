@@ -1,12 +1,12 @@
 // +--------------------------------------------------------------------------------------------------+
-// | File:        Enrolment.h                                                                         |
-// | Description: `updraftd enrol`: a machine joins its fleet by a code.                              |
+// | File:        Enrollment.h                                                                        |
+// | Description: `updraftd enroll`: a machine joins its fleet by a code.                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
-#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_config/Scope.h"
 #include "updraft/io/HttpClient.h"
 #include "updraft/model/HomeFleet.h"
 
@@ -18,9 +18,11 @@
 namespace updraft::agent
 {
 
-// `updraftd enrol`: a machine joins its fleet by a code. Writes agent.json when there is none, which then holds only
+struct AgentConfig;
+
+// `updraftd enroll`: a machine joins its fleet by a code. Writes agent.json when there is none, which then holds only
 // the server and the root certificate: everything else comes from the fleet. The key is made here and stays here.
-class UPDRAFT_AGENT_EXPORT Enrolment
+class UPDRAFT_AGENT_EXPORT Enrollment
 {
 public:
     struct Request

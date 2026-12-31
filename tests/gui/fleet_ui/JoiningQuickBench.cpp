@@ -30,7 +30,7 @@ JoiningQuickBench::JoiningQuickBench(const std::string& user, accounts::Role rol
 
     s->add(user, role);
 
-    const std::string secret = s->enrol(s->token(user));
+    const std::string secret = s->enroll(s->token(user));
 
     s->clock += 30;
     test::ThisComputer::know(fleet);
@@ -101,13 +101,13 @@ bool JoiningQuickBench::has(const QString& name) const
 
 int JoiningQuickBench::join(const std::string& id, const std::string& code)
 {
-    const auto parsedCode = *EnrolCode::parse(code, nullptr);
+    const auto parsedCode = *EnrollCode::parse(code, nullptr);
     const auto pair = base::Crypto::generateKeyPair();
-    const auto answer = s->call("POST", "/v1/enrol", "none",
+    const auto answer = s->call("POST", "/v1/enroll", "none",
                                 base::Json()
                                     .set("code", base::Crypto::toBase64(parsedCode.open()))
                                     .set("statement", MachineKey::make(id, pair.secretKey))
-                                    .set("check", EnrolCode::check(parsedCode.secret(), id, pair.publicKey)));
+                                    .set("check", EnrollCode::check(parsedCode.secret(), id, pair.publicKey)));
 
     if (answer.status == 200)
     {
@@ -120,13 +120,13 @@ int JoiningQuickBench::join(const std::string& id, const std::string& code)
 void JoiningQuickBench::stranger(const std::string& id)
 {
     const auto other =
-        *EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf), base::Crypto::generateKeyPair().secretKey);
+        *EnrollCode::from(base::Crypto::randomBytes(EnrollCode::kHalf), base::Crypto::generateKeyPair().secretKey);
 
     REQUIRE(
-        post("/admin/enrolment/codes", base::Json()
-                                           .set("hash", other.hash())
-                                           .set("uses", 1)
-                                           .set("until", base::Time::toIso(base::Time::now() + std::chrono::hours(1))))
+        post("/admin/enrollment/codes", base::Json()
+                                            .set("hash", other.hash())
+                                            .set("uses", 1)
+                                            .set("until", base::Time::toIso(base::Time::now() + std::chrono::hours(1))))
             .status == 200);
     REQUIRE(join(id, other.text()) == 200);
 }

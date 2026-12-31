@@ -1,11 +1,11 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        OldClients.h                                                                        |
 // | Description: The way in for systems that cannot do TLS (docs/old-systems.md), over plain HTTP on |
-// |              a port of its own: the same requests as /v1/enrol, v1/report and /v1/renew, and the |
-// |              machine's side of a desktop session at the relay (/v1/desk/<session>/agent), sealed |
-// |              between the machine's key and this server's (model::SealedPost).                    |
+// |              a port of its own: the same requests as /v1/enroll, v1/report and /v1/renew, and    |
+// |              the machine's side of a desktop session at the relay (/v1/desk/<session>/agent),    |
+// |              sealed between the machine's key and this server's (model::SealedPost).             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "DeskRelay.h"
@@ -22,7 +22,7 @@
 #include <string>
 
 // The way in for systems that cannot do TLS (docs/old-systems.md), over plain HTTP on a port of its own: the same
-// requests as /v1/enrol,
+// requests as /v1/enroll,
 // /v1/report and /v1/renew, and the machine's side of a desktop session at the relay (/v1/desk/<session>/agent), sealed
 // /between the machine's key and this server's (model::SealedPost). The update folder is there too, if there is one.
 //

@@ -1,5 +1,6 @@
 #include "updraft/fleet_ui/MachineDetail.h"
 
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/MachineMetrics.h"
 #include "updraft/console_core/ServerCalls.h"
 #include "updraft/fleet_forms/ChartItem.h"

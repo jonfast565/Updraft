@@ -366,7 +366,7 @@ bool Engine::talk(bool takeCommands)
         m_fleetTrouble += " (" + trust + ")";
     }
 
-    if (!m_config.enrolCode.empty() && m_state.member.joined())
+    if (!m_config.enrollCode.empty() && m_state.member.joined())
     {
         Membership::dropCode(m_host, m_folder); // others could read it; used twice it does no harm
     }

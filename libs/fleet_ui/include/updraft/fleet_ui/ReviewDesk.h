@@ -3,20 +3,22 @@
 // | Description: The second person's decision about one command: all of it, who approved it first,   |
 // |              and approve or deny.                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/PendingWatcher.h"
 #include "updraft/fleet/CommandReview.h"
 #include "updraft/fleet_forms/RowsModel.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/packager_ui/KeyModel.h"
 
+#include <QObject>
 #include <QVariantList>
 
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // The second person's decision about one command: all of it, who approved it first, and approve or deny. What is shown
 // is what is approved, whatever the server lists meanwhile.

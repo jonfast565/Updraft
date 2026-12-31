@@ -3,10 +3,10 @@
 // | Description: Terminals from signed terminal commands: a shell as the agent's own account, for    |
 // |              the console whose key the command names.                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_config/TerminalConfig.h"
 #include "updraft/agent_sessions/Export.h"
 #include "updraft/agent_sessions/SessionBroker.h"
 #include "updraft/terminal/HostSession.h"
@@ -24,7 +24,7 @@ class UPDRAFT_AGENT_SESSIONS_EXPORT TerminalBroker : public SessionBroker
 public:
     struct Options
     {
-        AgentConfig::Terminal config;
+        TerminalConfig config;
         SessionAccess access;
         terminal::HostSession::Options session = {}; // tests: shorter limits
     };

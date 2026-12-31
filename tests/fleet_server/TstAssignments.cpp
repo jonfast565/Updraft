@@ -549,7 +549,7 @@ public:
         REQUIRE(bench.groups(R"([{"id":"full","name":"Full","where":"disk.free < 1000 GB"}])", adam)
                     .body["set_up"]
                     .asBool());
-        bench.s->enrol(adam);
+        bench.s->enroll(adam);
         bench.s->answersCodes = false;
         bench.s->clock += 3600; // and one who showed the code too long ago
         REQUIRE(bench.tags(id(1), R"(["kiosk","spare"])", adam).body["confirm"].asBool());

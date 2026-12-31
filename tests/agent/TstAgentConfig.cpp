@@ -724,7 +724,7 @@ public:
         }
     }
 
-    // The console's command for joining, "updraftd enrol --server ... --code ...", names no file.
+    // The console's command for joining, "updraftd enroll --server ... --code ...", names no file.
     void theSettingsFileIsWhereTheInstallersPutIt()
     {
         const std::string machine = base::AppPaths::configFile(base::AppPaths::Scope::System);

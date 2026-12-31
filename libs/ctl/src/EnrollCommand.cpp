@@ -1,4 +1,4 @@
-#include "EnrolCommand.h"
+#include "EnrollCommand.h"
 
 #include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Fs.h"
@@ -28,7 +28,7 @@ const char* const kText =
 
 } // namespace
 
-CommandLine EnrolCommand::options()
+CommandLine EnrollCommand::options()
 {
     CommandLine line("updraftctl fleet init", "A config for the agent");
 
@@ -52,7 +52,7 @@ CommandLine EnrolCommand::options()
         .add({ "server", "url", "The fleet server to report to", "" })
         .add(
         {
-            "code", "code", "The machine joins the fleet with it at its first start (updraftctl fleet enrol-code)", ""
+            "code", "code", "The machine joins the fleet with it at its first start (updraftctl fleet enroll-code)", ""
         })
         .add({ "group", "name", "A host group (repeatable)", "", {}, true })
         .add(
@@ -65,13 +65,13 @@ CommandLine EnrolCommand::options()
     return line;
 }
 
-int EnrolCommand::bad(const std::string& why)
+int EnrollCommand::bad(const std::string& why)
 {
     std::cerr << "error: " << why << "\n" << kText;
     return kUsage;
 }
 
-int EnrolCommand::run(const std::vector<std::string>& args)
+int EnrollCommand::run(const std::vector<std::string>& args)
 {
     CommandLine line = options();
 
@@ -87,10 +87,10 @@ int EnrolCommand::run(const std::vector<std::string>& args)
         return kOk;
     }
 
-    return EnrolCommand(line).write();
+    return EnrollCommand(line).write();
 }
 
-int EnrolCommand::write() const
+int EnrollCommand::write() const
 {
     std::string why;
     Json json;
@@ -114,7 +114,7 @@ int EnrolCommand::write() const
     return kOk;
 }
 
-int EnrolCommand::save(const std::string& text, const std::string& file) const
+int EnrollCommand::save(const std::string& text, const std::string& file) const
 {
     std::string why;
 
@@ -133,7 +133,7 @@ int EnrolCommand::save(const std::string& text, const std::string& file) const
     return kFail;
 }
 
-bool EnrolCommand::forAgent(Json* o, std::string* why) const
+bool EnrollCommand::forAgent(Json* o, std::string* why) const
 {
     if (!where(o, why) || !rootCertificate(o, why))
     {
@@ -148,7 +148,7 @@ bool EnrolCommand::forAgent(Json* o, std::string* why) const
 }
 
 // Updates and the fleet server are at one address there: updraftfleetd --old-clients-port.
-bool EnrolCommand::forOld(Json* o, std::string* why) const
+bool EnrollCommand::forOld(Json* o, std::string* why) const
 {
     using namespace updraft::legacy;
 
@@ -176,7 +176,7 @@ bool EnrolCommand::forOld(Json* o, std::string* why) const
 
     if (m_p.isSet("code"))
     {
-        o->set("enrol_code", m_p.value("code"));
+        o->set("enroll_code", m_p.value("code"));
     }
 
     products(o);
@@ -184,7 +184,7 @@ bool EnrolCommand::forOld(Json* o, std::string* why) const
     return Config::fromJson(o->dump(), Paths(Paths::Style::Windows), why).has_value();
 }
 
-Json EnrolCommand::groups() const
+Json EnrollCommand::groups() const
 {
     Json groups = Json::Array{};
 
@@ -196,7 +196,7 @@ Json EnrolCommand::groups() const
     return groups;
 }
 
-bool EnrolCommand::where(Json* o, std::string* why) const
+bool EnrollCommand::where(Json* o, std::string* why) const
 {
     const bool github = m_p.isSet("policy-repo");
     const bool folder = m_p.isSet("source");
@@ -218,7 +218,7 @@ bool EnrolCommand::where(Json* o, std::string* why) const
 
     if (m_p.isSet("code"))
     {
-        o->set("enrol_code", m_p.value("code"));
+        o->set("enroll_code", m_p.value("code"));
     }
 
     if (github)
@@ -234,7 +234,7 @@ bool EnrolCommand::where(Json* o, std::string* why) const
     return true;
 }
 
-bool EnrolCommand::rootCertificate(Json* o, std::string* why) const
+bool EnrollCommand::rootCertificate(Json* o, std::string* why) const
 {
     using updraft::certs::Certificate;
     auto root = updraft::keys::KnownFleet::shared().root();
@@ -262,7 +262,7 @@ bool EnrolCommand::rootCertificate(Json* o, std::string* why) const
     return true;
 }
 
-void EnrolCommand::products(Json* o) const
+void EnrollCommand::products(Json* o) const
 {
     Json list = Json::Array{};
 
@@ -282,7 +282,7 @@ void EnrolCommand::products(Json* o) const
     o->set("products", list);
 }
 
-std::string EnrolCommand::serverUrl() const
+std::string EnrollCommand::serverUrl() const
 {
     std::string url = m_p.value("server");
 
@@ -299,7 +299,7 @@ std::string EnrolCommand::serverUrl() const
     return url;
 }
 
-void EnrolCommand::report(Json* o) const
+void EnrollCommand::report(Json* o) const
 {
     if (!m_p.isSet("server"))
     {
@@ -320,7 +320,7 @@ void EnrolCommand::report(Json* o) const
     o->set("report", json);
 }
 
-void EnrolCommand::switchedOff(Json* o)
+void EnrollCommand::switchedOff(Json* o)
 {
     for (const char* what :
     {

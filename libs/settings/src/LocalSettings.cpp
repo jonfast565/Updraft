@@ -107,7 +107,7 @@ const std::vector<LocalSettings::Hidden>& LocalSettings::hidden()
             "every setting says for itself whether the fleet may change it"
         },
         {
-            "enrol_code",
+            "enroll_code",
             "it is asked for when a computer joins, and used once"
         },
         {

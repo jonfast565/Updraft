@@ -2,6 +2,7 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Secret.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet/Approver.h"
 #include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/ServerReason.h"

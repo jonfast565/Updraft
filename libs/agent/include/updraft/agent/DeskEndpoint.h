@@ -4,11 +4,11 @@
 // |              main one: it exists only while the owner's desktop setting is on, carries nothing   |
 // |              else, and on a machine-wide agent serves the user at the screen.                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
-#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_config/Scope.h"
 #include "updraft/agent_sessions/DeskBroker.h"
 #include "updraft/ipc/Server.h"
 

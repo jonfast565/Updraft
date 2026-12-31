@@ -15,22 +15,22 @@ using updraft::http::HttpServer;
 
 bool MachinesApi::handle(const ResponderPtr& s, const Request& r, const Caller& caller)
 {
-    return enrolment(s, r, caller) || care(s, r, caller) || assignments(s, r, caller) || sorting(s, r, caller) ||
+    return enrollment(s, r, caller) || care(s, r, caller) || assignments(s, r, caller) || sorting(s, r, caller) ||
            (r.path == "/admin/fleet" ? fleet(s, r) : stock(s, r, caller));
 }
 
 // Who may join, and which key each machine has (MachineRegister.h).
-bool MachinesApi::enrolment(const ResponderPtr& s, const Request& r, const Caller& caller)
+bool MachinesApi::enrollment(const ResponderPtr& s, const Request& r, const Caller& caller)
 {
-    static const std::string codes = "/admin/enrolment/codes";
+    static const std::string codes = "/admin/enrollment/codes";
     static const std::string machines = "/admin/machines/";
     const auto body = r.method == "POST" ? HttpServer::parseObject(r.body).value_or(Json()) : Json();
     const auto now = Time::now();
     std::optional<ServerApprover::Answer> answer;
 
-    if (r.path == "/admin/enrolment")
+    if (r.path == "/admin/enrollment")
     {
-        answer = m_around.enrolments.list(now);
+        answer = m_around.enrollments.list(now);
 
         if (m_around.oldPort())
         {
@@ -39,11 +39,11 @@ bool MachinesApi::enrolment(const ResponderPtr& s, const Request& r, const Calle
     }
     else if (r.path == codes)
     {
-        answer = m_around.enrolments.addCode(body, caller.label(), now);
+        answer = m_around.enrollments.addCode(body, caller.label(), now);
     }
     else if (r.path.starts_with(codes + '/'))
     {
-        answer = m_around.enrolments.removeCode(r.path.substr(codes.size() + 1), now);
+        answer = m_around.enrollments.removeCode(r.path.substr(codes.size() + 1), now);
     }
     else if (r.method == "POST" && r.path.starts_with(machines))
     {
@@ -53,7 +53,7 @@ bool MachinesApi::enrolment(const ResponderPtr& s, const Request& r, const Calle
 
         if (what == "vouch")
         {
-            answer = m_around.enrolments.vouch(machine, body, now);
+            answer = m_around.enrollments.vouch(machine, body, now);
         }
 
         // Whoever joins under this id next gets a certificate that the server signs, and what this machine was to get.
@@ -64,7 +64,7 @@ bool MachinesApi::enrolment(const ResponderPtr& s, const Request& r, const Calle
         }
         else if (what == "access")
         {
-            answer = m_around.enrolments.access(machine, body, now);
+            answer = m_around.enrollments.access(machine, body, now);
         }
 
         if (what == "access")

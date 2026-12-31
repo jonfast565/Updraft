@@ -82,7 +82,7 @@ and commands keep their one checked way in. The price is one more request per ch
 - **Auth and opt-in.**
   - The report token is sent at the upgrade or the SSE request, never in the URL.
   - The channel stays opt-in (`report.live`).
-  - Per-machine enrolment matters more once commands travel on a socket.
+  - Per-machine enrollment matters more once commands travel on a socket.
 - **Tests:**
   - choosing a channel from what each side offers;
   - each fallback (refused upgrade, buffered SSE, dropped socket);
@@ -135,7 +135,7 @@ and commands keep their one checked way in. The price is one more request per ch
 - It also shows "Your administrator is running a script (1 m 20 s)", never with the script text.
 - The owner is notified of admin actions, and can stop a running admin script locally (privileged).
 
-**P9. Setup and enrolment (M; per-machine identity L).**
+**P9. Setup and enrollment (M; per-machine identity L).**
 - `updraftctl fleet init` writes:
   - the key pair;
   - random tokens in a 0600 file;
@@ -155,7 +155,7 @@ and commands keep their one checked way in. The price is one more request per ch
   - key fingerprint matches.
 - Agents report what they accept (commands, interpreters, downloads, packages, VMs, netboot, key fingerprint) under the telemetry opt-in. The push dialog can then say "will refuse: scripts off (8) · can't tell (3)".
 - The admin token and signing key move to the Keychain (done: `libs/keys`, [approval-keys.md](approval-keys.md)).
-- **Later (L):** per-machine enrolment with a device key. That closes the shared-token gap.
+- **Later (L):** per-machine enrollment with a device key. That closes the shared-token gap.
 
 ## Order
 
@@ -176,7 +176,7 @@ and commands keep their one checked way in. The price is one more request per ch
 4. **P8 tray status; P9's capability facts, checklist, `fleet init` and `doctor`.**
 5. **P7 live telemetry; P6b withdraw and P6c signed Cancel.**
 6. **Later:**
-   - per-machine enrolment;
+   - per-machine enrollment;
    - the Keychain;
    - a streaming connection API, only if long-poll costs show;
    - kqueue or epoll once fleets pass a few thousand agents.
@@ -186,7 +186,7 @@ and commands keep their one checked way in. The price is one more request per ch
 1. Should `report.live` and `report.poll_seconds` stay off by default, or should they default to "on AC power"?
 2. What hold time and wake budget are acceptable on battery? About 280 s holds cost roughly 300 TLS handshakes and 2 MB a day per agent.
 3. Should the console keep the signing key unlocked for a session (say 15 minutes), or ask on every push as now?
-4. Accept the shared report token for now, documented, or do per-machine enrolment before the push channel?
+4. Accept the shared report token for now, documented, or do per-machine enrollment before the push channel?
 5. May a signed Cancel stop a running package or VM operation, or only scripts and fetches?
 6. Should owner notifications of admin actions be on by default, and may the owner stop an admin's script?
 7. What fleet size is the target? It decides when the event loop and the waiter cap need work.

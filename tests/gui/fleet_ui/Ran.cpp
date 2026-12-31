@@ -1,5 +1,6 @@
 #include "Ran.h"
 
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/console_core/CommandSender.h"
 #include "updraft/fleet_forms/PrivateScripts.h"
 

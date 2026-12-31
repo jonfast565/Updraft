@@ -50,7 +50,7 @@ constexpr int kFail = 1;
 constexpr int kUsage = 2;
 
 const char* const kText =
-    "usage: updraftctl fleet enrol-code [--uses N] [--days N] [--label TEXT] [--machine ID] [--old]    a code that machines join with, shown once\n"
+    "usage: updraftctl fleet enroll-code [--uses N] [--days N] [--label TEXT] [--machine ID] [--old]    a code that machines join with, shown once\n"
     "       updraftctl fleet enrolled                               the machines that joined, and who vouched for them\n"
     "       updraftctl fleet vouch [ID ...] [--fingerprint HEX]     vouch that these keys and names are those machines'; without ID: all that joined with your codes\n"
     "       updraftctl fleet vouch ID --name NAME                   it was vouched for under another name, and this one is right\n"
@@ -72,11 +72,11 @@ CommandLine MachinesCommand::options()
         {
             "key", "file", "Your personal key (or UPDRAFT_APPROVAL_KEY; default: the one saved on this computer)", ""
         })
-        .add({ "uses", "n", "enrol-code: for how many machines", "1" })
-        .add({ "days", "n", "enrol-code: how long it can be used, at most 365", "7" })
-        .add({ "label", "text", "enrol-code: what it is for", "" })
-        .add({ "machine", "id", "enrol-code, settings set: only this machine", "" })
-        .add({ "old", "", "enrol-code: for Windows 3.1 to 8.1, System 6 to Mac OS 9 or an old Mac OS X", "" })
+        .add({ "uses", "n", "enroll-code: for how many machines", "1" })
+        .add({ "days", "n", "enroll-code: how long it can be used, at most 365", "7" })
+        .add({ "label", "text", "enroll-code: what it is for", "" })
+        .add({ "machine", "id", "enroll-code, settings set: only this machine", "" })
+        .add({ "old", "", "enroll-code: for Windows 3.1 to 8.1, System 6 to Mac OS 9 or an old Mac OS X", "" })
         .add(
             {
                 "fingerprint", "hex",
@@ -88,7 +88,7 @@ CommandLine MachinesCommand::options()
         .add(
             { "name", "name", "vouch: what the machine is called now, when it was vouched for under another name", "" })
         .add({ "group", "name", "settings set: for the machines of this host group", "" })
-        .positionals(1, 200, "enrol-code|enrolled|vouch|shut-out|let-in|join-again|settings ...");
+        .positionals(1, 200, "enroll-code|enrolled|vouch|shut-out|let-in|join-again|settings ...");
     TrustOption::add(&line);
     return line;
 }
@@ -186,7 +186,7 @@ bool MachinesCommand::withKey(std::string* why)
 
 bool MachinesCommand::owns(const std::string& v)
 {
-    return v == "enrol-code" || v == "enrolled" || v == "vouch" || v == "shut-out" || v == "let-in" ||
+    return v == "enroll-code" || v == "enrolled" || v == "vouch" || v == "shut-out" || v == "let-in" ||
            v == "join-again" || v == "settings";
 }
 
@@ -214,7 +214,7 @@ int MachinesCommand::run(const std::vector<std::string>& args)
     MachinesCommand command(line);
     const std::string verb = line.positional()[0];
 
-    if (verb == "enrol-code")
+    if (verb == "enroll-code")
     {
         return command.code();
     }
@@ -283,7 +283,7 @@ int MachinesCommand::code()
         return fail(why);
     }
 
-    if (!call("POST", "/admin/enrolment/codes", code->body, &why))
+    if (!call("POST", "/admin/enrollment/codes", code->body, &why))
     {
         return fail(why);
     }
@@ -322,7 +322,7 @@ int MachinesCommand::list()
         return fail(why);
     }
 
-    const auto answer = call("GET", "/admin/enrolment", {}, &why);
+    const auto answer = call("GET", "/admin/enrollment", {}, &why);
     const auto called = answer ? names(&why) : std::nullopt;
 
     if (!called)
@@ -395,7 +395,7 @@ int MachinesCommand::vouch()
         return fail(why);
     }
 
-    const auto answer = call("GET", "/admin/enrolment", {}, &why);
+    const auto answer = call("GET", "/admin/enrollment", {}, &why);
     const auto called = answer ? names(&why) : std::nullopt;
 
     if (!called)
@@ -477,7 +477,7 @@ int MachinesCommand::access(const char* what)
     }
 
     std::string why;
-    const auto answer = call("GET", "/admin/enrolment", {}, &why); // a machine may have joined and never reported
+    const auto answer = call("GET", "/admin/enrollment", {}, &why); // a machine may have joined and never reported
 
     if (!answer)
     {

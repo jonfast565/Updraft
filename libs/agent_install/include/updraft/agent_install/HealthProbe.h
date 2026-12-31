@@ -2,10 +2,10 @@
 // | File:        HealthProbe.h                                                                       |
 // | Description: Whether a product works after its install: "" or why not.                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_config/OwnUpdatesConfig.h"
 #include "updraft/agent_install/Export.h"
 
 #include <atomic>
@@ -24,7 +24,7 @@ public:
     static std::optional<std::string> command(const std::vector<std::string>& command, int timeoutMs,
                                               const std::atomic<bool>& stop);
     // One of Updraft's own services runs again from this folder, and stays up.
-    static std::optional<std::string> service(const std::string& folder, const AgentConfig::OwnUpdates& limits,
+    static std::optional<std::string> service(const std::string& folder, const OwnUpdatesConfig& limits,
                                               const std::atomic<bool>& stop);
 };
 

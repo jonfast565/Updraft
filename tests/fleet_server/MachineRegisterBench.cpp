@@ -5,9 +5,9 @@
 
 using namespace updraft;
 
-EnrolCode MachineRegisterBench::code(int uses, const std::string& only, std::chrono::hours lasts)
+EnrollCode MachineRegisterBench::code(int uses, const std::string& only, std::chrono::hours lasts)
 {
-    const EnrolCode code = *EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf), maker.secretKey);
+    const EnrollCode code = *EnrollCode::from(base::Crypto::randomBytes(EnrollCode::kHalf), maker.secretKey);
     base::Json json = base::Json()
                           .set("hash", code.hash())
                           .set("label", "Front desk")
@@ -19,7 +19,7 @@ EnrolCode MachineRegisterBench::code(int uses, const std::string& only, std::chr
         json.set("machine", only);
     }
 
-    const auto answer = s.call("POST", "/admin/enrolment/codes", s.anAdmin(), json);
+    const auto answer = s.call("POST", "/admin/enrollment/codes", s.anAdmin(), json);
 
     REQUIRE_MESSAGE(answer.status == 200, answer.text);
     return code;
@@ -42,9 +42,9 @@ test::AccountsServer::Answer MachineRegisterBench::post(const std::string& path,
     return { result.status, base::Json::parse(result.body).value_or(base::Json()), result.body };
 }
 
-test::AccountsServer::Answer MachineRegisterBench::join(Hand* m, const EnrolCode& c)
+test::AccountsServer::Answer MachineRegisterBench::join(Hand* m, const EnrollCode& c)
 {
-    const auto answer = post("/v1/enrol", m->joining(c).dump(), {});
+    const auto answer = post("/v1/enroll", m->joining(c).dump(), {});
 
     if (answer.status == 200)
     {
@@ -70,7 +70,7 @@ Hand MachineRegisterBench::joined(const std::string& machine)
 
 base::Json MachineRegisterBench::listed(const std::string& machine)
 {
-    const base::Json all = s.call("GET", "/admin/enrolment", s.anAdmin()).body;
+    const base::Json all = s.call("GET", "/admin/enrollment", s.anAdmin()).body;
     for (const base::Json& m : all["machines"].array())
     {
         if (m["machine"].asString() == machine)

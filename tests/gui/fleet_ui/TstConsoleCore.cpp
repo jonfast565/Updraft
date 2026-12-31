@@ -750,7 +750,7 @@ public:
             j.set("machines", std::move(all));
         };
 
-        liar.about("/admin/enrolment", info);
+        liar.about("/admin/enrollment", info);
         world.core.joinDesk()->load();
         UPDRAFT_TRY(world.core.joinDesk()->doubt(ConsoleCoreWorld::kId).contains("Nobody has vouched"), 10000);
 

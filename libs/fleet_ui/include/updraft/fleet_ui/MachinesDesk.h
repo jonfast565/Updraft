@@ -3,9 +3,10 @@
 // | Description: The Machines page without its window: the list with its filters, the machine or     |
 // |              machines chosen, and what can be done with them.                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/fleet/CommandAction.h"
 #include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/MachineAbout.h"
@@ -96,7 +97,7 @@ public:
 
     int state() const;
 
-    QString problem() const { return m_core->client()->problem(); }
+    QString problem() const;
 
     int total() const { return m_machines.rowCount(); }
 

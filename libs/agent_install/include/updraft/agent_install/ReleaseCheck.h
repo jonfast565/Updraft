@@ -2,10 +2,9 @@
 // | File:        ReleaseCheck.h                                                                      |
 // | Description: Whether a job may go on with the release it found: "" or why not.                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_install/Export.h"
 #include "updraft/agent_install/InstallHost.h"
 #include "updraft/agent_install/InstallJob.h"
@@ -17,6 +16,8 @@
 
 namespace updraft::agent
 {
+
+struct AgentConfig;
 
 // Whether a job may go on with the release it found: "" or why not. The signature is checked already; here it is about
 // what the signed manifest says, this machine, and the version that is installed.

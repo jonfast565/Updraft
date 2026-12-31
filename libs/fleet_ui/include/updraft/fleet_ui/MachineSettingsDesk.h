@@ -4,18 +4,21 @@
 // |              something (everyone, a category, a group, one machine), what holds there and where  |
 // |              it comes from, and what waits for a person's signature.                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/FleetSettings.h"
 #include "updraft/fleet_forms/FleetSorting.h"
 #include "updraft/fleet_forms/RowsModel.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/settings_ui/SettingForm.h"
 
+#include <QObject>
+
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 using settings_ui::SettingForm;
 
@@ -205,7 +208,7 @@ private:
 
     QString nameOf(const Place& p) const;
 
-    QString whyNotSet() const { return m_core->sorting()->whyNotApprove(); } // it steers machines: an admin
+    QString whyNotSet() const; // it steers machines: an admin
 
     QString roleWhy() const;
 

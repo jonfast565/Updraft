@@ -5,10 +5,11 @@
 #include "ProxmoxSetupCommand.h"
 #include "updraft/agent/AgentService.h"
 #include "updraft/agent/CentralSettings.h"
-#include "updraft/agent/Enrolment.h"
+#include "updraft/agent/Enrollment.h"
 #include "updraft/agent/OwnFile.h"
 #include "updraft/agent/SettingChoices.h"
 #include "updraft/agent/StatePrep.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_work/PackageRunner.h"
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Fs.h"
@@ -53,7 +54,7 @@ base::CommandLine Daemon::commandLine()
     line.sayVersion();
     line.positionals(
         0, 1,
-        "[install-service | uninstall-service | restart-service | keep-updated | enrol | fingerprint | held-packages | prepare-state | settings-apply | setting-choices | proxmox-setup | protect-dnsmasq]");
+        "[install-service | uninstall-service | restart-service | keep-updated | enroll | fingerprint | held-packages | prepare-state | settings-apply | setting-choices | proxmox-setup | protect-dnsmasq]");
     line.add({ "config", "file", "Agent configuration (JSON); default: " + base::AppPaths::configFile(Scope::System) })
         .add({ "foreground", "", "Run in the foreground (default; for launchd/systemd/dev)" })
         .add({ "daemonize", "", "Detach from the terminal (POSIX; for systems without a service manager)" })
@@ -62,12 +63,13 @@ base::CommandLine Daemon::commandLine()
         .add({ "system", "", "Machine-wide scope (default)" })
         .add({ "service", "", "Run under the Windows Service Control Manager" })
         .add({ "state-dir", "dir", "prepare-state: the directory holding the agent's config and state" })
-        .add({ "code", "code", "enrol: what an admin made with updraftctl fleet enrol-code or in the console" })
-        .add({ "server", "url", "enrol: the fleet server, when the config has none yet" })
-        .add({ "root", "file", "enrol: the fleet's root certificate (PEM), when the config has none yet" })
-        .add({ "request", "file", "enrol: what the window asks for, instead of the three above; starts the agent too" })
+        .add({ "code", "code", "enroll: what an admin made with updraftctl fleet enroll-code or in the console" })
+        .add({ "server", "url", "enroll: the fleet server, when the config has none yet" })
+        .add({ "root", "file", "enroll: the fleet's root certificate (PEM), when the config has none yet" })
+        .add(
+            { "request", "file", "enroll: what the window asks for, instead of the three above; starts the agent too" })
         .add({ "changes", "file", "settings-apply: the changes, as the window wrote them" })
-        .add({ "sha256", "hash", "settings-apply, enrol --request, keep-updated: of that file" })
+        .add({ "sha256", "hash", "settings-apply, enroll --request, keep-updated: of that file" })
         .add({ "look", "", "keep-updated: only say whether it can be turned on, and whether that needs a token" })
         .add({ "sample", "file", "prepare-state: config to start from when there is none" });
     return line;
@@ -160,9 +162,9 @@ int Daemon::command(const base::CommandLine& c, const std::string& name)
         return prepareState(c);
     }
 
-    if (name == "enrol")
+    if (name == "enroll")
     {
-        return enrol(c, scope);
+        return enroll(c, scope);
     }
 
     if (name == "held-packages")
@@ -216,7 +218,7 @@ bool Daemon::joinFleet(const AgentConfig& cfg, const std::string& code, std::str
             loop.stop();
         };
 
-        Enrolment::join(cfg, code, std::make_unique<io::ScopedHttpClient>(http), onJoined);
+        Enrollment::join(cfg, code, std::make_unique<io::ScopedHttpClient>(http), onJoined);
     };
 
     loop.post(path);
@@ -224,19 +226,19 @@ bool Daemon::joinFleet(const AgentConfig& cfg, const std::string& code, std::str
     return done && why->empty();
 }
 
-int Daemon::enrol(const base::CommandLine& c, Scope scope)
+int Daemon::enroll(const base::CommandLine& c, Scope scope)
 {
     const bool asked = c.isSet("request");
 
     if (!asked && !c.isSet("code"))
     {
-        std::cerr << "error: enrol needs --code\n";
+        std::cerr << "error: enroll needs --code\n";
         return 3;
     }
 
     std::string why;
 
-    Enrolment::Request request
+    Enrollment::Request request
     {
         configFile(c),
         c.value("server"),
@@ -246,13 +248,13 @@ int Daemon::enrol(const base::CommandLine& c, Scope scope)
         {}
     };
 
-    if (asked && !Enrolment::read(c.value("request"), c.value("sha256"), &request, &why))
+    if (asked && !Enrollment::read(c.value("request"), c.value("sha256"), &request, &why))
     {
         std::cerr << "error: " << why << "\n";
         return 1;
     }
 
-    const auto cfg = Enrolment::prepare(request, &why);
+    const auto cfg = Enrollment::prepare(request, &why);
 
     if (!cfg)
     {
@@ -266,7 +268,7 @@ int Daemon::enrol(const base::CommandLine& c, Scope scope)
         return 1;
     }
 
-    std::cout << "This machine has joined " << cfg->report.url << "\nIts key: " << Enrolment::fingerprint(*cfg, &why)
+    std::cout << "This machine has joined " << cfg->report.url << "\nIts key: " << Enrollment::fingerprint(*cfg, &why)
               << "\n";
 
     if (asked)
@@ -284,7 +286,7 @@ int Daemon::fingerprint(const std::string& configPath)
     std::string why;
     const auto log = [](const std::string&, const std::string&) {};
     const auto cfg = CentralSettings::load(configPath, &why, log, false);
-    const std::string print = cfg ? Enrolment::fingerprint(*cfg, &why) : std::string();
+    const std::string print = cfg ? Enrollment::fingerprint(*cfg, &why) : std::string();
 
     if (print.empty())
     {

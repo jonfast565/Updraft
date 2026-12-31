@@ -41,7 +41,7 @@ std::optional<std::string> HealthProbe::command(const std::vector<std::string>& 
                              : "exit " + std::to_string(result.exitCode);
 }
 
-std::optional<std::string> HealthProbe::service(const std::string& folder, const AgentConfig::OwnUpdates& limits,
+std::optional<std::string> HealthProbe::service(const std::string& folder, const OwnUpdatesConfig& limits,
                                                 const std::atomic<bool>& stop)
 {
     using Clock = std::chrono::steady_clock;

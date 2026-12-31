@@ -3,11 +3,10 @@
 // | Description: The local accounts of a machine that reports them, the one that is chosen, and what |
 // |              can be done with it.                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/Export.h"
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/FleetSettings.h"
 #include "updraft/console_core/HowLong.h"
 #include "updraft/fleet_forms/RowsModel.h"
@@ -16,9 +15,13 @@
 
 #include <QJsonObject>
 #include <QtQml/qqmlregistration.h>
+#include <QObject>
+#include "updraft/fleet/AccountChange.h"
 
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // The local accounts of a machine that reports them, the one that is chosen, and what can be done with it. The machine
 // decides in the end: what it would refuse by its last report is refused here, with the same words.

@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/ComplianceDesk.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/base/Fs.h"
 #include "updraft/base/ScratchDir.h"
 #include "updraft/console_core/ServerCalls.h"
@@ -915,6 +917,11 @@ void ComplianceDesk::copyRules()
     QGuiApplication::clipboard()->setText(
         QString::fromUtf8(QJsonDocument(QJsonObject{ { "rules", m_core->rules() } }).toJson(QJsonDocument::Indented)));
     m_core->showNotice(tr("Copied the rules as JSON."), Tone::Success);
+}
+
+void ComplianceDesk::retry()
+{
+    m_core->client()->refresh();
 }
 
 } // namespace updraft::fleet_ui

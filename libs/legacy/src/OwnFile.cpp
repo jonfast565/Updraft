@@ -26,7 +26,7 @@ namespace
 
 constexpr const char* kFleets[] =
 {
-    "root_certificate", "source.url", "source.kind", "report.url", "enrol_code"
+    "root_certificate", "source.url", "source.kind", "report.url", "enroll_code"
 }; // what a fleet says about itself
 
 }
@@ -455,7 +455,7 @@ std::string OwnFile::apply(Host& host, const std::string& folder, const std::str
 
 std::string OwnFile::joinProblem(const Json& o)
 {
-    if (!o.isObject() || o["enrol_code"].asString().empty())
+    if (!o.isObject() || o["enroll_code"].asString().empty())
     {
         return "That is no settings file to join a fleet with.";
     }

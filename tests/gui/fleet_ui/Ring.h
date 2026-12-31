@@ -2,7 +2,7 @@
 // | File:        Ring.h                                                                              |
 // | Description: A key ring of its own for one test; the one in memory afterwards.                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ConsoleCoreStore.h"
@@ -35,7 +35,7 @@ struct Ring
 
     Ring()
     {
-        fleet.account(alex.id()).may.emplace_back(Right::kEnrol);
+        fleet.account(alex.id()).may.emplace_back(Right::kEnroll);
         test::ThisComputer::know(fleet);
         reopen();
     }

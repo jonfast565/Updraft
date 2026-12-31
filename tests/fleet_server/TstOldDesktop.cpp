@@ -773,7 +773,7 @@ public:
                                 .set("source", Json().set("url", server + "/updates"))
                                 .set("proxy", "none")
                                 .set("report", Json().set("url", server).set("commands", true))
-                                .set("enrol_code", console.OldBench::code())
+                                .set("enroll_code", console.OldBench::code())
                                 .set("desktop", on(true, ask != nullptr));
 
         REQUIRE((base::Fs::writeFileAtomic(at + "/config.jsn", config.dump()) &&
@@ -799,14 +799,14 @@ public:
         const std::string port = std::to_string(console.s->server().port());
         const std::string server = "http://127.0.0.1:" + port;
         console.relayUrl = "ws://127.0.0.1:" + port;
-        const auto code = *EnrolCode::from(Crypto::randomBytes(EnrolCode::kHalf), console.sam);
+        const auto code = *EnrollCode::from(Crypto::randomBytes(EnrollCode::kHalf), console.sam);
 
         REQUIRE(
             console
-                .post("/admin/enrolment/codes", Json()
-                                                    .set("hash", code.hash())
-                                                    .set("uses", 5)
-                                                    .set("until", Time::toIso(Time::now() + std::chrono::hours(24))))
+                .post("/admin/enrollment/codes", Json()
+                                                     .set("hash", code.hash())
+                                                     .set("uses", 5)
+                                                     .set("until", Time::toIso(Time::now() + std::chrono::hours(24))))
                 .status == 200);
 
         const Json config =
@@ -817,7 +817,7 @@ public:
                 .set("state_dir", "STATE")
                 .set("source", Json().set("kind", "https").set("url", server + "/updates"))
                 .set("check_interval_minutes", 1)
-                .set("enrol_code", code.text())
+                .set("enroll_code", code.text())
                 .set("report", Json().set("url", server + "/v1/report").set("commands", true).set("live", true))
                 .set("desktop", on(true).set("unattended", true));
 

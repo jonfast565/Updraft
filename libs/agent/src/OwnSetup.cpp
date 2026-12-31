@@ -1,7 +1,8 @@
 #include "updraft/agent/OwnSetup.h"
 
-#include "updraft/agent/Enrolment.h"
+#include "updraft/agent/Enrollment.h"
 #include "updraft/agent/HomeUpdates.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/AppPaths.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
@@ -172,7 +173,7 @@ std::string OwnSetup::problem(base::TimePoint now) const
         return "the trust file is refused: " + why;
     }
 
-    const std::string machine = Enrolment::machineOf(*config);
+    const std::string machine = Enrollment::machineOf(*config);
     const std::string& policy = m_files.at(kPolicy);
 
     why = trust.verifyPolicy(policy, m_files.at(std::string(kPolicy) + ".sig"), machine, now);

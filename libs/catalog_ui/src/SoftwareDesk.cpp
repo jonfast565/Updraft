@@ -1,5 +1,7 @@
 #include "updraft/catalog_ui/SoftwareDesk.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/SessionController.h"
 #include "updraft/qt_convert/QtBytes.h"
@@ -272,6 +274,11 @@ void SoftwareDesk::close()
 {
     m_shelf.select({});
     m_catalog.close();
+}
+
+QString SoftwareDesk::problem() const
+{
+    return m_core->client()->problem();
 }
 
 } // namespace updraft::fleet_ui

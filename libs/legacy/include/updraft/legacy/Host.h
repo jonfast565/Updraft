@@ -143,7 +143,7 @@ public:
     virtual std::unique_ptr<Stream> open(const std::string& path,
                                          bool write); // null when it cannot be opened; writing starts empty
 
-    // The same for writing what only this client may read, where the system can do that: its key and the enrolment
+    // The same for writing what only this client may read, where the system can do that: its key and the enrollment
     // code.
     virtual std::unique_ptr<Stream> openPrivate(const std::string& path) { return open(path, true); }
 

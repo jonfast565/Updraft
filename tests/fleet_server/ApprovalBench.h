@@ -2,7 +2,7 @@
 // | File:        ApprovalBench.h                                                                     |
 // | Description: A server that hands out a folder, and the fleet whose root is somewhere else.       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A fleet server that signs, the folder it hands out, and the fleet whose root is somewhere else, for the suites.
@@ -56,7 +56,7 @@ struct ApprovalBench
         open();
         s->add("ada", accounts::Role::Admin);
         admin = s->token("ada");
-        s->enrol(admin);
+        s->enroll(admin);
     }
 
     void publishFleet() // what the root says now, beside what the server's own round put there

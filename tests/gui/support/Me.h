@@ -3,7 +3,7 @@
 // | Description: The person at the console: an account that may approve every command, with its      |
 // |              fleet known on this computer.                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The person at the console: an account that may sign every command, known on this computer. Keys as Qt code takes
@@ -66,7 +66,7 @@ private:
     {
         TestFleet testFleet = Operators::fleet({ &who });
 
-        for (const char* right : { Right::kPolicy, Right::kRelease, Right::kEnrol })
+        for (const char* right : { Right::kPolicy, Right::kRelease, Right::kEnroll })
         {
             testFleet.account(who.id()).may.emplace_back(right);
         }

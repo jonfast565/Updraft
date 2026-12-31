@@ -1,5 +1,6 @@
 #include "updraft/people_ui/KeysDesk.h"
 
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_forms/PrivateScripts.h"
 #include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/SessionController.h"

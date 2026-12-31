@@ -42,14 +42,14 @@ void SessionPeer::look(Known then)
         self->read(list, then);
     };
 
-    m_client->request("GET", QStringLiteral("/admin/enrolment"), {}, std::move(done));
+    m_client->request("GET", QStringLiteral("/admin/enrollment"), {}, std::move(done));
 }
 
 // The list is the server's; what it says of a key counts only as far as it can be checked here.
-void SessionPeer::read(const QJsonObject& enrolment, const Known& then)
+void SessionPeer::read(const QJsonObject& enrollment, const Known& then)
 {
     const auto all =
-        keys::MachineDesk(keys::KeyRing::shared(), keys::KnownFleet::shared()).read(QtJson::fromQt(enrolment));
+        keys::MachineDesk(keys::KeyRing::shared(), keys::KnownFleet::shared()).read(QtJson::fromQt(enrollment));
 
     auto hasMachine = [id = m_machine.toStdString()](const certs::EnrolledMachine& m)
     {

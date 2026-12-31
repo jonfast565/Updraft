@@ -3,7 +3,7 @@
 // | Description: The console window on a real server with an admin, an operator and a viewer, used   |
 // |              with clicks and keys.                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The console's Qt Quick window against a real in-process fleet server with accounts: alice (admin), oscar (operator)
@@ -12,6 +12,7 @@
 #include "QtKeys.h"
 #include "QtTestUtil.h"
 #include "QuickLook.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_forms/SessionController.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/keys/KeyRing.h"
@@ -107,7 +108,7 @@ struct FleetPeople
     // With a second factor, which the server wants before it signs anything for somebody.
     void enterTwice(const QString& user)
     {
-        const std::string secret = s.enrol(s.token(user.toStdString()));
+        const std::string secret = s.enroll(s.token(user.toStdString()));
 
         core.session()->askToSignIn(url());
         UPDRAFT_TRY(QuickLook::item(w(), "password"), 5000);

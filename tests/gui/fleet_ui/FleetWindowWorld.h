@@ -2,12 +2,13 @@
 // | File:        FleetWindowWorld.h                                                                  |
 // | Description: A server with three machines and three people, and the window looking at it.        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../accounts/AccountsServer.h"
 #include "../support/QuickLook.h"
 #include "updraft/base/Time.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/db/Database.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/secret_store/MemoryStore.h"

@@ -2,15 +2,25 @@
 // | File:        AgentConfig.h                                                                       |
 // | Description: The agent's configuration as read from the machine's own file.                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/agent_config/CollectConfig.h"
+#include "updraft/agent_config/DesktopConfig.h"
+#include "updraft/agent_config/DownloadsConfig.h"
 #include "updraft/agent_config/Export.h"
+#include "updraft/agent_config/ManageConfig.h"
 #include "updraft/agent_config/NearbyConfig.h"
 #include "updraft/agent_config/NetbootConfig.h"
+#include "updraft/agent_config/OsPackagesConfig.h"
+#include "updraft/agent_config/OsUpdatesConfig.h"
+#include "updraft/agent_config/OwnUpdatesConfig.h"
 #include "updraft/agent_config/ProductConfig.h"
 #include "updraft/agent_config/ProxySpec.h"
-#include "updraft/base/AppPaths.h"
+#include "updraft/agent_config/RestartConfig.h"
+#include "updraft/agent_config/Scope.h"
+#include "updraft/agent_config/SelfServiceConfig.h"
+#include "updraft/agent_config/TerminalConfig.h"
 #include "updraft/github/GitHubConfig.h"
 #include "updraft/github/RepoRef.h"
 #include "updraft/live/Transport.h"
@@ -27,13 +37,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-
-namespace updraft
-{
-
-using Scope = base::AppPaths::Scope;
-
-} // namespace updraft
 
 namespace updraft::agent
 {
@@ -124,24 +127,7 @@ struct UPDRAFT_AGENT_CONFIG_EXPORT AgentConfig
         bool enabled = true;
     } portal;
 
-    // What whoever sits at this machine may see and do there without being its administrator (SelfService).
-    struct SelfServe
-    {
-        bool health =
-            true; // its disks, memory and load, and which of the fleet's rules it fails; nothing of it is sent anywhere
-        bool programs = true;              // their own ones; their window does it, with their own rights
-        std::vector<std::string> services; // may be restarted; none unless an administrator lists them
-        static constexpr std::size_t kMostServices = 32;
-        bool help =
-            // ask whoever looks after this computer: the note goes to the fleet server, which shows it to people there
-            false;
-        // Who may become an administrator of this computer without asking anybody, and for how many minutes at most.
-        // Works only with accounts.enabled, and only for accounts of this computer.
-        std::map<std::string, int> admin;
-        static constexpr std::size_t kMostAdmins = 32;
-
-        bool any() const { return health || programs || help || !services.empty() || !admin.empty(); }
-    } selfService;
+    SelfServiceConfig selfService;
 
     SystemItems systemItems; // how the operating system is to be (SystemKeeper)
 
@@ -156,39 +142,14 @@ struct UPDRAFT_AGENT_CONFIG_EXPORT AgentConfig
         int maxOutputKib = 1024; // output past this is not sent (the result says truncated)
     } scripts;
 
-    // Files sent for in signed fetch commands (ISOs, disk images). Off until the owner turns it on and names the hosts;
-    // a command only names the file, its hash and size, never where it goes.
-    struct Downloads
-    {
-        bool enabled = false;
-        std::string dir;                // absolute; "" = <state_dir>/downloads
-        std::vector<std::string> hosts; // host names a fetch (and every redirect) may use (lower case, ASCII)
-        int maxGib = 64;                // a larger file is refused
-    } downloads;
+    DownloadsConfig downloads;
 
     NetbootConfig netboot; // the boot server role (NetbootConfig.h): off by default
     NearbyConfig nearby;   // packages from and for the machines nearby: off by default
 
-    // OS packages (apt, dnf, zypper, brew, winget, pkgman), installed as this agent's user (root for the system package
-    // managers). Only those the catalogue has a grant for.
-    struct OsPackages
-    {
-        bool enabled = true;
-        std::string manager = "auto"; // auto | apt | dnf | yum | zypper | brew | winget | pkgman
-        bool remove = true;
-        bool upgrade = false; // upgrading everything needs its own yes: it goes past the grants
-        int timeoutMinutes = 30;
-    } osPackages;
+    OsPackagesConfig osPackages;
 
-    // The operating system's own updates (macOS' softwareupdate, Windows Update, a Linux package manager's upgrade),
-    // when a signed command asks for them. It never restarts the machine; that is `restart`.
-    struct OsUpdates
-    {
-        bool enabled = false;
-        int timeoutMinutes = 120;
-        bool hold = false; // commands may keep Windows updates away: its own yes, it leaves the machine without fixes
-        int maxHoldDays = 35; // the longest one hold may last
-    } osUpdates;
+    OsUpdatesConfig osUpdates;
 
     // The hypervisor's guest tools: with auto on, an agent in a VM whose tools are absent installs them. That is the
     // owner's yes to these few packages: they need no grant.
@@ -200,37 +161,11 @@ struct UPDRAFT_AGENT_CONFIG_EXPORT AgentConfig
     // Virtual machines signed vm commands may create, start, stop, snapshot and delete through the hypervisors here
     // (the system agent: only through those reached over the network, since the others run per user). Off until the
     // owner turns it on; the agent only ever touches VMs it created.
-    using Vms = vm_hosts::VmSettings;
+    vm_hosts::VmSettings vms;
 
-    Vms vms;
+    DesktopConfig desktop;
 
-    // Screen sharing, mouse and keyboard control, and macros, from signed desktop and macro commands. All off until the
-    // owner turns them on, and nothing in a command can change these.
-    struct Desktop
-    {
-        bool enabled = false; // seeing the screen
-        bool control = false; // also moving the mouse and typing
-        bool macros = false;  // playing macros
-        bool ask = true;      // the person at the machine must allow each session and macro
-        int maxMinutes = 60;  // the longest one session may last
-        int maxFps = 60;
-        bool unattended =
-            // a machine-wide agent: also at the sign-in screen, a locked screen and the system's own prompts, and
-            // nobody is asked
-            false;
-        bool holdInput =
-            // while somebody controls it, the machine's own mouse and keyboard do nothing, where the system lets us
-            true;
-    } desktop;
-
-    // A shell as the agent's own account, from signed terminal commands. Off until the owner turns it on, whatever else
-    // is on.
-    struct Terminal
-    {
-        bool enabled = false;
-        int maxMinutes = 60; // the longest one session may last
-        std::string shell;   // absolute path; "" = the account's login shell (Windows: PowerShell)
-    } terminal;
+    TerminalConfig terminal;
 
     // What the agent writes in its own record besides what was done to this machine and by whom: this and worse.
     struct Log
@@ -245,25 +180,9 @@ struct UPDRAFT_AGENT_CONFIG_EXPORT AgentConfig
         static int rank(std::string_view l) { return l == "error" ? 0 : l == "warn" || l == "warning" ? 1 : 2; }
     } log;
 
-    // This machine's services, processes and log for the console, from signed manage commands. Off until the owner
-    // turns it on.
-    struct Manage
-    {
-        bool enabled = false;
-        bool control = false; // also start, stop and end them, not only look
-        int maxMinutes = 60;
-    } manage;
+    ManageConfig manage;
 
-    // Restarting this machine for a signed restart command (machine-wide agents only). When, and how long the person at
-    // it may put it off, is the owner's alone; the command carries neither.
-    struct Restart
-    {
-        static constexpr int kMaxDeferHours = 7 * 24;
-        bool enabled = false;
-        int deferHours = 8;       // 0 = it cannot be put off
-        int warnMinutes = 10;     // how long the last warning stands
-        MaintenanceWindow window; // default: maintenance_window; without either, any time
-    } restart;
+    RestartConfig restart;
 
     // Messages for the people here, from signed message commands.
     bool messagesEnabled = true;
@@ -273,32 +192,17 @@ struct UPDRAFT_AGENT_CONFIG_EXPORT AgentConfig
     // they may do has its own switches.
     bool automationEnabled = false;
 
-    // The agent's own updates, from the package `updraft` a person granted (OwnUpdate).
-    struct OwnUpdates
-    {
-        bool enabled = true;
-        std::string dir;        // tests: where it is installed; "" = where the running program is
-        std::string installer;  // tests: stands in for Windows Installer
-        int confirmMs = 30000;  // how long a new version stays up before it counts as working
-        int timeoutMs = 180000; // how long the helper waits for that before it puts the old version back
-    } ownUpdate;
+    OwnUpdatesConfig ownUpdate;
 
     // Sending Wake-on-LAN packets to others on report.wake.network for signed wake commands. Off until the owner turns
     // it on.
     bool wakeSend = false;
 
-    // Files a signed collect command may ask for. It names an entry; which files that means is the owner's alone.
-    struct Collect
-    {
-        static constexpr int kMostKib = 2900; // the server keeps 4 MiB of output per command, as base64
-        bool enabled = false;
-        std::map<std::string, std::vector<std::string>> entries; // name -> absolute paths, * and ? in the file name
-        int maxKib = 2048;                                       // compressed; longer logs are cut to their newest part
-    } collect;
+    CollectConfig collect;
 
-    std::string enrolCode; // joins the fleet with it when it has not yet, then takes it out of the file
-    std::string platform;  // default: current platform id
-    int keepPackages = 3;  // package cache size (offline rollback)
+    std::string enrollCode; // joins the fleet with it when it has not yet, then takes it out of the file
+    std::string platform;   // default: current platform id
+    int keepPackages = 3;   // package cache size (offline rollback)
     // Going back to the version installed just before needs no downgrade_allowed on it while the current version was
     // installed less than this long ago (and its release did not say --no-undo). 0 turns that exemption off.
     int undoWindowHours = UndoRule::kHours;

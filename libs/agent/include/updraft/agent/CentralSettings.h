@@ -3,12 +3,11 @@
 // | Description: The settings the fleet made for this machine (<state>/settings.json), over the ones |
 // |              in its own agent.json, whose `locks` win.                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/agent/MachineCopy.h"
-#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/model/SettingsKeeper.h"
@@ -20,6 +19,8 @@
 
 namespace updraft::agent
 {
+
+struct AgentConfig;
 
 // The settings the fleet made for this machine (<state>/settings.json), over the ones in its own agent.json, whose
 // `locks` win. New ones are read with everything else before they are taken, need a restart of the agent, and are
@@ -38,10 +39,7 @@ public:
 
     // The same for a running agent whose own file somebody here changed: no start that says anything about the fleet's
     // settings on trial.
-    static std::optional<AgentConfig> again(const std::string& configFile, std::string* err, const Log& log)
-    {
-        return read(configFile, err, log, true, false, MachineCopy::hardware());
-    }
+    static std::optional<AgentConfig> again(const std::string& configFile, std::string* err, const Log& log);
 
     CentralSettings(const AgentConfig& config, Log log);
 
@@ -72,7 +70,7 @@ private:
     static std::optional<AgentConfig> read(const std::string& configFile, std::string* err, const Log& log,
                                            bool starting, bool counts, const std::string& hardware);
 
-    static std::string fileOf(const AgentConfig& c) { return c.stateDir + kFile; }
+    static std::string fileOf(const AgentConfig& c);
 
     bool save() const;
 

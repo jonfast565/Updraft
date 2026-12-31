@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/MachineAbout.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/console_core/ServerCalls.h"
 #include "updraft/fleet_forms/FleetSorting.h"
 #include "updraft/fleet_forms/MachinesModel.h"
@@ -402,6 +404,11 @@ void MachineAbout::saveTags(const QString& note)
 
     body.insert(QStringLiteral("machines"), QJsonArray::fromStringList(ids()));
     m_core->calls()->send("POST", QStringLiteral("/admin/tags"), body, tr("Saved."));
+}
+
+QString MachineAbout::whyNotValues() const
+{
+    return m_core->sorting()->whyNotApprove();
 }
 
 } // namespace updraft::fleet_ui

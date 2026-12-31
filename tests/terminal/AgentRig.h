@@ -2,7 +2,7 @@
 // | File:        AgentRig.h                                                                          |
 // | Description: An agent's terminal broker on a test relay, with what it reported and noted down.   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Rig.h"
@@ -20,7 +20,7 @@ struct AgentRig : Rig
     std::map<std::string, std::string> results;
     std::string history;
     std::string notices;
-    AgentConfig::Terminal config
+    TerminalConfig config
     {
         true,
         60,

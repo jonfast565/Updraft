@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/SettingsDesk.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/SessionController.h"
 #include "updraft/quick_style/Look.h"
@@ -183,6 +185,11 @@ void SettingsDesk::choose(const QString& section)
     {
         m_alerts.load();
     }
+}
+
+QString SettingsDesk::problem() const
+{
+    return m_core->client()->problem();
 }
 
 } // namespace updraft::fleet_ui

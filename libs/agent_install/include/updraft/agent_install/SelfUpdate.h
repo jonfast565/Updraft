@@ -5,10 +5,9 @@
 // |              version stayed up, resumes a helper that died, and records the outcome (installed   |
 // |              version, install log, job, a version that was rolled back) in the state database.   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_install/Export.h"
 #include "updraft/base/Json.h"
 #include "updraft/io/Timer.h"
@@ -24,6 +23,8 @@
 
 namespace updraft::agent
 {
+
+struct AgentConfig;
 
 // The agent's side of a self-update: hands a verified package to updraft-swap (see updraft/swap/Swap.h), and after a
 // restart holds the agent, confirms that the new version stayed up, resumes a helper that died, and records the
@@ -53,7 +54,7 @@ public:
     void removeStaleFiles(const std::string& product, const InstallLog& oldLog, const InstallLog& newLog);
 
 private:
-    selfswap::SwapDir dir() const { return selfswap::SwapDir(selfswap::SwapDir::forStateDir(m_config.stateDir)); }
+    selfswap::SwapDir dir() const;
 
     bool prepareDir(const selfswap::SwapDir& dir, std::string* err) const;
     static bool keepPrevious(const selfswap::SwapPlan& plan, const selfswap::SwapDir& dir, std::string* err);

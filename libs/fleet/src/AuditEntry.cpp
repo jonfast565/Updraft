@@ -714,13 +714,13 @@ constexpr EventText kEvents[] =
         machineOf
     },
     {
-        "enrol-code-made",
-        "Enrolment code made",
+        "enroll-code-made",
+        "Enrollment code made",
         codeOf
     },
     {
-        "enrol-code-removed",
-        "Enrolment code removed",
+        "enroll-code-removed",
+        "Enrollment code removed",
         codeOf
     },
     {

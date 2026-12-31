@@ -2,10 +2,9 @@
 // | File:        OwnUpdate.h                                                                         |
 // | Description: The agent as a product of its own.                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_config/ProductConfig.h"
 #include "updraft/agent_install/Export.h"
 #include "updraft/base/Version.h"
@@ -16,6 +15,8 @@
 
 namespace updraft::agent
 {
+
+struct AgentConfig;
 
 // The agent as a product of its own. When a person granted the package `updraft`, every agent keeps itself up to date
 // from the signed channels, with nothing to write into its agent.json.

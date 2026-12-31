@@ -12,7 +12,7 @@ using updraft::http::HttpServer;
 bool MachineDoor::handle(const ResponderPtr& s, const Request& r)
 {
     const bool mine = r.path == "/v1/report" || r.path == "/v1/live" || r.path == "/v1/renew";
-    if (!mine && r.path != "/v1/enrol")
+    if (!mine && r.path != "/v1/enroll")
     {
         return false;
     }
@@ -28,7 +28,7 @@ bool MachineDoor::handle(const ResponderPtr& s, const Request& r)
         return Replies::send(s, answer(r));
     }
 
-    const auto who = m_around.enrolments.admit(r, Time::now());
+    const auto who = m_around.enrollments.admit(r, Time::now());
 
     if (who.machine.empty())
     {
@@ -48,19 +48,19 @@ ServerApprover::Answer MachineDoor::answer(const Request& r)
         return HttpServer::parseObject(r.body).value_or(Json());
     };
 
-    if (r.path == "/v1/enrol")
+    if (r.path == "/v1/enroll")
     {
-        return m_around.enrolments.enrol(body(), now);
+        return m_around.enrollments.enroll(body(), now);
     }
 
-    const auto who = m_around.enrolments.admit(r, now);
+    const auto who = m_around.enrollments.admit(r, now);
 
     if (who.machine.empty())
     {
         return who.answer;
     }
 
-    return r.path == "/v1/renew" ? m_around.enrolments.renew(who.machine, body(), now) : takeReport(r, who.machine);
+    return r.path == "/v1/renew" ? m_around.enrollments.renew(who.machine, body(), now) : takeReport(r, who.machine);
 }
 
 ServerApprover::Answer MachineDoor::takeReport(const Request& r, const std::string& machine)
@@ -127,7 +127,7 @@ Json MachineDoor::takeReports(const std::string& machine, const Json& sent)
         }
     }
 
-    if (const std::string fresh = m_around.enrolments.freshCertificate(machine, Time::now()); !fresh.empty())
+    if (const std::string fresh = m_around.enrollments.freshCertificate(machine, Time::now()); !fresh.empty())
     {
         answer.set("certificate", fresh);
     }

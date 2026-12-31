@@ -3,7 +3,7 @@
 // | Description: A host serving one image, an agent's downloads folder and the fetcher's output and  |
 // |              result.                                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/StaticHost.h"
@@ -34,9 +34,9 @@ struct FileFetcherRig
 
     bool start();
 
-    AgentConfig::Downloads config() const
+    DownloadsConfig config() const
     {
-        AgentConfig::Downloads otherDownloads;
+        DownloadsConfig otherDownloads;
         otherDownloads.enabled = true;
         otherDownloads.dir = downloads.path();
         otherDownloads.hosts = { "127.0.0.1" };
@@ -46,7 +46,7 @@ struct FileFetcherRig
 
     fleet::Fetch fetch() const;
 
-    FileFetcher::Result run(const fleet::Fetch& f, std::int64_t lastSeq = 0, AgentConfig::Downloads d = {});
+    FileFetcher::Result run(const fleet::Fetch& f, std::int64_t lastSeq = 0, DownloadsConfig d = {});
 
     std::string output() const;
 

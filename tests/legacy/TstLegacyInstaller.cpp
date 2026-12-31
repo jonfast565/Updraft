@@ -6,7 +6,7 @@
 #include "UpdateFolder.h"
 #include "updraft/legacy/Installation.h"
 #include "updraft/legacy/Removal.h"
-#include "updraft/model/EnrolCode.h"
+#include "updraft/model/EnrollCode.h"
 #include "updraft/package/BuildOptions.h"
 #include "updraft/package/Package.h"
 #include "updraft/uds/CompileOptions.h"
@@ -122,7 +122,7 @@ class TstLegacyInstaller
             const std::string path = u.root() + "/disk/config.jsn";
             Json json = u.settings();
 
-            json.set("report", Json().set("url", server)).set("enrol_code", code);
+            json.set("report", Json().set("url", server)).set("enroll_code", code);
             UpdateFolder::put(path, json.dump());
             return path;
         }
@@ -199,7 +199,7 @@ class TstLegacyInstaller
         UpdateFolder u;
         std::string said; // at the end of the last removal
         const std::string code =
-            EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf), base::Crypto::generateKeyPair().secretKey)
+            EnrollCode::from(base::Crypto::randomBytes(EnrollCode::kHalf), base::Crypto::generateKeyPair().secretKey)
                 ->text();
         FakeComputer c
         {

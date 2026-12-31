@@ -3,11 +3,11 @@
 // | Description: What the console's window shows, without the window: where one is, who is signed    |
 // |              in, how the server is, one message at a time, and the pages.                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/catalog_ui/SoftwareDesk.h"
-#include "updraft/console_core/ConsoleCore.h"
+#include "updraft/fleet/CommandAction.h"
 #include "updraft/fleet_forms/PlanForm.h"
 #include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_ui/ActivityDesk.h"
@@ -40,9 +40,14 @@
 #include "updraft/session_ui/ApproveDesk.h"
 #include "updraft/session_ui/SessionWindows.h"
 #include "updraft/session_ui/SureDesk.h"
+#include "updraft/ui_style/Theme.h"
+
+#include <QObject>
 
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // What the console's window shows, without the window: where one is, who is signed in, how the server is, one message
 // at a time, and the pages.
@@ -208,7 +213,7 @@ public:
     void setPlace(int place);
     bool admin() const;
 
-    bool configured() const { return m_core->client()->configured() && !session()->ended(); }
+    bool configured() const;
 
     bool person() const { return session()->person(); }
 
@@ -218,7 +223,7 @@ public:
 
     QString account() const { return session()->label(); }
 
-    QString server() const { return KnownServers::nameOf(m_core->client()->server()); }
+    QString server() const;
 
     QString connection() const { return status().first; }
 
@@ -238,7 +243,7 @@ public:
                                                  : tr("Results");
     }
 
-    Q_INVOKABLE void refresh() { m_core->client()->refresh(); }
+    Q_INVOKABLE void refresh();
 
     Q_INVOKABLE void dismiss() { say({}); }
 
@@ -248,7 +253,7 @@ public:
 
     Q_INVOKABLE void signOut() { session()->signOut(); }
 
-    Q_INVOKABLE void send() { m_core->openPush(fleet::CommandAction::Install, {}); } // for nobody yet
+    Q_INVOKABLE void send(); // for nobody yet
 
     Q_INVOKABLE void openIde() { emit ideWanted(); }
 
@@ -317,7 +322,7 @@ private:
         QString command = {};
     }; // command: whose results are to come
 
-    SessionController* session() const { return m_core->session(); }
+    SessionController* session() const;
 
     std::pair<QString, ui_style::Tone> status() const;
     void say(const Message& m);

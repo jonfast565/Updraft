@@ -3,7 +3,7 @@
 // | Description: The console's software page on a server with a repository, a catalogue and a        |
 // |              service account that may approve.                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../support/FleetPeople.h"
@@ -65,7 +65,7 @@ struct World : Fleet, FleetPeople
 
         const std::string token = s.token("ada");
 
-        s.enrol(token);
+        s.enroll(token);
 
         std::string why;
         const auto round = certs::RenewalRound::parse(s.call("GET", "/admin/requests", token).body, &why);

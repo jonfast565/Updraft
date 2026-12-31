@@ -3,14 +3,15 @@
 // | Description: Runs signed packages commands one at a time on a worker thread, saving those that   |
 // |              wait.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Signed packages commands, one at a time on a worker thread, the rest waiting in order (saved, so a restart keeps
 // them). It also takes the agent's own guest-tools installs. It touches only packages that Options::granted says yes
 // to.
 
-#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_config/OsPackagesConfig.h"
+#include "updraft/agent_config/OsUpdatesConfig.h"
 #include "updraft/agent_work/Export.h"
 #include "updraft/agent_work/PackageJob.h"
 #include "updraft/base/Json.h"
@@ -55,8 +56,8 @@ public:
     {
         std::function<bool(const std::string& name)>
             granted; // whether a package may be touched at all; empty: none may
-        AgentConfig::OsPackages config;
-        AgentConfig::OsUpdates updates;
+        OsPackagesConfig config;
+        OsUpdatesConfig updates;
         OsUpdates::Os os = OsUpdates::here();
         bool root = false;             // the agent runs as root (or SYSTEM)
         std::vector<std::string> dirs; // "" = each backend's own folders; tests set it

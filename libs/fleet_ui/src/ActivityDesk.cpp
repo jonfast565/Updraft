@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/ActivityDesk.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/fleet/AuditPage.h"
 #include "updraft/fleet/Removed.h"
 #include "updraft/fleet_forms/QtFleetClient.h"

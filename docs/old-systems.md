@@ -222,7 +222,7 @@ The client checks the file as any other, unpacks or opens it in its own folder, 
 
 ```
 updraftfleetd ... --updates /srv/updates --root root.pem --approve-as server-berlin --approval-keys /var/lib/updraft/signer --old-clients-port 8081 --updates-bind 192.0.2.10
-updraftctl fleet enrol-code --old                                                                        # one code for each computer
+updraftctl fleet enroll-code --old                                                                        # one code for each computer
 updraftctl fleet init --old --server http://192.0.2.10:8081 --code CODE --product fix -o config.jsn      # or the console: Machines, Joining, New code…, Old system
 ```
 
@@ -410,7 +410,7 @@ What [people can do at their own computer](self-service.md), with the same setti
 - `root_certificate`: `updraftctl fleet init --root root.pem` writes it in this form. These clients read only the key in it.
 - `source.url`: `file:///D:/updates` or `file://server/share/updates` on Windows, `file:///Macintosh%20HD/Updates` on Mac OS 9 (the disk's name first), `file:///Volumes/Updates` on Mac OS X.
   On all of them also `https://server/updates`, `http://server:8080/updates` and `gopher://server/1/updates` (the 1 is gopher's sign for a folder), with a name or an IPv4 address.
-- `report`: `url` (`http://server:8081`), `state` (on), `telemetry` (off), `disks` (off: each fixed volume with its space; Mac OS 9 leaves out volumes over 2 GB, whose size it does not tell), `identify` (off), `details` (as `identify`: README, "What the computer is") and `commands` (off; the console's settings file for old clients turns it on). `enrol_code`: used once. `locks`: settings that the fleet can't change here.
+- `report`: `url` (`http://server:8081`), `state` (on), `telemetry` (off), `disks` (off: each fixed volume with its space; Mac OS 9 leaves out volumes over 2 GB, whose size it does not tell), `identify` (off), `details` (as `identify`: README, "What the computer is") and `commands` (off; the console's settings file for old clients turns it on). `enroll_code`: used once. `locks`: settings that the fleet can't change here.
 - [`self_service`](#self-service): `health` and `programs` (on), `help` (off), `services` (NT only).
 - `scripts`, `collect` and [`desktop`](#seeing-and-controlling-the-screen): as the agent's (README), off until they are turned on. `desktop.macros` does not exist here.
 - [`system`](#the-operating-systems-settings): what is to be kept of the system itself.

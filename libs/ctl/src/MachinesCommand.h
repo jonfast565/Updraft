@@ -1,9 +1,9 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        MachinesCommand.h                                                                   |
-// | Description: updraftctl fleet enrol-code|enrolled|vouch|shut-out|let-in|join-again|settings:     |
+// | Description: updraftctl fleet enroll-code|enrolled|vouch|shut-out|let-in|join-again|settings:    |
 // |              which machines belong to the fleet, and what they are set to.                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-// updraftctl fleet enrol-code|enrolled|vouch|shut-out|let-in|join-again|settings: which machines belong to the fleet,
+// updraftctl fleet enroll-code|enrolled|vouch|shut-out|let-in|join-again|settings: which machines belong to the fleet,
 // and what they are set to.
 class MachinesCommand
 {

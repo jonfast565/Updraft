@@ -1,6 +1,7 @@
 // The script IDE from the console's menu: a window of its own, one of them, and its text stays while it is closed.
 #include "../support/QuickLook.h"
 #include "support/Test.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/quick_style/WindowPlace.h"
 

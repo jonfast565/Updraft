@@ -67,7 +67,7 @@ out so installers reach their package mirrors. In the system agent's config:
 | `dnsmasq` | found in the usual sbin folders | An absolute path to dnsmasq. Rarely needed: see [dnsmasq on a Mac](#dnsmasq-on-a-mac). |
 | `ipxe.bios`, `ipxe.efi`, `ipxe.arm64` | | `undionly.kpxe`, `ipxe.efi` and `ipxe-arm64.efi`, pinned by SHA-256, from the downloads folder. dnsmasq needs at least one of them. |
 | `report_clients` | `false` | Name MACs and addresses in the command's output. Without it the output names host names only. |
-| `agent_config` | | The `agent.json` that new machines get with the agent: `root_certificate`, `report.url` and, so that they [join the fleet](central-control.md#machines) by themselves, `enrol_code`. Make a code for as many machines as you install and for a few days: it is readable on the lab network. |
+| `agent_config` | | The `agent.json` that new machines get with the agent: `root_certificate`, `report.url` and, so that they [join the fleet](central-control.md#machines) by themselves, `enroll_code`. Make a code for as many machines as you install and for a few days: it is readable on the lab network. |
 | `work_dir` | `<state_dir>-netboot` | dnsmasq's config, hosts file, leases and TFTP files. These are world-readable, because dnsmasq reads them after it drops root, so they sit beside the private state folder rather than in it. |
 
 dnsmasq runs with `port=0` (no DNS) and `bind-interfaces` on that interface only, under a config the agent writes in

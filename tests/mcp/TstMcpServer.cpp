@@ -180,7 +180,7 @@ class TstMcpServer
             viewer = s.token("viewer");
             op = s.token("operator");
             admin = s.token("admin");
-            s.enrol(admin);
+            s.enroll(admin);
             s.answersCodes = true;
         }
 
@@ -425,7 +425,7 @@ public:
 
         const std::string boss = bench.s.token("boss");
 
-        bench.s.enrol(boss);
+        bench.s.enroll(boss);
         UPDRAFT_COMPARE(bench.s.call("PUT", "/admin/accounts/" + id, boss, Json().set("role", "viewer")).status, 200);
 
         const auto left = bench.c.tools(key);

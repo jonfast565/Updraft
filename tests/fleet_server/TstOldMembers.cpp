@@ -15,7 +15,7 @@
 #include "updraft/keys/SavedKey.h"
 #include "updraft/keys/State.h"
 #include "updraft/legacy/Cli.h"
-#include "updraft/model/EnrolCode.h"
+#include "updraft/model/EnrollCode.h"
 #include "updraft/model/SealedPost.h"
 #include "updraft/model/SettingsKeeper.h"
 #include "updraft/secret_store/MemoryStore.h"
@@ -86,7 +86,7 @@ class TstOldMembers
                          .set("root_certificate", Crypto::toBase64(b.fleet.root.front().der()))
                          .set("source", Json().set("url", server + "/updates"))
                          .set("report", Json().set("url", server).set("telemetry", true).set("commands", true))
-                         .set("enrol_code", b.code())
+                         .set("enroll_code", b.code())
                          .set("locks", Json(Json::Array{ "host_groups" }))
                          .set("proxy", "none")
                          .dump();
@@ -173,7 +173,7 @@ class TstOldMembers
 
             CHECK(machine.standing == Standing::Fits);
             CHECK((Text::contains(file(configFile), "root_certificate") &&
-                   !Text::contains(file(configFile), "enrol_code")));
+                   !Text::contains(file(configFile), "enroll_code")));
             CHECK_MESSAGE(Text::contains(file(proof), "installed"), file(proof));
 
             const Json seen = b.settings(machine.machine)["seen"];
@@ -196,7 +196,7 @@ public:
 
         REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
         UPDRAFT_COMPARE(pc.fact("Fleet server"), bench.url());
-        REQUIRE(!Text::contains(pc.config(), "enrol_code")); // nobody finds it there afterwards
+        REQUIRE(!Text::contains(pc.config(), "enroll_code")); // nobody finds it there afterwards
 
         const auto joined = bench.machine();
 
@@ -609,7 +609,7 @@ public:
                                 .set("root_certificate", Crypto::toBase64(b.fleet.root.front().der()))
                                 .set("source", Json().set("url", server + "/updates"))
                                 .set("report", Json().set("url", server).set("telemetry", true).set("commands", true))
-                                .set("enrol_code", b.code())
+                                .set("enroll_code", b.code())
                                 .set("proxy", "none");
 
         REQUIRE(Fs::writeFileAtomic(file, config.dump()));
@@ -673,7 +673,7 @@ public:
             REQUIRE_MESSAGE(!Text::contains(pc.line, secret), secret);
         }
 
-        const auto parsedCode = EnrolCode::parse(code, nullptr);
+        const auto parsedCode = EnrollCode::parse(code, nullptr);
         for (const std::string& half : { parsedCode->open(), parsedCode->secret() })
         {
             REQUIRE((!Text::contains(pc.line, Crypto::toBase64(half)) && !Text::contains(pc.line, half)));
@@ -797,7 +797,7 @@ public:
         REQUIRE(pc.run() == Cli::Ok); // updates go on without it
         REQUIRE_MESSAGE(Text::contains(pc.fact("Fleet server"), "not in the trust file"), pc.fact("Fleet server"));
         REQUIRE(!Text::contains(asked, "POST"));
-        REQUIRE(Text::contains(pc.config(), "enrol_code"));
+        REQUIRE(Text::contains(pc.config(), "enroll_code"));
 
         // Nor to a person's key, a build server's, or a server that is for other machines.
         const Trust trust = bench.now();
@@ -944,7 +944,7 @@ public:
 
         Json parsed = *Json::parse(pc.config());
 
-        REQUIRE(Fs::writeFileAtomic(pc.folder + "/config.jsn", parsed.set("enrol_code", bench.code()).dump()));
+        REQUIRE(Fs::writeFileAtomic(pc.folder + "/config.jsn", parsed.set("enroll_code", bench.code()).dump()));
         REQUIRE(pc.run() == Cli::Ok);
         UPDRAFT_COMPARE(pc.fact("Fleet server"), bench.url());
         REQUIRE(bench.machine().standing == Standing::Fits);
@@ -1004,7 +1004,7 @@ public:
 
         std::filesystem::rename(pc.folder + "/config.jsn", pc.folder + "/config.new");
         REQUIRE(pc.run() == Cli::Ok);
-        REQUIRE(Text::contains(pc.fact("Fleet server"), "needs an enrolment code"));
+        REQUIRE(Text::contains(pc.fact("Fleet server"), "needs an enrollment code"));
         REQUIRE(Fs::existsAny(pc.folder + "/config.jsn"));
 
         FleetServer::Options options; // without a key of its own there is nothing to seal for

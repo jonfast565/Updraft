@@ -1,5 +1,6 @@
 #include "Presence.h"
 
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/FleetEvents.h"
 #include "updraft/fleet_ui/FleetTray.h"
 #include "updraft/fleet_ui/FleetWindow.h"

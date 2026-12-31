@@ -569,7 +569,7 @@ public:
         wide.account("server-berlin").may =
         {
             "software", "policy", "settings", "command:run-script", "command:terminal", "command:desktop", "release",
-            "enrol", "protected-settings"
+            "enroll", "protected-settings"
         };
 
         ++wide.file.serial;
@@ -578,7 +578,7 @@ public:
         Trust trust = certs::Certificate::trustIn(bench.fleet.root.front());
         const auto taken = trust.take(wide.json(), wide.sig(), &why);
         for (const char* right :
-             { "command:run-script", "command:terminal", "command:desktop", "release", "enrol", "protected-settings" })
+             { "command:run-script", "command:terminal", "command:desktop", "release", "enroll", "protected-settings" })
         {
             CHECK_MESSAGE(
                 (taken == Trust::Taken::Refused || !trust.approvalProblem(right, bench.thief(), Time::now()).empty()),
@@ -710,9 +710,9 @@ public:
             j.set("machines", std::move(all));
         };
 
-        server.about("/admin/enrolment", changeMachines);
+        server.about("/admin/enrollment", changeMachines);
         CHECK_MESSAGE(fleet(push) != 0, said);
-        CHECK(server.asked("/admin/enrolment") >= 2);
+        CHECK(server.asked("/admin/enrollment") >= 2);
         UPDRAFT_COMPARE(int(bench.s->call("GET", "/admin/commands", bench.admin).body["commands"].size()), before);
     }
 };

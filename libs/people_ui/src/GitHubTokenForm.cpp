@@ -1,5 +1,7 @@
 #include "updraft/people_ui/GitHubTokenForm.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/ServerReason.h"
 #include "updraft/fleet_forms/SessionController.h"

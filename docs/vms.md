@@ -3,7 +3,7 @@
 An agent on a Mac with VMware Fusion, UTM or Tart, on Linux with libvirt (QEMU/KVM), on Windows with Hyper-V, or on any of them with VirtualBox or the use of a Proxmox VE server, can be a **VM host**: an approved `vm` command creates, starts, stops and deletes
 virtual machines there. With the boot server role on the same agent (`netboot` with `"dhcp": "none"`), a new VM boots from
 a small iPXE disk, chains to the agent's `/boot.ipxe`, installs itself from its netboot profile, gets its hypervisor's guest
-tools and the Updraft agent, and enrols.
+tools and the Updraft agent, and enrolls.
 
 ## Why a boot disk
 
@@ -130,7 +130,7 @@ systemctl restart updraftd
   port, since it would answer DHCP on your network.
 - Everything is checked before anything is changed, and `--dry-run` shows the steps. Run it again to change something; it keeps the token.
   With another `--storage`, `--bridge` or `--pool` the rights on the old one stay: take them away with `pveum acl delete`.
-- To let new machines enrol, add `netboot.agent_config` yourself, with an `enrol_code`: it goes over plain HTTP on that bridge.
+- To let new machines enroll, add `netboot.agent_config` yourself, with an `enroll_code`: it goes over plain HTTP on that bridge.
 
 To undo it: `pveum user delete agent@pve`, `pveum pool delete updraft`, `pveum role delete` for `UpdraftVms`, `UpdraftStore` and `UpdraftNet`,
 and take the bridge out in Proxmox's page.
@@ -398,7 +398,7 @@ the UUID of the VM's virtual hardware (hashed, in `hardware.json` in its state f
 - the settings in `agent.json` stay, also the switches of the machine's owner, and so do the numbers of the commands it has seen: it does not run again what the original ran before;
 - it has to join by itself. Its log says why, and `updraftctl status` shows `"copiedVm": true`.
 
-**Joining a copy.** Run `updraftd enrol --code CODE` in it. Or let copies join on their own: put an `enrol_code` for several machines into the original's `agent.json`
+**Joining a copy.** Run `updraftd enroll --code CODE` in it. Or let copies join on their own: put an `enroll_code` for several machines into the original's `agent.json`
 **after** the original has joined. Joining takes the code out of the file, and an agent that has joined leaves a new one alone. Whoever can read that file or copy the VM can
 then add machines, up to the code's number and end date.
 

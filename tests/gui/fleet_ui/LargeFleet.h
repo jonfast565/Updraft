@@ -1,9 +1,9 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        LargeFleet.h                                                                        |
 // | Description: Made-up server answers for a fleet of a thousand machines, with its commands, jobs  |
-// |              and enrolments.                                                                     |
+// |              and enrollments.                                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -39,5 +39,5 @@ public:
 
     static base::Json jobs();
 
-    static base::Json enrolment();
+    static base::Json enrollment();
 };

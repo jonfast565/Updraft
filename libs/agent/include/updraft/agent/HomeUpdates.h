@@ -4,11 +4,10 @@
 // |              (HomeFleet): it needs a token only while the repository is private, finds out by    |
 // |              itself when it no longer is, and keeps nothing once it joins a fleet.               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
-#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Error.h"
 #include "updraft/base/Time.h"
 #include "updraft/github/GitHubClient.h"
@@ -21,6 +20,8 @@
 
 namespace updraft::agent
 {
+
+struct AgentConfig;
 
 // What is special about an agent that belongs to no fleet and goes by Updraft's own (HomeFleet): it needs a token only
 // while the repository is private, finds out by itself when it no longer is, and keeps nothing once it joins a fleet.

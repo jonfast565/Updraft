@@ -9,6 +9,7 @@
 #include "updraft/model/Right.h"
 #include "updraft/model/TrustFile.h"
 
+#include <algorithm>
 #include <set>
 
 namespace updraft
@@ -164,6 +165,9 @@ bool TrustFileReader::account(const base::Json& o, Account* a)
     {
         return no(a->id + ": may is not valid");
     }
+
+    // Trust files up to 0.40 spell it so, and only the root can write a new one.
+    std::replace(a->may.begin(), a->may.end(), std::string("enrol"), std::string(Right::kEnroll));
 
     return scope(o["machines"], a) && certificates(o["certificates"], a);
 }

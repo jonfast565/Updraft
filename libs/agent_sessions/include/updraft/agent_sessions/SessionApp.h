@@ -3,10 +3,10 @@
 // | Description: The Updraft app, opened by the agent for whoever is logged in at the screen: a      |
 // |              service sees no screen itself, so the app shows it and asks the person.             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_config/Scope.h"
 #include "updraft/agent_sessions/Export.h"
 
 #include <string>

@@ -2,12 +2,12 @@
 // | File:        SessionDesk.h                                                                       |
 // | Description: A live session on one machine without its window: its screen, or a terminal.        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/PushController.h"
 #include "updraft/fleet/BuiltCommand.h"
+#include "updraft/fleet/CommandAction.h"
 #include "updraft/fleet_forms/LiveTimer.h"
 #include "updraft/packager_ui/KeyModel.h"
 #include "updraft/sealed/Handshake.h"
@@ -17,6 +17,7 @@
 #include "updraft/session_ui/SessionPeer.h"
 #include "updraft/session_ui/SureDesk.h"
 
+#include <QObject>
 #include <QSettings>
 
 #include <functional>
@@ -24,6 +25,8 @@
 
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // A live session on one machine without its window: its screen, or a terminal. This part holds the form that asks for
 // it, asks with an approved command, joins the machine at the fleet server's relay, and has the operator compare the

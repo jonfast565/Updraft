@@ -6,6 +6,7 @@
 #include "../support/QuickLook.h"
 #include "support/Test.h"
 #include "support/Wait.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/ipc/Server.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/qt_convert/QtTime.h"

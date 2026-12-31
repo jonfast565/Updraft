@@ -5,6 +5,7 @@
 #include "TestEngine.h"
 #include "updraft/agent/CentralSettings.h"
 #include "updraft/agent/MachineCopy.h"
+#include "updraft/agent_config/AgentConfig.h"
 
 using updraft::base::Fs;
 using updraft::base::Platform;

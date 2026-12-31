@@ -1,5 +1,7 @@
 #include "updraft/agent/HomeUpdates.h"
 
+#include "updraft/agent_config/AgentConfig.h"
+
 #include "updraft/agent/OwnFile.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/machine_care/StoredValues.h"

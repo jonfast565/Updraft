@@ -3,11 +3,12 @@
 // | Description: One agent's settings socket with a real file behind it; its window's changes go     |
 // |              through what updraftd does with them.                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/CentralSettings.h"
 #include "updraft/agent/SettingsEndpoint.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Fs.h"
 #include "updraft/io/QtReactor.h"
 #include "updraft/ipc/Server.h"

@@ -8,7 +8,7 @@
 #include "updraft/legacy/OwnFile.h"
 #include "updraft/legacy/SettingsBook.h"
 #include "updraft/legacy/StateFile.h"
-#include "updraft/model/EnrolCode.h"
+#include "updraft/model/EnrollCode.h"
 #include "updraft/settings/LocalSettings.h"
 #include "updraft/settings/SettingCheck.h"
 #include "updraft/settings/SettingEditor.h"
@@ -424,10 +424,10 @@ public:
 
         UpdateFolder other;
         const std::string code =
-            EnrolCode::from(Crypto::randomBytes(EnrolCode::kHalf), Crypto::generateKeyPair().secretKey)->text();
+            EnrollCode::from(Crypto::randomBytes(EnrollCode::kHalf), Crypto::generateKeyPair().secretKey)->text();
         Json file = other.settings();
 
-        file.set("enrol_code", code)
+        file.set("enroll_code", code)
             .set("undo_window_hours", 1)
             .set("report", Json().set("url", "http://192.0.2.1:8446").set("commands", true));
         REQUIRE(!computer.book.joining("nonsense").problem.empty());
@@ -453,7 +453,7 @@ public:
 
         const Json now = computer.own();
 
-        REQUIRE((now["root_certificate"] == file["root_certificate"] && now["enrol_code"] == Json(code) &&
+        REQUIRE((now["root_certificate"] == file["root_certificate"] && now["enroll_code"] == Json(code) &&
                  now["source"] == file["source"]));
         REQUIRE((now["undo_window_hours"] == Json(7) &&
                  now["report"]["url"] == Json("http://192.0.2.1:8446"))); // its own stays

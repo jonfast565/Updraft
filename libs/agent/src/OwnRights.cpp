@@ -12,7 +12,7 @@ using base::Json;
 using ipc::Reply;
 using Is = AccountReport::Is;
 
-OwnRights::OwnRights(io::Scheduler& scheduler, const AgentConfig::SelfServe& config, Host host, HelpKeeper* help)
+OwnRights::OwnRights(io::Scheduler& scheduler, const SelfServiceConfig& config, Host host, HelpKeeper* help)
     : m_config(config),
       m_host(std::move(host)),
       m_help(help),

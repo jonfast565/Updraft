@@ -1,5 +1,7 @@
 #include "updraft/agent_install/OwnUpdate.h"
 
+#include "updraft/agent_config/AgentConfig.h"
+
 #include "updraft/agent_install/OwnPackage.h"
 #include "updraft/base/BuildVersion.h"
 

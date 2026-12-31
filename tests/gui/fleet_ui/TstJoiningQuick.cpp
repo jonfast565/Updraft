@@ -6,6 +6,7 @@
 #include "support/RootText.h"
 #include "support/ThisComputer.h"
 #include "updraft/agent_config/AgentConfig.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/JoinDesk.h"
 #include "updraft/fleet_forms/FleetSorting.h"
 #include "updraft/keys/KeyRing.h"
@@ -261,7 +262,7 @@ public:
 
                 REQUIRE_MESSAGE(config, why);
                 REQUIRE((config->report.commands && config->report.identify));
-                REQUIRE((config->enrolCode == code.toStdString() &&
+                REQUIRE((config->enrollCode == code.toStdString() &&
                          config->report.server->text() ==
                              "http://127.0.0.1:" + std::to_string(bench.s->server().oldClientsPort())));
             }
@@ -270,7 +271,7 @@ public:
                 const Json parsed = *Json::parse(text);
 
                 UPDRAFT_COMPARE(parsed["report"]["url"].asString(), bench.s->base() + "/v1/report");
-                UPDRAFT_COMPARE(parsed["enrol_code"].asString(), code.toStdString());
+                UPDRAFT_COMPARE(parsed["enroll_code"].asString(), code.toStdString());
                 REQUIRE((parsed["report"]["commands"].asBool() && parsed["report"]["live"].asBool() &&
                          parsed["report"]["identify"].asBool()));
             }
@@ -279,7 +280,7 @@ public:
             UPDRAFT_TRY(!bench.shown("codeDone"), 5000);
             UPDRAFT_COMPARE(bench.joining()->form()->code(), QString()); // forgotten
 
-            const std::string listed = bench.s->call("GET", "/admin/enrolment", bench.admin).text;
+            const std::string listed = bench.s->call("GET", "/admin/enrollment", bench.admin).text;
 
             REQUIRE(listed.find(code.toStdString()) == std::string::npos);
 

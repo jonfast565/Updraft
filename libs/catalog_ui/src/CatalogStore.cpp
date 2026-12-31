@@ -1,5 +1,7 @@
 #include "updraft/catalog_ui/CatalogStore.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/base/Crypto.h"
 #include "updraft/console_core/CommandSender.h"
 #include "updraft/fleet_forms/FleetSorting.h"

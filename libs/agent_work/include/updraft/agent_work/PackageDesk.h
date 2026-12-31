@@ -7,7 +7,6 @@
 // | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_config/ProductConfig.h"
 #include "updraft/agent_run/CommandReports.h"
 #include "updraft/agent_work/Export.h"
@@ -32,6 +31,8 @@ class StateDb;
 
 namespace updraft::agent
 {
+
+struct AgentConfig;
 
 // The packages of the operating system, for the fleet's commands and for the products that are such packages: the
 // runner of the package manager, while the owner allows it, and what it keeps in the state database.

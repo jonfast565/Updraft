@@ -1,5 +1,7 @@
 #include "updraft/agent/CentralSettings.h"
 
+#include "updraft/agent_config/AgentConfig.h"
+
 #include "updraft/base/Fs.h"
 #include "updraft/base/TrustedPath.h"
 
@@ -213,6 +215,16 @@ bool CentralSettings::giveUp()
 
     m_log("error", "the fleet's new settings were undone: " + std::string(kNotReached));
     return save();
+}
+
+std::string CentralSettings::fileOf(const AgentConfig& c)
+{
+    return c.stateDir + kFile;
+}
+
+std::optional<AgentConfig> CentralSettings::again(const std::string& configFile, std::string* err, const Log& log)
+{
+    return read(configFile, err, log, true, false, MachineCopy::hardware());
 }
 
 } // namespace updraft::agent

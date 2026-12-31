@@ -3,10 +3,9 @@
 // | Description: Runs signed virtual machine commands one at a time, touching only machines the      |
 // |              agent created.                                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_run/OutputChunker.h"
 #include "updraft/agent_run/ScriptChunk.h"
 #include "updraft/agent_work/Export.h"
@@ -16,6 +15,7 @@
 #include "updraft/vm_hosts/VmCreated.h"
 #include "updraft/vm_hosts/VmHost.h"
 #include "updraft/vm_hosts/VmPower.h"
+#include "updraft/vm_hosts/VmSettings.h"
 #include "updraft/vm_hosts/VmSource.h"
 
 #include <atomic>
@@ -52,7 +52,7 @@ public:
 
     struct Options
     {
-        AgentConfig::Vms config;
+        vm_hosts::VmSettings config;
         bool userScope = true;
         std::size_t maxOutput = 1024 * 1024;
         std::string bootUrl;                        // http://<boot server>/boot.ipxe; "" = no ipxe-disk boot

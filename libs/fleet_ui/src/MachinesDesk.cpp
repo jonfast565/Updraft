@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/MachinesDesk.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/console_core/MachineOrders.h"
 #include "updraft/console_core/ResultsDesk.h"
 #include "updraft/console_core/ScriptDesk.h"
@@ -971,6 +973,11 @@ void MachinesDesk::restoreView(const QSettings& from)
     }
 
     emit sorted();
+}
+
+QString MachinesDesk::problem() const
+{
+    return m_core->client()->problem();
 }
 
 } // namespace updraft::fleet_ui

@@ -12,6 +12,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/console_core/CommandSender.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/Publishing.h"
 #include "updraft/console_core/ServerAccount.h"
 #include "updraft/keys/KeyRing.h"

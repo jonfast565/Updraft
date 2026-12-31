@@ -3,10 +3,9 @@
 // | Description: The compliance rules: which one is chosen, the machines that fail it or are allowed |
 // |              to, how it went by day, and what can be done about it.                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/RowsModel.h"
 #include "updraft/fleet_forms/RuleForm.h"
@@ -15,10 +14,13 @@
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/keys/State.h"
 
+#include <QObject>
 #include <QSet>
 
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // The compliance rules: which one is chosen, the machines that fail it or are allowed to, how it went by day, and what
 // can be done about it. An action on machines is for those ticked, or for all that are listed when none is.
@@ -151,7 +153,7 @@ public:
     Q_INVOKABLE void exportResults();
     Q_INVOKABLE void copyRules();
 
-    Q_INVOKABLE void retry() { m_core->client()->refresh(); }
+    Q_INVOKABLE void retry();
 
     static std::optional<QJsonArray> readRules(const QByteArray& file,
                                                QString* why); // {"rules": [...]} or the rule language

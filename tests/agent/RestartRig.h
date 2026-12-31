@@ -3,7 +3,7 @@
 // | Description: A test setup for restarts, with a clock and boot mark to move and an agent that can |
 // |              start again.                                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/RestartKeeper.h"
@@ -27,7 +27,7 @@ struct RestartRig
     std::map<std::string, std::string> results;
     std::unique_ptr<RestartKeeper> keeper;
 
-    explicit RestartRig(AgentConfig::Restart c = { true, 8, 10, {} }, bool root = true)
+    explicit RestartRig(RestartConfig c = { true, 8, 10, {} }, bool root = true)
         : config(c),
           isRoot(root)
     {
@@ -51,7 +51,7 @@ struct RestartRig
                                                                 now + std::chrono::seconds(1));
     }
 
-    AgentConfig::Restart config;
+    RestartConfig config;
     bool isRoot;
     std::int64_t lines = 0;
 };

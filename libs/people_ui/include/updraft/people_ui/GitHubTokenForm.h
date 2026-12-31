@@ -2,17 +2,19 @@
 // | File:        GitHubTokenForm.h                                                                   |
 // | Description: The token the fleet server reads releases on GitHub with.                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/people_ui/Export.h"
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_forms/SureQuestion.h"
 
 #include <QtQml/qqmlregistration.h>
+#include <QObject>
 
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // The token the fleet server reads releases on GitHub with. It comes in with save(), goes to the server, and is never
 // kept here or shown again.

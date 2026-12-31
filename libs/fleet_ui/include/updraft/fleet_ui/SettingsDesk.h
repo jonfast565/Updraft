@@ -2,20 +2,23 @@
 // | File:        SettingsDesk.h                                                                      |
 // | Description: The Settings page: its sections, and which one is open.                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_ui/AlertsForm.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/NoticesDesk.h"
 #include "updraft/fleet_ui/PublishingForm.h"
+#include "updraft/ui_style/Theme.h"
 
+#include <QObject>
 #include <QSettings>
 
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // The Settings page: its sections, and which one is open. It works signed out: all but the server is about this
 // computer.
@@ -53,7 +56,7 @@ public:
     QString title() const;
     QString address() const;
 
-    QString problem() const { return m_core->client()->problem(); }
+    QString problem() const;
 
     PublishingForm* publishing() { return &m_publishing; }
 

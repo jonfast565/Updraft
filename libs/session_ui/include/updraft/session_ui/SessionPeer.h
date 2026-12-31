@@ -3,7 +3,7 @@
 // | Description: By which key a machine is recognised: the one somebody of the fleet vouched for, or |
 // |              one the operator compares, who with that vouches for it.                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/certs/EnrolledMachine.h"
@@ -43,7 +43,7 @@ public:
     static QString print(const std::string& key);                      // what is compared
 
 private:
-    void read(const QJsonObject& enrolment, const Known& then);
+    void read(const QJsonObject& enrollment, const Known& then);
     void vouch();
     std::string reported() const; // the name, "" when it is only made from the id
 

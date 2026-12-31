@@ -1,5 +1,7 @@
 #include "updraft/agent_install/ReleaseCheck.h"
 
+#include "updraft/agent_config/AgentConfig.h"
+
 #include "updraft/agent_install/OwnParts.h"
 #include "updraft/agent_install/OwnUpdate.h"
 #include "updraft/base/Time.h"

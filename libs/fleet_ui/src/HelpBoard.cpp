@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/HelpBoard.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/session_ui/MachineLimits.h"
 
 #include "updraft/console_core/ServerCalls.h"

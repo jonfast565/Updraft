@@ -2,10 +2,9 @@
 // | File:        NetbootDesk.h                                                                       |
 // | Description: The boot server role of this computer, for the fleet's commands.                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_run/CommandReports.h"
 #include "updraft/agent_work/BootServer.h"
 #include "updraft/agent_work/Export.h"
@@ -29,6 +28,8 @@ class StateDb;
 
 namespace updraft::agent
 {
+
+struct AgentConfig;
 
 // The boot server role of this computer, for the fleet's commands. The server runs while the owner has it on, and the
 // plan it was serving is kept in the state database.

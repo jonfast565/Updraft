@@ -11,6 +11,7 @@
 #include "updraft/agent/CommandExecutor.h"
 #include "updraft/agent/CommandTarget.h"
 #include "updraft/agent/RestartEndpoint.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/LocalTime.h"
 #include "updraft/fleet/CommandCodec.h"

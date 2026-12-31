@@ -4,19 +4,22 @@
 // |              (accounts::AccessKey) and programs that somebody connected by signing in            |
 // |              (accounts::ClientGrant).                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_forms/RowsModel.h"
 #include "updraft/fleet_forms/SureQuestion.h"
 #include "updraft/keys/State.h"
 #include "updraft/people_ui/Export.h"
 
+#include <QObject>
+
 #include <set>
 
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // What lets a program use this fleet server in somebody's name: access keys (accounts::AccessKey) and programs that
 // somebody connected by signing in (accounts::ClientGrant). The list, making a key, and ending either. Everybody sees

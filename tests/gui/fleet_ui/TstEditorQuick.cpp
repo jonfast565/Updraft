@@ -8,6 +8,7 @@
 #include "Probe.h"
 #include "Refresher.h"
 #include "ScriptWorld.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/console_core/ScriptDesk.h"
 #include "updraft/console_core/ScriptOrigin.h"
 #include "updraft/fleet_forms/PrivateScripts.h"

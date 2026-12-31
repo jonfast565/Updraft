@@ -4,10 +4,10 @@
 // |              resolve -> download -> verify -> preflight -> install -> health check -> commit (or |
 // |              automatic rollback).                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_config/ProductConfig.h"
 #include "updraft/agent_install/ApprovedPackage.h"
 #include "updraft/agent_install/Export.h"
 #include "updraft/agent_install/InstallHost.h"
@@ -43,6 +43,8 @@
 
 namespace updraft::agent
 {
+
+struct AgentConfig;
 
 // Installs, updates, rolls back and removes products, one job after the other:
 //   resolve -> download -> verify -> preflight -> install -> health check -> commit  (or automatic rollback).

@@ -4,11 +4,10 @@
 // |              telemetry, disks, the operating system's settings, accounts, how to wake it, and    |
 // |              which trust file it has.                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
-#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/SystemStats.h"
 #include "updraft/base/Time.h"
@@ -35,6 +34,8 @@ class StateDb;
 
 namespace updraft::agent
 {
+
+struct AgentConfig;
 
 // What this machine tells its fleet about itself, each when it changed or is due: telemetry, disks, the operating
 // system's settings, accounts, how to wake it, and which trust file it has. What is slow to find out is collected in
@@ -68,7 +69,7 @@ public:
     void happened(const SystemReport::Event& e); // goes with the next report on the system
 
 private:
-    bool on() const { return !m_config.report.url.empty(); }
+    bool on() const;
 
     bool postureReady(base::TimePoint now); // false while it is being collected; the report waits for it
     std::chrono::minutes interval() const;

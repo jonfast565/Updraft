@@ -13,6 +13,7 @@
 #include "support/Wait.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/FleetEvents.h"
 #include "updraft/console_core/Publishing.h"
 #include "updraft/fleet_forms/FleetTrust.h"

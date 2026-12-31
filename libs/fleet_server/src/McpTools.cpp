@@ -282,12 +282,12 @@ std::vector<McpTools::Entry> McpTools::made()
               "Whether a machine may talk to this server: open, shut, or again (it has to join again with a new key).",
               "POST", "/admin/machines/*/access",
               { machine(), body("access", S::choice("What it may", { "open", "shut", "again" }).needed()) }));
-    entries.push_back(entry(K::Reads, "get_enrolment", "Joining machines",
+    entries.push_back(entry(K::Reads, "get_enrollment", "Joining machines",
                             "Codes machines can join with (never their secrets), and the machines that joined.", "GET",
-                            "/admin/enrolment"));
-    entries.push_back(entry(K::Destroys, "remove_enrolment_code", "End a joining code",
-                            "No machine can join with this code any more.", "DELETE", "/admin/enrolment/codes/*",
-                            { path("code", "The code's id (from get_enrolment).") }));
+                            "/admin/enrollment"));
+    entries.push_back(entry(K::Destroys, "remove_enrollment_code", "End a joining code",
+                            "No machine can join with this code any more.", "DELETE", "/admin/enrollment/codes/*",
+                            { path("code", "The code's id (from get_enrollment).") }));
 
     entries.push_back(entry(
         K::Reads, "get_fleet_summary", "Fleet summary",
@@ -968,7 +968,7 @@ const std::vector<McpTools::Left>& McpTools::leftOut()
         },
         {
             "POST",
-            "/admin/enrolment/codes",
+            "/admin/enrollment/codes",
             "its secret is made on a person's computer"
         },
         {

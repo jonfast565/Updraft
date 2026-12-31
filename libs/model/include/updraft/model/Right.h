@@ -2,7 +2,7 @@
 // | File:        Right.h                                                                             |
 // | Description: What an account may be allowed to do, by name.                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/model/Export.h"
@@ -24,7 +24,7 @@ public:
     static constexpr const char* kSettings = "settings";
     static constexpr const char* kRelease = "release";
     static constexpr const char* kGrant = "grant";
-    static constexpr const char* kEnrol = "enrol";
+    static constexpr const char* kEnroll = "enroll";
     static constexpr const char* kProtectedSettings = "protected-settings";
     static constexpr const char* kUnlimitedTime =
         "unlimited-time"; // sessions and rights for longer than the usual limits

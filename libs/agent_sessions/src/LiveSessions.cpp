@@ -1,5 +1,7 @@
 #include "updraft/agent_sessions/LiveSessions.h"
 
+#include "updraft/agent_config/AgentConfig.h"
+
 #include "updraft/agent_sessions/ConsoleUser.h"
 #include "updraft/agent_sessions/SessionApp.h"
 #include "updraft/agent_sessions/SessionHelper.h"

@@ -3,13 +3,13 @@
 // | Description: A fleet server that hands software and updates to clients for old systems, with a   |
 // |              catalogue of its own.                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ApprovalBench.h"
 #include "support/TestCatalogue.h"
 #include "updraft/certs/EnrolledMachine.h"
-#include "updraft/model/EnrolCode.h"
+#include "updraft/model/EnrollCode.h"
 
 #include <string>
 
@@ -26,7 +26,7 @@ using base::Time;
 
 struct OldBench : ApprovalBench
 {
-    std::string sam = fleet.person("sam", { "enrol", "protected-settings" });
+    std::string sam = fleet.person("sam", { "enroll", "protected-settings" });
     std::string gwen = fleet.person("gwen", { "grant", "software" });
 
     OldBench()
@@ -71,19 +71,19 @@ struct OldBench : ApprovalBench
 
     std::string code()
     {
-        const auto currentCode = *EnrolCode::from(Crypto::randomBytes(EnrolCode::kHalf), sam);
+        const auto currentCode = *EnrollCode::from(Crypto::randomBytes(EnrollCode::kHalf), sam);
         const auto answer =
-            post("/admin/enrolment/codes", Json()
-                                               .set("hash", currentCode.hash())
-                                               .set("uses", 1)
-                                               .set("until", Time::toIso(Time::now() + std::chrono::hours(24)))
-                                               .set("old", true));
+            post("/admin/enrollment/codes", Json()
+                                                .set("hash", currentCode.hash())
+                                                .set("uses", 1)
+                                                .set("until", Time::toIso(Time::now() + std::chrono::hours(24)))
+                                                .set("old", true));
 
         REQUIRE_MESSAGE(answer.status == 200, answer.text);
         return currentCode.text();
     }
 
-    Json machines() { return s->call("GET", "/admin/enrolment", admin).body["machines"]; }
+    Json machines() { return s->call("GET", "/admin/enrollment", admin).body["machines"]; }
 
     certs::EnrolledMachine machine()
     {

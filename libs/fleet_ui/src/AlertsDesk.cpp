@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/AlertsDesk.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/console_core/ServerCalls.h"
 #include "updraft/fleet_forms/MachinesModel.h"
 #include "updraft/fleet_forms/QtFleetClient.h"

@@ -1,5 +1,7 @@
 #include "updraft/agent/MachineReports.h"
 
+#include "updraft/agent_config/AgentConfig.h"
+
 #include "updraft/agent_install/OwnUpdate.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/machine_care/StoredValues.h"
@@ -349,6 +351,11 @@ void MachineReports::trust()
 
     remember("trust", sig, now);
     m_host.queue(json);
+}
+
+bool MachineReports::on() const
+{
+    return !m_config.report.url.empty();
 }
 
 } // namespace updraft::agent

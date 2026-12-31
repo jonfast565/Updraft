@@ -4,10 +4,9 @@
 // |              does the work, while the owner's vms setting is on, and what it needs of the boot   |
 // |              server.                                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_run/CommandReports.h"
 #include "updraft/agent_work/Export.h"
 #include "updraft/agent_work/VmRunner.h"
@@ -29,6 +28,8 @@ class StateDb;
 
 namespace updraft::agent
 {
+
+struct AgentConfig;
 
 // The virtual machines of this computer, for the fleet's commands: the runner that does the work, while the owner's
 // vms setting is on, and what it needs of the boot server.

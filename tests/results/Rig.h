@@ -3,7 +3,7 @@
 // | Description: A fleet server in process with reporting machines, for running updraftctl against   |
 // |              their results.                                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../libs/fleet_server/src/FleetServer.h"
@@ -37,7 +37,7 @@ public:
     Rig()
     {
         REQUIRE(base::Fs::writeFileAtomic(key(), base::Crypto::toBase64(pat.pair.secretKey)));
-        fleet.account(pat.id()).may.emplace_back(Right::kEnrol);
+        fleet.account(pat.id()).may.emplace_back(Right::kEnroll);
         fleet.tell(dir.path(), &env);
         start();
     }

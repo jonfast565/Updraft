@@ -1,5 +1,7 @@
 #include "updraft/people_ui/AccessKeysDesk.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/accounts/AccessKey.h"
 #include "updraft/accounts/AccountRules.h"
 #include "updraft/accounts/KeyScope.h"

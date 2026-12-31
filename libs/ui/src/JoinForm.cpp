@@ -5,7 +5,7 @@
 #include "updraft/base/Json.h"
 #include "updraft/base/Url.h"
 #include "updraft/certs/Certificate.h"
-#include "updraft/model/EnrolCode.h"
+#include "updraft/model/EnrollCode.h"
 
 #include <QFileDialog>
 #include <QPointer>
@@ -108,7 +108,7 @@ QString JoinForm::codeProblem() const
 {
     std::string why;
 
-    return m_code.trimmed().isEmpty() || EnrolCode::parse(m_code.trimmed().toStdString(), &why)
+    return m_code.trimmed().isEmpty() || EnrollCode::parse(m_code.trimmed().toStdString(), &why)
                ? QString()
                : tr("That is no whole code.");
 }
@@ -179,7 +179,7 @@ void JoinForm::take(const std::string& text)
         m_server = QString::fromStdString(url);
     }
 
-    if (const std::string& code = (*file)["enrol_code"].asString(); !code.empty())
+    if (const std::string& code = (*file)["enroll_code"].asString(); !code.empty())
     {
         m_code = QString::fromStdString(code);
     }
@@ -244,7 +244,7 @@ void JoinForm::send()
     AgentHelper::Job job
     {
         m_program,
-        "enrol",
+        "enroll",
         "--request",
         { m_everybody ? "--system" : "--user" },
         request(),

@@ -3,7 +3,7 @@
 // | Description: The Software page: the catalogue, what sorts it, what the machines report, and what |
 // |              is put on them.                                                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/catalog_ui/AssignDesk.h"
@@ -109,7 +109,7 @@ public:
         return !m_catalog.store()->known() || m_catalog.store()->catalog().find(chosen().toStdString());
     }
 
-    QString problem() const { return m_core->client()->problem(); }
+    QString problem() const;
 
     Q_INVOKABLE void push();  // the newest version to those behind, or anything to nobody yet
     Q_INVOKABLE void offer(); // puts it into the catalogue

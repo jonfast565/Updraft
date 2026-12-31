@@ -5,7 +5,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/fleet/Collect.h"
 #include "updraft/legacy/Product.h"
-#include "updraft/model/EnrolCode.h"
+#include "updraft/model/EnrollCode.h"
 #include "updraft/model/Trust.h"
 
 #include <algorithm>

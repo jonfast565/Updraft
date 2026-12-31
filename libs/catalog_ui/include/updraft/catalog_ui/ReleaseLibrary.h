@@ -3,11 +3,12 @@
 // | Description: The releases in the fleet server's library, and how it stands with those that the   |
 // |              server fetches from GitHub.                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/catalog_ui/CatalogStore.h"
 #include "updraft/catalog_ui/Export.h"
+#include "updraft/ui_style/Theme.h"
 
 #include <QHash>
 

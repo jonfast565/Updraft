@@ -40,7 +40,7 @@ public:
     struct Around
     {
         updraft::db::Database& db;
-        MachineRegister& enrolments;
+        MachineRegister& enrollments;
         MachineStore& machines;
         ReportStore& reports;
         RemovedData& removed;

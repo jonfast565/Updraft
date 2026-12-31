@@ -1,5 +1,7 @@
 #include "updraft/agent/SettingValues.h"
 
+#include "updraft/agent_config/AgentConfig.h"
+
 #include "updraft/settings/LocalSettings.h"
 
 #include <map>

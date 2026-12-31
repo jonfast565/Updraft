@@ -1,5 +1,7 @@
 #include "updraft/people_ui/MyAccountDesk.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/accounts/AccountRules.h"
 #include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/ServerReason.h"
@@ -499,6 +501,11 @@ void MyAccountDesk::save()
     };
 
     send("PUT", "operator-key", { { "operator_key", m_fingerprint.trimmed().toLower() } }, then);
+}
+
+fleet_client::Session MyAccountDesk::session() const
+{
+    return m_core->session()->session().value_or(fleet_client::Session());
 }
 
 } // namespace updraft::fleet_ui

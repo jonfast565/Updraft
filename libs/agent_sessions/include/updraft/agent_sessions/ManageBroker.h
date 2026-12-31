@@ -3,10 +3,10 @@
 // | Description: Services, processes and the log from signed manage commands, for the console whose  |
 // |              key the command names.                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_config/ManageConfig.h"
 #include "updraft/agent_sessions/Export.h"
 #include "updraft/agent_sessions/SessionBroker.h"
 #include "updraft/manage/HostSession.h"
@@ -25,7 +25,7 @@ class UPDRAFT_AGENT_SESSIONS_EXPORT ManageBroker : public SessionBroker
 public:
     struct Options
     {
-        AgentConfig::Manage config;
+        ManageConfig config;
         SessionAccess access;
         manage::Machine::Make machine = {};        // empty: this one
         manage::HostSession::Options session = {}; // tests: shorter limits

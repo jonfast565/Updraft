@@ -125,7 +125,7 @@ base::Json LargeFleet::jobs()
     return base::Json().set("jobs", std::move(all));
 }
 
-base::Json LargeFleet::enrolment()
+base::Json LargeFleet::enrollment()
 {
     base::Json all = base::Json::Array{};
 

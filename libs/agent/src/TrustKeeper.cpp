@@ -1,5 +1,7 @@
 #include "updraft/agent/TrustKeeper.h"
 
+#include "updraft/agent_config/AgentConfig.h"
+
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Sha256.h"
 #include "updraft/certs/Certificate.h"

@@ -3,7 +3,7 @@
 // | Description: The console on a real server with two vouched machines and a key in memory, where   |
 // |              the script suites start.                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The Qt Quick console on a real in-process fleet server, with two machines somebody vouched for and a key in memory:
@@ -24,6 +24,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/console_core/CommandSender.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/RolloutPlans.h"
 #include "updraft/console_core/ScriptDesk.h"
 #include "updraft/fleet_forms/PrivateScripts.h"

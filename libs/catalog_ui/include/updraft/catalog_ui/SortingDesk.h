@@ -3,7 +3,7 @@
 // | Description: Everything that software and machines are sorted by, in one list: categories and    |
 // |              collections of software, categories of machines, smart groups.                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/catalog_ui/Export.h"
@@ -82,14 +82,11 @@ public:
 
     bool showsMachines() const { return kind() == SortingForm::Smart; }
 
-    bool ordered() const { return kind() == SortingForm::Machines && m_core->sorting()->categories().all().size() > 1; }
+    bool ordered() const;
 
     bool canUp() const { return ordered() && whyNot().isEmpty() && placeOf() > 0; }
 
-    bool canDown() const
-    {
-        return ordered() && whyNot().isEmpty() && placeOf() + 1 < int(m_core->sorting()->categories().all().size());
-    }
+    bool canDown() const;
 
     int state() const;
     QString title() const;

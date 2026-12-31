@@ -1,5 +1,7 @@
 #include "updraft/agent_install/InstallDesk.h"
 
+#include "updraft/agent_config/AgentConfig.h"
+
 #include "updraft/agent_install/CachedFile.h"
 #include "updraft/agent_install/HealthProbe.h"
 #include "updraft/agent_install/HeldRelease.h"

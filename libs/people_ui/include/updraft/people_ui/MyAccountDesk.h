@@ -3,18 +3,21 @@
 // | Description: One's own account: password, second factor, recovery codes, sessions, and which key |
 // |              is one's own; and what the server wants settled right after signing in.             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_forms/SessionController.h"
 #include "updraft/keys/KeyRef.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/people_ui/Export.h"
 #include "updraft/people_ui/SessionsList.h"
 
+#include <QObject>
+
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // One's own account: password, second factor, recovery codes, sessions, and which key is one's own; and what the server
 // wants settled right after signing in. Passwords and codes come in with the call that uses them. What is shown once is
@@ -143,7 +146,7 @@ private:
     void take(const keys::KeyRef& from);
     using Then = std::function<void(const QJsonObject& answer)>;
 
-    fleet_client::Session session() const { return m_core->session()->session().value_or(fleet_client::Session()); }
+    fleet_client::Session session() const;
 
     void open(Step step, bool owed);
     void onSession();

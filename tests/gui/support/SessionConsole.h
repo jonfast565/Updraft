@@ -3,7 +3,7 @@
 // | Description: The operator's side of an end-to-end session test: the console and the window it    |
 // |              opens for one machine.                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The operator's side of a session's end-to-end test: the Qt Quick console and the window it opens for one machine.
@@ -14,6 +14,7 @@
 #include "support/TestAdmin.h"
 #include "support/Vouching.h"
 
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/keys/MachineDesk.h"
 #include "updraft/session_ui/SessionWindows.h"
@@ -57,7 +58,7 @@ public:
     // Whether a console that checks for itself takes the machine's key for its own.
     bool vouched(const QString& as = {}) const
     {
-        const auto result = Fetch::run("GET", client.server().toString().toStdString() + "/admin/enrolment",
+        const auto result = Fetch::run("GET", client.server().toString().toStdString() + "/admin/enrollment",
                                        ::updraft::test::TestAdmin::kToken, {});
         const auto all = keys::MachineDesk(keys::KeyRing::shared(), keys::KnownFleet::shared())
                              .read(base::Json::parse(result.body).value_or(base::Json()));

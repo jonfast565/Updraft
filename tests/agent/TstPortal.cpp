@@ -11,6 +11,7 @@
 #include "updraft/agent/Catalogue.h"
 #include "updraft/agent/Chosen.h"
 #include "updraft/agent/PortalEndpoint.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_install/OwnParts.h"
 #include "updraft/agent_install/OwnUpdate.h"
 #include "updraft/agent_install/Removal.h"

@@ -105,7 +105,7 @@ int DoctorCommand::look()
         std::cout
             << (ids ? "The server has never heard from it.\n" : why + "\n")
             << "  On the machine: is updraftd running (updraftctl agent status), and is report.url in its agent.json this server's address, ending in /v1/report?\n"
-            << "  It must have joined that server with a code: updraftd enrol.\n";
+            << "  It must have joined that server with a code: updraftd enroll.\n";
         return kFail;
     }
 

@@ -3,18 +3,21 @@
 // | Description: Who may approve: the people and services of the trust file, the requests that wait, |
 // |              and how much needs a person.                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet/TrustReach.h"
 #include "updraft/fleet_forms/RightsForm.h"
 #include "updraft/keys/State.h"
 #include "updraft/people_ui/Export.h"
 #include "updraft/people_ui/RootKeyForm.h"
 
+#include <QObject>
+
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // Who may approve: the people and services of the trust file, the requests that wait, and how much needs a person.
 // Every change is a new trust file, so each one asks for the main key. The server only passes all this on: what this

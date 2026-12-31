@@ -2,7 +2,7 @@
 // | File:        OwnRights.h                                                                         |
 // | Description: Lets the person at the machine get or ask for administrator rights for a time.      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Whoever sits at this machine as its administrator for a time: at once when an administrator allowed that account
@@ -14,7 +14,7 @@
 
 #include "updraft/agent/Export.h"
 #include "updraft/agent/HelpKeeper.h"
-#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_config/SelfServiceConfig.h"
 #include "updraft/ipc/Peer.h"
 #include "updraft/ipc/Server.h"
 #include "updraft/machine_care/AdminTerms.h"
@@ -41,7 +41,7 @@ public:
     };
 
     // `help`: null while nobody can be asked.
-    OwnRights(io::Scheduler& scheduler, const AgentConfig::SelfServe& config, Host host, HelpKeeper* help);
+    OwnRights(io::Scheduler& scheduler, const SelfServiceConfig& config, Host host, HelpKeeper* help);
 
     bool offered() const; // whether there is anything to show here
     std::optional<ipc::Reply> handle(const std::string& method, const base::Json& params,
@@ -55,7 +55,7 @@ private:
     std::string become(const base::Json& params, const ipc::Peer& peer);
     std::string ask(const base::Json& params, const ipc::Peer& peer);
 
-    const AgentConfig::SelfServe& m_config;
+    const SelfServiceConfig& m_config;
     Host m_host;
     HelpKeeper* m_help;
     BackgroundFact<AccountReport> m_accounts;

@@ -3,7 +3,7 @@
 // | Description: An in-process fleet server with accounts for the tests, with cheap password hashes  |
 // |              and a clock they move.                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The fleet server with accounts, for the suites: in process on an ephemeral loopback port, the cheapest password
@@ -254,7 +254,7 @@ public:
     }
 
     // Turns the second factor on for a signed-in account; the raw secret.
-    std::string enrol(const std::string& token, std::vector<std::string>* recovery = nullptr)
+    std::string enroll(const std::string& token, std::vector<std::string>* recovery = nullptr)
     {
         const Answer begun = call("POST", "/admin/session/two-factor", token, Json().set("password", kPassword));
 

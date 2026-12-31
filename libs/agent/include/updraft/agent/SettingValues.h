@@ -2,11 +2,10 @@
 // | File:        SettingValues.h                                                                     |
 // | Description: What the agent does with each setting, read from the configuration it works with.   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
-#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Json.h"
 
 #include <string>
@@ -14,6 +13,8 @@
 
 namespace updraft::agent
 {
+
+struct AgentConfig;
 
 // What the agent does with each setting, read from the configuration it works with. So a window can say what is in
 // force where nobody set anything, and no second list of defaults exists that could be wrong.

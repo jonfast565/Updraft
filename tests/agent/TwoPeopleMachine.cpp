@@ -21,7 +21,7 @@ void TwoPeopleMachine::publishTrust()
 
     f.fleet.account(f.publisher.id()).may =
     {
-        Right::kRelease, Right::kPolicy, Right::kEnrol
+        Right::kRelease, Right::kPolicy, Right::kEnroll
     }; // publishes and vouches for machines, and commands nothing
 
     for (const test::Operator* o : people)

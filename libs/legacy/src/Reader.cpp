@@ -6,7 +6,7 @@
 #include "updraft/fleet/Collect.h"
 #include "updraft/legacy/Config.h"
 #include "updraft/legacy/Product.h"
-#include "updraft/model/EnrolCode.h"
+#include "updraft/model/EnrollCode.h"
 #include "updraft/model/SettingsKeeper.h"
 #include "updraft/model/Trust.h"
 #include "updraft/script_text/ScriptLanguages.h"
@@ -152,7 +152,7 @@ bool Reader::keys()
                      "root_certificate", "source", "policy_path", "min_policy_serial", "machine_id", "host_groups",
                      "categories", "install_mode", "applications", "external_installers", "portal", "products",
                      "undo_window_hours", "install_schedule", "maintenance_window", "proxy", "report", "scripts",
-                     "collect", "desktop", "messages", "automation", "self_service", "system", "enrol_code", "locks"
+                     "collect", "desktop", "messages", "automation", "self_service", "system", "enroll_code", "locks"
                  }) &&
            applications();
 }
@@ -374,7 +374,7 @@ bool Reader::fleet()
 
     if (report.isNull())
     {
-        return m_o["enrol_code"].isNull() || fail("enrol_code is for a fleet server: name it in report.url");
+        return m_o["enroll_code"].isNull() || fail("enroll_code is for a fleet server: name it in report.url");
     }
 
     if (!known(report, "report",
@@ -404,12 +404,12 @@ bool Reader::fleet()
 
     m_c.report.server = *server;
 
-    if (!text(m_o["enrol_code"], "enrol_code", 200, &m_c.enrolCode))
+    if (!text(m_o["enroll_code"], "enroll_code", 200, &m_c.enrollCode))
     {
         return false;
     }
 
-    return m_c.enrolCode.empty() || EnrolCode::parse(m_c.enrolCode, &why) || fail("enrol_code: " + why);
+    return m_c.enrollCode.empty() || EnrollCode::parse(m_c.enrollCode, &why) || fail("enroll_code: " + why);
 }
 
 bool Reader::number(const base::Json& v, const std::string& what, int least, int most, int* out)

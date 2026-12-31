@@ -45,8 +45,8 @@ class TstRealSystem
 
         std::string newCode()
         {
-            const auto code = *EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf), sam);
-            const auto answer = post("/admin/enrolment/codes",
+            const auto code = *EnrollCode::from(base::Crypto::randomBytes(EnrollCode::kHalf), sam);
+            const auto answer = post("/admin/enrollment/codes",
                                      Json()
                                          .set("hash", code.hash())
                                          .set("uses", 1)
@@ -79,7 +79,7 @@ class TstRealSystem
                     .set("source", Json().set("kind", "https").set("url", url + "/updates"))
                     .set("state_dir", "/var/lib/realtrial/state")
                     .set("report", Json().set("url", url + "/v1/report").set("telemetry", true).set("commands", true))
-                    .set("enrol_code", newCode());
+                    .set("enroll_code", newCode());
 
             const auto put = [](const std::string& text, const std::string& file)
             {

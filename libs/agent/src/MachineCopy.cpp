@@ -200,7 +200,7 @@ void MachineCopy::settle(AgentConfig* config, bool starting, const Log& log, con
     }
 
     log("warn",
-        "this virtual machine is a copy of another (its hardware UUID is new), so it is a new machine and has to join its fleet by itself: updraftd enrol");
+        "this virtual machine is a copy of another (its hardware UUID is new), so it is a new machine and has to join its fleet by itself: updraftd enroll");
 }
 
 void MachineCopy::remember(const AgentConfig& config, const std::string& hardware)

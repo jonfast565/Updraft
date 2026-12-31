@@ -16,6 +16,7 @@
 #include "support/TestLoop.h"
 #include "support/Uuid.h"
 #include "updraft/agent/WakeSender.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Sha256.h"
 #include "updraft/fleet/CommandContext.h"

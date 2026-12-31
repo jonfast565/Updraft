@@ -3,7 +3,7 @@
 // | Description: What the person at the machine may see and do for themselves, such as health,       |
 // |              services and help.                                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // What whoever sits at this machine may see and do for themselves, over the socket ordinary users reach
@@ -17,7 +17,7 @@
 #include "updraft/agent/Export.h"
 #include "updraft/agent/HelpKeeper.h"
 #include "updraft/agent/OwnRights.h"
-#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_config/SelfServiceConfig.h"
 #include "updraft/base/SystemStats.h"
 #include "updraft/ipc/Server.h"
 #include "updraft/machine_facts/BackgroundFact.h"
@@ -52,7 +52,7 @@ public:
         std::chrono::milliseconds again = std::chrono::minutes(1); // between two restarts of a service
     };
 
-    SelfService(io::Scheduler& scheduler, const AgentConfig::SelfServe& config, Host host);
+    SelfService(io::Scheduler& scheduler, const SelfServiceConfig& config, Host host);
     SelfService(const SelfService&) = delete;
     SelfService& operator=(const SelfService&) = delete;
 
@@ -96,7 +96,7 @@ private:
     std::string restart(const std::string& name, const ipc::Peer& peer); // "" = begun
     void restarted();
 
-    const AgentConfig::SelfServe& m_config;
+    const SelfServiceConfig& m_config;
     Host m_host;
     DiskReport m_before; // a disk that sleeps keeps what was known
     std::string m_at;    // when it was last looked at

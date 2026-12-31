@@ -2,18 +2,21 @@
 // | File:        AccountsDesk.h                                                                      |
 // | Description: Who may use this fleet server: the accounts, what the server asks of a sign-in.     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_forms/SureQuestion.h"
 #include "updraft/keys/State.h"
 #include "updraft/people_ui/AccountForm.h"
 #include "updraft/people_ui/Export.h"
 #include "updraft/people_ui/SessionsList.h"
 
+#include <QObject>
+
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // Who may use this fleet server: the accounts, what the server asks of a sign-in. A
 // role, "disabled" and the rules for signing in are only marked by a click; "Apply…" says what it ends before anything

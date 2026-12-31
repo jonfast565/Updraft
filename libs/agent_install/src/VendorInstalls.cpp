@@ -1,5 +1,7 @@
 #include "updraft/agent_install/VendorInstalls.h"
 
+#include "updraft/agent_config/AgentConfig.h"
+
 #include "updraft/agent_install/Removal.h"
 #include "updraft/base/Fs.h"
 #include "updraft/model/InstallerSpec.h"

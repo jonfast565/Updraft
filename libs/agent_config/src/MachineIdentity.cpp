@@ -163,7 +163,7 @@ SealedLetter::Opened MachineIdentity::open(std::string_view about, std::string_v
     return SealedLetter::open(m_before, about, letter);
 }
 
-std::optional<Json> MachineIdentity::join(const EnrolCode& code, const std::string& machine, std::string* why)
+std::optional<Json> MachineIdentity::join(const EnrollCode& code, const std::string& machine, std::string* why)
 {
     if (m_next.empty() || m_machine != machine)
     {

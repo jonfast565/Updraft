@@ -233,7 +233,7 @@ public:
             REQUIRE_MESSAGE(!apply(own, kNoFleet, { { Do::Set, path, "x" } }).why.empty(), path);
         }
 
-        for (const char* path : { "locks", "enrol_code", "self_restart_command", "declined", "nonsense", "" })
+        for (const char* path : { "locks", "enroll_code", "self_restart_command", "declined", "nonsense", "" })
         {
             std::string why;
 
@@ -256,8 +256,8 @@ public:
     void secretsStayInside()
     {
         const Json own = json(
-            R"({"proxy":"http://anna:s%40cret@proxy:8080","github_token":"ghp_secret","source":{"authorization":"Bearer secret"},"netboot":{"windows":{"share_password":"secret"},"agent_config":{"enrol_code":"secret"}},
-                                  "vms":{"proxmox":{"url":"https://p:8006","token":"u@r!n=secret"}},"enrol_code":"secret"})");
+            R"({"proxy":"http://anna:s%40cret@proxy:8080","github_token":"ghp_secret","source":{"authorization":"Bearer secret"},"netboot":{"windows":{"share_password":"secret"},"agent_config":{"enroll_code":"secret"}},
+                                  "vms":{"proxmox":{"url":"https://p:8006","token":"u@r!n=secret"}},"enroll_code":"secret"})");
         std::vector<std::string> paths;
 
         for (const auto* e : LocalSettings::all())

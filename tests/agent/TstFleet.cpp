@@ -28,6 +28,7 @@
 #include "support/Url.h"
 #include "TestEngine.h"
 #include "updraft/agent/ReportFacts.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_install/HoldRule.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"

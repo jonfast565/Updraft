@@ -3,14 +3,14 @@
 // | Description: This machine's own key, which signs everything it sends to its fleet server, and    |
 // |              the certificate it got for it.                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent_config/Export.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/model/DocumentKind.h"
-#include "updraft/model/EnrolCode.h"
+#include "updraft/model/EnrollCode.h"
 #include "updraft/model/MachineKey.h"
 #include "updraft/model/MachineProof.h"
 #include "updraft/model/SealedLetter.h"
@@ -31,7 +31,7 @@ class UPDRAFT_AGENT_CONFIG_EXPORT MachineIdentity
 {
 public:
     static constexpr const char* kFile = "/machine.json";
-    static constexpr const char* kCodeFile = "/enrol.code";
+    static constexpr const char* kCodeFile = "/enroll.code";
 
     explicit MachineIdentity(std::string stateDir)
         : m_dir(std::move(stateDir))
@@ -68,8 +68,8 @@ public:
     // What was sealed to this machine, also when that was a moment before its key was renewed.
     SealedLetter::Opened open(std::string_view about, std::string_view letter) const;
 
-    // Joining: what to send to /v1/enrol, and what to do with the answer.
-    std::optional<base::Json> join(const EnrolCode& code, const std::string& machine, std::string* why);
+    // Joining: what to send to /v1/enroll, and what to do with the answer.
+    std::optional<base::Json> join(const EnrollCode& code, const std::string& machine, std::string* why);
     bool accepted(const base::Json& answer, const std::string& machine, std::string* why);
     // Renewing: what to send to /v1/renew once the key is old enough, and what to do with the answer.
     std::optional<base::Json> renewal(base::TimePoint now, std::string* why);

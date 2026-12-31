@@ -3,13 +3,14 @@
 // | Description: The forms that send network boot profiles and virtual machine lists, on a real      |
 // |              server with a person's key.                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../../libs/fleet_server/src/FleetServer.h"
 #include "../support/Me.h"
 #include "support/Fetch.h"
 #include "support/Test.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_forms/BootProfilesForm.h"
 #include "updraft/fleet_forms/VmListForm.h"
 #include "updraft/fleet_ui/SendDesk.h"

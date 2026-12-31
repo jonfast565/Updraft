@@ -2,7 +2,7 @@
 // | File:        AgentRig.h                                                                          |
 // | Description: An agent's manage broker on a test relay, with what it reported and noted down.     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Rig.h"
@@ -28,12 +28,7 @@ struct AgentRig : Rig
     std::map<std::string, std::string> results;
     std::string history;
     std::string notices;
-    AgentConfig::Manage config
-    {
-        true,
-        true,
-        60
-    };
+    ManageConfig config{ true, true, 60 };
     bool twoPeople = false;
     bool control = true;
     std::string reportUrl = "http://127.0.0.1:1/v1/report";

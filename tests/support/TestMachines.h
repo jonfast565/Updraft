@@ -23,7 +23,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Time.h"
 #include "updraft/base/Url.h"
-#include "updraft/model/EnrolCode.h"
+#include "updraft/model/EnrollCode.h"
 #include "updraft/model/MachineKey.h"
 #include "updraft/model/MachineProof.h"
 #include "Wait.h"
@@ -177,12 +177,12 @@ public:
     // Leaves a code where an agent with this state folder looks for one.
     static void letIn(FleetServer& s, const std::string& stateDir)
     {
-        const EnrolCode enrolCode = code(s);
+        const EnrollCode enrollCode = code(s);
         std::string why;
 
         REQUIRE_MESSAGE(base::Fs::makeDirs(stateDir), stateDir);
         REQUIRE_MESSAGE(
-            base::Fs::writeFileAtomic(stateDir + "/enrol.code", enrolCode.text(), base::Fs::Access::Private, &why),
+            base::Fs::writeFileAtomic(stateDir + "/enroll.code", enrollCode.text(), base::Fs::Access::Private, &why),
             why);
     }
 
@@ -244,21 +244,22 @@ private:
         return std::string(32, 'e');
     }
 
-    static EnrolCode newCode()
+    static EnrollCode newCode()
     {
-        return *EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf), base::Crypto::generateKeyPair().secretKey);
+        return *EnrollCode::from(base::Crypto::randomBytes(EnrollCode::kHalf),
+                                 base::Crypto::generateKeyPair().secretKey);
     }
 
-    static EnrolCode code(FleetServer& s)
+    static EnrollCode code(FleetServer& s)
     {
-        const EnrolCode enrolCode = newCode();
+        const EnrollCode enrollCode = newCode();
         const auto now = base::Time::now();
 
         const auto addCode = [&]
         {
             const auto currentCode =
                 s.m_register->addCode(base::Json()
-                                          .set("hash", enrolCode.hash())
+                                          .set("hash", enrollCode.hash())
                                           .set("uses", 1)
                                           .set("until", base::Time::toIso(now + std::chrono::hours(24))),
                                       "test", now);
@@ -267,7 +268,7 @@ private:
         };
 
         s.exclusively(addCode);
-        return enrolCode;
+        return enrollCode;
     }
 
     static bool gone(FleetServer& s, const std::string& machine) // forgotten, so it has to join again
@@ -286,21 +287,21 @@ private:
     static std::string join(FleetServer& s, const std::string& machine,
                             const base::Crypto::KeyPair& pair = base::Crypto::generateKeyPair())
     {
-        const EnrolCode enrolCode = code(s);
+        const EnrollCode enrollCode = code(s);
 
-        const auto enrol = [&]
+        const auto enroll = [&]
         {
             const auto enrolled =
-                s.m_register->enrol(base::Json()
-                                        .set("code", base::Crypto::toBase64(enrolCode.open()))
-                                        .set("statement", MachineKey::make(machine, pair.secretKey))
-                                        .set("check", EnrolCode::check(enrolCode.secret(), machine, pair.publicKey)),
-                                    base::Time::now());
+                s.m_register->enroll(base::Json()
+                                         .set("code", base::Crypto::toBase64(enrollCode.open()))
+                                         .set("statement", MachineKey::make(machine, pair.secretKey))
+                                         .set("check", EnrollCode::check(enrollCode.secret(), machine, pair.publicKey)),
+                                     base::Time::now());
 
             REQUIRE_MESSAGE(enrolled.status == 200, enrolled.body.dump());
         };
 
-        s.exclusively(enrol);
+        s.exclusively(enroll);
         return pair.secretKey;
     }
 };

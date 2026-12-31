@@ -25,7 +25,7 @@ constexpr const char* kHelp = "self_service.requests";
 
 }
 
-SelfService::SelfService(io::Scheduler& scheduler, const AgentConfig::SelfServe& config, Host host)
+SelfService::SelfService(io::Scheduler& scheduler, const SelfServiceConfig& config, Host host)
     : m_config(config),
       m_host(std::move(host)),
       m_look(

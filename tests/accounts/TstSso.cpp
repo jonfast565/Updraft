@@ -1519,7 +1519,7 @@ public:
         Company company;
         const std::string pat = company.s.add("pat", Role::Viewer);
 
-        company.s.enrol(company.s.token("pat"));
+        company.s.enroll(company.s.token("pat"));
 
         const std::string from =
             company.s.server().accounts().store().byName(company.signIn().body["user"].asString())->id;

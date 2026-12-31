@@ -252,7 +252,7 @@ SectionEnd
                 "/Contents/MacOS/Setup\" /S --log \"/Library/Logs/Updraft/com.example.acme.setup-setup.log\" --set 'COLOR=it'\\''s red' --sections 'MAIN'"),
             (script).c_str());
 
-        // fleet enrolment: staged next to the app, copied only when the machine has no agent config yet
+        // fleet enrollment: staged next to the app, copied only when the machine has no agent config yet
         REQUIRE(::updraft::test::FileInfo(payloadApp + ".agent.json").isFile());
         REQUIRE_MESSAGE(
             ::updraft::base::Text::contains(script, "if [ ! -e \"/Library/Application Support/Updraft/agent.json\" ]"),

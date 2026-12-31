@@ -1,6 +1,7 @@
 // Turning Updraft's own updates on: everything is checked before anything is written.
 #include "Fixture.h"
 #include "updraft/agent/OwnSetup.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/io_curl/CurlHttpClient.h"
 
 #include <tuple>

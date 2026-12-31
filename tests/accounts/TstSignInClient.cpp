@@ -169,7 +169,7 @@ public:
         REQUIRE((result.session.may("operator") && result.session.may("viewer") && !result.session.may("admin")));
         REQUIRE(!result.device.empty());
 
-        const std::string secret = server.enrol(result.session.token);
+        const std::string secret = server.enroll(result.session.token);
 
         server.clock += 30;
 
@@ -828,7 +828,7 @@ public:
         UPDRAFT_COMPARE(run({ "whoami" }), 0);
         REQUIRE(out.str().starts_with("alice, admin on http://127.0.0.1:"));
 
-        const std::string secret = company.s.enrol(token);
+        const std::string secret = company.s.enroll(token);
 
         company.s.clock += 30;
         UPDRAFT_COMPARE(run({ "logout" }), 0);

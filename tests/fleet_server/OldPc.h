@@ -3,7 +3,7 @@
 // | Description: A pretend old computer running the real client command line against the server,     |
 // |              recording the bytes of each connection.                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../legacy/FakeMachine.h"
@@ -35,7 +35,7 @@ struct OldPc
     legacy::View view;
     std::vector<std::string> sent; // each connection's bytes, both ways
 
-    OldPc(OldBench& b, const std::string& name, const std::string& enrolCode, Json more = Json::Object{})
+    OldPc(OldBench& b, const std::string& name, const std::string& enrollCode, Json more = Json::Object{})
         : folder(b.dir.path() + "/" + name)
     {
         m.name = name;
@@ -56,9 +56,9 @@ struct OldPc
             .set("source", Json().set("url", b.url() + "/updates"));
         more.set("report", Json().set("url", b.url()).set("telemetry", true).set("commands", true));
 
-        if (!enrolCode.empty())
+        if (!enrollCode.empty())
         {
-            more.set("enrol_code", enrolCode);
+            more.set("enroll_code", enrollCode);
         }
 
         REQUIRE(Fs::writeFileAtomic(folder + "/config.jsn", more.dump()));

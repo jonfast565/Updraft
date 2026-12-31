@@ -3,7 +3,7 @@
 // | Description: A test setup for remote desktop sessions that plays the agent's surroundings and    |
 // |              the unattended helper.                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/Joined.h"
@@ -39,7 +39,7 @@ struct DeskBrokerRig
     std::unique_ptr<MachineIdentity> me = test::Joined::in(dir.path(), std::string(64, 'a'), machine);
     std::unique_ptr<DeskBroker> broker;
 
-    explicit DeskBrokerRig(AgentConfig::Desktop config = { true, true, true, true, 60, 60 });
+    explicit DeskBrokerRig(DesktopConfig config = { true, true, true, true, 60, 60 });
 
     base::Json hello(const std::string& state = "active", const std::string& view = {}, const std::string& control = {})
     {

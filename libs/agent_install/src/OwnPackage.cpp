@@ -1,5 +1,7 @@
 #include "updraft/agent_install/OwnPackage.h"
 
+#include "updraft/agent_config/AgentConfig.h"
+
 #include "updraft/agent_install/OwnUpdate.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
@@ -196,6 +198,11 @@ std::vector<std::string> OwnPackage::folders(const AgentConfig& c)
 std::string OwnPackage::window(const AgentConfig& c)
 {
     return OwnUpdate::installDir(c) + "/bin/updraft.exe";
+}
+
+std::string OwnPackage::platform(const AgentConfig& c)
+{
+    return c.platform + (isIt(c) ? "-msi" : isDeb(c) ? "-deb" : "");
 }
 
 } // namespace updraft::agent

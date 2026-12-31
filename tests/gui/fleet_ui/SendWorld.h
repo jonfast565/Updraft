@@ -3,7 +3,7 @@
 // | Description: The console's sheet for sending commands, on a real server with a lab and a lobby   |
 // |              machine.                                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../../libs/fleet_server/src/FleetServer.h"
@@ -13,6 +13,7 @@
 #include "support/TestAdmin.h"
 #include "support/ThisComputer.h"
 #include "updraft/base/Crypto.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_ui/SendDesk.h"
 
 #include <QDir>

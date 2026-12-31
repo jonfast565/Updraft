@@ -1,6 +1,7 @@
 #include "updraft/fleet_ui/SchedulesDesk.h"
 
 #include "updraft/base/LocalTime.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/MachineOrders.h"
 #include "updraft/console_core/PushAgain.h"
 #include "updraft/console_core/ServerCalls.h"

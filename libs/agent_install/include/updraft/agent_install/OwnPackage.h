@@ -2,10 +2,9 @@
 // | File:        OwnPackage.h                                                                        |
 // | Description: Updraft installed from its .msi (installer/updraft.wxs).                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_install/Export.h"
 
 #include <string>
@@ -13,6 +12,8 @@
 
 namespace updraft::agent
 {
+
+struct AgentConfig;
 
 // Updraft installed from its .msi (installer/updraft.wxs). Windows Installer keeps its own account of those files, so
 // an update is the newer .msi: a release holds it as the artifact of `platform()`, beside the package for everybody
@@ -26,10 +27,7 @@ public:
     static bool isDeb(const AgentConfig& c); // a .deb, which has the agent alone
 
     // What a release calls the file this agent updates with.
-    static std::string platform(const AgentConfig& c)
-    {
-        return c.platform + (isIt(c) ? "-msi" : isDeb(c) ? "-deb" : "");
-    }
+    static std::string platform(const AgentConfig& c);
 
     static std::string installer(const AgentConfig& c); // msiexec.exe or apt-get
     static bool debIsHeld(const AgentConfig& c);        // a person keeps it at its version

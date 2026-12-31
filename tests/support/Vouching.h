@@ -3,7 +3,7 @@
 // | Description: Somebody of a throwaway fleet vouches for a machine that joined its server, as the  |
 // |              console does.                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Somebody of a throwaway fleet vouches for a machine that joined its server, as the console does it.
@@ -22,7 +22,7 @@ class Vouching
 {
 public:
     // Waits until the machine has joined, then vouches for its key, and for `name`, as `who`, whose account has to have
-    // the right `enrol`. Returns that key.
+    // the right `enroll`. Returns that key.
     static std::string by(TestFleet fleet, const Operator& who, FleetServer& server, const std::string& machine,
                           const std::string& name = {})
     {

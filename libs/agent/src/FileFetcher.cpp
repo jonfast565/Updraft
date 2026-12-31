@@ -50,7 +50,7 @@ ScriptRunner::Options FileFetcher::chunkOptions(const Options& options, std::fun
     return otherOptions;
 }
 
-FileFetcher::FileFetcher(io::HttpClient& http, io::Scheduler& scheduler, AgentConfig::Downloads config, Options options,
+FileFetcher::FileFetcher(io::HttpClient& http, io::Scheduler& scheduler, DownloadsConfig config, Options options,
                          Host host)
     : m_scheduler(scheduler),
       m_config(std::move(config)),
@@ -115,7 +115,7 @@ FileFetcher::~FileFetcher()
     }
 }
 
-std::string FileFetcher::refusal(const AgentConfig::Downloads& config, const fleet::Fetch& fetch)
+std::string FileFetcher::refusal(const DownloadsConfig& config, const fleet::Fetch& fetch)
 {
     if (!config.enabled)
     {

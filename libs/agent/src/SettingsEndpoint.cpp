@@ -1,5 +1,7 @@
 #include "updraft/agent/SettingsEndpoint.h"
 
+#include "updraft/agent_config/AgentConfig.h"
+
 #include "updraft/agent/CentralSettings.h"
 #include "updraft/agent/DeskEndpoint.h"
 #include "updraft/agent/OwnFile.h"

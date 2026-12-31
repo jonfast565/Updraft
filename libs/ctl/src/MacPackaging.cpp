@@ -217,7 +217,7 @@ int MacPackaging::pkg(const std::vector<std::string>& args)
         .add(
             {
                 "agent-config", "file",
-                "agent config to place in /Library/Application Support/Updraft/agent.json when there is none (fleet enrolment)",
+                "agent config to place in /Library/Application Support/Updraft/agent.json when there is none (fleet enrollment)",
                 ""
             })
         .add({ "sign", "identity", "Developer ID Installer identity for productbuild --sign", "" });

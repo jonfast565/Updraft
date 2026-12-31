@@ -1,6 +1,6 @@
 // An agent that goes by Updraft's own fleet: with a token, without one, and when it joins another fleet.
 #include "TrustFileMachine.h"
-#include "updraft/agent/Enrolment.h"
+#include "updraft/agent/Enrollment.h"
 #include "updraft/agent/HomeUpdates.h"
 
 using base::Fs;
@@ -186,16 +186,16 @@ public:
         REQUIRE(home.init());
 
         const auto other = Fixture::makeFleet(home.machine.f.publisher);
-        Enrolment::Request request;
+        Enrollment::Request request;
         request.config = home.machine.cfg.file;
         request.server = "https://fleet.example.org";
         request.root = other.root.front().pem();
         request.code = "ABCD-EFGH";
         std::string why;
 
-        REQUIRE((!Enrolment::prepare(request, &why) && home.hasToken())); // a fleet like any other
+        REQUIRE((!Enrollment::prepare(request, &why) && home.hasToken())); // a fleet like any other
         request.home = home.machine.cfg.home;
-        REQUIRE_MESSAGE(Enrolment::prepare(request, &why), why);
+        REQUIRE_MESSAGE(Enrollment::prepare(request, &why), why);
 
         const Json now = Json::parse(Fs::readFile(request.config, 1 << 20).value_or("")).value_or(Json());
 

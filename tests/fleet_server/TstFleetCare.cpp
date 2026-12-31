@@ -31,7 +31,7 @@
 #include "updraft/fleet/SentCommand.h"
 #include "updraft/fleet/WakePlan.h"
 #include "updraft/model/DiskReport.h"
-#include "updraft/model/EnrolCode.h"
+#include "updraft/model/EnrollCode.h"
 #include "updraft/rule_lang/MachineTags.h"
 #include "updraft/rule_lang/RuleLanguage.h"
 
@@ -1048,7 +1048,7 @@ public:
 
         // The least: a server and a code. The fleet's settings bring the rest.
         const std::string code =
-            EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf), base::Crypto::generateKeyPair().secretKey)
+            EnrollCode::from(base::Crypto::randomBytes(EnrollCode::kHalf), base::Crypto::generateKeyPair().secretKey)
                 ->text();
 
         REQUIRE(base::Fs::remove(file));
@@ -1058,7 +1058,7 @@ public:
         const auto least = agent::AgentConfig::fromJson(base::Fs::readFile(file, 1 << 20).value(), &why);
 
         REQUIRE_MESSAGE(least, why);
-        REQUIRE((least->products.empty() && least->enrolCode == code));
+        REQUIRE((least->products.empty() && least->enrollCode == code));
 
         REQUIRE(base::Fs::remove(file));
         UPDRAFT_COMPARE(init({ "--old", "--root", root, "--server", "https://fleet.example.org", "--code", code }),

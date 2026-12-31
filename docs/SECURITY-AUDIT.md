@@ -446,7 +446,7 @@ How it works: [central-control.md](central-control.md#at-the-computer).
   are not signed and neither hypervisor can add a virtual TPM from a script. A profile for a physical machine gets no
   bypass. The docs say these systems are for labs only.
 - **The lab administrator.** The starter answer file makes a local administrator whose password is in the answer file in
-  the clear, and logs it on once to run the first-logon commands. Change it, or remove the account, after enrolment.
+  the clear, and logs it on once to run the first-logon commands. Change it, or remove the account, after enrollment.
 - **The agent on Windows.** `prepare-state` locks `%ProgramData%\Updraft` down to SYSTEM and Administrators before the
   config is written, and the `UpdraftAgent` service runs as LocalSystem. Its HTTPS trusts the Windows certificate store,
   and Schannel checks revocation best effort: a certificate that is revoked is refused, but one whose CA publishes no

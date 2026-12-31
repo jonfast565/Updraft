@@ -3,7 +3,7 @@
 // | Description: What a person's own key does about machines: codes they join with, vouching for     |
 // |              them, and settings a server may not approve.                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -53,7 +53,7 @@ public:
     {
         std::string text;
         Json body;
-    }; // the text is shown once and kept nowhere; the body goes to /admin/enrolment/codes
+    }; // the text is shown once and kept nowhere; the body goes to /admin/enrollment/codes
 
     std::optional<Code> newCode(const CodeFor& what, TimePoint now, std::string* why);
 
@@ -62,7 +62,7 @@ public:
     static Json settingsFile(const certs::Certificate& root, const std::string& server, const std::string& code,
                              bool old);
 
-    // The answer of /admin/enrolment, checked with what this computer knows.
+    // The answer of /admin/enrollment, checked with what this computer knows.
     std::vector<certs::EnrolledMachine> read(const Json& list);
     // For /admin/machines/<id>/vouch: that this is its key, and `name` what it is called (MachineName::reported).
     // nullopt and why when this person can't.

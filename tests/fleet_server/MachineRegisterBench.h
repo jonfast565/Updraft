@@ -3,7 +3,7 @@
 // | Description: A server with accounts on which machines join with codes and then send requests     |
 // |              proven by their own keys.                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../accounts/AccountsServer.h"
@@ -41,12 +41,12 @@ struct MachineRegisterBench
         return r;
     }
 
-    EnrolCode code(int uses = 1, const std::string& only = {}, std::chrono::hours lasts = kDay);
+    EnrollCode code(int uses = 1, const std::string& only = {}, std::chrono::hours lasts = kDay);
 
     test::AccountsServer::Answer post(const std::string& path, const std::string& body,
                                       const std::string& authorization);
 
-    test::AccountsServer::Answer join(Hand* m, const EnrolCode& c);
+    test::AccountsServer::Answer join(Hand* m, const EnrollCode& c);
 
     Hand joined(const std::string& machine);
 

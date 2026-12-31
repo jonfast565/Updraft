@@ -32,7 +32,7 @@ LargeFleetWorld::LargeFleetWorld()
     answers["/admin/machines"] = LargeFleet::machines("2026-12-25T10:00:00Z").dump();
     answers["/admin/commands"] = LargeFleet::commands().dump();
     answers["/admin/jobs"] = LargeFleet::jobs().dump();
-    answers["/admin/enrolment"] = LargeFleet::enrolment().dump();
+    answers["/admin/enrollment"] = LargeFleet::enrollment().dump();
     answers["/admin/compliance"] = R"({"machines":1000,"rules":[]})";
     answers["/admin/fleet"] = R"({"products":[]})";
     answers["/admin/rules"] = R"({"rules":[]})";

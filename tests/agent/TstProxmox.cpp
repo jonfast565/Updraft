@@ -6,6 +6,7 @@
 #include "support/Test.h"
 #include "support/TestHttpServer.h"
 #include "support/TestLoop.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_work/VmRunner.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -391,7 +392,7 @@ public:
 
         REQUIRE(http.start());
 
-        AgentConfig::Vms::Proxmox proxmox = Proxmox::server();
+        vm_hosts::VmSettings::Proxmox proxmox = Proxmox::server();
         proxmox.url = "http://127.0.0.1:" + std::to_string(http.port());
         const ProxmoxApi api(ProxmoxApi::overHttps(proxmox));
 

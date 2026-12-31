@@ -1,6 +1,7 @@
 // The trust file: who may tell a machine what to do. Everything the root did not say is refused.
 #include "support/Test.h"
 #include "support/TestFleet.h"
+#include "updraft/model/Right.h"
 #include "updraft/model/Signatures.h"
 
 using namespace updraft;
@@ -51,6 +52,21 @@ public:
                  "signature verification failed");
         CHECK_EQ(both.verifyPolicy("other", approvedBy(alex, DocumentKind::Policy, "x"), "aa", now),
                  "signature verification failed");
+    }
+
+    // Trust files up to 0.40 say "enrol", and only their root could write a new one.
+    void theFirstSpellingOfEnrollCounts()
+    {
+        TestFleet fleet;
+
+        fleet.person("alex", { "enrol" });
+
+        const Trust trust = fleet.trust();
+        const Account* alex = trust.file()->find("alex");
+
+        REQUIRE(alex);
+        CHECK(alex->allows(Right::kEnroll));
+        CHECK_FALSE(alex->allows("enrol"));
     }
 
     void scopeDecides()
@@ -296,7 +312,7 @@ public:
 
         for (const char* more :
         {
-            "policy", "release", "settings", "software", "grant", "enrol", "protected-settings", "unlimited-time",
+            "policy", "release", "settings", "software", "grant", "enroll", "protected-settings", "unlimited-time",
             "command:terminal", "command:desktop", "command:manage", "command:macro", "command:local-account",
             "command:netboot", "command:vm", "command:fetch", "command:collect", "command:made-up-later",
             "a-right-of-tomorrow"
@@ -599,6 +615,7 @@ public:
 };
 
 UPDRAFT_CASE(TstTrust, rightsDecide)
+UPDRAFT_CASE(TstTrust, theFirstSpellingOfEnrollCounts)
 UPDRAFT_CASE(TstTrust, scopeDecides)
 UPDRAFT_CASE(TstTrust, datesDecide)
 UPDRAFT_CASE(TstTrust, onlyNewerFilesCount)

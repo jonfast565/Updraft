@@ -1,5 +1,7 @@
 #include "updraft/people_ui/NewFleetDesk.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/fleet_forms/FleetTrust.h"
 #include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/Recent.h"

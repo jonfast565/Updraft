@@ -3,6 +3,7 @@
 #include "updraft/fleet_forms/SessionController.h"
 
 #include "../support/FleetPeople.h"
+#include "updraft/console_core/ConsoleCore.h"
 
 #include <QSettings>
 

@@ -2,7 +2,7 @@
 // | File:        InstallerBuild.h                                                                    |
 // | Description: The postinstall script and its staging for pkgbuild.                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
@@ -33,11 +33,11 @@ private:
     // accepted.
     int checkScript() const;
 
-    int stageAgentConfig(const std::string& stagedApp, std::string* enrol) const;
+    int stageAgentConfig(const std::string& stagedApp, std::string* enroll) const;
 
     // postinstall runs as root after the app is copied: the setup app installs for the computer, silently, with the
     // same silent command line the deb and rpm use
-    std::string postinstall(const std::string& rel, const std::string& enrol) const;
+    std::string postinstall(const std::string& rel, const std::string& enroll) const;
 
     int checkSettings() const;
 

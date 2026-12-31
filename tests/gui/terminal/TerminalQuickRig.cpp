@@ -12,6 +12,7 @@
 #include "support/TestUtil.h"
 #include "updraft/agent/AgentService.h"
 #include "updraft/agent/ServiceIo.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/desk_net/RelayLink.h"
 #include "updraft/session_ui/TerminalItem.h"
 

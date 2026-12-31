@@ -3,21 +3,23 @@
 // | Description: The virtual machines a machine's agent made, those ticked, and what can be done     |
 // |              with them.                                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet/VmEntry.h"
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_forms/RowsModel.h"
 #include "updraft/fleet_ui/VmCopy.h"
 #include "updraft/fleet_forms/VmFacts.h"
 
 #include <QSet>
 #include <QtQml/qqmlregistration.h>
+#include <QObject>
 
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // The virtual machines a machine's agent made, those ticked, and what can be done with them. For one ticked: its
 // snapshots.

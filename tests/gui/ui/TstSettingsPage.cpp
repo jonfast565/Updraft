@@ -8,7 +8,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Result.h"
 #include "updraft/base/Text.h"
-#include "updraft/model/EnrolCode.h"
+#include "updraft/model/EnrollCode.h"
 #include "updraft/settings/LocalSettings.h"
 #include "updraft/settings_ui/SettingName.h"
 #include "updraft/ui/TrayController.h"
@@ -350,14 +350,14 @@ public:
         ui::JoinForm form;
         QTemporaryDir dir;
         const std::string code =
-            EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf), base::Crypto::generateKeyPair().secretKey)
+            EnrollCode::from(base::Crypto::randomBytes(EnrollCode::kHalf), base::Crypto::generateKeyPair().secretKey)
                 ->text();
         const std::string file = dir.filePath("agent.json").toStdString();
 
         REQUIRE(Fs::writeFileAtomic(
             file, SettingsPageAgent::json(R"({"root_certificate":")" UPDRAFT_TEST_ROOT
                                           R"(","report":{"url":"https://fleet.example.org/v1/report"}})")
-                      .set("enrol_code", code)
+                      .set("enroll_code", code)
                       .dump()));
 
         std::vector<AgentHelper::Job> jobs;
@@ -398,7 +398,7 @@ public:
         REQUIRE(form.whyNot().isEmpty());
         form.send();
         UPDRAFT_TRY(form.refused() == "the code was used already", 5000);
-        REQUIRE((jobs.size() == 1 && jobs[0].verb == "enrol" && jobs[0].everybody &&
+        REQUIRE((jobs.size() == 1 && jobs[0].verb == "enroll" && jobs[0].everybody &&
                  SettingsPageAgent::json(jobs[0].text)["code"] == Json(code)));
 
         for (const std::string& arg : jobs[0].args)

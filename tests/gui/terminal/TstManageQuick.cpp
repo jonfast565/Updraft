@@ -5,6 +5,7 @@
 #include "support/Test.h"
 #include "support/TestMachines.h"
 #include "support/TestUtil.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/session_ui/ManageDesk.h"
 #include "updraft/ui/QtAgentClient.h"
 

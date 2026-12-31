@@ -3,13 +3,14 @@
 // | Description: Sam, who may let machines in and sign protected settings, at a console signed in as |
 // |              the admin.                                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../fleet_server/ApprovalBench.h"
 #include "../support/QtTestUtil.h"
 #include "../support/QuickLook.h"
 #include "support/ThisComputer.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/JoinDesk.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/keys/KeyRing.h"
@@ -30,7 +31,7 @@ struct JoiningQuickBench : test::ApprovalBench
 
     static QString q(const std::string& s) { return QString::fromStdString(s); }
 
-    std::string sam = fleet.person("sam", { "enrol", "protected-settings" }, "Sam");
+    std::string sam = fleet.person("sam", { "enroll", "protected-settings" }, "Sam");
     QTemporaryDir files;
     secret_store::MemoryStore store;
     QtFleetClient client;

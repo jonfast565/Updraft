@@ -3,11 +3,11 @@
 // | Description: Turns Updraft's own updates on for a computer that belongs to no fleet: the first   |
 // |              agent.json, which goes by HomeFleet.                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
-#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_config/Scope.h"
 #include "updraft/github/GitHubClient.h"
 #include "updraft/io/HttpClient.h"
 #include "updraft/model/HomeFleet.h"

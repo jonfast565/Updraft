@@ -12,9 +12,9 @@
 using namespace updraft;
 using namespace updraft::agent;
 
-AgentConfig::Vms VmsRig::gate()
+vm_hosts::VmSettings VmsRig::gate()
 {
-    AgentConfig::Vms vms;
+    vm_hosts::VmSettings vms;
     vms.enabled = true;
     vms.hypervisors = { "fusion", "utm" };
 
@@ -46,7 +46,7 @@ AgentConfig::Vms VmsRig::gate()
     return vms;
 }
 
-VmsRig::VmsRig(AgentConfig::Vms config, bool user, const std::string& saved, std::shared_ptr<FakeHost> fusionHost)
+VmsRig::VmsRig(vm_hosts::VmSettings config, bool user, const std::string& saved, std::shared_ptr<FakeHost> fusionHost)
 {
     if (fusionHost)
     {

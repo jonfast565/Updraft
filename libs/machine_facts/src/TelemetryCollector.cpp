@@ -1,5 +1,7 @@
 #include "updraft/machine_facts/TelemetryCollector.h"
 
+#include "updraft/agent_config/AgentConfig.h"
+
 #include "updraft/machine_facts/GuestProbe.h"
 #include "updraft/os_packages/PackageManagers.h"
 #include "updraft/os_packages/PackageQuery.h"

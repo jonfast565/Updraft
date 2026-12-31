@@ -4,7 +4,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/certs/MachineVouch.h"
 #include "updraft/model/AssignedSoftware.h"
-#include "updraft/model/EnrolCode.h"
+#include "updraft/model/EnrollCode.h"
 #include "updraft/model/Signatures.h"
 
 #include <algorithm>
@@ -76,8 +76,8 @@ std::optional<MachineDesk::Me> MachineDesk::me(std::string_view right, TimePoint
 std::optional<MachineDesk::Code> MachineDesk::newCode(const CodeFor& what, TimePoint now, std::string* why)
 {
     // Without the right the machines would join, and nobody could be sure of them by this code.
-    const auto mine = me(Right::kEnrol, now, why);
-    const auto code = mine ? EnrolCode::from(Crypto::randomBytes(EnrolCode::kHalf), mine->secret) : std::nullopt;
+    const auto mine = me(Right::kEnroll, now, why);
+    const auto code = mine ? EnrollCode::from(Crypto::randomBytes(EnrollCode::kHalf), mine->secret) : std::nullopt;
 
     if (!code)
     {
@@ -115,7 +115,7 @@ Json MachineDesk::settingsFile(const Certificate& root, const std::string& serve
 
     report.set("commands", true)
         .set("identify",
-             true); // as `updraftd enrol` does: a machine that joins takes approved commands and says its name
+             true); // as `updraftd enroll` does: a machine that joins takes approved commands and says its name
 
     if (!old)
     {
@@ -130,7 +130,7 @@ Json MachineDesk::settingsFile(const Certificate& root, const std::string& serve
 
     if (!code.empty())
     {
-        json.set("enrol_code", code);
+        json.set("enroll_code", code);
     }
 
     return json;
@@ -157,7 +157,7 @@ std::vector<EnrolledMachine> MachineDesk::read(const Json& list)
 std::optional<Json> MachineDesk::vouch(const EnrolledMachine& m, const std::string& name, TimePoint now,
                                        std::string* why)
 {
-    const auto mine = me(Right::kEnrol, now, why);
+    const auto mine = me(Right::kEnroll, now, why);
     const std::string text =
         mine ? MachineVouch::make(m.machine, m.key, name, mine->certificate, mine->secret, now) : std::string();
 

@@ -8,6 +8,7 @@
 #include "support/Joined.h"
 #include "support/SealedScripts.h"
 #include "TestEngine.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_run/ScriptChunk.h"
 #include "updraft/agent_run/ScriptRunner.h"
 #include "updraft/fleet/CommandContext.h"

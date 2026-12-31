@@ -3,11 +3,12 @@
 // | Description: The console against a stand-in server with a large fleet, counting requests and how |
 // |              long the window is held up.                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/TestHttpServer.h"
 #include "support/Wait.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 
 #include <atomic>

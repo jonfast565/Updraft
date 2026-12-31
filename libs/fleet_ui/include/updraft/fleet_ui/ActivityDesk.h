@@ -3,20 +3,25 @@
 // | Description: What happened: in this console since it started (in memory only), or what the       |
 // |              server says every admin did.                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet/AuditEntry.h"
 #include "updraft/fleet_forms/LiveTimer.h"
 #include "updraft/fleet_forms/RowsModel.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/keys/State.h"
+#include "updraft/ui_style/Theme.h"
+
+#include <QObject>
+#include <QUrl>
 
 #include <deque>
 
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // What happened: in this console since it started (in memory only), or what the server says every admin did. The server
 // is only a relay, so its record can be wrong; it is asked for only while it is on screen.

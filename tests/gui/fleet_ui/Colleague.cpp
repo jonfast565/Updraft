@@ -8,6 +8,7 @@
 
 #include "../support/GuiTestNetwork.h"
 #include "Ran.h"
+#include "updraft/console_core/ConsoleCore.h"
 
 using namespace updraft;
 using namespace updraft::fleet_ui;

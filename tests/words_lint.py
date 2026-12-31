@@ -100,6 +100,24 @@ ALLOWED = [
 NAME = re.compile(r"\b(\w*(?:[Cc]osign|[Dd]eclin(?:e|ing)|[Rr]eject)\w*|signingKey\w*|Signing(?:Key|Mode|Desk)\w*|Sign(?:er(?:s|Label|Change|Pane)|Desk|Sheet|Question)\w*)\b")
 NAMES_OF_OTHERS = {"onRejected", "PIPE_REJECT_REMOTE_CLIENTS", "cosigned"}   # Qt, Windows and a column of the database
 
+# "Enroll" has two l; what keeps the first spelling is stored or signed already, and the reason stands beside it.
+ONE_L = re.compile(r"[Ee]nrol(?!l)|ENROL(?!L)")
+ONE_L_IN = {"libs/fleet_server/src/MachineRegister.cpp", "libs/model/src/EnrollCode.cpp", "libs/model/src/TrustFileReader.cpp",
+            "tests/model/TstTrust.cpp", "tests/words_lint.py"}
+READ = SUFFIXES | {".md", ".txt", ".py", ".cmake", ".json", ".sh", ".ps1", ".cmd"}
+
+
+def one_l(root):
+    for folder in ("libs", "apps", "tests", "docs", "help", "tools", "installer", "cmake", "README.md", "CLAUDE.md"):
+        start = root / folder
+        for path in sorted(start.rglob("*")) if start.is_dir() else [start]:
+            name = path.relative_to(root).as_posix()
+            if path.suffix not in READ or not path.is_file() or name in ONE_L_IN:
+                continue
+            for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                if ONE_L.search(line):
+                    yield f"{name}:{number}: \"enroll\" has two l"
+
 
 def names(path):
     for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
@@ -124,6 +142,7 @@ def texts(path):
 
 
 def misses(root):
+    yield from one_l(root)
     for folder in ("libs", "apps"):
         for path in sorted((root / folder).rglob("*")):
             if path.suffix not in SUFFIXES or not path.is_file():

@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/ConsoleDesk.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/console_core/CommandSender.h"
 #include "updraft/console_core/Publishing.h"
 #include "updraft/console_core/ResultsDesk.h"
@@ -1117,6 +1119,31 @@ void ConsoleDesk::restoreView(const QSettings& from)
     m_activity.setView(from.value("activity/view", m_activity.view()).toInt());
     m_stepsHidden = from.value("console/steps-hidden").toStringList();
     setPlace(from.value("console/place").toInt()); // not Accounts: nobody is signed in yet
+}
+
+bool ConsoleDesk::configured() const
+{
+    return m_core->client()->configured() && !session()->ended();
+}
+
+QString ConsoleDesk::server() const
+{
+    return KnownServers::nameOf(m_core->client()->server());
+}
+
+void ConsoleDesk::refresh()
+{
+    m_core->client()->refresh();
+}
+
+void ConsoleDesk::send()
+{
+    m_core->openPush(fleet::CommandAction::Install, {});
+}
+
+SessionController* ConsoleDesk::session() const
+{
+    return m_core->session();
 }
 
 } // namespace updraft::fleet_ui

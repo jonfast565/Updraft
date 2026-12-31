@@ -1,5 +1,7 @@
 #include "updraft/agent_work/VmDesk.h"
 
+#include "updraft/agent_config/AgentConfig.h"
+
 #include "updraft/agent_config/NetbootConfig.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"

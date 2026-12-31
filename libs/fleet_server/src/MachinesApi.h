@@ -42,7 +42,7 @@ public:
     {
         updraft::db::Database& db;
         AccountsApi& accounts;
-        MachineRegister& enrolments;
+        MachineRegister& enrollments;
         MachineStore& machines;
         FleetCare& care;
         Assignments& assignments;
@@ -61,7 +61,7 @@ public:
     void followAssignments(); // what changed about the machines may change who gets what
 
 private:
-    bool enrolment(const ResponderPtr& s, const Request& r, const Caller& caller);
+    bool enrollment(const ResponderPtr& s, const Request& r, const Caller& caller);
     bool care(const ResponderPtr& s, const Request& r, const Caller& caller);
     bool assignments(const ResponderPtr& s, const Request& r, const Caller& caller);
     bool sorting(const ResponderPtr& s, const Request& r, const Caller& caller);

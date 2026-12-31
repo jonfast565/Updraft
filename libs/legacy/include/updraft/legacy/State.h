@@ -3,7 +3,7 @@
 // | Description: What must survive: which policy was accepted (an older one is never accepted        |
 // |              again), and what was installed.                                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -63,7 +63,7 @@ struct UPDRAFT_LEGACY_EXPORT State
         std::string realm;
         std::string key;
         std::string next;
-        std::string code;       // the hash of the enrolment code that was used
+        std::string code;       // the hash of the enrollment code that was used
         base::TimePoint made{}; // when the key was made
         std::int64_t counter = 0;
         std::string before; // the key it had before this one: what was sealed to that still opens

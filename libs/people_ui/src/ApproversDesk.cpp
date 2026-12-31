@@ -1,5 +1,7 @@
 #include "updraft/people_ui/ApproversDesk.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/certs/ReadOut.h"

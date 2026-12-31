@@ -15,6 +15,7 @@
 #include "support/Wait.h"
 #include "TestEngine.h"
 #include "updraft/agent/BundleRunner.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Fs.h"
 #include "updraft/bundle/BundleMaker.h"
 #include "updraft/bundle/BundleReader.h"
@@ -373,10 +374,12 @@ public:
 
         const auto me = folder.identity();
 
-        AgentConfig::Collect config
+        CollectConfig config
         {
             true,
-            { { "logs", { folder.root + "/a.log" } } },
+            {
+                { "logs", { folder.root + "/a.log" } }
+            },
             2048
         };
 
@@ -458,19 +461,10 @@ public:
         };
 
         const auto me = folder.identity();
-        agent::BundleRunner runner(test::TestLoop::loop(),
-                                   {
-                                       AgentConfig::Collect
-                                       {
-                                           true,
-                                           { { "logs", { folder.root + "/a.log" } } },
-                                           2048
-                                       },
-                                       "abcdef01",
-                                       {},
-                                       me.get()
-                                   },
-                                   host);
+        agent::BundleRunner runner(
+            test::TestLoop::loop(),
+            { CollectConfig{ true, { { "logs", { folder.root + "/a.log" } } }, 2048 }, "abcdef01", {}, me.get() },
+            host);
 
         UPDRAFT_COMPARE(runner.start("cmd-1", { {}, { "theirs" } }, { folder.key.publicKey }), std::string("not-ours"));
         UPDRAFT_COMPARE(runner.start("cmd-1", { { "logs" }, { "lab01", "off" } }, { folder.key.publicKey }),
@@ -493,19 +487,10 @@ public:
         // an owner's own list may have the folder's name
         files.clear();
 
-        agent::BundleRunner own(test::TestLoop::loop(),
-                                {
-                                    AgentConfig::Collect
-                                    {
-                                        true,
-                                        { { "vm-screens", { folder.root + "/a.log" } } },
-                                        2048
-                                    },
-                                    "abcdef01",
-                                    {},
-                                    me.get()
-                                },
-                                host);
+        agent::BundleRunner own(
+            test::TestLoop::loop(),
+            { CollectConfig{ true, { { "vm-screens", { folder.root + "/a.log" } } }, 2048 }, "abcdef01", {}, me.get() },
+            host);
 
         UPDRAFT_COMPARE(own.start("cmd-3", { { "vm-screens" } }, { folder.key.publicKey }), std::string());
         UPDRAFT_TRY(results.size() == 3, 10000);
@@ -514,15 +499,14 @@ public:
             std::vector<std::string>{ "vm-screens/a.log" });
 
         // the owner turned pictures on, but not files
-        agent::BundleRunner only(test::TestLoop::loop(), { AgentConfig::Collect{}, "abcdef01", {}, me.get() }, host);
+        agent::BundleRunner only(test::TestLoop::loop(), { CollectConfig{}, "abcdef01", {}, me.get() }, host);
 
         UPDRAFT_COMPARE(only.refusal({ { "logs" } }), std::string("collect-off"));
         UPDRAFT_COMPARE(only.refusal({ {}, { "lab01" } }), std::string());
         host.picture = nullptr;
-        UPDRAFT_COMPARE(
-            agent::BundleRunner(test::TestLoop::loop(), { AgentConfig::Collect{}, "abcdef01", {}, me.get() }, host)
-                .refusal({ {}, { "lab01" } }),
-            std::string("pictures-off"));
+        UPDRAFT_COMPARE(agent::BundleRunner(test::TestLoop::loop(), { CollectConfig{}, "abcdef01", {}, me.get() }, host)
+                            .refusal({ {}, { "lab01" } }),
+                        std::string("pictures-off"));
     }
 
     void theOwnersSettings()

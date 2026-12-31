@@ -1,7 +1,7 @@
 #include "updraft/certs/MachineVouch.h"
 
 #include "updraft/base/Crypto.h"
-#include "updraft/model/EnrolCode.h"
+#include "updraft/model/EnrollCode.h"
 #include "updraft/model/MachineKey.h"
 #include "updraft/model/MachineName.h"
 
@@ -150,7 +150,7 @@ std::string MachineVouch::problem(const Trust& trust, const std::vector<Certific
         return by() + " is not in the fleet any more";
     }
 
-    return found->allows(Right::kEnrol) ? "" : by() + " may not vouch for machines any more";
+    return found->allows(Right::kEnroll) ? "" : by() + " may not vouch for machines any more";
 }
 
 } // namespace updraft::certs

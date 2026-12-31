@@ -1,5 +1,7 @@
 #include "updraft/session_ui/SessionDesk.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/session_ui/MachineLimits.h"
 
 #include "updraft/console_core/CommandSender.h"

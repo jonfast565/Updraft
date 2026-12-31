@@ -19,6 +19,7 @@
 #include "support/Test.h"
 #include "support/TestFleet.h"
 #include "support/Wait.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Environment.h"
 #include "updraft/base/Process.h"

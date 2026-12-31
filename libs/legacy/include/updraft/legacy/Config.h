@@ -3,7 +3,7 @@
 // | Description: The machine owner's settings: the agent's own key names (README), as many as this   |
 // |              client can honour.                                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Address.h"
@@ -116,7 +116,7 @@ struct UPDRAFT_LEGACY_EXPORT Config
         std::vector<std::string> services; // they may restart these, with their own rights
     } selfService;
 
-    std::string enrolCode;          // joins the fleet with it, then takes it out of the file
+    std::string enrollCode;         // joins the fleet with it, then takes it out of the file
     std::vector<std::string> locks; // settings the fleet can't change here
     std::string own;                // the file as it is; "" = the fleet decides nothing here
 

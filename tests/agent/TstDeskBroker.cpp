@@ -27,7 +27,7 @@ class TstDeskBroker
 public:
     void ownersSettingsDecide()
     {
-        const auto code = [](AgentConfig::Desktop d, bool macro, DesktopGrant::Scope scope)
+        const auto code = [](DesktopConfig d, bool macro, DesktopGrant::Scope scope)
         {
             DeskBrokerRig rig(d);
 
@@ -321,7 +321,7 @@ public:
         REQUIRE(offered({ "desktop.ask" }));
     }
 
-    static AgentConfig::Desktop alone() { return { true, true, true, true, 60, 60, true }; }
+    static DesktopConfig alone() { return { true, true, true, true, 60, 60, true }; }
 
     // The sign-in screen, a locked one, and no app: a helper does it, asks nobody, and leaves the machine as shut as it
     // was.
@@ -527,15 +527,7 @@ public:
             return out.toJson().dump();
         };
 
-        const AgentConfig::Desktop asks
-        {
-            true,
-            true,
-            true,
-            true,
-            60,
-            60
-        };
+        const DesktopConfig asks{ true, true, true, true, 60, 60 };
 
         DeskBrokerRig rig(asks);
 
@@ -560,7 +552,7 @@ public:
         rig.clock += std::chrono::minutes(1);
         UPDRAFT_COMPARE(said(rig), std::string("{}")); // whoever signs in next may have another kind of session
 
-        AgentConfig::Desktop alone = asks;
+        DesktopConfig alone = asks;
         alone.unattended = true;
         DeskBrokerRig server(alone);
         server.window = false;

@@ -3,20 +3,22 @@
 // | Description: "Set up a fleet": a few names and a password, and there is a fleet server on this   |
 // |              computer, a root, an approval key and an admin, who is approved in.                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/people_ui/Export.h"
 #include "updraft/fleet_client/SignIn.h"
 #include "updraft/fleet_setup/NewFleet.h"
 #include "updraft/fleet_forms/BackgroundJob.h"
-#include "updraft/console_core/ConsoleCore.h"
 
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
+#include <QObject>
 
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 class MyAccountDesk;
 

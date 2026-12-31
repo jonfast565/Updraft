@@ -10,7 +10,7 @@
 #include "ChangesCommand.h"
 #include "DoctorCommand.h"
 #include "DraftsCommand.h"
-#include "EnrolCommand.h"
+#include "EnrollCommand.h"
 #include "FleetProfile.h"
 #include "HelpCommand.h"
 #include "LoginCommand.h"
@@ -701,7 +701,7 @@ const std::map<std::string, FleetCommand::Command>& FleetCommand::commands()
     {
         {
             "init",
-            &EnrolCommand::run
+            &EnrollCommand::run
         },
         {
             "doctor",

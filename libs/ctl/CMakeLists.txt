@@ -34,8 +34,8 @@ add_library(updraft_ctl STATIC
   src/DoctorCommand.h
   src/DraftsCommand.cpp
   src/DraftsCommand.h
-  src/EnrolCommand.cpp
-  src/EnrolCommand.h
+  src/EnrollCommand.cpp
+  src/EnrollCommand.h
   src/ExternalCommand.cpp
   src/ExternalCommand.h
   src/FleetCommand.cpp

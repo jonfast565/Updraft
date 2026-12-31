@@ -15,6 +15,7 @@
 #include "support/TextOps.h"
 #include "support/Url.h"
 #include "TestEngine.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 #include "updraft/io_curl/CurlHttpClient.h"

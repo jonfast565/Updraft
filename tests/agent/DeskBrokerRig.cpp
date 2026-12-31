@@ -10,7 +10,7 @@
 using namespace updraft;
 using namespace updraft::agent;
 
-DeskBrokerRig::DeskBrokerRig(AgentConfig::Desktop config)
+DeskBrokerRig::DeskBrokerRig(DesktopConfig config)
 {
     DeskBroker::Options options
     {

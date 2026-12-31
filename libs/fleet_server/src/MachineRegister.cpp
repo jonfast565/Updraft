@@ -4,12 +4,12 @@
 #include "updraft/base/Text.h"
 #include "updraft/certs/Certificate.h"
 #include "updraft/db/Transaction.h"
-#include "updraft/model/EnrolCode.h"
+#include "updraft/model/EnrollCode.h"
 #include "updraft/model/KeyFingerprint.h"
 
 #include <algorithm>
 
-using updraft::EnrolCode;
+using updraft::EnrollCode;
 using updraft::KeyFingerprint;
 using updraft::MachineKey;
 using updraft::MachineProof;
@@ -41,6 +41,7 @@ MachineRegister::Json MachineRegister::note(const std::string& why, const std::s
     return code.empty() ? o : o.set("code", code);
 }
 
+// The tables keep their first spelling, "enrol": every server has them, and one of them says which server it is.
 bool MachineRegister::createTables(updraft::db::Database& db)
 {
     return db.execute(
@@ -130,14 +131,14 @@ MachineRegister::Admission MachineRegister::admit(const updraft::http::Request& 
 
     if (!proof)
     {
-        return no(401, "not-enrolled", "this machine has to join the fleet first (updraftd enrol)");
+        return no(401, "not-enrolled", "this machine has to join the fleet first (updraftd enroll)");
     }
 
     auto known = row(proof->machine);
 
     if (!known)
     {
-        return no(401, "not-enrolled", "this machine has to join the fleet first (updraftd enrol)");
+        return no(401, "not-enrolled", "this machine has to join the fleet first (updraftd enroll)");
     }
 
     const MachineProof::Request sent
@@ -240,14 +241,14 @@ std::string MachineRegister::certify(Row* r, TimePoint now)
 
 MachineRegister::Answer MachineRegister::notLetIn(int status, const char* code, const std::string& why, TimePoint now)
 {
-    m_audit.requestRefused(AuditLog::Refusal::Machine, "/v1/enrol", why, now);
+    m_audit.requestRefused(AuditLog::Refusal::Machine, "/v1/enroll", why, now);
     return { status, note(why, code) };
 }
 
-MachineRegister::Answer MachineRegister::enrol(const Json& body, TimePoint now)
+MachineRegister::Answer MachineRegister::enroll(const Json& body, TimePoint now)
 {
     std::string why;
-    const auto open = Crypto::fromBase64(body["code"].asString(), EnrolCode::kHalf);
+    const auto open = Crypto::fromBase64(body["code"].asString(), EnrollCode::kHalf);
     const auto statement = MachineKey::parse(body["statement"].asString(), &why);
 
     const std::string& check = body["check"].asString();
@@ -256,7 +257,7 @@ MachineRegister::Answer MachineRegister::enrol(const Json& body, TimePoint now)
         return notLetIn(400, "malformed", why.empty() ? "expected {\"code\", \"statement\", \"check\"}" : why, now);
     }
 
-    const std::string code = EnrolCode::hashOf(*open);
+    const std::string code = EnrollCode::hashOf(*open);
     const auto known = m_db.queryRow("SELECT machine FROM enrol_codes WHERE hash = ? AND used < uses AND until > ?",
                                      { code, Time::toIso(now) });
 
@@ -526,7 +527,7 @@ MachineRegister::Answer MachineRegister::addCode(const Json& body, const std::st
         return { 409, note("the server could not save this code") };
     }
 
-    m_audit.changed("enrol-code-made", text.substr(0, 12), Json().set("uses", *uses).set("until", Time::toIso(*until)),
+    m_audit.changed("enroll-code-made", text.substr(0, 12), Json().set("uses", *uses).set("until", Time::toIso(*until)),
                     now);
     return { 200, Json().set("ok", true) };
 }
@@ -538,7 +539,7 @@ MachineRegister::Answer MachineRegister::removeCode(const std::string& h, TimePo
         return { 404, note("there is no such code") };
     }
 
-    m_audit.changed("enrol-code-removed", h.substr(0, 12), Json(Json::Object{}), now);
+    m_audit.changed("enroll-code-removed", h.substr(0, 12), Json(Json::Object{}), now);
     return { 200, Json().set("ok", true) };
 }
 

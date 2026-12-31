@@ -2,18 +2,22 @@
 // | File:        AlertsForm.h                                                                        |
 // | Description: "Alerts" in Settings: what the fleet server raises an alert for and whom it tells.  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet/AlertSettings.h"
 #include "updraft/fleet_forms/RowsModel.h"
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/ui_style/Theme.h"
 
+#include <QJsonObject>
+#include <QObject>
 #include <QSet>
 
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // "Alerts" in Settings: what the fleet server raises an alert for and whom it tells. The server's own check
 // (fleet::AlertSettings) judges each field as it is edited. The two secrets come in with save() and test(), go to the

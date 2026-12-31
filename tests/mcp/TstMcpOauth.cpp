@@ -831,7 +831,7 @@ public:
                                        { { "decision", "allow" }, { "may_approve", "on" } }); // whatever the form says
 
         REQUIRE_MESSAGE(has(bare->follow(forged).body, "second factor"), forged.to());
-        bench.s.enrol(bench.s.token("ada"));
+        bench.s.enroll(bench.s.token("ada"));
 
         auto [slow, offered] = asks(true);
 
@@ -1128,7 +1128,7 @@ public:
         REQUIRE(has(browser.signIn("ada").body, "turned off access for programs"));
         UPDRAFT_COMPARE(bench.s.call("PUT", "/admin/settings", root, Json().set("access_keys", true)).status,
                         403); // on again takes a second factor
-        bench.s.enrol(root);
+        bench.s.enroll(root);
         UPDRAFT_COMPARE(bench.s.call("PUT", "/admin/settings", root, Json().set("access_keys", true)).status, 200);
         UPDRAFT_COMPARE(bench.mcp(currentTokens.access), 200);
 
@@ -1150,7 +1150,7 @@ public:
         REQUIRE_MESSAGE((made.status == 200 && keys() == 2 && bench.mcp(made.body["key"].asString()) == 200),
                         made.text);
 
-        const std::string secret = bench.s.enrol(session);
+        const std::string secret = bench.s.enroll(session);
 
         REQUIRE((over(currentTokens) && bench.mcp(made.body["key"].asString()) == 401 && keys() == 0));
 
@@ -1374,7 +1374,7 @@ public:
         bench.start();
         bench.s.add("ada", Role::Admin);
 
-        const std::string secret = bench.s.enrol(bench.s.token("ada"));
+        const std::string secret = bench.s.enroll(bench.s.token("ada"));
 
         bench.s.clock += 60;
 

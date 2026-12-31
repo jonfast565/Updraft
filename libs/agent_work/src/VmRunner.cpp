@@ -277,7 +277,7 @@ std::string VmRunner::sourceRefusal(const fleet::VmEntry& e) const
 
 std::string VmRunner::createRefusal(const fleet::VmEntry& e, int* creates) const
 {
-    const AgentConfig::Vms& vms = m_opt.config;
+    const vm_hosts::VmSettings& vms = m_opt.config;
 
     if (!mayDrive(e.hypervisor))
     {
@@ -773,7 +773,7 @@ void VmRunner::discard(vm_hosts::VmHost& host, const std::string& id, Step* fail
 std::optional<VmRunner::Step> VmRunner::fromImage(const vm_hosts::VmHost& host, const fleet::VmEntry& e,
                                                   vm_hosts::VmCreate* c) const
 {
-    const AgentConfig::Vms::Image& image = m_opt.config.images.at(e.image);
+    const vm_hosts::VmSettings::Image& image = m_opt.config.images.at(e.image);
 
     if (host.diskFormat().empty())
     {

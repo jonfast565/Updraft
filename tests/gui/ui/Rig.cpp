@@ -6,6 +6,7 @@
 #include "support/Wait.h"
 #include "updraft/agent/AgentService.h"
 #include "updraft/agent/ServiceIo.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/ui/MessageController.h"
 #include "updraft/ui/TrayController.h"
 

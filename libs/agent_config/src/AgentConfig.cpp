@@ -12,7 +12,7 @@
 #include "updraft/fleet/Collect.h"
 #include "updraft/fleet/Wake.h"
 #include "updraft/github/ReleaseSource.h"
-#include "updraft/model/EnrolCode.h"
+#include "updraft/model/EnrollCode.h"
 #include "updraft/vm_hosts/DiskImage.h"
 #include "updraft/vm_hosts/HyperVHost.h"
 #include "updraft/vm_hosts/ProxmoxHost.h"

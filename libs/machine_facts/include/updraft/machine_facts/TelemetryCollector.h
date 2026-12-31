@@ -6,19 +6,21 @@
 // |              and its compliance rules. report.posture adds the protection settings, or sends     |
 // |              them alone when telemetry is off.                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Json.h"
 #include "updraft/machine_facts/Export.h"
 #include "updraft/machine_facts/OwnedVm.h"
 
 #include <cstdint>
+#include <map>
 #include <string>
 
 namespace updraft::agent
 {
+
+struct AgentConfig;
 
 // The "telemetry" entry an agent sends when report.telemetry is on: a few scalar facts about the agent and the machine
 // (version, uptime, processor load, memory, space of the state directory's volume, OS, queued reports) for the fleet

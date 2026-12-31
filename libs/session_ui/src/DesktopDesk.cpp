@@ -1,6 +1,7 @@
 #include "updraft/session_ui/DesktopDesk.h"
 
 #include "updraft/console_core/CommandSender.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/desk/Codecs.h"
 #include "updraft/fleet_forms/PushPlanner.h"
 #include "updraft/fleet_forms/SessionController.h"

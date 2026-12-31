@@ -1,5 +1,6 @@
 #include "updraft/session_ui/TerminalDesk.h"
 
+#include "updraft/fleet/CommandBuilder.h"
 #include "updraft/model/ApproverLabel.h"
 
 #include <QClipboard>

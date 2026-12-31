@@ -17,6 +17,7 @@
 #include "support/TestLoop.h"
 #include "support/TestUtil.h"
 #include "support/Wait.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_run/ScriptSecrecy.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/ScratchDir.h"
@@ -890,7 +891,7 @@ public:
 #endif
         Fixture f;
 
-        f.fleet.account(f.publisher.id()).may.push_back(Right::kEnrol);
+        f.fleet.account(f.publisher.id()).may.push_back(Right::kEnroll);
         REQUIRE(f.init());
 
         std::string why;

@@ -7,6 +7,7 @@
 #include "support/TestLoop.h"
 #include "updraft/agent/CommandExecutor.h"
 #include "updraft/agent/CommandTarget.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_work/VmRunner.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
@@ -361,14 +362,14 @@ public:
     // The owner's gate: nothing it did not name, within its limits, and only on the VMs this agent made.
     void theOwnersGate()
     {
-        AgentConfig::Vms off = VmsRig::gate();
+        vm_hosts::VmSettings off = VmsRig::gate();
         off.enabled = false;
 
         UPDRAFT_COMPARE(VmsRig(off).runner->refusal({ { createEntry("a") } }), std::string("vms-off"));
         UPDRAFT_COMPARE(VmsRig(VmsRig::gate(), false).runner->refusal({ { createEntry("a") } }),
                         std::string("needs-user"));
 
-        AgentConfig::Vms fusionOnly = VmsRig::gate();
+        vm_hosts::VmSettings fusionOnly = VmsRig::gate();
         fusionOnly.hypervisors = { "fusion" };
 
         UPDRAFT_COMPARE(VmsRig(fusionOnly).runner->refusal({ { createEntry("a", "utm", "52:54:00:00:00:01") } }),
@@ -409,7 +410,7 @@ public:
     // hypervisors, not even for a VM its record says is its own. One entry it may not run refuses the whole command.
     void theSystemAgentDrivesProxmoxOnly()
     {
-        AgentConfig::Vms vms = VmsRig::gate();
+        vm_hosts::VmSettings vms = VmsRig::gate();
         vms.hypervisors = { "fusion", "utm", "proxmox" };
         vms.networks["lab"].places["proxmox"] = "vmbr1";
         vms.pictures = true;
@@ -454,7 +455,7 @@ public:
         entry.fromVm = "Windows 11";
         UPDRAFT_COMPARE(VmsRig().runner->refusal({ { entry } }), std::string("copy-off"));
 
-        AgentConfig::Vms vms = VmsRig::gate();
+        vm_hosts::VmSettings vms = VmsRig::gate();
         vms.copyAny = true;
         VmsRig rig(vms);
         rig.fusion->there =
@@ -538,7 +539,7 @@ public:
 
         REQUIRE(base::Fs::writeFileAtomic(files.path() + "/user-data", "#cloud-config\n"));
 
-        AgentConfig::Vms vms = VmsRig::gate();
+        vm_hosts::VmSettings vms = VmsRig::gate();
 
         vms.hypervisors.push_back("proxmox");
         vms.maxVms = 9;
@@ -1395,13 +1396,13 @@ public:
 
         REQUIRE(!UtmHost({}).snapshotsUnsupported().empty());
 
-        AgentConfig::Vms off = VmsRig::gate();
+        vm_hosts::VmSettings off = VmsRig::gate();
         off.maxSnapshots = 0;
 
         UPDRAFT_COMPARE(VmsRig(off, true, owned(), host).runner->refusal({ { shot(Op::Revert, "lab01", "s1") } }),
                         std::string("snapshots-off"));
 
-        AgentConfig::Vms utmOnly = VmsRig::gate();
+        vm_hosts::VmSettings utmOnly = VmsRig::gate();
         utmOnly.hypervisors = { "utm" };
 
         UPDRAFT_COMPARE(VmsRig(utmOnly, true, owned(), host).runner->refusal({ { shot(Op::Snapshot, "lab01", "s1") } }),
@@ -1485,7 +1486,7 @@ public:
             std::string what;
             std::string code;
             Op op;
-            std::function<void(SnapshotHost&, AgentConfig::Vms&)> setUp;
+            std::function<void(SnapshotHost&, vm_hosts::VmSettings&)> setUp;
         };
 
         constexpr std::int64_t gib = SnapshotHost::kGib;
@@ -1495,7 +1496,7 @@ public:
                 "name taken",
                 "snapshot-exists",
                 Op::Snapshot,
-                [](SnapshotHost& h, AgentConfig::Vms&)
+                [](SnapshotHost& h, vm_hosts::VmSettings&)
                 {
                     h.names = { "s1" };
                 }
@@ -1504,7 +1505,7 @@ public:
                 "too many, by hand too",
                 "snapshot-limit",
                 Op::Snapshot,
-                [](SnapshotHost& h, AgentConfig::Vms&)
+                [](SnapshotHost& h, vm_hosts::VmSettings&)
                 {
                     h.names = { "a", "B c", "d" };
                 }
@@ -1513,7 +1514,7 @@ public:
                 "snapshot space",
                 "snapshot-limit",
                 Op::Snapshot,
-                [](SnapshotHost& h, AgentConfig::Vms&)
+                [](SnapshotHost& h, vm_hosts::VmSettings&)
                 {
                     h.files->snapshotBytes = 31 * gib;
                 }
@@ -1522,7 +1523,7 @@ public:
                 "the VM's disk limit",
                 "snapshot-limit",
                 Op::Snapshot,
-                [](SnapshotHost& h, AgentConfig::Vms&)
+                [](SnapshotHost& h, vm_hosts::VmSettings&)
                 {
                     h.files->files["a.vmdk"] = 127 * gib;
                 }
@@ -1531,7 +1532,7 @@ public:
                 "unknown memory counts as the owner's most",
                 "snapshot-limit",
                 Op::Snapshot,
-                [](SnapshotHost& h, AgentConfig::Vms& c)
+                [](SnapshotHost& h, vm_hosts::VmSettings& c)
                 {
                     h.files->memoryBytes = 0;
                     c.maxSnapshotGib = 4;
@@ -1541,7 +1542,7 @@ public:
                 "free space",
                 "disk-space",
                 Op::Snapshot,
-                [](SnapshotHost& h, AgentConfig::Vms&)
+                [](SnapshotHost& h, vm_hosts::VmSettings&)
                 {
                     h.files->freeBytes = 2 * gib;
                 }
@@ -1550,7 +1551,7 @@ public:
                 "free space not known",
                 "vm-state",
                 Op::Snapshot,
-                [](SnapshotHost& h, AgentConfig::Vms&)
+                [](SnapshotHost& h, vm_hosts::VmSettings&)
                 {
                     h.files->freeBytes = -1;
                 }
@@ -1559,7 +1560,7 @@ public:
                 "files not readable",
                 "vm-state",
                 Op::Snapshot,
-                [](SnapshotHost& h, AgentConfig::Vms&)
+                [](SnapshotHost& h, vm_hosts::VmSettings&)
                 {
                     h.files.reset();
                 }
@@ -1568,7 +1569,7 @@ public:
                 "list not readable",
                 "vm-state",
                 Op::Revert,
-                [](SnapshotHost& h, AgentConfig::Vms&)
+                [](SnapshotHost& h, vm_hosts::VmSettings&)
                 {
                     h.names = { "s1" };
                     h.listReadable = false;
@@ -1578,7 +1579,7 @@ public:
                 "state not known",
                 "vm-state",
                 Op::Revert,
-                [](SnapshotHost& h, AgentConfig::Vms&)
+                [](SnapshotHost& h, vm_hosts::VmSettings&)
                 {
                     h.names = { "s1" };
                     h.state = VmPower::Unknown;
@@ -1588,7 +1589,7 @@ public:
                 "missing",
                 "no-snapshot",
                 Op::Revert,
-                [](SnapshotHost& h, AgentConfig::Vms&)
+                [](SnapshotHost& h, vm_hosts::VmSettings&)
                 {
                     h.names = { "s11" };
                 }
@@ -1597,7 +1598,7 @@ public:
                 "twice",
                 "snapshot-ambiguous",
                 Op::Revert,
-                [](SnapshotHost& h, AgentConfig::Vms&)
+                [](SnapshotHost& h, vm_hosts::VmSettings&)
                 {
                     h.names = { "s1", "s1" };
                 }
@@ -1606,7 +1607,7 @@ public:
                 "no room to go back",
                 "disk-space",
                 Op::Revert,
-                [](SnapshotHost& h, AgentConfig::Vms&)
+                [](SnapshotHost& h, vm_hosts::VmSettings&)
                 {
                     h.names = { "s1" };
                     h.files->freeBytes = 2 * gib;
@@ -1616,7 +1617,7 @@ public:
                 "running",
                 "vm-running",
                 Op::DeleteSnapshot,
-                [](SnapshotHost& h, AgentConfig::Vms&)
+                [](SnapshotHost& h, vm_hosts::VmSettings&)
                 {
                     h.names = { "s1" };
                 }
@@ -1625,7 +1626,7 @@ public:
                 "missing to delete",
                 "no-snapshot",
                 Op::DeleteSnapshot,
-                [](SnapshotHost& h, AgentConfig::Vms&)
+                [](SnapshotHost& h, vm_hosts::VmSettings&)
                 {
                     h.state = VmPower::Stopped;
                 }
@@ -1634,7 +1635,7 @@ public:
                 "no room to merge",
                 "disk-space",
                 Op::DeleteSnapshot,
-                [](SnapshotHost& h, AgentConfig::Vms&)
+                [](SnapshotHost& h, vm_hosts::VmSettings&)
                 {
                     h.names = { "s1" };
                     h.state = VmPower::Stopped;
@@ -1646,7 +1647,7 @@ public:
         for (const Case& c : cases)
         {
             const auto host = std::make_shared<SnapshotHost>();
-            AgentConfig::Vms config = VmsRig::gate();
+            vm_hosts::VmSettings config = VmsRig::gate();
 
             c.setUp(*host, config);
 

@@ -3,10 +3,11 @@
 // | Description: The console's accounts page on a real server, with ways to choose an account and    |
 // |              answer its questions.                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../support/FleetPeople.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/people_ui/AccountsDesk.h"
 
 #include <QAccessible>

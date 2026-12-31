@@ -20,7 +20,7 @@
 #include "updraft/fleet/Wake.h"
 #include "updraft/github/ReleaseSource.h"
 #include "updraft/manage/Limits.h"
-#include "updraft/model/EnrolCode.h"
+#include "updraft/model/EnrollCode.h"
 #include "updraft/model/SettingsKeeper.h"
 #include "updraft/os_packages/PackageManagers.h"
 #include "updraft/rule_lang/Packages.h"
@@ -295,7 +295,7 @@ bool ConfigReader::scripts()
 
 bool ConfigReader::downloads()
 {
-    AgentConfig::Downloads& downloads = m_c.downloads;
+    DownloadsConfig& downloads = m_c.downloads;
     downloads.dir = m_c.stateDir + "/downloads";
 
     if (!m_o.contains("downloads"))
@@ -382,11 +382,11 @@ bool ConfigReader::collect()
     }
 
     const base::Json& collect = m_o["collect"];
-    AgentConfig::Collect& settings = m_c.collect;
+    CollectConfig& settings = m_c.collect;
     settings.enabled = Value::flag(collect["enabled"], false);
     settings.maxKib = Value::whole(collect["max_kib"], settings.maxKib);
 
-    if (settings.maxKib < 16 || settings.maxKib > AgentConfig::Collect::kMostKib)
+    if (settings.maxKib < 16 || settings.maxKib > CollectConfig::kMostKib)
     {
         return fail("collect.max_kib must be 16 to 2900");
     }
@@ -423,7 +423,7 @@ bool ConfigReader::collect()
 
 bool ConfigReader::osPackages()
 {
-    AgentConfig::OsPackages& packages = m_c.osPackages;
+    OsPackagesConfig& packages = m_c.osPackages;
 
     m_c.guestTools.autoInstall = Value::flag(m_o["guest_tools"]["auto"], false);
 
@@ -482,7 +482,7 @@ bool ConfigReader::osUpdates()
 
 bool ConfigReader::vms()
 {
-    AgentConfig::Vms& vms = m_c.vms;
+    vm_hosts::VmSettings& vms = m_c.vms;
     vms.dir = m_c.stateDir + "/vms";
 
     if (!m_o.contains("vms"))
@@ -531,7 +531,7 @@ bool ConfigReader::vms()
 
 bool ConfigReader::proxmox(const base::Json& o)
 {
-    AgentConfig::Vms& vms = m_c.vms;
+    vm_hosts::VmSettings& vms = m_c.vms;
 
     const bool used = std::ranges::find(vms.hypervisors, "proxmox") != vms.hypervisors.end();
     if (!o.isObject())
@@ -539,7 +539,7 @@ bool ConfigReader::proxmox(const base::Json& o)
         return !used || fail("vms.proxmox must say which server to use");
     }
 
-    AgentConfig::Vms::Proxmox& proxmox = vms.proxmox;
+    vm_hosts::VmSettings::Proxmox& proxmox = vms.proxmox;
     const auto url = base::Url::parse(Value::str(o["url"]));
 
     const bool plain = url && url->userInfo().empty() && !url->hasQuery() && !url->hasFragment() &&
@@ -583,7 +583,7 @@ bool ConfigReader::proxmox(const base::Json& o)
 bool ConfigReader::desktop()
 {
     const base::Json& desktop = m_o["desktop"];
-    AgentConfig::Desktop& otherDesktop = m_c.desktop;
+    DesktopConfig& otherDesktop = m_c.desktop;
     otherDesktop.enabled = Value::flag(desktop["enabled"], false);
     otherDesktop.control = Value::flag(desktop["control"], false);
     otherDesktop.macros = Value::flag(desktop["macros"], false);
@@ -609,7 +609,7 @@ bool ConfigReader::desktop()
 bool ConfigReader::terminal()
 {
     const base::Json& terminal = m_o["terminal"];
-    AgentConfig::Terminal& otherTerminal = m_c.terminal;
+    TerminalConfig& otherTerminal = m_c.terminal;
     otherTerminal.enabled = Value::flag(terminal["enabled"], false);
     otherTerminal.maxMinutes = Value::whole(terminal["max_minutes"], otherTerminal.maxMinutes);
     otherTerminal.shell = Value::str(terminal["shell"], {});
@@ -626,7 +626,7 @@ bool ConfigReader::terminal()
 bool ConfigReader::manage()
 {
     const base::Json& manage = m_o["manage"];
-    AgentConfig::Manage& otherManage = m_c.manage;
+    ManageConfig& otherManage = m_c.manage;
     otherManage.enabled = Value::flag(manage["enabled"], false);
     otherManage.control = Value::flag(manage["control"], false);
     otherManage.maxMinutes = Value::whole(manage["max_minutes"], otherManage.maxMinutes);
@@ -637,21 +637,21 @@ bool ConfigReader::manage()
 
 bool ConfigReader::selfService(const base::Json& o)
 {
-    AgentConfig::SelfServe& serve = m_c.selfService;
+    SelfServiceConfig& serve = m_c.selfService;
     serve.health = Value::flag(o["health"], serve.health);
     serve.programs = Value::flag(o["programs"], serve.programs);
     serve.help = Value::flag(o["help"], serve.help);
     serve.services = Value::strings(o["services"]);
 
     const bool named = std::ranges::all_of(serve.services, &manage::Limits::serviceName);
-    if (!named || serve.services.size() > AgentConfig::SelfServe::kMostServices)
+    if (!named || serve.services.size() > SelfServiceConfig::kMostServices)
     {
         return fail("self_service.services: at most 32 names of services");
     }
 
     const base::Json& admin = o["admin"];
 
-    if (!admin.isNull() && (!admin.isObject() || admin.size() > AgentConfig::SelfServe::kMostAdmins))
+    if (!admin.isNull() && (!admin.isObject() || admin.size() > SelfServiceConfig::kMostAdmins))
     {
         return fail("self_service.admin: at most 32 accounts, each with its longest time in minutes");
     }
@@ -675,7 +675,7 @@ bool ConfigReader::selfService(const base::Json& o)
 
 bool ConfigReader::restart()
 {
-    AgentConfig::Restart& restart = m_c.restart;
+    RestartConfig& restart = m_c.restart;
     restart.window = m_c.maintenanceWindow;
 
     if (!m_o.contains("restart"))
@@ -689,7 +689,7 @@ bool ConfigReader::restart()
     restart.deferHours = Value::whole(json["defer_hours"], restart.deferHours);
     restart.warnMinutes = Value::whole(json["warn_minutes"], restart.warnMinutes);
 
-    if (restart.deferHours < 0 || restart.deferHours > AgentConfig::Restart::kMaxDeferHours)
+    if (restart.deferHours < 0 || restart.deferHours > RestartConfig::kMaxDeferHours)
     {
         return fail("restart.defer_hours must be 0 to 168");
     }
@@ -720,7 +720,7 @@ bool ConfigReader::vmImages(const base::Json& o)
 {
     for (const auto& [name, i] : o.object())
     {
-        AgentConfig::Vms::Image image
+        vm_hosts::VmSettings::Image image
         {
             Value::str(i["file"], {}),
             Value::str(i["format"], {}),
@@ -776,7 +776,7 @@ bool ConfigReader::vmNetworks(const base::Json& o)
             return fail("vms.networks names must be lower-case words");
         }
 
-        AgentConfig::Vms::Network& network = m_c.vms.networks[name];
+        vm_hosts::VmSettings::Network& network = m_c.vms.networks[name];
         for (const vm_hosts::VmHostKind& kind : vm_hosts::VmHosts::all())
         {
             const std::string place = Value::str(n[kind.name], {});
@@ -795,7 +795,7 @@ bool ConfigReader::vmNetworks(const base::Json& o)
 
 bool ConfigReader::vmLimits(const base::Json& o)
 {
-    AgentConfig::Vms& vms = m_c.vms;
+    vm_hosts::VmSettings& vms = m_c.vms;
     vms.maxVms = Value::whole(o["max_vms"], vms.maxVms);
     vms.maxMemoryMib = Value::whole(o["max_memory_mib"], vms.maxMemoryMib);
     vms.maxDiskGib = Value::whole(o["max_disk_gib"], vms.maxDiskGib);
@@ -908,11 +908,11 @@ bool ConfigReader::policy()
     }
 
     m_c.rootCertificate = root->der();
-    m_c.enrolCode = Value::str(m_o["enrol_code"]);
+    m_c.enrollCode = Value::str(m_o["enroll_code"]);
 
-    if (!m_c.enrolCode.empty() && !EnrolCode::parse(m_c.enrolCode, &why))
+    if (!m_c.enrollCode.empty() && !EnrollCode::parse(m_c.enrollCode, &why))
     {
-        return fail("enrol_code: " + why);
+        return fail("enroll_code: " + why);
     }
 
     m_c.machineId = Value::str(m_o["machine_id"], base::Platform::machineId());

@@ -2,12 +2,11 @@
 // | File:        CatalogStore.h                                                                      |
 // | Description: The software catalogue where the fleet publishes it: read, and changed.             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/catalog_ui/Export.h"
 #include "updraft/console_core/ApprovalQuestion.h"
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/Publishing.h"
 #include "updraft/fleet_forms/LiveTimer.h"
 #include "updraft/keys/KeyRef.h"
@@ -19,10 +18,13 @@
 #include "updraft/publish/CatalogChanges.h"
 #include "updraft/quick_style/PictureShelf.h"
 
+#include <QObject>
 #include <QPointer>
 
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // The software catalogue where the fleet publishes it: read, and changed. A fleet server that approves is asked for a
 // change; anywhere else a person's key approves the whole of it. A grant, which lets a package onto machines, always

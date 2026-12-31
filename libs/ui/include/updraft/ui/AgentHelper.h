@@ -3,7 +3,7 @@
 // | Description: Runs updraftd for something this window may not do itself: with an administrator's  |
 // |              rights where the agent is the whole computer's.                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui/Export.h"
@@ -25,7 +25,7 @@ public:
     struct Job
     {
         std::string program; // updraftd
-        std::string verb;    // "settings-apply", "enrol"
+        std::string verb;    // "settings-apply", "enroll"
         std::string option;  // the one that takes the file: "--changes"
         std::vector<std::string> args;
         std::string text;      // of that file

@@ -59,13 +59,13 @@ public:
         const std::string op = bench.s->token("olga");
         const std::string plain = bench.s->token("arne");
 
-        bench.s->enrol(op);
+        bench.s->enroll(op);
 
         const Json one = Json().set("base", "").set("changes", Bench::promote("1.0.0"));
         const auto bare = bench.s->call("POST", "/admin/policy", plain, one);
 
         REQUIRE_MESSAGE((bare.status == 403 && bare.body["set_up"].asBool()), bare.text); // a password is not enough
-        bench.s->enrol(plain);
+        bench.s->enroll(plain);
 
         for (const std::string& who : { op, std::string() })
         {
@@ -260,7 +260,7 @@ public:
         const std::string me = keys::ApprovalKey::publicKeyOf(stolen);
         for (const char* right :
         {
-            "release", "command:run-script", "command:terminal", "command:desktop", "protected-settings", "enrol",
+            "release", "command:run-script", "command:terminal", "command:desktop", "protected-settings", "enroll",
             "grant"
         })
         {
@@ -371,7 +371,7 @@ public:
         {
             test::TestMachines::authorization("POST", bench.s->base() + "/v1/report",
                                               Json().set("machine", id).dump()); // it joins
-            return Json(bench.s->call("GET", "/admin/enrolment", bench.admin).body["machines"][0]);
+            return Json(bench.s->call("GET", "/admin/enrollment", bench.admin).body["machines"][0]);
         };
 
         const auto certificate = [](const Json& m)

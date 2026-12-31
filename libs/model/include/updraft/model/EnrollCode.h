@@ -1,8 +1,8 @@
 // +--------------------------------------------------------------------------------------------------+
-// | File:        EnrolCode.h                                                                         |
+// | File:        EnrollCode.h                                                                        |
 // | Description: What a new machine is given once, to become part of the fleet.                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Crypto.h"
@@ -23,15 +23,15 @@ namespace updraft
 //
 // The secret half is worked out from the personal key of whoever made the code and the open half's hash. So it is kept
 // nowhere, and every console with that person's key can check the machines.
-class UPDRAFT_MODEL_EXPORT EnrolCode
+class UPDRAFT_MODEL_EXPORT EnrollCode
 {
 public:
     static constexpr std::size_t kHalf = 16;
 
     // `open`: kHalf random bytes, made by the caller. nullopt for a wrong size or a key that is not whole.
-    static std::optional<EnrolCode> from(std::string open, std::string_view makersKey);
+    static std::optional<EnrollCode> from(std::string open, std::string_view makersKey);
     // Either case, spaces and dashes don't matter; a slip in typing is noticed.
-    static std::optional<EnrolCode> parse(std::string_view text, std::string* why);
+    static std::optional<EnrollCode> parse(std::string_view text, std::string* why);
     std::string text() const; // "ABCDE-FGHIJ-...", a secret as a whole
 
     const std::string& open() const { return m_open; }
@@ -48,7 +48,7 @@ public:
     static bool checks(std::string_view value, std::string_view secret, std::string_view machine,
                        std::string_view publicKey);
 
-    // What a machine with this code sends to /v1/enrol for its new key.
+    // What a machine with this code sends to /v1/enroll for its new key.
     base::Json request(const std::string& machine, std::string_view newSecret) const;
 
     // For systems without a random source fit for keys: the machine's key, worked out from the secret half. The code
@@ -60,7 +60,7 @@ private:
     static std::string sum(const std::string& halves);
     static std::string about(std::string_view machine, std::string_view publicKey);
 
-    EnrolCode(std::string open, std::string secret)
+    EnrollCode(std::string open, std::string secret)
         : m_open(std::move(open)),
           m_secret(std::move(secret))
     {}

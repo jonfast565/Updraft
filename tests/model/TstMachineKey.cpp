@@ -2,7 +2,7 @@
 // it.
 #include "support/Test.h"
 #include "updraft/base/Text.h"
-#include "updraft/model/EnrolCode.h"
+#include "updraft/model/EnrollCode.h"
 #include "updraft/model/MachineKey.h"
 #include "updraft/model/MachineProof.h"
 
@@ -36,9 +36,9 @@ public:
     void aCodeIsReadAsItWasWritten()
     {
         const std::string alex = secret();
-        const std::string open = Crypto::randomBytes(EnrolCode::kHalf);
+        const std::string open = Crypto::randomBytes(EnrollCode::kHalf);
         std::string why;
-        const auto code = EnrolCode::from(open, alex);
+        const auto code = EnrollCode::from(open, alex);
 
         REQUIRE(code);
 
@@ -46,7 +46,7 @@ public:
 
         for (const std::string& typed : { text, Text::lower(text), Text::replaceAll(text, "-", " ") })
         {
-            const auto read = EnrolCode::parse(typed, &why);
+            const auto read = EnrollCode::parse(typed, &why);
 
             REQUIRE_MESSAGE(read, why);
             REQUIRE((read->open() == open && read->secret() == code->secret()));
@@ -63,15 +63,15 @@ public:
             std::string slip = text;
             slip[i] = slip[i] == 'A' ? 'B' : 'A';
 
-            REQUIRE_MESSAGE(!EnrolCode::parse(slip, &why), slip);
+            REQUIRE_MESSAGE(!EnrollCode::parse(slip, &why), slip);
         }
 
         for (const std::string& bad : { std::string(), text.substr(0, 20), text + "AAAAA", std::string(5000, 'A') })
         {
-            REQUIRE(!EnrolCode::parse(bad, &why));
+            REQUIRE(!EnrollCode::parse(bad, &why));
         }
 
-        REQUIRE((!EnrolCode::from("short", alex) && !EnrolCode::from(open, "short")));
+        REQUIRE((!EnrollCode::from("short", alex) && !EnrollCode::from(open, "short")));
     }
 
     // The console works the secret half out again from what the server has, and nobody else can.
@@ -80,7 +80,7 @@ public:
         UPDRAFT_COMPARE(MachineKey::idFor("root", "MACHINE-1"), Crypto::sha256Hex("cm9vdA==|MACHINE-1").substr(0, 32));
         REQUIRE(MachineKey::idFor("root", "MACHINE-1") != MachineKey::idFor("other", "MACHINE-1"));
 
-        const auto code = EnrolCode::from(Crypto::randomBytes(EnrolCode::kHalf), secret());
+        const auto code = EnrollCode::from(Crypto::randomBytes(EnrollCode::kHalf), secret());
         const std::string me = MachineKey::idFor("root", "MACHINE-1");
         const std::string key = secret();
         const auto sent = code->request(me, key);
@@ -88,8 +88,8 @@ public:
         const auto statement = MachineKey::parse(sent["statement"].asString(), &why);
 
         REQUIRE_MESSAGE((statement && statement->machine() == me && statement->key() == key.substr(32)), why);
-        REQUIRE(EnrolCode::checks(sent["check"].asString(), code->secret(), me, key.substr(32)));
-        UPDRAFT_COMPARE(Crypto::fromBase64(sent["code"].asString(), EnrolCode::kHalf).value_or(""), code->open());
+        REQUIRE(EnrollCode::checks(sent["check"].asString(), code->secret(), me, key.substr(32)));
+        UPDRAFT_COMPARE(Crypto::fromBase64(sent["code"].asString(), EnrollCode::kHalf).value_or(""), code->open());
         REQUIRE(sent.dump().find(Crypto::toBase64(code->secret())) == std::string::npos);
 
         const base::TimePoint made = base::Time::now();
@@ -104,20 +104,20 @@ public:
         const std::string sam = secret();
         const std::string own = secret();
         const std::string servers = secret();
-        const auto code = *EnrolCode::from(Crypto::randomBytes(EnrolCode::kHalf), alex);
-        const std::string check = EnrolCode::check(code.secret(), kMachine, pub(own));
-        const std::string again = EnrolCode::secretFor(code.hash(), alex);
+        const auto code = *EnrollCode::from(Crypto::randomBytes(EnrollCode::kHalf), alex);
+        const std::string check = EnrollCode::check(code.secret(), kMachine, pub(own));
+        const std::string again = EnrollCode::secretFor(code.hash(), alex);
 
         UPDRAFT_COMPARE(again, code.secret());
-        REQUIRE(EnrolCode::checks(check, again, kMachine, pub(own)));
-        REQUIRE(!EnrolCode::checks(check, again, kMachine, pub(servers)));
-        REQUIRE(!EnrolCode::checks(check, again, kOther, pub(own)));
-        REQUIRE(!EnrolCode::checks(check, EnrolCode::secretFor(code.hash(), sam), kMachine, pub(own)));
-        REQUIRE(!EnrolCode::checks(check, "", kMachine, pub(own)));
+        REQUIRE(EnrollCode::checks(check, again, kMachine, pub(own)));
+        REQUIRE(!EnrollCode::checks(check, again, kMachine, pub(servers)));
+        REQUIRE(!EnrollCode::checks(check, again, kOther, pub(own)));
+        REQUIRE(!EnrollCode::checks(check, EnrollCode::secretFor(code.hash(), sam), kMachine, pub(own)));
+        REQUIRE(!EnrollCode::checks(check, "", kMachine, pub(own)));
 
         // what the server knows does not hold the other half
         REQUIRE((!Text::contains(code.hash(), Crypto::toHex(code.secret())) &&
-                 EnrolCode::hashOf(code.open()) == code.hash()));
+                 EnrollCode::hashOf(code.open()) == code.hash()));
 
         // the key of a system that can't make one: the same each time, another for each machine
         REQUIRE((code.keyFor(kMachine).secretKey == code.keyFor(kMachine).secretKey &&

@@ -3,21 +3,25 @@
 // | Description: Sending an approved command, in three steps: what it does, who it is for, and a     |
 // |              review.                                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/CommandSender.h"
-#include "updraft/console_core/ConsoleCore.h"
+#include "updraft/fleet/CommandAction.h"
+#include "updraft/fleet_forms/PushPlanner.h"
 #include "updraft/fleet_forms/SendForm.h"
 #include "updraft/fleet_forms/TargetModel.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/packager_ui/KeyModel.h"
 
+#include <QObject>
 #include <QSettings>
 #include <QVariantList>
 
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // Sending an approved command, in three steps: what it does, who it is for, and a review. It gathers and checks; the
 // core approves and sends. Nobody is chosen to start with, and a step that can't be left says why.
@@ -126,7 +130,7 @@ public:
 
     void setSecond(bool on);
 
-    bool secondNeeded() const { return m_core->sender()->needsTwo(m_form->action()); }
+    bool secondNeeded() const;
 
     bool showResults() const { return m_showResults; }
 

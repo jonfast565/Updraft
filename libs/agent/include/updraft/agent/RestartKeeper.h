@@ -3,11 +3,11 @@
 // | Description: One restart asked for by a signed command, from then until the machine has started  |
 // |              again.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
-#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_config/RestartConfig.h"
 #include "updraft/base/Json.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/io/Timer.h"
@@ -21,7 +21,7 @@ namespace updraft::agent
 {
 
 // One restart asked for by a signed command, from then until the machine has started again. Everything that decides
-// when is the owner's (AgentConfig::Restart): the window, how long the warning stands, how long the person may put it
+// when is the owner's (RestartConfig): the window, how long the warning stands, how long the person may put it
 // off. The plan is saved, and "applied" is only ever said of a machine that was seen to have booted since.
 class UPDRAFT_AGENT_EXPORT RestartKeeper
 {
@@ -43,7 +43,7 @@ public:
     static constexpr std::chrono::minutes kSlept{ 2 }; // later than this past its time, the warning is given again
     static constexpr std::chrono::minutes kGoesDownWithin{ 10 };
 
-    RestartKeeper(io::Scheduler& scheduler, const AgentConfig::Restart& config, bool root, Host host);
+    RestartKeeper(io::Scheduler& scheduler, const RestartConfig& config, bool root, Host host);
 
     std::string refusal() const; // "" or why not: needs-system, already-planned
     bool start(const std::string& id, const std::string& by);
@@ -88,7 +88,7 @@ private:
     void finish(const std::string& outcome, const std::string& code, const std::string& detail);
     static std::string clock(base::TimePoint t);
 
-    AgentConfig::Restart m_config;
+    RestartConfig m_config;
     bool m_root;
     Host m_host;
     io::Timer m_timer;

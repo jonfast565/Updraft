@@ -3,18 +3,21 @@
 // | Description: The Scripts page: what ran on which machine, newest first, with the chosen one's    |
 // |              text, output and checks.                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/ApprovedScripts.h"
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/ScriptOrigin.h"
 #include "updraft/fleet_ui/CommandOutput.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/keys/State.h"
 
+#include <QObject>
+
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // The Scripts page: what ran on which machine, newest first, with the chosen one's text, output and checks. Several can
 // be chosen to stop or pause them together. Looking is for every role; controlling and running again are not.

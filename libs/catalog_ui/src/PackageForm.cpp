@@ -2,6 +2,7 @@
 
 #include "updraft/catalog_ui/ProductList.h"
 
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/ServerCalls.h"
 #include "updraft/fleet_forms/FleetSorting.h"
 #include "updraft/fleet_forms/PushPlanner.h"

@@ -16,7 +16,7 @@ test::TestFleet Publisher::fleetOf(const test::Operator& p, const std::vector<st
     const test::Operator other = test::Operator::everything("Sam");
     auto fleet = test::Operators::fleet({ &p, &other }, needsTwo);
 
-    for (const char* right : { Right::kPolicy, Right::kEnrol })
+    for (const char* right : { Right::kPolicy, Right::kEnroll })
     {
         fleet.account(p.id()).may.emplace_back(right);
     }

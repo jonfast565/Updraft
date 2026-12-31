@@ -1,5 +1,7 @@
 #include "updraft/catalog_ui/SortingDesk.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/fleet_forms/FleetSorting.h"
 #include "updraft/fleet_forms/QtFleetClient.h"
 
@@ -644,6 +646,16 @@ void SortingDesk::retry()
 {
     m_core->sorting()->load();
     m_store->load();
+}
+
+bool SortingDesk::ordered() const
+{
+    return kind() == SortingForm::Machines && m_core->sorting()->categories().all().size() > 1;
+}
+
+bool SortingDesk::canDown() const
+{
+    return ordered() && whyNot().isEmpty() && placeOf() + 1 < int(m_core->sorting()->categories().all().size());
 }
 
 } // namespace updraft::fleet_ui

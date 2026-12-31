@@ -3,7 +3,7 @@
 // | Description: The agent's process: its command line, the service files it writes, and the run     |
 // |              loop it serves IPC and updates on.                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent_config/AgentConfig.h"
@@ -46,7 +46,7 @@ private:
     static int prepareState(const base::CommandLine& c);
     static std::string configFile(const base::CommandLine& c); // --config, else where the installers put it
     static bool joinFleet(const updraft::agent::AgentConfig& cfg, const std::string& code, std::string* why);
-    static int enrol(const base::CommandLine& c, Scope scope);
+    static int enroll(const base::CommandLine& c, Scope scope);
     static int fingerprint(const std::string& configPath);
     static updraft::agent::RelayConnector relayFor(const updraft::agent::AgentConfig& c);
     static int runService(const std::string& configPath, bool underScm);

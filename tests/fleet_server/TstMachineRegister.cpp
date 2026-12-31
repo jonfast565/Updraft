@@ -42,9 +42,9 @@ public:
     void aCodeLetsInWhomItIsFor()
     {
         MachineRegisterBench bench;
-        const EnrolCode one = bench.code();
-        const EnrolCode forTwo = bench.code(1, kTwo);
-        const EnrolCode ended = bench.code(1, {}, std::chrono::hours(1));
+        const EnrollCode one = bench.code();
+        const EnrollCode forTwo = bench.code(1, kTwo);
+        const EnrollCode ended = bench.code(1, {}, std::chrono::hours(1));
 
         Hand hand
         {
@@ -52,17 +52,18 @@ public:
             {}
         };
 
-        UPDRAFT_COMPARE(
-            bench.join(&hand, *EnrolCode::from(Crypto::randomBytes(16), bench.maker.secretKey)).body["code"].asString(),
-            std::string("code")); // never made here
+        UPDRAFT_COMPARE(bench.join(&hand, *EnrollCode::from(Crypto::randomBytes(16), bench.maker.secretKey))
+                            .body["code"]
+                            .asString(),
+                        std::string("code")); // never made here
         UPDRAFT_COMPARE(bench.join(&hand, forTwo).status, 403);
 
-        const auto enrolLate = [&](MachineRegister& r)
+        const auto enrollLate = [&](MachineRegister& r)
         {
-            return r.enrol(hand.joining(ended), Time::now() + std::chrono::hours(2));
+            return r.enroll(hand.joining(ended), Time::now() + std::chrono::hours(2));
         };
 
-        const auto late = bench.reg(enrolLate);
+        const auto late = bench.reg(enrollLate);
 
         UPDRAFT_COMPARE(late.body["code"].asString(), std::string("code"));
         REQUIRE(bench.join(&hand, one).status == 200);
@@ -79,7 +80,7 @@ public:
         UPDRAFT_COMPARE(bench.join(&other, forTwo).status, 200);
 
         // the server knows neither half of a code that would let it make one up, and the list shows no secret
-        const std::string all = bench.s.call("GET", "/admin/enrolment", bench.s.anAdmin()).text;
+        const std::string all = bench.s.call("GET", "/admin/enrollment", bench.s.anAdmin()).text;
 
         REQUIRE(Text::contains(all, one.hash()));
 
@@ -90,17 +91,17 @@ public:
 
         // and whoever made it sees that the key is the machine's own
         const Json seen = bench.listed(kOne);
-        const std::string secret = EnrolCode::secretFor(seen["code"].asString(), bench.maker.secretKey);
+        const std::string secret = EnrollCode::secretFor(seen["code"].asString(), bench.maker.secretKey);
 
-        REQUIRE(
-            EnrolCode::checks(seen["check"].asString(), secret, kOne, *Crypto::fromBase64(seen["key"].asString(), 32)));
-        REQUIRE(!EnrolCode::checks(seen["check"].asString(), secret, kOne, Crypto::generateKeyPair().publicKey));
+        REQUIRE(EnrollCode::checks(seen["check"].asString(), secret, kOne,
+                                   *Crypto::fromBase64(seen["key"].asString(), 32)));
+        REQUIRE(!EnrollCode::checks(seen["check"].asString(), secret, kOne, Crypto::generateKeyPair().publicKey));
     }
 
     void aCodeForManyIsUsedThatOften()
     {
         MachineRegisterBench bench;
-        const EnrolCode code = bench.code(3);
+        const EnrollCode code = bench.code(3);
 
         for (int i = 0; i < 5; ++i)
         {
@@ -113,8 +114,10 @@ public:
             UPDRAFT_COMPARE(bench.join(&hand, code).status, i < 3 ? 200 : 403);
         }
 
-        UPDRAFT_COMPARE(bench.s.call("DELETE", "/admin/enrolment/codes/" + code.hash(), bench.s.anAdmin()).status, 200);
-        UPDRAFT_COMPARE(bench.s.call("DELETE", "/admin/enrolment/codes/" + code.hash(), bench.s.anAdmin()).status, 404);
+        UPDRAFT_COMPARE(bench.s.call("DELETE", "/admin/enrollment/codes/" + code.hash(), bench.s.anAdmin()).status,
+                        200);
+        UPDRAFT_COMPARE(bench.s.call("DELETE", "/admin/enrollment/codes/" + code.hash(), bench.s.anAdmin()).status,
+                        404);
     }
 
     void nobodyTakesAMachinesPlace()
@@ -133,7 +136,7 @@ public:
         UPDRAFT_COMPARE(bench.send(&real, "/v1/report", facts(kOne)).status, 200);
         REQUIRE((bench.access(kOne, "again").status == 403 &&
                  bench.access(kOne, "again").body["set_up"].asBool())); // a session alone gives nobody its place
-        bench.s.enrol(bench.admin);
+        bench.s.enroll(bench.admin);
         UPDRAFT_COMPARE(bench.access(kOne, "again").status, 200); // set up anew: an admin says so
         UPDRAFT_COMPARE(bench.join(&thief, bench.code()).status, 200);
         UPDRAFT_COMPARE(bench.send(&real, "/v1/report", facts(kOne)).status, 401);
@@ -166,7 +169,7 @@ public:
 
         UPDRAFT_COMPARE(bench.send(&stolen, "/v1/renew", another).status, 400); // renews another's key
 
-        for (const char* path : { "/admin/machines", "/admin/enrolment", "/admin/commands" }) // is no person
+        for (const char* path : { "/admin/machines", "/admin/enrollment", "/admin/commands" }) // is no person
         {
             io::HttpRequest request;
             request.method = "GET";
@@ -322,18 +325,18 @@ public:
         REQUIRE((id.load(&why) && !id.joined()));
         UPDRAFT_COMPARE(id.authorization("POST", bench.s.base() + "/v1/report", "{}"), std::string());
 
-        const EnrolCode code = bench.code();
+        const EnrollCode code = bench.code();
         const auto body = id.join(code, kOne, &why);
 
         REQUIRE_MESSAGE(body, why);
-        REQUIRE(bench.post("/v1/enrol", body->dump(), {}).status == 200); // and it stops before it reads the answer
+        REQUIRE(bench.post("/v1/enroll", body->dump(), {}).status == 200); // and it stops before it reads the answer
 
         agent::MachineIdentity later(dir.path());
 
         REQUIRE((later.load(&why) && !later.joined()));
 
         const auto again = later.join(code, kOne, &why);
-        const auto answer = bench.post("/v1/enrol", again->dump(), {});
+        const auto answer = bench.post("/v1/enroll", again->dump(), {});
 
         REQUIRE_MESSAGE(answer.status == 200, answer.text);
         REQUIRE((later.accepted(answer.body, kOne, &why) && later.joined()));
@@ -383,7 +386,7 @@ public:
         using certs::MachineVouch;
         using Standing = EnrolledMachine::Standing;
         test::TestFleet fleet;
-        const std::string alex = fleet.person("alex", { "enrol" });
+        const std::string alex = fleet.person("alex", { "enroll" });
         const std::string sam = fleet.person("sam", { "release" });
 
         const auto certificate = [&](const char* id)
@@ -487,8 +490,8 @@ public:
         const std::string admin = bench.s.token("ada");
 
         (void)bench.joined(kOne);
-        UPDRAFT_COMPARE(bench.s.call("GET", "/admin/enrolment", viewer).status, 403);
-        UPDRAFT_COMPARE(bench.s.call("GET", "/admin/enrolment", op).status, 200);
+        UPDRAFT_COMPARE(bench.s.call("GET", "/admin/enrollment", viewer).status, 403);
+        UPDRAFT_COMPARE(bench.s.call("GET", "/admin/enrollment", op).status, 200);
         UPDRAFT_COMPARE(
             bench.s.call("POST", "/admin/machines/" + kOne + "/access", op, Json().set("access", "shut")).status, 403);
         UPDRAFT_COMPARE(
@@ -515,7 +518,7 @@ public:
                 .set("until", Time::toIso(Time::now() + MachineRegisterBench::kDay))
         })
         {
-            UPDRAFT_COMPARE(bench.s.call("POST", "/admin/enrolment/codes", op, bad).status, 400);
+            UPDRAFT_COMPARE(bench.s.call("POST", "/admin/enrollment/codes", op, bad).status, 400);
         }
     }
 

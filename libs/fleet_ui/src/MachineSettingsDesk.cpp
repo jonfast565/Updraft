@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/MachineSettingsDesk.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "Plain.h"
 #include "updraft/console_core/JoinDesk.h"
 #include "updraft/console_core/ServerCalls.h"
@@ -1325,6 +1327,11 @@ void MachineSettingsDesk::dropApproving()
     m_toApprove.clear();
     m_approving.put({});
     emit approveDone();
+}
+
+QString MachineSettingsDesk::whyNotSet() const
+{
+    return m_core->sorting()->whyNotApprove();
 }
 
 } // namespace updraft::fleet_ui

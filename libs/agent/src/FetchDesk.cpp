@@ -1,5 +1,7 @@
 #include "updraft/agent/FetchDesk.h"
 
+#include "updraft/agent_config/AgentConfig.h"
+
 #include "updraft/base/Json.h"
 #include "updraft/state/StateDb.h"
 

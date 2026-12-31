@@ -2,10 +2,10 @@
 // | File:        DeskBroker.h                                                                        |
 // | Description: The agent's half of screen sharing, control and macros.                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_config/DesktopConfig.h"
 #include "updraft/agent_config/MachineIdentity.h"
 #include "updraft/agent_run/ScriptChunk.h"
 #include "updraft/agent_sessions/Export.h"
@@ -46,7 +46,7 @@ public:
 
     struct Options
     {
-        AgentConfig::Desktop config;
+        DesktopConfig config;
         std::string reportUrl;                     // the relay must be on the fleet server's host
         std::string machineId;                     // hashed, as reports carry it
         const MachineIdentity* identity = nullptr; // signs each session's handshake; outlives this

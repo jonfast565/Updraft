@@ -3,19 +3,23 @@
 // | Description: Who asked for help at a machine, on the Overview: what about, since when, and who   |
 // |              has taken it.                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
-#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/FleetSettings.h"
+#include "updraft/fleet/CommandAction.h"
 #include "updraft/fleet_forms/LiveTimer.h"
 #include "updraft/fleet_forms/RowsModel.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/model/HelpRequest.h"
 
+#include <QObject>
+
 namespace updraft::fleet_ui
 {
+
+class ConsoleCore;
 
 // Who asked for help at a machine, on the Overview: what about, since when, and who has taken it. An answer is an
 // approved message.

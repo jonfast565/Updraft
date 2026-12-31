@@ -541,7 +541,7 @@ See the README's table of what each kind of work supports on each platform.
 - A machine that joined with **your** code can be vouched for with one click: the console checks that its key belongs to that code. For any other, type the fingerprint that the machine itself shows (`updraftd fingerprint`).
 - Vouching covers the machine's **name**. When it changes, the state says so, and **Vouch…** shows the old and the new name before it approves.
 - **Shut out** takes effect at once, **Let in** undoes it. **Let join again…** is for a machine that was set up anew or copied; it needs a new code.
-- Making codes needs the role operator and your own key on this computer. Vouching needs the right `enrol`, shutting out the role admin.
+- Making codes needs the role operator and your own key on this computer. Vouching needs the right `enroll`, shutting out the role admin.
 
 **Machines, Settings.** On the left for whom: all machines, a value of a [category](#the-software-page), a group, or one machine (*Add*, or **Settings** on the machine itself). A later line wins over an earlier one; *Up* and *Down* change the order of the groups.
 

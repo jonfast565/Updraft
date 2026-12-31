@@ -77,14 +77,14 @@ int InstallerBuild::buildComponent(const std::string& work, const std::string& i
         return Tools::kFail;
     }
 
-    std::string enrol;
+    std::string enroll;
 
-    if (const int code = stageAgentConfig(root + "/" + rel, &enrol); code != AppBuild::kOk)
+    if (const int code = stageAgentConfig(root + "/" + rel, &enroll); code != AppBuild::kOk)
     {
         return code;
     }
 
-    if (!Tools::write(scripts + "/postinstall", postinstall(rel, enrol)))
+    if (!Tools::write(scripts + "/postinstall", postinstall(rel, enroll)))
     {
         return Tools::fail("cannot write the postinstall script");
     }
@@ -176,7 +176,7 @@ int InstallerBuild::checkScript() const
         "(with InstallDir \"$APPDIR/...\" the product lands in /Applications), or ship the .dmg/.app for per-user installs.");
 }
 
-int InstallerBuild::stageAgentConfig(const std::string& stagedApp, std::string* enrol) const
+int InstallerBuild::stageAgentConfig(const std::string& stagedApp, std::string* enroll) const
 {
     if (!m_p.isSet("agent-config"))
     {
@@ -202,16 +202,16 @@ int InstallerBuild::stageAgentConfig(const std::string& stagedApp, std::string* 
         return Tools::fail("cannot stage the agent config");
     }
 
-    *enrol = "# enrol this machine: an agent config that is already there is never replaced\n"
-             "if [ ! -e \"/Library/Application Support/Updraft/agent.json\" ]; then\n"
-             "  cp \"$APP.agent.json\" \"/Library/Application Support/Updraft/agent.json\"\n"
-             "  chmod 600 \"/Library/Application Support/Updraft/agent.json\"\n"
-             "fi\n";
+    *enroll = "# enroll this machine: an agent config that is already there is never replaced\n"
+              "if [ ! -e \"/Library/Application Support/Updraft/agent.json\" ]; then\n"
+              "  cp \"$APP.agent.json\" \"/Library/Application Support/Updraft/agent.json\"\n"
+              "  chmod 600 \"/Library/Application Support/Updraft/agent.json\"\n"
+              "fi\n";
 
     return AppBuild::kOk;
 }
 
-std::string InstallerBuild::postinstall(const std::string& rel, const std::string& enrol) const
+std::string InstallerBuild::postinstall(const std::string& rel, const std::string& enroll) const
 {
     std::vector<std::string> silent =
         nativepkg::LinuxPackage::silentSetupArguments(m_p.values("set"), m_p.value("sections"));
@@ -231,5 +231,5 @@ std::string InstallerBuild::postinstall(const std::string& rel, const std::strin
            rel +
            "\"\n"
            "mkdir -p /Library/Logs/Updraft\n" +
-           enrol + cmd + "\n";
+           enroll + cmd + "\n";
 }

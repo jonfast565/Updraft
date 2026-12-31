@@ -5,6 +5,7 @@
 #include "support/Process.h"
 #include "support/TestUtil.h"
 #include "updraft/agent/CentralSettings.h"
+#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Process.h"
 #include "updraft/model/SettingsFile.h"
 #include "updraft/model/SettingsKeeper.h"
@@ -99,21 +100,21 @@ class TstMachineSettings
             : b(bench),
               id(std::move(machine))
         {
-            const EnrolCode code = *EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf),
-                                                    base::Crypto::generateKeyPair().secretKey);
+            const EnrollCode code = *EnrollCode::from(base::Crypto::randomBytes(EnrollCode::kHalf),
+                                                      base::Crypto::generateKeyPair().secretKey);
 
             REQUIRE(
-                b.post("/admin/enrolment/codes", Json()
-                                                     .set("hash", code.hash())
-                                                     .set("uses", 1)
-                                                     .set("until", Time::toIso(Time::now() + std::chrono::hours(1))))
+                b.post("/admin/enrollment/codes", Json()
+                                                      .set("hash", code.hash())
+                                                      .set("uses", 1)
+                                                      .set("until", Time::toIso(Time::now() + std::chrono::hours(1))))
                     .status == 200);
 
-            const auto answer = b.s->call("POST", "/v1/enrol", "none",
+            const auto answer = b.s->call("POST", "/v1/enroll", "none",
                                           Json()
                                               .set("code", base::Crypto::toBase64(code.open()))
                                               .set("statement", MachineKey::make(id, key.secretKey))
-                                              .set("check", EnrolCode::check(code.secret(), id, key.publicKey)));
+                                              .set("check", EnrollCode::check(code.secret(), id, key.publicKey)));
 
             REQUIRE_MESSAGE(answer.status == 200, answer.text);
             realm = answer.body["realm"].asString();
@@ -201,7 +202,7 @@ class TstMachineSettings
 
         const auto hasMachines = [&]
         {
-            const Json all = b.s->call("GET", "/admin/enrolment", b.admin).body["machines"];
+            const Json all = b.s->call("GET", "/admin/enrollment", b.admin).body["machines"];
             if (all.size() > 0)
             {
                 id = all[0]["machine"].asString();
@@ -283,7 +284,7 @@ public:
         const std::string op = bench.s->token("olga");
         const std::string plain = bench.s->token("arne");
 
-        bench.s->enrol(op);
+        bench.s->enroll(op);
 
         const Json on = json(R"({"scripts.enabled":true})");
 
@@ -305,7 +306,7 @@ public:
         UPDRAFT_COMPARE(bench.set("machine", "../x", on).status, 400);
         UPDRAFT_COMPARE(bench.set("everyone", "", on).status, 400);
         UPDRAFT_COMPARE(bench.set("fleet", "", on, plain).status, 403); // a password is not enough
-        bench.s->enrol(plain);
+        bench.s->enroll(plain);
         UPDRAFT_COMPARE(bench.set("fleet", "", on, plain).status, 200);
         REQUIRE(bench.recorded("machine-settings-changed", "scripts.enabled"));
     }
@@ -453,10 +454,10 @@ public:
         // the way an installer does it: the code is in the config, and goes out of it
         const auto own = Json::parse(*Fs::readFile(agent.config, 1 << 20));
 
-        REQUIRE(Fs::writeFileAtomic(agent.config,
-                                    Json(*own).set("enrol_code", *Fs::readFile(agent.dir + "/enrol.code", 256)).dump(),
-                                    Fs::Access::Private));
-        REQUIRE(Fs::remove(agent.dir + "/enrol.code"));
+        REQUIRE(Fs::writeFileAtomic(
+            agent.config, Json(*own).set("enroll_code", *Fs::readFile(agent.dir + "/enroll.code", 256)).dump(),
+            Fs::Access::Private));
+        REQUIRE(Fs::remove(agent.dir + "/enroll.code"));
         agent.run();
 
         const std::string id = onlyMachine(bench);
@@ -540,7 +541,7 @@ public:
 
         const auto all = [&](const std::function<bool(const Json&)>& f)
         {
-            const Json there = bench.s->call("GET", "/admin/enrolment", bench.admin).body["machines"];
+            const Json there = bench.s->call("GET", "/admin/enrollment", bench.admin).body["machines"];
 
             const auto matches = [&](const Json& m)
             {
@@ -660,7 +661,7 @@ public:
     void fromTheCommandLine()
     {
         Bench bench;
-        const std::string sam = bench.fleet.person("sam", { "enrol", "protected-settings" });
+        const std::string sam = bench.fleet.person("sam", { "enroll", "protected-settings" });
         const std::string dir = bench.dir.path();
 
         bench.publishFleet();
@@ -695,15 +696,15 @@ public:
             return run(UPDRAFTCTL_EXE, args);
         };
 
-        UPDRAFT_COMPARE(fleet({ "enrol-code" }, "alex"),
+        UPDRAFT_COMPARE(fleet({ "enroll-code" }, "alex"),
                         1); // may not vouch, so may not make codes that vouch by themselves
-        REQUIRE_MESSAGE(fleet({ "enrol-code", "--uses", "2", "--label", "Berlin" }) == 0, said);
+        REQUIRE_MESSAGE(fleet({ "enroll-code", "--uses", "2", "--label", "Berlin" }) == 0, said);
 
         const std::string code = out.substr(out.rfind('\n') + 1);
         const std::string config = dir + "/m/agent.json";
 
         REQUIRE(Fs::makeDirs(dir + "/m"));
-        REQUIRE(run(UPDRAFTD_EXE, { "enrol", "--config", config, "--code", code }) == 1);
+        REQUIRE(run(UPDRAFTD_EXE, { "enroll", "--config", config, "--code", code }) == 1);
         REQUIRE(Text::contains(said, "--server"));
 
         // where the machine keeps its key is its own file's business
@@ -718,16 +719,16 @@ public:
                 .dump(),
             Fs::Access::Private));
 
-        const auto enrol = [&](const std::string& c)
+        const auto enroll = [&](const std::string& c)
         {
             return run(UPDRAFTD_EXE,
             {
-                "enrol", "--config", config, "--server", bench.s->base() + "/", "--root", bench.rootFile, "--code", c
+                "enroll", "--config", config, "--server", bench.s->base() + "/", "--root", bench.rootFile, "--code", c
             });
         };
 
-        REQUIRE(enrol("ABCDE-FGHIJ") == 1);
-        REQUIRE_MESSAGE(enrol(code) == 0, said);
+        REQUIRE(enroll("ABCDE-FGHIJ") == 1);
+        REQUIRE_MESSAGE(enroll(code) == 0, said);
         REQUIRE_MESSAGE(run(UPDRAFTD_EXE, { "fingerprint", "--config", config }) == 0, said);
 
         const std::string print = out;
@@ -802,8 +803,8 @@ public:
         REQUIRE((fleet({ "settings" }) == 0 && Text::contains(said, "scripts.interpreters = [\"sh\",\"bash\"]")));
         REQUIRE_MESSAGE(fleet({ "shut-out", id.substr(0, 8) }) == 0, said);
         REQUIRE((fleet({ "enrolled" }) == 0 && Text::contains(said, "shut out")));
-        REQUIRE(enrol(code) == 1); // a second use, but an admin decided
-        REQUIRE((fleet({ "join-again", id }) == 0 && enrol(code) == 0));
+        REQUIRE(enroll(code) == 1); // a second use, but an admin decided
+        REQUIRE((fleet({ "join-again", id }) == 0 && enroll(code) == 0));
     }
 
     void locksAreReadStrictly()

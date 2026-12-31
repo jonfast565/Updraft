@@ -1,6 +1,7 @@
 #include "updraft/catalog_ui/SortingForm.h"
 
 #include "updraft/base/Text.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_forms/FleetSorting.h"
 #include "updraft/fleet_forms/RuleForm.h"
 #include "updraft/fleet_forms/SessionController.h"

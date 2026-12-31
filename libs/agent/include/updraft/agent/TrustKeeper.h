@@ -4,11 +4,10 @@
 // |              owner's agent.json, which is never written, and the newest trust file of that root, |
 // |              or of one that followed it, which is kept in the state database.                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
-#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Json.h"
 #include "updraft/fleet/ApprovedBy.h"
 #include "updraft/model/Trust.h"
@@ -19,6 +18,8 @@
 
 namespace updraft::agent
 {
+
+struct AgentConfig;
 
 // The one place in the agent that says whose signatures count: the root in the owner's agent.json, which is never
 // written, and the newest trust file of that root, or of one that followed it, which is kept in the state database.

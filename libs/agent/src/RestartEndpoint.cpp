@@ -48,7 +48,7 @@ Reply RestartEndpoint::handle(RestartKeeper& keeper, base::TimePoint now, const 
 
     const auto minutes = params["minutes"].integer();
 
-    if (!minutes || *minutes < 1 || *minutes > AgentConfig::Restart::kMaxDeferHours * 60)
+    if (!minutes || *minutes < 1 || *minutes > RestartConfig::kMaxDeferHours * 60)
     {
         return Reply::fail("minutes must be 1 to 10080");
     }

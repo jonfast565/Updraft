@@ -13,7 +13,7 @@
 #include "updraft/keys/RecoveryCode.h"
 #include "updraft/model/AssignedRecord.h"
 #include "updraft/model/Catalog.h"
-#include "updraft/model/EnrolCode.h"
+#include "updraft/model/EnrollCode.h"
 #include "updraft/model/Grant.h"
 #include "updraft/model/GrantNumbers.h"
 #include "updraft/model/MachineKey.h"
@@ -481,14 +481,14 @@ public:
     {
         test::Random rng(0x3003);
         test::TestFleet fleet;
-        const std::string alex = fleet.person("alex", { "enrol", "protected-settings" });
+        const std::string alex = fleet.person("alex", { "enroll", "protected-settings" });
         const std::string id(32, 'a');
         const std::string other = base::Crypto::generateKeyPair().publicKey;
         const std::string realm(32, 'd');
         const Trust trust = fleet.trust();
         const auto pair = base::Crypto::generateKeyPair();
         const auto now = base::Time::now();
-        const auto code = *EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf), alex);
+        const auto code = *EnrollCode::from(base::Crypto::randomBytes(EnrollCode::kHalf), alex);
         const std::string statement = MachineKey::make(id, pair.secretKey);
 
         const MachineProof::Request request
@@ -520,7 +520,7 @@ public:
         const std::string kept = keeper.dump();
         for (int i = 0; i < kTextIters; ++i)
         {
-            if (const auto parsedCode = EnrolCode::parse(mutate(rng, code.text()), &why))
+            if (const auto parsedCode = EnrollCode::parse(mutate(rng, code.text()), &why))
             {
                 REQUIRE(
                     (parsedCode->hash() == code.hash() && parsedCode->secret() == code.secret())); // a slip is noticed
@@ -569,7 +569,7 @@ public:
             }
         }
 
-        REQUIRE(!EnrolCode::checks(EnrolCode::check(code.secret(), id, pair.publicKey), code.secret(), id, other));
+        REQUIRE(!EnrollCode::checks(EnrollCode::check(code.secret(), id, pair.publicKey), code.secret(), id, other));
     }
 
     // Software put on a machine: what is read is well-formed, and what is chosen by a damaged selector is still a

@@ -1,5 +1,6 @@
 #include "updraft/people_ui/LostKeyGuide.h"
 
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet_forms/SessionController.h"
 
 #include <algorithm>

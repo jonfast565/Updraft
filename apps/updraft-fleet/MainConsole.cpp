@@ -2,6 +2,7 @@
 
 #include "Presence.h"
 #include "updraft/base/BuildVersion.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/Publishing.h"
 #include "updraft/console_core/RolloutPlans.h"
 #include "updraft/console_core/ScriptDesk.h"

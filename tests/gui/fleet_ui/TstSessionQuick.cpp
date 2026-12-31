@@ -27,7 +27,7 @@ public:
     void aPasswordAndACode()
     {
         SessionQuickWorld world;
-        const std::string secret = world.s.enrol(world.s.token("oscar"));
+        const std::string secret = world.s.enroll(world.s.token("oscar"));
         world.s.clock += 30;
 
         world.ask(QUrl("http://fleet.example.com"));

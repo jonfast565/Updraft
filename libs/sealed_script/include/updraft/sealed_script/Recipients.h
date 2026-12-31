@@ -3,7 +3,7 @@
 // | Description: The machines a target means right now, and which of them a script can be sealed to: |
 // |              those whose key somebody vouched for, or that joined with this person's own code.   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -38,7 +38,7 @@ public:
     std::vector<std::string>
         renamed; // chosen one by one, by a name nobody vouched for: the server could have swapped it with another's
 
-    // `machines`: the "machines" of GET /admin/machines; `enrolled`: of GET /admin/enrolment, checked here
+    // `machines`: the "machines" of GET /admin/machines; `enrolled`: of GET /admin/enrollment, checked here
     // (keys::MachineDesk).
     static Recipients of(const base::Json& machines, const fleet::CommandTarget& target,
                          const std::vector<certs::EnrolledMachine>& enrolled);

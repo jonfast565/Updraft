@@ -194,21 +194,21 @@ const std::vector<Endpoint>& EndpointTable::all()
         },
         {
             "GET",
-            "/admin/enrolment",
+            "/admin/enrollment",
             Access::Operator,
             Proof::Vouched,
             "MachineDesk::read and EnrolledMachine: a key or a name that nobody vouched for is said to be one"
         },
         {
             "POST",
-            "/admin/enrolment/codes",
+            "/admin/enrollment/codes",
             Access::Operator,
             Proof::Receipt,
             kDone
         },
         {
             "DELETE",
-            "/admin/enrolment/codes/*",
+            "/admin/enrollment/codes/*",
             Access::Operator,
             Proof::Receipt,
             kDone

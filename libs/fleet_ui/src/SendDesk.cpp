@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/SendDesk.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "Period.h"
 #include "updraft/console_core/CommandSender.h"
 #include "updraft/console_core/JoinDesk.h"
@@ -676,6 +678,11 @@ void SendDesk::send()
     };
 
     m_core->sender()->sendCommand(*built.command, key, openResults);
+}
+
+bool SendDesk::secondNeeded() const
+{
+    return m_core->sender()->needsTwo(m_form->action());
 }
 
 } // namespace updraft::fleet_ui

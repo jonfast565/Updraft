@@ -3,10 +3,11 @@
 // | Description: Another console on the same server, with the Scripts page open on that run and its  |
 // |              results in their window.                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Ran.h"
+#include "updraft/console_core/ConsoleCore.h"
 
 using namespace updraft;
 using namespace updraft::fleet_ui;

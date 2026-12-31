@@ -1,5 +1,7 @@
 #include "updraft/people_ui/JoiningDesk.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_forms/SessionController.h"
 
@@ -704,6 +706,11 @@ void JoiningDesk::removeCode()
         tr("Remove")
     },
           std::move(removeCode));
+}
+
+JoinDesk* JoiningDesk::desk() const
+{
+    return m_core->joinDesk();
 }
 
 } // namespace updraft::fleet_ui

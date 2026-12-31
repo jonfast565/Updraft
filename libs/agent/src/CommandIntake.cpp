@@ -1,5 +1,7 @@
 #include "updraft/agent/CommandIntake.h"
 
+#include "updraft/agent_config/AgentConfig.h"
+
 namespace updraft::agent
 {
 

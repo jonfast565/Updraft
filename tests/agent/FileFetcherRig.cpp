@@ -37,7 +37,7 @@ fleet::Fetch FileFetcherRig::fetch() const
     return fetch;
 }
 
-FileFetcher::Result FileFetcherRig::run(const fleet::Fetch& f, std::int64_t lastSeq, AgentConfig::Downloads d)
+FileFetcher::Result FileFetcherRig::run(const fleet::Fetch& f, std::int64_t lastSeq, DownloadsConfig d)
 {
     if (!d.enabled)
     {

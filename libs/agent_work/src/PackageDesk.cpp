@@ -1,5 +1,7 @@
 #include "updraft/agent_work/PackageDesk.h"
 
+#include "updraft/agent_config/AgentConfig.h"
+
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/fleet/GuestTools.h"

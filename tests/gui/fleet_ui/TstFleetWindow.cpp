@@ -7,6 +7,7 @@
 #include "FleetWindowWorld.h"
 #include "support/MailSink.h"
 #include "updraft/base/Time.h"
+#include "updraft/console_core/ConsoleCore.h"
 #include "updraft/console_core/ScriptDesk.h"
 #include "updraft/fleet_forms/BootProfilesForm.h"
 #include "updraft/fleet_forms/MessageForm.h"

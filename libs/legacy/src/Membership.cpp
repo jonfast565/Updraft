@@ -6,7 +6,7 @@
 #include "updraft/legacy/Download.h"
 #include "updraft/legacy/Files.h"
 #include "updraft/legacy/OwnFile.h"
-#include "updraft/model/EnrolCode.h"
+#include "updraft/model/EnrollCode.h"
 #include "updraft/model/HelpState.h"
 #include "updraft/model/MachineKey.h"
 #include "updraft/model/MachineProof.h"
@@ -66,7 +66,7 @@ std::string Membership::authorization(const std::string& path, const std::string
 {
     State::Member& me = m_state.member;
 
-    if (path == "/v1/enrol")
+    if (path == "/v1/enroll")
     {
         return {};
     }
@@ -98,7 +98,7 @@ std::string Membership::post(const std::string& path, const Json& body, SealedPo
     const State::Member& me = m_state.member;
     const std::string text = body.dump();
     const std::string proof = authorization(path, text);
-    const std::string& mine = path == "/v1/enrol" ? me.next : me.key;
+    const std::string& mine = path == "/v1/enroll" ? me.next : me.key;
 
     if (mine.size() != Crypto::kSecretKeyBytes)
     {
@@ -173,7 +173,7 @@ std::string Membership::relay(const std::string& session, const Json& body, int*
 std::string Membership::join()
 {
     std::string why;
-    const auto code = EnrolCode::parse(m_config.enrolCode, &why);
+    const auto code = EnrollCode::parse(m_config.enrollCode, &why);
 
     if (!code)
     {
@@ -186,7 +186,7 @@ std::string Membership::join()
     me.next = code->keyFor(m_machine).secretKey; // the same again when the answer got lost
     SealedPost::Answer answer;
 
-    why = ask("/v1/enrol", code->request(m_machine, me.next), &answer);
+    why = ask("/v1/enroll", code->request(m_machine, me.next), &answer);
 
     if (why.empty() && answer.status != 200)
     {
@@ -365,7 +365,7 @@ std::string Membership::beMember()
 
     const State::Member& me = m_state.member;
 
-    const auto code = m_config.enrolCode.empty() ? std::nullopt : EnrolCode::parse(m_config.enrolCode, &why);
+    const auto code = m_config.enrollCode.empty() ? std::nullopt : EnrollCode::parse(m_config.enrollCode, &why);
     if (code && (!me.joined() || me.machine != m_machine || me.code != code->hash()))
     {
         if (why = join(); !why.empty())
@@ -376,7 +376,7 @@ std::string Membership::beMember()
 
     return me.joined() && me.machine == m_machine
                ? std::string()
-               : "This computer has not joined the fleet: it needs an enrolment code";
+               : "This computer has not joined the fleet: it needs an enrollment code";
 }
 
 // What is new here: `about` when the server doesn't know it yet, and the reports that wait.
@@ -527,14 +527,14 @@ std::string Membership::dropCode(Host& host, const std::string& folder)
     const auto text = Files::read(host, CentralSettings::fileOf(host, folder), Config::kMaxBytes, &why);
     const auto parsed = text ? Json::parse(*text, &why) : std::nullopt;
 
-    if (!parsed || !parsed->contains("enrol_code"))
+    if (!parsed || !parsed->contains("enroll_code"))
     {
         return why;
     }
 
     Json::Object rest = parsed->object();
 
-    rest.erase("enrol_code");
+    rest.erase("enroll_code");
     return OwnFile::write(host, folder, Json(std::move(rest)).dump(2) + "\n");
 }
 

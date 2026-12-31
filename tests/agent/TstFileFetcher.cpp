@@ -269,7 +269,7 @@ public:
         REQUIRE(rig.start());
 
         const fleet::Fetch fetch = rig.fetch();
-        AgentConfig::Downloads downloads = rig.config();
+        DownloadsConfig downloads = rig.config();
 
         UPDRAFT_COMPARE(FileFetcher::refusal(downloads, fetch), std::string(""));
         downloads.maxGib = 1;

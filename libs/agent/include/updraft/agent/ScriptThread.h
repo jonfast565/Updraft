@@ -3,11 +3,10 @@
 // | Description: The scripts the fleet has this machine run, one at a time, each on a thread of its  |
 // |              own.                                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
-#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_run/CommandReports.h"
 #include "updraft/agent_run/ScriptResult.h"
 #include "updraft/fleet/ApprovedBy.h"
@@ -22,6 +21,8 @@
 
 namespace updraft::agent
 {
+
+struct AgentConfig;
 
 // The scripts the fleet has this machine run, one at a time, each on a thread of its own. What is public is for the
 // scheduler's thread only; it goes away together with the script.

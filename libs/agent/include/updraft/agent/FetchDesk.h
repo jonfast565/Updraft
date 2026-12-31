@@ -3,13 +3,12 @@
 // | Description: The files the fleet had this machine fetch: one downloads, the others wait behind   |
 // |              it.                                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/agent/FetchQueue.h"
 #include "updraft/agent/FileFetcher.h"
-#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_run/ScriptChunk.h"
 #include "updraft/fleet/Fetch.h"
 #include "updraft/io/HttpClient.h"
@@ -29,6 +28,8 @@ class StateDb;
 
 namespace updraft::agent
 {
+
+struct AgentConfig;
 
 // The files the fleet had this machine fetch: one downloads, the others wait behind it. Both are kept in the state
 // database, so that a restart goes on with them. For the scheduler's thread only.

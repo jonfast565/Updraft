@@ -109,7 +109,7 @@ std::string PackageRunner::packageRefusal(const fleet::Packages& p, const Extras
         return systemUpdateRefusal(p);
     }
 
-    const AgentConfig::OsPackages& packages = m_opt.config;
+    const OsPackagesConfig& packages = m_opt.config;
 
     if (!packages.enabled)
     {

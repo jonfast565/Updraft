@@ -2,7 +2,7 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/certs/MachineVouch.h"
-#include "updraft/model/EnrolCode.h"
+#include "updraft/model/EnrollCode.h"
 #include "updraft/model/MachineKey.h"
 
 #include <algorithm>
@@ -74,9 +74,9 @@ std::optional<EnrolledMachine> EnrolledMachine::read(const Json& entry, const Tr
 
     const auto matches = [&](const std::string& k)
     {
-        const std::string secret = EnrolCode::secretFor(code, k);
+        const std::string secret = EnrollCode::secretFor(code, k);
 
-        return !secret.empty() && EnrolCode::checks(check, secret, machine.machine, chain.front().key());
+        return !secret.empty() && EnrollCode::checks(check, secret, machine.machine, chain.front().key());
     };
 
     if (whole && std::ranges::any_of(mine, matches))

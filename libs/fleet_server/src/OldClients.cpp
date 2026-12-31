@@ -131,7 +131,7 @@ void OldClients::post(const updraft::http::ResponderPtr& s, const Request& r)
     std::string machine;
     bool own = false;
 
-    if (in->path == "/v1/enrol")
+    if (in->path == "/v1/enroll")
     {
         const auto key =
             MachineKey::parse(HttpServer::parseObject(in->body).value_or(Json())["statement"].asString(), &why);

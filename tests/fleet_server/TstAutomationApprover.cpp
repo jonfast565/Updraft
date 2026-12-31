@@ -69,7 +69,7 @@ class TstAutomationApprover
             again();
             s->add("eve", Role::Admin);
             eve = s->token("eve");
-            s->enrol(eve);
+            s->enroll(eve);
             key = accessKey("read private change run");
         }
 

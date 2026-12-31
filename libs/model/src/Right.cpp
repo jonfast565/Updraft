@@ -28,7 +28,7 @@ constexpr std::string_view kAutomatic[] =
 
 constexpr std::string_view kPeopleOnly[] =
 {
-    Right::kGrant, Right::kEnrol, Right::kProtectedSettings, Right::kUnlimitedTime
+    Right::kGrant, Right::kEnroll, Right::kProtectedSettings, Right::kUnlimitedTime
 };
 
 }

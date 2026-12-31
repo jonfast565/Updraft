@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/CommandsDesk.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/console_core/DraftWatcher.h"
 #include "updraft/console_core/JoinDesk.h"
 #include "updraft/console_core/PendingWatcher.h"
@@ -733,6 +735,16 @@ void CommandsDesk::review()
     {
         m_core->pending()->review(m_chosenWaiting);
     }
+}
+
+void CommandsDesk::retry()
+{
+    m_core->client()->refresh();
+}
+
+const DraftWatcher::Draft* CommandsDesk::draft() const
+{
+    return m_core->drafts()->find(m_chosenWaiting);
 }
 
 } // namespace updraft::fleet_ui

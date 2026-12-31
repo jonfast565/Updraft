@@ -43,7 +43,7 @@ base::CommandLine LinuxPackageCommand::options() const
         .add(
         {
             "agent-config", "file",
-            "An agent config to put in /etc/updraft/agent.json when there is none (fleet enrolment)", ""
+            "An agent config to put in /etc/updraft/agent.json when there is none (fleet enrollment)", ""
         })
         .add({ "maintainer", "text", "Maintainer line (deb) ", "" })
         .add({ "signature", "file", "Detached package signature (default: PKG.sig when present)", "" })

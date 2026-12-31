@@ -4,11 +4,10 @@
 // |              the screen, whatever else the owner switched off, since it is where they would      |
 // |              switch it on again.                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
-#include "updraft/agent_config/AgentConfig.h"
 #include "updraft/ipc/Server.h"
 #include "updraft/model/SystemReport.h"
 
@@ -17,6 +16,8 @@
 
 namespace updraft::agent
 {
+
+struct AgentConfig;
 
 // The local socket the window reads this agent's settings from: for whoever sits at the screen, whatever else the owner
 // switched off, since it is where they would switch it on again. It never changes anything (OwnFile does, with an

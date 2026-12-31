@@ -1,5 +1,7 @@
 #include "updraft/console_core/MachineAccounts.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include "updraft/console_core/MachineOrders.h"
 
 #include "updraft/fleet/BuiltCommand.h"

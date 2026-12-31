@@ -258,8 +258,8 @@ updraftfleetd user add alice --role admin --data fleet.sqlite     # the first pe
 # let AI clients with the right access key run commands without a person, on the machines the root names (docs/mcp.md#commands-without-a-person):
 #   --mcp --updates /srv/updates --root root.pem --automate-as bot-berlin --automate-keys /var/lib/updraft/automation
 # machines join with a code and prove themselves with a key of their own; most settings then come from the console (docs/central-control.md#machines)
-updraftctl fleet enrol-code --server https://fleet.example.com --uses 20 --label "Office laptops"   # shown once
-updraftd enrol --code CODE [--server URL --root ROOT.pem]          # on the machine
+updraftctl fleet enroll-code --server https://fleet.example.com --uses 20 --label "Office laptops"   # shown once
+updraftd enroll --code CODE [--server URL --root ROOT.pem]          # on the machine
 updraftctl fleet enrolled | vouch | vouch ID --name NAME | shut-out ID | join-again ID --server https://fleet.example.com
 updraftctl fleet settings set --group kiosks terminal.enabled=false install_mode=auto --server https://fleet.example.com
 #   --old-clients-port 8081 on the server lets Windows 3.1 to 8.1, System 6 to Mac OS 9, old Mac OS X and RISC OS join too (docs/old-systems.md)
@@ -286,7 +286,7 @@ updraftctl pkg Acme.app -o Acme.pkg --set EDITION=pro --sign "Developer ID Insta
 Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `root_certificate` (required), `min_policy_serial` (older policies are refused, also on a fresh machine), `products[]`
 (`name`, `repo`, `channel`, `install_dir`, `tag_prefix`, `health_check[]`), `check_interval_minutes`, `keep_packages`, `undo_window_hours`,
 `maintenance_window` (`start`, `end`, `days`), `defer_on_metered`, `max_bytes_per_sec`, `proxy`, `github_api`, `github_token`,
-`install_mode` (and per product), `install_schedule` (and per product), `source`, `enrol_code`, `locks`, `report` (`url`, `state`, `telemetry`, `posture`, `disks`, `accounts`, `identify`, `details`, `label`, `commands`, `live`, `install_logs`, `wake`, `software`, `requests`), `portal` (`enabled`; see [docs/software-portal.md](docs/software-portal.md)), `external_installers` (`enabled`, `without_grant`), `self_update` (`enabled`; see [docs/self-update.md](docs/self-update.md)), `messages` (`enabled`), `self_service` (`health`, `programs`, `help`, `services`, `admin`; see [docs/self-service.md](docs/self-service.md)), `wake` (`send`; see [docs/wake.md](docs/wake.md)),
+`install_mode` (and per product), `install_schedule` (and per product), `source`, `enroll_code`, `locks`, `report` (`url`, `state`, `telemetry`, `posture`, `disks`, `accounts`, `identify`, `details`, `label`, `commands`, `live`, `install_logs`, `wake`, `software`, `requests`), `portal` (`enabled`; see [docs/software-portal.md](docs/software-portal.md)), `external_installers` (`enabled`, `without_grant`), `self_update` (`enabled`; see [docs/self-update.md](docs/self-update.md)), `messages` (`enabled`), `self_service` (`health`, `programs`, `help`, `services`, `admin`; see [docs/self-service.md](docs/self-service.md)), `wake` (`send`; see [docs/wake.md](docs/wake.md)),
 `scripts` (`enabled`, `interpreters`, `max_output_kib`), `downloads` (`enabled`, `dir`, `hosts`, `max_gib`), `netboot` (see [docs/netboot.md](docs/netboot.md)), `nearby` (`serve`, `from`; see [docs/nearby.md](docs/nearby.md)),
 `os_packages` (`enabled`, `manager`, `remove`, `upgrade`, `timeout_minutes`), `os_updates` (`enabled`, `timeout_minutes`, `hold`, `max_hold_days`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
 `vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `pictures`, `vmcli`, `vmrun`, `virsh`, `qemu_img`, `powershell`, `tart`, `vboxmanage`, `qemu`, `proxmox`; see
@@ -364,7 +364,7 @@ redirect elsewhere. Only that one header is supported: no S3 SigV4 or pre-signed
 token-gated HTTPS front instead). `updraftctl release create --to dir:PATH` writes the layout (packages and deltas first,
 the manifest last) and prints the next steps.
 
-**Fleet reports.** Off by default. With `"report": {"url": "https://fleet.example.com/v1/report"}` and a code (`updraftd enrol`, or `enrol_code` in the config, which is used once) the machine
+**Fleet reports.** Off by default. With `"report": {"url": "https://fleet.example.com/v1/report"}` and a code (`updraftd enroll`, or `enroll_code` in the config, which is used once) the machine
 joins that server: it makes a key of its own, and proves with it who sent each report. At each check it then asks the server whether there is something for it, and says with which settings it runs:
 their numbers, which ones could not be used and why, and its `locks` (`settings_seen`), and the numbers of the policy and catalogue it has when that server hands them out (`updates_seen`). While `system.apply` isn't `off`, it also says how [the operating system's settings](docs/system-settings.md) stand: names, states and reasons, no values. And it says what its system can't do (`lacks`: the names of actions such as `terminal` or `desktop`, each with one of five reasons), so that the console offers nothing that would fail there. The agent also `POST`s a small report after every job that ends (succeeded, failed, rolled back, cancelled, held for approval):
 a machine id hashed with the root certificate's key (not the machine id itself, and not comparable across fleets),
@@ -581,7 +581,7 @@ expires first (`file` when a file does not match, `replaced` when a newer netboo
 `netboot-off`, `needs-system`, `boot-helper`, `interface`, `dnsmasq`, `port` and `file`. The command's output names host names only
 unless `report_clients` is on. See [docs/netboot.md](docs/netboot.md). A profile can name the hypervisor (`vmware`,
 `qemu`), so the answer file installs its guest tools (`{{guest_tools}}`), and an agent package that the installer fetches
-with its config (`{{agent_install}}`, from the owner's `netboot.agent_config`), so the new machine enrols on first boot.
+with its config (`{{agent_install}}`, from the owner's `netboot.agent_config`), so the new machine enrolls on first boot.
 Windows 11 installs the same way (`"kind": "windows"`): iPXE starts WinPE through wimboot, and Setup runs from an SMB
 share of the ISO's contents named in the owner's `netboot.windows` (`wimboot_arm64`, `wimboot_amd64`, `share`,
 `share_port`, `share_user`, `share_password`). A profile it cannot serve is refused with `windows-source`. See
@@ -813,7 +813,7 @@ or was altered; a signed Windows installer is found through the PE certificate t
 and, with `--deploy-tool macdeployqt`, the Qt frameworks. Unlike the single-file installer it can be signed: `--sign-cmd`
 runs on the finished bundle, and the test checks `codesign --verify --deep --strict` after an ad-hoc signature.
 `updraftctl dmg` wraps the app with an `/Applications` link (`hdiutil`, UDZO). `updraftctl pkg` makes an Installer
-package for MDM (`--agent-config FILE` also drops a fleet enrolment config in `/Library/Application Support/Updraft/agent.json`
+package for MDM (`--agent-config FILE` also drops a fleet enrollment config in `/Library/Application Support/Updraft/agent.json`
 if none exists; a file agents would refuse is refused here, as in the `.deb` and `.rpm`): `pkgbuild` puts the app in `/Library/Application Support/Updraft/Setup/` and a `postinstall` runs it
 silently (`--set`/`--sections` become its answers), then `productbuild [--sign IDENTITY]`. Notarization is up to you
 (`xcrun notarytool submit … --wait`, then `xcrun stapler staple`); updraftctl never handles Apple credentials.
@@ -832,7 +832,7 @@ same whichever installer put it there.
 | deb / rpm | `/usr/lib/updraft/setup/<product>/{updraft-setup, setup.upkg, agent.json?}` | `/var/log/updraft/<product>-setup.log` |
 
 Removing a deb/rpm runs `updraft-setup --uninstall` (deb `prerm remove`, not on upgrade; rpm `%preun` when `$1 = 0`); the `.pkg`
-has no uninstall hook. Versions map `1.2.0-beta.1` → `1.2.0~beta.1`. `--agent-config` copies a fleet enrolment file to
+has no uninstall hook. Versions map `1.2.0-beta.1` → `1.2.0~beta.1`. `--agent-config` copies a fleet enrollment file to
 `/etc/updraft/agent.json` (0600) only when none exists. Once the agent updates the product, `dpkg -l` / `rpm -q` / `pkgutil`
 still show the version that was packaged.
 
