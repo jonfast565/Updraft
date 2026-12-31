@@ -2,13 +2,13 @@
 // | File:        Download.h                                                                          |
 // | Description: One file from a server, as a stream to read.                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Address.h"
 #include "updraft/legacy/Export.h"
 #include "updraft/legacy/Host.h"
-#include "updraft/legacy/Stream.h"
+#include "updraft/stuffit/Stream.h"
 
 #include <cstdint>
 #include <memory>

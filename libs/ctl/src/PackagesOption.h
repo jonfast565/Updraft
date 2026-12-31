@@ -2,11 +2,11 @@
 // | File:        PackagesOption.h                                                                    |
 // | Description: --install NAME[=VERSION] ...                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
-#include "updraft/fleet/Packages.h"
+#include "updraft/rule_lang/Packages.h"
 
 #include <string>
 

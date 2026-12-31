@@ -1,7 +1,7 @@
 #include "HelpWindow.h"
 
-#include "updraft/legacy/Charset.h"
 #include "updraft/legacy/HelpText.h"
+#include "updraft/stuffit/Charset.h"
 
 namespace updraft::riscos
 {

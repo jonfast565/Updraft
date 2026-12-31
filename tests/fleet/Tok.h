@@ -2,10 +2,10 @@
 // | File:        Tok.h                                                                               |
 // | Description: A token of the compliance rule language: its kind, place and text.                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet/Token.h"
+#include "updraft/rule_lang/Token.h"
 
 #include <cassert>
 #include <cmath>

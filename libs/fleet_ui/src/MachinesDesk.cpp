@@ -4,9 +4,6 @@
 #include "updraft/console_core/ResultsDesk.h"
 #include "updraft/console_core/ScriptDesk.h"
 #include "updraft/console_core/ServerCalls.h"
-#include "updraft/fleet/Completion.h"
-#include "updraft/fleet/RuleCompletion.h"
-#include "updraft/fleet/RuleLanguage.h"
 #include "updraft/fleet_forms/FleetSorting.h"
 #include "updraft/fleet_forms/MachinesModel.h"
 #include "updraft/fleet_forms/PushPlanner.h"
@@ -16,6 +13,9 @@
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/qt_convert/QtText.h"
 #include "updraft/results/FleetCsv.h"
+#include "updraft/rule_lang/Completion.h"
+#include "updraft/rule_lang/RuleCompletion.h"
+#include "updraft/rule_lang/RuleLanguage.h"
 #include "updraft/session_ui/MachineLimits.h"
 
 #include <QFileDialog>

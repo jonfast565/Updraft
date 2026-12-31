@@ -3,7 +3,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/db/Transaction.h"
 #include "updraft/fleet/AuditEntry.h"
-#include "updraft/fleet/MachineTags.h"
+#include "updraft/rule_lang/MachineTags.h"
 
 #include <algorithm>
 #include <iterator>

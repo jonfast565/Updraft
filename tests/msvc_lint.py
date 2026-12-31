@@ -2,6 +2,7 @@
   - several constants in one declaration (`static constexpr int kA = 1, kB = 2;` is error C2487 for kB)
   - a nested class with functions in a .cpp that is not exported itself: its functions can't be linked from outside
   - a container of unique_ptr in a class that doesn't say it can't be copied: its copy functions are exported too (error C2672)
+  - an exported class whose header no source of its library includes: the DLL then doesn't have it, and whoever uses it can't be linked
 Usage: msvc_lint.py <source directory>"""
 import pathlib
 import re
@@ -23,6 +24,7 @@ class Lint:
     def check(self, lib):
         code = "".join(f.read_text(encoding="utf-8") for kind in ("*.cpp", "*.mm") for f in (lib / "src").rglob(kind))
         defined = set(self.DEFINED.findall(code))
+        self.unseen(lib)
         for header in sorted((lib / "include").rglob("*.h")):
             text = header.read_text(encoding="utf-8")
             classes = list(self.EXPORTED.finditer(text))
@@ -31,6 +33,19 @@ class Lint:
             for c in classes:
                 self.nested(header, text[c.end():], c.group(1), defined)
                 self.copied(header, self.body(text, c.end()), c.group(1))
+
+    def unseen(self, lib):
+        headers = {f.relative_to(lib / "include").as_posix(): f.read_text(encoding="utf-8") for f in (lib / "include").rglob("*.h")}
+        waiting = [f.read_text(encoding="utf-8") for kind in ("*.cpp", "*.mm", "*.h") for f in (lib / "src").rglob(kind)]
+        seen = set()
+        while waiting:
+            for name in re.findall(r'^#include "([^"]+)"', waiting.pop(), re.M):
+                if name in headers and name not in seen:
+                    seen.add(name)
+                    waiting.append(headers[name])
+        for name in sorted(headers.keys() - seen):
+            if self.EXPORTED.search(headers[name]):
+                self.problems.append(f"{lib / 'include' / name}: no source of this library includes it, so the DLL doesn't have its class")
 
     def several(self, header, text):
         for m in self.SEVERAL.finditer(text):

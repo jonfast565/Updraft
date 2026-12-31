@@ -14,7 +14,6 @@
 #include "updraft/console_core/CommandSender.h"
 #include "updraft/console_core/Publishing.h"
 #include "updraft/console_core/ServerAccount.h"
-#include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/model/CarriedStepBack.h"
 #include "updraft/model/ChannelTarget.h"
@@ -25,6 +24,7 @@
 #include "updraft/model/Resolution.h"
 #include "updraft/model/ResolveContext.h"
 #include "updraft/rollout/PlanCodec.h"
+#include "updraft/script_text/ScriptLanguages.h"
 
 #include <QDir>
 #include <QGuiApplication>

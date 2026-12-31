@@ -1,8 +1,8 @@
 #include "updraft/console_core/ScriptReach.h"
 
 #include "updraft/base/Text.h"
-#include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/fleet_forms/MachinesModel.h"
+#include "updraft/script_text/ScriptLanguages.h"
 
 #include <QJsonObject>
 

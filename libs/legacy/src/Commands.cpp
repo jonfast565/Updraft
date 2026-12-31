@@ -3,7 +3,6 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/CommandCodec.h"
-#include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/fleet/SealedScript.h"
 #include "updraft/legacy/Collector.h"
 #include "updraft/legacy/Engine.h"
@@ -11,6 +10,7 @@
 #include "updraft/model/MachineKey.h"
 #include "updraft/model/SealedFiles.h"
 #include "updraft/model/SealedOutput.h"
+#include "updraft/script_text/ScriptLanguages.h"
 
 #include <algorithm>
 #include <utility>

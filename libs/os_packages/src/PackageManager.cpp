@@ -3,7 +3,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
-#include "updraft/fleet/Packages.h"
+#include "updraft/rule_lang/Packages.h"
 
 #include <algorithm>
 

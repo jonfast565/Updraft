@@ -29,10 +29,10 @@
 #include "support/Uuid.h"
 #include "updraft/base/LocalTime.h"
 #include "updraft/base/Text.h"
-#include "updraft/fleet/Diagnostic.h"
-#include "updraft/fleet/RuleLanguage.h"
-#include "updraft/fleet/Token.h"
 #include "updraft/fleet/TrustReach.h"
+#include "updraft/rule_lang/Diagnostic.h"
+#include "updraft/rule_lang/RuleLanguage.h"
+#include "updraft/rule_lang/Token.h"
 
 using namespace updraft;
 using base::Json;

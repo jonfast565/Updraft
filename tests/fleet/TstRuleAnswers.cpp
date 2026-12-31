@@ -3,10 +3,10 @@
 #include "support/AnswerFile.h"
 #include "support/Test.h"
 #include "updraft/base/Json.h"
-#include "updraft/fleet/Condition.h"
-#include "updraft/fleet/Finding.h"
-#include "updraft/fleet/RuleEngine.h"
-#include "updraft/fleet/RuleParser.h"
+#include "updraft/rule_lang/Condition.h"
+#include "updraft/rule_lang/Finding.h"
+#include "updraft/rule_lang/RuleEngine.h"
+#include "updraft/rule_lang/RuleParser.h"
 
 #include <string>
 

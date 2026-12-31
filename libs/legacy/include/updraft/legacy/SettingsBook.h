@@ -3,15 +3,15 @@
 // | Description: The settings window of the small clients: a list, and below it one field for the    |
 // |              chosen line, with a few buttons.                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
-#include "updraft/legacy/Charset.h"
 #include "updraft/legacy/Export.h"
 #include "updraft/legacy/Paths.h"
 #include "updraft/settings/SettingDrafts.h"
 #include "updraft/settings/SettingEditor.h"
+#include "updraft/stuffit/Charset.h"
 
 #include <map>
 #include <string>

@@ -3,11 +3,11 @@
 // | Description: The rule language in a Qt Quick text area: colours, errors underlined, and what the |
 // |              grammar allows next, as one types or with Ctrl+Space.                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_forms/Export.h"
-#include "updraft/fleet/Completion.h"
+#include "updraft/rule_lang/Completion.h"
 #include "updraft/fleet_forms/RuleHighlighter.h"
 
 #include <QQuickItem>

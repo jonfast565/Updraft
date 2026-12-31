@@ -15,9 +15,9 @@
 #include "support/Sys.h"
 #include "support/TestMachines.h"
 #include "support/Uuid.h"
-#include "updraft/fleet/Diagnostic.h"
-#include "updraft/fleet/RuleLanguage.h"
-#include "updraft/fleet/Token.h"
+#include "updraft/rule_lang/Diagnostic.h"
+#include "updraft/rule_lang/RuleLanguage.h"
+#include "updraft/rule_lang/Token.h"
 
 using namespace updraft;
 

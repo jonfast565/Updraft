@@ -4,10 +4,10 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Version.h"
-#include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/rollout/Judge.h"
 #include "updraft/rollout/Members.h"
 #include "updraft/rollout/PlanCodec.h"
+#include "updraft/script_text/ScriptLanguages.h"
 
 #include <QFileDialog>
 #include <QObject>

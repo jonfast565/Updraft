@@ -3,7 +3,7 @@
 // | Description: Mac OS 9 on PowerPC: applications in StuffIt archives, installers published as      |
 // |              MacBinary, and AppleScripts published as text.                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "InternetSettings.h"
@@ -16,7 +16,7 @@
 #include "updraft/legacy/RunRequest.h"
 #include "updraft/legacy/RunResult.h"
 #include "updraft/legacy/Step.h"
-#include "updraft/legacy/Stream.h"
+#include "updraft/stuffit/Stream.h"
 
 #include <functional>
 #include <memory>

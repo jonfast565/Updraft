@@ -3,7 +3,7 @@
 #include "Span.h"
 #include "updraft/base/LocalDateTime.h"
 #include "updraft/base/LocalTime.h"
-#include "updraft/fleet/DayRule.h"
+#include "updraft/day_rules/DayRule.h"
 #include "updraft/qt_convert/QtTime.h"
 
 #include <QDateTime>

@@ -18,18 +18,18 @@
 #include "updraft/fleet/CommandContext.h"
 #include "updraft/fleet/CommandTarget.h"
 #include "updraft/fleet/CommandVerifier.h"
-#include "updraft/fleet/Finding.h"
 #include "updraft/fleet/GuestTools.h"
 #include "updraft/fleet/Presence.h"
 #include "updraft/fleet/PresenceClassifier.h"
 #include "updraft/fleet/ProfilesFile.h"
-#include "updraft/fleet/RuleEngine.h"
 #include "updraft/fleet/RuleException.h"
-#include "updraft/fleet/RuleParser.h"
 #include "updraft/fleet/SentCommand.h"
-#include "updraft/fleet/Verdict.h"
 #include "updraft/fleet/VerifiedCommand.h"
 #include "updraft/fleet/VmsFile.h"
+#include "updraft/rule_lang/Finding.h"
+#include "updraft/rule_lang/RuleEngine.h"
+#include "updraft/rule_lang/RuleParser.h"
+#include "updraft/rule_lang/Verdict.h"
 
 #include <cstdint>
 #include <functional>

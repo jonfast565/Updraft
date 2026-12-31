@@ -3,10 +3,10 @@
 // | Description: For old Windows, turns UTF-8 text into the code page that the screen sharing        |
 // |              windows can show.                                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/legacy/Charset.h"
+#include "updraft/stuffit/Charset.h"
 
 #include <windows.h>
 

@@ -6,7 +6,7 @@
 #include "Queue.h"
 #include "updraft/desk/KeyMap.h"
 #include "updraft/desk/Rect.h"
-#include "updraft/legacy/Charset.h"
+#include "updraft/stuffit/Charset.h"
 
 #include <Events.h>
 #include <LowMem.h>

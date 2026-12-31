@@ -4,8 +4,8 @@
 #include "FleetSummary.h"
 #include "MachineSorting.h"
 #include "Replies.h"
-#include "updraft/fleet/RuleLanguage.h"
-#include "updraft/fleet/RuleParser.h"
+#include "updraft/rule_lang/RuleLanguage.h"
+#include "updraft/rule_lang/RuleParser.h"
 
 #include <cstdlib>
 

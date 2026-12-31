@@ -6,6 +6,7 @@
 #include "updraft/machine_facts/BootMark.h"
 #include "updraft/machine_facts/OsUpdates.h"
 #include "updraft/machine_facts/Posture.h"
+#include "updraft/machine_facts/PostureRunner.h" // or the DLL would not have it
 
 #ifdef __HAIKU__
 #include <OS.h>

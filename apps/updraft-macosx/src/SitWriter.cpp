@@ -1,7 +1,7 @@
 #include "SitWriter.h"
 
 #include "OpenFile.h"
-#include "updraft/legacy/Charset.h"
+#include "updraft/stuffit/Charset.h"
 
 #include <algorithm>
 #include <cstdint>

@@ -3,7 +3,7 @@
 // | Description: One packages command run to the end, with its output and a result checked against   |
 // |              installed versions.                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // One packages command (or package-product install) run to the end on the caller's thread: the tool's output as
@@ -12,9 +12,9 @@
 #include "updraft/agent_run/OutputChunker.h"
 #include "updraft/agent_run/ScriptRunner.h"
 #include "updraft/agent_work/Export.h"
-#include "updraft/fleet/Packages.h"
 #include "updraft/machine_facts/OsUpdates.h"
 #include "updraft/os_packages/PackageManager.h"
+#include "updraft/rule_lang/Packages.h"
 
 #include <atomic>
 #include <functional>

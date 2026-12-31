@@ -12,9 +12,9 @@
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/db/Database.h"
-#include "updraft/fleet/ComplianceRule.h"
-#include "updraft/fleet/Finding.h"
 #include "updraft/model/FleetAdvice.h"
+#include "updraft/rule_lang/ComplianceRule.h"
+#include "updraft/rule_lang/Finding.h"
 
 #include <map>
 #include <set>

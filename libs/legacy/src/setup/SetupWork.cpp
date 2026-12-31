@@ -2,7 +2,7 @@
 
 #include "updraft/legacy/Computer.h"
 #include "updraft/legacy/InstallerSystem.h"
-#include "updraft/legacy/Stream.h"
+#include "updraft/stuffit/Stream.h"
 
 namespace updraft::legacy
 {

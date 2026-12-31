@@ -2,15 +2,15 @@
 // | File:        ScriptLanguage.h                                                                    |
 // | Description: A language run-script commands are written in, from the fleet library's tables.     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/code_edit/CodeLanguage.h"
 #include "updraft/code_edit/Export.h"
-#include "updraft/fleet/ScriptLexer.h"
-#include "updraft/fleet/ScriptLexState.h"
-#include "updraft/fleet/ScriptSpan.h"
-#include "updraft/fleet/ScriptToken.h"
+#include "updraft/script_text/ScriptLexer.h"
+#include "updraft/script_text/ScriptLexState.h"
+#include "updraft/script_text/ScriptSpan.h"
+#include "updraft/script_text/ScriptToken.h"
 
 #include <QSet>
 #include <QString>

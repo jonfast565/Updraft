@@ -7,7 +7,6 @@
 #include "updraft/console_core/ResultsDesk.h"
 #include "updraft/console_core/ScriptDesk.h"
 #include "updraft/console_core/ServerCalls.h"
-#include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/fleet_forms/FleetTrust.h"
 #include "updraft/fleet_forms/JobControls.h"
 #include "updraft/fleet_forms/MachinesModel.h"
@@ -18,6 +17,7 @@
 #include "updraft/fleet_ui/AsOf.h"
 #include "updraft/fleet_ui/CheckKinds.h"
 #include "updraft/fleet_ui/SearchWords.h"
+#include "updraft/script_text/ScriptLanguages.h"
 
 #include <QGuiApplication>
 

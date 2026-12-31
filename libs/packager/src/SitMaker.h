@@ -2,12 +2,12 @@
 // | File:        SitMaker.h                                                                          |
 // | Description: Packs a file or folder for old Macs.                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/installers/Job.h"
-#include "updraft/legacy/StuffItWriter.h"
 #include "updraft/packager/Finding.h"
+#include "updraft/stuffit/StuffItWriter.h"
 
 #include <cstdint>
 #include <filesystem>

@@ -1,7 +1,7 @@
 #include "updraft/fleet/MachineCategories.h"
 
 #include "updraft/base/Text.h"
-#include "updraft/fleet/MachineTags.h"
+#include "updraft/rule_lang/MachineTags.h"
 
 #include <algorithm>
 #include <iterator>

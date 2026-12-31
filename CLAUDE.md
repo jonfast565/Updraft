@@ -16,9 +16,9 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   `session_ui` (`.Sessions`), `catalog_ui` (`.Catalog`) and `people_ui` (`.People`), and on top `fleet_ui` with the other pages, the windows, the tray and all QML files. A class goes into the lowest one that has all it needs; `cppherd move <old library> <new library> <class>...` moves some into a new library.
 - `base::PathBuilder` builds the text of a path as each system writes it and takes it apart (one class per way: Posix, Windows, Mac OS 9, RISC OS). It never looks at a disk, so all of them are tested everywhere.
   The old clients' `legacy::Paths` and the setup scripts' `Ground` are built on it: a new system gets a class there and a line in `forPlatform`, never another `if` on the style.
-- `libs/fleet/RuleSchema`: the single definition of rule objects, fields, types and operators. The parser, completion, highlighter and
+- `libs/rule_lang/RuleSchema`: the single definition of rule objects, fields, types and operators. The parser, completion, highlighter and
   `docs/rule-language.md` all read it; change it there, then regenerate the table with `updraftctl fleet rules reference` (a test checks).
-- `libs/fleet/DayRule`: the language for schedules in words (BasicBudget's, with times of day). One function per grammar rule, the grammar is in `docs/schedule-rules.md` and a test parses its examples.
+- `libs/day_rules/DayRule`: the language for schedules in words (BasicBudget's, with times of day). One function per grammar rule, the grammar is in `docs/schedule-rules.md` and a test parses its examples.
   It comes over the network and old clients compile it: no regex, no locale, bounded work. `fleet::RuleTimes` works its days out once, and `TaskSchedule::read` never depends on the time zone.
 - `libs/desk_helper` + `apps/updraft-desk`: the agent's helper for a screen nobody sits at (`desktop.unattended`, protected): root or SYSTEM, one session, no Qt. On a Mac the app does it (`updraft --unattended`), before Qt starts.
 - `libs/boot_helper` + `apps/updraft-boot-helper`: root's part of a boot server whose agent runs as a user; `libs/boot_net` is what both share. The agent names machines and nothing else: never let it send a path, a file or a network.
@@ -38,6 +38,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   (`KeyRing::use`), and only `main()` calls `useSystem()`. A new one-click action goes into `CommandSender::harmless` only if it loses nothing.
 - `help/*.md` is the help in the windows, one set of articles for all programs (`docs/` is the reference). `libs/help` reads it; `help::HelpPages` says which page has which article. macOS shows it as a Help Book, Windows as a `.chm`, Linux in `help_ui`'s window,
   which also opens where the system's viewer can't; the old clients have `help/old`, in ASCII. **Who changes a page changes its article in the same piece of work**, and a new page gets one: `tests/help_lint.py` finds names the windows no longer have.
+- `libs/script_text` is the text of scripts (languages, colours, templates, lint) and runs nothing. `day_rules`, `script_text` and `rule_lang` are below `libs/fleet` and share its namespace; `libs/stuffit` is below `libs/legacy`. A file that moves is moved in `cmake/LegacyCore.cmake`, too (`legacy_core_lint` tells).
 - `libs/fleet_setup`: founds a fleet on this computer (`NewFleet`: keys, trust file, first admin, server as a service of the user). All or nothing: until `adopt()`, `undo()` leaves nothing.
 - `libs/certs` (OpenSSL) issues and checks certificates; `libs/model/Trust` (agent: `TrustKeeper`) says whose signature counts for what: ask it, never compare keys yourself (`docs/central-control.md`).
   The root is configured on each machine and chosen by a person in the console and `updraftctl` (`keys::KnownFleet`), never taken from the server. It signs the trust file and nothing else.

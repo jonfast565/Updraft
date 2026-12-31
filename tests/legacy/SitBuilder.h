@@ -3,10 +3,10 @@
 // | Description: Builds StuffIt archives byte by byte, with folders and entries packed by any        |
 // |              method.                                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/legacy/StuffIt.h"
+#include "updraft/stuffit/StuffIt.h"
 
 #include <cstdint>
 #include <string>

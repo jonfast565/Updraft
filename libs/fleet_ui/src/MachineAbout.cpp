@@ -1,10 +1,10 @@
 #include "updraft/fleet_ui/MachineAbout.h"
 
 #include "updraft/console_core/ServerCalls.h"
-#include "updraft/fleet/MachineTags.h"
 #include "updraft/fleet_forms/FleetSorting.h"
 #include "updraft/fleet_forms/MachinesModel.h"
 #include "updraft/fleet_forms/QtFleetClient.h"
+#include "updraft/rule_lang/MachineTags.h"
 
 #include <algorithm>
 

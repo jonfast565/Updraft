@@ -7,8 +7,8 @@
 #include "updraft/base/Process.h"
 #include "updraft/base/ScratchDir.h"
 #include "updraft/base/Text.h"
-#include "updraft/fleet/ScriptLanguageDef.h"
-#include "updraft/fleet/ScriptLanguages.h"
+#include "updraft/script_text/ScriptLanguageDef.h"
+#include "updraft/script_text/ScriptLanguages.h"
 
 #include <algorithm>
 

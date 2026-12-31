@@ -348,7 +348,7 @@ updraft_add_test(tst_pif_file SOURCES legacy/TstPifFile.cpp ${CMAKE_SOURCE_DIR}/
 target_include_directories(tst_batch_wrapper PRIVATE ${CMAKE_SOURCE_DIR}/apps/updraft9x/src)
 updraft_add_test(tst_fuzz_legacy SOURCES fuzz/TstFuzzLegacy.cpp legacy/BoxMachine.h legacy/SitSamples.h LIBS Updraft::legacy Updraft::model Updraft::certs)
 updraft_add_test(tst_stuffit SOURCES legacy/TstStuffIt.cpp legacy/SitSamples.h legacy/MemorySink.h legacy/MemoryStream.h legacy/SitBuilder.h LIBS Updraft::legacy)
-target_include_directories(tst_stuffit PRIVATE ${CMAKE_SOURCE_DIR}/libs/legacy/src)   # for the format's tables
+target_include_directories(tst_stuffit PRIVATE ${CMAKE_SOURCE_DIR}/libs/stuffit/src)   # for the format's tables
 target_include_directories(tst_fuzz_legacy PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/legacy)
 updraft_add_test(tst_computer_details SOURCES model/TstComputerDetails.cpp LIBS Updraft::model)
 updraft_add_test(tst_fuzz_desk SOURCES fuzz/TstFuzzDesk.cpp LIBS Updraft::desk Updraft::desk_relay)

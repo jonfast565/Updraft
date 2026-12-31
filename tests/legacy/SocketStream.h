@@ -3,12 +3,12 @@
 // | Description: A connection of the small client on a real socket, which can record what went over  |
 // |              it.                                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A connection of the small client on a real socket, and what went over it.
 #include "support/TcpSocket.h"
-#include "updraft/legacy/Stream.h"
+#include "updraft/stuffit/Stream.h"
 
 #include <algorithm>
 #include <cstdint>

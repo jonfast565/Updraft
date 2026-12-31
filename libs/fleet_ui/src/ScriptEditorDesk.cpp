@@ -3,7 +3,6 @@
 #include "updraft/base/Process.h"
 #include "updraft/console_core/ConsoleCore.h"
 #include "updraft/fleet/CommandCodec.h"
-#include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/fleet_forms/JobControls.h"
 #include "updraft/fleet_forms/PrivateScripts.h"
 #include "updraft/fleet_forms/QtFleetClient.h"
@@ -11,6 +10,7 @@
 #include "updraft/fleet_ui/LimitsText.h"
 #include "updraft/keys/State.h"
 #include "updraft/qt_convert/QtText.h"
+#include "updraft/script_text/ScriptLanguages.h"
 
 #include <cmath>
 #include <iterator>

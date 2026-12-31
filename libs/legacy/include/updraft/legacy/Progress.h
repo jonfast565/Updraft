@@ -2,12 +2,12 @@
 // | File:        Progress.h                                                                          |
 // | Description: How far a piece of work is, counted in bytes, told to the host as a part of 100.    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Export.h"
 #include "updraft/legacy/Host.h"
-#include "updraft/legacy/Stream.h"
+#include "updraft/stuffit/Stream.h"
 
 #include <cstdint>
 #include <memory>

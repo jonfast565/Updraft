@@ -57,7 +57,7 @@ Refused, with the reason beside the field:
 ## Grammar
 
 `,` is "then", `|` is "or", `[ ]` is optional, `{ }` is any number of times. What it does not produce is refused, with the word it stopped at. The parser
-(`libs/fleet/src/DayRuleParser.cpp`) has a function for each rule.
+(`libs/day_rules/src/DayRuleParser.cpp`) has a function for each rule.
 
 Upper and lower case are the same. Apostrophes are dropped, hyphens and dashes separate words, and one full stop at the end is ignored. Line breaks and control characters are refused.
 

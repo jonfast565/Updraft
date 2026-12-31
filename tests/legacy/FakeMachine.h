@@ -3,16 +3,16 @@
 // | Description: The host of a pretend old computer: clock, network, character set and programs run  |
 // |              are what the test says.                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Fs.h"
 #include "updraft/legacy/Address.h"
-#include "updraft/legacy/Charset.h"
 #include "updraft/legacy/Host.h"
 #include "updraft/legacy/Screen.h"
 #include "updraft/legacy/SetupWork.h"
 #include "updraft/model/ComputerDetails.h"
+#include "updraft/stuffit/Charset.h"
 
 #include <cerrno>
 #include <cmath>

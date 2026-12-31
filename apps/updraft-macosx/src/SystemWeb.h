@@ -3,11 +3,11 @@
 // | Description: Web addresses through CFNetwork, which every Mac OS X has: https, and the proxies   |
 // |              of System Preferences.                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Host.h"
-#include "updraft/legacy/Stream.h"
+#include "updraft/stuffit/Stream.h"
 
 #include <cstdint>
 #include <memory>

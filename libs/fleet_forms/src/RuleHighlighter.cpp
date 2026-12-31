@@ -1,14 +1,14 @@
 #include "updraft/fleet_forms/RuleHighlighter.h"
 
 #include "updraft/base/Text.h"
-#include "updraft/fleet/ObjectDef.h"
-#include "updraft/fleet/RuleLanguage.h"
-#include "updraft/fleet/RuleSchema.h"
-#include "updraft/fleet/Unit.h"
 #include "updraft/fleet_forms/RuleSpan.h"
 #include "updraft/fleet_forms/RuleToken.h"
 #include "updraft/qt_convert/QtBytes.h"
 #include "updraft/qt_convert/QtText.h"
+#include "updraft/rule_lang/ObjectDef.h"
+#include "updraft/rule_lang/RuleLanguage.h"
+#include "updraft/rule_lang/RuleSchema.h"
+#include "updraft/rule_lang/Unit.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QGuiApplication>

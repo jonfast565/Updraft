@@ -10,8 +10,8 @@
 #include "support/Sys.h"
 #include "support/Test.h"
 #include "support/Uuid.h"
-#include "updraft/fleet/DayRule.h"
-#include "updraft/fleet/RuleTimes.h"
+#include "updraft/day_rules/DayRule.h"
+#include "updraft/day_rules/RuleTimes.h"
 
 #include <algorithm>
 #include <cstdio>

@@ -3,7 +3,7 @@
 // | Description: Installs what is in a StuffIt archive: the application, or the folder with one,     |
 // |              goes into the Applications folder of the same disk.                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "MacFolder.h"
@@ -11,7 +11,7 @@
 #include "updraft/legacy/Payload.h"
 #include "updraft/legacy/RunRequest.h"
 #include "updraft/legacy/RunResult.h"
-#include "updraft/legacy/StuffIt.h"
+#include "updraft/stuffit/StuffIt.h"
 
 #include <Files.h>
 #include <functional>

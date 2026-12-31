@@ -3,7 +3,7 @@
 // | Description: Fills in what a publisher should not type by hand (id, serial, times) and checks    |
 // |              the rest, so the console and `updraftctl fleet push` make the same commands.        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -11,6 +11,7 @@
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet/CommandAction.h"
 #include "updraft/fleet/CommandTarget.h"
+#include "updraft/fleet/Export.h"
 #include "updraft/fleet/Fetch.h"
 #include "updraft/fleet/JobControl.h"
 #include "updraft/fleet/Script.h"

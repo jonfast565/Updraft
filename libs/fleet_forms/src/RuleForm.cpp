@@ -1,13 +1,13 @@
 #include "updraft/fleet_forms/RuleForm.h"
 
 #include "updraft/base/Version.h"
-#include "updraft/fleet/RuleLanguage.h"
-#include "updraft/fleet/RuleParser.h"
-#include "updraft/fleet/RuleSchema.h"
-#include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/fleet_forms/PushPlanner.h"
 #include "updraft/model/FleetAdvice.h"
 #include "updraft/qt_convert/QtJson.h"
+#include "updraft/rule_lang/RuleLanguage.h"
+#include "updraft/rule_lang/RuleParser.h"
+#include "updraft/rule_lang/RuleSchema.h"
+#include "updraft/script_text/ScriptLanguages.h"
 
 #include <QCoreApplication>
 #include <QRegularExpression>

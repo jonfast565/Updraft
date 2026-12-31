@@ -2,11 +2,12 @@
 // | File:        CommandSigner.h                                                                     |
 // | Description: The operator's side: signs the exact payload bytes.                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet/CommandEnvelope.h"
+#include "updraft/fleet/Export.h"
 
 namespace updraft::fleet
 {

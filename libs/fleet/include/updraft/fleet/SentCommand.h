@@ -2,11 +2,12 @@
 // | File:        SentCommand.h                                                                       |
 // | Description: A command sent earlier, as the server gives it back.                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet/CommandEnvelope.h"
+#include "updraft/fleet/Export.h"
 #include "updraft/fleet/Script.h"
 #include "updraft/model/Account.h"
 #include "updraft/model/Trust.h"

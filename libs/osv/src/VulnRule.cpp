@@ -4,9 +4,9 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Version.h"
-#include "updraft/fleet/Packages.h"
-#include "updraft/fleet/PackageVersion.h"
-#include "updraft/fleet/RuleLanguage.h"
+#include "updraft/rule_lang/Packages.h"
+#include "updraft/rule_lang/PackageVersion.h"
+#include "updraft/rule_lang/RuleLanguage.h"
 
 #include <algorithm>
 

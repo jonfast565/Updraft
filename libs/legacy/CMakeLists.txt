@@ -15,7 +15,7 @@ updraft_add_library(legacy
           src/RegValue.cpp src/Registry.cpp include/updraft/legacy/Computer.h include/updraft/legacy/RegValue.h include/updraft/legacy/Registry.h include/updraft/legacy/Shortcut.h include/updraft/legacy/Setup.h src/setup/InstallLog.cpp src/setup/Leftovers.cpp src/setup/Setup.cpp src/setup/Ground.cpp src/setup/Ground.h src/setup/Trail.cpp include/updraft/legacy/Trail.h
           src/setup/Journal.cpp src/setup/Journal.h src/setup/PackageFile.cpp src/setup/PackageFile.h src/setup/Script.cpp src/setup/Installed.h src/setup/Script.h
           src/setup/ScriptFiles.cpp src/setup/ScriptSystem.cpp src/setup/ScriptRemoval.cpp
-          src/Charset.cpp include/updraft/legacy/Charset.h src/IniReader.cpp src/View.cpp include/updraft/legacy/View.h src/Shelf.cpp include/updraft/legacy/Shelf.h
+ src/IniReader.cpp src/View.cpp include/updraft/legacy/View.h src/Shelf.cpp include/updraft/legacy/Shelf.h
           src/Bars.cpp src/Progress.cpp src/ProgressFile.cpp include/updraft/legacy/Bars.h include/updraft/legacy/Progress.h include/updraft/legacy/ProgressFile.h
           src/Programs.cpp src/Running.cpp include/updraft/legacy/Program.h include/updraft/legacy/Programs.h include/updraft/legacy/Running.h src/SelfService.cpp
           src/setup/MsiSteps.cpp include/updraft/legacy/MsiSteps.h src/OwnInstaller.cpp src/OwnInstaller.h src/OwnFile.cpp include/updraft/legacy/OwnFile.h src/SettingsBook.cpp include/updraft/legacy/SettingsBook.h
@@ -24,9 +24,6 @@ updraft_add_library(legacy
           src/MacBinary.cpp include/updraft/legacy/MacBinary.h
           src/RiscOsFileType.cpp include/updraft/legacy/RiscOsFileType.h src/PackManFiles.cpp include/updraft/legacy/PackManFiles.h
           src/Payload.cpp include/updraft/legacy/Payload.h
-          src/StuffIt.cpp src/Unpacker.cpp include/updraft/legacy/StuffIt.h src/StuffItWriter.cpp include/updraft/legacy/StuffItWriter.h src/stuffit/Archive.cpp src/stuffit/ClassicArchive.cpp src/stuffit/StuffIt5Archive.cpp src/stuffit/Archive.h src/stuffit/PackedFile.h src/stuffit/ForkWriter.cpp src/stuffit/PackedFork.cpp src/stuffit/ForkWriter.h src/stuffit/PackedFork.h
-          src/stuffit/PrefixCode.cpp src/stuffit/PrefixCode.h src/stuffit/Arsenic.h src/stuffit/Huffman.h src/stuffit/Lzw.h src/stuffit/Method13.h src/stuffit/Rle90.h src/stuffit/Stored.h src/stuffit/Huffman.cpp src/stuffit/HuffmanTree.cpp src/stuffit/Lzw.cpp src/stuffit/LzwWords.cpp src/stuffit/Rle90.cpp src/stuffit/Stored.cpp src/stuffit/CodeReader.cpp src/stuffit/Method13.cpp
-          src/stuffit/Method13Tables.h src/stuffit/ArithmeticDecoder.cpp src/stuffit/Arsenic.cpp src/stuffit/BlockReader.cpp src/stuffit/Model.cpp src/stuffit/Runs.cpp src/stuffit/Unsorted.cpp
-          src/Cli.cpp include/updraft/legacy/Cli.h src/Host.cpp include/updraft/legacy/Host.h include/updraft/legacy/RunRequest.h include/updraft/legacy/RunResult.h include/updraft/legacy/Step.h include/updraft/legacy/Stream.h
-  PUBLIC_LIBS Updraft::base Updraft::model Updraft::settings Updraft::fleet Updraft::bundle Updraft::desk Updraft::sealed
+          src/Cli.cpp include/updraft/legacy/Cli.h src/Host.cpp include/updraft/legacy/Host.h include/updraft/legacy/RunRequest.h include/updraft/legacy/RunResult.h include/updraft/legacy/Step.h
+  PUBLIC_LIBS Updraft::stuffit Updraft::base Updraft::model Updraft::settings Updraft::fleet Updraft::bundle Updraft::desk Updraft::sealed
   PRIVATE_LIBS Updraft::live Updraft::sodium Updraft::uds_lang Updraft::uds_runtime Updraft::package)

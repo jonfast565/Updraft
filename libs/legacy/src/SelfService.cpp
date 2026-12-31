@@ -3,8 +3,8 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
-#include "updraft/legacy/Charset.h"
 #include "updraft/model/HelpRequest.h"
+#include "updraft/stuffit/Charset.h"
 
 #include <algorithm>
 #include <cstdio>

@@ -4,12 +4,12 @@
 #include "Parsed.h"
 #include "support/ListOps.h"
 #include "Tok.h"
-#include "updraft/fleet/Completion.h"
-#include "updraft/fleet/Diagnostic.h"
-#include "updraft/fleet/RuleCompletion.h"
-#include "updraft/fleet/RuleLanguage.h"
-#include "updraft/fleet/RuleSchema.h"
-#include "updraft/fleet/Token.h"
+#include "updraft/rule_lang/Completion.h"
+#include "updraft/rule_lang/Diagnostic.h"
+#include "updraft/rule_lang/RuleCompletion.h"
+#include "updraft/rule_lang/RuleLanguage.h"
+#include "updraft/rule_lang/RuleSchema.h"
+#include "updraft/rule_lang/Token.h"
 
 #include <cassert>
 #include <string>

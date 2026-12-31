@@ -5,7 +5,7 @@
 #include "ScriptReader.h"
 #include "updraft/base/Json.h"
 #include "updraft/fleet/ScriptCheck.h"
-#include "updraft/fleet/ScriptLanguages.h"
+#include "updraft/script_text/ScriptLanguages.h"
 
 #include <cctype>
 

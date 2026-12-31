@@ -2,11 +2,11 @@
 // | File:        Answer.h                                                                            |
 // | Description: For old Windows, a server's answer to a web request read as a stream.               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Request.h"
-#include "updraft/legacy/Stream.h"
+#include "updraft/stuffit/Stream.h"
 
 #include <cstdlib>
 #include <winhttp.h>

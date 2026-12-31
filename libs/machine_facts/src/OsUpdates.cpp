@@ -1,8 +1,8 @@
 #include "updraft/machine_facts/OsUpdates.h"
 
 #include "updraft/base/Text.h"
-#include "updraft/fleet/Packages.h"
 #include "updraft/machine_facts/UpdateHolds.h"
+#include "updraft/rule_lang/Packages.h"
 
 #include <chrono>
 #include <set>

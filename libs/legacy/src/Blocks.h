@@ -3,10 +3,10 @@
 // | Description: Hands every block to `use` until the end, an error, or `use` has seen enough        |
 // |              (false).                                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/legacy/Stream.h"
+#include "updraft/stuffit/Stream.h"
 
 #include <functional>
 #include <string_view>

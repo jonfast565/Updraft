@@ -1,7 +1,7 @@
 #include "updraft/fleet_forms/RuleDocument.h"
 
-#include "updraft/fleet/RuleCompletion.h"
 #include "updraft/qt_convert/QtText.h"
+#include "updraft/rule_lang/RuleCompletion.h"
 
 #include <QQuickTextDocument>
 #include <QTextCursor>

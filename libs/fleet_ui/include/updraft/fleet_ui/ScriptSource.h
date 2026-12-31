@@ -4,17 +4,17 @@
 // |              and indentation, the file it is saved in, its draft, and the question about unsaved |
 // |              text.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/code_edit/ScriptDocument.h"
 #include "updraft/code_edit/ScriptText.h"
-#include "updraft/fleet/ScriptLint.h"
-#include "updraft/fleet/ScriptSyntax.h"
-#include "updraft/fleet/ScriptTemplate.h"
-#include "updraft/fleet/ScriptWarning.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/ScriptDrafts.h"
+#include "updraft/script_text/ScriptLint.h"
+#include "updraft/script_text/ScriptSyntax.h"
+#include "updraft/script_text/ScriptTemplate.h"
+#include "updraft/script_text/ScriptWarning.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QPointer>

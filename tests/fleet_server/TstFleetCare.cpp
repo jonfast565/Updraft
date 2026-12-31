@@ -28,12 +28,12 @@
 #include "updraft/base/Url.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandTarget.h"
-#include "updraft/fleet/MachineTags.h"
-#include "updraft/fleet/RuleLanguage.h"
 #include "updraft/fleet/SentCommand.h"
 #include "updraft/fleet/WakePlan.h"
 #include "updraft/model/DiskReport.h"
 #include "updraft/model/EnrolCode.h"
+#include "updraft/rule_lang/MachineTags.h"
+#include "updraft/rule_lang/RuleLanguage.h"
 
 #include <thread>
 

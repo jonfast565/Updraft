@@ -4,10 +4,10 @@
 #include "updraft/code_edit/ScriptText.h"
 #include "updraft/console_core/CommandSender.h"
 #include "updraft/console_core/ConsoleCore.h"
-#include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/fleet_forms/PrivateScripts.h"
 #include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_ui/LimitsText.h"
+#include "updraft/script_text/ScriptLanguages.h"
 
 #include <QClipboard>
 #include <QGuiApplication>

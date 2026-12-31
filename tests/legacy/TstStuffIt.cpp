@@ -1,6 +1,6 @@
 // StuffIt archives: what a real one and each way of packing unpack to, and that anything damaged or odd is refused with
 // a reason.
-#include "../../libs/legacy/src/stuffit/Method13Tables.h"
+#include "../../libs/stuffit/src/stuffit/Method13Tables.h"
 #include "MemorySink.h"
 #include "MemoryStream.h"
 #include "SitBuilder.h"
@@ -8,8 +8,8 @@
 #include "support/Test.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/legacy/Payload.h"
-#include "updraft/legacy/StuffIt.h"
-#include "updraft/legacy/StuffItWriter.h"
+#include "updraft/stuffit/StuffIt.h"
+#include "updraft/stuffit/StuffItWriter.h"
 
 #include <cstring>
 

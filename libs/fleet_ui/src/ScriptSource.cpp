@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/ScriptSource.h"
 
 #include "Indentation.h"
-#include "updraft/fleet/ScriptLanguages.h"
+#include "updraft/script_text/ScriptLanguages.h"
 
 #include <QFile>
 #include <QFileDialog>

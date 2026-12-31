@@ -4,12 +4,12 @@
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/Collect.h"
-#include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/legacy/Config.h"
 #include "updraft/legacy/Product.h"
 #include "updraft/model/EnrolCode.h"
 #include "updraft/model/SettingsKeeper.h"
 #include "updraft/model/Trust.h"
+#include "updraft/script_text/ScriptLanguages.h"
 
 #include <algorithm>
 #include <initializer_list>

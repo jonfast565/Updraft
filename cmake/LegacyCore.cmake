@@ -76,7 +76,7 @@ function(updraft_old_roots target folder)
 endfunction()
 
 # The export headers the main build generates; nothing is exported here.
-foreach(_lib IN ITEMS base model fleet package bundle legacy uds_lang uds_runtime sealed desk live settings)
+foreach(_lib IN ITEMS base model fleet day_rules script_text rule_lang stuffit package bundle legacy uds_lang uds_runtime sealed desk live settings)
   string(TOUPPER ${_lib} _upper)
   file(WRITE "${_gen}/updraft/${_lib}/Export.h.in" "#pragma once\n#define UPDRAFT_${_upper}_EXPORT\n#define UPDRAFT_${_upper}_NO_EXPORT\n")
   configure_file("${_gen}/updraft/${_lib}/Export.h.in" "${_gen}/updraft/${_lib}/Export.h" COPYONLY)
@@ -95,11 +95,23 @@ foreach(_f IN ITEMS AcceptedSerials AccountReport AssignedRecord AssignedSoftwar
   list(APPEND _core "${UPDRAFT_ROOT}/libs/model/src/${_f}.cpp")
 endforeach()
 # How commands are read and checked: the agent's own code.
-foreach(_f IN ITEMS Abilities AccountChange Collect Command CommandCodec CommandField CommandJson Fetch FetchReader JobControl Script ScriptCheck ScriptReader CommandDoor CommandEnvelope CommandSigner CommandVerifier SentCommand SerialsJson VerifiedCommand DayRule MonthDays DayRuleParser DeskEnding DesktopGrant ManageGrant RelayTicket SessionGrant SessionProof TerminalGrant KeyCombo Keys Macro MacroReader MacroStep BootPlaceholders ExampleNames GuestTools Netboot ProfileCheck ProfileReader ProfilesFile Packages RuleTimes Def ScriptLanguages SealedScript ApprovedBy Approver Rights ScheduledTask TaskBook TaskJson TaskRun TaskSchedule TaskScheduleReader Written UserMessage Words EntryCheck EntryReader Vms Wake)
+foreach(_f IN ITEMS Abilities AccountChange Collect Command CommandCodec CommandField CommandJson Fetch FetchReader JobControl Script ScriptCheck ScriptReader CommandDoor CommandEnvelope CommandSigner CommandVerifier SentCommand SerialsJson VerifiedCommand DeskEnding DesktopGrant ManageGrant RelayTicket SessionGrant SessionProof TerminalGrant KeyCombo Keys Macro MacroReader MacroStep BootPlaceholders ExampleNames GuestTools Netboot ProfileCheck ProfileReader ProfilesFile SealedScript ApprovedBy Approver Rights ScheduledTask TaskBook TaskJson TaskRun TaskSchedule TaskScheduleReader Written UserMessage Words EntryCheck EntryReader Vms Wake)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/fleet/src/${_f}.cpp")
 endforeach()
+foreach(_f IN ITEMS DayRule MonthDays DayRuleParser RuleTimes)
+  list(APPEND _core "${UPDRAFT_ROOT}/libs/day_rules/src/${_f}.cpp")
+endforeach()
+foreach(_f IN ITEMS Def ScriptLanguages)
+  list(APPEND _core "${UPDRAFT_ROOT}/libs/script_text/src/${_f}.cpp")
+endforeach()
+foreach(_f IN ITEMS Packages)
+  list(APPEND _core "${UPDRAFT_ROOT}/libs/rule_lang/src/${_f}.cpp")
+endforeach()
+foreach(_f IN ITEMS Charset StuffIt Unpacker stuffit/Archive stuffit/ClassicArchive stuffit/StuffIt5Archive stuffit/ForkWriter stuffit/PackedFork stuffit/PrefixCode stuffit/Huffman stuffit/HuffmanTree stuffit/Lzw stuffit/LzwWords stuffit/Rle90 stuffit/Stored stuffit/CodeReader stuffit/Method13 stuffit/ArithmeticDecoder stuffit/Arsenic stuffit/BlockReader stuffit/Model stuffit/Runs stuffit/Unsorted)
+  list(APPEND _core "${UPDRAFT_ROOT}/libs/stuffit/src/${_f}.cpp")
+endforeach()
 list(APPEND _core "${UPDRAFT_ROOT}/libs/bundle/src/BundlePack.cpp")
-foreach(_f IN ITEMS OwnInstaller Paths Address Entry Proxy ProxySettings RandomPool Download Host Blocks Files Config Reader Attempt CommandsReader MemberReader MessagesReader ProductReader SelfServiceReader SoftwareReader State StateFile Commands Collector StoredZstd Desk DeskLink DeskSession ScreenTiles WholeClicks Membership CentralSettings Release Catalogue Arguments Engine EngineSoftware EngineSystem FileSettings RegistrySettings ServiceSettings SystemSettings Ace NtRights SoftwareIcons Cli OwnFile SettingsBook MacBinary RiscOsFileType PackManFiles Charset IniReader View Shelf Contents HelpText Programs Running Bars Progress ProgressFile SelfService Payload StuffIt Unpacker stuffit/Archive stuffit/ClassicArchive stuffit/StuffIt5Archive stuffit/ForkWriter stuffit/PackedFork stuffit/PrefixCode stuffit/Huffman stuffit/HuffmanTree stuffit/Lzw stuffit/LzwWords stuffit/Rle90 stuffit/Stored stuffit/CodeReader stuffit/Method13 stuffit/ArithmeticDecoder stuffit/Arsenic stuffit/BlockReader stuffit/Model stuffit/Runs stuffit/Unsorted)
+foreach(_f IN ITEMS OwnInstaller Paths Address Entry Proxy ProxySettings RandomPool Download Host Blocks Files Config Reader Attempt CommandsReader MemberReader MessagesReader ProductReader SelfServiceReader SoftwareReader State StateFile Commands Collector StoredZstd Desk DeskLink DeskSession ScreenTiles WholeClicks Membership CentralSettings Release Catalogue Arguments Engine EngineSoftware EngineSystem FileSettings RegistrySettings ServiceSettings SystemSettings Ace NtRights SoftwareIcons Cli OwnFile SettingsBook MacBinary RiscOsFileType PackManFiles IniReader View Shelf Contents HelpText Programs Running Bars Progress ProgressFile SelfService Payload)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/legacy/src/${_f}.cpp")
 endforeach()
 foreach(_f IN ITEMS RegValue Registry setup/InstallLog setup/Leftovers setup/Setup setup/Ground setup/Trail setup/Journal setup/PackageFile setup/Script setup/ScriptFiles setup/ScriptSystem setup/ScriptRemoval InstallerBox JoinFile setup/ClientFolder setup/MsiSteps setup/Installation setup/Removal setup/SetupWork)
@@ -137,7 +149,7 @@ configure_file("${UPDRAFT_ROOT}/cmake/updraft_version.h.in" "${_version}/updraft
 target_compile_definitions(updraft_legacy_core PRIVATE UPDRAFT_SETTINGS_PLAIN)
 target_include_directories(updraft_legacy_core PUBLIC "${UPDRAFT_ROOT}/libs/base/include" "${UPDRAFT_ROOT}/libs/model/include"
   "${UPDRAFT_ROOT}/libs/legacy/include" "${UPDRAFT_ROOT}/libs/settings/include"
-  "${UPDRAFT_ROOT}/libs/fleet/include" "${UPDRAFT_ROOT}/libs/bundle/include" "${UPDRAFT_ROOT}/libs/package/include" "${UPDRAFT_ROOT}/libs/uds_lang/include" "${UPDRAFT_ROOT}/libs/uds_runtime/include" "${UPDRAFT_ROOT}/libs/legacy/cross" "${_gen}"
+  "${UPDRAFT_ROOT}/libs/fleet/include" "${UPDRAFT_ROOT}/libs/day_rules/include" "${UPDRAFT_ROOT}/libs/script_text/include" "${UPDRAFT_ROOT}/libs/rule_lang/include" "${UPDRAFT_ROOT}/libs/stuffit/include" "${UPDRAFT_ROOT}/libs/bundle/include" "${UPDRAFT_ROOT}/libs/package/include" "${UPDRAFT_ROOT}/libs/uds_lang/include" "${UPDRAFT_ROOT}/libs/uds_runtime/include" "${UPDRAFT_ROOT}/libs/legacy/cross" "${_gen}"
   "${UPDRAFT_ROOT}/libs/sealed/include" "${UPDRAFT_ROOT}/libs/live/include" "${UPDRAFT_ROOT}/libs/desk/include" "${_version}")
 target_link_libraries(updraft_legacy_core PUBLIC legacy_sodium legacy_utf8proc legacy_mbedtls legacy_zlib)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")

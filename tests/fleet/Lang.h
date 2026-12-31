@@ -3,17 +3,17 @@
 // | Description: The compliance rule language behind plain types of the tests: parse, tokenize,      |
 // |              print and complete.                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Compl.h"
 #include "Diag.h"
 #include "Parsed.h"
 #include "Tok.h"
-#include "updraft/fleet/Diagnostic.h"
-#include "updraft/fleet/FieldType.h"
-#include "updraft/fleet/RuleLanguage.h"
-#include "updraft/fleet/RuleSchema.h"
+#include "updraft/rule_lang/Diagnostic.h"
+#include "updraft/rule_lang/FieldType.h"
+#include "updraft/rule_lang/RuleLanguage.h"
+#include "updraft/rule_lang/RuleSchema.h"
 
 #include <cassert>
 #include <string>

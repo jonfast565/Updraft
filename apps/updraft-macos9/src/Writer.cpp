@@ -2,7 +2,7 @@
 
 #include "Hfs.h"
 #include "MacFolder.h"
-#include "updraft/legacy/StuffIt.h"
+#include "updraft/stuffit/StuffIt.h"
 
 #include <cstdint>
 

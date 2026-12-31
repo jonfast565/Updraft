@@ -2,7 +2,7 @@
 // | File:        Command.h                                                                           |
 // | Description: What a publisher asks a set of agents to do.                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
@@ -16,7 +16,6 @@
 #include "updraft/fleet/Macro.h"
 #include "updraft/fleet/ManageGrant.h"
 #include "updraft/fleet/Netboot.h"
-#include "updraft/fleet/Packages.h"
 #include "updraft/fleet/Script.h"
 #include "updraft/fleet/SessionGrant.h"
 #include "updraft/fleet/TaskSchedule.h"
@@ -24,6 +23,7 @@
 #include "updraft/fleet/UserMessage.h"
 #include "updraft/fleet/Vms.h"
 #include "updraft/fleet/Wake.h"
+#include "updraft/rule_lang/Packages.h"
 
 #include <cstdint>
 #include <optional>

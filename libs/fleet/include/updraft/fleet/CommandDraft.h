@@ -3,10 +3,11 @@
 // | Description: A command that somebody without a key proposes, for a person to look at, sign and   |
 // |              send.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/Command.h"
+#include "updraft/fleet/Export.h"
 
 namespace updraft::fleet
 {

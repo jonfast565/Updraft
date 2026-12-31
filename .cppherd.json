@@ -1,5 +1,5 @@
 {
-  "noRanges": ["libs/base/", "libs/bundle/", "libs/desk/", "libs/fleet/", "libs/legacy/", "libs/live/", "libs/model/", "libs/package/",
+  "noRanges": ["libs/base/", "libs/bundle/", "libs/desk/", "libs/fleet/", "libs/rule_lang/", "libs/script_text/", "libs/day_rules/", "libs/legacy/", "libs/stuffit/", "libs/live/", "libs/model/", "libs/package/",
                "libs/sealed/", "libs/settings/", "libs/uds_lang/", "libs/uds_runtime/", "apps/updraft9x/", "apps/updraft-macos9/",
                "apps/updraft-macosx/"],
   "folders": [
@@ -45,7 +45,7 @@
     "libs/desk/src/linux/X11Desktop.cpp": "built for this system only, in place of the other ones",
     "libs/fleet/src/NewCopies.cpp": "the programs for old systems have no random source fit for this and are built without it",
     "libs/fleet/src/NewSession.cpp": "the programs for old systems have no random source fit for this and are built without it",
-    "libs/fleet/src/ScriptPrograms.cpp": "needs std::filesystem, which old systems don't have",
+    "libs/script_text/src/ScriptPrograms.cpp": "needs std::filesystem, which old systems don't have",
     "libs/legacy/src/EngineSoftware.cpp": "a part of a very large class, by subject; it should become a class of its own",
     "libs/legacy/src/EngineSystem.cpp": "a part of a very large class, by subject; it should become a class of its own",
     "libs/legacy/src/SelfService.cpp": "a part of a very large class, by subject; it should become a class of its own",
@@ -87,8 +87,8 @@
     "libs/fleet/src/Command.cpp": "CommandJson",
     "libs/fleet/src/CommandSigner.cpp": "CommandRefusal",
     "libs/fleet/src/Macro.cpp": "MacroText",
-    "libs/fleet/src/RuleEngine.cpp": "RuleChecks",
-    "libs/fleet/src/ScriptLanguages.cpp": "LanguageText",
+    "libs/rule_lang/src/RuleEngine.cpp": "RuleChecks",
+    "libs/script_text/src/ScriptLanguages.cpp": "LanguageText",
     "libs/fleet_ui/src/ManageLists.cpp": "MachineText",
     "libs/fleet_ui/src/ScriptRun.cpp": "RunText",
     "libs/io/src/Http.cpp": "HeaderList",

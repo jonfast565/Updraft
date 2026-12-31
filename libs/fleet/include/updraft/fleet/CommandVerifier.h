@@ -2,11 +2,12 @@
 // | File:        CommandVerifier.h                                                                   |
 // | Description: Checks a command an agent received: approvals, rights, expiry, serial and target.   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/CommandContext.h"
 #include "updraft/fleet/CommandEnvelope.h"
+#include "updraft/fleet/Export.h"
 #include "updraft/fleet/VerifiedCommand.h"
 
 namespace updraft::fleet

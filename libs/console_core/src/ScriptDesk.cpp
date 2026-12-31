@@ -3,11 +3,11 @@
 #include "updraft/base/Time.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandTarget.h"
-#include "updraft/fleet/ScriptLanguageDef.h"
-#include "updraft/fleet/ScriptLanguages.h"
-#include "updraft/fleet/ScriptLint.h"
 #include "updraft/fleet_forms/MachinesModel.h"
 #include "updraft/rollout/PlanCodec.h"
+#include "updraft/script_text/ScriptLanguageDef.h"
+#include "updraft/script_text/ScriptLanguages.h"
+#include "updraft/script_text/ScriptLint.h"
 
 namespace updraft::fleet_ui
 {

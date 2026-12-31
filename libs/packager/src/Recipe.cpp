@@ -7,10 +7,10 @@
 #include "updraft/base/Version.h"
 #include "updraft/installers/MsiWriter.h"
 #include "updraft/installers/SetupWriter.h"
-#include "updraft/legacy/StuffItWriter.h"
 #include "updraft/mac_apps/SigningIdentity.h"
 #include "updraft/packager/FileName.h"
 #include "updraft/packager/Platforms.h"
+#include "updraft/stuffit/StuffItWriter.h"
 
 #include <algorithm>
 

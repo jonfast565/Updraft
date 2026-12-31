@@ -3,15 +3,15 @@
 #include "FuzzSupport.h"
 #include "support/Test.h"
 #include "updraft/base/Text.h"
-#include "updraft/fleet/ScriptLanguages.h"
-#include "updraft/fleet/ScriptLexer.h"
-#include "updraft/fleet/ScriptLexState.h"
-#include "updraft/fleet/ScriptLint.h"
-#include "updraft/fleet/ScriptSpan.h"
-#include "updraft/fleet/ScriptTemplate.h"
 #include "updraft/results/IgnoreRules.h"
 #include "updraft/results/PlainText.h"
 #include "updraft/results/ResultFile.h"
+#include "updraft/script_text/ScriptLanguages.h"
+#include "updraft/script_text/ScriptLexer.h"
+#include "updraft/script_text/ScriptLexState.h"
+#include "updraft/script_text/ScriptLint.h"
+#include "updraft/script_text/ScriptSpan.h"
+#include "updraft/script_text/ScriptTemplate.h"
 
 using namespace updraft;
 using namespace updraft::fleet;

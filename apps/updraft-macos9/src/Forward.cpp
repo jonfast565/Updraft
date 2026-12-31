@@ -1,6 +1,6 @@
 #include "Forward.h"
 
-#include "updraft/legacy/Stream.h"
+#include "updraft/stuffit/Stream.h"
 
 #include <algorithm>
 #include <Processes.h>

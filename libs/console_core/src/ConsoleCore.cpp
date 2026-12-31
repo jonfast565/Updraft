@@ -28,7 +28,6 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/CommandTarget.h"
 #include "updraft/fleet/CommandVerifier.h"
-#include "updraft/fleet/RuleParser.h"
 #include "updraft/fleet/SentCommand.h"
 #include "updraft/fleet/SerialsJson.h"
 #include "updraft/fleet/VerifiedCommand.h"
@@ -45,6 +44,7 @@
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/qt_convert/QtText.h"
+#include "updraft/rule_lang/RuleParser.h"
 
 #include <QFileDialog>
 #include <QJsonDocument>

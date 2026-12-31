@@ -2,10 +2,10 @@
 // | File:        Winsock.h                                                                           |
 // | Description: TCP through Winsock 1.1, which all Windows versions from 95 on have.                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/legacy/Stream.h"
+#include "updraft/stuffit/Stream.h"
 
 #include <functional>
 #include <memory>

@@ -4,8 +4,8 @@
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 #include "updraft/fleet/AuditEntry.h"
-#include "updraft/fleet/MachineTags.h"
 #include "updraft/model/MailAddress.h"
+#include "updraft/rule_lang/MachineTags.h"
 
 #include <algorithm>
 #include <set>

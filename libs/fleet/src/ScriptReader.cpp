@@ -9,8 +9,8 @@
 #include "updraft/fleet/CommandCodec.h"
 #include "updraft/fleet/Script.h"
 #include "updraft/fleet/ScriptCheck.h"
-#include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/model/SealedLetter.h"
+#include "updraft/script_text/ScriptLanguages.h"
 
 #include <algorithm>
 #include <cctype>

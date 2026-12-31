@@ -3,7 +3,7 @@
 // | Description: Windows 3.1 to Me (updraft9x.exe) and NT 3.1 to 8.1 (updraftnt.exe): programs       |
 // |              through CreateProcess, scripts through COMMAND.COM or, from NT on, cmd.exe.         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "NtFeatures.h"
@@ -14,7 +14,7 @@
 #include "updraft/legacy/RunRequest.h"
 #include "updraft/legacy/RunResult.h"
 #include "updraft/legacy/Step.h"
-#include "updraft/legacy/Stream.h"
+#include "updraft/stuffit/Stream.h"
 #include "WinComputer.h"
 #include "WinScreen.h"
 #include "WinSystem.h"

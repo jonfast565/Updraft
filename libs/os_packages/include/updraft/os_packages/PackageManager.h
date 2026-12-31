@@ -3,13 +3,13 @@
 // | Description: A package manager of the system: the exact argument lists for what is asked of it,  |
 // |              and how its answers are read.                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Environment.h"
-#include "updraft/fleet/PackageRef.h"
 #include "updraft/os_packages/Export.h"
 #include "updraft/os_packages/WaitingUpdates.h"
+#include "updraft/rule_lang/PackageRef.h"
 
 #include <optional>
 #include <set>

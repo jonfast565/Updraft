@@ -1,7 +1,7 @@
 #include "updraft/code_edit/ScriptLanguage.h"
 
 #include "updraft/code_edit/CodeLanguage.h"
-#include "updraft/fleet/ScriptLanguages.h"
+#include "updraft/script_text/ScriptLanguages.h"
 
 #include <QRegularExpression>
 #include <QSet>

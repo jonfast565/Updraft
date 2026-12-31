@@ -3,11 +3,11 @@
 // | Description: Web addresses through WinHTTP, which Windows 2000 SP3, XP SP1 and later have:       |
 // |              https, and the proxy that a setup script names.                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Host.h"
-#include "updraft/legacy/Stream.h"
+#include "updraft/stuffit/Stream.h"
 
 #include <cstdint>
 #include <memory>

@@ -2,10 +2,11 @@
 // | File:        ScreenTiles.h                                                                       |
 // | Description: Which parts of the screen changed since they were sent, packed for the viewer.      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/RunTiles.h"
+#include "updraft/legacy/Export.h"
 #include "updraft/legacy/Screen.h"
 
 #include <array>

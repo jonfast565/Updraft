@@ -14,8 +14,8 @@
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 #include "updraft/fleet/Fetch.h"
-#include "updraft/fleet/Packages.h"
 #include "updraft/fleet/Script.h"
+#include "updraft/rule_lang/Packages.h"
 #include "Vm.h"
 
 #include <algorithm>

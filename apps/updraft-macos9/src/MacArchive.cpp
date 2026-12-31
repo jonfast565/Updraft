@@ -4,8 +4,8 @@
 #include "MacFile.h"
 #include "MacFolder.h"
 #include "MacSystem.h"
-#include "updraft/legacy/Charset.h"
 #include "updraft/legacy/Progress.h"
+#include "updraft/stuffit/Charset.h"
 #include "Writer.h"
 
 namespace updraft::macos9

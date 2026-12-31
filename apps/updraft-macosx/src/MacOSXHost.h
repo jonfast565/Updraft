@@ -3,7 +3,7 @@
 // | Description: Mac OS X on PowerPC and Intel: packages through installer, applications from        |
 // |              StuffIt archives and disk images, shell scripts and AppleScripts.                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "MacOSXComputer.h"
@@ -15,7 +15,7 @@
 #include "updraft/legacy/RunRequest.h"
 #include "updraft/legacy/RunResult.h"
 #include "updraft/legacy/Step.h"
-#include "updraft/legacy/Stream.h"
+#include "updraft/stuffit/Stream.h"
 
 #include <memory>
 #include <string>

@@ -3,12 +3,12 @@
 // | Description: What the editor has to know about a language: how a line is coloured, what comments |
 // |              it out, and what goes on from what is typed.                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/code_edit/Export.h"
-#include "updraft/fleet/ScriptLexState.h"
-#include "updraft/fleet/ScriptSpan.h"
+#include "updraft/script_text/ScriptLexState.h"
+#include "updraft/script_text/ScriptSpan.h"
 
 #include <QString>
 #include <QStringList>

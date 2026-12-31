@@ -10,11 +10,11 @@
 #include "ScriptWorld.h"
 #include "updraft/console_core/ScriptDesk.h"
 #include "updraft/console_core/ScriptOrigin.h"
-#include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/fleet_forms/PrivateScripts.h"
 #include "updraft/fleet_forms/SessionController.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/quick_style/Engine.h"
+#include "updraft/script_text/ScriptLanguages.h"
 
 #include <QClipboard>
 #include <QElapsedTimer>

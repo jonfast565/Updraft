@@ -2,8 +2,8 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/legacy/CentralSettings.h"
-#include "updraft/legacy/Charset.h"
 #include "updraft/model/HelpRequest.h"
+#include "updraft/stuffit/Charset.h"
 
 #include <algorithm>
 #include <chrono>

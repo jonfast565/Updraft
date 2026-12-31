@@ -3,8 +3,8 @@
 #include "List.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/MachineCategories.h"
-#include "updraft/fleet/MachineTags.h"
-#include "updraft/fleet/RuleEngine.h"
+#include "updraft/rule_lang/MachineTags.h"
+#include "updraft/rule_lang/RuleEngine.h"
 
 #include <algorithm>
 #include <cctype>

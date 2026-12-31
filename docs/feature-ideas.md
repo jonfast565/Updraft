@@ -220,7 +220,7 @@ P2b's WebSocket rung. Build A first; it is part of the same path.
 - **Facts:** `security.disk_encryption` (FileVault via `fdesetup status`, BitLocker, LUKS), `security.firewall`,
   `security.sip`/`gatekeeper` (macOS), `security.secure_boot`, `os.updates_pending`, `os.reboot_pending`, `os.last_boot`.
   Each is `on`, `off` or `unknown`; unknown is never a pass.
-- **Builds on:** `libs/fleet/RuleSchema` (then regenerate the table with `updraftctl fleet rules reference`),
+- **Builds on:** `libs/rule_lang/RuleSchema` (then regenerate the table with `updraftctl fleet rules reference`),
   `TelemetryCollector.cpp`, `base::SystemStats`, `ComplianceDesk`.
 - **Privacy:** scalars only, but posture tells an attacker where to aim. Put it behind its own opt-in,
   `report.posture`, and document it.

@@ -14,14 +14,14 @@
 #include "updraft/db/Transaction.h"
 #include "updraft/fleet/ApprovedBy.h"
 #include "updraft/fleet/Approver.h"
-#include "updraft/fleet/MachineTags.h"
 #include "updraft/fleet/Presence.h"
 #include "updraft/fleet/PresenceClassifier.h"
 #include "updraft/fleet/Rights.h"
-#include "updraft/fleet/RuleEngine.h"
-#include "updraft/fleet/RuleParser.h"
 #include "updraft/model/ComputerDetails.h"
 #include "updraft/model/KeyFingerprint.h"
+#include "updraft/rule_lang/MachineTags.h"
+#include "updraft/rule_lang/RuleEngine.h"
+#include "updraft/rule_lang/RuleParser.h"
 
 #include <algorithm>
 #include <set>

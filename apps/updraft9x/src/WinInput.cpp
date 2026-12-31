@@ -4,7 +4,7 @@
 #include "SystemDll.h"
 #include "updraft/desk/KeyMap.h"
 #include "updraft/desk/WheelNotches.h"
-#include "updraft/legacy/Charset.h"
+#include "updraft/stuffit/Charset.h"
 
 #include <cmath>
 #include <vector>

@@ -845,7 +845,7 @@ How it works: [central-control.md](central-control.md#at-the-computer).
   key-making code gets in (`check_no_keys.py`).
 - **Reports over plain HTTP** are encrypted and signed (`SealedPost`). An onlooker sees which key talks to the server, when, and how much. There is no forward secrecy: whoever gets hold of the machine's or the server's private key can read what was recorded.
 - **Anyone at the computer can copy that key** on Windows 95 to Me and Mac OS 9, which have no file permissions. It speaks for that one machine. On Windows 2000 to 7 and Mac OS X only administrators, the system and the account that made it can read it. The same goes for `config.jsn` as long as the code is in it.
-- **Archives and disk images.** They are opened only after signature, size and SHA-256 were checked. The StuffIt reader is our own code (`libs/legacy/src/stuffit`): it takes sizes, names and offsets as untrusted,
+- **Archives and disk images.** They are opened only after signature, size and SHA-256 were checked. The StuffIt reader is our own code (`libs/stuffit`): it takes sizes, names and offsets as untrusted,
   allows no path separators, `..` or links, writes only new files below one empty folder, stops at 20,000 entries or 2 GB, and is fuzzed (`tst_fuzz_legacy`, also run with memory checks). A disk image is opened by the
   system's `hdiutil`, read-only and hidden, and so by the system's own file system code. What is installed belongs to root, nobody else may write to it, and set-user-ID bits are taken off. Something else under
   the same name is never replaced, and no licence is agreed to for anybody.

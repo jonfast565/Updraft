@@ -1,6 +1,6 @@
 #include "Blocks.h"
 
-#include "updraft/legacy/Stream.h"
+#include "updraft/stuffit/Stream.h"
 
 #include <functional>
 #include <string_view>

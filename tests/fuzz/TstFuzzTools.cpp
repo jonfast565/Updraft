@@ -1,11 +1,11 @@
 #include "FuzzSupport.h"
 #include "support/Test.h"
 #include "updraft/agent_work/PackageRunner.h"
-#include "updraft/fleet/Packages.h"
 #include "updraft/os_packages/Apt.h"
 #include "updraft/os_packages/Dnf.h"
 #include "updraft/os_packages/PackageManagers.h"
 #include "updraft/os_packages/Pkgman.h"
+#include "updraft/rule_lang/Packages.h"
 #include "updraft/uds/PackagedFiles.h"
 
 #include <string>

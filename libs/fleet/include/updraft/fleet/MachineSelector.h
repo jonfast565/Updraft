@@ -4,13 +4,13 @@
 // |              any of these tags (a category's value is one), in any of these smart groups, or     |
 // |              named; and never those in `except`.                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/fleet/Export.h"
 #include "updraft/fleet/SmartGroups.h"
-#include "updraft/fleet/Verdict.h"
+#include "updraft/rule_lang/Verdict.h"
 
 #include <optional>
 #include <set>

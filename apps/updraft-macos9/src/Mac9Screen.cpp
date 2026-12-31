@@ -6,7 +6,7 @@
 #include "Question.h"
 #include "updraft/base/Text.h"
 #include "updraft/desk/Rect.h"
-#include "updraft/legacy/Charset.h"
+#include "updraft/stuffit/Charset.h"
 
 #include <LowMem.h>
 #include <algorithm>

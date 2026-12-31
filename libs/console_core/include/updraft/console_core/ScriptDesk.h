@@ -3,7 +3,7 @@
 // | Description: Runs what the script editor asks for: confirm once, build the command, hand it to   |
 // |              the console's one way of approving and sending, and follow it.                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/Export.h"
@@ -12,10 +12,10 @@
 #include "updraft/console_core/ScriptReach.h"
 #include "updraft/console_core/ScriptRunRequest.h"
 #include "updraft/console_core/ScriptRuns.h"
-#include "updraft/fleet/RuleFix.h"
-#include "updraft/fleet/ScriptWarning.h"
 #include "updraft/fleet_forms/PrivateScripts.h"
 #include "updraft/rollout/Plan.h"
+#include "updraft/rule_lang/RuleFix.h"
+#include "updraft/script_text/ScriptWarning.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QPointer>

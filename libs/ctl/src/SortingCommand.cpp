@@ -4,8 +4,8 @@
 #include "FleetProfile.h"
 
 #include "updraft/fleet/MachineCategories.h"
-#include "updraft/fleet/MachineTags.h"
 #include "updraft/fleet/SmartGroups.h"
+#include "updraft/rule_lang/MachineTags.h"
 
 #include <iostream>
 

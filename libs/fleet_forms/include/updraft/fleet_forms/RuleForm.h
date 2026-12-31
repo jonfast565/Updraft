@@ -2,16 +2,16 @@
 // | File:        RuleForm.h                                                                          |
 // | Description: A compliance rule as fields, or as text in the rule language, and what fixes it.    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/code_edit/ScriptDocument.h"
 #include "updraft/code_edit/ScriptText.h"
-#include "updraft/fleet/Packages.h"
-#include "updraft/fleet/ResolvedField.h"
-#include "updraft/fleet/RuleOp.h"
 #include "updraft/fleet_forms/Export.h"
 #include "updraft/fleet_forms/RowsModel.h"
+#include "updraft/rule_lang/Packages.h"
+#include "updraft/rule_lang/ResolvedField.h"
+#include "updraft/rule_lang/RuleOp.h"
 
 #include <QJsonArray>
 #include <QJsonObject>

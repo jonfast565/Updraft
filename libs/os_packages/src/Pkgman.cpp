@@ -2,7 +2,7 @@
 
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
-#include "updraft/fleet/Packages.h"
+#include "updraft/rule_lang/Packages.h"
 
 namespace updraft::os_packages
 {

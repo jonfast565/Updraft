@@ -3,13 +3,14 @@
 // | Description: The outcome of checking a received command: the command and who approved it, or why |
 // |              it was refused.                                                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/fleet/ApprovedBy.h"
 #include "updraft/fleet/Approver.h"
 #include "updraft/fleet/Command.h"
+#include "updraft/fleet/Export.h"
 
 namespace updraft::fleet
 {

@@ -3,10 +3,10 @@
 // | Description: Keeps what is unpacked from a StuffIt archive in memory, with a disk that can fill  |
 // |              up.                                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/legacy/StuffIt.h"
+#include "updraft/stuffit/StuffIt.h"
 
 #include <map>
 #include <memory>

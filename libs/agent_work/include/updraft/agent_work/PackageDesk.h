@@ -4,7 +4,7 @@
 // |              that are such packages: the runner of the package manager, while the owner allows   |
 // |              it, and what it keeps in the state database.                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent_config/AgentConfig.h"
@@ -15,8 +15,8 @@
 #include "updraft/agent_work/PackageProducts.h"
 #include "updraft/agent_work/PackageRunner.h"
 #include "updraft/fleet/Command.h"
-#include "updraft/fleet/Packages.h"
 #include "updraft/io/Scheduler.h"
+#include "updraft/rule_lang/Packages.h"
 
 #include <functional>
 #include <memory>

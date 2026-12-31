@@ -3,14 +3,14 @@
 // | Description: "This machine may fail this rule until then, because ...": it turns a Fail into     |
 // |              Excepted, which is still not a pass.                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
-#include "updraft/fleet/ComplianceRule.h"
 #include "updraft/fleet/Export.h"
-#include "updraft/fleet/Finding.h"
+#include "updraft/rule_lang/ComplianceRule.h"
+#include "updraft/rule_lang/Finding.h"
 
 #include <string>
 #include <string_view>

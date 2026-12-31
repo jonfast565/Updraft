@@ -2,7 +2,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/fleet/AuditEntry.h"
-#include "updraft/fleet/RuleParser.h"
+#include "updraft/rule_lang/RuleParser.h"
 
 namespace updraft::fleet
 {

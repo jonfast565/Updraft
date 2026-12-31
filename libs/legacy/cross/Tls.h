@@ -3,12 +3,12 @@
 // | Description: https on a system that has none, or only one too old for today's servers: TLS 1.2   |
 // |              (Mbed TLS) over any plain connection.                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Host.h"
 #include "updraft/legacy/RandomPool.h"
-#include "updraft/legacy/Stream.h"
+#include "updraft/stuffit/Stream.h"
 
 #include <cstdint>
 #include <functional>

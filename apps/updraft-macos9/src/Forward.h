@@ -2,10 +2,10 @@
 // | File:        Forward.h                                                                           |
 // | Description: Reads a file from front to back, keeping count.                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/legacy/Stream.h"
+#include "updraft/stuffit/Stream.h"
 
 #include <algorithm>
 #include <memory>

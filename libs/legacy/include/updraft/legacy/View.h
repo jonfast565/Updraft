@@ -3,15 +3,15 @@
 // | Description: What the small clients' windows show, worded like the Qt agent's (libs/ui): a       |
 // |              status, and the tabs Updates, History and This computer.                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/legacy/Charset.h"
 #include "updraft/legacy/Engine.h"
 #include "updraft/legacy/Export.h"
 #include "updraft/legacy/ProductStatus.h"
 #include "updraft/legacy/SoftwareStatus.h"
 #include "updraft/model/SoftwareOffer.h"
+#include "updraft/stuffit/Charset.h"
 
 #include <string>
 #include <string_view>

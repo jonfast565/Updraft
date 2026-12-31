@@ -1,11 +1,11 @@
 #include "McpEdits.h"
 
 #include "updraft/base/Crypto.h"
-#include "updraft/fleet/RuleLanguage.h"
-#include "updraft/fleet/RuleParser.h"
-#include "updraft/fleet/RuleSchema.h"
 #include "updraft/model/Catalog.h"
 #include "updraft/model/SettingsSchema.h"
+#include "updraft/rule_lang/RuleLanguage.h"
+#include "updraft/rule_lang/RuleParser.h"
+#include "updraft/rule_lang/RuleSchema.h"
 
 #include <algorithm>
 #include <map>

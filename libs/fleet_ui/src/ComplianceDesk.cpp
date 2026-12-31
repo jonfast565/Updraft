@@ -3,8 +3,6 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/ScratchDir.h"
 #include "updraft/console_core/ServerCalls.h"
-#include "updraft/fleet/RuleLanguage.h"
-#include "updraft/fleet/RuleParser.h"
 #include "updraft/fleet_forms/ChartItem.h"
 #include "updraft/fleet_forms/MachinesModel.h"
 #include "updraft/fleet_forms/QtFleetClient.h"
@@ -15,6 +13,8 @@
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/qt_convert/QtText.h"
 #include "updraft/results/FleetCsv.h"
+#include "updraft/rule_lang/RuleLanguage.h"
+#include "updraft/rule_lang/RuleParser.h"
 
 #include <QClipboard>
 #include <QFile>

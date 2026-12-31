@@ -3,9 +3,10 @@
 // | Description: Which machine sends which Wake-on-LAN packets, worked out from the fleet server's   |
 // |              answer to GET /admin/wake.                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/fleet/Export.h"
 #include "updraft/fleet/Wake.h"
 
 #include <string>

@@ -2,10 +2,10 @@
 // | File:        Socket.h                                                                            |
 // | Description: A connection that lets the other tasks of the desktop go on while it waits.         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/legacy/Stream.h"
+#include "updraft/stuffit/Stream.h"
 
 #include <functional>
 #include <netdb.h>

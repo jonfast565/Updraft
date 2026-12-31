@@ -2,7 +2,7 @@
 // | File:        CommandReview.h                                                                     |
 // | Description: What a second person sees and signs.                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -10,6 +10,7 @@
 #include "updraft/fleet/CommandContext.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/CommandVerifier.h"
+#include "updraft/fleet/Export.h"
 #include "updraft/fleet/SentCommand.h"
 #include "updraft/fleet/SerialsJson.h"
 #include "updraft/fleet/VerifiedCommand.h"

@@ -120,13 +120,15 @@ still untested (see "Not verified" below).
 | `libs/vm_hosts` | what runs virtual machines behind one interface (`VmHost`): Fusion, UTM, libvirt, Hyper-V, Tart, VirtualBox, Proxmox and QEMU, a class each |
 | `apps/updraft-swap`, `libs/swap` | self-update helper: installs the agent's own package after it exits, confirms or rolls back, resumable |
 | `apps/updraft` | tray / menu-bar app + main window |
-| `libs/fleet` (rules) | compliance rules as JSON or as the typed [rule language](docs/rule-language.md): schema, strict parser, completion |
+| `libs/rule_lang` | compliance rules as JSON or as the typed [rule language](docs/rule-language.md): schema, strict parser, completion |
+| `libs/script_text`, `libs/day_rules` | the text of scripts (languages, colours, templates, lint); [schedules in words](docs/schedule-rules.md) |
+| `libs/stuffit` | StuffIt archives of old Macs |
 | `libs/notify` | desktop notifications decided in one place (`notify::Gate`, standard C++): categories, mute, de-duplication, a rate cap, grouping; the Qt `Notifier` (in `ui_style`) wraps it; delivered by `ui_style::TraySink` (system tray: native on macOS and Windows, D-Bus on Linux) |
 | `libs/legacy`, `apps/updraft9x`, `apps/updraft-macos9`, `apps/updraft-macosx`, `apps/updraft-riscos` | small clients for [old systems](docs/old-systems.md): Windows 3.1 to Me, NT 3.1 to 8.1, System 6 to Mac OS 9 (68K and PowerPC), Mac OS X on PowerPC and Intel, RISC OS 5. They read an approved update folder (also over HTTPS, HTTP and gopher), install Updraft packages and run installers and scripts, on Macs also install applications from `.sit` and `.dmg`, each with a window of its system's own controls; no Qt |
 | `apps/updraft-icongen` | build-time helper: renders the brand mark into `Updraft.icns` (macOS bundle icon); `--preview <png>` draws every glyph |
 | `apps/updraft-setup` | installer runtime (wizard or `/S` silent), also the SFX stub and the uninstaller |
 | `apps/updraft-activation-server` | license activation server for installers that use `Activation` (approved answers, seats, expiry, revocation; admin and fault-injection API for tests; links no Qt) |
-| `libs/fleet` | fleet model: presence (online/stale/offline), compliance rules + engine, approved agent commands (Ed25519), who may approve them, second approvals and their review |
+| `libs/fleet` | fleet model: presence (online/stale/offline), approved agent commands (Ed25519), who may approve them, second approvals and their review |
 | `libs/rollout` | staged rollouts: the plan file, who is in each ring, and the state machine that says whether the next ring may be approved (std C++, no I/O); `libs/publish` approves a ring and stores the plans |
 | `libs/results` | what a push came to on every machine together: outcomes, groups of equal output, a table of values, text/CSV/JSON (std C++; the console and `updraftctl` share it) |
 | `apps/updraft-fleet-server`, `libs/fleet_server` | collects agents' job reports, snapshots and telemetry (SQLite); answers `updraftctl fleet status` and the fleet console API |
@@ -404,7 +406,7 @@ history (500 points per metric) and serves the console: `GET /admin/machines` (`
 and a disk pie from the latest facts. `GET /admin/jobs[?machine=<id>]` lists what approved commands ran (state, exit code,
 checks, interpreter) and `GET /admin/commands/<id>/script` returns a run-script's text as the server stored it; the
 server cannot verify it (it holds no key), so the console says whether the text is one it approved itself or only the server's copy.
-Compliance rules (`libs/fleet`) are admin-edited
+Compliance rules (`libs/rule_lang`) are admin-edited
 `{id, title, fact, op, value, host_group?}` with `eq ne lt le gt ge version_ge version_lt present absent`; agents report
 facts, never verdicts, and a fact the machine did not report is **Unknown**, never a pass. Machines are Online, Stale (3 check
 intervals without a report) or Offline (10).

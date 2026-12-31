@@ -7,11 +7,11 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
-#include "updraft/fleet/Diagnostic.h"
-#include "updraft/fleet/RuleLanguage.h"
-#include "updraft/fleet/RuleParser.h"
-#include "updraft/fleet/RuleSchema.h"
 #include "updraft/osv/VulnRule.h"
+#include "updraft/rule_lang/Diagnostic.h"
+#include "updraft/rule_lang/RuleLanguage.h"
+#include "updraft/rule_lang/RuleParser.h"
+#include "updraft/rule_lang/RuleSchema.h"
 
 #include <algorithm>
 #include <filesystem>

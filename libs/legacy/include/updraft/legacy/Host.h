@@ -2,12 +2,11 @@
 // | File:        Host.h                                                                              |
 // | Description: What the engine needs from the system it runs on.                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
 #include "updraft/legacy/Address.h"
-#include "updraft/legacy/Charset.h"
 #include "updraft/legacy/Export.h"
 #include "updraft/legacy/Paths.h"
 #include "updraft/legacy/Proxy.h"
@@ -15,9 +14,10 @@
 #include "updraft/legacy/RunRequest.h"
 #include "updraft/legacy/RunResult.h"
 #include "updraft/legacy/Step.h"
-#include "updraft/legacy/Stream.h"
 #include "updraft/model/ComputerDetails.h"
 #include "updraft/model/InstallerSpec.h"
+#include "updraft/stuffit/Charset.h"
+#include "updraft/stuffit/Stream.h"
 
 #include <cstdint>
 #include <cstdio>

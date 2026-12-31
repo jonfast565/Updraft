@@ -2,11 +2,11 @@
 // | File:        ScriptText.h                                                                        |
 // | Description: Between a script's bytes and the editor's text.                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/code_edit/Export.h"
-#include "updraft/fleet/ScriptLanguageDef.h"
+#include "updraft/script_text/ScriptLanguageDef.h"
 
 #include <QByteArray>
 #include <QString>

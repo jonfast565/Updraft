@@ -3,14 +3,14 @@
 // | Description: Colours the rule language from the schema: keywords, the object and field of a      |
 // |              path, operators, values and units, and underlines what the strict parser refuses.   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet/Diagnostic.h"
-#include "updraft/fleet/Token.h"
 #include "updraft/fleet_forms/Export.h"
 #include "updraft/fleet_forms/RuleSpan.h"
 #include "updraft/fleet_forms/RuleToken.h"
+#include "updraft/rule_lang/Diagnostic.h"
+#include "updraft/rule_lang/Token.h"
 
 #include <QList>
 #include <QMap>

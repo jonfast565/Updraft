@@ -2,12 +2,12 @@
 // | File:        Writer.h                                                                            |
 // | Description: Writes what is in an archive below one folder.                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "MacFile.h"
 #include "MacFolder.h"
-#include "updraft/legacy/StuffIt.h"
+#include "updraft/stuffit/StuffIt.h"
 
 namespace updraft::macos9
 {

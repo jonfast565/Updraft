@@ -3,13 +3,13 @@
 // | Description: Keeps packages at their version by the package manager's own means, so that the     |
 // |              system's nightly updates leave alone what the policy pins.                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/fleet/PackageRef.h"
 #include "updraft/os_packages/Export.h"
 #include "updraft/os_packages/PackageManager.h"
 #include "updraft/os_packages/PackageQuery.h"
+#include "updraft/rule_lang/PackageRef.h"
 
 #include <optional>
 #include <set>

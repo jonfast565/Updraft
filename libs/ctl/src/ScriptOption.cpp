@@ -3,9 +3,9 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
-#include "updraft/fleet/ScriptLanguages.h"
-#include "updraft/fleet/ScriptLint.h"
-#include "updraft/fleet/ScriptWarning.h"
+#include "updraft/script_text/ScriptLanguages.h"
+#include "updraft/script_text/ScriptLint.h"
+#include "updraft/script_text/ScriptWarning.h"
 
 #include <cstdlib>
 #include <iostream>

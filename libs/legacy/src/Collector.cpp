@@ -1,8 +1,8 @@
 #include "updraft/legacy/Collector.h"
 
 #include "StoredZstd.h"
-#include "updraft/legacy/Charset.h"
 #include "updraft/legacy/Paths.h"
+#include "updraft/stuffit/Charset.h"
 
 #include <algorithm>
 

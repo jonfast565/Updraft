@@ -4,7 +4,7 @@
 #include "FleetProfile.h"
 
 #include "updraft/base/Url.h"
-#include "updraft/fleet/MachineTags.h"
+#include "updraft/rule_lang/MachineTags.h"
 
 #include <iostream>
 #include <map>

@@ -11,11 +11,11 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
-#include "updraft/fleet/PackageVersion.h"
-#include "updraft/fleet/RuleEngine.h"
-#include "updraft/fleet/RuleLanguage.h"
-#include "updraft/fleet/Verdict.h"
 #include "updraft/osv/VulnRule.h"
+#include "updraft/rule_lang/PackageVersion.h"
+#include "updraft/rule_lang/RuleEngine.h"
+#include "updraft/rule_lang/RuleLanguage.h"
+#include "updraft/rule_lang/Verdict.h"
 
 #include <tuple>
 

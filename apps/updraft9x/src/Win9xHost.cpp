@@ -15,7 +15,7 @@
 #include "Win.h"
 #include "Winsock.h"
 #include "updraft/base/Text.h"
-#include "updraft/legacy/Charset.h"
+#include "updraft/stuffit/Charset.h"
 #include "updraft/legacy/Files.h"
 
 #include <algorithm>

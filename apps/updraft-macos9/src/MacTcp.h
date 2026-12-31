@@ -2,10 +2,10 @@
 // | File:        MacTcp.h                                                                            |
 // | Description: TCP through the MacTCP driver, which Mac OS 9 still answers for older programs.     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/legacy/Stream.h"
+#include "updraft/stuffit/Stream.h"
 
 #include <cstdint>
 #include <functional>

@@ -12,8 +12,8 @@
 #include "updraft/agent_run/ScriptRunner.h"
 #include "updraft/fleet/CommandContext.h"
 #include "updraft/fleet/CommandVerifier.h"
-#include "updraft/fleet/ScriptLanguages.h"
-#include "updraft/fleet/ScriptTemplate.h"
+#include "updraft/script_text/ScriptLanguages.h"
+#include "updraft/script_text/ScriptTemplate.h"
 
 using agenttest::Fixture;
 using fleet::Script;
