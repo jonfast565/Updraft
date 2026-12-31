@@ -1,7 +1,7 @@
 #include "ChangesBench.h"
 
 #include "../../libs/fleet_server/src/FleetServer.h"
-#include "../../libs/fleet_server/src/MachineChanges.h"
+#include "../../libs/server_stores/src/MachineChanges.h"
 #include "Store.h"
 
 using namespace updraft;

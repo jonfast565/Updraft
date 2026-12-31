@@ -1,9 +1,13 @@
 # Lint: the fleet server's tables only ever gain columns. Usage: cmake -DSRC=<source> -P schema_lint.cmake
 # An update that doesn't work is taken back, and then the server before opens the same database (docs/self-update.md).
-file(GLOB_RECURSE files "${SRC}/libs/fleet_server/src/*.cpp" "${SRC}/libs/accounts/*.cpp")
-if(NOT files)
-  message(SEND_ERROR "no sources of the server found")
-endif()
+set(files)
+foreach(library fleet_server server_stores accounts)
+  file(GLOB_RECURSE own "${SRC}/libs/${library}/*.cpp")
+  if(NOT own)
+    message(SEND_ERROR "no sources of libs/${library} found")
+  endif()
+  list(APPEND files ${own})
+endforeach()
 foreach(f IN LISTS files)
   file(STRINGS "${f}" lines REGEX "DROP (TABLE|COLUMN)|RENAME (TO|COLUMN)|ALTER TABLE")
   foreach(line IN LISTS lines)

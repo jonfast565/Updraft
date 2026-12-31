@@ -1,6 +1,6 @@
 #include "Relay.h"
 
-#include "../../libs/fleet_server/src/CommandQueue.h"
+#include "../../libs/server_stores/src/CommandQueue.h"
 #include "support/Operator.h"
 #include "support/SealedScripts.h"
 #include "updraft/base/Json.h"

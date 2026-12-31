@@ -1,70 +1,32 @@
 # The fleet server without its main(): collects the agents' reports, serves the console's API, relays approved commands.
 # Standard C++20 only. Static and with its headers beside the sources: only updraft-fleet-server and the tests use it.
 add_library(updraft_fleet_server STATIC
-  src/AbilityStore.cpp
-  src/AbilityStore.h
   src/AccountsApi.cpp
   src/AccountsApi.h
-  src/LastReports.h
-  src/AccountStore.cpp
-  src/AccountStore.h
-  src/AdminTermStore.cpp
-  src/AdminTermStore.h
   src/AlertDesk.cpp
   src/AlertDesk.h
-  src/AlertEvent.h
   src/AlertMessage.cpp
   src/AlertMessage.h
   src/AlertSender.cpp
   src/AlertSender.h
-  src/AlertStore.cpp
-  src/AlertStore.h
   src/Assignments.cpp
   src/Assignments.h
   src/AuditExport.cpp
   src/AuditExport.h
-  src/AuditLog.cpp
-  src/AuditLog.h
   src/AutomationApprover.cpp
   src/AutomationApprover.h
   src/Caller.h
-  src/ClientGrants.cpp
-  src/ClientGrants.h
-  src/CommandDrafts.cpp
-  src/CommandDrafts.h
-  src/CommandQueue.cpp
-  src/CommandQueue.h
-  src/ComplianceHistory.cpp
-  src/ComplianceHistory.h
-  src/DataCopies.cpp
-  src/DataCopies.h
   src/DeskRelay.cpp
   src/DeskRelay.h
-  src/DiskStore.cpp
-  src/DiskStore.h
   src/EventLog.h
-  src/ExceptionStore.cpp
-  src/ExceptionStore.h
   src/FleetCare.cpp
   src/FleetCare.h
-  src/FleetFields.cpp
-  src/FleetFields.h
   src/FleetMetrics.cpp
   src/FleetMetrics.h
   src/FleetServer.cpp
   src/FleetServer.h
-  src/FleetSummary.cpp
-  src/FleetSummary.h
-  src/FleetTrust.cpp
-  src/FleetTrust.h
-  src/FollowedReleases.cpp
-  src/FollowedReleases.h
-  src/ForgottenMachines.cpp
-  src/ForgottenMachines.h
   src/HelpDesk.cpp
   src/HelpDesk.h
-  src/HelpStore.cpp
-  src/HelpStore.h
   src/Housekeeper.cpp
   src/Housekeeper.h
   src/HousekeepingOptions.cpp
@@ -73,16 +35,10 @@ add_library(updraft_fleet_server STATIC
   src/LiveChannel.cpp
   src/LiveChannel.h
   src/LiveChannelAgent.cpp
-  src/MachineAbout.cpp
-  src/MachineAbout.h
-  src/MachineChanges.cpp
-  src/MachineChanges.h
   src/MachineRegister.cpp
   src/MachineRegister.h
   src/MachineSorting.cpp
   src/MachineSorting.h
-  src/MachineStore.cpp
-  src/MachineStore.h
   src/McpAnswer.cpp
   src/McpAnswer.h
   src/McpDoor.cpp
@@ -101,26 +57,14 @@ add_library(updraft_fleet_server STATIC
   src/OldClients.h
   src/OwnKey.cpp
   src/OwnKey.h
-  src/PendingCommands.cpp
-  src/PendingCommands.h
-  src/Product.cpp
   src/ProofLedger.cpp
   src/ProofLedger.h
   src/ReleaseFollower.cpp
   src/ReleaseFollower.h
-  src/RemovedData.cpp
-  src/RemovedData.h
-  src/ReportStore.cpp
-  src/ReportStore.h
   src/Repository.cpp
   src/Repository.h
-  src/Retention.cpp
-  src/Retention.h
-  src/RetentionPolicy.h
   src/RolloutResults.cpp
   src/RolloutResults.h
-  src/ScheduleList.cpp
-  src/ScheduleList.h
   src/ServerApprover.cpp
   src/ServerApprover.h
   src/ServerConfig.cpp
@@ -129,12 +73,8 @@ add_library(updraft_fleet_server STATIC
   src/SettingsDesk.h
   src/SetupCommand.cpp
   src/SetupCommand.h
-  src/SoftwareStore.cpp
-  src/SoftwareStore.h
   src/SystemLog.cpp
   src/SystemLog.h
-  src/SystemStore.cpp
-  src/SystemStore.h
   src/TrustDesk.cpp
   src/TrustDesk.h
   src/TrustWatch.cpp
@@ -145,13 +85,12 @@ add_library(updraft_fleet_server STATIC
   src/UpdateNews.h
   src/UserCommand.cpp
   src/UserCommand.h
-  src/WakeStore.cpp
-  src/WakeStore.h
   src/Webhook.cpp
   src/Webhook.h
 )
 target_include_directories(updraft_fleet_server PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(updraft_fleet_server PUBLIC
+  updraft_server_stores
   Updraft::base
   Updraft::model
   Updraft::certs

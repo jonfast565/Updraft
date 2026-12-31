@@ -3,12 +3,13 @@
 // | Description: Notices machines that don't get to know who may sign: they refuse a trust file, or  |
 // |              say more than a day after it was published that they still have an older one.       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AlertEvent.h"
 #include "UpdateFolder.h"
 
+#include "updraft/base/Time.h"
 #include "updraft/db/Database.h"
 
 #include <cstdint>

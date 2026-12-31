@@ -196,7 +196,7 @@ P2b's WebSocket rung. Build A first; it is part of the same path.
 - **Value:** the server's database stops growing without limit, and sensitive output doesn't stay forever.
 - **Gap:** "no retention limit yet: old reports are never deleted" (README, "Fleet reports"); script output "does not
   age it out yet" ([SECURITY-AUDIT.md](SECURITY-AUDIT.md)). Only telemetry history is pruned
-  (`libs/fleet_server/src/MachineStore.cpp:85`).
+  (`libs/server_stores/src/MachineStore.cpp`).
 - **Builds on:** `ReportStore.cpp`, `MachineStore.cpp`, `libs/db` (both SQLite and PostgreSQL); a periodic sweep on the
   server's event loop. Flags such as `--keep-output-days`, `--keep-reports-days`, and per-type caps.
 - **Privacy:** an improvement. Default to a short window for output and images.

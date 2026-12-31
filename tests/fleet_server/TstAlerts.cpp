@@ -1,10 +1,10 @@
 // Alerts: when the server raises one and when it ends, who hears of it and when, and that a mail server that is gone
 // neither loses one nor holds anything up. The clock is the suite's; the mail server is on this computer.
-#include "../../libs/fleet_server/src/ExceptionStore.h"
 #include "../../libs/fleet_server/src/FleetServer.h"
-#include "../../libs/fleet_server/src/ForgottenMachines.h"
-#include "../../libs/fleet_server/src/MachineAbout.h"
 #include "../../libs/fleet_server/src/TrustWatch.h"
+#include "../../libs/server_stores/src/ExceptionStore.h"
+#include "../../libs/server_stores/src/ForgottenMachines.h"
+#include "../../libs/server_stores/src/MachineAbout.h"
 #include "../accounts/AccountsServer.h"
 #include "AlertsBench.h"
 #include "Store.h"

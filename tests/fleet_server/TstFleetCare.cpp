@@ -1,14 +1,14 @@
 // Looking after a fleet: finding machines by a condition, on SQLite and (UPDRAFT_TEST_PG_URL) PostgreSQL, through the
 // admin API and with updraftctl.
-#include "../../libs/fleet_server/src/ComplianceHistory.h"
 #include "../../libs/fleet_server/src/FleetCare.h"
 #include "../../libs/fleet_server/src/FleetMetrics.h"
 #include "../../libs/fleet_server/src/FleetServer.h"
-#include "../../libs/fleet_server/src/FleetSummary.h"
-#include "../../libs/fleet_server/src/ForgottenMachines.h"
 #include "../../libs/fleet_server/src/HousekeepingOptions.h"
 #include "../../libs/fleet_server/src/MetricsText.h"
-#include "../../libs/fleet_server/src/WakeStore.h"
+#include "../../libs/server_stores/src/ComplianceHistory.h"
+#include "../../libs/server_stores/src/FleetSummary.h"
+#include "../../libs/server_stores/src/ForgottenMachines.h"
+#include "../../libs/server_stores/src/WakeStore.h"
 #include "../accounts/AccountsServer.h"
 #include "AgeingApi.h"
 #include "Api.h"

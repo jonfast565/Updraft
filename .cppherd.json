@@ -69,7 +69,7 @@
     "tests/gui/support/GuiTestNetwork.h": "stands in for tests/support/TestNetwork.h, whose class has the same name; only one of the two is ever compiled"
   },
   "sharedHelpers": {
-    "libs/fleet_server/src/ReportStore.cpp": "ReportFields",
+    "libs/server_stores/src/ReportStore.cpp": "ReportFields",
     "apps/updraft-macos9/src/MacSystem.cpp": "MacFolders",
     "apps/updraft-macosx/window/PackageGrid.mm": "GridSize",
     "apps/updraft9x/src/NtSystem.cpp": "NtCalls",

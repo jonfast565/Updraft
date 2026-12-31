@@ -1,8 +1,8 @@
 // The relay's side of run-script: output chunks are kept once each, in order, within a cap, and paged with `after`; a
 // final result carries exit code and checks and is never replaced by the "started" result arriving late.
-#include "../../libs/fleet_server/src/CommandQueue.h"
-#include "../../libs/fleet_server/src/MachineStore.h"
-#include "../../libs/fleet_server/src/ReportStore.h"
+#include "../../libs/server_stores/src/CommandQueue.h"
+#include "../../libs/server_stores/src/MachineStore.h"
+#include "../../libs/server_stores/src/ReportStore.h"
 #include "Relay.h"
 #include "support/Operator.h"
 #include "support/Operators.h"

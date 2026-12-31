@@ -3,18 +3,18 @@
 // | Description: The fleet server's stores on one database, SQLite in memory or PostgreSQL, on a     |
 // |              fixed clock.                                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "../../libs/fleet_server/src/AlertStore.h"
 #include "../../libs/fleet_server/src/Assignments.h"
-#include "../../libs/fleet_server/src/AuditLog.h"
-#include "../../libs/fleet_server/src/CommandQueue.h"
 #include "../../libs/fleet_server/src/MachineRegister.h"
-#include "../../libs/fleet_server/src/MachineStore.h"
-#include "../../libs/fleet_server/src/ReportStore.h"
-#include "../../libs/fleet_server/src/Retention.h"
 #include "../../libs/fleet_server/src/SettingsDesk.h"
+#include "../../libs/server_stores/src/AlertStore.h"
+#include "../../libs/server_stores/src/AuditLog.h"
+#include "../../libs/server_stores/src/CommandQueue.h"
+#include "../../libs/server_stores/src/MachineStore.h"
+#include "../../libs/server_stores/src/ReportStore.h"
+#include "../../libs/server_stores/src/Retention.h"
 #include "support/Operator.h"
 #include "support/SealedScripts.h"
 #include "updraft/db/Database.h"
@@ -22,6 +22,12 @@
 #ifdef UPDRAFT_HAVE_POSTGRES
 #include "updraft/db_postgres/PostgresDriver.h"
 #endif
+
+#include "../../libs/server_stores/src/AlertStore.h"
+#include "../../libs/server_stores/src/CommandQueue.h"
+#include "../../libs/server_stores/src/RemovedData.h"
+#include "../../libs/server_stores/src/ReportStore.h"
+#include "../../libs/server_stores/src/Retention.h"
 
 #include <chrono>
 #include <cstdlib>

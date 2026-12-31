@@ -1,6 +1,6 @@
 // The copy of the server's database from before a newer version opens it, and the way back to the version before.
-#include "../../libs/fleet_server/src/DataCopies.h"
-#include "../../libs/fleet_server/src/ReportStore.h"
+#include "../../libs/server_stores/src/DataCopies.h"
+#include "../../libs/server_stores/src/ReportStore.h"
 #include "support/TempDir.h"
 #include "support/Test.h"
 #include "updraft/base/Fs.h"

@@ -1,8 +1,8 @@
 // /mcp of the fleet server: who gets in, what each access key may do, that every endpoint is a tool or left out on
 // /purpose, and what the tools do.
-#include "../../libs/fleet_server/src/CommandDrafts.h"
 #include "../../libs/fleet_server/src/McpAnswer.h"
 #include "../../libs/fleet_server/src/McpDoor.h"
+#include "../../libs/server_stores/src/CommandDrafts.h"
 #include "../fleet_server/ApprovalBench.h"
 #include "support/Answered.h"
 #include "support/CtlSession.h"

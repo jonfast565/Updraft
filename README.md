@@ -130,6 +130,7 @@ still untested (see "Not verified" below).
 | `libs/rollout` | staged rollouts: the plan file, who is in each ring, and the state machine that says whether the next ring may be approved (std C++, no I/O); `libs/publish` approves a ring and stores the plans |
 | `libs/results` | what a push came to on every machine together: outcomes, groups of equal output, a table of values, text/CSV/JSON (std C++; the console and `updraftctl` share it) |
 | `apps/updraft-fleet-server`, `libs/fleet_server` | collects agents' job reports, snapshots and telemetry (SQLite); answers `updraftctl fleet status` and the fleet console API |
+| `libs/server_stores` | the fleet server's tables and what reads them; answers nobody itself |
 | `libs/fleet_client` | async client for the fleet server's admin API on `io::HttpClient` (https, or http on localhost only; polls, caches, reports connection problems; std C++) |
 | `libs/accounts` | who may use the fleet server's admin API: accounts, roles and the endpoint table, sessions, limits, sign-in by password (Argon2id, TOTP) or through an OpenID Connect provider (std C++). See [docs/accounts.md](docs/accounts.md) |
 | `libs/certs` | X.509 certificates with Ed25519 keys: makes the root, issues and checks the others, edits the trust file (std C++, OpenSSL) |

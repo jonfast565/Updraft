@@ -3,7 +3,7 @@
 #include "support/TestAdmin.h"
 
 #include "../../libs/fleet_server/src/FleetServer.h"
-#include "../../libs/fleet_server/src/FleetSummary.h"
+#include "../../libs/server_stores/src/FleetSummary.h"
 #include "Http.h"
 #include "support/FleetServerTest.h"
 #include "support/SealedScripts.h"
