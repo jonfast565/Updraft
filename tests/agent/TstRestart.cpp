@@ -10,6 +10,7 @@
 #include "TestService.h"
 #include "updraft/agent/CommandResult.h"
 #include "updraft/agent/RestartEndpoint.h"
+#include "updraft/agent/WorkControl.h"
 #include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/LocalTime.h"
@@ -506,9 +507,10 @@ public:
             fake(svc);
             REQUIRE_MESSAGE(svc.start(&err), err);
             UPDRAFT_COMPARE(svc.engine().status()["restart"]["command"].asString(), std::string("cmd-1"));
-            UPDRAFT_COMPARE(svc.engine().controlWork(fleet::JobControl::Op::Pause, "cmd-1").refusal,
+            UPDRAFT_COMPARE(svc.engine().work().controlCommand(fleet::JobControl::Op::Pause, "cmd-1").refusal,
                             std::string("not-pausable"));
-            UPDRAFT_COMPARE(svc.engine().controlWork(fleet::JobControl::Op::Stop, "cmd-1").refusal, std::string());
+            UPDRAFT_COMPARE(svc.engine().work().controlCommand(fleet::JobControl::Op::Stop, "cmd-1").refusal,
+                            std::string());
             REQUIRE(!svc.engine().status().contains("restart"));
             UPDRAFT_COMPARE(svc.engine().commands().run({ command("cmd-3") }).code, std::string("queued"));
         }

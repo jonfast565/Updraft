@@ -7,6 +7,7 @@
 #include "support/MacMaker.h"
 #include "TestEngine.h"
 #include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_install/PendingRelease.h"
 #include "updraft/agent_run/AppImage.h"
 #include "updraft/agent_run/ExternalInstaller.h"
 #include "updraft/agent_run/OpenPrograms.h"

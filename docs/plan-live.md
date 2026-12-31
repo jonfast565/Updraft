@@ -10,7 +10,7 @@ and commands keep their one checked way in. The price is one more request per ch
 
 - **Pushes wait for the next report.**
   - Commands arrive only in the reply to `POST /v1/report` (`ReportOutbox::onReply`, `FleetServer::handleReport`).
-  - Agents report every `checkIntervalMinutes`: 240 by default, ±10% jitter (`AgentConfig.h`, `AgentEngine::scheduleNext`). A push, `check-now` included, can therefore wait about 4.4 hours.
+  - Agents report every `checkIntervalMinutes`: 240 by default, ±10% jitter (`AgentConfig.h`, `Rounds::scheduleNext`). A push, `check-now` included, can therefore wait about 4.4 hours.
   - The one fast path is accidental. Every queued record (script output, install-log line, result) flushes the outbox, so a busy agent polls about every 2 s while an idle one polls every 4 h.
 - **Presence and telemetry.**
   - A machine is Stale after 3 intervals (12 h) and Offline after 10 (40 h).

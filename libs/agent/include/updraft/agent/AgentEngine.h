@@ -14,39 +14,20 @@
 #include "updraft/agent/CommandDesk.h"
 #include "updraft/agent/Export.h"
 #include "updraft/agent/MachineAccess.h"
-#include "updraft/agent/Restarter.h"
 #include "updraft/agent/SoftwarePortal.h"
-#include "updraft/agent/SystemRunner.h"
 #include "updraft/agent/Voice.h"
-#include "updraft/agent/WakeSender.h"
 #include "updraft/agent_config/AgentConfig.h"
-#include "updraft/agent_install/InstallHost.h"
-#include "updraft/agent_install/InstallSpec.h"
-#include "updraft/agent_install/SelfUpdate.h"
-#include "updraft/agent_install/WorkAnswer.h"
 #include "updraft/github/GitHubClient.h"
 #include "updraft/io/HttpClient.h"
 #include "updraft/io/ScopedHttpClient.h"
 #include "updraft/io/ScopedScheduler.h"
-#include "updraft/io/Timer.h"
-#include "updraft/machine_care/AccountKeeper.h"
-#include "updraft/machine_facts/BackgroundFact.h"
-#include "updraft/machine_facts/DiskCollector.h"
-#include "updraft/machine_facts/PostureRunner.h"
-#include "updraft/machine_facts/TelemetryCollector.h"
 #include "updraft/model/SystemReport.h"
 #include "updraft/state/StateDb.h"
-#include "updraft/uds/Host.h"
 
-#include <atomic>
-#include <deque>
+#include <chrono>
 #include <functional>
-#include <map>
 #include <memory>
-#include <random>
-#include <set>
 #include <string>
-#include <thread>
 #include <utility>
 
 namespace updraft
@@ -54,53 +35,41 @@ namespace updraft
 
 class Trust;
 class ReleaseSource;
-struct Policy;
 
 }
 
 namespace updraft::agent
 {
 
-class BootServer;
-class AdminTerms;
-class BundleRunner;
 class Catalogue;
-class CentralSettings;
-class FetchDesk;
 class HomeUpdates;
-class MachineReports;
 class MessageKeeper;
 class NearbyServer;
-class PackageRunner;
 class PolicyDesk;
 class ReleaseDesk;
 class RestartKeeper;
 class SelfService;
+class SelfUpdate;
+class Rounds;
+class PartStarter;
+class JobAftermath;
+class FleetSide;
+class SoftwareSide;
+class ReleaseSide;
+class PolicySide;
+class SelfUpdateSide;
+class InstallSide;
+class CommandSide;
 class SoftwareDesk;
 class SoftwareIcons;
 class TaskRunner;
 class TrustKeeper;
 class WorkControl;
-class CommandInbox;
-class CommandResults;
-class FleetLink;
 class InstallGrants;
 class InstallOrders;
-class MachineState;
-class NearbyDesk;
-class SettingsRounds;
-class SystemDesk;
-struct PartContext;
 struct RunningParts;
-class CommandReports;
 class DeskBroker;
 class InstallDesk;
-class NetbootDesk;
-class PackageDesk;
-class ScriptThread;
-class LiveSessions;
-class VmDesk;
-class VmRunner;
 
 // The update engine: polls the signed policy, resolves what each product should run, then executes install /
 // update / rollback jobs one at a time through the phases
@@ -132,12 +101,10 @@ public:
     // Ask-before-install (install_mode ask / download-only): a release that is downloaded and verified waits for
     // approve() ("now": install at once; "window": at the next maintenance window) or skip() (never this version).
     bool approve(const std::string& product, const std::string& version, const std::string& when, std::string* err);
-    // Attended vendor installers: start the held, verified installer in the user's session (per-user agent only).
     // A signed command accepted this licence for `product` (until the agent restarts); it adds to those of the grant.
     void acceptLicense(const std::string& product, const std::string& licence);
 
     const NearbyServer* nearbyServer() const; // while the owner shares the cache
-    const BootServer* bootServer() const;     // null while the owner has it off
 
     SoftwarePortal& portal() const; // what the catalogue offers this machine, for whoever sits at it
 
@@ -145,13 +112,9 @@ public:
 
     const Chosen& chosen() const { return *m_chosen; }
 
-    const PackageRunner* packageRunner() const;
-
-    const VmRunner* vmRunner() const;
-
     std::string machineId() const { return machineHash(); } // as the fleet server knows this machine
 
-    // Obeys commands that have been verified. Those of the fleet get there through handleCommands, which has them
+    // Obeys commands that have been verified. Those of the fleet get there through the CommandInbox, which has them
     // checked.
     const CommandDesk& commands() const { return m_commands; }
 
@@ -171,7 +134,7 @@ public:
 
     void note(const std::string& level, const std::string& message)
     {
-        log(level, {}, message);
+        m_voice.log(level, {}, message);
     } // the host's own line in the history
 
     DeskBroker* deskBroker(); // null while the owner's desktop setting is off
@@ -180,45 +143,31 @@ public:
 
     const Trust& trust() const;
 
+    // Attended vendor installers: start the held, verified installer in the user's session (per-user agent only).
     bool launchInstaller(const std::string& product, const std::string& version, std::string* err);
     bool skip(const std::string& product, const std::string& version, std::string* err);
-    std::string installModeFor(const std::string& product) const;
     // Looks at the stored policy again without a network check: used when a scheduled time or window arrives, and after
     // the user approves a release (also public so tests can drive time with setClock()).
     void reevaluate();
     void setPaused(bool paused); // pauses automatic work; manual jobs still run
 
-    // Stop, pause or resume one piece of work (WorkControl): what a signed command started, by its id, or for the tray
-    // app the install job `jobId`.
-    WorkAnswer controlWork(fleet::JobControl::Op op, const std::string& commandId,
-                           std::optional<base::TimePoint> until = {});
-    WorkAnswer controlJob(fleet::JobControl::Op op, int jobId);
-    base::Json
-    work() const; // the work under way, waiting or paused, by command id: kind, state and `can` (the tray app)
+    WorkControl& work() const; // stops, pauses and resumes what is under way, and lists it
 
-    bool paused() const { return m_paused; }
+    bool paused() const;
 
     MachineAccess& machine() { return m_access; } // before start(); tests: another one than this
 
     // Tests.
     void setClock(std::function<base::TimePoint()> now) { m_voice.setClock(std::move(now)); }
 
+    void setSettingsInterval(std::chrono::milliseconds ms); // while settings are on trial, or wait
     // How often to look whether an application that keeps its update waiting was closed.
-    void setSettingsInterval(std::chrono::milliseconds ms);
     void setOpenAppInterval(std::chrono::milliseconds ms);
-
     void setWindowOpener(std::function<std::string()> open);
-
-    // How often a paused piece of work checks whether its pause has run out (with setClock, tests need not wait 30 s).
-    void setPauseCheckEvery(std::chrono::milliseconds every);
 
     // Self-update: invoked (after the install and its health check) when this process must be restarted to run the
     // code it just installed. updraftd quits with exit code 75 so its service manager restarts it.
-    void setRestartHook(std::function<void(const std::string& product)> hook) { m_restartHook = std::move(hook); }
-
-    // Why automatic work is currently held back ("" = not held): "paused", "outside the maintenance window", "metered
-    // connection".
-    std::string deferralReason() const;
+    void setRestartHook(std::function<void(const std::string& product)> hook);
 
     bool busy() const;
 
@@ -244,116 +193,52 @@ public:
     void removeListener(int id) { m_voice.removeListener(id); }
 
 private:
-    class CommandSide;
-    class InstallSide;
-    class SelfUpdateSide;
-    class PolicySide;
-    class ReleaseSide;
-    class SoftwareSide;
-
-    AgentAnswers answers() const;
-
-    std::string dbPath() const { return m_config.stateDir + "/updraft.db"; }
-
     // steps of the constructor, in this order
     void makeCatalogue();
     void makeSoftware();
     void makeSource();
-    void connectTimers();
+    void makeInstalls();
+    void connectVoice();
 
     // steps of start(), in this order
     bool openState(std::string* err);
     void checkIdentity();
     bool restoreAccepted(std::string* err);
-    void startParts();
     static bool refused(std::string* err, const std::string& why); // always false, for the caller to return
 
-    void scheduleNext();
-    void applyPolicy(const Policy& policy);
+    AgentAnswers answers() const;
 
-    bool enqueue(const InstallSpec& spec, std::string* err);
-    // What follows once the InstallDesk is done with a job.
-    void onJobEnded(const InstallHost::Ended& end);
-    void onJobHeld(const std::string& reason);
-    void onRemoved(const InstallHost::Ended& end);
-    void onHandedOff(const std::string& product);
-    void idleWhenDone();
+    std::string dbPath() const { return m_config.stateDir + "/updraft.db"; }
 
-    void emitEvent(const std::string& name, const base::Json& params) { m_voice.event(name, params); }
-
-    void record(const std::string& level, const std::string& product, const std::string& message)
-    {
-        m_voice.record(level, product, message);
-    }
-
-    void log(const std::string& level, const std::string& product, const std::string& message)
-    {
-        m_voice.log(level, product, message);
-    }
-
-    bool downloadsBlocked() const; // paused, or on a metered connection
-    void watchOpenApps();
-    void serverAnswered(const base::Json& answer);
-    void reportState();   // to the fleet, when something changed
-    void startPersonal(); // accounts and self-service
-    void checkSoon();     // on the next turn of the loop
-    bool metered() const; // the network costs money, and the owner wants to wait
-    void makeLink();
-    void makeSettings();
-    void makeInbox();
-    void hinted(std::optional<std::chrono::steady_clock::time_point>
-                    check);             // the server said that there is something for this machine
-    PackageRunner* packageWork() const; // null while there is nothing for it to do
-    VmRunner* vmWork() const;           // null while vms are off
-    void requestRestart(const std::string& product);
-
+    // In the order they are made; they go in the opposite one, after what the destructor ends.
     AgentConfig m_config;
     MachineAccess m_access;
-    io::HttpClient& m_sharedHttp; // the host's; the outbox gets a scoped view of its own
     std::unique_ptr<io::ScopedScheduler>
         m_scheduler; // the host's scheduler: nothing posted runs after the engine is gone
-    io::Reactor* m_reactor;
     std::unique_ptr<io::ScopedHttpClient>
         m_http; // the host's client: calls still in flight are aborted with the engine
     GitHubClient m_client;
     std::unique_ptr<ReleaseSource> m_source; // GitHub (through m_client) or a static host
     mutable StateDb m_db;
     Voice m_voice;
-    std::unique_ptr<FleetLink> m_link; // the line to the fleet server
-    std::unique_ptr<CommandResults> m_results;
-    std::unique_ptr<NearbyDesk> m_nearby;
-    std::unique_ptr<PartContext> m_context;   // what the parts are started with
-    std::unique_ptr<CommandInbox> m_inbox;    // the commands in the server's answers
-    std::unique_ptr<MachineState> m_state;    // what the fleet is told of this machine
-    std::unique_ptr<SystemDesk> m_system;     // keeps the operating system as set
-    std::unique_ptr<SettingsRounds> m_rounds; // new settings, until they count
-    std::unique_ptr<InstallGrants> m_grants;
-    std::unique_ptr<InstallOrders> m_orders;
-    std::unique_ptr<CentralSettings> m_settings; // what the fleet decided for this machine
-    io::Timer m_timer;
-    std::unique_ptr<SoftwareSide> m_softwareSide;
-    std::unique_ptr<SoftwareDesk> m_software; // what this machine has and what the catalogue offers it
-    std::unique_ptr<SelfUpdateSide> m_selfUpdateSide;
-    std::unique_ptr<SelfUpdate> m_selfUpdate; // after the db and scheduler it uses
-    io::Timer m_openTimer;                    // runs while an update waits for its application to be closed
-    bool m_paused = false;
     std::unique_ptr<RunningParts> m_parts;  // from start() on
+    std::unique_ptr<Rounds> m_rounds;       // when to look, and what holds it back
     std::unique_ptr<HomeUpdates> m_home;    // of a machine without a fleet
     std::unique_ptr<TrustKeeper> m_trust;   // whose signatures count
     std::unique_ptr<Catalogue> m_catalogue; // what the fleet offers, and which of it is let in
     std::unique_ptr<Chosen> m_chosen;       // what of it was chosen for this machine
     std::unique_ptr<SoftwareIcons> m_icons; // the pictures of it that somebody looked at
-
-    std::string m_lastDeferral;
-    std::mt19937 m_random
-    {
-        std::random_device{}()
-    }; // poll jitter
-    std::function<void(const std::string&)> m_restartHook;
-    bool m_checkWhenSettled = false; // a check was due while the agent was still confirming its own update
-    bool m_started = false;
+    std::unique_ptr<FleetSide> m_fleet;     // the line to the fleet server, and what goes over it
+    std::unique_ptr<SoftwareSide> m_softwareSide;
+    std::unique_ptr<SoftwareDesk> m_software; // what this machine has and what the catalogue offers it
+    std::unique_ptr<SelfUpdateSide> m_selfUpdateSide;
+    std::unique_ptr<SelfUpdate> m_selfUpdate; // after the db and scheduler it uses
+    std::unique_ptr<InstallOrders> m_orders;
+    std::unique_ptr<InstallGrants> m_grants;
+    std::unique_ptr<PartStarter> m_starter; // starts and ends m_parts
     std::unique_ptr<PolicySide> m_policySide;
     std::unique_ptr<PolicyDesk> m_policy; // looks at the update source
+    std::unique_ptr<JobAftermath> m_aftermath;
     std::unique_ptr<InstallSide> m_installSide;
     std::unique_ptr<ReleaseSide> m_releaseSide;
     std::unique_ptr<InstallDesk> m_installs; // installs, updates, rolls back and removes, one job after the other

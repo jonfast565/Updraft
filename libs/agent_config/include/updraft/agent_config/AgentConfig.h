@@ -211,7 +211,7 @@ struct UPDRAFT_AGENT_CONFIG_EXPORT AgentConfig
     int startupDelayMs = 3000;
     MaintenanceWindow maintenanceWindow; // automatic installs only start inside it (manual ones always run)
     // The admin's install slot ("Sundays at 03:00"): used instead of the maintenance window. The publisher's schedule
-    // in the policy is a floor beneath it, and a time the user picks wins over it. See AgentEngine::installGate for the
+    // in the policy is a floor beneath it, and a time the user picks wins over it. See ReleaseDesk::gate for the
     // order.
     InstallSchedule installSchedule;
     std::string installMode = "auto"; // auto | ask | download-only (per product: ProductConfig::installMode)

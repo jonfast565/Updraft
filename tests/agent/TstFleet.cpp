@@ -28,6 +28,7 @@
 #include "support/Url.h"
 #include "TestEngine.h"
 #include "updraft/agent/ReportFacts.h"
+#include "updraft/agent/WorkControl.h"
 #include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_install/HoldRule.h"
 #include "updraft/base/Crypto.h"
@@ -189,7 +190,7 @@ updraft::fleet::Command installCommand(std::int64_t serial, const std::string& v
 // The engine's entry for a command's work ({} when it has none): kind and state.
 ::updraft::base::Json workFor(const AgentEngine& e, const std::string& id)
 {
-    const ::updraft::base::Json all = e.work();
+    const ::updraft::base::Json all = e.work().list();
     for (const ::updraft::base::Json& w : all.array())
     {
         if (w["command"].asString() == id)
@@ -1736,7 +1737,7 @@ public:
         };
 
         engine.setClock(clock);
-        engine.setPauseCheckEvery(std::chrono::milliseconds(50));
+        engine.work().setCheckEvery(std::chrono::milliseconds(50));
         REQUIRE_MESSAGE(engine.start(&engineErr), engineErr.c_str());
         REQUIRE(runUntilIdle(engine));
 
@@ -2024,7 +2025,7 @@ public:
 
         const auto installs = [&]
         {
-            for (const ::updraft::base::Json& one : engine->work())
+            for (const ::updraft::base::Json& one : engine->work().list())
             {
                 if (one["phase"].asString() == "install")
                 {
@@ -2048,7 +2049,7 @@ public:
         REQUIRE(runUntilIdle(*engine));
         UPDRAFT_COMPARE(rig.f.installed(engine->db()), std::string("1.0.0"));
         UPDRAFT_COMPARE(readAll(rig.f.instDir() + "/bin/app.txt"), std::string("one"));
-        REQUIRE(engine->work().size() == 0);
+        REQUIRE(engine->work().list().size() == 0);
     }
 
     // An install the fleet asked for, waiting behind one that runs: paused, its result says so (not final) and it

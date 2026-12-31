@@ -47,6 +47,12 @@ public:
     void add(std::unique_ptr<Work> work); // asked in this order
 
     WorkAnswer control(Op op, const WorkRef& work, std::optional<base::TimePoint> until = {});
+
+    WorkAnswer controlCommand(Op op, const std::string& command) { return control(op, { command, 0 }); }
+
+    // The install job of the tray app.
+    WorkAnswer controlJob(Op op, int job) { return job > 0 ? control(op, { {}, job }) : WorkAnswer{ "no-job" }; }
+
     void paused(const std::string& command, bool on, const std::string& goingCode); // said by the work: it is so now
     void ended(const WorkRef& work);                                                // its pause ends with it
 

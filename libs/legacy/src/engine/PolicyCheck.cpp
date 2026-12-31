@@ -74,7 +74,7 @@ bool PolicyCheck::check(std::string* why)
 }
 
 // The fleet's own server has no policy, and this computer never had one: a new fleet, not a fault. As
-// AgentEngine::awaitsFirstPolicy.
+// PolicyDesk::awaitsFirstPolicy.
 bool PolicyCheck::awaitsFirstPolicy(const std::string& why) const
 {
     const auto& fleet = m_common.config.report.server;

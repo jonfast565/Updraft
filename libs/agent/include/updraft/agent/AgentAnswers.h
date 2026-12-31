@@ -3,12 +3,13 @@
 // | Description: What the agent tells the window and updraftctl about itself: its state, products,   |
 // |              jobs and history.                                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/agent_config/ProductConfig.h"
 #include "updraft/base/Json.h"
+#include "updraft/base/Time.h"
 
 #include <string>
 #include <vector>
@@ -29,6 +30,7 @@ class InstallDesk;
 class MachineIdentity;
 class PolicyDesk;
 class ReleaseDesk;
+class TaskRunner;
 
 // What the agent tells the window and updraftctl about itself: its state, products, jobs and history. It only reads.
 class UPDRAFT_AGENT_EXPORT AgentAnswers
@@ -61,6 +63,9 @@ public:
     base::Json products(const std::vector<ProductConfig>& all) const; // an array
     base::Json history(int limit) const;                              // an array, newest first
     base::Json jobs(int limit) const; // recent installs/updates/rollbacks with timing, newest first
+
+    // [{id, name, next?}]: what runs by itself here, without `next` while it is paused; null: nothing does.
+    static base::Json schedules(const TaskRunner* tasks, base::TimePoint now);
 
 private:
     base::Json productJson(const ProductConfig& pc) const;

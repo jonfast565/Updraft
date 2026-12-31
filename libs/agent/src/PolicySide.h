@@ -1,66 +1,89 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        PolicySide.h                                                                        |
-// | Description: The engine, as its PolicyDesk sees it.                                              |
+// | Description: The agent as the PolicyDesk sees it.                                                |
 // | Author:      Jonathan Fast                                                                       |
 // | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/AgentEngine.h"
+#include "fleet/FleetSide.h"
+#include "Rounds.h"
+#include "updraft/agent/Catalogue.h"
 #include "updraft/agent/PolicyHost.h"
+#include "updraft/agent/SoftwareDesk.h"
 #include "updraft/agent/SoftwareIcons.h"
+#include "updraft/agent/TrustKeeper.h"
+#include "updraft/agent/Voice.h"
+#include "updraft/agent_install/InstallDesk.h"
+
+#include <memory>
 
 namespace updraft::agent
 {
 
-// The engine, as its PolicyDesk sees it.
-class AgentEngine::PolicySide : public PolicyHost
+// The agent as the PolicyDesk sees it.
+class PolicySide : public PolicyHost
 {
 public:
-    explicit PolicySide(AgentEngine& engine)
-        : m_engine(engine)
+    struct Around
+    {
+        Voice& voice;
+        TrustKeeper& trust;
+        Catalogue& catalogue;
+        SoftwareIcons& icons;
+        SoftwareDesk& software;
+        FleetSide& fleet;
+        Rounds& rounds;
+        const std::unique_ptr<InstallDesk>& installs;
+    };
+
+    explicit PolicySide(const Around& around)
+        : m_around(around)
     {}
 
-    std::string machineHash() const override { return m_engine.machineHash(); }
+    std::string machineHash() const override { return m_around.trust.machineHash(); }
 
-    base::TimePoint now() const override { return m_engine.m_voice.now(); }
+    base::TimePoint now() const override { return m_around.voice.now(); }
 
-    void record(const std::string& level, const std::string& message) override { m_engine.record(level, {}, message); }
+    void record(const std::string& level, const std::string& message) override
+    {
+        m_around.voice.record(level, {}, message);
+    }
 
-    void log(const std::string& level, const std::string& message) override { m_engine.log(level, {}, message); }
+    void log(const std::string& level, const std::string& message) override { m_around.voice.log(level, {}, message); }
 
-    void event(const std::string& name, const base::Json& params) override { m_engine.emitEvent(name, params); }
+    void event(const std::string& name, const base::Json& params) override { m_around.voice.event(name, params); }
 
-    void trustTaken() override { m_engine.m_nearby->share(); }
+    void trustTaken() override { m_around.fleet.nearby().share(); }
 
     void catalogueTaken() override
     {
-        m_engine.m_software->refresh();
-        m_engine.m_icons->keepOnly(m_engine.m_catalogue->icons());
+        m_around.software.refresh();
+        m_around.icons.keepOnly(m_around.catalogue.icons());
     }
 
-    void apply(const Policy& policy) override { m_engine.applyPolicy(policy); }
+    void apply(const Policy& policy) override { m_around.rounds.apply(policy); }
 
-    void checkAgain() override { m_engine.checkSoon(); }
+    void checkAgain() override { m_around.rounds.checkSoon(); }
 
     // After a check that failed, too: a fleet with nothing published yet still sees its machines, and what was queued
     // while the server was unreachable goes out.
     void checkEnding() override
     {
-        m_engine.reportState();
-        m_engine.m_link->flush();
+        m_around.fleet.report();
+        m_around.fleet.link().flush();
     }
 
     void checkEnded() override
     {
-        m_engine.m_inbox->settle();
-        m_engine.emitEvent("checkFinished", base::Json::Object{});
-        m_engine.m_voice.changed();
-        m_engine.m_installs->pump();
-        m_engine.idleWhenDone();
+        m_around.fleet.inbox().settle();
+        m_around.voice.event("checkFinished", base::Json::Object{});
+        m_around.voice.changed();
+        m_around.installs->pump();
+        m_around.rounds.idleWhenDone();
     }
 
 private:
-    AgentEngine& m_engine;
+    const Around m_around;
 };
 
 } // namespace updraft::agent

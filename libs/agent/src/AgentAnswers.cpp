@@ -1,5 +1,8 @@
 #include "updraft/agent/AgentAnswers.h"
 
+#include "updraft/agent/TaskRunner.h"
+#include "updraft/base/Time.h"
+
 #include "updraft/agent/MachineCopy.h"
 #include "updraft/agent/PolicyDesk.h"
 #include "updraft/agent/ReleaseDesk.h"
@@ -252,6 +255,30 @@ base::Json AgentAnswers::jobs(int limit) const
     }
 
     return array;
+}
+
+base::Json AgentAnswers::schedules(const TaskRunner* tasks, base::TimePoint now)
+{
+    base::Json list = base::Json::Array{};
+
+    if (!tasks)
+    {
+        return list;
+    }
+
+    for (const fleet::TaskBook::Coming& c : tasks->book().coming(now))
+    {
+        base::Json one = base::Json().set("id", c.id).set("name", c.name);
+
+        if (c.next)
+        {
+            one.set("next", base::Time::toIso(*c.next));
+        }
+
+        list.push(std::move(one));
+    }
+
+    return list;
 }
 
 } // namespace updraft::agent

@@ -1,5 +1,7 @@
 #include "updraft/agent/AgentService.h"
 
+#include "updraft/agent/WorkControl.h"
+
 #include "updraft/agent/SoftwarePortal.h"
 
 #include "updraft/agent_config/AgentConfig.h"
@@ -462,7 +464,7 @@ const std::map<std::string, AgentService::Method>& AgentService::methods()
             "work",
             [](AgentService& s, const Json&)
             {
-                return Reply::ok(single("work", s.m_engine.work()));
+                return Reply::ok(single("work", s.m_engine.work().list()));
             }
         },
         {
@@ -516,7 +518,8 @@ Reply AgentService::controlWork(AgentService& s, const Json& p, fleet::JobContro
         return Reply::fail("give either job or command");
     }
 
-    const WorkAnswer answer = job ? s.m_engine.controlJob(op, int(*job)) : s.m_engine.controlWork(op, command);
+    const WorkAnswer answer =
+        job ? s.m_engine.work().controlJob(op, int(*job)) : s.m_engine.work().controlCommand(op, command);
 
     if (!answer.refusal.empty())
     {

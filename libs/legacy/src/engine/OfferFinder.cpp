@@ -59,7 +59,7 @@ base::Result<Manifest> OfferFinder::manifest(const Product& product, const Versi
     return Release::manifest(m_common.host, m_common.config, product, version, check);
 }
 
-// As AgentEngine::resolved: an older version only where a person allowed it.
+// As ReleaseDesk::resolved: an older version only where a person allowed it.
 Resolution OfferFinder::resolved(const Policy& policy, const ResolveContext& ctx) const
 {
     const auto gone = m_common.state.had.find(ctx.product);

@@ -463,7 +463,7 @@ public:
     // The work list's install job: its number, phase and state.
     static base::Json installWork(AgentEngine& e)
     {
-        const base::Json all = e.work();
+        const base::Json all = e.work().list();
         for (const base::Json& w : all.array())
         {
             if (w["kind"].asString() == "install" && w.contains("job"))
@@ -554,9 +554,10 @@ public:
 
         const int job = int(installWork(engine)["job"].asInt());
 
-        UPDRAFT_COMPARE(engine.controlJob(fleet::JobControl::Op::Resume, job).refusal, std::string("not-paused"));
+        UPDRAFT_COMPARE(engine.work().controlJob(fleet::JobControl::Op::Resume, job).refusal,
+                        std::string("not-paused"));
 
-        const auto controlJob = engine.controlJob(fleet::JobControl::Op::Stop, job);
+        const auto controlJob = engine.work().controlJob(fleet::JobControl::Op::Stop, job);
 
         REQUIRE(controlJob.refusal.empty());
         REQUIRE(controlJob.pending);
@@ -565,7 +566,7 @@ public:
         UPDRAFT_COMPARE(readAll(fixture.instDir() + "/bin/app.txt"), std::string("one"));
         REQUIRE(!::updraft::test::FileInfo::exists(fixture.instDir() + "/bin/new.txt"));
         UPDRAFT_COMPARE(engine.db().jobsInState("rolledback").size(), std::size_t(1));
-        UPDRAFT_COMPARE(engine.controlJob(fleet::JobControl::Op::Stop, job).refusal, std::string("no-job"));
+        UPDRAFT_COMPARE(engine.work().controlJob(fleet::JobControl::Op::Stop, job).refusal, std::string("no-job"));
     }
 
     // The tray app's pause has no command to end with: it lasts at most kMaxPauseHours, then the install goes on.
@@ -584,7 +585,7 @@ public:
         };
 
         engine.setClock(clock);
-        engine.setPauseCheckEvery(std::chrono::milliseconds(50));
+        engine.work().setCheckEvery(std::chrono::milliseconds(50));
 
         std::string err;
 
@@ -595,7 +596,7 @@ public:
 
         UPDRAFT_COMPARE(installWork(engine)["can"].dump(),
                         std::string(R"(["stop","pause"])")); // what the tray app offers
-        REQUIRE(engine.controlJob(fleet::JobControl::Op::Pause, job).pending);
+        REQUIRE(engine.work().controlJob(fleet::JobControl::Op::Pause, job).pending);
         UPDRAFT_TRY_COMPARE(installWork(engine)["state"].asString(), std::string("paused"), 10000);
         UPDRAFT_COMPARE(installWork(engine)["can"].dump(), std::string(R"(["stop","resume"])"));
         UPDRAFT_COMPARE(installWork(engine)["product"].asString(), std::string("acme-app"));
@@ -635,8 +636,9 @@ public:
 
         const int job = int(installWork(engine)["job"].asInt());
 
-        REQUIRE(engine.controlJob(fleet::JobControl::Op::Pause, job).pending);
-        UPDRAFT_COMPARE(engine.controlJob(fleet::JobControl::Op::Pause, job).refusal, std::string("already-paused"));
+        REQUIRE(engine.work().controlJob(fleet::JobControl::Op::Pause, job).pending);
+        UPDRAFT_COMPARE(engine.work().controlJob(fleet::JobControl::Op::Pause, job).refusal,
+                        std::string("already-paused"));
         UPDRAFT_TRY(installWork(engine)["state"].asString() == "paused", 10000);
         REQUIRE(events.contains("jobPaused"));
         UPDRAFT_COMPARE(engine.db().jobsInState("paused").size(), std::size_t(1));
@@ -650,12 +652,13 @@ public:
                                      2500); // longer than the rest of the install
         REQUIRE(engine.busy());
         UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("1.0.0"));
-        REQUIRE(engine.controlJob(fleet::JobControl::Op::Resume, job).refusal.empty());
+        REQUIRE(engine.work().controlJob(fleet::JobControl::Op::Resume, job).refusal.empty());
         UPDRAFT_TRY(!engine.busy(), 20000);
         UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("2.0.0"));
         UPDRAFT_COMPARE(readAll(fixture.instDir() + "/bin/app.txt"), std::string("two"));
-        UPDRAFT_COMPARE(engine.controlJob(fleet::JobControl::Op::Pause, 999).refusal, std::string("no-job"));
-        UPDRAFT_COMPARE(engine.controlWork(fleet::JobControl::Op::Pause, "cmd-nothing").refusal, std::string("no-job"));
+        UPDRAFT_COMPARE(engine.work().controlJob(fleet::JobControl::Op::Pause, 999).refusal, std::string("no-job"));
+        UPDRAFT_COMPARE(engine.work().controlCommand(fleet::JobControl::Op::Pause, "cmd-nothing").refusal,
+                        std::string("no-job"));
     }
 
     // An engine that goes away while an install holds does not wait for a resume that will never come.
@@ -670,7 +673,8 @@ public:
 
         REQUIRE_MESSAGE(engine->start(&err), err.c_str());
         REQUIRE(slowUpgrade(fixture, *engine));
-        REQUIRE(engine->controlJob(fleet::JobControl::Op::Pause, int(installWork(*engine)["job"].asInt())).pending);
+        REQUIRE(
+            engine->work().controlJob(fleet::JobControl::Op::Pause, int(installWork(*engine)["job"].asInt())).pending);
         UPDRAFT_TRY(installWork(*engine)["state"].asString() == "paused", 10000);
 
         const auto start = std::chrono::steady_clock::now();
