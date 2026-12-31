@@ -17,6 +17,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/client/PortalClient.h"
+#include "updraft/ipc/Client.h"
 #include "updraft/pictures/IconFiles.h"
 #include "updraft/swap/Phases.h"
 #include "updraft/swap/SwapDir.h"

@@ -4,6 +4,7 @@
 #include "support/IpcSession.h"
 #include "TestService.h"
 #include "updraft/agent/PortalEndpoint.h"
+#include "updraft/ipc/Client.h"
 
 #ifdef _WIN32
 #include <windows.h>

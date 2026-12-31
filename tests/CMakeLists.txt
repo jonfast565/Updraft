@@ -560,6 +560,7 @@ if(TARGET Updraft::help_book)   # made on a Mac only
   target_compile_definitions(tst_help_pages PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 endif()
 updraft_add_test(tst_notify_gate SOURCES notify/TstNotifyGate.cpp LIBS Updraft::notify)
+updraft_add_test(tst_command_reports SOURCES agent/TstCommandReports.cpp LIBS updraft_agent)
 updraft_add_test(tst_fleet_summary SOURCES agent/TstFleetSummary.cpp LIBS updraft_fleet_server)
 target_compile_definitions(tst_fleet_summary PRIVATE FLEET_SUMMARY_ANSWERS="${CMAKE_CURRENT_SOURCE_DIR}/agent/fleet-summary.txt")
 updraft_add_test(tst_fleet PARTS 18 29 30 SOURCES agent/CommandRig.cpp agent/TstFleet.cpp LIBS Updraft::sealed_script Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_fleet_server updraft_testsupport)

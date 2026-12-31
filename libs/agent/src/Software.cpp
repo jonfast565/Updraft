@@ -8,8 +8,10 @@
 #include "updraft/agent/OwnPackage.h"
 #include "updraft/agent/OwnParts.h"
 #include "updraft/agent/OwnUpdate.h"
+#include "updraft/agent/PackageDesk.h"
 #include "updraft/agent/SessionApp.h"
 #include "updraft/agent/StoredValues.h"
+#include "updraft/agent/VmDesk.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/ProgressText.h"
@@ -136,7 +138,7 @@ std::vector<std::string> AgentEngine::productNames() const
 
 std::string AgentEngine::systemManager() const
 {
-    return m_packages && m_packages->kind() ? PackageManager::name(*m_packages->kind()) : std::string();
+    return packageWork() && packageWork()->kind() ? PackageManager::name(*packageWork()->kind()) : std::string();
 }
 
 // Most fleets have none at first: that one is missing is nothing to report.
@@ -816,7 +818,7 @@ SoftwareOffer::Facts AgentEngine::removalFacts(const std::string& id) const
     const Chosen::Entry* mine = m_chosen->find(id);
     SoftwareOffer::Facts facts;
     facts.portal = m_config.portal.enabled;
-    facts.working = hasJobFor(id) || (m_packages && m_packages->holdsLabel(id));
+    facts.working = hasJobFor(id) || (packageWork() && packageWork()->holdsLabel(id));
     facts.managed = managed(id);
     facts.chosen = mine != nullptr;
     const auto assigned = m_settings->assigned();
@@ -844,8 +846,9 @@ SoftwareOffer::Facts AgentEngine::removalFacts(const std::string& id) const
     else
     {
         facts.removal =
-            m_packages ? m_packages->refusal({ fleet::Packages::Op::Remove, { { mine->product.package, {} } } }, true)
-                       : "packages-off";
+            packageWork()
+                ? packageWork()->refusal({ fleet::Packages::Op::Remove, { { mine->product.package, {} } } }, true)
+                : "packages-off";
     }
 
     return facts;
@@ -906,14 +909,14 @@ const std::string& AgentEngine::consoleLacks() const
 
 std::string AgentEngine::systemRefusal(const Grant& g) const
 {
-    if (!m_packageProducts)
+    if (!m_packages || !m_packages->products())
     {
         return "packages-off";
     }
 
     const std::string name = g.systemName(systemManager());
 
-    return name.empty() ? "other-platform" : m_packages->refusal({ fleet::Packages::Op::Install, { { name, {} } } });
+    return name.empty() ? "other-platform" : packageWork()->refusal({ fleet::Packages::Op::Install, { { name, {} } } });
 }
 
 bool AgentEngine::askedLately(const std::string& id) const
@@ -1166,7 +1169,7 @@ std::string AgentEngine::installSystem(const Chosen::Entry& e, const PackageTarg
         }
     };
 
-    return m_packageProducts->installNow(e.product, target, m_now(), std::move(onInstalled));
+    return m_packages->products()->installNow(e.product, target, m_now(), std::move(onInstalled));
 }
 
 std::string AgentEngine::portalRequest(const std::string& id, const std::string& note)
@@ -1387,7 +1390,7 @@ void AgentEngine::removeSystem(const std::string& product, const std::string& co
 
         if (!command.empty())
         {
-            reportPackages(command, r);
+            m_packages->report(command, r);
         }
 
         softwareChanged();
@@ -1398,7 +1401,7 @@ void AgentEngine::removeSystem(const std::string& product, const std::string& co
         }
     };
 
-    m_packages->submit(product, packages, extras, std::move(done));
+    packageWork()->submit(product, packages, extras, std::move(done));
     softwareChanged();
 }
 

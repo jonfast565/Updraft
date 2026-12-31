@@ -4,6 +4,9 @@
 // tool is never cut off part-way.
 #include "EngineJob.h"
 #include "updraft/agent/AgentEngine.h"
+#include "updraft/agent/PackageDesk.h"
+#include "updraft/agent/ScriptThread.h"
+#include "updraft/agent/VmDesk.h"
 
 #include "updraft/base/Process.h"
 
@@ -119,7 +122,7 @@ AgentEngine::WorkKind AgentEngine::workOf(const WorkRef& w) const
         return WorkKind::None;
     }
 
-    if (m_scriptRunning && m_scriptId == id)
+    if (m_scripts && m_scripts->running() == id)
     {
         return WorkKind::Script;
     }
@@ -149,17 +152,17 @@ AgentEngine::WorkKind AgentEngine::workOf(const WorkRef& w) const
         return WorkKind::InstallQueued;
     }
 
-    if (m_packages && m_packages->runs(id))
+    if (packageWork() && packageWork()->runs(id))
     {
         return WorkKind::Packages;
     }
 
-    if (m_packages && m_packages->waits(id))
+    if (packageWork() && packageWork()->waits(id))
     {
         return WorkKind::PackagesQueued;
     }
 
-    if (m_vms && m_vms->runs(id))
+    if (vmWork() && vmWork()->runs(id))
     {
         return WorkKind::Vm;
     }
@@ -285,7 +288,7 @@ void AgentEngine::reportPaused(const std::string& commandId, bool paused, const 
 // Its final result follows when it has ended (failed, "cancelled"); the whole process group goes, paused or not.
 AgentEngine::WorkAnswer AgentEngine::scriptStop(const WorkRef&)
 {
-    m_scriptCancel = true;
+    m_scripts->cancel();
     return {};
 }
 
@@ -296,34 +299,28 @@ AgentEngine::WorkAnswer AgentEngine::scriptPause(const WorkRef&)
         return { "cannot-pause" };
     }
 
-    if (m_scriptPause)
+    if (m_scripts->paused())
     {
         return { "already-paused" };
     }
 
-    m_scriptPause = true;
+    m_scripts->pause(true);
     return { "", true };
 }
 
 AgentEngine::WorkAnswer AgentEngine::scriptGo(const WorkRef&)
 {
-    if (!m_scriptPause)
+    if (!m_scripts->paused())
     {
         return { "not-paused" };
     }
 
-    m_scriptPause = false;
+    m_scripts->pause(false);
     return { "", true };
 }
 
-// From the script's thread, once its processes are stopped or going again.
 void AgentEngine::onScriptPaused(const std::string& commandId, bool paused)
 {
-    if (m_scriptId != commandId)
-    {
-        return;
-    }
-
     record("info", {},
            "command " + commandId + " (run-script): " + (paused ? "paused, with its time limit" : "going again"));
     reportPaused(commandId, paused, "started");
@@ -593,17 +590,17 @@ AgentEngine::WorkAnswer AgentEngine::queuedInstallGo(const WorkRef& w)
 
 AgentEngine::WorkAnswer AgentEngine::queuedPackagesStop(const WorkRef& w)
 {
-    return m_packages->remove(w.command) ? WorkAnswer{} : WorkAnswer{ "no-job" };
+    return packageWork()->remove(w.command) ? WorkAnswer{} : WorkAnswer{ "no-job" };
 }
 
 AgentEngine::WorkAnswer AgentEngine::queuedPackagesPause(const WorkRef& w)
 {
-    if (m_packages->held(w.command))
+    if (packageWork()->held(w.command))
     {
         return { "already-paused" };
     }
 
-    if (!m_packages->hold(w.command, true))
+    if (!packageWork()->hold(w.command, true))
     {
         return { "no-job" };
     }
@@ -614,13 +611,13 @@ AgentEngine::WorkAnswer AgentEngine::queuedPackagesPause(const WorkRef& w)
 
 AgentEngine::WorkAnswer AgentEngine::queuedPackagesGo(const WorkRef& w)
 {
-    if (!m_packages->held(w.command))
+    if (!packageWork()->held(w.command))
     {
         return { "not-paused" };
     }
 
     reportPaused(w.command, false, "queued");
-    m_packages->hold(w.command, false);
+    packageWork()->hold(w.command, false);
     return {};
 }
 
@@ -708,9 +705,9 @@ base::Json AgentEngine::work() const
             .set("can", canDo(true, !paused && pausable, paused));
     };
 
-    if (m_scriptRunning)
+    if (m_scripts && !m_scripts->running().empty())
     {
-        list.push(entry(m_scriptId, "script", m_scriptPause, "running", base::Process::canPause()));
+        list.push(entry(m_scripts->running(), "script", m_scripts->paused(), "running", base::Process::canPause()));
     }
 
     if (!m_fetches->running().empty())

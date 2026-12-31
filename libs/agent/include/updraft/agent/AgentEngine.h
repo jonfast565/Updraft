@@ -14,30 +14,25 @@
 #include "updraft/agent/AgentIo.h"
 #include "updraft/agent/ApprovedPackage.h"
 #include "updraft/agent/BackgroundFact.h"
-#include "updraft/agent/BootServer.h"
 #include "updraft/agent/BundleRunner.h"
 #include "updraft/agent/Catalogue.h"
 #include "updraft/agent/CentralSettings.h"
 #include "updraft/agent/Chosen.h"
 #include "updraft/agent/CommandIntake.h"
 #include "updraft/agent/ConsoleNeeds.h"
-#include "updraft/agent/DeskBroker.h"
 #include "updraft/agent/DiskCollector.h"
 #include "updraft/agent/ExternalInstaller.h"
 #include "updraft/agent/ExternalResult.h"
 #include "updraft/agent/FetchDesk.h"
-#include "updraft/agent/FileFetcher.h"
 #include "updraft/agent/HoldRule.h"
 #include "updraft/agent/HomeUpdates.h"
 #include "updraft/agent/InstallLogStream.h"
 #include "updraft/agent/Joining.h"
 #include "updraft/agent/MachineReports.h"
-#include "updraft/agent/ManageBroker.h"
 #include "updraft/agent/MessageKeeper.h"
 #include "updraft/agent/NearbyFetch.h"
 #include "updraft/agent/NearbyServer.h"
 #include "updraft/agent/PackageCache.h"
-#include "updraft/agent/PackageProducts.h"
 #include "updraft/agent/PackageRunner.h"
 #include "updraft/agent/PendingRelease.h"
 #include "updraft/agent/PostureRunner.h"
@@ -47,20 +42,17 @@
 #include "updraft/agent/ReportOutbox.h"
 #include "updraft/agent/RestartKeeper.h"
 #include "updraft/agent/ScriptChunk.h"
-#include "updraft/agent/ScriptResult.h"
-#include "updraft/agent/ScriptSecrecy.h"
 #include "updraft/agent/SelfService.h"
 #include "updraft/agent/SelfUpdate.h"
 #include "updraft/agent/SoftwareIcons.h"
 #include "updraft/agent/SystemRunner.h"
 #include "updraft/agent/TaskRunner.h"
-#include "updraft/agent/TerminalBroker.h"
 #include "updraft/agent/TrustKeeper.h"
-#include "updraft/agent/VmRunner.h"
 #include "updraft/agent/WakeLine.h"
 #include "updraft/agent/WakeSender.h"
 #include "updraft/base/SystemStats.h"
 #include "updraft/base/Version.h"
+#include "updraft/fleet/Abilities.h"
 #include "updraft/github/GitHubClient.h"
 #include "updraft/github/ReleaseDocuments.h"
 #include "updraft/github/ReleaseSource.h"
@@ -103,6 +95,15 @@
 namespace updraft::agent
 {
 
+class BootServer;
+class CommandReports;
+class DeskBroker;
+class NetbootDesk;
+class PackageDesk;
+class ScriptThread;
+class LiveSessions;
+class VmDesk;
+class VmRunner;
 struct WorkerHost;
 
 // The update engine: polls the signed policy, resolves what each product should run, then executes install /
@@ -156,7 +157,7 @@ public:
 
     const NearbyServer* nearbyServer() const { return m_nearbyServer.get(); }
 
-    const BootServer* bootServer() const { return m_bootServer.get(); }
+    const BootServer* bootServer() const; // null while the owner has it off
 
     // The software portal (Software.cpp): what the catalogue offers this machine, and what a person at it may do with
     // each package. Every
@@ -202,14 +203,13 @@ public:
     std::string packagesRefusal(const fleet::Packages& packages) const;
     bool startPackages(const fleet::Command& command);
 
-    bool packagesWait(const std::string& commandId) const { return m_packages && m_packages->waits(commandId); }
-
-    const PackageRunner* packageRunner() const { return m_packages.get(); }
+    bool packagesWait(const std::string& commandId) const;
+    const PackageRunner* packageRunner() const;
 
     std::string vmsRefusal(const fleet::Vms& vms) const;
     bool startVms(const fleet::Command& command);
 
-    const VmRunner* vmRunner() const { return m_vms.get(); }
+    const VmRunner* vmRunner() const;
 
     std::string machineId() const { return machineHash(); } // as the fleet server knows this machine
 
@@ -252,7 +252,7 @@ public:
         log(level, {}, message);
     } // the host's own line in the history
 
-    DeskBroker* deskBroker() { return m_desk.get(); } // null while the owner's desktop setting is off
+    DeskBroker* deskBroker(); // null while the owner's desktop setting is off
 
     // While set, an install or rollback queued streams its log under this fleet command's id (report.install_logs).
     // Who signed the fleet command being started, while it is being started: what a prompt or notice names.
@@ -737,7 +737,6 @@ private:
     std::vector<HelpRequest::Problem> problemsForHelp() const;
     void settingsRound();  // tries the server again while settings are on trial, and goes back when it stays away
     void reloadWhenIdle(); // "reloadPending": the host starts the agent anew with its new settings
-    std::string ticketFor(const std::string& session) const;
     void queueRecord(const base::Json& r); // into the outbox, then a flush on the next turn of the loop
     std::unique_ptr<ReportOutbox> makeOutbox();
     // What this machine has and what it is about to do, for the fleet view (sent when it changes, and at least daily)
@@ -768,40 +767,29 @@ private:
     bool fleetHasUpdates() const; // the update source is the fleet's own server
     void queueCommandResult(const std::string& commandId, const std::string& outcome, const std::string& code,
                             const fleet::ApprovedBy& by = {});
-    void onScriptChunk(const std::string& commandId, const ScriptChunk& chunk);
     void jobLine(Job& j, const std::string& line,
                  bool error = false); // the UI's jobLog event, and the streamed install log
     void beginInstallLog(Job& j);
     void endInstallLog(Job& j, const std::string& state);
     bool streamsInstallLog(const std::string& commandId) const;
-    void onScriptDone(const std::string& commandId, const ScriptResult& result);
     std::unique_ptr<FetchDesk> makeFetches();
-    void reportFetch(const std::string& commandId, const FileFetcher::Result& result); // its final result
-    BootServer::Host bootServerHost();
     void startBootServer();
     void startNearby();
     void shareWithFleet(); // the machines nearby whose certificates count
     void stopDownload(Job& j);
     void startPackageRunner();
-    void abandonPackages(const std::string& saved);
-    PackageRunner::Options packageOptions(const std::string& holds);
-    PackageRunner::Host packageHost();
-    PackageProducts::Host packageProductsHost();
     void startVmRunner();
-    void startDeskBroker();
-    void startTerminalBroker();
-    void startManageBroker();
-    bool wantsTwoPeople() const; // for anything
+    void startSessions();
+    void makeCommandReports();
+    void makeScripts();
+    PackageRunner* packageWork() const; // null while there is nothing for it to do
+    VmRunner* vmWork() const;           // null while vms are off
+    bool wantsTwoPeople() const;        // for anything
     void startRestartKeeper();
     void startTaskRunner();
     void startMessageKeeper();
     void startBundleRunner();
     std::string workInTheWay() const; // what a restart waits for
-    void reportSession(const std::string& id, const std::string& outcome, const std::string& code);
-    std::map<std::string, std::string> bootDiskLoaders() const;
-    void reportPackages(const std::string& commandId, const PackageJob::Result& result);
-    void installGuestTools();
-    void finishSavedNetboot(const base::Json& saved, const std::string& outcome, const std::string& code);
     void requestRestart(const std::string& product);
     // Self-update hand-off to updraft-swap (see updraft/swap/Swap.h)
     void phaseWayBack(Job& j, const std::string& mode);
@@ -836,7 +824,6 @@ private:
     int m_settingsRounds = 0;
     bool m_reloadWanted = false;
     bool m_ownFileChanged = false; // by somebody here: the reload is no start that counts for the fleet's settings
-    std::map<std::string, std::string> m_tickets;            // session -> its pass for the relay
     std::chrono::steady_clock::time_point m_joinNotBefore{}; // after a code that did not work
     std::string m_serverRefusal;                             // why the server turned the last request down, said once
     std::unique_ptr<ReportOutbox> m_outbox;                  // fleet reports, on the same network manager
@@ -859,24 +846,20 @@ private:
         m_unvouched; // product -> the trust file that did not vouch for it: tried again with another one
     std::map<std::string, Resolution> m_lastResolution;
     bool m_paused = false;
-    std::thread m_scriptThread; // the running run-script command, joined before the next and with the engine
-    std::atomic<bool> m_scriptCancel{ false };
-    std::atomic<bool> m_scriptPause{ false };            // while set, the script's process group is stopped
-    bool m_scriptRunning = false;                        // engine thread only
-    std::string m_scriptId;                              // the command it runs for
-    std::unique_ptr<ScriptSecrecy> m_secrecy;            // scripts.encryption; made in start()
+    std::unique_ptr<CommandReports> m_told;  // what the fleet hears of its commands; made in start(), as the desks are
+    std::unique_ptr<ScriptThread> m_scripts; // signed scripts
     std::map<std::string, base::TimePoint> m_pauseUntil; // leaseKey -> when that pause ends by itself
     io::Timer m_pauseTimer;
     std::chrono::milliseconds m_pauseCheckEvery{ 30000 };
     std::unique_ptr<FetchDesk> m_fetches;     // files the fleet has this machine fetch
     std::unique_ptr<WakeSender> m_wakeSender; // while the owner's wake.send is on
     WakeSender::Destinations m_wakeTo = &WakeSender::broadcasts;
-    std::unique_ptr<NearbyFetch> m_nearby;              // while the owner names machines nearby
-    std::unique_ptr<NearbyServer> m_nearbyServer;       // while the owner shares the cache
-    std::unique_ptr<BootServer> m_bootServer;           // the boot server role, while the owner has it on
-    std::unique_ptr<PackageRunner> m_packages;          // OS packages, while the owner's os_packages is on
-    std::unique_ptr<PackageProducts> m_packageProducts; // after the runner it uses
-    std::unique_ptr<VmRunner> m_vms;                    // virtual machines, while the owner's vms is on
+    std::unique_ptr<NearbyFetch> m_nearby;        // while the owner names machines nearby
+    std::unique_ptr<NearbyServer> m_nearbyServer; // while the owner shares the cache
+    std::unique_ptr<NetbootDesk> m_netboot;       // the boot server role
+    std::unique_ptr<PackageDesk> m_packages;      // the packages of the operating system
+    std::unique_ptr<VmDesk> m_vms;                // virtual machines
+    std::unique_ptr<LiveSessions> m_sessions;     // screen, terminal and tools, live
     void startSystemKeeper();
     SystemKeeper systemKeeper(const SystemKeeper::Cancelled& cancelled) const;
     void systemLooked();
@@ -914,8 +897,6 @@ private:
     AcceptedSerials m_policySerials{ Right::kPolicy };
     std::unique_ptr<CommandIntake> m_intake; // checks fleet commands before anything else sees them
     fleet::ApprovedBy m_commandApprovedBy;
-    std::unique_ptr<TerminalBroker> m_terminal;
-    std::unique_ptr<ManageBroker> m_manage;
     Restarter m_restarter;
     std::unique_ptr<RestartKeeper> m_restarts;
     std::unique_ptr<SelfService> m_self;
@@ -923,7 +904,6 @@ private:
     std::unique_ptr<MessageKeeper> m_messages;
     std::unique_ptr<BundleRunner> m_bundles; // while the owner's collect is on
     std::unique_ptr<WakeLine> m_wake;        // while report.live is on; after the outbox and the intake it uses
-    std::unique_ptr<DeskBroker> m_desk;      // screen sharing and macros, while the owner's desktop is on
     std::string m_commandLogId;              // set while a fleet command calls install or rollback
     io::Timer m_logTimer;                    // sends a quiet install log's waiting lines
     std::string m_lastDeferral;
