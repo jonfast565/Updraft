@@ -3,13 +3,14 @@
 // | Description: Windows: captures the screen and puts in input, for one person's session or for     |
 // |              whatever is on the screen.                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../PointerTeller.h"
 #include "WinDesktopLocalEvents.h"
 #include "updraft/desk/Desktop.h"
 #include "updraft/desk/HeldInput.h"
+#include "updraft/desk/TypingPace.h"
 
 #include <windows.h>
 #include <d3d11.h>
@@ -139,11 +140,15 @@ private:
     // By position (scan code). Pause and Num Lock share one, so those two go by name.
     static std::vector<INPUT> keyPress(const InputEvent& e);
 
-    static std::vector<INPUT> text(const std::string& utf8);
+    static std::vector<INPUT> character(char16_t c);
+
+    bool type(const InputEvent& e, std::string* err);
+    bool put(const InputEvent& e, std::vector<INPUT> in, std::string* err); // with the lock
 
     const bool m_everywhere;
     std::mutex m_lock;
     HeldInput m_held;
+    TypingPace m_pace;
     std::vector<RECT> m_monitors;
     Clock::time_point m_monitorsAt{};
     EndedFn m_ended;

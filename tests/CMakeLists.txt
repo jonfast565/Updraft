@@ -627,6 +627,8 @@ add_dependencies(tst_swap updraft-swap msi_stand_in)
 if(WIN32 AND UPDRAFT_WINDOWS_SUPPORT)
   # Writes only below HKCU and a temporary Start Menu folder, and removes them again.
   updraft_add_test(tst_native_win SOURCES native/TstNativeWin.cpp native/Win.cpp LIBS Updraft::uds_runtime Updraft::uds_lang ole32 shell32 shlwapi advapi32)
+  # Types into a Notepad that it opens: only for somebody signed in at the screen.
+  updraft_add_test(tst_native_typing SOURCES native/Notepad.cpp native/TstNativeTyping.cpp LIBS Updraft::desk Updraft::fleet updraft_testsupport user32 shell32)
 elseif(APPLE)
   # Changes this Mac's LaunchServices settings for a made-up file type: skipped unless UPDRAFT_NATIVE_TESTS=1.
   # updraftctl macapp/dmg/pkg (needs macdeployqt from the Qt used for the build)

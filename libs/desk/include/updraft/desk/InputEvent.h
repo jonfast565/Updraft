@@ -2,7 +2,7 @@
 // | File:        InputEvent.h                                                                        |
 // | Description: One piece of mouse or keyboard input.                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/Export.h"
@@ -27,6 +27,8 @@ struct UPDRAFT_DESK_EXPORT InputEvent
         Key,
         Text
     };
+    static constexpr std::size_t kMaxText = 100; // bytes in one: each character takes its time (TypingPace)
+
     Kind kind = Kind::Move;
     int display = 0; // Move
     // Move

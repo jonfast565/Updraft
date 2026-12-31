@@ -72,7 +72,7 @@ public:
         UPDRAFT_COMPARE(macro->steps.size(), std::size_t(9));
         UPDRAFT_COMPARE(macro->steps[3].keys.text(), std::string("ctrl+shift+p"));
         UPDRAFT_COMPARE(macro->characters(), 7);
-        UPDRAFT_COMPARE(macro->durationMs(), std::int64_t(200 + 140 + 500 + 40 + 84 + 30 + 460));
+        UPDRAFT_COMPARE(macro->durationMs(), std::int64_t(200 + 140 + 500 + 40 + 7 * fleet::Macro::kCharMs + 30 + 460));
 
         const auto again = Macro::parse(Macro::pretty(*macro), &why);
 

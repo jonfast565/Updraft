@@ -75,7 +75,7 @@ InputEvent Decode::input(Reader& r)
         return InputEvent::key(number, r.flag());
     }
     case InputEvent::Kind::Text:
-        return InputEvent::type(r.text(8000));
+        return InputEvent::type(r.text(InputEvent::kMaxText));
     }
 
     r.check(false);

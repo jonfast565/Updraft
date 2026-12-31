@@ -127,16 +127,47 @@ bool WinDesktop::startCapture(int display, int maxFps, FrameSink sink, std::stri
 
 bool WinDesktop::inject(const InputEvent& e, std::string* err)
 {
+    if (e.kind == InputEvent::Kind::Text)
+    {
+        return type(e, err);
+    }
+
     const std::lock_guard lock(m_lock);
 
+    return put(e, inputs(e), err);
+}
+
+// One character at a time. It waits without the lock: whoever ends the session meanwhile doesn't wait for the rest.
+bool WinDesktop::type(const InputEvent& e, std::string* err)
+{
+    for (const char16_t c : base::Text::toUtf16(e.text))
+    {
+        std::unique_lock lock(m_lock);
+        const auto due = m_pace.due();
+
+        lock.unlock();
+        std::this_thread::sleep_until(due);
+        lock.lock();
+
+        if (!put(e, character(c), err))
+        {
+            return false;
+        }
+
+        m_pace.typed(Clock::now());
+    }
+
+    return true;
+}
+
+bool WinDesktop::put(const InputEvent& e, std::vector<INPUT> in, std::string* err)
+{
     if (!m_open)
     {
         *err = "the desktop is not open";
 
         return false;
     }
-
-    std::vector<INPUT> in = inputs(e);
 
     if (in.empty())
     {
@@ -390,7 +421,7 @@ std::vector<INPUT> WinDesktop::inputs(const InputEvent& e)
     case InputEvent::Kind::Key:
         return keyPress(e);
     case InputEvent::Kind::Text:
-        return text(e.text);
+        return {}; // one by one, in inject()
     }
 
     return {};
@@ -474,17 +505,9 @@ std::vector<INPUT> WinDesktop::keyPress(const InputEvent& e)
     return { key(0, WORD(*scan & 0xFF), up | KEYEVENTF_SCANCODE | (*scan & 0x100 ? KEYEVENTF_EXTENDEDKEY : 0)) };
 }
 
-std::vector<INPUT> WinDesktop::text(const std::string& utf8)
+std::vector<INPUT> WinDesktop::character(char16_t c)
 {
-    std::vector<INPUT> out;
-
-    for (const char16_t c : base::Text::toUtf16(utf8))
-    {
-        out.push_back(key(0, WORD(c), KEYEVENTF_UNICODE));
-        out.push_back(key(0, WORD(c), KEYEVENTF_UNICODE | KEYEVENTF_KEYUP));
-    }
-
-    return out;
+    return { key(0, WORD(c), KEYEVENTF_UNICODE), key(0, WORD(c), KEYEVENTF_UNICODE | KEYEVENTF_KEYUP) };
 }
 
 } // namespace updraft::desk

@@ -187,7 +187,7 @@ A macro is mouse and keyboard input with timing, as JSON:
 | `click` left, right, middle, back, forward; `count` 1 to 3 | Click where the pointer is |
 | `wait` ms | |
 | `key` "ctrl+c" | Modifiers (`ctrl`, `shift`, `alt`, `meta`, also `cmd`, `option`, `win`) and one key, by where it is on a US keyboard |
-| `text` "..." | Type these characters, whatever the layout. On Linux a character the layout has no key for is an error, and nothing of that text is typed; a Wayland desktop whose portal lacks ConnectToEIS drops such a character without saying so |
+| `text` "..." | Type these characters, whatever the layout. On Linux a character the layout has no key for is an error, and nothing of that text is typed; a Wayland desktop whose portal lacks ConnectToEIS drops such a character without saying so. About 30 characters a second: Windows 11's Notepad mixes them up when they come faster |
 | `press`, `release` | Hold a key over other steps |
 | `scroll` [right, down] | Lines; negative is left and up. Linux scrolls three lines at a time: the rest waits for the next |
 | `drag` [[x, y], [x, y]], `ms` | With the left button |

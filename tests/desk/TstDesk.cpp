@@ -30,6 +30,7 @@
 #include "updraft/desk/TilesDecoder.h"
 #include "updraft/desk/TilesEncoder.h"
 #include "updraft/desk/Trail.h"
+#include "updraft/desk/TypingPace.h"
 #include "updraft/desk/WheelNotches.h"
 #include "updraft/desk/Wire.h"
 #include "updraft/fleet/Keys.h"
@@ -269,6 +270,27 @@ public:
         REQUIRE(!Wire::decode(Wire::encode(past))); // more data than the packet has
         past = { 5, Codec::Tiles, true, 60000, 100, 0, 1000, 0, data };
         REQUIRE(!Wire::decode(Wire::encode(past)));
+    }
+
+    // A system types slowly, so nobody may keep a session busy with one long text.
+    void typedTextIsShort()
+    {
+        const std::string most(InputEvent::kMaxText, 'a');
+
+        REQUIRE(Wire::decode(Wire::encode(InputEvent::type(most))));
+        REQUIRE(!Wire::decode(Wire::encode(InputEvent::type(most + 'a'))));
+    }
+
+    // Windows 11's Notepad mixes up characters that come faster.
+    void typedCharactersKeepApart()
+    {
+        TypingPace pace;
+        const auto now = Clock::now();
+
+        REQUIRE(pace.due() <= now); // the first one at once
+        pace.typed(now);
+        REQUIRE(pace.due() == now + TypingPace::kPause);
+        REQUIRE(milliseconds(fleet::Macro::kCharMs) >= TypingPace::kPause); // or a macro would take longer than it says
     }
 
     // What a lighter session adds. Without it not a byte is another than before.
@@ -1370,6 +1392,8 @@ UPDRAFT_CASE(TstDesk, threeLinesAreANotch)
 UPDRAFT_CASE(TstDesk, tilesAreLosslessAndSmall)
 UPDRAFT_CASE(TstDesk, runTilesAreLossless)
 UPDRAFT_CASE(TstDesk, runTilesAreStrict)
+UPDRAFT_CASE(TstDesk, typedTextIsShort)
+UPDRAFT_CASE(TstDesk, typedCharactersKeepApart)
 UPDRAFT_CASE(TstDesk, lighterMessagesReadBack)
 UPDRAFT_CASE(TstDesk, headersForAGraphicsCard)
 UPDRAFT_CASE(TstDesk, pointersArePackedAndOpened)

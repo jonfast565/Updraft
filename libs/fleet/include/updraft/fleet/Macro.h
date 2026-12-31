@@ -2,7 +2,7 @@
 // | File:        Macro.h                                                                             |
 // | Description: Mouse and keyboard input played back with exact timing.                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -30,7 +30,7 @@ struct UPDRAFT_FLEET_EXPORT Macro
     static constexpr int kHoldMs = 30;
     static constexpr int kGapMs = 80;
     static constexpr int kKeyMs = 40;
-    static constexpr int kCharMs = 12;
+    static constexpr int kCharMs = 30; // no less: see desk::TypingPace
     static constexpr int kTapMs = 10;
     static constexpr int kDragHoldMs = 30;
 
