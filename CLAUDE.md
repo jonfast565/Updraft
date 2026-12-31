@@ -52,7 +52,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   What it wants done on machines is a `fleet::CommandDraft`: never a command, and whoever signs makes a new one from what they were shown.
 - A key that nothing proves is granted only with its fingerprint typed as its owner reads it out (`certs::ReadOut`, asked for in `RootKeyForm` and by `updraftctl cert`): never show one that waits before that fits, not even its beginning.
   A root key kept on a computer goes after 30 days, but never the only copy (`KeyRing::savedRoot`, `copyRootTo`).
-- `accounts::ServerWord`: what the console and `updraftctl` may believe of each answer of the fleet server, which can be stolen (`docs/stolen.md`). **A new endpoint gets a line there** (a test checks): who checks its proof, or that it is only shown, and then what keeps
+- `accounts::ServerWord`: what the console and `updraftctl` may believe of each answer of the fleet server, which can be stolen (`docs/stolen.md`). **A new endpoint says it in its line of `accounts::EndpointTable`** (it does not compile without): who checks its proof, or that it is only shown, and then what keeps
   a person from approving a lie in it. What is approved is what was on the screen: no `--yes` for the server's words, a machine's unvouched name is said (`JoinDesk::doubts`), and `tests/support/LyingServer.h` tries it.
 - `libs/live` + `libs/live_server`: the one live channel for agents and console (`docs/live.md`). It carries hints, never data or commands, and every feature must
   work over a WebSocket, server-sent events and long polling: a new one gets a test on each.

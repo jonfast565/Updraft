@@ -50,7 +50,7 @@ updraftfleetd user sso-only off --config server.json          # the company's pr
 | operator | also read script text, script output and install logs, relay approved commands, edit compliance rules, read the audit log (which names accounts, sign-ins and role changes) |
 | admin | also manage accounts, sessions and the sign-in settings, and see requests for certificates, have the server approve, and hand it a new trust file |
 
-One table lists every endpoint and who may call it (`libs/accounts/src/EndpointTable.cpp`). The server asks it before any
+One table lists every endpoint, who may call it and [what its answer is worth](stolen.md#what-the-console-believes) (`libs/accounts/src/EndpointTable.cpp`). The server asks it before any
 handler runs and refuses what is not listed. The console disables what a role can't do and says why; the server refuses it
 whatever the console shows.
 

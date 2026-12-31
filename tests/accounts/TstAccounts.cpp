@@ -556,26 +556,15 @@ public:
     void everyAnswerHasItsWorth()
     {
         using accounts::ServerWord;
-        using Proof = ServerWord::Proof;
-        std::set<std::string> seen;
-
-        for (const ServerWord::Line& l : ServerWord::all())
-        {
-            const std::string at = std::string(l.method) + " " + std::string(l.pattern);
-
-            REQUIRE_MESSAGE(seen.insert(at).second, at);
-            REQUIRE_MESSAGE(l.guard.size() > 20, at);
-            REQUIRE_MESSAGE(!(l.method == "GET" && l.proof == Proof::Receipt),
-                            at); // whoever asks for something believes or doubts it
-        }
 
         for (const Endpoint& e : EndpointTable::all())
         {
-            REQUIRE_MESSAGE(ServerWord::find(e.method, e.pattern),
-                            (std::string(e.method) + " " + std::string(e.pattern) + " has no line in ServerWord"));
-        }
+            const std::string at = std::string(e.method) + " " + std::string(e.pattern);
 
-        UPDRAFT_COMPARE(seen.size(), EndpointTable::all().size());
+            REQUIRE_MESSAGE(e.guard.size() > 20, at);
+            REQUIRE_MESSAGE(!(e.method == "GET" && e.proof == ServerWord::Proof::Receipt),
+                            at); // whoever asks for something believes or doubts it
+        }
 
         for (const ServerWord::Line& l : ServerWord::others())
         {

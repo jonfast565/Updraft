@@ -23,7 +23,7 @@ What somebody can do who gets hold of one part of a fleet, and what to do then. 
 
 ## What the console believes
 
-A stolen server can answer anything. So every answer is one of these, and the list in `libs/accounts/src/ServerWord.cpp` says which for each address:
+A stolen server can answer anything. So every answer is one of these, and the table in `libs/accounts/src/EndpointTable.cpp` says which for each address:
 
 - **Proven.** The console and `updraftctl` check the approval, the machine's key or the vouch. A changed answer is refused, or marked.
 - **Read out.** Nothing can prove a new key. So whoever grants one types its fingerprint as the key's owner reads it out, and neither the console nor `updraftctl` shows it before that fits.

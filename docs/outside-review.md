@@ -24,7 +24,7 @@ About 3,600 lines, in this order. The formats are in [central-control.md](centra
 | Going back | `libs/model/src/StepBack.cpp` | Any way to an older version that does not go through it |
 | Encrypted scripts and output | `libs/sealed_script` (`ScriptSealer`, `PageReader`), `libs/model/src/SealedOutput.cpp` | Whom it is encrypted for, and what a changed page can make a person believe |
 | What the server may approve | `ServerApprover`, `AutomationApprover`, `OwnKey` in `apps/updraft-fleet-server` | Getting them to approve something else than what was asked for |
-| What our programs believe | `libs/accounts/src/ServerWord.cpp`, `libs/certs/src/ReadOut.cpp` | An answer in the wrong row: shown as proven, or approved unread |
+| What our programs believe | `libs/accounts/src/EndpointTable.cpp`, `libs/certs/src/ReadOut.cpp` | An answer in the wrong row: shown as proven, or approved unread |
 
 Not in it: installers of vendors, the old systems' clients (`libs/legacy`), screen sharing, network boot. Each would be a review of its own.
 
