@@ -7,7 +7,9 @@
 #include "updraft/rule_lang/RuleLanguage.h"
 #include "updraft/rule_lang/RuleParser.h"
 #include "updraft/rule_lang/RuleSchema.h"
-#include "updraft/script_text/ScriptLanguages.h"
+
+#include "rule/RuleFix.h"
+#include "rule/RuleText.h"
 
 #include <QCoreApplication>
 #include <QRegularExpression>
@@ -21,7 +23,6 @@ using fleet::FieldType;
 using fleet::RuleOp;
 using fleet::RuleParser;
 using fleet::RuleSchema;
-using PackageOp = fleet::Packages::Op;
 
 namespace
 {
@@ -52,28 +53,11 @@ const struct
     { RuleOp::Absent, QT_TRANSLATE_NOOP("RuleForm", "is not reported") }
 };
 
-const struct
-{
-    PackageOp op;
-    const char* text;
-} kPackageFixes[] =
-{
-    { PackageOp::Install, QT_TRANSLATE_NOOP("RuleForm", "Install packages") },
-    { PackageOp::Upgrade, QT_TRANSLATE_NOOP("RuleForm", "Update software") },
-    { PackageOp::Remove, QT_TRANSLATE_NOOP("RuleForm", "Remove packages") },
-    { PackageOp::SystemUpdate, QT_TRANSLATE_NOOP("RuleForm", "Update the operating system") }
-};
-
 } // namespace
 
 QString RuleForm::opName(RuleOp op)
 {
     return QString::fromStdString(RuleParser::opName(op));
-}
-
-int RuleForm::languages()
-{
-    return int(fleet::ScriptLanguages::all().size());
 }
 
 QString RuleForm::valueText(const QJsonValue& v)
@@ -88,20 +72,8 @@ QString RuleForm::valueText(const QJsonValue& v)
 
 RuleForm::RuleForm(QObject* parent)
     : QObject(parent),
-      m_packages(
-          [](const QString& typed)
-          {
-              const auto refs = PushPlanner::packageRefs(typed);
-
-              if (refs.empty() || !fleet::Packages::validName(refs[0].name))
-              {
-                  return tr("“%1” is not a package name.").arg(typed);
-              }
-
-              return !typed.contains(u'=') || fleet::Packages::validVersion(refs[0].version)
-                         ? QString()
-                         : tr("“%1”: after “=” comes a version.").arg(typed);
-          })
+      m_fix(std::make_unique<RuleFix>()),
+      m_text(std::make_unique<RuleText>())
 {
     const auto onChanged = [this]
     {
@@ -111,7 +83,7 @@ RuleForm::RuleForm(QObject* parent)
         }
     };
 
-    connect(&m_packages, &PickModel::changed, this, onChanged);
+    connect(&m_fix->packages(), &PickModel::changed, this, onChanged);
     fill({});
 }
 
@@ -147,13 +119,11 @@ void RuleForm::begin(const QJsonObject& rule, const QJsonArray& rules, Save save
     m_rules = rules;
     m_locked = rule.value(u"id").toString();
     m_page = m_written = Fields;
-    m_text.clear();
-    m_textProblem.clear();
+    m_text->begin(m_locked);
     m_refused.clear();
-    m_asText = {};
     m_ownId = m_titled = false;
     fill(rule);
-    loadFix(rule.value(u"fix").toObject());
+    m_fix->load(rule.value(u"fix").toObject());
     m_shown = rule.contains(u"notice");
     m_advice = rule.value(u"notice").toString();
 
@@ -170,12 +140,11 @@ void RuleForm::begin(const QJsonObject& rule, const QJsonArray& rules, Save save
         const auto parsed = RuleParser::fromJson(QtJson::fromQt(bare), &why);
         const auto text = parsed ? fleet::RuleLanguage::printRule(*parsed) : std::nullopt;
 
-        m_text = text ? QString::fromStdString(*text) : QString();
-        judgeText();
+        write(text ? QString::fromStdString(*text) : QString());
 
         if (!text)
         {
-            m_textProblem = tr("This rule uses facts the rule language has no name for.");
+            m_text->refuse(tr("This rule uses facts the rule language has no name for."));
         }
     }
 
@@ -202,72 +171,6 @@ void RuleForm::fill(const QJsonObject& r)
     offerValues();
 }
 
-int RuleForm::packageFix(PackageOp op)
-{
-    for (int i = 0; i < int(std::size(kPackageFixes)); ++i)
-    {
-        if (kPackageFixes[i].op == op)
-        {
-            return languages() + i;
-        }
-    }
-
-    return 0;
-}
-
-void RuleForm::loadFix(const QJsonObject& fix)
-{
-    m_keptFix = {};
-    m_keptWhy.clear();
-    m_script.clear();
-    m_eol = ScriptText::Eol::Lf;
-    m_fix = 0;
-    m_packages.choose({});
-    offerPackages();
-
-    if (fix.isEmpty())
-    {
-        return;
-    }
-
-    const auto parsed = RuleParser::fixFromJson(QtJson::fromQt(fix), nullptr);
-
-    if (parsed && parsed->packages)
-    {
-        m_fix = packageFix(parsed->packages->op);
-        m_packages.choose(PushPlanner::packageNames(*parsed->packages).split(u' ', Qt::SkipEmptyParts));
-        offerPackages();
-
-        if (m_fix >= languages())
-        {
-            return;
-        }
-    }
-
-    const auto& all = fleet::ScriptLanguages::all();
-    for (int i = 0; i < languages(); ++i)
-    {
-        if (all[i].id == fix.value(u"interpreter").toString().toStdString())
-        {
-            m_fix = i;
-        }
-    }
-
-    const QByteArray script = fix.value(u"script").toString().toUtf8();
-    const auto loaded = ScriptText::load(script, ScriptText::Eol::Lf);
-
-    m_eol = loaded.eol;
-
-    if (parsed && !parsed->packages && loaded.error.isEmpty())
-    {
-        m_script = script;
-        return;
-    }
-
-    m_keptFix = fix; // a copy without its text, or one this editor can't hold
-    m_keptWhy = tr("This fix can't be edited here. %1").arg(loaded.error).trimmed();
-}
-
 void RuleForm::setMachines(const QJsonArray& machines)
 {
     m_machines = machines;
@@ -280,7 +183,7 @@ void RuleForm::setMachines(const QJsonArray& machines)
 
     offerFacts();
     offerValues();
-    offerPackages();
+    m_fix->setMachines(machines);
     emit changed();
 }
 
@@ -322,14 +225,6 @@ void RuleForm::offerFacts()
     }
 
     m_facts.sort();
-}
-
-void RuleForm::offerPackages()
-{
-    if (const auto op = fixOp())
-    {
-        m_packages.offer(PushPlanner::packageChoices(m_machines, *op));
-    }
 }
 
 std::optional<fleet::ResolvedField> RuleForm::field() const
@@ -630,8 +525,7 @@ QString RuleForm::toText()
 {
     if (m_title.isEmpty() && m_id.isEmpty() && m_fact.isEmpty())
     {
-        m_text.clear();
-        judgeText();
+        write({});
         return {};
     }
 
@@ -655,29 +549,28 @@ QString RuleForm::toText()
         return tr("That fact has no name in the rule language. Use the form for it.");
     }
 
-    m_text = QString::fromStdString(*text);
-    judgeText();
+    write(QString::fromStdString(*text));
     return {};
 }
 
 QString RuleForm::toFields()
 {
-    if (m_text.trimmed().isEmpty())
+    if (m_text->text().trimmed().isEmpty())
     {
         return {};
     }
 
-    if (!m_textProblem.isEmpty())
+    if (!m_text->problem().isEmpty())
     {
         return tr("Correct the text first.");
     }
 
-    if (m_asText.contains(u"expr"))
+    if (m_text->severalConditions())
     {
         return tr("This rule combines several conditions; the form can only show one.");
     }
 
-    fill(m_asText);
+    fill(m_text->rule());
     m_ownId = m_titled = true;
     return {};
 }
@@ -689,205 +582,21 @@ QString RuleForm::pageProblem() const
         return m_refused;
     }
 
-    return m_page == Text && m_textProblem.isEmpty() && m_asText.contains(u"expr")
+    return m_page == Text && m_text->problem().isEmpty() && m_text->severalConditions()
                ? tr("The form is off: this rule combines several conditions.")
                : QString();
 }
 
 void RuleForm::setText(const QString& t)
 {
-    if (t == m_text)
+    if (t == m_text->text())
     {
         return;
     }
 
-    m_text = t;
     m_refused.clear();
-    judgeText();
+    write(t);
     emit changed();
-}
-
-void RuleForm::judgeText()
-{
-    m_asText = {};
-    m_textProblem.clear();
-
-    if (m_text.trimmed().isEmpty())
-    {
-        return;
-    }
-
-    const auto parsed = fleet::RuleLanguage::parse(m_text.toStdString());
-
-    if (!parsed.ok())
-    {
-        const auto& error = parsed.errors.front();
-
-        m_textProblem =
-            tr("Line %1, column %2: %3").arg(error.line).arg(error.column).arg(QString::fromStdString(error.message));
-
-        if (parsed.errors.size() > 1)
-        {
-            m_textProblem += tr(" (and %1 more)").arg(parsed.errors.size() - 1);
-        }
-
-        return;
-    }
-
-    if (parsed.rules.empty())
-    {
-        return void(m_textProblem = tr("Write one rule: rule <id> \"name\": <condition>"));
-    }
-
-    if (parsed.rules.size() != 1)
-    {
-        return void(m_textProblem = tr("This editor takes one rule; found %1.").arg(parsed.rules.size()));
-    }
-
-    const QString id = QString::fromStdString(parsed.rules.front().id);
-
-    if (existing() && id != m_locked)
-    {
-        return void(m_textProblem = tr("The id of an existing rule can't change (it is '%1').").arg(m_locked));
-    }
-
-    if (taken(id))
-    {
-        return void(m_textProblem = tr("There is already a rule with that id."));
-    }
-
-    m_asText = QtJson::toQt(RuleParser::toJson(parsed.rules.front())).toObject();
-}
-
-QStringList RuleForm::fixes() const
-{
-    QStringList out;
-
-    for (const auto& l : fleet::ScriptLanguages::all())
-    {
-        out << tr("Script: %1").arg(QString::fromStdString(l.name));
-    }
-
-    for (const auto& p : kPackageFixes)
-    {
-        out << QCoreApplication::translate("RuleForm", p.text);
-    }
-
-    return out;
-}
-
-std::optional<PackageOp> RuleForm::fixOp() const
-{
-    if (m_fix < languages())
-    {
-        return std::nullopt;
-    }
-
-    return kPackageFixes[m_fix - languages()].op;
-}
-
-void RuleForm::setFix(int fix)
-{
-    if (fix < 0 || fix >= languages() + int(std::size(kPackageFixes)) || fixKept())
-    {
-        return;
-    }
-
-    m_fix = fix;
-    offerPackages();
-    emit changed();
-}
-
-QString RuleForm::fixLanguage() const
-{
-    return fixOp() ? QString() : QString::fromStdString(fleet::ScriptLanguages::all()[m_fix].id);
-}
-
-bool RuleForm::fixTakesNames() const
-{
-    const auto op = fixOp();
-
-    return op && fleet::Packages::takesNames(*op);
-}
-
-QString RuleForm::fixHint() const
-{
-    const auto op = fixOp();
-
-    return op && fixTakesNames() && !fleet::Packages::needsNames(*op) && m_packages.count() == 0
-               ? tr("None chosen: every update that waits.")
-               : QString();
-}
-
-void RuleForm::showFix(code_edit::ScriptDocument* in) const
-{
-    if (in && in->document())
-    {
-        in->setText(ScriptText::load(m_script, m_eol).text);
-    }
-}
-
-void RuleForm::readFix(code_edit::ScriptDocument* from)
-{
-    if (!from || !from->document() || fixKept())
-    {
-        return;
-    }
-
-    const QByteArray now = ScriptText::bytes(*from->document(), m_eol);
-
-    if (now == m_script)
-    {
-        return; // its colours changed, not its text
-    }
-
-    m_script = now;
-    emit changed();
-}
-
-QJsonObject RuleForm::fixObject() const
-{
-    if (fixKept())
-    {
-        return m_keptFix;
-    }
-
-    if (const auto op = fixOp())
-    {
-        fleet::Packages packages
-        {
-            *op,
-            {}
-        };
-
-        if (fixTakesNames())
-        {
-            packages.packages = PushPlanner::packageRefs(m_packages.chosen().join(u' '));
-        }
-
-        return { { "packages", QtJson::toQt(fleet::Packages::toJson(packages)) } };
-    }
-
-    if (m_script.trimmed().isEmpty())
-    {
-        return {};
-    }
-
-    return { { "interpreter", fixLanguage() }, { "script", QString::fromUtf8(m_script) } };
-}
-
-QString RuleForm::fixProblem() const
-{
-    const QJsonObject fix = fixObject();
-    std::string why;
-    const bool good = fix.isEmpty() || RuleParser::fixFromJson(QtJson::fromQt(fix), &why);
-
-    if (fixKept())
-    {
-        return good ? m_keptWhy : m_keptWhy + u' ' + said(why);
-    }
-
-    return good ? QString() : said(why);
 }
 
 void RuleForm::setShown(bool on)
@@ -966,17 +675,17 @@ std::optional<QJsonObject> RuleForm::rule(QString* why) const
 
     if (m_written == Text)
     {
-        if (!m_textProblem.isEmpty())
+        if (!m_text->problem().isEmpty())
         {
-            return no(m_page == Text ? tr("Correct the text first.") : m_textProblem);
+            return no(m_page == Text ? tr("Correct the text first.") : m_text->problem());
         }
 
-        if (m_asText.isEmpty())
+        if (m_text->rule().isEmpty())
         {
             return no(tr("Write the rule."));
         }
 
-        object = m_asText;
+        object = m_text->rule();
     }
     else
     {
@@ -998,7 +707,7 @@ std::optional<QJsonObject> RuleForm::rule(QString* why) const
         object.insert(u"notice", m_advice.trimmed());
     }
 
-    if (const QJsonObject fix = fixObject(); !fix.isEmpty())
+    if (const QJsonObject fix = m_fix->object(); !fix.isEmpty())
     {
         object.insert(u"fix", fix);
     }
@@ -1081,6 +790,94 @@ QJsonObject RuleForm::compose(const QString& id, const QString& title, const QSt
     }
 
     return object;
+}
+
+RuleForm::~RuleForm() = default;
+
+void RuleForm::write(const QString& text)
+{
+    const auto isTaken = [this](const QString& id)
+    {
+        return taken(id);
+    };
+
+    m_text->write(text, isTaken);
+}
+
+QString RuleForm::text() const
+{
+    return m_text->text();
+}
+
+QString RuleForm::textProblem() const
+{
+    return m_text->problem();
+}
+
+QStringList RuleForm::fixes() const
+{
+    return RuleFix::all();
+}
+
+int RuleForm::fix() const
+{
+    return m_fix->chosen();
+}
+
+void RuleForm::setFix(int fix)
+{
+    if (m_fix->choose(fix))
+    {
+        emit changed();
+    }
+}
+
+QString RuleForm::fixLanguage() const
+{
+    return m_fix->language();
+}
+
+bool RuleForm::fixTakesNames() const
+{
+    return m_fix->takesNames();
+}
+
+QString RuleForm::fixHint() const
+{
+    return m_fix->hint();
+}
+
+bool RuleForm::fixKept() const
+{
+    return m_fix->kept();
+}
+
+QString RuleForm::fixProblem() const
+{
+    return m_fix->problem();
+}
+
+PickModel* RuleForm::packages()
+{
+    return &m_fix->packages();
+}
+
+QByteArray RuleForm::fixScript() const
+{
+    return m_fix->script();
+}
+
+void RuleForm::showFix(code_edit::ScriptDocument* in) const
+{
+    m_fix->show(in);
+}
+
+void RuleForm::readFix(code_edit::ScriptDocument* from)
+{
+    if (m_fix->read(from))
+    {
+        emit changed();
+    }
 }
 
 } // namespace updraft::fleet_ui

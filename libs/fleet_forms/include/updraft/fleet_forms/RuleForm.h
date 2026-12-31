@@ -17,10 +17,14 @@
 #include <QJsonObject>
 #include <QJsonValue>
 
+#include <memory>
 #include <optional>
 
 namespace updraft::fleet_ui
 {
+
+class RuleFix;
+class RuleText;
 
 // A compliance rule as fields, or as text in the rule language, and what fixes it. Changing between the two writes one
 // from the other, or says why that can't be; what was written last is what is saved. Everything is checked as it is
@@ -77,6 +81,7 @@ public:
     using Save = std::function<QString(const QJsonObject& rule)>; // what is wrong with it, "" when it was taken
     static constexpr int kMaxSeen = 20;                           // values offered for a fact
     explicit RuleForm(QObject* parent = nullptr);
+    ~RuleForm() override;
     void begin(const QJsonObject& rule, const QJsonArray& rules, Save save); // an empty rule: a new one
     void setMachines(const QJsonArray& machines);                            // what they report is offered
 
@@ -128,26 +133,26 @@ public:
 
     void setGroup(int group);
 
-    QString text() const { return m_text; }
+    QString text() const;
 
     void setText(const QString& t);
 
-    QString textProblem() const { return m_textProblem; }
+    QString textProblem() const;
 
     QStringList fixes() const;
 
-    int fix() const { return m_fix; }
+    int fix() const;
 
     void setFix(int fix);
     QString fixLanguage() const;
     bool fixTakesNames() const;
     QString fixHint() const; // what no name means
 
-    bool fixKept() const { return !m_keptFix.isEmpty(); }
+    bool fixKept() const;
 
     QString fixProblem() const;
 
-    PickModel* packages() { return &m_packages; }
+    PickModel* packages();
 
     bool isShown() const { return m_shown; }
 
@@ -158,7 +163,7 @@ public:
     void setAdvice(const QString& a);
     QString adviceProblem() const;
 
-    QByteArray fixScript() const { return m_script; }
+    QByteArray fixScript() const;
 
     QString whyNot() const;
     std::optional<QJsonObject> rule(QString* why) const;
@@ -181,56 +186,40 @@ signals:
     void fixReplaced(); // showFix has another script now
 
 private:
-    using ScriptText = code_edit::ScriptText;
-
     static QString opName(fleet::RuleOp op);
-    static int languages();
     static QString valueText(const QJsonValue& v);
 
     std::optional<fleet::ResolvedField> field() const;
     void fill(const QJsonObject& rule);
-    void loadFix(const QJsonObject& fix);
-    static int packageFix(fleet::Packages::Op op); // its place among the fixes, 0 for none
     void offerFacts();
     void offerValues();
-    void offerPackages();
-    void judgeText();
+    void write(const QString& text);
     QString toText(); // why not, or ""
     QString toFields();
     bool taken(const QString& id) const;
     QString condition(QJsonObject probe) const; // what the parser says about one part
     QJsonObject fields() const;
     QString fieldsProblem() const; // what is missing or wrong first
-    QJsonObject fixObject() const; // empty: none
-    std::optional<fleet::Packages::Op> fixOp() const;
     Save m_save;
     QJsonArray m_rules;
     QJsonArray m_machines;
-    // m_asText: the rule the text says, when it is one
-    QJsonObject m_asText;
-    QJsonObject m_keptFix;
+    std::unique_ptr<RuleFix> m_fix;
+    std::unique_ptr<RuleText> m_text;
     QString m_locked;
     QString m_title;
     QString m_id;
     QString m_fact;
     QString m_value;
     QString m_group;
-    QString m_text;
-    QString m_textProblem;
     QString m_refused;
-    QString m_keptWhy;
     QStringList m_facts;
     QStringList m_values;
     QStringList m_groups;
     QList<fleet::RuleOp> m_ops;
     fleet::RuleOp m_op = fleet::RuleOp::Eq;
-    QByteArray m_script;
-    ScriptText::Eol m_eol = ScriptText::Eol::Lf;
-    PickModel m_packages;
     // m_written: fields or text, which counts
     int m_page = Fields;
     int m_written = Fields;
-    int m_fix = 0;
     bool m_shown = false;
     QString m_advice;
     // the first two: typed by the person

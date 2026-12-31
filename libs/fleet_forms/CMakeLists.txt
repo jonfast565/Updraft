@@ -32,7 +32,7 @@ updraft_add_library(fleet_forms MOC
           include/updraft/fleet_forms/RoleGate.h src/RoleGate.cpp
           include/updraft/fleet_forms/RowsModel.h
           include/updraft/fleet_forms/RuleDocument.h src/RuleDocument.cpp
-          include/updraft/fleet_forms/RuleForm.h src/RuleForm.cpp
+          include/updraft/fleet_forms/RuleForm.h src/RuleForm.cpp src/rule/RuleFix.cpp src/rule/RuleFix.h src/rule/RuleText.cpp src/rule/RuleText.h
           include/updraft/fleet_forms/RuleHighlighter.h include/updraft/fleet_forms/RuleSpan.h include/updraft/fleet_forms/RuleToken.h src/RuleHighlighter.cpp
           include/updraft/fleet_forms/ApproverText.h src/ApproverText.cpp
           include/updraft/fleet_forms/SelectorModel.h src/SelectorModel.cpp
