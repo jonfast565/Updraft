@@ -1,6 +1,6 @@
 #include "KeepUpdatedCommand.h"
 
-#include "Daemon.h"
+#include "ServiceSetup.h"
 
 #include "updraft/base/AppPaths.h"
 #include "updraft/base/Crypto.h"
@@ -123,7 +123,7 @@ int KeepUpdatedCommand::turnOn(Scope scope, const std::string& token)
                 return;
             }
 
-            code = Daemon::startService(base::AppPaths::configFile(scope), scope);
+            code = ServiceSetup::here().start(base::AppPaths::configFile(scope), scope);
 
             if (code != 0)
             {

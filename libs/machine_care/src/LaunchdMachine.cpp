@@ -1,10 +1,10 @@
 #include "updraft/machine_care/LaunchdMachine.h"
 
+#include "services/LaunchdService.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
 #include "updraft/machine_care/ServiceSpec.h"
-#include "updraft/machine_care/ServiceUnit.h"
 #include "updraft/uds/Files.h"
 
 #include <algorithm>
@@ -128,7 +128,7 @@ manage::Machine::Found<manage::Service> LaunchdMachine::services()
             service.fixed = "system-service";
         }
 
-        if (name == ServiceUnit::launchdLabel(Scope::System) || (m_tools.self && service.pid == m_tools.self))
+        if (name == LaunchdService::label(Scope::System) || (m_tools.self && service.pid == m_tools.self))
         {
             service.fixed = "own-service";
         }

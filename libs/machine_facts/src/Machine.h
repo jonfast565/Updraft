@@ -3,10 +3,9 @@
 // | Description: Windows: reads numbers and short texts from HKEY_LOCAL_MACHINE in the 64-bit        |
 // |              registry view.                                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#ifdef _WIN32
 #include <chrono>
 #include <initializer_list>
 #include <string>
@@ -16,14 +15,12 @@
 #include <wbemidl.h>
 #include <wrl/client.h>
 #include <netfw.h>
-#endif
 #include <cstdint>
 #include <optional>
 
 namespace updraft::agent
 {
 
-#ifdef _WIN32
 // Windows: reads numbers and short texts from HKEY_LOCAL_MACHINE in the 64-bit registry view.
 class Machine
 {
@@ -49,7 +46,5 @@ public:
         return RegGetValueW(HKEY_LOCAL_MACHINE, key, name, RRF_RT_ANY | RRF_SUBKEY_WOW6464KEY, nullptr, nullptr, &size);
     }
 };
-
-#endif
 
 } // namespace updraft::agent

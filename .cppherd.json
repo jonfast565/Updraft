@@ -32,8 +32,6 @@
   },
   "keepApart": {
     "libs/machine_care/src/AccountsWindows.cpp": "built for this system only, in place of the other ones",
-    "libs/machine_facts/src/DiskWindows.cpp": "built for this system only, in place of the other ones",
-    "libs/machine_facts/src/PostureWindows.cpp": "built for this system only, in place of the other ones",
     "libs/machine_care/src/SystemWindows.cpp": "built for this system only, in place of the other ones",
     "libs/machine_care/src/WindowsMachine.cpp": "built for this system only, in place of the other ones",
     "libs/base/src/Sha256File.cpp": "brings in the C++ streams, which are most of a small setup program (apps/updraft9x/plain)",
@@ -47,7 +45,6 @@
     "libs/legacy/src/setup/ScriptFiles.cpp": "a part of a very large class, by subject; it should become a class of its own",
     "libs/legacy/src/setup/ScriptRemoval.cpp": "a part of a very large class, by subject; it should become a class of its own",
     "libs/legacy/src/setup/ScriptSystem.cpp": "a part of a very large class, by subject; it should become a class of its own",
-    "libs/manage/src/ProcessWindows.cpp": "built for this system only, in place of the other ones",
     "libs/model/src/SealedLetterRandom.cpp": "the programs for old systems have no random source fit for this and are built without it",
     "libs/package/src/EntryPath.cpp": "the clients for old systems need this and nothing else of the class",
     "libs/quick_style/src/MotionMac.mm": "built for this system only, in place of the other ones",

@@ -1,35 +1,25 @@
-#include "Machine.h"
+#include "WindowsPosture.h"
+#include "../Machine.h"
+#include "../Wmi.h"
 #include "updraft/base/Platform.h"
-#include "updraft/machine_facts/PostureParser.h"
-#ifdef _WIN32
+#include "updraft/base/Time.h"
 #include "updraft/machine_facts/ComApartment.h"
 #include "updraft/machine_facts/OsUpdates.h"
-#include "updraft/machine_facts/Posture.h"
-#include "updraft/machine_facts/PostureCollector.h"
-#include "Wmi.h"
-#endif
+#include "updraft/machine_facts/PostureParser.h"
 
-#ifdef _WIN32
 #include <chrono>
 #include <initializer_list>
-#include <string>
 #include <netfw.h>
-#endif
+#include <string>
 
-#ifdef _WIN32
-// The Windows part of PostureCollector: native APIs and registry reads, and PowerShell only for Windows Update.
-#endif
 namespace updraft::agent
 {
-
-#ifdef _WIN32
-using Microsoft::WRL::ComPtr;
-#endif
 
 namespace
 {
 
-#ifdef _WIN32
+using Microsoft::WRL::ComPtr;
+
 PostureFact comFailure(HRESULT hr)
 {
     if (hr == E_ACCESSDENIED || hr == HRESULT(WBEM_E_ACCESS_DENIED))
@@ -39,15 +29,6 @@ PostureFact comFailure(HRESULT hr)
 
     return PostureFact::unknown(
         hr == HRESULT(WBEM_E_INVALID_NAMESPACE) || hr == HRESULT(WBEM_E_INVALID_CLASS) ? "unsupported" : "failed");
-}
-
-// "C:", where Windows is.
-std::wstring systemDrive()
-{
-    wchar_t dir[MAX_PATH] = {};
-    const UINT n = GetSystemWindowsDirectoryW(dir, MAX_PATH);
-
-    return n >= 2 && n < MAX_PATH && dir[1] == L':' ? std::wstring(dir, 2) : std::wstring();
 }
 
 // The first row's ProtectionStatus.
@@ -94,22 +75,6 @@ PostureFact protectionStatus(IWbemServices& wmi, const std::wstring& drive)
     return PostureParser::bitLocker(status);
 }
 
-// WMI answers this only for an administrator or SYSTEM, which the system agent is; a per-user agent gets "permission".
-PostureFact diskEncryption()
-{
-    const std::wstring drive = systemDrive();
-
-    if (drive.empty())
-    {
-        return PostureFact::unknown("failed");
-    }
-
-    ComPtr<IWbemServices> wmi;
-    const HRESULT hr = Wmi::connect(L"ROOT\\CIMV2\\Security\\MicrosoftVolumeEncryption", &wmi);
-
-    return FAILED(hr) ? comFailure(hr) : protectionStatus(*wmi.Get(), drive);
-}
-
 // The COM API gives the local setting; a group policy, when there is one, overrides it (StandardProfile is
 // the private profile's older name).
 std::optional<bool> profileOn(INetFwPolicy2& policy, NET_FW_PROFILE_TYPE2 profile,
@@ -145,7 +110,34 @@ std::optional<bool> profileOn(INetFwPolicy2& policy, NET_FW_PROFILE_TYPE2 profil
     return on != VARIANT_FALSE;
 }
 
-PostureFact firewall()
+}
+
+// "C:", where Windows is.
+std::wstring WindowsPosture::systemDrive()
+{
+    wchar_t dir[MAX_PATH] = {};
+    const UINT n = GetSystemWindowsDirectoryW(dir, MAX_PATH);
+
+    return n >= 2 && n < MAX_PATH && dir[1] == L':' ? std::wstring(dir, 2) : std::wstring();
+}
+
+// WMI answers this only for an administrator or SYSTEM, which the system agent is; a per-user agent gets "permission".
+PostureFact WindowsPosture::diskEncryption()
+{
+    const std::wstring drive = systemDrive();
+
+    if (drive.empty())
+    {
+        return PostureFact::unknown("failed");
+    }
+
+    ComPtr<IWbemServices> wmi;
+    const HRESULT hr = Wmi::connect(L"ROOT\\CIMV2\\Security\\MicrosoftVolumeEncryption", &wmi);
+
+    return FAILED(hr) ? comFailure(hr) : protectionStatus(*wmi.Get(), drive);
+}
+
+PostureFact WindowsPosture::firewall()
 {
     ComPtr<INetFwPolicy2> policy;
 
@@ -161,7 +153,7 @@ PostureFact firewall()
         profileOn(*policy.Get(), NET_FW_PROFILE2_PUBLIC, { L"PublicProfile" }));
 }
 
-PostureFact secureBoot()
+PostureFact WindowsPosture::secureBoot()
 {
     FIRMWARE_TYPE type = FirmwareTypeUnknown;
     const bool bios = GetFirmwareType(&type) && type == FirmwareTypeBios;
@@ -171,7 +163,7 @@ PostureFact secureBoot()
 }
 
 // Any of the marks Windows' servicing, Windows Update and installers leave.
-PostureFact rebootPending()
+PostureFact WindowsPosture::rebootPending()
 {
     const LSTATUS marks[] =
     {
@@ -195,13 +187,9 @@ PostureFact rebootPending()
     return unreadable ? PostureFact::unknown("permission") : PostureFact::yesNo(false);
 }
 
-#endif
-
-}
-
-#ifdef _WIN32
 // From Windows Update's own last check. PowerShell asks, because its API cannot be given a time limit in this process.
-static void addWaitingUpdates(std::map<std::string, PostureFact>* facts, const PostureCollector::Cancelled& cancelled)
+void WindowsPosture::addWaitingUpdates(std::map<std::string, PostureFact>* facts,
+                                       const PostureCollector::Cancelled& cancelled)
 {
     base::Process::Options options;
     options.timeoutMs = 60000;
@@ -228,7 +216,7 @@ static void addWaitingUpdates(std::map<std::string, PostureFact>* facts, const P
     (*facts)["os.updates_waiting"] = kbs;
 }
 
-static PostureFact updatesPaused()
+PostureFact WindowsPosture::updatesPaused()
 {
     return OsUpdates::windowsPaused(
         Machine::number(L"SOFTWARE\\Microsoft\\WindowsUpdate\\UpdatePolicy\\Settings", L"PausedQualityStatus"),
@@ -237,7 +225,7 @@ static PostureFact updatesPaused()
         base::Time::now());
 }
 
-Posture PostureCollector::windows(const Cancelled& cancelled)
+Posture WindowsPosture::read(const PostureCollector::Cancelled& cancelled)
 {
     const ComApartment com;
     Posture posture;
@@ -270,7 +258,5 @@ Posture PostureCollector::windows(const Cancelled& cancelled)
     posture.bootedAt = base::Time::now() - std::chrono::milliseconds(GetTickCount64());
     return posture;
 }
-
-#endif
 
 } // namespace updraft::agent

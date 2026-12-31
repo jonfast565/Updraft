@@ -2,14 +2,11 @@
 // | File:        Field.h                                                                             |
 // | Description: One value of a row: numbers of 64 bits come as text.                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#ifdef _WIN32
 #include "updraft/base/Text.h"
-#endif
 
-#ifdef _WIN32
 #include <windows.h>
 #include <objbase.h>
 #include <oleauto.h>
@@ -17,12 +14,10 @@
 #include <wrl/client.h>
 #include <cstdlib>
 #include <optional>
-#endif
 
 namespace updraft::agent
 {
 
-#ifdef _WIN32
 // One value of a row: numbers of 64 bits come as text.
 class Field
 {
@@ -55,7 +50,5 @@ public:
 private:
     VARIANT m_v;
 };
-
-#endif
 
 } // namespace updraft::agent

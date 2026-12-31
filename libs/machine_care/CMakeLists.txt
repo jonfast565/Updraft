@@ -1,6 +1,6 @@
 updraft_add_library(machine_care
   SOURCES
- src/ServiceUnit.cpp src/StoredValues.cpp include/updraft/machine_care/StoredValues.h include/updraft/machine_care/ServiceSpec.h include/updraft/machine_care/ServiceUnit.h
+ src/ServiceManager.cpp src/services/HaikuService.cpp src/services/LaunchdService.cpp src/services/SystemdService.cpp src/services/WindowsService.cpp src/StoredValues.cpp include/updraft/machine_care/StoredValues.h include/updraft/machine_care/ServiceSpec.h include/updraft/machine_care/ServiceManager.h
           src/AccountSystem.cpp src/MacAccounts.cpp src/LinuxAccounts.cpp src/AccountsWindows.cpp include/updraft/machine_care/AccountSystem.h include/updraft/machine_care/LinuxAccounts.h include/updraft/machine_care/MacAccounts.h src/SudoRules.cpp include/updraft/machine_care/SudoRules.h src/AccountKeeper.cpp include/updraft/machine_care/AdminTerms.h src/AdminTerms.cpp include/updraft/machine_care/AccountKeeper.h
 
 

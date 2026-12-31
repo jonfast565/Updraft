@@ -3,7 +3,7 @@
 // | Description: Tells whether this machine is a virtual machine, on which hypervisor, and if its    |
 // |              guest tools run.                                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Whether this machine is a virtual machine, whose, and whether that hypervisor's guest tools are running. Facts, not
@@ -42,9 +42,6 @@ public:
 
 private:
     static std::string firstLine(const std::string& path);
-
-    static Facts mac();
-    static Facts windows();
 };
 
 } // namespace updraft::agent

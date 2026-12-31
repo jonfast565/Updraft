@@ -3,7 +3,7 @@
 // | Description: The program to start, as Windows' own form of path (Fs::utf8 gives forward slashes, |
 // |              which CreateProcess does not take for the program it runs).                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Fs.h"
@@ -12,36 +12,12 @@
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
 #include <windows.h>
 #include <shellapi.h>
-#else
-#include <cerrno>
-#include <csignal>
-#include <climits>
-#include <cstring>
-#include <fcntl.h>
-#include <poll.h>
-#include <spawn.h>
-#include <sys/stat.h>
-#include <sys/wait.h>
-#include <unistd.h>
-#ifdef __APPLE__
-#include <mach-o/dyld.h>
-#endif
-#if !(defined(__APPLE__)) && (defined(__HAIKU__))
-#include <FindDirectory.h>
-#include <image.h>
-#endif
-#endif
 
 namespace updraft::base
 {
 
-#ifdef _WIN32
 // The program to start, as Windows' own form of path (Fs::utf8 gives forward slashes, which CreateProcess does not take
 // for the program it runs). A bare name is looked up here, not by CreateProcess: that one looks beside this program and
 // in the current folder first, and for a setup in Downloads anybody may have put an sc.exe there.
@@ -82,7 +58,5 @@ private:
         return fileAttributesW != INVALID_FILE_ATTRIBUTES && !(fileAttributesW & FILE_ATTRIBUTE_DIRECTORY);
     }
 };
-
-#endif
 
 } // namespace updraft::base

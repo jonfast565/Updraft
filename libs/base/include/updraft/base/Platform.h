@@ -3,13 +3,14 @@
 // | Description: What the computer is: system, processor, hashed machine id, folders, environment    |
 // |              and locale.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Arch.h"
 #include "updraft/base/Export.h"
 #include "updraft/base/Os.h"
 
+#include <cstdint>
 #include <string>
 
 namespace updraft::base
@@ -36,6 +37,7 @@ public:
     // The user's home and temporary folders, UTF-8 with '/' separators and no trailing '/', by the rules
     // QDir::homePath / QDir::tempPath used: $HOME (else "/") and $TMPDIR (macOS: the per-user temporary folder, else
     // /tmp) on Unix; USERPROFILE and GetTempPath on Windows.
+    static std::int64_t userId(); // the account this runs as; -1 on Windows, which has no numbers for them
     static std::string homeDir();
     static std::string tempDir();
     // An environment variable as UTF-8 (Windows: read as UTF-16); false when it is not set.
@@ -44,9 +46,7 @@ public:
     // The user's locale as QLocale::system().name() gave it, "language_TERRITORY" ("en_US", "de_DE"): the macOS
     // current locale, the Windows user locale, else LC_ALL / LC_MESSAGES / LANG; "C" when none is set.
     static std::string localeName();
-
-private:
-    static std::string withoutTrailingSlash(std::string p);
+    static std::string withoutTrailingSlash(std::string p); // and with no "." or ".." parts
     static std::string envValue(const char* name);
 };
 

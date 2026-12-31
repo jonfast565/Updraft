@@ -1,24 +1,21 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        OwnSession.h                                                                        |
-// | Description: Sets up the fleet server as a service of the signed-in user, with launchd or        |
-// |              systemd.                                                                            |
+// | Description: The fleet server as a service in one person's own session: a file with its          |
+// |              definition, and the tool that reads it.                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_setup/ServerService.h"
-#include "updraft/fleet_setup/ServerUnit.h"
 
-#include <cstdlib>
-#ifndef _WIN32
-#include <unistd.h>
-#endif
+#include <string>
 #include <vector>
 
 namespace updraft::fleet_setup
 {
 
-#if defined(__APPLE__) || defined(__linux__)
+// The fleet server as a service in one person's own session: a file with its definition, and the tool that reads it.
+// What launchd and systemd do in different ways is theirs.
 class OwnSession : public ServerService
 {
 public:
@@ -26,55 +23,22 @@ public:
 
     // The file first: after an interruption the next login starts the server.
     std::string replace(const Spec& s) override;
-
     std::string start(const Spec& s) override;
 
-    void stop() override;
+protected:
+    virtual std::string file() const = 0;
+    virtual std::string unit(const Spec& s) const = 0; // "" when a path can't go in
+
+    virtual std::string missing() const { return {}; } // "" or what this session doesn't have
+
+    virtual std::string begin() = 0; // the service whose file was just written; "" or why not
+    virtual std::string again() = 0; // the same for one that runs
+
+    static std::string home();
+    static std::string run(const std::string& tool, const std::vector<std::string>& args);
 
 private:
-    static std::string write(const Spec& s);
-
-    static std::string home()
-    {
-        const char* h = std::getenv("HOME");
-
-        return h ? h : "";
-    }
-
-    static std::string run(const std::vector<std::string>& args);
-#ifdef __APPLE__
-    static std::string domain() { return "gui/" + std::to_string(::getuid()); }
-
-    static std::string file() { return home() + "/Library/LaunchAgents/" + ServerUnit::kLaunchd + ".plist"; }
-
-    static std::string unit(const Spec& s) { return ServerUnit::launchd(s); }
-#else
-    static std::string file() { return home() + "/.config/systemd/user/" + ServerUnit::kSystemd; }
-
-    static std::string unit(const Spec& s) { return ServerUnit::systemd(s); }
-#endif
+    std::string write(const Spec& s) const;
 };
-
-#else
-class OwnSession : public ServerService
-{
-public:
-    std::string problem() const override
-    {
-#ifdef _WIN32
-        return "On Windows the fleet server has an installer of its own.";
-#else
-        return "The fleet server can't be set up on this system from here.";
-#endif
-    }
-
-    std::string start(const Spec&) override { return problem(); }
-
-    std::string replace(const Spec&) override { return problem(); }
-
-    void stop() override {}
-};
-
-#endif
 
 } // namespace updraft::fleet_setup

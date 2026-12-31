@@ -2,7 +2,7 @@
 // | File:        Fs.h                                                                                |
 // | Description: Filesystem helpers on std::filesystem.                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
@@ -74,9 +74,10 @@ public:
     // A relative path taken from the current folder, then cleaned (QFileInfo::absoluteFilePath, always cleaned).
     static std::string absolutePath(std::string_view path);
 
+    static bool fail(std::string* err, std::string why); // false, with the reason in `err` when there is one
+
 private:
     static std::filesystem::path utf8Path(const std::string& p);
-    static bool fail(std::string* err, std::string why);
     static std::string rootOf(const std::string& text, bool isUnc, std::size_t* start);
     static std::vector<std::string> cleanSegments(const std::string& text, std::size_t start);
 };

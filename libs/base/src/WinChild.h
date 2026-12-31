@@ -3,7 +3,7 @@
 // | Description: Windows: CreateProcessW with a pipe for the output (written, not yet verified on    |
 // |              Windows).                                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "PauseClock.h"
@@ -11,36 +11,12 @@
 #include "WinSuspender.h"
 
 #include <cstdlib>
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
 #include <windows.h>
 #include <shellapi.h>
-#else
-#include <cerrno>
-#include <csignal>
-#include <climits>
-#include <cstring>
-#include <fcntl.h>
-#include <poll.h>
-#include <spawn.h>
-#include <sys/stat.h>
-#include <sys/wait.h>
-#include <unistd.h>
-#ifdef __APPLE__
-#include <mach-o/dyld.h>
-#endif
-#if !(defined(__APPLE__)) && (defined(__HAIKU__))
-#include <FindDirectory.h>
-#include <image.h>
-#endif
-#endif
 
 namespace updraft::base
 {
 
-#ifdef _WIN32
 // Windows: CreateProcessW with a pipe for the output (written, not yet verified on Windows).
 class WinChild
 {
@@ -109,7 +85,5 @@ private:
     HANDLE m_job = nullptr;
     PROCESS_INFORMATION m_pi{};
 };
-
-#endif
 
 } // namespace updraft::base

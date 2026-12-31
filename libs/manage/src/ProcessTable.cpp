@@ -1,39 +1,14 @@
 #include "updraft/manage/ProcessTable.h"
 
-#include "MacProcess.h"
 #include "Proc.h"
+#include "system/ProcessSource.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 
 #include <algorithm>
-#include <chrono>
 #include <filesystem>
-#include <functional>
 #include <set>
-#include <thread>
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#else
-#include <cerrno>
-#include <csignal>
-#include <pwd.h>
-#include <unistd.h>
-#endif
-#ifdef __linux__
-#include <sys/syscall.h>
-#endif
-#ifdef __APPLE__
-#include <libproc.h>
-#include <mach/mach_time.h>
-#include <sys/sysctl.h>
-#endif
 
 namespace updraft::manage
 {
@@ -108,7 +83,7 @@ std::vector<Process> ProcessTable::fromProc(const std::string& root, std::uint64
         }
 
         stat->command = commandLine(Proc::read(dir + "/cmdline"));
-        stat->user = user(Proc::uid(Proc::read(dir + "/status")));
+        stat->user = ProcessSource::here().userName(Proc::uid(Proc::read(dir + "/status")));
 
         if (stat->command.empty() && (stat->pid == 2 || stat->parent == 2))
         {
@@ -184,13 +159,27 @@ std::vector<Process> ProcessTable::ownOf(std::vector<Process> all, std::uint64_t
     return all;
 }
 
+std::vector<Process> ProcessTable::list()
+{
+    return ProcessSource::here().list();
+}
+
+std::string ProcessTable::end(std::uint64_t pid, std::uint64_t started, bool force)
+{
+    return ProcessSource::here().end(pid, started, force);
+}
+
+bool ProcessTable::forPerson()
+{
+    return ProcessSource::here().forPerson();
+}
+
 std::vector<Process> ProcessTable::own()
 {
-#ifdef _WIN32
-    return ownOf(list(), std::uint64_t(GetCurrentProcessId()));
-#else
-    return forPerson() ? ownOf(list(), std::uint64_t(getpid())) : std::vector<Process>{};
-#endif
+    const ProcessSource& source = ProcessSource::here();
+
+    return source.forPerson() ? ownOf(source.list(), std::uint64_t(base::Process::currentPid()))
+                              : std::vector<Process>{};
 }
 
 std::string ProcessTable::endOwn(std::uint64_t pid, std::uint64_t started, bool force)
@@ -214,218 +203,9 @@ std::string ProcessTable::endOwn(std::uint64_t pid, std::uint64_t started, bool 
         return it->fixed;
     }
 
-    const std::string asked = force ? std::string("force") : ask(*it);
+    const std::string asked = force ? std::string("force") : ProcessSource::here().ask(*it);
 
     return asked == "force" ? end(pid, started, force) : asked;
 }
-
-#ifndef _WIN32
-std::string ProcessTable::user(std::uint32_t uid)
-{
-    char room[4096];
-    passwd entry{};
-    passwd* found = nullptr;
-
-    return getpwuid_r(uid, &entry, room, sizeof room, &found) == 0 && found ? found->pw_name : std::to_string(uid);
-}
-
-#ifdef __HAIKU__
-bool ProcessTable::forPerson()
-{
-    return true;
-} // its one user
-
-#else
-bool ProcessTable::forPerson()
-{
-    return getuid() != 0 && geteuid() == getuid();
-}
-
-#endif
-std::string ProcessTable::ask(const Process&)
-{
-    return "force";
-} // SIGTERM is the way to ask, and end() sends it
-
-std::string ProcessTable::end(std::uint64_t pid, std::uint64_t started, bool force)
-{
-    const auto is = [&]
-    {
-        const auto currentOne = one(pid);
-
-        return currentOne && currentOne->started == started ? currentOne : std::nullopt;
-    };
-
-    const auto p = is();
-
-    if (!p)
-    {
-        return "gone";
-    }
-
-    if (!p->fixed.empty())
-    {
-        return p->fixed;
-    }
-
-    if (const std::string why = tell(*p, force); !why.empty())
-    {
-        return why;
-    }
-
-    for (int i = 0; i < 30; ++i)
-    {
-        if (!is())
-        {
-            return {};
-        }
-
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    }
-
-    return "busy";
-}
-
-#endif
-#ifdef __linux__
-std::vector<Process> ProcessTable::list()
-{
-    return fromProc("", std::uint64_t(sysconf(_SC_CLK_TCK)), std::uint64_t(sysconf(_SC_PAGESIZE)),
-                    std::uint64_t(getpid()));
-}
-
-std::optional<Process> ProcessTable::one(std::uint64_t pid)
-{
-    auto stat = fromStat(Proc::read("/proc/" + std::to_string(pid) + "/stat"), std::uint64_t(sysconf(_SC_CLK_TCK)),
-                         std::uint64_t(sysconf(_SC_PAGESIZE)));
-
-    if (stat && (pid == 2 || stat->parent == 2))
-    {
-        stat->fixed = "system-process";
-    }
-
-    if (stat)
-    {
-        protect(&*stat, std::uint64_t(getpid()));
-    }
-
-    return stat;
-}
-
-// Through a handle where the kernel has them (5.3): it stands for the process it was opened for, whatever the number is
-// used for later.
-std::string ProcessTable::tell(const Process& p, bool force)
-{
-    const int signal = force ? SIGKILL : SIGTERM;
-
-    const auto said = [](long r)
-    {
-        return r == 0 ? "" : errno == ESRCH ? "gone" : errno == EPERM ? "permission" : "failed";
-    };
-
-#ifdef SYS_pidfd_open
-    if (const long fd = syscall(SYS_pidfd_open, pid_t(p.pid), 0); fd >= 0)
-    {
-        const auto now = one(p.pid);
-        const std::string why = now && now->started == p.started
-                                    ? said(syscall(SYS_pidfd_send_signal, int(fd), signal, nullptr, 0))
-                                    : "gone";
-
-        close(int(fd));
-        return why;
-    }
-#endif
-
-    return said(kill(pid_t(p.pid), signal));
-}
-
-#endif
-#if !(defined(__linux__)) && (defined(__APPLE__))
-std::vector<Process> ProcessTable::list()
-{
-    int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0 };
-    std::size_t size = 0;
-
-    if (sysctl(mib, 3, nullptr, &size, nullptr, 0) != 0)
-    {
-        return {};
-    }
-
-    std::vector<kinfo_proc> all(size / sizeof(kinfo_proc) + 64);
-
-    size = all.size() * sizeof(kinfo_proc);
-
-    if (sysctl(mib, 3, all.data(), &size, nullptr, 0) != 0)
-    {
-        return {};
-    }
-
-    all.resize(size / sizeof(kinfo_proc));
-
-    std::vector<Process> out;
-
-    for (const kinfo_proc& k : all)
-    {
-        if (k.kp_proc.p_stat == SZOMB)
-        {
-            continue;
-        }
-
-        Process process = MacProcess::from(k);
-        process.command = commandLine(MacProcess::arguments(k.kp_proc.p_pid));
-        process.user = user(k.kp_eproc.e_ucred.cr_uid);
-
-        protect(&process, std::uint64_t(getpid()));
-        out.push_back(std::move(process));
-    }
-
-    return out;
-}
-
-std::optional<Process> ProcessTable::one(std::uint64_t pid)
-{
-    int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, int(pid) };
-    kinfo_proc k{};
-
-    std::size_t size = sizeof k;
-    if (sysctl(mib, 4, &k, &size, nullptr, 0) != 0 || size < sizeof k || k.kp_proc.p_stat == SZOMB)
-    {
-        return std::nullopt;
-    }
-
-    Process process = MacProcess::from(k);
-
-    protect(&process, std::uint64_t(getpid()));
-    return process;
-}
-
-std::string ProcessTable::tell(const Process& p, bool force)
-{
-    if (kill(pid_t(p.pid), force ? SIGKILL : SIGTERM) == 0)
-    {
-        return {};
-    }
-
-    return errno == ESRCH ? "gone" : errno == EPERM ? "permission" : "failed";
-}
-
-#endif
-#if !(defined(__linux__)) && !(defined(__APPLE__)) && (!defined(_WIN32))
-std::vector<Process> ProcessTable::list()
-{
-    return {};
-}
-
-std::optional<Process> ProcessTable::one(std::uint64_t)
-{
-    return std::nullopt;
-}
-
-std::string ProcessTable::tell(const Process&, bool)
-{
-    return "unsupported";
-}
-
-#endif
 
 } // namespace updraft::manage

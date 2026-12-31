@@ -1,31 +1,22 @@
-#include "Field.h"
-#ifdef _WIN32
-#include "updraft/base/Text.h"
+#include "WindowsDisks.h"
+
+#include "../Field.h"
+#include "../Wmi.h"
 #include "updraft/machine_facts/ComApartment.h"
 #include "updraft/machine_facts/DiskCollector.h"
-#include "Wmi.h"
-#endif
 
-#ifdef _WIN32
-#include <cstdlib>
-#include <optional>
-#endif
+#include <string>
+#include <vector>
 
-#ifdef _WIN32
-// The Windows part of DiskCollector: its fixed drives, and what its storage service says about the disks.
-#endif
 namespace updraft::agent
 {
-
-#ifdef _WIN32
-using Microsoft::WRL::ComPtr;
-using Health = DiskReport::Health;
-#endif
 
 namespace
 {
 
-#ifdef _WIN32
+using Microsoft::WRL::ComPtr;
+using Health = DiskReport::Health;
+
 constexpr double kGib = 1024.0 * 1024 * 1024;
 
 // MSFT_PhysicalDisk: 0 healthy, 1 warning, 2 unhealthy, 5 unknown. A warning is what the disk says before it fails.
@@ -74,13 +65,12 @@ DiskReport::Disk diskOf(IWbemClassObject& row)
     return disk;
 }
 
-#endif
-
 }
 
-#ifdef _WIN32
-void DiskCollector::systemVolumes(DiskReport* out)
+DiskReport WindowsDisks::read()
 {
+    DiskReport out;
+
     wchar_t windows[MAX_PATH] = {};
     const wchar_t system = GetSystemWindowsDirectoryW(windows, MAX_PATH) > 0 ? windows[0] : L'C';
     const DWORD drives = GetLogicalDrives();
@@ -101,15 +91,19 @@ void DiskCollector::systemVolumes(DiskReport* out)
             continue;
         }
 
-        out->add(std::string(1, char('A' + i)) + ":", root[0] == system, double(total.QuadPart) / kGib,
-                 double(total.QuadPart - unused.QuadPart) / kGib);
+        out.add(std::string(1, char('A' + i)) + ":", root[0] == system, double(total.QuadPart) / kGib,
+                double(total.QuadPart - unused.QuadPart) / kGib);
     }
+
+    out.disks = physical();
+
+    return out;
 }
 
-std::vector<DiskCollector::Disk> DiskCollector::windows()
+std::vector<DiskReport::Disk> WindowsDisks::physical()
 {
     const ComApartment com;
-    std::vector<Disk> out;
+    std::vector<DiskReport::Disk> out;
     ComPtr<IWbemServices> wmi;
     ComPtr<IEnumWbemClassObject> rows;
 
@@ -137,7 +131,5 @@ std::vector<DiskCollector::Disk> DiskCollector::windows()
         out.push_back(diskOf(*row.Get()));
     }
 }
-
-#endif
 
 } // namespace updraft::agent

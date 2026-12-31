@@ -1,20 +1,13 @@
 #include "updraft/machine_facts/PostureCollector.h"
 
+#include "system/FactSource.h"
+
 #include "LinuxPosture.h"
 #include "updraft/base/Text.h"
 #include "updraft/machine_facts/BlockDevices.h"
-#include "updraft/machine_facts/BootMark.h"
 #include "updraft/machine_facts/OsUpdates.h"
 #include "updraft/machine_facts/Posture.h"
 #include "updraft/machine_facts/PostureRunner.h" // or the DLL would not have it
-
-#ifdef __HAIKU__
-#include <OS.h>
-#endif
-#ifdef __APPLE__
-#include <sys/sysctl.h>
-#include <sys/time.h>
-#endif
 
 namespace updraft::agent
 {
@@ -234,57 +227,9 @@ Posture PostureCollector::fromRoot(const std::string& root, const Exec& exec)
     return posture;
 }
 
-std::optional<TimePoint> PostureCollector::macBootTime()
-{
-#ifdef __APPLE__
-    timeval boot{};
-    std::size_t size = sizeof boot;
-    if (sysctlbyname("kern.boottime", &boot, &size, nullptr, 0) == 0 && boot.tv_sec > 0)
-    {
-        return LinuxPosture::fromUnix(boot.tv_sec);
-    }
-#endif
-
-    return std::nullopt;
-}
-
 Posture PostureCollector::collect(const Cancelled& cancelled)
 {
-#if defined(__APPLE__)
-    return mac(processExec(cancelled), macBootTime());
-#elif defined(__linux__)
-    return fromRoot("", processExec(cancelled));
-#elif defined(_WIN32)
-    return windows(cancelled);
-#elif defined(__HAIKU__)
-    // It has no disk encryption, firewall or Secure Boot to ask about; that is said as such, never as "off".
-    (void)cancelled;
-
-    Posture posture;
-
-    for (const char* fact :
-    {
-        "security.disk_encryption", "security.firewall", "security.secure_boot", "os.reboot_pending",
-        "os.updates_pending"
-    })
-    {
-        posture.facts[fact] = PostureFact::unknown("unsupported");
-    }
-
-    posture.bootedAt = LinuxPosture::fromUnix(real_time_clock() - BootMark::now().uptimeMs / 1000);
-    return posture;
-#else
-    (void)cancelled;
-    return {};
-#endif
+    return FactSource::here().posture(cancelled);
 }
-
-#ifndef _WIN32
-Posture PostureCollector::windows(const Cancelled&)
-{
-    return {};
-} // PostureWindows.cpp has the real one
-
-#endif
 
 } // namespace updraft::agent

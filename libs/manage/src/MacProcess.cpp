@@ -4,33 +4,17 @@
 #include "updraft/manage/Process.h"
 
 #include <algorithm>
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#else
 #include <cerrno>
 #include <csignal>
 #include <pwd.h>
 #include <unistd.h>
-#endif
-#ifdef __linux__
-#include <sys/syscall.h>
-#endif
-#ifdef __APPLE__
 #include <libproc.h>
 #include <mach/mach_time.h>
 #include <sys/sysctl.h>
-#endif
 
 namespace updraft::manage
 {
 
-#if !(defined(__linux__)) && (defined(__APPLE__))
 Process MacProcess::from(const kinfo_proc& k)
 {
     Process process;
@@ -98,7 +82,5 @@ std::string MacProcess::arguments(int pid)
 
     return from == std::string::npos || to == std::string::npos ? std::string() : raw.substr(from, to - from);
 }
-
-#endif
 
 } // namespace updraft::manage

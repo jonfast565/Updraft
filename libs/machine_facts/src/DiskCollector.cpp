@@ -1,8 +1,9 @@
 #include "updraft/machine_facts/DiskCollector.h"
 
+#include "system/FactSource.h"
+
 #include "LinuxDisks.h"
 #include "updraft/base/Fs.h"
-#include "updraft/base/SystemStats.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Xml.h"
 #include "updraft/base/XmlElement.h"
@@ -10,13 +11,6 @@
 #include <algorithm>
 #include <map>
 #include <set>
-#ifdef __APPLE__
-#include <sys/mount.h>
-#include <sys/param.h>
-#endif
-#ifdef __HAIKU__
-#include <fs_info.h>
-#endif
 
 namespace updraft::agent
 {
@@ -346,115 +340,9 @@ std::vector<DiskCollector::Disk> DiskCollector::mac(const Exec& exec)
     return out;
 }
 
-#ifdef __APPLE__
-// All volumes of an APFS container share its space, so a container is one volume here: "/" when it holds the system.
-void DiskCollector::systemVolumes(DiskReport* out)
-{
-    struct statfs* mounted = nullptr;
-    const int n = getmntinfo_r_np(&mounted, MNT_NOWAIT); // what the kernel knows: nobody is asked
-    std::set<std::string> seen;
-
-    const auto add = [&](const struct statfs& m, bool system)
-    {
-        const std::string type = m.f_fstypename;
-        const std::string from = m.f_mntfromname;
-        const auto slice = from.find('s', from.find("disk") == std::string::npos ? 0 : from.find("disk") + 4);
-        if (!seen.insert(type == "apfs" ? from.substr(0, slice) : from).second)
-        {
-            return;
-        }
-
-        out->add(m.f_mntonname, system, double(m.f_blocks) * m.f_bsize / LinuxDisks::kGib,
-                 double(m.f_blocks - std::min(m.f_bfree, m.f_blocks)) * m.f_bsize / LinuxDisks::kGib);
-    };
-
-    for (int i = 0; i < n; ++i)
-    {
-        if (std::string(mounted[i].f_mntonname) == "/")
-        {
-            add(mounted[i], true);
-        }
-    }
-
-    for (int i = 0; i < n; ++i)
-    {
-        const std::string type = mounted[i].f_fstypename;
-        const bool stores = type == "apfs" || type == "hfs" || type == "msdos" || type == "exfat" || type == "ntfs";
-
-        // the system hides its own helpers, and what can't be written to is a disk image
-        if (stores && (mounted[i].f_flags & MNT_LOCAL) && !(mounted[i].f_flags & (MNT_DONTBROWSE | MNT_RDONLY)))
-        {
-            add(mounted[i], false);
-        }
-    }
-
-    std::free(mounted);
-}
-
-#endif
-#if !(defined(__APPLE__)) && (defined(__HAIKU__))
-void DiskCollector::systemVolumes(DiskReport* out)
-{
-    const dev_t boot = dev_for_path("/boot");
-    std::int32_t cookie = 0;
-    for (dev_t dev = next_dev(&cookie); dev >= 0; dev = next_dev(&cookie))
-    {
-        fs_info info{};
-
-        if (fs_stat_dev(dev, &info) != B_OK || !(info.flags & B_FS_IS_PERSISTENT) ||
-            (info.flags & (B_FS_IS_READONLY | B_FS_IS_SHARED)))
-        {
-            continue;
-        }
-
-        out->add(info.volume_name, dev == boot, double(info.total_blocks) * info.block_size / LinuxDisks::kGib,
-                 double(info.total_blocks - info.free_blocks) * info.block_size / LinuxDisks::kGib);
-    }
-}
-
-#endif
-#if !(defined(__APPLE__)) && !(defined(__HAIKU__)) && (!defined(_WIN32))
-void DiskCollector::systemVolumes(DiskReport*) {}
-#endif
-#ifndef _WIN32
-std::vector<DiskCollector::Disk> DiskCollector::windows()
-{
-    return {};
-} // DiskWindows.cpp has the real one
-
-#endif
 DiskReport DiskCollector::collect(const Cancelled& cancelled)
 {
-    const Exec exec = PostureCollector::processExec(cancelled);
-
-#ifdef __linux__
-    const auto space = [](const std::string& at, double* total, double* used)
-    {
-        const auto disk = base::SystemStats::disk(at);
-
-        if (!disk.valid())
-        {
-            return false;
-        }
-
-        *total = double(disk.totalBytes) / LinuxDisks::kGib;
-        *used = double(disk.usedBytes) / LinuxDisks::kGib;
-
-        return true;
-    };
-
-    return fromRoot("", exec, space);
-#else
-    DiskReport out;
-
-    systemVolumes(&out);
-#if defined(__APPLE__)
-    out.disks = mac(exec);
-#elif defined(_WIN32)
-    out.disks = windows();
-#endif
-    return out;
-#endif
+    return FactSource::here().disks(cancelled);
 }
 
 } // namespace updraft::agent

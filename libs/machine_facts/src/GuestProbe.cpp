@@ -1,5 +1,7 @@
 #include "updraft/machine_facts/GuestProbe.h"
 
+#include "system/FactSource.h"
+
 #include "PciRule.h"
 #include "ToolsRule.h"
 #include "updraft/base/Fs.h"
@@ -9,12 +11,6 @@
 #include <algorithm>
 #include <filesystem>
 #include <system_error>
-#ifdef __APPLE__
-#include <sys/sysctl.h>
-#endif
-#ifdef _WIN32
-#include <windows.h>
-#endif
 
 namespace updraft::agent
 {
@@ -244,128 +240,9 @@ GuestProbe::Facts GuestProbe::fromRoot(const std::string& root)
     return facts;
 }
 
-GuestProbe::Facts GuestProbe::mac()
-{
-    Facts facts;
-#ifdef __APPLE__
-    int vmm = 0;
-    std::size_t size = sizeof vmm;
-
-    if (sysctlbyname("kern.hv_vmm_present", &vmm, &size, nullptr, 0) != 0)
-    {
-        return facts;
-    }
-
-    char model[128] = {};
-
-    size = sizeof model - 1;
-
-    if (sysctlbyname("hw.model", model, &size, nullptr, 0) != 0)
-    {
-        model[0] = 0;
-    }
-
-    facts.hypervisor = fromMacModel(vmm != 0, model);
-    facts.guestTools = facts.hypervisor == "none" ? "absent" : "unknown"; // macOS guest tools are not looked for yet
-#endif
-    return facts;
-}
-
-namespace
-{
-
-#ifdef _WIN32
-std::string biosString(const wchar_t* name)
-{
-    wchar_t buf[256] = {};
-
-    DWORD size = sizeof buf;
-    if (RegGetValueW(HKEY_LOCAL_MACHINE, LR"(HARDWARE\DESCRIPTION\System\BIOS)", name, RRF_RT_REG_SZ, nullptr, buf,
-                     &size) != ERROR_SUCCESS)
-    {
-        return {};
-    }
-
-    return base::Text::fromWide(buf);
-}
-
-// "running" or "absent" when the service manager answers, "" when it does not.
-std::string serviceState(const std::string& name)
-{
-    SC_HANDLE manager = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
-
-    if (!manager)
-    {
-        return {};
-    }
-
-    std::string state = "absent";
-
-    if (SC_HANDLE service = OpenServiceA(manager, name.c_str(), SERVICE_QUERY_STATUS))
-    {
-        SERVICE_STATUS status{};
-        if (!QueryServiceStatus(service, &status))
-        {
-            state.clear();
-        }
-        else if (status.dwCurrentState == SERVICE_RUNNING)
-        {
-            state = "running";
-        }
-
-        CloseServiceHandle(service);
-    }
-    else if (GetLastError() != ERROR_SERVICE_DOES_NOT_EXIST)
-    {
-        state.clear();
-    }
-
-    CloseServiceHandle(manager);
-    return state;
-}
-
-#endif
-
-}
-
-// Windows: the BIOS strings the registry keeps (the same DMI fields), and the guest tools' service.
-GuestProbe::Facts GuestProbe::windows()
-{
-    Facts facts;
-#ifdef _WIN32
-    const std::string vendor = biosString(L"SystemManufacturer");
-
-    if (vendor.empty())
-    {
-        return facts;
-    }
-
-    facts.hypervisor = fromDmi(vendor, biosString(L"SystemProductName"));
-
-    if (facts.hypervisor.empty())
-    {
-        facts.hypervisor = "unknown"; // a physical machine's vendor does not say it is one
-    }
-
-    const std::string service = windowsService(facts.hypervisor);
-    const std::string state = service.empty() ? std::string() : serviceState(service);
-
-    facts.guestTools = state.empty() ? "unknown" : state;
-#endif
-    return facts;
-}
-
 GuestProbe::Facts GuestProbe::probe()
 {
-#if defined(__APPLE__)
-    return mac();
-#elif defined(__linux__)
-    return fromRoot("");
-#elif defined(_WIN32)
-    return windows();
-#else
-    return {};
-#endif
+    return FactSource::here().guest();
 }
 
 } // namespace updraft::agent

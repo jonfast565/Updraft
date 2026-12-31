@@ -1,5 +1,16 @@
+# The session at the machine's own screen: a class for each system, built where it belongs.
+if(WIN32)
+  set(_system src/system/WindowsScreen.cpp)
+elseif(APPLE)
+  set(_system src/system/MacScreen.cpp)
+elseif(HAIKU)
+  set(_system src/system/HaikuScreen.h)
+else()
+  set(_system src/system/LinuxScreen.cpp)
+endif()
 updraft_add_library(agent_sessions
-  SOURCES
+  SOURCES ${_system} src/system/ScreenSession.cpp
+         
  src/LiveSessions.cpp include/updraft/agent_sessions/LiveSessions.h
 
 

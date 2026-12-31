@@ -3,7 +3,7 @@
 // | Description: Reads the machine's protection settings for compliance, without elevation or        |
 // |              changing anything.                                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Process.h"
@@ -35,11 +35,10 @@ public:
     static Posture collect(const Cancelled& cancelled); // blocks: call it off the event loop
     static Exec processExec(Cancelled cancelled);
 
-    // One per OS; the first two take their tools and files from the caller, so they are tested everywhere.
+    // These take their tools and files from the caller, so they are tested everywhere.
     static Posture mac(const Exec& exec, std::optional<base::TimePoint> bootedAt,
                        base::TimePoint now = base::Time::now());
     static Posture fromRoot(const std::string& root, const Exec& exec); // Linux: "" or a fake tree
-    static Posture windows(const Cancelled& cancelled);
 
     // Runs one tool and reads what it printed; why it could not is the reason.
     using Parse = std::function<PostureFact(const base::Process::Outcome&)>;
@@ -51,7 +50,6 @@ private:
 
     static std::map<std::string, PostureFact> macTools(const Exec& exec);
     static PostureFact macUpdates(const Exec& exec, base::TimePoint now);
-    static std::optional<base::TimePoint> macBootTime();
 };
 
 } // namespace updraft::agent

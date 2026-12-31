@@ -1,35 +1,31 @@
 #include "updraft/base/Fs.h"
 
-#include "SharedFile.h"
+#include "system/FileCalls.h"
+#include "system/SystemCalls.h"
 #include "TempFile.h"
 #include "updraft/base/Text.h"
-#ifdef _WIN32
-#include "updraft/base/TrustedPath.h"
-#endif
 
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
-#include <fstream>
 #include <random>
 #include <vector>
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#include <aclapi.h>
-#else
-#include <cerrno>
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
-#endif
 
 namespace fs = std::filesystem;
 
 namespace updraft::base
 {
+
+namespace
+{
+
+#ifdef _WIN32
+constexpr bool kWindows = true;
+#else
+constexpr bool kWindows = false;
+#endif
+
+}
 
 fs::path Fs::utf8Path(const std::string& p)
 {
@@ -46,41 +42,16 @@ bool Fs::fail(std::string* err, std::string why)
     return false;
 }
 
-#ifdef _WIN32
-// Forward slashes on Windows too (the generic form): one spelling of a path across the platforms, as Qt gave.
-// Names come from the network, from packages and from disks. The standard library throws on Windows for one that is not
-// Unicode; here what cannot be read becomes U+FFFD, a name that no such file has.
 fs::path Fs::path(const std::string& utf8)
 {
-    const int n = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), nullptr, 0);
-    std::wstring wide(std::size_t(n), L'\0');
-
-    MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), wide.data(), n);
-    return fs::path(wide);
+    return SystemCalls::here().files().path(utf8);
 }
 
 std::string Fs::utf8(const fs::path& p)
 {
-    const std::wstring wide = p.generic_wstring();
-    const int n = WideCharToMultiByte(CP_UTF8, 0, wide.data(), int(wide.size()), nullptr, 0, nullptr, nullptr);
-    std::string utf8(std::size_t(n), '\0');
-
-    WideCharToMultiByte(CP_UTF8, 0, wide.data(), int(wide.size()), utf8.data(), n, nullptr, nullptr);
-    return utf8;
+    return SystemCalls::here().files().utf8(p);
 }
 
-#else
-fs::path Fs::path(const std::string& utf8)
-{
-    return fs::path(utf8);
-}
-
-std::string Fs::utf8(const fs::path& p)
-{
-    return p.generic_string();
-}
-
-#endif
 bool Fs::isAbsolute(const std::string& p)
 {
     return path(p).has_root_directory();
@@ -88,16 +59,14 @@ bool Fs::isAbsolute(const std::string& p)
 
 bool Fs::ownerCanExecute(const fs::path& p, const fs::file_status& st)
 {
-#ifdef _WIN32
-    (void)st;
+    if (!kWindows)
+    {
+        return (st.permissions() & fs::perms::owner_exec) != fs::perms::none;
+    }
 
     const std::string ext = Text::lower(utf8(p.extension()));
 
     return ext == ".exe" || ext == ".com" || ext == ".bat" || ext == ".cmd" || ext == ".ps1";
-#else
-    (void)p;
-    return (st.permissions() & fs::perms::owner_exec) != fs::perms::none;
-#endif
 }
 
 bool Fs::existsAny(const std::string& path)
@@ -109,152 +78,17 @@ bool Fs::existsAny(const std::string& path)
 
 std::optional<std::string> Fs::readFile(const std::string& path, std::size_t maxBytes, std::string* err)
 {
-#ifdef _WIN32
-    std::string shared;
-    bool tooLarge = false;
-
-    if (SharedFile::read(utf8Path(path), maxBytes, &shared, &tooLarge))
-    {
-        return shared;
-    }
-
-    if (tooLarge)
-    {
-        fail(err, path + " is larger than " + std::to_string(maxBytes) + " bytes");
-        return std::nullopt;
-    }
-
-    fail(err, "cannot open " + path);
-    return std::nullopt;
-#else
-    std::ifstream in(utf8Path(path), std::ios::binary);
-
-    if (!in)
-    {
-        fail(err, "cannot open " + path);
-        return std::nullopt;
-    }
-
-    std::string data;
-
-    char buf[65536];
-    while (in.read(buf, sizeof buf) || in.gcount() > 0)
-    {
-        data.append(buf, static_cast<std::size_t>(in.gcount()));
-
-        if (data.size() > maxBytes)
-        {
-            fail(err, path + " is larger than " + std::to_string(maxBytes) + " bytes");
-            return std::nullopt;
-        }
-    }
-
-    if (in.bad())
-    {
-        fail(err, "cannot read " + path);
-        return std::nullopt;
-    }
-
-    // A folder opens like a file, and is no empty one.
-    std::error_code ec;
-    if (in.bad() || (data.empty() && std::filesystem::is_directory(utf8Path(path), ec)))
-    {
-        fail(err, "cannot read " + path);
-        return std::nullopt;
-    }
-
-    return data;
-#endif
+    return SystemCalls::here().files().read(path, maxBytes, err);
 }
 
 std::optional<std::string> Fs::readRegular(const std::string& path, std::size_t maxBytes, std::string* err)
 {
-#ifdef _WIN32
-    return readFile(path, maxBytes, err); // no pipe has a name among files
-#else
-    const int fd = ::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOCTTY);
-
-    if (fd < 0)
-    {
-        fail(err, "cannot open " + path);
-        return std::nullopt;
-    }
-
-    struct stat st{};
-    std::optional<std::string> data;
-
-    if (::fstat(fd, &st) == 0 && S_ISREG(st.st_mode))
-    {
-        data.emplace();
-    }
-    else
-    {
-        fail(err, path + " is not a file");
-    }
-
-    char buf[65536];
-    for (ssize_t n = 1; data && n != 0;)
-    {
-        n = ::read(fd, buf, sizeof buf);
-
-        if (n < 0 && errno == EINTR)
-        {
-            continue;
-        }
-
-        if (n > 0)
-        {
-            data->append(buf, std::size_t(n));
-        }
-
-        if (n < 0)
-        {
-            fail(err, "cannot read " + path);
-            data.reset();
-        }
-        else if (data->size() > maxBytes)
-        {
-            fail(err, path + " is larger than " + std::to_string(maxBytes) + " bytes");
-            data.reset();
-        }
-    }
-
-    ::close(fd);
-    return data;
-#endif
+    return SystemCalls::here().files().readRegular(path, maxBytes, err);
 }
 
 std::optional<std::string> Fs::readPrefix(const std::string& path, std::size_t n)
 {
-#ifdef _WIN32
-    std::string shared;
-    bool tooLarge = false;
-    if (SharedFile::read(utf8Path(path), n, &shared, &tooLarge) || tooLarge)
-    {
-        return shared.substr(0, n);
-    }
-
-    return std::nullopt;
-#else
-    std::ifstream in(utf8Path(path), std::ios::binary);
-
-    if (!in)
-    {
-        return std::nullopt;
-    }
-
-    std::string text(n, '\0');
-
-    in.read(text.data(), static_cast<std::streamsize>(n));
-
-    if (in.bad())
-    {
-        return std::nullopt;
-    }
-
-    text.resize(static_cast<std::size_t>(in.gcount()));
-    return text;
-#endif
+    return SystemCalls::here().files().readPrefix(path, n);
 }
 
 bool Fs::writeFileAtomic(const std::string& path, std::string_view data, std::string* err)
@@ -279,11 +113,7 @@ bool Fs::writeFileAtomic(const std::string& path, std::string_view data, Access 
 
     std::error_code ec;
 
-#ifdef _WIN32
-    SharedFile::replace(tmp, target, ec);
-#else
-    fs::rename(tmp, target, ec);
-#endif
+    SystemCalls::here().files().replace(tmp, target, ec);
 
     if (ec)
     {
@@ -375,14 +205,13 @@ std::string Fs::cleanPath(std::string_view in)
 
     std::string text(in);
 
-#ifdef _WIN32
-    std::replace(text.begin(), text.end(), '\\', '/');
+    if (kWindows)
+    {
+        std::replace(text.begin(), text.end(), '\\', '/');
+    }
 
-    const bool unc =
-        text.size() > 2 && text[0] == '/' && text[1] == '/' && text[2] != '/'; // "//server..."; a bare "//" is the root
-#else
-    const bool unc = false;
-#endif
+    // "//server..."; a bare "//" is the root
+    const bool unc = kWindows && text.size() > 2 && text[0] == '/' && text[1] == '/' && text[2] != '/';
 
     // the root, then segments
     std::size_t start = 0;
@@ -394,15 +223,13 @@ std::string Fs::cleanPath(std::string_view in)
         root = "/"; // "//server/.." names no server: the root
     }
 
-#ifdef _WIN32
     // a relative name that would read as a drive ("./a:x") keeps its "./"
-    const bool driveLike = root.empty() && !parts.empty() && parts[0].size() > 1 && parts[0][1] == ':' &&
+    const bool driveLike = kWindows && root.empty() && !parts.empty() && parts[0].size() > 1 && parts[0][1] == ':' &&
                            std::isalpha(static_cast<unsigned char>(parts[0][0]));
     if (driveLike)
     {
         root = "./";
     }
-#endif
 
     std::string out = root;
 
@@ -460,8 +287,8 @@ std::string Fs::rootOf(const std::string& text, bool isUnc, std::size_t* start)
         return "/";
     }
 
-#ifdef _WIN32
-    const bool hasDrive = text.size() > 1 && text[1] == ':' && std::isalpha(static_cast<unsigned char>(text[0]));
+    const bool hasDrive =
+        kWindows && text.size() > 1 && text[1] == ':' && std::isalpha(static_cast<unsigned char>(text[0]));
 
     if (hasDrive && text.size() > 2 && text[2] == '/')
     {
@@ -476,7 +303,6 @@ std::string Fs::rootOf(const std::string& text, bool isUnc, std::size_t* start)
 
         return text.substr(0, 2);
     }
-#endif
 
     *start = 0;
 
@@ -517,10 +343,9 @@ std::string Fs::absolutePath(std::string_view in)
     const std::filesystem::path given = path(std::string(in));
     std::error_code ec;
 
-#ifdef _WIN32
     // as the system reads it (GetFullPathNameW): "/x" on the current drive, ".." above a root and trailing dots dropped
-    const std::filesystem::path full = std::filesystem::absolute(given, ec);
-    if (!ec)
+    const std::filesystem::path full = kWindows ? std::filesystem::absolute(given, ec) : std::filesystem::path();
+    if (kWindows && !ec)
     {
         std::string out = cleanPath(utf8(full));
 
@@ -531,7 +356,6 @@ std::string Fs::absolutePath(std::string_view in)
 
         return out;
     }
-#endif
 
     if (given.is_absolute())
     {

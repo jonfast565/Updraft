@@ -3,20 +3,13 @@
 // | Description: One child process: spawned with its output on a pipe, drained while it runs, reaped |
 // |              on every path.                                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "PauseClock.h"
 #include "updraft/base/Process.h"
 
 #include <cstdlib>
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#include <shellapi.h>
-#else
 #include <cerrno>
 #include <csignal>
 #include <climits>
@@ -27,19 +20,10 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#ifdef __APPLE__
-#include <mach-o/dyld.h>
-#endif
-#if !(defined(__APPLE__)) && (defined(__HAIKU__))
-#include <FindDirectory.h>
-#include <image.h>
-#endif
-#endif
 
 namespace updraft::base
 {
 
-#ifndef _WIN32
 // One child process: spawned with its output on a pipe, drained while it runs, reaped on every path.
 class PosixChild
 {
@@ -130,7 +114,5 @@ private:
     int m_readFd = -1;
     int m_errFd = -1;
 };
-
-#endif
 
 } // namespace updraft::base

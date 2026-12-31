@@ -1,93 +1,13 @@
 #include "updraft/base/OsVersion.h"
 
+#include "system/SystemCalls.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
-#include "WinVersion.h"
 
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <sys/utsname.h>
-#endif
-#ifdef __APPLE__
-#include <sys/sysctl.h>
-#endif
 #include <cstdio>
 
 namespace updraft::base
 {
-
-namespace
-{
-
-#ifdef _WIN32
-// RtlGetVersion: the real version (GetVersionEx answers what the manifest claims).
-WinVersion winVersion()
-{
-    WinVersion version;
-    using Fn = LONG(WINAPI*)(OSVERSIONINFOEXW*);
-    const auto fn = reinterpret_cast<Fn>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"));
-    OSVERSIONINFOEXW info{};
-    info.dwOSVersionInfoSize = sizeof info;
-
-    if (fn && fn(&info) == 0)
-    {
-        version =
-        {
-            info.dwMajorVersion, info.dwMinorVersion, info.dwBuildNumber, info.wProductType == VER_NT_WORKSTATION
-        };
-    }
-
-    return version;
-}
-
-std::string registryString(const wchar_t* name)
-{
-    wchar_t buf[256] = {};
-
-    DWORD size = sizeof buf;
-    if (RegGetValueW(HKEY_LOCAL_MACHINE, LR"(SOFTWARE\Microsoft\Windows NT\CurrentVersion)", name, RRF_RT_REG_SZ,
-                     nullptr, buf, &size) != ERROR_SUCCESS)
-    {
-        return {};
-    }
-
-    return Text::fromWide(buf);
-}
-
-const char* winCodename(const WinVersion& v)
-{
-    if (v.major != 10 || v.minor != 0)
-    {
-        return nullptr;
-    }
-
-    if (v.workstation)
-    {
-        return v.build >= 22000 ? "11" : "10";
-    }
-
-    if (v.build >= 26100)
-    {
-        return "Server 2025";
-    }
-
-    if (v.build >= 20348)
-    {
-        return "Server 2022";
-    }
-
-    if (v.build >= 17763)
-    {
-        return "Server 2019";
-    }
-
-    return "Server 2016";
-}
-
-#endif
-
-}
 
 std::string OsVersion::readAll(const std::string& path)
 {
@@ -229,61 +149,12 @@ std::string OsVersion::linuxPrettyName(const std::function<std::string(const std
 
 std::string OsVersion::prettyName()
 {
-#if defined(__APPLE__)
-    char buf[64] = {};
-    std::size_t len = sizeof buf - 1;
-    int major = 0;
-    int minor = 0;
-    int micro = 0;
-
-    if (sysctlbyname("kern.osproductversion", buf, &len, nullptr, 0) == 0)
-    {
-        std::sscanf(buf, "%d.%d.%d", &major, &minor, &micro);
-    }
-
-    return macPrettyName(major, minor, micro);
-#elif defined(_WIN32)
-    const WinVersion v = winVersion();
-    const char* name = winCodename(v);
-
-    if (!name)
-    {
-        return "Windows " + std::to_string(v.major) + "." + std::to_string(v.minor);
-    }
-
-    std::string out = "Windows " + std::string(name);
-
-    // the "ReleaseId" key stopped changing after Windows 10 20H2 (build 19042)
-    const std::string display = registryString(v.build >= 19042 ? L"DisplayVersion" : L"ReleaseId");
-    if (!display.empty())
-    {
-        out += " Version " + display;
-    }
-
-    return out;
-#elif defined(__HAIKU__)
-    struct utsname u{};
-
-    return ::uname(&u) == 0 ? "Haiku " + Text::replaceAll(u.release, "~", "/") : "Haiku"; // R1~beta6 is R1/beta6
-#else
-    struct utsname u{};
-    const std::string fallback = ::uname(&u) == 0 ? std::string(u.sysname) + " " + u.release : "unknown";
-
-    return linuxPrettyName(readAll, fallback);
-#endif
+    return SystemCalls::here().prettyName();
 }
 
 std::string OsVersion::kernelVersion()
 {
-#ifdef _WIN32
-    const WinVersion v = winVersion();
-
-    return std::to_string(v.major) + "." + std::to_string(v.minor) + "." + std::to_string(v.build);
-#else
-    struct utsname u{};
-
-    return ::uname(&u) == 0 ? std::string(u.release) : std::string();
-#endif
+    return SystemCalls::here().kernelVersion();
 }
 
 } // namespace updraft::base

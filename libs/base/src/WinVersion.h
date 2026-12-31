@@ -2,31 +2,21 @@
 // | File:        WinVersion.h                                                                        |
 // | Description: Windows: the version and build of the system, and whether it is a workstation.      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <sys/utsname.h>
-#endif
-#ifdef __APPLE__
-#include <sys/sysctl.h>
-#endif
-#include <cstdio>
+#include <cstdint>
 
 namespace updraft::base
 {
 
-#ifdef _WIN32
+// Windows: the version and build of the system, and whether it is a workstation.
 struct WinVersion
 {
-    DWORD major = 0;
-    DWORD minor = 0;
-    DWORD build = 0;
+    std::uint32_t major = 0;
+    std::uint32_t minor = 0;
+    std::uint32_t build = 0;
     bool workstation = true;
 };
-
-#endif
 
 } // namespace updraft::base

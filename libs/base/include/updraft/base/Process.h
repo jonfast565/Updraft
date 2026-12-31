@@ -3,7 +3,7 @@
 // | Description: Runs other programs with limits on time and output, and can cancel, pause or leave  |
 // |              them.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Environment.h"
@@ -124,7 +124,6 @@ public:
 
 private:
     static bool isExecutableFile(const std::filesystem::path& p);
-    static std::vector<std::filesystem::path> candidates(const std::filesystem::path& p);
     static std::string firstExecutable(const std::filesystem::path& given); // of its candidates; "" if none is one
     static std::string firstWithEnding(const std::string& path, const std::vector<std::string>& endings,
                                        const std::function<bool(const std::string&)>& isFile);

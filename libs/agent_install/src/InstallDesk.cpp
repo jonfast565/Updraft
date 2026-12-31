@@ -18,7 +18,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/base/Version.h"
 #include "updraft/github/ReleaseDocuments.h"
-#include "updraft/machine_care/ServiceUnit.h"
+#include "updraft/machine_care/ServiceManager.h"
 #include "updraft/model/InstallerSpec.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/model/SoftwareOffer.h"
@@ -1600,10 +1600,10 @@ selfswap::SwapPlan InstallDesk::swapPlan(const InstallJob& j, const std::string&
     plan.mode = mode;
     plan.agentPid =
         m_config.selfAgentPid == 0 ? base::Process::currentPid() : std::max<std::int64_t>(0, m_config.selfAgentPid);
-    plan.restartCommand = m_config.selfRestartCommand.empty() ? ServiceUnit::defaultRestartCommand(m_config.scope)
+    plan.restartCommand = m_config.selfRestartCommand.empty() ? ServiceManager::here()->restart(m_config.scope)
                                                               : m_config.selfRestartCommand;
-    plan.stopCommand =
-        m_config.selfStopCommand.empty() ? ServiceUnit::defaultStopCommand(m_config.scope) : m_config.selfStopCommand;
+    plan.stopCommand = m_config.selfStopCommand.empty() ? ServiceManager::here()->stopForUpdate(m_config.scope)
+                                                        : m_config.selfStopCommand;
     plan.confirmTimeoutMs = pc->selfSwapTimeoutMs;
 
     if (m_host.platformFor(j.spec.product) != m_config.platform)

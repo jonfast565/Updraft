@@ -3,26 +3,21 @@
 // | Description: Windows: reads a process's times, memory, user and command line, and whether the    |
 // |              system depends on it.                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
-#endif
 #include <windows.h>
 #include <psapi.h>
 #include <tlhelp32.h>
 #include <winternl.h>
 #include <vector>
-#endif
 #include <cstdint>
 #include <string>
 
 namespace updraft::manage
 {
 
-#ifdef _WIN32
 class WindowsProcess
 {
 public:
@@ -50,7 +45,5 @@ public:
         return IsProcessCritical(h, &is) && is;
     }
 };
-
-#endif
 
 } // namespace updraft::manage

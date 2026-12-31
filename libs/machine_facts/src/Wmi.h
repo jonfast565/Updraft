@@ -2,32 +2,21 @@
 // | File:        Wmi.h                                                                               |
 // | Description: Windows: connects to a WMI namespace and runs queries there.                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Bstr.h"
 
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
 #include <windows.h>
 #include <objbase.h>
 #include <oleauto.h>
 #include <wbemidl.h>
 #include <wrl/client.h>
 #include <string>
-#endif
 
-#ifdef _WIN32
-#ifndef NOMINMAX
-// COM and WMI for the worker threads that ask Windows about itself (PostureWindows.cpp, DiskWindows.cpp).
-#endif
-#endif
 namespace updraft::agent
 {
 
-#ifdef _WIN32
 class Wmi
 {
 public:
@@ -66,7 +55,5 @@ private:
                                  RPC_C_IMP_LEVEL_IMPERSONATE, nullptr, EOAC_NONE);
     }
 };
-
-#endif
 
 } // namespace updraft::agent

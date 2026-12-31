@@ -2,7 +2,7 @@
 // | File:        ProcessTable.h                                                                      |
 // | Description: The processes of this machine, and ending one.                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/manage/Export.h"
@@ -38,13 +38,7 @@ public:
                                          std::uint64_t self);
     static std::optional<Process> fromStat(const std::string& stat, std::uint64_t ticks, std::uint64_t page);
     static std::string commandLine(const std::string& nulSeparated);
-
-private:
-    static std::optional<Process> one(std::uint64_t pid); // as it is now
-    static std::string ask(const Process& p); // as its own close button would: "", busy; "force" where only end() can
-    static std::string tell(const Process& p, bool force);
-    static std::string user(std::uint32_t uid);
-    static void protect(Process* p, std::uint64_t self);
+    static void protect(Process* p, std::uint64_t self); // marks what may not be ended
 };
 
 } // namespace updraft::manage

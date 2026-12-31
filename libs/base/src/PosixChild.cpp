@@ -6,13 +6,6 @@
 
 #include <algorithm>
 #include <cstdlib>
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#include <shellapi.h>
-#else
 #include <cerrno>
 #include <csignal>
 #include <climits>
@@ -23,19 +16,10 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#ifdef __APPLE__
-#include <mach-o/dyld.h>
-#endif
-#if !(defined(__APPLE__)) && (defined(__HAIKU__))
-#include <FindDirectory.h>
-#include <image.h>
-#endif
-#endif
 
 namespace updraft::base
 {
 
-#ifndef _WIN32
 PosixChild::~PosixChild()
 {
     if (m_readFd >= 0)
@@ -422,7 +406,5 @@ void PosixChild::applyPause()
         m_options.onPauseChanged(want);
     }
 }
-
-#endif
 
 } // namespace updraft::base

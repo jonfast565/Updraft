@@ -1,19 +1,18 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        ServiceWin.h                                                                        |
-// | Description: Windows Service Control Manager integration for updraftd (compiled only with        |
-// |              -DUPDRAFT_WINDOWS_SUPPORT=ON on Windows).                                           |
+// | Description: Windows Service Control Manager integration for updraftd (compiled only on          |
+// |              Windows).                                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <filesystem>
 #include <functional>
 #include <string>
 
-// Windows Service Control Manager integration for updraftd (compiled only with -DUPDRAFT_WINDOWS_SUPPORT=ON on
-// Windows). The event loop stays on the main thread; the SCM dispatcher runs on a helper thread because
-// StartServiceCtrlDispatcher blocks until the service stops. STOP / SHUTDOWN controls call `stop`, which must be safe
-// from any thread.
+// Windows Service Control Manager integration for updraftd (compiled only on Windows). The event loop stays on the main
+// thread; the SCM dispatcher runs on a helper thread because StartServiceCtrlDispatcher blocks until the service stops.
+// STOP / SHUTDOWN controls call `stop`, which must be safe from any thread.
 class ServiceWin
 {
 public:
@@ -31,7 +30,7 @@ public:
     static bool registerTrayApp(const std::string& agentExe, std::string* err);
     static void unregisterTrayApp();
 
-    static constexpr const wchar_t* kName = L"UpdraftAgent"; // ServiceUnit::defaultRestartCommand names it too
+    static constexpr const wchar_t* kName = L"UpdraftAgent"; // agent::WindowsService names it, too
 
 private:
     static std::wstring wide(const std::string& utf8);

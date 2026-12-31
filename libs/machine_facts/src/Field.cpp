@@ -1,6 +1,5 @@
 #include "Field.h"
 
-#ifdef _WIN32
 #include <windows.h>
 #include <objbase.h>
 #include <oleauto.h>
@@ -8,12 +7,10 @@
 #include <wrl/client.h>
 #include <cstdlib>
 #include <optional>
-#endif
 
 namespace updraft::agent
 {
 
-#ifdef _WIN32
 std::optional<double> Field::number() const
 {
     if (m_v.vt == VT_BSTR)
@@ -33,7 +30,5 @@ std::optional<double> Field::number() const
 
     return std::nullopt;
 }
-
-#endif
 
 } // namespace updraft::agent

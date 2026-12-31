@@ -2,7 +2,7 @@
 // | File:        AppPaths.h                                                                          |
 // | Description: Where Updraft keeps its files.                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
@@ -36,11 +36,6 @@ public:
     // The platform's per-user data and cache directories (without the app name).
     static std::string userDataHome();
     static std::string userCacheHome();
-
-private:
-    static std::string slashes(std::string p);
-    static std::string systemBase();
-    static std::string userBase();
 };
 
 } // namespace updraft::base

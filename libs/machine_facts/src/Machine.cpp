@@ -1,17 +1,14 @@
 #include "Machine.h"
 
-#ifdef _WIN32
 #include <chrono>
 #include <initializer_list>
 #include <string>
 #include <windows.h>
 #include <netfw.h>
-#endif
 
 namespace updraft::agent
 {
 
-#ifdef _WIN32
 std::string Machine::text(const wchar_t* key, const wchar_t* name)
 {
     wchar_t value[64] = {};
@@ -45,7 +42,5 @@ LSTATUS Machine::keyStatus(const wchar_t* key)
 
     return status;
 }
-
-#endif
 
 } // namespace updraft::agent

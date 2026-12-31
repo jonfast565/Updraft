@@ -37,8 +37,8 @@
 #include "updraft/base/TrustedPath.h"
 #include "updraft/base/Xml.h"
 #include "updraft/base/XmlElement.h"
+#include "updraft/machine_care/ServiceManager.h"
 #include "updraft/machine_care/ServiceSpec.h"
-#include "updraft/machine_care/ServiceUnit.h"
 #include "updraft/model/DocumentKind.h"
 #include "updraft/model/KeyFingerprint.h"
 #include "updraft/model/Signature.h"
@@ -1161,15 +1161,17 @@ public:
             {}
         };
 
-        REQUIRE(::updraft::base::Text::contains(ServiceUnit::systemdUnit(spec), "\nKillMode=process\n"));
+        REQUIRE(::updraft::base::Text::contains(serviceOf(::updraft::base::Os::Linux)->definition(spec),
+                                                "\nKillMode=process\n"));
 
-        const std::string plist = ServiceUnit::launchdPlist(spec);
+        const std::string plist = serviceOf(::updraft::base::Os::MacOS)->definition(spec);
 
         UPDRAFT_COMPARE(plistValue(plist, "AbandonProcessGroup"), std::string("<true"));
-        REQUIRE(!ServiceUnit::defaultRestartCommand(Scope::System).empty());
+        REQUIRE(!ServiceManager::here()->restart(Scope::System).empty());
 
         // an explicit umask, so installed software stays readable whatever started the service
-        REQUIRE(::updraft::base::Text::contains(ServiceUnit::systemdUnit(spec), "\nUMask=0022\n"));
+        REQUIRE(
+            ::updraft::base::Text::contains(serviceOf(::updraft::base::Os::Linux)->definition(spec), "\nUMask=0022\n"));
         UPDRAFT_COMPARE(plistValue(plist, "Umask"), std::string("<integer 18"));
     }
 
@@ -1678,38 +1680,83 @@ public:
         UPDRAFT_TRY(!rude.connected(), 5000);
     }
 
+    static std::unique_ptr<ServiceManager> serviceOf(::updraft::base::Os os)
+    {
+        return ServiceManager::forSystem(os, { "/home/a", 501 });
+    }
+
+    // Each system's commands are worked out here, on any system.
+    void eachSystemKeepsTheServiceInItsOwnWay()
+    {
+        using ::updraft::base::Os;
+        using Command = ServiceManager::Command;
+
+        const auto mac = serviceOf(Os::MacOS);
+        const auto linux_ = serviceOf(Os::Linux);
+        const auto haiku = serviceOf(Os::Haiku);
+        const auto windows = serviceOf(Os::Windows);
+        const std::string agents = "/home/a/Library/LaunchAgents/com.updraft.agent.user.plist";
+
+        UPDRAFT_COMPARE(mac->file(Scope::System), std::string("/Library/LaunchDaemons/com.updraft.agent.plist"));
+        UPDRAFT_COMPARE(mac->file(Scope::User), agents);
+        UPDRAFT_COMPARE(mac->log(Scope::System), std::string("/var/log/updraftd.log"));
+        REQUIRE((mac->start(Scope::User) == Command{ "/bin/launchctl", "bootstrap", "gui/501", agents }));
+        REQUIRE((mac->restart(Scope::System) ==
+                 Command{ "/bin/launchctl", "kickstart", "-k", "system/com.updraft.agent" }));
+        REQUIRE((mac->stop(Scope::User) == Command{ "/bin/launchctl", "bootout", "gui/501/com.updraft.agent.user" }));
+
+        UPDRAFT_COMPARE(linux_->file(Scope::System), std::string("/etc/systemd/system/updraftd.service"));
+        UPDRAFT_COMPARE(linux_->file(Scope::User), std::string("/home/a/.config/systemd/user/updraftd.service"));
+        REQUIRE((linux_->start(Scope::System) == Command{ "systemctl", "enable", "--now", "updraftd.service" }));
+        REQUIRE((linux_->restart(Scope::User) == Command{ "systemctl", "--user", "restart", "updraftd.service" }));
+        REQUIRE((linux_->stop(Scope::System) == Command{ "systemctl", "disable", "--now", "updraftd.service" }));
+        REQUIRE(linux_->stopForUpdate(Scope::System).empty());
+
+        UPDRAFT_COMPARE(haiku->file(Scope::System), std::string("/boot/system/settings/launch/updraft"));
+        UPDRAFT_COMPARE(haiku->file(Scope::User), std::string("/home/a/config/settings/launch/updraft"));
+        REQUIRE((haiku->start(Scope::User).empty() && haiku->stop(Scope::User).empty()));
+        REQUIRE((haiku->restart(Scope::User) == Command{ "/bin/launch_roster", "restart", "x-vnd.updraft-agent" }));
+
+        REQUIRE(windows->file(Scope::System).empty());
+        REQUIRE((windows->restart(Scope::System) == Command{ "sc.exe", "start", "UpdraftAgent" }));
+        REQUIRE((windows->stopForUpdate(Scope::System) == Command{ "net.exe", "stop", "UpdraftAgent" }));
+    }
+
     void serviceDefinitionsAreWellFormed()
     {
         ServiceSpec spec;
         spec.exePath = "/opt/Up & Draft/updraftd";
         spec.configPath = "/etc/updraft/agent.json";
-        const std::string plist = ServiceUnit::launchdPlist(spec);
+        const std::string plist = serviceOf(::updraft::base::Os::MacOS)->definition(spec);
 
         REQUIRE(::updraft::base::Text::contains(plist, "<string>com.updraft.agent</string>"));
         REQUIRE_MESSAGE(::updraft::base::Text::contains(plist, "Up &amp; Draft"), "paths must be XML-escaped");
         REQUIRE(::updraft::base::Text::contains(plist, "<key>KeepAlive</key>"));
 
-        const std::string unit = ServiceUnit::systemdUnit(spec);
+        const std::string unit = serviceOf(::updraft::base::Os::Linux)->definition(spec);
 
         REQUIRE(::updraft::base::Text::contains(
             unit, "ExecStart=\"/opt/Up & Draft/updraftd\" --foreground --config /etc/updraft/agent.json"));
         REQUIRE(::updraft::base::Text::contains(unit, "WantedBy=multi-user.target"));
         spec.scope = Scope::User;
-        REQUIRE(::updraft::base::Text::contains(ServiceUnit::systemdUnit(spec), "WantedBy=default.target"));
-        REQUIRE(::updraft::base::Text::contains(ServiceUnit::launchdPlist(spec), "com.updraft.agent.user"));
-        REQUIRE(::updraft::base::Text::contains(ServiceUnit::windowsServiceCommand(spec), "--service"));
+        REQUIRE(::updraft::base::Text::contains(serviceOf(::updraft::base::Os::Linux)->definition(spec),
+                                                "WantedBy=default.target"));
+        REQUIRE(::updraft::base::Text::contains(serviceOf(::updraft::base::Os::MacOS)->definition(spec),
+                                                "com.updraft.agent.user"));
+        REQUIRE(
+            ::updraft::base::Text::contains(serviceOf(::updraft::base::Os::Windows)->definition(spec), "--service"));
 
         // Haiku's launch_daemon: quotes and backslashes are escaped, and a word it would put a folder in for is refused
         spec.configPath = "/boot/home/a \"b\\c";
         UPDRAFT_COMPARE(
-            ServiceUnit::haikuJob(spec),
+            serviceOf(::updraft::base::Os::Haiku)->definition(spec),
             std::string(
                 "service x-vnd.updraft-agent {\n\tlaunch \"/bin/env\" \"HOME=/boot/home\" \"/opt/Up & Draft/updraftd\" \"--foreground\" \"--config\" \"/boot/home/a \\\"b\\\\c\"\n}\n"));
 
         for (const char* bad : { "/a/$HOME/b", "/a\nservice x {" })
         {
             spec.configPath = bad;
-            UPDRAFT_COMPARE(ServiceUnit::haikuJob(spec), std::string());
+            UPDRAFT_COMPARE(serviceOf(::updraft::base::Os::Haiku)->definition(spec), std::string());
         }
     }
 
@@ -2593,6 +2640,7 @@ UPDRAFT_CASE(TstAgent, stateDirectoryIsLockedDownBeforeFirstStart)
 UPDRAFT_CASE(TstAgent, interruptedInstallIsRolledBackOnRestart)
 UPDRAFT_CASE(TstAgent, ipcDrivesTheEngine)
 UPDRAFT_CASE(TstAgent, serviceDefinitionsAreWellFormed)
+UPDRAFT_CASE(TstAgent, eachSystemKeepsTheServiceInItsOwnWay)
 UPDRAFT_CASE(TstAgent, askModeWaitsForApproval)
 UPDRAFT_CASE(TstAgent, approvedForTonightWaitsForTheWindow)
 UPDRAFT_CASE(TstAgent, autoModeDownloadsOutsideTheWindowAndInstallsInIt)

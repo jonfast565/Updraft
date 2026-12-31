@@ -4,7 +4,7 @@
 // |              Sequoia (15.2)", "macOS 27.2.1", "Ubuntu 24.04.1 LTS", "Windows 11 Version 24H2"),  |
 // |              so telemetry facts and the rules written against them stay the same.                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
@@ -29,6 +29,7 @@ public:
     static std::string macPrettyName(int major, int minor, int micro);
     static std::string linuxPrettyName(const std::function<std::string(const std::string& path)>& read,
                                        const std::string& unameFallback);
+    static std::string readAll(const std::string& path); // "" when it can't be read
 
 private:
     struct Release
@@ -37,8 +38,6 @@ private:
         std::string version;
         std::string pretty;
     };
-
-    static std::string readAll(const std::string& path);
 
     static bool readEtcFile(const std::string& content, const std::string& idKey, const std::string& versionKey,
                             const std::string& prettyKey, Release& r);

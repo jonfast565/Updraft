@@ -1,25 +1,18 @@
 #include "WindowsProcess.h"
 
 #include "Handle.h"
-#ifdef _WIN32
 #include "updraft/base/Text.h"
-#endif
 
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
-#endif
 #include <windows.h>
 #include <psapi.h>
 #include <tlhelp32.h>
 #include <winternl.h>
 #include <vector>
-#endif
 
 namespace updraft::manage
 {
 
-#ifdef _WIN32
 bool WindowsProcess::times(HANDLE h, std::uint64_t* started, std::uint64_t* cpuMs)
 {
     FILETIME made{};
@@ -91,7 +84,5 @@ std::string WindowsProcess::command(HANDLE h)
     return base::Text::fromUtf16(
         std::u16string_view(reinterpret_cast<const char16_t*>(s->Buffer), s->Length / sizeof(wchar_t)));
 }
-
-#endif
 
 } // namespace updraft::manage

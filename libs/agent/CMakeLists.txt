@@ -1,5 +1,12 @@
+# How a machine is restarted: a class for each system, built where it belongs (src/restart/RestartTool.h).
+if(WIN32)
+  set(_restart src/restart/WindowsRestart.cpp)
+else()
+  set(_restart src/restart/LinuxRestart.cpp)
+endif()
 updraft_add_library(agent
-  SOURCES include/updraft/agent/AgentEngine.h include/updraft/agent/AgentIo.h include/updraft/agent/AgentService.h include/updraft/agent/ServiceIo.h
+  SOURCES ${_restart} src/restart/RestartTool.cpp
+          include/updraft/agent/AgentEngine.h include/updraft/agent/AgentIo.h include/updraft/agent/AgentService.h include/updraft/agent/ServiceIo.h
  src/AgentEngine.cpp include/updraft/agent/ReleaseDesk.h include/updraft/agent/ReleaseHost.h src/ReleaseDesk.cpp src/ReleaseSide.h src/AgentEngine.cpp include/updraft/agent/AgentAnswers.h src/AgentAnswers.cpp include/updraft/agent/PolicyDesk.h include/updraft/agent/PolicyHost.h src/PolicyDesk.cpp src/PolicySide.h src/AgentEngine.cpp  src/InstallSide.h src/AgentEngine.cpp
  include/updraft/agent/Restarter.h src/fleet/FleetLink.cpp src/fleet/CommandResults.cpp src/fleet/CommandInbox.cpp src/fleet/SystemDesk.cpp src/fleet/SettingsRounds.cpp src/fleet/MachineState.cpp src/InstallGrants.cpp src/InstallOrders.cpp src/AttendedInstall.cpp src/start/StartRepair.cpp src/start/TelemetryStart.cpp src/start/VmStart.cpp src/start/NetbootStart.cpp src/start/PackageStart.cpp src/start/SessionStart.cpp src/start/FetchStart.cpp src/start/BundleStart.cpp src/start/RestartStart.cpp src/start/TaskStart.cpp src/start/MessageStart.cpp src/start/ScriptStart.cpp src/start/ReportStart.cpp src/start/AccountStart.cpp src/start/SelfServiceStart.cpp src/fleet/NearbyDesk.cpp src/AgentEngine.cpp src/AgentEngine.cpp src/AgentEngine.cpp
  src/CommandDesk.cpp include/updraft/agent/CommandDesk.h include/updraft/agent/CommandHandler.h include/updraft/agent/CommandHost.h include/updraft/agent/CommandOrder.h include/updraft/agent/CommandResult.h include/updraft/agent/BackgroundCommand.h src/BackgroundCommand.cpp include/updraft/agent/GeneralCommands.h src/GeneralCommands.cpp include/updraft/agent/InstallCommands.h src/InstallCommands.cpp include/updraft/agent/JobCommand.h src/JobCommand.cpp include/updraft/agent/SessionCommands.h src/SessionCommands.cpp
