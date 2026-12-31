@@ -19,7 +19,7 @@ Process::Outcome WindowsProcesses::run(const std::string& program, const std::ve
 {
     if (!options.input.empty())
     {
-        Outcome none;
+        Process::Outcome none;
         none.error = "cannot start " + program + ": it can't be given an input here";
 
         return none;

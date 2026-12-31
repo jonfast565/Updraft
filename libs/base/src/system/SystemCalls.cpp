@@ -1,9 +1,14 @@
 #include "SystemCalls.h"
 
-#include "HaikuCalls.h"
-#include "LinuxCalls.h"
-#include "MacCalls.h"
+#if defined(_WIN32)
 #include "WindowsCalls.h"
+#elif defined(__APPLE__)
+#include "MacCalls.h"
+#elif defined(__HAIKU__)
+#include "HaikuCalls.h"
+#else
+#include "LinuxCalls.h"
+#endif
 
 namespace updraft::base
 {
