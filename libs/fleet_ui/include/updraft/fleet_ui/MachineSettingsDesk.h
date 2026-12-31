@@ -15,10 +15,17 @@
 
 #include <QObject>
 
+#include <memory>
+#include <vector>
+
 namespace updraft::fleet_ui
 {
 
 class ConsoleCore;
+class PlaceOffers;
+class SettingPlaces;
+class SettingsApproval;
+class SettingStands;
 
 using settings_ui::SettingForm;
 
@@ -85,6 +92,7 @@ public:
     };
     Q_ENUM(OfferKind)
     explicit MachineSettingsDesk(ConsoleCore* core, QObject* parent = nullptr);
+    ~MachineSettingsDesk() override;
 
     void setAsk(SureQuestion::Ask ask) { m_ask = std::move(ask); }
 
@@ -99,17 +107,17 @@ public:
 
     SettingForm* form() { return &m_form; }
 
-    RowsModel* stands() { return &m_stands; }
+    RowsModel* stands();
 
-    QString place() const { return keyOf(m_place); }
+    QString place() const;
 
-    void setPlace(const QString& key) { open(placeOf(key)); }
+    void setPlace(const QString& key);
 
     void propose(const QString& machine, const QString& path,
                  const base::Json& value); // saved for it, then asks for the signature
     void open(const Place& place);         // also one that nothing is set for yet
 
-    QString name() const { return nameOf(m_place); }
+    QString name() const;
 
     QString reach() const;
     QString standing() const;
@@ -141,15 +149,15 @@ public:
 
     QString note() const { return state() == Shown ? m_source.problem() : QString(); }
 
-    int offerKind() const { return m_offerKind; }
+    int offerKind() const;
 
     void setOfferKind(int kind);
 
-    QString offerSearch() const { return m_offerSearch; }
+    QString offerSearch() const;
 
     void setOfferSearch(const QString& search);
 
-    RowsModel* offers() { return &m_offers; }
+    RowsModel* offers();
 
     QString noOffer() const;
 
@@ -160,7 +168,7 @@ public:
         return waiting() == 1 ? tr("Approve for 1 machine…") : tr("Approve for %1 machines…").arg(waiting());
     }
 
-    RowsModel* approving() { return &m_approving; }
+    RowsModel* approving();
 
     QString approveDoubt() const;
     QString approveRest() const;
@@ -188,26 +196,8 @@ signals:
     void approveDone();
 
 private:
-    using Offers = std::map<QString, QVariantMap>; // by key, each once
-
-    struct Stand
-    {
-        QString machine;
-        SystemReport::States states;
-    };
-
     void offerKnown(const QJsonArray& machines);
     static QStringList channelsOf(const QJsonArray& machines);
-    QStringList reportedGroups() const;
-    // What it sets, and to what: "Updates: Channel", "stable".
-    static std::vector<std::pair<QString, QString>> changesOf(const keys::MachineDesk::Waiting& waiting);
-
-    static QString keyOf(const Place& p) { return p.scope + u':' + p.name; }
-
-    static Place placeOf(const QString& key) { return { key.section(u':', 0, 0), key.section(u':', 1) }; }
-
-    QString nameOf(const Place& p) const;
-
     QString whyNotSet() const; // it steers machines: an admin
 
     QString roleWhy() const;
@@ -216,7 +206,6 @@ private:
 
     const SettingsSchema::Entry* entry() const { return SettingsSchema::find(m_chosen.toStdString()); }
 
-    int machinesOf(const Place& p) const;
     QString fromText(const QString& from) const;
     QVariantMap rowOf(const SettingsSchema::Entry& e, const base::Json& here, const base::Json& everyone) const;
     void askServer();
@@ -224,39 +213,22 @@ private:
     void showPlaces();
     void showSettings();
     void showOffers();
-    void showStands();
     std::vector<Place> placesOf(const QString& scope) const;
     QVariantMap placeRow(const Place& place, const QString& title) const;
-    void addOffer(Offers* found, const Place& place, const QString& text,
-                  const QString& line) const; // if the search finds it
-    void offerCategories(Offers* found) const;
-    void offerGroups(Offers* found) const;
-    void offerMachines(Offers* found) const;
-    static int standTone(bool wrong, bool fine);
-    QList<QVariantMap> entryStands(const std::vector<Stand>& stands) const;
-    QList<QVariantMap> machineStands(const std::vector<Stand>& stands) const;
-    static void shorten(QList<QVariantMap>* rows, const QString& key); // to the first few, and how many more
-    std::vector<Stand> standsOf(const std::string& path) const;        // of this place's machines
-    bool covers(const QJsonObject& machine) const;
-    bool asleep(const SettingsSchema::Entry& e, const base::Json& here, const base::Json& everyone) const;
-    QString standNote(const std::string& path) const; // "" = all of it is in place, or nobody said
     ConsoleCore* m_core;
     FleetSettings m_source;
+    std::unique_ptr<SettingPlaces> m_among;
+    std::unique_ptr<PlaceOffers> m_offers;
+    std::unique_ptr<SettingStands> m_stands;
+    std::unique_ptr<SettingsApproval> m_approval;
     SettingForm m_form;
     RowsModel m_places;
     RowsModel m_rows;
-    RowsModel m_offers;
-    RowsModel m_approving;
-    RowsModel m_stands;
     LiveTimer m_live;
     SureQuestion::Ask m_ask;
     Place m_place;
-    FleetSettings::Waiting m_toApprove;
     QString m_search;
     QString m_chosen;
-    QString m_offerSearch;
-    int m_offerKind = Groups;
-    int m_turn = 0;
     bool m_onlySet = false;
 };
 
