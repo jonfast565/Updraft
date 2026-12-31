@@ -1,8 +1,9 @@
 # The agent as a package of its own, by which agents update themselves (docs/self-update.md):
 #   cmake --build BUILD --target updraft_agent_package   -> BUILD/updraft-<version>-<platform>.upkg
 # On Windows it holds the same as `agent_package`, so that an uninstall still finds everything (UpdraftWindowsInstaller.cmake).
-# The project's own shared libraries behind a target, through all of its links.
-function(updraft_own_libraries target out)
+# The project's own libraries behind a target, through all of its links. Static ones count on the way: what they use is loaded
+# by the program that they are in.
+function(updraft_libraries_behind target out)
   set(found ${${out}})
   get_target_property(links ${target} LINK_LIBRARIES)
   foreach(link IN LISTS links)
@@ -13,10 +14,23 @@ function(updraft_own_libraries target out)
     if(real)
       set(link ${real})
     endif()
-    get_target_property(type ${link} TYPE)
-    if(link MATCHES "^updraft_" AND type STREQUAL "SHARED_LIBRARY" AND NOT link IN_LIST found)
+    if(link MATCHES "^updraft_" AND NOT link IN_LIST found)
       list(APPEND found ${link})
-      updraft_own_libraries(${link} found)
+      updraft_libraries_behind(${link} found)
+    endif()
+  endforeach()
+  set(${out} ${found} PARENT_SCOPE)
+endfunction()
+
+# The shared ones of them, which a package has to carry (tests/packaged_libraries.cmake).
+function(updraft_own_libraries target out)
+  set(behind "")
+  updraft_libraries_behind(${target} behind)
+  set(found ${${out}})
+  foreach(library IN LISTS behind)
+    get_target_property(type ${library} TYPE)
+    if(type STREQUAL "SHARED_LIBRARY" AND NOT library IN_LIST found)
+      list(APPEND found ${library})
     endif()
   endforeach()
   set(${out} ${found} PARENT_SCOPE)
@@ -88,3 +102,18 @@ add_custom_target(updraft_agent_package
   WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
   COMMENT "Building the agent's own update package"
   VERBATIM)
+
+# What is packed is what the programs load. Without this a missing library shows only on somebody else's computer.
+if(UPDRAFT_BUILD_TESTS)
+  foreach(program IN LISTS UPDRAFT_AGENT_PROGRAMS ITEMS updraft-fleet-server)
+    set(own "")
+    updraft_own_libraries(${program} own)
+    set(files "")
+    foreach(library IN LISTS own)
+      list(APPEND files "$<TARGET_FILE_NAME:${library}>")
+    endforeach()
+    list(JOIN files "$<SEMICOLON>" files)
+    add_test(NAME packaged_libraries.${program} COMMAND ${CMAKE_COMMAND} "-DBIN=$<TARGET_FILE:${program}>" "-DPACKED=${files}"
+             -P "${PROJECT_SOURCE_DIR}/tests/packaged_libraries.cmake")
+  endforeach()
+endif()
