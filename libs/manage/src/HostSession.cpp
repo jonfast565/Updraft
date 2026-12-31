@@ -232,27 +232,21 @@ void HostSession::begin()
         answerAll();
     };
 
-    m_answers = std::thread(work);
+    m_answers.start(work);
 
     const auto listener = [this]
     {
         readLogs();
     };
 
-    m_logs = std::thread(listener);
+    m_logs.start(listener);
 }
 
 std::string HostSession::finish(const std::string& reason)
 {
-    if (m_answers.joinable())
-    {
-        m_answers.join();
-    }
+    m_answers.wait();
 
-    if (m_logs.joinable())
-    {
-        m_logs.join();
-    }
+    m_logs.wait();
 
     m_machine.reset();
     m_summary.reason = reason;

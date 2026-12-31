@@ -109,7 +109,7 @@ bool KmsDesktop::startCapture(int display, int maxFps, FrameSink sink, std::stri
         capture(display, fps, sink, apart);
     };
 
-    m_thread = std::thread(std::move(work));
+    m_thread.start(std::move(work));
     return true;
 }
 

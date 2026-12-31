@@ -5,6 +5,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/boot_net/DnsmasqConfig.h"
 
 #include <algorithm>
@@ -42,15 +43,7 @@ public:
           m_onGiveUp(std::move(onGiveUp))
     {}
 
-    ~Supervisor()
-    {
-        m_stop = true;
-
-        if (m_thread.joinable())
-        {
-            m_thread.join();
-        }
-    }
+    ~Supervisor() { m_thread.stop(); }
 
     void start()
     {
@@ -59,7 +52,7 @@ public:
             loop();
         };
 
-        m_thread = std::thread(work);
+        m_thread.start(work);
     }
 
     // Whether it stopped within `time` of its first start, and what it said last: a port that is taken shows there and
@@ -91,11 +84,11 @@ private:
     void loop()
     {
         std::vector<Clock::time_point> stops;
-        while (!m_stop)
+        while (!m_thread.stopping())
         {
             const auto outcome = runOnce();
 
-            if (m_stop)
+            if (m_thread.stopping())
             {
                 return;
             }
@@ -115,7 +108,7 @@ private:
                 return m_onGiveUp("dnsmasq stopped five times in five minutes: " + outcome);
             }
 
-            for (int i = 0; i < 20 * int(stops.size()) && !m_stop; ++i)
+            for (int i = 0; i < 20 * int(stops.size()) && !m_thread.stopping(); ++i)
             {
                 std::this_thread::sleep_for(m_pause / 20);
             }
@@ -142,7 +135,7 @@ private:
 
         options.cancelled = [this]
         {
-            return m_stop.load();
+            return m_thread.stopping().load();
         };
 
         options.onStarted = [this](std::int64_t pid)
@@ -177,9 +170,8 @@ private:
     std::mutex m_mutex;
     std::condition_variable m_stopped;
     std::string m_firstStop;
-    std::atomic<bool> m_stop{ false };
     std::atomic<std::int64_t> m_pid{ 0 };
-    std::thread m_thread;
+    base::ThreadHandle m_thread;
 };
 
 DnsmasqRunner::DnsmasqRunner(Options options, Events events)

@@ -3,6 +3,7 @@
 #include "Remembered.h"
 #include "RequestLink.h"
 #include "updraft/base/Crypto.h"
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/base/Url.h"
 #include "updraft/io/SystemProxy.h"
 #include "updraft/live/Transports.h"
@@ -11,7 +12,6 @@
 #include <algorithm>
 #include <atomic>
 #include <mutex>
-#include <thread>
 
 namespace updraft::desk_net
 {
@@ -86,10 +86,7 @@ public:
     {
         close();
 
-        if (m_thread.joinable())
-        {
-            m_thread.join();
-        }
+        m_thread.wait();
     }
 
     void open(Events e)
@@ -109,7 +106,7 @@ public:
             m_requests.reset();
         };
 
-        m_thread = std::thread(work);
+        m_thread.start(work);
     }
 
     void send(std::string message)
@@ -178,7 +175,7 @@ private:
     std::size_t m_queued = 0;
     std::atomic<bool> m_silent{ false };
     std::atomic<bool> m_over{ false };
-    std::thread m_thread;
+    base::ThreadHandle m_thread;
 };
 
 void RelayLink::Impl::start()
@@ -499,10 +496,7 @@ void RelayLink::Impl::close()
         m_loop.post(path);
     }
 
-    if (m_thread.joinable() && m_thread.get_id() != std::this_thread::get_id())
-    {
-        m_thread.join();
-    }
+    m_thread.wait();
 }
 
 RelayLink::RelayLink(Options o)

@@ -2,7 +2,7 @@
 // | File:        X11Desktop.h                                                                        |
 // | Description: Linux: captures and steers the screen of an X11 session.                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "LinuxSession.h"
@@ -11,6 +11,7 @@
 #include "updraft/desk/Desktop.h"
 #include "updraft/desk/HeldInput.h"
 #include "updraft/desk/WheelNotches.h"
+#include "updraft/base/ThreadHandle.h"
 
 #include <X11/XKBlib.h>
 #include <X11/Xlib.h>
@@ -36,7 +37,6 @@
 #include <cstring>
 #include <mutex>
 #include <optional>
-#include <thread>
 
 namespace updraft::desk
 {
@@ -86,10 +86,7 @@ public:
     {
         m_capturing = false;
 
-        if (m_thread.joinable())
-        {
-            m_thread.join();
-        }
+        m_thread.wait();
     }
 
     bool inject(const InputEvent& e, std::string* err) override;
@@ -139,7 +136,7 @@ private:
     LinuxSession m_session;
     EndedFn m_ended;
     PointerSink m_pointerSink; // the session's thread
-    std::thread m_thread;
+    base::ThreadHandle m_thread;
     std::atomic<bool> m_capturing{ false };
 #ifdef UPDRAFT_DESK_XI
     X11DesktopLocalEvents m_local

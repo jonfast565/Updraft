@@ -6,6 +6,7 @@
 #include "Session.h"
 #include "Side.h"
 #include "SocketSide.h"
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/desk_relay/RelayPath.h"
 #include "updraft/fleet/DesktopGrant.h"
 #include "updraft/fleet/RelayTicket.h"
@@ -15,7 +16,6 @@
 #include <cstdlib>
 #include <map>
 #include <mutex>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -42,7 +42,7 @@ struct Relay::Impl : std::enable_shared_from_this<Relay::Impl>
     // soon: somebody waits for less than the usual second
     bool stopping = false;
     bool soon = false;
-    std::thread sweeper;
+    base::ThreadHandle sweeper;
 
     bool offers(live::Transport t) const
     {
@@ -341,7 +341,7 @@ Relay::Relay(Options o)
         impl->sweepLoop();
     };
 
-    d->sweeper = std::thread(runSweeper);
+    d->sweeper.start(runSweeper);
 }
 
 Relay::~Relay()
@@ -361,7 +361,7 @@ Relay::~Relay()
     }
 
     d->stop.notify_all();
-    d->sweeper.join();
+    d->sweeper.wait();
 }
 
 bool Relay::mayListen(const http::HttpServer::Options& o, std::string* err)

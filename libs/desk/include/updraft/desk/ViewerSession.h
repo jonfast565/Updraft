@@ -2,9 +2,10 @@
 // | File:        ViewerSession.h                                                                     |
 // | Description: The console's side of one session.                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/desk/Channel.h"
 #include "updraft/desk/Codec.h"
 #include "updraft/desk/Decoder.h"
@@ -23,7 +24,6 @@
 #include <mutex>
 #include <optional>
 #include <string>
-#include <thread>
 
 namespace updraft::desk
 {
@@ -234,7 +234,7 @@ private:
     bool m_waitingForKey = false;
     std::atomic<bool> m_silent{ false };
     std::atomic<bool> m_trusted{ false };
-    std::thread m_thread;
+    base::ThreadHandle m_thread;
 };
 
 } // namespace updraft::desk

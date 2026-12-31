@@ -9,37 +9,18 @@ void Housekeeper::start()
         run();
     };
 
-    m_thread = std::thread(work);
+    m_thread.start(work);
 }
 
 Housekeeper::~Housekeeper()
 {
-    if (!m_thread.joinable())
+    if (!m_thread.started())
     {
         return;
     }
 
-    {
-        std::lock_guard lock(m_lock);
-
-        m_stop = true;
-    }
-
-    m_wake.notify_all();
-    m_thread.join();
+    m_thread.stop();
     notes(true);
-}
-
-bool Housekeeper::sleep(std::chrono::milliseconds howLong)
-{
-    std::unique_lock lock(m_lock);
-
-    const auto mustStop = [this]
-    {
-        return m_stop;
-    };
-
-    return !m_wake.wait_for(lock, howLong, mustStop);
 }
 
 void Housekeeper::run()
@@ -59,7 +40,7 @@ void Housekeeper::run()
         }
 
         next = Clock::now() + kSweepEvery;
-    } while (sleep(kTick));
+    } while (m_thread.sleepFor(kTick));
 }
 
 bool Housekeeper::sweep()
@@ -74,7 +55,7 @@ bool Housekeeper::sweep()
             more = m_retention.step(Time::now());
         }
 
-        const bool going = sleep(more ? kBetweenBatches : std::chrono::milliseconds(0));
+        const bool going = m_thread.sleepFor(more ? kBetweenBatches : std::chrono::milliseconds(0));
 
         if (!more || !going)
         {

@@ -2,17 +2,17 @@
 // | File:        WindowsPty.h                                                                        |
 // | Description: Windows: a shell on a pseudo-console.                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Api.h"
 #include "Handle.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/terminal/Pty.h"
 
 #include <atomic>
 #include <mutex>
-#include <thread>
 #include <windows.h>
 
 namespace updraft::terminal
@@ -85,7 +85,7 @@ private:
     std::mutex m_lock;
     void* m_console = nullptr;
     std::atomic<bool> m_hungUp{ false };
-    std::thread m_waiter;
+    base::ThreadHandle m_waiter;
 };
 
 } // namespace updraft::terminal

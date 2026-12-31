@@ -3,7 +3,7 @@
 // | Description: Fetches the releases of packages whose grant names a GitHub repository into the     |
 // |              update folder.                                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AuditLog.h"
@@ -12,6 +12,7 @@
 #include "Repository.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Result.h"
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/base/Time.h"
 #include "updraft/github/GitHubClient.h"
 #include "updraft/github/Release.h"
@@ -20,7 +21,6 @@
 #include "updraft/io_curl/CurlHttpClient.h"
 
 #include <chrono>
-#include <condition_variable>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -28,7 +28,6 @@
 #include <mutex>
 #include <optional>
 #include <string>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -132,7 +131,9 @@ private:
     void run();
     void round(bool all);
     void waitForNext();
-    bool stopping() const;
+
+    const std::atomic<bool>& stopping() const { return m_thread.stopping(); }
+
     bool asked() const;
     void follow(const Want& w, bool all);
     std::vector<updraft::Release> worthALook(const std::vector<FollowedReleases::Entry>& kept,
@@ -163,10 +164,6 @@ private:
     std::unique_ptr<updraft::io::CurlHttpClient> m_http;
     std::unique_ptr<updraft::GitHubClient> m_github;
 
-    mutable std::mutex m_wakeLock; // the three below
-    std::condition_variable m_wake;
-    bool m_stop = false;
-    bool m_poked = false;
-    bool m_all = false; // somebody asked: whatever was looked at lately, and what was refused
-    std::thread m_thread;
+    std::atomic<bool> m_all{ false }; // somebody asked: whatever was looked at lately, and what was refused
+    updraft::base::ThreadHandle m_thread;
 };

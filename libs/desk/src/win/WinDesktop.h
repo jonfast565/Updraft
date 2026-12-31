@@ -11,6 +11,7 @@
 #include "updraft/desk/Desktop.h"
 #include "updraft/desk/HeldInput.h"
 #include "updraft/desk/TypingPace.h"
+#include "updraft/base/ThreadHandle.h"
 
 #include <windows.h>
 #include <d3d11.h>
@@ -21,7 +22,6 @@
 #include <cstring>
 #include <mutex>
 #include <optional>
-#include <thread>
 
 namespace updraft::desk
 {
@@ -76,10 +76,7 @@ public:
     {
         m_capturing = false;
 
-        if (m_thread.joinable())
-        {
-            m_thread.join();
-        }
+        m_thread.wait();
     }
 
     bool inject(const InputEvent& e, std::string* err) override;
@@ -154,7 +151,7 @@ private:
     EndedFn m_ended;
     PointerSink m_pointerSink; // the session's thread
     WinDesktopLocalEvents m_local;
-    std::thread m_thread;
+    base::ThreadHandle m_thread;
     std::atomic<bool> m_open{ false };
     std::atomic<bool> m_capturing{ false };
     std::atomic<bool> m_wanted{ false }; // keys may be held on purpose; when not, any that are must be let go

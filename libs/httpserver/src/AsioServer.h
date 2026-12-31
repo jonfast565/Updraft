@@ -3,11 +3,12 @@
 // | Description: The HTTP server on Asio, with TLS, limits on connections and a thread apart for the |
 // |              handlers.                                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Gate.h"
 #include "Peerless.h"
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/httpserver/HttpServer.h"
 #include "updraft/httpserver/Transport.h"
 
@@ -22,7 +23,6 @@
 #include <boost/beast/websocket/ssl.hpp>
 #include <map>
 #include <set>
-#include <thread>
 
 namespace updraft::http
 {
@@ -81,7 +81,7 @@ private:
     Everyone m_all;
     asio::thread_pool m_work{ 1 };
     std::atomic<std::uint16_t> m_port{ 0 };
-    std::thread m_thread;
+    base::ThreadHandle m_thread;
 };
 
 } // namespace updraft::http

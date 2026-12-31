@@ -108,7 +108,8 @@ public:
 
         const auto readKey = [&]
         {
-            if (const auto row = s.m_db->queryRow("SELECT key FROM enrolled_machines WHERE machine = ?", { machine }))
+            if (const auto row =
+                    s.m_stores.db->queryRow("SELECT key FROM enrolled_machines WHERE machine = ?", { machine }))
             {
                 key = base::Crypto::fromBase64(row->text(0), 32).value_or("");
             }
@@ -147,10 +148,10 @@ public:
         {
             if (hidden)
             {
-                REQUIRE(s.m_db->execute("ALTER TABLE commands ADD COLUMN sent_schedule TEXT", {}));
+                REQUIRE(s.m_stores.db->execute("ALTER TABLE commands ADD COLUMN sent_schedule TEXT", {}));
             }
 
-            REQUIRE(s.m_db->execute(sql, { command }));
+            REQUIRE(s.m_stores.db->execute(sql, { command }));
         };
 
         s.exclusively(addCommands);
@@ -160,8 +161,8 @@ public:
     {
         const auto replaceKey = [&]
         {
-            REQUIRE(s.m_db->execute("UPDATE enrolled_machines SET key = ? WHERE machine = ?",
-                                    { base::Crypto::toBase64(key), machine }));
+            REQUIRE(s.m_stores.db->execute("UPDATE enrolled_machines SET key = ? WHERE machine = ?",
+                                           { base::Crypto::toBase64(key), machine }));
         };
 
         s.exclusively(replaceKey);
@@ -277,7 +278,8 @@ private:
 
         const auto lookForMachine = [&]
         {
-            here = s.m_db->queryRow("SELECT machine FROM enrolled_machines WHERE machine = ?", { machine }).has_value();
+            here = s.m_stores.db->queryRow("SELECT machine FROM enrolled_machines WHERE machine = ?", { machine })
+                       .has_value();
         };
 
         s.exclusively(lookForMachine);

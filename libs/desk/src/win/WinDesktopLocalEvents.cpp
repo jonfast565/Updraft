@@ -11,14 +11,13 @@
 #include <cmath>
 #include <cstring>
 #include <future>
-#include <thread>
 
 namespace updraft::desk
 {
 
 void WinDesktopLocalEvents::start()
 {
-    if (m_thread.joinable())
+    if (m_thread.started())
     {
         return;
     }
@@ -31,25 +30,25 @@ void WinDesktopLocalEvents::start()
         run(std::move(r));
     };
 
-    m_thread = std::thread(std::move(work));
+    m_thread.start(std::move(work));
     m_id = id.get();
 }
 
 void WinDesktopLocalEvents::stop()
 {
-    if (!m_thread.joinable())
+    if (!m_thread.started())
     {
         return;
     }
 
     PostThreadMessageW(m_id, WM_QUIT, 0, 0);
-    m_thread.join();
+    m_thread.wait();
     s_hold.set(false);
 }
 
 desk::LocalInput WinDesktopLocalEvents::hold(bool on)
 {
-    if (!m_thread.joinable())
+    if (!m_thread.started())
     {
         return on ? desk::LocalInput::Cannot : desk::LocalInput::Free;
     }

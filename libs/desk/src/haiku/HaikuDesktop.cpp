@@ -99,7 +99,7 @@ bool HaikuDesktop::startCapture(int display, int maxFps, FrameSink sink, std::st
         }
     };
 
-    m_thread = std::thread(std::move(work));
+    m_thread.start(std::move(work));
     return true;
 }
 
@@ -107,18 +107,18 @@ void HaikuDesktop::stopCapture()
 {
     m_capturing = false;
 
-    if (!m_thread.joinable())
+    if (!m_thread.started())
     {
         return;
     }
 
-    if (m_thread.get_id() == std::this_thread::get_id())
+    if (m_thread.isCurrent())
     {
-        m_thread.detach();
+        m_thread.letGo();
     }
     else
     {
-        m_thread.join();
+        m_thread.wait();
     }
 }
 

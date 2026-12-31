@@ -2,9 +2,10 @@
 // | File:        BackgroundJob.h                                                                     |
 // | Description: One piece of work at a time away from the GUI thread.                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/fleet_forms/Export.h"
 #include "updraft/ui_style/Working.h"
 
@@ -12,7 +13,6 @@
 
 #include <atomic>
 #include <functional>
-#include <thread>
 
 namespace updraft::fleet_ui
 {
@@ -36,8 +36,7 @@ public:
     void cancel();
 
 private:
-    std::thread m_thread;
-    std::atomic<bool> m_cancelled{ false };
+    base::ThreadHandle m_thread;
     int m_generation = 0;
     ui_style::Working::Mark m_mark;
 };

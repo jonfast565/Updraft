@@ -58,16 +58,14 @@ LocalInput EvdevHold::hold(bool on)
 {
     m_state.set(on);
 
-    if (on && !m_thread.joinable())
+    if (on && !m_thread.started())
     {
-        m_on = true;
-
         const auto work = [this]
         {
             run();
         };
 
-        m_thread = std::thread(work);
+        m_thread.start(work);
     }
 
     if (!on)
@@ -80,19 +78,16 @@ LocalInput EvdevHold::hold(bool on)
 
 void EvdevHold::stop()
 {
-    m_on = false;
+    m_thread.askToStop();
     m_state.set(false);
 
-    if (m_thread.joinable())
-    {
-        m_thread.join();
-    }
+    m_thread.wait();
 }
 
 void EvdevHold::run()
 {
     Clock::time_point looked{};
-    while (m_on)
+    while (!m_thread.stopping())
     {
         if (!m_state.on())
         {

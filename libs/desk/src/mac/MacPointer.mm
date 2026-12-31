@@ -13,23 +13,24 @@ MacPointer::MacPointer(CGDirectDisplayID display, int width, int height, Desktop
     : m_display(display),
       m_width(width),
       m_height(height),
-      m_teller(std::move(sink)),
-      m_thread(
-          [this]
-          {
-              run();
-          })
-{}
+      m_teller(std::move(sink))
+{
+    const auto work = [this]
+    {
+        run();
+    };
+
+    m_thread.start(work);
+}
 
 MacPointer::~MacPointer()
 {
-    m_on = false;
-    m_thread.join();
+    m_thread.stop();
 }
 
 void MacPointer::run()
 {
-    while (m_on)
+    while (!m_thread.stopping())
     {
         @autoreleasepool
         {

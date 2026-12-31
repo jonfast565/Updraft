@@ -17,6 +17,10 @@ add_library(updraft_fleet_server STATIC
   src/AlertMessage.h
   src/AlertSender.cpp
   src/AlertSender.h
+  src/AlertTeller.cpp
+  src/AlertTeller.h
+  src/AlertWords.cpp
+  src/AlertWords.h
   src/Assignments.cpp
   src/Assignments.h
   src/AuditExport.cpp
@@ -28,6 +32,8 @@ add_library(updraft_fleet_server STATIC
   src/Callers.h
   src/CommandsApi.cpp
   src/CommandsApi.h
+  src/ContactWatch.cpp
+  src/ContactWatch.h
   src/DeskRelay.cpp
   src/DeskRelay.h
   src/EventLog.h
@@ -83,6 +89,16 @@ add_library(updraft_fleet_server STATIC
   src/Replies.h
   src/Repository.cpp
   src/Repository.h
+  src/RepositoryOptions.cpp
+  src/RepositoryOptions.h
+  src/ReleaseShelf.cpp
+  src/ReleaseShelf.h
+  src/IncomingFile.cpp
+  src/IncomingFile.h
+  src/Uploads.cpp
+  src/Uploads.h
+  src/RequestDoor.cpp
+  src/RequestDoor.h
   src/ResultsApi.cpp
   src/ResultsApi.h
   src/RolloutResults.cpp
@@ -91,6 +107,8 @@ add_library(updraft_fleet_server STATIC
   src/ServerApprover.h
   src/ServerConfig.cpp
   src/ServerConfig.h
+  src/ServerStores.cpp
+  src/ServerStores.h
   src/SettingsDesk.cpp
   src/SettingsDesk.h
   src/SetupCommand.cpp

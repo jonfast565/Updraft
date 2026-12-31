@@ -21,18 +21,7 @@ using Entry = FollowedReleases::Entry;
 
 ReleaseFollower::~ReleaseFollower()
 {
-    {
-        const std::lock_guard lock(m_wakeLock);
-
-        m_stop = true;
-    }
-
-    m_wake.notify_all();
-
-    if (m_thread.joinable())
-    {
-        m_thread.join();
-    }
+    m_thread.stop();
 }
 
 std::string ReleaseFollower::problem(const Options& o)
@@ -49,31 +38,16 @@ void ReleaseFollower::start()
         run();
     };
 
-    m_thread = std::thread(work);
+    m_thread.start(work);
 }
 
 void ReleaseFollower::look()
 {
-    {
-        const std::lock_guard lock(m_wakeLock);
-
-        m_poked = true;
-    }
-
-    m_wake.notify_all();
-}
-
-bool ReleaseFollower::stopping() const
-{
-    const std::lock_guard lock(m_wakeLock);
-
-    return m_stop;
+    m_thread.wakeUp();
 }
 
 bool ReleaseFollower::asked() const
 {
-    const std::lock_guard lock(m_wakeLock);
-
     return m_all;
 }
 
@@ -82,12 +56,7 @@ std::optional<ReleaseFollower::Answer> ReleaseFollower::handle(const std::string
 {
     const auto lookAtAll = [this]
     {
-        {
-            const std::lock_guard lock(m_wakeLock);
-
-            m_all = true;
-        }
-
+        m_all = true;
         look();
     };
 
@@ -272,16 +241,7 @@ void ReleaseFollower::run()
 
     while (!stopping())
     {
-        bool all = false;
-
-        {
-            const std::lock_guard lock(m_wakeLock);
-
-            m_poked = false;
-            std::swap(all, m_all);
-        }
-
-        round(all);
+        round(m_all.exchange(false));
         waitForNext();
     }
 
@@ -292,14 +252,7 @@ void ReleaseFollower::run()
 
 void ReleaseFollower::waitForNext()
 {
-    std::unique_lock lock(m_wakeLock);
-
-    const auto isWoken = [this]
-    {
-        return m_stop || m_poked;
-    };
-
-    m_wake.wait_for(lock, std::min<std::chrono::milliseconds>(m_opt.every, std::chrono::minutes(1)), isWoken);
+    m_thread.waitForWake(std::min<std::chrono::milliseconds>(m_opt.every, std::chrono::minutes(1)));
 }
 
 void ReleaseFollower::round(bool all)
@@ -415,14 +368,7 @@ base::Result<T> ReleaseFollower::answerOf(const std::function<void(std::function
 
 void ReleaseFollower::pause(std::chrono::milliseconds time)
 {
-    std::unique_lock lock(m_wakeLock);
-
-    const auto isOver = [this]
-    {
-        return m_stop;
-    };
-
-    m_wake.wait_for(lock, time, isOver);
+    m_thread.sleepFor(time);
 }
 
 std::string ReleaseFollower::said(const base::Error& e)
@@ -655,7 +601,7 @@ ReleaseFollower::Outcome ReleaseFollower::bring(const Want& w, const Release& re
         const std::lock_guard lock(m_around.lock);
 
         return stillWanted(w, Time::now()) // it may have been withdrawn meanwhile
-                   ? std::optional(m_around.repository.begin(documents, Time::now(), w.repo))
+                   ? std::optional(m_around.repository.uploads().begin(documents, Time::now(), w.repo))
                    : std::nullopt;
     };
 
@@ -709,7 +655,7 @@ ReleaseFollower::Outcome ReleaseFollower::bring(const Want& w, const Release& re
             {
                 const std::lock_guard lock(m_around.lock);
 
-                m_around.repository.drop(id);
+                m_around.repository.uploads().drop(id);
             }
 
             const Outcome outcome =
@@ -779,7 +725,7 @@ ReleaseFollower::Outcome ReleaseFollower::bringFile(const Want& w, const Release
 
         const std::lock_guard lock(m_around.lock);
         const Answer answer =
-            m_around.repository.take(id, std::to_string(number), std::to_string(have), bytes, Time::now());
+            m_around.repository.uploads().take(id, std::to_string(number), std::to_string(have), bytes, Time::now());
 
         if (answer.status == 200)
         {
@@ -799,7 +745,7 @@ ReleaseFollower::Outcome ReleaseFollower::bringFile(const Want& w, const Release
         {
             entry->state = State::Refused;
             entry->why = asset.name + " is not what was approved.";
-            m_around.repository.drop(id);
+            m_around.repository.uploads().drop(id);
             m_around.kept.keep(*entry, Time::now());
             return Outcome::GoOn;
         }

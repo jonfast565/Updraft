@@ -55,10 +55,7 @@ void VmRunner::look()
         return;
     }
 
-    if (m_looker.joinable())
-    {
-        m_looker.join(); // the last one has already posted its result
-    }
+    m_looker.wait(); // the last one has already posted its result
 
     m_looking = true;
 
@@ -99,7 +96,7 @@ void VmRunner::look()
         m_scheduler.post(std::move(keep));
     };
 
-    m_looker = std::thread(std::move(work));
+    m_looker.start(std::move(work));
 }
 
 VmRunner::~VmRunner()
@@ -107,15 +104,9 @@ VmRunner::~VmRunner()
     *m_alive = false;
     *m_quitting = true; // a snapshot can take hours: its tool goes on without the agent
 
-    if (m_looker.joinable())
-    {
-        m_looker.join();
-    }
+    m_looker.wait();
 
-    if (m_worker.joinable())
-    {
-        m_worker.join(); // hypervisor tools are not killed halfway through making a VM
-    }
+    m_worker.wait(); // hypervisor tools are not killed halfway through making a VM
 }
 
 bool VmRunner::start(const std::string& id, const fleet::Vms& vms)
@@ -125,10 +116,7 @@ bool VmRunner::start(const std::string& id, const fleet::Vms& vms)
         return false;
     }
 
-    if (m_worker.joinable())
-    {
-        m_worker.join(); // the last one has already posted its result
-    }
+    m_worker.wait(); // the last one has already posted its result
 
     m_running = true;
     m_runningId = id;
@@ -153,7 +141,7 @@ bool VmRunner::start(const std::string& id, const fleet::Vms& vms)
         runAll(id, vms, alive, todo.get());
     };
 
-    m_worker = std::thread(std::move(work));
+    m_worker.start(std::move(work));
 
     if (m_host.log)
     {

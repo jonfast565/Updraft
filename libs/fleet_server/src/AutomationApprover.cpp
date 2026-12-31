@@ -586,7 +586,7 @@ std::optional<Json> AutomationApprover::output(const std::string& command, const
 
     const auto page = [&](std::int64_t from) -> std::optional<Json>
     {
-        auto raw = m_queue.output(command, id, from);
+        auto raw = m_queue.results().output(command, id, from);
 
         if (raw)
         {

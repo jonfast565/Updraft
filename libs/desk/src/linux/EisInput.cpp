@@ -2,6 +2,7 @@
 
 #include "Layout.h"
 #include "updraft/base/Text.h"
+#include "updraft/base/ThreadHandle.h"
 
 #include <libei.h>
 #include <xkbcommon/xkbcommon.h>
@@ -40,16 +41,13 @@ struct EisInput::Impl
     std::atomic<bool> on{ true };
     std::atomic<bool> lost{ false };
     std::uint32_t sequence = 0;
-    std::thread thread;
+    base::ThreadHandle thread;
 
     ~Impl()
     {
         on = false;
 
-        if (thread.joinable())
-        {
-            thread.join();
-        }
+        thread.wait();
 
         for (ei_device** d : { &pointer, &keyboard, &buttons, &wheel })
         {
@@ -226,7 +224,7 @@ std::unique_ptr<EisInput> EisInput::connect(Fd fd, std::string* err)
         p->run();
     };
 
-    impl->thread = std::thread(readEvents);
+    impl->thread.start(readEvents);
 
     for (int i = 0; i < 100 && !impl->lost; ++i)
     {

@@ -153,10 +153,10 @@ bool MachinesApi::changeRules(const ResponderPtr& responder, const Request& requ
 {
     const auto object = HttpServer::parseObject(request.body);
     std::string why;
-    const Json before = m_around.machines.rules();
+    const Json before = m_around.machines.rules().asJson();
     const auto exceptions = ExceptionStore(m_around.db).all();
 
-    if (!object || !(*object)["rules"].isArray() || !m_around.machines.setRules((*object)["rules"], &why))
+    if (!object || !(*object)["rules"].isArray() || !m_around.machines.rules().set((*object)["rules"], &why))
     {
         const std::string reason = why.empty() ? "expected {\"rules\":[...]}" : why;
 
@@ -165,7 +165,7 @@ bool MachinesApi::changeRules(const ResponderPtr& responder, const Request& requ
         return false;
     }
 
-    m_around.audit.rulesChanged(before, m_around.machines.rules(), Time::now());
+    m_around.audit.rulesChanged(before, m_around.machines.rules().asJson(), Time::now());
     m_around.care.noteEnded(exceptions, Time::now());
     m_around.live.changed({ "rules", "compliance", "machines" });
     m_around.alerts.lookAgain();
@@ -269,8 +269,8 @@ Json MachinesApi::adminView(const Request& r, const Caller& caller, bool* found)
     if (r.path == "/admin/rules")
     {
         // a fix is script text, which is not for viewers
-        return caller.readsScripts() ? m_around.machines.rules()
-                                     : updraft::fleet::RuleParser::withoutScripts(m_around.machines.rules());
+        return caller.readsScripts() ? m_around.machines.rules().asJson()
+                                     : updraft::fleet::RuleParser::withoutScripts(m_around.machines.rules().asJson());
     }
 
     const std::string id = r.path.substr(std::string("/admin/machines/").size());

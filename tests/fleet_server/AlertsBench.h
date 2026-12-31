@@ -3,7 +3,7 @@
 // | Description: A desk on a store whose clock the suite moves, a minute at a time as the server     |
 // |              does.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../libs/fleet_server/src/AlertDesk.h"
@@ -36,7 +36,7 @@ struct AlertsBench
     {
         std::string why;
 
-        REQUIRE(s.machines->setRules(diskRule()["rules"], &why));
+        REQUIRE(s.machines->rules().set(diskRule()["rules"], &why));
         start();
     }
 

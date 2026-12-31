@@ -9,6 +9,7 @@
 #include "updraft/agent_run/OutputChunker.h"
 #include "updraft/agent_run/ScriptChunk.h"
 #include "updraft/agent_work/Export.h"
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/machine_facts/OwnedVm.h"
 #include "updraft/vm_hosts/VmCreate.h"
@@ -24,7 +25,6 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <thread>
 #include <vector>
 
 // Signed vm commands, one at a time on a worker thread. The owner's vms settings decide everything a command may use
@@ -127,8 +127,8 @@ private:
     std::vector<OwnedVm> m_owned; // engine thread only
     bool m_running = false;
     std::string m_runningId;
-    std::thread m_worker;
-    std::thread m_looker;
+    base::ThreadHandle m_worker;
+    base::ThreadHandle m_looker;
     bool m_looking = false;
     std::map<std::string, std::vector<std::string>> m_others;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);

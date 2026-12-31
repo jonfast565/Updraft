@@ -36,15 +36,14 @@ WindowsPty::~WindowsPty()
         drain();
     };
 
-    std::thread rest(work);
+    base::ThreadHandle rest;
 
-    if (m_waiter.joinable())
-    {
-        m_waiter.join();
-    }
+    rest.start(work);
+
+    m_waiter.wait();
 
     closeConsole();
-    rest.join();
+    rest.wait();
 }
 
 bool WindowsPty::begin(const Options& o, std::string* why)
@@ -89,7 +88,7 @@ bool WindowsPty::begin(const Options& o, std::string* why)
         closeConsole();
     };
 
-    m_waiter = std::thread(work);
+    m_waiter.start(work);
     return true;
 }
 

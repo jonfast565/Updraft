@@ -628,8 +628,7 @@ public:
 
         const auto isFileKept = [&]
         {
-            return computer.has["/etc/motd"] == "new" &&
-                   Text::contains(SlowServer::read(state + SystemRecordFile::kName), "in-place");
+            return Text::contains(SlowServer::read(state + SystemRecordFile::kName), "in-place");
         };
 
         REQUIRE(run(isFileKept));
@@ -640,7 +639,8 @@ public:
         };
 
         run(std::move(isPassOver)); // the pass is over
-        http.answer();              // to the one from before
+        UPDRAFT_COMPARE(computer.has["/etc/motd"], std::string("new"));
+        http.answer(); // to the one from before
         REQUIRE((onTrial() && toUndo()));
 
         const auto hasAskedAgain = [&]

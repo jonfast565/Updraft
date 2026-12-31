@@ -112,10 +112,7 @@ BootServer::~BootServer()
     m_http.reset();
     m_dnsmasq.reset();
 
-    if (m_verifier.joinable())
-    {
-        m_verifier.join();
-    }
+    m_verifier.wait();
 }
 
 std::uint16_t BootServer::port() const
@@ -564,10 +561,7 @@ std::vector<std::pair<std::string, fleet::FileRef>> BootServer::filesToCheck() c
 // Each file a profile names is hashed off the scheduler thread; until all match, its machines boot locally.
 void BootServer::verify()
 {
-    if (m_verifier.joinable())
-    {
-        m_verifier.join();
-    }
+    m_verifier.wait();
 
     auto work = [this, files = filesToCheck(), dir = m_opt.downloadsDir, generation = m_generation, alive = m_alive]
     {
@@ -592,7 +586,7 @@ void BootServer::verify()
         m_scheduler.post(std::move(report));
     };
 
-    m_verifier = std::thread(std::move(work));
+    m_verifier.start(std::move(work));
 }
 
 void BootServer::onVerified(std::uint64_t generation, std::string failure)

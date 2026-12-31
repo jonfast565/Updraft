@@ -89,9 +89,10 @@ ALLOWED = [
     # Names in tables, formats and protocols.
     ("libs/fleet_server/src/Assignments.cpp", "software_declined", "SQL"),
     ("libs/server_stores/src/CommandQueue.cpp", "cosigned", "SQL"),
+    ("libs/server_stores/src/ResultStore.cpp", "signers", "SQL"),
     ("libs/server_stores/src/CommandQueue.cpp", "signers", "SQL"),
     ("libs/fleet_server/src/SettingsDesk.cpp", "signature", "SQL and a format"),
-    ("libs/fleet_server/src/Repository.cpp", "\\\"signature\\\"", "a format"),
+    ("libs/fleet_server/src/Uploads.cpp", "\\\"signature\\\"", "a format"),
     ("libs/fleet_server/src/McpTools.cpp", "(state declined)", "the name of a state in the protocol"),
     ("libs/fleet_server/src/McpTools.cpp", ", resign", "the name of a change in the protocol"),
 ]

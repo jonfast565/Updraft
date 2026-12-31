@@ -33,5 +33,5 @@ struct Relay
 
     bool chunk(std::int64_t seq, const std::string& stream, const std::string& data) const;
 
-    updraft::base::Json page(std::int64_t after) const { return *q->output(id, kMachine, after); }
+    updraft::base::Json page(std::int64_t after) const { return *q->results().output(id, kMachine, after); }
 };

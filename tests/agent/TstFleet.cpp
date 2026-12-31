@@ -315,7 +315,7 @@ public:
                 { "facts", facts }
             });
 
-        REQUIRE(store.storeTelemetry(entry, "2026-03-29T01:30:00Z"));
+        REQUIRE(store.reports().storeTelemetry(entry, "2026-03-29T01:30:00Z"));
 
         const auto row = db->queryRow("SELECT platform, host_groups, facts FROM machine_telemetry");
 
@@ -328,10 +328,10 @@ public:
         ::updraft::base::Json bad = entry;
 
         bad.set("facts", ::updraft::test::JsonOps::object({ { "bad key", 1 } }));
-        REQUIRE(!store.storeTelemetry(bad, "2026-03-29T01:30:00Z"));
+        REQUIRE(!store.reports().storeTelemetry(bad, "2026-03-29T01:30:00Z"));
         bad.set("facts", ::updraft::test::JsonOps::object());
         bad.set("label", "two\nlines");
-        REQUIRE(!store.storeTelemetry(bad, "2026-03-29T01:30:00Z"));
+        REQUIRE(!store.reports().storeTelemetry(bad, "2026-03-29T01:30:00Z"));
 
         const auto one =
             store.machine("00112233aabbccdd", updraft::base::Time::parseIso("2026-03-29T01:31:00Z").value());

@@ -76,7 +76,7 @@ bool Relay::result(const std::string& command, const std::string& outcome, bool 
         .set("command", command)
         .set("outcome", outcome)
         .set("code", final ? "" : "started");
-    return q->storeResult(json, now);
+    return q->results().storeResult(json, now);
 }
 
 bool Relay::chunk(std::int64_t seq, const std::string& stream, const std::string& data) const
@@ -89,5 +89,5 @@ bool Relay::chunk(std::int64_t seq, const std::string& stream, const std::string
         .set("seq", seq)
         .set("stream", stream)
         .set("data", data);
-    return q->storeOutput(json, "2026-12-20T10:00:00Z");
+    return q->results().storeOutput(json, "2026-12-20T10:00:00Z");
 }

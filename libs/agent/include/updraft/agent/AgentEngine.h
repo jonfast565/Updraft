@@ -8,7 +8,6 @@
 // | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/AgentAnswers.h"
 #include "updraft/agent/AgentIo.h"
 #include "updraft/agent/Chosen.h"
 #include "updraft/agent/CommandDesk.h"
@@ -41,6 +40,8 @@ class ReleaseSource;
 namespace updraft::agent
 {
 
+class AgentAnswers;
+class AttendedInstall;
 class Catalogue;
 class HomeUpdates;
 class MessageKeeper;
@@ -200,16 +201,6 @@ private:
     void makeInstalls();
     void connectVoice();
 
-    // steps of start(), in this order
-    bool openState(std::string* err);
-    void checkIdentity();
-    bool restoreAccepted(std::string* err);
-    static bool refused(std::string* err, const std::string& why); // always false, for the caller to return
-
-    AgentAnswers answers() const;
-
-    std::string dbPath() const { return m_config.stateDir + "/updraft.db"; }
-
     // In the order they are made; they go in the opposite one, after what the destructor ends.
     AgentConfig m_config;
     MachineAccess m_access;
@@ -246,6 +237,8 @@ private:
     std::unique_ptr<CommandSide> m_commandSide;
     CommandDesk m_commands;              // obeys the fleet's commands, once they are checked
     std::unique_ptr<WorkControl> m_work; // stops, pauses and resumes what the parts above do
+    std::unique_ptr<AttendedInstall> m_attended;
+    std::unique_ptr<AgentAnswers> m_answers; // for windows and updraftctl
 };
 
 } // namespace updraft::agent

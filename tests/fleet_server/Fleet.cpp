@@ -43,7 +43,7 @@ Fleet::Fleet(const std::string& url)
 
     std::string why;
 
-    REQUIRE_MESSAGE(machines->setRules(rules, &why), why);
+    REQUIRE_MESSAGE(machines->rules().set(rules, &why), why);
     REQUIRE(db->execute(
         "INSERT INTO rule_exceptions(rule, machine, reason, last_day, made, made_by) VALUES ('rule-1', ?, 'known', '2027-01-01', '2026-12-01T00:00:00Z', 'olaf')",
         { id(95) }));

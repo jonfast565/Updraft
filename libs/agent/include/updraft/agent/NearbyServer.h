@@ -4,11 +4,12 @@
 // |              /package/<sha256>, nothing else, and only to machines of the same fleet             |
 // |              (NearbyPass).                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/agent_config/NearbyConfig.h"
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/io/Timer.h"
 #include "updraft/model/TrustFile.h"
@@ -20,7 +21,6 @@
 #include <memory>
 #include <mutex>
 #include <string>
-#include <thread>
 #include <vector>
 
 namespace updraft::http
@@ -76,8 +76,7 @@ private:
     std::map<std::string, std::string> m_offers; // sha256 -> file
     std::shared_ptr<const TrustFile> m_fleet;
     std::shared_ptr<std::atomic<int>> m_transfers = std::make_shared<std::atomic<int>>(0);
-    std::atomic<bool> m_stop{ false };
-    std::thread m_scan;
+    base::ThreadHandle m_scan;
 };
 
 } // namespace updraft::agent

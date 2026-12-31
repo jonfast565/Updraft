@@ -4,7 +4,7 @@
 // |              for the lab network (DHCP, and TFTP for the iPXE binaries) and an HTTP server for   |
 // |              iPXE scripts, kernels, initrds, ISOs and installer answer files.                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent_config/NetbootConfig.h"
@@ -15,6 +15,7 @@
 #include "updraft/agent_work/HelperLink.h"
 #include "updraft/agent_work/NetbootPlan.h"
 #include "updraft/base/AppPaths.h"
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/boot_net/DnsmasqRunner.h"
 #include "updraft/boot_net/Problem.h"
 #include "updraft/io/Scheduler.h"
@@ -28,7 +29,6 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -158,7 +158,7 @@ private:
     io::Timer m_ticker;
     io::Timer m_expiry;
     io::Timer m_retry;
-    std::thread m_verifier;
+    base::ThreadHandle m_verifier;
     std::uint64_t m_generation = 0;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
 };

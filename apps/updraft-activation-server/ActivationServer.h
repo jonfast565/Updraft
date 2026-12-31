@@ -3,7 +3,7 @@
 // | Description: The license activation server for installers, with admin endpoints and faults that  |
 // |              tests switch on.                                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A license activation server for installers built with `Activation` (see docs/uds-grammar.md, "License activation").
@@ -23,6 +23,7 @@
 //   POST   /admin/fault {mode, ms, count}       misbehave on the next activation requests (tests)
 //   POST   /admin/reset                         forget all keys, activations and faults
 #include "LicenseBook.h"
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/httpserver/HttpServer.h"
 #include "updraft/httpserver/Request.h"
 #include "updraft/httpserver/WebSocket.h"
@@ -31,7 +32,6 @@
 #include <memory>
 #include <mutex>
 #include <string>
-#include <thread>
 #include <vector>
 
 class ActivationServer
@@ -107,6 +107,6 @@ private:
     int m_faultMs = 0;
     int m_faultCount = -1;           // -1 = until changed
     updraft::io::EventLoop m_timers; // delayed answers (Fault::Delay)
-    std::thread m_timerThread;
+    updraft::base::ThreadHandle m_timerThread;
     std::unique_ptr<updraft::http::HttpServer> m_server;
 };

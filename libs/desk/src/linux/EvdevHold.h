@@ -4,9 +4,10 @@
 // |              somebody controls it (EVIOCGRAB, so only root may): their events come here and      |
 // |              nowhere else.                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/desk/LocalHold.h"
 #include "updraft/desk/LocalInput.h"
 
@@ -14,7 +15,6 @@
 #include <functional>
 #include <map>
 #include <string>
-#include <thread>
 
 namespace updraft::desk
 {
@@ -62,8 +62,7 @@ private:
     LocalHold m_state;
     std::map<std::string, Device> m_devices; // the thread's
     std::atomic<LocalInput> m_now{ LocalInput::Free };
-    std::atomic<bool> m_on{ false };
-    std::thread m_thread;
+    base::ThreadHandle m_thread;
 };
 
 } // namespace updraft::desk

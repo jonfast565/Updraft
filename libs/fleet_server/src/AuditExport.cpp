@@ -56,18 +56,18 @@ void AuditExport::start()
         m_loop.run();
     };
 
-    m_thread = std::thread(work);
+    m_thread.start(work);
 }
 
 AuditExport::~AuditExport()
 {
-    if (!m_thread.joinable())
+    if (!m_thread.started())
     {
         return;
     }
 
     m_loop.stop();
-    m_thread.join();
+    m_thread.wait();
 }
 
 void AuditExport::offer(const fleet::AuditEntry& e)

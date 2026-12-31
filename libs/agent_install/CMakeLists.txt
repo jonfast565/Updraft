@@ -18,7 +18,7 @@ updraft_add_library(agent_install
           include/updraft/agent_install/WorkAnswer.h
           src/HealthProbe.cpp
           src/HeldRelease.cpp
-          src/InstallDesk.cpp
+          src/InstallDesk.cpp include/updraft/agent_install/InstallQueue.h src/InstallQueue.cpp include/updraft/agent_install/FailedInstalls.h src/FailedInstalls.cpp
           src/InstallWorker.cpp
           src/OwnDebs.cpp
           src/PackageFetch.cpp

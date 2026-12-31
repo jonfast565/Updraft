@@ -3,7 +3,7 @@
 // | Description: Linux: captures and steers the screen through the kernel's display driver, with no  |
 // |              desktop session needed.                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../HotSpot.h"
@@ -12,13 +12,13 @@
 #include "KmsScreen.h"
 #include "SeatState.h"
 #include "UinputDevice.h"
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/desk/Picture.h"
 
 #include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <mutex>
-#include <thread>
 
 namespace updraft::desk
 {
@@ -61,10 +61,7 @@ public:
     {
         m_capturing = false;
 
-        if (m_thread.joinable())
-        {
-            m_thread.join();
-        }
+        m_thread.wait();
     }
 
     bool inject(const InputEvent& e, std::string* err) override;
@@ -211,7 +208,7 @@ private:
     HeldInput m_held;
     EndedFn m_ended;
     SeatState m_seat;
-    std::thread m_thread;
+    base::ThreadHandle m_thread;
     std::atomic<bool> m_open{ false };
     std::atomic<bool> m_capturing{ false };
 };

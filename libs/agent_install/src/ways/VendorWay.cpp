@@ -4,7 +4,6 @@
 #include "updraft/agent_install/VendorWork.h"
 #include "updraft/model/InstallerSpec.h"
 
-#include <thread>
 #include <utility>
 
 namespace updraft::agent
@@ -58,7 +57,7 @@ void VendorWay::start(InstallJob& job)
         m_tools.course.later(id, std::move(report));
     };
 
-    job.thread = std::thread(std::move(run));
+    job.thread.start(std::move(run));
 }
 
 void VendorWay::onDone(InstallJob& job, const ExternalResult& external)

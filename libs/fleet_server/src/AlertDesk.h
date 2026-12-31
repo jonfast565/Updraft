@@ -3,14 +3,17 @@
 // | Description: Raises an alert when a machine is not heard of any more or fails a rule somebody    |
 // |              chose, and tells people about it (docs/alerts.md).                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AlertEvent.h"
 #include "AlertMessage.h"
 #include "AlertSender.h"
 #include "AlertStore.h"
+#include "AlertTeller.h"
+#include "AlertWords.h"
 #include "AuditLog.h"
+#include "ContactWatch.h"
 #include "MachineStore.h"
 
 #include "updraft/httpserver/HttpServer.h"
@@ -46,10 +49,6 @@ public:
     using ResponderPtr = updraft::http::ResponderPtr;
     using Request = updraft::http::Request;
     using AlertSettings = updraft::fleet::AlertSettings;
-    static constexpr std::chrono::minutes kBetween{ 5 }; // two messages to one receiver
-    static constexpr int kMissedChecks = 3;
-    static constexpr int kUnknownInterval =
-        24 * 60; // of a machine that does not say how often it asks: at least once a day
     static constexpr std::size_t kMostListed = 1000;
     static constexpr int kMaxSilentDays = 90;
 
@@ -70,39 +69,13 @@ public:
 
     void lookAgain() { m_all = true; } // rules, exceptions or tags changed
 
-    void forget(const std::string& machine)
-    {
-        m_heard.erase(machine);
-        m_lines.erase(machine);
-        m_live.erase(machine);
-    }
+    void forget(const std::string& machine) { m_contact.forget(machine); }
 
 private:
     using Alert = AlertStore::Alert;
     using Key = std::pair<std::string, std::string>; // rule, machine
 
-    struct Receiver
-    {
-        explicit Receiver(const char* column)
-            : name(column)
-        {}
-
-        const char* name; // the column in `alerts`
-        bool busy = false;
-        TimePoint next{};
-        int failures = 0;
-        std::string trouble;
-        std::vector<Alert> sent; // on its way
-    };
-
-    struct Result
-    {
-        int receiver;
-        std::string why;
-    };
-
     void judgeContact(TimePoint now);
-    void noteLine(const MachineStore::Contact& contact, TimePoint now);          // whether its live line stands
     std::map<std::string, const MachineStore::Contact*> watchedContacts() const; // by machine, into m_contacts
     void judgeSilence(const MachineStore::Contact& contact, TimePoint now);
     void judgeRules(TimePoint now);
@@ -110,19 +83,11 @@ private:
     void takeFindings(const std::string& only, TimePoint now); // only: one machine, "" = all
     void judgeEvents(TimePoint now);
     std::map<Key, AlertEvent> wantedEvents() const;
-    static std::string eventTitle(const std::string& rule); // "" = a compliance rule
     bool wanted(const std::string& kind) const;
     void takeFinding(const std::string& machine, const updraft::fleet::Finding& f, TimePoint now);
     void raiseDue(TimePoint now);
     void endAll(const std::function<bool(const Alert&)>& which, TimePoint now);
     void end(const Alert& a, bool tell, TimePoint now);
-    int silentMinutes(const MachineStore::Contact& c) const; // so long may it say nothing
-    TimePoint lastHeard(const MachineStore::Contact& c) const;
-    void takeResults(TimePoint now);
-    void tell(int which, TimePoint now);
-    std::vector<AlertMessage::Line> lines(const std::vector<Alert>& alerts) const;
-    std::set<std::string> silenced(TimePoint now) const; // machines
-    std::map<std::string, std::string> titles() const;
     int waitFor(const std::string& rule) const;
 
     void list(const ResponderPtr& s, const Request& r, const std::string& who);
@@ -133,26 +98,20 @@ private:
     void test(const ResponderPtr& s, const Request& r, const std::string& who);
     void refuse(const ResponderPtr& s, const Request& r, int status, const std::string& why);
     static void answer(const ResponderPtr& s, Json body = Json(Json::Object{}));
-    Json reach() const;
 
     AlertStore m_store;
     const MachineStore& m_machines;
     AuditLog& m_audit;
     Around m_around;
+    ContactWatch m_contact;
     AlertSettings m_settings;
-    TimePoint m_start{};
     std::map<Key, Alert> m_open;                   // of this tick
     std::vector<MachineStore::Contact> m_contacts; // the same
     // since the server started
-    std::map<std::string, TimePoint> m_heard;
-    std::map<std::string, TimePoint> m_lines;
-    std::set<std::string> m_live;  // machines that use the live channel
     std::set<std::string> m_asked; // machines whose rules are looked at next
     bool m_all = true;
     bool m_news = false;
     TimePoint m_dropped{};
-    Receiver m_receivers[2]{ Receiver("mail"), Receiver("webhook") };
-    std::mutex m_resultLock;
-    std::vector<Result> m_results;
-    std::unique_ptr<AlertSender> m_sender; // last: its thread adds results
+    AlertWords m_words;
+    AlertTeller m_teller; // last: its thread adds results
 };

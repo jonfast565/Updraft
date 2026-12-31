@@ -16,11 +16,11 @@
 #include "updraft/agent_work/PackageJob.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Result.h"
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/machine_facts/UpdateHolds.h"
 #include "updraft/os_packages/PackageManager.h"
 
-#include <atomic>
 #include <chrono>
 #include <deque>
 #include <functional>
@@ -28,7 +28,6 @@
 #include <optional>
 #include <set>
 #include <string>
-#include <thread>
 #include <vector>
 
 namespace updraft::agent
@@ -178,8 +177,7 @@ private:
     UpdateHolds m_holds;
     UpdateHolds m_holdsBefore;
     std::optional<base::TimePoint> m_upkeptAt;
-    std::thread m_worker;
-    std::atomic<bool> m_cancel{ false };
+    base::ThreadHandle m_worker;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
 };
 

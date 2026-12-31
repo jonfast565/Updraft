@@ -17,12 +17,7 @@ AccountKeeper::~AccountKeeper()
 {
     *m_alive = false;
 
-    m_cancel = true;
-
-    if (m_worker.joinable())
-    {
-        m_worker.join();
-    }
+    m_worker.stop();
 }
 
 void AccountKeeper::abandon(const std::string& saved, const std::function<void(const std::string&)>& interrupted)
@@ -72,10 +67,7 @@ std::string AccountKeeper::add(Job job)
 
 void AccountKeeper::run(std::function<Then()> onThread)
 {
-    if (m_worker.joinable())
-    {
-        m_worker.join(); // the last one has already posted its answer
-    }
+    m_worker.wait(); // the last one has already posted its answer
 
     auto work = [this, alive = m_alive, onThread = std::move(onThread)]
     {
@@ -90,7 +82,7 @@ void AccountKeeper::run(std::function<Then()> onThread)
         m_scheduler.post(std::move(path));
     };
 
-    m_worker = std::thread(std::move(work));
+    m_worker.start(std::move(work));
 }
 
 void AccountKeeper::next()
@@ -111,7 +103,7 @@ void AccountKeeper::next()
     {
         const auto isCancelled = [this]
         {
-            return m_cancel.load();
+            return m_worker.stopping().load();
         };
 
         const AccountReport now = m_make(isCancelled)->read();
@@ -140,7 +132,7 @@ void AccountKeeper::work()
     {
         const auto isCancelledNow = [this]
         {
-            return m_cancel.load();
+            return m_worker.stopping().load();
         };
 
         const auto system = m_make(isCancelledNow);

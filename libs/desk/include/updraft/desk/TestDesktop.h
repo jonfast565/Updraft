@@ -3,9 +3,10 @@
 // | Description: A made-up desktop for tests and measurements: it draws a moving pattern and writes  |
 // |              down the input it is given.                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/desk/Desktop.h"
 #include "updraft/desk/HeldInput.h"
 #include "updraft/desk/LocalHold.h"
@@ -15,7 +16,6 @@
 #include <cstdint>
 #include <mutex>
 #include <string>
-#include <thread>
 #include <vector>
 
 namespace updraft::desk
@@ -130,7 +130,7 @@ private:
         0.5,
         nullptr
     };
-    std::thread m_thread;
+    base::ThreadHandle m_thread;
     std::atomic<bool> m_capturing{ false };
     std::atomic<bool> m_open{ false };
     std::atomic<bool> m_refuse{ false };

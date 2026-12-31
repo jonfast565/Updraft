@@ -96,7 +96,7 @@ bool TestDesktop::startCapture(int display, int maxFps, FrameSink sink, std::str
         draw(display, fps, sink);
     };
 
-    m_thread = std::thread(std::move(work));
+    m_thread.start(std::move(work));
     return true;
 }
 
@@ -104,10 +104,7 @@ void TestDesktop::stopCapture()
 {
     m_capturing = false;
 
-    if (m_thread.joinable())
-    {
-        m_thread.join();
-    }
+    m_thread.wait();
 }
 
 // Pictures are drawn ahead into a few images, so drawing is not part of what a measurement sees.

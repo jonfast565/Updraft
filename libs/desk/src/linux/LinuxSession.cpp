@@ -89,10 +89,7 @@ SessionState LinuxSession::state()
         return m_state;
     }
 
-    if (m_thread.joinable())
-    {
-        m_thread.join(); // it has said it is finished
-    }
+    m_thread.wait(); // it has said it is finished
 
     m_state = ask();
     m_watching = true;
@@ -102,7 +99,7 @@ SessionState LinuxSession::state()
         watch();
     };
 
-    m_thread = std::thread(work);
+    m_thread.start(work);
     return m_state;
 }
 
@@ -143,10 +140,7 @@ LinuxSession::~LinuxSession()
 
     m_wake.notify_all();
 
-    if (m_thread.joinable())
-    {
-        m_thread.join();
-    }
+    m_thread.wait();
 }
 
 } // namespace updraft::desk

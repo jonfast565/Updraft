@@ -574,7 +574,7 @@ public:
             {
                 const Json parsed = *Json::parse(json);
 
-                REQUIRE_MESSAGE(currentStore.machines->setRules(parsed["rules"], &why), why);
+                REQUIRE_MESSAGE(currentStore.machines->rules().set(parsed["rules"], &why), why);
             };
 
             rules(kDiskRule);
@@ -673,7 +673,7 @@ public:
             const Json rules = *Json::parse(
                 R"([{"id":"disk","title":"D","fact":"disk.free_gb","op":"ge","value":10},{"id":"cpu","title":"C","fact":"cpu.percent","op":"lt","value":90}])");
 
-            REQUIRE_MESSAGE(store.machines->setRules(rules, &why), why);
+            REQUIRE_MESSAGE(store.machines->rules().set(rules, &why), why);
 
             const ComplianceHistory history(*store.db);
 
@@ -688,7 +688,7 @@ public:
             store.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 40)), 0);
             count(1); // the last count of a day stands
 
-            const Json now = store.machines->rules();
+            const Json now = store.machines->rules().asJson();
             const Json disk = history.read("disk", now);
             const Json all = history.read("", now);
 
@@ -698,9 +698,9 @@ public:
             UPDRAFT_COMPARE(disk["days"][1]["day"].asString(), std::string("2026-12-20"));
             UPDRAFT_COMPARE(disk["days"][1]["pass"].asInt(), std::int64_t(2));
             UPDRAFT_COMPARE(all["days"][1]["unknown"].asInt(), std::int64_t(2));
-            REQUIRE(store.machines->setRules(
+            REQUIRE(store.machines->rules().set(
                 *Json::parse(R"([{"id":"disk","title":"D","fact":"disk.free_gb","op":"ge","value":10}])"), &why));
-            UPDRAFT_COMPARE(history.read("", store.machines->rules())["days"][1]["unknown"].asInt(),
+            UPDRAFT_COMPARE(history.read("", store.machines->rules().asJson())["days"][1]["unknown"].asInt(),
                             std::int64_t(0)); // of the rules there are
         }
     }
@@ -710,7 +710,7 @@ public:
         const Store store("sqlite::memory:");
         std::string why;
 
-        REQUIRE(store.machines->setRules(
+        REQUIRE(store.machines->rules().set(
             *Json::parse(R"([{"id":"disk","title":"D","fact":"disk.free_gb","op":"ge","value":10}])"), &why));
         store.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 4)), 0);
         REQUIRE(ExceptionStore(*store.db).save(
@@ -727,7 +727,7 @@ public:
 
         const auto day = [&](std::size_t i)
         {
-            return ComplianceHistory(*store.db).read("disk", store.machines->rules())["days"][i];
+            return ComplianceHistory(*store.db).read("disk", store.machines->rules().asJson())["days"][i];
         };
 
         care.tick(store.now);
@@ -1322,7 +1322,7 @@ public:
                 R"([{"id":"disk","title":"Room on the\ndisk","fact":"disk.free_gb","op":"ge","value":10,"notice":"Empty the bin."},
                 {"id":"quiet","title":"Quiet","fact":"disk.free_gb","op":"ge","value":10},{"id":"dark","title":"Dark","fact":"os.version","op":"eq","value":"9","notice":""}])");
 
-            REQUIRE_MESSAGE(store.machines->setRules(rules, &why), why);
+            REQUIRE_MESSAGE(store.machines->rules().set(rules, &why), why);
             store.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 4)), 0);
 
             const auto heard = [&]

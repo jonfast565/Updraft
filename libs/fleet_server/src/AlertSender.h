@@ -3,19 +3,18 @@
 // | Description: Hands messages to the mail server or the webhook, one after the other on a thread   |
 // |              of its own: a server that hangs holds up neither a request nor the database.        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/fleet/AlertSettings.h"
 #include "updraft/mail/Message.h"
 
 #include <chrono>
-#include <condition_variable>
 #include <deque>
 #include <functional>
 #include <mutex>
 #include <string>
-#include <thread>
 
 // Hands messages to the mail server or the webhook, one after the other on a thread of its own: a server that hangs
 // holds up neither a request nor the database. It tries once; who gave it the message decides about another try.
@@ -50,15 +49,15 @@ public:
     bool send(Job j); // any thread; false when too many wait
 
 private:
+    std::optional<Job> next(); // that waits
     void run();
     std::string deliver(const Job& j);
     std::string post(const Job& j);
-    bool stopping();
+
+    const std::atomic<bool>& stopping() const { return m_thread.stopping(); }
 
     Options m_opt;
-    std::mutex m_lock; // the three below
-    std::condition_variable m_wake;
+    std::mutex m_lock; // for m_jobs
     std::deque<Job> m_jobs;
-    bool m_stop = false;
-    std::thread m_thread;
+    updraft::base::ThreadHandle m_thread;
 };

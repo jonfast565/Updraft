@@ -1,14 +1,11 @@
 #include "AlertDesk.h"
 
-#include "MachineAbout.h"
 #include "updraft/base/LocalTime.h"
-#include "updraft/base/Text.h"
 #include "updraft/fleet/AuditEntry.h"
 #include "updraft/rule_lang/MachineTags.h"
 
 #include <algorithm>
 
-using updraft::base::Text;
 using updraft::base::Time;
 using updraft::fleet::Finding;
 using updraft::fleet::Verdict;
@@ -19,7 +16,9 @@ AlertDesk::AlertDesk(updraft::db::Database& db, const MachineStore& machines, Au
       m_machines(machines),
       m_audit(audit),
       m_around(std::move(around)),
-      m_sender(std::make_unique<AlertSender>(m_around.sender))
+      m_contact(m_store, m_around.onLine),
+      m_words(m_store, m_machines, m_contacts),
+      m_teller(m_store, m_audit, m_words, m_settings, m_around.changed, m_around.sender)
 {}
 
 bool AlertDesk::open(TimePoint now)
@@ -30,20 +29,19 @@ bool AlertDesk::open(TimePoint now)
     }
 
     m_settings = m_store.settings();
-    m_live = m_store.onLine();
-    m_start = now;
+    m_contact.open(now);
     return true;
 }
 
 void AlertDesk::heard(const std::string& machine, TimePoint now)
 {
-    m_heard[machine] = now;
+    m_contact.heard(machine, now);
     m_asked.insert(machine);
 }
 
 void AlertDesk::tick(TimePoint now)
 {
-    takeResults(now);
+    m_teller.takeResults(now);
     m_news = false;
     m_contacts = m_machines.contacts();
     m_open.clear();
@@ -73,7 +71,7 @@ void AlertDesk::tick(TimePoint now)
 
     for (int i = 0; i < 2; ++i)
     {
-        tell(i, now);
+        m_teller.tell(i, now);
     }
 }
 
@@ -99,37 +97,13 @@ void AlertDesk::endAll(const std::function<bool(const Alert&)>& which, TimePoint
     std::erase_if(m_open, matches);
 }
 
-AlertDesk::TimePoint AlertDesk::lastHeard(const MachineStore::Contact& c) const
-{
-    TimePoint last = Time::parseIso(c.lastSeen).value_or(TimePoint{});
-
-    for (const auto* known : { &m_heard, &m_lines })
-    {
-        if (const auto it = known->find(c.id); it != known->end())
-        {
-            last = std::max(last, it->second);
-        }
-    }
-
-    return last;
-}
-
-int AlertDesk::silentMinutes(const MachineStore::Contact& c) const
-{
-    const int chosen = m_settings.contact.minutes;
-
-    return m_live.contains(c.id)
-               ? chosen
-               : std::max(chosen, kMissedChecks * (c.intervalMinutes > 0 ? c.intervalMinutes : kUnknownInterval));
-}
-
 // A server that was off heard of nobody: its machines get the whole time again. An open alert ends only when the
 // machine is back.
 void AlertDesk::judgeContact(TimePoint now)
 {
     for (const auto& contact : m_contacts)
     {
-        noteLine(contact, now);
+        m_contact.look(contact, now);
     }
 
     const auto watched = watchedContacts();
@@ -144,33 +118,6 @@ void AlertDesk::judgeContact(TimePoint now)
     for (const auto& [id, contact] : watched)
     {
         judgeSilence(*contact, now);
-    }
-}
-
-void AlertDesk::noteLine(const MachineStore::Contact& contact, TimePoint now)
-{
-    const bool line = m_around.onLine(contact.id);
-
-    if (line)
-    {
-        m_lines[contact.id] = now;
-    }
-
-    const auto stood = m_lines.find(contact.id);
-
-    // it reports, but its line did not come back: it is asked by its checks from now on
-    const auto told = m_heard.find(contact.id);
-    const bool without = !line && told != m_heard.end() &&
-                         told->second - (stood == m_lines.end() ? m_start : stood->second) > std::chrono::minutes(15);
-
-    if (line && m_live.insert(contact.id).second)
-    {
-        m_store.setOnLine(contact.id, true);
-    }
-
-    if (without && m_live.erase(contact.id))
-    {
-        m_store.setOnLine(contact.id, false);
     }
 }
 
@@ -196,7 +143,7 @@ std::map<std::string, const MachineStore::Contact*> AlertDesk::watchedContacts()
 
 void AlertDesk::judgeSilence(const MachineStore::Contact& contact, TimePoint now)
 {
-    const TimePoint last = lastHeard(contact);
+    const TimePoint last = m_contact.lastHeard(contact);
 
     const auto open = m_open.find({ "", contact.id });
     if (open != m_open.end())
@@ -211,7 +158,8 @@ void AlertDesk::judgeSilence(const MachineStore::Contact& contact, TimePoint now
         return;
     }
 
-    if (now - std::max(last, m_start) >= std::chrono::minutes(silentMinutes(contact)))
+    if (now - std::max(last, m_contact.start()) >=
+        std::chrono::minutes(m_contact.silentMinutes(contact, m_settings.contact.minutes)))
     {
         Alert alert;
         alert.machine = contact.id;
@@ -238,7 +186,7 @@ int AlertDesk::waitFor(const std::string& rule) const
 // Only of machines that reported since the last look, but for the first look and after somebody changed what is asked.
 void AlertDesk::judgeRules(TimePoint now)
 {
-    const auto rules = titles();
+    const auto rules = m_words.titles();
     std::set<std::string> known;
 
     for (const auto& contact : m_contacts)
@@ -248,7 +196,7 @@ void AlertDesk::judgeRules(TimePoint now)
 
     const auto isOutdated = [&](const Alert& alert)
     {
-        return !alert.rule.empty() && eventTitle(alert.rule).empty() &&
+        return !alert.rule.empty() && AlertWords::eventTitle(alert.rule).empty() &&
                (waitFor(alert.rule) < 0 || !rules.contains(alert.rule) || !known.contains(alert.machine));
     };
 
@@ -288,38 +236,6 @@ void AlertDesk::takeFindings(const std::string& only, TimePoint now)
     }
 }
 
-std::string AlertDesk::eventTitle(const std::string& rule)
-{
-    static const std::map<std::string, std::string> kinds
-    {
-        {
-            "help",
-            "Asks for help"
-        },
-        {
-            "rights",
-            "Administrator for a time"
-        },
-        {
-            "kept",
-            "Rights not taken back"
-        },
-        {
-            "added",
-            "New administrators"
-        },
-        {
-            "trust",
-            "Doesn't take the trust file"
-        }
-    };
-
-    const auto colon = rule.find(':');
-    const auto it = colon == std::string::npos ? kinds.end() : kinds.find(rule.substr(0, colon));
-
-    return it == kinds.end() ? std::string() : it->second;
-}
-
 bool AlertDesk::wanted(const std::string& kind) const
 {
     return kind == "help" ? m_settings.help : kind == "trust" ? m_settings.trust : m_settings.rights;
@@ -353,7 +269,7 @@ void AlertDesk::judgeEvents(TimePoint now)
 
     const auto isGone = [&](const Alert& alert)
     {
-        return !eventTitle(alert.rule).empty() && !there.contains({ alert.rule, alert.machine });
+        return !AlertWords::eventTitle(alert.rule).empty() && !there.contains({ alert.rule, alert.machine });
     };
 
     endAll(isGone, now);
@@ -430,194 +346,6 @@ void AlertDesk::raiseDue(TimePoint now)
         m_store.raise(a.id, now);
         m_news = true;
     }
-}
-
-void AlertDesk::takeResults(TimePoint now)
-{
-    std::vector<Result> results;
-
-    {
-        std::lock_guard lock(m_resultLock);
-
-        results.swap(m_results);
-    }
-
-    for (const Result& done : results)
-    {
-        Receiver& receiver = m_receivers[done.receiver];
-        const bool news = done.why.empty() != receiver.trouble.empty();
-        receiver.busy = false;
-        receiver.trouble = done.why;
-        receiver.failures = done.why.empty() ? 0 : receiver.failures + 1;
-
-        if (done.why.empty())
-        {
-            m_store.told(receiver.name, receiver.sent);
-        }
-
-        receiver.next =
-            now +
-            (done.why.empty() ? kBetween : std::chrono::minutes(std::min(60, 1 << std::min(6, receiver.failures - 1))));
-
-        if (receiver.failures == 1)
-        {
-            m_audit.changed("alerts-not-sent", receiver.name,
-                            Json().set("reason", updraft::fleet::AuditEntry::clean(done.why, 200)), now);
-        }
-
-        if (news)
-        {
-            m_around.changed();
-        }
-    }
-}
-
-std::set<std::string> AlertDesk::silenced(TimePoint now) const
-{
-    std::set<std::string> out;
-
-    const auto all = m_store.silences(now);
-    for (const auto& c : m_contacts)
-    {
-        const auto matches = [&](const AlertStore::Silence& s)
-        {
-            return s.tag.empty() ? s.machine == c.id : c.tags.contains(s.tag);
-        };
-
-        if (std::ranges::any_of(all, matches))
-        {
-            out.insert(c.id);
-        }
-    }
-
-    return out;
-}
-
-void AlertDesk::tell(int which, TimePoint now)
-{
-    Receiver& receiver = m_receivers[which];
-
-    const bool on = which == 0 ? m_settings.mail.on : m_settings.webhook.on;
-    if (!on && !receiver.busy)
-    {
-        return m_store.pass(receiver.name);
-    }
-
-    if (receiver.busy || now < receiver.next)
-    {
-        return;
-    }
-
-    std::vector<Alert> news = m_store.untold(receiver.name);
-    std::vector<Alert> quiet;
-    const auto hushed = silenced(now);
-
-    const auto matches = [&](const Alert& a)
-    {
-        if (!hushed.contains(a.machine))
-        {
-            return false;
-        }
-
-        if (!a.ended.empty())
-        {
-            quiet.push_back(a); // over before anybody was told: nobody will be
-        }
-
-        return true;
-    };
-
-    std::erase_if(news, matches);
-
-    if (!quiet.empty())
-    {
-        m_store.told(receiver.name, quiet);
-    }
-
-    if (news.empty() || m_settings.quietAt(updraft::base::LocalTime::fromUtc(now).minuteOfDay()))
-    {
-        return;
-    }
-
-    const auto open = m_store.open();
-
-    const auto isRaised = [](const Alert& a)
-    {
-        return !a.raised.empty();
-    };
-
-    const AlertMessage message(lines(news), std::size_t(std::ranges::count_if(open, isRaised)));
-    AlertSender::Job job;
-    job.to = m_settings;
-    job.webhook = which == 1;
-
-    if (job.webhook)
-    {
-        job.body = message.body(now);
-    }
-    else
-    {
-        job.mail = message.mail(m_settings, now);
-    }
-
-    job.done = [this, which](const std::string& why)
-    {
-        std::lock_guard lock(m_resultLock);
-
-        m_results.push_back({ which, why });
-    };
-
-    if (!m_sender->send(std::move(job)))
-    {
-        return; // next time
-    }
-
-    receiver.busy = true;
-    receiver.sent = std::move(news);
-}
-
-std::map<std::string, std::string> AlertDesk::titles() const
-{
-    std::map<std::string, std::string> out;
-
-    const Json rules = m_machines.rules();
-    for (const Json& r : rules["rules"].array())
-    {
-        out[r["id"].asString()] = r["title"].asString().empty() ? r["id"].asString() : r["title"].asString();
-    }
-
-    return out;
-}
-
-std::vector<AlertMessage::Line> AlertDesk::lines(const std::vector<Alert>& alerts) const
-{
-    const auto rules = titles();
-    std::map<std::string, std::string> names;
-
-    for (const auto& c : m_contacts)
-    {
-        names[c.id] = c.name;
-    }
-
-    std::vector<AlertMessage::Line> out;
-
-    for (const Alert& a : alerts)
-    {
-        const auto name = names.find(a.machine);
-        const auto rule = rules.find(a.rule);
-        const std::string title = a.rule.empty()                ? "No contact"
-                                  : !eventTitle(a.rule).empty() ? eventTitle(a.rule)
-                                  : rule == rules.end()         ? a.rule
-                                                                : rule->second;
-
-        out.push_back(
-            {
-                a, updraft::fleet::AuditEntry::clean(title, 200),
-                updraft::fleet::AuditEntry::clean(name == names.end() ? a.machine.substr(0, 12) : name->second, 100)
-            });
-    }
-
-    return out;
 }
 
 bool AlertDesk::handle(const ResponderPtr& s, const Request& r, const std::string& who)
@@ -712,11 +440,11 @@ void AlertDesk::list(const ResponderPtr& s, const Request&, const std::string&)
         open.resize(kMostListed);
     }
 
-    const auto hushed = silenced(now);
+    const auto hushed = m_words.silenced(now);
     Json all = Json::Array{};
     Json silences = Json::Array{};
 
-    for (const auto& l : lines(open))
+    for (const auto& l : m_words.lines(open))
     {
         Json json = Json()
                         .set("id", l.alert.id)
@@ -752,8 +480,6 @@ void AlertDesk::list(const ResponderPtr& s, const Request&, const std::string&)
         silences.push(std::move(one.tag.empty() ? json.set("machine", one.machine) : json.set("tag", one.tag)));
     }
 
-    const bool stuck = !m_receivers[0].trouble.empty() || !m_receivers[1].trouble.empty();
-
     answer(s, Json()
                   .set("alerts", std::move(all))
                   .set("total", total)
@@ -761,7 +487,7 @@ void AlertDesk::list(const ResponderPtr& s, const Request&, const std::string&)
                   .set("on", m_settings.anything())
                   .set("told", m_settings.mail.on || m_settings.webhook.on)
                   .set("quiet", m_settings.quietAt(updraft::base::LocalTime::fromUtc(now).minuteOfDay()))
-                  .set("stuck", stuck));
+                  .set("stuck", m_teller.stuck()));
 }
 
 void AlertDesk::acknowledge(const ResponderPtr& s, const Request& r, const std::string& who)
@@ -844,44 +570,14 @@ void AlertDesk::silence(const ResponderPtr& s, const Request& r, const std::stri
     answer(s);
 }
 
-// How soon silence is noticed, which depends on the machine: those with a live line are missed at once, the others when
-// they don't ask.
-AlertDesk::Json AlertDesk::reach() const
-{
-    std::int64_t live = 0;
-    std::int64_t others = 0;
-    int longest = 0;
-
-    for (const auto& c : m_contacts)
-    {
-        const bool on = m_live.contains(c.id) || m_around.onLine(c.id);
-
-        ++(on ? live : others);
-
-        if (!on)
-        {
-            longest = std::max(longest, kMissedChecks * (c.intervalMinutes > 0 ? c.intervalMinutes : kUnknownInterval));
-        }
-    }
-
-    return Json().set("live", live).set("others", others).set("others_minutes", longest);
-}
-
 void AlertDesk::settings(const ResponderPtr& s, const Request&, const std::string&)
 {
     Json out = Json()
                    .set("settings", m_settings.toJson(false))
-                   .set("reach", reach())
+                   .set("reach", m_contact.reach(m_contacts))
                    .set("clock", AlertMessage::clock(Time::toIso(Time::now())));
 
-    for (const Receiver& r : m_receivers)
-    {
-        if (!r.trouble.empty())
-        {
-            out.set(std::string(r.name) + "_trouble", r.trouble);
-        }
-    }
-
+    m_teller.addTrouble(&out);
     answer(s, std::move(out));
 }
 
@@ -910,13 +606,7 @@ void AlertDesk::change(const ResponderPtr& s, const Request& r, const std::strin
     m_settings = std::move(*next);
     m_all = true;
 
-    for (Receiver& one : m_receivers)
-    {
-        one.next = {};
-        one.trouble.clear();
-        one.failures = 0;
-    }
-
+    m_teller.startOver();
     m_audit.changed("alert-settings-changed", "",
                     Json()
                         .set("rules", std::int64_t(m_settings.rules.size()))
@@ -970,7 +660,7 @@ void AlertDesk::test(const ResponderPtr& s, const Request& r, const std::string&
 
     m_audit.changed("alerts-tested", hook ? "webhook" : "mail", Json(Json::Object{}), Time::now());
 
-    if (!m_sender->send(std::move(job)))
+    if (!m_teller.send(std::move(job)))
     {
         refuse(s, r, 503, "others are being sent; try again in a moment");
     }

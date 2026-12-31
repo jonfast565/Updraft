@@ -3,16 +3,15 @@
 // | Description: The pointer apart from the picture: macOS tells nobody when it moves, so it is      |
 // |              looked at as often as a picture would come.                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../PointerTeller.h"
 
 #include <ApplicationServices/ApplicationServices.h>
 
-#include <atomic>
-#include <thread>
 #include "updraft/desk/Picture.h"
+#include "updraft/base/ThreadHandle.h"
 
 namespace updraft::desk
 {
@@ -37,8 +36,7 @@ private:
     PointerTeller m_teller;
     std::shared_ptr<Picture> m_image;
     int m_ticks = 0;
-    std::atomic<bool> m_on{ true };
-    std::thread m_thread;
+    base::ThreadHandle m_thread;
 };
 
 } // namespace updraft::desk

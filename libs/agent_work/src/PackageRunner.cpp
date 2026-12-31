@@ -28,12 +28,7 @@ PackageRunner::~PackageRunner()
 {
     *m_alive = false;
 
-    m_cancel = true;
-
-    if (m_worker.joinable())
-    {
-        m_worker.join();
-    }
+    m_worker.stop();
 }
 
 bool PackageRunner::isRoot()
@@ -311,7 +306,7 @@ PackageJob::Options PackageRunner::jobOptions(const Entry& entry) const
     options.os = m_opt.os;
     options.dirs = m_opt.dirs;
     options.timeoutMs = (system ? m_opt.updates.timeoutMinutes : m_opt.config.timeoutMinutes) * 60 * 1000;
-    options.cancel = &m_cancel;
+    options.cancel = &m_worker.stopping();
     options.refreshFirst = entry.extras.refreshFirst;
     options.downgrade = entry.extras.downgrade;
     options.holdsOnly = entry.extras.holdsOnly;
@@ -375,10 +370,7 @@ void PackageRunner::runNext()
         return;
     }
 
-    if (m_worker.joinable())
-    {
-        m_worker.join(); // the last one has already posted its result
-    }
+    m_worker.wait(); // the last one has already posted its result
 
     m_running = std::move(*next);
     m_waiting.erase(next);
@@ -425,7 +417,7 @@ void PackageRunner::runNext()
         m_scheduler.post(std::move(report));
     };
 
-    m_worker = std::thread(std::move(work));
+    m_worker.start(std::move(work));
 }
 
 void PackageRunner::onDone(const std::string& id, const PackageJob::Result& r)

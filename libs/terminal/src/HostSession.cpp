@@ -130,14 +130,14 @@ void HostSession::startShell()
         readShell();
     };
 
-    m_reader = std::thread(work);
+    m_reader.start(work);
 
     const auto listener = [this]
     {
         writeShell();
     };
 
-    m_writer = std::thread(listener);
+    m_writer.start(listener);
 }
 
 // Output is never left out: when the console is behind, the shell waits, as at any terminal.
@@ -266,15 +266,9 @@ void HostSession::writeShell()
 
 std::string HostSession::finish(const std::string& reason)
 {
-    if (m_reader.joinable())
-    {
-        m_reader.join();
-    }
+    m_reader.wait();
 
-    if (m_writer.joinable())
-    {
-        m_writer.join();
-    }
+    m_writer.wait();
 
     std::shared_ptr<Pty> pty;
 

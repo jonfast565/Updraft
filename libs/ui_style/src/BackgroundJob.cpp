@@ -9,10 +9,7 @@ BackgroundJob::~BackgroundJob()
 {
     cancel();
 
-    if (m_thread.joinable())
-    {
-        m_thread.join();
-    }
+    m_thread.wait();
 }
 
 bool BackgroundJob::start(std::function<std::function<void()>()> work)
@@ -22,10 +19,7 @@ bool BackgroundJob::start(std::function<std::function<void()>()> work)
         return false;
     }
 
-    if (m_thread.joinable())
-    {
-        m_thread.join();
-    }
+    m_thread.wait();
 
     m_running = true;
     m_mark = Working::instance()->begin();
@@ -43,7 +37,7 @@ bool BackgroundJob::start(std::function<std::function<void()>()> work)
         QMetaObject::invokeMethod(this, std::move(runThen), Qt::QueuedConnection);
     };
 
-    m_thread = std::thread(std::move(listener));
+    m_thread.start(std::move(listener));
     return true;
 }
 

@@ -17,7 +17,6 @@
 #include <algorithm>
 #include <iostream>
 #include <mutex>
-#include <thread>
 #include <exception>
 #ifndef _WIN32
 #include <sys/resource.h>
@@ -59,9 +58,9 @@ AsioServer::~AsioServer()
     }
 
     m_work.stop(); // a handler that is running ends; those waiting are not called
-    m_work.join();
+    m_work.wait();
 
-    if (!m_thread.joinable())
+    if (!m_thread.started())
     {
         return;
     }
@@ -80,7 +79,7 @@ AsioServer::~AsioServer()
     };
 
     asio::post(m_io, body);
-    m_thread.join();
+    m_thread.wait();
 }
 
 bool AsioServer::start(std::string* err)
@@ -126,7 +125,7 @@ bool AsioServer::start(std::string* err)
         m_io.run();
     };
 
-    m_thread = std::thread(work);
+    m_thread.start(work);
     return true;
 }
 

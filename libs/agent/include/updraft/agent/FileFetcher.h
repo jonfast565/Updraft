@@ -12,6 +12,7 @@
 #include "updraft/agent_run/ScriptChunk.h"
 #include "updraft/agent_run/ScriptRunner.h"
 #include "updraft/base/Result.h"
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/fleet/Fetch.h"
 #include "updraft/io/Timer.h"
 #include "updraft/transfer/DownloadManager.h"
@@ -20,7 +21,6 @@
 #include <functional>
 #include <memory>
 #include <string>
-#include <thread>
 
 namespace updraft::agent
 {
@@ -100,7 +100,7 @@ private:
     io::Timer m_ticker;
     ScriptRunner::Options m_chunkOptions; // before m_chunks, which keeps a reference to it
     OutputChunker m_chunks;
-    std::thread m_hasher; // compares a file already in place, off the scheduler thread
+    base::ThreadHandle m_hasher; // compares a file already in place, off the scheduler thread
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
     int m_id = 0;
     std::int64_t m_lastLineAt = -1;

@@ -125,10 +125,7 @@ HostSession::~HostSession()
     m_silent = true;
     end("ended-here");
 
-    if (m_thread.joinable())
-    {
-        m_thread.join();
-    }
+    m_thread.wait();
 }
 
 void HostSession::start(Identity identity, std::unique_ptr<Link> link)
@@ -148,7 +145,7 @@ void HostSession::start(Identity identity, std::unique_ptr<Link> link)
         run();
     };
 
-    m_thread = std::thread(work);
+    m_thread.start(work);
 }
 
 // The first reason stands.

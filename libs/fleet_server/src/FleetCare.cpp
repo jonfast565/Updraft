@@ -311,7 +311,7 @@ void FleetCare::except(const ResponderPtr& s, const Request& r, const By& who) c
     exception.rule = parts[3];
     exception.machine = parts[4];
 
-    if (!m_machines.hasRule(exception.rule))
+    if (!m_machines.rules().has(exception.rule))
     {
         return refuse(s, r, 404, "unknown rule");
     }
@@ -389,12 +389,12 @@ void FleetCare::history(const ResponderPtr& s, const Request& r, const By&) cons
 {
     const std::string rule = r.query.value("rule");
 
-    if (!rule.empty() && !m_machines.hasRule(rule))
+    if (!rule.empty() && !m_machines.rules().has(rule))
     {
         return refuse(s, r, 404, "unknown rule");
     }
 
-    answer(s, ComplianceHistory(m_db).read(rule, m_machines.rules()));
+    answer(s, ComplianceHistory(m_db).read(rule, m_machines.rules().asJson()));
 }
 
 std::optional<std::string> FleetCare::steeringTag(const std::vector<std::string>& machines,

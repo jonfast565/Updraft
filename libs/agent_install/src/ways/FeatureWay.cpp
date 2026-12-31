@@ -3,7 +3,6 @@
 #include "updraft/agent_install/OwnPackage.h"
 #include "updraft/model/SoftwareOffer.h"
 
-#include <thread>
 #include <utility>
 
 namespace updraft::agent
@@ -34,7 +33,7 @@ void FeatureWay::start(InstallJob& j)
         m_tools.course.later(id, std::move(report));
     };
 
-    j.thread = std::thread(std::move(install));
+    j.thread.start(std::move(install));
 }
 
 } // namespace updraft::agent

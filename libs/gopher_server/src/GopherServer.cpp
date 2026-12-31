@@ -1,5 +1,6 @@
 #include "updraft/gopher_server/GopherServer.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/ThreadHandle.h"
 
 #include <boost/asio.hpp>
 
@@ -9,7 +10,6 @@
 #include <filesystem>
 #include <fstream>
 #include <set>
-#include <thread>
 #include <utility>
 
 namespace updraft::gopher
@@ -30,7 +30,7 @@ public:
 
     ~Impl()
     {
-        if (!m_thread.joinable())
+        if (!m_thread.started())
         {
             return;
         }
@@ -47,7 +47,7 @@ public:
         };
 
         asio::post(m_io, stopAll);
-        m_thread.join();
+        m_thread.wait();
     }
 
     bool start(std::string* err)
@@ -100,7 +100,7 @@ public:
             m_io.run();
         };
 
-        m_thread = std::thread(work);
+        m_thread.start(work);
         return true;
     }
 
@@ -337,7 +337,7 @@ private:
     asio::steady_timer m_pause{ m_io };
     std::set<std::shared_ptr<Connection>> m_all;
     std::atomic<std::uint16_t> m_port{ 0 };
-    std::thread m_thread;
+    base::ThreadHandle m_thread;
 };
 
 GopherServer::GopherServer(Options options, Find find)

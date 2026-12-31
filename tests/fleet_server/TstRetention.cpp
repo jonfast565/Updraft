@@ -112,7 +112,7 @@ public:
             REQUIRE(store.hasOutput(young));
             UPDRAFT_COMPARE(store.count("SELECT COUNT(*) FROM command_results WHERE command = ?", { old }),
                             std::int64_t(0));
-            UPDRAFT_COMPARE((*store.queue->runs("task", {}))["runs"].size(), std::size_t(1));
+            UPDRAFT_COMPARE((*store.queue->results().runs("task", {}))["runs"].size(), std::size_t(1));
             UPDRAFT_COMPARE(store.queue->jobs(Store::kMachine)["jobs"][0]["task"].asString(), std::string("task"));
             store.now += std::chrono::days(40);
             store.sweep();
@@ -280,7 +280,7 @@ public:
 
             REQUIRE(store.has("running")); // only the text: commands have their own limit
 
-            Json page = *store.queue->output("running", Store::kMachine, 0);
+            Json page = *store.queue->results().output("running", Store::kMachine, 0);
 
             REQUIRE(!page["final"].asBool());
             store.removed->annotateOutput("running", Store::kMachine, &page);
@@ -368,7 +368,7 @@ public:
 
             std::string why;
 
-            REQUIRE(store.machines->setRules(Json(Json::Array
+            REQUIRE(store.machines->rules().set(Json(Json::Array
             {
                 Json()
                     .set("id", "r")
@@ -377,7 +377,7 @@ public:
                     .set("op", "gt")
                     .set("value", 1)
             }),
-                                             &why));
+                                                &why));
             store.sweep();
             UPDRAFT_COMPARE(store.count("SELECT COUNT(*) FROM reports WHERE machine = ?", { Store::kMachine }),
                             std::int64_t(2));
@@ -458,7 +458,7 @@ public:
             UPDRAFT_COMPARE(store.rows("command_output"), std::int64_t(0));
             REQUIRE(kept() == before);
 
-            const Json machines = *store.queue->machines("old");
+            const Json machines = *store.queue->results().machines("old");
 
             UPDRAFT_COMPARE(machines["machines"][0]["outcome"].asString(), std::string("applied"));
             REQUIRE(machines["machines"][0]["final"].asBool());

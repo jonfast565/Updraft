@@ -15,7 +15,7 @@ WorkQueue::WorkQueue(Limits limits)
             run();
         };
 
-        m_threads.emplace_back(runJobs);
+        m_workers.emplace_back().start(runJobs);
     }
 }
 
@@ -29,9 +29,9 @@ WorkQueue::~WorkQueue()
 
     m_wake.notify_all();
 
-    for (std::thread& t : m_threads)
+    for (base::ThreadHandle& worker : m_workers)
     {
-        t.join();
+        worker.wait();
     }
 }
 

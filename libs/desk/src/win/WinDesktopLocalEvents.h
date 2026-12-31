@@ -3,11 +3,12 @@
 // | Description: Tells the person's own mouse and keyboard from what SendInput made: Windows marks   |
 // |              the latter.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/LocalHold.h"
 #include "updraft/desk/LocalInput.h"
+#include "updraft/base/ThreadHandle.h"
 
 #include <windows.h>
 #include <d3d11.h>
@@ -17,7 +18,6 @@
 #include <cmath>
 #include <cstring>
 #include <future>
-#include <thread>
 #include <functional>
 
 namespace updraft::desk
@@ -108,7 +108,7 @@ private:
     HHOOK m_mouse = nullptr;
     HHOOK m_keys = nullptr;
     std::atomic<bool> m_hooked{ false };
-    std::thread m_thread;
+    base::ThreadHandle m_thread;
     DWORD m_id = 0;
 };
 

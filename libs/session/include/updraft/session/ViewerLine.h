@@ -3,9 +3,10 @@
 // | Description: The console's side of a session, up to what is said in it: it checks which machine  |
 // |              answered before anything is asked of it.                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/fleet/SessionProof.h"
 #include "updraft/sealed/Handshake.h"
 #include "updraft/sealed/Link.h"
@@ -22,7 +23,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <thread>
 
 namespace updraft::session
 {
@@ -105,7 +105,7 @@ private:
     Clock::time_point m_pinged{};
 
     std::atomic<double> m_roundTrip{ 0 };
-    std::thread m_thread;
+    base::ThreadHandle m_thread;
 };
 
 } // namespace updraft::session

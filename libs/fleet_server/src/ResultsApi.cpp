@@ -67,11 +67,11 @@ bool ResultsApi::command(const ResponderPtr& s, const Request& r)
         return true;
     }
 
-    auto out = parts[1] == "machines"   ? m_around.commands.machines(parts[0])
+    auto out = parts[1] == "machines"   ? m_around.commands.results().machines(parts[0])
                : parts[1] == "script"   ? m_around.commands.script(parts[0])
-               : parts[1] == "runs"     ? m_around.commands.runs(parts[0], machine)
+               : parts[1] == "runs"     ? m_around.commands.results().runs(parts[0], machine)
                : parts[1] == "envelope" ? m_around.commands.envelope(parts[0])
-                                        : m_around.commands.output(parts[0], machine, *after);
+                                        : m_around.commands.results().output(parts[0], machine, *after);
 
     if (out && parts[1] != "machines" && parts[1] != "runs")
     {
@@ -133,8 +133,8 @@ bool ResultsApi::installs(const ResponderPtr& s, const Request& r)
         return true;
     }
 
-    auto out = list ? std::optional<Json>(m_around.commands.installs(parts[0]))
-                    : m_around.commands.installOutput(parts[0], parts[2], *after);
+    auto out = list ? std::optional<Json>(m_around.commands.installLogs().installs(parts[0]))
+                    : m_around.commands.installLogs().installOutput(parts[0], parts[2], *after);
 
     if (out && output)
     {

@@ -23,10 +23,7 @@ MacroRun::~MacroRun()
 {
     end("ended-here");
 
-    if (m_thread.joinable())
-    {
-        m_thread.join();
-    }
+    m_thread.wait();
 }
 
 void MacroRun::start()
@@ -38,7 +35,7 @@ void MacroRun::start()
         run();
     };
 
-    m_thread = std::thread(work);
+    m_thread.start(work);
 }
 
 void MacroRun::end(const std::string& reason)

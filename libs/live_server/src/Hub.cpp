@@ -1,13 +1,13 @@
 #include "updraft/live_server/Hub.h"
 
 #include "HubLine.h"
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/live/EventReader.h"
 
 #include <algorithm>
 #include <condition_variable>
 #include <map>
 #include <mutex>
-#include <thread>
 #include <utility>
 #ifndef _WIN32
 #include <sys/resource.h>
@@ -43,7 +43,7 @@ struct Hub::Impl : std::enable_shared_from_this<Hub::Impl>
     std::uint64_t next = 1;
     bool stopping = false;
     bool look = false;
-    std::thread thread;
+    base::ThreadHandle thread;
 
     bool offers(Transport t) const { return std::ranges::find(opt.offers, t) != opt.offers.end(); }
 
@@ -84,7 +84,7 @@ Hub::Hub(Options options, Hooks hooks)
         impl->run();
     };
 
-    d->thread = std::thread(serve);
+    d->thread.start(serve);
 }
 
 Hub::~Hub()
@@ -96,7 +96,7 @@ Hub::~Hub()
     }
 
     d->wake.notify_all();
-    d->thread.join();
+    d->thread.wait();
 
     const std::lock_guard guard(d->lock);
 

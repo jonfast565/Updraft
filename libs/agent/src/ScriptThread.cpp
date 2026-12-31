@@ -22,12 +22,7 @@ ScriptThread::ScriptThread(const AgentConfig& config, io::Scheduler& scheduler, 
 
 ScriptThread::~ScriptThread()
 {
-    m_cancel = true;
-
-    if (m_thread.joinable())
-    {
-        m_thread.join();
-    }
+    m_thread.stop();
 }
 
 std::string ScriptThread::refusal(const fleet::Script& script) const
@@ -61,19 +56,15 @@ bool ScriptThread::start(const fleet::Command& command, const fleet::ApprovedBy&
         return false;
     }
 
-    if (m_thread.joinable())
-    {
-        m_thread.join(); // the last one has already posted its result
-    }
+    m_thread.wait(); // the last one has already posted its result
 
-    m_cancel = false;
     m_pause = false;
     m_command = command.id;
 
     ScriptRunner::Options options;
     options.os = m_config.platform.substr(0, m_config.platform.find('-'));
     options.maxOutput = std::size_t(m_config.scripts.maxOutputKib) * 1024;
-    options.cancel = &m_cancel;
+    options.cancel = &m_thread.stopping();
     options.pause = &m_pause;
 
     m_reports.secrecy().begin(command, by);
@@ -124,7 +115,7 @@ bool ScriptThread::start(const fleet::Command& command, const fleet::ApprovedBy&
         m_scheduler.post(std::move(path));
     };
 
-    m_thread = std::thread(std::move(work));
+    m_thread.start(std::move(work));
     m_host.record("info", "command " + command.id + ": running a " + command.script.interpreter + " script");
     return true;
 }

@@ -3,12 +3,13 @@
 // | Description: Haiku: captures the screen and puts in the remote person's keyboard and mouse       |
 // |              input.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "InputPost.h"
 #include "updraft/desk/Desktop.h"
 #include "updraft/desk/HeldInput.h"
+#include "updraft/base/ThreadHandle.h"
 
 #include <Application.h>
 #include <Bitmap.h>
@@ -21,7 +22,6 @@
 #include <atomic>
 #include <cstring>
 #include <mutex>
-#include <thread>
 
 namespace updraft::desk
 {
@@ -74,7 +74,7 @@ private:
     HeldInput m_held;
     std::atomic<bool> m_open{ false };
     std::atomic<bool> m_capturing{ false };
-    std::thread m_thread;
+    base::ThreadHandle m_thread;
     EndedFn m_ended;
 };
 

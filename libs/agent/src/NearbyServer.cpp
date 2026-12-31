@@ -50,13 +50,10 @@ NearbyServer::NearbyServer(io::Scheduler& scheduler, NearbyConfig config, Log lo
 
 NearbyServer::~NearbyServer()
 {
-    m_stop = true;
+    m_scan.askToStop();
     m_http.reset(); // no handler runs after this
 
-    if (m_scan.joinable())
-    {
-        m_scan.join();
-    }
+    m_scan.wait();
 }
 
 std::uint16_t NearbyServer::port() const
@@ -70,7 +67,7 @@ void NearbyServer::start(std::vector<std::string> cached)
     {
         for (const std::string& path : cached)
         {
-            if (m_stop)
+            if (m_scan.stopping())
             {
                 return;
             }
@@ -87,7 +84,7 @@ void NearbyServer::start(std::vector<std::string> cached)
         }
     };
 
-    m_scan = std::thread(std::move(work));
+    m_scan.start(std::move(work));
     listen();
 
     if (!m_http)

@@ -1,10 +1,9 @@
 #include "MacHold.h"
 
 #include "MacEvents.h"
+#include "updraft/base/ThreadHandle.h"
 
-#include <atomic>
 #include <future>
-#include <thread>
 #include <ApplicationServices/ApplicationServices.h>
 #include <Carbon/Carbon.h>
 
@@ -15,10 +14,9 @@ struct MacHold::Tap
 {
     LocalHold state;
     std::function<void()> out;
-    std::thread thread;
+    base::ThreadHandle thread;
     CFRunLoopRef loop = nullptr;
     CFMachPortRef port = nullptr;
-    std::atomic<bool> going{ true };
 
     explicit Tap(std::function<void()> f)
         : out(std::move(f))
@@ -28,14 +26,14 @@ struct MacHold::Tap
     {
         state.set(false);
 
-        if (!thread.joinable())
+        if (!thread.started())
         {
             return;
         }
 
-        going = false;
+        thread.askToStop();
         CFRunLoopStop(loop);
-        thread.join();
+        thread.wait();
         CFRelease(loop);
     }
 
@@ -49,7 +47,7 @@ struct MacHold::Tap
             run(std::move(r));
         };
 
-        thread = std::thread(std::move(work));
+        thread.start(std::move(work));
         return ok.get();
     }
 
@@ -79,7 +77,7 @@ private:
         CFRunLoopAddSource(loop, source, kCFRunLoopCommonModes);
         ready.set_value(true);
 
-        while (going)
+        while (!thread.stopping())
         {
             CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, false); // a stop may come before it runs
         }

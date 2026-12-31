@@ -35,7 +35,6 @@
 #include <cstring>
 #include <mutex>
 #include <optional>
-#include <thread>
 #include <cstdlib>
 
 namespace updraft::desk
@@ -179,7 +178,7 @@ bool X11Desktop::startCapture(int display, int maxFps, FrameSink sink, std::stri
         }
     };
 
-    m_thread = std::thread(std::move(work));
+    m_thread.start(std::move(work));
     return true;
 }
 

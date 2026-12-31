@@ -35,7 +35,7 @@ namespace updraft::desk
 #ifdef UPDRAFT_DESK_XI
 desk::LocalInput X11DesktopLocalEvents::hold(bool on)
 {
-    if (!m_thread.joinable())
+    if (!m_thread.started())
     {
         return on ? desk::LocalInput::Cannot : desk::LocalInput::Free;
     }
@@ -58,7 +58,7 @@ bool X11DesktopLocalEvents::start()
     int major = 2;
     int minor = 2;
 
-    if (m_thread.joinable())
+    if (m_thread.started())
     {
         return true;
     }
@@ -90,20 +90,19 @@ bool X11DesktopLocalEvents::start()
 
     XISelectEvents(m_x.d, m_x.root(), masks.data(), int(masks.size()));
     XSync(m_x.d, False);
-    m_on = true;
 
     auto work = [this, opcode]
     {
         run(opcode);
     };
 
-    m_thread = std::thread(std::move(work));
+    m_thread.start(std::move(work));
     return true;
 }
 
 void X11DesktopLocalEvents::run(int opcode)
 {
-    while (m_on)
+    while (!m_thread.stopping())
     {
         readEvents(opcode);
         keepHold();

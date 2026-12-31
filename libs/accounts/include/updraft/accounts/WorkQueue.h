@@ -5,20 +5,21 @@
 // |              waiting for one address (`perSite` for the site around it), so a stranger can       |
 // |              neither exhaust memory nor hold up other requests.                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/accounts/Export.h"
+#include "updraft/base/ThreadHandle.h"
 
 #include <atomic>
 #include <condition_variable>
 #include <cstddef>
 #include <deque>
 #include <functional>
+#include <list>
 #include <map>
 #include <mutex>
 #include <string>
-#include <thread>
 #include <vector>
 
 namespace updraft::accounts
@@ -73,7 +74,7 @@ private:
     std::condition_variable m_wake;
     std::deque<Item> m_items;
     std::map<std::string, std::size_t> m_pending; // waiting or running, by key
-    std::vector<std::thread> m_threads;
+    std::list<base::ThreadHandle> m_workers;
 };
 
 } // namespace updraft::accounts

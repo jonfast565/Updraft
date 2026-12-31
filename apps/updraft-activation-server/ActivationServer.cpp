@@ -29,13 +29,13 @@ ActivationServer::~ActivationServer()
 {
     m_server.reset(); // no more requests: then the delayed answers' thread
 
-    if (!m_timerThread.joinable())
+    if (!m_timerThread.started())
     {
         return;
     }
 
     m_timers.stop();
-    m_timerThread.join();
+    m_timerThread.wait();
 }
 
 bool ActivationServer::start(std::string* err)
@@ -77,7 +77,7 @@ bool ActivationServer::start(std::string* err)
         m_timers.run();
     };
 
-    m_timerThread = std::thread(work);
+    m_timerThread.start(work);
     return true;
 }
 

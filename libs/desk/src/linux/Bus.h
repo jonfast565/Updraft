@@ -3,12 +3,13 @@
 // | Description: One private D-Bus connection (libdbus, used under its AFL-2.1 licence) with a       |
 // |              thread that reads it.                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "BusArg.h"
 #include "BusMessage.h"
 #include "updraft/base/Json.h"
+#include "updraft/base/ThreadHandle.h"
 
 #include <dbus/dbus.h>
 #include <atomic>
@@ -19,7 +20,6 @@
 #include <memory>
 #include <mutex>
 #include <string>
-#include <thread>
 #include <vector>
 
 namespace updraft::desk
@@ -71,9 +71,8 @@ private:
     std::map<std::uint32_t, Reply> m_replies; // by the serial of their call
     std::map<std::uint32_t, bool> m_waiting;
     SignalFn m_onSignal;
-    std::atomic<bool> m_on{ true };
     std::atomic<bool> m_lost{ false };
-    std::thread m_thread;
+    base::ThreadHandle m_thread;
 };
 
 } // namespace updraft::desk

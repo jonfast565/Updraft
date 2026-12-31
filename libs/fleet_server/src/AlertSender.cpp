@@ -12,25 +12,7 @@ using namespace updraft;
 
 AlertSender::~AlertSender()
 {
-    {
-        std::lock_guard lock(m_lock);
-
-        m_stop = true;
-    }
-
-    m_wake.notify_all();
-
-    if (m_thread.joinable())
-    {
-        m_thread.join();
-    }
-}
-
-bool AlertSender::stopping()
-{
-    std::lock_guard lock(m_lock);
-
-    return m_stop;
+    m_thread.stop();
 }
 
 bool AlertSender::send(Job j)
@@ -38,60 +20,62 @@ bool AlertSender::send(Job j)
     constexpr std::size_t kMost = 8; // one per receiver, and what admins try out
     std::lock_guard lock(m_lock);
 
-    if (m_stop || m_jobs.size() >= kMost)
+    if (stopping() || m_jobs.size() >= kMost)
     {
         return false;
     }
 
     m_jobs.push_back(std::move(j));
 
-    if (!m_thread.joinable())
+    if (!m_thread.started())
     {
         const auto work = [this]
         {
             run();
         };
 
-        m_thread = std::thread(work);
+        m_thread.start(work);
     }
 
-    m_wake.notify_all();
+    m_thread.wakeUp();
     return true;
+}
+
+std::optional<AlertSender::Job> AlertSender::next()
+{
+    const std::lock_guard lock(m_lock);
+
+    if (m_jobs.empty())
+    {
+        return std::nullopt;
+    }
+
+    Job job = std::move(m_jobs.front());
+
+    m_jobs.pop_front();
+    return job;
 }
 
 void AlertSender::run()
 {
-    for (;;)
+    while (!stopping())
     {
-        Job job;
+        const std::optional<Job> job = next();
 
+        if (!job)
         {
-            std::unique_lock lock(m_lock);
-
-            const auto rule = [this]
-            {
-                return m_stop || !m_jobs.empty();
-            };
-
-            m_wake.wait(lock, rule);
-
-            if (m_stop)
-            {
-                return;
-            }
-
-            job = std::move(m_jobs.front());
-            m_jobs.pop_front();
+            m_thread.waitForWake(std::chrono::hours(1));
+            continue;
         }
 
-        const std::string why = deliver(job);
+        const std::string why = deliver(*job);
 
         if (stopping())
         {
             return;
         }
 
-        job.done(why);
+        job->done(why);
     }
 }
 
@@ -112,7 +96,7 @@ std::string AlertSender::deliver(const Job& j)
 
     const auto body = [this]
     {
-        return stopping();
+        return stopping().load();
     };
 
     return mail::Smtp::send(

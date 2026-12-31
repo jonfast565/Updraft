@@ -30,7 +30,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <thread>
 #include <utility>
 
 namespace updraft::agent
@@ -55,7 +54,7 @@ InstallDesk::InstallDesk(const AgentConfig& config, StateDb& db, io::HttpClient&
               return JobTeller::Count
               {
                   m_inARow,
-                  m_inARow + waiting()
+                  m_inARow + m_queue.ready()
               };
           }),
       m_fetch(http, scheduler, db, config.maxBytesPerSec, fetchHost()),
@@ -231,12 +230,12 @@ bool InstallDesk::enqueue(const InstallSpec& spec, std::string* err)
                (s.kind == "uninstall") == (spec.kind == "uninstall");
     };
 
-    if ((m_job && same(m_job->spec)) || std::ranges::any_of(m_queue, same))
+    if ((m_job && same(m_job->spec)) || m_queue.any(same))
     {
         return true; // already under way
     }
 
-    m_queue.push_back(spec);
+    m_queue.add(spec);
 
     pump();
     return true;
@@ -285,7 +284,7 @@ bool InstallDesk::rollback(const std::string& product, const std::string& versio
         return refused(err, why);
     }
 
-    m_failed.erase(product);
+    m_failures.forget(product);
     m_db.setSetting("self.bad." + product, {});
 
     InstallSpec spec
@@ -311,7 +310,7 @@ bool InstallDesk::has(const std::string& product) const
         return s.product == product;
     };
 
-    return std::ranges::any_of(m_queue, hasProduct);
+    return m_queue.any(hasProduct);
 }
 
 bool InstallDesk::removing(const std::string& product) const
@@ -321,19 +320,12 @@ bool InstallDesk::removing(const std::string& product) const
         return s.product == product && s.kind == "uninstall";
     };
 
-    return (m_job && it(m_job->spec)) || std::ranges::any_of(m_queue, it);
+    return (m_job && it(m_job->spec)) || m_queue.any(it);
 }
 
 InstallSpec* InstallDesk::queued(const std::string& logId)
 {
-    const auto hasLogId = [&](const InstallSpec& s)
-    {
-        return s.logId == logId;
-    };
-
-    const auto it = std::ranges::find_if(m_queue, hasLogId);
-
-    return it == m_queue.end() ? nullptr : &*it;
+    return m_queue.find(logId);
 }
 
 void InstallDesk::drop(const std::string& logId)
@@ -343,34 +335,19 @@ void InstallDesk::drop(const std::string& logId)
         return s.logId == logId;
     };
 
-    std::erase_if(m_queue, hasLogId);
+    m_queue.drop(hasLogId);
 }
 
 void InstallDesk::retryWithNewTrust(const std::string& product)
 {
-    const auto it = m_unvouched.find(product);
-    if (it != m_unvouched.end() && it->second != m_host.trustSerial())
-    {
-        m_unvouched.erase(it);
-        m_failed.erase(product);
-    }
-}
-
-int InstallDesk::waiting() const
-{
-    const auto matches = [](const InstallSpec& s)
-    {
-        return !s.held;
-    };
-
-    return int(std::ranges::count_if(m_queue, matches));
+    m_failures.retryWithNewTrust(product, m_host.trustSerial());
 }
 
 void InstallDesk::jobGone()
 {
     m_job.reset();
 
-    if (waiting() == 0)
+    if (m_queue.ready() == 0)
     {
         m_inARow = 0;
     }
@@ -390,7 +367,7 @@ void InstallDesk::dropUnwanted()
         return true;
     };
 
-    std::erase_if(m_queue, matches);
+    m_queue.drop(matches);
 }
 
 void InstallDesk::pump()
@@ -400,22 +377,15 @@ void InstallDesk::pump()
         dropUnwanted();
     }
 
-    const auto matches = [](const InstallSpec& s)
-    {
-        return !s.held;
-    };
-
-    const auto next = std::ranges::find_if(m_queue, matches);
-
-    if (m_job || next == m_queue.end() || m_host.selfUpdate().holding())
+    if (m_job || m_host.selfUpdate().holding())
     {
         return;
     }
 
-    const InstallSpec spec = *next;
-
-    m_queue.erase(next);
-    begin(spec);
+    if (const auto spec = m_queue.takeFirst())
+    {
+        begin(*spec);
+    }
 }
 
 void InstallDesk::begin(const InstallSpec& spec)
@@ -619,7 +589,7 @@ void InstallDesk::inUse(InstallJob& job, const ExternalResult& r)
     const std::string product = job.spec.product;
 
     fail("install", r.error + "; close it and try again");
-    m_failed.erase(product);
+    m_failures.forget(product);
 }
 
 void InstallDesk::installed(InstallJob& job, const uds::RunResult& r)
@@ -723,7 +693,7 @@ void InstallDesk::phaseHealthCheck(InstallJob& j)
 
     // The install worker is done (joined in onInstallDone): the health check gets the job's thread.
     j.joinWorker();
-    j.thread = std::thread(std::move(probe));
+    j.thread.start(std::move(probe));
 }
 
 void InstallDesk::onHealthDone(InstallJob& j, const std::string& why)
@@ -750,7 +720,7 @@ void InstallDesk::onHealthDone(InstallJob& j, const std::string& why)
 
     std::string err;
 
-    m_failed[product] = to; // the next check would only put it there again
+    m_failures.note(product, to); // the next check would only put it there again
 
     if (OwnParts::find(product))
     {
@@ -829,16 +799,16 @@ void InstallDesk::settleFailed(const InstallJob& job)
 
     if (job.spec.automatic)
     {
-        m_failed[job.spec.product] = job.spec.version;
+        m_failures.note(job.spec.product, job.spec.version);
     }
 
     if (job.unvouched)
     {
-        m_unvouched[job.spec.product] = m_host.trustSerial();
+        m_failures.unvouched(job.spec.product, m_host.trustSerial());
     }
     else
     {
-        m_unvouched.erase(job.spec.product);
+        m_failures.vouched(job.spec.product);
     }
 }
 
@@ -950,9 +920,9 @@ void InstallDesk::removed(const Removal::Result& r)
         return s.product == product;
     };
 
-    std::erase_if(m_queue, hasProduct);
+    m_queue.drop(hasProduct);
     m_host.dropTarget(product);
-    m_failed.erase(product);
+    m_failures.forget(product);
     cache().prune(product, {}, 0);
     m_host.report(job, "succeeded", {});
 

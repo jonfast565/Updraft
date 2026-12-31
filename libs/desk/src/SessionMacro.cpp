@@ -36,7 +36,7 @@ void SessionMacro::play(fleet::Macro macro)
         run(*player, macro);
     };
 
-    m_thread = std::thread(std::move(work));
+    m_thread.start(std::move(work));
 }
 
 void SessionMacro::run(MacroPlayer& player, const fleet::Macro& macro)
@@ -60,10 +60,7 @@ void SessionMacro::stop(const std::string& reason)
 
     signal(reason);
 
-    if (m_thread.joinable())
-    {
-        m_thread.join();
-    }
+    m_thread.wait();
 
     const std::lock_guard quick(m_playerLock);
 

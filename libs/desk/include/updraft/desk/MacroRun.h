@@ -3,16 +3,16 @@
 // | Description: A macro sent as a command: gets the desktop ready, plays, and lets go, on a thread  |
 // |              of its own.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/desk/Desktop.h"
 #include "updraft/desk/MacroPlayer.h"
 #include "updraft/fleet/Macro.h"
 
 #include <functional>
 #include <string>
-#include <thread>
 
 namespace updraft::desk
 {
@@ -39,7 +39,7 @@ private:
     MacroPlayer m_player;
     std::chrono::milliseconds m_longest;
     Clock::time_point m_started{};
-    std::thread m_thread;
+    base::ThreadHandle m_thread;
 };
 
 } // namespace updraft::desk

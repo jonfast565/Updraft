@@ -23,7 +23,7 @@ void ViewerLine::start()
         run();
     };
 
-    m_thread = std::thread(work);
+    m_thread.start(work);
 }
 
 void ViewerLine::close()
@@ -36,10 +36,7 @@ void ViewerLine::close()
 
     end("ended-by-viewer");
 
-    if (m_thread.joinable())
-    {
-        m_thread.join();
-    }
+    m_thread.wait();
 }
 
 void ViewerLine::end(const std::string& reason)

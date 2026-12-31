@@ -18,12 +18,7 @@ BundleRunner::~BundleRunner()
 {
     *m_alive = false;
 
-    m_cancel = true;
-
-    if (m_worker.joinable())
-    {
-        m_worker.join();
-    }
+    m_worker.stop();
 }
 
 std::string BundleRunner::refusal(const fleet::Collect& c) const
@@ -64,14 +59,10 @@ std::string BundleRunner::start(const std::string& id, const fleet::Collect& c, 
         return "key";
     }
 
-    if (m_worker.joinable())
-    {
-        m_worker.join(); // the last one has already posted its result
-    }
+    m_worker.wait(); // the last one has already posted its result
 
     m_id = id;
     m_seq = 0;
-    m_cancel = false;
     m_host.running(id);
 
     bundle::BundleMaker::Options options;
@@ -87,7 +78,7 @@ std::string BundleRunner::start(const std::string& id, const fleet::Collect& c, 
     }; // a copy: it is another thread's
 
     options.maxSealed = std::size_t(m_opt.config.maxKib) * 1024;
-    options.cancel = &m_cancel;
+    options.cancel = &m_worker.stopping();
 
     Pictures pictures;
 
@@ -104,7 +95,7 @@ std::string BundleRunner::start(const std::string& id, const fleet::Collect& c, 
         if (!pictures.empty())
         {
             // else the owner may have a file list of that name
-            missed = take(pictures, m_cancel, &options.whole[fleet::Collect::kPictures]);
+            missed = take(pictures, m_worker.stopping(), &options.whole[fleet::Collect::kPictures]);
             wanted.names.push_back(fleet::Collect::kPictures);
         }
 
@@ -114,7 +105,7 @@ std::string BundleRunner::start(const std::string& id, const fleet::Collect& c, 
         deliver({ otherMade.code, std::move(otherMade.sealed), std::move(otherMade.summary) }, alive);
     };
 
-    m_worker = std::thread(std::move(work));
+    m_worker.start(std::move(work));
     return {};
 }
 
@@ -168,7 +159,7 @@ void BundleRunner::done(const Made& made)
         m_host.chunk(id, { ++m_seq, "out", made.summary });
     }
 
-    const std::string code = !made.code.empty() ? made.code : m_cancel ? "cancelled" : send(made.sealed);
+    const std::string code = !made.code.empty() ? made.code : m_worker.stopping() ? "cancelled" : send(made.sealed);
 
     m_id.clear();
     m_host.running({});

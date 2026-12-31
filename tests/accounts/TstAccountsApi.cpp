@@ -1136,7 +1136,7 @@ public:
 
             const Json rules = *Json::parse(R"([{"id":"disk","title":"Disk","fact":"disk.free_gb","op":"present"}])");
 
-            REQUIRE_MESSAGE(machines.setRules(rules, &err), err.c_str());
+            REQUIRE_MESSAGE(machines.rules().set(rules, &err), err.c_str());
         }
 
         AccountsServer server(file);

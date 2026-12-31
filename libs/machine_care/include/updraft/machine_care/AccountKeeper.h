@@ -3,24 +3,23 @@
 // | Description: Changes local accounts one at a time on a thread of its own, so two changes can't   |
 // |              remove every admin.                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Changes local accounts, one after another on a thread of its own: the tools take a moment, and two changes at once
 // could each believe that the other leaves an administrator. Signed changes and what AdminTerms does for its times go
 // through the same queue.
 
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/machine_care/AccountSystem.h"
 #include "updraft/machine_care/Export.h"
 
-#include <atomic>
 #include <deque>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <string>
-#include <thread>
 
 namespace updraft::agent
 {
@@ -70,8 +69,7 @@ private:
     Make m_make;
     std::deque<Job> m_waiting; // the first is being done
     bool m_running = false;
-    std::atomic<bool> m_cancel{ false };
-    std::thread m_worker;
+    base::ThreadHandle m_worker;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
 };
 

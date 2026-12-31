@@ -4,9 +4,10 @@
 // |              of its own: offer() only puts the entry in a bounded queue, so a slow or dead       |
 // |              receiver never holds up a request.                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/fleet/AuditEntry.h"
 #include "updraft/io/EventLoop.h"
 #include "updraft/io_curl/CurlHttpClient.h"
@@ -17,7 +18,6 @@
 #include <memory>
 #include <mutex>
 #include <string>
-#include <thread>
 
 // Sends each entry of the server's record on, to a webhook and to syslog, on a thread of its own: offer() only puts the
 // entry in a bounded queue, so a slow or dead receiver never holds up a request. Entries still waiting when the server
@@ -61,5 +61,5 @@ private:
     std::deque<std::string> m_inbox;
     std::int64_t m_dropped = 0;
     std::string m_reason;
-    std::thread m_thread;
+    updraft::base::ThreadHandle m_thread;
 };

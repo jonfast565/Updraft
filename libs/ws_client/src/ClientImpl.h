@@ -3,10 +3,11 @@
 // | Description: The connection without its stream's type: a thread, its loop, and what is waiting   |
 // |              to be sent.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ws_client/Client.h"
+#include "updraft/base/ThreadHandle.h"
 
 #include <boost/asio.hpp>
 #include <boost/asio/ssl.hpp>
@@ -18,7 +19,6 @@
 #include <deque>
 #include <iterator>
 #include <mutex>
-#include <thread>
 
 namespace updraft::ws
 {
@@ -41,7 +41,7 @@ public:
             m_io.run();
         };
 
-        m_thread = std::thread(work);
+        m_thread.start(work);
     }
 
     // Messages leave in the order of the calls, whatever their threads: a sealed record is only good right after the
@@ -75,10 +75,7 @@ public:
         m_silent = true;
         m_io.stop();
 
-        if (m_thread.joinable() && m_thread.get_id() != std::this_thread::get_id())
-        {
-            m_thread.join();
-        }
+        m_thread.wait();
     }
 
     void close()
@@ -109,10 +106,7 @@ public:
 
         asio::post(m_io, body);
 
-        if (m_thread.joinable() && m_thread.get_id() != std::this_thread::get_id())
-        {
-            m_thread.join();
-        }
+        m_thread.wait();
     }
 
 protected:
@@ -218,7 +212,7 @@ private:
     std::deque<std::string> m_new; // sent and not yet seen by the loop
     std::atomic<std::size_t> m_queued{ 0 };
     std::atomic<bool> m_silent{ false };
-    std::thread m_thread;
+    base::ThreadHandle m_thread;
 };
 
 } // namespace updraft::ws

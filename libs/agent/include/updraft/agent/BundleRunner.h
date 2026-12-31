@@ -12,6 +12,7 @@
 #include "updraft/agent_config/MachineIdentity.h"
 #include "updraft/agent_run/ScriptChunk.h"
 #include "updraft/agent_work/VmRunner.h"
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/fleet/Collect.h"
 #include "updraft/io/EventLoop.h"
 
@@ -19,7 +20,6 @@
 #include <functional>
 #include <memory>
 #include <string>
-#include <thread>
 
 namespace updraft::agent
 {
@@ -65,7 +65,7 @@ public:
 
     bool idle() const { return m_id.empty(); }
 
-    void cancel() { m_cancel = true; }
+    void cancel() { m_worker.askToStop(); }
 
     void interrupted(const std::string& id); // the agent stopped in the middle of it
 
@@ -91,9 +91,8 @@ private:
     Host m_host;
     std::string m_id;
     std::int64_t m_seq = 0;
-    std::atomic<bool> m_cancel{ false };
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
-    std::thread m_worker;
+    base::ThreadHandle m_worker;
 };
 
 } // namespace updraft::agent

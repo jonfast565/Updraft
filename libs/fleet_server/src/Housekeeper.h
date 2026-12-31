@@ -4,17 +4,16 @@
 // |              batches with a pause between them, and once a minute the counts the record still    |
 // |              owes (refusals not listed, exports that failed).                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AuditExport.h"
 #include "AuditLog.h"
 #include "Retention.h"
+#include "updraft/base/ThreadHandle.h"
 
-#include <condition_variable>
 #include <functional>
 #include <mutex>
-#include <thread>
 
 // The server's background thread: a sweep at start and then every kSweepEvery, in batches with a pause between them,
 // and once a minute the counts the record still owes (refusals not listed, exports that failed). It takes the database
@@ -44,8 +43,7 @@ public:
 private:
     using Clock = std::chrono::steady_clock;
     void run();
-    bool sleep(std::chrono::milliseconds howLong); // false when it is time to stop
-    bool sweep();                                  // likewise
+    bool sweep(); // false when it is time to stop
     void noteSweep();
     void notes(bool closing);
 
@@ -55,8 +53,5 @@ private:
     AuditExport* m_export;             // null = nothing is exported
     std::function<void()> m_everyTick; // once a minute, under the database lock
     std::int64_t m_overCap = 0;
-    std::mutex m_lock;
-    std::condition_variable m_wake;
-    bool m_stop = false;
-    std::thread m_thread;
+    updraft::base::ThreadHandle m_thread;
 };

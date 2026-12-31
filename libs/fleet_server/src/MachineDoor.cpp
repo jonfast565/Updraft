@@ -88,7 +88,7 @@ ServerApprover::Answer MachineDoor::takeReport(const Request& r, const std::stri
 
     if (!r.client.loopback)
     {
-        m_around.machines.seenFrom(machine, r.client.address, Time::toIso(Time::now()));
+        m_around.machines.reports().seenFrom(machine, r.client.address, Time::toIso(Time::now()));
     }
 
     m_around.live.reported(machine, *object);
@@ -140,7 +140,7 @@ void MachineDoor::answerFor(const std::string& machine, const Json& sent, Json* 
 {
     std::vector<std::string> groups;
 
-    if (!MachineStore::validGroups(sent["host_groups"], &groups))
+    if (!MachineReports::validGroups(sent["host_groups"], &groups))
     {
         groups.clear();
     }

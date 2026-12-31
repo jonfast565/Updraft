@@ -2,13 +2,14 @@
 // | File:        InstallJob.h                                                                        |
 // | Description: One install job of the InstallDesk, from resolving the release to the health check. |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent_install/InstallLogStream.h"
 #include "updraft/agent_install/InstallSpec.h"
 #include "updraft/base/ProgressClock.h"
 #include "updraft/base/ProgressThrottle.h"
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/base/Version.h"
 #include "updraft/github/Release.h"
 #include "updraft/model/Artifact.h"
@@ -18,7 +19,6 @@
 #include <atomic>
 #include <memory>
 #include <string>
-#include <thread>
 #include <vector>
 
 namespace updraft::agent
@@ -58,19 +58,13 @@ struct InstallJob
     bool downloadPaused = false;      // the download was stopped by a pause; its .part file waits for the resume
     double shown = 0;                 // the overall progress last shown
     std::unique_ptr<InstallLogStream> logStream; // report.install_logs
-    std::thread thread;      // the install worker, then the health check; joined before the job goes away
-    bool serviceRan = false; // one of Updraft's own services ran before this install: afterwards it has to again
+    base::ThreadHandle thread; // the install worker, then the health check; joined before the job goes away
+    bool serviceRan = false;   // one of Updraft's own services ran before this install: afterwards it has to again
     std::atomic<bool> stopHealth{ false }; // set when the engine goes away mid-check
 
     ~InstallJob() { joinWorker(); }
 
-    void joinWorker()
-    {
-        if (thread.joinable())
-        {
-            thread.join();
-        }
-    }
+    void joinWorker() { thread.wait(); }
 };
 
 } // namespace updraft::agent

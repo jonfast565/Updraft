@@ -9,9 +9,11 @@
 #pragma once
 #include "updraft/agent_config/ProductConfig.h"
 #include "updraft/agent_install/Export.h"
+#include "updraft/agent_install/FailedInstalls.h"
 #include "updraft/agent_install/InstallCourse.h"
 #include "updraft/agent_install/InstallHost.h"
 #include "updraft/agent_install/InstallJob.h"
+#include "updraft/agent_install/InstallQueue.h"
 #include "updraft/agent_install/InstallSpec.h"
 #include "updraft/agent_install/JobTeller.h"
 #include "updraft/agent_install/PackageCache.h"
@@ -65,7 +67,7 @@ public:
 
     const InstallJob* job() const { return m_job.get(); } // the running one
 
-    const std::deque<InstallSpec>& queue() const { return m_queue; }
+    const std::deque<InstallSpec>& queue() const { return m_queue.all(); }
 
     InstallSpec* queued(const std::string& logId); // null when none of them waits under that id
     void drop(const std::string& logId);
@@ -83,11 +85,11 @@ public:
     bool cancel(int jobId);
 
     // Versions that failed by themselves: not tried again until somebody asks, or another one is wanted.
-    const std::map<std::string, std::string>& failures() const { return m_failed; }
+    const std::map<std::string, std::string>& failures() const { return m_failures.all(); }
 
-    void noteFailure(const std::string& product, const std::string& version) { m_failed[product] = version; }
+    void noteFailure(const std::string& product, const std::string& version) { m_failures.note(product, version); }
 
-    void forgetFailure(const std::string& product) { m_failed.erase(product); }
+    void forgetFailure(const std::string& product) { m_failures.forget(product); }
 
     void retryWithNewTrust(const std::string& product); // it failed because an older trust file did not vouch for it
 
@@ -116,7 +118,6 @@ private:
     void onFetched();
     void onFetchFailed(const std::string& why);
     void begin(const InstallSpec& spec);
-    int waiting() const;
     void jobGone();
 
     void phaseDownload(InstallJob& j);
@@ -144,12 +145,10 @@ private:
     ReleaseCheck m_check;
     std::unique_ptr<ReleaseLookup> m_lookup;
     std::unique_ptr<InstallWays> m_ways;
-    std::deque<InstallSpec> m_queue;
+    InstallQueue m_queue;
     std::unique_ptr<InstallJob> m_job;
-    int m_inARow = 0;                            // which job this is since the queue was last empty
-    std::map<std::string, std::string> m_failed; // product -> version
-    // product -> the trust file that did not vouch for it: tried again with another one
-    std::map<std::string, std::int64_t> m_unvouched;
+    int m_inARow = 0; // which job this is since the queue was last empty
+    FailedInstalls m_failures;
 };
 
 } // namespace updraft::agent

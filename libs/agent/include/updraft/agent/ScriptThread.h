@@ -9,6 +9,7 @@
 #include "updraft/agent/Export.h"
 #include "updraft/agent_run/CommandReports.h"
 #include "updraft/agent_run/ScriptResult.h"
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/fleet/ApprovedBy.h"
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet/Script.h"
@@ -17,7 +18,6 @@
 #include <atomic>
 #include <functional>
 #include <string>
-#include <thread>
 
 namespace updraft::agent
 {
@@ -50,7 +50,7 @@ public:
 
     void pause(bool paused) { m_pause = paused; } // at its next look
 
-    void cancel() { m_cancel = true; }
+    void cancel() { m_thread.askToStop(); }
 
 private:
     void changed(const std::string& command, bool paused);
@@ -61,8 +61,7 @@ private:
     io::Scheduler& m_scheduler;
     CommandReports& m_reports;
     Host m_host;
-    std::thread m_thread; // joined before the next one
-    std::atomic<bool> m_cancel{ false };
+    base::ThreadHandle m_thread;        // joined before the next one
     std::atomic<bool> m_pause{ false }; // while set, the script's process group is stopped
     std::string m_command;
 };

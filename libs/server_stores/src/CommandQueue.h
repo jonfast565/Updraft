@@ -5,6 +5,8 @@
 // | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "InstallLogs.h"
+#include "ResultStore.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/db/Database.h"
@@ -80,8 +82,14 @@ public:
         500; // that people signed, and as many that automation did: neither takes the room of the other
 
     explicit CommandQueue(updraft::db::Database& db)
-        : m_db(db)
+        : m_db(db),
+          m_results(db),
+          m_installs(db)
     {}
+
+    const ResultStore& results() const { return m_results; }
+
+    const InstallLogs& installLogs() const { return m_installs; }
 
     bool createTables(std::string* err) const;
     // Empty on success (and *id set), otherwise the reason.
@@ -111,26 +119,7 @@ public:
     // A JSON array of the envelopes addressed to this machine.
     updraft::base::Json deliverable(const std::string& machine, const std::vector<std::string>& groups,
                                     const Seen& seen, updraft::base::TimePoint now) const;
-    static constexpr std::size_t kMaxChunk = 20 * 1024;         // a chunk's text (the agent sends at most 16 KiB)
-    static constexpr std::int64_t kMaxOutput = 4 * 1024 * 1024; // per command and machine; later chunks are dropped
-    static constexpr int kMaxChunksPerPage = 200;
 
-    bool storeResult(const updraft::base::Json& entry, const std::string& now) const;
-    static constexpr std::int64_t kMostLogs = 2000;
-    bool roomForLog(const std::string& id, const std::string& machine) const;
-    bool storeOutput(const updraft::base::Json& entry, const std::string& now) const;
-    // nullopt when there is no such command.
-    std::optional<updraft::base::Json> machines(const std::string& id) const;
-    std::optional<updraft::base::Json> output(const std::string& id, const std::string& machine,
-                                              std::int64_t after) const;
-    // The runs of a scheduled script, newest first, at most kMaxJobs; machine "" = on all of them. nullopt: no such
-    // command, or it has no schedule.
-    std::optional<updraft::base::Json> runs(const std::string& id, const std::string& machine) const;
-    static constexpr int kMaxInstallLogs = 50; // listed per machine, newest first
-    bool storeInstallLog(const updraft::base::Json& entry, const std::string& now) const;
-    updraft::base::Json installs(const std::string& machine) const;
-    std::optional<updraft::base::Json> installOutput(const std::string& machine, const std::string& log,
-                                                     std::int64_t after) const;
     updraft::base::Json list(updraft::base::TimePoint now) const; // {"commands":[...]}
     static constexpr int kMaxJobs = 200;
     updraft::base::Json jobs(const std::string& machine) const; // machine "" = the whole fleet
@@ -139,22 +128,10 @@ public:
 
     // The command in an envelope, its signatures not checked; nullopt and *why when malformed.
     static std::optional<updraft::fleet::Command> open(std::string_view envelope, std::string* why);
-    std::string commandOf(const updraft::base::Json& result) const; // its id, or the one with its payload_sha256
-    static std::string taskOrSelf(const std::string& id); // the command that a run of a scheduled script belongs to
-    static updraft::db::Value approversOf(const updraft::base::Json& result);
-    static updraft::base::Json approversJson(const std::string& stored);
     static std::string
     subject(const updraft::fleet::Command& command); // the product column: product, fetch file or netboot host names
-    static bool validResult(const std::string& machine, const std::string& command, const std::string& outcome,
-                            const std::string& code);
-    static bool allOf(const std::string& s, std::size_t min, std::size_t max, bool (*ok)(char));
     std::map<std::string, updraft::base::Json>
     countsOf(const updraft::db::Rows& commands) const; // by id, the first column
-    static updraft::base::Json resultJson(const updraft::db::Row& q);
-    static updraft::base::Json resultExtras(const updraft::base::Json& o);
-    updraft::base::Json page(const std::string& log, const std::string& machine,
-                             std::int64_t after) const; // chunks, next, more
-    bool installEnded(const std::string& machine, const std::string& log, bool* truncated) const;
 
 private:
     // The two kinds of subject(): one text (nullopt: this action has none), or a list of names.
@@ -164,4 +141,6 @@ private:
     static void nameSubject(updraft::base::Json* entry, const updraft::db::Row& q);
 
     updraft::db::Database& m_db;
+    ResultStore m_results;
+    InstallLogs m_installs;
 };

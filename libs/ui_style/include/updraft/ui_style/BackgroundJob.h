@@ -2,9 +2,10 @@
 // | File:        BackgroundJob.h                                                                     |
 // | Description: One piece of slow work at a time, off the window's thread.                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/ui_style/Export.h"
 #include "updraft/ui_style/Working.h"
 
@@ -13,7 +14,6 @@
 
 #include <atomic>
 #include <functional>
-#include <thread>
 
 namespace updraft::ui_style
 {
@@ -61,7 +61,7 @@ signals:
 private:
     void done(const std::function<void()>& then);
 
-    std::thread m_thread;
+    base::ThreadHandle m_thread;
     enum class State
     {
         Free,

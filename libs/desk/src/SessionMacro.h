@@ -6,6 +6,7 @@
 // | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/desk/Desktop.h"
 #include "updraft/desk/MacroPlayer.h"
 #include "updraft/fleet/Macro.h"
@@ -15,7 +16,6 @@
 #include <memory>
 #include <mutex>
 #include <string>
-#include <thread>
 #include <utility>
 
 namespace updraft::desk
@@ -62,7 +62,7 @@ private:
     std::mutex m_lock;
     std::shared_ptr<MacroPlayer> m_player; // changed under m_lock and m_playerLock, so either is enough to read it
     std::mutex m_playerLock;               // held only for a moment: the end may come from the macro's own thread
-    std::thread m_thread;
+    base::ThreadHandle m_thread;
     std::atomic<bool> m_running{ false };
     std::atomic<bool> m_paused{ false };
 };

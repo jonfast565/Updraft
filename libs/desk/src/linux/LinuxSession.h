@@ -3,9 +3,10 @@
 // | Description: Whether this user's session is on screen and unlocked, from systemd-logind          |
 // |              (loginctl).                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/desk/Frame.h"
 #include "updraft/desk/SessionState.h"
 
@@ -13,7 +14,6 @@
 #include <mutex>
 #include <string>
 #include <string_view>
-#include <thread>
 
 namespace updraft::desk
 {
@@ -35,7 +35,7 @@ private:
     void watch();
     std::mutex m_lock;
     std::condition_variable m_wake;
-    std::thread m_thread;
+    base::ThreadHandle m_thread;
     bool m_watching = false;
     bool m_over = false;
     Clock::time_point m_asked{}; // by state()

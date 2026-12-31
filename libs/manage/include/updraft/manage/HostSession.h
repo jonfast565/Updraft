@@ -3,9 +3,10 @@
 // | Description: The machine's side: it answers what the console asks, one question after the other, |
 // |              and shows the log beside that.                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/manage/Limits.h"
 #include "updraft/manage/Machine.h"
 #include "updraft/manage/Messages.h"
@@ -16,7 +17,6 @@
 #include <deque>
 #include <mutex>
 #include <optional>
-#include <thread>
 
 namespace updraft::manage
 {
@@ -159,8 +159,8 @@ private:
     std::uint64_t m_acked = 0;
     Summary m_summary;
 
-    std::thread m_answers;
-    std::thread m_logs;
+    base::ThreadHandle m_answers;
+    base::ThreadHandle m_logs;
     session::HostLine m_line;
 };
 

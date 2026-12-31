@@ -104,27 +104,27 @@ bool ReportStore::storeOne(const Json& o, const std::string& now) const
 
     if (type == "command_result")
     {
-        return m_commands.storeResult(o, now);
+        return m_commands.results().storeResult(o, now);
     }
 
     if (type == "command_output")
     {
-        return m_commands.storeOutput(o, now);
+        return m_commands.results().storeOutput(o, now);
     }
 
     if (type == "install_log")
     {
-        return m_commands.storeInstallLog(o, now);
+        return m_commands.installLogs().storeInstallLog(o, now);
     }
 
     if (type == "telemetry")
     {
-        return m_machines.storeTelemetry(o, now);
+        return m_machines.reports().storeTelemetry(o, now);
     }
 
     if (type == "trust")
     {
-        return m_machines.storeTrust(o, now);
+        return m_machines.reports().storeTrust(o, now);
     }
 
     if (type == "disks")
@@ -232,7 +232,7 @@ bool ReportStore::storeState(const Json& o, const std::string& now) const
         groups.push_back(g.asString());
     }
 
-    if (groups.size() > 20 || !MachineStore::validName(o) || !MachineStore::validDetails(o))
+    if (groups.size() > 20 || !MachineReports::validName(o) || !MachineReports::validDetails(o))
     {
         return false;
     }
@@ -274,5 +274,5 @@ bool ReportStore::storeState(const Json& o, const std::string& now) const
             });
     }
 
-    return m_machines.storeName(o) && m_machines.storeDetails(o, now);
+    return m_machines.reports().storeName(o) && m_machines.reports().storeDetails(o, now);
 }

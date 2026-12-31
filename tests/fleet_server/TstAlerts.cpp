@@ -280,10 +280,10 @@ public:
 
         std::string why;
 
-        REQUIRE(bench.s.machines->setRules(Json(Json::Array{}), &why));
+        REQUIRE(bench.s.machines->rules().set(Json(Json::Array{}), &why));
         bench.pass(1);
         REQUIRE(bench.raised().empty());
-        REQUIRE(bench.s.machines->setRules(AlertsBench::diskRule()["rules"], &why));
+        REQUIRE(bench.s.machines->rules().set(AlertsBench::diskRule()["rules"], &why));
         bench.desk->lookAgain();
         bench.pass(1);
         UPDRAFT_COMPARE(bench.raised().size(), std::size_t(1));

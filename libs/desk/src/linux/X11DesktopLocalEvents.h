@@ -4,12 +4,13 @@
 // |              (Xlib does not say reliably which device a raw event came from, so ours are never   |
 // |              asked for).                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "X.h"
 #include "updraft/desk/LocalHold.h"
 #include "updraft/desk/LocalInput.h"
+#include "updraft/base/ThreadHandle.h"
 
 #include <X11/XKBlib.h>
 #include <X11/Xlib.h>
@@ -36,7 +37,6 @@
 #include <functional>
 #include <map>
 #include <set>
-#include <thread>
 
 namespace updraft::desk
 {
@@ -59,15 +59,7 @@ public:
 
     bool start();
 
-    void stop()
-    {
-        m_on = false;
-
-        if (m_thread.joinable())
-        {
-            m_thread.join();
-        }
-    }
+    void stop() { m_thread.stop(); }
 
     Clock::time_point last() const { return m_last; }
 
@@ -100,12 +92,11 @@ private:
     std::set<int> m_grabbed; // the thread's, as the next
     Clock::time_point m_looked{};
     std::atomic<desk::LocalInput> m_now{ desk::LocalInput::Free };
-    std::atomic<bool> m_on{ false };
     std::atomic<Clock::time_point> m_last
     {
         Clock::time_point{}
     };
-    std::thread m_thread;
+    base::ThreadHandle m_thread;
 };
 
 #endif

@@ -109,10 +109,7 @@ FileFetcher::~FileFetcher()
 {
     *m_alive = false;
 
-    if (m_hasher.joinable())
-    {
-        m_hasher.join();
-    }
+    m_hasher.wait();
 }
 
 std::string FileFetcher::refusal(const DownloadsConfig& config, const fleet::Fetch& fetch)
@@ -200,15 +197,12 @@ void FileFetcher::checkExisting()
         m_scheduler.post(std::move(reportExisting));
     };
 
-    m_hasher = std::thread(std::move(work));
+    m_hasher.start(std::move(work));
 }
 
 void FileFetcher::onExisting(bool same)
 {
-    if (m_hasher.joinable())
-    {
-        m_hasher.join();
-    }
+    m_hasher.wait();
 
     if (same)
     {

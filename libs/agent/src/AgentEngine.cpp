@@ -29,6 +29,8 @@
 #include "start/PartStarter.h"
 #include "start/RunningParts.h"
 #include "start/StartRepair.h"
+#include "start/StateOpening.h"
+#include "updraft/agent/AgentAnswers.h"
 #include "updraft/agent/AgentIo.h"
 #include "updraft/agent/MachineCopy.h"
 #include "updraft/agent/SoftwareIcons.h"
@@ -127,6 +129,19 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
             m_fleet->inbox()
         });
     CommandTable::fill(m_commands, { m_config, m_voice, *m_commandSide, *m_work, *m_parts });
+    m_attended =
+        std::make_unique<AttendedInstall>(m_config, m_voice, m_installs, m_releases, m_software->products(), *m_grants);
+    m_answers = std::make_unique<AgentAnswers>(
+        AgentAnswers::Of
+        {
+            m_config,
+            m_db,
+            *m_policy,
+            *m_releases,
+            *m_installs,
+            m_fleet->link().identity(),
+            *m_source
+        });
     connectVoice();
 }
 
@@ -361,8 +376,7 @@ void AgentEngine::acceptLicense(const std::string& product, const std::string& l
 
 bool AgentEngine::launchInstaller(const std::string& product, const std::string& version, std::string* err)
 {
-    return AttendedInstall(m_config, m_voice, m_installs, m_releases, m_software->products(), *m_grants)
-        .launch(product, version, err);
+    return m_attended->launch(product, version, err);
 }
 
 const Trust& AgentEngine::trust() const
@@ -381,113 +395,25 @@ AgentEngine::~AgentEngine()
     m_installs.reset(); // stops the running job and waits for it
 }
 
-bool AgentEngine::refused(std::string* err, const std::string& why)
-{
-    if (err)
-    {
-        *err = why;
-    }
-
-    return false;
-}
-
 bool AgentEngine::start(std::string* err)
 {
-    if (m_config.machineId.empty())
-    {
-        m_config.machineId = base::Platform::machineId();
-    }
+    StartRepair repair(m_config, m_db, m_voice);
 
-    if (m_config.platform.empty())
-    {
-        m_config.platform = base::Platform::currentPlatformId();
-    }
-
-    if (!openState(err))
-    {
-        return false;
-    }
-
-    if (!m_home->settle())
-    {
-        return refused(err, m_db.lastError());
-    }
-
-    StartRepair(m_config, m_db, m_voice).productRecords();
-    checkIdentity();
-
-    if (!restoreAccepted(err))
+    StateOpening state(
+        { m_config, m_db, m_voice, m_fleet->link(), *m_home, *m_trust, *m_policy, *m_catalogue, *m_chosen, repair });
+    if (!state.open(err))
     {
         return false;
     }
 
     m_starter->prepare();
-    StartRepair(m_config, m_db, m_voice).interruptedJobs();
+    repair.interruptedJobs();
     m_software->choices().dropUnfinished();
     m_rounds->open();
     m_orders->rememberFailures();
     m_starter->start();
     m_rounds->begin();
     m_fleet->settingsRounds().begin();
-
-    return true;
-}
-
-bool AgentEngine::openState(std::string* err)
-{
-    // The state directory holds the package cache, journal backups and the self-update hand-off, all of which this
-    // (usually privileged) process later trusts: it must be ours alone.
-    std::string why;
-    if (!base::TrustedPath::makePrivateDir(m_config.stateDir, 0700, &why))
-    {
-        return refused(err, "unsafe state directory: " + why);
-    }
-
-    if (!base::Fs::makeDirs(m_config.stateDir + "/cache"))
-    {
-        return refused(err, "cannot create " + m_config.stateDir);
-    }
-
-    return m_db.open(dbPath()) || refused(err, m_db.lastError());
-}
-
-// Who this machine is, and whose signatures it goes by.
-void AgentEngine::checkIdentity()
-{
-    MachineCopy::remember(m_config, MachineCopy::hardware());
-
-    if (MachineCopy::hasOldWork(m_config.stateDir))
-    {
-        StartRepair(m_config, m_db, m_voice).originalsWork();
-    }
-
-    if (std::string why; !m_fleet->link().identity().load(&why))
-    {
-        m_voice.log("error", {}, why); // it goes on without its server, and says so
-    }
-
-    m_trust->load(); // before anything that needs the machine's id
-
-    if (!m_fleet->link().identity().belongsTo(machineHash()))
-    {
-        m_voice.log(
-            "error", {},
-            "this machine's key was made for another machine id: it has to join the fleet again (updraftd enroll)");
-    }
-}
-
-bool AgentEngine::restoreAccepted(std::string* err)
-{
-    if (!m_policy->restore())
-    {
-        return refused(err, "the record of accepted policies is damaged");
-    }
-
-    std::string why;
-    if (!m_catalogue->load(&why) || !m_chosen->load(&why))
-    {
-        return refused(err, why);
-    }
 
     return true;
 }
@@ -583,11 +509,6 @@ WorkControl& AgentEngine::work() const
     return *m_work;
 }
 
-AgentAnswers AgentEngine::answers() const
-{
-    return AgentAnswers({ m_config, m_db, *m_policy, *m_releases, *m_installs, m_fleet->link().identity(), *m_source });
-}
-
 base::Json AgentEngine::schedules() const
 {
     return AgentAnswers::schedules(m_parts->tasks.get(), m_voice.now());
@@ -595,7 +516,7 @@ base::Json AgentEngine::schedules() const
 
 base::Json AgentEngine::status() const
 {
-    return answers().status(
+    return m_answers->status(
     {
         m_rounds->paused(), m_rounds->deferralReason(), m_parts->restarts ? m_parts->restarts->view() : base::Json()
     });
@@ -603,17 +524,17 @@ base::Json AgentEngine::status() const
 
 base::Json AgentEngine::products() const
 {
-    return answers().products(m_software->products().all());
+    return m_answers->products(m_software->products().all());
 }
 
 base::Json AgentEngine::history(int limit) const
 {
-    return answers().history(limit);
+    return m_answers->history(limit);
 }
 
 base::Json AgentEngine::jobs(int limit) const
 {
-    return answers().jobs(limit);
+    return m_answers->jobs(limit);
 }
 
 } // namespace updraft::agent

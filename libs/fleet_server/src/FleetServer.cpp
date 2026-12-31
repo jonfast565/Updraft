@@ -1,17 +1,14 @@
 #include "FleetServer.h"
 
 #include "AdminTermStore.h"
-#include "DataCopies.h"
 
 #include "HelpStore.h"
 #include "MachineSorting.h"
-#include "Replies.h"
 #include "updraft/accounts/OAuthAddress.h"
 #include "updraft/base/BuildVersion.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/ServiceLog.h"
-#include "updraft/base/TrustedPath.h"
 
 #include <iostream>
 
@@ -20,7 +17,32 @@ using updraft::base::Time;
 using updraft::http::HttpServer;
 
 FleetServer::FleetServer(Options o)
-    : m_opt(std::move(o))
+    : m_opt(std::move(o)),
+      m_door(
+      {
+          m_lock,
+          m_stopping,
+          m_stores,
+          m_desk,
+          m_updates,
+          m_opt.retention,
+          [this]
+          {
+              return port();
+          },
+          m_metrics,
+          m_machineDoor,
+          m_mcp,
+          m_oauth,
+          m_accounts,
+          m_live,
+          m_machinesApi,
+          m_alerts,
+          m_help,
+          m_signingApi,
+          m_commandsApi,
+          m_resultsApi
+      })
 {}
 
 FleetServer::~FleetServer()
@@ -55,16 +77,9 @@ FleetServer::~FleetServer()
     m_oauth.reset();
     m_housekeeper.reset(); // stops its thread, then writes what the record still owes
     m_alerts.reset();      // the same: it stops what is on its way
-    m_audit.reset();
-    m_export.reset();
-    m_retention.reset();
-    m_removed.reset();
-    m_reports.reset();
-    m_machines.reset();
-    m_pending.reset();
-    m_drafts.reset();
-    m_commands.reset(); // the stores hold a reference to the database: they go first
-    m_db.reset();
+    m_stores.audit.reset();
+    m_export.reset(); // the record wrote to it
+    m_stores.close();
 }
 
 std::vector<std::string> FleetServer::receivedBodies() const
@@ -93,16 +108,7 @@ std::string FleetServer::databaseUrl(const Options& o)
 
 std::string FleetServer::sqliteFile(const Options& o)
 {
-    const std::string url = databaseUrl(o);
-
-    if (url.rfind("sqlite:", 0) != 0 || url == "sqlite::memory:")
-    {
-        return {};
-    }
-
-    const std::string path = url.substr(7);
-
-    return path.rfind("//", 0) == 0 ? path.substr(2) : path;
+    return ServerStores::sqliteFile(databaseUrl(o));
 }
 
 std::string FleetServer::optionsProblem() const
@@ -183,13 +189,13 @@ void FleetServer::startExport()
         m_export->offer(entry);
     };
 
-    m_audit->setSink(sink);
+    m_stores.audit->setSink(sink);
     m_export->start();
 }
 
 bool FleetServer::startApprovers(std::string* err)
 {
-    m_approver = std::make_unique<ServerApprover>(m_trust, *m_audit, m_opt.accounts.clock);
+    m_approver = std::make_unique<ServerApprover>(m_trust, *m_stores.audit, m_opt.accounts.clock);
 
     if (!m_approver->start(m_opt.approver, m_opt.updates.folder, Time::now(), err))
     {
@@ -203,7 +209,7 @@ bool FleetServer::startApprovers(std::string* err)
 
     const auto machineOf = [this](const std::string& machine)
     {
-        return m_machines->machine(machine, Time::now());
+        return m_stores.machines->machine(machine, Time::now());
     };
 
     const auto pushEnvelope = [this](const std::string& envelope, updraft::base::TimePoint now)
@@ -213,7 +219,7 @@ bool FleetServer::startApprovers(std::string* err)
         return m_commandsApi->push(envelope, {}, now, &id);
     };
 
-    m_automation = std::make_unique<AutomationApprover>(*m_db, m_trust, *m_audit, *m_commands,
+    m_automation = std::make_unique<AutomationApprover>(*m_stores.db, m_trust, *m_stores.audit, *m_stores.commands,
                                                         AutomationApprover::Around
                                                         {
                                                             entryOf,
@@ -223,52 +229,44 @@ bool FleetServer::startApprovers(std::string* err)
     return m_automation->start(m_opt.automation, m_opt.approver, m_opt.updates.folder, Time::now(), err);
 }
 
-bool FleetServer::noTable(std::string* err) const
-{
-    if (err)
-    {
-        *err = "the database refused a table: " + m_db->lastError();
-    }
-
-    return false;
-}
-
 bool FleetServer::startDesks(std::string* err)
 {
     m_opt.repository.follows = !m_opt.updates.folder.empty() && !m_opt.rootFile.empty();
-    m_followed = std::make_unique<FollowedReleases>(*m_db);
+    m_followed = std::make_unique<FollowedReleases>(*m_stores.db);
 
     if (!m_followed->createTables())
     {
-        return noTable(err);
+        return m_stores.noTable(err);
     }
 
-    m_repository = std::make_unique<Repository>(m_trust, *m_audit);
+    m_repository = std::make_unique<Repository>(m_trust, *m_stores.audit);
     m_repository->start(m_opt.repository, m_opt.updates.folder, m_opt.http.maxRequest);
-    m_trustDesk =
-        std::make_unique<TrustDesk>(*m_db, m_trust, *m_approver, *m_automation, *m_audit, m_opt.updates.folder);
+    m_trustDesk = std::make_unique<TrustDesk>(*m_stores.db, m_trust, *m_approver, *m_automation, *m_stores.audit,
+                                              m_opt.updates.folder);
 
     if (!m_trustDesk->createTables())
     {
-        return noTable(err);
+        return m_stores.noTable(err);
     }
 
-    m_register = std::make_unique<MachineRegister>(*m_db, *m_approver, *m_audit);
+    m_register = std::make_unique<MachineRegister>(*m_stores.db, *m_approver, *m_stores.audit);
 
     if (!m_register->open(err))
     {
         return false;
     }
 
-    m_settings = std::make_unique<SettingsDesk>(*m_db, m_trust, *m_approver, *m_audit);
+    m_settings = std::make_unique<SettingsDesk>(*m_stores.db, m_trust, *m_approver, *m_stores.audit);
 
-    if (!SettingsDesk::createTables(*m_db) || !MachineSorting::createTables(*m_db) || !Assignments::createTables(*m_db))
+    if (!SettingsDesk::createTables(*m_stores.db) || !MachineSorting::createTables(*m_stores.db) ||
+        !Assignments::createTables(*m_stores.db))
     {
-        return noTable(err);
+        return m_stores.noTable(err);
     }
 
-    m_assignments = std::make_unique<Assignments>(*m_db, *m_machines, *m_audit, m_opt.updates.folder);
-    m_news = std::make_unique<UpdateNews>(m_updates, *m_machines);
+    m_assignments =
+        std::make_unique<Assignments>(*m_stores.db, *m_stores.machines, *m_stores.audit, m_opt.updates.folder);
+    m_news = std::make_unique<UpdateNews>(m_updates, *m_stores.machines);
     return true;
 }
 
@@ -292,7 +290,7 @@ void FleetServer::startLive()
 
     const auto helpSeen = [this](const std::string& machine)
     {
-        return updraft::HelpState::seen(HelpStore(*m_db).states(machine));
+        return updraft::HelpState::seen(HelpStore(*m_stores.db).states(machine));
     };
 
     const auto waitsForNews = [this](const std::string& machine, const Json& seen)
@@ -309,7 +307,7 @@ void FleetServer::startLive()
                                            LiveChannel::Access
                                            {
                                                m_lock,
-                                               *m_commands,
+                                               *m_stores.commands,
                                                mayStillWatch,
                                                isOpen,
                                                waitsForSettings,
@@ -328,7 +326,8 @@ void FleetServer::startLive()
         return m_live->agents();
     };
 
-    m_metrics = std::make_unique<FleetMetrics>(m_opt.metricsToken, m_lock, *m_db, *m_machines, countAgents);
+    m_metrics =
+        std::make_unique<FleetMetrics>(m_opt.metricsToken, m_lock, *m_stores.db, *m_stores.machines, countAgents);
 }
 
 // What answers the requests, once there is all that it needs
@@ -346,55 +345,59 @@ void FleetServer::makeApis()
         m_bodies.push_back(body);
     };
 
-    m_machineDoor = std::make_unique<MachineDoor>(MachineDoor::Around
-    {
-        *m_db,
-        *m_register,
-        *m_machines,
-        *m_reports,
-        *m_removed,
-        *m_commands,
-        *m_settings,
-        *m_alerts,
-        m_desk,
-        m_updates,
-        *m_live,
-        m_opt.keepBodies ? keep : std::function<void(const std::string&)>()
-    });
-    m_machinesApi = std::make_unique<MachinesApi>(MachinesApi::Around
-    {
-        *m_db,
-        *m_accounts,
-        *m_register,
-        *m_machines,
-        *m_care,
-        *m_assignments,
-        *m_audit,
-        *m_alerts,
-        *m_live,
-        m_opt.retention,
-        oldPort
-    });
-    m_commandsApi = std::make_unique<CommandsApi>(CommandsApi::Around
-    {
-        *m_commands,
-        *m_pending,
-        *m_drafts,
-        *m_automation,
-        *m_removed,
-        m_trust,
-        *m_audit,
-        m_desk,
-        *m_live,
-        m_opt.retention
-    });
-    m_resultsApi = std::make_unique<ResultsApi>(ResultsApi::Around
-    {
-        *m_db,
-        *m_commands,
-        *m_removed,
-        *m_audit
-    });
+    m_machineDoor = std::make_unique<MachineDoor>(
+        MachineDoor::Around
+        {
+            *m_stores.db,
+            *m_register,
+            *m_stores.machines,
+            *m_stores.reports,
+            *m_stores.removed,
+            *m_stores.commands,
+            *m_settings,
+            *m_alerts,
+            m_desk,
+            m_updates,
+            *m_live,
+            m_opt.keepBodies ? keep : std::function<void(const std::string&)>()
+        });
+    m_machinesApi = std::make_unique<MachinesApi>(
+        MachinesApi::Around
+        {
+            *m_stores.db,
+            *m_accounts,
+            *m_register,
+            *m_stores.machines,
+            *m_care,
+            *m_assignments,
+            *m_stores.audit,
+            *m_alerts,
+            *m_live,
+            m_opt.retention,
+            oldPort
+        });
+    m_commandsApi = std::make_unique<CommandsApi>(
+        CommandsApi::Around
+        {
+            *m_stores.commands,
+            *m_stores.pending,
+            *m_stores.drafts,
+            *m_automation,
+            *m_stores.removed,
+            m_trust,
+            *m_stores.audit,
+            m_desk,
+            *m_live,
+            m_opt.retention
+        });
+    m_resultsApi = std::make_unique<ResultsApi>(
+        ResultsApi::Around
+        {
+            *m_stores.db,
+            *m_stores.commands,
+            *m_stores.removed,
+            *m_stores.audit
+        });
     m_signingApi = std::make_unique<SigningApi>(
         SigningApi::Around
         {
@@ -432,7 +435,7 @@ bool FleetServer::startListening(std::string* err)
 
     const auto onRequest = [this](const ResponderPtr& responder, const Request& request)
     {
-        handle(responder, request);
+        m_door.take(responder, request);
     };
 
     m_http = std::make_unique<HttpServer>(m_opt.http, onRequest);
@@ -458,7 +461,7 @@ void FleetServer::startFollower()
             m_trust,
             *m_repository,
             *m_followed,
-            *m_audit,
+            *m_stores.audit,
             m_opt.updates.folder,
             onChange
         });
@@ -479,7 +482,7 @@ void FleetServer::startHousekeeper()
             return; // what follows may be gone already
         }
 
-        recheckDesktops();
+        m_door.recheckDesktops();
         updraft::base::ServiceLog::keepSmall();
         m_care->tick(Time::now());
         m_alerts->tick(Time::now());
@@ -490,7 +493,8 @@ void FleetServer::startHousekeeper()
         m_machinesApi->followAssignments();
     };
 
-    m_housekeeper = std::make_unique<Housekeeper>(m_lock, *m_retention, *m_audit, m_export.get(), onHousekeeping);
+    m_housekeeper =
+        std::make_unique<Housekeeper>(m_lock, *m_stores.retention, *m_stores.audit, m_export.get(), onHousekeeping);
     m_housekeeper->start();
 }
 
@@ -510,19 +514,11 @@ bool FleetServer::sayReady(std::string* err) const
 
 bool FleetServer::openStores(std::string* err)
 {
-    if (!openDatabase(err))
+    if (!m_stores.open(databaseUrl(m_opt), m_opt.retention, m_trust, err))
     {
         return false;
     }
 
-    m_machines = std::make_unique<MachineStore>(*m_db);
-    m_commands = std::make_unique<CommandQueue>(*m_db);
-    m_pending = std::make_unique<PendingCommands>(*m_db, *m_commands, m_trust);
-    m_drafts = std::make_unique<CommandDrafts>(*m_db);
-    m_reports = std::make_unique<ReportStore>(*m_db, *m_machines, *m_commands);
-    m_removed = std::make_unique<RemovedData>(*m_db, m_opt.retention);
-    m_retention = std::make_unique<Retention>(*m_db, m_opt.retention);
-    m_audit = std::make_unique<AuditLog>(*m_db, m_trust);
     makeCare();
     makeAlerts();
     m_opt.desk.offers = m_opt.live.offers; // one list for everything that stays connected
@@ -532,54 +528,17 @@ bool FleetServer::openStores(std::string* err)
         return false;
     }
 
-    const bool ok = m_reports->createTables(err) && m_machines->createTables(err) && m_commands->createTables(err) &&
-                    m_pending->createTables(err) && m_drafts->createTables(err) && m_audit->createTables(err) &&
-                    m_retention->createTables(err);
-    if (!ok)
+    if (!m_stores.createTables(err))
     {
         return false;
     }
 
-    if (!TrustWatch::createTables(*m_db) || !m_alerts->open(Time::now()))
+    if (!TrustWatch::createTables(*m_stores.db) || !m_alerts->open(Time::now()))
     {
-        return noTable(err);
+        return m_stores.noTable(err);
     }
 
     return startAccounts(err);
-}
-
-bool FleetServer::openDatabase(std::string* err)
-{
-    if (const std::string why = DataCopies::before(sqliteFile(m_opt), updraft::base::BuildVersion::text());
-        !why.empty())
-    {
-        std::cerr << "note: no copy of the data from before this version: " << why << "\n";
-    }
-
-    m_db = updraft::db::Database::open(databaseUrl(m_opt), err);
-
-    if (!m_db)
-    {
-        return false;
-    }
-
-    Retention::prepareStorage(*m_db);
-
-    const std::string file = sqliteFile(m_opt);
-
-    if (file.empty())
-    {
-        return true;
-    }
-
-    // It holds password hashes and authenticator secrets now: only this account reads it (main() says so when it can't
-    // be).
-    for (const char* part : { "", "-wal", "-shm" })
-    {
-        updraft::base::TrustedPath::restrictToOwner(file + part, nullptr);
-    }
-
-    return true;
 }
 
 void FleetServer::makeCare()
@@ -590,19 +549,20 @@ void FleetServer::makeCare()
         m_alerts->lookAgain();
     };
 
-    m_care = std::make_unique<FleetCare>(*m_db, *m_machines, *m_audit, onCareChanged, m_opt.retention.changesDays);
+    m_care = std::make_unique<FleetCare>(*m_stores.db, *m_stores.machines, *m_stores.audit, onCareChanged,
+                                         m_opt.retention.changesDays);
 
     const auto onHelpChanged = [this]
     {
         m_live->helpChanged();
     };
 
-    m_help = std::make_unique<HelpDesk>(*m_db, *m_audit, onHelpChanged, m_opt.retention.helpDays);
+    m_help = std::make_unique<HelpDesk>(*m_stores.db, *m_stores.audit, onHelpChanged, m_opt.retention.helpDays);
 }
 
 void FleetServer::makeAlerts()
 {
-    m_trustWatch = std::make_unique<TrustWatch>(*m_db, m_updates);
+    m_trustWatch = std::make_unique<TrustWatch>(*m_stores.db, m_updates);
 
     const auto isConnected = [this](const std::string& machine)
     {
@@ -621,7 +581,7 @@ void FleetServer::makeAlerts()
     {
         auto all = m_help->events();
 
-        for (auto& event : AdminTermStore(*m_db).events(Time::now()))
+        for (auto& event : AdminTermStore(*m_stores.db).events(Time::now()))
         {
             all.push_back(std::move(event));
         }
@@ -634,14 +594,15 @@ void FleetServer::makeAlerts()
         return all;
     };
 
-    m_alerts = std::make_unique<AlertDesk>(
-        *m_db, *m_machines, *m_audit, AlertDesk::Around
-        {
-            isConnected,
-            onAlertsChanged,
-            m_opt.alerts,
-            collectEvents
-        });
+    m_alerts =
+        std::make_unique<AlertDesk>(*m_stores.db, *m_stores.machines, *m_stores.audit,
+                                    AlertDesk::Around
+                                    {
+                                        isConnected,
+                                        onAlertsChanged,
+                                        m_opt.alerts,
+                                        collectEvents
+                                    });
 }
 
 void FleetServer::exclusively(const std::function<void()>& f)
@@ -649,132 +610,6 @@ void FleetServer::exclusively(const std::function<void()>& f)
     std::lock_guard lock(m_lock);
 
     f();
-}
-
-void FleetServer::handle(const ResponderPtr& s, const Request& r)
-{
-    if (r.path == "/health")
-    {
-        Json json;
-
-        s->sendJson(200, json.set("ok", true));
-        return;
-    }
-
-    if (m_desk.serve(s, r) || m_updates.serve(s, r))
-    {
-        return;
-    }
-
-    if (r.path == "/metrics" && m_metrics && m_metrics->allowed(r))
-    {
-        return m_metrics->serve(s, r); // takes the lock only to count
-    }
-
-    std::lock_guard lock(m_lock);
-
-    if (r.path.starts_with("/v1/") && m_machineDoor->handle(s, r))
-    {
-        return;
-    }
-
-    if (r.path == "/metrics" && m_metrics)
-    {
-        m_audit->requestRefused(AuditLog::Refusal::Token, r.path, "wrong or missing metrics token", Time::now());
-        return s->sendJson(401, Replies::message(false, "metrics token required"));
-    }
-
-    if (r.path == McpDoor::kPath && m_mcp)
-    {
-        return m_mcp->serve(s, r);
-    }
-
-    if (m_oauth && m_oauth->serve(s, r))
-    {
-        if (r.method == "POST")
-        {
-            m_live->changed({ "record" });
-        }
-
-        return;
-    }
-
-    if (r.path.rfind("/admin/", 0) != 0)
-    {
-        return s->sendJson(404, Replies::message(false, "not found"));
-    }
-
-    handleCaller(s, r, m_accounts->whoIs(r));
-}
-
-// One request of somebody who said who they are, from the console's door or a program's (McpDoor). Nothing under
-// /admin/ is reached another way.
-void FleetServer::handleCaller(const ResponderPtr& s, const Request& r, const Caller& caller)
-{
-    m_audit->setActor(caller.kind == Caller::Kind::Nobody ? std::string() : caller.label());
-
-    const bool goesOn = m_accounts->admit(s, r, caller);
-
-    if (goesOn)
-    {
-        handleAdmitted(s, r, caller);
-    }
-
-    m_audit->setActor({});
-
-    const bool part = r.method == "PUT" && r.path.starts_with("/admin/uploads/"); // one of thousands
-    if (r.method != "GET" && !part && r.path != "/admin/live")
-    {
-        m_live->changed({ "record" });
-    }
-
-    if (goesOn || r.method == "GET")
-    {
-        return;
-    }
-
-    recheckDesktops(); // a session ended, or an account changed
-    m_live->recheck();
-}
-
-void FleetServer::handleAdmitted(const ResponderPtr& s, const Request& r, const Caller& caller)
-{
-    if (r.path == "/admin/live")
-    {
-        return m_live->serveConsole(s, r, caller.account.id, caller.session.id);
-    }
-
-    if (r.path == "/admin/audit")
-    {
-        return handleAudit(s, r);
-    }
-
-    if (r.path == "/admin/desk/ticket")
-    {
-        return handleDeskTicket(s, r, caller);
-    }
-
-    if (m_machinesApi->handle(s, r, caller) || m_alerts->handle(s, r, caller.label()) ||
-        m_help->handle(s, r, caller.label()) || m_signingApi->handle(s, r, caller) ||
-        m_commandsApi->handle(s, r, caller) || m_resultsApi->handle(s, r))
-    {
-        return;
-    }
-
-    if (r.path == "/admin/trust" && r.method == "GET")
-    {
-        // for the consoles, which check it against the root they were given
-        const Json trust = m_updates.trustAfter(r.query.value("seen"));
-
-        return s->sendJson(200, trust.isNull() ? Json(Json::Object{}) : Json().set("trust", trust));
-    }
-
-    if (r.path == "/admin/desk")
-    {
-        return handleDesk(s, r);
-    }
-
-    s->sendJson(404, Replies::message(false, "not found"));
 }
 
 AccountsApi::Options FleetServer::accountOptions()
@@ -790,7 +625,7 @@ AccountsApi::Options FleetServer::accountOptions()
 
     options.events = [this, also = m_opt.accounts.events](const updraft::accounts::AccountEvent& event)
     {
-        m_audit->account(event);
+        m_stores.audit->account(event);
 
         if (also)
         {
@@ -800,8 +635,8 @@ AccountsApi::Options FleetServer::accountOptions()
 
     options.refused = [this](const Request& request, bool signedIn, const std::string& why)
     {
-        m_audit->requestRefused(signedIn ? AuditLog::Refusal::Admin : AuditLog::Refusal::Token, request.path, why,
-                                Time::now());
+        m_stores.audit->requestRefused(signedIn ? AuditLog::Refusal::Admin : AuditLog::Refusal::Token, request.path,
+                                       why, Time::now());
     };
 
     return options;
@@ -812,7 +647,7 @@ void FleetServer::exclusivelyThenRecheck(const std::function<void()>& work)
     const auto workAndRecheck = [this, &work]
     {
         work();
-        recheckDesktops();
+        m_door.recheckDesktops();
 
         if (m_live && !m_stopping)
         {
@@ -823,11 +658,6 @@ void FleetServer::exclusivelyThenRecheck(const std::function<void()>& work)
     exclusively(workAndRecheck);
 }
 
-void FleetServer::noteRefused(const Request& request, const std::string& why)
-{
-    m_audit->requestRefused(AuditLog::Refusal::Admin, request.path, why, Time::now());
-}
-
 bool FleetServer::startAccounts(std::string* err)
 {
     const auto exclusive = [this](const std::function<void()>& work)
@@ -835,7 +665,7 @@ bool FleetServer::startAccounts(std::string* err)
         exclusivelyThenRecheck(work);
     };
 
-    m_accounts = std::make_unique<AccountsApi>(*m_db, accountOptions(), exclusive);
+    m_accounts = std::make_unique<AccountsApi>(*m_stores.db, accountOptions(), exclusive);
 
     if (!m_opt.mcpSignIn.empty())
     {
@@ -854,7 +684,7 @@ void FleetServer::makeOAuthDoor()
 {
     const auto handleUnsigned = [this](const ResponderPtr& responder, const Request& request)
     {
-        handleCaller(responder, request, Caller{});
+        m_door.takeFrom(responder, request, Caller{});
     };
 
     const auto exclusive = [this](const std::function<void()>& work)
@@ -864,7 +694,7 @@ void FleetServer::makeOAuthDoor()
 
     const auto refused = [this](const Request& request, const std::string& why)
     {
-        noteRefused(request, why);
+        m_door.noteRefused(request, why);
     };
 
     const auto secondsNow = []
@@ -888,7 +718,7 @@ void FleetServer::makeMcpDoor()
 {
     const auto handleSigned = [this](const ResponderPtr& responder, const Request& request, const Caller& caller)
     {
-        handleCaller(responder, request, caller);
+        m_door.takeFrom(responder, request, caller);
     };
 
     const auto updateFile = [this](const std::string& name)
@@ -900,7 +730,7 @@ void FleetServer::makeMcpDoor()
 
     const auto refused = [this](const Request& request, const std::string& why)
     {
-        noteRefused(request, why);
+        m_door.noteRefused(request, why);
     };
 
     const auto oauthChallenge = [this](bool badToken)
@@ -919,82 +749,9 @@ void FleetServer::makeMcpDoor()
                                       m_opt.accounts.clock);
 }
 
-// A screen-sharing session ends when whoever asked for it may no longer: signed out, disabled, demoted.
-void FleetServer::recheckDesktops()
-{
-    if (m_stopping || !m_accounts)
-    {
-        return;
-    }
-
-    const auto stillAllowed = [this](const DeskRelay::Holder& h)
-    {
-        return m_accounts->stillAllowed(updraft::accounts::Role::Operator, h.account, h.session);
-    };
-
-    m_desk.recheck(stillAllowed);
-}
-
 void FleetServer::lookForUpdates()
 {
     const std::lock_guard guard(m_lock);
 
     m_signingApi->tellOfUpdates();
-}
-
-// POST /admin/desk/ticket {"session"} -> {"ticket"}: only to the one whose command asked for that session.
-void FleetServer::handleDeskTicket(const ResponderPtr& s, const Request& r, const Caller& caller)
-{
-    const auto body = HttpServer::parseObject(r.body);
-    const std::string ticket =
-        body ? m_desk.ticket((*body)["session"].asString(), { caller.account.id, caller.session.id }) : std::string();
-
-    if (ticket.empty())
-    {
-        return s->sendJson(404, Replies::message(false, "you have no such desktop session"));
-    }
-
-    s->sendJson(200, Json().set("ticket", ticket).set("ok", true), { { "Cache-Control", "no-store" } });
-}
-
-// GET /admin/audit?after=N&limit=M
-void FleetServer::handleAudit(const ResponderPtr& s, const Request& r)
-{
-    if (r.method != "GET")
-    {
-        return s->sendJson(405, Replies::message(false, "use GET"));
-    }
-
-    std::string why;
-    const auto query = updraft::fleet::AuditQuery::parse(r.query.value("after"), r.query.value("limit"), &why);
-
-    if (!query)
-    {
-        return s->sendJson(400, Replies::message(false, why));
-    }
-
-    auto page = m_audit->page(*query);
-
-    if (!page)
-    {
-        return s->sendJson(500, Replies::message(false, "the server could not read its record"));
-    }
-
-    page->keptDays = m_opt.retention.auditDays.value_or(0);
-
-    Json out = page->toJson();
-
-    s->sendJson(200, out.set("ok", true));
-}
-
-void FleetServer::handleDesk(const ResponderPtr& s, const Request& r)
-{
-    if (!Replies::isGet(s, r))
-    {
-        return;
-    }
-
-    Json out = m_desk.describe(port());
-
-    s->sendJson(200, out.set("ok", true));
 }

@@ -32,9 +32,11 @@
 #include "ReleaseFollower.h"
 #include "ReportStore.h"
 #include "Repository.h"
+#include "RequestDoor.h"
 #include "ResultsApi.h"
 #include "Retention.h"
 #include "ServerApprover.h"
+#include "ServerStores.h"
 #include "SettingsDesk.h"
 #include "SigningApi.h"
 #include "TrustDesk.h"
@@ -178,12 +180,6 @@ private:
     using ResponderPtr = updraft::http::ResponderPtr;
     using Request = updraft::http::Request;
     friend class updraft::test::TestMachines;
-    void handle(const ResponderPtr& s, const Request& r);
-    void handleDesk(const ResponderPtr& s, const Request& r);
-    void handleAudit(const ResponderPtr& s, const Request& r);
-    void handleCaller(const ResponderPtr& s, const Request& r, const Caller& caller);
-    void handleAdmitted(const ResponderPtr& s, const Request& r, const Caller& caller);
-    void handleDeskTicket(const ResponderPtr& s, const Request& r, const Caller& caller);
     // The steps of start(), in this order.
     std::string optionsProblem() const; // "" = they go together
     void startExport();
@@ -201,11 +197,7 @@ private:
     void makeMcpDoor();
     // For the accounts' workers: what they do may end sessions that desktops and live lines go by.
     void exclusivelyThenRecheck(const std::function<void()>& work);
-    void noteRefused(const Request& request, const std::string& why);
-    void recheckDesktops();
     bool openStores(std::string* err);
-    bool noTable(std::string* err) const; // says why; always false
-    bool openDatabase(std::string* err);
     void makeCare();
     void makeAlerts();
     bool sayReady(std::string* err) const;
@@ -218,15 +210,6 @@ private:
     bool m_stopping = false; // under m_lock: the relay and the accounts are going away
     mutable std::mutex m_bodiesLock;
     std::vector<std::string> m_bodies;
-    std::unique_ptr<updraft::db::Database> m_db;
-    std::unique_ptr<MachineStore> m_machines;
-    std::unique_ptr<CommandQueue> m_commands;
-    std::unique_ptr<PendingCommands> m_pending;
-    std::unique_ptr<CommandDrafts> m_drafts;
-    std::unique_ptr<ReportStore> m_reports;
-    std::unique_ptr<RemovedData> m_removed;
-    std::unique_ptr<Retention> m_retention;
-    std::unique_ptr<AuditLog> m_audit;
     std::unique_ptr<FleetCare> m_care;
     std::unique_ptr<HelpDesk> m_help;
     std::unique_ptr<TrustWatch> m_trustWatch;
@@ -234,6 +217,7 @@ private:
     std::unique_ptr<FleetMetrics> m_metrics; // only with a metrics token
     std::unique_ptr<AuditExport> m_export;   // null = the record is not exported
     std::unique_ptr<Housekeeper> m_housekeeper;
+    ServerStores m_stores;
     UpdateFolder m_updates;
     FleetTrust m_trust;
     std::unique_ptr<ServerApprover> m_approver;
@@ -257,5 +241,6 @@ private:
     std::unique_ptr<ResultsApi> m_resultsApi;
     std::unique_ptr<SigningApi> m_signingApi;
     std::unique_ptr<OldClients> m_old;
+    RequestDoor m_door; // refers to what is above
     std::unique_ptr<updraft::http::HttpServer> m_http;
 };

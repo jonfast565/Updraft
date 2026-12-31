@@ -38,13 +38,21 @@ add_library(updraft_server_stores STATIC
   src/ForgottenMachines.h
   src/HelpStore.cpp
   src/HelpStore.h
+  src/InstallLogs.cpp
+  src/InstallLogs.h
   src/LastReports.h
   src/MachineAbout.cpp
   src/MachineAbout.h
   src/MachineChanges.cpp
   src/MachineChanges.h
+  src/MachineReports.cpp
+  src/MachineReports.h
+  src/MachineRows.cpp
+  src/MachineRows.h
   src/MachineStore.cpp
   src/MachineStore.h
+  src/OutputChunks.cpp
+  src/OutputChunks.h
   src/PendingCommands.cpp
   src/PendingCommands.h
   src/Product.cpp
@@ -53,9 +61,13 @@ add_library(updraft_server_stores STATIC
   src/RemovedData.h
   src/ReportStore.cpp
   src/ReportStore.h
+  src/ResultStore.cpp
+  src/ResultStore.h
   src/Retention.cpp
   src/Retention.h
   src/RetentionPolicy.h
+  src/RuleStore.cpp
+  src/RuleStore.h
   src/ScheduleList.cpp
   src/ScheduleList.h
   src/SoftwareStore.cpp

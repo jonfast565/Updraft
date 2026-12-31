@@ -3,21 +3,20 @@
 // | Description: Something slow found out now and then on a worker thread, with the last answer      |
 // |              kept.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Something slow the agent finds out on a worker thread now and then, with the last answer kept in memory: a restart,
 // which may have changed it, asks again. For the scheduler's thread only, but for the collection itself.
 
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/base/Time.h"
 #include "updraft/io/Scheduler.h"
 
-#include <atomic>
 #include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
-#include <thread>
 
 namespace updraft::agent
 {
@@ -41,12 +40,7 @@ public:
     {
         *m_alive = false;
 
-        m_cancel = true; // stops a tool that is running
-
-        if (m_worker.joinable())
-        {
-            m_worker.join();
-        }
+        m_worker.stop();
     }
 
     BackgroundFact(const BackgroundFact&) = delete;
@@ -78,10 +72,7 @@ public:
 private:
     void start()
     {
-        if (m_worker.joinable())
-        {
-            m_worker.join(); // the last one has already posted its answer
-        }
+        m_worker.wait(); // the last one has already posted its answer
 
         m_running = true;
 
@@ -89,7 +80,7 @@ private:
         {
             const auto isCancelled = [this]
             {
-                return m_cancel.load();
+                return m_worker.stopping().load();
             };
 
             T found = m_collect(isCancelled);
@@ -110,7 +101,7 @@ private:
             m_scheduler.post(std::move(path));
         };
 
-        m_worker = std::thread(std::move(work));
+        m_worker.start(std::move(work));
     }
 
     io::Scheduler& m_scheduler;
@@ -120,8 +111,7 @@ private:
     std::optional<T> m_last;
     std::optional<base::TimePoint> m_collectedAt;
     bool m_running = false;
-    std::atomic<bool> m_cancel{ false };
-    std::thread m_worker;
+    base::ThreadHandle m_worker;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
 };
 

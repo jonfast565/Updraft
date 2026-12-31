@@ -40,18 +40,19 @@ std::unique_ptr<Bus> Bus::open(const std::string& address, std::string* err)
 
 Bus::Bus(DBusConnection* c)
     : m_c(c),
-      m_name(dbus_bus_get_unique_name(c)),
-      m_thread(
-          [this]
-          {
-              run();
-          })
-{}
+      m_name(dbus_bus_get_unique_name(c))
+{
+    const auto work = [this]
+    {
+        run();
+    };
+
+    m_thread.start(work);
+}
 
 Bus::~Bus()
 {
-    m_on = false;
-    m_thread.join();
+    m_thread.stop();
     dbus_connection_close(m_c);
     dbus_connection_unref(m_c);
 }
@@ -73,7 +74,7 @@ void Bus::run()
 
     dbus_connection_get_unix_fd(m_c, &fd);
 
-    while (m_on && !m_lost)
+    while (!m_thread.stopping() && !m_lost)
     {
         pollfd otherPoll{ fd, POLLIN, 0 };
 

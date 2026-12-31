@@ -3,9 +3,10 @@
 // | Description: The machine's side of one terminal: it proves which machine it is, and starts the   |
 // |              shell only once the holder of the grant's key says that it recognised the machine.  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/ThreadHandle.h"
 #include "updraft/session/HostLine.h"
 #include "updraft/terminal/Messages.h"
 #include "updraft/terminal/Pty.h"
@@ -18,7 +19,6 @@
 #include <mutex>
 #include <optional>
 #include <string>
-#include <thread>
 
 namespace updraft::terminal
 {
@@ -119,8 +119,8 @@ private:
     std::uint64_t m_acked = 0;
     Summary m_summary;
 
-    std::thread m_reader;
-    std::thread m_writer;
+    base::ThreadHandle m_reader;
+    base::ThreadHandle m_writer;
     session::HostLine m_line;
 };
 

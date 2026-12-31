@@ -6,7 +6,6 @@
 #include "updraft/agent_install/ReleaseCheck.h"
 #include "updraft/agent_run/OpenPrograms.h"
 
-#include <thread>
 #include <utility>
 
 namespace updraft::agent
@@ -50,7 +49,7 @@ void PackageWay::start(InstallJob& j)
         m_tools.course.later(work.id, std::move(report));
     };
 
-    j.thread = std::thread(std::move(run));
+    j.thread.start(std::move(run));
 }
 
 } // namespace updraft::agent

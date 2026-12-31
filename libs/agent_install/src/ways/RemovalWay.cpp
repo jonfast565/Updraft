@@ -2,7 +2,6 @@
 
 #include "updraft/agent_install/Removal.h"
 
-#include <thread>
 #include <utility>
 
 namespace updraft::agent
@@ -51,7 +50,7 @@ void RemovalWay::start(InstallJob& j)
         m_tools.course.later(otherWork.job, std::move(finishJobNow));
     };
 
-    j.thread = std::thread(std::move(work));
+    j.thread.start(std::move(work));
 }
 
 std::string RemovalWay::stopRefusal(const InstallJob& j) const
