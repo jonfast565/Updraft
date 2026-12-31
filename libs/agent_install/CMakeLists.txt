@@ -1,6 +1,8 @@
 updraft_add_library(agent_install
   SOURCES
  src/WorkerHost.cpp
+          src/ways/FeatureWay.cpp src/ways/InstallWays.cpp src/ways/OwnUpdateWay.cpp src/ways/PackageWay.cpp src/ways/RemovalWay.cpp src/ways/VendorWay.cpp
+          src/JobTeller.cpp src/ReleaseLookup.cpp include/updraft/agent_install/InstallCourse.h include/updraft/agent_install/JobTeller.h
           include/updraft/agent_install/HealthProbe.h
           include/updraft/agent_install/HeldRelease.h
           include/updraft/agent_install/InstallDesk.h

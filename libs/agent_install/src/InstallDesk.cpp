@@ -1,5 +1,8 @@
 #include "updraft/agent_install/InstallDesk.h"
 
+#include "ReleaseLookup.h"
+#include "ways/InstallWays.h"
+
 #include "updraft/agent_config/AgentConfig.h"
 
 #include "updraft/agent_install/CachedFile.h"
@@ -38,8 +41,6 @@ namespace
 
 using Version = base::Version;
 
-constexpr double kPrepareShare = 0.3; // of the install phase: copying, checking and unpacking the package
-
 }
 
 InstallDesk::InstallDesk(const AgentConfig& config, StateDb& db, io::HttpClient& http, io::Scheduler& scheduler,
@@ -48,24 +49,39 @@ InstallDesk::InstallDesk(const AgentConfig& config, StateDb& db, io::HttpClient&
       m_db(db),
       m_scheduler(scheduler),
       m_host(host),
+      m_teller(
+          config, db, scheduler, host,
+          [this]
+          {
+              return m_job.get();
+          },
+          [this]
+          {
+              return JobTeller::Count
+              {
+                  m_inARow,
+                  m_inARow + waiting()
+              };
+          }),
       m_fetch(http, scheduler, db, config.maxBytesPerSec, fetchHost()),
       m_vendors(config, db),
       m_check(config, db, host),
-      m_ownDebs(db),
-      m_logTimer(scheduler)
-{
-    m_logTimer.setRepeating(true);
-
-    const auto onLogDue = [this]
-    {
-        if (m_job && m_job->logStream)
-        {
-            m_job->logStream->tick();
-        }
-    };
-
-    m_logTimer.setCallback(onLogDue);
-}
+      m_lookup(std::make_unique<ReleaseLookup>(host, static_cast<InstallCourse&>(*this), m_teller, m_check,
+                                               [this](InstallJob& j)
+                                               {
+                                                   phaseDownload(j);
+                                               })),
+      m_ways(std::make_unique<InstallWays>(InstallWay::Tools
+      {
+          config,
+          db,
+          host,
+          *this,
+          m_teller,
+          m_fetch,
+          m_vendors
+      }))
+{}
 
 InstallDesk::~InstallDesk()
 {
@@ -95,7 +111,7 @@ PackageFetch::Host InstallDesk::fetchHost()
     {
         if (m_job)
         {
-            progress(*m_job, "download", fraction, detail, std::move(extra));
+            m_teller.progress(*m_job, "download", fraction, detail, std::move(extra));
         }
     };
 
@@ -132,9 +148,7 @@ void InstallDesk::onFetched()
         return;
     }
 
-    m_ownDebs.note(job.from, job.wayBack, {});
-    job.phase = "install";
-    handOffSelfUpdate(job, ReleaseCheck::mode(job.from, job.target));
+    m_ways->of(job).fetched(job);
 }
 
 void InstallDesk::onFetchFailed(const std::string& why)
@@ -146,11 +160,11 @@ void InstallDesk::onFetchFailed(const std::string& why)
 
     if (m_job->wayBack.empty())
     {
-        failJob("download", why);
+        fail("download", why);
         return;
     }
 
-    noWayBack(why);
+    m_ways->of(*m_job).fetchFailed(*m_job, why);
 }
 
 void InstallDesk::askNearby(std::vector<std::string> peers, NearbyFetch::Pass pass)
@@ -442,286 +456,17 @@ void InstallDesk::begin(const InstallSpec& spec)
     record.state = removal ? "removing" : "updating";
 
     m_db.upsertProduct(record);
-    beginInstallLog(job);
+    m_teller.beginLog(job);
     m_host.changed();
 
-    if (removal)
+    if (InstallWay& way = m_ways->of(job); way.needsRelease())
     {
-        phaseRemove(job);
+        m_lookup->start(job);
     }
     else
     {
-        phaseResolve(job);
+        way.start(job);
     }
-}
-
-void InstallDesk::beginInstallLog(InstallJob& j)
-{
-    if (!m_config.report.installLogs || m_config.report.url.empty())
-    {
-        return;
-    }
-
-    InstallLogStream::Job info
-    {
-        m_host.machineHash(),
-        j.spec.logId.empty() ? InstallLogStream::newLogId() : j.spec.logId,
-        j.spec.product,
-        j.spec.version,
-        j.spec.kind
-    };
-
-    const auto sendRecord = [this](const base::Json& r)
-    {
-        m_host.queueRecord(r);
-    };
-
-    j.logStream = std::make_unique<InstallLogStream>(std::move(info), std::size_t(m_config.scripts.maxOutputKib) * 1024,
-                                                     sendRecord);
-    j.logStream->begin();
-    j.logStream->line(j.spec.kind + " " + (j.from.empty() ? std::string("(none)") : j.from) + " -> " + j.spec.version +
-                      (j.spec.automatic ? " (policy)" : " (manual)"));
-    m_logTimer.start(std::chrono::milliseconds(1000));
-}
-
-void InstallDesk::endInstallLog(InstallJob& j, const std::string& state)
-{
-    if (!j.logStream)
-    {
-        return;
-    }
-
-    j.logStream->end(state);
-    j.logStream.reset();
-    m_logTimer.stop();
-}
-
-void InstallDesk::jobLine(InstallJob& j, const std::string& line, bool error)
-{
-    m_host.event("jobLog", base::Json().set("job", j.id).set("line", line));
-
-    if (j.logStream)
-    {
-        j.logStream->line(line, error);
-    }
-}
-
-std::pair<double, double> InstallDesk::shareOf(const std::string& phase)
-{
-    static const std::map<std::string, std::pair<double, double>, std::less<>> range =
-    {
-        {
-            "resolve",
-            { 0.0, 0.05 }
-        },
-        {
-            "download",
-            { 0.05, 0.55 }
-        },
-        {
-            "preflight",
-            { 0.55, 0.6 }
-        },
-        {
-            "install",
-            { 0.6, 0.95 }
-        },
-        {
-            "health",
-            { 0.95, 1.0 }
-        }
-    };
-
-    const auto it = range.find(phase);
-
-    return it == range.end() ? std::pair{ 0.0, 1.0 } : it->second;
-}
-
-void InstallDesk::progress(InstallJob& j, const std::string& phase, double f, const std::string& detail,
-                           base::Json extra)
-{
-    if (phase == "download" || phase == "install" || phase == "resolve")
-    {
-        j.phase = phase;
-    }
-
-    const auto r = shareOf(phase);
-    const double shown = j.clock.update(r.first + (r.second - r.first) * std::clamp(f, 0.0, 1.0));
-
-    // always passed on: a new phase, a new preparation stage (copying / checking / unpacking), the end of a phase
-    const std::string stage = extra["stage"].asString();
-    const bool force = phase != j.lastPhase || f >= 1 || (!stage.empty() && stage != j.lastStage);
-
-    j.lastPhase = phase;
-
-    if (!stage.empty())
-    {
-        j.lastStage = stage;
-    }
-
-    j.shown = shown;
-
-    if (!j.throttle.due(force))
-    {
-        return;
-    }
-
-    m_db.updateJob(j.id, "running", phase, shown, {});
-    extra.set("phaseProgress", std::clamp(f, 0.0, 1.0))
-        .set("elapsed", j.clock.elapsedMs() / 1000.0)
-        .set("remaining", j.clock.remainingSeconds())
-        .set("job", j.id)
-        .set("product", j.spec.product)
-        .set("kind", j.spec.kind)
-        .set("version", j.spec.version)
-        .set("phase", phase)
-        .set("progress", shown)
-        .set("detail", detail);
-
-    if (const int all = m_inARow + waiting(); all > 1)
-    {
-        extra.set("number", m_inARow).set("of", all); // the second of five
-    }
-
-    m_host.event("jobProgress", extra);
-}
-
-void InstallDesk::phaseResolve(InstallJob& j)
-{
-    if (m_host.isInOwnPackage(j.spec.product))
-    {
-        phaseFeature(j);
-        return;
-    }
-
-    const ProductConfig* pc = m_host.productConfig(j.spec.product);
-
-    progress(j, "resolve", 0, "Looking up release " + j.spec.version);
-
-    const auto onFound = [this, id = j.id](base::Result<Release> rel)
-    {
-        if (m_job && m_job->id == id)
-        {
-            onRelease(*m_job, std::move(rel));
-        }
-    };
-
-    m_host.source().releaseByTag(pc->name, pc->repo, pc->tagPrefix + j.spec.version, onFound);
-}
-
-void InstallDesk::onRelease(InstallJob& j, base::Result<Release> rel)
-{
-    if (!rel.ok())
-    {
-        failJob("resolve", rel.error().message);
-        return;
-    }
-
-    j.release = *rel;
-
-    const auto [ma, sa] = ReleaseDocuments::of(j.release, j.spec.product);
-
-    if (!ma || !sa)
-    {
-        failJob("resolve", "release has no approved manifest");
-        return;
-    }
-
-    auto callback = [this, id = j.id, sa = sa](base::Result<std::string> mb)
-    {
-        if (!m_job || m_job->id != id)
-        {
-            return;
-        }
-
-        if (!mb.ok())
-        {
-            failJob("resolve", mb.error().message);
-            return;
-        }
-
-        auto onManifestSignature = [this, id, manifestBytes = *mb](base::Result<std::string> sb)
-        {
-            if (!m_job || m_job->id != id)
-            {
-                return;
-            }
-
-            if (!sb.ok())
-            {
-                failJob("resolve", sb.error().message);
-                return;
-            }
-
-            acceptManifest(*m_job, manifestBytes, *sb);
-        };
-
-        m_host.source().fetchAsset(*sa, std::move(onManifestSignature));
-    };
-
-    m_host.source().fetchAsset(*ma, std::move(callback));
-}
-
-void InstallDesk::acceptManifest(InstallJob& job, const std::string& bytes, const std::string& sig)
-{
-    const std::string bad = m_host.verifyRelease(bytes, sig);
-
-    if (!bad.empty() && !job.trustAsked)
-    {
-        // whoever signed it may be newer than the file known here
-        job.trustAsked = true;
-
-        auto then = [this, id = job.id, bytes, sig]
-        {
-            if (m_job && m_job->id == id)
-            {
-                acceptManifest(*m_job, bytes, sig);
-            }
-        };
-
-        return m_host.fetchTrust(std::move(then));
-    }
-
-    job.unvouched = !bad.empty();
-
-    if (job.unvouched)
-    {
-        failJob("verify", "manifest signature: " + bad);
-        return;
-    }
-
-    std::string parseError;
-    const auto manifest = Manifest::fromJson(bytes, &parseError);
-
-    if (!manifest)
-    {
-        failJob("verify", "manifest invalid: " + parseError);
-        return;
-    }
-
-    if (const std::string why = m_check.manifest(job, *manifest); !why.empty())
-    {
-        failJob("verify", why);
-        return;
-    }
-
-    const Artifact& artifact =
-        *manifest->artifactFor(m_host.platformFor(job.spec.product)); // there is one, or it was refused
-
-    if (artifact.external())
-    {
-        job.hosts = m_host.servers(job.spec.product, artifact);
-    }
-
-    if (artifact.url.empty() && !job.release.asset(artifact.asset))
-    {
-        failJob("resolve", "release is missing asset " + artifact.asset);
-        return;
-    }
-
-    job.manifest = *manifest;
-    job.artifact = artifact;
-    phaseDownload(job);
 }
 
 void InstallDesk::phaseDownload(InstallJob& j)
@@ -731,7 +476,7 @@ void InstallDesk::phaseDownload(InstallJob& j)
 
     if (base::Fs::existsAny(j.pkgPath) && CachedFile::matches(j.pkgPath, j.artifact))
     {
-        progress(j, "download", 1, "Using cached package");
+        m_teller.progress(j, "download", 1, "Using cached package");
         phasePreflight(j);
         return;
     }
@@ -765,7 +510,7 @@ void InstallDesk::phasePreflight(InstallJob& job)
     }
 
     job.phase = "preflight";
-    progress(job, "preflight", 0, "Checking disk space");
+    m_teller.progress(job, "preflight", 0, "Checking disk space");
 
     const std::int64_t free = base::Fs::freeBytes(m_config.stateDir);
 
@@ -775,8 +520,8 @@ void InstallDesk::phasePreflight(InstallJob& job)
     const std::int64_t needed = job.artifact.size * copies;
     if (free >= 0 && free < needed)
     {
-        failJob("preflight", "not enough disk space (" + std::to_string(free >> 20) + " MiB free, " +
-                                 std::to_string(needed >> 20) + " MiB needed)");
+        fail("preflight", "not enough disk space (" + std::to_string(free >> 20) + " MiB free, " +
+                              std::to_string(needed >> 20) + " MiB needed)");
         return;
     }
 
@@ -815,84 +560,43 @@ InstallGate::Result InstallDesk::preflightGate(const InstallJob& job) const
 void InstallDesk::phaseInstall(InstallJob& j)
 {
     j.phase = "install";
-    progress(j, "install", 0, "Installing " + j.spec.product + " " + j.spec.version);
-
-    const ProductConfig* pc = m_host.productConfig(j.spec.product);
-    const std::string mode = ReleaseCheck::mode(j.from, j.target);
+    m_teller.progress(j, "install", 0, "Installing " + j.spec.product + " " + j.spec.version);
 
     if (const auto open = m_host.openPart(j.spec.product))
     {
-        onApplicationOpen(j, *open);
+        inUse(j, *open);
         return;
     }
 
-    if (j.artifact.external())
+    if (!j.artifact.external() && !m_host.productConfig(j.spec.product))
     {
-        phaseVendor(j);
+        fail("install", j.spec.product + " is no longer one of this machine's products");
         return;
     }
 
-    if (!pc)
-    {
-        failJob("install", j.spec.product + " is no longer one of this machine's products");
-        return;
-    }
-
-    if (pc->self)
-    {
-        if (m_host.platformFor(j.spec.product) != m_config.platform && OwnPackage::isDeb(m_config))
-        {
-            phaseWayBack(j, mode);
-            return;
-        }
-
-        handOffSelfUpdate(j, mode);
-        return;
-    }
-
-    if (const OwnParts::Part* part = OwnParts::find(j.spec.product); part && part->staysUp)
-    {
-        j.serviceRan = OpenPrograms::under(pc->installDir);
-    }
-
-    installPackage(j, *pc, mode);
+    m_ways->of(j).start(j);
 }
 
-void InstallDesk::installPackage(InstallJob& j, const ProductConfig& pc, const std::string& mode)
+InstallJob* InstallDesk::running(int id)
 {
-    InstallWork work
-    {
-        j.id,
-        j.pkgPath,
-        j.artifact.sha256,
-        j.from,
-        pc.installDir,
-        m_config.stateDir + "/updraft.db",
-        m_config.stateDir,
-        mode,
-        m_config,
-        &j.cancel,
-        &j.pause
-    };
-
-    auto run = [this, work = std::move(work)]
-    {
-        const InstallWorker::Done done = InstallWorker::run(work, workerEvents(work.id));
-
-        auto report = [this, done](InstallJob& job)
-        {
-            job.installedIn = done.installedIn;
-            job.program = done.program;
-            onInstallDone(job, done.result);
-        };
-
-        postToJob(work.id, std::move(report));
-    };
-
-    j.thread = std::thread(std::move(run));
+    return m_job && m_job->id == id ? m_job.get() : nullptr;
 }
 
-void InstallDesk::postToJob(int id, std::function<void(InstallJob&)> f)
+void InstallDesk::hold(InstallJob& job, const std::string& reason)
+{
+    holdReady(job, reason, {});
+}
+
+void InstallDesk::handedOff(InstallJob& job)
+{
+    const std::string product = job.spec.product;
+
+    m_teller.endLog(job, "handed-off"); // updraft-swap finishes it; the restarted agent reports the new version
+    jobGone();
+    m_host.handedOff(product);
+}
+
+void InstallDesk::later(int id, std::function<void(InstallJob&)> f)
 {
     auto path = [this, id, f = std::move(f)]
     {
@@ -905,152 +609,8 @@ void InstallDesk::postToJob(int id, std::function<void(InstallJob&)> f)
     m_scheduler.post(std::move(path));
 }
 
-InstallWorker::Events InstallDesk::workerEvents(int id)
-{
-    InstallWorker::Events events;
-
-    events.preparing = [this, id](double fraction, const std::string& stage)
-    {
-        auto show = [this, fraction, stage](InstallJob& job)
-        {
-            progress(job, "install", kPrepareShare * fraction, stage, base::Json().set("stage", stage));
-        };
-
-        postToJob(id, std::move(show));
-    };
-
-    events.operation = [this, id](int index, int count, const std::string& text)
-    {
-        auto show = [this, index, count, text](InstallJob& job)
-        {
-            job.ops.op(index, count, text);
-            progress(job, "install", kPrepareShare + (1 - kPrepareShare) * job.ops.fraction(), text,
-                     base::Json().set("opIndex", index).set("opCount", count));
-        };
-
-        postToJob(id, std::move(show));
-    };
-
-    events.step = [this, id](std::int64_t done, std::int64_t total, const std::string& item)
-    {
-        auto show = [this, done, total, item](InstallJob& job)
-        {
-            job.ops.step(done, total, item);
-            progress(job, "install", kPrepareShare + (1 - kPrepareShare) * job.ops.fraction(), job.ops.detail(),
-                     base::Json()
-                         .set("opIndex", job.ops.index())
-                         .set("opCount", job.ops.count())
-                         .set("item", item)
-                         .set("bytes", double(done))
-                         .set("total", double(total)));
-        };
-
-        postToJob(id, std::move(show));
-    };
-
-    events.line = [this, id](const std::string& line)
-    {
-        auto show = [this, line](InstallJob& job)
-        {
-            jobLine(job, line);
-        };
-
-        postToJob(id, std::move(show));
-    };
-
-    events.holding = [this, id](bool holding)
-    {
-        auto show = [this, holding](InstallJob& job)
-        {
-            onHolding(job, holding);
-        };
-
-        postToJob(id, std::move(show));
-    };
-
-    return events;
-}
-
-void InstallDesk::phaseVendor(InstallJob& job)
-{
-    if (job.artifact.installer->attended)
-    {
-        holdReady(job, "attended", {});
-        return;
-    }
-
-    job.phase = "install";
-    progress(job, "install", 0, "Running the " + InstallerSpec::typeName(job.artifact.installer->type) + " installer");
-
-    VendorWork work;
-    work.spec = *job.artifact.installer;
-    work.file = job.pkgPath;
-    work.sha = job.artifact.sha256;
-    work.size = job.artifact.size;
-    work.os = m_config.platform.substr(0, m_config.platform.find('-'));
-    work.cancel = &job.cancel;
-    work.old = job.spec.kind == "rollback" ? m_vendors.record(job.spec.product) : base::Json();
-
-    if (work.old["installer"]["type"].asString() == "dmg")
-    {
-        if (work.spec.type != InstallerSpec::Type::Dmg)
-        {
-            failJob("install", "remove the application by hand first: the older version does not come on a disk image");
-            return;
-        }
-
-        work.old = {}; // it is replaced, not removed
-    }
-
-    work.apps = m_vendors.applications(job.spec.product, m_host.productConfig(job.spec.product));
-
-    auto run = [this, id = job.id, work = std::move(work)]
-    {
-        const ExternalResult external = InstallWorker::runVendor(work, workerEvents(id).line);
-
-        auto report = [this, external](InstallJob& job)
-        {
-            onVendorDone(job, external);
-        };
-
-        postToJob(id, std::move(report));
-    };
-
-    job.thread = std::thread(std::move(run));
-}
-
-void InstallDesk::onVendorDone(InstallJob& job, const ExternalResult& external)
-{
-    if (!external.inUse.empty())
-    {
-        onApplicationOpen(job, external);
-        return;
-    }
-
-    job.application = external.application;
-    job.identifier = external.identifier;
-
-    if (external.uninstalled)
-    {
-        m_vendors.forget(job.spec.product);
-        m_host.record("info", job.spec.product, "the installed version was removed by its uninstaller");
-    }
-
-    if (external.rebootRequired)
-    {
-        m_host.log("warn", job.spec.product,
-                   "the installer asks for a restart (exit code " + std::to_string(external.exitCode) + ")");
-    }
-
-    uds::RunResult result;
-    result.ok = external.ok;
-    result.error = external.error;
-
-    onInstallDone(job, result);
-}
-
 // Kept for later when the policy still wants it: it installs once the application is closed.
-void InstallDesk::onApplicationOpen(InstallJob& job, const ExternalResult& r)
+void InstallDesk::inUse(InstallJob& job, const ExternalResult& r)
 {
     job.joinWorker();
 
@@ -1063,39 +623,11 @@ void InstallDesk::onApplicationOpen(InstallJob& job, const ExternalResult& r)
 
     const std::string product = job.spec.product;
 
-    failJob("install", r.error + "; close it and try again");
+    fail("install", r.error + "; close it and try again");
     m_failed.erase(product);
 }
 
-void InstallDesk::phaseFeature(InstallJob& j)
-{
-    if (!m_host.consoleLacks().empty())
-    {
-        failJob("verify", SoftwareOffer::text(m_host.consoleLacks()));
-        return;
-    }
-
-    j.phase = "install";
-    progress(j, "install", 0, "Windows Installer adds it");
-
-    auto install = [this, id = j.id, config = m_config]
-    {
-        uds::RunResult result;
-        result.error = OwnPackage::addFleet(config);
-        result.ok = result.error.empty();
-
-        auto report = [this, result](InstallJob& job)
-        {
-            onInstallDone(job, result);
-        };
-
-        postToJob(id, std::move(report));
-    };
-
-    j.thread = std::thread(std::move(install));
-}
-
-void InstallDesk::onInstallDone(InstallJob& job, const uds::RunResult& r)
+void InstallDesk::installed(InstallJob& job, const uds::RunResult& r)
 {
     job.joinWorker();
 
@@ -1173,7 +705,7 @@ void InstallDesk::phaseHealthCheck(InstallJob& j)
     }
 
     j.phase = "health";
-    progress(j, "health", 0, "Running health check");
+    m_teller.progress(j, "health", 0, "Running health check");
 
     auto probe = [this, id = j.id, service = j.serviceRan, folder = pc->installDir, command = pc->healthCheck,
                   timeoutMs = pc->healthCheckTimeoutMs, limits = m_config.ownUpdate, stop = &j.stopHealth]
@@ -1191,7 +723,7 @@ void InstallDesk::phaseHealthCheck(InstallJob& j)
             onHealthDone(job, why);
         };
 
-        postToJob(id, std::move(report));
+        later(id, std::move(report));
     };
 
     // The install worker is done (joined in onInstallDone): the health check gets the job's thread.
@@ -1326,27 +858,11 @@ void InstallDesk::tellFinished(InstallJob& job, bool ok, const std::string& stat
     m_host.record(ok ? "info" : "error", job.spec.product,
                   ok ? job.spec.kind + " to " + job.spec.version + " succeeded in " + took
                      : job.spec.kind + " to " + job.spec.version + " " + state + " after " + took + ": " + error);
-    m_host.event("jobFinished", finishedEvent(job, ok, state, error, seconds));
-    endInstallLog(job, ok ? "succeeded" : state);
+    m_teller.finished(job, ok, state, error);
+    m_teller.endLog(job, ok ? "succeeded" : state);
 }
 
-base::Json InstallDesk::finishedEvent(const InstallJob& j, bool ok, const std::string& state, const std::string& error,
-                                      double seconds)
-{
-    base::Json json;
-
-    json.set("job", j.id)
-        .set("product", j.spec.product)
-        .set("kind", j.spec.kind)
-        .set("version", j.spec.version)
-        .set("ok", ok)
-        .set("state", state)
-        .set("error", error)
-        .set("seconds", seconds);
-    return json;
-}
-
-void InstallDesk::failJob(const std::string& phase, const std::string& error)
+void InstallDesk::fail(const std::string& phase, const std::string& error)
 {
     if (!m_job)
     {
@@ -1407,59 +923,14 @@ void InstallDesk::holdReady(InstallJob& j, const std::string& reason, const std:
         m_host.event("updateReady", ev);
     }
 
-    m_host.event("jobFinished", finishedEvent(j, true, state, {}, j.clock.elapsedMs() / 1000.0));
-    endInstallLog(j, "held"); // downloaded and verified; installing it later is a job (and a log) of its own
+    m_teller.finished(j, true, state, {});
+    m_teller.endLog(j, "held"); // downloaded and verified; installing it later is a job (and a log) of its own
     jobGone();
     m_host.jobHeld(reason);
 }
 
-void InstallDesk::phaseRemove(InstallJob& j)
-{
-    j.phase = "remove";
-    progress(j, "remove", 0, "Removing " + j.spec.product);
-
-    Removal::Work otherWork
-    {
-        j.id,
-        j.spec.product,
-        j.spec.version,
-        m_config.stateDir + "/updraft.db",
-        m_config.platform.substr(0, m_config.platform.find('-')),
-        m_config,
-        &j.cancel
-    };
-
-    auto work = [this, otherWork = std::move(otherWork)]
-    {
-        Removal::Host host;
-
-        host.line = workerEvents(otherWork.job).line;
-
-        host.progress = [this, id = otherWork.job](int i, int n, const std::string& d)
-        {
-            auto showOperation = [this, i, n, d](InstallJob& j)
-            {
-                progress(j, "remove", n > 0 ? double(i) / n : 0, d, base::Json().set("opIndex", i).set("opCount", n));
-            };
-
-            postToJob(id, std::move(showOperation));
-        };
-
-        const Removal::Result result = Removal::run(otherWork, host);
-
-        auto finishJobNow = [this, result](InstallJob&)
-        {
-            finishRemoval(result);
-        };
-
-        postToJob(otherWork.job, std::move(finishJobNow));
-    };
-
-    j.thread = std::thread(std::move(work));
-}
-
 // When it worked, the worker has already forgotten the product, in one step with the job: here it is only said.
-void InstallDesk::finishRemoval(const Removal::Result& r)
+void InstallDesk::removed(const Removal::Result& r)
 {
     if (!r.ok)
     {
@@ -1493,8 +964,8 @@ void InstallDesk::finishRemoval(const Removal::Result& r)
     const double seconds = job.clock.elapsedMs() / 1000.0;
 
     m_host.record("info", product, job.spec.version + " removed in " + base::ProgressText::duration(seconds));
-    m_host.event("jobFinished", finishedEvent(job, true, "succeeded", {}, seconds));
-    endInstallLog(job, "succeeded");
+    m_teller.finished(job, true, "succeeded", {});
+    m_teller.endLog(job, "succeeded");
 
     const InstallHost::Ended end
     {
@@ -1506,121 +977,6 @@ void InstallDesk::finishRemoval(const Removal::Result& r)
 
     jobGone();
     m_host.removed(end);
-}
-
-void InstallDesk::phaseWayBack(InstallJob& j, const std::string& mode)
-{
-    if (OwnPackage::debIsHeld(m_config))
-    {
-        return failJob("install", std::string("somebody holds the package ") + OwnPackage::kDeb + " at its version");
-    }
-
-    if (m_ownDebs.isHere(j.from, cache().path(j.spec.product, j.from)))
-    {
-        return handOffSelfUpdate(j, mode);
-    }
-
-    progress(j, "resolve", 1, "Looking for " + j.from + ", to be able to go back to it");
-
-    const ProductConfig* pc = m_host.productConfig(j.spec.product);
-
-    const auto verify = [this](const std::string& bytes, const std::string& signature)
-    {
-        return m_host.verifyRelease(bytes, signature);
-    };
-
-    const auto onFound = [this, id = j.id](const base::Result<ApprovedPackage::Found>& found)
-    {
-        if (!m_job || m_job->id != id)
-        {
-            return;
-        }
-
-        return found ? downloadWayBack(*m_job, *found) : noWayBack(found.error().message);
-    };
-
-    ApprovedPackage(m_host.source(), verify)
-        .find({ pc->name, pc->repo, pc->tagPrefix + j.from, j.from, m_host.platformFor(pc->name) }, onFound);
-}
-
-void InstallDesk::downloadWayBack(InstallJob& j, const ApprovedPackage::Found& found)
-{
-    DownloadRequest request;
-    request.request = m_host.source().downloadRequest(found.asset);
-    request.destPath = cache().path(j.spec.product, j.from);
-    request.expectedSize = found.artifact.size;
-    request.expectedSha256 = found.artifact.sha256;
-
-    j.wayBack = found.artifact.sha256;
-    base::Fs::remove(request.destPath);
-    j.phase = "download";
-    m_fetch.fetch(request, j.from + ", to be able to go back to it");
-}
-
-void InstallDesk::noWayBack(const std::string& why)
-{
-    failJob("install", "the package of the installed version can't be got, so there would be no way back (" + why +
-                           "). Nothing was changed: install the newer .deb by hand");
-}
-
-void InstallDesk::handOffSelfUpdate(InstallJob& j, const std::string& mode)
-{
-    std::string err;
-    if (!m_host.selfUpdate().handOff(swapPlan(j, mode), j.id, &err))
-    {
-        failJob("install", err);
-        return;
-    }
-
-    if (OwnPackage::isDeb(m_config))
-    {
-        m_ownDebs.note(j.spec.version, j.artifact.sha256, j.from); // the way back of the update after this one
-    }
-
-    m_host.record("info", j.spec.product,
-                  "handing " + j.from + " -> " + j.spec.version + " to updraft-swap; restarting");
-    endInstallLog(j, "handed-off"); // updraft-swap finishes it; the restarted agent reports the new version
-
-    const std::string product = j.spec.product;
-
-    jobGone();
-    m_host.handedOff(product);
-}
-
-selfswap::SwapPlan InstallDesk::swapPlan(const InstallJob& j, const std::string& mode) const
-{
-    const ProductConfig* pc = m_host.productConfig(j.spec.product);
-    selfswap::SwapPlan plan;
-    plan.product = j.spec.product;
-    plan.package = j.pkgPath;
-    plan.sha256 = j.artifact.sha256;
-    plan.instDir = pc->installDir;
-    plan.from = j.from;
-    plan.to = j.spec.version;
-    plan.mode = mode;
-    plan.agentPid =
-        m_config.selfAgentPid == 0 ? base::Process::currentPid() : std::max<std::int64_t>(0, m_config.selfAgentPid);
-    plan.restartCommand = m_config.selfRestartCommand.empty() ? ServiceManager::here()->restart(m_config.scope)
-                                                              : m_config.selfRestartCommand;
-    plan.stopCommand = m_config.selfStopCommand.empty() ? ServiceManager::here()->stopForUpdate(m_config.scope)
-                                                        : m_config.selfStopCommand;
-    plan.confirmTimeoutMs = pc->selfSwapTimeoutMs;
-
-    if (m_host.platformFor(j.spec.product) != m_config.platform)
-    {
-        plan.installer = OwnPackage::installer(m_config);
-        plan.previous = OwnPackage::installed(m_config);
-    }
-
-    if (OwnPackage::isDeb(m_config) && !plan.installer.empty())
-    {
-        plan.format = "deb";
-        plan.previous = cache().path(j.spec.product, j.from);
-    }
-
-    plan.system = m_config.system;
-    plan.allowForeignTarget = m_config.allowForeignTarget;
-    return plan;
 }
 
 bool InstallDesk::cancel(int jobId)
@@ -1635,7 +991,7 @@ bool InstallDesk::cancel(int jobId)
     if (m_job->phase == "download")
     {
         m_fetch.stop();
-        failJob("download", "cancelled");
+        fail("download", "cancelled");
     }
 
     return true;
@@ -1648,20 +1004,7 @@ std::string InstallDesk::stopRefusal(const InstallJob& j) const
         return "not-stoppable";
     }
 
-    const ProductConfig* pc = m_host.productConfig(j.spec.product);
-
-    if (j.spec.kind == "uninstall")
-    {
-        return m_vendors.record(j.spec.product).size() > 0 ? "not-stoppable" : "";
-    }
-
-    const bool started = j.phase != "resolve" && j.phase != "download";
-    if (started && (j.artifact.external() || (pc && pc->self)))
-    {
-        return "not-stoppable";
-    }
-
-    return {};
+    return m_ways->of(j).stopRefusal(j);
 }
 
 WorkAnswer InstallDesk::stop()
@@ -1682,7 +1025,7 @@ WorkAnswer InstallDesk::stop()
 
     if (job.phase == "download" || job.phase == "resolve")
     {
-        failJob(job.phase, "cancelled");
+        fail(job.phase, "cancelled");
         return {};
     }
 
@@ -1702,8 +1045,8 @@ WorkAnswer InstallDesk::pause()
     {
         job.downloadPaused = true;
         m_fetch.stop();
-        jobLine(job, "Paused: the download stops; what it fetched is kept and checked again when it goes on");
-        onHolding(job, true);
+        m_teller.line(job, "Paused: the download stops; what it fetched is kept and checked again when it goes on");
+        m_teller.holding(job, true);
         return {};
     }
 
@@ -1723,12 +1066,12 @@ WorkAnswer InstallDesk::resume()
     if (job.downloadPaused)
     {
         job.downloadPaused = false;
-        jobLine(job, "Resumed: the download goes on from where it stopped");
-        onHolding(job, false);
+        m_teller.line(job, "Resumed: the download goes on from where it stopped");
+        m_teller.holding(job, false);
 
         if (!m_fetch.resume())
         {
-            failJob("download", "the download could not resume");
+            fail("download", "the download could not resume");
         }
 
         return {};
@@ -1741,33 +1084,6 @@ WorkAnswer InstallDesk::resume()
 
     job.pause = false;
     return { "", true };
-}
-
-void InstallDesk::onHolding(InstallJob& j, bool holding)
-{
-    if (j.holding == holding)
-    {
-        return;
-    }
-
-    j.holding = holding;
-
-    if (j.phase == "install")
-    {
-        jobLine(j, holding ? "Paused before the next step" : "Resumed");
-    }
-
-    m_db.updateJob(j.id, holding ? "paused" : "running", j.phase, j.shown, {});
-
-    if (j.logStream)
-    {
-        j.logStream->setPaused(holding);
-    }
-
-    m_host.event("jobPaused", base::Json().set("job", j.id).set("paused", holding).set("product", j.spec.product));
-    m_host.event(
-        "workChanged",
-        base::Json().set("command", j.spec.logId).set("job", j.id).set("state", holding ? "paused" : "running"));
 }
 
 } // namespace updraft::agent
