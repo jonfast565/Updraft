@@ -28,8 +28,10 @@ if(TARGET Qt6::Widgets)
   target_compile_definitions(tst_fleet_ui PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
   add_dependencies(tst_fleet_ui updraftctl)
   updraft_add_qt_test(tst_quick_text SOURCES gui/fleet_ui/Terminal.cpp gui/fleet_ui/TstQuickText.cpp LIBS Updraft::fleet_ui Qt6::Quick Qt6::Widgets)
-  if(MSVC)   # it names the module of fleet_ui and none of its classes: the linker would leave the DLL out
+  if(MSVC)   # it names the module of fleet_ui and none of its classes: the linker would leave the library out
     target_link_options(tst_quick_text PRIVATE "/INCLUDE:?qml_register_types_Updraft_Fleet@@YAXXZ")
+  elseif(UNIX AND NOT APPLE)
+    target_link_options(tst_quick_text PRIVATE "LINKER:--no-as-needed")
   endif()
   updraft_add_qt_test(tst_packager_desk SOURCES gui/packager/TstPackagerDesk.cpp LIBS Updraft::packager_ui updraft_testsupport Qt6::Widgets Qt6::Quick)
   updraft_add_qt_test(tst_packager_ui SOURCES gui/packager/PackagerUiBench.cpp gui/packager/TstPackagerUi.cpp LIBS Updraft::packager_ui updraft_testsupport Qt6::Widgets Qt6::Quick)
