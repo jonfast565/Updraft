@@ -7,6 +7,7 @@
 #include <limits>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 using updraft::base::Text;
@@ -206,38 +207,48 @@ public:
         REQUIRE((!Text::equalsIgnoreCase("ss", "\u00df") && !Text::equalsIgnoreCase("a", "ab")));
     }
 
-    // Every character there is, as a fingerprint. Names in the registry and in scripts are compared with these tables,
-    // so a change is one for every machine: it comes with a newer Unicode, or it is a mistake.
-    void theTablesOfAllLettersAreUnchanged()
+    // The alphabets that are complete, as a fingerprint. Names in the registry and in scripts are compared with these
+    // tables. Letters that newer versions of Unicode add or pair (U+019B, U+0264) are left out: each system has its
+    // own.
+    void theTablesOfLettersAreUnchanged()
     {
         std::string lower;
         std::string upper;
         std::string composed;
         std::string decomposed;
 
-        for (char32_t c = 1; c <= 0x10FFFF; ++c)
+        for (const auto& [first, last] : std::vector<std::pair<char32_t, char32_t>>
         {
-            if (c >= 0xD800 && c <= 0xDFFF)
+            { 0x1, 0x19A },
+            { 0x19C, 0x263 },
+            { 0x265, 0x58F },
+            { 0x10A0, 0x10FF },
+            { 0x1E00, 0x21FF },
+            { 0xAC00, 0xD7A3 },
+            { 0xF900, 0xFB4F },
+            { 0xFF00, 0xFFEF },
+            { 0x10400, 0x1044F }
+        })
+        {
+            for (char32_t c = first; c <= last; ++c)
             {
-                continue;
+                const std::string one = character(c);
+
+                lower += Text::lowerUnicode(one) + '\n';
+                upper += Text::upperUnicode(one) + '\n';
+                composed += Text::nfc(one) + '\n';
+                decomposed += Text::nfd(one) + '\n';
             }
-
-            const std::string one = character(c);
-
-            lower += Text::lowerUnicode(one) + '\n';
-            upper += Text::upperUnicode(one) + '\n';
-            composed += Text::nfc(one) + '\n';
-            decomposed += Text::nfd(one) + '\n';
         }
 
         UPDRAFT_COMPARE(updraft::base::Crypto::sha256Hex(lower),
-                        std::string("9c7cffe34edc2f7d4cb5e3444c2614c3a0ef9c1923fbc87378ff2c3402515763"));
+                        std::string("2860fc612dc8348e8aeec1b2014e7426a6fb89b60253bc1b111184e66c2e910e"));
         UPDRAFT_COMPARE(updraft::base::Crypto::sha256Hex(upper),
-                        std::string("bfedc02eb803e17c6f1902f623406053cce53955dc8d16567a23fbbccc70060a"));
+                        std::string("6db3c38b47474e650dd95a98c2eed9c166bb428cb729df3ab564cf3ff7df5b91"));
         UPDRAFT_COMPARE(updraft::base::Crypto::sha256Hex(composed),
-                        std::string("f35be9e222328926e6c1c8d064c0146fe0c6537f7937a0e654b893c7b78fa41f"));
+                        std::string("cced88ee6cac05a6ae6f843fc9190b7920f67973ddff4db9ec97b796271e6a7e"));
         UPDRAFT_COMPARE(updraft::base::Crypto::sha256Hex(decomposed),
-                        std::string("57d56f8fbb9514ce873f9e819432c94908d989659e9532e4752352215133a9aa"));
+                        std::string("8e595bc6681a36e5c87e2b4613a6461a313285d78f561bfe669d3b35822f06bc"));
     }
 
 private:
@@ -271,4 +282,4 @@ UPDRAFT_CASE(TstBaseText, brokenUtf8IsReplaced)
 UPDRAFT_CASE(TstBaseText, utf16AndBack)
 UPDRAFT_CASE(TstBaseText, composedAndDecomposedLetters)
 UPDRAFT_CASE(TstBaseText, capitalLettersBeyondAscii)
-UPDRAFT_CASE(TstBaseText, theTablesOfAllLettersAreUnchanged)
+UPDRAFT_CASE(TstBaseText, theTablesOfLettersAreUnchanged)

@@ -167,6 +167,13 @@ public:
             }
 #endif
 
+#ifndef __APPLE__
+            if (r["mac"].asBool())
+            {
+                continue; // a letter and its accent apart in a file's name: a Mac's disk joins them, others keep them
+            }
+#endif
+
             const Replay replay = Replay::prepare(r, trees, corpus);
             const uds::CompileResult got = uds::compileSource(replay.name, replay.source, replay.options);
             Json said = Json::Array();
