@@ -43,11 +43,20 @@
 #include "updraft/ui_style/Theme.h"
 
 #include <QObject>
+#include <QPointer>
+#include <QTimer>
+
+#include <memory>
 
 namespace updraft::fleet_ui
 {
 
+class CertificateLinks;
 class ConsoleCore;
+class NoticeLine;
+class PageLinks;
+class PageQuestions;
+class SetupGuide;
 
 // What the console's window shows, without the window: where one is, who is signed in, how the server is, one message
 // at a time, and the pages.
@@ -131,6 +140,7 @@ public:
     };
     Q_ENUM(MachinesView)
     explicit ConsoleDesk(ConsoleCore* core, QObject* parent = nullptr);
+    ~ConsoleDesk() override;
 
     ConsoleCore* core() const { return m_core; }
 
@@ -206,7 +216,10 @@ public:
 
     void setInEditor(bool on);
     void setPublishing(Publishing* publishing); // where the catalogue and the policy are, and what Settings changes
-    void setRolloutPlans(RolloutPlans* plans);  // they ask in this window from now on
+
+    Publishing* publishing() const;
+
+    void setRolloutPlans(RolloutPlans* plans); // they ask in this window from now on
 
     int place() const { return m_place; }
 
@@ -225,27 +238,19 @@ public:
 
     QString server() const;
 
-    QString connection() const { return status().first; }
-
-    int connectionTone() const { return int(status().second); }
+    QString connection() const;
+    int connectionTone() const;
 
     QString line() const;
     QString updated() const;
 
-    QString message() const { return m_message.text; }
-
-    int messageTone() const { return int(m_message.tone); }
-
-    QString messageAction() const
-    {
-        return m_message.about == About::Session ? tr("Sign in")
-               : m_message.command.isEmpty()     ? QString()
-                                                 : tr("Results");
-    }
+    QString message() const;
+    int messageTone() const;
+    QString messageAction() const;
 
     Q_INVOKABLE void refresh();
 
-    Q_INVOKABLE void dismiss() { say({}); }
+    Q_INVOKABLE void dismiss();
 
     Q_INVOKABLE void actOnMessage(); // what messageAction says
 
@@ -264,7 +269,7 @@ public:
     Q_INVOKABLE void showCommands();
     Q_INVOKABLE void openMachineSettings(); // of the machine that is chosen
     Q_INVOKABLE void addMachine();          // asks for a new code on the Joining page
-    Q_INVOKABLE QString helpPage() const;   // as help::HelpPages has it
+    Q_INVOKABLE QString helpPage();         // as help::HelpPages has it
     void openSettings(const QString& section);
     Q_INVOKABLE void openKey(const QString& key);  // as KeysDesk has it: "main", "mine", "programs"
     Q_INVOKABLE void takeStep(const QString& key); // or the one that has to come first
@@ -289,55 +294,25 @@ signals:
     void inEditorChanged();
 
 private:
-    void connectCertificates();
-    void connectPackager();
-    void connectQuestions();
-    void askWhenSure();
-    void connectHelp();
-    void connectMachines();
-    void connectSoftware();
-    void connectKeys();
     void connectSession();
-    void connectClient();
     void connectNotices();
-    void connectOutput();
-    void lookAtSteps();
-    void askForSteps(); // what no other page has asked the server for yet
-    SetupSteps::Facts setupFacts();
-    SetupSteps::State serverState();
-    void showEnding();
-    enum class About
-    {
-        Nothing,
-        Work,
-        Connection,
-        Session
-    };
-
-    struct Message
-    {
-        QString text;
-        ui_style::Tone tone = ui_style::Tone::Neutral;
-        About about = About::Nothing;
-        QString command = {};
-    }; // command: whose results are to come
-
     SessionController* session() const;
-
-    std::pair<QString, ui_style::Tone> status() const;
-    void say(const Message& m);
-    void offerResults(const QString& command);
     void tellShown();
-    void onConnection(bool ok, const QString& problem);
     void onSession();
     void onForgotten(); // signed out: nothing of the fleet stays
+
     ConsoleCore* m_core;
+    // before the pages, which may still say something while they go
+    std::unique_ptr<NoticeLine> m_notice;
+    std::unique_ptr<SetupGuide> m_guide;
+    std::unique_ptr<PageQuestions> m_questions;
+    std::unique_ptr<PageLinks> m_links;
+    std::unique_ptr<CertificateLinks> m_ending;
     SignInModel m_signIn;
     ServersDesk m_servers;
     OverviewModel m_overview;
     SavedRoot m_savedRoot;
     SetupSteps m_steps;
-    QStringList m_stepsHidden; // the servers whose steps nobody wants to see
     AlertsDesk m_alerts;
     HelpBoard m_help;
     MachinesDesk m_machines;
@@ -371,8 +346,6 @@ private:
     int m_machinesView = AllMachines;
     bool m_adding = false;
     bool m_wasEnded = false;
-    Message m_message;
-    QTimer m_goodNews{ this }; // takes a success away again; what went wrong stays until it is closed
 };
 
 } // namespace updraft::fleet_ui

@@ -132,7 +132,7 @@
     "libs/fleet_server/src/OAuthDoor.h:OAuthDoor": { "classLines": 1010, "why": "the steps of one sign-in, whose checks must be read together" },
     "libs/fleet_server/src/Repository.h:Repository": { "classLines": 1020, "why": "one store with the checks for what goes into it" },
     "libs/fleet_ui/include/updraft/fleet_ui/ComplianceDesk.h:ComplianceDesk": { "classLines": 1020, "why": "what the page binds to. Could be cut by tab, as MachineSettingsDesk was" },
-    "libs/fleet_ui/include/updraft/fleet_ui/ConsoleDesk.h:ConsoleDesk": { "classLines": 1380, "classMethods": 113, "why": "the console's main window: what its bars and menus bind to. The next one to cut" },
+    "libs/fleet_ui/include/updraft/fleet_ui/ConsoleDesk.h:ConsoleDesk": { "classMethods": 96, "why": "what the bars and menus of the console's main window bind to; the work is in src/console" },
     "libs/fleet_ui/include/updraft/fleet_ui/MachinesDesk.h:MachinesDesk": { "classLines": 1120, "classMethods": 87, "why": "what the page binds to. Could be cut by what it shows and what it sends" },
     "libs/ide_ui/include/updraft/ide_ui/IdeDesk.h:IdeDesk": { "classMethods": 81, "why": "what the IDE's window binds to" },
     "libs/keys/include/updraft/keys/KeyRing.h:KeyRing": { "classLines": 1020, "why": "the only place that finds a signing key" },

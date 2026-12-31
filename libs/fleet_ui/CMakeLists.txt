@@ -12,7 +12,7 @@ updraft_add_library(fleet_ui MOC
           include/updraft/fleet_ui/ComplianceDesk.h src/ComplianceDesk.cpp
           include/updraft/fleet_ui/ComplianceFigures.h include/updraft/fleet_ui/RuleList.h src/ComplianceFigures.cpp src/RuleList.cpp
           include/updraft/fleet_ui/ConfirmDesk.h src/ConfirmDesk.cpp
-          include/updraft/fleet_ui/ConsoleDesk.h src/ConsoleDesk.cpp
+          include/updraft/fleet_ui/ConsoleDesk.h src/ConsoleDesk.cpp src/console/CertificateLinks.cpp src/console/CertificateLinks.h src/console/NoticeLine.cpp src/console/NoticeLine.h src/console/PageLinks.cpp src/console/PageLinks.h src/console/PageQuestions.cpp src/console/PageQuestions.h src/console/PlaceNames.cpp src/console/PlaceNames.h src/console/ServerStanding.cpp src/console/ServerStanding.h src/console/SetupGuide.cpp src/console/SetupGuide.h
           include/updraft/fleet_ui/EditorWindow.h src/EditorWindow.cpp
           include/updraft/fleet_ui/ExceptionForm.h src/ExceptionForm.cpp
           include/updraft/fleet_ui/FilesDesk.h include/updraft/fleet_ui/PictureItem.h src/FilesDesk.cpp src/PictureItem.cpp
