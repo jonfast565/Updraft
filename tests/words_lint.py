@@ -34,7 +34,6 @@ ALLOWED = [
     ("libs/packager_ui/qml/RecipeFields.qml", "Signature", "code signature"),
     ("libs/mac_apps/src/SigningIdentity.cpp", "", "code signature"),
     ("libs/ctl/src/InstallerCommand.cpp", "", "code signature"),
-    ("libs/ctl/src/External.cpp", "", "code signature"),
     ("libs/ctl/src/MacPackaging.cpp", "", "code signature"),
     ("libs/ctl/src/SfxCommand.cpp", "", "code signature"),
     ("libs/ctl/src/CtlMain.cpp", "Name.app -o", "code signature"),
