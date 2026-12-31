@@ -1956,6 +1956,101 @@ public:
         REQUIRE(!::updraft::test::File::exists(downloads.filePath("again.iso")));
     }
 
+    // An agent that ends while a script, a fetch and an install are under way waits for none of them, and the next one
+    // finds the machine in order.
+    void anAgentThatEndsStopsAllThatRuns()
+    {
+#ifdef _WIN32
+        const std::string interpreter = "powershell";
+        const std::string body = "Start-Sleep -Seconds 120\n";
+#else
+        const std::string interpreter = "sh";
+        const std::string body = "sleep 120\n";
+#endif
+        CommandRig rig;
+
+        REQUIRE(rig.init());
+
+        std::string why;
+
+        rig.f.sectionExtra = "  Sleep 400\n  Sleep 400\n  Sleep 400\n  Sleep 400\n  Sleep 400\n  Sleep 400\n";
+        rig.f.publish("2.0.0", rig.f.makePackage("2.0.0", { { "app.txt", "two" } }, &why));
+
+        ::updraft::test::TempDir served, downloads;
+        const std::string image(400 * 1024, 'x');
+
+        REQUIRE(::updraft::base::Fs::writeFileAtomic(served.filePath("os.iso"), image));
+
+        ::updraft::test::StaticHost host(served.path());
+
+        REQUIRE(host.start());
+        host.stallAfter = 128 * 1024;
+        rig.cfg.downloads.enabled = true;
+        rig.cfg.downloads.dir = downloads.path();
+        rig.cfg.downloads.hosts = { "127.0.0.1" };
+        rig.cfg.scripts.enabled = true;
+        rig.cfg.scripts.interpreters = { interpreter };
+
+        auto engine = std::make_unique<TestEngine>(rig.cfg);
+
+        REQUIRE_MESSAGE(engine->start(&engineErr), engineErr.c_str());
+        REQUIRE(runUntilIdle(*engine));
+
+        auto run = CommandRig::approvedFor(0, rig.me, updraft::fleet::CommandAction::RunScript);
+
+        run.script.interpreter = interpreter;
+        run.script.body = body;
+        run.script.timeoutSec = 600;
+
+        auto get = CommandRig::approvedFor(0, rig.me, updraft::fleet::CommandAction::Fetch);
+
+        get.fetch =
+        {
+            "os.iso", host.baseUrl().toString() + "os.iso", ::updraft::base::Crypto::sha256Hex(image),
+            std::int64_t(image.size())
+        };
+
+        const std::string script = rig.send(run);
+        const std::string fetch = rig.send(get);
+
+        const auto bothRun = [&]
+        {
+            return workFor(*engine, script)["state"].asString() == "running" &&
+                   workFor(*engine, fetch)["state"].asString() == "running" && !host.requests().empty();
+        };
+
+        REQUIRE(rig.until(*engine, bothRun));
+        REQUIRE(engine->install("acme-app", "2.0.0", &engineErr));
+
+        const auto installs = [&]
+        {
+            for (const ::updraft::base::Json& one : engine->work())
+            {
+                if (one["phase"].asString() == "install")
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+
+        REQUIRE(::updraft::test::Wait::waitFor(installs, 10000));
+
+        const auto start = std::chrono::steady_clock::now();
+
+        engine.reset();
+        REQUIRE(std::chrono::steady_clock::now() - start < std::chrono::seconds(15));
+
+        host.stallAfter = 0;
+        engine = std::make_unique<TestEngine>(rig.cfg);
+        REQUIRE_MESSAGE(engine->start(&engineErr), engineErr.c_str());
+        REQUIRE(runUntilIdle(*engine));
+        UPDRAFT_COMPARE(rig.f.installed(engine->db()), std::string("1.0.0"));
+        UPDRAFT_COMPARE(readAll(rig.f.instDir() + "/bin/app.txt"), std::string("one"));
+        REQUIRE(engine->work().size() == 0);
+    }
+
     // An install the fleet asked for, waiting behind one that runs: paused, its result says so (not final) and it
     // is passed over; resumed, it says queued again; stopped, it is removed and ends cancelled.
     void aQueuedInstallReportsPausedAndQueuedAgain()
@@ -2704,6 +2799,7 @@ UPDRAFT_CASE(TstFleet, installGateOrder)
 UPDRAFT_CASE(TstFleet, approvedJobCommandsPauseResumeAndStopAScript)
 UPDRAFT_CASE(TstFleet, approvedJobCommandsPauseResumeAndStopAFetch)
 UPDRAFT_CASE(TstFleet, aQueuedInstallReportsPausedAndQueuedAgain)
+UPDRAFT_CASE(TstFleet, anAgentThatEndsStopsAllThatRuns)
 UPDRAFT_CASE(TstFleet, commandQueueRowsKeepTheirFormat)
 UPDRAFT_CASE(TstFleet, machineStoreRowsKeepTheirFormat)
 UPDRAFT_CASE(TstFleet, reportStoreRowsKeepTheirFormat)
