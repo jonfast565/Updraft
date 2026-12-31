@@ -2,7 +2,7 @@
 // | File:        RolloutPlans.h                                                                      |
 // | Description: Keeps the staged rollouts current while the console runs.                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/ApprovalQuestion.h"
@@ -29,6 +29,11 @@
 #include <QSet>
 #include <QStringList>
 
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
 namespace updraft::fleet_ui
 {
 
@@ -41,6 +46,7 @@ class UPDRAFT_CONSOLE_CORE_EXPORT RolloutPlans : public QObject
     Q_OBJECT
 public:
     RolloutPlans(QtFleetClient* client, const QString& dir, QObject* parent = nullptr);
+    ~RolloutPlans() override;
 
     // What a machine is called, and which of them nobody vouched for ("" = all are).
     struct Names
@@ -122,53 +128,19 @@ signals:
     void notificationRaised(const updraft::notify::Notification& n);
 
 private:
-    using Seen = std::function<void(const rollout::Observation& o, const rollout::Inventory& inv)>;
+    class Parts;
 
     static QString q(const std::string& s);
 
-    void withCurrentPolicy(std::function<void()> then); // the working copy brought up to date first
-
-    bool publishes(const rollout::Plan& p) const { return m_publishing && m_publishing->on() && p.version; }
-
-    bool byServer(const rollout::Plan& p) const
-    {
-        return publishes(p) && m_publishing->byServer();
-    } // no key here: the fleet server approves
-
-    void look(const rollout::Plan& plan, const Decision& d);
-    QString whom(const std::vector<std::string>& ids) const; // "web01, db02 and 3 more"
-    // Has the fleet server make these changes to the policy at `file`, which was `before`. `then` gets the new one; it
-    // is written there.
-    using Changed = std::function<void(const publish::PolicyFile& policy, const QString& warnings)>;
-    void askServer(const QString& id, const std::string& file, const publish::PolicyFile& before,
-                   const publish::PolicyChanges& changes, Changed then);
-    void askRecallOf(const RolloutView& v);
-    QString recallSummary(const rollout::Plan& plan, const QString& older, bool done,
-                          bool goesBack) const; // `done`: recalled already; `goesBack`: machines may go to `older`
-    void recallByServer(const QString& id, const keys::KeyRef& which, const std::vector<std::string>& back);
-    static std::vector<std::string> wayBack(const publish::PolicyFile& policy, const rollout::Plan& p);
-    // Puts the plan's approved policy where machines look; `signedText` is what was done before that.
-    void publish(const QString& id, const publish::PolicyFile& policy, const QString& signedText);
-    QString overtaken(const QString& id, const publish::PolicyFile& ours,
-                      const publish::PolicyFile& theirs); // what to tell the person
-    void recallNow(const QString& id, const keys::KeyRef& which, const std::vector<std::string>& back);
     void load();
     static void keepSeen(const QList<RolloutView>& before, RolloutView* view); // of the same plan, unchanged
     void observe(const RolloutView& v);
     void judge(const QString& id, std::int64_t revision, int status, const QJsonObject& body);
     void announce(const rollout::Plan& p, const rollout::Verdict& v);
-    void lookAgain(const rollout::Plan& p,
-                   Seen then); // machines and reports, fetched now rather than from the last poll
-    void approveSeen(rollout::Plan plan, const Decision& decision, const rollout::Observation& observation,
-                     const rollout::Inventory& inventory, const base::Json& commands);
-    void publishByServer(const QString& id, const std::string& file, const publish::PolicyFile& before,
-                         const publish::RingResult& result);
-    void completeHere(const QString& id, const rollout::Plan& plan, publish::RingResult result);
-    void sendNext(rollout::Plan plan, std::vector<std::string> envelopes, std::size_t at, std::vector<std::string> lost,
-                  QString problem);
     void finish(const QString& id, const QString& text, ui_style::Tone tone);
 
     QtFleetClient* m_client;
+    std::unique_ptr<Parts> m_parts;
     QPointer<PrivateScripts> m_private;
     publish::PlanStore m_store;
     Ask m_ask;

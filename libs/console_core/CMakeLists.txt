@@ -18,6 +18,7 @@ updraft_add_library(console_core MOC
           include/updraft/console_core/ResultsDesk.h src/ResultsDesk.cpp
  include/updraft/console_core/ResultsWatcher.h src/ResultsWatcher.cpp
           include/updraft/console_core/RolloutPlans.h src/RolloutPlans.cpp
+          src/rollouts/RolloutPart.cpp src/rollouts/PolicyRelease.cpp src/rollouts/RingSender.cpp src/rollouts/RecallSender.cpp src/rollouts/RolloutQuestions.cpp
           include/updraft/console_core/RolloutView.h
           include/updraft/console_core/ScriptDesk.h src/ScriptDesk.cpp
  include/updraft/console_core/ScriptReach.h include/updraft/console_core/ScriptRunRequest.h include/updraft/console_core/ScriptRuns.h src/ScriptReach.cpp src/ScriptRuns.cpp
