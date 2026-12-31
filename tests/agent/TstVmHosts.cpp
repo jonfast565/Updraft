@@ -323,7 +323,7 @@ public:
         order.entry.spec.reset();
         order.templateRef = "base";
         libvirt.templates["base"] =
-            "<domain type='kvm'><name>base</name><uuid>1111</uuid><title>Mine</title><memory unit='KiB'>4194304</memory>"
+            "<domain type='kvm'><name>base</name><uuid>9e2f6c1a-77d0-4b3e-8a55-0c4d1be2f903</uuid><title>Mine</title><memory unit='KiB'>4194304</memory>"
             "<os firmware='efi'><type arch='x86_64' machine='q35'>hvm</type><nvram>/home/me/base_VARS.fd</nvram><boot dev='hd'/><boot dev='cdrom'/></os><devices>"
             "<disk type='file' device='disk'><source file='/home/me/base.qcow2'/><target dev='sda' bus='sata'/><boot order='1'/></disk>"
             "<disk type='file' device='cdrom'><source file='/home/me/x.iso'/><target dev='sdb' bus='sata'/></disk>"
@@ -337,7 +337,7 @@ public:
         REQUIRE(libvirt.called("qemu-img convert -O qcow2 /home/me/base.qcow2 " + VmFolder::path(dir.path(), "lab01") +
                                "/disk.qcow2"));
 
-        for (const char* gone : { "/home/me", "base", "1111", "Mine", "cdrom", "AA:AA", "BB:BB", "<boot dev" })
+        for (const char* gone : { "/home/me", "base", "9e2f6c1a", "Mine", "cdrom", "AA:AA", "BB:BB", "<boot dev" })
         {
             REQUIRE_MESSAGE(!Text::contains(libvirt.defined, gone), gone);
         }
