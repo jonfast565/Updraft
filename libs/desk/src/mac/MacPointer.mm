@@ -36,6 +36,7 @@ void MacPointer::run()
         {
             look();
         }
+
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
     }
 }

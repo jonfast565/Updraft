@@ -101,6 +101,47 @@ public:
         REQUIRE(!thread.started());
     }
 
+    // One thread starts it while others wait for it: each of them returns only when the work is done.
+    void manyWaitForOneThatIsJustStarted()
+    {
+        for (int i = 0; i < 50; ++i)
+        {
+            ThreadHandle thread;
+            std::atomic<bool> hasBegun{ false };
+            std::atomic<bool> isDone{ false };
+            std::atomic<int> early{ 0 };
+
+            const auto work = [&]
+            {
+                hasBegun = true;
+                std::this_thread::sleep_for(1ms);
+                isDone = true;
+            };
+
+            const auto waiting = [&]
+            {
+                while (!hasBegun)
+                {
+                    std::this_thread::yield();
+                }
+
+                thread.wait();
+                early += isDone ? 0 : 1;
+            };
+
+            ThreadHandle one;
+            ThreadHandle other;
+
+            one.start(waiting);
+            other.start(waiting);
+            thread.start(work);
+            one.wait();
+            other.wait();
+            REQUIRE(early == 0);
+            REQUIRE(!thread.started());
+        }
+    }
+
     void withoutAThreadNothingHappens()
     {
         ThreadHandle thread;
@@ -117,4 +158,5 @@ UPDRAFT_CASE(TstThreadHandle, aSleepingThreadStopsAtOnce)
 UPDRAFT_CASE(TstThreadHandle, theNextOneWaitsForTheLast)
 UPDRAFT_CASE(TstThreadHandle, itDoesNotWaitForItself)
 UPDRAFT_CASE(TstThreadHandle, aWakeUpIsKept)
+UPDRAFT_CASE(TstThreadHandle, manyWaitForOneThatIsJustStarted)
 UPDRAFT_CASE(TstThreadHandle, withoutAThreadNothingHappens)

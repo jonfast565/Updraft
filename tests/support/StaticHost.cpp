@@ -20,7 +20,10 @@ StaticHost::StaticHost(std::string root)
           }))
 {}
 
-StaticHost::~StaticHost() = default;
+StaticHost::~StaticHost()
+{
+    m_server.reset(); // first: its thread uses the rest
+}
 
 bool StaticHost::start()
 {

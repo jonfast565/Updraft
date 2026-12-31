@@ -24,6 +24,7 @@ std::map<int, MacPrograms::Process> MacPrograms::own()
     [ps setArguments:[NSArray arrayWithObjects:@"-axo", @"pid=,uid=,rss=,lstart=", nil]];
     [ps setStandardOutput:pipe];
     [ps setStandardError:[NSFileHandle fileHandleWithNullDevice]];
+
     @try
     {
         [ps launch];
@@ -32,7 +33,9 @@ std::map<int, MacPrograms::Process> MacPrograms::own()
     {
         return out;
     }
+
     NSData* data = [[pipe fileHandleForReading] readDataToEndOfFile];
+
     [ps waitUntilExit];
 
     std::istringstream lines(std::string(static_cast<const char*>([data bytes]), [data length]));

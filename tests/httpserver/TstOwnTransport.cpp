@@ -6,6 +6,7 @@
 
 #include <atomic>
 #include <future>
+#include <mutex>
 #include <stdexcept>
 #include <thread>
 #include <vector>
@@ -298,6 +299,7 @@ public:
         HttpServer::Options options;
         options.stalled = std::chrono::seconds(1);
         std::weak_ptr<int> held;
+        std::mutex lock; // for it: the server sets it in a thread of its own
         updraft::test::TempDir dir;
 
         updraft::test::writeFile(dir.path() + "/big", std::string(64 * 1024 * 1024, 'x'));
@@ -306,7 +308,12 @@ public:
         {
             const auto h = std::make_shared<int>(1);
 
-            held = h;
+            {
+                const std::lock_guard guard(lock);
+
+                held = h;
+            }
+
             s->sendFile(dir.path() + "/big", r, {}, h);
         };
 
@@ -325,9 +332,13 @@ public:
         {
             for (int i = 0; i < ms / 20; ++i)
             {
-                if (held.expired() != there)
                 {
-                    return true;
+                    const std::lock_guard guard(lock);
+
+                    if (held.expired() != there)
+                    {
+                        return true;
+                    }
                 }
 
                 std::this_thread::sleep_for(std::chrono::milliseconds(20));

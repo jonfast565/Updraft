@@ -61,6 +61,8 @@ public:
         UPDRAFT_TRY(QuickLook::enabled(window, "act-start"), 5000); // the list was read again
         REQUIRE(rig.c->click("act-start"));                         // loses nothing: not asked
         UPDRAFT_TRY(rig.told().size() == 2, 5000);
+        UPDRAFT_TRY(QuickLook::enabled(window, "act-stop"),
+                    5000); // and again: that would choose anew what is chosen next
 
         list->choose("updraftd.service");
         QuickLook::settle();

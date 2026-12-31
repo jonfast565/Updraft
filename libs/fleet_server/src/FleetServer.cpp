@@ -323,7 +323,7 @@ void FleetServer::startLive()
 
     const auto countAgents = [this]
     {
-        return m_live->agents();
+        return live() ? live()->agents() : 0;
     };
 
     m_metrics =
@@ -545,7 +545,11 @@ void FleetServer::makeCare()
 {
     const auto onCareChanged = [this](std::initializer_list<std::string> topics)
     {
-        m_live->changed(topics);
+        if (live())
+        {
+            live()->changed(topics);
+        }
+
         m_alerts->lookAgain();
     };
 
@@ -554,7 +558,10 @@ void FleetServer::makeCare()
 
     const auto onHelpChanged = [this]
     {
-        m_live->helpChanged();
+        if (live())
+        {
+            live()->helpChanged();
+        }
     };
 
     m_help = std::make_unique<HelpDesk>(*m_stores.db, *m_stores.audit, onHelpChanged, m_opt.retention.helpDays);
@@ -566,14 +573,14 @@ void FleetServer::makeAlerts()
 
     const auto isConnected = [this](const std::string& machine)
     {
-        return m_live && !m_live->transportOf(machine).empty();
+        return live() && !live()->transportOf(machine).empty();
     };
 
     const auto onAlertsChanged = [this]
     {
-        if (m_live)
+        if (live())
         {
-            m_live->changed({ "alerts" });
+            live()->changed({ "alerts" });
         }
     };
 
@@ -649,9 +656,9 @@ void FleetServer::exclusivelyThenRecheck(const std::function<void()>& work)
         work();
         m_door.recheckDesktops();
 
-        if (m_live && !m_stopping)
+        if (live())
         {
-            m_live->recheck();
+            live()->recheck();
         }
     };
 

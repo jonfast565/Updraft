@@ -308,7 +308,15 @@ public:
             };
 
             client.request("POST", "/admin/session/password", "{}", onPassword);
-            UPDRAFT_TRY(waiting, 20000);
+
+            const auto isWaiting = [&]
+            {
+                const std::lock_guard lock(server.mutex());
+
+                return waiting != nullptr;
+            };
+
+            UPDRAFT_TRY(isWaiting(), 20000);
 
             int list = 0;
 
@@ -320,7 +328,13 @@ public:
             client.request("GET", "/admin/machines", {}, onList);
             UPDRAFT_TRY(list == 401, 20000);
             UPDRAFT_COMPARE(ended, 0);
-            answer(waiting, changed ? 200 : 503);
+
+            const auto answerAtLast = [&, status = changed ? 200 : 503]
+            {
+                answer(waiting, status);
+            };
+
+            server.run(answerAtLast);
             UPDRAFT_TRY(done, 20000);
             UPDRAFT_COMPARE(ended, changed ? 0 : 1);
             UPDRAFT_COMPARE(client.token(), std::string(changed ? "new" : "old"));

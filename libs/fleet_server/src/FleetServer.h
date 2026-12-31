@@ -198,6 +198,9 @@ private:
     // For the accounts' workers: what they do may end sessions that desktops and live lines go by.
     void exclusivelyThenRecheck(const std::function<void()>& work);
     bool openStores(std::string* err);
+
+    LiveChannel* live() const { return m_stopping ? nullptr : m_live.get(); } // under m_lock
+
     void makeCare();
     void makeAlerts();
     bool sayReady(std::string* err) const;

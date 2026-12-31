@@ -35,7 +35,10 @@ FakeGitHub::FakeGitHub()
           }))
 {}
 
-FakeGitHub::~FakeGitHub() = default;
+FakeGitHub::~FakeGitHub()
+{
+    m_server.reset(); // first: its thread uses the rest
+}
 
 bool FakeGitHub::start()
 {

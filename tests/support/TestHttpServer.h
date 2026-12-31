@@ -3,7 +3,7 @@
 // | Description: A small HTTP server whose handler writes each reply itself, to pace, cut short or   |
 // |              stall it.                                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A small HTTP/1.1 server for the fakes (FakeGitHub, StaticHost): one request per connection, read and checked by
@@ -82,6 +82,9 @@ public:
     TestHttpServer& operator=(const TestHttpServer&) = delete;
 
     bool start(); // 127.0.0.1 on a free port
+
+    // Runs it on the server's thread, where what is done with a connection belongs.
+    void run(std::function<void()> work) { m_loop.post(std::move(work)); }
 
     std::uint16_t port() const { return m_port; }
 

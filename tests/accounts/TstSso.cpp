@@ -159,7 +159,18 @@ class TstSso
             REQUIRE(none);
         }
 
-        std::size_t accountCount() { return s.server().accounts().store().all().size(); }
+        std::size_t accountCount()
+        {
+            std::size_t count = 0;
+
+            const auto countAccounts = [&]
+            {
+                count = s.server().accounts().store().all().size();
+            };
+
+            s.server().exclusively(countAccounts);
+            return count;
+        }
     };
 
 public:

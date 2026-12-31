@@ -2,7 +2,7 @@
 // | File:        Rig.h                                                                               |
 // | Description: Both ends of a terminal session over a relay in one process, on a made-up machine.  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Shells.h"
@@ -22,6 +22,7 @@
 
 #include <doctest/doctest.h>
 
+#include <atomic>
 #include <cmath>
 #include <condition_variable>
 #include <mutex>
@@ -52,7 +53,7 @@ public:
     // empty: all
     std::vector<live::Transport> hostVia = test::RelayVia::of(true);
     std::vector<live::Transport> viewerVia = test::RelayVia::of(false);
-    bool consume = true; // false: the console falls behind
+    std::atomic<bool> consume = true; // false: the console falls behind
 
     std::mutex lock; // what both sides said, under one lock
     std::string output;

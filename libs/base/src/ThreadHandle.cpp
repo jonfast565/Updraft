@@ -16,11 +16,42 @@ void ThreadHandle::askToStop()
 
 void ThreadHandle::wait()
 {
-    if (!isCurrent() && started())
+    if (isCurrent())
     {
-        m_thread.join();
-        m_id = std::thread::id();
+        return;
     }
+
+    std::unique_lock lock(m_lock);
+
+    if (m_thread.joinable())
+    {
+        std::thread ending = std::move(m_thread);
+
+        m_isEnding = true;
+
+        lock.unlock();
+        ending.join();
+        lock.lock();
+
+        m_isEnding = false;
+        m_id = std::thread::id();
+        m_wake.notify_all();
+        return;
+    }
+
+    const auto hasEnded = [this]
+    {
+        return !m_isEnding;
+    };
+
+    m_wake.wait(lock, hasEnded);
+}
+
+bool ThreadHandle::started() const
+{
+    const std::lock_guard lock(m_lock);
+
+    return m_thread.joinable() || m_isEnding;
 }
 
 void ThreadHandle::stop()
@@ -42,7 +73,9 @@ void ThreadHandle::wakeUp()
 
 void ThreadHandle::letGo()
 {
-    if (started())
+    const std::lock_guard lock(m_lock);
+
+    if (m_thread.joinable()) // else somebody waits for it, and gets it
     {
         m_thread.detach();
     }

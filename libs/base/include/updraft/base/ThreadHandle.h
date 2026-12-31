@@ -35,7 +35,6 @@ public:
     void start(Work work)
     {
         wait();
-        m_stop = false;
 
         auto run = [this, work = std::move(work)]() mutable
         {
@@ -43,18 +42,21 @@ public:
             work();
         };
 
+        const std::lock_guard lock(m_lock); // the thread may run, and be waited for, before this has returned
+
+        m_stop = false;
         m_thread = std::thread(std::move(run));
     }
 
     void askToStop(); // returns at once, and wakes sleepFor()
-    void wait();      // until the work is done; does nothing when the thread itself calls it
+    void wait();      // until the work is done, whoever else waits; does nothing when the thread itself calls it
     void stop();      // asks, then waits
 
     void wakeUp(); // ends waitForWake(), or the next one if it isn't waiting now
 
     void letGo(); // called by the thread itself: it goes on without the handle, and must not use it any more
 
-    bool started() const { return m_thread.joinable(); } // and nobody has waited for it yet
+    bool started() const; // and nobody has waited until it was done
 
     bool isCurrent() const { return m_id == std::this_thread::get_id(); }
 
@@ -65,10 +67,11 @@ public:
     bool waitForWake(std::chrono::milliseconds longest); // likewise
 
 private:
-    std::thread m_thread;
+    std::thread m_thread;    // with m_lock, and so are the next two
+    bool m_isEnding = false; // somebody waits for it, and has taken it out of m_thread
+    bool m_woken = false;
     std::atomic<std::thread::id> m_id{}; // set by the thread, which may ask before start() returned
     std::atomic<bool> m_stop{ false };
-    bool m_woken = false; // with m_lock
     mutable std::mutex m_lock;
     mutable std::condition_variable m_wake;
 };

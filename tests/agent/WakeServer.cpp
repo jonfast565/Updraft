@@ -14,11 +14,11 @@ using namespace updraft;
 
 std::future<test::Fetch::Answer> WakeServer::wait(const base::Json& body, int ms) const
 {
-    auto work = [this, text = body.dump(), ms]
+    auto work = [at = url() + "/v1/live", text = body.dump(), ms]
     {
         io::HttpRequest request;
         request.method = "POST";
-        request.url = url() + "/v1/live";
+        request.url = at;
         request.body = text;
 
         return test::Fetch::run(std::move(request), ms);

@@ -196,10 +196,10 @@ public:
         const auto takeReport = [&]
         {
             answer = s.m_machineDoor->takeReports(machine, sent);
+            s.m_live->reported(machine, sent);
         };
 
         s.exclusively(takeReport);
-        s.m_live->reported(machine, sent);
         return answer;
     }
 
