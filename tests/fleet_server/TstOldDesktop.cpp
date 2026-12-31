@@ -394,7 +394,7 @@ class TstOldDesktop
         {
             m_console.lighter = true;
 
-            m_console.pointer = [this](const std::string& what)
+            m_console.pointer = [](const std::string& what)
             {
                 say("pointer " + what);
             };
