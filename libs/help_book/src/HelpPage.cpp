@@ -1,6 +1,7 @@
 #include "updraft/help_book/HelpPage.h"
 
 #include "Sink.h"
+#include "updraft/base/Text.h"
 
 #include <md4c-html.h>
 #include <regex>
@@ -55,30 +56,7 @@ std::string HelpPage::ascii(std::string_view html)
 
 std::string HelpPage::escaped(std::string_view text)
 {
-    std::string out;
-
-    for (const char c : text)
-    {
-        switch (c)
-        {
-        case '&':
-            out += "&amp;";
-            break;
-        case '<':
-            out += "&lt;";
-            break;
-        case '>':
-            out += "&gt;";
-            break;
-        case '"':
-            out += "&quot;";
-            break;
-        default:
-            out += c;
-        }
-    }
-
-    return ascii(out);
+    return ascii(base::Text::escaped(text));
 }
 
 std::string HelpPage::summary(std::string_view article)

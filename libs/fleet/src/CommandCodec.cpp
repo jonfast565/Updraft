@@ -238,132 +238,6 @@ bool CommandCodec::readLicense(const Json& o, Command* c, std::string* why)
     return true;
 }
 
-// The "netboot" list of a netboot command: required there (an empty list clears the profiles), refused elsewhere.
-bool CommandCodec::readNetboot(const Json& o, Command* c, std::string* why)
-{
-    const bool netboot = c->action == CommandAction::Netboot;
-
-    if (!o.contains("netboot"))
-    {
-        return !netboot || ScriptReader::refuse(why, "netboot needs its list of profiles");
-    }
-
-    if (!netboot)
-    {
-        return ScriptReader::refuse(why, "netboot belongs to the netboot action");
-    }
-
-    return Netboot::read(o["netboot"], &c->netboot, why);
-}
-
-// The "packages" object of a packages command: required there, refused elsewhere.
-bool CommandCodec::readPackages(const Json& o, Command* c, std::string* why)
-{
-    const bool packages = c->action == CommandAction::Packages;
-
-    if (!o.contains("packages"))
-    {
-        return !packages || ScriptReader::refuse(why, "packages needs an op and its packages");
-    }
-
-    if (!packages)
-    {
-        return ScriptReader::refuse(why, "packages belongs to the packages action");
-    }
-
-    return Packages::read(o["packages"], &c->packages, why);
-}
-
-// The "vms" list of a vm command: required there, refused elsewhere.
-bool CommandCodec::readVms(const Json& o, Command* c, std::string* why)
-{
-    const bool vm = c->action == CommandAction::Vm;
-
-    if (!o.contains("vms"))
-    {
-        return !vm || ScriptReader::refuse(why, "vm needs its list of virtual machines");
-    }
-
-    if (!vm)
-    {
-        return ScriptReader::refuse(why, "vms belongs to the vm action");
-    }
-
-    return Vms::read(o["vms"], &c->vms, why);
-}
-
-// The "collect" object of a collect command: required there, refused elsewhere.
-bool CommandCodec::readCollect(const Json& o, Command* c, std::string* why)
-{
-    const bool collect = c->action == CommandAction::Collect;
-
-    if (!o.contains("collect"))
-    {
-        return !collect || ScriptReader::refuse(why, "collect needs its names and a key");
-    }
-
-    if (!collect)
-    {
-        return ScriptReader::refuse(why, "collect belongs to the collect action");
-    }
-
-    return Collect::read(o["collect"], &c->collect, why);
-}
-
-// The "wake" object of a wake command: required there, refused elsewhere.
-bool CommandCodec::readWake(const Json& o, Command* c, std::string* why)
-{
-    const bool wake = c->action == CommandAction::Wake;
-
-    if (!o.contains("wake"))
-    {
-        return !wake || ScriptReader::refuse(why, "wake needs its hardware addresses");
-    }
-
-    if (!wake)
-    {
-        return ScriptReader::refuse(why, "wake belongs to the wake action");
-    }
-
-    return Wake::read(o["wake"], &c->wake, why);
-}
-
-// The "message" object of a message command: required there, refused elsewhere.
-bool CommandCodec::readMessage(const Json& o, Command* c, std::string* why)
-{
-    const bool message = c->action == CommandAction::Message;
-
-    if (!o.contains("message"))
-    {
-        return !message || ScriptReader::refuse(why, "message needs a title and a text");
-    }
-
-    if (!message)
-    {
-        return ScriptReader::refuse(why, "message belongs to the message action");
-    }
-
-    return UserMessage::read(o["message"], &c->message, why);
-}
-
-// The "local_account" object of a local-account command: required there, refused elsewhere.
-bool CommandCodec::readLocalAccount(const Json& o, Command* c, std::string* why)
-{
-    const bool account = c->action == CommandAction::LocalAccount;
-
-    if (!o.contains("local_account"))
-    {
-        return !account || ScriptReader::refuse(why, "local-account needs an account and what to do with it");
-    }
-
-    if (!account)
-    {
-        return ScriptReader::refuse(why, "local_account belongs to the local-account action");
-    }
-
-    return AccountChange::read(o["local_account"], &c->localAccount, why);
-}
-
 // The "schedule" of a run-script command, which may have none; refused elsewhere.
 bool CommandCodec::readSchedule(const Json& o, Command* c, std::string* why)
 {
@@ -496,6 +370,41 @@ Json CommandCodec::fetchJson(const Fetch& f)
     return json.set("name", f.name).set("url", f.url).set("sha256", f.sha256).set("size", f.size);
 }
 
+// The object that belongs to one action: required there, refused elsewhere.
+template <class T>
+bool CommandCodec::readPart(const Json& o, const char* name, const char* needs, CommandAction action, T Command::* part,
+                            Command* c, std::string* why)
+{
+    const bool wanted = c->action == action;
+
+    if (!o.contains(name))
+    {
+        return !wanted || ScriptReader::refuse(why, needs);
+    }
+
+    if (!wanted)
+    {
+        return ScriptReader::refuse(why, std::string(name) + " belongs to the " + actionName(action) + " action");
+    }
+
+    return T::read(o[name], &(c->*part), why);
+}
+
+bool CommandCodec::readParts(const Json& o, Command* c, std::string* why)
+{
+    using A = CommandAction;
+    using C = Command;
+
+    return readPart(o, "netboot", "netboot needs its list of profiles", A::Netboot, &C::netboot, c, why) &&
+           readPart(o, "packages", "packages needs an op and its packages", A::Packages, &C::packages, c, why) &&
+           readPart(o, "vms", "vm needs its list of virtual machines", A::Vm, &C::vms, c, why) && readJob(o, c, why) &&
+           readPart(o, "collect", "collect needs its names and a key", A::Collect, &C::collect, c, why) &&
+           readPart(o, "wake", "wake needs its hardware addresses", A::Wake, &C::wake, c, why) &&
+           readPart(o, "message", "message needs a title and a text", A::Message, &C::message, c, why) &&
+           readPart(o, "local_account", "local-account needs an account and what to do with it", A::LocalAccount,
+                    &C::localAccount, c, why);
+}
+
 bool CommandCodec::readAction(const Json& o, Command* c, std::string* why)
 {
     const auto action = CommandCodec::actionFromName(o["action"].asString());
@@ -511,9 +420,7 @@ bool CommandCodec::readAction(const Json& o, Command* c, std::string* why)
     c->overrideWindow = o["override_window"].asBool(false);
 
     if (!readLicense(o, c, why) || !ScriptReader::read(o, c, why) || !FetchReader::read(o, c, why) ||
-        !readNetboot(o, c, why) || !readPackages(o, c, why) || !readVms(o, c, why) || !readJob(o, c, why) ||
-        !readCollect(o, c, why) || !readWake(o, c, why) || !readMessage(o, c, why) || !readLocalAccount(o, c, why) ||
-        !readSchedule(o, c, why) || !readDesktop(o, c, why))
+        !readParts(o, c, why) || !readSchedule(o, c, why) || !readDesktop(o, c, why))
     {
         return false;
     }

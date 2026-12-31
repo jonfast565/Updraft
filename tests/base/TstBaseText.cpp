@@ -16,6 +16,22 @@ using updraft::base::Text;
 class TstBaseText
 {
 public:
+    void plainNamesAndEscapes()
+    {
+        REQUIRE(Text::isPlainSmall("a-b_9", 5, "-_"));
+        REQUIRE(!Text::isPlainSmall("A", 5, "-_"));
+        REQUIRE(!Text::isPlainSmall("", 5, "-_"));
+        REQUIRE(!Text::isPlainSmall("abcdef", 5, "-_"));
+        REQUIRE(Text::isPlain("A.b", 5, "."));
+        REQUIRE(!Text::isPlain("a b", 5, "."));
+        REQUIRE(!Text::isPlain("\xc3\xa4", 5, "."));
+        REQUIRE(!Text::isPlain(std::string_view("a\0", 2), 5, "."));
+        UPDRAFT_COMPARE(Text::escaped("<a b=\"'&\">"), std::string("&lt;a b=&quot;&#39;&amp;&quot;&gt;"));
+        UPDRAFT_COMPARE(Text::windowsArgument("%1"), std::string("%1"));
+        UPDRAFT_COMPARE(Text::windowsArgument("%1", "%"), std::string("\"%1\""));
+        UPDRAFT_COMPARE(Text::windowsArgument("a b\\"), std::string("\"a b\\\\\""));
+    }
+
     void registryKeysAreWrittenOneWay()
     {
         using updraft::base::RegistryKey;
@@ -282,6 +298,7 @@ private:
     }
 };
 
+UPDRAFT_CASE(TstBaseText, plainNamesAndEscapes)
 UPDRAFT_CASE(TstBaseText, registryKeysAreWrittenOneWay)
 UPDRAFT_CASE(TstBaseText, splitAndReplace)
 UPDRAFT_CASE(TstBaseText, shellQuote)

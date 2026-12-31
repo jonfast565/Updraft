@@ -798,6 +798,23 @@ bool ConsoleCore::sendsAtOnce(const fleet::Command& c)
     return harmless(c) && !needsTwo(c.action) && ring.approver() && ring.approvalKey().ok();
 }
 
+void ConsoleCore::controlFitting(int op, const QList<QJsonObject>& jobs)
+{
+    using Op = fleet::JobControl::Op;
+    const Op which = Op(op);
+
+    const bool known = which == Op::Stop || which == Op::Pause || which == Op::Resume;
+    if (!known || !operatorOrSay())
+    {
+        return;
+    }
+
+    if (const auto fit = JobControls::fit(which, jobs); !fit.isEmpty())
+    {
+        controlJobs(which, fit);
+    }
+}
+
 void ConsoleCore::requestPicture(const QString& machine, const QString& vm)
 {
     fleet::CommandTarget target;

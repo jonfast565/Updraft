@@ -38,6 +38,13 @@ std::string Time::toIso(TimePoint t, bool withMillis)
     return text + 'Z';
 }
 
+std::optional<TimePoint> Time::parseOwn(std::string_view text)
+{
+    const auto time = parseIso(text);
+
+    return time && toIso(*time) == text ? time : std::nullopt;
+}
+
 std::optional<TimePoint> Time::parseIso(std::string_view s)
 {
     LocalDateTime written; // as in the text, whatever its offset

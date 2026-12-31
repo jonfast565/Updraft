@@ -884,17 +884,7 @@ QString SchedulesDesk::note() const
 
 void SchedulesDesk::act(int op)
 {
-    const Op which = Op(op);
-
-    if (std::find(std::begin(kOps), std::end(kOps), which) == std::end(kOps) || !m_core->operatorOrSay())
-    {
-        return;
-    }
-
-    if (const auto fit = JobControls::fit(which, jobs()); !fit.isEmpty())
-    {
-        m_core->controlJobs(which, fit);
-    }
+    m_core->controlFitting(op, jobs());
 }
 
 void SchedulesDesk::sendAgain()

@@ -3,7 +3,7 @@
 // | Description: Turns preprocessed script lines into a program, collecting errors and bounding size |
 // |              and nesting.                                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Cond.h"
@@ -236,6 +236,9 @@ private:
 
     void requiresDirective(const Line& l, const Words& t);
 
+    using TakeFlag = std::function<bool(const Word& flag, const std::string& name, const Word& value)>;
+    bool flagsWithValues(const Line& l, const Words& t, std::size_t from, std::vector<std::string>* pos,
+                         const TakeFlag& take);
     bool requiresFlags(const Line& l, const Words& t, RequirementIR* r, std::vector<std::string>* pos);
 
     bool requiresOs(const Line& l, const Words&, const std::vector<std::string>& pos, RequirementIR* r);

@@ -4,4 +4,4 @@ updraft_add_library(help_book
   SOURCES include/updraft/help_book/ChmProject.h include/updraft/help_book/HelpPage.h include/updraft/help_book/WebBook.h include/updraft/help_book/WinHelpProject.h
           src/ChmProject.cpp src/HelpPage.cpp src/WebBook.cpp src/RtfWriter.cpp src/RtfWriter.h src/WinHelpProject.cpp
   PUBLIC_LIBS Updraft::help
-  PRIVATE_LIBS md4c::md4c-html)
+  PRIVATE_LIBS Updraft::base md4c::md4c-html)

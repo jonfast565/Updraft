@@ -3,7 +3,7 @@
 // | Description: The console without its window: who is signed in, whose signatures count, what      |
 // |              waits for a second signature, and every request that changes something.             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/Rights.h"
@@ -107,6 +107,8 @@ public:
     // The jobs one by one, on every machine: "Stop 3 jobs:\nScript (bash) on Lab host\n...". One question for all of
     // them.
     void controlJobs(fleet::JobControl::Op op, const QList<QJsonObject>& jobs);
+    // The same for those of them that it makes sense for; `op` as a window has it, so any number.
+    void controlFitting(int op, const QList<QJsonObject>& jobs);
     void requestPicture(const QString& machine, const QString& vm);
     void changeAccount(const QString& machine, const fleet::AccountChange& change);
     // `then` runs once there is a key, and not at all when nothing is to be approved.

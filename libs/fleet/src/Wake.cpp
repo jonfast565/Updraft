@@ -1,5 +1,7 @@
 #include "updraft/fleet/Wake.h"
 
+#include "updraft/base/Text.h"
+
 #include <algorithm>
 
 namespace updraft::fleet
@@ -45,13 +47,7 @@ bool Wake::validMac(std::string_view mac)
 
 bool Wake::validNetwork(std::string_view name)
 {
-    const auto plain = [](char c)
-    {
-        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' ||
-               c == '-';
-    };
-
-    return !name.empty() && name.size() <= 40 && std::all_of(name.begin(), name.end(), plain);
+    return base::Text::isPlain(name, 40, "._-");
 }
 
 bool Wake::read(const Json& o, Wake* out, std::string* why)

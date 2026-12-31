@@ -415,32 +415,10 @@ bool Strings::readsTheSame(const std::string& line)
 }
 
 // As CommandLineToArgvW undoes it.
+// "%1": what it becomes may have spaces
 std::string Strings::windowsWord(const std::string& word)
 {
-    // "%1": what it becomes may have spaces
-    if (!word.empty() && word.find_first_of(" \t\n\v\"%") == std::string::npos)
-    {
-        return word;
-    }
-
-    std::string out = "\"";
-    std::size_t slashes = 0;
-
-    for (const char c : word)
-    {
-        if (c == '\\')
-        {
-            ++slashes;
-            continue;
-        }
-
-        out.append(c == '"' ? slashes * 2 + 1 : slashes, '\\');
-        slashes = 0;
-        out += c;
-    }
-
-    out.append(slashes * 2, '\\');
-    return out + '"';
+    return base::Text::windowsArgument(word, "%");
 }
 
 std::string Strings::windowsCommand(const std::string& line)

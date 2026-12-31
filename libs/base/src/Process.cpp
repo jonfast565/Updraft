@@ -251,29 +251,7 @@ std::string Process::windowsCommandLine(const std::vector<std::string>& args)
 
 std::string Process::windowsArgument(const std::string& argument)
 {
-    if (!argument.empty() && argument.find_first_of(" \t\n\v\"") == std::string::npos)
-    {
-        return argument;
-    }
-
-    std::string text = "\"";
-    std::size_t slashes = 0;
-
-    for (const char ch : argument)
-    {
-        if (ch == '\\')
-        {
-            ++slashes;
-            continue;
-        }
-
-        text.append(ch == '"' ? slashes * 2 + 1 : slashes, '\\');
-        slashes = 0;
-        text += ch;
-    }
-
-    text.append(slashes * 2, '\\'); // before the closing quote, backslashes must be doubled
-    return text + "\"";
+    return Text::windowsArgument(argument);
 }
 
 std::vector<std::string> Process::arguments(int argc, char** argv)

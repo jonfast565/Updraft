@@ -443,9 +443,11 @@ void Compiler::requiresDirective(const Line& l, const Words& t)
     }
 }
 
-bool Compiler::requiresFlags(const Line& l, const Words& t, RequirementIR* r, std::vector<std::string>* pos)
+// Every flag here has a value; what is no flag goes to `pos`.
+bool Compiler::flagsWithValues(const Line& l, const Words& t, std::size_t from, std::vector<std::string>* pos,
+                               const TakeFlag& take)
 {
-    for (std::size_t i = 2; i < t.size(); ++i)
+    for (std::size_t i = from; i < t.size(); ++i)
     {
         if (t[i].startsQuoted || !t[i].text.starts_with('/'))
         {
@@ -453,16 +455,26 @@ bool Compiler::requiresFlags(const Line& l, const Words& t, RequirementIR* r, st
             continue;
         }
 
-        const std::string fl = T::lower(t[i].text);
-
         if (i + 1 >= t.size())
         {
             err(l, t[i], T::fmt("%1 needs a value", { t[i].text }));
             return false;
         }
 
-        const Word& word = t[++i];
+        const Word& flag = t[i];
+        if (!take(flag, T::lower(flag.text), t[++i]))
+        {
+            return false;
+        }
+    }
 
+    return true;
+}
+
+bool Compiler::requiresFlags(const Line& l, const Words& t, RequirementIR* r, std::vector<std::string>* pos)
+{
+    const auto take = [&](const Word& flag, const std::string& fl, const Word& word)
+    {
         if (fl == "/dir" && r->kind == "diskspace")
         {
             r->dir = word.text;
@@ -485,7 +497,7 @@ bool Compiler::requiresFlags(const Line& l, const Words& t, RequirementIR* r, st
         }
         else
         {
-            err(l, t[i - 1], T::fmt("Requires %1 has no flag %2", { r->kind, t[i - 1].text }));
+            err(l, flag, T::fmt("Requires %1 has no flag %2", { r->kind, flag.text }));
             return false;
         }
 
@@ -494,9 +506,11 @@ bool Compiler::requiresFlags(const Line& l, const Words& t, RequirementIR* r, st
             err(l, word, T::fmt("Requires %1 must be literal", { fl }));
             return false;
         }
-    }
 
-    return true;
+        return true;
+    };
+
+    return flagsWithValues(l, t, 2, pos, take);
 }
 
 bool Compiler::requiresOs(const Line& l, const Words&, const std::vector<std::string>& pos, RequirementIR* r)
@@ -749,24 +763,8 @@ void Compiler::activationDirective(const Line& l, const Words& t)
 
 bool Compiler::activationFlags(const Line& l, const Words& t, ActivationIR* a, std::vector<std::string>* pos)
 {
-    for (std::size_t i = 1; i < t.size(); ++i)
+    const auto take = [&](const Word& flag, const std::string& fl, const Word& word)
     {
-        if (t[i].startsQuoted || !t[i].text.starts_with('/'))
-        {
-            pos->push_back(t[i].text);
-            continue;
-        }
-
-        const std::string fl = T::lower(t[i].text);
-
-        if (i + 1 >= t.size())
-        {
-            err(l, t[i], T::fmt("%1 needs a value", { t[i].text }));
-            return false;
-        }
-
-        const Word& word = t[++i];
-
         if (Strings::hasVariables(word.text))
         {
             err(l, word, T::fmt("Activation %1 must be literal", { fl }));
@@ -777,16 +775,13 @@ bool Compiler::activationFlags(const Line& l, const Words& t, ActivationIR* a, s
 
         if (result == FlagResult::Unknown)
         {
-            err(l, t[i - 1], T::fmt("unknown Activation flag '%1'", { t[i - 1].text }));
+            err(l, flag, T::fmt("unknown Activation flag '%1'", { flag.text }));
         }
 
-        if (result != FlagResult::Ok)
-        {
-            return false;
-        }
-    }
+        return result == FlagResult::Ok;
+    };
 
-    return true;
+    return flagsWithValues(l, t, 1, pos, take);
 }
 
 Compiler::FlagResult Compiler::activationFlag(const Line& l, const std::string& fl, const Word& v, ActivationIR* a)

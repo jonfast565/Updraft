@@ -5,6 +5,7 @@ add_library(updraft_fleet_server STATIC
   src/AbilityStore.h
   src/AccountsApi.cpp
   src/AccountsApi.h
+  src/LastReports.h
   src/AccountStore.cpp
   src/AccountStore.h
   src/AdminTermStore.cpp

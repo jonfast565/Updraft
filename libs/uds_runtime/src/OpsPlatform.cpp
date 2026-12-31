@@ -241,13 +241,7 @@ OpOutcome opCreateShortcut(OpEnv& env, const OpArgs& a)
 // [A-Za-z0-9._-]{1,64}
 bool validEntryId(const std::string& id)
 {
-    const auto matches = [](char c)
-    {
-        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '_' ||
-               c == '-';
-    };
-
-    return !id.empty() && id.size() <= 64 && std::all_of(id.begin(), id.end(), matches);
+    return base::Text::isPlain(id, 64, "._-");
 }
 
 OpOutcome windowsUninstallEntry(OpEnv& env, const OpArgs& a)

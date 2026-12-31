@@ -3,7 +3,7 @@
 // | Description: Fills in what a publisher should not type by hand (id, serial, times) and checks    |
 // |              the rest, so the console and `updraftctl fleet push` make the same commands.        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -95,6 +95,17 @@ public:
     static std::int64_t highestSerial(const base::Json& commands, std::string_view account, std::int64_t ceiling);
 
 private:
+    struct Refusal
+    {
+        std::string before; // the parser's reason
+        std::string after;
+    };
+
+    template <class T>
+    static BuiltCommand buildPart(CommandAction action, T Command::* part, const T& given, const Refusal& words,
+                                  const CommandTarget& target, base::TimePoint now, std::int64_t lastSerial,
+                                  int validForMinutes);
+    static CommandTarget only(const std::string& machine);
     static BuiltCommand refuse(std::string why);
     static std::string fillAction(Command& c, std::string_view product, std::string_view version, bool overrideWindow,
                                   std::string_view acceptLicense);

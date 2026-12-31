@@ -2,6 +2,7 @@
 
 #include "updraft/accounts/KeyScopes.h"
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 #include "Word.h"
 
@@ -46,33 +47,7 @@ constexpr Word kWords[] =
 
 std::string OAuthPages::text(const std::string& s)
 {
-    std::string out;
-
-    for (const char c : s)
-    {
-        switch (c)
-        {
-        case '&':
-            out += "&amp;";
-            break;
-        case '<':
-            out += "&lt;";
-            break;
-        case '>':
-            out += "&gt;";
-            break;
-        case '"':
-            out += "&quot;";
-            break;
-        case '\'':
-            out += "&#39;";
-            break;
-        default:
-            out += c;
-        }
-    }
-
-    return out;
+    return updraft::base::Text::escaped(s);
 }
 
 const std::string& OAuthPages::style()

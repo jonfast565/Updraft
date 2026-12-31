@@ -75,12 +75,7 @@ const std::vector<std::string>& SystemItems::systems()
 
 bool SystemItems::validName(std::string_view n)
 {
-    const auto matches = [](char c)
-    {
-        return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
-    };
-
-    return !n.empty() && n.size() <= 40 && std::all_of(n.begin(), n.end(), matches);
+    return base::Text::isPlainSmall(n, 40, "-_");
 }
 
 std::string SystemItems::pathProblem(std::string_view system, std::string_view path)

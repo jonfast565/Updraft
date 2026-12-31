@@ -5,6 +5,7 @@
 #include "updraft/base/Environment.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
+#include "updraft/base/Text.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -311,18 +312,6 @@ std::string SessionHelper::prepare(const std::string& ipcName, bool on)
         return on ? "the Updraft app is not installed beside the agent" : "";
     }
 
-    const auto escaped = [](const std::string& s)
-    {
-        std::string out;
-
-        for (const char c : s)
-        {
-            out += c == '&' ? "&amp;" : c == '<' ? "&lt;" : c == '>' ? "&gt;" : std::string(1, c);
-        }
-
-        return out;
-    };
-
     std::string text =
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
         "<plist version=\"1.0\"><dict>\n<key>Label</key><string>com.updraft.desk</string>\n<key>ProgramArguments</key><array>";
@@ -333,7 +322,7 @@ std::string SessionHelper::prepare(const std::string& ipcName, bool on)
              passFile(ipcName), std::string("--wait"), std::string("yes")
          })
     {
-        text += "<string>" + escaped(a) + "</string>";
+        text += "<string>" + base::Text::escaped(a) + "</string>";
     }
 
     text +=

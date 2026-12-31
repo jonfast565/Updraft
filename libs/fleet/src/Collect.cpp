@@ -25,12 +25,7 @@ bool Collect::refuse(std::string* why, const char* text)
 // It becomes a folder name in the archive: no dots at the front, and nothing a path is made of.
 bool Collect::validName(std::string_view s)
 {
-    const auto plain = [](char c)
-    {
-        return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
-    };
-
-    return !s.empty() && s.size() <= 40 && std::all_of(s.begin(), s.end(), plain);
+    return base::Text::isPlainSmall(s, 40, "_-");
 }
 
 // Each once, all of them valid; a missing list is an empty one.

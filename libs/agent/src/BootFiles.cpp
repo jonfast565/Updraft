@@ -59,37 +59,6 @@ const KindFiles& filesOf(BootProfile::Kind k)
 
 }
 
-std::string BootFiles::xmlEscape(const std::string& text)
-{
-    std::string out;
-
-    for (const char c : text)
-    {
-        switch (c)
-        {
-        case '&':
-            out += "&amp;";
-            break;
-        case '<':
-            out += "&lt;";
-            break;
-        case '>':
-            out += "&gt;";
-            break;
-        case '"':
-            out += "&quot;";
-            break;
-        case '\'':
-            out += "&apos;";
-            break;
-        default:
-            out += c;
-        }
-    }
-
-    return out;
-}
-
 std::string BootFiles::crlf(const std::string& text)
 {
     return base::Text::replaceAll(text, "\n", "\r\n");
@@ -327,8 +296,8 @@ std::string BootFiles::filledIn(const NetbootConfig& c, const BootProfile& p, co
     {
         if (const auto it = values.find(placeholder.name); it != values.end())
         {
-            out =
-                base::Text::replaceAll(out, "{{" + it->first + "}}", p.windows() ? xmlEscape(it->second) : it->second);
+            out = base::Text::replaceAll(out, "{{" + it->first + "}}",
+                                         p.windows() ? base::Text::escaped(it->second) : it->second);
         }
     }
 

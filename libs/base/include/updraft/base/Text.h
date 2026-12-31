@@ -62,6 +62,13 @@ public:
 
     static bool contains(std::string_view s, std::string_view part) { return s.find(part) != std::string_view::npos; }
 
+    // Whether it is 1 to `most` characters: ASCII letters (small ones only), digits and `marks`.
+    static bool isPlain(std::string_view s, std::size_t most, std::string_view marks);
+    static bool isPlainSmall(std::string_view s, std::size_t most, std::string_view marks);
+    // For between tags and in attributes of HTML and XML.
+    static std::string escaped(std::string_view s);
+    // One argument of a Windows command line, quoted where it has to be, or where one of `also` is in it.
+    static std::string windowsArgument(std::string_view s, std::string_view also = {});
     static std::string join(const std::vector<std::string>& parts, std::string_view sep);
     static std::vector<std::string> split(std::string_view s, char sep); // keeps empty parts
     static std::vector<std::string> words(std::string_view s);           // what stands between spaces and tabs

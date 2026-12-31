@@ -49,9 +49,9 @@ bool CatalogReader::number(const base::Json& v, const std::string& what, std::in
 
 bool CatalogReader::time(const base::Json& v, const std::string& what, base::TimePoint* out)
 {
-    const auto iso = v.isString() ? base::Time::parseIso(v.asString()) : std::nullopt;
+    const auto iso = v.isString() ? base::Time::parseOwn(v.asString()) : std::nullopt;
 
-    if (!iso || base::Time::toIso(*iso) != v.asString())
+    if (!iso)
     {
         return no(what + " is not a time like 2026-12-23T12:00:00Z");
     }

@@ -3,7 +3,7 @@
 // | Description: UTC timestamps as ISO-8601 text, the form every Updraft document and database row   |
 // |              uses.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
@@ -28,6 +28,7 @@ public:
     static std::string toIso(TimePoint t, bool withMillis = false);
     // Accepts YYYY-MM-DDTHH:MM:SS[.fff](Z|+HH:MM|-HH:MM); nullopt on anything else, including impossible dates.
     static std::optional<TimePoint> parseIso(std::string_view text);
+    static std::optional<TimePoint> parseOwn(std::string_view text); // only as toIso() writes it
 
 private:
     // ".fff" from `*at` on, which moves past it; true also when there is none.

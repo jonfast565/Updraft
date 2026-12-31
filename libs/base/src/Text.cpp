@@ -178,6 +178,81 @@ std::string Text::lower(std::string_view ascii)
     return text;
 }
 
+bool Text::isPlainSmall(std::string_view s, std::size_t most, std::string_view marks)
+{
+    const auto fits = [marks](char c)
+    {
+        return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || marks.find(c) != std::string_view::npos;
+    };
+
+    return !s.empty() && s.size() <= most && std::all_of(s.begin(), s.end(), fits);
+}
+
+bool Text::isPlain(std::string_view s, std::size_t most, std::string_view marks)
+{
+    return isPlainSmall(lower(s), most, marks);
+}
+
+std::string Text::escaped(std::string_view s)
+{
+    std::string out;
+
+    for (const char c : s)
+    {
+        switch (c)
+        {
+        case '&':
+            out += "&amp;";
+            break;
+        case '<':
+            out += "&lt;";
+            break;
+        case '>':
+            out += "&gt;";
+            break;
+        case '"':
+            out += "&quot;";
+            break;
+        case '\'':
+            out += "&#39;";
+            break;
+        default:
+            out += c;
+        }
+    }
+
+    return out;
+}
+
+std::string Text::windowsArgument(std::string_view s, std::string_view also)
+{
+    const bool plain =
+        s.find_first_of(" \t\n\v\"") == std::string_view::npos && s.find_first_of(also) == std::string_view::npos;
+    if (!s.empty() && plain)
+    {
+        return std::string(s);
+    }
+
+    std::string out = "\"";
+    std::size_t slashes = 0;
+
+    for (const char c : s)
+    {
+        if (c == '\\')
+        {
+            ++slashes;
+            continue;
+        }
+
+        out.append(c == '"' ? slashes * 2 + 1 : slashes, '\\');
+        slashes = 0;
+        out += c;
+    }
+
+    out.append(slashes * 2, '\\'); // before the closing quote, backslashes must be doubled
+    return out + '"';
+}
+
 std::string Text::join(const std::vector<std::string>& parts, std::string_view sep)
 {
     std::string text;

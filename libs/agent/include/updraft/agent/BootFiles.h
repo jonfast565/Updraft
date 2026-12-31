@@ -4,7 +4,7 @@
 // |              installer answer files rendered from a profile. dnsmasq's are                       |
 // |              boot_net::DnsmasqConfig's.                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
@@ -61,7 +61,6 @@ public:
     static std::string macFromHyphens(std::string_view hexhyp); // 52-54-00-.. -> 52:54:00:.. ("" when not a MAC)
 
 private:
-    static std::string xmlEscape(const std::string& text);
     static std::string crlf(const std::string& text);
     static std::string shareHost(const std::string& unc);
     // The profile's own text with its placeholders replaced.
