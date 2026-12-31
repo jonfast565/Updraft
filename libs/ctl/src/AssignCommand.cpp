@@ -125,22 +125,9 @@ std::optional<int> AssignCommand::readArguments(const std::vector<std::string>& 
 {
     std::string why;
 
-    if (!line->parse(args, &why))
+    if (const auto code = FleetProfile::begin(line, args, kText))
     {
-        return bad(why);
-    }
-
-    if (line->helpRequested())
-    {
-        std::cout << kText << "\n" << line->helpText();
-        return kOk;
-    }
-
-    FleetProfile::fill(line);
-
-    if (!line->isSet("server"))
-    {
-        return bad("--server is needed");
+        return *code;
     }
 
     if (!FleetCommand::completeIds(line, { "machine", "except-machine" }, &why))

@@ -32,6 +32,25 @@ public:
         REQUIRE(!Url::sameOrigin(*Url::parse("https://h"), *Url::parse("https://h:8443")));
     }
 
+    void aPlainServerIsNothingElse()
+    {
+        for (const char* good : { "http://10.0.0.5:8071", "https://a.example", "https://a.example/" })
+        {
+            REQUIRE_MESSAGE(Url::parse(good)->isPlainServer(), good);
+        }
+
+        for (const char* bad :
+        {
+            "ftp://a.example", "http://me@a.example", "http://a.example/x", "http://a.example?q",
+            "http://a.example#f", "http://a.example:0"
+        })
+        {
+            const auto url = Url::parse(bad);
+
+            REQUIRE_MESSAGE(!(url && url->isPlainServer()), bad);
+        }
+    }
+
     void anAddressForACommand()
     {
         for (const char* good :
@@ -144,6 +163,7 @@ public:
 
 UPDRAFT_CASE(TstBaseUrl, refusesBadResolvedReferences)
 UPDRAFT_CASE(TstBaseUrl, rebuildsAndComparesOrigins)
+UPDRAFT_CASE(TstBaseUrl, aPlainServerIsNothingElse)
 UPDRAFT_CASE(TstBaseUrl, anAddressForACommand)
 UPDRAFT_CASE(TstBaseUrl, resolvesReferences)
 UPDRAFT_CASE(TstBaseUrl, readsAddressesStrictly)

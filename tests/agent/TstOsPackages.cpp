@@ -17,6 +17,7 @@
 #include "updraft/agent/PackageRunner.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
+#include "updraft/base/Platform.h"
 #include "updraft/base/ScratchDir.h"
 #include "updraft/base/Text.h"
 #include "updraft/model/Grant.h"
@@ -29,7 +30,6 @@
 #include "updraft/os_packages/Winget.h"
 #include "updraft/os_packages/Yum.h"
 #include "updraft/os_packages/Zypper.h"
-#include "updraft/vm_hosts/HyperVHost.h"
 
 #ifdef _WIN32
 #include <process.h>
@@ -676,7 +676,7 @@ public:
             options.environment = env;
 
             const auto result = base::Process::run(
-                HyperVHost::defaultPowerShell(),
+                base::Platform::powerShell(),
                 OsUpdates::powerShellArgs(
                     "$e = $null; [void][System.Management.Automation.PSParser]::Tokenize($env:UPDRAFT_TEST_SCRIPT, [ref]$e); if ($e.Count) { $e[0].Message; exit 1 }"),
                 options);
@@ -690,7 +690,7 @@ public:
     {
         base::Process::Options options;
         options.timeoutMs = 60000;
-        const auto result = base::Process::run(HyperVHost::defaultPowerShell(),
+        const auto result = base::Process::run(base::Platform::powerShell(),
                                                OsUpdates::powerShellArgs(OsUpdates::kWindowsWaiting), options);
         const PostureFact fact = OsUpdates::windowsWaiting(result.exitCode, result.output);
 
@@ -996,8 +996,7 @@ public:
             }
 
             options.environment = env;
-            return base::Process::run(HyperVHost::defaultPowerShell(), OsUpdates::powerShellArgs(script), options)
-                .output;
+            return base::Process::run(base::Platform::powerShell(), OsUpdates::powerShellArgs(script), options).output;
         };
 
         const auto pauseSays = [&](const std::string& pause, const std::string& ours)

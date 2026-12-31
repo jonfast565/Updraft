@@ -3,7 +3,7 @@
 // | Description: The settings of a machine that the fleet decides, by their names in agent.json      |
 // |              ("scripts.enabled").                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -79,6 +79,8 @@ public:
     static bool locked(std::string_view path, const std::vector<std::string>& locks);
 
 private:
+    static std::vector<std::string> packageManagers();
+
     static std::string walk(const base::Json& settings, const std::string& before,
                             const std::function<std::string(const SettingsSchema::Entry&, const base::Json&)>& each);
     static base::Json byName(const base::Json& below, base::Json value); // laid over it entry by entry

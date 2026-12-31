@@ -181,9 +181,7 @@ std::string SettingCheck::ipv4(const std::string& t)
 std::string SettingCheck::peer(const std::string& t)
 {
     const auto url = Url::parse(t);
-    const bool plain = url && (url->scheme() == "http" || url->scheme() == "https") && !url->host().empty() &&
-                       url->userInfo().empty() && (url->path().empty() || url->path() == "/") && !url->hasQuery() &&
-                       !url->hasFragment() && url->port() != 0;
+    const bool plain = url && url->isPlainServer();
 
     return plain ? "" : "An address like http://10.0.0.5:8071.";
 }

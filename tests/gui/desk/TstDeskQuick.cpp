@@ -17,6 +17,7 @@
 #include "updraft/desk_relay/RelayServer.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/RelayTicket.h"
+#include "updraft/fleet/SessionProof.h"
 #include "updraft/fleet_ui/DeskItem.h"
 #include "updraft/fleet_ui/DesktopDesk.h"
 #include "updraft/model/DocumentKind.h"

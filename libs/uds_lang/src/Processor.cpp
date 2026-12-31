@@ -146,9 +146,9 @@ std::optional<std::string> Processor::loadInclude(const std::string& fromName, c
         return std::nullopt;
     }
 
-    const std::string path = IncludePath::clean(
-        (IncludePath::isAbsolute(target) ? std::string() : IncludePath::folderOf(fromName) + "/") + target);
-    const std::string root = IncludePath::clean(opts.includeRoot);
+    const std::string path = base::Fs::cleanFromRoot(
+        (IncludePath::isAbsolute(target) ? std::string() : base::Fs::folderOf(fromName) + "/") + target);
+    const std::string root = base::Fs::cleanFromRoot(opts.includeRoot);
 
     if (opts.readFile)
     {

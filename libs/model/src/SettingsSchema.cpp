@@ -2,6 +2,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/model/AssignedSoftware.h"
+#include "updraft/model/Grant.h"
 #include "updraft/model/SystemItems.h"
 
 #include <algorithm>
@@ -26,6 +27,15 @@ bool under(std::string_view path, std::string_view group)
     return path.size() > group.size() && path.starts_with(group) && path[group.size()] == '.';
 }
 
+}
+
+std::vector<std::string> SettingsSchema::packageManagers()
+{
+    std::vector<std::string> all = Grant::managers();
+
+    all.insert(all.begin(), "auto");
+
+    return all;
 }
 
 const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
@@ -529,7 +539,7 @@ const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
             T::Choice,
             0,
             0,
-            { "auto", "apt", "dnf", "yum", "zypper", "brew", "winget", "pkgman" }
+            packageManagers()
         },
         {
             "os_packages.upgrade",

@@ -59,7 +59,7 @@ std::string Files::absoluteFolderOf(const std::string& path)
     const fs::path text = Fs::path(path);
     const std::string abs = text.is_absolute() ? path : Fs::utf8(fs::current_path(ec) / text);
 
-    return AtomicFile::folderOf(AtomicFile::cleanPath(abs));
+    return base::Fs::folderOf(base::Fs::cleanFromRoot(abs));
 }
 
 std::string Files::canonical(const std::string& p)
@@ -221,7 +221,7 @@ bool Files::isFile(const std::string& path)
 
 std::string Files::folderOf(const std::string& path)
 {
-    return AtomicFile::folderOf(path);
+    return base::Fs::folderOf(path);
 }
 
 std::string Files::fileName(const std::string& path)
@@ -233,7 +233,7 @@ std::vector<std::string> Files::missingDirs(const std::string& dir)
 {
     std::vector<std::string> chain;
 
-    std::string cur = AtomicFile::cleanPath(dir);
+    std::string cur = base::Fs::cleanFromRoot(dir);
     while (!cur.empty() && !exists(cur))
     {
         chain.insert(chain.begin(), cur);

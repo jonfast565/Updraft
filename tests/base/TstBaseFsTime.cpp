@@ -341,6 +341,13 @@ public:
             UPDRAFT_COMPARE(Fs::cleanPath(want), want);
         }
 
+        UPDRAFT_COMPARE(Fs::cleanFromRoot("/../../x/./y/.."), std::string("/x"));
+        UPDRAFT_COMPARE(Fs::cleanFromRoot("/.."), std::string("/"));
+        UPDRAFT_COMPARE(Fs::cleanFromRoot("../x"), std::string("../x"));
+        UPDRAFT_COMPARE(Fs::folderOf("/x"), std::string("/"));
+        UPDRAFT_COMPARE(Fs::folderOf("a/b/c"), std::string("a/b"));
+        UPDRAFT_COMPARE(Fs::folderOf("c"), std::string("."));
+
         const std::string here = Fs::cleanPath(Fs::utf8(std::filesystem::current_path().generic_u8string()));
 
         UPDRAFT_COMPARE(Fs::absolutePath("a/../b"), here + "/b");

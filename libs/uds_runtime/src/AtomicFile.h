@@ -2,7 +2,7 @@
 // | File:        AtomicFile.h                                                                        |
 // | Description: What QSaveFile did: write a sibling temp file, then rename it over the final name.  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Place.h"
@@ -57,12 +57,6 @@ public:
     {
         return fs::exists(targetStatus(p));
     } // follows links: a dangling one is missing
-
-    // QDir::cleanPath: '/' separated, no empty or "." parts, ".." folded where it can be, no trailing '/'.
-    static std::string cleanPath(std::string path);
-
-    // QFileInfo::path(): the folder part, "." when there is none.
-    static std::string folderOf(const std::string& path);
 
 private:
     static fs::file_status linkStatus(const std::string& p)

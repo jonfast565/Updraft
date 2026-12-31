@@ -210,23 +210,9 @@ CommandLine AccessKeysCommand::options()
 
 std::optional<int> AccessKeysCommand::readArguments(const std::vector<std::string>& args, CommandLine* line)
 {
-    std::string why;
-    if (!line->parse(args, &why))
+    if (const auto code = FleetProfile::begin(line, args, kText))
     {
-        return bad(why);
-    }
-
-    if (line->helpRequested())
-    {
-        std::cout << kText << "\n" << line->helpText();
-        return kOk;
-    }
-
-    FleetProfile::fill(line);
-
-    if (!line->isSet("server"))
-    {
-        return bad("--server is needed");
+        return *code;
     }
 
     if (line->isSet("make") && line->isSet("end"))

@@ -61,7 +61,6 @@ public:
     static const char* const kLook;
     static const char* const kList;
     static constexpr const char* kPrefix = "UPDRAFT_VM_";
-    static std::string defaultPowerShell();            // Windows' own, by its full path
     static Run powerShell(const std::string& program); // runs a script with the values in its environment
     static bool validSwitch(std::string_view name);    // 1 to 64 printable characters, no wildcards
 

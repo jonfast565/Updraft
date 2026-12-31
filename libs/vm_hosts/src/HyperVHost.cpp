@@ -120,18 +120,6 @@ std::string HyperVHost::withColons(const std::string& mac)
     return out;
 }
 
-std::string HyperVHost::defaultPowerShell()
-{
-    std::string root;
-
-    if (!base::Platform::envVar("SystemRoot", &root) || root.empty())
-    {
-        root = "C:\\Windows";
-    }
-
-    return root + "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
-}
-
 HyperVHost::Run HyperVHost::powerShell(const std::string& program)
 {
     return [program](const std::string& script, const Values& values)
@@ -347,7 +335,7 @@ std::string HyperVHost::snapshotsUnsupported() const
 std::shared_ptr<VmHost> HyperVHost::real(const VmSettings& settings, const std::function<bool()>&)
 {
     return std::make_shared<HyperVHost>(
-        powerShell(settings.powershell.empty() ? defaultPowerShell() : settings.powershell));
+        powerShell(settings.powershell.empty() ? base::Platform::powerShell() : settings.powershell));
 }
 
 // It reads its own format only, and no seed disk can be made for it.

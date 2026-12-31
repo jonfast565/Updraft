@@ -1,6 +1,7 @@
 #include "support/Test.h"
 #include "updraft/base/Checked.h"
 #include "updraft/base/Crypto.h"
+#include "updraft/base/RegistryKey.h"
 #include "updraft/base/Text.h"
 
 #include <cstdint>
@@ -15,6 +16,17 @@ using updraft::base::Text;
 class TstBaseText
 {
 public:
+    void registryKeysAreWrittenOneWay()
+    {
+        using updraft::base::RegistryKey;
+
+        UPDRAFT_COMPARE(RegistryKey::normal("hklm", "/Software/X/"), std::string("HKLM\\Software\\X"));
+        UPDRAFT_COMPARE(RegistryKey::normal("HKCR", ""), std::string("HKCR"));
+        REQUIRE(RegistryKey::normal("HKU", "x").empty());
+        REQUIRE(RegistryKey::normal("HKCU", "a//b").empty());
+        REQUIRE(RegistryKey::normal("HKCU", "a\nb").empty());
+    }
+
     void splitAndReplace()
     {
         using T = updraft::base::Text;
@@ -270,6 +282,7 @@ private:
     }
 };
 
+UPDRAFT_CASE(TstBaseText, registryKeysAreWrittenOneWay)
 UPDRAFT_CASE(TstBaseText, splitAndReplace)
 UPDRAFT_CASE(TstBaseText, shellQuote)
 UPDRAFT_CASE(TstBaseText, bytesIec)

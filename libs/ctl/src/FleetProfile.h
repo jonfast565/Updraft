@@ -7,6 +7,7 @@
 #pragma once
 #include "updraft/base/CommandLine.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -21,6 +22,10 @@ public:
     static bool remember(const std::string& file, const std::string& server);
     static void forget(const std::string& file, const std::string& server); // when it is the one kept
 
+    // What every verb that asks a server begins with: reads the arguments, answers --help with `text`, knows the
+    // server. The exit code when it ends there.
+    static std::optional<int> begin(updraft::base::CommandLine* line, const std::vector<std::string>& args,
+                                    const char* text);
     // Fills in --server when it was not given, and says on stderr which one is used.
     static void fill(updraft::base::CommandLine* p);
 

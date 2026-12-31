@@ -63,6 +63,35 @@ void FleetProfile::forget(const std::string& file, const std::string& server)
     }
 }
 
+std::optional<int> FleetProfile::begin(updraft::base::CommandLine* line, const std::vector<std::string>& args,
+                                       const char* text)
+{
+    constexpr int kUsage = 2;
+
+    std::string why;
+    if (!line->parse(args, &why))
+    {
+        std::cerr << "error: " << why << "\n" << text;
+        return kUsage;
+    }
+
+    if (line->helpRequested())
+    {
+        std::cout << text << "\n" << line->helpText();
+        return 0;
+    }
+
+    fill(line);
+
+    if (!line->isSet("server"))
+    {
+        std::cerr << "error: --server is needed\n" << text;
+        return kUsage;
+    }
+
+    return std::nullopt;
+}
+
 void FleetProfile::fill(updraft::base::CommandLine* p)
 {
     if (p->isSet("server"))

@@ -1,8 +1,7 @@
 #include "updraft/publish/CatalogChanges.h"
 
-#include "CatalogChangesField.h"
 #include "CatalogChangesKind.h"
-#include "CatalogChangesType.h"
+#include "ChangeField.h"
 #include "Judge.h"
 #include "updraft/base/Text.h"
 
@@ -34,24 +33,24 @@ std::vector<std::string> words(const Json& list)
     return out;
 }
 
-const CatalogChangesField kPackage
+const ChangeField kPackage
 {
     "package",
-    CatalogChangesType::Text,
+    ChangeType::Text,
     true
 };
 
-const CatalogChangesField kId
+const ChangeField kId
 {
     "id",
-    CatalogChangesType::Text,
+    ChangeType::Text,
     true
 };
 
-const CatalogChangesField kName
+const ChangeField kName
 {
     "name",
-    CatalogChangesType::Text,
+    ChangeType::Text,
     true
 };
 
@@ -64,7 +63,7 @@ const std::map<std::string, CatalogChangesKind>& kinds()
         {
             "grant",
             {
-                { { "text", CatalogChangesType::Text, true }, { "signatures", CatalogChangesType::Text, true } },
+                { { "text", ChangeType::Text, true }, { "signatures", ChangeType::Text, true } },
                 [](const Json& c, E& e, const Judge& j)
                 {
                     return e.grant(text(c, "text"), text(c, "signatures"), j.trust, j.now);
@@ -74,7 +73,7 @@ const std::map<std::string, CatalogChangesKind>& kinds()
         {
             "describe",
             {
-                { kPackage, { "fields", CatalogChangesType::Object, true } },
+                { kPackage, { "fields", ChangeType::Object, true } },
                 [](const Json& c, E& e, const Judge&)
                 {
                     return e.describe(text(c, "package"), c["fields"]);
@@ -94,7 +93,7 @@ const std::map<std::string, CatalogChangesKind>& kinds()
         {
             "category",
             {
-                { kId, kName, { "parent", CatalogChangesType::Text, false } },
+                { kId, kName, { "parent", ChangeType::Text, false } },
                 [](const Json& c, E& e, const Judge&)
                 {
                     return e.setCategory({ text(c, "id"), text(c, "name"), text(c, "parent") });
@@ -114,12 +113,7 @@ const std::map<std::string, CatalogChangesKind>& kinds()
         {
             "collection",
             {
-                {
-                    kId,
-                    kName,
-                    { "summary", CatalogChangesType::Text, false },
-                    { "packages", CatalogChangesType::List, true }
-                },
+                { kId, kName, { "summary", ChangeType::Text, false }, { "packages", ChangeType::List, true } },
                 [](const Json& c, E& e, const Judge&)
                 {
                     return e.setCollection({ text(c, "id"), text(c, "name"), text(c, "summary"), words(c["packages"]) });
@@ -139,7 +133,7 @@ const std::map<std::string, CatalogChangesKind>& kinds()
         {
             "expire",
             {
-                { { "days", CatalogChangesType::Number, true } },
+                { { "days", ChangeType::Number, true } },
                 [](const Json& c, E& e, const Judge&)
                 {
                     return e.setValidity(int(std::clamp<std::int64_t>(c["days"].asInt(-1), -1, INT32_MAX)));
@@ -161,28 +155,6 @@ const std::map<std::string, CatalogChangesKind>& kinds()
     return all;
 }
 
-bool fits(const Json& v, CatalogChangesType type)
-{
-    const auto isText = [](const Json& one)
-    {
-        return one.isString();
-    };
-
-    switch (type)
-    {
-    case CatalogChangesType::Text:
-        return v.isString();
-    case CatalogChangesType::Number:
-        return v.integer().has_value();
-    case CatalogChangesType::Object:
-        return v.isObject();
-    case CatalogChangesType::List:
-        return v.isArray() && std::all_of(v.array().begin(), v.array().end(), isText);
-    }
-
-    return false;
-}
-
 }
 
 std::string CatalogChanges::problem(const Json& c)
@@ -194,37 +166,7 @@ std::string CatalogChanges::problem(const Json& c)
         return "\"" + base::Text::leftUtf16(c["do"].asString(), 40) + "\" is not a change to a catalogue";
     }
 
-    const std::vector<CatalogChangesField>& fields = kind->second.fields;
-
-    for (const CatalogChangesField& f : fields)
-    {
-        const bool there = c.contains(f.name);
-
-        if (!there && f.needed)
-        {
-            return kind->first + " needs \"" + f.name + "\"";
-        }
-
-        if (there && !fits(c[f.name], f.type))
-        {
-            return kind->first + ": \"" + f.name + "\" is not valid";
-        }
-    }
-
-    for (const auto& [name, value] : c.object())
-    {
-        const auto isNamedSo = [&, n = name](const CatalogChangesField& f)
-        {
-            return n == f.name;
-        };
-
-        if (name != "do" && std::ranges::none_of(fields, isNamedSo))
-        {
-            return kind->first + " has no \"" + name + "\"";
-        }
-    }
-
-    return {};
+    return ChangeField::problem(c, kind->first, kind->second.fields);
 }
 
 // What it is about, in a few words.
@@ -256,32 +198,18 @@ std::string CatalogChanges::about(const Json& c)
 
 std::optional<CatalogChanges> CatalogChanges::parse(const Json& list, std::string* why)
 {
-    const auto fail = [why](std::string text)
+    if (std::string bad = ChangeField::listProblem(list, kMax, &CatalogChanges::problem); !bad.empty())
     {
         if (why)
         {
-            *why = std::move(text);
+            *why = std::move(bad);
         }
 
         return std::nullopt;
-    };
-
-    if (!list.isArray() || list.size() == 0 || list.size() > kMax)
-    {
-        return fail("expected a list of 1 to " + std::to_string(kMax) + " changes");
     }
 
     CatalogChanges out;
-
-    for (const Json& c : list.array())
-    {
-        if (std::string bad = problem(c); !bad.empty())
-        {
-            return fail(std::move(bad));
-        }
-
-        out.m_list.push_back(c);
-    }
+    out.m_list = list.array();
 
     return out;
 }

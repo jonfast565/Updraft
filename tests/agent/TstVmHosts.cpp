@@ -9,6 +9,7 @@
 #include "Tart.h"
 #include "updraft/agent/VmRunner.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/Platform.h"
 #include "updraft/base/Text.h"
 #include "updraft/vm_hosts/BootDisk.h"
 #include "updraft/vm_hosts/DiskImage.h"
@@ -718,7 +719,7 @@ public:
         UPDRAFT_SKIP("needs Windows PowerShell");
 #endif
 
-        const auto run = HyperVHost::powerShell(HyperVHost::defaultPowerShell());
+        const auto run = HyperVHost::powerShell(base::Platform::powerShell());
 
         const std::string parse =
             "$e = $null\n$t = [System.Management.Automation.PSParser]::Tokenize($env:UPDRAFT_VM_SCRIPT, [ref]$e)\n'errors ' + $e.Count\n'tokens ' + ($t.Count -gt 5)";

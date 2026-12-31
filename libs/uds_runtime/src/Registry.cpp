@@ -3,6 +3,7 @@
 #include "FileRegistry.h"
 #include "LaunchServices.h"
 #include "SystemCommand.h"
+#include "updraft/base/RegistryKey.h"
 #include "updraft/base/Text.h"
 #include "updraft/uds/RegistryStore.h"
 #include "updraft/uds/RegValue.h"
@@ -18,41 +19,9 @@ std::string Registry::fold(const std::string& s)
     return Text::lowerUnicode(s);
 }
 
-std::string Registry::key(const std::string& hiveIn, const std::string& subkey)
+std::string Registry::key(const std::string& hive, const std::string& subkey)
 {
-    const std::string hive = Text::lower(hiveIn);
-
-    if (hive != "hklm" && hive != "hkcu" && hive != "hkcr")
-    {
-        return {};
-    }
-
-    std::string sub = Text::replaceAll(subkey, "/", "\\");
-
-    while (!sub.empty() && sub.front() == '\\')
-    {
-        sub.erase(0, 1);
-    }
-
-    while (!sub.empty() && sub.back() == '\\')
-    {
-        sub.pop_back();
-    }
-
-    if (sub.find('\n') != std::string::npos || sub.find('\0') != std::string::npos ||
-        sub.find("\\\\") != std::string::npos)
-    {
-        return {};
-    }
-
-    std::string text;
-
-    for (const char c : hive)
-    {
-        text += char(c - 'a' + 'A');
-    }
-
-    return sub.empty() ? text : text + '\\' + sub;
+    return base::RegistryKey::normal(hive, subkey);
 }
 
 Json Registry::treeToJson(const RegTree& t)

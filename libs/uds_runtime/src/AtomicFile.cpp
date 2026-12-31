@@ -27,69 +27,6 @@ namespace updraft::uds
 
 namespace fs = std::filesystem;
 
-std::string AtomicFile::cleanPath(std::string path)
-{
-#ifdef _WIN32
-    for (char& c : path)
-    {
-        if (c == '\\')
-        {
-            c = '/';
-        }
-    }
-#endif
-
-    if (path.empty())
-    {
-        return path;
-    }
-
-    const bool abs = path[0] == '/';
-    std::vector<std::string> parts;
-
-    for (const std::string& p : base::Text::split(path, '/'))
-    {
-        if (p.empty() || p == ".")
-        {
-            continue;
-        }
-
-        if (p == ".." && !parts.empty() && parts.back() != "..")
-        {
-            parts.pop_back();
-            continue;
-        }
-
-        if (p == ".." && abs && parts.empty())
-        {
-            continue;
-        }
-
-        parts.push_back(p);
-    }
-
-    const std::string joined = base::Text::join(parts, "/");
-
-    if (abs)
-    {
-        return "/" + joined;
-    }
-
-    return joined.empty() ? "." : joined;
-}
-
-std::string AtomicFile::folderOf(const std::string& path)
-{
-    const std::size_t slash = path.rfind('/');
-
-    if (slash == std::string::npos)
-    {
-        return ".";
-    }
-
-    return slash == 0 ? "/" : path.substr(0, slash);
-}
-
 int AtomicFile::umaskMode()
 {
 #ifdef _WIN32
@@ -243,7 +180,8 @@ std::string AtomicFile::resolve(const std::string& path)
         return path;
     }
 
-    return target.is_absolute() ? base::Fs::utf8(target) : cleanPath(folderOf(path) + "/" + base::Fs::utf8(target));
+    return target.is_absolute() ? base::Fs::utf8(target)
+                                : base::Fs::cleanFromRoot(base::Fs::folderOf(path) + "/" + base::Fs::utf8(target));
 }
 
 } // namespace updraft::uds

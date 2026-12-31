@@ -1,8 +1,7 @@
 #include "updraft/publish/PolicyChanges.h"
 
-#include "PolicyChangesField.h"
+#include "ChangeField.h"
 #include "PolicyChangesKind.h"
-#include "PolicyChangesType.h"
 #include "updraft/base/Text.h"
 #include "updraft/model/Signatures.h"
 #include "updraft/model/StepBack.h"
@@ -55,24 +54,24 @@ PolicyEditor::ChannelOptions options(const Json& c)
     return channelOptions;
 }
 
-const PolicyChangesField kProduct
+const ChangeField kProduct
 {
     "product",
-    PolicyChangesType::Text,
+    ChangeType::Line,
     true
 };
 
-const PolicyChangesField kChannel
+const ChangeField kChannel
 {
     "channel",
-    PolicyChangesType::Text,
+    ChangeType::Line,
     true
 };
 
-const PolicyChangesField kVersion
+const ChangeField kVersion
 {
     "version",
-    PolicyChangesType::Text,
+    ChangeType::Line,
     true
 };
 
@@ -85,7 +84,7 @@ const std::map<std::string, PolicyChangesKind>& kinds()
         {
             "promote",
             {
-                { kProduct, kChannel, kVersion, { "rollout", PolicyChangesType::Number, false } },
+                { kProduct, kChannel, kVersion, { "rollout", ChangeType::Number, false } },
                 [](const Json& c, E& e)
                 {
                     return e.promote(text(c, "product"), text(c, "channel"), text(c, "version"), number(c, "rollout", 100));
@@ -98,10 +97,10 @@ const std::map<std::string, PolicyChangesKind>& kinds()
                 {
                     kProduct,
                     kChannel,
-                    { "install_at", PolicyChangesType::Text, false },
-                    { "predownload", PolicyChangesType::Flag, false },
-                    { "next", PolicyChangesType::Text, false },
-                    { "force_after_hours", PolicyChangesType::Number, false }
+                    { "install_at", ChangeType::Line, false },
+                    { "predownload", ChangeType::Flag, false },
+                    { "next", ChangeType::Line, false },
+                    { "force_after_hours", ChangeType::Number, false }
                 },
                 [](const Json& c, E& e)
                 {
@@ -112,7 +111,7 @@ const std::map<std::string, PolicyChangesKind>& kinds()
         {
             "rollout",
             {
-                { kProduct, kChannel, { "rollout", PolicyChangesType::Number, true } },
+                { kProduct, kChannel, { "rollout", ChangeType::Number, true } },
                 [](const Json& c, E& e)
                 {
                     return e.setRollout(text(c, "product"), text(c, "channel"), number(c, "rollout", -1));
@@ -122,7 +121,7 @@ const std::map<std::string, PolicyChangesKind>& kinds()
         {
             "schedule",
             {
-                { kProduct, { "group", PolicyChangesType::Text, true }, { "schedule", PolicyChangesType::Object, true } },
+                { kProduct, { "group", ChangeType::Line, true }, { "schedule", ChangeType::Object, true } },
                 [](const Json& c, E& e)
                 {
                     return e.setSchedule(text(c, "product"), text(c, "group"), c["schedule"]);
@@ -132,7 +131,7 @@ const std::map<std::string, PolicyChangesKind>& kinds()
         {
             "clear-schedule",
             {
-                { kProduct, { "group", PolicyChangesType::Text, true } },
+                { kProduct, { "group", ChangeType::Line, true } },
                 [](const Json& c, E& e)
                 {
                     return e.clearSchedule(text(c, "product"), text(c, "group"));
@@ -142,7 +141,7 @@ const std::map<std::string, PolicyChangesKind>& kinds()
         {
             "recall",
             {
-                { kProduct, kVersion, { "to", PolicyChangesType::Text, false } },
+                { kProduct, kVersion, { "to", ChangeType::Line, false } },
                 [](const Json& c, E& e)
                 {
                     return e.recall(text(c, "product"), text(c, "version"), text(c, "to"));
@@ -162,7 +161,7 @@ const std::map<std::string, PolicyChangesKind>& kinds()
         {
             "pin",
             {
-                { kProduct, { "who", PolicyChangesType::Text, true }, kVersion },
+                { kProduct, { "who", ChangeType::Line, true }, kVersion },
                 [](const Json& c, E& e)
                 {
                     return e.pin(text(c, "product"), text(c, "who"), text(c, "version"));
@@ -172,7 +171,7 @@ const std::map<std::string, PolicyChangesKind>& kinds()
         {
             "unpin",
             {
-                { kProduct, { "who", PolicyChangesType::Text, true } },
+                { kProduct, { "who", ChangeType::Line, true } },
                 [](const Json& c, E& e)
                 {
                     return e.unpin(text(c, "product"), text(c, "who"));
@@ -182,7 +181,7 @@ const std::map<std::string, PolicyChangesKind>& kinds()
         {
             "override",
             {
-                { kProduct, { "platform", PolicyChangesType::Text, true }, kChannel, kVersion },
+                { kProduct, { "platform", ChangeType::Line, true }, kChannel, kVersion },
                 [](const Json& c, E& e)
                 {
                     return e.setPlatformOverride(text(c, "product"), text(c, "platform"), text(c, "channel"),
@@ -193,7 +192,7 @@ const std::map<std::string, PolicyChangesKind>& kinds()
         {
             "clear-override",
             {
-                { kProduct, { "platform", PolicyChangesType::Text, true }, kChannel },
+                { kProduct, { "platform", ChangeType::Line, true }, kChannel },
                 [](const Json& c, E& e)
                 {
                     return e.clearPlatformOverride(text(c, "product"), text(c, "platform"), text(c, "channel"));
@@ -203,7 +202,7 @@ const std::map<std::string, PolicyChangesKind>& kinds()
         {
             "step-back",
             {
-                { { "document", PolicyChangesType::Signed, true }, { "signatures", PolicyChangesType::Signed, true } },
+                { { "document", ChangeType::Signed, true }, { "signatures", ChangeType::Signed, true } },
                 [](const Json& c, E& e)
                 {
                     return e.addStepBack(text(c, "document"), text(c, "signatures"));
@@ -213,7 +212,7 @@ const std::map<std::string, PolicyChangesKind>& kinds()
         {
             "expire",
             {
-                { { "days", PolicyChangesType::Number, true } },
+                { { "days", ChangeType::Number, true } },
                 [](const Json& c, E& e)
                 {
                     return e.setValidity(number(c, "days", -1));
@@ -245,25 +244,6 @@ const std::map<std::string, PolicyChangesKind>& kinds()
     return all;
 }
 
-bool fits(const Json& v, PolicyChangesType type)
-{
-    switch (type)
-    {
-    case PolicyChangesType::Text:
-        return v.isString() && v.asString().size() <= 500;
-    case PolicyChangesType::Signed:
-        return v.isString() && v.asString().size() <= Signatures::kMaxBytes;
-    case PolicyChangesType::Number:
-        return v.integer().has_value();
-    case PolicyChangesType::Flag:
-        return v.isBool();
-    case PolicyChangesType::Object:
-        return v.isObject();
-    }
-
-    return false;
-}
-
 }
 
 std::string PolicyChanges::problem(const Json& c)
@@ -275,67 +255,23 @@ std::string PolicyChanges::problem(const Json& c)
         return "\"" + (c.isObject() ? text(c, "do") : std::string()) + "\" is not a change to a policy";
     }
 
-    const std::vector<PolicyChangesField>& fields = kind->second.fields;
-
-    for (const PolicyChangesField& f : fields)
-    {
-        const bool there = c.contains(f.name);
-
-        if (!there && f.needed)
-        {
-            return kind->first + " needs \"" + f.name + "\"";
-        }
-
-        if (there && !fits(c[f.name], f.type))
-        {
-            return kind->first + ": \"" + f.name + "\" is not valid";
-        }
-    }
-
-    for (const auto& [name, value] : c.object())
-    {
-        const auto isNamedSo = [&, n = name](const PolicyChangesField& f)
-        {
-            return n == f.name;
-        };
-
-        if (name != "do" && std::ranges::none_of(fields, isNamedSo))
-        {
-            return kind->first + " has no \"" + name + "\"";
-        }
-    }
-
-    return {};
+    return ChangeField::problem(c, kind->first, kind->second.fields);
 }
 
 std::optional<PolicyChanges> PolicyChanges::parse(const Json& list, std::string* why)
 {
-    const auto fail = [why](std::string text)
+    if (std::string bad = ChangeField::listProblem(list, kMax, &PolicyChanges::problem); !bad.empty())
     {
         if (why)
         {
-            *why = std::move(text);
+            *why = std::move(bad);
         }
 
         return std::nullopt;
-    };
-
-    if (!list.isArray() || list.size() == 0 || list.size() > kMax)
-    {
-        return fail("expected a list of 1 to " + std::to_string(kMax) + " changes");
     }
 
     PolicyChanges out;
-
-    for (const Json& c : list.array())
-    {
-        if (std::string bad = problem(c); !bad.empty())
-        {
-            return fail(bad);
-        }
-
-        out.m_list.push_back(c);
-    }
+    out.m_list = list.array();
 
     return out;
 }
@@ -408,7 +344,7 @@ std::string PolicyChanges::describeOne(const Json& change)
     std::vector<std::string> words{ text(change, "do") };
     std::vector<std::string> more;
 
-    for (const PolicyChangesField& field : kinds().at(text(change, "do")).fields)
+    for (const ChangeField& field : kinds().at(text(change, "do")).fields)
     {
         if (!change.contains(field.name))
         {
@@ -417,7 +353,7 @@ std::string PolicyChanges::describeOne(const Json& change)
 
         const Json& given = change[field.name];
         const std::string value = given.isString() ? given.asString() : given.dump();
-        if (field.needed && field.type == PolicyChangesType::Text && std::string(field.name) != "channel")
+        if (field.needed && field.type == ChangeType::Line && std::string(field.name) != "channel")
         {
             words.push_back(value);
         }

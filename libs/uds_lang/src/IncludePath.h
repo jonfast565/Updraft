@@ -3,7 +3,7 @@
 // | Description: Include paths as QDir/QFileInfo treated them: '/' separated, cleaned, canonical     |
 // |              when they exist.                                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Fs.h"
@@ -17,13 +17,7 @@ namespace updraft::uds
 class IncludePath
 {
 public:
-    // QFileInfo::path(): the folder part, "." when there is none.
-    static std::string folderOf(const std::string& file);
-
     static bool isAbsolute(const std::string& p);
-
-    // QDir::cleanPath: no empty or "." parts, ".." folded into its parent where there is one, no trailing '/'.
-    static std::string clean(const std::string& path);
 
     static std::string canonical(const std::string& path)
     {
