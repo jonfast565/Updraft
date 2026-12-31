@@ -6,7 +6,7 @@
 // | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "AlertDesk.h"
+#include "AlertEvent.h"
 #include "UpdateFolder.h"
 
 #include "updraft/db/Database.h"
@@ -29,7 +29,7 @@ public:
     {}
 
     static bool createTables(updraft::db::Database& db);
-    std::vector<AlertDesk::Event> events(updraft::base::TimePoint now);
+    std::vector<AlertEvent> events(updraft::base::TimePoint now);
 
 private:
     void look(updraft::base::TimePoint now); // at the published file, when it is another one

@@ -12,6 +12,7 @@ add_library(updraft_fleet_server STATIC
   src/AdminTermStore.h
   src/AlertDesk.cpp
   src/AlertDesk.h
+  src/AlertEvent.h
   src/AlertMessage.cpp
   src/AlertMessage.h
   src/AlertSender.cpp

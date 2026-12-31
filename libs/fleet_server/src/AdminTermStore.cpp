@@ -91,9 +91,9 @@ std::map<std::string, std::vector<AdminTerm>> AdminTermStore::all(const std::str
     return out;
 }
 
-std::vector<AlertDesk::Event> AdminTermStore::events(updraft::base::TimePoint now) const
+std::vector<AlertEvent> AdminTermStore::events(updraft::base::TimePoint now) const
 {
-    std::vector<AlertDesk::Event> out;
+    std::vector<AlertEvent> out;
 
     const std::string news = Time::toIso(now - kNews);
     const std::string added = Time::toIso(now - kNewsOfAdded);

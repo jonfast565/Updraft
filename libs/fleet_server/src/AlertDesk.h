@@ -6,6 +6,7 @@
 // | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "AlertEvent.h"
 #include "AlertMessage.h"
 #include "AlertSender.h"
 #include "AlertStore.h"
@@ -52,22 +53,12 @@ public:
     static constexpr std::size_t kMostListed = 1000;
     static constexpr int kMaxSilentDays = 90;
 
-    // Something that is there or not, and that somebody else knows: a request for help, somebody who administers a
-    // machine for a time. It is raised at once, and gone without a message.
-    struct Event
-    {
-        std::string key;
-        std::string machine;
-        std::string since;
-        std::string evidence;
-    }; // key: "<kind>:<which>", in place of a rule
-
     struct Around
     {
         std::function<bool(const std::string& machine)> onLine; // whether its live line stands
         std::function<void()> changed;                          // what consoles show
         AlertSender::Options sender;
-        std::function<std::vector<Event>()> events;
+        std::function<std::vector<AlertEvent>()> events;
     };
 
     AlertDesk(updraft::db::Database& db, const MachineStore& machines, AuditLog& audit, Around around);
@@ -118,7 +109,7 @@ private:
     void takeAskedFindings(TimePoint now);
     void takeFindings(const std::string& only, TimePoint now); // only: one machine, "" = all
     void judgeEvents(TimePoint now);
-    std::map<Key, Event> wantedEvents() const;
+    std::map<Key, AlertEvent> wantedEvents() const;
     static std::string eventTitle(const std::string& rule); // "" = a compliance rule
     bool wanted(const std::string& kind) const;
     void takeFinding(const std::string& machine, const updraft::fleet::Finding& f, TimePoint now);

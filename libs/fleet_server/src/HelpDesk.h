@@ -8,7 +8,7 @@
 // | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "AlertDesk.h"
+#include "AlertEvent.h"
 #include "AuditLog.h"
 #include "HelpStore.h"
 
@@ -36,7 +36,7 @@ public:
     {}
 
     bool handle(const ResponderPtr& s, const Request& r, const std::string& who); // false for a path it does not own
-    std::vector<AlertDesk::Event> events() const; // for an alert: those nobody took. Without the note
+    std::vector<AlertEvent> events() const; // for an alert: those nobody took. Without the note
 
 private:
     static updraft::base::Json no(const char* why);

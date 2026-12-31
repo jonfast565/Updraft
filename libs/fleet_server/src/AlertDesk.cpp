@@ -325,16 +325,16 @@ bool AlertDesk::wanted(const std::string& kind) const
     return kind == "help" ? m_settings.help : kind == "trust" ? m_settings.trust : m_settings.rights;
 }
 
-std::map<AlertDesk::Key, AlertDesk::Event> AlertDesk::wantedEvents() const
+std::map<AlertDesk::Key, AlertEvent> AlertDesk::wantedEvents() const
 {
-    std::map<Key, Event> wantedOnes;
+    std::map<Key, AlertEvent> wantedOnes;
 
     if (!m_around.events)
     {
         return wantedOnes;
     }
 
-    for (Event& event : m_around.events())
+    for (AlertEvent& event : m_around.events())
     {
         if (wanted(event.key.substr(0, event.key.find(':'))))
         {
@@ -349,7 +349,7 @@ std::map<AlertDesk::Key, AlertDesk::Event> AlertDesk::wantedEvents() const
 
 void AlertDesk::judgeEvents(TimePoint now)
 {
-    const std::map<Key, Event> there = wantedEvents();
+    const std::map<Key, AlertEvent> there = wantedEvents();
 
     const auto isGone = [&](const Alert& alert)
     {

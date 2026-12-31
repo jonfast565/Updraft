@@ -44,11 +44,11 @@ void TrustWatch::look(TimePoint now)
     m_since = row && !row->empty() ? row->front().text(0) : Time::toIso(now);
 }
 
-std::vector<AlertDesk::Event> TrustWatch::events(TimePoint now)
+std::vector<AlertEvent> TrustWatch::events(TimePoint now)
 {
     look(now);
 
-    std::vector<AlertDesk::Event> out;
+    std::vector<AlertEvent> out;
 
     if (m_serial < 0)
     {

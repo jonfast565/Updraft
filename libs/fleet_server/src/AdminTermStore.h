@@ -6,7 +6,7 @@
 // | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "AlertDesk.h"
+#include "AlertEvent.h"
 
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
@@ -36,7 +36,7 @@ public:
     bool store(const updraft::base::Json& entry, const std::string& now) const; // whether it was valid
     std::map<std::string, std::vector<updraft::AdminTerm>>
     all(const std::string& only = {}) const; // by machine, the newest first
-    std::vector<AlertDesk::Event> events(updraft::base::TimePoint now) const;
+    std::vector<AlertEvent> events(updraft::base::TimePoint now) const;
     std::int64_t removeOld(const std::string& before, std::int64_t most) const; // how many; -1 = the database refused
 
 private:

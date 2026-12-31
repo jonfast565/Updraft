@@ -87,9 +87,9 @@ void HelpDesk::change(const ResponderPtr& s, const Request& r, const std::string
     s->sendJson(200, Json().set("ok", true), kFresh);
 }
 
-std::vector<AlertDesk::Event> HelpDesk::events() const
+std::vector<AlertEvent> HelpDesk::events() const
 {
-    std::vector<AlertDesk::Event> out;
+    std::vector<AlertEvent> out;
 
     for (const auto& i : m_store.waiting())
     {
