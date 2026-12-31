@@ -3,7 +3,7 @@
 // | Description: An agent engine on a test network of its own, with its log and record calls opened  |
 // |              up to the tests.                                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #ifndef UPDRAFT_GUI_TEST_NETWORK
@@ -32,8 +32,15 @@ public:
           })
     {}
 
-    using AgentEngine::log;
-    using AgentEngine::record;
+    void log(const std::string& level, const std::string& product, const std::string& message)
+    {
+        voice().log(level, product, message);
+    }
+
+    void record(const std::string& level, const std::string& product, const std::string& message)
+    {
+        voice().record(level, product, message);
+    }
 };
 
 } // namespace agenttest

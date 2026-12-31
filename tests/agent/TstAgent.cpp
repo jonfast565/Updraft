@@ -598,11 +598,11 @@ public:
         UPDRAFT_TRY_COMPARE(installWork(engine)["state"].asString(), std::string("paused"), 10000);
         UPDRAFT_COMPARE(installWork(engine)["can"].dump(), std::string(R"(["stop","resume"])"));
         UPDRAFT_COMPARE(installWork(engine)["product"].asString(), std::string("acme-app"));
-        hoursAhead = AgentEngine::kMaxPauseHours - 1;
+        hoursAhead = WorkControl::kMaxPauseHours - 1;
         ::updraft::test::Wait::wait(400);
         UPDRAFT_COMPARE(installWork(engine)["state"].asString(), std::string("paused")); // within the limit it holds
         REQUIRE(engine.busy());
-        hoursAhead = AgentEngine::kMaxPauseHours + 1;
+        hoursAhead = WorkControl::kMaxPauseHours + 1;
         UPDRAFT_TRY(!engine.busy(), 20000);
         UPDRAFT_COMPARE(fixture.installed(engine.db()), std::string("2.0.0"));
 

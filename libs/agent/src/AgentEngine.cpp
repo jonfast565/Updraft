@@ -58,6 +58,17 @@
 #include "updraft/terminal/Pty.h"
 #include "updraft/uds/Journal.h"
 #include "updraft/uds/StateJournalSink.h"
+#include "work/CollectWork.h"
+#include "work/FetchWork.h"
+#include "work/InstallJobWork.h"
+#include "work/PackagesWork.h"
+#include "work/QueuedFetchWork.h"
+#include "work/QueuedInstallWork.h"
+#include "work/QueuedPackagesWork.h"
+#include "work/RestartWork.h"
+#include "work/ScriptWork.h"
+#include "work/TaskWork.h"
+#include "work/VmWork.h"
 
 #include <algorithm>
 #include <utility>
@@ -79,11 +90,11 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
       m_reactor(io.reactor),
       m_http(std::make_unique<io::ScopedHttpClient>(io.http)),
       m_client(m_config.github, *m_http),
+      m_voice(m_config, m_db),
+      m_settingsTimer(*m_scheduler),
       m_timer(*m_scheduler),
       m_selfUpdate(std::make_unique<SelfUpdate>(m_config, m_db, *m_scheduler, static_cast<SelfUpdate::Host&>(*this))),
-      m_settingsTimer(*m_scheduler),
       m_openTimer(*m_scheduler),
-      m_pauseTimer(*m_scheduler),
       m_metered(std::move(io.metered)),
       m_relay(std::move(io.relay)),
       m_machine(std::move(io.machine))
@@ -109,6 +120,58 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
     };
 
     m_releases = std::make_unique<ReleaseDesk>(around, *m_releaseSide);
+    makeWorkControl();
+
+    const auto state = [this]
+    {
+        return status();
+    };
+
+    m_voice.setState(state);
+
+    const auto alsoInLog = [this](const std::string& level, const std::string& product, const std::string& message)
+    {
+        m_installs->alsoInLog(level, product, message);
+    };
+
+    m_voice.setAlso(alsoInLog);
+}
+
+// In the order they are asked for a command's id, and shown. Each looks for the part it is about when it is asked: some
+// come and go with the settings.
+void AgentEngine::makeWorkControl()
+{
+    const auto tell = [this](const std::string& command, const std::string& code)
+    {
+        if (!m_config.report.url.empty())
+        {
+            queueCommandResult(command, "applied", code);
+            flushSoon();
+        }
+    };
+
+    const auto cancelled = [this](const std::string& command)
+    {
+        queueCommandResult(command, "failed", "cancelled");
+        flushSoon();
+        m_voice.changed();
+    };
+
+    m_work = std::make_unique<WorkControl>(m_voice, *m_scheduler, tell);
+
+    WorkControl& control = *m_work;
+
+    control.add(std::make_unique<ScriptWork>(m_scripts));
+    control.add(std::make_unique<FetchWork>(control, m_fetches));
+    control.add(std::make_unique<QueuedFetchWork>(control, m_fetches));
+    control.add(std::make_unique<QueuedInstallWork>(control, m_installs, cancelled));
+    control.add(std::make_unique<InstallJobWork>(m_installs));
+    control.add(std::make_unique<PackagesWork>(m_packages));
+    control.add(std::make_unique<QueuedPackagesWork>(control, m_packages));
+    control.add(std::make_unique<VmWork>(m_vms));
+    control.add(std::make_unique<CollectWork>(m_bundles));
+    control.add(std::make_unique<RestartWork>(m_restarts));
+    control.add(std::make_unique<TaskWork>(m_tasks));
 }
 
 void AgentEngine::makeCatalogue()
@@ -214,14 +277,6 @@ void AgentEngine::connectTimers()
     };
 
     m_openTimer.setCallback(onOpenAppsDue);
-    m_pauseTimer.setRepeating(true);
-
-    const auto onPauseDue = [this]
-    {
-        expirePauses();
-    };
-
-    m_pauseTimer.setCallback(onPauseDue);
 }
 
 AgentEngine::~AgentEngine()
@@ -270,32 +325,6 @@ const ProductConfig* AgentEngine::productConfig(const std::string& name) const
 std::string AgentEngine::cachePath(const std::string& product, const std::string& version) const
 {
     return m_installs->cache().path(product, version);
-}
-
-void AgentEngine::log(const std::string& level, const std::string& product, const std::string& message)
-{
-    if (m_config.log.keeps(level))
-    {
-        m_db.addEvent(level, product, message);
-    }
-
-    said(level, product, message);
-}
-
-void AgentEngine::record(const std::string& level, const std::string& product, const std::string& message)
-{
-    m_db.addEvent(level, product, message);
-    said(level, product, message);
-}
-
-void AgentEngine::said(const std::string& level, const std::string& product, const std::string& message)
-{
-    emitEvent("log", base::Json().set("level", level).set("product", product).set("message", message));
-
-    if (m_installs)
-    {
-        m_installs->alsoInLog(level, product, message);
-    }
 }
 
 bool AgentEngine::refused(std::string* err, const std::string& why)
@@ -404,7 +433,7 @@ void AgentEngine::telemetryFacts(TelemetryCollector::Inputs* in)
         (packageWork() ? packageWork()->holds() : UpdateHolds()).addFacts(&in->posture);
     }
 
-    for (const auto& [name, id] : m_catalogue->systemNames(systemManager(), m_now()))
+    for (const auto& [name, id] : m_catalogue->systemNames(systemManager(), m_voice.now()))
     {
         in->packages.push_back(name);
     }
@@ -585,43 +614,6 @@ void AgentEngine::selfUpdateEvent(const std::string& name, const base::Json& par
     emitEvent(name, params);
 }
 
-int AgentEngine::addEventListener(EventListener l)
-{
-    m_eventListeners.emplace(m_nextListener, std::move(l));
-    return m_nextListener++;
-}
-
-int AgentEngine::addIdleListener(std::function<void()> l)
-{
-    m_idleListeners.emplace(m_nextListener, std::move(l));
-    return m_nextListener++;
-}
-
-void AgentEngine::removeListener(int id)
-{
-    m_eventListeners.erase(id);
-    m_idleListeners.erase(id);
-}
-
-// A copy: a listener may add or remove listeners while it runs.
-void AgentEngine::emitEvent(const std::string& name, const base::Json& params)
-{
-    const auto listeners = m_eventListeners;
-    for (const auto& [id, l] : listeners)
-    {
-        l(name, params);
-    }
-}
-
-void AgentEngine::notifyIdle()
-{
-    const auto listeners = m_idleListeners;
-    for (const auto& [id, l] : listeners)
-    {
-        l();
-    }
-}
-
 void AgentEngine::selfUpdateBadVersion(const std::string& product, const std::string& version)
 {
     if (version.empty())
@@ -636,7 +628,7 @@ void AgentEngine::selfUpdateBadVersion(const std::string& product, const std::st
 
 void AgentEngine::selfUpdateSettled()
 {
-    emitEvent("stateChanged", status());
+    m_voice.changed();
 
     if (!m_db.setting("window.back").empty())
     {
@@ -713,7 +705,7 @@ void AgentEngine::recoverInterrupted()
 void AgentEngine::setPaused(bool p)
 {
     m_paused = p;
-    emitEvent("stateChanged", status());
+    m_voice.changed();
 }
 
 void AgentEngine::checkNow()
@@ -740,7 +732,7 @@ std::string AgentEngine::deferralReason() const
         return "paused";
     }
 
-    if (!m_config.maintenanceWindow.contains(m_now()))
+    if (!m_config.maintenanceWindow.contains(m_voice.now()))
     {
         return "outside the maintenance window";
     }
@@ -794,7 +786,7 @@ void AgentEngine::reevaluate()
     }
 
     const auto stored = m_policy->stored();
-    if (stored && stored->refusal(m_config.minPolicySerial, m_now()).empty())
+    if (stored && stored->refusal(m_config.minPolicySerial, m_voice.now()).empty())
     {
         applyPolicy(*stored);
     }
@@ -826,7 +818,7 @@ void AgentEngine::applyPolicy(const Policy& policy)
             return m_releases->context(pc);
         };
 
-        products->apply(policy, fleet, { deferral, m_now(), m_config.checkIntervalMinutes });
+        products->apply(policy, fleet, { deferral, m_voice.now(), m_config.checkIntervalMinutes });
     }
 
     followAssigned();
@@ -928,21 +920,16 @@ void AgentEngine::idleWhenDone()
 {
     if (!busy())
     {
-        notifyIdle();
+        m_voice.idle();
     }
-}
-
-void AgentEngine::dropLeases(const InstallHost::Ended& end)
-{
-    m_pauseUntil.erase(leaseKey({ end.spec.logId, 0 }));
-    m_pauseUntil.erase(leaseKey({ {}, end.job }));
 }
 
 void AgentEngine::onJobEnded(const InstallHost::Ended& end)
 {
     const std::string& product = end.spec.product;
 
-    dropLeases(end);
+    m_work->ended({ end.spec.logId, 0 });
+    m_work->ended({ {}, end.job });
 
     if (!end.ok)
     {
@@ -959,7 +946,7 @@ void AgentEngine::onJobEnded(const InstallHost::Ended& end)
     }
 
     softwareChanged();
-    emitEvent("stateChanged", status());
+    m_voice.changed();
 
     // A successful install may free this machine to fetch what was announced for later (the next version, the target
     // it was outside the rollout for). Only an automatic install looks again: a manual one or a rollback is the user's
@@ -988,17 +975,18 @@ void AgentEngine::onJobHeld(const std::string& reason)
     }
 
     maybeQueueState();
-    emitEvent("stateChanged", status());
+    m_voice.changed();
     m_installs->pump();
     idleWhenDone();
 }
 
 void AgentEngine::onRemoved(const InstallHost::Ended& end)
 {
-    dropLeases(end);
+    m_work->ended({ end.spec.logId, 0 });
+    m_work->ended({ {}, end.job });
     m_chosen->forget(end.spec.product);
     softwareChanged();
-    emitEvent("stateChanged", status());
+    m_voice.changed();
     maybeQueueState();
     m_installs->pump();
     idleWhenDone();
@@ -1006,7 +994,7 @@ void AgentEngine::onRemoved(const InstallHost::Ended& end)
 
 void AgentEngine::onHandedOff(const std::string& product)
 {
-    emitEvent("stateChanged", status());
+    m_voice.changed();
     requestRestart(product);
     idleWhenDone();
 }
@@ -1103,9 +1091,9 @@ InstallPermit::Facts AgentEngine::permitFacts(const std::string& product, const 
         {}
     };
 
-    facts.grant = m_catalogue->grant(product, m_now(), &facts.missing);
+    facts.grant = m_catalogue->grant(product, m_voice.now(), &facts.missing);
     facts.optional = m_config.externalInstallers.withoutGrant && managed(product);
-    facts.withdrawn = facts.optional && m_catalogue->withdrawn(product, m_now());
+    facts.withdrawn = facts.optional && m_catalogue->withdrawn(product, m_voice.now());
 
     // ASCII on both sides: the manifest's URL is ASCII, and the hosts list keeps an international name as "xn--..."
     if (const auto url = base::Url::parse(art.url))
@@ -1449,12 +1437,14 @@ void AgentEngine::makeScripts()
 
     host.changed = [this](const std::string& command, bool paused)
     {
-        onScriptPaused(command, paused);
+        record("info", {},
+               "command " + command + " (run-script): " + (paused ? "paused, with its time limit" : "going again"));
+        m_work->paused(command, paused, "started");
     };
 
     host.ended = [this](const std::string& command)
     {
-        m_pauseUntil.erase(command);
+        m_work->ended({ command, 0 });
     };
 
     host.record = [this](const std::string& level, const std::string& text)
@@ -1518,7 +1508,7 @@ void AgentEngine::startPackageRunner()
 
     host.granted = [this](const std::string& name)
     {
-        return m_catalogue->systemNames(systemManager(), m_now()).contains(name);
+        return m_catalogue->systemNames(systemManager(), m_voice.now()).contains(name);
     };
 
     host.products = [this]
@@ -1618,7 +1608,7 @@ std::unique_ptr<FetchDesk> AgentEngine::makeFetches()
 
     host.ended = [this](const std::string& command, const FileFetcher::Result& result)
     {
-        m_pauseUntil.erase(command);
+        m_work->ended({ command, 0 });
         m_told->endedAs("fetch", command, result.outcome, result.code, result.detail);
     };
 
@@ -1653,32 +1643,6 @@ std::string AgentEngine::startRestart(const fleet::Command& command)
     }
 
     return m_restarts->start(command.id, m_commandApprovedBy.describe()) ? "" : "start";
-}
-
-// Work that a restart would leave half done. A download goes on by itself afterwards.
-std::string AgentEngine::workInTheWay() const
-{
-    if (m_installs->job())
-    {
-        return "an install";
-    }
-
-    if (packageWork() && !packageWork()->idle())
-    {
-        return "the package manager";
-    }
-
-    if (m_bundles && !m_bundles->idle())
-    {
-        return "a file collection";
-    }
-
-    if (vmWork() && !vmWork()->idle())
-    {
-        return "work on a virtual machine";
-    }
-
-    return m_scripts && !m_scripts->running().empty() ? "a script" : "";
 }
 
 std::string AgentEngine::startCollect(const fleet::Command& command)
@@ -1789,7 +1753,7 @@ void AgentEngine::startRestartKeeper()
 
     host.now = [this]
     {
-        return m_now();
+        return m_voice.now();
     };
 
     host.boot = m_restarter.boot;
@@ -1797,7 +1761,7 @@ void AgentEngine::startRestartKeeper()
 
     host.busy = [this]
     {
-        return workInTheWay();
+        return m_work->inTheWay();
     };
 
     host.line = [this](const std::string& id, std::int64_t seq, const std::string& text)
@@ -1849,7 +1813,7 @@ void AgentEngine::startTaskRunner()
 
     host.now = [this]
     {
-        return m_now();
+        return m_voice.now();
     };
 
     host.trust = [this]() -> const Trust&
@@ -1903,7 +1867,7 @@ base::Json AgentEngine::schedules() const
 {
     base::Json list = base::Json::Array{};
 
-    for (const auto& c : m_tasks ? m_tasks->book().coming(m_now()) : std::vector<fleet::TaskBook::Coming>())
+    for (const auto& c : m_tasks ? m_tasks->book().coming(m_voice.now()) : std::vector<fleet::TaskBook::Coming>())
     {
         base::Json one = base::Json().set("id", c.id).set("name", c.name);
 
@@ -2170,7 +2134,7 @@ void AgentEngine::startMessageKeeper()
 
     host.now = [this]
     {
-        return m_now();
+        return m_voice.now();
     };
 
     host.result = [this](const std::string& id, const std::string& outcome, const std::string& code)
@@ -2600,7 +2564,7 @@ void AgentEngine::settingsRound()
 
 void AgentEngine::reloadWhenIdle()
 {
-    if (busy() || (m_sessions && m_sessions->active()) || !workInTheWay().empty())
+    if (busy() || (m_sessions && m_sessions->active()) || !m_work->inTheWay().empty())
     {
         return m_settingsTimer.start(std::min(m_settingsEvery, std::chrono::milliseconds(15000)));
     }
@@ -2997,7 +2961,7 @@ bool AgentEngine::launchInstaller(const std::string& product, const std::string&
 
     PendingRelease np = release;
 
-    np.setTime("launchedAt", m_now());
+    np.setTime("launchedAt", m_voice.now());
     m_releases->hold(product, np);
     record("info", product,
            ("started the " + parsedVersion->toString() + " installer; Updraft cannot see how it ends"));
@@ -3018,6 +2982,22 @@ bool AgentEngine::approve(const std::string& product, const std::string& version
 bool AgentEngine::skip(const std::string& product, const std::string& version, std::string* err)
 {
     return m_releases->skip(product, version, err);
+}
+
+WorkAnswer AgentEngine::controlWork(fleet::JobControl::Op op, const std::string& commandId,
+                                    std::optional<base::TimePoint> until)
+{
+    return m_work->control(op, { commandId, 0 }, until);
+}
+
+WorkAnswer AgentEngine::controlJob(fleet::JobControl::Op op, int jobId)
+{
+    return jobId > 0 ? m_work->control(op, { {}, jobId }) : WorkAnswer{ "no-job" };
+}
+
+base::Json AgentEngine::work() const
+{
+    return m_work->list();
 }
 
 AgentAnswers AgentEngine::answers() const
@@ -3062,7 +3042,7 @@ std::string AgentEngine::InstallSide::machineHash() const
 
 base::TimePoint AgentEngine::InstallSide::now() const
 {
-    return m_engine.m_now();
+    return m_engine.m_voice.now();
 }
 
 const std::string& AgentEngine::InstallSide::consoleLacks() const
@@ -3124,7 +3104,7 @@ bool AgentEngine::InstallSide::stillWanted(const InstallSpec& spec) const
 
 std::string AgentEngine::InstallSide::verifyRelease(const std::string& bytes, const std::string& signature) const
 {
-    return m_engine.m_trust->trust().verifyRelease(bytes, signature, m_engine.machineHash(), m_engine.m_now());
+    return m_engine.m_trust->trust().verifyRelease(bytes, signature, m_engine.machineHash(), m_engine.m_voice.now());
 }
 
 void AgentEngine::InstallSide::fetchTrust(std::function<void()> then)
@@ -3172,7 +3152,7 @@ void AgentEngine::InstallSide::event(const std::string& name, const base::Json& 
 
 void AgentEngine::InstallSide::changed()
 {
-    m_engine.emitEvent("stateChanged", m_engine.status());
+    m_engine.m_voice.changed();
 }
 
 void AgentEngine::InstallSide::report(const InstallJob& job, const std::string& outcome, const std::string& error)
@@ -3217,7 +3197,7 @@ std::string AgentEngine::PolicySide::machineHash() const
 
 base::TimePoint AgentEngine::PolicySide::now() const
 {
-    return m_engine.m_now();
+    return m_engine.m_voice.now();
 }
 
 void AgentEngine::PolicySide::record(const std::string& level, const std::string& message)
@@ -3273,7 +3253,7 @@ void AgentEngine::PolicySide::checkEnded()
 {
     m_engine.settleLateInstalls();
     m_engine.emitEvent("checkFinished", base::Json::Object{});
-    m_engine.emitEvent("stateChanged", m_engine.status());
+    m_engine.m_voice.changed();
     m_engine.m_installs->pump();
     m_engine.idleWhenDone();
 }
@@ -3285,7 +3265,7 @@ std::string AgentEngine::ReleaseSide::machineHash() const
 
 base::TimePoint AgentEngine::ReleaseSide::now() const
 {
-    return m_engine.m_now();
+    return m_engine.m_voice.now();
 }
 
 const ProductConfig* AgentEngine::ReleaseSide::productConfig(const std::string& product) const
@@ -3300,7 +3280,7 @@ std::vector<ProductConfig> AgentEngine::ReleaseSide::products() const
 
 bool AgentEngine::ReleaseSide::mayChange(const std::string& product) const
 {
-    return m_engine.managed(product) || m_engine.m_catalogue->grant(product, m_engine.m_now());
+    return m_engine.managed(product) || m_engine.m_catalogue->grant(product, m_engine.m_voice.now());
 }
 
 bool AgentEngine::ReleaseSide::enqueue(const InstallSpec& spec, std::string* err)
@@ -3335,7 +3315,7 @@ void AgentEngine::ReleaseSide::event(const std::string& name, const base::Json& 
 
 void AgentEngine::ReleaseSide::changed()
 {
-    m_engine.emitEvent("stateChanged", m_engine.status());
+    m_engine.m_voice.changed();
 }
 
 } // namespace updraft::agent

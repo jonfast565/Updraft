@@ -514,8 +514,7 @@ Reply AgentService::controlWork(AgentService& s, const Json& p, fleet::JobContro
         return Reply::fail("give either job or command");
     }
 
-    const AgentEngine::WorkAnswer answer =
-        job ? s.m_engine.controlJob(op, int(*job)) : s.m_engine.controlWork(op, command);
+    const WorkAnswer answer = job ? s.m_engine.controlJob(op, int(*job)) : s.m_engine.controlWork(op, command);
 
     if (!answer.refusal.empty())
     {

@@ -1,249 +1,121 @@
-// Stop, pause and resume of the work signed commands started (and of the tray app's install job). Each kind of work has
-// a handler for each op; what a kind cannot do safely it refuses with a reason, so a command never claims more than
-// happened. An install stops only where it can roll back; a running package manager, vendor installer or hypervisor
-// tool is never cut off part-way.
-#include "updraft/agent/AgentEngine.h"
-#include "updraft/agent/ScriptThread.h"
-#include "updraft/agent_install/InstallDesk.h"
-#include "updraft/agent_work/PackageDesk.h"
-#include "updraft/agent_work/VmDesk.h"
+#include "updraft/agent/WorkControl.h"
 
-#include "updraft/base/Process.h"
+#include "updraft/agent/Voice.h"
 
 #include <algorithm>
 #include <cstdlib>
+#include <utility>
 
 namespace updraft::agent
 {
 
-using Op = fleet::JobControl::Op;
-
-const std::map<AgentEngine::WorkKind, AgentEngine::WorkHandlers>& AgentEngine::workHandlers()
+WorkControl::WorkControl(Voice& voice, io::Scheduler& scheduler, Tell tell)
+    : m_voice(voice),
+      m_tell(std::move(tell)),
+      m_timer(scheduler)
 {
-    using E = AgentEngine;
+    m_timer.setRepeating(true);
 
-    static const std::map<WorkKind, WorkHandlers> table
+    const auto onDue = [this]
     {
-        {
-            WorkKind::None,
-            { &E::noJob, &E::noJob, &E::noJob }
-        },
-        {
-            WorkKind::Script,
-            { &E::scriptStop, &E::scriptPause, &E::scriptGo }
-        },
-        {
-            WorkKind::Fetch,
-            { &E::fetchStop, &E::fetchPause, &E::fetchGo }
-        },
-        {
-            WorkKind::FetchQueued,
-            { &E::queuedFetchStop, &E::queuedFetchPause, &E::queuedFetchGo }
-        },
-        {
-            WorkKind::Install,
-            { &E::installStop, &E::installPause, &E::installGo }
-        },
-        {
-            WorkKind::InstallQueued,
-            { &E::queuedInstallStop, &E::queuedInstallPause, &E::queuedInstallGo }
-        },
-        // a package manager or a hypervisor tool cut off part-way can leave the system or a VM half changed
-        {
-            WorkKind::Packages,
-            { &E::notStoppable, &E::notPausable, &E::notPaused }
-        },
-        {
-            WorkKind::PackagesQueued,
-            { &E::queuedPackagesStop, &E::queuedPackagesPause, &E::queuedPackagesGo }
-        },
-        {
-            WorkKind::Vm,
-            { &E::notStoppable, &E::notPausable, &E::notPaused }
-        },
-        {
-            WorkKind::Collect,
-            { &E::collectStop, &E::notPausable, &E::notPaused }
-        },
-        {
-            WorkKind::Task,
-            { &E::taskStop, &E::taskPause, &E::taskGo }
-        },
-        {
-            WorkKind::Restart,
-            { &E::restartStop, &E::notPausable, &E::notPaused }
-        },
+        expire();
     };
 
-    return table;
+    m_timer.setCallback(onDue);
 }
 
-const char* AgentEngine::workKindName(WorkKind k)
+void WorkControl::add(std::unique_ptr<Work> work)
 {
-    switch (k)
+    m_works.push_back(std::move(work));
+}
+
+Work* WorkControl::find(const WorkRef& work) const
+{
+    if (!work.job && work.command.empty())
     {
-    case WorkKind::Script:
-        return "script";
-    case WorkKind::Fetch:
-    case WorkKind::FetchQueued:
-        return "fetch";
-    case WorkKind::Install:
-    case WorkKind::InstallQueued:
-        return "install";
-    case WorkKind::Packages:
-    case WorkKind::PackagesQueued:
-        return "packages";
-    case WorkKind::Vm:
-        return "vm";
-    case WorkKind::Restart:
-        return "restart";
-    case WorkKind::Collect:
-        return "collect";
-    case WorkKind::Task:
-        return "scheduled script";
-    case WorkKind::None:
+        return nullptr;
+    }
+
+    const auto holds = [&](const auto& one)
+    {
+        return one->holds(work);
+    };
+
+    const auto found = std::ranges::find_if(m_works, holds);
+
+    return found == m_works.end() ? nullptr : found->get();
+}
+
+WorkAnswer WorkControl::ask(Work* work, Op op, const WorkRef& ref)
+{
+    if (!work)
+    {
+        return { "no-job" };
+    }
+
+    switch (op)
+    {
+    case Op::Stop:
+        return work->stop(ref);
+    case Op::Pause:
+        return work->pause(ref);
+    case Op::Resume:
         break;
     }
 
-    return "work";
+    return work->resume(ref);
 }
 
-AgentEngine::WorkKind AgentEngine::workOf(const WorkRef& w) const
+// The answer of the work, a line in the history, and the pause's lease.
+WorkAnswer WorkControl::control(Op op, const WorkRef& ref, std::optional<base::TimePoint> until)
 {
-    const InstallJob* job = m_installs->job();
-
-    if (w.job)
-    {
-        return job && job->id == w.job ? WorkKind::Install : WorkKind::None;
-    }
-
-    const std::string& id = w.command;
-
-    if (id.empty())
-    {
-        return WorkKind::None;
-    }
-
-    if (m_scripts && m_scripts->running() == id)
-    {
-        return WorkKind::Script;
-    }
-
-    if (m_fetches->running() == id)
-    {
-        return WorkKind::Fetch;
-    }
-
-    if (m_fetches->waits(id))
-    {
-        return WorkKind::FetchQueued;
-    }
-
-    if (job && job->spec.logId == id)
-    {
-        return WorkKind::Install;
-    }
-
-    const auto hasLogId = [&](const InstallSpec& s)
-    {
-        return s.logId == id;
-    };
-
-    if (std::ranges::any_of(m_installs->queue(), hasLogId))
-    {
-        return WorkKind::InstallQueued;
-    }
-
-    if (packageWork() && packageWork()->runs(id))
-    {
-        return WorkKind::Packages;
-    }
-
-    if (packageWork() && packageWork()->waits(id))
-    {
-        return WorkKind::PackagesQueued;
-    }
-
-    if (vmWork() && vmWork()->runs(id))
-    {
-        return WorkKind::Vm;
-    }
-
-    if (m_bundles && m_bundles->runs(id))
-    {
-        return WorkKind::Collect;
-    }
-
-    if (m_restarts && m_restarts->holds(id))
-    {
-        return WorkKind::Restart;
-    }
-
-    if (m_tasks && m_tasks->holds(id))
-    {
-        return WorkKind::Task;
-    }
-
-    return WorkKind::None;
-}
-
-AgentEngine::WorkAnswer AgentEngine::controlWork(Op op, const std::string& commandId,
-                                                 std::optional<base::TimePoint> until)
-{
-    return controlRef(op, { commandId, 0 }, until);
-}
-
-AgentEngine::WorkAnswer AgentEngine::controlJob(Op op, int jobId)
-{
-    return jobId > 0 ? controlRef(op, { {}, jobId }, {}) : WorkAnswer{ "no-job" };
-}
-
-// The handler for the work's kind, a line in the activity log, and the pause's lease: it ends by itself at `until`.
-AgentEngine::WorkAnswer AgentEngine::controlRef(Op op, const WorkRef& w, std::optional<base::TimePoint> until)
-{
-    const WorkKind kind = workOf(w);
-    const WorkHandlers& handlers = workHandlers().at(kind);
-    const WorkAnswer answer = (this->*(op == Op::Stop    ? handlers.stop
-                                       : op == Op::Pause ? handlers.pause
-                                                         : handlers.resume))(w);
+    Work* work = find(ref);
     const std::string what =
-        std::string(workKindName(kind)) + " " + (w.job ? "job " + std::to_string(w.job) : w.command);
+        std::string(work ? work->name() : "work") + " " + (ref.job ? "job " + std::to_string(ref.job) : ref.command);
+    const bool leased = !work || work->pauseEnds();
+    const WorkAnswer answer = ask(work, op, ref);
     const std::string how = !answer.refusal.empty() ? "refused (" + answer.refusal + ")"
                             : answer.pending        ? "asked; it takes effect at its next safe point"
                                                     : "done";
 
-    record(answer.refusal.empty() ? "info" : "warn", {}, fleet::JobControl::opName(op) + " " + what + ": " + how);
+    m_voice.record(answer.refusal.empty() ? "info" : "warn", fleet::JobControl::opName(op) + " " + what + ": " + how);
 
-    if (!answer.refusal.empty() || kind == WorkKind::Task)
+    if (!answer.refusal.empty() || !leased)
     {
-        return answer; // a scheduled script stays paused until somebody resumes it
-    }
-
-    if (op != Op::Pause)
-    {
-        m_pauseUntil.erase(leaseKey(w));
         return answer;
     }
 
-    const base::TimePoint cap = m_now() + std::chrono::hours(kMaxPauseHours);
-
-    m_pauseUntil[leaseKey(w)] = until ? std::min(*until, cap) : cap;
-
-    if (!m_pauseTimer.isActive())
+    if (op == Op::Pause)
     {
-        m_pauseTimer.start(m_pauseCheckEvery);
+        startLease(ref, until);
+    }
+    else
+    {
+        ended(ref);
     }
 
     return answer;
 }
 
-// A pause that reached its limit ends as if resumed; the work goes on.
-void AgentEngine::expirePauses()
+void WorkControl::startLease(const WorkRef& work, std::optional<base::TimePoint> until)
 {
-    const base::TimePoint now = m_now();
+    const base::TimePoint cap = m_voice.now() + std::chrono::hours(kMaxPauseHours);
+
+    m_until[work.key()] = until ? std::min(*until, cap) : cap;
+
+    if (!m_timer.isActive())
+    {
+        m_timer.start(m_checkEvery);
+    }
+}
+
+// A pause that reached its limit ends as if resumed; the work goes on.
+void WorkControl::expire()
+{
+    const base::TimePoint now = m_voice.now();
     std::vector<std::string> due;
 
-    for (const auto& [key, until] : m_pauseUntil)
+    for (const auto& [key, until] : m_until)
     {
         if (until <= now)
         {
@@ -253,350 +125,59 @@ void AgentEngine::expirePauses()
 
     for (const std::string& key : due)
     {
-        m_pauseUntil.erase(key);
+        m_until.erase(key);
 
         const WorkRef work = key.starts_with("job:") ? WorkRef{ {}, std::atoi(key.c_str() + 4) } : WorkRef{ key, 0 };
 
-        record("info", {}, "the pause of " + key + " reached its time limit; it goes on");
-        controlRef(Op::Resume, work, {});
+        m_voice.record("info", "the pause of " + key + " reached its time limit; it goes on");
+        control(Op::Resume, work);
     }
 
-    if (m_pauseUntil.empty())
+    if (m_until.empty())
     {
-        m_pauseTimer.stop();
+        m_timer.stop();
     }
 }
 
 // The work's own (not final) result says it is paused, or going again with `goingCode` (started | queued).
-void AgentEngine::reportPaused(const std::string& commandId, bool paused, const std::string& goingCode)
+void WorkControl::paused(const std::string& command, bool on, const std::string& goingCode)
 {
-    emitEvent("workChanged", base::Json().set("command", commandId).set("state", paused ? "paused" : "running"));
+    m_voice.event("workChanged", base::Json().set("command", command).set("state", on ? "paused" : "running"));
 
-    if (commandId.empty() || m_config.report.url.empty())
+    if (!command.empty())
     {
-        return;
+        m_tell(command, on ? "paused" : goingCode);
+    }
+}
+
+void WorkControl::ended(const WorkRef& work)
+{
+    m_until.erase(work.key());
+}
+
+base::Json WorkControl::list() const
+{
+    base::Json all = base::Json::Array{};
+
+    for (const auto& work : m_works)
+    {
+        work->list(&all);
     }
 
-    queueCommandResult(commandId, "applied", paused ? "paused" : goingCode);
+    return all;
+}
 
-    const auto path = [this]
+std::string WorkControl::inTheWay() const
+{
+    for (const auto& work : m_works)
     {
-        flushReports();
-    };
-
-    m_scheduler->post(path);
-}
-
-// Its final result follows when it has ended (failed, "cancelled"); the whole process group goes, paused or not.
-AgentEngine::WorkAnswer AgentEngine::scriptStop(const WorkRef&)
-{
-    m_scripts->cancel();
-    return {};
-}
-
-AgentEngine::WorkAnswer AgentEngine::scriptPause(const WorkRef&)
-{
-    if (!base::Process::canPause())
-    {
-        return { "cannot-pause" };
-    }
-
-    if (m_scripts->paused())
-    {
-        return { "already-paused" };
-    }
-
-    m_scripts->pause(true);
-    return { "", true };
-}
-
-AgentEngine::WorkAnswer AgentEngine::scriptGo(const WorkRef&)
-{
-    if (!m_scripts->paused())
-    {
-        return { "not-paused" };
-    }
-
-    m_scripts->pause(false);
-    return { "", true };
-}
-
-void AgentEngine::onScriptPaused(const std::string& commandId, bool paused)
-{
-    record("info", {},
-           "command " + commandId + " (run-script): " + (paused ? "paused, with its time limit" : "going again"));
-    reportPaused(commandId, paused, "started");
-}
-
-// Ends as failed ("cancelled"); the .part file stays, so a later fetch of the same signed file resumes it.
-AgentEngine::WorkAnswer AgentEngine::fetchStop(const WorkRef&)
-{
-    m_fetches->cancel();
-    return {};
-}
-
-AgentEngine::WorkAnswer AgentEngine::fetchPause(const WorkRef& w)
-{
-    if (m_fetches->paused())
-    {
-        return { "already-paused" };
-    }
-
-    if (!m_fetches->pause())
-    {
-        return { "not-pausable" }; // still checking a file already in place
-    }
-
-    reportPaused(w.command, true, "started");
-    return {};
-}
-
-AgentEngine::WorkAnswer AgentEngine::fetchGo(const WorkRef& w)
-{
-    if (!m_fetches->paused())
-    {
-        return { "not-paused" };
-    }
-
-    reportPaused(w.command, false, "started");
-    m_fetches->goOn();
-    return {};
-}
-
-AgentEngine::WorkAnswer AgentEngine::queuedFetchStop(const WorkRef& w)
-{
-    m_fetches->drop(w.command);
-    return {};
-}
-
-AgentEngine::WorkAnswer AgentEngine::queuedFetchPause(const WorkRef& w)
-{
-    if (m_fetches->held(w.command))
-    {
-        return { "already-paused" };
-    }
-
-    m_fetches->hold(w.command, true);
-    reportPaused(w.command, true, "queued");
-    return {};
-}
-
-AgentEngine::WorkAnswer AgentEngine::queuedFetchGo(const WorkRef& w)
-{
-    if (!m_fetches->held(w.command))
-    {
-        return { "not-paused" };
-    }
-
-    m_fetches->hold(w.command, false);
-    reportPaused(w.command, false, "queued");
-    m_fetches->next();
-    return {};
-}
-
-AgentEngine::WorkAnswer AgentEngine::installStop(const WorkRef&)
-{
-    return m_installs->stop();
-}
-
-AgentEngine::WorkAnswer AgentEngine::installPause(const WorkRef&)
-{
-    return m_installs->pause();
-}
-
-AgentEngine::WorkAnswer AgentEngine::installGo(const WorkRef&)
-{
-    return m_installs->resume();
-}
-
-AgentEngine::WorkAnswer AgentEngine::queuedInstallStop(const WorkRef& w)
-{
-    m_installs->drop(w.command);
-    queueCommandResult(w.command, "failed", "cancelled");
-
-    const auto path = [this]
-    {
-        flushReports();
-    };
-
-    m_scheduler->post(path);
-    emitEvent("stateChanged", status());
-    return {};
-}
-
-AgentEngine::WorkAnswer AgentEngine::queuedInstallPause(const WorkRef& w)
-{
-    InstallSpec* spec = m_installs->queued(w.command);
-
-    if (spec->held)
-    {
-        return { "already-paused" };
-    }
-
-    spec->held = true;
-    reportPaused(w.command, true, "queued");
-    return {};
-}
-
-AgentEngine::WorkAnswer AgentEngine::queuedInstallGo(const WorkRef& w)
-{
-    InstallSpec* spec = m_installs->queued(w.command);
-
-    if (!spec->held)
-    {
-        return { "not-paused" };
-    }
-
-    spec->held = false;
-    reportPaused(w.command, false, "queued");
-    m_installs->pump();
-    return {};
-}
-
-AgentEngine::WorkAnswer AgentEngine::queuedPackagesStop(const WorkRef& w)
-{
-    return packageWork()->remove(w.command) ? WorkAnswer{} : WorkAnswer{ "no-job" };
-}
-
-AgentEngine::WorkAnswer AgentEngine::queuedPackagesPause(const WorkRef& w)
-{
-    if (packageWork()->held(w.command))
-    {
-        return { "already-paused" };
-    }
-
-    if (!packageWork()->hold(w.command, true))
-    {
-        return { "no-job" };
-    }
-
-    reportPaused(w.command, true, "queued");
-    return {};
-}
-
-AgentEngine::WorkAnswer AgentEngine::queuedPackagesGo(const WorkRef& w)
-{
-    if (!packageWork()->held(w.command))
-    {
-        return { "not-paused" };
-    }
-
-    reportPaused(w.command, false, "queued");
-    packageWork()->hold(w.command, false);
-    return {};
-}
-
-AgentEngine::WorkAnswer AgentEngine::restartStop(const WorkRef& w)
-{
-    return m_restarts->cancel(w.command) ? WorkAnswer{} : WorkAnswer{ "not-stoppable" };
-}
-
-// No more runs. One that is under way has an id of its own and goes on.
-AgentEngine::WorkAnswer AgentEngine::taskStop(const WorkRef& w)
-{
-    return m_tasks->stop(w.command) ? WorkAnswer{} : WorkAnswer{ "no-job" };
-}
-
-AgentEngine::WorkAnswer AgentEngine::taskPause(const WorkRef& w)
-{
-    return m_tasks->pause(w.command, true) ? WorkAnswer{} : WorkAnswer{ "already-paused" };
-}
-
-AgentEngine::WorkAnswer AgentEngine::taskGo(const WorkRef& w)
-{
-    return m_tasks->pause(w.command, false) ? WorkAnswer{} : WorkAnswer{ "not-paused" };
-}
-
-AgentEngine::WorkAnswer AgentEngine::collectStop(const WorkRef&)
-{
-    m_bundles->cancel();
-    return {};
-}
-
-// The operations the agent would take now, so a window offers only those (it still shows the answer to any refusal).
-base::Json AgentEngine::canDo(bool stop, bool pause, bool resume)
-{
-    base::Json ops = base::Json::Array{};
-
-    if (stop)
-    {
-        ops.push("stop");
-    }
-
-    if (pause)
-    {
-        ops.push("pause");
-    }
-
-    if (resume)
-    {
-        ops.push("resume");
-    }
-
-    return ops;
-}
-
-base::Json AgentEngine::installWork(const InstallJob& j) const
-{
-    const bool safe = m_installs->stopRefusal(j).empty();
-    const bool held = j.holding || j.downloadPaused;
-    const bool pausable = !j.pause && !j.downloadPaused && (j.phase == "download" || (j.phase == "install" && safe));
-    base::Json json;
-
-    json.set("command", j.spec.logId)
-        .set("job", j.id)
-        .set("kind", "install")
-        .set("phase", j.phase)
-        .set("product", j.spec.product)
-        .set("version", j.spec.version)
-        .set("action", j.spec.kind)
-        .set("state", held      ? "paused"
-                      : j.pause ? "pausing"
-                                : "running")
-        .set("can", canDo(safe, pausable, j.pause || j.downloadPaused));
-    return json;
-}
-
-base::Json AgentEngine::work() const
-{
-    base::Json list = base::Json::Array{};
-
-    const auto entry = [](const std::string& id, const char* kind, bool paused, const char* waiting, bool pausable)
-    {
-        return base::Json()
-            .set("command", id)
-            .set("kind", kind)
-            .set("state", paused ? "paused" : waiting)
-            .set("can", canDo(true, !paused && pausable, paused));
-    };
-
-    if (m_scripts && !m_scripts->running().empty())
-    {
-        list.push(entry(m_scripts->running(), "script", m_scripts->paused(), "running", base::Process::canPause()));
-    }
-
-    if (!m_fetches->running().empty())
-    {
-        list.push(entry(m_fetches->running(), "fetch", m_fetches->paused(), "running", true));
-    }
-
-    for (const InstallSpec& s : m_installs->queue())
-    {
-        if (!s.logId.empty())
+        if (std::string what = work->inTheWay(); !what.empty())
         {
-            list.push(entry(s.logId, "install", s.held, "queued", true)
-                          .set("product", s.product)
-                          .set("version", s.version)
-                          .set("action", s.kind));
+            return what;
         }
     }
 
-    if (const InstallJob* job = m_installs->job())
-    {
-        list.push(installWork(*job));
-    }
-
-    return list;
+    return {};
 }
 
 } // namespace updraft::agent

@@ -5,7 +5,7 @@
 // |              resolve -> download -> verify -> preflight -> install -> health check -> commit (or |
 // |              automatic rollback).                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentAnswers.h"
@@ -33,7 +33,9 @@
 #include "updraft/agent/SystemRunner.h"
 #include "updraft/agent/TaskRunner.h"
 #include "updraft/agent/TrustKeeper.h"
+#include "updraft/agent/Voice.h"
 #include "updraft/agent/WakeSender.h"
+#include "updraft/agent/WorkControl.h"
 #include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_config/ProductConfig.h"
 #include "updraft/agent_config/WakeLine.h"
@@ -240,7 +242,9 @@ public:
 
     RestartKeeper* restarts() { return m_restarts.get(); } // null while the owner's restart setting is off
 
-    base::TimePoint now() const { return m_now(); }
+    Voice& voice() { return m_voice; } // its history, log and events
+
+    base::TimePoint now() const { return m_voice.now(); }
 
     // How this machine is restarted, and as whom the agent runs: tests replace it before start(), so none ever restarts
     // one.
@@ -280,14 +284,8 @@ public:
     void reevaluate();
     void setPaused(bool paused); // pauses automatic work; manual jobs still run
 
-    // Stop, pause or resume one piece of work: what a signed command started (by its id: a script, a fetch running or
-    // waiting, an install running or waiting, a packages command waiting) or, for the tray app, the install job
-    // `jobId`. Only what can be undone is stopped (an install rolls back; a vendor installer, a package manager or a
-    // hypervisor tool already running is not cut off). A pause lasts until resume or stop, or until `until` (at most
-    // kMaxPauseHours away), when the work goes on by itself; it does not outlive the agent.
-    using WorkAnswer = agent::WorkAnswer;
-
-    static constexpr int kMaxPauseHours = 24;
+    // Stop, pause or resume one piece of work (WorkControl): what a signed command started, by its id, or for the tray
+    // app the install job `jobId`.
     WorkAnswer controlWork(fleet::JobControl::Op op, const std::string& commandId,
                            std::optional<base::TimePoint> until = {});
     WorkAnswer controlJob(fleet::JobControl::Op op, int jobId);
@@ -297,7 +295,7 @@ public:
     bool paused() const { return m_paused; }
 
     // Injection points (tests; also lets a host feed in its own notion of "metered").
-    void setClock(std::function<base::TimePoint()> now) { m_now = std::move(now); }
+    void setClock(std::function<base::TimePoint()> now) { m_voice.setClock(std::move(now)); }
 
     // How often to look whether an application that keeps its update waiting was closed.
     void setSettingsInterval(std::chrono::milliseconds ms) { m_settingsEvery = ms; }
@@ -307,7 +305,7 @@ public:
     void setWindowOpener(std::function<std::string()> open) { m_openWindow = std::move(open); }
 
     // How often a paused piece of work checks whether its pause has run out (with setClock, tests need not wait 30 s).
-    void setPauseCheckEvery(std::chrono::milliseconds every) { m_pauseCheckEvery = every; }
+    void setPauseCheckEvery(std::chrono::milliseconds every) { m_work->setCheckEvery(every); }
 
     // Self-update: invoked (after the install and its health check) when this process must be restarted to run the
     // code it just installed. updraftd quits with exit code 75 so its service manager restarts it.
@@ -354,11 +352,16 @@ public:
     StateDb& db() { return m_db; }
 
     // Listeners, called on the engine's thread in the order they were added. An id removes one again.
-    using EventListener =
-        std::function<void(const std::string& name, const base::Json& params)>; // jobProgress, jobFinished, log, ...
-    int addEventListener(EventListener l);
-    int addIdleListener(std::function<void()> l); // queue drained and no check in flight
-    void removeListener(int id);
+    using EventListener = Voice::Listener; // jobProgress, jobFinished, log, ...
+
+    int addEventListener(EventListener l) { return m_voice.listen(std::move(l)); }
+
+    int addIdleListener(std::function<void()> l)
+    {
+        return m_voice.listenIdle(std::move(l));
+    } // queue drained and no check in flight
+
+    void removeListener(int id) { m_voice.removeListener(id); }
 
 private:
     class InstallSide;
@@ -366,82 +369,6 @@ private:
     class ReleaseSide;
 
     AgentAnswers answers() const;
-
-    // Work control (WorkControl.cpp): what a command id names here, and a handler for each op on each kind.
-    enum class WorkKind
-    {
-        None,
-        Script,
-        Fetch,
-        FetchQueued,
-        Install,
-        InstallQueued,
-        Packages,
-        PackagesQueued,
-        Vm,
-        Restart,
-        Collect,
-        Task
-    };
-
-    struct WorkRef
-    {
-        std::string command;
-        int job = 0; // the tray app's install job id, when there is no command
-    };
-
-    using WorkHandler = WorkAnswer (AgentEngine::*)(const WorkRef&);
-
-    struct WorkHandlers
-    {
-        WorkHandler stop;
-        WorkHandler pause;
-        WorkHandler resume;
-    };
-
-    static const std::map<WorkKind, WorkHandlers>& workHandlers();
-    static const char* workKindName(WorkKind k);
-    WorkKind workOf(const WorkRef& w) const;
-    WorkAnswer controlRef(fleet::JobControl::Op op, const WorkRef& w, std::optional<base::TimePoint> until);
-    WorkAnswer taskStop(const WorkRef& w);
-    WorkAnswer taskPause(const WorkRef& w);
-    WorkAnswer taskGo(const WorkRef& w);
-
-    WorkAnswer noJob(const WorkRef&) { return { "no-job" }; }
-
-    WorkAnswer notStoppable(const WorkRef&) { return { "not-stoppable" }; }
-
-    WorkAnswer notPausable(const WorkRef&) { return { "not-pausable" }; }
-
-    WorkAnswer notPaused(const WorkRef&) { return { "not-paused" }; }
-
-    WorkAnswer scriptStop(const WorkRef& w);
-    WorkAnswer scriptPause(const WorkRef& w);
-    WorkAnswer scriptGo(const WorkRef& w);
-    WorkAnswer fetchStop(const WorkRef& w);
-    WorkAnswer fetchPause(const WorkRef& w);
-    WorkAnswer fetchGo(const WorkRef& w);
-    WorkAnswer queuedFetchStop(const WorkRef& w);
-    WorkAnswer queuedFetchPause(const WorkRef& w);
-    WorkAnswer queuedFetchGo(const WorkRef& w);
-    WorkAnswer installStop(const WorkRef& w);
-    WorkAnswer installPause(const WorkRef& w);
-    WorkAnswer installGo(const WorkRef& w);
-    WorkAnswer queuedInstallStop(const WorkRef& w);
-    WorkAnswer queuedInstallPause(const WorkRef& w);
-    WorkAnswer queuedInstallGo(const WorkRef& w);
-    WorkAnswer queuedPackagesStop(const WorkRef& w);
-    WorkAnswer queuedPackagesPause(const WorkRef& w);
-    WorkAnswer queuedPackagesGo(const WorkRef& w);
-    WorkAnswer restartStop(const WorkRef& w);
-    WorkAnswer collectStop(const WorkRef& w);
-    base::Json installWork(const InstallJob& j) const;
-    static base::Json canDo(bool stop, bool pause, bool resume);
-    void onScriptPaused(const std::string& commandId, bool paused);
-    void reportPaused(const std::string& commandId, bool paused, const std::string& goingCode);
-    void expirePauses();
-
-    static std::string leaseKey(const WorkRef& w) { return w.job ? "job:" + std::to_string(w.job) : w.command; }
 
     // agent.json's, else one chosen from the catalogue: allProducts() has copies, because a choice can go while they
     // are looked through.
@@ -547,21 +474,23 @@ private:
     void onJobHeld(const std::string& reason);
     void onRemoved(const InstallHost::Ended& end);
     void onHandedOff(const std::string& product);
-    void dropLeases(const InstallHost::Ended& end);
     void idleWhenDone();
 
-    void emitEvent(const std::string& name, const base::Json& params);
-    void notifyIdle();
+    void emitEvent(const std::string& name, const base::Json& params) { m_voice.event(name, params); }
+
     std::map<std::string, std::set<std::string>> m_acceptedLicenses; // product -> licences signed commands accepted
 
-protected: // for tests
-    // record: what was done to this machine, by whom, and what came of it; always kept. log: the rest, from the owner's
-    // log.level up.
-    void record(const std::string& level, const std::string& product, const std::string& message);
-    void said(const std::string& level, const std::string& product, const std::string& message);
-    void log(const std::string& level, const std::string& product, const std::string& message);
+    void record(const std::string& level, const std::string& product, const std::string& message)
+    {
+        m_voice.record(level, product, message);
+    }
 
-private:
+    void log(const std::string& level, const std::string& product, const std::string& message)
+    {
+        m_voice.log(level, product, message);
+    }
+
+    void makeWorkControl();
     bool downloadsBlocked() const; // paused, or on a metered connection
     void watchOpenApps();
     void queueReport(const InstallJob& j, const std::string& outcome, const std::string& error);
@@ -611,7 +540,6 @@ private:
     void startTaskRunner();
     void startMessageKeeper();
     void startBundleRunner();
-    std::string workInTheWay() const; // what a restart waits for
     void requestRestart(const std::string& product);
     void selfUpdateLog(const std::string& level, const std::string& product, const std::string& message) override;
     void selfUpdateEvent(const std::string& name, const base::Json& params) override;
@@ -628,6 +556,7 @@ private:
     GitHubClient m_client;
     std::unique_ptr<ReleaseSource> m_source; // GitHub (through m_client) or a static host
     mutable StateDb m_db;
+    Voice m_voice;
     std::unique_ptr<MachineIdentity>
         m_identity; // this machine's key, which signs what it sends; before the outbox and the wake line
     std::unique_ptr<Joining> m_joining;
@@ -649,11 +578,8 @@ private:
     io::Timer m_openTimer;                        // runs while an update waits for its application to be closed
     std::chrono::milliseconds m_openAppInterval{ 60000 };
     bool m_paused = false;
-    std::unique_ptr<CommandReports> m_told;  // what the fleet hears of its commands; made in start(), as the desks are
-    std::unique_ptr<ScriptThread> m_scripts; // signed scripts
-    std::map<std::string, base::TimePoint> m_pauseUntil; // leaseKey -> when that pause ends by itself
-    io::Timer m_pauseTimer;
-    std::chrono::milliseconds m_pauseCheckEvery{ 30000 };
+    std::unique_ptr<CommandReports> m_told;   // what the fleet hears of its commands; made in start(), as the desks are
+    std::unique_ptr<ScriptThread> m_scripts;  // signed scripts
     std::unique_ptr<FetchDesk> m_fetches;     // files the fleet has this machine fetch
     std::unique_ptr<WakeSender> m_wakeSender; // while the owner's wake.send is on
     WakeSender::Destinations m_wakeTo = &WakeSender::broadcasts;
@@ -707,10 +633,6 @@ private:
     std::unique_ptr<WakeLine> m_wake;        // while report.live is on; after the outbox and the intake it uses
     std::string m_commandLogId;              // set while a fleet command calls install or rollback
     std::string m_lastDeferral;
-    std::function<base::TimePoint()> m_now = []
-    {
-        return base::Time::now();
-    };
     std::function<bool()> m_metered;
     RelayConnector m_relay;
     manage::Machine::Make m_machine;
@@ -719,9 +641,6 @@ private:
         std::random_device{}()
     }; // poll jitter
     std::function<void(const std::string&)> m_restartHook;
-    std::map<int, EventListener> m_eventListeners;
-    std::map<int, std::function<void()>> m_idleListeners;
-    int m_nextListener = 1;
     bool m_checkWhenSettled = false; // a check was due while the agent was still confirming its own update
     bool m_started = false;
     std::unique_ptr<PolicySide> m_policySide;
@@ -730,6 +649,7 @@ private:
     std::unique_ptr<ReleaseSide> m_releaseSide;
     std::unique_ptr<InstallDesk> m_installs; // installs, updates, rolls back and removes, one job after the other
     std::unique_ptr<ReleaseDesk> m_releases; // which release this machine gets, and when
+    std::unique_ptr<WorkControl> m_work;     // stops, pauses and resumes what the parts above do
 };
 
 } // namespace updraft::agent
