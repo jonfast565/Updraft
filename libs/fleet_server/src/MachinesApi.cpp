@@ -281,7 +281,7 @@ Json MachinesApi::adminView(const Request& r, const Caller& caller, bool* found)
     return out;
 }
 
-// stale_days as QString::toInt read it (surrounding spaces allowed, a sign allowed); 7 when it is not a number.
+// A number of days (surrounding spaces allowed, a sign allowed); 7 when it is not a number.
 int MachinesApi::staleDays(const std::string& text)
 {
     const char* begin = text.c_str();

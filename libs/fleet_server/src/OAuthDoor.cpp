@@ -357,7 +357,7 @@ void OAuthDoor::drop(const std::vector<Flow>& gone)
     {
         if (!f.token.empty())
         {
-            m_accounts.closeSession(f.token, f.network);
+            m_accounts.signIns().closeSession(f.token, f.network);
         }
     }
 }
@@ -605,7 +605,7 @@ void OAuthDoor::answered(const std::string& flow, const ResponderPtr& s, const R
     {
         if (!token.empty())
         {
-            m_accounts.closeSession(token, r.client.network);
+            m_accounts.signIns().closeSession(token, r.client.network);
         }
 
         return lost(s);
@@ -643,7 +643,7 @@ void OAuthDoor::answered(const std::string& flow, const ResponderPtr& s, const R
                a["owes"].asString() == "password" ? "Sign in with the console first and choose a new password."
                                                   : "Sign in with the console first and set up a second factor.");
     }
-    else if (const std::string why = m_accounts.connectProblem(token); !why.empty())
+    else if (const std::string why = m_accounts.signIns().connectProblem(token); !why.empty())
     {
         finish(*found, "This can't be connected", why);
     }
@@ -666,7 +666,7 @@ void OAuthDoor::finish(Flow& f, const std::string& heading, const std::string& w
 {
     if (!f.token.empty())
     {
-        m_accounts.closeSession(std::exchange(f.token, {}), f.network);
+        m_accounts.signIns().closeSession(std::exchange(f.token, {}), f.network);
     }
 
     f.stage = Stage::Over;
@@ -790,7 +790,7 @@ void OAuthDoor::consent(const ResponderPtr& s, const Request& r)
 
     if (in->value("decision") == "allow")
     {
-        const auto connect = m_accounts.connect(flow->token, asked, r.client.address);
+        const auto connect = m_accounts.signIns().connect(flow->token, asked, r.client.address);
 
         if (connect.code.empty())
         {
@@ -839,8 +839,8 @@ void OAuthDoor::companyStart(const ResponderPtr& s, const Request& r)
         companyStarted(id, s, st);
     };
 
-    m_accounts.startCompany(r, updraft::base::Base64Url::encode(updraft::base::Crypto::sha256(otherFlow->verifier)),
-                            std::move(sendOn));
+    m_accounts.signIns().startCompany(
+        r, updraft::base::Base64Url::encode(updraft::base::Crypto::sha256(otherFlow->verifier)), std::move(sendOn));
 }
 
 void OAuthDoor::companyStarted(const std::string& flowId, const ResponderPtr& s, const SsoSignIn::Started& st)

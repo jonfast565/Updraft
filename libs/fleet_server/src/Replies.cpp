@@ -1,6 +1,10 @@
 #include "Replies.h"
 
 #include "updraft/base/Text.h"
+#include "updraft/base/Time.h"
+
+#include <chrono>
+#include <utility>
 
 using updraft::base::Json;
 
@@ -45,4 +49,30 @@ std::optional<std::int64_t> Replies::after(const ResponderPtr& s, const Request&
     }
 
     return number;
+}
+
+std::string Replies::iso(std::int64_t seconds)
+{
+    return seconds ? updraft::base::Time::toIso(updraft::base::TimePoint(std::chrono::seconds(seconds)))
+                   : std::string();
+}
+
+void Replies::refuse(const ResponderPtr& s, int status, const std::string& message, Json extra)
+{
+    s->sendJson(status, extra.set("message", message).set("ok", false));
+}
+
+void Replies::done(const ResponderPtr& s, Json body)
+{
+    s->sendJson(200, body.set("ok", true), { { "Cache-Control", "no-store" } });
+}
+
+void Replies::settle(const ResponderPtr& s, const std::string& why, Json body)
+{
+    if (why.empty())
+    {
+        return done(s, std::move(body));
+    }
+
+    refuse(s, 409, why);
 }

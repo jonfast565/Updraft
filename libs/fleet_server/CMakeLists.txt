@@ -1,8 +1,16 @@
 # The fleet server without its main(): collects the agents' reports, serves the console's API, relays approved commands.
 # Standard C++20 only. Static and with its headers beside the sources: only updraft-fleet-server and the tests use it.
 add_library(updraft_fleet_server STATIC
+  src/AccessKeysApi.cpp
+  src/AccessKeysApi.h
+  src/AccountAdminApi.cpp
+  src/AccountAdminApi.h
+  src/AccountParts.h
   src/AccountsApi.cpp
   src/AccountsApi.h
+  src/AccountsOptions.h
+  src/Asked.cpp
+  src/Asked.h
   src/AlertDesk.cpp
   src/AlertDesk.h
   src/AlertMessage.cpp
@@ -16,6 +24,8 @@ add_library(updraft_fleet_server STATIC
   src/AutomationApprover.cpp
   src/AutomationApprover.h
   src/Caller.h
+  src/Callers.cpp
+  src/Callers.h
   src/CommandsApi.cpp
   src/CommandsApi.h
   src/DeskRelay.cpp
@@ -61,6 +71,8 @@ add_library(updraft_fleet_server STATIC
   src/OAuthPages.h
   src/OldClients.cpp
   src/OldClients.h
+  src/OwnAccountApi.cpp
+  src/OwnAccountApi.h
   src/OwnKey.cpp
   src/OwnKey.h
   src/ProofLedger.cpp
@@ -85,6 +97,8 @@ add_library(updraft_fleet_server STATIC
   src/SetupCommand.h
   src/SigningApi.cpp
   src/SigningApi.h
+  src/SignIns.cpp
+  src/SignIns.h
   src/SystemLog.cpp
   src/SystemLog.h
   src/TrustDesk.cpp
